@@ -642,6 +642,44 @@ unless marked otherwise.
 **Test scripts.** A script cannot "use" an object with `btn x`: X is Reload in this
 port.
 
+## Chameleon (branch chameleon, 2026-11-29)
+
+A stealth gun (weapon 0x4F, base the silenced Falcon 2, weapon 4): while it is held the
+player is cloaked and sees in X-ray, and its shots go through walls; its secondary, the
+Sonar Pulse, marks every other player on the holder's screen for a few seconds. Code:
+`src/pd_chameleon.h` (its header comment explains each part), hooks in
+`perfect_dark_config.toml` "Chameleon".
+
+### Static research (XBLA addresses)
+
+| What | Where | Notes |
+|---|---|---|
+| Farsight wall skip | shot_calculate_hits sub_821FBAA8, `cmplwi r10,22` at 0x821FBD6C (weapon from 328(r1)), then `visionmode == 1` | jump to 0x821FBF34 skips the whole wall loop; with no wall hit the later wall code (shot shortened 0x821FBF04, bullet holes 0x821FC278, sparks switch 0x821FC48C) is skipped too |
+| View mode | bgun_tick_gameplay2 sub_8217CD40: X-ray scanner branch 0x8217CE00 (r9 = 0, r29 = 2), scanner off at 0x8217CE50, Farsight 0x8217CE5C, join 0x8217CECC | player+16 u16 visionmode, +604 erasertime, ecol +601..603, epcol +632..634, gunsightoff +6092 |
+| X-ray range | level renderer sub_820D9270: `stfs f8,36(r29)` eraserpropdist at 0x820D93A4, `stfs f1,40(r29)` eraserbgdist at 0x820D9400 | from the stage's s16 +0x2E; Felicity: 400 |
+| RCP120 cloak | bgun_tick_gameplay2: devices check 0x8217CF08..0x8217CF28, `cmplwi r11,13` 0x8217CF2C, ammo drain to 0x8217D014, "not RCP120: clear 0x80" 0x8217D018, end 0x8217D0D4 | devicesactive player+196, DEVICE_CLOAKRCP120 0x80 |
+| chr cloak tick | sub_82108BD0, `cmplwi r9,13` at 0x8210904C | r9 dead after |
+| chr_uncloak_temporarily | sub_82108B90 (`li r11,120; sth r11,730(r31)` at 0x82108BB4) | chr_uncloak sub_82108AE8; cloakpause chr+730 |
+| chr_get_cloak_alpha | sub_821092E8, every path ends at 0x82109394 (r3) | chr+737: bit 0 cloakfadefinished, bits 1-7 cloakfadefrac |
+| hand attack switch | hand_tick_attack sub_821FC9D8 at 0x821FCB00 (r26 attack type, r27 weapon, r31 hand) | the switch knows types 1-12 |
+| gun not drawn in X-ray | gun renderer sub_821761F8, `cmplwi r6,1` at 0x8217627C | jump to 0x821762C0 draws it |
+
+XBLA difference: the RCP120's secondary (definition +0x18) is an automatic shot (type
+0x101) with the Cloak's name (0x4C74), not a special function as on the N64. A copy of it
+used as a special crashed the hand tick (sub_82174EC8 reads a shot function's +0x14 as
+its recoil settings).
+
+### Test results
+
+- R1 (2 copies, `cham-r1`, logs host 320-323): every click fires (8 of 8); the cloak comes
+  on, firing uncloaks for 120 frames; the X-ray view draws (purple/red, the walls pile up
+  close by). With the X-ray range at 2000, the game's own test still hit nothing through a
+  wall at 1180 units (it only tests players it counts as on screen), so the shooter's PC
+  tests the line itself (PdChamShotHit): 4 of 4 hits through the wall, the victim's PC got
+  the knockback. Sonar Pulse: started, refused on its cooldown, marker x 0 when facing
+  the client, -1.0 after a 30 degree turn. The client still sees the cloaked host's name
+  tag when facing it (for R2).
+
 ## Test tools added (branch weapon-research)
 
 The pipe commands `give`, `equip`, `look`, `face <player|gamertag> [verta]`,

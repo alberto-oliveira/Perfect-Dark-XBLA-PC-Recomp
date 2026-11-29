@@ -56,6 +56,7 @@
 #include "pd_custom_weapons.h"  // new weapons under borrowed weapon numbers
 #include "pd_player.h"         // test pipe: the local player (give, look, tp, ...)
 #include "pd_slow.h"           // the Slow Gun: a slowed player aims slower
+#include "pd_chameleon.h"      // the Chameleon: its Sonar Pulse markers
 #include "pd_stages.h"         // pd_solo_stages: the solo mission stages as arenas
 #include "pd_weapon_settings.h"  // the custom weapons' settings, commented, in perfect_dark.toml
 #include <rex/input/sdl/sdl_input_driver.h>
@@ -5296,6 +5297,11 @@ class PerfectDarkApp : public rex::ReXApp {
       REXLOG_INFO("[custom] weapon 0x{:02X}: name text 0x{:04X} = \"{}\"{}", w.number, w.text_id, w.name,
                   ok ? "" : " FAILED (text id not loaded)");
     }
+    // The Chameleon's secondary function (pd_chameleon.h): the Horizon Scanner's text.
+    const std::string sonar_text = std::string(pd::cham::kSonarName) + "\n";
+    const bool sonar = OverrideText(mem, pd::cham::kTextSonar, sonar_text.c_str());
+    REXLOG_INFO("[custom] Chameleon secondary: text 0x{:04X} = \"{}\"{}", pd::cham::kTextSonar, pd::cham::kSonarName,
+                sonar ? "" : " FAILED (text id not loaded)");
   }
 
   static void OverrideLobbyLabels(rex::memory::Memory* mem) {
@@ -6566,6 +6572,70 @@ class PerfectDarkApp : public rex::ReXApp {
     draw->AddRect(min, max, IM_COL32(176, 80, 255, 220), 5.0f * scale, 0, 1.5f * scale);
     draw->AddText(font, size, ImVec2(min.x + pad.x, min.y + pad.y),
                   blink ? IM_COL32(128, 255, 48, 255) : IM_COL32(230, 210, 255, 255), text);
+  }
+
+  // The Chameleon's Sonar Pulse (pd_chameleon.h): while a pulse lasts, a marker on every
+  // other player (a teal diamond, with how far they are), at any distance and through
+  // walls; one behind the view sits on the screen's edge. Under the crosshair's height, a
+  // small "SONAR" box says how long the pulse lasts, or how long until the next one
+  // (shown only while the Chameleon is held). The markers come from the game thread
+  // (BuildMarkers): each is the direction's tangents over the vertical field of view's,
+  // so here it only needs the picture's size.
+  static void DrawChameleonSonar() {
+    namespace cham = pd::cham;
+    const float sonar = cham::g_hud_sonar.load();
+    const float cooldown = cham::g_hud_cooldown.load();
+    const bool holding = cham::g_hud_holding.load();
+    if (sonar <= 0.0f && !(holding && cooldown > 0.0f)) return;
+    ImGuiIO& io = ImGui::GetIO();
+    const PictureRect pic = PicturePixels(io);
+    const float scale = pic.h / 720.0f;
+    ImDrawList* draw = ImGui::GetForegroundDrawList();
+    ImFont* font = ImGui::GetFont();
+    const ImU32 teal = IM_COL32(48, 224, 200, 230);
+    if (sonar > 0.0f) {
+      std::vector<cham::Marker> markers;
+      {
+        std::lock_guard<std::mutex> lock(cham::g_marker_mutex);
+        markers = cham::g_markers;
+      }
+      const float half_w = pic.w * 0.5f, half_h = pic.h * 0.5f;
+      const float cx = pic.x + half_w, cy = pic.y + half_h;
+      const float edge = 24.0f * scale;
+      for (const cham::Marker& m : markers) {
+        // tangents -> pixels: y = 1 is the picture's top edge; x is scaled the same
+        float px = cx + m.x * half_h;
+        float py = cy - m.y * half_h;
+        if (m.behind) {  // behind the view: pushed to the side it is on, at the bottom
+          px = m.x >= 0.0f ? pic.x + pic.w - edge : pic.x + edge;
+          py = pic.y + pic.h - edge * 2.0f;
+        }
+        px = std::clamp(px, pic.x + edge, pic.x + pic.w - edge);
+        py = std::clamp(py, pic.y + edge, pic.y + pic.h - edge);
+        const float r = 10.0f * scale;
+        const ImVec2 pts[4] = {ImVec2(px, py - r), ImVec2(px + r, py), ImVec2(px, py + r), ImVec2(px - r, py)};
+        draw->AddPolyline(pts, 4, teal, ImDrawFlags_Closed, 2.5f * scale);
+        char text[32];
+        std::snprintf(text, sizeof(text), "%.0f m", m.metres);
+        const float size = 16.0f * scale;
+        const ImVec2 extent = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text);
+        draw->AddText(font, size, ImVec2(px - extent.x * 0.5f, py + r + 2.0f * scale), teal, text);
+      }
+    }
+    if (!holding) return;
+    char text[48];
+    if (sonar > 0.0f) {
+      std::snprintf(text, sizeof(text), "SONAR  %d", int(std::ceil(sonar)));
+    } else {
+      std::snprintf(text, sizeof(text), "SONAR  ready in %d", int(std::ceil(cooldown)));
+    }
+    const float size = 18.0f * scale;
+    const ImVec2 extent = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text);
+    const ImVec2 pad(10.0f * scale, 4.0f * scale);
+    const ImVec2 min(pic.x + (pic.w - extent.x) * 0.5f - pad.x, pic.y + pic.h * 0.62f);
+    const ImVec2 max(min.x + extent.x + pad.x * 2.0f, min.y + extent.y + pad.y * 2.0f);
+    draw->AddRectFilled(min, max, IM_COL32(6, 36, 34, 150), 4.0f * scale);
+    draw->AddText(font, size, ImVec2(min.x + pad.x, min.y + pad.y), teal, text);
   }
 
   // ---- Combat Simulator player pages --------------------------------------
@@ -9778,6 +9848,7 @@ inline void PerfectDarkInputTracker::OnDraw(ImGuiIO& /*io*/) {
   PerfectDarkApp::TickNetHandicaps();
   PerfectDarkApp::DrawPrivateMatchNotice();
   PerfectDarkApp::DrawChronosCountdown();
+  PerfectDarkApp::DrawChameleonSonar();
   PerfectDarkApp::TickControllerPrompts();
   PerfectDarkApp::TickTitlePrompt();
   PerfectDarkApp::TickTextOverrides();

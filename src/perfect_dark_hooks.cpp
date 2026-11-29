@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <cstring>
 
+#include <rex/cvar.h>
 #include <rex/system/kernel_state.h>
 #include <rex/system/thread_state.h>
 
@@ -19,6 +20,7 @@
 #include "pd_custom_weapons.h"
 #include "pd_ricochet.h"        // the Ricochet Laser
 #include "pd_slow.h"            // the Slow Gun
+#include "pd_chameleon.h"       // the Chameleon
 #include "pd_file_override.h"   // custom gun models: loose files over packed ones
 
 // main.cpp
@@ -719,6 +721,9 @@ void PdHookRicoHandBeams(PPCRegister& r25, PPCRegister& r28, PPCRegister& r30) {
   uint8_t* base = HookBase();
   rico::g_filling = int8_t(base[r28.u32 + rico::kPlayerWeapon]) == int8_t(rico::kWeaponRicochet);
   if (r25.u32 == rico::kWeaponRicochet) r25.u64 = rico::kWeaponLaser;
+  // A Chameleon shot: its beams are noted and drawn as Laser beams (pd_chameleon.h, "Tracers").
+  pd::cham::g_filling = r25.u32 == pd::cham::kWeapon;
+  if (pd::cham::g_filling) r25.u64 = pd::cham::kBeamTextureWeapon;
   // A Slow Gun shot (r30 = the hand number): its beams are noted with the shot's charge
   // and drawn with the blue texture (pd_slow.h, "Tracers").
   slow::g_filling = r25.u32 == slow::kWeaponSlow;
@@ -733,6 +738,7 @@ void PdHookRicoHandBeams(PPCRegister& r25, PPCRegister& r28, PPCRegister& r30) {
 void PdHookRicoHandBeamsDone() {
   pd::ricochet::g_filling = false;
   pd::slow::g_filling = false;
+  pd::cham::g_filling = false;
 }
 
 // beam_create (sub_82182130) after its stack frame (r3 = the beam being filled):
@@ -740,6 +746,7 @@ void PdHookRicoHandBeamsDone() {
 void PdHookRicoBeamCreate(PPCRegister& r3) {
   namespace rico = pd::ricochet;
   pd::slow::NoteBeam(r3.u32);
+  pd::cham::NoteBeam(r3.u32);
   if (rico::g_filling) {
     rico::g_beams.insert(r3.u32);
   } else {
@@ -765,6 +772,15 @@ void PdHookRicoBeamColour(PPCRegister& r25, PPCRegister& r29, PPCRegister& f29) 
     base[r25.u32 + 2] = uint8_t(pd::slow::g_beam_colour);
     base[r25.u32 + 3] = 0xFF;
     f29.f64 = f29.f64 * width;
+    return;
+  }
+  // A Chameleon tracer: its colour, opaque, and its width.
+  if (pd::cham::IsBeam(r29.u32)) {
+    base[r25.u32] = uint8_t(pd::cham::g_beam_colour >> 16);
+    base[r25.u32 + 1] = uint8_t(pd::cham::g_beam_colour >> 8);
+    base[r25.u32 + 2] = uint8_t(pd::cham::g_beam_colour);
+    base[r25.u32 + 3] = 0xFF;
+    f29.f64 = f29.f64 * double(pd::cham::g_beam_width) / 100.0;
     return;
   }
   if (!rico::IsRicochetBeam(r29.u32)) return;
@@ -847,6 +863,108 @@ void PdHookSlowMoveClock() { PdSlowMoveClock(HookBase()); }
 // gun runs slower; the clock is put back after.
 void PdHookSlowGunClock() { PdSlowGunClock(HookBase()); }
 void PdHookSlowGunClockDone() { PdSlowGunClockDone(HookBase()); }
+
+// ---- The Chameleon (pd_chameleon.h) -------------------------------------------------
+// Each hook's site and what it does there are in pd_chameleon.h's header comment and in
+// perfect_dark_config.toml, "Chameleon".
+
+// shot_calculate_hits (sub_821FBAA8) at its Farsight check (0x821FBD6C; the shot's gset at
+// 328(r1), its weapon first): a Chameleon shot jumps past the wall tests (0x821FBF34).
+bool PdHookChamSkipWalls(PPCRegister& r1) { return HookBase()[r1.u32 + 328] == pd::cham::kWeapon; }
+
+// bgun_tick_gameplay2 (sub_8217CD40) where the X-ray scanner is found off (0x8217CE50; r31 =
+// the player): a Chameleon holder takes the scanner's branch (0x8217CE00), the X-ray view.
+bool PdHookChamXray(PPCRegister& r31) { return pd::cham::Holds(HookBase(), r31.u32); }
+
+// The gun renderer (sub_821761F8) skips the gun in X-ray mode (0x8217627C; r26 = the
+// player): a Chameleon holder's gun is drawn anyway (0x821762C0).
+bool PdHookChamShowGun(PPCRegister& r26) { return pd::cham::Holds(HookBase(), r26.u32); }
+
+// ... after the view is set (0x8217CECC): the Farsight's X-ray colours, if chosen.
+void PdHookChamXrayColours(PPCRegister& r31) {
+  namespace cham = pd::cham;
+  uint8_t* base = HookBase();
+  const uint32_t player = r31.u32;
+  if (!cham::g_farsight_colours || !cham::Holds(base, player)) return;
+  if (base[player + cham::kPlayerVisionMode + 1] != 1) return;  // u16 visionmode: X-ray = 1
+  static const uint8_t kEcol[3] = {16, 24, 8}, kEpcol[3] = {0, 1, 2};  // the Farsight's (bondgun.c ~8016)
+  std::memcpy(base + player + cham::kPlayerEcol, kEcol, 3);
+  std::memcpy(base + player + cham::kPlayerEpcol, kEpcol, 3);
+}
+
+// The level renderer (sub_820D9270) as it stores the X-ray walls' range (`stfs f1,40(r29)`
+// at 0x820D9400; the props' range is already at +36; r29 = the player): a Chameleon
+// holder's props range becomes pd_cham_xray_distance, the walls' as far again past it as the
+// stage's were. f1 is used again for the rooms' box after.
+void PdHookChamXrayRange(PPCRegister& f1, PPCRegister& r29) {
+  namespace cham = pd::cham;
+  uint8_t* base = HookBase();
+  if (!cham::Holds(base, r29.u32)) return;
+  const uint32_t at = r29.u32 + cham::kPlayerXrayPropDist;
+  const float stage = pd::player::LoadF32(base, at);
+  const float range = float(cham::g_rules.xray_range);
+  f1.f64 = f1.f64 - stage + range;
+  pd::player::StoreF32(base, at, range);
+}
+
+// bgun_tick_gameplay2 before its RCP120 cloak part (0x8217CF08; r31 = the player): a
+// Chameleon holder's cloak device is turned on, every frame.
+void PdHookChamCloak(PPCRegister& r31) {
+  namespace cham = pd::cham;
+  uint8_t* base = HookBase();
+  if (!cham::Holds(base, r31.u32)) return;
+  const uint32_t at = r31.u32 + cham::kPlayerDevices;
+  pd::player::StoreU32(base, at, pd::player::LoadU32(base, at) | cham::kDeviceCloakRcp120);
+}
+
+// ... its "is it the RCP120" check (`cmplwi r11,13` at 0x8217CF2C; r11 = the weapon): a
+// Chameleon jumps past the cloak's ammo cost and the "not the RCP120: cloak off" (to
+// 0x8217D0D4). Any other weapon gets there as before (so a weapon change ends the cloak).
+bool PdHookChamKeepCloak(PPCRegister& r11) { return r11.u32 == pd::cham::kWeapon; }
+
+// The chr tick's cloak (sub_82108BD0, `cmplwi r9,13` at 0x8210904C; r9 = the player's
+// weapon, not used after): a Chameleon answers as the RCP120, so its device cloaks it.
+void PdHookChamAsRcp(PPCRegister& r9) {
+  if (r9.u32 == pd::cham::kWeapon) r9.u64 = pd::cham::kRcp120;
+}
+
+// chr_uncloak_temporarily (sub_82108B90) as it sets the reveal (`sth r11,730(r31)` at
+// 0x82108BB4; r11 = 120 frames, r31 = the chr): a Chameleon holder's lasts pd_cham_reveal_ms.
+void PdHookChamReveal(PPCRegister& r11, PPCRegister& r31) {
+  namespace cham = pd::cham;
+  uint8_t* base = HookBase();
+  const int n = cham::PlayerNumberOfChr(base, r31.u32);
+  if (n < 0 || !cham::Holds(base, pd::player::Player(base, n))) return;
+  r11.u64 = uint32_t(std::max(1, cham::g_rules.reveal_ms * 60 / 1000));
+}
+
+// hand_tick_attack (sub_821FC9D8) at its attack switch (0x821FCB00; r26 = the attack type,
+// r27 = the weapon, r31 = the hand): the Sonar Pulse (special number kSpecialSonar, which
+// the switch ignores) starts here.
+REXCVAR_DECLARE(bool, pd_cham_debug);  // TEMP_CHAM (main.cpp)
+void PdHookChamAttack(PPCRegister& r26, PPCRegister& r27, PPCRegister& r31) {
+  namespace cham = pd::cham;
+  uint8_t* base = HookBase();
+  // TEMP_CHAM: each Chameleon attack, with the level frame (the fire rate).
+  if (r27.u32 == cham::kWeapon && REXCVAR_GET(pd_cham_debug)) {
+    REXLOG_INFO("[cham] debug attack type {} at frame {}", r26.u32, pd::player::LoadU32(base, pd::player::kLevelFrames));
+  }
+  if (r27.u32 == cham::kWeapon) cham::g_shot_hit_player = false;  // a new shot (through walls)
+  if (r26.u32 != cham::kSpecialSonar || r27.u32 != cham::kWeapon) return;
+  const uint32_t player = pd::player::LoadU32(base, cham::kGVarsCurrentPlayer);
+  const bool started = cham::Fire(base, player);
+  REXLOG_INFO("[cham] sonar pulse {} (hand {})", started ? "started" : "refused (cooldown or ammo)", r31.u32);
+}
+
+// chr_get_cloak_alpha (sub_821092E8; r3 = the chr at its start, the alpha at its end,
+// 0x82109394): Stillness and Mutual sight (pd::cham::CloakAlpha).
+namespace {
+uint32_t cham_alpha_chr = 0;
+}
+void PdHookChamCloakAlphaEntry(PPCRegister& r3) { cham_alpha_chr = r3.u32; }
+void PdHookChamCloakAlpha(PPCRegister& r3) {
+  r3.u64 = uint32_t(pd::cham::CloakAlpha(HookBase(), cham_alpha_chr, int32_t(r3.u32)));
+}
 
 // ---- Test tools (pd_player.h) ------------------------------------------------------
 

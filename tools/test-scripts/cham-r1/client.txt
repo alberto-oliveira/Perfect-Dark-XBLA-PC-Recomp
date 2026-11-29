@@ -1,0 +1,25 @@
+# Scenario "cham-r1", client: stands where it spawns, watches the host's tracer. Runs
+# after lobby-client.txt.
+
+cvar pd_cham_debug true
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 9000
+tp 387 -604 -19 90
+signal client-placed
+waitsignal look-host 1 240
+face Zqhost
+waitsignal fire-1 1 60
+wait 60
+shot r1-client-tracer
+wait 60
+shot r1-client-tracer-b
+wait 60
+shot r1-client-tracer-c
+waitsignal fire-2 1 60
+wait 50
+shot r1-client-tracer-side
+waitsignal host-done 1 120
+pos end
+log cham-r1: client done

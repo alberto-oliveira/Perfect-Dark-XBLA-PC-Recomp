@@ -124,6 +124,11 @@ inline constexpr Weapon kList[] = {
     // name: solo item 0x44's (0x4CE3). Its two functions are copies of the Magnum's shot,
     // made slower (pd::slow::InstallFunctions). Its own model: make_slowgun.py.
     {0x44, 8, 0x4CE3, "Chronos", 0, 0, 0, 8, 0x27F, 0x27F, 0x1A1, 0x281},
+    // The Chameleon (pd_chameleon.h): a stealth gun; the silenced Falcon 2 (weapon 4: its
+    // model, animations and ammo) whose holder is cloaked and sees in X-ray, and whose shots
+    // go through walls; secondary: the Sonar Pulse (pd::cham::InstallFunctions). Number:
+    // solo item 0x4F's; name: its text (0x4CF0).
+    {0x4F, 4, 0x4CF0, "Chameleon", 0, 0, 0, 4},
 };
 constexpr int kCount = int(sizeof(kList) / sizeof(kList[0]));
 static_assert(kFirstSpareFuncBitWeapon + kCount - 1 <= kLastSpareFuncBitWeapon, "no spare function bits left");
@@ -232,7 +237,7 @@ inline uint32_t ParseTint(const std::string& text) {
   static const struct { const char* name; uint32_t rgb; } kNames[] = {
       {"red", 0xFF3030},  {"orange", 0xFF9020}, {"yellow", 0xFFE030}, {"green", 0x40FF40},
       {"cyan", 0x40FFFF}, {"blue", 0x5080FF},   {"purple", 0xB050FF}, {"pink", 0xFF70C0},
-      {"white", 0xFFFFFF}, {"off", kNoTint},    {"", kNoTint},
+      {"teal", 0x30E0C8}, {"white", 0xFFFFFF}, {"off", kNoTint},    {"", kNoTint},
   };
   for (const auto& n : kNames) {
     if (text == n.name) return n.rgb;

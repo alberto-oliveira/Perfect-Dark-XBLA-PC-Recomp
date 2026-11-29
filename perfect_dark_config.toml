@@ -1115,6 +1115,92 @@ name = "PdHookSlowGunClock"
 address = 0x820FC79C
 name = "PdHookSlowGunClockDone"
 
+# ---- The Chameleon (src/pd_chameleon.h) -------------------------------------------------
+# shot_calculate_hits sub_821FBAA8 at its Farsight check (`cmplwi r10,22` at 0x821FBD6C,
+# the shot's weapon from 328(r1)): a Chameleon shot jumps past the wall tests, so it goes
+# through walls (the Farsight's do only while its scope is in X-ray mode).
+[[midasm_hook]]
+address = 0x821FBD6C
+name = "PdHookChamSkipWalls"
+registers = ["r1"]
+jump_address_on_true = 0x821FBF34
+
+# bgun_tick_gameplay2 sub_8217CD40, the view's X-ray mode: at loc_8217CE50 (the X-ray
+# scanner is off; r31 = the player) a Chameleon holder jumps to the scanner's branch
+# (0x8217CE00: X-ray on, the scanner's colours; r9 = 0 and r29 = 2 there, as it expects);
+# at loc_8217CECC (after the view is set) the Farsight's colours may replace them.
+[[midasm_hook]]
+address = 0x8217CE50
+name = "PdHookChamXray"
+registers = ["r31"]
+jump_address_on_true = 0x8217CE00
+
+[[midasm_hook]]
+address = 0x8217CECC
+name = "PdHookChamXrayColours"
+registers = ["r31"]
+
+# The gun renderer sub_821761F8 draws no gun in X-ray mode (`cmplwi r6,1` on visionmode at
+# 0x8217627C; r26 = the player): a Chameleon holder's gun is drawn anyway (0x821762C0).
+[[midasm_hook]]
+address = 0x8217627C
+name = "PdHookChamShowGun"
+registers = ["r26"]
+jump_address_on_true = 0x821762C0
+
+# The level renderer sub_820D9270 as it stores the X-ray walls' range (`stfs f1,40(r29)`;
+# the props' range is stored at +36 just before; r29 = the player): the Chameleon's range.
+[[midasm_hook]]
+address = 0x820D9400
+name = "PdHookChamXrayRange"
+registers = ["f1", "r29"]
+
+# The cloak, made from the RCP120's: bgun_tick_gameplay2 before its cloak part (0x8217CF08,
+# r31 = the player) turns the device on for a Chameleon holder; its RCP120 check (`cmplwi
+# r11,13` at 0x8217CF2C, r11 = the weapon) jumps past the ammo cost and the "cloak off"
+# (0x8217D0D4); the chr tick sub_82108BD0 (`cmplwi r9,13` at 0x8210904C) sees the RCP120.
+[[midasm_hook]]
+address = 0x8217CF08
+name = "PdHookChamCloak"
+registers = ["r31"]
+
+[[midasm_hook]]
+address = 0x8217CF2C
+name = "PdHookChamKeepCloak"
+registers = ["r11"]
+jump_address_on_true = 0x8217D0D4
+
+[[midasm_hook]]
+address = 0x8210904C
+name = "PdHookChamAsRcp"
+registers = ["r9"]
+
+# chr_uncloak_temporarily sub_82108B90 (`sth r11,730(r31)`: 120 frames of reveal after
+# firing; r31 = the chr): the Chameleon's reveal time.
+[[midasm_hook]]
+address = 0x82108BB4
+name = "PdHookChamReveal"
+registers = ["r11", "r31"]
+
+# hand_tick_attack sub_821FC9D8 at its attack switch (`addi r11,r26,-1`; r26 = the attack
+# type, r27 = the weapon, r31 = the hand): the Sonar Pulse.
+[[midasm_hook]]
+address = 0x821FCB00
+name = "PdHookChamAttack"
+registers = ["r26", "r27", "r31"]
+
+# chr_get_cloak_alpha sub_821092E8 (r3 = the chr at its start; every path ends at
+# 0x82109394 with the alpha in r3): Stillness and Mutual sight.
+[[midasm_hook]]
+address = 0x821092E8
+name = "PdHookChamCloakAlphaEntry"
+registers = ["r3"]
+
+[[midasm_hook]]
+address = 0x82109394
+name = "PdHookChamCloakAlpha"
+registers = ["r3"]
+
 # ---- Test tools ---------------------------------------------------------------------
 
 # The player input step sub_820F2988, just after its stack frame is made
