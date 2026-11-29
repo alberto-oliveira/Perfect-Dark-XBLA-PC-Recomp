@@ -2,14 +2,14 @@
 # match, started with -ExtraArgs pd_file_override (make_chameleon.py's files in
 # game\DataFiles\override). Runs after lobby-host.txt. Both players get the Chameleon
 # (0x4F), a real silenced Falcon 2 (3) and the Phoenix (7) to compare; the host's extra
-# weapon slots are all Chameleons (table index 51), so its pickups lie around.
+# weapon slots are all Chameleons (table index 50), so its pickups lie around.
 # The default rules: damage 1.1 (the Phoenix's), shots through walls up to 2000 units
 # (20 m), the X-ray view to that distance, cloaked while held (firing shows you for 2 s,
 # changing weapon ends it), invisible standing still, holders see each other; secondary
 # Sonar Pulse: every other player marked for 4 s (and on the radar), it empties the clip, 8 s
 # between pulses.
 
-cvar pd_mp_weapons 51,51,51,51,51,51,51,51,51,51
+cvar pd_mp_weapons 50,50,50,50,50,50,50,50,50,50
 waitplayers {players} 120
 waitsignal ready {clients} 120
 wait 1000

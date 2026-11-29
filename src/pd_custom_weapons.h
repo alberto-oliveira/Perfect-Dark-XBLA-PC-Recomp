@@ -110,14 +110,6 @@ inline constexpr Weapon kList[] = {
     // (mesh 0x278), third person and pickup 0x279 (mesh 0x27A) as model 0x116
     // (MODEL_CHRECMMINE, solo only). Without those files it is the tinted Mauler as before.
     {0x52, 29, 0x4CE5, "Carom LX", 0, 0, 0, 6, 0x277, 0x277, 0x116, 0x279},
-    // The proof gun of custom gun models (phase 2, until real custom guns replace it): a
-    // Falcon 2 with a model of its own, made by tools/models/make_testgun.py (--install
-    // puts its files in the override folder). Number: the necklace's (solo
-    // only); name: the text of solo item 0x43 (0x4CE2). Files in the override folder:
-    // first person 0x273 (links mesh 0x274), third person 0x275 (links mesh 0x276), shown
-    // with the borrowed model number 0x111 (MODEL_CHRFLASHBANG: a cut weapon; no weapon
-    // number's third-person model and no multiplayer pickup uses it).
-    {0x50, 2, 0x4CE2, "Test Gun", 0, 0, 0, 2, 0x273, 0x273, 0x111, 0x275},
     // Chronos, the "Slow Gun" (pd_slow.h): a temporal gun; the DY357 Magnum (weapon 8: its model, animations and
     // ammo) with a laser-like shot, and the Mauler's charge (drawing the whole clip) as its
     // secondary; its hits slow the victim down, make them dizzy and poison them. Number and
@@ -223,8 +215,8 @@ inline uint8_t TableIndex(int custom_index) { return uint8_t(pd::weapons::kWeapo
 constexpr uint32_t kNoTint = 0xFFFFFFFF;
 
 // Each custom weapon's tint (0xRRGGBB), set from its setting every frame.
-// Every weapon starts with none: a 0 here would be a black tint (it darkened the Test Gun
-// and Chronos, whose tints nothing sets).
+// Every weapon starts with none: a 0 here would be a black tint (it darkened Chronos,
+// whose tint nothing sets).
 struct TintTable {
   uint32_t v[kCount];
   constexpr TintTable() : v() {
