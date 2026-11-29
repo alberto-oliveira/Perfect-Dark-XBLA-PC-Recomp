@@ -2716,7 +2716,7 @@ REXCVAR_DEFINE_DOUBLE(pd_cham_damage, 1.1, "PerfectDark", "Chameleon: a shot's d
 REXCVAR_DEFINE_INT32(pd_cham_reveal_ms, 2000, "PerfectDark", "Chameleon: how long firing shows you, ms");
 REXCVAR_DEFINE_INT32(pd_cham_xray_distance, 2000, "PerfectDark", "Chameleon: X-ray range, units");
 REXCVAR_DEFINE_DOUBLE(pd_cham_sonar_seconds, 4.0, "PerfectDark", "Chameleon: how long a Sonar Pulse lasts, s");
-REXCVAR_DEFINE_INT32(pd_cham_sonar_cost, 2, "PerfectDark", "Chameleon: the rounds a Sonar Pulse takes");
+REXCVAR_DEFINE_INT32(pd_cham_sonar_rounds, 0, "PerfectDark", "Chameleon: the rounds a Sonar Pulse takes (0 = the whole clip)");
 REXCVAR_DEFINE_DOUBLE(pd_cham_sonar_cooldown, 8.0, "PerfectDark", "Chameleon: seconds between Sonar Pulses");
 REXCVAR_DEFINE_BOOL(pd_cham_stillness, true, "PerfectDark", "Chameleon: a holder standing still is invisible");
 REXCVAR_DEFINE_BOOL(pd_cham_mutual, true, "PerfectDark", "Chameleon: holders see each other despite the cloak");
@@ -2738,7 +2738,7 @@ pd::cham::Rules PdChamOwnRules() {
   r.reveal_ms = std::clamp(REXCVAR_GET(pd_cham_reveal_ms), 0, 20000);
   r.xray_range = std::clamp(REXCVAR_GET(pd_cham_xray_distance), 200, 20000);
   r.sonar_seconds = float(std::clamp(REXCVAR_GET(pd_cham_sonar_seconds), 0.0, 60.0));
-  r.sonar_cost = std::clamp(REXCVAR_GET(pd_cham_sonar_cost), 0, 8);
+  r.sonar_cost = std::clamp(REXCVAR_GET(pd_cham_sonar_rounds), 0, 8);
   r.sonar_cooldown = float(std::clamp(REXCVAR_GET(pd_cham_sonar_cooldown), 0.0, 600.0));
   r.stillness = REXCVAR_GET(pd_cham_stillness);
   r.mutual = REXCVAR_GET(pd_cham_mutual);
@@ -2746,8 +2746,9 @@ pd::cham::Rules PdChamOwnRules() {
 }
 
 void PdChamLogRules(const char* who, const pd::cham::Rules& r) {
-  REXLOG_INFO("[cham] {}: damage {:.2f}, reveal {} ms, X-ray range {}, sonar {:.1f} s for {} rounds every {:.1f} s, "
-              "stillness {}, mutual sight {}", who, r.damage, r.reveal_ms, r.xray_range, r.sonar_seconds, r.sonar_cost,
+  REXLOG_INFO("[cham] {}: damage {:.2f}, reveal {} ms, X-ray range {}, sonar {:.1f} s for {} every {:.1f} s, "
+              "stillness {}, mutual sight {}", who, r.damage, r.reveal_ms, r.xray_range, r.sonar_seconds,
+              r.sonar_cost > 0 ? std::to_string(r.sonar_cost) + " rounds" : std::string("the whole clip"),
               r.sonar_cooldown, r.stillness ? "on" : "off", r.mutual ? "on" : "off");
 }
 

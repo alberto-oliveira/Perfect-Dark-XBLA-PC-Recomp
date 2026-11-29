@@ -124,7 +124,7 @@ inline const std::vector<Section>& Sections() {
            {"pd_cham_reveal_ms", "How long firing shows you, milliseconds (the game's own cloak: 2000).", true},
            {"pd_cham_xray_distance", "The X-ray view's range, units (1 m = 100; it is also how far its shots go through walls).", true},
            {"pd_cham_sonar_seconds", "How long a Sonar Pulse marks the other players, seconds.", true},
-           {"pd_cham_sonar_cost", "The rounds a Sonar Pulse takes from the clip.", true},
+           {"pd_cham_sonar_rounds", "The rounds a Sonar Pulse takes from the clip (0 = the whole clip).", true},
            {"pd_cham_sonar_cooldown", "Seconds from one Sonar Pulse to the next.", true},
            {"pd_cham_stillness", "true = a Chameleon holder standing still is fully invisible.", true},
            {"pd_cham_mutual", "true = Chameleon holders see each other despite the cloak.", true},

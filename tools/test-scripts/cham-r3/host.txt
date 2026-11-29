@@ -4,7 +4,7 @@
 #     the host's rules lines on the clients; client 1's reveal after firing = 180 frames);
 #   - the host's Sonar Pulse marks both clients ([cham] debug sonar marker lines, two per
 #     second for 6 s, then none), the cloaked client 1 shows on the host's radar meanwhile
-#     (screenshot), a second pulse on cooldown is refused, the pulse costs 2 rounds.
+#     (screenshot), a second pulse on cooldown is refused, the pulse empties the clip.
 
 cvar pd_cham_debug true
 cvar pd_cham_reveal_ms 3000

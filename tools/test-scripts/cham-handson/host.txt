@@ -6,7 +6,7 @@
 # The default rules: damage 1.1 (the Phoenix's), shots through walls up to 2000 units
 # (20 m), the X-ray view to that distance, cloaked while held (firing shows you for 2 s,
 # changing weapon ends it), invisible standing still, holders see each other; secondary
-# Sonar Pulse: every other player marked for 4 s (and on the radar), 2 rounds, 8 s
+# Sonar Pulse: every other player marked for 4 s (and on the radar), it empties the clip, 8 s
 # between pulses.
 
 cvar pd_mp_weapons 51,51,51,51,51,51,51,51,51,51

@@ -11,7 +11,7 @@
 //   - The shot: the silenced Falcon 2's (its rate, sound, animations), the Phoenix's
 //     damage (1.1), drawn as a laser-like tracer (teal by default).
 //   - Mutual sight: two Chameleon holders see each other despite the cloak.
-//   - Secondary, "Sonar Pulse": costs 2 rounds and does not reveal you; for 4 s every
+//   - Secondary, "Sonar Pulse": empties the clip and does not reveal you; for 4 s every
 //     other player is marked on your screen, at any distance and through walls
 //     (perfect_dark_app.h DrawChameleonSonar); 8 s between pulses.
 //
@@ -207,7 +207,7 @@ struct Rules {
   int32_t reveal_ms = 2000;     // how long firing shows you (the game's own: 2 s)
   int32_t xray_range = 2000;    // X-ray range, units (the arena's own is often 400)
   float sonar_seconds = 4.0f;   // how long a Sonar Pulse marks the others
-  int32_t sonar_cost = 2;       // the rounds it takes
+  int32_t sonar_cost = 0;       // the rounds it takes (0 = the whole clip)
   float sonar_cooldown = 8.0f;  // seconds from one pulse to the next
   bool stillness = true;        // a holder standing still is invisible
   bool mutual = true;           // holders see each other
@@ -340,8 +340,10 @@ inline float g_sonar_cooldown60 = 0.0f;  // until the next pulse may start
 inline bool Fire(uint8_t* base, uint32_t player) {
   if (!IsLocalPlayer(base, player) || g_sonar_cooldown60 > 0.0f) return false;
   const int32_t loaded = int32_t(pl::LoadU32(base, player + kPlayerHandLoaded));
-  if (loaded < g_rules.sonar_cost) return false;
-  pl::StoreU32(base, player + kPlayerHandLoaded, uint32_t(loaded - g_rules.sonar_cost));
+  // The cost: the whole clip (sonar_cost 0, at least one round loaded), or that many rounds.
+  const int32_t cost = g_rules.sonar_cost > 0 ? g_rules.sonar_cost : std::max(loaded, 1);
+  if (loaded < cost) return false;
+  pl::StoreU32(base, player + kPlayerHandLoaded, uint32_t(loaded - cost));
   g_sonar_left60 = g_rules.sonar_seconds * 60.0f;
   g_sonar_cooldown60 = g_rules.sonar_cooldown * 60.0f;
   return true;
