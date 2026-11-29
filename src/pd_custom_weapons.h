@@ -216,7 +216,16 @@ inline uint8_t TableIndex(int custom_index) { return uint8_t(pd::weapons::kWeapo
 constexpr uint32_t kNoTint = 0xFFFFFFFF;
 
 // Each custom weapon's tint (0xRRGGBB), set from its setting every frame.
-inline uint32_t g_tint[kCount] = {};
+// Every weapon starts with none: a 0 here would be a black tint (it darkened the Test Gun
+// and Chronos, whose tints nothing sets).
+struct TintTable {
+  uint32_t v[kCount];
+  constexpr TintTable() : v() {
+    for (uint32_t& t : v) t = kNoTint;
+  }
+  uint32_t& operator[](int i) { return v[i]; }
+};
+inline TintTable g_tint;
 
 // A tint setting: a colour name, "#RRGGBB", or "off"/"white"/"" for none.
 inline uint32_t ParseTint(const std::string& text) {
