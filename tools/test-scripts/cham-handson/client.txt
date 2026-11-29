@@ -1,0 +1,12 @@
+# Scenario "cham-handson", client: the same weapons, then play by hand. Runs after
+# lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 5000
+give 7
+give 3
+give 0x4F
+equip 0x4F
+log cham-handson: client ready, play by hand
