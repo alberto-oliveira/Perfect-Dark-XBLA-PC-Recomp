@@ -1090,6 +1090,14 @@ address = 0x821760A4
 name = "PdHookSlowChargeDrain"
 registers = ["r8", "r10", "r11"]
 
+# weapon_get_pickup_ammo_qty sub_8220CB10 at its exit (0x8220CD60; r3 = the rounds a weapon
+# pickup gives, r31 = the weapon object, 0 on its error path): it knows only the game's own
+# ammo types, so a Chronos pickup gives one clip (PdHookSlowPickupAmmo).
+[[midasm_hook]]
+address = 0x8220CD60
+name = "PdHookSlowPickupAmmo"
+registers = ["r3", "r31"]
+
 # The gun renderer sub_821761F8 before it blends a charging Mauler's colour (`bl
 # colour_blend` at 0x821767D0; r3 = 0xFF00007F, r29 = the hand): the Slow Gun's colour.
 [[midasm_hook]]

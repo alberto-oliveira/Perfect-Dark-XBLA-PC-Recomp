@@ -4,10 +4,13 @@
 // worth more than killing them, so its effects pile up and outlast death:
 //   - the slow (movement, aim, fire rate) and the dizziness (blur, breathing, sway);
 //   - a poison;
-//   - time debt: hits stack, each adding to the time left and deepening the slow;
-//   - time's up: a stack threshold kills outright, credited to the shooter;
+//   - time debt: hits stack (at most 3), each adding to the time left and deepening the
+//     slow; a full charge counts as 2 stacks;
 //   - an aged clip: the victim's loaded rounds are gone;
-//   - rewind: a full charge throws the victim back to where they were 3 s before;
+//   - rewind: a full charge throws the victim back to where they were 10 s before
+//     (out of the shooter's reach: a defence as much as a punishment);
+//   - a cure: a slowed player who hits someone else with Chronos is freed of every
+//     effect, the blur included, however many stacks it had;
 //   - stolen time: the shooter gets a short combat boost for each hit.
 //
 // A custom weapon (pd_custom_weapons.h) made from the DY357 Magnum (its model, its
@@ -145,6 +148,43 @@ inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, uint32_t num
   }
 }
 
+// ---- Its ammo: a type of its own ------------------------------------------------------
+//
+// A weapon's ammo is an ammodef (weapondef +0x1C; N64 struct weaponammo, 0x14 bytes):
+//   +0 s32 the ammo type, +4 the casing, +8 s16 the clip size, +0x0C the reload animation,
+//   +0x10 flags.
+// The Magnum's is {type 10 (AMMOTYPE_MAGNUM), clip 6}. Copied as it is, Chronos would share
+// the Magnum's reserve (up to 200 rounds). So its copy gets a type of its own, AMMOTYPE_DART
+// (17): defined by the game, used by no weapon, and below 20, so multiplayer ammo crates can
+// carry it (setup.c, `priammotype < 20`). How much of a type a player can carry besides the
+// clip is that type's capacity in g_AmmoTypes (12 bytes per type, +0 s32): the Rules'
+// max_ammo less a clip (main.cpp PdSlowFrame keeps it so).
+constexpr uint32_t kDefAmmo = 0x1C;
+constexpr uint32_t kAmmoDefSize = 0x14;
+constexpr uint32_t kAmmoDefClip = 0x08;
+constexpr uint32_t kAmmoTypes = 0x825CDAA8;  // g_AmmoTypes
+constexpr uint32_t kAmmoTypeSize = 12;
+constexpr uint32_t kAmmoType = 17;           // AMMOTYPE_DART
+constexpr int32_t kClip = 6;                 // the Magnum's clip, which Chronos keeps
+constexpr uint32_t kEntryAmmoType = 1;       // the multiplayer table entry: its crates' ammo type
+constexpr uint32_t kPlayerAmmoHeld = 6096;   // player: ammoheldarr, s32 reserve rounds by type
+
+// Gives weapon `number`'s definition its own ammodef (the Magnum's, with Chronos's type), and
+// its multiplayer table entry (`entry`, 0 if none) crates of that type.
+template <typename Alloc>
+inline void InstallAmmo(uint8_t* base, uint32_t weapons_table, uint32_t number, uint32_t entry, Alloc alloc) {
+  const uint32_t def = LoadU32(base, weapons_table + number * 4);
+  const uint32_t ammo = def ? LoadU32(base, def + kDefAmmo) : 0;
+  const uint32_t copy = ammo ? alloc(kAmmoDefSize) : 0;
+  if (!copy) return;
+  std::memcpy(base + copy, base + ammo, kAmmoDefSize);
+  StoreU32(base, copy + 0, kAmmoType);
+  StoreU32(base, def + kDefAmmo, copy);
+  if (entry) base[entry + kEntryAmmoType] = uint8_t(kAmmoType);
+}
+// The reserve a player may carry for the most rounds `max_ammo` (clip included).
+inline int32_t ReserveCapacity(int32_t max_ammo) { return std::max(max_ammo - kClip, 0); }
+
 // ---- The charge: the whole clip ------------------------------------------------------
 //
 // bgun_tick_mauler_charge (sub_82175F98) raises a hand's charge (hand+572, a float,
@@ -236,7 +276,7 @@ inline float BeamWidth(uint32_t beam) {
 // The settings (the host's, in a match: step 6). Percentages are of normal speed.
 struct Rules {
   float seconds = 15.0f;       // a primary hit's slow
-  float full_charge = 2.5f;    // a fully charged hit's slow lasts this much longer
+  float full_charge = 3.0f;    // a fully charged hit's slow lasts this much longer
   int32_t move = 50;           // movement (and stick aim) speed, %
   int32_t aim = 30;            // mouse aim speed, %
   int32_t fire = 50;           // gun speed (fire rate, charge, reload), %
@@ -247,11 +287,13 @@ struct Rules {
   // Chronos's temporal effects (0 turns one off):
   float max_seconds = 60.0f;   // time debt: the most slow that stacked hits can pile up
   int32_t stack_step = 10;     // time debt: each further stack takes this many % more speed (floor 15%)
-  int32_t kill_stacks = 3;     // time's up: the hit that makes this many stacks kills (0 = never)
+  int32_t max_stacks = 3;      // time debt: the most stacks; a hit beyond them changes nothing
+  int32_t full_stacks = 2;     // time debt: the stacks a fully charged hit counts as
   float steal = 3.0f;          // stolen time: the shooter's combat boost per hit, seconds
   float steal_full = 8.0f;     // ... per fully charged hit
   bool age_clip = true;        // aged clip: a hit empties the victim's loaded rounds
-  float rewind = 3.0f;         // rewind: a full charge throws the victim back this many seconds (0 = off)
+  int32_t max_ammo = 30;       // the most rounds a player can carry for it, the clip's 6 included
+  float rewind = 10.0f;        // rewind: a full charge throws the victim back this many seconds (0 = off)
   float poison_seconds = 8.0f; // how long the poison lasts (one tick a second)
   float poison_damage = 0.3f;  // the damage of each tick (chr_damage units; full health is about 8)
 };
@@ -263,19 +305,20 @@ inline Rules g_rules;
 // joined PC uses what it last heard. Blob: [version], then u16s (big-endian): seconds x10,
 // full charge x10, move, aim, fire, blur, blur after a full charge, poison seconds x10,
 // poison damage x100, sway x10, sway after a full charge x10, the most slow x10, the stack
-// step, the kill stacks, stolen time x10, stolen time per full charge x10, aged clip
-// (0/1), rewind x10.
+// step, stolen time x10, stolen time per full charge x10, aged clip
+// (0/1), rewind x10, the most ammo, the most stacks, a full charge's stacks.
 constexpr uint32_t kBlobKey = 0x534C4F57;  // "SLOW"
-constexpr uint8_t kBlobVersion = 3;
-constexpr int kBlobValues = 18;
+constexpr uint8_t kBlobVersion = 4;  // 4: time's up removed; the most ammo, the stack cap added
+constexpr int kBlobValues = 20;
 
 inline bool operator!=(const Rules& a, const Rules& b) {
   return a.seconds != b.seconds || a.full_charge != b.full_charge || a.move != b.move || a.aim != b.aim ||
          a.fire != b.fire || a.blur != b.blur || a.blur_full != b.blur_full ||
          a.poison_seconds != b.poison_seconds || a.poison_damage != b.poison_damage || a.sway != b.sway ||
          a.sway_full != b.sway_full || a.max_seconds != b.max_seconds || a.stack_step != b.stack_step ||
-         a.kill_stacks != b.kill_stacks || a.steal != b.steal || a.steal_full != b.steal_full ||
-         a.age_clip != b.age_clip || a.rewind != b.rewind;
+         a.steal != b.steal || a.steal_full != b.steal_full ||
+         a.age_clip != b.age_clip || a.rewind != b.rewind ||
+         a.max_ammo != b.max_ammo || a.max_stacks != b.max_stacks || a.full_stacks != b.full_stacks;
 }
 
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
@@ -283,9 +326,10 @@ inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
                             r.fire, r.blur, r.blur_full, int32_t(r.poison_seconds * 10.0f + 0.5f),
                             int32_t(r.poison_damage * 100.0f + 0.5f), int32_t(r.sway * 10.0f + 0.5f),
                             int32_t(r.sway_full * 10.0f + 0.5f), int32_t(r.max_seconds * 10.0f + 0.5f),
-                            r.stack_step, r.kill_stacks, int32_t(r.steal * 10.0f + 0.5f),
+                            r.stack_step, int32_t(r.steal * 10.0f + 0.5f),
                             int32_t(r.steal_full * 10.0f + 0.5f), r.age_clip ? 1 : 0,
-                            int32_t(r.rewind * 10.0f + 0.5f)};
+                            int32_t(r.rewind * 10.0f + 0.5f), r.max_ammo, r.max_stacks,
+                            r.full_stacks};
   std::vector<uint8_t> blob{kBlobVersion};
   for (const int32_t v : values) {
     const uint32_t u = uint32_t(std::clamp(v, 0, 0xFFFF));
@@ -310,11 +354,13 @@ inline bool DecodeBlob(const std::vector<uint8_t>& blob, Rules* r) {
   r->sway_full = float(at(10)) / 10.0f;
   r->max_seconds = float(at(11)) / 10.0f;
   r->stack_step = at(12);
-  r->kill_stacks = at(13);
-  r->steal = float(at(14)) / 10.0f;
-  r->steal_full = float(at(15)) / 10.0f;
-  r->age_clip = at(16) != 0;
-  r->rewind = float(at(17)) / 10.0f;
+  r->steal = float(at(13)) / 10.0f;
+  r->steal_full = float(at(14)) / 10.0f;
+  r->age_clip = at(15) != 0;
+  r->rewind = float(at(16)) / 10.0f;
+  r->max_ammo = at(17);
+  r->max_stacks = at(18);
+  r->full_stacks = at(19);
   return true;
 }
 
@@ -329,7 +375,6 @@ struct State {
   int32_t stacks = 0;          // time debt: the hits within this slow (it outlasts death)
   // Done from the player's own tick (main.cpp PdSlowPlayerTick), where game functions can
   // be called with g_Vars.currentplayer = this PC's player:
-  bool kill_due = false;       // time's up
   bool rewind_due = false;     // rewind
   bool age_due = false;        // aged clip
 };
@@ -350,7 +395,7 @@ struct Place {
   float x, y, z, theta;
   int16_t room;
 };
-constexpr int kHistoryFrames = 600;  // 10 s at 60 frames a second (rewind is at most that)
+constexpr int kHistoryFrames = 900;  // 15 s at 60 frames a second (rewind is at most that)
 inline Place g_history[kHistoryFrames];
 inline int g_history_next = 0, g_history_count = 0;
 inline void Remember(const Place& p) {
@@ -411,29 +456,45 @@ inline void SwayOffset(float t60, float degrees, float* theta, float* verta) {
   *verta = degrees * 0.6f * std::sin(kTwoPi * t60 / (1.9f * 60.0f) + 1.0f);
 }
 
-// A Slow Gun hit on the local player: the slow starts again from its full length (a
-// new hit does not add to what is left, but a stronger one is not cut short by a
-// weaker one).
-inline void Start(uint32_t tier, int32_t attacker) {
+// A Slow Gun hit on the local player. Returns false for a hit that changes nothing (the
+// stacks were already at their most).
+inline bool Start(uint32_t tier, int32_t attacker) {
   const float length = g_rules.seconds * 60.0f * TierLength(g_rules, tier);
   // Time debt: a hit while slowed adds its time to what is left (up to max_seconds) and
-  // one stack; a first hit starts at one stack.
+  // its stacks (a full charge full_stacks, any other hit 1), up to max_stacks. Once the
+  // stacks are at their most, a hit changes nothing: no time, no fresh poison, no aged
+  // clip, no rewind. So stacking shots is capped, and a full charge gets there faster.
+  const int32_t add = tier >= kTierFull ? g_rules.full_stacks : 1;
   if (g_state.left60 > 0.0f) {
+    if (g_state.stacks >= g_rules.max_stacks) return false;
     g_state.left60 = std::min(g_state.left60 + length, std::max(g_rules.max_seconds * 60.0f, length));
-    ++g_state.stacks;
+    g_state.stacks = std::min(g_state.stacks + add, g_rules.max_stacks);
   } else {
     g_state.left60 = length;
-    g_state.stacks = 1;
+    g_state.stacks = std::min(add, g_rules.max_stacks);
   }
   g_state.tier = std::max(g_state.tier, tier);
   g_state.attacker = attacker;
-  // Time's up: enough stacks kill (the stacks start again from one after it).
-  if (g_rules.kill_stacks > 0 && g_state.stacks >= g_rules.kill_stacks) g_state.kill_due = true;
   g_state.age_due = g_rules.age_clip;
   if (tier >= kTierFull && g_rules.rewind > 0.0f) g_state.rewind_due = true;
   // The poison starts again too: a tick a second from now, for poison_seconds.
   g_state.poison_left60 = g_rules.poison_seconds * 60.0f;
   g_state.poison_next60 = 60.0f;
+  return true;
+}
+
+// The cure: this PC's player, slowed, hit someone else with Chronos. Everything ends at
+// once, whatever the stacks: the slow, the poison, the stacks, the effects still due, and
+// (main.cpp PdSlowTick, through g_cure_due) the blur and the breathing the slow held up.
+// The sway just stops where it is: the view keeps whatever turn it had, as when a slow runs
+// out. Returns whether there was a slow to end.
+inline bool g_cure_due = false;
+inline bool Cure() {
+  if (g_state.left60 <= 0.0f) return false;
+  g_state = {};
+  g_sway = {};
+  g_cure_due = true;
+  return true;
 }
 
 // The poison's clock for one frame of `dt60` 60ths (the player alive): counts the ticks
@@ -459,6 +520,13 @@ inline float Factor(int32_t percent) {
 
 // For the mouse look, read on the input thread.
 inline std::atomic<float> g_aim_factor{1.0f};
+
+// For the countdown on the victim's screen (perfect_dark_app.h DrawChronosCountdown), read
+// on the UI thread: the seconds of slow left (0 when not slowed), the stacks, and whether
+// the player is dead (the time waits for the next life).
+inline std::atomic<float> g_hud_seconds{0.0f};
+inline std::atomic<int32_t> g_hud_stacks{0};
+inline std::atomic<bool> g_hud_paused{false};
 
 // Scales g_Vars' frame clock by `factor`. The two integer counts keep their remainders
 // from frame to frame, so a 50% clock alternates lvupdate60 1, 0, 1, 0... instead of

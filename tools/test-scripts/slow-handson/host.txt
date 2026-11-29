@@ -3,11 +3,14 @@
 # game\DataFiles\override). Runs after lobby-host.txt. Both players get the Slow Gun
 # (0x44), the Reaper (20, to feel the slowed fire rate) and a real DY357 Magnum (8) to
 # compare; the host's extra weapon slots are all Slow Guns (table index 50), so its
-# pickups lie around. The default rules: a shot slows for 15 s (a full charge 37.5 s),
+# pickups lie around. The default rules: a shot slows for 15 s (a full charge 45 s),
 # movement 50%, mouse aim 30%, fire 50%, blur/breathing/sway, the poison 8 ticks of 0.3
 # (about 30% of health), the slow carries into the next life; Chronos's temporal effects:
-# hits stack (time adds up to 60 s, each stack -10% speed), the 3rd stack kills, a hit
-# empties the victim's clip, a full charge rewinds the victim 3 s, the shooter gets 3 s
+# hits stack (time adds up to 60 s, each stack -10% speed, at most 3 stacks, a full
+# charge counts as 2; a hit at 3 stacks changes nothing), a hit empties the victim's
+# clip, a full charge rewinds the victim 10 s, the victim sees a countdown, Chronos carries
+# at most 30 rounds (its own ammo type), a slowed player who hits someone
+# is cured of everything, blur included (the countdown goes), the shooter gets 3 s
 # (8 s for a full charge) of combat boost per hit.
 
 cvar pd_mp_weapons 50,50,50,50,50,50,50,50,50,50

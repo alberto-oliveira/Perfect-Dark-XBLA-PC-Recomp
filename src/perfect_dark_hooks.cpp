@@ -834,6 +834,14 @@ void PdHookSlowAsMauler(PPCRegister& weapon) {
   PdHookCustomAsBase(weapon);
 }
 
+// weapon_get_pickup_ammo_qty (sub_8220CB10) at its exit (r3 = the rounds, r31 = the weapon
+// object, its weapon number at +92): a Chronos pickup gives one clip of its own ammo type,
+// which the game's table of pickup amounts does not know.
+void PdHookSlowPickupAmmo(PPCRegister& r3, PPCRegister& r31) {
+  if (r31.u32 == 0 || HookBase()[r31.u32 + 92] != pd::slow::kWeaponSlow) return;
+  r3.u64 = uint32_t(pd::slow::kClip);
+}
+
 // The gun renderer (sub_821761F8) just before it blends a charging Mauler's colour
 // (`bl colour_blend` at 0x821767D0; r3 = the colour it blends towards, r29 = the hand):
 // a Slow Gun blends towards its own colour.

@@ -14,7 +14,10 @@ track 30
 stick 0 -32767 6000          # backwards, away from the host, still moving when hit
 track off
 pos after-walk
-waitsignal host-done 1 60
+waitsignal rewound 1 60
+shot chronos-rewind
 pos after-rewind
+waitsignal host-done 1 60
+waitsignal freed 1 60        # Zqclient's cure shot at this player
 signal client-done-{copy}
 log slow-chronos: client done

@@ -6535,6 +6535,38 @@ class PerfectDarkApp : public rex::ReXApp {
                   IM_COL32(230, 245, 255, int(255 * alpha)), text.c_str());
   }
 
+  // Chronos (pd_slow.h): while this PC's player is slowed, how long it has left, at the top
+  // of the picture: "CHRONOS 12", the stacks after it ("x2") when there is more than one,
+  // and "(waiting)" while the player is dead (the time stops until the next life). The numbers come from
+  // the game thread (PdSlowTick) through atomics.
+  static void DrawChronosCountdown() {
+    const float seconds = pd::slow::g_hud_seconds.load();
+    // Gone once the slow ends (run out, or cured by hitting someone): the box
+    // disappearing tells the player it is over.
+    if (seconds <= 0.0f) return;
+    const int32_t stacks = pd::slow::g_hud_stacks.load();
+    char text[64];
+    std::snprintf(text, sizeof(text), "CHRONOS  %d%s%s", int(std::ceil(seconds)),
+                  stacks > 1 ? ("  x" + std::to_string(stacks)).c_str() : "",
+                  pd::slow::g_hud_paused.load() ? "  (waiting)" : "");
+    ImGuiIO& io = ImGui::GetIO();
+    const PictureRect pic = PicturePixels(io);
+    const float scale = pic.h / 720.0f;
+    ImFont* font = ImGui::GetFont();
+    const float size = 24.0f * scale;
+    const ImVec2 extent = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text);
+    const ImVec2 pad(14.0f * scale, 6.0f * scale);
+    const ImVec2 min(pic.x + (pic.w - extent.x) * 0.5f - pad.x, pic.y + 90.0f * scale);
+    const ImVec2 max(min.x + extent.x + pad.x * 2.0f, min.y + extent.y + pad.y * 2.0f);
+    // The last 3 seconds blink, so the end is easy to see coming.
+    const bool blink = seconds <= 3.0f && std::fmod(seconds, 0.5f) < 0.25f;
+    ImDrawList* draw = ImGui::GetForegroundDrawList();
+    draw->AddRectFilled(min, max, IM_COL32(30, 8, 48, 170), 5.0f * scale);
+    draw->AddRect(min, max, IM_COL32(176, 80, 255, 220), 5.0f * scale, 0, 1.5f * scale);
+    draw->AddText(font, size, ImVec2(min.x + pad.x, min.y + pad.y),
+                  blink ? IM_COL32(128, 255, 48, 255) : IM_COL32(230, 210, 255, 255), text);
+  }
+
   // ---- Combat Simulator player pages --------------------------------------
   // Player Setup's three pages were split by where the game put them rather
   // than by what they do: Control carried the aiming settings *and* seven
@@ -9740,6 +9772,7 @@ inline void PerfectDarkInputTracker::OnDraw(ImGuiIO& /*io*/) {
   PerfectDarkApp::TickMatchDetails();
   PerfectDarkApp::TickNetHandicaps();
   PerfectDarkApp::DrawPrivateMatchNotice();
+  PerfectDarkApp::DrawChronosCountdown();
   PerfectDarkApp::TickControllerPrompts();
   PerfectDarkApp::TickTitlePrompt();
   PerfectDarkApp::TickTextOverrides();
