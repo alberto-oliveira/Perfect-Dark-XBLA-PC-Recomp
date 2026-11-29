@@ -6080,6 +6080,9 @@ class PerfectDarkApp : public rex::ReXApp {
                                : TestFindRow(mem, layout, ts::ParseHex(arg(0)));
       if (r < 0) return hold(timeout_arg);
       const MenuRow& row = layout.rows[size_t(r)];
+      // A list row (the Arena page's list) is already open: A would take the
+      // entry it is on, so `choose` sets the entry first and presses A after.
+      const bool plain_list = c.verb == "choose" && MenuItemIsList(row.type);
       switch (test_phase_) {
         case 0:  // move the highlight there, and give the game a few frames to see it
           WriteGuestU32(mem, layout.dialog + 0x08, row.item);
@@ -6091,13 +6094,13 @@ class PerfectDarkApp : public rex::ReXApp {
             test_phase_ = 0;
             return hold(timeout_arg);
           }
-          TestPressA(now);
+          if (!plain_list) TestPressA(now);
           if (c.verb != "choose") return TestStep::kDone;
           test_phase_ = 2;
           return TestStep::kHold;
-        case 2: {  // choose: once the dropdown is open, put its selection on the option
+        case 2: {  // choose: once the dropdown is open (or on a list), put its selection on the option
           MenuListState list;
-          if (!layout.dimmed || !MenuReadList(mem, row, &list)) return hold(timeout_arg);
+          if ((!plain_list && !layout.dimmed) || !MenuReadList(mem, row, &list)) return hold(timeout_arg);
           // As the menu mouse does: the dropdown's own tick keeps the index in
           // range, and A confirms it.
           WriteGuestS16(mem, list.at + 2, int16_t(std::atoi(arg(1).c_str())));
@@ -6331,6 +6334,11 @@ class PerfectDarkApp : public rex::ReXApp {
         const uint32_t value = uint32_t(std::strtoul(arg(1).c_str(), nullptr, 16));
         WriteGuestU32(mem, addr, value);
         REXLOG_INFO("[test] poke {:08X} = {:08X}", addr, value);
+      } else if (c.verb == "pokeb") {  // pokeb <addr> <value>: a guest byte, both hex (e.g. the arena)
+        const uint32_t addr = uint32_t(std::strtoul(arg(0).c_str(), nullptr, 16));
+        const uint32_t value = uint32_t(std::strtoul(arg(1).c_str(), nullptr, 16));
+        *mem->TranslateVirtual<uint8_t*>(addr) = uint8_t(value);
+        REXLOG_INFO("[test] pokeb {:08X} = {:02X}", addr, value & 0xFF);
       } else if (c.verb == "watch") {  // watch <start> <end>: log guest writes there (hex), and who made them
         pd_watch::ArmMemoryWriteWatchRange(mem, uint32_t(std::strtoul(arg(0).c_str(), nullptr, 16)),
                                            uint32_t(std::strtoul(arg(1).c_str(), nullptr, 16)));
