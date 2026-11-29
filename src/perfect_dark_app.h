@@ -57,6 +57,7 @@
 #include "pd_player.h"         // test pipe: the local player (give, look, tp, ...)
 #include "pd_slow.h"           // the Slow Gun: a slowed player aims slower
 #include "pd_stages.h"         // pd_solo_stages: the solo mission stages as arenas
+#include "pd_weapon_settings.h"  // the custom weapons' settings, commented, in perfect_dark.toml
 #include <rex/input/sdl/sdl_input_driver.h>
 #include <rex/cvar.h>
 #include <rex/diag_timing.h>
@@ -8480,6 +8481,8 @@ class PerfectDarkApp : public rex::ReXApp {
     // Plume's gpu = d3d12 / vulkan is this run's, not the player's: the file keeps theirs.
     if (gpu_forced_) rex::cvar::SetFlagByName("gpu", config_gpu_);
     rex::cvar::SaveConfig(app->config_path());
+    // The save drops comments and default values: the custom weapons' block goes back in.
+    pd::weapon_settings::Write(app->config_path());
     if (gpu_forced_) rex::cvar::SetFlagByName("gpu", forced_gpu_);
     if (pending_language_) {
       rex::cvar::SetFlagByName("user_language", std::to_string(running_language_));
@@ -8894,6 +8897,8 @@ class PerfectDarkApp : public rex::ReXApp {
     }
     SyncPresentAspect();
     config_resolution_scale_ = ReadConfigResolutionScale(config_path());
+    // The custom weapons' settings, each with a comment, at the end of perfect_dark.toml.
+    if (!config_path().empty()) pd::weapon_settings::Write(config_path());
     running_language_ = ConfiguredLanguage();
     REXLOG_INFO("[system] game text language {}{}", running_language_,
                 GameTextIsEnglish() ? " (English)" : "");
