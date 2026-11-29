@@ -143,13 +143,9 @@ current menu, and the selected option of an open dropdown.
 - `cham-handson` (2 copies, `-ExtraArgs pd_file_override`, make_chameleon.py's files
   installed): both players get the Chameleon (0x4F), a silenced Falcon 2 and the Phoenix,
   with Chameleon pickups in the extra slots, then play by hand.
-- `cham-r1` (2 copies), `cham-r2` (3 copies), `cham-r3` (3 copies: the host's rules, the Sonar Pulse), `cham-skin` (2 copies, `-ExtraArgs
-  pd_file_override`): the Chameleon's development tests (fire rate, through walls, tracer,
-  Sonar Pulse; the cloak seen by two bystanders, Stillness, Mutual sight, death; its own
-  model). They use its TEMP_CHAM settings (`pd_cham_debug`, `pd_cham_debug_nocloak`,
-  `pd_cham_debug_noxray`).
 
 The Carom LX's development scenarios (bounces, hits, Stream, wall sweeps) need
 its debug code back: they are in `tools/debug-bank/ricochet-laser-scenarios/`. So do
 Chronos's (probe, fire rate, slow, poison, tint, model, temporal effects):
-`tools/debug-bank/slow-gun-scenarios/`.
+`tools/debug-bank/slow-gun-scenarios/`. The Chameleon's (fire rate, through walls, cloak seen by
+bystanders, Sonar Pulse and host rules, model) are in `tools/debug-bank/chameleon-scenarios/`.

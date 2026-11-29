@@ -2216,15 +2216,10 @@ constexpr uint8_t kPropTypePlayer = 6;                       // prop->type (N64 
 // the shot's gset (r22), `disarm` (r9) and `blur_code` (r10) what it sends, r3/r4 the
 // attacker's and the victim's player numbers. A Slow Gun hit is sent as disarm + its
 // tier (pd_slow.h); any other hit goes as the game made it.
-REXCVAR_DECLARE(bool, pd_cham_debug);  // TEMP_CHAM (defined with the Chameleon's settings)
 void PdSlowHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4) {
   namespace slow = pd::slow;
   const uint8_t weapon = base[gset + slow::kGsetWeapon];
   if (weapon == pd::cham::kWeapon) pd::cham::g_shot_hit_player = true;  // the game's own test hit a player
-  // TEMP_CHAM: every Chameleon hit this PC's shots make (shooter's PC).
-  if (weapon == pd::cham::kWeapon && REXCVAR_GET(pd_cham_debug)) {
-    REXLOG_INFO("[cham] debug hit sent: args 0x{:08X} 0x{:08X}, function {}", r3, r4, base[gset + slow::kGsetFunction]);
-  }
   if (weapon != slow::kWeaponSlow) return;
   if (slow::g_poisoning) return;  // the poison's own damage: not a new hit
   const uint32_t function = base[gset + slow::kGsetFunction];
@@ -2671,7 +2666,6 @@ void PdChamShotHit(PPCContext& ctx, uint8_t* base) {
   call.r7.u64 = pl::PropOf(base, shooter);
   sub_8212DDE0(call, base);  // chr_damage_by_laser
   cham::g_shot_hit_player = true;
-  REXLOG_INFO("[cham] through-wall hit on player {}", victim);  // TEMP_CHAM
 }
 
 // The local player's move tick before its input step (0x820F4DB0): movement and stick aim
@@ -2720,12 +2714,6 @@ REXCVAR_DEFINE_INT32(pd_cham_sonar_rounds, 0, "PerfectDark", "Chameleon: the rou
 REXCVAR_DEFINE_DOUBLE(pd_cham_sonar_cooldown, 8.0, "PerfectDark", "Chameleon: seconds between Sonar Pulses");
 REXCVAR_DEFINE_BOOL(pd_cham_stillness, true, "PerfectDark", "Chameleon: a holder standing still is invisible");
 REXCVAR_DEFINE_BOOL(pd_cham_mutual, true, "PerfectDark", "Chameleon: holders see each other despite the cloak");
-// TEMP_CHAM: a once-a-second log of the Chameleon's state on this PC (development).
-REXCVAR_DEFINE_BOOL(pd_cham_debug, false, "PerfectDark", "TEMP_CHAM: log the Chameleon's state every second");
-REXCVAR_DEFINE_BOOL(pd_cham_debug_nocloak, false, "PerfectDark",
-                    "TEMP_CHAM: no cloak for Chameleon holders (to see its third-person model in tests)");
-REXCVAR_DEFINE_BOOL(pd_cham_debug_noxray, false, "PerfectDark",
-                    "TEMP_CHAM: no X-ray view for Chameleon holders (to see its first-person model in tests)");
 
 namespace {
 bool cham_hosting = false;
@@ -2781,65 +2769,7 @@ void PdChamRulesFrame() {
   cham::g_rules = host;
 }
 
-// TEMP_CHAM: what the Chameleon is doing on this PC, once a second.
-void PdChamDebugLog(const uint8_t* base) {
-  namespace cham = pd::cham;
-  namespace pl = pd::player;
-  static uint32_t last = 0;
-  const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
-  if (frame >= last && frame - last < 60) return;
-  last = frame;
-  for (int n = 0; n < 8; ++n) {
-    const uint32_t player = pl::Player(base, n);
-    const uint32_t prop = player ? pl::PropOf(base, player) : 0;
-    const uint32_t chr = prop ? pl::LoadU32(base, prop + 4) : 0;
-    if (!chr) continue;
-    REXLOG_INFO("[cham] debug frame {} player {}: weapon 0x{:02X} vision {} xray {:.0f}/{:.0f} devices 0x{:X} "
-                "cloaked {} pause {} fade 0x{:02X} speed {:.2f} dead {} loaded {}", frame, n, base[player + pl::kWeapon],
-                (base[player + cham::kPlayerVisionMode] << 8) | base[player + cham::kPlayerVisionMode + 1],
-                pl::LoadF32(base, player + cham::kPlayerXrayPropDist), pl::LoadF32(base, player + cham::kPlayerXrayBgDist),
-                pl::LoadU32(base, player + cham::kPlayerDevices),
-                (pl::LoadU32(base, chr + cham::kChrHidden) & cham::kChrHiddenCloaked) ? 1 : 0,
-                pl::LoadS16(base, chr + cham::kChrCloakPause), base[chr + cham::kChrCloakFade], cham::g_motion[n].speed,
-                pl::LoadU32(base, player + cham::kPlayerIsDead), int32_t(pl::LoadU32(base, player + cham::kPlayerHandLoaded)));
-  }
-  if (cham::g_sonar_left60 > 0.0f) {
-    std::lock_guard<std::mutex> lock(cham::g_marker_mutex);
-    for (const cham::Marker& m : cham::g_markers) {
-      REXLOG_INFO("[cham] debug sonar marker x {:.2f} y {:.2f} {:.1f} m{}", m.x, m.y, m.metres, m.behind ? " behind" : "");
-    }
-  }
-}
 }  // namespace
-
-// TEMP_CHAM: once a second, from this PC's player's own tick (PdTestPlayerTick): is there a
-// wall between this player's eyes and each other player's chest (the Carom's wall finder,
-// the visible geometry), and how far. Tells a through-wall hit from a plain one.
-void PdChamDebugWalls(PPCContext& ctx, uint8_t* base) {
-  namespace pl = pd::player;
-  if (!REXCVAR_GET(pd_cham_debug)) return;
-  static uint32_t last = 0;
-  const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
-  if (frame >= last && frame - last < 60) return;
-  last = frame;
-  const uint32_t me = pl::Player(base, 0);
-  const uint32_t my_prop = me ? pl::PropOf(base, me) : 0;
-  if (!my_prop) return;
-  const RicoScratch s(ctx);
-  const rico::Vec eye = RicoLoadVec(base, my_prop + pl::kPropPos);
-  for (int n = 1; n < 8; ++n) {
-    const uint32_t other = pl::Player(base, n);
-    const uint32_t prop = other ? pl::PropOf(base, other) : 0;
-    if (!prop) continue;
-    const rico::Vec chest = RicoLoadVec(base, prop + pl::kPropPos) + rico::Vec{0.0f, -20.0f, 0.0f};
-    rico::Vec at, normal;
-    int16_t room = -1;
-    const bool wall = RicoFindWallVisible(ctx, base, s, eye, chest, my_prop + pl::kPropRooms, &at, &normal, &room);
-    const rico::Vec d = chest - eye;
-    REXLOG_INFO("[cham] debug walls frame {}: player {} at {:.0f} units, {}", frame, n, rico::Length(d),
-                wall ? "a wall between" : "in plain sight");
-  }
-}
 
 // Once a frame (game thread): the rules, this PC's look settings, the shot's damage, how
 // each player moves (Stillness), the Sonar Pulse's clocks and markers, the HUD's numbers.
@@ -2873,7 +2803,6 @@ void PdChamFrame(uint8_t* base) {
   cham::g_hud_sonar = cham::g_sonar_left60 / 60.0f;
   cham::g_hud_cooldown = cham::g_sonar_cooldown60 / 60.0f;
   cham::g_hud_holding = cham::Holds(base, me) && pl::LoadU32(base, me + cham::kPlayerIsDead) == 0;
-  if (REXCVAR_GET(pd_cham_debug)) PdChamDebugLog(base);
 }
 
 // ---- Custom weapons (pd_custom_weapons.h) ----------------------------------------
@@ -3165,7 +3094,6 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   if (!player || pl::LoadU32(base, 0x82648BF8 + 1188) != player) return;  // not the local player's turn
   PdRicoTick(ctx, base);  // the Ricochet Laser's bounce beams (once a level frame)
   PdSlowPlayerTick(ctx, base);  // Chronos: stolen time, aged clip, rewind, poison
-  PdChamDebugWalls(ctx, base);  // TEMP_CHAM: walls between this player and the others
 
   if (pl::g_track_frames > 0) {
     const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
