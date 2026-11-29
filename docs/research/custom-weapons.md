@@ -642,6 +642,66 @@ unless marked otherwise.
 **Test scripts.** A script cannot "use" an object with `btn x`: X is Reload in this
 port.
 
+## Chameleon (branch chameleon, 2026-11-29)
+
+A stealth gun (weapon 0x4F, base the silenced Falcon 2, weapon 3): while it is held the
+player is cloaked and sees in X-ray, and its shots go through walls; its secondary, the
+Sonar Pulse, marks every other player on the holder's screen for a few seconds. Code:
+`src/pd_chameleon.h` (its header comment explains each part), hooks in
+`perfect_dark_config.toml` "Chameleon".
+
+### Static research (XBLA addresses)
+
+| What | Where | Notes |
+|---|---|---|
+| Farsight wall skip | shot_calculate_hits sub_821FBAA8, `cmplwi r10,22` at 0x821FBD6C (weapon from 328(r1)), then `visionmode == 1` | jump to 0x821FBF34 skips the whole wall loop; with no wall hit the later wall code (shot shortened 0x821FBF04, bullet holes 0x821FC278, sparks switch 0x821FC48C) is skipped too |
+| View mode | bgun_tick_gameplay2 sub_8217CD40: X-ray scanner branch 0x8217CE00 (r9 = 0, r29 = 2), scanner off at 0x8217CE50, Farsight 0x8217CE5C, join 0x8217CECC | player+16 u16 visionmode, +604 erasertime, ecol +601..603, epcol +632..634, gunsightoff +6092 |
+| X-ray range | level renderer sub_820D9270: `stfs f8,36(r29)` eraserpropdist at 0x820D93A4, `stfs f1,40(r29)` eraserbgdist at 0x820D9400 | from the stage's s16 +0x2E; Felicity: 400 |
+| RCP120 cloak | bgun_tick_gameplay2: devices check 0x8217CF08..0x8217CF28, `cmplwi r11,13` 0x8217CF2C, ammo drain to 0x8217D014, "not RCP120: clear 0x80" 0x8217D018, end 0x8217D0D4 | devicesactive player+196, DEVICE_CLOAKRCP120 0x80 |
+| chr cloak tick | sub_82108BD0, `cmplwi r9,13` at 0x8210904C | r9 dead after |
+| chr_uncloak_temporarily | sub_82108B90 (`li r11,120; sth r11,730(r31)` at 0x82108BB4) | chr_uncloak sub_82108AE8; cloakpause chr+730 |
+| chr_get_cloak_alpha | sub_821092E8, every path ends at 0x82109394 (r3) | chr+737: bit 0 cloakfadefinished, bits 1-7 cloakfadefrac |
+| hand attack switch | hand_tick_attack sub_821FC9D8 at 0x821FCB00 (r26 attack type, r27 weapon, r31 hand) | the switch knows types 1-12 |
+| gun not drawn in X-ray | gun renderer sub_821761F8, `cmplwi r6,1` at 0x8217627C | jump to 0x821762C0 draws it |
+
+XBLA difference: the RCP120's secondary (definition +0x18) is an automatic shot (type
+0x101) with the Cloak's name (0x4C74), not a special function as on the N64. A copy of it
+used as a special crashed the hand tick (sub_82174EC8 reads a shot function's +0x14 as
+its recoil settings).
+
+### Test results
+
+- R1 (2 copies, `cham-r1`, logs host 320-323): every click fires (8 of 8); the cloak comes
+  on, firing uncloaks for 120 frames; the X-ray view draws (purple/red, the walls pile up
+  close by). With the X-ray range at 2000, the game's own test still hit nothing through a
+  wall at 1180 units (it only tests players it counts as on screen), so the shooter's PC
+  tests the line itself (PdChamShotHit): 4 of 4 hits through the wall, the victim's PC got
+  the knockback. Sonar Pulse: started, refused on its cooldown, marker x 0 when facing
+  the client, -1.0 after a 30 degree turn. The client saw the host's name tag: the host had
+  just fired, so it was shown (the game hides a cloaked player's name, lv.c ~1212).
+- R2 (3 copies, `cham-r2`, logs host 324-326): on both bystanders' PCs the holder is
+  cloaked while it holds the gun, shown for 120 frames after firing (the radar shows it then
+  too), cloaked again after; the clip stays full (no cloak ammo); switching to the Falcon 2
+  shows it, switching back cloaks it; no cloak while dead; after the respawn the Chameleon
+  cloaks again. Stillness: standing still it is not drawn at all, walking it shimmers
+  (screenshots). Mutual sight: a bystander holding a Chameleon sees the host (in its X-ray
+  view), one without does not. In X-ray the game draws the holder's own gun in X-ray shading
+  (a pale ghost), whatever its texture.
+- Model (`cham-skin`, 2 copies, `-ExtraArgs pd_file_override`; the TEMP_CHAM settings turn
+  the cloak and X-ray off for it): `tools/models/make_chameleon.py`. Weapon 4 is the Falcon 2
+  with the SCOPE (the first runs used it by mistake); the silenced one is 3. Silenced
+  Falcon: first person 0x39C (mesh 0x9E5: sub-mesh 7 = the silencer, z 18.5..35.5; bone 40 =
+  the slide), third person model 0xFB = file 0x34E (mesh 0x844: one rigid group along -x,
+  the silencer x -105..-273), textures 0x14D1 / 0xF93. Files 0x283-0x286, slots
+  0xD0B/0xD0C, model 0x19E (MODEL_XRAYSPECS, one solo stage). The sub-meshes' env-map
+  strength (60) washed the scales out to silver: lowered to 20.
+- R3/R4 (3 copies, `cham-r3`, logs host 330, clients 287/078): the host's rules (reveal
+  3000 ms, sonar 6 s) reach both clients ("CHAM" blob) and a client's reveal follows them
+  (180 frames); the Sonar Pulse marks both clients for 6 s (one behind the view), costs 2
+  rounds (clip 8 -> 6), a second press on its cooldown is refused, and the radar shows the
+  cloaked client only during the pulse (its cloak check, `rlwinm r9,r10,0,2,2` at
+  0x821F5FB8 in the radar sub_821F5D10, hooked at 0x821F5FBC).
+
 ## Test tools added (branch weapon-research)
 
 The pipe commands `give`, `equip`, `look`, `face <player|gamertag> [verta]`,

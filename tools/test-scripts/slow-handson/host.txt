@@ -2,7 +2,7 @@
 # match, started with -ExtraArgs pd_file_override (make_slowgun.py's files in
 # game\DataFiles\override). Runs after lobby-host.txt. Both players get the Slow Gun
 # (0x44), the Reaper (20, to feel the slowed fire rate) and a real DY357 Magnum (8) to
-# compare; the host's extra weapon slots are all Slow Guns (table index 50), so its
+# compare; the host's extra weapon slots are all Slow Guns (table index 49), so its
 # pickups lie around. The default rules: a shot slows for 15 s (a full charge 45 s),
 # movement 50%, mouse aim 30%, fire 50%, blur/breathing/sway, the poison 8 ticks of 0.3
 # (about 30% of health), the slow carries into the next life; Chronos's temporal effects:
@@ -13,7 +13,7 @@
 # is cured of everything, blur included (the countdown goes), the shooter gets 3 s
 # (8 s for a full charge) of combat boost per hit.
 
-cvar pd_mp_weapons 50,50,50,50,50,50,50,50,50,50
+cvar pd_mp_weapons 49,49,49,49,49,49,49,49,49,49
 waitplayers {players} 120
 waitsignal ready {clients} 120
 wait 1000

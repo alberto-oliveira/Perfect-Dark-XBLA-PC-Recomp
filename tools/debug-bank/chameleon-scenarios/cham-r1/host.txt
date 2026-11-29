@@ -1,0 +1,97 @@
+# Scenario "cham-r1" (Chameleon, R1): 2 copies. Runs after lobby-host.txt.
+# The Chameleon (0x4F) on the host: its X-ray view, the fire rate ([cham] debug attack
+# lines), shots through walls (the [cham] debug walls lines say whether a wall stood
+# between; [cham] debug hit sent = a hit), its tracer, the Sonar Pulse (started, then
+# refused on cooldown; marker lines, x about 0 when facing the client, then off to one
+# side after a turn). Needs pd_cham_debug (set below).
+
+cvar pd_cham_debug true
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+give 0x4F
+equip 0x4F
+wait 2500
+shot r1-xray                 # the Chameleon in first person, the X-ray view
+pos start
+log cham-r1: clicks (fire rate)
+trig 0 255 60
+wait 150
+trig 0 255 60
+wait 150
+trig 0 255 60
+wait 150
+trig 0 255 60
+wait 150
+trig 0 255 60
+wait 150
+trig 0 255 60
+wait 150
+trig 0 255 60
+wait 150
+trig 0 255 60
+wait 1500
+btn x                        # reload
+wait 2500
+log cham-r1: through walls (spots of the first run: a wall between, 1180 units)
+waitsignal client-placed 1 60
+tp -311 -321 -921
+wait 1000
+face Zqclient
+wait 1500
+shot r1-wall-1
+trig 0 255 60
+wait 400
+trig 0 255 60
+wait 400
+trig 0 255 60
+wait 400
+trig 0 255 60
+wait 2500
+pos wall
+btn x
+wait 2500
+log cham-r1: plain sight and the tracer
+tp near Zqclient 450
+wait 800
+signal look-host
+face Zqclient
+wait 1200
+signal fire-1
+trig 0 255 60
+wait 40
+shot r1-tracer
+wait 60
+shot r1-tracer-b
+wait 1500
+face Zqclient 0 8
+signal fire-2
+trig 0 255 60
+shot r1-tracer-side
+wait 2500
+btn x
+wait 2500
+log cham-r1: sonar pulse
+face Zqclient
+btn rb                       # the secondary: Sonar Pulse
+wait 1500
+trig 0 255 60
+wait 1500                    # markers: x about 0
+face Zqclient 0 30
+wait 1500                    # markers: x off to one side (30 degrees turned)
+trig 0 255 60                # refused: cooldown
+wait 4000
+pos sonar
+btn rb                       # back to the shot
+wait 1500
+log cham-r1: switch weapon (X-ray off)
+give 2
+equip 2
+wait 2500
+shot r1-falcon               # a real Falcon 2: normal view
+pos end
+signal host-done
+log cham-r1: host done

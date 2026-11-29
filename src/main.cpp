@@ -10,6 +10,7 @@
 #include "pd_custom_weapons.h"  // new weapons under borrowed weapon numbers
 #include "pd_ricochet.h"        // the Ricochet Laser
 #include "pd_slow.h"            // the Slow Gun
+#include "pd_chameleon.h"       // the Chameleon
 #include "pd_player.h"  // the local player, for test scripts
 #include "pd_file_override.h"  // custom gun models: loose files over packed ones
 
@@ -1871,8 +1872,10 @@ void RicoDrawBounces(PPCContext& ctx, uint8_t* base, uint32_t shooter, rico::Vec
 // 112(r1)); g_Vars.currentplayer = the player who fired, on every PC.
 void PdRicoTick(PPCContext& ctx, uint8_t* base);
 void PdSlowShotHit(PPCContext& ctx, uint8_t* base);
+void PdChamShotHit(PPCContext& ctx, uint8_t* base);
 void PdRicoShot(PPCContext& ctx, uint8_t* base) {
   PdSlowShotHit(ctx, base);  // the Slow Gun: who its shot hit (the tint)
+  PdChamShotHit(ctx, base);  // the Chameleon: a hit through walls the game's test missed
   namespace pl = pd::player;
   const uint32_t player = pl::LoadU32(base, pl::kGVars + 1188);
   if (!player) return;
@@ -2216,6 +2219,7 @@ constexpr uint8_t kPropTypePlayer = 6;                       // prop->type (N64 
 void PdSlowHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4) {
   namespace slow = pd::slow;
   const uint8_t weapon = base[gset + slow::kGsetWeapon];
+  if (weapon == pd::cham::kWeapon) pd::cham::g_shot_hit_player = true;  // the game's own test hit a player
   if (weapon != slow::kWeaponSlow) return;
   if (slow::g_poisoning) return;  // the poison's own damage: not a new hit
   const uint32_t function = base[gset + slow::kGsetFunction];
@@ -2623,6 +2627,47 @@ void PdSlowShotHit(PPCContext& ctx, uint8_t* base) {
   if (shooter_number >= 0 && shooter_number < 8) slow::g_marked60[shooter_number] = 0.0f;
 }
 
+// shot_create right after its shot_calculate_hits (0x821FC9B8; the shot's start at 144(r1),
+// its direction at 112(r1); g_Vars.currentplayer = the shooter): a Chameleon shot fired on
+// this PC that the game's own test let through without hitting a player (it tests only the
+// players it counts as on screen) is tested again here, along its whole line up to the
+// X-ray distance, walls or not: the first player on it (SlowFirstPlayer, the body capsule)
+// takes the shot's damage through chr_damage_by_laser (sub_8212DDE0: r3 chr, f1 damage, r5
+// direction, r6 gset, r7 the attacker's prop), as a Carom LX bounce does. Other PCs replay
+// the shot too, but only the shooter's PC deals its damage, as the game does.
+void PdChamShotHit(PPCContext& ctx, uint8_t* base) {
+  namespace cham = pd::cham;
+  namespace pl = pd::player;
+  const uint32_t shooter = GuestU32(base, kGVarsCurrentPlayer);
+  if (!cham::IsLocalPlayer(base, shooter) || !cham::Holds(base, shooter)) return;
+  if (cham::g_shot_hit_player) return;  // the game's own test hit someone
+  const uint32_t hand = shooter + pd::custom::kPlayerHands + (ctx.r31.u32 & 1) * pd::custom::kHandSize;
+  if (base[hand + 3] != 0) return;  // the hand's gset +3 = the function: only the shot (0)
+  rico::Vec dir = RicoLoadVec(base, ctx.r1.u32 + 112);
+  const float len = rico::Length(dir);
+  if (len < 0.001f) return;
+  dir = dir * (1.0f / len);
+  const rico::Vec from = RicoLoadVec(base, ctx.r1.u32 + 144);
+  const rico::Vec to = from + dir * float(cham::g_rules.xray_range);
+  const int victim = SlowFirstPlayer(base, from, to, shooter);
+  if (victim < 0) return;
+  const uint32_t victim_prop = pl::PropOf(base, pl::Player(base, victim));
+  const uint32_t chr = victim_prop ? pl::LoadU32(base, victim_prop + 4) : 0;
+  if (!chr) return;
+  const RicoScratch s(ctx);
+  RicoStoreVec(base, s.from, dir);
+  pl::StoreU32(base, s.to, uint32_t(cham::kWeapon) << 24);  // gset {weapon, 0, 0, primary}
+  PPCContext call = ctx;
+  call.r1.u64 = s.Stack();
+  call.r3.u64 = chr;
+  call.f1.f64 = cham::g_rules.damage;
+  call.r5.u64 = s.from;
+  call.r6.u64 = s.to;
+  call.r7.u64 = pl::PropOf(base, shooter);
+  sub_8212DDE0(call, base);  // chr_damage_by_laser
+  cham::g_shot_hit_player = true;
+}
+
 // The local player's move tick before its input step (0x820F4DB0): movement and stick aim
 // run slower (the game puts the clock back at the tick's end).
 void PdSlowMoveClock(uint8_t* base) {
@@ -2651,6 +2696,115 @@ void PdSlowGunClockDone(uint8_t* base) {
   slow::g_gun_clock_scaled = false;
 }
 
+// ---- The Chameleon (pd_chameleon.h) ---------------------------------------------------
+// Its look, this PC's own:
+REXCVAR_DEFINE_STRING(pd_cham_beam_colour, "teal", "PerfectDark",
+                      "Chameleon: the colour of its shots' tracers (a name or #RRGGBB)");
+REXCVAR_DEFINE_INT32(pd_cham_beam_width, 150, "PerfectDark", "Chameleon: its tracers' width, % of the Laser's");
+REXCVAR_DEFINE_STRING(pd_cham_xray_colours, "scanner", "PerfectDark",
+                      "Chameleon: its X-ray view's colours (scanner or farsight)");
+REXCVAR_DEFINE_INT32(pd_cham_mutual_alpha, 150, "PerfectDark",
+                     "Chameleon: how visible another holder is while you hold one (0-255)");
+// How it plays (the host's in a match):
+REXCVAR_DEFINE_DOUBLE(pd_cham_damage, 1.1, "PerfectDark", "Chameleon: a shot's damage (full health is about 8)");
+REXCVAR_DEFINE_INT32(pd_cham_reveal_ms, 2000, "PerfectDark", "Chameleon: how long firing shows you, ms");
+REXCVAR_DEFINE_INT32(pd_cham_xray_distance, 2000, "PerfectDark", "Chameleon: X-ray range, units");
+REXCVAR_DEFINE_DOUBLE(pd_cham_sonar_seconds, 4.0, "PerfectDark", "Chameleon: how long a Sonar Pulse lasts, s");
+REXCVAR_DEFINE_INT32(pd_cham_sonar_rounds, 0, "PerfectDark", "Chameleon: the rounds a Sonar Pulse takes (0 = the whole clip)");
+REXCVAR_DEFINE_DOUBLE(pd_cham_sonar_cooldown, 8.0, "PerfectDark", "Chameleon: seconds between Sonar Pulses");
+REXCVAR_DEFINE_BOOL(pd_cham_stillness, true, "PerfectDark", "Chameleon: a holder standing still is invisible");
+REXCVAR_DEFINE_BOOL(pd_cham_mutual, true, "PerfectDark", "Chameleon: holders see each other despite the cloak");
+
+namespace {
+bool cham_hosting = false;
+pd::cham::Rules cham_sent;
+uint32_t cham_poll_frames = 0;
+
+pd::cham::Rules PdChamOwnRules() {
+  pd::cham::Rules r;
+  r.damage = float(std::clamp(REXCVAR_GET(pd_cham_damage), 0.0, 100.0));
+  r.reveal_ms = std::clamp(REXCVAR_GET(pd_cham_reveal_ms), 0, 20000);
+  r.xray_range = std::clamp(REXCVAR_GET(pd_cham_xray_distance), 200, 20000);
+  r.sonar_seconds = float(std::clamp(REXCVAR_GET(pd_cham_sonar_seconds), 0.0, 60.0));
+  r.sonar_cost = std::clamp(REXCVAR_GET(pd_cham_sonar_rounds), 0, 8);
+  r.sonar_cooldown = float(std::clamp(REXCVAR_GET(pd_cham_sonar_cooldown), 0.0, 600.0));
+  r.stillness = REXCVAR_GET(pd_cham_stillness);
+  r.mutual = REXCVAR_GET(pd_cham_mutual);
+  return r;
+}
+
+void PdChamLogRules(const char* who, const pd::cham::Rules& r) {
+  REXLOG_INFO("[cham] {}: damage {:.2f}, reveal {} ms, X-ray range {}, sonar {:.1f} s for {} every {:.1f} s, "
+              "stillness {}, mutual sight {}", who, r.damage, r.reveal_ms, r.xray_range, r.sonar_seconds,
+              r.sonar_cost > 0 ? std::to_string(r.sonar_cost) + " rounds" : std::string("the whole clip"),
+              r.sonar_cooldown, r.stillness ? "on" : "off", r.mutual ? "on" : "off");
+}
+
+// The rules in use: this PC's settings, or online the host's ("CHAM" blob), as Chronos's.
+void PdChamRulesFrame() {
+  namespace netplay = rex::kernel::xam::netplay;
+  namespace cham = pd::cham;
+  const cham::Rules own = PdChamOwnRules();
+  if (netplay::IsHostingSession()) {
+    if (!cham_hosting || own != cham_sent) {
+      const std::vector<uint8_t> blob = cham::EncodeBlob(own);
+      netplay::SetHostBlob(cham::kBlobKey, blob.data(), blob.size());
+      PdChamLogRules("hosting: rules sent to the joined PCs", own);
+      cham_hosting = true;
+      cham_sent = own;
+    }
+    cham::g_rules = own;
+    return;
+  }
+  cham_hosting = false;
+  if (!netplay::IsJoinedSession()) {
+    cham::g_rules = own;
+    return;
+  }
+  if (++cham_poll_frames % 30 != 0) return;
+  netplay::HostBlob blob;
+  cham::Rules host;  // the defaults until the host's are heard
+  const bool heard = netplay::LatestHostBlob(cham::kBlobKey, &blob) && cham::DecodeBlob(blob.data, &host);
+  if (host != cham::g_rules) PdChamLogRules(heard ? "joined: the host's rules" : "joined: default rules (nothing heard)", host);
+  cham::g_rules = host;
+}
+
+}  // namespace
+
+// Once a frame (game thread): the rules, this PC's look settings, the shot's damage, how
+// each player moves (Stillness), the Sonar Pulse's clocks and markers, the HUD's numbers.
+void PdChamFrame(uint8_t* base) {
+  namespace cham = pd::cham;
+  namespace pl = pd::player;
+  PdChamRulesFrame();
+  const uint32_t beam = pd::custom::ParseTint(REXCVAR_GET(pd_cham_beam_colour));
+  if (beam != pd::custom::kNoTint) cham::g_beam_colour = beam;
+  cham::g_beam_width = std::clamp(REXCVAR_GET(pd_cham_beam_width), 10, 1000);
+  cham::g_farsight_colours = REXCVAR_GET(pd_cham_xray_colours) == "farsight";
+  cham::g_mutual_alpha = std::clamp(REXCVAR_GET(pd_cham_mutual_alpha), 0, 255);
+  if (cham::g_primary) pl::StoreF32(base, cham::g_primary + cham::kFuncDamage, cham::g_rules.damage);
+  const uint32_t me = pl::Player(base, 0);
+  if (pl::LoadU32(base, cham::kGVarsMpRunning) == 0 || !me) {
+    cham::g_sonar_left60 = cham::g_sonar_cooldown60 = 0.0f;
+    for (cham::Motion& m : cham::g_motion) m = {};
+    cham::BuildMarkers(base);
+    cham::g_hud_sonar = 0.0f;
+    cham::g_hud_cooldown = 0.0f;
+    cham::g_hud_holding = false;
+    return;
+  }
+  const float dt60 = pl::LoadF32(base, cham::kClockFreal);
+  cham::TickMotion(base, dt60);
+  // The pulse ends with the holder's death, or when the gun is put away.
+  if (pl::LoadU32(base, me + cham::kPlayerIsDead) != 0 || !cham::Holds(base, me)) cham::g_sonar_left60 = 0.0f;
+  cham::g_sonar_left60 = std::max(0.0f, cham::g_sonar_left60 - dt60);
+  cham::g_sonar_cooldown60 = std::max(0.0f, cham::g_sonar_cooldown60 - dt60);
+  cham::BuildMarkers(base);
+  cham::g_hud_sonar = cham::g_sonar_left60 / 60.0f;
+  cham::g_hud_cooldown = cham::g_sonar_cooldown60 / 60.0f;
+  cham::g_hud_holding = cham::Holds(base, me) && pl::LoadU32(base, me + cham::kPlayerIsDead) == 0;
+}
+
 // ---- Custom weapons (pd_custom_weapons.h) ----------------------------------------
 
 // Makes the custom weapons once, the first time the game thread gets here.
@@ -2668,6 +2822,8 @@ void PdCustomInstall(uint8_t* base) {
           : 0;
   pd::slow::InstallAmmo(base, pd::custom::kWeapons, pd::slow::kWeaponSlow, slow_entry,
                         [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
+  // The Chameleon's shot (the Phoenix's damage) and its Sonar Pulse.
+  pd::cham::InstallFunctions(base, pd::custom::kWeapons, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
 }
 
 // ---- Custom weapons: a first-person gun model of our own (stage 4a) -------------------
@@ -3076,6 +3232,7 @@ void PdNoteGameFrame(uint8_t* base) {
   PdXbowNetFrame();
   PdRicoFrame();
   PdSlowFrame(base);
+  PdChamFrame(base);
   PdFileOverrideNetFrame();
   PdMpMusicFrame(base);
   PdWeaponsFrame();

@@ -110,20 +110,19 @@ inline constexpr Weapon kList[] = {
     // (mesh 0x278), third person and pickup 0x279 (mesh 0x27A) as model 0x116
     // (MODEL_CHRECMMINE, solo only). Without those files it is the tinted Mauler as before.
     {0x52, 29, 0x4CE5, "Carom LX", 0, 0, 0, 6, 0x277, 0x277, 0x116, 0x279},
-    // The proof gun of custom gun models (phase 2, until real custom guns replace it): a
-    // Falcon 2 with a model of its own, made by tools/models/make_testgun.py (--install
-    // puts its files in the override folder). Number: the necklace's (solo
-    // only); name: the text of solo item 0x43 (0x4CE2). Files in the override folder:
-    // first person 0x273 (links mesh 0x274), third person 0x275 (links mesh 0x276), shown
-    // with the borrowed model number 0x111 (MODEL_CHRFLASHBANG: a cut weapon; no weapon
-    // number's third-person model and no multiplayer pickup uses it).
-    {0x50, 2, 0x4CE2, "Test Gun", 0, 0, 0, 2, 0x273, 0x273, 0x111, 0x275},
     // Chronos, the "Slow Gun" (pd_slow.h): a temporal gun; the DY357 Magnum (weapon 8: its model, animations and
     // ammo) with a laser-like shot, and the Mauler's charge (drawing the whole clip) as its
     // secondary; its hits slow the victim down, make them dizzy and poison them. Number and
     // name: solo item 0x44's (0x4CE3). Its two functions are copies of the Magnum's shot,
     // made slower (pd::slow::InstallFunctions). Its own model: make_slowgun.py.
     {0x44, 8, 0x4CE3, "Chronos", 0, 0, 0, 8, 0x27F, 0x27F, 0x1A1, 0x281},
+    // The Chameleon (pd_chameleon.h): a stealth gun; the silenced Falcon 2 (weapon 3: its
+    // model, animations and ammo) whose holder is cloaked and sees in X-ray, and whose shots
+    // go through walls; secondary: the Sonar Pulse (pd::cham::InstallFunctions). Number:
+    // solo item 0x4F's; name: its text (0x4CF0). Its own model (make_chameleon.py): green and
+    // teal scales, a longer silencer and a crest; first person 0x283 (mesh 0x284), third person
+    // and pickup 0x285 (mesh 0x286) as model 0x19E (MODEL_XRAYSPECS, one solo stage only).
+    {0x4F, 3, 0x4CF0, "Chameleon", 0, 0, 0, 3, 0x283, 0x283, 0x19E, 0x285},
 };
 constexpr int kCount = int(sizeof(kList) / sizeof(kList[0]));
 static_assert(kFirstSpareFuncBitWeapon + kCount - 1 <= kLastSpareFuncBitWeapon, "no spare function bits left");
@@ -216,14 +215,23 @@ inline uint8_t TableIndex(int custom_index) { return uint8_t(pd::weapons::kWeapo
 constexpr uint32_t kNoTint = 0xFFFFFFFF;
 
 // Each custom weapon's tint (0xRRGGBB), set from its setting every frame.
-inline uint32_t g_tint[kCount] = {};
+// Every weapon starts with none: a 0 here would be a black tint (it darkened Chronos,
+// whose tint nothing sets).
+struct TintTable {
+  uint32_t v[kCount];
+  constexpr TintTable() : v() {
+    for (uint32_t& t : v) t = kNoTint;
+  }
+  uint32_t& operator[](int i) { return v[i]; }
+};
+inline TintTable g_tint;
 
 // A tint setting: a colour name, "#RRGGBB", or "off"/"white"/"" for none.
 inline uint32_t ParseTint(const std::string& text) {
   static const struct { const char* name; uint32_t rgb; } kNames[] = {
       {"red", 0xFF3030},  {"orange", 0xFF9020}, {"yellow", 0xFFE030}, {"green", 0x40FF40},
       {"cyan", 0x40FFFF}, {"blue", 0x5080FF},   {"purple", 0xB050FF}, {"pink", 0xFF70C0},
-      {"white", 0xFFFFFF}, {"off", kNoTint},    {"", kNoTint},
+      {"teal", 0x30E0C8}, {"white", 0xFFFFFF}, {"off", kNoTint},    {"", kNoTint},
   };
   for (const auto& n : kNames) {
     if (text == n.name) return n.rgb;

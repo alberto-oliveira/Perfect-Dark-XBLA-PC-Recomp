@@ -1,0 +1,43 @@
+# Scenario "cham-skin" (Chameleon: its own model): 2 copies, started with
+# -ExtraArgs pd_file_override (make_chameleon.py's files in game\DataFiles\override).
+# Runs after lobby-host.txt. The cloak and the X-ray view are turned off for the
+# screenshots (TEMP_CHAM settings): first person idle and firing, then the client
+# photographs the host's third-person model from the front and the side, then a real
+# silenced Falcon 2 to compare.
+
+cvar pd_cham_debug_nocloak true
+cvar pd_cham_debug_noxray true
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+tp 83 -604 -19 270
+give 0x4F
+equip 0x4F
+wait 3000
+shot skin-fp-idle
+trig 0 255 60
+wait 40
+shot skin-fp-fire
+wait 2000
+signal placed
+waitsignal faced 1 60
+wait 1500
+signal front
+wait 1500
+look 0 0                     # side on to the client
+wait 1000
+signal side
+wait 1500
+give 3
+equip 3
+wait 3000
+shot skin-fp-falcon
+look 270 0
+wait 1000
+signal falcon
+wait 1500
+signal host-done
+log cham-skin: host done

@@ -1,0 +1,50 @@
+# Scenario "cham-r2", client 1: a bystander without the Chameleon; kills the host at the
+# end with a rocket. Runs after lobby-client.txt.
+
+cvar pd_cham_debug true
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal placed 1 120
+tp near Zqhost 350
+wait 500
+face Zqhost
+signal faced-{copy}
+waitsignal still 1 60
+shot r2-c1-still
+waitsignal walk 1 60
+wait 600
+shot r2-c1-walking
+waitsignal fire 1 60
+wait 500
+face Zqhost
+shot r2-c1-revealed
+wait 2500
+shot r2-c1-recloaked
+waitsignal switched 1 60
+face Zqhost
+shot r2-c1-switched
+waitsignal back 1 60
+face Zqhost
+shot r2-c1-back
+waitsignal mutual 1 60
+wait 3000
+face Zqhost
+shot r2-c1-mutual
+signal mutual-done-{copy}
+waitsignal kill 1 60
+give 24
+equip 24
+wait 2500
+face Zqhost
+trig 0 255 100
+wait 300
+trig 0 255 100
+signal killed
+waitsignal respawned 1 60
+pos end
+waitsignal recloaked 1 60
+face Zqhost
+shot r2-c1-respawn-cloaked
+waitsignal host-done 1 60
+log cham-r2: client done

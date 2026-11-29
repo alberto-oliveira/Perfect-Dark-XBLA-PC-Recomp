@@ -1,0 +1,37 @@
+# Scenario "cham-r3" (Chameleon: the host's rules, the Sonar Pulse): 3 copies. Runs after
+# lobby-host.txt.
+#   - the host's rules reach the clients: reveal 3000 ms and sonar 6 s here ([cham] joined:
+#     the host's rules lines on the clients; client 1's reveal after firing = 180 frames);
+#   - the host's Sonar Pulse marks both clients ([cham] debug sonar marker lines, two per
+#     second for 6 s, then none), the cloaked client 1 shows on the host's radar meanwhile
+#     (screenshot), a second pulse on cooldown is refused, the pulse empties the clip.
+
+cvar pd_cham_debug true
+cvar pd_cham_reveal_ms 3000
+cvar pd_cham_sonar_seconds 6
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+tp 83 -604 -19 270
+give 0x4F
+equip 0x4F
+signal placed
+waitsignal armed {clients} 60
+wait 4000
+shot r3-radar-before         # client 1 cloaked: not on the radar
+pos before
+btn rb                       # the Sonar Pulse
+wait 1500
+trig 0 255 60
+wait 1000
+shot r3-radar-sonar          # every player on the radar
+wait 1000
+trig 0 255 60                # refused (cooldown)
+wait 6000
+shot r3-radar-after          # the pulse is over
+pos after
+signal host-done
+log cham-r3: host done

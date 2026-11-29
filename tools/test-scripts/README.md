@@ -129,9 +129,6 @@ current menu, and the selected option of an open dropdown.
   (gun model research, `docs/research/gun-models.md`).
 - `gunfar` (2 copies, `-ExtraArgs pd_file_override`): the client screenshots the host's
   third-person Falcon 2 from 250, 700 and 1500 units (texture mip levels).
-- `testgun` (2 copies, `-ExtraArgs pd_file_override`, the proof gun's files in the override
-  folder): the Test Gun (custom weapon 0x50, its own model) in first and third person and
-  as pickups, next to a real Falcon 2.
 - `carom-skin` (2 copies, `-ExtraArgs pd_file_override`, make_carom.py's files installed): the
   Carom LX's own model in first and third person, its flash, side views, and a real Mauler.
 - `ricochet-func` (2 copies): the client's copy of the host's primary/secondary
@@ -140,7 +137,12 @@ current menu, and the selected option of an open dropdown.
   installed): both players get Chronos (the Slow Gun, 0x44), the Reaper and a real DY357
   Magnum, with Chronos pickups in the extra slots, then play by hand.
 
+- `cham-handson` (2 copies, `-ExtraArgs pd_file_override`, make_chameleon.py's files
+  installed): both players get the Chameleon (0x4F), a silenced Falcon 2 and the Phoenix,
+  with Chameleon pickups in the extra slots, then play by hand.
+
 The Carom LX's development scenarios (bounces, hits, Stream, wall sweeps) need
 its debug code back: they are in `tools/debug-bank/ricochet-laser-scenarios/`. So do
 Chronos's (probe, fire rate, slow, poison, tint, model, temporal effects):
-`tools/debug-bank/slow-gun-scenarios/`.
+`tools/debug-bank/slow-gun-scenarios/`. The Chameleon's (fire rate, through walls, cloak seen by
+bystanders, Sonar Pulse and host rules, model) are in `tools/debug-bank/chameleon-scenarios/`.

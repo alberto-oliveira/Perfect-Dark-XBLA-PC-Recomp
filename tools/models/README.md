@@ -18,7 +18,6 @@ Tools for getting gun models and textures out of the game's data files, and chan
 | `texpack.py ... --slot <donor>` | Takes over texture slot `<number>` with the donor's format and size (e.g. `--slot 11`, a 256x256 DXT1): also writes `tex_XXXX.hdr`. Mip levels are made unless `--no-mips`. |
 | `xbla_format.py` | Reads and writes XBLA mesh files (used by the tools below). |
 | `glb2xbla.py <gun.glb> --template-n64 <file> --template-mesh <file> --mesh-id <hex> --file-id <hex> -o <dir>` | A Blender export -> an XBLA mesh file plus a copy of the template N64 model file linked to it. |
-| `make_testgun.py <dir>` | The scripted proof gun (`testgun.glb`, `testgun_tp.glb`, `testgun.png`). |
 | `recolour.py <in.png> <out.png> --skin\|--flash` | Recolours a texture by hue (metal near-white, green details blue; or a green flash red). |
 | `blender/roundtrip.py` | Run by Blender (`blender --background --factory-startup --python roundtrip.py -- in.glb out.glb [--stretch AXIS SIGN CUT FACTOR]`): imports, optionally stretches, exports glTF for `glb2xbla.py`. |
 | `make_carom.py <dir> --install <override> [--blender <exe>]` | The Carom LX's own model (white and blue Mauler, red flash in both views, longer front with Blender). |

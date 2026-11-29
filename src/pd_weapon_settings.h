@@ -1,8 +1,8 @@
 // Perfect Dark XBLA PC Recomp - the custom weapons' settings, written into perfect_dark.toml.
 //
-// Every setting of the custom weapons (the Detonator Crossbow, the Carom LX, Chronos), each
-// with a comment saying what it does and its default, so they can be changed by hand in
-// one place. The block looks like:
+// Every setting of the custom weapons (the Detonator Crossbow, the Carom LX, Chronos, the
+// Chameleon), each with a comment saying what it does and its default, so they can be
+// changed by hand in one place. The block looks like:
 //
 //   # ==== Custom weapons ==== ...
 //   # ---- Chronos ----
@@ -109,6 +109,25 @@ inline const std::vector<Section>& Sections() {
            {"pd_chronos_steal", "The shooter's combat boost per hit, seconds (0 = none).", true},
            {"pd_chronos_steal_full", "The shooter's combat boost per fully charged hit, seconds.", true},
            {"pd_chronos_max_ammo", "The most rounds a player can carry for it, its clip of 6 included.", true},
+       }},
+      {"Chameleon: its look",
+       {
+           {"pd_cham_beam_colour", "The colour of its shots' tracers: a colour name or #RRGGBB.", false},
+           {"pd_cham_beam_width", "The tracers' width, in % of the Laser's.", false},
+           {"pd_cham_xray_colours", "Its X-ray view's colours: scanner (the X-ray scanner's) or farsight.", false},
+           {"pd_cham_mutual_alpha",
+            "How visible another Chameleon holder is to you while you hold one: 0-255 (with Mutual sight).", false},
+       }},
+      {"Chameleon: how it plays",
+       {
+           {"pd_cham_damage", "A shot's damage (the Phoenix's is 1.1; full health is about 8).", true},
+           {"pd_cham_reveal_ms", "How long firing shows you, milliseconds (the game's own cloak: 2000).", true},
+           {"pd_cham_xray_distance", "The X-ray view's range, units (1 m = 100; it is also how far its shots go through walls).", true},
+           {"pd_cham_sonar_seconds", "How long a Sonar Pulse marks the other players, seconds.", true},
+           {"pd_cham_sonar_rounds", "The rounds a Sonar Pulse takes from the clip (0 = the whole clip).", true},
+           {"pd_cham_sonar_cooldown", "Seconds from one Sonar Pulse to the next.", true},
+           {"pd_cham_stillness", "true = a Chameleon holder standing still is fully invisible.", true},
+           {"pd_cham_mutual", "true = Chameleon holders see each other despite the cloak.", true},
        }},
   };
   return sections;
