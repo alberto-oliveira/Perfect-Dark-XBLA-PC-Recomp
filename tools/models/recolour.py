@@ -6,6 +6,9 @@
 #   python -I recolour.py <in.png> <out.png> --slow   (the Slow Gun's DY357 Magnum: grey metal ->
 #            deep violet, the dark grip -> violet-black, warm parts (the wood inlay, brass
 #            rounds) -> acid green)
+#   python -I recolour.py <in.png> <out.png> --chameleon   (the Chameleon's silenced Falcon 2: every
+#            part becomes green-to-teal scales, darker at each scale's edge, about one scale in
+#            nine orange; the shading and wear of the original stay in the brightness)
 #   --green-rect X0 Y0 X1 Y1 (with --slow): the lit pixels (brightness above 0.25) inside that
 #            rectangle of the image become acid green too (the Magnum's grip panels are grey in
 #            the texture, so no colour rule finds them)
@@ -17,7 +20,7 @@
 # "Green" = hue 50-140 degrees (the Mauler's details are yellow-green, ~75-90; its dirt is teal, ~165), saturation above 0.3 and brightness above 0.12 (darker
 # greenish pixels are dirt in the metal, not details). Metal = everything else that
 # is not pure black (the empty parts of an atlas stay as they are).
-import colorsys, os, struct, sys, zlib
+import colorsys, math, os, struct, sys, zlib
 
 def read_png(path):
     # texpack.py runs main() on import, so take its PNG reader by reading its source.
@@ -70,6 +73,28 @@ def slow(r, g, b):
     return colorsys.hsv_to_rgb(275 / 360, 0.35 + 0.3 * v, v * 0.85)
 
 
+CHAM_SCALE = 10  # a scale's size in texels (rows offset by half a scale)
+
+
+def chameleon(x, y, r, g, b):
+    """The Chameleon: depends on where the texel is (the scales), so not cached by colour."""
+    h, s, v = colorsys.rgb_to_hsv(r, g, b)
+    if v < 0.006:
+        return r, g, b  # the atlas's empty background (pure black)
+    row = y // CHAM_SCALE
+    cx = (x + (CHAM_SCALE // 2 if row % 2 else 0)) // CHAM_SCALE
+    # where in its scale the texel is: 0 at the centre, about 1 at the edge
+    fx = ((x + (CHAM_SCALE // 2 if row % 2 else 0)) % CHAM_SCALE + 0.5) / CHAM_SCALE - 0.5
+    fy = (y % CHAM_SCALE + 0.5) / CHAM_SCALE - 0.5
+    edge = min(1.0, (fx * fx + fy * fy) * 4.0)
+    shade = 1.0 - 0.35 * edge * edge
+    light = (0.22 + 0.78 * v) * shade
+    if ((cx * 7919 + row * 104729) ^ (cx * row)) % 9 == 0:   # about one scale in nine: orange
+        return colorsys.hsv_to_rgb(28 / 360, 0.85, min(1.0, light * 1.15 + 0.05))
+    hue = 150 + 25 * math.sin(x * 0.03) * math.cos(y * 0.025)  # green (125) to teal (175)
+    return colorsys.hsv_to_rgb(hue / 360, 0.55 + 0.25 * (1.0 - v), light)
+
+
 def fill_specks(img, w, h):
     """Pure-black pixels inside a part (DXT1's black "transparent" texels: invisible on the
     old dark metal, specks on light metal) take the average of their non-black neighbours,
@@ -99,6 +124,15 @@ def main():
     cache = {}
     details_hue, white, flash_hue = opt('--details-hue', 215) / 360, opt('--white', 0.55), opt('--flash-hue', 0) / 360
     rect = [int(a[a.index('--green-rect') + 1 + k]) for k in range(4)] if '--green-rect' in a else None
+    if '--chameleon' in a:
+        for i in range(0, len(rgba), 4):
+            r, g, b = (c / 255 for c in rgba[i:i + 3])
+            nr, ng, nb = chameleon((i // 4) % w, (i // 4) // w, r, g, b)
+            out[i:i + 3] = bytes(int(round(max(0.0, min(1.0, c)) * 255)) for c in (nr, ng, nb))
+        fill_specks(out, w, h)
+        write_png(dst, w, h, bytes(out))
+        print(f'{src} -> {dst} ({w}x{h}, chameleon scales)')
+        return
     for i in range(0, len(rgba), 4):
         if rect:
             px, py_ = (i // 4) % w, (i // 4) // w

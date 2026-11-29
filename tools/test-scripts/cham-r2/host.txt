@@ -1,0 +1,70 @@
+# Scenario "cham-r2" (Chameleon, R2: the cloak): 3 copies. Runs after lobby-host.txt.
+# The host holds the Chameleon; the two clients watch it ([cham] debug frame lines on
+# every PC: cloaked, pause, loaded, and screenshots).
+#   1. cloaked and standing still (Stillness: invisible), then walking (shimmer)
+#   2. fires: shown for 2 s, then cloaked again; no cloak ammo cost (loaded stays)
+#   3. switches to the Falcon 2: visible; back to the Chameleon: cloaked
+#   4. Mutual sight: client 2 takes a Chameleon too and sees the host, client 1 does not
+#   5. killed by client 1's rocket: no cloak after the respawn until the Chameleon is held
+
+cvar pd_cham_debug true
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+tp 83 -604 -19 270
+wait 500
+give 0x4F
+equip 0x4F
+signal placed
+waitsignal faced {clients} 60
+wait 4000                    # the cloak fades in (about 1 s), then stands still
+signal still
+wait 1500
+log cham-r2: walking
+signal walk
+stick 0 32767 500             # a short walk (a long one went through the door)
+wait 300
+log cham-r2: fire (away from the clients)
+look 0 -60
+wait 300
+signal fire
+trig 0 255 60
+wait 4000                    # the clients shoot at +0.5 s (shown) and +3 s (cloaked again)
+pos fired
+log cham-r2: switch to the Falcon 2
+give 2
+equip 2
+wait 2500
+signal switched
+wait 1500
+equip 0x4F
+wait 4000
+signal back
+wait 2000
+log cham-r2: mutual sight
+signal mutual
+waitsignal mutual-done {clients} 60
+log cham-r2: killed
+signal kill
+waitsignal killed 1 60
+wait 4000                    # dead
+btn a                        # respawn (pressed a few times: the first presses come too early)
+wait 1500
+btn a
+wait 1500
+btn a
+wait 4000
+pos respawned
+signal respawned
+wait 2000
+log cham-r2: the Chameleon again after the respawn
+give 0x4F
+equip 0x4F
+wait 4000
+signal recloaked
+wait 1000
+signal host-done
+log cham-r2: host done

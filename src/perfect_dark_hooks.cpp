@@ -874,7 +874,10 @@ bool PdHookChamSkipWalls(PPCRegister& r1) { return HookBase()[r1.u32 + 328] == p
 
 // bgun_tick_gameplay2 (sub_8217CD40) where the X-ray scanner is found off (0x8217CE50; r31 =
 // the player): a Chameleon holder takes the scanner's branch (0x8217CE00), the X-ray view.
-bool PdHookChamXray(PPCRegister& r31) { return pd::cham::Holds(HookBase(), r31.u32); }
+REXCVAR_DECLARE(bool, pd_cham_debug_noxray);  // TEMP_CHAM (main.cpp)
+bool PdHookChamXray(PPCRegister& r31) {
+  return pd::cham::Holds(HookBase(), r31.u32) && !REXCVAR_GET(pd_cham_debug_noxray);
+}
 
 // The gun renderer (sub_821761F8) skips the gun in X-ray mode (0x8217627C; r26 = the
 // player): a Chameleon holder's gun is drawn anyway (0x821762C0).
@@ -909,10 +912,11 @@ void PdHookChamXrayRange(PPCRegister& f1, PPCRegister& r29) {
 
 // bgun_tick_gameplay2 before its RCP120 cloak part (0x8217CF08; r31 = the player): a
 // Chameleon holder's cloak device is turned on, every frame.
+REXCVAR_DECLARE(bool, pd_cham_debug_nocloak);  // TEMP_CHAM (main.cpp)
 void PdHookChamCloak(PPCRegister& r31) {
   namespace cham = pd::cham;
   uint8_t* base = HookBase();
-  if (!cham::Holds(base, r31.u32)) return;
+  if (!cham::Holds(base, r31.u32) || REXCVAR_GET(pd_cham_debug_nocloak)) return;
   const uint32_t at = r31.u32 + cham::kPlayerDevices;
   pd::player::StoreU32(base, at, pd::player::LoadU32(base, at) | cham::kDeviceCloakRcp120);
 }

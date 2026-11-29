@@ -124,11 +124,13 @@ inline constexpr Weapon kList[] = {
     // name: solo item 0x44's (0x4CE3). Its two functions are copies of the Magnum's shot,
     // made slower (pd::slow::InstallFunctions). Its own model: make_slowgun.py.
     {0x44, 8, 0x4CE3, "Chronos", 0, 0, 0, 8, 0x27F, 0x27F, 0x1A1, 0x281},
-    // The Chameleon (pd_chameleon.h): a stealth gun; the silenced Falcon 2 (weapon 4: its
+    // The Chameleon (pd_chameleon.h): a stealth gun; the silenced Falcon 2 (weapon 3: its
     // model, animations and ammo) whose holder is cloaked and sees in X-ray, and whose shots
     // go through walls; secondary: the Sonar Pulse (pd::cham::InstallFunctions). Number:
-    // solo item 0x4F's; name: its text (0x4CF0).
-    {0x4F, 4, 0x4CF0, "Chameleon", 0, 0, 0, 4},
+    // solo item 0x4F's; name: its text (0x4CF0). Its own model (make_chameleon.py): green and
+    // teal scales, a longer silencer and a crest; first person 0x283 (mesh 0x284), third person
+    // and pickup 0x285 (mesh 0x286) as model 0x19E (MODEL_XRAYSPECS, one solo stage only).
+    {0x4F, 3, 0x4CF0, "Chameleon", 0, 0, 0, 3, 0x283, 0x283, 0x19E, 0x285},
 };
 constexpr int kCount = int(sizeof(kList) / sizeof(kList[0]));
 static_assert(kFirstSpareFuncBitWeapon + kCount - 1 <= kLastSpareFuncBitWeapon, "no spare function bits left");

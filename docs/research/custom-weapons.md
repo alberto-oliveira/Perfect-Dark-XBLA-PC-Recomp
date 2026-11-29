@@ -644,7 +644,7 @@ port.
 
 ## Chameleon (branch chameleon, 2026-11-29)
 
-A stealth gun (weapon 0x4F, base the silenced Falcon 2, weapon 4): while it is held the
+A stealth gun (weapon 0x4F, base the silenced Falcon 2, weapon 3): while it is held the
 player is cloaked and sees in X-ray, and its shots go through walls; its secondary, the
 Sonar Pulse, marks every other player on the holder's screen for a few seconds. Code:
 `src/pd_chameleon.h` (its header comment explains each part), hooks in
@@ -677,8 +677,24 @@ its recoil settings).
   wall at 1180 units (it only tests players it counts as on screen), so the shooter's PC
   tests the line itself (PdChamShotHit): 4 of 4 hits through the wall, the victim's PC got
   the knockback. Sonar Pulse: started, refused on its cooldown, marker x 0 when facing
-  the client, -1.0 after a 30 degree turn. The client still sees the cloaked host's name
-  tag when facing it (for R2).
+  the client, -1.0 after a 30 degree turn. The client saw the host's name tag: the host had
+  just fired, so it was shown (the game hides a cloaked player's name, lv.c ~1212).
+- R2 (3 copies, `cham-r2`, logs host 324-326): on both bystanders' PCs the holder is
+  cloaked while it holds the gun, shown for 120 frames after firing (the radar shows it then
+  too), cloaked again after; the clip stays full (no cloak ammo); switching to the Falcon 2
+  shows it, switching back cloaks it; no cloak while dead; after the respawn the Chameleon
+  cloaks again. Stillness: standing still it is not drawn at all, walking it shimmers
+  (screenshots). Mutual sight: a bystander holding a Chameleon sees the host (in its X-ray
+  view), one without does not. In X-ray the game draws the holder's own gun in X-ray shading
+  (a pale ghost), whatever its texture.
+- Model (`cham-skin`, 2 copies, `-ExtraArgs pd_file_override`; the TEMP_CHAM settings turn
+  the cloak and X-ray off for it): `tools/models/make_chameleon.py`. Weapon 4 is the Falcon 2
+  with the SCOPE (the first runs used it by mistake); the silenced one is 3. Silenced
+  Falcon: first person 0x39C (mesh 0x9E5: sub-mesh 7 = the silencer, z 18.5..35.5; bone 40 =
+  the slide), third person model 0xFB = file 0x34E (mesh 0x844: one rigid group along -x,
+  the silencer x -105..-273), textures 0x14D1 / 0xF93. Files 0x283-0x286, slots
+  0xD0B/0xD0C, model 0x19E (MODEL_XRAYSPECS, one solo stage). The sub-meshes' env-map
+  strength (60) washed the scales out to silver: lowered to 20.
 
 ## Test tools added (branch weapon-research)
 

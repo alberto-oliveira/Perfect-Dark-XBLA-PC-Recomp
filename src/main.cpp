@@ -2722,6 +2722,10 @@ REXCVAR_DEFINE_BOOL(pd_cham_stillness, true, "PerfectDark", "Chameleon: a holder
 REXCVAR_DEFINE_BOOL(pd_cham_mutual, true, "PerfectDark", "Chameleon: holders see each other despite the cloak");
 // TEMP_CHAM: a once-a-second log of the Chameleon's state on this PC (development).
 REXCVAR_DEFINE_BOOL(pd_cham_debug, false, "PerfectDark", "TEMP_CHAM: log the Chameleon's state every second");
+REXCVAR_DEFINE_BOOL(pd_cham_debug_nocloak, false, "PerfectDark",
+                    "TEMP_CHAM: no cloak for Chameleon holders (to see its third-person model in tests)");
+REXCVAR_DEFINE_BOOL(pd_cham_debug_noxray, false, "PerfectDark",
+                    "TEMP_CHAM: no X-ray view for Chameleon holders (to see its first-person model in tests)");
 
 namespace {
 bool cham_hosting = false;
@@ -2790,13 +2794,13 @@ void PdChamDebugLog(const uint8_t* base) {
     const uint32_t chr = prop ? pl::LoadU32(base, prop + 4) : 0;
     if (!chr) continue;
     REXLOG_INFO("[cham] debug frame {} player {}: weapon 0x{:02X} vision {} xray {:.0f}/{:.0f} devices 0x{:X} "
-                "cloaked {} pause {} fade 0x{:02X} speed {:.2f} dead {}", frame, n, base[player + pl::kWeapon],
+                "cloaked {} pause {} fade 0x{:02X} speed {:.2f} dead {} loaded {}", frame, n, base[player + pl::kWeapon],
                 (base[player + cham::kPlayerVisionMode] << 8) | base[player + cham::kPlayerVisionMode + 1],
                 pl::LoadF32(base, player + cham::kPlayerXrayPropDist), pl::LoadF32(base, player + cham::kPlayerXrayBgDist),
                 pl::LoadU32(base, player + cham::kPlayerDevices),
                 (pl::LoadU32(base, chr + cham::kChrHidden) & cham::kChrHiddenCloaked) ? 1 : 0,
                 pl::LoadS16(base, chr + cham::kChrCloakPause), base[chr + cham::kChrCloakFade], cham::g_motion[n].speed,
-                pl::LoadU32(base, player + cham::kPlayerIsDead));
+                pl::LoadU32(base, player + cham::kPlayerIsDead), int32_t(pl::LoadU32(base, player + cham::kPlayerHandLoaded)));
   }
   if (cham::g_sonar_left60 > 0.0f) {
     std::lock_guard<std::mutex> lock(cham::g_marker_mutex);

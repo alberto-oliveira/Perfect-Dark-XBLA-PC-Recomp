@@ -15,7 +15,7 @@
 //     other player is marked on your screen, at any distance and through walls
 //     (perfect_dark_app.h DrawChameleonSonar); 8 s between pulses.
 //
-// A custom weapon (pd_custom_weapons.h) made from the silenced Falcon 2 (weapon 4: its
+// A custom weapon (pd_custom_weapons.h) made from the silenced Falcon 2 (weapon 3: its
 // model, animations and ammo). The game glue (settings, hooks, the per-frame work) is in
 // main.cpp and perfect_dark_hooks.cpp; the hook sites in perfect_dark_config.toml,
 // "Chameleon". Research notes: docs/research/custom-weapons.md, "Chameleon".
@@ -92,7 +92,7 @@ namespace pd::cham {
 namespace pl = pd::player;
 
 constexpr uint8_t kWeapon = 0x4F;    // the custom weapon's number (pd_custom_weapons.h)
-constexpr uint8_t kFalcon2Silencer = 4;  // its base weapon
+constexpr uint8_t kFalcon2Silencer = 3;  // its base weapon (4 is the Falcon 2 with the scope)
 constexpr uint8_t kRcp120 = 13;      // whose cloak it uses
 constexpr uint8_t kFarsight = 22;
 constexpr uint16_t kTextSonar = 0x4C8B;  // its secondary's name: L_GUN_139, the Horizon Scanner's (solo only)
