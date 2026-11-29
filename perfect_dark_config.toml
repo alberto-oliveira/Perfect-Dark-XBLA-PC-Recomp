@@ -1189,6 +1189,14 @@ address = 0x821FCB00
 name = "PdHookChamAttack"
 registers = ["r26", "r27", "r31"]
 
+# The radar sub_821F5D10, in its human-player loop, skips a cloaked player (`rlwinm
+# r9,r10,0,2,2` at 0x821F5FB8, the chr's hidden bit 0x20000000; r9 is loaded again at
+# 0x821F5FD4): during a Sonar Pulse, cloaked players are shown too.
+[[midasm_hook]]
+address = 0x821F5FBC
+name = "PdHookChamRadar"
+registers = ["r9"]
+
 # chr_get_cloak_alpha sub_821092E8 (r3 = the chr at its start; every path ends at
 # 0x82109394 with the alpha in r3): Stillness and Mutual sight.
 [[midasm_hook]]

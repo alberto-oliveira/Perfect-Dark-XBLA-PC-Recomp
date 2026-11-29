@@ -695,6 +695,12 @@ its recoil settings).
   the silencer x -105..-273), textures 0x14D1 / 0xF93. Files 0x283-0x286, slots
   0xD0B/0xD0C, model 0x19E (MODEL_XRAYSPECS, one solo stage). The sub-meshes' env-map
   strength (60) washed the scales out to silver: lowered to 20.
+- R3/R4 (3 copies, `cham-r3`, logs host 330, clients 287/078): the host's rules (reveal
+  3000 ms, sonar 6 s) reach both clients ("CHAM" blob) and a client's reveal follows them
+  (180 frames); the Sonar Pulse marks both clients for 6 s (one behind the view), costs 2
+  rounds (clip 8 -> 6), a second press on its cooldown is refused, and the radar shows the
+  cloaked client only during the pulse (its cloak check, `rlwinm r9,r10,0,2,2` at
+  0x821F5FB8 in the radar sub_821F5D10, hooked at 0x821F5FBC).
 
 ## Test tools added (branch weapon-research)
 

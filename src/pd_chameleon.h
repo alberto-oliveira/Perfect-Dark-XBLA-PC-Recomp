@@ -71,7 +71,8 @@
 // attack (hand_tick_attack sub_821FC9D8) switches on that number, and knows only 1-12:
 // kSpecialSonar does nothing there, and no shot, sound or reveal happens. The hook at
 // that switch (0x821FCB00) starts the pulse instead (Fire below). It is local: the
-// markers are drawn on the shooter's screen only.
+// markers are drawn on the shooter's screen only, and during it the radar shows cloaked
+// players too (the radar's cloak check, 0x821F5FBC).
 //
 // Header-only, C++17.
 #pragma once

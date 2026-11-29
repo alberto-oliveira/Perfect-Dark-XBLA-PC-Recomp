@@ -960,6 +960,12 @@ void PdHookChamAttack(PPCRegister& r26, PPCRegister& r27, PPCRegister& r31) {
   REXLOG_INFO("[cham] sonar pulse {} (hand {})", started ? "started" : "refused (cooldown or ammo)", r31.u32);
 }
 
+// The radar (sub_821F5D10) where it skips a cloaked player (0x821F5FBC; r9 = the cloak
+// bit): during this PC's Sonar Pulse every player shows on the radar, cloaked or not.
+void PdHookChamRadar(PPCRegister& r9) {
+  if (pd::cham::g_sonar_left60 > 0.0f) r9.u64 = 0;
+}
+
 // chr_get_cloak_alpha (sub_821092E8; r3 = the chr at its start, the alpha at its end,
 // 0x82109394): Stillness and Mutual sight (pd::cham::CloakAlpha).
 namespace {

@@ -140,7 +140,7 @@ current menu, and the selected option of an open dropdown.
   installed): both players get Chronos (the Slow Gun, 0x44), the Reaper and a real DY357
   Magnum, with Chronos pickups in the extra slots, then play by hand.
 
-- `cham-r1` (2 copies), `cham-r2` (3 copies), `cham-skin` (2 copies, `-ExtraArgs
+- `cham-r1` (2 copies), `cham-r2` (3 copies), `cham-r3` (3 copies: the host's rules, the Sonar Pulse), `cham-skin` (2 copies, `-ExtraArgs
   pd_file_override`): the Chameleon's development tests (fire rate, through walls, tracer,
   Sonar Pulse; the cloak seen by two bystanders, Stillness, Mutual sight, death; its own
   model). They use its TEMP_CHAM settings (`pd_cham_debug`, `pd_cham_debug_nocloak`,
