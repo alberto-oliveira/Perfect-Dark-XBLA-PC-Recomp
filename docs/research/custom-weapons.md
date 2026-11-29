@@ -512,9 +512,31 @@ rounds/s. Mouse aim was not testable by script.
   online it also takes a network path (`g_Vars+1340`). The host's boost was on, as seen
   in `pos`.
 
+**Balance and polish (round 4; the user's hands-on #3 and #4):**
+- **Time's up removed:** a slowed victim was too easy to finish off.
+- **Stacks capped at 3:** a hit at the cap changes nothing (no time, poison, aged clip
+  or rewind). A full charge counts as 2 stacks and slows 3x as long as a shot (45 s), so
+  charging pays more than stacking plain shots.
+- **Its own ammo:** a copy of the Magnum's ammodef with `AMMOTYPE_DART` (17, used by no
+  weapon). `g_AmmoTypes[17]`'s capacity is set every frame to the most ammo less a clip
+  (30 - 6 = 24), so the Magnum's reserve is untouched. `weapon_get_pickup_ammo_qty`
+  gives unknown types 1 round, so a hook at its exit (0x8220CD60, r3 = rounds, r31 = the
+  weapon object, 0 on its error path) gives a Chronos pickup one clip.
+- **Rewind 10 s:** the position history keeps 15 s (900 frames).
+- **Countdown:** an ImGui box at the top of the picture on the victim's PC
+  (`PerfectDarkApp::DrawChronosCountdown`): seconds left, `xN` stacks, `(waiting)` while
+  dead. Test screenshots are the game's frame only and do not show it.
+- **The cure:** a slowed player who hits someone else with Chronos is freed of every
+  effect, the blur included (`slow::Cure`, from the hit send on the shooter's PC). The
+  blur (chr+728) and breathing are zeroed at once. The sway stops where it is, as when a
+  slow runs out. Every PC drops the shooter's tint when it replays the shot.
+- Host blob v4: 20 values.
+
 **Test scripts.**
 - Signals sent by several clients need names with `{copy}` (`armed-{copy}`).
-- `tp near` can put two players on the same spot.
+- `tp near` can put two players on the same spot, or out of each other's sight (on
+  Felicity, from round 4 on).
+- At the 15% gun speed floor (many stacks), a weapon switch takes about 9 s.
 
 ## Engine findings from the Remote Turret work (branch remote-turret, 2026-11-27)
 

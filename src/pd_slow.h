@@ -231,7 +231,6 @@ inline int32_t g_beam_width = 200;          // % of the Laser's width (pd_slow_b
 inline std::map<uint32_t, float> g_beams;   // beam address -> the shot's charge (0-5)
 inline bool g_filling = false;              // beam_create_for_hand is filling a Slow Gun shot's beams
 inline float g_fill_charge = 0.0f;
-inline uint32_t g_beams_drawn = 0;          // TEMP_SLOW: beams drawn in its colour
 
 // beam_create (each beam it fills): noted for this shot, or no longer a Slow Gun beam.
 inline void NoteBeam(uint32_t beam) {
@@ -560,7 +559,6 @@ inline void RestoreClock(uint8_t* base, const ClockScaler& c) {
 }
 inline ClockScaler g_move_clock, g_gun_clock;
 inline bool g_gun_clock_scaled = false;
-inline uint32_t g_move_scaled = 0, g_gun_scaled = 0, g_gun_calls = 0;  // TEMP_SLOW: hook counts
 
 // ---- Who is slowed, as each PC sees it --------------------------------------------------
 //

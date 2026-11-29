@@ -2209,11 +2209,6 @@ constexpr uint32_t kPlayerHealth = 228;                      // f32 player->bond
 constexpr uint32_t kPlayerBreathing = 416;                   // f32 player->bondbreathing (0-1; N64 +0x198, XBLA +8)
 constexpr uint8_t kPropTypePlayer = 6;                       // prop->type (N64 PROPTYPE_PLAYER)
 
-// TEMP_SLOW (probe P1): also mark a vanilla Mauler's hits, to see whether the marker
-// reaches the other PCs before the Slow Gun exists.
-REXCVAR_DEFINE_BOOL(pd_slow_probe, false, "PerfectDark",
-                    "TEMP_SLOW: mark vanilla Mauler hits with the Slow Gun's marker (probe)");
-
 // chr_damage just before it sends a player hit (sub_822ABD68 at 0x8212A598): `gset` is
 // the shot's gset (r22), `disarm` (r9) and `blur_code` (r10) what it sends, r3/r4 the
 // attacker's and the victim's player numbers. A Slow Gun hit is sent as disarm + its
@@ -2221,20 +2216,16 @@ REXCVAR_DEFINE_BOOL(pd_slow_probe, false, "PerfectDark",
 void PdSlowHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4) {
   namespace slow = pd::slow;
   const uint8_t weapon = base[gset + slow::kGsetWeapon];
-  const bool probe = REXCVAR_GET(pd_slow_probe) && weapon == slow::kWeaponMauler;  // TEMP_SLOW
-  if (weapon != slow::kWeaponSlow && !probe) return;
+  if (weapon != slow::kWeaponSlow) return;
   if (slow::g_poisoning) return;  // the poison's own damage: not a new hit
   const uint32_t function = base[gset + slow::kGsetFunction];
   const uint32_t charge = base[gset + slow::kGsetCharge];
-  // TEMP_SLOW
-  REXLOG_INFO("[slow] send: weapon {} func {} charge {} disarm {} blur {} -> tier {} (attacker {}, victim {})", weapon,
-              function, charge, *disarm, *blur_code, slow::Tier(function, charge), r3, r4);
   *disarm = 1;
   *blur_code = slow::Tier(function, charge);
   // Stolen time: this PC's player (the shooter) gets a combat boost for the hit.
   slow::g_boost_due += slow::StolenTime60(slow::g_rules, *blur_code);
   // The cure: a slowed shooter is freed of everything.
-  if (slow::Cure()) REXLOG_INFO("[slow] cure: hit someone, the slow is over");  // TEMP_SLOW
+  slow::Cure();
 }
 
 // The start of the player-hit function sub_821274A0 (0x821274A0): r10 = the disarm flag,
@@ -2245,21 +2236,11 @@ void PdSlowHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, u
   namespace slow = pd::slow;
   const uint32_t blur_code = base[sp + 87];
   if (*disarm == 0 && blur_code == 0) return;
-  // TEMP_SLOW
-  REXLOG_INFO("[slow] entry: disarm {} blur {} r3 {} r4 {}{}", *disarm, blur_code, r3, r4,
-              slow::IsMarker(*disarm, blur_code) ? " -> Slow Gun hit" : "");
   if (!slow::IsMarker(*disarm, blur_code)) return;
   *disarm = 0;
   base[sp + 87] = 0;
   if (r4 != 0) return;  // the victim is not this PC's player (players[0])
-  if (!slow::Start(blur_code, int32_t(r3))) {
-    REXLOG_INFO("[slow] Chronos hit, tier {}: already at {} stacks, nothing changes", blur_code,
-                slow::g_state.stacks);  // TEMP_SLOW
-    return;
-  }
-  REXLOG_INFO("[slow] Chronos hit, tier {}: {:.1f} s of slow, {} stacks{}{}", blur_code,
-              slow::g_state.left60 / 60.0f, slow::g_state.stacks,
-              slow::g_state.rewind_due ? ", rewind" : "", slow::g_state.age_due ? ", aged clip" : "");  // TEMP_SLOW
+  slow::Start(blur_code, int32_t(r3));  // false (ignored) at the most stacks
 }
 
 // bgun_tick_mauler_charge where a charge step takes a round (0x821760A4): `hand` is the
@@ -2274,20 +2255,7 @@ uint32_t PdSlowChargeDrain(uint8_t* base, uint32_t hand, uint32_t loaded, uint32
   if (!local || hand < local + pd::custom::kPlayerHands || hand >= local + pd::custom::kHandLeft + pd::custom::kHandSize)
     return loaded;
   const int32_t drain = slow::ChargeDrain(int32_t(loaded), int32_t(level));
-  // TEMP_SLOW
-  REXLOG_INFO("[slow] charge step {}: {} rounds loaded, takes {}", level, loaded, drain);
   return drain > 1 ? uint32_t(int32_t(loaded) - (drain - 1)) : loaded;
-}
-
-// TEMP_SLOW: one line per Slow Gun shot (beam_create_for_hand), for the fire rate and
-// the charge: the level frame, the right hand's rounds, charge and function.
-void PdSlowShotLog(const uint8_t* base, uint32_t player) {
-  const uint32_t hand = player + pd::custom::kPlayerHands;
-  float charge;
-  const uint32_t bits = GuestU32(base, hand + pd::slow::kHandCharge);
-  std::memcpy(&charge, &bits, 4);
-  REXLOG_INFO("[slow] shot: frame {} rounds {} charge {:.2f} function {}", GuestU32(base, kGVarsLevelFrames),
-              GuestU32(base, hand + pd::slow::kHandLoadedAmmo), charge, base[hand + 3]);
 }
 
 // The Slow Gun's colours, from its settings (every frame).
@@ -2332,8 +2300,6 @@ REXCVAR_DEFINE_DOUBLE(pd_slow_poison_seconds, 8.0, "PerfectDark",
                       "Slow Gun: how long its poison lasts (seconds, one tick a second; death ends it)");
 REXCVAR_DEFINE_DOUBLE(pd_slow_poison_damage, 0.3, "PerfectDark",
                       "Slow Gun: the damage of each poison tick (full health is about 8; 0.3 x 8 ticks = 30%)");
-// TEMP_SLOW: set to a tier (1-3) to slow the local player as if hit (then it goes back to 0).
-REXCVAR_DEFINE_INT32(pd_slow_test, 0, "PerfectDark", "TEMP_SLOW: slow the local player as if hit by this tier");
 
 REXCVAR_DEFINE_STRING(pd_slow_player_tint, "green", "PerfectDark",
                       "Slow Gun: the colour a slowed player is drawn with (a name, #RRGGBB or off; this PC's view)");
@@ -2415,65 +2381,11 @@ void PdSlowFrame(uint8_t* base) {
               uint32_t(slow::ReserveCapacity(slow::g_rules.max_ammo)));
   slow::g_player_tint = pd::custom::ParseTint(REXCVAR_GET(pd_slow_player_tint));
   PdSlowTick(base);
-  // TEMP_SLOW: how many Slow Gun beams were drawn (beam_render's colour hook), once a second.
-  static uint32_t last_drawn = 0;
-  static auto last_time = std::chrono::steady_clock::now();
-  if (std::chrono::steady_clock::now() - last_time > std::chrono::seconds(1)) {
-    last_time = std::chrono::steady_clock::now();
-    if (slow::g_beams_drawn != last_drawn) {
-      REXLOG_INFO("[slow] tracer beams drawn: {} (+{})", slow::g_beams_drawn, slow::g_beams_drawn - last_drawn);
-      last_drawn = slow::g_beams_drawn;
-    }
-  }
   const uint32_t charge = pd::custom::ParseTint(REXCVAR_GET(pd_slow_charge_tint));
   if (charge != pd::custom::kNoTint) slow::g_charge_colour = (charge << 8) | 0x7F;  // the Mauler's own alpha
   const uint32_t beam = pd::custom::ParseTint(REXCVAR_GET(pd_slow_beam_tint));
   if (beam != pd::custom::kNoTint) slow::g_beam_colour = beam;
   slow::g_beam_width = std::clamp(REXCVAR_GET(pd_slow_beam_width), 10, 1000);
-}
-
-// The player-hit function sub_821274A0 where it reads the blur code (0x821278C4, r10),
-// TEMP_SLOW (log only): on the PC that receives a hit: r28 = the victim's chr, r21 = the attacker's prop,
-// r30 = its second argument. Returns the code the game goes on with (0 for a marker).
-uint32_t PdSlowHitReceive(uint8_t* base, uint32_t code, uint32_t victim_chr, uint32_t attacker_prop,
-                          uint32_t r25, uint32_t r26, uint32_t r30) {
-  namespace slow = pd::slow;
-  namespace xbow = pd::crossbow;
-  if (code == 0) return code;
-  const int victim = xbow::PlayerOfProp(base, GuestU32(base, victim_chr + 28));  // chr+28 = its prop
-  const int attacker = xbow::PlayerOfProp(base, attacker_prop);
-  // TEMP_SLOW
-  REXLOG_INFO("[slow] receive: code 0x{:02X} victim {} ({}{}) attacker {} ({}) r25 {} r26 {} r30 {}", code, victim,
-              xbow::PlayerName(base, victim), xbow::IsLocalPlayer(base, victim) ? ", local" : "", attacker,
-              xbow::PlayerName(base, attacker), r25, r26, r30);
-  return code;
-}
-
-// TEMP_SLOW: the local player's state once a second in a match (slowed or not): the
-// slow, the right hand's rounds, the view angle and the blur.
-void PdSlowStateLog(uint8_t* base, uint32_t player) {
-  namespace slow = pd::slow;
-  static uint32_t last_second = 0;
-  const uint32_t second = GuestU32(base, kGVarsLevelFrames) / 60;
-  if (second == last_second) return;
-  last_second = second;
-  const slow::State& st = slow::g_state;
-  const uint32_t hand = player + pd::custom::kPlayerHands;
-  const uint32_t prop = GuestU32(base, player + pd::player::kProp);
-  const uint32_t chr = prop ? GuestU32(base, prop + 4) : 0;
-  const int32_t blur = chr ? int16_t((base[chr + kChrBlur] << 8) | base[chr + kChrBlur + 1]) : -1;
-  REXLOG_INFO("[slow] state: {:.1f} s left, tier {}, attacker {}, {} (health {:.3f}), poison {:.1f} s, rounds {}, "
-              "reserve {}, theta {:.1f}, blur {}, breathing {:.2f}, sway {:.1f}/{:.1f}, stacks {}, boost {}/{}, clock hooks: "
-              "move {} gun {}/{}",
-              st.left60 / 60.0f, st.tier, st.attacker, GuestU32(base, player + kPlayerIsDead) ? "dead" : "alive",
-              slow::LoadF32(base, player + kPlayerHealth), st.poison_left60 / 60.0f,
-              GuestU32(base, hand + slow::kHandLoadedAmmo),
-              GuestU32(base, player + slow::kPlayerAmmoHeld + slow::kAmmoType * 4),  // Chronos's reserve
-              slow::LoadF32(base, player + pd::player::kTheta), blur,
-              slow::LoadF32(base, player + kPlayerBreathing), slow::g_sway.theta, slow::g_sway.verta, st.stacks,
-              GuestU32(base, player + pd::player::kBoostTime), base[player + pd::player::kBoostOn],
-              slow::g_move_scaled, slow::g_gun_scaled, slow::g_gun_calls);
-  slow::g_move_scaled = slow::g_gun_scaled = slow::g_gun_calls = 0;
 }
 
 // The local player's slow, once a frame (game thread, at the frame's start, where the
@@ -2501,13 +2413,6 @@ void PdSlowTick(uint8_t* base) {
       slow::g_marked60[i] -= frame60;
     }
   }
-  // TEMP_SLOW: the test setting starts a slow as a hit would.
-  if (const int32_t test = REXCVAR_GET(pd_slow_test)) {
-    REXCVAR_SET(pd_slow_test, 0);
-    slow::Start(uint32_t(std::clamp(test, 1, 3)), -1);
-    REXLOG_INFO("[slow] test: slowed as by a tier {} hit", test);
-  }
-  PdSlowStateLog(base, player);  // TEMP_SLOW
   // Rewind's history: where this PC's player is, each frame it is alive (a new life
   // starts a new history, so a rewind never goes back across a death).
   {
@@ -2575,7 +2480,6 @@ void PdSlowTick(uint8_t* base) {
   if (st.left60 <= 0.0f && st.poison_left60 <= 0.0f && st.poison_due == 0) {
     st = {};
     slow::g_sway = {};
-    REXLOG_INFO("[slow] the slow is over");  // TEMP_SLOW
   }
   slow::g_aim_factor = slow::Factor(slow::g_rules.aim);
 }
@@ -2610,7 +2514,6 @@ void PdSlowPlayerTick(PPCContext& ctx, uint8_t* base) {
     PPCContext call = ctx;
     call.r1.u64 = ctx.r1.u32 - 0x600;
     call.r3.u64 = uint32_t(slow::g_boost_due);
-    REXLOG_INFO("[slow] stolen time: {:.1f} s of combat boost", slow::g_boost_due / 60.0f);  // TEMP_SLOW
     slow::g_boost_due = 0;
     sub_82178668(call, base);  // bgun_add_boost
   }
@@ -2620,16 +2523,14 @@ void PdSlowPlayerTick(PPCContext& ctx, uint8_t* base) {
     for (uint32_t h = 0; h < 2; ++h) {
       SetGuestU32(base, player + pd::custom::kPlayerHands + h * pd::custom::kHandSize + slow::kHandLoadedAmmo, 0);
     }
-    REXLOG_INFO("[slow] aged clip: the loaded rounds are gone");  // TEMP_SLOW
   }
   if (st.rewind_due) {
     st.rewind_due = false;
     slow::Place p;
     if (slow::PlaceAgo(int(slow::g_rules.rewind * 60.0f), &p)) {
-      const bool moved = TestTeleport(ctx, base, player, {p.x, p.y, p.z}, p.theta, p.room);
+      TestTeleport(ctx, base, player, {p.x, p.y, p.z}, p.theta, p.room);
       base[player + 16] = 0;
       base[player + 17] = 3;  // u16 visionmode 3: a frame of static
-      REXLOG_INFO("[slow] rewind to {:.0f} {:.0f} {:.0f}: {}", p.x, p.y, p.z, moved ? "moved" : "NOT moved");  // TEMP_SLOW
       slow::g_history_count = 0;  // the history starts again from there
     }
   }
@@ -2655,7 +2556,6 @@ void PdSlowPoison(PPCContext& ctx, uint8_t* base) {
   pl::StoreVec(base, scratch, {0.0f, 0.0f, 0.0f});
   SetGuestU32(base, scratch + 16, uint32_t(slow::kWeaponSlow) << 24);  // gset {weapon, 0, 0, primary}
   for (; st.poison_due > 0; --st.poison_due) {
-    const float before = slow::LoadF32(base, player + kPlayerHealth);
     PPCContext call = ctx;
     call.r1.u64 = scratch - 0x200;
     call.r3.u64 = chr;
@@ -2666,10 +2566,6 @@ void PdSlowPoison(PPCContext& ctx, uint8_t* base) {
     slow::g_poisoning = true;
     sub_8212DD90(call, base);  // chr_damage_by_dizziness
     slow::g_poisoning = false;
-    // TEMP_SLOW
-    REXLOG_INFO("[slow] poison tick: damage {:.2f}, health {:.3f} -> {:.3f}, attacker {} (prop 0x{:08X})",
-                slow::g_rules.poison_damage, before, slow::LoadF32(base, player + kPlayerHealth), st.attacker,
-                attacker_prop);
   }
 }
 
@@ -2719,10 +2615,6 @@ void PdSlowShotHit(PPCContext& ctx, uint8_t* base) {
   const rico::Vec from = RicoLoadVec(base, ctx.r1.u32 + 144);
   const rico::Vec to = RicoLoadVec(base, hand + rico::kHandHitPos) + dir * 20.0f;
   const int victim = SlowFirstPlayer(base, from, to, shooter);
-  // TEMP_SLOW
-  REXLOG_INFO("[slow] shot hook: shooter {}, first player on the line {} ({})",
-              pd::crossbow::PlayerOfProp(base, GuestU32(base, shooter + pd::player::kProp)), victim,
-              pd::crossbow::PlayerName(base, victim));
   if (victim < 0) return;
   const uint32_t tier = slow::TierOfCharge(slow::LoadF32(base, hand + slow::kHandCharge));
   slow::MarkSlowed(victim, tier);
@@ -2739,7 +2631,6 @@ void PdSlowMoveClock(uint8_t* base) {
   const uint32_t player = GuestU32(base, pd::player::kPlayers);
   if (!player || GuestU32(base, kGVarsCurrentPlayer) != player) return;  // only this PC's player
   slow::ScaleClock(base, slow::Factor(slow::g_rules.move), &slow::g_move_clock);
-  ++slow::g_move_scaled;  // TEMP_SLOW
 }
 
 // Around the gun tick (bgun_tick_gameplay2, called at 0x820FC798; 0x820FC79C after it):
@@ -2747,13 +2638,11 @@ void PdSlowMoveClock(uint8_t* base) {
 void PdSlowGunClock(uint8_t* base) {
   namespace slow = pd::slow;
   slow::g_gun_clock_scaled = false;
-  ++slow::g_gun_calls;  // TEMP_SLOW
   if (!slow::Active()) return;
   const uint32_t player = GuestU32(base, pd::player::kPlayers);
   if (!player || GuestU32(base, kGVarsCurrentPlayer) != player) return;
   slow::ScaleClock(base, slow::Factor(slow::g_rules.fire), &slow::g_gun_clock);
   slow::g_gun_clock_scaled = true;
-  ++slow::g_gun_scaled;  // TEMP_SLOW
 }
 void PdSlowGunClockDone(uint8_t* base) {
   namespace slow = pd::slow;

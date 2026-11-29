@@ -68,12 +68,9 @@ uint32_t PdRicoRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 void PdSlowHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4);
 void PdSlowHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4);
 uint32_t PdSlowChargeDrain(uint8_t* base, uint32_t hand, uint32_t loaded, uint32_t level);
-void PdSlowShotLog(const uint8_t* base, uint32_t player);  // TEMP_SLOW
 void PdSlowMoveClock(uint8_t* base);
 void PdSlowGunClock(uint8_t* base);
 void PdSlowGunClockDone(uint8_t* base);
-uint32_t PdSlowHitReceive(uint8_t* base, uint32_t code, uint32_t victim_chr, uint32_t attacker_prop, uint32_t r25,
-                          uint32_t r26, uint32_t r30);
 
 namespace {
 // The calling guest thread's full context and guest memory, for a hook that needs
@@ -728,7 +725,6 @@ void PdHookRicoHandBeams(PPCRegister& r25, PPCRegister& r28, PPCRegister& r30) {
   if (slow::g_filling) {
     const uint32_t hand = r28.u32 + pd::custom::kPlayerHands + r30.u32 * pd::custom::kHandSize;
     slow::g_fill_charge = slow::LoadF32(base, hand + slow::kHandCharge);
-    PdSlowShotLog(base, r28.u32);  // TEMP_SLOW
     r25.u64 = slow::kBeamTextureWeapon;
   }
 }
@@ -769,7 +765,6 @@ void PdHookRicoBeamColour(PPCRegister& r25, PPCRegister& r29, PPCRegister& f29) 
     base[r25.u32 + 2] = uint8_t(pd::slow::g_beam_colour);
     base[r25.u32 + 3] = 0xFF;
     f29.f64 = f29.f64 * width;
-    ++pd::slow::g_beams_drawn;  // TEMP_SLOW
     return;
   }
   if (!rico::IsRicochetBeam(r29.u32)) return;
@@ -805,13 +800,6 @@ void PdHookSlowHitEntry(PPCRegister& r1, PPCRegister& r3, PPCRegister& r4, PPCRe
   uint32_t disarm = r10.u32;
   PdSlowHitEntry(HookBase(), r1.u32, &disarm, r3.u32, r4.u32);
   r10.u64 = disarm;
-}
-
-// The player-hit function sub_821274A0 after it loads the blur code (0x821278C4, r10;
-// r28 = the victim's chr, r21 = the attacker's prop): a marker is noted and becomes 0.
-void PdHookSlowHitReceive(PPCRegister& r10, PPCRegister& r21, PPCRegister& r25, PPCRegister& r26,
-                          PPCRegister& r28, PPCRegister& r30) {
-  r10.u64 = PdSlowHitReceive(HookBase(), r10.u32, r28.u32, r21.u32, r25.u32, r26.u32, r30.u32);
 }
 
 // bgun_tick_mauler_charge (sub_82175F98) where a charge step takes a round (`addi

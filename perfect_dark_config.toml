@@ -1028,14 +1028,6 @@ address = 0x821274A0
 name = "PdHookSlowHitEntry"
 registers = ["r1", "r3", "r4", "r10"]
 
-# The player-hit function sub_821274A0 right after it loads the blur code (`lbz
-# r10,375(r1)` at 0x821278C0; r28 = the victim's chr, r21 = the attacker's prop), on the
-# PCs that receive a hit: a marker is noted and becomes 0 (no blur from the game).
-[[midasm_hook]]
-address = 0x821278C4
-name = "PdHookSlowHitReceive"
-registers = ["r10", "r21", "r25", "r26", "r28", "r30"]
-
 # The game's checks for the Mauler (weapon 6, N64 WEAPON_MAULER): the Slow Gun (a Magnum
 # underneath) answers as a Mauler, so its secondary charges as the Mauler's does
 # (PdHookSlowAsMauler); any other custom weapon answers with its base weapon (each
