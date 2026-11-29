@@ -18,6 +18,7 @@
 #include "pd_crossbow.h"        // the Detonator Crossbow
 #include "pd_custom_weapons.h"
 #include "pd_ricochet.h"        // the Ricochet Laser
+#include "pd_slow.h"            // the Slow Gun
 #include "pd_file_override.h"   // custom gun models: loose files over packed ones
 
 // main.cpp
@@ -64,6 +65,12 @@ bool PdXbowBoltTick(PPCContext& ctx, uint8_t* base, uint32_t prop, uint32_t obj)
 void PdTestPlayerTick(PPCContext& ctx, uint8_t* base);
 void PdRicoShot(PPCContext& ctx, uint8_t* base);
 uint32_t PdRicoRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl);
+void PdSlowHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4);
+void PdSlowHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4);
+uint32_t PdSlowChargeDrain(uint8_t* base, uint32_t hand, uint32_t loaded, uint32_t level);
+void PdSlowMoveClock(uint8_t* base);
+void PdSlowGunClock(uint8_t* base);
+void PdSlowGunClockDone(uint8_t* base);
 
 namespace {
 // The calling guest thread's full context and guest memory, for a hook that needs
@@ -674,11 +681,21 @@ void PdHookCustomHeldGunAfter(PPCRegister& r30) {
 void PdHookCustomObjectColour(PPCRegister& r3, PPCRegister& r4) {
   uint8_t* base = HookBase();
   const uint32_t prop = r3.u32;
-  if (!prop || base[prop] != 4) return;  // prop type 4 = a weapon
-  const uint32_t obj = pd::custom::LoadU32(base, prop + 4);
-  if (!obj) return;
+  if (!prop) return;
   uint32_t tint, strength;
-  if (!ObjectOverlay(base, obj, tint, strength)) return;
+  if (base[prop] == 6) {  // prop type 6 = a player: the chr renderer calls this too
+    // A player this PC sees slowed by the Slow Gun (pd_slow.h, "Who is slowed").
+    if (pd::slow::g_player_tint == pd::custom::kNoTint) return;
+    const int player = pd::crossbow::PlayerOfProp(base, prop);
+    if (player < 0 || pd::slow::g_marked60[player] <= 0.0f) return;
+    tint = pd::slow::g_player_tint;
+    strength = pd::slow::g_player_tint_strength;
+  } else {
+    if (base[prop] != 4) return;  // prop type 4 = a weapon
+    const uint32_t obj = pd::custom::LoadU32(base, prop + 4);
+    if (!obj) return;
+    if (!ObjectOverlay(base, obj, tint, strength)) return;
+  }
   // The colour is four s32 channels, 0-255 each (RGBA): blended as one RGBA word.
   uint32_t rgba = 0;
   for (uint32_t i = 0; i < 4; ++i) {
@@ -696,20 +713,33 @@ void PdHookCustomObjectColour(PPCRegister& r3, PPCRegister& r4) {
 // for the Laser's Stream), r28 = the player. For a Ricochet Laser the beams are
 // noted (PdHookRicoBeamCreate) and get the Laser's number, so beam_render draws
 // them as Laser beams.
-void PdHookRicoHandBeams(PPCRegister& r25, PPCRegister& r28) {
+void PdHookRicoHandBeams(PPCRegister& r25, PPCRegister& r28, PPCRegister& r30) {
   namespace rico = pd::ricochet;
+  namespace slow = pd::slow;
   uint8_t* base = HookBase();
   rico::g_filling = int8_t(base[r28.u32 + rico::kPlayerWeapon]) == int8_t(rico::kWeaponRicochet);
   if (r25.u32 == rico::kWeaponRicochet) r25.u64 = rico::kWeaponLaser;
+  // A Slow Gun shot (r30 = the hand number): its beams are noted with the shot's charge
+  // and drawn with the blue texture (pd_slow.h, "Tracers").
+  slow::g_filling = r25.u32 == slow::kWeaponSlow;
+  if (slow::g_filling) {
+    const uint32_t hand = r28.u32 + pd::custom::kPlayerHands + r30.u32 * pd::custom::kHandSize;
+    slow::g_fill_charge = slow::LoadF32(base, hand + slow::kHandCharge);
+    r25.u64 = slow::kBeamTextureWeapon;
+  }
 }
 
 // beam_create_for_hand's exit (loc_82182618): its beams are filled.
-void PdHookRicoHandBeamsDone() { pd::ricochet::g_filling = false; }
+void PdHookRicoHandBeamsDone() {
+  pd::ricochet::g_filling = false;
+  pd::slow::g_filling = false;
+}
 
 // beam_create (sub_82182130) after its stack frame (r3 = the beam being filled):
-// noted as a Ricochet Laser beam, or no longer one.
+// noted as a Ricochet Laser or a Slow Gun beam, or no longer one.
 void PdHookRicoBeamCreate(PPCRegister& r3) {
   namespace rico = pd::ricochet;
+  pd::slow::NoteBeam(r3.u32);
   if (rico::g_filling) {
     rico::g_beams.insert(r3.u32);
   } else {
@@ -727,8 +757,17 @@ void PdHookRicoBeamCreate(PPCRegister& r3) {
 // user's check; the game's other beam textures were thinner still).
 void PdHookRicoBeamColour(PPCRegister& r25, PPCRegister& r29, PPCRegister& f29) {
   namespace rico = pd::ricochet;
-  if (!rico::IsRicochetBeam(r29.u32)) return;
   uint8_t* base = HookBase();
+  // A Slow Gun tracer gets its colour, opaque, wider the more it was charged.
+  if (const float width = pd::slow::BeamWidth(r29.u32)) {
+    base[r25.u32] = uint8_t(pd::slow::g_beam_colour >> 16);
+    base[r25.u32 + 1] = uint8_t(pd::slow::g_beam_colour >> 8);
+    base[r25.u32 + 2] = uint8_t(pd::slow::g_beam_colour);
+    base[r25.u32 + 3] = 0xFF;
+    f29.f64 = f29.f64 * width;
+    return;
+  }
+  if (!rico::IsRicochetBeam(r29.u32)) return;
   f29.f64 = f29.f64 * double(rico::g_beam_width) / 100.0;
   if (rico::g_beam_tint == pd::custom::kNoTint) return;
   base[r25.u32] = uint8_t(rico::g_beam_tint >> 16);
@@ -743,6 +782,71 @@ void PdHookRicoShot() { PdRicoShot(HookContext(), HookBase()); }
 // The player's render (sub_820FC6E0) after the crossbow bolt trails (r3 = the
 // display list): the bounce beams are drawn into it.
 void PdHookRicoRenderBeams(PPCRegister& r3) { r3.u64 = PdRicoRenderBeams(HookContext(), HookBase(), r3.u32); }
+
+// ---- The Slow Gun (pd_slow.h) ---------------------------------------------------------
+
+// chr_damage just before it sends a player hit (`bl sub_822ABD68` at 0x8212A598; r9 =
+// the disarm flag, r10 = the blur code, r22 = the gset): a Slow Gun hit sends its mark.
+void PdHookSlowHitSend(PPCRegister& r3, PPCRegister& r4, PPCRegister& r9, PPCRegister& r10, PPCRegister& r22) {
+  uint32_t disarm = r9.u32, blur_code = r10.u32;
+  PdSlowHitSend(HookBase(), r22.u32, &disarm, &blur_code, r3.u32, r4.u32);
+  r9.u64 = disarm;
+  r10.u64 = blur_code;
+}
+
+// The start of the player-hit function sub_821274A0 (r10 = the disarm flag, the blur
+// code at 87(r1)): a Slow Gun hit's mark is noted and cleared.
+void PdHookSlowHitEntry(PPCRegister& r1, PPCRegister& r3, PPCRegister& r4, PPCRegister& r10) {
+  uint32_t disarm = r10.u32;
+  PdSlowHitEntry(HookBase(), r1.u32, &disarm, r3.u32, r4.u32);
+  r10.u64 = disarm;
+}
+
+// bgun_tick_mauler_charge (sub_82175F98) where a charge step takes a round (`addi
+// r10,r10,-1` at 0x821760A4; r10 = the rounds loaded, r11 = the hand's loadedammo[0] =
+// hand+544, r8 = the new whole charge): a Slow Gun step takes its share of the clip
+// (pd_slow.h, ChargeDrain); the game's own -1 is part of it.
+void PdHookSlowChargeDrain(PPCRegister& r8, PPCRegister& r10, PPCRegister& r11) {
+  r10.u64 = PdSlowChargeDrain(HookBase(), r11.u32 - pd::slow::kHandLoadedAmmo, r10.u32, r8.u32);
+}
+
+// The game's checks for the Mauler (its charge, the charge's sound, colour and reset; see
+// perfect_dark_config.toml): the Slow Gun (a Magnum underneath) answers as a Mauler, so
+// its secondary charges as the Mauler's does; other custom weapons as PdHookCustomAsBase.
+void PdHookCustomAsBase(PPCRegister& weapon);  // below, "Custom weapons"
+void PdHookSlowAsMauler(PPCRegister& weapon) {
+  if (weapon.u32 == pd::slow::kWeaponSlow) {
+    weapon.u64 = pd::slow::kWeaponMauler;
+    return;
+  }
+  PdHookCustomAsBase(weapon);
+}
+
+// weapon_get_pickup_ammo_qty (sub_8220CB10) at its exit (r3 = the rounds, r31 = the weapon
+// object, its weapon number at +92): a Chronos pickup gives one clip of its own ammo type,
+// which the game's table of pickup amounts does not know.
+void PdHookSlowPickupAmmo(PPCRegister& r3, PPCRegister& r31) {
+  if (r31.u32 == 0 || HookBase()[r31.u32 + 92] != pd::slow::kWeaponSlow) return;
+  r3.u64 = uint32_t(pd::slow::kClip);
+}
+
+// The gun renderer (sub_821761F8) just before it blends a charging Mauler's colour
+// (`bl colour_blend` at 0x821767D0; r3 = the colour it blends towards, r29 = the hand):
+// a Slow Gun blends towards its own colour.
+void PdHookSlowChargeColour(PPCRegister& r3, PPCRegister& r29) {
+  if (HookBase()[r29.u32] != pd::slow::kWeaponSlow) return;
+  r3.u64 = pd::slow::g_charge_colour;
+}
+
+// The player's move tick before its input step (`bl 0x820f2988` at 0x820F4DB0): a
+// slowed local player's clock runs slower (movement, stick aim).
+void PdHookSlowMoveClock() { PdSlowMoveClock(HookBase()); }
+
+// The player's per-frame function sub_820FC6E0 around its gun tick (`bl
+// bgun_tick_gameplay2` at 0x820FC798, and 0x820FC79C after it): a slowed local player's
+// gun runs slower; the clock is put back after.
+void PdHookSlowGunClock() { PdSlowGunClock(HookBase()); }
+void PdHookSlowGunClockDone() { PdSlowGunClockDone(HookBase()); }
 
 // ---- Test tools (pd_player.h) ------------------------------------------------------
 

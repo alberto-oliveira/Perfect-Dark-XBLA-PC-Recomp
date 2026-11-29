@@ -20,7 +20,8 @@ reads the file, deletes it, and runs it line by line
 | host (copy 0) | `lobby-host.txt`, then `<scenario>/host.txt` |
 | client N | `lobby-client.txt`, then `<scenario>/clientN.txt` or `<scenario>/client.txt` |
 
-The lobby parts take every copy from boot to the lobby. The host's part ends
+The lobby parts take every copy from boot to the lobby. The host's part also sets the arena to Felicity
+through Game Settings > Advanced Setup > Arena, whatever its saved Game Setup says. The host's part ends
 hosting; each client's part ends in the host's lobby. A scenario starts from
 there.
 
@@ -70,7 +71,7 @@ Blank lines are skipped, and `#` starts a comment, either on its own line or aft
 | `waitstage <n> [sec]` | wait for a stage number |
 | `log <text>` | a `[test]` line in the log |
 | `shot <name>` | a screenshot to `<copy>/screenshots/<name>.png` |
-| `peek <addr> <bytes> <tag>` / `poke <addr> <value>` | read / write guest memory (hex) |
+| `peek <addr> <bytes> <tag>` / `poke <addr> <value>` / `pokeb <addr> <value>` | read / write guest memory (hex; `poke` a u32, `pokeb` a byte) |
 | `cvar <name> <value>` | change a setting for this run |
 
 **The local player, in a match** (`src/pd_player.h`; each command waits until the
@@ -135,6 +136,11 @@ current menu, and the selected option of an open dropdown.
   Carom LX's own model in first and third person, its flash, side views, and a real Mauler.
 - `ricochet-func` (2 copies): the client's copy of the host's primary/secondary
   bits (`peek`) after each toggle, for the Carom LX and the Laser.
+- `slow-handson` (2 copies, `-ExtraArgs pd_file_override`, make_slowgun.py's files
+  installed): both players get Chronos (the Slow Gun, 0x44), the Reaper and a real DY357
+  Magnum, with Chronos pickups in the extra slots, then play by hand.
 
 The Carom LX's development scenarios (bounces, hits, Stream, wall sweeps) need
-its debug code back: they are in `tools/debug-bank/ricochet-laser-scenarios/`.
+its debug code back: they are in `tools/debug-bank/ricochet-laser-scenarios/`. So do
+Chronos's (probe, fire rate, slow, poison, tint, model, temporal effects):
+`tools/debug-bank/slow-gun-scenarios/`.

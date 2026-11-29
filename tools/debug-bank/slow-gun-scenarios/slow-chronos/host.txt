@@ -1,0 +1,59 @@
+# Scenario "slow-chronos" (Chronos, rounds 3-4): 3 copies, -ExtraArgs pd_file_override.
+# Runs after lobby-host.txt. The temporal effects:
+#   - time debt + aged clip: three hits on Zqclient (holding a Falcon 2): stacks 1, 2, 3,
+#     its loaded rounds 0 after each hit, and it stays alive (round 4: no time's up);
+#     [slow] Chronos hit / aged clip lines there, and its screenshot chronos-countdown
+#     shows "CHRONOS <seconds>  x3";
+#   - ammo (round 4): the host's state lines show Chronos's reserve (at most 24 + the clip);
+#   - stolen time: the host's [slow] stolen time lines and its boost in the state lines;
+#   - rewind: Zqclient2 backs away from the host while the host charges, and takes the
+#     full charge still moving: it jumps back to where it was 10 s before ([slow] rewind,
+#     its track lines; its screenshot chronos-rewind shows the countdown).
+#   - the cure (round 4): Zqclient, still slowed, hits Zqclient2 with Chronos and is
+#     cured of everything ([slow] cure on Zqclient; its state lines: 0 s left, blur 0).
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+give 0x44
+equip 0x44
+waitsignal armed 2 60
+tp near Zqclient 400
+wait 300
+face Zqclient
+wait 2500
+log slow-chronos: hit 1
+trig 0 255 60
+wait 2500
+face Zqclient
+log slow-chronos: hit 2
+trig 0 255 60
+wait 2500
+face Zqclient
+log slow-chronos: hit 3 (no kill)
+trig 0 255 60
+wait 1000
+signal hit3                  # Zqclient takes its countdown screenshot
+wait 1000
+pos after-hit3
+btn x                        # reload a full clip for the charge
+wait 4000
+tp near Zqclient2 400
+wait 300
+face Zqclient2
+btn rb                       # the charge
+signal walk                  # Zqclient2 backs away along the aim line for 6 s
+wait 3800
+face Zqclient2
+log slow-chronos: full charge at Zqclient2 (rewind)
+trig 0 255 60
+wait 1500
+signal rewound               # Zqclient2 takes its countdown screenshot
+wait 1500
+cvar pd_chronos_age_clip false   # the cure step: a stray hit must not empty Zqclient's clip
+signal host-done
+waitsignal client-done 2 120
+log slow-chronos: host done

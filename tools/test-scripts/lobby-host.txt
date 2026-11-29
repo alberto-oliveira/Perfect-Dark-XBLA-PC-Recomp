@@ -19,3 +19,21 @@ waitmenu 825FA134        # the Combat Simulator lobby
 choose 825FA244 1
 waitnet hosting 30
 signal hosting
+
+# The arena for tests: Felicity, small enough for players to find each other (the saved
+# Game Setup's may be Skedar). Chosen through the menus, as by hand, so the session
+# carries it to the joined PCs (writing g_MpSetup+17, the stage number, is not enough
+# online: the menu also publishes it, sub_822F0850). Lobby > Game Settings (item
+# 0x825FA258, menu 0x825F9FA4) > Advanced Setup (58B9) > Game Setup (0x825FAF74) >
+# Arena (5014) > the list (item 0x825DDF58): Felicity is option 15 (Dark 0-12,
+# Classic 13-15); taking it goes back to Game Setup > Finished Setup (58BD) > lobby.
+pick 825FA258             # Game Settings (its text comes from a function)
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choose 825DDF58 15        # Felicity
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134

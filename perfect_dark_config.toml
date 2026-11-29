@@ -964,8 +964,9 @@ registers = ["r4"]
 
 # beam_create_for_hand sub_821823A8: its Stream check (`cmplwi r11,29` at
 # 0x82182428, r11 = the hand's weapon) sees the base; at 0x82182440 (r25 = the
-# beams' weapon number, r28 = the player) a Ricochet Laser's beams are noted and
-# get the Laser's number; its exit loc_82182618 ends the noting.
+# beams' weapon number, r28 = the player, r30 = the hand number) a Ricochet Laser's beams
+# are noted and get the Laser's number, and a Slow Gun's are noted with the shot's charge
+# and get the Cyclone's (blue texture); its exit loc_82182618 ends the noting.
 [[midasm_hook]]
 address = 0x82182428
 name = "PdHookCustomAsBase"
@@ -974,7 +975,7 @@ registers = ["r11"]
 [[midasm_hook]]
 address = 0x82182440
 name = "PdHookRicoHandBeams"
-registers = ["r25", "r28"]
+registers = ["r25", "r28", "r30"]
 
 [[midasm_hook]]
 address = 0x82182618
@@ -1008,6 +1009,111 @@ name = "PdHookRicoShot"
 address = 0x820FC7A4
 name = "PdHookRicoRenderBeams"
 registers = ["r3"]
+
+# ---- The Slow Gun (src/pd_slow.h) -------------------------------------------------------
+# chr_damage sub_82128200 just before it sends a player hit (`bl sub_822ABD68`; r10 =
+# the blur code it sends, r22 = the shot's gset, r3/r4 = the call's first arguments):
+# a Slow Gun hit is sent as "disarm + blur code" (r9 = the disarm flag), a pair the game
+# never sends (pd_slow.h).
+[[midasm_hook]]
+address = 0x8212A598
+name = "PdHookSlowHitSend"
+registers = ["r3", "r4", "r9", "r10", "r22"]
+
+# The start of the player-hit function sub_821274A0 (r10 = the disarm flag, the blur code
+# is its stack byte 87(r1), r3/r4 = attacker/victim): on the victim's PC, a Slow Gun
+# hit's mark is noted and cleared before the game disarms or blurs anyone.
+[[midasm_hook]]
+address = 0x821274A0
+name = "PdHookSlowHitEntry"
+registers = ["r1", "r3", "r4", "r10"]
+
+# The game's checks for the Mauler (weapon 6, N64 WEAPON_MAULER): the Slow Gun (a Magnum
+# underneath) answers as a Mauler, so its secondary charges as the Mauler's does
+# (PdHookSlowAsMauler); any other custom weapon answers with its base weapon (each
+# register is not used afterwards for anything else; docs/research/custom-weapons.md
+# "Slow Gun: static research"). bgun_create_fx's switch keeps PdHookCustomAsBase: the
+# Magnum makes a tracer too.
+#   gset_populate sub_82186358 (`cmplwi r8,6`: the charge into gset+2; r8 is also the
+#   Laser test at 0x821863D4), bgun_tick_gameplay2 sub_8217CD40 (`cmplwi r11,6`: calls
+#   bgun_tick_mauler_charge), sub_82179A40 (r10, `cmplwi r10,19` then `cmplwi r10,6`:
+#   the charge is reset after a shot), sub_82179620 (`cmplwi r10,6`: a charged shot's
+#   lower sound), bgun_create_fx sub_82174CC0 (the switch on r26 from 0x82174E38: which
+#   guns make a tracer beam; the AsBase at 0x82174E70 sees only numbers above 28), the
+#   gun renderer sub_821761F8 (`cmplwi r11,6`: the charge colour).
+# Left alone: gset_get_damage sub_821864A8 (`cmplwi r9,6` at 0x82186540), where the
+# Mauler's charge multiplies the damage (about x18 at a full charge: test R3's full charge
+# killed outright); a Slow Gun's charge buys a longer slow and more blur, not damage.
+[[midasm_hook]]
+address = 0x82186370
+name = "PdHookSlowAsMauler"
+registers = ["r8"]
+
+[[midasm_hook]]
+address = 0x8217CED0
+name = "PdHookSlowAsMauler"
+registers = ["r11"]
+
+[[midasm_hook]]
+address = 0x82179C24
+name = "PdHookSlowAsMauler"
+registers = ["r10"]
+
+[[midasm_hook]]
+address = 0x821799B4
+name = "PdHookSlowAsMauler"
+registers = ["r10"]
+
+[[midasm_hook]]
+address = 0x82174E38
+name = "PdHookCustomAsBase"
+registers = ["r26"]
+
+[[midasm_hook]]
+address = 0x821767AC
+name = "PdHookSlowAsMauler"
+registers = ["r11"]
+
+# bgun_tick_mauler_charge sub_82175F98 where a charge step takes a round (`addi
+# r10,r10,-1`; r10 = rounds loaded, r11 = hand+544, r8 = the new whole charge): a Slow
+# Gun's charge drains the whole clip over its 5 steps.
+[[midasm_hook]]
+address = 0x821760A4
+name = "PdHookSlowChargeDrain"
+registers = ["r8", "r10", "r11"]
+
+# weapon_get_pickup_ammo_qty sub_8220CB10 at its exit (0x8220CD60; r3 = the rounds a weapon
+# pickup gives, r31 = the weapon object, 0 on its error path): it knows only the game's own
+# ammo types, so a Chronos pickup gives one clip (PdHookSlowPickupAmmo).
+[[midasm_hook]]
+address = 0x8220CD60
+name = "PdHookSlowPickupAmmo"
+registers = ["r3", "r31"]
+
+# The gun renderer sub_821761F8 before it blends a charging Mauler's colour (`bl
+# colour_blend` at 0x821767D0; r3 = 0xFF00007F, r29 = the hand): the Slow Gun's colour.
+[[midasm_hook]]
+address = 0x821767D0
+name = "PdHookSlowChargeColour"
+registers = ["r3", "r29"]
+
+# The slow (pd_slow.h): the player's move tick sub_820F4D40 just before its input step
+# (`bl 0x820f2988`; the tick saved the frame clock at its start and puts it back at
+# 0x820F56C4): a slowed local player's clock is scaled (movement, stick aim).
+[[midasm_hook]]
+address = 0x820F4DB0
+name = "PdHookSlowMoveClock"
+
+# The player's per-frame function sub_820FC6E0 around its gun tick (`bl 0x8217cd40`,
+# bgun_tick_gameplay2: firing, charge, reload, the gun's animations): the clock is scaled
+# for a slowed local player before, and put back after.
+[[midasm_hook]]
+address = 0x820FC798
+name = "PdHookSlowGunClock"
+
+[[midasm_hook]]
+address = 0x820FC79C
+name = "PdHookSlowGunClockDone"
 
 # ---- Test tools ---------------------------------------------------------------------
 

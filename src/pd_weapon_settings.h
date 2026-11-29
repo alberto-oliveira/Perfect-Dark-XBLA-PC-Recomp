@@ -1,0 +1,203 @@
+// Perfect Dark XBLA PC Recomp - the custom weapons' settings, written into perfect_dark.toml.
+//
+// Every setting of the custom weapons (the Detonator Crossbow, the Carom LX, Chronos), each
+// with a comment saying what it does and its default, so they can be changed by hand in
+// one place. The block looks like:
+//
+//   # ==== Custom weapons ==== ...
+//   # ---- Chronos ----
+//   # How long a plain shot slows, seconds. [host] (default 15)
+//   pd_slow_seconds = 15
+//   ...
+//   # ==== End of custom weapons ====
+//
+// The game's own save (rex::cvar::SaveConfig, from PerfectDarkApp::SavePcSettings) rewrites
+// the whole file: it keeps only the settings that differ from their defaults, and no
+// comments. So the block is written again after each save, and once at start-up:
+// Write() takes the old block out, and any line the save wrote for one of these settings
+// (a key may appear only once in a TOML file), then adds the block with every setting's
+// current value.
+//
+// Header-only, C++17.
+#pragma once
+
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <set>
+#include <string>
+#include <vector>
+
+#include <rex/cvar.h>
+
+namespace pd::weapon_settings {
+
+// One setting: its name (the cvar), what it does, and whether the host's value is the
+// one used by everybody in an online match (gameplay rules; colours are each player's).
+struct Setting {
+  const char* name;
+  const char* what;
+  bool host;
+};
+struct Section {
+  const char* title;
+  std::vector<Setting> settings;
+};
+
+inline const std::vector<Section>& Sections() {
+  static const std::vector<Section> sections = {
+      {"All custom weapons",
+       {
+           {"pd_custom_tint_strength", "How strongly a recoloured custom weapon shows its colour: 0-100.", false},
+       }},
+      {"Detonator Crossbow",
+       {
+           {"pd_xbow_tint", "The crossbow's colour: red, orange, yellow, green, cyan, blue, purple, pink, #RRGGBB, or off.",
+            false},
+           {"pd_xbow_bolt_tint", "Its bolts' colour: the same choices (off = like the crossbow's bolts).", false},
+           {"pd_xbow_bolt_blink", "true = the bolts blink, false = they keep their colour steady.", false},
+           {"pd_xbow_explosion",
+            "The bolts' explosions: small (the Phoenix's), medium (a SuperDragon grenade's), large (a rocket's), "
+            "or an explosion type 1-25.",
+            true},
+       }},
+      {"Carom LX (the Ricochet Laser)",
+       {
+           {"pd_rico_tint",
+            "The gun's colour when it is drawn as a Mauler (no effect while its own model files are used, "
+            "pd_file_override).",
+            false},
+           {"pd_rico_flash_tint", "Its muzzle flash colour, also only when drawn as a Mauler.", false},
+           {"pd_rico_beam_tint", "The beams' colour: a colour name, #RRGGBB, or off (the Laser's own).", false},
+           {"pd_rico_beam_width", "The beams' width, in % of the Laser's.", false},
+           {"pd_rico_bounces", "How many times a shot bounces off walls: 0-10.", true},
+           {"pd_rico_damage_growth", "The damage each bounce adds, in % of the shot's own.", true},
+           {"pd_rico_kill_bounce",
+            "A pulse that hits a player after this many bounces kills (0 = never; not the Stream).", true},
+       }},
+      {"Chronos (the Slow Gun): its look",
+       {
+           {"pd_slow_charge_tint", "The colour the gun glows as it charges: a colour name or #RRGGBB.", false},
+           {"pd_slow_beam_tint", "The colour of its shots' tracers.", false},
+           {"pd_slow_beam_width", "The tracers' width, in % of the Laser's (wider when charged).", false},
+           {"pd_slow_player_tint", "The colour slowed players are drawn with on your screen (off = none).", false},
+       }},
+      {"Chronos: the slow",
+       {
+           {"pd_slow_seconds", "How long a plain shot slows, seconds.", true},
+           {"pd_slow_full_charge", "A fully charged hit slows this many times as long.", true},
+           {"pd_slow_move", "A slowed player's movement (and stick turning) speed, %.", true},
+           {"pd_slow_aim", "A slowed player's mouse aim speed, %.", true},
+           {"pd_slow_fire", "A slowed player's gun speed (fire rate, charge, reload), %.", true},
+           {"pd_slow_blur", "The blur while slowed: 0-5000.", true},
+           {"pd_slow_blur_full", "The blur after a fully charged hit: 0-5000.", true},
+           {"pd_slow_sway", "How far a slowed player's view sways, degrees each way (0 = none).", true},
+           {"pd_slow_sway_full", "The sway after a fully charged hit, degrees.", true},
+           {"pd_slow_poison_seconds", "How long the poison lasts, seconds (one tick a second; death ends it).", true},
+           {"pd_slow_poison_damage", "Each poison tick's damage (full health is about 8).", true},
+       }},
+      {"Chronos: its temporal effects",
+       {
+           {"pd_chronos_max_stacks", "The most stacks of slow; a hit beyond them changes nothing.", true},
+           {"pd_chronos_full_stacks", "How many stacks a fully charged hit counts as.", true},
+           {"pd_chronos_stack_step", "Each stack after the first takes this many % more speed (never below 15%).",
+            true},
+           {"pd_chronos_max_seconds", "The most slow that stacked hits can pile up, seconds.", true},
+           {"pd_chronos_age_clip", "true = a hit empties the victim's loaded rounds.", true},
+           {"pd_chronos_rewind", "A full charge throws the victim back this many seconds: 0-15 (0 = off).", true},
+           {"pd_chronos_steal", "The shooter's combat boost per hit, seconds (0 = none).", true},
+           {"pd_chronos_steal_full", "The shooter's combat boost per fully charged hit, seconds.", true},
+           {"pd_chronos_max_ammo", "The most rounds a player can carry for it, its clip of 6 included.", true},
+       }},
+  };
+  return sections;
+}
+
+constexpr const char* kBegin = "# ==== Custom weapons ====";
+constexpr const char* kEnd = "# ==== End of custom weapons ====";
+
+// A value as TOML wants it: a string in quotes; a number with no trailing zeros
+// ("15", not "15.000000"); anything else (true/false) as it is.
+inline std::string TomlValue(rex::cvar::FlagType type, const std::string& value) {
+  using rex::cvar::FlagType;
+  if (type == FlagType::String) {
+    std::string quoted = "\"";
+    for (const char c : value) {
+      if (c == '"' || c == '\\') quoted += '\\';
+      quoted += c;
+    }
+    return quoted + "\"";
+  }
+  if (type == FlagType::Double) {
+    char text[32];
+    std::snprintf(text, sizeof(text), "%g", std::strtod(value.c_str(), nullptr));
+    return text;
+  }
+  return value;
+}
+
+// The block, with each setting's current value.
+inline std::string Block() {
+  std::string out;
+  out += kBegin;
+  out += "\n# Every setting of the custom weapons, with what it does and its default. Change the values\n"
+         "# freely: the game writes this part again (with your values) when it starts and when it\n"
+         "# saves its settings. [host] = in an online match, the host's value counts for everybody;\n"
+         "# the others (the look) are each player's own.\n";
+  for (const Section& section : Sections()) {
+    out += "\n# ---- ";
+    out += section.title;
+    out += " ----\n";
+    for (const Setting& s : section.settings) {
+      const rex::cvar::FlagEntry* flag = rex::cvar::GetFlagInfo(s.name);
+      if (!flag) continue;  // not in this build
+      out += "# ";
+      out += s.what;
+      if (s.host) out += " [host]";
+      out += " (default " + TomlValue(flag->type, flag->default_value) + ")\n";
+      out += std::string(s.name) + " = " + TomlValue(flag->type, flag->getter()) + "\n";
+    }
+  }
+  out += kEnd;
+  out += "\n";
+  return out;
+}
+
+// The key of a TOML line ("name = value"), or "" for a comment or blank line.
+inline std::string KeyOf(const std::string& line) {
+  const size_t eq = line.find('=');
+  if (eq == std::string::npos || line.rfind('#', 0) == 0) return "";
+  size_t a = line.find_first_not_of(" \t");
+  size_t b = line.find_last_not_of(" \t", eq == 0 ? 0 : eq - 1);
+  return a == std::string::npos || b == std::string::npos || b < a ? "" : line.substr(a, b - a + 1);
+}
+
+// Rewrites the file at `path` with the block at its end (see the top of this file).
+inline void Write(const std::filesystem::path& path) {
+  std::set<std::string> names;
+  for (const Section& section : Sections()) {
+    for (const Setting& s : section.settings) names.insert(s.name);
+  }
+  std::vector<std::string> kept;
+  {
+    std::ifstream in(path);
+    std::string line;
+    bool in_block = false;
+    while (std::getline(in, line)) {
+      if (!line.empty() && line.back() == '\r') line.pop_back();
+      if (line.rfind(kBegin, 0) == 0) in_block = true;
+      const bool was_in_block = in_block;
+      if (line.rfind(kEnd, 0) == 0) in_block = false;
+      if (was_in_block || names.count(KeyOf(line))) continue;  // the old block, or one of its settings
+      kept.push_back(line);
+    }
+  }
+  while (!kept.empty() && kept.back().empty()) kept.pop_back();
+  std::ofstream out(path);
+  if (!out) return;
+  for (const std::string& line : kept) out << line << "\n";
+  out << "\n" << Block();
+}
+
+}  // namespace pd::weapon_settings

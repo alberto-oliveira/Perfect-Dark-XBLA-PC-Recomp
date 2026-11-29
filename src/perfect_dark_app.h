@@ -55,7 +55,9 @@
 #include "pd_weapons.h"        // pd_mp_weapons: weapon slots 7-16, shuffled respawns
 #include "pd_custom_weapons.h"  // new weapons under borrowed weapon numbers
 #include "pd_player.h"         // test pipe: the local player (give, look, tp, ...)
+#include "pd_slow.h"           // the Slow Gun: a slowed player aims slower
 #include "pd_stages.h"         // pd_solo_stages: the solo mission stages as arenas
+#include "pd_weapon_settings.h"  // the custom weapons' settings, commented, in perfect_dark.toml
 #include <rex/input/sdl/sdl_input_driver.h>
 #include <rex/cvar.h>
 #include <rex/diag_timing.h>
@@ -4519,7 +4521,8 @@ class PerfectDarkApp : public rex::ReXApp {
     std::string sens_str = rex::cvar::GetFlagByName("mnk_sensitivity");
     float sens = sens_str.empty() ? 1.0f : float(atof(sens_str.c_str()));
     if (!(sens > 0.0f)) sens = 1.0f;
-    const float step = kMouseLookDegreesPerCount * sens;
+    // A player slowed by the Slow Gun turns slower (pd_slow.h; 1 otherwise).
+    const float step = kMouseLookDegreesPerCount * sens * pd::slow::g_aim_factor.load();
 
     // In a networked match the turn is sent with this PC's input and applied
     // by every PC (NetLookSend). A direct write here would change only this
@@ -4607,6 +4610,38 @@ class PerfectDarkApp : public rex::ReXApp {
   }
 
   static inline float* look_last_written_theta_ = nullptr;
+
+  // A turn of the local player's view by the game itself, not the mouse (the Slow Gun's
+  // sway, pd_slow.h): degrees, theta to the right and verta up. It takes the same path as
+  // a mouse turn (OnMouseLookDelta): in a network session it is banked and applied by the
+  // player's own input step (or sent with the input in lockstep); with no session it is
+  // written straight away. Game thread.
+  static void AddLookTurn(float dtheta, float dverta) {
+    if (dtheta == 0.0f && dverta == 0.0f) return;
+    PerfectDarkApp* app = current_instance_;
+    if (!app || !app->runtime() || !app->runtime()->memory()) return;
+    auto* mem = app->runtime()->memory();
+    namespace netplay = rex::kernel::xam::netplay;
+    const bool exchanging = NetInputActive(mem);
+    if (exchanging || netplay::IsHostingSession() || netplay::IsJoinedSession()) {
+      std::lock_guard<std::mutex> lock(net_look_mutex_);
+      if (exchanging) {
+        net_look_theta_ += dtheta;
+        net_look_verta_ += dverta;
+      } else {
+        local_look_theta_ += dtheta;
+        local_look_verta_ += dverta;
+      }
+      return;
+    }
+    const uint32_t a = GetLivePlayerThetaAddr(mem);
+    if (!a) return;
+    float theta = ReadGuestF32(mem, a) + dtheta;
+    while (theta < 0.0f) theta += 360.0f;
+    while (theta >= 360.0f) theta -= 360.0f;
+    const float verta = std::clamp(ReadGuestF32(mem, a + 0x10) + dverta, -kMaxPitchDegrees, kMaxPitchDegrees);
+    ApplyLookAngles(mem, a, theta, verta);
+  }
 
   // ---------------------------------------------------------------------------
   // Mouse look in networked matches (Co-Operative, Counter-Operative).
@@ -6046,6 +6081,9 @@ class PerfectDarkApp : public rex::ReXApp {
                                : TestFindRow(mem, layout, ts::ParseHex(arg(0)));
       if (r < 0) return hold(timeout_arg);
       const MenuRow& row = layout.rows[size_t(r)];
+      // A list row (the Arena page's list) is already open: A would take the
+      // entry it is on, so `choose` sets the entry first and presses A after.
+      const bool plain_list = c.verb == "choose" && MenuItemIsList(row.type);
       switch (test_phase_) {
         case 0:  // move the highlight there, and give the game a few frames to see it
           WriteGuestU32(mem, layout.dialog + 0x08, row.item);
@@ -6057,13 +6095,13 @@ class PerfectDarkApp : public rex::ReXApp {
             test_phase_ = 0;
             return hold(timeout_arg);
           }
-          TestPressA(now);
+          if (!plain_list) TestPressA(now);
           if (c.verb != "choose") return TestStep::kDone;
           test_phase_ = 2;
           return TestStep::kHold;
-        case 2: {  // choose: once the dropdown is open, put its selection on the option
+        case 2: {  // choose: once the dropdown is open (or on a list), put its selection on the option
           MenuListState list;
-          if (!layout.dimmed || !MenuReadList(mem, row, &list)) return hold(timeout_arg);
+          if ((!plain_list && !layout.dimmed) || !MenuReadList(mem, row, &list)) return hold(timeout_arg);
           // As the menu mouse does: the dropdown's own tick keeps the index in
           // range, and A confirms it.
           WriteGuestS16(mem, list.at + 2, int16_t(std::atoi(arg(1).c_str())));
@@ -6297,6 +6335,11 @@ class PerfectDarkApp : public rex::ReXApp {
         const uint32_t value = uint32_t(std::strtoul(arg(1).c_str(), nullptr, 16));
         WriteGuestU32(mem, addr, value);
         REXLOG_INFO("[test] poke {:08X} = {:08X}", addr, value);
+      } else if (c.verb == "pokeb") {  // pokeb <addr> <value>: a guest byte, both hex (e.g. the arena)
+        const uint32_t addr = uint32_t(std::strtoul(arg(0).c_str(), nullptr, 16));
+        const uint32_t value = uint32_t(std::strtoul(arg(1).c_str(), nullptr, 16));
+        *mem->TranslateVirtual<uint8_t*>(addr) = uint8_t(value);
+        REXLOG_INFO("[test] pokeb {:08X} = {:02X}", addr, value & 0xFF);
       } else if (c.verb == "watch") {  // watch <start> <end>: log guest writes there (hex), and who made them
         pd_watch::ArmMemoryWriteWatchRange(mem, uint32_t(std::strtoul(arg(0).c_str(), nullptr, 16)),
                                            uint32_t(std::strtoul(arg(1).c_str(), nullptr, 16)));
@@ -6491,6 +6534,38 @@ class PerfectDarkApp : public rex::ReXApp {
                   1.5f * scale);
     draw->AddText(font, size, ImVec2(min.x + pad.x, min.y + pad.y),
                   IM_COL32(230, 245, 255, int(255 * alpha)), text.c_str());
+  }
+
+  // Chronos (pd_slow.h): while this PC's player is slowed, how long it has left, at the top
+  // of the picture: "CHRONOS 12", the stacks after it ("x2") when there is more than one,
+  // and "(waiting)" while the player is dead (the time stops until the next life). The numbers come from
+  // the game thread (PdSlowTick) through atomics.
+  static void DrawChronosCountdown() {
+    const float seconds = pd::slow::g_hud_seconds.load();
+    // Gone once the slow ends (run out, or cured by hitting someone): the box
+    // disappearing tells the player it is over.
+    if (seconds <= 0.0f) return;
+    const int32_t stacks = pd::slow::g_hud_stacks.load();
+    char text[64];
+    std::snprintf(text, sizeof(text), "CHRONOS  %d%s%s", int(std::ceil(seconds)),
+                  stacks > 1 ? ("  x" + std::to_string(stacks)).c_str() : "",
+                  pd::slow::g_hud_paused.load() ? "  (waiting)" : "");
+    ImGuiIO& io = ImGui::GetIO();
+    const PictureRect pic = PicturePixels(io);
+    const float scale = pic.h / 720.0f;
+    ImFont* font = ImGui::GetFont();
+    const float size = 24.0f * scale;
+    const ImVec2 extent = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text);
+    const ImVec2 pad(14.0f * scale, 6.0f * scale);
+    const ImVec2 min(pic.x + (pic.w - extent.x) * 0.5f - pad.x, pic.y + 90.0f * scale);
+    const ImVec2 max(min.x + extent.x + pad.x * 2.0f, min.y + extent.y + pad.y * 2.0f);
+    // The last 3 seconds blink, so the end is easy to see coming.
+    const bool blink = seconds <= 3.0f && std::fmod(seconds, 0.5f) < 0.25f;
+    ImDrawList* draw = ImGui::GetForegroundDrawList();
+    draw->AddRectFilled(min, max, IM_COL32(30, 8, 48, 170), 5.0f * scale);
+    draw->AddRect(min, max, IM_COL32(176, 80, 255, 220), 5.0f * scale, 0, 1.5f * scale);
+    draw->AddText(font, size, ImVec2(min.x + pad.x, min.y + pad.y),
+                  blink ? IM_COL32(128, 255, 48, 255) : IM_COL32(230, 210, 255, 255), text);
   }
 
   // ---- Combat Simulator player pages --------------------------------------
@@ -8406,6 +8481,8 @@ class PerfectDarkApp : public rex::ReXApp {
     // Plume's gpu = d3d12 / vulkan is this run's, not the player's: the file keeps theirs.
     if (gpu_forced_) rex::cvar::SetFlagByName("gpu", config_gpu_);
     rex::cvar::SaveConfig(app->config_path());
+    // The save drops comments and default values: the custom weapons' block goes back in.
+    pd::weapon_settings::Write(app->config_path());
     if (gpu_forced_) rex::cvar::SetFlagByName("gpu", forced_gpu_);
     if (pending_language_) {
       rex::cvar::SetFlagByName("user_language", std::to_string(running_language_));
@@ -8820,6 +8897,8 @@ class PerfectDarkApp : public rex::ReXApp {
     }
     SyncPresentAspect();
     config_resolution_scale_ = ReadConfigResolutionScale(config_path());
+    // The custom weapons' settings, each with a comment, at the end of perfect_dark.toml.
+    if (!config_path().empty()) pd::weapon_settings::Write(config_path());
     running_language_ = ConfiguredLanguage();
     REXLOG_INFO("[system] game text language {}{}", running_language_,
                 GameTextIsEnglish() ? " (English)" : "");
@@ -9698,6 +9777,7 @@ inline void PerfectDarkInputTracker::OnDraw(ImGuiIO& /*io*/) {
   PerfectDarkApp::TickMatchDetails();
   PerfectDarkApp::TickNetHandicaps();
   PerfectDarkApp::DrawPrivateMatchNotice();
+  PerfectDarkApp::DrawChronosCountdown();
   PerfectDarkApp::TickControllerPrompts();
   PerfectDarkApp::TickTitlePrompt();
   PerfectDarkApp::TickTextOverrides();

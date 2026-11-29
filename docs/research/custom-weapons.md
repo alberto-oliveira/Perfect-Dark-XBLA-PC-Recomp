@@ -317,6 +317,227 @@ death.
 
 **Feasibility: high. Difficulty: ★★☆☆☆** (walking); ★★★ with fire rate.
 
+### Slow Gun: static research (branch slow-gun, 2026-11-28)
+
+The weapon is built as **weapon 0x44** (name text 0x4CE3). It works like the **Mauler**
+(base 6) and looks like the **DY357 Magnum** (look 8). Its secondary is the Mauler's
+charge, which drains the whole clip. Everything below comes from the generated code and
+the N64 decomp; none of it has been tested in game yet.
+
+**Hit signal: the blur code.**
+- At the end of `chr_damage` (0x8212A500-0x8212A558), the game works out a "blur code"
+  for weapons with the dizzy function flag (512): Tranquilizer → 1, bolt (86) → 2,
+  N-Bomb → 3.
+- It passes the code as **r10** to **sub_822ABD68**, the network send of the hit
+  (`bl` at 0x8212A598; r3 = r28, r4 = r26, f1/f2 = the damage values, gset in r22).
+- On each receiving PC the code reaches the player-hit function sub_821274A0 as its
+  stack byte. It is read at **0x821278C0** (`lbz r10,375(r1)`): values 1/2/3 add blur
+  to chr+728 (r28 = the chr), any other value adds nothing.
+- The shooter's own call (0x8212A760) passes r24 (= 0) there instead.
+- **Plan A:** at 0x8212A598, a Slow Gun gset gets r10 = `0x40 | charge byte`. The
+  charge byte is gset+2 (`maulercharge`, the charge × 10, 0-50). At 0x821278C4 the
+  receivers read the marker and turn it back to 0.
+- **Probe P1 (verified, 3 copies; logs host 274-275, client 231-232, client2 053-054):**
+  - **The message keeps only 2 bits of the blur code.** 0x40 arrived as 0, 0x72 as 2,
+    0x6B as 3.
+  - **Only the victim's PC replays the hit.** A third PC logged nothing for hits on the
+    other client.
+  - The send's **r9** is the disarm flag (`gset_has_function_flags(gset, 0x400)`,
+    FUNCFLAG_DISARM, at 0x8212A4FC). It travels too.
+  - The game never sends disarm + a blur code, since only weapons 28/31/86 have blur
+    codes. So the Slow Gun sends **disarm = 1 + blur code = its tier** (1 shot,
+    2 part-charged, 3 full charge).
+  - The victim's PC catches the pair at the **entry of sub_821274A0** (r10 = disarm,
+    the blur code at 87(r1), r3/r4 = attacker/victim in its own numbering) and clears
+    both before the game disarms or blurs anyone.
+  - Result: all 5 marked hits arrived with the right tier on the right PC, and the
+    Tranquilizer's code 1 arrived unchanged.
+
+**Mauler checks (`cmplwi rX,6`).** Each one needs AsBase for 0x44 unless noted:
+
+| Function | Site | Register | What it does |
+|---|---|---|---|
+| `gset_populate` sub_82186358 | 0x82186370 | r8 | Stores the charge × 10 in gset+2. r8 is also the Laser test at 0x821863D4. |
+| `gset_get_damage` sub_821864A8 | 0x82186540 | r9 | Damage × (gset+2 / 3 + 1). |
+| `bgun_tick_gameplay2` sub_8217CD40 | 0x8217CED0 | r11 | Calls `bgun_tick_mauler_charge` sub_82175F98. |
+| sub_82179A40 (can fire again) | 0x82179C60 | r10 | Resets the charge after the shot. |
+| sub_82179620 (shot sound) | 0x821799B4 | r10 | Lower pitch when charged (cosmetic). Check that r10 is dead. |
+| `beam_create_for_hand` sub_821823A8 | 0x8218245C (r11), 0x821825F8 (r6) | | Beam type −3 − charge (green tracer textures). |
+| `bgun_create_fx` sub_82174CC0 | **0x82174E38** | r26 | The switch that makes the tracer. The existing AsBase at 0x82174E70 sees only numbers above 28, so a Mauler-based weapon needs this earlier site. |
+| gun renderer sub_821761F8 | | | Blends the gun's colour towards 0xFF00007F by charge × 50 (hand+572). The Slow Gun's tint goes here. |
+
+**Charge (`bgun_tick_mauler_charge` sub_82175F98).**
+- The loop runs per hand, with r31 = hand+572 (`mm_maulercharge`, a float that shares
+  its place with `mm_lasertype`).
+- loadedammo[0] = hand+544. Charging needs more than 1 round loaded.
+- Each frame adds 0.05 × lvupdate60freal (f24), capped at 5.0 (f25).
+- On each whole-number step, `loadedammo[0]--` runs at **0x821760A4**. The whole-clip
+  drain goes there: keep the 0-5 scale and take ceil((loaded − 1) / (6 − level)) rounds
+  per step, so that 20 rounds = 4 + 4 + 4 + 4 + 3 and the shot uses the last one.
+- With the primary selected, the charge wears off at 0.005 per frame.
+
+**Clocks.**
+- The move tick sub_820F4D40 scales g_Vars+52/+56/+76 for a boosted player around the
+  input step (`bl 0x820f2988` at 0x820F4DB0) and restores them at 0x820F56C4.
+  Movement and stick look run inside that window.
+- **The gun ticks elsewhere.** The per-hand tick sub_82174EC8 is called only from
+  `bgun_tick_gameplay2` sub_8217CD40. That function is called only from the
+  per-player function sub_820FC6E0 at **0x820FC798**, which also draws the bolt
+  beams and the gun.
+- So the fire-rate slow = scale the clock before 0x820FC798 and restore it at
+  0x820FC79C. This covers firing, charging and the gun animations.
+- Automatic fire uses lvupdate60freal (rpm × freal / 60); the recovery times count
+  `stateframes`.
+
+**Mouse look.**
+- Online, the mouse turns through the port's own `OnMouseLookDelta`
+  (src/perfect_dark_app.h). There, `net_look_theta_` / `net_look_verta_` add up
+  dx/dy × step and are sent with the input.
+- Slowing the mouse aim = scale `step` for the local player. No guest hook.
+
+**Models.**
+- DY357 Magnum first person: hi 0x37A, lo 0x4BD. The lo file links mesh **0x9DA**
+  (texture 0x14BE, 7 groups: frame + 6 rounds); part 0 (link 0xFFFF) is the muzzle
+  flash, drawn from the N64 display list.
+- Third person: model 0xF8, file 0x34B, linking mesh 0x83C (textures include the
+  flash 0x970).
+- Borrowed model for the Slow Gun: **0x1A1** (MODEL_CHRDOORDECODER, scale 409). No
+  weapon's third-person model and no MP pickup uses it; only the solo setups of
+  dataDyne Extraction and the Institute place it.
+- 0x13 (data uplink) is ruled out: Hack That Mac uses it.
+
+### Slow Gun: implementation notes (branch slow-gun, 2026-11-28)
+
+Built as planned: `src/pd_slow.h`, the toml section "The Slow Gun", and
+`tools/models/make_slowgun.py`. All of this was verified in scripted tests R1-R4 and
+C1-C3, except where noted.
+
+**The weapon.**
+- Weapon 0x44 works as the Mauler (base 6) and looks like the DY357 Magnum (look 8).
+- Its two functions are copies of the Mauler's with `unk27 = -1` and `recoverytime60 =
+  60`, so it fires once per ~1.25 s (with `unk27 >= 0` a new press fires after only
+  `unk24 + unk25` frames), at half the damage.
+- The Mauler checks listed above get AsBase, except `gset_get_damage`: a full Mauler
+  charge multiplies the damage by about 18 and killed outright. A Slow Gun charge buys
+  duration and blur instead.
+- The charge drains the whole clip: each of the 5 steps takes its share at 0x821760A4,
+  local hands only, since every PC also ticks its copies of the other players' guns.
+
+**Tracers.**
+- A Mauler shot's beams take the gun's weapon number. An unknown number gets
+  `beam_render`'s orange texture, and a violet colour on orange came out pinkish red.
+- So the Slow Gun's beams are noted at `beam_create` (the Carom LX's hooks) and get the
+  Cyclone's number (11, the blue texture).
+- They are drawn violet, opaque, and (1 + charge) times as wide.
+
+**The hit.** Disarm + blur code, as found in P1 above, on the victim's PC only.
+
+**The slow** (the victim's own PC):
+- movement and stick aim: the move tick's clock, scaled at 0x820F4DB0;
+- the gun: the clock is scaled around `bgun_tick_gameplay2` (0x820FC798 / 0x820FC79C);
+- mouse aim: the port's mouse-look step;
+- blur: chr+728 topped up.
+
+The integer clocks keep their remainder from frame to frame, so a 50% clock alternates
+1, 0, 1… Measured: walking 715 → 322 units, stick turning 156° → 78°, Reaper ~29 → ≤14
+rounds/s. Mouse aim was not testable by script.
+
+**Death.**
+- The timer runs only while the player is alive (`player+224`), so a slow carries into
+  the next life.
+- Death ends the poison.
+
+**Poison.**
+- One tick a second: `chr_damage_by_dizziness` (sub_8212DD90), called from the player's
+  input-step hook with the attacker's prop.
+- 0.3 damage ≈ 3.75% of health; full health is about 8 damage units (`bondhealth`,
+  player+228).
+- A poison kill credits the shooter ("Killed Zqclient" on the shooter's HUD).
+- The poison's own `chr_damage` sends a hit too; a flag keeps it from being marked as a
+  new Slow Gun hit.
+
+**Host rules.**
+- Host blob "SLOW": 9 u16s (duration, full-charge factor, move/aim/fire %, two blur
+  levels, poison seconds and damage).
+- Joined PCs use the host's rules (R4: the host's 20 s over a client's own 5).
+
+**The tint.**
+- Only the victim's PC gets the hit, so each PC marks a slowed player itself from its
+  replay of every shot.
+- At 0x821FC9B8, r3 is **not** the prop hit (it was 0 for a hit). The mark comes from
+  a capsule test from the shot's start (144(r1)) to the game's hit point (hand+1372),
+  skipping the shooter.
+- The overlay is added in the prop colour hook (0x821E1900) for player props (type 6).
+- All three PCs marked the right player.
+
+**Model.**
+- The Magnum's first-person cylinder is the vertices of bone 34 (the hammer is bone 38).
+- The third-person mesh is rigid: x along the barrel (muzzle at -120), y the width,
+  z the height.
+- The first-person flash names its texture in its display list (`C0580004` + number):
+  the Magnum's 0x39B becomes the Mauler's green 0x85E. The third-person `chrgunfire`
+  texconfig becomes 0x96F.
+- The Magnum's grip panels are grey in the texture, so a rectangle of the atlas is
+  recoloured.
+- A pistol's muzzle flash lasts too short for the scripted screenshots, the real
+  Magnum's too, so the flash colour was not seen in a test.
+
+**Polish (user's hands-on #1 and #2): a Magnum underneath, named Chronos.**
+- Base 8 (the Magnum's animations, ammo and behaviour). The Mauler checks that drive the
+  charge see it as a Mauler (`PdHookSlowAsMauler`).
+- The tracer is a Laser beam (number 29: the Laser's texture and streak) in violet,
+  200% wide.
+- The shot starts at the model's MODELPART_GUN_MUZZLEPOS, part 50, which moves with the
+  longer barrel. On the Magnum, part 55 is HOLDPOS, the frame's bone.
+- Violet flash textures in slots 0xD09/0xD0A.
+- Dizziness:
+  - blur 3000/5000;
+  - `bondbreathing` held up (player+416, verified by reading it back);
+  - a sway through the port's mouse-look path (`PerfectDarkApp::AddLookTurn`).
+- The Magnum shot fires about 200 ms after the trigger (its hammer animation).
+
+**Temporal effects (round 3; slow-chronos, 3 copies, all verified in logs):**
+- **Time debt:** a hit while slowed adds its time (up to 60 s) and a stack; each stack
+  takes 10% more speed (floor 15%). Logged 15 → 28.6 → 42.3 s, stacks 1-3.
+- **Time's up:** the 3rd stack kills through `chr_damage_by_dizziness` (damage 100,
+  attacker's prop). "Killed Zqclient" on the shooter's HUD.
+- **Aged clip:** both hands' `loadedammo` → 0 on the victim's PC, so the gun reloads from
+  its reserve.
+- **Rewind:** the victim's PC remembers its own positions every frame (up to 10 s; a death
+  clears the history). A full charge teleports it 3 s back with the test tools'
+  `TestTeleport`, plus one frame of static (visionmode 3). The landing spot matched the
+  victim's own track 180 frames earlier.
+- **Stolen time:** the shooter's PC calls `bgun_add_boost` sub_82178668(60ths) from its
+  own player tick: 3 s per hit, 8 s per full charge. It works on `g_Vars.currentplayer`;
+  online it also takes a network path (`g_Vars+1340`). The host's boost was on, as seen
+  in `pos`.
+
+**Balance and polish (round 4; the user's hands-on #3 and #4):**
+- **Time's up removed:** a slowed victim was too easy to finish off.
+- **Stacks capped at 3:** a hit at the cap changes nothing (no time, poison, aged clip
+  or rewind). A full charge counts as 2 stacks and slows 3x as long as a shot (45 s), so
+  charging pays more than stacking plain shots.
+- **Its own ammo:** a copy of the Magnum's ammodef with `AMMOTYPE_DART` (17, used by no
+  weapon). `g_AmmoTypes[17]`'s capacity is set every frame to the most ammo less a clip
+  (30 - 6 = 24), so the Magnum's reserve is untouched. `weapon_get_pickup_ammo_qty`
+  gives unknown types 1 round, so a hook at its exit (0x8220CD60, r3 = rounds, r31 = the
+  weapon object, 0 on its error path) gives a Chronos pickup one clip.
+- **Rewind 10 s:** the position history keeps 15 s (900 frames).
+- **Countdown:** an ImGui box at the top of the picture on the victim's PC
+  (`PerfectDarkApp::DrawChronosCountdown`): seconds left, `xN` stacks, `(waiting)` while
+  dead. Test screenshots are the game's frame only and do not show it.
+- **The cure:** a slowed player who hits someone else with Chronos is freed of every
+  effect, the blur included (`slow::Cure`, from the hit send on the shooter's PC). The
+  blur (chr+728) and breathing are zeroed at once. The sway stops where it is, as when a
+  slow runs out. Every PC drops the shooter's tint when it replays the shot.
+- Host blob v4: 20 values.
+
+**Test scripts.**
+- Signals sent by several clients need names with `{copy}` (`armed-{copy}`).
+- `tp near` can put two players on the same spot, or out of each other's sight (on
+  Felicity, from round 4 on).
+- At the 15% gun speed floor (many stacks), a weapon switch takes about 9 s.
+
 ## Engine findings from the Remote Turret work (branch remote-turret, 2026-11-27)
 
 The Remote Turret is on hold on its own branch (`remote-turret`): its implementation
