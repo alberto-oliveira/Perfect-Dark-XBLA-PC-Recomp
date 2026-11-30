@@ -702,6 +702,40 @@ its recoil settings).
   cloaked client only during the pulse (its cloak check, `rlwinm r9,r10,0,2,2` at
   0x821F5FB8 in the radar sub_821F5D10, hooked at 0x821F5FBC).
 
+## Fixes and tunings after the playtest (branch weapon-fixes, 2026-11-30)
+
+The friends' playtest of the Carom LX, Chronos and the Chameleon found these problems.
+Each fix was checked with a scenario in `tools/test-scripts/` (fix-carom, fix-chronos,
+fix-chronos-death, cham-dmg, cham-dmg2, cham-dmg3).
+
+| Problem | Cause | Fix |
+|---|---|---|
+| Chronos slowed **everyone** | "Stolen time" gave the shooter a combat boost (`bgun_add_boost` sub_82178668). The boost tick sub_821787E0 turns on the **global** slow motion (g_Vars+1684 / +1676, N64 `speedpillon` / `speedpilltime`) while any player is boosted, on every PC. | A haste of our own: the shooter's move and gun clocks run at `pd_chronos_haste` % (150) at the slow's own sites (`slow::ClockFactor`). Nothing is sent. g_Vars+1684 stayed 0 on all 3 PCs. |
+| Carom beams seen through walls | `PdRicoRenderBeams` called `beam_render(gdl, beam, 0, 0)`. The third argument is passed on to `tex_select` as the z-buffer flag (r5 → r6 in XBLA sub_82182A30), so 0 means no depth test. That is right for the gun renderer's own beam, drawn over everything, but wrong in the world. | Pass 1, as the game does for the other players' beams (`props_render_beams`). |
+| Carom direct hits did 2.5× damage | At 0x821FC9B8 r3 is 0 even when the game's shot hit a player (it is not the prop hit), so a direct hit also bounced off the wall behind the victim and hit it again at ×1.5. | Before the bounces, a body capsule test (`SlowFirstPlayer`) along the game's segment, a little past where it ended: if it ended on a player, no bounce. |
+| The Carom's Stream was too short | `shot_calculate_hits` loads the Stream's range (300.0, 0x82000B08) into f27 at 0x821FBC6C; f27 is its length and its two later distance checks (0x821FC048, 0x821FC6E0). | A hook on the Stream-only path (0x821FBC74) puts `pd_rico_stream_range` (900) in f27 for a Carom LX; the bounces use the same range. Measured 900 in the open. |
+| A slowed death took too long to respawn | The move and gun clocks were scaled while dead, and the death screen runs on them. | No scaling (and normal aim) while dead: respawn 6.18 s slowed vs 6.09 s unslowed. |
+
+Tunings: Chronos `pd_chronos_recovery` 90 (~2 s a shot with the trigger held, the Magnum's
+hammer included), clip 3, and a full-charge hit gives the shooter a shield of
+`pd_chronos_shield` 4 (a full one is 8) through `chr_set_shield` sub_821169C0 (r3 chr,
+f1 amount; it also shows the health bar). With 3 rounds the charge drain had to change:
+the game only charges while 2+ rounds are loaded (bondgun.c), so the rounds are now taken
+by the LAST steps (0, 0, 0, 1, 1). The Chameleon's shot copy gets unk27 = -1, so mashing
+no longer fires after the 8-frame recoil; `pd_cham_recovery` 22 gives 2 shots a second
+(measured 0.53 s). New host blobs: RICO v2, SLOW v5, CHAM v2.
+
+"A Chameleon holder dies to one shot": not reproduced. Falcon 2, Magnum, Chameleon (300
+and 1500 units) and Carom hits on a cloaked holder took the same health as on anyone
+else. The only extra damage found was the Carom's double hit above (on anyone). The
+probe (TEMP_CHAM_DMG) stays in until the hands-on. Two things the probe showed:
+- A player hit's health loss is damage × 0.125 (the hit message's f2), × 2 for hitpart
+  15 (the head); the other hit parts made no difference.
+- `HookContext()` is the guest thread's context, not the `PPCContext` copy our code passes
+  to a game function. A hook reached inside such a call (chr_damage from a Carom bounce)
+  sees the outer registers there: the first probe crashed on chr = 1. Such hooks take their
+  registers as arguments.
+
 ## Test tools added (branch weapon-research)
 
 The pipe commands `give`, `equip`, `look`, `face <player|gamertag> [verta]`,
