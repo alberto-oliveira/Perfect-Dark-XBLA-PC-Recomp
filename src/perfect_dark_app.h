@@ -6136,6 +6136,12 @@ class PerfectDarkApp : public rex::ReXApp {
     auto set_player = [&](const std::string& text) {
       const bool numeric = !text.empty() && std::isdigit(static_cast<unsigned char>(text[0]));
       request.number = numeric ? std::atoi(text.c_str()) : -1;
+      // bot0..bot7: a simulant (pd_chr.h)
+      if (!numeric && text.size() > 3 && text.compare(0, 3, "bot") == 0 &&
+          std::isdigit(static_cast<unsigned char>(text[3]))) {
+        request.number = pd::player::kBotTarget + std::atoi(text.c_str() + 3);
+        return;
+      }
       if (!numeric) request.who = text;
     };
     if (c.verb == "give" || c.verb == "equip") {  // give|equip <weapon number>
@@ -6165,6 +6171,16 @@ class PerfectDarkApp : public rex::ReXApp {
     } else if (c.verb == "pos") {  // pos [tag]: log every player's position
       request.action = pd::player::Action::kPos;
       request.tag = arg(0);
+    } else if (c.verb == "bots") {  // bots [tag]: log every simulant (TEMP_BOTS)
+      request.action = pd::player::Action::kBots;
+      request.tag = arg(0);
+    } else if (c.verb == "botgive") {  // botgive <bot> <weapon> [function 0|1]: the bot holds it (TEMP_BOTS)
+      request.action = pd::player::Action::kBotGive;
+      request.number = std::atoi(arg(0).c_str());
+      request.weapon = int(std::strtol(arg(1).c_str(), nullptr, 0));
+      request.function = std::atoi(arg(2).c_str());
+    } else if (c.verb == "botfree") {  // botfree: simulants choose their weapons again (TEMP_BOTS)
+      request.action = pd::player::Action::kBotFree;
     } else {
       return TestStep::kNotMine;
     }

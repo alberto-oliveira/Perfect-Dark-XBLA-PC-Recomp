@@ -21,6 +21,7 @@
 #include "pd_slow.h"            // the Slow Gun
 #include "pd_chameleon.h"       // the Chameleon
 #include "pd_file_override.h"   // custom gun models: loose files over packed ones
+#include "pd_chr.h"             // simulants
 
 // main.cpp
 bool PdSkipArcadeLogo();
@@ -986,6 +987,34 @@ void PdHookTestPlayerTick() {
   PdTestPlayerTick(HookContext(), HookBase());
 }
 
+// TEMP_BOTS: botinv_tick's entry (sub_820CC318, r3 = the chr): a simulant a test made
+// hold one weapon (`botgive`, pd_chr.h) skips its weapon choice (return_on_true).
+bool PdHookBotInvTick(PPCRegister& r3) { return pd::chr::IsForced(HookBase(), r3.u32); }
+
+// TEMP_BOTS: botinv_switch_to_weapon's entry (sub_820CBC58; r3 chr, r4 weapon, r5
+// function): logs a simulant taking a custom weapon.
+void PdHookBotSwitchLog(PPCRegister& r3, PPCRegister& r4, PPCRegister& r5) {
+  if (!pd::custom::IsCustom(r4.u32)) return;
+  REXLOG_INFO("[TEMP_BOTS] bot {} switches to weapon {} function {}", pd::chr::BotNumber(HookBase(), r3.u32),
+              int(r4.s32), int(r5.s32));
+}
+
+// TEMP_BOTS: chr_shoot (sub_8212EEF0) once it has the held weapon's gset (r10 = the gset
+// word: weapon, ..., function in the low byte; r28 = the chr): logs a simulant's shot
+// with a custom weapon (at most once a second per bot).
+void PdHookBotShotLog(PPCRegister& r10, PPCRegister& r28) {
+  const uint8_t* base = HookBase();
+  const uint32_t weapon = r10.u32 >> 24;
+  const int bot = pd::chr::BotNumber(base, r28.u32);
+  if (bot < 0 || bot >= 8 || !pd::custom::IsCustom(weapon)) return;
+  static uint32_t last[8] = {};
+  const uint32_t frame = pd::player::LoadU32(base, pd::player::kLevelFrames);
+  if (frame - last[bot] < 60 && frame >= last[bot]) return;
+  last[bot] = frame;
+  REXLOG_INFO("[TEMP_BOTS] bot {} shoots weapon {} function {} - {}", bot, weapon, r10.u32 & 0xFF,
+              pd::chr::DescribeBot(base, bot));
+}
+
 // ---- Custom weapons (pd_custom_weapons.h) ------------------------------------------
 // A few generic hooks, each placed at several addresses (perfect_dark_config.toml,
 // "Custom weapons"). Each passes one register: the weapon number being checked.
@@ -1003,6 +1032,29 @@ bool PdHookCustomPass(PPCRegister& weapon) {
 void PdHookCustomAsBase(PPCRegister& weapon) {
   if (!pd::custom::IsCustom(weapon.u32)) return;
   weapon.u64 = pd::custom::AsBase(weapon.u32);
+}
+
+// ---- Simulants with custom weapons ---------------------------------------------------
+
+// A weapon check on the simulants' fire path (bot_tick_unpaused, chr_shoot,
+// botact_shoot_farsight; perfect_dark_config.toml "Simulants"), on a register that is
+// not used afterwards: a custom weapon is taken for the weapon whose simulant behaviour
+// it has (pd::custom::BotAs: the Carom LX for the Laser, the Chronos for the Mauler...).
+void PdHookBotAs(PPCRegister& weapon) {
+  if (!pd::custom::IsCustom(weapon.u32)) return;
+  weapon.u64 = pd::custom::BotAs(weapon.u32);
+}
+
+// The simulants' reads of the match's weapon slots (botinv_score_all_weapons,
+// mp_get_weapon_slot_by_weapon_num, mp_has_shield) take g_MpWeapons[slot] straight from
+// the game's table: a custom weapon's slot index (47 and up) would read past it. The
+// weapon number the code just loaded is replaced by the right one
+// (pd::weapons::WeaponNumber); `slot` = which of the 6 slots.
+void PdHookBotSlotWeapon(PPCRegister& number, PPCRegister& slot) {
+  const uint8_t* base = HookBase();
+  const uint8_t index = base[pd::weapons::kGameSlots + slot.u32];
+  if (index < pd::weapons::kWeaponTableCount) return;  // the game's own read is right
+  number.u64 = pd::weapons::WeaponNumber(base, index);
 }
 
 // "Which model is this weapon drawn with?" (the third-person model, sub_821F4C68,

@@ -1,0 +1,43 @@
+# Scenario "disarm-p": the client holds each custom weapon in turn and is disarmed.
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 4000
+give 0x52
+equip 0x52
+wait 2500
+pos armed-52
+signal armed-52
+wait 2500
+pos disarmed-52
+shot disarm-52-client
+waitsignal done-52 1 60
+
+give 0x44
+equip 0x44
+wait 2500
+pos armed-44
+signal armed-44
+wait 2500
+pos disarmed-44
+waitsignal done-44 1 60
+
+give 0x4F
+equip 0x4F
+wait 2500
+pos armed-4F
+signal armed-4F
+wait 2500
+pos disarmed-4F
+waitsignal done-4F 1 60
+
+give 0x51
+equip 0x51
+wait 2500
+pos armed-51
+signal armed-51
+wait 2500
+pos disarmed-51
+shot disarm-51-client
+waitsignal done-51 1 60
+log disarm-p: client done

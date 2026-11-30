@@ -1,0 +1,10 @@
+# Scenario "bots-r1": the client readies, waits, and logs what it sees of the simulants.
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 4000
+bots client-start
+waitsignal host-done 1 120
+bots client-end
+shot bots-r1-client{copy}
+log bots-r1: client done

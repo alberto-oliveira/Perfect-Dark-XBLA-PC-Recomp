@@ -13,6 +13,7 @@
 #include "pd_chameleon.h"       // the Chameleon
 #include "pd_weapon_tuning.h"   // the custom weapons' power, fire rate and clip
 #include "pd_player.h"  // the local player, for test scripts
+#include "pd_chr.h"     // simulants
 #include "pd_file_override.h"  // custom gun models: loose files over packed ones
 
 #include <rex/chrono/clock.h>
@@ -3248,6 +3249,68 @@ bool TestTeleport(PPCContext& ctx, uint8_t* base, uint32_t player, pd::player::V
   return true;
 }
 
+// TEMP_BOTS: each frame (the local player's tick, on the host where simulants live),
+// keeps every forced simulant on its weapon: both functions' ammo full (aibot ammoheld,
+// by ammo type: botact_get_ammo_type_by_function sub_820CC910(weapon, function)), and
+// switched back if it changed weapon or function.
+void PdBotTestFrame(PPCContext& ctx, uint8_t* base) {
+  namespace ch = pd::chr;
+  namespace pl = pd::player;
+  for (int n = 0; n < 8; ++n) {
+    const ch::Forced forced = ch::g_forced[n];
+    if (!forced.weapon) continue;
+    const uint32_t chr = ch::Bot(base, n);
+    const uint32_t aibot = ch::AibotOf(base, chr);
+    if (!aibot) continue;
+    const uint32_t ammoheld = pl::LoadU32(base, aibot + ch::kAibotAmmoHeld);
+    PPCContext call = ctx;
+    call.r1.u64 = ctx.r1.u32 - 0x400;
+    for (int function = 0; function < 2 && ammoheld; ++function) {
+      call.r3.u64 = uint32_t(forced.weapon);
+      call.r4.u64 = uint32_t(function);
+      sub_820CC910(call, base);
+      const int32_t type = call.r3.s32;
+      if (type > 0 && type < 33) pl::StoreU32(base, ammoheld + uint32_t(type) * 4, 999);
+    }
+    const bool secondary = (base[aibot + ch::kAibotFlags] & ch::kAibotSecondary) != 0;
+    if (int32_t(pl::LoadU32(base, aibot + ch::kAibotWeapon)) != forced.weapon || secondary != (forced.function != 0)) {
+      call.r3.u64 = chr;
+      call.r4.u64 = uint32_t(forced.weapon);
+      call.r5.u64 = uint32_t(forced.function);
+      sub_820CBC58(call, base);  // botinv_switch_to_weapon(chr, weapon, function)
+    }
+  }
+}
+
+// face/tp near: the prop of a player number, or of simulant n for kBotTarget + n.
+uint32_t TestTargetProp(const uint8_t* base, int number) {
+  namespace pl = pd::player;
+  if (number >= pl::kBotTarget) return pd::chr::PropOfChr(base, pd::chr::Bot(base, number - pl::kBotTarget));
+  return pl::PropOf(base, pl::Player(base, number));
+}
+
+// TEMP_BOTS: `botgive <bot> <weapon> [function]`. Gives simulant `n` the weapon
+// (botinv_give_single_weapon sub_820CB078), fills the ammo of both its functions, and
+// switches to it (botinv_switch_to_weapon sub_820CBC58); g_forced keeps it there
+// (PdBotTestFrame, PdHookBotInvTick).
+void TestBotGive(PPCContext& ctx, uint8_t* base, int n, int weapon, int function) {
+  namespace ch = pd::chr;
+  const uint32_t chr = ch::Bot(base, n);
+  if (!chr || n >= 8) {
+    REXLOG_WARN("[test] botgive {}: no such simulant", n);
+    return;
+  }
+  PPCContext call = ctx;
+  call.r1.u64 = ctx.r1.u32 - 0x400;
+  call.r3.u64 = chr;
+  call.r4.u64 = uint32_t(weapon);
+  sub_820CB078(call, base);  // botinv_give_single_weapon(chr, weapon)
+  const uint32_t given = call.r3.u32;
+  ch::g_forced[n] = {weapon, function};
+  PdBotTestFrame(ctx, base);  // ammo + the switch at once
+  REXLOG_INFO("[test] botgive {} {} {}: given {} - {}", n, weapon, function, given, ch::DescribeBot(base, n));
+}
+
 }  // namespace
 
 void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
@@ -3256,6 +3319,7 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   if (!player || pl::LoadU32(base, 0x82648BF8 + 1188) != player) return;  // not the local player's turn
   PdRicoTick(ctx, base);  // the Ricochet Laser's bounce beams (once a level frame)
   PdSlowPlayerTick(ctx, base);  // Chronos: stolen time, aged clip, rewind, poison
+  PdBotTestFrame(ctx, base);    // TEMP_BOTS: forced simulant weapons
 
   if (pl::g_track_frames > 0) {
     const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
@@ -3296,7 +3360,7 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
       REXLOG_INFO("[test] look {:.1f} {:.1f}", r.a, r.b);
       break;
     case pl::Action::kFace: {
-      const uint32_t other = pl::PropOf(base, pl::Player(base, r.number));
+      const uint32_t other = TestTargetProp(base, r.number);
       if (!other) {
         REXLOG_WARN("[test] face {}: no such player", r.number);
         break;
@@ -3318,14 +3382,15 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
       int16_t first_room = -1;
       if (r.action == pl::Action::kTeleportNear) {
         // `distance` in front of the other player, facing it.
-        const uint32_t other_player = pl::Player(base, r.number);
-        const uint32_t other = pl::PropOf(base, other_player);
+        const uint32_t other = TestTargetProp(base, r.number);
         if (!other) {
           REXLOG_WARN("[test] tp near {}: no such player", r.number);
           break;
         }
         const pl::Vec at = pl::LoadVec(base, other + pl::kPropPos);
-        const float facing = pl::LoadF32(base, other_player + pl::kTheta);
+        // A player's facing; a simulant's is not read (in front of it = theta 0).
+        const uint32_t other_player = r.number < pl::kBotTarget ? pl::Player(base, r.number) : 0;
+        const float facing = other_player ? pl::LoadF32(base, other_player + pl::kTheta) : 0.0f;
         // How far the other player can see along `theta` (up to r.a): the
         // collision test (cd_test_los_oobok_findclosest_autoflags, 0 = hit) and
         // where it hit (cd_get_obstacle_pos), as XbowAlignScorch uses them; 60
@@ -3380,6 +3445,16 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
       for (int n = 0; n < 8; ++n) {
         if (pl::Player(base, n)) REXLOG_INFO("[test] pos {}: {}", r.tag, pl::Describe(base, n));
       }
+      break;
+    case pl::Action::kBots:
+      for (int n = 0; pd::chr::Bot(base, n); ++n) REXLOG_INFO("[test] bots {}: {}", r.tag, pd::chr::DescribeBot(base, n));
+      break;
+    case pl::Action::kBotGive:
+      TestBotGive(ctx, base, r.number, r.weapon, r.function);
+      break;
+    case pl::Action::kBotFree:
+      for (auto& forced : pd::chr::g_forced) forced = {};
+      REXLOG_INFO("[test] botfree: simulants choose their weapons again");
       break;
     case pl::Action::kNone:
       break;

@@ -176,11 +176,16 @@ inline int PlayerByName(const uint8_t* base, const std::string& name) {
 
 // ---- Requests from the test pipe ----------------------------------------------------
 
-enum class Action { kNone, kGive, kEquip, kLook, kFace, kTeleport, kTeleportNear, kPos };
+// kBots/kBotGive/kBotFree: simulants (pd_chr.h). face/tp near also take a simulant,
+// written bot0..bot7: its number is then kBotTarget + n.
+enum class Action { kNone, kGive, kEquip, kLook, kFace, kTeleport, kTeleportNear, kPos, kBots, kBotGive, kBotFree };
+constexpr int kBotTarget = 100;
 
 struct Request {
   Action action = Action::kNone;
-  int number = 0;     // the weapon (give/equip) or the other player (face/tp near)
+  int number = 0;     // the weapon (give/equip) or the other player (face/tp near); botgive: the bot
+  int weapon = 0;     // botgive: the weapon
+  int function = 0;   // botgive: 0 primary, 1 secondary
   std::string who;    // face/tp near: the other player's gamertag, if not given by number
   float a = 0, b = 0, c = 0, d = 0;  // look: theta verta; tp: x y z theta; tp near: distance
   std::string tag;    // pos: a label for the log line

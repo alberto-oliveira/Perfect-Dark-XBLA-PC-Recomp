@@ -125,6 +125,38 @@ inline constexpr Weapon kList[] = {
     {0x4F, 3, 0x4CF0, "Chameleon", 0, 0, 0, 3, 0x283, 0x283, 0x19E, 0x285},
 };
 constexpr int kCount = int(sizeof(kList) / sizeof(kList[0]));
+
+// ---- Simulants ----------------------------------------------------------------------
+//
+// The simulants' weapon table g_BotWeaponConfigs (16 bytes a weapon, 0x00-0x5D): how much
+// a simulant likes a weapon and whether it has a reason to use each function. The u16
+// at +4 holds the "ammo goals": 0x8000 the primary, 0x4000 the secondary; botinv_tick
+// (0x820CC6AC) never picks a weapon function without one. The borrowed numbers' rows are
+// empty, so Install copies the base weapon's.
+constexpr uint32_t kBotWeaponConfigs = 0x825C0B50;
+constexpr uint32_t kBotWeaponConfigSize = 16;
+constexpr uint32_t kBotAmmoGoals = 4;
+constexpr uint16_t kBotSecondaryGoal = 0x4000;
+
+// Simulants use only the primary of these: the Detonator's Detonate and the Chameleon's
+// Sonar Pulse are player-only (user's decision, 2026-11-30).
+inline bool BotPrimaryOnly(uint32_t number) { return number == 0x51 || number == 0x4F; }
+
+// The weapon a simulant's code should take a custom weapon for (PdHookBotAs, at the
+// weapon checks of the simulant fire path: bot_tick_unpaused, chr_shoot). Not always the
+// base weapon: the Chronos charges like the Mauler (its secondary is the Mauler's
+// charge), and the Chameleon shoots through walls the way simulants fire the Farsight
+// (botact_shoot_farsight). The shot itself keeps the custom weapon's number (its
+// damage and effects).
+inline uint32_t BotAs(uint32_t number) {
+  switch (number) {
+    case 0x51: return 27;  // Detonator Crossbow: the crossbow's bolt
+    case 0x52: return 29;  // Carom LX: the Laser (no reload, always a beam)
+    case 0x44: return 6;   // Chronos: the Mauler's charge
+    case 0x4F: return 22;  // Chameleon: the Farsight's shots through walls
+    default: return number;
+  }
+}
 static_assert(kFirstSpareFuncBitWeapon + kCount - 1 <= kLastSpareFuncBitWeapon, "no spare function bits left");
 
 // The position of the custom weapon with weapon number `number` in kList, or -1.
@@ -468,6 +500,15 @@ inline void Install(uint8_t* base, Alloc alloc) {
         pd::weapons::StoreU16(base, def + 2, w.model_lo ? w.model_lo : w.model_hi);
       }
       StoreU32(base, kWeapons + uint32_t(w.number) * 4, def);
+    }
+    // The simulants' row (see kBotWeaponConfigs): the base weapon's, so simulants pick it
+    // up, choose it and use it as they would the base weapon.
+    const uint32_t bot_row = kBotWeaponConfigs + uint32_t(w.number) * kBotWeaponConfigSize;
+    std::memcpy(base + bot_row, base + kBotWeaponConfigs + uint32_t(w.base) * kBotWeaponConfigSize,
+                kBotWeaponConfigSize);
+    if (BotPrimaryOnly(w.number)) {
+      const uint16_t goals = uint16_t((base[bot_row + kBotAmmoGoals] << 8) | base[bot_row + kBotAmmoGoals + 1]);
+      pd::weapons::StoreU16(base, bot_row + kBotAmmoGoals, uint16_t(goals & ~kBotSecondaryGoal));
     }
     const int base_index = TableIndexOf(base, w.base);
     const uint32_t entry = g_entries + uint32_t(i) * pd::weapons::kWeaponEntrySize;
