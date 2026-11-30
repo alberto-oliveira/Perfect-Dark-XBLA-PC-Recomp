@@ -1901,6 +1901,7 @@ void RicoDrawBounces(PPCContext& ctx, uint8_t* base, uint32_t shooter, rico::Vec
 void PdRicoTick(PPCContext& ctx, uint8_t* base);
 void PdSlowShotHit(PPCContext& ctx, uint8_t* base);
 void PdChamShotHit(PPCContext& ctx, uint8_t* base);
+int SlowFirstPlayer(const uint8_t* base, rico::Vec from, rico::Vec to, uint32_t shooter);
 void PdRicoShot(PPCContext& ctx, uint8_t* base) {
   PdSlowShotHit(ctx, base);  // the Slow Gun: who its shot hit (the tint)
   PdChamShotHit(ctx, base);  // the Chameleon: a hit through walls the game's test missed
@@ -1918,6 +1919,15 @@ void PdRicoShot(PPCContext& ctx, uint8_t* base) {
   if (len < 0.001f) return;
   dir = dir * (1.0f / len);
   const rico::Vec hitpos = RicoLoadVec(base, hand + rico::kHandHitPos);
+  // The game's own shot ended on a player: no bounce. r3 is 0 even then (it is not the
+  // prop hit, as Chronos's tint found), so every direct hit also bounced off the wall
+  // behind the victim and hit it again (x1.5: 2.5 times a pulse's damage; test
+  // cham-dmg3). The body capsule test (as Chronos's tint) along the game's segment, a
+  // little past where it ended, finds the player it ended on (not the shooter).
+  if (SlowFirstPlayer(base, pos, hitpos + dir * 20.0f, player) >= 0) {
+    REXLOG_INFO("[TEMP_FIX] Carom shot ended on a player: no bounce");  // TEMP_FIX
+    return;
+  }
   // TEMP_FIX: the Stream's reach (the game's own segment), every 20th Stream shot.
   if (stream) {
     static int temp_fix_stream_shots = 0;
@@ -2833,6 +2843,9 @@ REXCVAR_DEFINE_INT32(pd_cham_sonar_rounds, 0, "PerfectDark", "Chameleon: the rou
 REXCVAR_DEFINE_DOUBLE(pd_cham_sonar_cooldown, 8.0, "PerfectDark", "Chameleon: seconds between Sonar Pulses");
 REXCVAR_DEFINE_BOOL(pd_cham_stillness, true, "PerfectDark", "Chameleon: a holder standing still is invisible");
 REXCVAR_DEFINE_BOOL(pd_cham_mutual, true, "PerfectDark", "Chameleon: holders see each other despite the cloak");
+REXCVAR_DEFINE_INT32(pd_cham_recovery, 22, "PerfectDark",
+                     "Chameleon: its fire rate, the frames each shot waits besides its 8 frames of recoil "
+                     "(22 = 2 shots a second; 0-127)");
 
 namespace {
 bool cham_hosting = false;
@@ -2849,14 +2862,15 @@ pd::cham::Rules PdChamOwnRules() {
   r.sonar_cooldown = float(std::clamp(REXCVAR_GET(pd_cham_sonar_cooldown), 0.0, 600.0));
   r.stillness = REXCVAR_GET(pd_cham_stillness);
   r.mutual = REXCVAR_GET(pd_cham_mutual);
+  r.recovery = std::clamp(REXCVAR_GET(pd_cham_recovery), 0, 127);
   return r;
 }
 
 void PdChamLogRules(const char* who, const pd::cham::Rules& r) {
   REXLOG_INFO("[cham] {}: damage {:.2f}, reveal {} ms, X-ray range {}, sonar {:.1f} s for {} every {:.1f} s, "
-              "stillness {}, mutual sight {}", who, r.damage, r.reveal_ms, r.xray_range, r.sonar_seconds,
+              "stillness {}, mutual sight {}, recovery {}", who, r.damage, r.reveal_ms, r.xray_range, r.sonar_seconds,
               r.sonar_cost > 0 ? std::to_string(r.sonar_cost) + " rounds" : std::string("the whole clip"),
-              r.sonar_cooldown, r.stillness ? "on" : "off", r.mutual ? "on" : "off");
+              r.sonar_cooldown, r.stillness ? "on" : "off", r.mutual ? "on" : "off", r.recovery);
 }
 
 // The rules in use: this PC's settings, or online the host's ("CHAM" blob), as Chronos's.
@@ -2890,6 +2904,48 @@ void PdChamRulesFrame() {
 
 }  // namespace
 
+// TEMP_CHAM_DMG (weapon fixes, step 3): why a Chameleon holder dies to one shot. On every
+// PC, chr_damage's entry (0x82128200: r3 chr, f1 damage, r6 gset, r7 attacker prop, r8
+// hitpart, r9 damageshield) for a player's chr; and each frame, this PC's own player's
+// health (player+228), shield (chr+0x180) and weapon when they change.
+void PdTempChamDamageEntry(uint8_t* base, uint32_t chr, double damage, uint32_t gset, uint32_t attacker,
+                           uint32_t hitpart, uint32_t damageshield) {
+  namespace pl = pd::player;
+  if (chr < 0x40000000u) return;  // not a heap address
+  const int victim = pd::cham::PlayerNumberOfChr(base, chr);
+  if (victim < 0) return;
+  const uint32_t player = pl::Player(base, victim);
+  REXLOG_INFO("[TEMP_CHAM_DMG] chr_damage: victim {} (holds {}), damage {:.3f}, weapon {} func {}, attacker prop {:08X}, "
+              "hitpart {}, damageshield {}, victim shield {:.2f}, health {:.3f}",
+              victim, int(base[player + pl::kWeapon]), damage, gset ? int(base[gset]) : -1,
+              gset ? int(base[gset + 3]) : -1, attacker, int32_t(hitpart), damageshield,
+              pl::LoadF32(base, chr + 0x180), pl::LoadF32(base, player + 228));
+}
+void PdTempChamDamageFrame(uint8_t* base) {
+  namespace pl = pd::player;
+  static float last_health = -1.0f, last_shield = -1.0f;
+  static int last_weapon = -1;
+  const uint32_t me = pl::Player(base, 0);
+  const uint32_t prop = me ? pl::PropOf(base, me) : 0;
+  const uint32_t chr = prop ? pl::LoadU32(base, prop + 4) : 0;
+  if (!chr) return;
+  const float health = pl::LoadF32(base, me + 228), shield = pl::LoadF32(base, chr + 0x180);
+  const int weapon = base[me + pl::kWeapon];
+  static int last_loaded = -1;  // the Chameleon's rounds: one log line per shot (its fire rate)
+  const int loaded = weapon == pd::cham::kWeapon ? int(int32_t(pl::LoadU32(base, me + pd::cham::kPlayerHandLoaded))) : -1;
+  if (loaded != last_loaded) {
+    if (loaded >= 0) REXLOG_INFO("[TEMP_CHAM_DMG] chameleon rounds {} -> {}", last_loaded, loaded);
+    last_loaded = loaded;
+  }
+  if (health != last_health || shield != last_shield || weapon != last_weapon) {
+    REXLOG_INFO("[TEMP_CHAM_DMG] me: health {:.3f}, shield {:.2f}, weapon {}, dead {}", health, shield, weapon,
+                pl::LoadU32(base, me + 224));
+    last_health = health;
+    last_shield = shield;
+    last_weapon = weapon;
+  }
+}
+
 // Once a frame (game thread): the rules, this PC's look settings, the shot's damage, how
 // each player moves (Stillness), the Sonar Pulse's clocks and markers, the HUD's numbers.
 void PdChamFrame(uint8_t* base) {
@@ -2901,7 +2957,11 @@ void PdChamFrame(uint8_t* base) {
   cham::g_beam_width = std::clamp(REXCVAR_GET(pd_cham_beam_width), 10, 1000);
   cham::g_farsight_colours = REXCVAR_GET(pd_cham_xray_colours) == "farsight";
   cham::g_mutual_alpha = std::clamp(REXCVAR_GET(pd_cham_mutual_alpha), 0, 255);
-  if (cham::g_primary) pl::StoreF32(base, cham::g_primary + cham::kFuncDamage, cham::g_rules.damage);
+  if (cham::g_primary) {
+    pl::StoreF32(base, cham::g_primary + cham::kFuncDamage, cham::g_rules.damage);
+    base[cham::g_primary + cham::kFuncRecovery] = uint8_t(int8_t(cham::g_rules.recovery));  // its fire rate
+  }
+  PdTempChamDamageFrame(base);  // TEMP_CHAM_DMG
   const uint32_t me = pl::Player(base, 0);
   if (pl::LoadU32(base, cham::kGVarsMpRunning) == 0 || !me) {
     cham::g_sonar_left60 = cham::g_sonar_cooldown60 = 0.0f;

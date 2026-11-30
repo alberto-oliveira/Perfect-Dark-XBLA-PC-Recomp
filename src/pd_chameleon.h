@@ -141,9 +141,14 @@ inline int PlayerNumberOfChr(const uint8_t* base, uint32_t chr) {
 //
 // Its weapon definition is a copy of the silenced Falcon 2's (pd::custom::Install). That
 // gun's shot (invfunc_falcon2silenced_singleshot: recovery 16 frames, the recoil timings
-// 3/5/2/0, damage 1.0) already fires at the Phoenix primary's rate (also 16 and 3/5/2/0),
-// so the copy only gets the Phoenix's damage (pd_cham_damage, 1.1). Struct funcdef_shoot:
-// +0x18 s8 recoverytime60, +0x1C f32 damage.
+// unk24-unk27 3/5/2/0, damage 1.0) is the Phoenix primary's rate (also 16 and 3/5/2/0);
+// the copy gets the Phoenix's damage (pd_cham_damage, 1.1). Struct funcdef_shoot: +0x18 s8
+// recoverytime60, +0x1C f32 damage, +0x27 s8 unk27.
+// Its fire rate: with unk27 >= 0 a NEW press of the trigger fires as soon as the recoil
+// (unk24 + unk25 = 8 frames) is over, so mashing fired ~7 shots a second. With unk27 = -1
+// (as Chronos's, pd_slow.h) every shot waits the recoil + recoverytime60: the copy gets -1
+// and the rules' `recovery` (main.cpp PdChamFrame writes it each frame; 22 = 30 frames a
+// shot = 2 shots a second).
 // The secondary is a special function made from nothing (N64 struct funcdef_special: +0
 // type, +4 name, +7 ammoindex, +8 noise settings, +0x10 flags, +0x14 special number,
 // +0x18 recovery): no ammo of its own (ammoindex -1: the pulse's cost is taken by Fire),
@@ -164,7 +169,9 @@ constexpr uint32_t kFuncName = 0x04;
 constexpr uint32_t kFuncAmmoIndex = 0x07;
 constexpr uint32_t kFuncNoise = 0x08;
 constexpr uint32_t kFuncFlags = 0x10;
+constexpr uint32_t kFuncRecovery = 0x18;
 constexpr uint32_t kFuncDamage = 0x1C;
+constexpr uint32_t kFuncUnk27 = 0x27;
 constexpr uint32_t kSpecialNumber = 0x14;
 constexpr uint32_t kSpecialRecovery = 0x18;
 constexpr uint32_t kFuncFlagNoMuzzleFlash = 0x2000;
@@ -182,6 +189,7 @@ inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, Alloc alloc)
   if (primary) {
     std::memcpy(base + primary, base + shot, kFuncSize);
     pl::StoreF32(base, primary + kFuncDamage, 1.1f);
+    base[primary + kFuncUnk27] = uint8_t(int8_t(-1));  // every shot waits its recovery (above)
     pl::StoreU32(base, def + kDefPrimary, primary);
     g_primary = primary;
   }
@@ -211,25 +219,29 @@ struct Rules {
   float sonar_cooldown = 8.0f;  // seconds from one pulse to the next
   bool stillness = true;        // a holder standing still is invisible
   bool mutual = true;           // holders see each other
+  int32_t recovery = 22;        // its fire rate: frames each shot waits beyond the recoil (8): 22 = 2 a second
 };
 inline Rules g_rules;
 
 inline bool operator!=(const Rules& a, const Rules& b) {
   return a.damage != b.damage || a.reveal_ms != b.reveal_ms || a.xray_range != b.xray_range ||
          a.sonar_seconds != b.sonar_seconds || a.sonar_cost != b.sonar_cost ||
-         a.sonar_cooldown != b.sonar_cooldown || a.stillness != b.stillness || a.mutual != b.mutual;
+         a.sonar_cooldown != b.sonar_cooldown || a.stillness != b.stillness || a.mutual != b.mutual ||
+         a.recovery != b.recovery;
 }
 
 // Blob "CHAM": [version], then u16s (big-endian): damage x100, reveal ms, X-ray range,
-// sonar seconds x10, sonar cost, sonar cooldown x10, stillness (0/1), mutual sight (0/1).
+// sonar seconds x10, sonar cost, sonar cooldown x10, stillness (0/1), mutual sight (0/1),
+// recovery frames.
 constexpr uint32_t kBlobKey = 0x4348414D;  // "CHAM"
-constexpr uint8_t kBlobVersion = 1;
-constexpr int kBlobValues = 8;
+constexpr uint8_t kBlobVersion = 2;  // 2: the recovery (fire rate) added
+constexpr int kBlobValues = 9;
 
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
   const int32_t values[] = {int32_t(r.damage * 100.0f + 0.5f), r.reveal_ms, r.xray_range,
                             int32_t(r.sonar_seconds * 10.0f + 0.5f), r.sonar_cost,
-                            int32_t(r.sonar_cooldown * 10.0f + 0.5f), r.stillness ? 1 : 0, r.mutual ? 1 : 0};
+                            int32_t(r.sonar_cooldown * 10.0f + 0.5f), r.stillness ? 1 : 0, r.mutual ? 1 : 0,
+                            r.recovery};
   std::vector<uint8_t> blob{kBlobVersion};
   for (const int32_t v : values) {
     const uint32_t u = uint32_t(std::clamp(v, 0, 0xFFFF));
@@ -249,6 +261,7 @@ inline bool DecodeBlob(const std::vector<uint8_t>& blob, Rules* r) {
   r->sonar_cooldown = float(at(5)) / 10.0f;
   r->stillness = at(6) != 0;
   r->mutual = at(7) != 0;
+  r->recovery = at(8);
   return true;
 }
 

@@ -1018,6 +1018,12 @@ address = 0x821FBC74
 name = "PdHookRicoStreamRange"
 registers = ["f27"]
 
+# TEMP_CHAM_DMG (weapon fixes): chr_damage sub_82128200's entry, logged for players.
+[[midasm_hook]]
+address = 0x82128200
+name = "PdHookTempChamDamage"
+registers = ["r3", "r6", "r7", "r8", "r9", "f1"]
+
 # ---- The Slow Gun (src/pd_slow.h) -------------------------------------------------------
 # chr_damage sub_82128200 just before it sends a player hit (`bl sub_822ABD68`; r10 =
 # the blur code it sends, r22 = the shot's gset, r3/r4 = the call's first arguments):

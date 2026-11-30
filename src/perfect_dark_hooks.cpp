@@ -67,6 +67,8 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base);
 void PdRicoShot(PPCContext& ctx, uint8_t* base);
 uint32_t PdRicoRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 double PdRicoStreamRange(const uint8_t* base, double range);
+void PdTempChamDamageEntry(uint8_t* base, uint32_t chr, double damage, uint32_t gset, uint32_t attacker,
+                           uint32_t hitpart, uint32_t damageshield);  // TEMP_CHAM_DMG
 void PdSlowHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4);
 void PdSlowHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4);
 uint32_t PdSlowChargeDrain(uint8_t* base, uint32_t hand, uint32_t loaded, uint32_t level);
@@ -799,6 +801,14 @@ void PdHookRicoShot() { PdRicoShot(HookContext(), HookBase()); }
 // display list): the bounce beams are drawn into it.
 void PdHookRicoRenderBeams(PPCRegister& r3) { r3.u64 = PdRicoRenderBeams(HookContext(), HookBase(), r3.u32); }
 
+// TEMP_CHAM_DMG: chr_damage's entry (sub_82128200), logged for players' chrs (main.cpp).
+// Its registers come as arguments: HookContext() is the OUTER hook's context when our own
+// code calls chr_damage (a Carom bounce, the poison), which crashed with a bogus chr.
+void PdHookTempChamDamage(PPCRegister& r3, PPCRegister& r6, PPCRegister& r7, PPCRegister& r8, PPCRegister& r9,
+                          PPCRegister& f1) {
+  PdTempChamDamageEntry(HookBase(), r3.u32, f1.f64, r6.u32, r7.u32, r8.u32, r9.u32);
+}
+
 // shot_calculate_hits (sub_821FBAA8) on a Laser Stream's path, just after it loaded the
 // Stream's range into f27: a Carom LX's Stream reaches further (main.cpp).
 void PdHookRicoStreamRange(PPCRegister& f27) { f27.f64 = PdRicoStreamRange(HookBase(), f27.f64); }
@@ -808,6 +818,11 @@ void PdHookRicoStreamRange(PPCRegister& f27) { f27.f64 = PdRicoStreamRange(HookB
 // chr_damage just before it sends a player hit (`bl sub_822ABD68` at 0x8212A598; r9 =
 // the disarm flag, r10 = the blur code, r22 = the gset): a Slow Gun hit sends its mark.
 void PdHookSlowHitSend(PPCRegister& r3, PPCRegister& r4, PPCRegister& r9, PPCRegister& r10, PPCRegister& r22) {
+  {  // TEMP_CHAM_DMG: the hit message's arguments on the shooter's PC
+    const PPCContext& c = HookContext();
+    REXLOG_INFO("[TEMP_CHAM_DMG] hit send: attacker {} victim {} f1 {:.3f} f2 {:.3f} r7 {:08X} r8 {:08X} weapon {}",
+                r3.u32, r4.u32, c.f1.f64, c.f2.f64, c.r7.u32, c.r8.u32, int(HookBase()[r22.u32]));
+  }
   uint32_t disarm = r9.u32, blur_code = r10.u32;
   PdSlowHitSend(HookBase(), r22.u32, &disarm, &blur_code, r3.u32, r4.u32);
   r9.u64 = disarm;
@@ -817,6 +832,12 @@ void PdHookSlowHitSend(PPCRegister& r3, PPCRegister& r4, PPCRegister& r9, PPCReg
 // The start of the player-hit function sub_821274A0 (r10 = the disarm flag, the blur
 // code at 87(r1)): a Slow Gun hit's mark is noted and cleared.
 void PdHookSlowHitEntry(PPCRegister& r1, PPCRegister& r3, PPCRegister& r4, PPCRegister& r10) {
+  {  // TEMP_CHAM_DMG: the replayed hit's arguments on the victim's PC
+    const PPCContext& c = HookContext();
+    REXLOG_INFO("[TEMP_CHAM_DMG] hit replay: attacker {} victim {} f1 {:.3f} f2 {:.3f} r5 {:08X} r6 {:08X} r7 {:08X} "
+                "r8 {:08X} r9 {:08X}", r3.u32, r4.u32, c.f1.f64, c.f2.f64, c.r5.u32, c.r6.u32, c.r7.u32, c.r8.u32,
+                c.r9.u32);
+  }
   uint32_t disarm = r10.u32;
   PdSlowHitEntry(HookBase(), r1.u32, &disarm, r3.u32, r4.u32);
   r10.u64 = disarm;

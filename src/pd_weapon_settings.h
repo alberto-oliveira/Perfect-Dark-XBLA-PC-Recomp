@@ -137,6 +137,9 @@ inline const std::vector<Section>& Sections() {
            {"pd_cham_sonar_cooldown", "Seconds from one Sonar Pulse to the next.", true},
            {"pd_cham_stillness", "true = a Chameleon holder standing still is fully invisible.", true},
            {"pd_cham_mutual", "true = Chameleon holders see each other despite the cloak.", true},
+           {"pd_cham_recovery",
+            "Its fire rate: the frames each shot waits besides its 8 frames of recoil (22 = 2 shots a second; 0-127).",
+            true},
        }},
   };
   return sections;
