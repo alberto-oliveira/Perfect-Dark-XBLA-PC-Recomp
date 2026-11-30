@@ -164,30 +164,40 @@ inline bool BounceKills(int bounce, bool stream) { return !stream && g_kill_boun
 // Bounces are drawn on every PC and damage is worked out on the shooter's PC, so
 // every PC must use the same rules: online, the host's. It sends them as a host
 // blob (netplay::SetHostBlob, as the Detonator Crossbow's explosion) and each
-// joined PC uses what it last heard. Blob: [version][bounces][growth][kill bounce].
+// joined PC uses what it last heard. Blob: [version][bounces][growth][kill bounce],
+// then the Stream's range as a u16 (big-endian).
 constexpr uint32_t kBlobKey = 0x5249434F;  // "RICO"
-constexpr uint8_t kBlobVersion = 1;
+constexpr uint8_t kBlobVersion = 2;  // 2: the Stream's range added
 
 struct Rules {
   int bounces = 3, growth = 50, kill_bounce = 3;
+  int stream_range = 900;  // the Stream's whole path, units (pd_rico_stream_range)
   bool operator!=(const Rules& o) const {
-    return bounces != o.bounces || growth != o.growth || kill_bounce != o.kill_bounce;
+    return bounces != o.bounces || growth != o.growth || kill_bounce != o.kill_bounce ||
+           stream_range != o.stream_range;
   }
 };
 
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
-  return {kBlobVersion, uint8_t(r.bounces), uint8_t(r.growth), uint8_t(r.kill_bounce)};
+  const uint32_t range = uint32_t(std::clamp(r.stream_range, 0, 0xFFFF));
+  return {kBlobVersion, uint8_t(r.bounces), uint8_t(r.growth), uint8_t(r.kill_bounce),
+          uint8_t(range >> 8), uint8_t(range)};
 }
 inline bool DecodeBlob(const std::vector<uint8_t>& blob, Rules* r) {
-  if (blob.size() < 4 || blob[0] != kBlobVersion) return false;
+  if (blob.size() < 6 || blob[0] != kBlobVersion) return false;
   r->bounces = std::min<int>(blob[1], kMaxBounces);
   r->growth = blob[2];
   r->kill_bounce = blob[3];
+  r->stream_range = (blob[4] << 8) | blob[5];
   return true;
 }
 
 constexpr float kPulseRange = 20000.0f;   // how far a pulse (or one bounce of it) is followed
-constexpr float kStreamRange = 300.0f;    // the Stream's whole path, bounces included (the game's 300.0 at 0x82000B08)
+// The Stream's whole path, bounces included. The game's is 300.0 (the constant at
+// 0x82000B08, which shot_calculate_hits loads into f27 for a Laser Stream at 0x821FBC6C);
+// the Carom LX's is longer: the hook just after that load (0x821FBC74, the Stream's path
+// only) puts this in f27 when the shooter holds a Carom LX (pd_rico_stream_range, host).
+inline float g_stream_range = 900.0f;
 constexpr float kOffWall = 2.0f;          // a bounce starts this far off the wall, so its own wall is not hit again
 
 // What a bounce can hit: the stage's walls and floors (CDTYPE_BG 0x20) and doors

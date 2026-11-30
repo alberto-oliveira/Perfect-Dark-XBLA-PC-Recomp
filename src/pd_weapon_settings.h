@@ -75,6 +75,8 @@ inline const std::vector<Section>& Sections() {
            {"pd_rico_damage_growth", "The damage each bounce adds, in % of the shot's own.", true},
            {"pd_rico_kill_bounce",
             "A pulse that hits a player after this many bounces kills (0 = never; not the Stream).", true},
+           {"pd_rico_stream_range", "How far the Stream (secondary) reaches, bounces included, units (the Laser's: 300).",
+            true},
        }},
       {"Chronos (the Slow Gun): its look",
        {

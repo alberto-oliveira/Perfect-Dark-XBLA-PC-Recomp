@@ -66,6 +66,7 @@ bool PdXbowBoltTick(PPCContext& ctx, uint8_t* base, uint32_t prop, uint32_t obj)
 void PdTestPlayerTick(PPCContext& ctx, uint8_t* base);
 void PdRicoShot(PPCContext& ctx, uint8_t* base);
 uint32_t PdRicoRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl);
+double PdRicoStreamRange(const uint8_t* base, double range);
 void PdSlowHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4);
 void PdSlowHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4);
 uint32_t PdSlowChargeDrain(uint8_t* base, uint32_t hand, uint32_t loaded, uint32_t level);
@@ -797,6 +798,10 @@ void PdHookRicoShot() { PdRicoShot(HookContext(), HookBase()); }
 // The player's render (sub_820FC6E0) after the crossbow bolt trails (r3 = the
 // display list): the bounce beams are drawn into it.
 void PdHookRicoRenderBeams(PPCRegister& r3) { r3.u64 = PdRicoRenderBeams(HookContext(), HookBase(), r3.u32); }
+
+// shot_calculate_hits (sub_821FBAA8) on a Laser Stream's path, just after it loaded the
+// Stream's range into f27: a Carom LX's Stream reaches further (main.cpp).
+void PdHookRicoStreamRange(PPCRegister& f27) { f27.f64 = PdRicoStreamRange(HookBase(), f27.f64); }
 
 // ---- The Slow Gun (pd_slow.h) ---------------------------------------------------------
 

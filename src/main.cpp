@@ -1361,6 +1361,9 @@ REXCVAR_DEFINE_INT32(pd_rico_damage_growth, 50, "PerfectDark",
 REXCVAR_DEFINE_INT32(pd_rico_kill_bounce, 3, "PerfectDark",
                      "Ricochet Laser: a pulse that hits a player after this many bounces kills (0 = never; "
                      "not the Stream). Online, the host's counts");
+REXCVAR_DEFINE_INT32(pd_rico_stream_range, 900, "PerfectDark",
+                     "Carom LX: how far its Stream (secondary) reaches, bounces included, units (the Laser's: "
+                     "300). Online, the host's counts");
 // Custom gun models: loose files over packed ones (pd_file_override.h).
 REXCVAR_DEFINE_BOOL(pd_file_override, false, "PerfectDark",
                     "Custom gun models: use the override folder's file_XXXX.bin instead of packed file XXXX "
@@ -1444,6 +1447,7 @@ void RicoApply(const pd::ricochet::Rules& r) {
   pd::ricochet::g_bounces = r.bounces;
   pd::ricochet::g_growth = r.growth;
   pd::ricochet::g_kill_bounce = r.kill_bounce;
+  pd::ricochet::g_stream_range = float(r.stream_range);
 }
 
 void PdRicoRulesFrame() {
@@ -1453,12 +1457,14 @@ void PdRicoRulesFrame() {
   own.bounces = std::clamp(REXCVAR_GET(pd_rico_bounces), 0, rico::kMaxBounces);
   own.growth = std::clamp(REXCVAR_GET(pd_rico_damage_growth), 0, 255);
   own.kill_bounce = std::clamp(REXCVAR_GET(pd_rico_kill_bounce), 0, rico::kMaxBounces);
+  own.stream_range = std::clamp(REXCVAR_GET(pd_rico_stream_range), 100, 5000);
   if (netplay::IsHostingSession()) {
     if (!rico_hosting || own != rico_sent) {
       const std::vector<uint8_t> blob = rico::EncodeBlob(own);
       netplay::SetHostBlob(rico::kBlobKey, blob.data(), blob.size());
-      REXLOG_INFO("[rico] hosting: rules sent to the joined PCs: {} bounces, +{}% damage per bounce, kill after {}",
-                  own.bounces, own.growth, own.kill_bounce);
+      REXLOG_INFO("[rico] hosting: rules sent to the joined PCs: {} bounces, +{}% damage per bounce, kill after {}, "
+                  "Stream range {}",
+                  own.bounces, own.growth, own.kill_bounce, own.stream_range);
       rico_hosting = true;
       rico_sent = own;
     }
@@ -1474,15 +1480,27 @@ void PdRicoRulesFrame() {
   netplay::HostBlob blob;
   rico::Rules host;  // the defaults until the host's are heard
   const bool heard = netplay::LatestHostBlob(rico::kBlobKey, &blob) && rico::DecodeBlob(blob.data, &host);
-  const rico::Rules current{rico::g_bounces, rico::g_growth, rico::g_kill_bounce};
+  const rico::Rules current{rico::g_bounces, rico::g_growth, rico::g_kill_bounce, int(rico::g_stream_range)};
   if (host != current) {
-    REXLOG_INFO("[rico] joined: {} rules: {} bounces, +{}% damage per bounce, kill after {}",
+    REXLOG_INFO("[rico] joined: {} rules: {} bounces, +{}% damage per bounce, kill after {}, Stream range {}",
                 heard ? "the host's" : "default (nothing heard from the host yet)", host.bounces, host.growth,
-                host.kill_bounce);
+                host.kill_bounce, host.stream_range);
   }
   RicoApply(host);
 }
 }  // namespace
+
+// shot_calculate_hits (sub_821FBAA8) on a Laser Stream's path only (0x821FBC74), just
+// after it loaded the Stream's range (300.0) into f27: a Carom LX's Stream reaches
+// g_stream_range instead. f27 is the Stream's length there and in its two later distance
+// checks (0x821FC048, 0x821FC6E0); g_Vars.currentplayer is the shooter.
+double PdRicoStreamRange(const uint8_t* base, double range) {
+  const uint32_t shooter = GuestU32(base, pd::player::kGVars + 1188);  // g_Vars.currentplayer
+  if (!shooter || int8_t(base[shooter + pd::ricochet::kPlayerWeapon]) != int8_t(pd::ricochet::kWeaponRicochet)) {
+    return range;
+  }
+  return pd::ricochet::g_stream_range;
+}
 
 // Each frame (game thread): the settings.
 void PdRicoFrame() {
@@ -1690,7 +1708,7 @@ bool RicoFirstWall(PPCContext& ctx, uint8_t* base, const RicoScratch& s, uint32_
 
 // The path of a shot fired from `pos` along `dir` (unit) whose own segment ended
 // at the game's hit point `hitpos`: the bounce segments after it, at most
-// `bounces`. The Stream's whole path is kStreamRange long; each segment of a
+// `bounces`. The Stream's whole path is g_stream_range long; each segment of a
 // pulse kPulseRange. Each bounce's wall is found as the game's bullets find
 // walls (RicoFindWallVisible), starting in the room of the wall it left; else
 // with the collision geometry. With `test_players` (the Stream) a player before
@@ -1702,7 +1720,7 @@ std::vector<rico::Segment> RicoBounces(PPCContext& ctx, uint8_t* base, uint32_t 
   namespace pl = pd::player;
   std::vector<rico::Segment> path;
   const RicoScratch s(ctx);
-  float left = stream ? rico::kStreamRange : rico::kPulseRange;
+  float left = stream ? rico::g_stream_range : rico::kPulseRange;
   rico::Vec at, n;
   int16_t room = -1;
   if (!RicoFirstWall(ctx, base, s, shooter_prop, pos, dir, hitpos, left, &at, &n, &room)) return path;
@@ -1900,6 +1918,14 @@ void PdRicoShot(PPCContext& ctx, uint8_t* base) {
   if (len < 0.001f) return;
   dir = dir * (1.0f / len);
   const rico::Vec hitpos = RicoLoadVec(base, hand + rico::kHandHitPos);
+  // TEMP_FIX: the Stream's reach (the game's own segment), every 20th Stream shot.
+  if (stream) {
+    static int temp_fix_stream_shots = 0;
+    if (temp_fix_stream_shots++ % 20 == 0) {
+      REXLOG_INFO("[TEMP_FIX] Carom Stream: first segment {:.0f} units (range {:.0f})", rico::Length(hitpos - pos),
+                  rico::g_stream_range);
+    }
+  }
   const std::vector<rico::Segment> path =
       RicoBounces(ctx, base, pl::PropOf(base, player), pos, dir, hitpos, stream, rico::g_bounces, stream);
   RicoDrawBounces(ctx, base, player, pos, path, stream, function);
