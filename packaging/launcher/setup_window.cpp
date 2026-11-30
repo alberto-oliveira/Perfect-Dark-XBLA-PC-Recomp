@@ -40,7 +40,12 @@ constexpr float kExtrasCapsY = 390, kExtrasCardY = 410, kExtraFirst = 422, kExtr
 constexpr int kExtraCount = 6;
 constexpr float kLanguageY = kExtraFirst + kExtraCount * kExtraPitch;  // the row after the extras
 
-enum Control { kNone = -1, kBrowse, kLeft, kPlay, kExtra0, kExtra1, kExtra2, kExtra3, kExtra4, kExtra5, kLanguage, kRow0 };
+// kExtra0-5 and kLanguage are the options card's seven rows: on the MODS page they are
+// the six mod checkboxes and the weapon tuning pill. kRow0 stays last (candidate rows).
+enum Control {
+  kNone = -1, kBrowse, kLeft, kPlay, kExtra0, kExtra1, kExtra2, kExtra3, kExtra4, kExtra5, kLanguage,
+  kPageExtras, kPageMods, kRow0
+};
 
 enum class Mode { Idle, Choosing, Importing, Ready };
 
@@ -96,6 +101,18 @@ const ExtraDef kExtraDefs[kExtraCount] = {
     {L"Auto-Aim on", L"New players start with Auto-Aim on, as on the Xbox. Handy on Steam Deck."},
 };
 
+// The MODS page, in the order of Mods' checkboxes (CurrentMods / ApplyMods in core.cpp).
+// "Host:" marks the settings only the host's copy decides.
+const ExtraDef kModDefs[kExtraCount] = {
+    {L"Online play", L"Host or join over LAN or a virtual LAN (Radmin VPN, ZeroTier...)."},
+    {L"Custom gun models", L"The custom weapons' own looks. Off: they borrow other guns' models."},
+    {L"N64 knife poison", L"Host: thrown-knife poison carries over a respawn, as on the N64."},
+    {L"Shuffled weapon respawns", L"Host: a respawning pickup comes back as another arena weapon."},
+    {L"Solo stages in Random", L"Host: the Random arena can also pick the solo mission stages."},
+    {L"Skip the legal screen", L"No legal notice when the game starts."},
+};
+const wchar_t* const kTuningNames[3] = {L"Defaults", L"Yours", L"Custom"};  // by Mods::Tuning
+
 class SetupWindow {
  public:
   SetupWindow(const Paths& p, const SetupOptions& o) : p_(p), options_(o) {}
@@ -145,6 +162,10 @@ class SetupWindow {
   int progress_ = 0;
   bool show_bar_ = false;
   Extras want_, was_;
+  // The options card shows the extras or the mods (friends release); the switch is
+  // the EXTRAS / MODS labels above it.
+  enum class Page { Extras, Mods } page_ = Page::Extras;
+  Mods want_mods_, was_mods_;
   Control hover_ = kNone, pressed_ = kNone;
   bool tracking_ = false;
   std::atomic<bool> cancel_{false};
@@ -218,6 +239,9 @@ RectL SetupWindow::ControlRect(Control id) const {
     case kLeft: return {330, 678, 104, 38};
     case kPlay: return {446, 670, 154, 52};
     case kLanguage: return {52, kLanguageY - 3, 548, kExtraPitch};
+    // The page switch: the two labels at the start of the line above the card.
+    case kPageExtras: return {36, kExtrasCapsY - 4, 70, 24};
+    case kPageMods: return {110, kExtrasCapsY - 4, 56, 24};
     case kExtra0:
     case kExtra1:
     case kExtra2:
@@ -243,12 +267,15 @@ bool SetupWindow::Enabled(Control id) const {
     case kExtra4:
     case kExtra5:
     case kLanguage: return true;
+    case kPageExtras: return page_ != Page::Extras;
+    case kPageMods: return page_ != Page::Mods;
     default: return mode_ == Mode::Choosing && id - kRow0 < static_cast<int>(candidates_.size());
   }
 }
 
 Control SetupWindow::HitTest(float x, float y) const {
-  std::vector<Control> ids = {kBrowse, kLeft, kPlay, kExtra0, kExtra1, kExtra2, kExtra3, kExtra4, kExtra5, kLanguage};
+  std::vector<Control> ids = {kBrowse, kLeft, kPlay, kExtra0, kExtra1, kExtra2, kExtra3,
+                              kExtra4, kExtra5, kLanguage, kPageExtras, kPageMods};
   if (mode_ == Mode::Choosing) {
     for (int i = 0; i < static_cast<int>(candidates_.size()) && i < kMaxRows; ++i)
       ids.push_back(static_cast<Control>(kRow0 + i));
@@ -458,11 +485,28 @@ void SetupWindow::Paint(HDC dc) {
       PaintText(g, detail_, small_.get(), tone::Muted, RectF(40, 362, 560, 20));
     }
 
-    // Extras: a painted checkbox, a title and a one-line explanation each.
-    PaintText(g, std::wstring(L"OPTIONAL EXTRAS  ") + kDot + L"  APPLIED WHEN YOU PRESS PLAY", caps_.get(),
-              tone::Cyan, RectF(40, kExtrasCapsY, 560, 18));
+    // The options card: the page switch (EXTRAS / MODS, the current page cyan with a
+    // red marker under it, as the step tabs), then a painted checkbox, a title and a
+    // one-line explanation per row.
+    const bool mods_page = page_ == Page::Mods;
+    for (Control id : {kPageExtras, kPageMods}) {
+      const bool current = (id == kPageMods) == mods_page;
+      const RectL r = ControlRect(id);
+      const uint32_t color = current ? tone::Cyan : hover_ == id ? tone::CyanHover : tone::Muted;
+      PaintText(g, id == kPageMods ? L"MODS" : L"EXTRAS", caps_.get(), color, RectF(r.x + 4, kExtrasCapsY, r.w, 18));
+      if (current) {
+        SolidBrush red(Hex(tone::Red));
+        g.FillRectangle(&red, r.x + 4, kExtrasCapsY + 15, 18.0f, 2.0f);
+      }
+    }
+    PaintText(g, L"APPLIED WHEN YOU PRESS PLAY", caps_.get(), tone::Muted, RectF(300, kExtrasCapsY, 300, 18),
+              StringAlignmentFar);
     PaintCard(g, 40, kExtrasCardY, 560, 12 + (kExtraCount + 1) * kExtraPitch);
-    const bool on[kExtraCount] = {want_.fullscreen, want_.shortcut, want_.cheats, want_.story, want_.multiplayer, want_.autoaim};
+    const ExtraDef* defs = mods_page ? kModDefs : kExtraDefs;
+    const bool on[kExtraCount] = {
+        mods_page ? want_mods_.online : want_.fullscreen,  mods_page ? want_mods_.models : want_.shortcut,
+        mods_page ? want_mods_.poison : want_.cheats,      mods_page ? want_mods_.shuffle : want_.story,
+        mods_page ? want_mods_.solo_random : want_.multiplayer, mods_page ? want_mods_.skip_legal : want_.autoaim};
     for (int i = 0; i < kExtraCount; ++i) {
       const float y = kExtraFirst + i * kExtraPitch;
       if (hover_ == kExtra0 + i) {
@@ -489,12 +533,44 @@ void SetupWindow::Paint(HDC dc) {
         Pen edge(Hex(tone::Cyan, 170), 1.2f);
         g.DrawPath(&edge, &box);
       }
-      PaintText(g, kExtraDefs[i].title, row_title_.get(), tone::Text, RectF(92, y - 1, 490, 20));
-      PaintText(g, kExtraDefs[i].detail, row_detail_.get(), tone::Muted, RectF(92, y + 17, 500, 16));
+      PaintText(g, defs[i].title, row_title_.get(), tone::Text, RectF(92, y - 1, 490, 20));
+      PaintText(g, defs[i].detail, row_detail_.get(), tone::Muted, RectF(92, y + 17, 500, 16));
+    }
+
+    // MODS page, last row: the host's weapon tuning, picked by clicking (Yours / Defaults).
+    if (mods_page) {
+      const float y = kLanguageY;
+      const RectL r = ControlRect(kLanguage);
+      if (hover_ == kLanguage) {
+        GraphicsPath hoverShape;
+        RoundedPath(hoverShape, r.x, r.y, r.w, r.h, 6);
+        SolidBrush hover(Hex(tone::Cyan, 22));
+        g.FillPath(&hover, &hoverShape);
+      }
+      // A small slider icon in the checkbox column: three lines, each with a knob.
+      Pen line(Hex(tone::Cyan, 200), 1.3f);
+      SolidBrush knob(Hex(tone::Cyan));
+      const float knobs[3] = {66, 76, 70};
+      for (int k = 0; k < 3; ++k) {
+        const float ly = y + 6 + k * 6;
+        g.DrawLine(&line, 62.0f, ly, 80.0f, ly);
+        g.FillEllipse(&knob, knobs[k] - 2, ly - 2, 4.0f, 4.0f);
+      }
+      PaintText(g, L"Host weapon tuning", row_title_.get(), tone::Text, RectF(92, y - 1, 300, 20));
+      PaintText(g, L"Yours: 15 Carom bounces, large Detonator blast. Defaults: 3, medium.", row_detail_.get(),
+                tone::Muted, RectF(92, y + 17, 380, 16));
+      GraphicsPath pill;
+      RoundedPath(pill, 478, y + 2, 110, 24, 12);
+      SolidBrush pillFill(Hex(tone::Field));
+      g.FillPath(&pillFill, &pill);
+      Pen pillEdge(Hex(tone::Cyan, hover_ == kLanguage ? 230 : 130), 1.2f);
+      g.DrawPath(&pillEdge, &pill);
+      PaintText(g, std::wstring(L"‹  ") + kTuningNames[want_mods_.tuning] + L"  ›", row_title_.get(),
+                tone::Cyan, RectF(478, y + 4, 110, 20), StringAlignmentCenter);
     }
 
     // Language: the game's text, picked by clicking through the five.
-    {
+    if (!mods_page) {
       const float y = kLanguageY;
       const RectL r = ControlRect(kLanguage);
       if (hover_ == kLanguage) {
@@ -550,6 +626,10 @@ void SetupWindow::Start() {
   // switches it off.
   was_ = installed_ ? CurrentExtras(p_, options_.shortcut_folder) : Extras{};
   want_ = was_;
+  // The mods always show how the game would run (on a first setup: the built-in
+  // defaults, e.g. custom gun models on), so an untouched box changes nothing.
+  was_mods_ = CurrentMods(p_);
+  want_mods_ = was_mods_;
   if (!options_.package.empty()) {
     SelectPath(options_.package);
     return;
@@ -748,6 +828,8 @@ void SetupWindow::Play() {
     return MessageBoxW(hwnd_, text.c_str(), L"Perfect Dark", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES;
   });
   was_ = want_;
+  ApplyMods(p_, want_mods_, was_mods_);
+  was_mods_ = want_mods_;
   if (!note.empty()) MessageBoxW(hwnd_, note.c_str(), L"Perfect Dark", MB_OK | MB_ICONINFORMATION);
   std::wstring error;
   if (!LaunchGame(p_, options_.game_args, &error)) {
@@ -782,13 +864,31 @@ void SetupWindow::Click(Control id) {
       }
       break;
     case kPlay: Play(); break;
-    case kExtra0: want_.fullscreen = !want_.fullscreen; break;
-    case kExtra1: want_.shortcut = !want_.shortcut; break;
-    case kExtra2: want_.cheats = !want_.cheats; break;
-    case kExtra3: want_.story = !want_.story; break;
-    case kExtra4: want_.multiplayer = !want_.multiplayer; break;
-    case kExtra5: want_.autoaim = !want_.autoaim; break;
-    case kLanguage: want_.language = kLanguages[(LanguageIndex(want_.language) + 1) % 5].id; break;
+    case kPageExtras: page_ = Page::Extras; break;
+    case kPageMods: page_ = Page::Mods; break;
+    case kExtra0:
+    case kExtra1:
+    case kExtra2:
+    case kExtra3:
+    case kExtra4:
+    case kExtra5: {
+      // The row's box on the current page (same order as the paint code's on[]).
+      bool* const extras[kExtraCount] = {&want_.fullscreen, &want_.shortcut, &want_.cheats,
+                                         &want_.story,      &want_.multiplayer, &want_.autoaim};
+      bool* const mods[kExtraCount] = {&want_mods_.online,  &want_mods_.models,      &want_mods_.poison,
+                                       &want_mods_.shuffle, &want_mods_.solo_random, &want_mods_.skip_legal};
+      bool* const box = (page_ == Page::Mods ? mods : extras)[id - kExtra0];
+      *box = !*box;
+      break;
+    }
+    case kLanguage:
+      if (page_ == Page::Mods) {
+        // Yours <-> Defaults; a hand-edited (Custom) tuning goes to Yours first.
+        want_mods_.tuning = want_mods_.tuning == Mods::kYours ? Mods::kDefaults : Mods::kYours;
+      } else {
+        want_.language = kLanguages[(LanguageIndex(want_.language) + 1) % 5].id;
+      }
+      break;
     default:
       if (id >= kRow0 && id - kRow0 < static_cast<int>(candidates_.size())) StartImport(candidates_[id - kRow0]);
       break;

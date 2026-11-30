@@ -7,6 +7,30 @@ Dark, built with the ReXGlue static recompiler. This download contains no
 original game program, artwork, music or other game data. You supply your own
 legally obtained package; the launcher imports the game data from it.
 
+THIS IS A MODDED BUILD
+----------------------
+
+This copy was made by a friend and sent to you privately. It adds mods to the
+port: new custom weapons with their own models (the Detonator Crossbow, the
+Carom LX, Chronos and the Chameleon), handicaps, solo missions as multiplayer
+arenas and more. The custom gun models are in resources\modpack; they are
+made from the game's own models, so please do not upload or pass on this
+ZIP. Everyone in a match needs the same version (shown in the setup window
+and in the game's Settings).
+
+  - The mods' options are on the MODS page of the setup window (click MODS
+    above the options): online play, the custom gun models, N64 knife
+    poison, shuffled weapon respawns, solo stages in the Random arena,
+    skipping the legal screen, and the host's weapon tuning. "Host" options
+    only count on the copy that hosts the match. To open the setup window
+    again later, hold Shift while opening "Perfect Dark.exe".
+  - It does not update itself. For a new version, ask whoever sent it to you
+    and extract the new ZIP over this folder: your imported game data, saves
+    and settings are kept.
+  - Problems: tell whoever sent it to you, with your newest log from
+    resources\runtime\logs. Please do NOT report them to the original
+    project: its authors did not make these mods.
+
 IMPORTANT
 ---------
 
@@ -76,7 +100,8 @@ Everything stays inside the extracted "Perfect Dark" folder:
     runtime\                  The game program and its DLLs
       logs\                   Game and setup logs
     assets\                   Game data imported from your package
-    userdata\                 Saves, leaderboards, achievements, caches and
+    modpack\                  The custom gun models (modded build)
+    userdata\                Saves, leaderboards, achievements, caches and
                               perfect_dark.toml (settings and key bindings)
 
 Paths are relative, so the folder can be moved or copied anywhere (a USB
@@ -92,16 +117,11 @@ it with --setup (for example from a shortcut whose target ends in
 saves and settings in resources\userdata are kept. If a needed file goes
 missing, opening Perfect Dark.exe shows the setup window again by itself.
 
-To update, open Help & Options > Settings > Check for Updates in the game. It asks
-GitHub for the latest release (only when you choose it; nothing else is sent).
-If there is a newer one, Update now closes the game; the launcher downloads
-the release, checks it against the checksum GitHub publishes, replaces the
-program files (Perfect Dark.exe, README.txt, licenses and resources\runtime)
-and offers Play. Your game data, saves and settings in resources\assets and
-resources\userdata are never touched. You can still update by hand: extract a
-new release over this folder (your resources\assets and resources\userdata
-are kept), or into a new folder: setup finds the old copy next to it and
-imports from it.
+To update this modded build, extract the new ZIP you were sent over this
+folder and let it replace the files (your resources\assets and
+resources\userdata are kept), or into a new folder: setup finds the old copy
+next to it and imports from it. Check for Updates in the game is switched
+off in this build, so it can never replace the mods with the original port.
 
 Coming from an older release (Setup Perfect Dark.exe and a Game folder):
 extract this release into the old release folder or next to it. The launcher
@@ -315,9 +335,8 @@ TROUBLESHOOTING
 REPORTING A PROBLEM
   Every time the game runs it writes a log to resources\runtime\logs
   (perfect_dark_001.log and so on; the 20 newest are kept). To report a
-  problem, open an Issue at
-  https://github.com/CaiusCodes/Perfect-Dark-XBLA-PC-Recomp/issues
-  and attach the newest one. It starts with your Windows version,
+  problem with this modded build, send the newest one to whoever sent you
+  the build (not to the original project). It starts with your Windows version,
   processor, graphics card, driver, screen and main settings; it holds no
   saves or passwords. If the game crashed, the log ends with a [crash] line,
   and a crash-<date>-<time>.dmp file is written beside it: send that too.

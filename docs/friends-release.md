@@ -1,0 +1,62 @@
+# Friends release
+
+How to share the modded game with friends: a private ZIP of the portable release, with the mods,
+the custom gun models and the mod settings built in.
+
+## Why it is private
+
+- This fork is **public** on GitHub, so the ZIP is never published there (no GitHub release).
+  You send it yourself (Discord, Google Drive, a USB stick...).
+- The custom gun models (the mod pack, from `game\DataFiles\override`) are made from the game's
+  own models and textures, so they are derived game data. The ZIP holds no original game files:
+  `Make-Release.ps1` refuses any file identical to one from the game. Every friend still needs
+  their own copy of Perfect Dark XBLA (the Xbox 360 package, Title ID 584109C2).
+
+## Making a new build
+
+1. Bump `VERSION` (`0.9.1-mods.1` -> `0.9.1-mods.2`). The version shows in the launcher and in
+   the game's Settings, so everyone can check they run the same build. Netplay doesn't compare
+   versions; it only compares the override files, and only to write a warning in the log.
+2. If a custom gun model changed, run its `tools\models\make_*.py --install` again so
+   `game\DataFiles\override` is up to date.
+3. Run `tools\Make Friends Release.bat`. It builds the game, then runs `tools\Make-Release.ps1`,
+   which:
+   - builds the launcher (`packaging\Build-Launcher.ps1`; LLVM in `C:\Program Files\LLVM` or
+     `F:\Workspace\LLVM`)
+   - stages the game, the Visual C++ runtime DLLs and the mod pack
+   - audits the folder: no game files, no logs, saves or scripts, no personal paths
+   - writes `out\release\Perfect-Dark-Mods-v<VERSION>.zip`
+4. Send the ZIP and tell your friends to read `README.txt`. Its section "THIS IS A MODDED
+   BUILD" explains everything.
+
+## What is different from the upstream release
+
+| Part | Where | What |
+|---|---|---|
+| Updates off | `src/pd_update.h` (`kUpdatesEnabled`) | Check for Updates only says updates are off, and the launcher's `--update` refuses. The upstream updater would replace the mods with the original port. |
+| Mod pack folder | `src/main.cpp` (`PdFileOverrideStartup`) | In the release layout the game reads the override files from `resources\modpack`. Each import replaces `resources\assets` as a whole, so they can't live in there. A dev build still uses `assets\DataFiles\override`. |
+| Default settings | `packaging/perfect_dark.toml` | Built into the launcher and written on first start: `pd_file_override = true`, `pd_n64_poison = true`, and the weapon settings that differ from their defaults. On its first start the game adds the full custom-weapons block. |
+| Mod options | `packaging/launcher/` (`Mods`, `CurrentMods`/`ApplyMods` in `core.cpp`, the MODS page in `setup_window.cpp`) | The setup window's EXTRAS / MODS switch. The MODS page has six checkboxes: `net_private_match`, `pd_file_override`, `pd_n64_poison`, `pd_mp_weapon_shuffle`, `pd_solo_in_random`, and `pd_legal_screen_ticks` (0 or 180). Its last row is the host weapon tuning pill: Yours or Defaults, or Custom when the values were edited by hand. It starts from the toml, or from the built-in default on a first setup. Only the rows the player changes are written, when they press Play. To add an option, add a `Mods` field, a `kModKeys` row and a `kModDefs` row; the page has room for 6 checkboxes. |
+| ZIP name | `tools/Make-Release.ps1` | `Perfect-Dark-Mods-v<VERSION>.zip`, so it can't be mistaken for an upstream release. |
+| README | `packaging/README.txt` | Explains the modded build, updating by extracting the ZIP again, and reporting problems to you instead of the original project. |
+
+## Updating your friends
+
+There is no updater, so you send a new ZIP. Friends extract it over their old folder and let
+it replace the files. `resources\assets` (the imported game data) and `resources\userdata`
+(saves and settings) are kept, and no new import is needed.
+
+A friend's `perfect_dark.toml` is written only on the first start, so changes to the default
+settings in a later build don't reach existing installs. Most custom-weapon settings are
+`[host]` ones, so when you host, your values apply anyway. For a client-side setting, tell
+your friends what to change in `resources\userdata\perfect_dark.toml`.
+
+If a later mod pack drops a file, the old file stays in a friend's `resources\modpack` after
+extracting over the old folder. In that case tell them to delete `resources\modpack` before
+extracting.
+
+## Playing online
+
+The README's MULTIPLAYER section covers it: a virtual LAN such as Radmin VPN, ZeroTier or
+Tailscale, then LAN or Direct Connect. Online play has to be switched on first: the game shows
+a banner saying how (`net_private_match`).
