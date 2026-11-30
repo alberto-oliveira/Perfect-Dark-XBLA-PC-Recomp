@@ -7,6 +7,7 @@
 #include <tlhelp32.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
@@ -805,9 +806,9 @@ ImportResult Import(const Paths& p, const Source& source, const fs::path& saves_
 }
 
 // ============================================================= settings ==
-bool ReadConfig(const Paths& p, const std::string& key, std::string* value) {
-  std::string text;
-  if (!ReadAll(p.config, &text)) return false;
+namespace {
+// The value of `key = value` in a perfect_dark.toml text (quotes taken off).
+bool FindConfigValue(const std::string& text, const std::string& key, std::string* value) {
   for (const std::string& line : SplitLines(text)) {
     size_t i = line.find_first_not_of(" \t");
     if (i == std::string::npos || line.compare(i, key.size(), key) != 0) continue;
@@ -821,6 +822,12 @@ bool ReadConfig(const Paths& p, const std::string& key, std::string* value) {
     return true;
   }
   return false;
+}
+}  // namespace
+
+bool ReadConfig(const Paths& p, const std::string& key, std::string* value) {
+  std::string text;
+  return ReadAll(p.config, &text) && FindConfigValue(text, key, value);
 }
 
 bool WriteConfig(const Paths& p, const std::string& key, const std::string& value) {
@@ -989,6 +996,88 @@ std::wstring ApplyExtras(const Paths& p, const Extras& want, const Extras& was, 
     }
   }
   return note;
+}
+
+// ================================================================= mods ==
+namespace {
+
+// One checkbox of the MODS page: its key, the values written for on and off, and
+// whether it counts as on when the key is missing (the game's own default for it).
+struct ModKey {
+  bool Mods::*field;
+  const char* key;
+  const char* on;
+  const char* off;
+  bool on_when_missing;
+  const wchar_t* name;  // for the log
+};
+const ModKey kModKeys[] = {
+    {&Mods::online, "net_private_match", "true", "false", false, L"online play"},
+    {&Mods::models, "pd_file_override", "true", "false", false, L"custom gun models"},
+    {&Mods::poison, "pd_n64_poison", "true", "false", false, L"N64 knife poison"},
+    {&Mods::shuffle, "pd_mp_weapon_shuffle", "true", "false", false, L"shuffled weapon respawns"},
+    {&Mods::solo_random, "pd_solo_in_random", "true", "false", true, L"solo stages in Random"},
+    // The legal screen is a length (frames); 180 is the game's default.
+    {&Mods::skip_legal, "pd_legal_screen_ticks", "0", "180", false, L"skip the legal screen"},
+};
+
+// The host's weapon tuning: {key, the code's default, this build's value}.
+struct TuningKey {
+  const char* key;
+  const char* defaults;
+  const char* yours;
+};
+const TuningKey kTuningKeys[] = {
+    {"pd_xbow_explosion", "medium", "large"},
+    {"pd_rico_bounces", "3", "15"},
+    {"pd_rico_kill_bounce", "3", "15"},
+};
+
+// The value for `key` in `text`, or `fallback` when it is not there.
+std::string ConfigOr(const std::string& text, const char* key, const char* fallback) {
+  std::string value;
+  return FindConfigValue(text, key, &value) ? value : std::string(fallback);
+}
+
+}  // namespace
+
+Mods CurrentMods(const Paths& p) {
+  // No settings file yet (a first setup): the built-in default file is what the game
+  // will start with, since EnsureSettings writes it before the first Play.
+  std::string text;
+  if (!ReadAll(p.config, &text)) text = LoadText(IDR_DEFAULT_CONFIG);
+  Mods m;
+  for (const ModKey& k : kModKeys) {
+    std::string value;
+    m.*k.field = FindConfigValue(text, k.key, &value) ? value == k.on : k.on_when_missing;
+  }
+  bool all_yours = true, all_defaults = true;
+  for (const TuningKey& k : kTuningKeys) {
+    const std::string value = ConfigOr(text, k.key, k.defaults);
+    all_yours = all_yours && value == k.yours;
+    all_defaults = all_defaults && value == k.defaults;
+  }
+  m.tuning = all_yours ? Mods::kYours : all_defaults ? Mods::kDefaults : Mods::kCustom;
+  return m;
+}
+
+void ApplyMods(const Paths& p, const Mods& want, const Mods& was) {
+  EnsureSettings(p);
+  for (const ModKey& k : kModKeys) {
+    if (want.*k.field == was.*k.field) continue;
+    WriteConfig(p, k.key, want.*k.field ? k.on : k.off);
+    Log(std::wstring(L"Mod ") + k.name + L": " + (want.*k.field ? L"on" : L"off"));
+  }
+  // Custom is only ever shown, never written: it keeps the player's own values.
+  if (want.tuning != was.tuning && want.tuning != Mods::kCustom) {
+    const bool yours = want.tuning == Mods::kYours;
+    for (const TuningKey& k : kTuningKeys) {
+      // The explosion is a string setting, so it is written in quotes.
+      const std::string value = yours ? k.yours : k.defaults;
+      WriteConfig(p, k.key, std::isdigit(static_cast<unsigned char>(value[0])) ? value : "\"" + value + "\"");
+    }
+    Log(std::wstring(L"Mod host weapon tuning: ") + (yours ? L"yours" : L"defaults"));
+  }
 }
 
 void RepairShortcut(const Paths& p, const fs::path& shortcut_folder) {

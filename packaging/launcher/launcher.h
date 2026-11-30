@@ -136,6 +136,28 @@ Extras CurrentExtras(const Paths& p, const fs::path& shortcut_folder);
 std::wstring ApplyExtras(const Paths& p, const Extras& want, const Extras& was,
                          const fs::path& shortcut_folder,
                          const std::function<bool(const fs::path&)>& ask_replace);
+// ----------------------------------------------------------------- mods --
+// The MODS page of the setup window (friends release): the mods' own settings in
+// perfect_dark.toml, each a checkbox, plus the host's weapon tuning. Like the
+// extras, only what the player changes is written, when they press Play.
+struct Mods {
+  bool online = false;       // net_private_match: online play (LAN / virtual LAN)
+  bool models = false;       // pd_file_override: the custom gun models (resources\modpack)
+  bool poison = false;       // pd_n64_poison: [host] knife poison carries over a respawn
+  bool shuffle = false;      // pd_mp_weapon_shuffle: [host] respawning pickups change weapon
+  bool solo_random = false;  // pd_solo_in_random: [host] Random can pick the solo stages
+  bool skip_legal = false;   // pd_legal_screen_ticks = 0: no legal screen at start-up
+  // The host's weapon tuning: Yours = this build's (15 Carom bounces and kill bounce, large
+  // Detonator explosion), Defaults = the code's (3, 3, medium), Custom = edited by hand
+  // (shown as it is; never written unless the player picks one of the other two).
+  enum Tuning { kDefaults, kYours, kCustom } tuning = kDefaults;
+};
+// Reads perfect_dark.toml, or the built-in default one when there is none yet (a
+// first setup), so the boxes start as the game would run.
+Mods CurrentMods(const Paths& p);
+// Writes only the settings whose box differs between `want` and `was`.
+void ApplyMods(const Paths& p, const Mods& want, const Mods& was);
+
 // Points our desktop shortcut at this folder again after the folder moved.
 void RepairShortcut(const Paths& p, const fs::path& shortcut_folder);
 

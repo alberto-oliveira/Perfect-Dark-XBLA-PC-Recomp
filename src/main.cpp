@@ -1363,12 +1363,22 @@ REXCVAR_DEFINE_INT32(pd_rico_kill_bounce, 3, "PerfectDark",
                      "not the Stream). Online, the host's counts");
 // Custom gun models: loose files over packed ones (pd_file_override.h).
 REXCVAR_DEFINE_BOOL(pd_file_override, false, "PerfectDark",
-                    "Research: use assets\\DataFiles\\override\\file_XXXX.bin instead of packed file XXXX");
+                    "Custom gun models: use the override folder's file_XXXX.bin instead of packed file XXXX "
+                    "(assets\\DataFiles\\override; in a release, resources\\modpack)");
 
+// Where the override files are:
+//   dev build:      <exe folder>\assets\DataFiles\override
+//   release layout: resources\modpack (the exe is in resources\runtime). The friends
+//                   release ships the custom gun models there (tools\Make-Release.ps1),
+//                   apart from resources\assets, which the launcher replaces as a
+//                   whole on every import.
 void PdFileOverrideStartup() {
   wchar_t exe[MAX_PATH];
   const DWORD n = GetModuleFileNameW(nullptr, exe, MAX_PATH);
-  const auto folder = std::filesystem::path(std::wstring(exe, n)).parent_path() / L"assets" / L"DataFiles" / L"override";
+  const auto exe_folder = std::filesystem::path(std::wstring(exe, n)).parent_path();
+  const bool release_layout = _wcsicmp(exe_folder.filename().c_str(), L"runtime") == 0;  // as OnConfigurePaths
+  const auto folder = release_layout ? exe_folder.parent_path() / L"modpack"
+                                     : exe_folder / L"assets" / L"DataFiles" / L"override";
   pd::fileoverride::Load(folder, REXCVAR_GET(pd_file_override));
 }
 

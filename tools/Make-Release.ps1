@@ -8,20 +8,30 @@
 #       runtime\                  the game (Perfect Dark.exe, rexruntime.dll,
 #                                 rexgpu-xenos.dll, VC++ runtime DLLs, and for
 #                                 Plume dxcompiler.dll, dxil.dll, native_pipelines.bin)
+#       modpack\                  friends release: the custom gun models
+#                                 (game\DataFiles\override), read by the game
+#                                 from here (src/main.cpp PdFileOverrideStartup)
 #
 # The first time the launcher runs it imports the game data from the player's
 # own Xbox 360 package into resources\assets; saves and settings go to
-# resources\userdata. The release carries no original game content; the audit
-# below refuses to package anything that looks like game data, debug output,
-# scripts or user state, and checks the folder root holds only the four items
-# above.
+# resources\userdata. The audit below refuses to package anything that looks
+# like game data, debug output, scripts or user state, and checks the folder
+# root holds only the four items above.
+#
+# FRIENDS RELEASE: this ZIP is only for sending privately (the fork is public, so
+# it never goes on GitHub). The mod pack is made from the game's own models, so it
+# is derived game data; the audit lets .bin files in only under resources\modpack,
+# and still refuses any file identical to an original game file. -NoModPack leaves
+# it out. See docs/friends-release.md.
 [CmdletBinding()]
 param(
     [string]$BuildPreset = "win-amd64-release",
     # Defaults to the VERSION file; a different value is refused.
     [string]$Version,
     # Folder holding the Visual C++ runtime DLLs to ship; found automatically.
-    [string]$VcRedistDir
+    [string]$VcRedistDir,
+    # Leaves the custom gun models (resources\modpack) out of the release.
+    [switch]$NoModPack
 )
 
 $ErrorActionPreference = "Stop"
@@ -46,7 +56,9 @@ $packagingRoot = Join-Path $projectRoot "packaging"
 $releaseRoot = Join-Path $projectRoot "out\release"
 # Staged under out\release\staging so a copy someone plays from out\release is never touched.
 $stageRoot = Join-Path $releaseRoot "staging\$releaseName"
-$zipPath = Join-Path $releaseRoot "Perfect-Dark-XBLA-PC-Recomp-v$Version.zip"
+# Not the upstream name (Perfect-Dark-XBLA-PC-Recomp-v...), so the two are never mixed up.
+$zipPath = Join-Path $releaseRoot "Perfect-Dark-Mods-v$Version.zip"
+$modPackSource = Join-Path $projectRoot "game\DataFiles\override"
 $launcherBuilt = Join-Path $projectRoot "out\launcher\$exeName"
 
 # Plume (the default renderer) translates the game's shaders with DXC
@@ -71,8 +83,15 @@ if ($newestSource.LastWriteTimeUtc -gt $exeTime) {
     throw "perfect_dark.exe is older than src\$($newestSource.Name). Rebuild before packaging."
 }
 
+if (-not $NoModPack -and -not (Test-Path -Path (Join-Path $modPackSource "file_*.bin"))) {
+    throw "No mod pack files in $modPackSource (make them with tools\models\make_*.py --install), or pass -NoModPack."
+}
+
 if (-not $VcRedistDir) {
-    $candidates = @(Get-Item -Path "C:\Program Files\Microsoft Visual Studio\*\*\VC\Redist\MSVC\*\x64\Microsoft.VC14*.CRT" -ErrorAction SilentlyContinue |
+    # The standard Visual Studio installs, and this PC's Build Tools (F:\Workspace\VisualStudio).
+    $redistPatterns = @("C:\Program Files\Microsoft Visual Studio\*\*\VC\Redist\MSVC\*\x64\Microsoft.VC14*.CRT",
+        "F:\Workspace\VisualStudio\*\VC\Redist\MSVC\*\x64\Microsoft.VC14*.CRT")
+    $candidates = @(Get-Item -Path $redistPatterns -ErrorAction SilentlyContinue |
         Where-Object { $dir = $_.FullName; @($vcRuntimeFiles | Where-Object { -not (Test-Path -LiteralPath (Join-Path $dir $_)) }).Count -eq 0 } |
         Sort-Object { [version]($_.FullName -replace '^.*\\MSVC\\([0-9.]+)\\.*$', '$1') } -Descending)
     if ($candidates.Count -eq 0) {
@@ -183,6 +202,16 @@ foreach ($file in $vcRuntimeFiles) { Copy-Item -LiteralPath (Join-Path $VcRedist
 [System.IO.File]::WriteAllText((Join-Path $runtimeStage "version.txt"),
     "Perfect Dark XBLA PC Recomp v$Version`r`n", (New-Object System.Text.UTF8Encoding($false)))
 
+# resources\modpack: the custom gun models, just the override files (file_XXXX.bin
+# models, tex_XXXX.bin/.hdr texture slots), nothing else from that folder.
+$modPackStage = Join-Path $stageRoot "resources\modpack"
+if (-not $NoModPack) {
+    New-Item -ItemType Directory -Path $modPackStage -Force | Out-Null
+    Get-ChildItem -LiteralPath $modPackSource -File |
+        Where-Object { $_.Name -match '^(file|tex)_[0-9A-Fa-f]{4}\.(bin|hdr)$' } |
+        ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $modPackStage }
+}
+
 # --- 4. Audit: nothing from the game package, no debug output, no user state -
 $staged = @(Get-ChildItem -LiteralPath $stageRoot -Recurse -Force)
 $rootNames = @(Get-ChildItem -LiteralPath $stageRoot -Force | ForEach-Object { $_.Name } | Sort-Object)
@@ -191,7 +220,9 @@ if (($rootNames -join "|") -ne ($expectedRoot -join "|")) {
     throw "The release folder must hold only $($expectedRoot -join ', '); found: $($rootNames -join ', ')"
 }
 foreach ($item in @(Get-ChildItem -LiteralPath (Join-Path $stageRoot "resources") -Force)) {
-    if ($item.Name -ne "runtime") { throw "Unexpected item in resources: $($item.Name)" }
+    if ($item.Name -ne "runtime" -and -not ($item.Name -eq "modpack" -and -not $NoModPack)) {
+        throw "Unexpected item in resources: $($item.Name)"
+    }
 }
 $forbiddenNames = @("assets", "assets_import_tmp", "userdata", "logs", "cache", "Game", "perfect_dark.toml",
     "release-manifest.json", "default.xex", "ArcadeInfo.xml", "PackedSegFile", "guest_image.bin",
@@ -205,6 +236,10 @@ foreach ($item in $staged) {
     foreach ($pattern in $forbiddenPatterns) {
         # The one .bin that belongs: Plume's pipeline list, from the source tree.
         if ($item.Name -eq "native_pipelines.bin" -and $item.DirectoryName -eq $runtimeStage) { continue }
+        # The mod pack's override files (friends release); the byte check below still
+        # makes sure none of them is a plain copy of an original game file.
+        # (Name first: folders have no DirectoryName, which strict mode refuses.)
+        if ($item.Name -match '^(file|tex)_[0-9A-Fa-f]{4}\.bin$' -and $item.DirectoryName -eq $modPackStage) { continue }
         if ($item.Name -like $pattern) { throw "Forbidden file type entered the release: $($item.FullName)" }
     }
     if (-not $item.PSIsContainer -and $item.Length -gt 64MB) {
@@ -232,7 +267,10 @@ if (Test-Path -LiteralPath $assetsRoot) {
     foreach ($file in $stagedFiles) {
         $stagedHashes[(Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash] = $file.FullName
     }
-    foreach ($asset in @(Get-ChildItem -LiteralPath $assetsRoot -File -Recurse)) {
+    # Not the override folder itself: the mod pack comes from there (it is not game data).
+    $overridePrefix = (Join-Path $assetsRoot "DataFiles\override") + "\"
+    foreach ($asset in @(Get-ChildItem -LiteralPath $assetsRoot -File -Recurse |
+            Where-Object { -not $_.FullName.StartsWith($overridePrefix, [System.StringComparison]::OrdinalIgnoreCase) })) {
         if (-not $stagedSizes.ContainsKey($asset.Length)) { continue }
         $assetComparisons++
         $hash = (Get-FileHash -LiteralPath $asset.FullName -Algorithm SHA256).Hash
@@ -276,6 +314,9 @@ Write-Host "Folder:   $stageRoot"
 Write-Host "ZIP:      $zipPath"
 Write-Host "Root:     $(@(Get-ChildItem -LiteralPath $stageRoot | ForEach-Object Name) -join ', ')"
 Write-Host "Runtime:  $(@(Get-ChildItem -LiteralPath $runtimeStage -File -Recurse).Count) files in resources\runtime"
+if (-not $NoModPack) {
+    Write-Host "Mod pack: $(@(Get-ChildItem -LiteralPath $modPackStage -File).Count) files in resources\modpack (PRIVATE: never upload this ZIP)"
+}
 Write-Host "GPU ABI:  $gpuPluginAbi"
 Write-Host "VC++ CRT: $VcRedistDir"
 Write-Host "Audit:    root holds only the 4 expected items; no forbidden items; $assetComparisons same-size game files compared, none identical; no personal data in $($stagedFiles.Count) files"

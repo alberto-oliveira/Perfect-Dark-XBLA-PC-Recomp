@@ -509,7 +509,8 @@ class PerfectDarkMatchPicker : public rex::ui::ImGuiDialog {
   int chosen_ = -1;
 };
 
-enum class PdUpdateState { kIdle, kChecking, kUpToDate, kAvailable, kFailed, kNoLauncher };
+// kDisabled: this build has updates off (pd::update::kUpdatesEnabled, friends release).
+enum class PdUpdateState { kIdle, kChecking, kUpToDate, kAvailable, kFailed, kNoLauncher, kDisabled };
 struct PdUpdateStatus {
   PdUpdateState state = PdUpdateState::kIdle;
   std::string latest, error;  // the latest release's version; why a check failed
@@ -5706,7 +5707,9 @@ class PerfectDarkApp : public rex::ReXApp {
     {
       std::lock_guard<std::mutex> lock(update_mutex_);
       update_status_ = UpdateStatus{};
-      update_status_.state = LauncherPath().empty() ? UpdateState::kNoLauncher : UpdateState::kChecking;
+      update_status_.state = !pd::update::kUpdatesEnabled ? UpdateState::kDisabled
+                             : LauncherPath().empty()     ? UpdateState::kNoLauncher
+                                                          : UpdateState::kChecking;
       if (update_status_.state != UpdateState::kChecking) return;
     }
     std::thread([] {
@@ -10713,6 +10716,11 @@ inline void PerfectDarkUpdateDialog::OnDraw(ImGuiIO& io) {
       break;
     case State::kNoLauncher:
       line1 = "Updates work in the release folder: Perfect Dark.exe beside the resources folder.";
+      labels = {"OK"};
+      break;
+    case State::kDisabled:
+      line1 = "Updates are off in this build (v" + current + ").";
+      line2 = "Ask whoever sent it to you for a new version, and extract it over this folder.";
       labels = {"OK"};
       break;
     case State::kAvailable:
