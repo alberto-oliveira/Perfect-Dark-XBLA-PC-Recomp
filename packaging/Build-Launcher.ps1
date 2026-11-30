@@ -26,7 +26,10 @@ if (-not $Output) { $Output = Join-Path $projectRoot 'out\launcher\Perfect Dark.
 $Output = [System.IO.Path]::GetFullPath($Output)
 New-Item -ItemType Directory -Path (Split-Path -Parent $Output) -Force | Out-Null
 
-$llvm = 'C:\Program Files\LLVM\bin'
+# LLVM: the standard install, else this PC's (F:\Workspace\LLVM, see tools\Build-AndTest.ps1).
+$llvm = @('C:\Program Files\LLVM\bin', 'F:\Workspace\LLVM\bin') |
+    Where-Object { Test-Path -LiteralPath (Join-Path $_ 'clang-cl.exe') } | Select-Object -First 1
+if (-not $llvm) { throw "LLVM (clang-cl.exe) not found in C:\Program Files\LLVM or F:\Workspace\LLVM." }
 $clang = Join-Path $llvm 'clang-cl.exe'
 $rc = Join-Path $llvm 'llvm-rc.exe'
 foreach ($tool in @($clang, $rc)) {
