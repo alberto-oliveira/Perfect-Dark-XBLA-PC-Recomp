@@ -852,6 +852,39 @@ the two `bl 0x820C9150` calls in sub_821FAC50 (0x821FB0C4, returns to 0x821FB0C8
 0x821FB27C, returns to 0x821FB280; r3 = r31 = the bot's prop) for one bot gives that bot alone a slower or
 faster clock: the same idea as the player's move clock (0x820F4DB0), used for Chronos on bots.
 
+### Implementation notes (branch custom-weapons-behaviour)
+
+- **Disarm**: `PdHookCustomPass` at 0x8217FF10 (-> 0x8217FF18). Scenario `disarm-p`: each
+  custom weapon is disarmed from the client, dropped with its own model and picked up by
+  the host ("Picked up a Carom LX."); the Detonator's left hand goes with it.
+- **Simulants choose them**: `pd::custom::Install` copies the base weapon's 16-byte
+  `g_BotWeaponConfigs` row (u16 at +4: ammo goals 0x8000 primary, 0x4000 secondary; the
+  Detonator and the Chameleon lose the secondary). `PdHookBotSlotWeapon` fixes the slot reads
+  (0x820CC1F0, 0x820CB2EC, 0x820CB294).
+- **Simulants fire them**: `PdHookBotAs` at the 8 checks of the table above
+  (`pd::custom::BotAs`: Carom -> Laser 29, Chronos -> Mauler 6, Chameleon -> Farsight 22,
+  Detonator -> crossbow 27). A simulant's Detonator bolt is a plain crossbow bolt (gset 86;
+  simulants never Detonate).
+- **Multiplayer numbers**: the player-hit send/replay (r3/r4) number players 0-7 (each PC
+  its own as 0) and simulants 8 + their config slot; the chr is found through
+  g_MpAllChrConfigPtrs 0x82642030 (`pd::chr::ChrOfMpNumber`). Hits between simulants go
+  through the same send. Simulant lists differ in order between PCs.
+- **Hit tests**: `FirstChr` (main.cpp) tests players and simulants; a simulant's body is
+  chr+0xB8 ground up to chr+0x28 height (`pd::chr::BotBody`).
+- **Chronos on simulants** (host only): `pd::slow::BotState` per simulant; clock scaled
+  around bot_tick (0x821FB0C4/0x821FB27C, put back after); rewind with chr_move_to_pos
+  sub_8211E9D8 (r3 chr, r4 pos, r5 rooms, f1 angle, r7 force; as bot_spawn 0x820C2970);
+  shield chr_set_shield; poison chr_damage_by_dizziness credited to the attacker's prop.
+  Scenario `bots-b3`: slowed x0.50, blur 3000, poison damage rising, full charge x2 + rewind;
+  a Chronos simulant hasted x1.50 and the client slowed by it.
+- **Simulants' shots**: hook before chr_create_fireslot (sub_82118C70 at 0x82130288; frame:
+  gset 144(r1), gun position 152(r1), end 200(r1)) runs on every PC: Carom bounces (the host
+  deals the hits), and chr_uncloak_temporarily for a Chameleon holder. Simulant cloak = the
+  aibot's cloak-device bit (aibot+0x4C, 0x02) + AMMOTYPE_CLOAK 0x14 kept full; it shows on
+  the joined PCs too (`bots-b4`).
+- The game calls botinv_switch_to_weapon ~30 times a second for every simulant, vanilla
+  weapons too (`bots-switch`).
+
 ## Test tools added (branch weapon-research)
 
 The pipe commands `give`, `equip`, `look`, `face <player|gamertag> [verta]`,
