@@ -6181,6 +6181,10 @@ class PerfectDarkApp : public rex::ReXApp {
       request.function = std::atoi(arg(2).c_str());
     } else if (c.verb == "botfree") {  // botfree: simulants choose their weapons again (TEMP_BOTS)
       request.action = pd::player::Action::kBotFree;
+    } else if (c.verb == "botfreeze") {  // botfreeze <bot> [0|1]: the bot stands still (TEMP_BOTS)
+      request.action = pd::player::Action::kBotFreeze;
+      request.number = std::atoi(arg(0).c_str());
+      request.function = arg(1).empty() ? 1 : std::atoi(arg(1).c_str());
     } else {
       return TestStep::kNotMine;
     }

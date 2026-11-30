@@ -178,7 +178,8 @@ inline int PlayerByName(const uint8_t* base, const std::string& name) {
 
 // kBots/kBotGive/kBotFree: simulants (pd_chr.h). face/tp near also take a simulant,
 // written bot0..bot7: its number is then kBotTarget + n.
-enum class Action { kNone, kGive, kEquip, kLook, kFace, kTeleport, kTeleportNear, kPos, kBots, kBotGive, kBotFree };
+enum class Action { kNone, kGive, kEquip, kLook, kFace, kTeleport, kTeleportNear, kPos, kBots, kBotGive, kBotFree,
+                    kBotFreeze };
 constexpr int kBotTarget = 100;
 
 struct Request {

@@ -69,6 +69,53 @@ inline int BotNumber(const uint8_t* base, uint32_t chr) {
 
 inline uint32_t PropOfChr(const uint8_t* base, uint32_t chr) { return chr ? pl::LoadU32(base, chr + kChrProp) : 0; }
 
+// A chr dying or dead (chr+7 actiontype: N64 ACT_DIE 4, ACT_DEAD 5) is not hit by our tests.
+constexpr uint32_t kChrActionType = 7;
+inline bool IsDown(const uint8_t* base, uint32_t chr) {
+  const int8_t action = int8_t(base[chr + kChrActionType]);
+  return action == 4 || action == 5;
+}
+
+// A simulant's body, for our own hit tests (a vertical capsule like a player's in
+// pd_ricochet.h): from its feet (chr+0xB8 ground) up to its height (chr+0x28), at its
+// prop's x/z. Out-of-range values fall back to a standing player's size.
+constexpr uint32_t kChrHeight = 0x28;
+constexpr uint32_t kChrGround = 0xB8;
+inline void BotBody(const uint8_t* base, uint32_t chr, pl::Vec* feet, pl::Vec* head) {
+  const pl::Vec at = pl::LoadVec(base, PropOfChr(base, chr) + pl::kPropPos);
+  float ground = pl::LoadF32(base, chr + kChrGround);
+  float height = pl::LoadF32(base, chr + kChrHeight);
+  if (!(ground > at.y - 400.0f && ground <= at.y)) ground = at.y - 100.0f;
+  if (!(height > 50.0f && height < 400.0f)) height = 185.0f;
+  *feet = {at.x, ground, at.z};
+  *head = {at.x, ground + height, at.z};
+}
+
+// ---- Multiplayer numbers ------------------------------------------------------------
+//
+// The player-hit message (chr_damage's send sub_822ABD68, the replay sub_821274A0) names
+// the attacker and the victim by their multiplayer number: players 0-7, simulants 8 and
+// up (8 + the simulant's config slot; the same on every PC). Each chr's config is in
+// g_MpAllChrConfigPtrs (0x82642030, parallel to g_MpAllChrPtrs): a player config (216
+// bytes each at 0x82641950) or a simulant config (116 bytes each at 0x826414F8). This is
+// how mp_chr_to_config_number sub_821CF188 turns one into the other.
+constexpr uint32_t kMpAllChrConfigPtrs = 0x82642030;
+constexpr uint32_t kBotConfigs = 0x826414F8;
+constexpr uint32_t kBotConfigSize = 116;
+
+// The chr with multiplayer number n, or 0.
+inline uint32_t ChrOfMpNumber(const uint8_t* base, int n) {
+  if (n < 0 || n >= 16) return 0;
+  const uint32_t want = n < 8 ? pl::kConfigs + uint32_t(n) * pl::kConfigSize
+                              : kBotConfigs + uint32_t(n - 8) * kBotConfigSize;
+  for (int i = 0; i < ChrCount(base); ++i) {
+    if (pl::LoadU32(base, kMpAllChrConfigPtrs + uint32_t(i) * 4) == want) {
+      return pl::LoadU32(base, kMpAllChrPtrs + uint32_t(i) * 4);
+    }
+  }
+  return 0;
+}
+
 // One line describing simulant n: position, weapon and function, clip, damage taken, blur.
 inline std::string DescribeBot(const uint8_t* base, int n) {
   const uint32_t chr = Bot(base, n);
@@ -78,11 +125,12 @@ inline std::string DescribeBot(const uint8_t* base, int n) {
   const pl::Vec pos = pl::LoadVec(base, prop + pl::kPropPos);
   char text[256];
   std::snprintf(text, sizeof(text),
-                "bot %d (chr %08X) at %.1f %.1f %.1f weapon %d %s clip %d/%d damage %.2f blur %d", n, chr, pos.x,
+                "bot %d (chr %08X) at %.1f %.1f %.1f weapon %d %s clip %d/%d damage %.2f blur %d cloaked %d", n, chr, pos.x,
                 pos.y, pos.z, int(pl::LoadU32(base, aibot + kAibotWeapon)),
                 (base[aibot + kAibotFlags] & kAibotSecondary) ? "secondary" : "primary",
                 int(pl::LoadU32(base, aibot + kAibotLoadedAmmo)), int(pl::LoadU32(base, aibot + kAibotLoadedAmmo + 4)),
-                pl::LoadF32(base, chr + kChrDamage), int(pl::LoadS16(base, chr + kChrBlur)));
+                pl::LoadF32(base, chr + kChrDamage), int(pl::LoadS16(base, chr + kChrBlur)),
+                (pl::LoadU32(base, chr + 0x14) & 0x20000000) ? 1 : 0);  // chr->hidden CHRHFLAG_CLOAKED
   return text;
 }
 
@@ -94,6 +142,7 @@ inline std::string DescribeBot(const uint8_t* base, int n) {
 struct Forced {
   int weapon = 0;  // 0 = not forced
   int function = 0;
+  bool frozen = false;  // `botfreeze`: its clock stopped (PdSlowBotClock), so it stands still
 };
 inline Forced g_forced[8];
 

@@ -1633,33 +1633,49 @@ bool RicoFindWall(PPCContext& ctx, uint8_t* base, const RicoScratch& s, rico::Ve
   return true;
 }
 
-// The first player the segment from -> to meets (this PC's numbering), and how
-// far along it (0 = from, 1 = to); -1 if none. Players dying or dead (chr+7
-// actiontype 4/5, N64 ACT_DIE/ACT_DEAD) are not hit.
-int RicoFirstPlayer(const uint8_t* base, rico::Vec from, rico::Vec to, float* along) {
+// The first character, a player or a simulant, the segment from -> to meets, other
+// than `skip` (a chr, 0 = none), and how far along it (0 = from, 1 = to); 0 if none.
+// Each is a vertical capsule kPlayerRadius thick: a player's from its feet (the prop is
+// at eye height: feet = eye - eye height) to just above the eyes; a simulant's from its
+// ground to its height (pd::chr::BotBody). Characters dying or dead (chr+7 actiontype
+// 4/5, N64 ACT_DIE/ACT_DEAD) are not hit.
+uint32_t FirstChr(const uint8_t* base, rico::Vec from, rico::Vec to, uint32_t skip, float* along = nullptr) {
   namespace pl = pd::player;
-  int best = -1;
+  namespace ch = pd::chr;
+  uint32_t best = 0;
   float best_s = 2.0f;
+  auto test = [&](uint32_t chr, rico::Vec feet, rico::Vec head) {
+    float s = 0.0f;
+    if (rico::SegmentDistance2(from, to, feet, head, &s) <= rico::kPlayerRadius * rico::kPlayerRadius && s < best_s) {
+      best = chr;
+      best_s = s;
+    }
+  };
   for (int n = 0; n < 8; ++n) {
     const uint32_t player = pl::Player(base, n);
     const uint32_t prop = pl::PropOf(base, player);
     if (!prop) continue;
     const uint32_t chr = pl::LoadU32(base, prop + 4);
-    if (!chr || base[chr + 7] == 4 || base[chr + 7] == 5) continue;
+    if (!chr || chr == skip || ch::IsDown(base, chr)) continue;
     const rico::Vec eye = RicoLoadVec(base, prop + pl::kPropPos);
     float eye_height = pl::LoadF32(base, player + pl::kEyeHeight);
     if (!(eye_height > 20.0f && eye_height < 400.0f)) eye_height = 160.0f;
-    const rico::Vec feet{eye.x, eye.y - eye_height, eye.z};
-    const rico::Vec head{eye.x, eye.y + rico::kPlayerAboveEyes, eye.z};
-    float s = 0.0f;
-    if (rico::SegmentDistance2(from, to, feet, head, &s) <= rico::kPlayerRadius * rico::kPlayerRadius && s < best_s) {
-      best = n;
-      best_s = s;
-    }
+    test(chr, {eye.x, eye.y - eye_height, eye.z}, {eye.x, eye.y + rico::kPlayerAboveEyes, eye.z});
   }
-  *along = best_s;
+  for (int n = 0;; ++n) {
+    const uint32_t chr = ch::Bot(base, n);
+    if (!chr) break;
+    if (chr == skip || ch::IsDown(base, chr) || !ch::PropOfChr(base, chr)) continue;
+    pl::Vec feet, head;
+    ch::BotBody(base, chr, &feet, &head);
+    test(chr, {feet.x, feet.y, feet.z}, {head.x, head.y, head.z});
+  }
+  if (along) *along = best_s;
   return best;
 }
+
+// The chr of a prop (prop+4), 0 for none.
+uint32_t ChrOfProp(const uint8_t* base, uint32_t prop) { return prop ? pd::player::LoadU32(base, prop + 4) : 0; }
 
 // The first wall, floor or ceiling on the line from -> to, as the game's bullets
 // find it (shot_calculate_hits, N64 prop.c ~685): the rooms the line crosses
@@ -1782,8 +1798,8 @@ std::vector<rico::Segment> RicoBounces(PPCContext& ctx, uint8_t* base, uint32_t 
     seg.normal = n;
     if (test_players) {  // a player before the wall ends the shot there
       float along = 0.0f;
-      const int victim = RicoFirstPlayer(base, seg.from, seg.to, &along);
-      if (victim >= 0) {
+      const uint32_t victim = FirstChr(base, seg.from, seg.to, 0, &along);
+      if (victim) {
         seg.to = seg.from + (seg.to - seg.from) * along;
         seg.victim = victim;
         seg.wall_end = false;
@@ -1843,16 +1859,14 @@ void RicoSparks(PPCContext& ctx, uint8_t* base, rico::Vec at, rico::Vec dir, ric
   sub_8215CD58(call, base);  // sparks_create
 }
 
-// A bounce hit player `victim` (this PC's numbering): its damage through
-// chr_damage_by_laser (sub_8212DDE0: r3 chr, f1 damage, r5 direction, r6 gset,
-// r7 the attacker's prop; the shield takes hits as the Laser's), which gives the
-// shooter the frag and reaches the victim's PC (research T3). A kill is two hits:
-// the first takes a shield, the second kills (pd_ricochet.h, Damage).
-void RicoDamage(PPCContext& ctx, uint8_t* base, uint32_t shooter, int victim, int bounce, rico::Vec dir,
+// A bounce hit `chr` (a player or a simulant): its damage through chr_damage_by_laser
+// (sub_8212DDE0: r3 chr, f1 damage, r5 direction, r6 gset, r7 the attacker's prop; the
+// shield takes hits as the Laser's), which gives the shooter (`shooter_prop`) the frag
+// and reaches the victim's PC (research T3). A kill is two hits: the first takes a
+// shield, the second kills (pd_ricochet.h, Damage).
+void RicoDamage(PPCContext& ctx, uint8_t* base, uint32_t shooter_prop, uint32_t chr, int bounce, rico::Vec dir,
                 bool stream, uint8_t function) {
   namespace pl = pd::player;
-  const uint32_t victim_prop = pl::PropOf(base, pl::Player(base, victim));
-  const uint32_t chr = victim_prop ? pl::LoadU32(base, victim_prop + 4) : 0;
   if (!chr) return;
   // The function's own damage: its definition's +0x1C (N64 funcdef_shoot.damage).
   float base_damage = stream ? 0.1f : 1.0f;
@@ -1871,7 +1885,7 @@ void RicoDamage(PPCContext& ctx, uint8_t* base, uint32_t shooter, int victim, in
     call.f1.f64 = damage;
     call.r5.u64 = s.from;
     call.r6.u64 = s.to;
-    call.r7.u64 = pl::PropOf(base, shooter);
+    call.r7.u64 = shooter_prop;
     sub_8212DDE0(call, base);  // chr_damage_by_laser
   }
 }
@@ -1879,7 +1893,8 @@ void RicoDamage(PPCContext& ctx, uint8_t* base, uint32_t shooter, int victim, in
 // Puts the bounce segments of a shot fired from `pos` into beams from the pool.
 // A pulse's streaks are timed one after the other; the Stream's beams are whole
 // and get their sparks at once.
-void RicoDrawBounces(PPCContext& ctx, uint8_t* base, uint32_t shooter, rico::Vec pos,
+// `shooter_prop` fired it; `deals_damage`: this PC deals its pulse's hits (PdRicoTick).
+void RicoDrawBounces(PPCContext& ctx, uint8_t* base, uint32_t shooter_prop, bool deals_damage, rico::Vec pos,
                      const std::vector<rico::Segment>& path, bool stream, uint8_t function) {
   namespace pl = pd::player;
   if (!rico::g_pool || path.empty()) return;
@@ -1901,7 +1916,8 @@ void RicoDrawBounces(PPCContext& ctx, uint8_t* base, uint32_t shooter, rico::Vec
     info = rico::BeamInfo{};
     info.active = true;
     info.shot = shot;
-    info.shooter = shooter;
+    info.shooter = shooter_prop;
+    info.deals_damage = deals_damage;
     info.bounce = seg.bounce;
     info.stream = stream;
     info.function = function;
@@ -1930,7 +1946,6 @@ void RicoDrawBounces(PPCContext& ctx, uint8_t* base, uint32_t shooter, rico::Vec
 void PdRicoTick(PPCContext& ctx, uint8_t* base);
 void PdSlowShotHit(PPCContext& ctx, uint8_t* base);
 void PdChamShotHit(PPCContext& ctx, uint8_t* base);
-int SlowFirstPlayer(const uint8_t* base, rico::Vec from, rico::Vec to, uint32_t shooter);
 void PdRicoShot(PPCContext& ctx, uint8_t* base) {
   PdSlowShotHit(ctx, base);  // the Slow Gun: who its shot hit (the tint)
   PdChamShotHit(ctx, base);  // the Chameleon: a hit through walls the game's test missed
@@ -1953,17 +1968,19 @@ void PdRicoShot(PPCContext& ctx, uint8_t* base) {
   // behind the victim and hit it again (x1.5: 2.5 times a pulse's damage; test
   // cham-dmg3). The body capsule test (as Chronos's tint) along the game's segment, a
   // little past where it ended, finds the player it ended on (not the shooter).
-  if (SlowFirstPlayer(base, pos, hitpos + dir * 20.0f, player) >= 0) return;
+  if (FirstChr(base, pos, hitpos + dir * 20.0f, ChrOfProp(base, pl::PropOf(base, player)))) return;
   const std::vector<rico::Segment> path =
       RicoBounces(ctx, base, pl::PropOf(base, player), pos, dir, hitpos, stream, rico::g_bounces, stream);
-  RicoDrawBounces(ctx, base, player, pos, path, stream, function);
-  // The Stream's hit, at once, on the shooter's own PC only (its player is
-  // players[0] there). A pulse's hits come as its streaks travel (PdRicoTick).
-  if (stream && !path.empty() && path.back().victim >= 0 && player == pl::Player(base, 0)) {
+  // Hits are dealt on the shooter's own PC only (its player is players[0] there).
+  const bool own = player == pl::Player(base, 0);
+  RicoDrawBounces(ctx, base, pl::PropOf(base, player), own, pos, path, stream, function);
+  // The Stream's hit, at once. A pulse's hits come as its streaks travel (PdRicoTick).
+  if (stream && own && !path.empty() && path.back().victim) {
     const rico::Segment& seg = path.back();
     const rico::Vec d = seg.to - seg.from;
     const float l = rico::Length(d);
-    RicoDamage(ctx, base, player, seg.victim, seg.bounce, l > 0.001f ? d * (1.0f / l) : dir, true, function);
+    RicoDamage(ctx, base, pl::PropOf(base, player), seg.victim, seg.bounce, l > 0.001f ? d * (1.0f / l) : dir, true,
+               function);
   }
 }
 
@@ -1996,13 +2013,11 @@ void PdRicoTick(PPCContext& ctx, uint8_t* base) {
                                 info.length);
     if (lead > info.tested) {
       float along = 0.0f;
-      const int victim =
-          RicoFirstPlayer(base, info.from + info.dir * info.tested, info.from + info.dir * lead, &along);
-      if (victim >= 0) {
+      const uint32_t victim =
+          FirstChr(base, info.from + info.dir * info.tested, info.from + info.dir * lead, 0, &along);
+      if (victim) {
         const float hit = info.tested + (lead - info.tested) * along;
-        if (info.shooter == pl::Player(base, 0)) {
-          RicoDamage(ctx, base, info.shooter, victim, info.bounce, info.dir, false, info.function);
-        }
+        if (info.deals_damage) RicoDamage(ctx, base, info.shooter, victim, info.bounce, info.dir, false, info.function);
         // The streak ends at the player; the shot's later bounces never happen.
         pl::StoreF32(base, beam + rico::kBeamMaxDist, hit);
         info.length = hit;
@@ -2276,30 +2291,62 @@ void PdMpMusicFrame(uint8_t* base) {
 constexpr uint32_t kGVarsCurrentPlayer = 0x82648BF8 + 1188;  // g_Vars.currentplayer
 constexpr uint32_t kPlayerIsDead = 224;                      // player->isdead (XBLA +8)
 constexpr uint32_t kChrBlur = 728;                           // s16 chr->blurdrugamount
+constexpr uint32_t kChrHidden = 0x14;                        // u32 chr->hidden
+constexpr uint32_t kChrWarpOnScreen = 0x00100000;            // CHRHFLAG_WARPONSCREEN (bot_spawn sets it)
+constexpr uint32_t kAibotRotY = 164;                         // f32 aibot->roty (its facing, radians)
 constexpr uint32_t kPlayerHealth = 228;                      // f32 player->bondhealth (0-1; XBLA +8)
 constexpr uint32_t kPlayerBreathing = 416;                   // f32 player->bondbreathing (0-1; N64 +0x198, XBLA +8)
 constexpr uint8_t kPropTypePlayer = 6;                       // prop->type (N64 PROPTYPE_PLAYER)
 
 // chr_damage just before it sends a player hit (sub_822ABD68 at 0x8212A598): `gset` is
 // the shot's gset (r22), `disarm` (r9) and `blur_code` (r10) what it sends, r3/r4 the
-// attacker's and the victim's player numbers. A Slow Gun hit is sent as disarm + its
-// tier (pd_slow.h); any other hit goes as the game made it.
+// attacker's and the victim's multiplayer numbers (players 0-7, this PC's own is 0;
+// simulants 8 and up: pd_chr.h). A Slow Gun hit is sent as disarm + its tier
+// (pd_slow.h); any other hit goes as the game made it. chr_damage runs on the shooter's
+// PC: this PC's player's, or, for a simulant's shot, the host.
 void PdSlowHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4) {
   namespace slow = pd::slow;
+  namespace ch = pd::chr;
   const uint8_t weapon = base[gset + slow::kGsetWeapon];
-  if (weapon == pd::cham::kWeapon) pd::cham::g_shot_hit_player = true;  // the game's own test hit a player
+  if (weapon == pd::cham::kWeapon) pd::cham::g_shot_hit_player = true;  // the game's own test hit someone
   if (weapon != slow::kWeaponSlow) return;
   if (slow::g_poisoning) return;  // the poison's own damage: not a new hit
   const uint32_t function = base[gset + slow::kGsetFunction];
   const uint32_t charge = base[gset + slow::kGsetCharge];
   *disarm = 1;
   *blur_code = slow::Tier(function, charge);
-  // Stolen time: this PC's player (the shooter) gets a haste for the hit (pd_slow.h), and a
-  // shield for a fully charged one.
-  slow::g_haste60 += float(slow::StolenTime60(slow::g_rules, *blur_code));
-  if (*blur_code >= slow::kTierFull && slow::g_rules.shield > 0.0f) slow::g_shield_due = true;
-  // The cure: a slowed shooter is freed of everything.
-  slow::Cure();
+  const uint32_t tier = *blur_code;
+  const uint32_t attacker = ch::ChrOfMpNumber(base, int(r3));
+  const int attacker_bot = r3 >= 8 ? ch::BotNumber(base, attacker) : -1;
+  if (attacker_bot >= 0 && attacker_bot < 8) {
+    // A simulant hit someone: its stolen time and shield, and the cure (pd_slow.h, "Simulants").
+    slow::BotState& b = slow::g_bots[attacker_bot];
+    b.haste60 += float(slow::StolenTime60(slow::g_rules, tier));
+    if (tier >= slow::kTierFull && slow::g_rules.shield > 0.0f) b.shield_due = true;
+    b.st = {};
+    REXLOG_INFO("[TEMP_BOTS] chronos hit by bot {}: tier {}, victim {}, its haste now {:.1f} s", attacker_bot, tier, r4,
+                b.haste60 / 60.0f);
+  } else if (r3 == 0) {
+    // Stolen time: this PC's player (the shooter) gets a haste for the hit (pd_slow.h), and
+    // a shield for a fully charged one.
+    slow::g_haste60 += float(slow::StolenTime60(slow::g_rules, tier));
+    if (tier >= slow::kTierFull && slow::g_rules.shield > 0.0f) slow::g_shield_due = true;
+    // The cure: a slowed shooter is freed of everything.
+    slow::Cure();
+  }
+  // A simulant hit: slowed here (the host keeps the simulants' slows).
+  const uint32_t victim = ch::ChrOfMpNumber(base, int(r4));
+  const int victim_bot = r4 >= 8 ? ch::BotNumber(base, victim) : -1;
+  if (victim_bot >= 0 && victim_bot < 8) {
+    slow::BotState& b = slow::g_bots[victim_bot];
+    if (b.chr != victim) b = {};
+    b.chr = victim;
+    const bool started = slow::StartOn(b.st, tier, int32_t(r3));
+    b.st.attacker_prop = ch::PropOfChr(base, attacker);
+    if (started) slow::MarkBotSlowed(victim_bot, tier);
+    REXLOG_INFO("[TEMP_BOTS] chronos hit on bot {}: tier {}, {} ({:.1f} s, x{})", victim_bot, tier,
+                started ? "slowed" : "no change", b.st.left60 / 60.0f, b.st.stacks);
+  }
 }
 
 // The start of the player-hit function sub_821274A0 (0x821274A0): r10 = the disarm flag,
@@ -2314,7 +2361,9 @@ void PdSlowHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, u
   *disarm = 0;
   base[sp + 87] = 0;
   if (r4 != 0) return;  // the victim is not this PC's player (players[0])
-  slow::Start(blur_code, int32_t(r3));  // ignored at the most stacks
+  const bool started = slow::Start(blur_code, int32_t(r3));  // false (ignored) at the most stacks
+  // A simulant attacker (8 and up): its prop, for the poison's credit (players are found by number).
+  if (started && r3 >= 8) slow::g_state.attacker_prop = pd::chr::PropOfChr(base, pd::chr::ChrOfMpNumber(base, int(r3)));
 }
 
 // bgun_tick_mauler_charge where a charge step takes a round (0x821760A4): `hand` is the
@@ -2488,6 +2537,8 @@ void PdSlowTick(uint8_t* base) {
   if (GuestU32(base, kGVarsMpRunning) == 0 || !player) {
     st = {};  // no match: nobody is slowed
     std::fill(std::begin(slow::g_marked60), std::end(slow::g_marked60), 0.0f);
+    std::fill(std::begin(slow::g_bot_marked60), std::end(slow::g_bot_marked60), 0.0f);
+    for (auto& b : slow::g_bots) b = {};
     slow::g_aim_factor = 1.0f;
     slow::g_hud_seconds = 0.0f;
     return;
@@ -2501,6 +2552,15 @@ void PdSlowTick(uint8_t* base) {
       slow::g_marked60[i] = 0.0f;
     } else if (GuestU32(base, other + kPlayerIsDead) == 0) {
       slow::g_marked60[i] -= frame60;
+    }
+  }
+  for (int i = 0; i < 8; ++i) {  // the same for the simulants
+    if (slow::g_bot_marked60[i] <= 0.0f) continue;
+    const uint32_t bot = pd::chr::Bot(base, i);
+    if (!bot) {
+      slow::g_bot_marked60[i] = 0.0f;
+    } else if (!pd::chr::IsDown(base, bot)) {
+      slow::g_bot_marked60[i] -= frame60;
     }
   }
   // Rewind's history: where this PC's player is, each frame it is alive (a new life
@@ -2658,7 +2718,8 @@ void PdSlowPoison(PPCContext& ctx, uint8_t* base) {
     return;
   }
   const uint32_t attacker_player = st.attacker >= 0 ? pl::Player(base, st.attacker) : 0;
-  const uint32_t attacker_prop = attacker_player ? GuestU32(base, attacker_player + pl::kProp) : 0;
+  const uint32_t attacker_prop =
+      st.attacker_prop ? st.attacker_prop : (attacker_player ? GuestU32(base, attacker_player + pl::kProp) : 0);
   const uint32_t scratch = ctx.r1.u32 - 0x400;  // under the game's stack (as the Ricochet Laser's calls)
   pl::StoreVec(base, scratch, {0.0f, 0.0f, 0.0f});
   SetGuestU32(base, scratch + 16, uint32_t(slow::kWeaponSlow) << 24);  // gset {weapon, 0, 0, primary}
@@ -2676,31 +2737,14 @@ void PdSlowPoison(PPCContext& ctx, uint8_t* base) {
   }
 }
 
-// The first player (this PC's numbering) on the segment from -> to, other than `shooter`
-// (a player struct), or -1: as RicoFirstPlayer (the same body capsule; players dying or
-// dead are not hit).
-int SlowFirstPlayer(const uint8_t* base, rico::Vec from, rico::Vec to, uint32_t shooter) {
+// This PC's player number whose chr is `chr`, or -1 (a simulant).
+int PlayerNumberOfChr(const uint8_t* base, uint32_t chr) {
   namespace pl = pd::player;
-  int best = -1;
-  float best_s = 2.0f;
   for (int n = 0; n < 8; ++n) {
-    const uint32_t player = pl::Player(base, n);
-    if (!player || player == shooter) continue;
-    const uint32_t prop = pl::PropOf(base, player);
-    const uint32_t chr = prop ? pl::LoadU32(base, prop + 4) : 0;
-    if (!chr || base[chr + 7] == 4 || base[chr + 7] == 5) continue;  // dying or dead
-    const rico::Vec eye = RicoLoadVec(base, prop + pl::kPropPos);
-    float eye_height = pl::LoadF32(base, player + pl::kEyeHeight);
-    if (!(eye_height > 20.0f && eye_height < 400.0f)) eye_height = 160.0f;
-    const rico::Vec feet{eye.x, eye.y - eye_height, eye.z};
-    const rico::Vec head{eye.x, eye.y + rico::kPlayerAboveEyes, eye.z};
-    float s = 0.0f;
-    if (rico::SegmentDistance2(from, to, feet, head, &s) <= rico::kPlayerRadius * rico::kPlayerRadius && s < best_s) {
-      best = n;
-      best_s = s;
-    }
+    const uint32_t prop = pl::PropOf(base, pl::Player(base, n));
+    if (prop && ChrOfProp(base, prop) == chr) return n;
   }
-  return best;
+  return -1;
 }
 
 // shot_create right after its shot_calculate_hits (0x821FC9B8; r31 = the hand number;
@@ -2721,10 +2765,14 @@ void PdSlowShotHit(PPCContext& ctx, uint8_t* base) {
   dir = dir * (1.0f / len);
   const rico::Vec from = RicoLoadVec(base, ctx.r1.u32 + 144);
   const rico::Vec to = RicoLoadVec(base, hand + rico::kHandHitPos) + dir * 20.0f;
-  const int victim = SlowFirstPlayer(base, from, to, shooter);
-  if (victim < 0) return;
+  const uint32_t victim = FirstChr(base, from, to, ChrOfProp(base, GuestU32(base, shooter + pd::player::kProp)));
+  if (!victim) return;
   const uint32_t tier = slow::TierOfCharge(slow::LoadF32(base, hand + slow::kHandCharge));
-  slow::MarkSlowed(victim, tier);
+  if (pd::chr::IsBot(base, victim)) {
+    slow::MarkBotSlowed(pd::chr::BotNumber(base, victim), tier);
+  } else {
+    slow::MarkSlowed(PlayerNumberOfChr(base, victim), tier);
+  }
   // The cure: the shooter hit someone, so it is no longer slowed (no more tint).
   const int shooter_number = pd::crossbow::PlayerOfProp(base, GuestU32(base, shooter + pd::player::kProp));
   if (shooter_number >= 0 && shooter_number < 8) slow::g_marked60[shooter_number] = 0.0f;
@@ -2734,7 +2782,7 @@ void PdSlowShotHit(PPCContext& ctx, uint8_t* base) {
 // its direction at 112(r1); g_Vars.currentplayer = the shooter): a Chameleon shot fired on
 // this PC that the game's own test let through without hitting a player (it tests only the
 // players it counts as on screen) is tested again here, along its whole line up to the
-// X-ray distance, walls or not: the first player on it (SlowFirstPlayer, the body capsule)
+// X-ray distance, walls or not: the first player or simulant on it (FirstChr, the body capsule)
 // takes the shot's damage through chr_damage_by_laser (sub_8212DDE0: r3 chr, f1 damage, r5
 // direction, r6 gset, r7 the attacker's prop), as a Carom LX bounce does. Other PCs replay
 // the shot too, but only the shooter's PC deals its damage, as the game does.
@@ -2752,10 +2800,7 @@ void PdChamShotHit(PPCContext& ctx, uint8_t* base) {
   dir = dir * (1.0f / len);
   const rico::Vec from = RicoLoadVec(base, ctx.r1.u32 + 144);
   const rico::Vec to = from + dir * float(cham::g_rules.xray_range);
-  const int victim = SlowFirstPlayer(base, from, to, shooter);
-  if (victim < 0) return;
-  const uint32_t victim_prop = pl::PropOf(base, pl::Player(base, victim));
-  const uint32_t chr = victim_prop ? pl::LoadU32(base, victim_prop + 4) : 0;
+  const uint32_t chr = FirstChr(base, from, to, ChrOfProp(base, pl::PropOf(base, shooter)));  // a player or a simulant
   if (!chr) return;
   const RicoScratch s(ctx);
   RicoStoreVec(base, s.from, dir);
@@ -2782,6 +2827,207 @@ void PdSlowMoveClock(uint8_t* base) {
   if (!player || GuestU32(base, kGVarsCurrentPlayer) != player) return;  // only this PC's player
   if (GuestU32(base, player + kPlayerIsDead) != 0) return;
   slow::ScaleClock(base, slow::ClockFactor(slow::g_rules.move), &slow::g_move_clock);
+}
+
+// ---- Simulants' shots ------------------------------------------------------------------
+
+// chr_shoot (sub_8212EEF0) as it makes a shot's fireslot and beam (the call to
+// chr_create_fireslot sub_82118C70 at 0x82130288; r1 = chr_shoot's frame: the gset at
+// 144(r1) {weapon, ..., function at 147}, the gun's position at 152(r1), where the shot
+// ended at 200(r1); r28 = the chr). Every PC runs it for every simulant's shot (the host
+// for real, the others to show it). For a simulant:
+//   - a Carom LX shot that ended on a wall bounces as a player's does (RicoBounces);
+//     the host deals the bounces' hits;
+//   - a cloaked Chameleon holder is shown for a moment (chr_uncloak_temporarily
+//     sub_82108B90; its length is the Chameleon's reveal, PdHookChamReveal).
+void PdBotShot(PPCContext& ctx, uint8_t* base, uint32_t sp, uint32_t chr) {
+  namespace pl = pd::player;
+  namespace netplay = rex::kernel::xam::netplay;
+  if (!pd::chr::IsBot(base, chr)) return;
+  const uint8_t weapon = base[sp + 144];
+  if (weapon == pd::cham::kWeapon && (pl::LoadU32(base, chr + kChrHidden) & pd::cham::kChrHiddenCloaked)) {
+    PPCContext call = ctx;
+    call.r1.u64 = ctx.r1.u32 - 0x400;
+    call.r3.u64 = chr;
+    sub_82108B90(call, base);  // chr_uncloak_temporarily
+    return;
+  }
+  if (weapon != rico::kWeaponRicochet) return;
+  const uint8_t function = base[sp + 147] & 1;
+  const bool stream = function == 1;
+  const rico::Vec from = RicoLoadVec(base, sp + 152);
+  const rico::Vec to = RicoLoadVec(base, sp + 200);
+  rico::Vec dir = to - from;
+  const float len = rico::Length(dir);
+  if (len < 0.001f) return;
+  dir = dir * (1.0f / len);
+  if (FirstChr(base, from, to + dir * 20.0f, chr)) return;  // it ended on someone: no bounce
+  const uint32_t shooter_prop = pd::chr::PropOfChr(base, chr);
+  const bool host = !netplay::IsJoinedSession();
+  const std::vector<rico::Segment> path =
+      RicoBounces(ctx, base, shooter_prop, from, dir, to, stream, rico::g_bounces, stream);
+  RicoDrawBounces(ctx, base, shooter_prop, host, from, path, stream, function);
+  if (!path.empty()) {  // TEMP_BOTS
+    REXLOG_INFO("[TEMP_BOTS] bot {} Carom {}: {} bounce(s), ends on chr {:08X}", pd::chr::BotNumber(base, chr),
+                stream ? "Stream" : "pulse", path.size(), path.back().victim);
+  }
+  if (stream && host && !path.empty() && path.back().victim) {
+    const rico::Segment& seg = path.back();
+    const rico::Vec d = seg.to - seg.from;
+    const float l = rico::Length(d);
+    RicoDamage(ctx, base, shooter_prop, seg.victim, seg.bounce, l > 0.001f ? d * (1.0f / l) : dir, true, function);
+  }
+}
+
+// ---- Chronos and the simulants (pd_slow.h, "Simulants") --------------------------------
+
+// Once a level frame on the host, from the local player's tick (game functions can be
+// called there): each simulant's slow runs down while it is alive, its blur is kept up,
+// and the effects of a hit are carried out: the aged clip (aibot loadedammo, both hands,
+// to 0), the rewind (chr_move_to_pos sub_8211E9D8: r3 chr, r4 pos, r5 rooms, f1 angle,
+// r7 force, as bot_spawn moves a respawning simulant), the poison's ticks
+// (chr_damage_by_dizziness, credited to the attacker's prop) and, for a simulant that
+// hit with Chronos, its haste's countdown and the shield (chr_set_shield).
+void PdSlowBotsTick(PPCContext& ctx, uint8_t* base) {
+  namespace slow = pd::slow;
+  namespace ch = pd::chr;
+  namespace pl = pd::player;
+  namespace netplay = rex::kernel::xam::netplay;
+  if (netplay::IsJoinedSession()) return;  // simulants live on the host
+  static uint32_t ticked_frame = 0;
+  const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
+  if (frame == ticked_frame) return;
+  ticked_frame = frame;
+  const float dt60 = slow::LoadF32(base, slow::kClockFreal);
+  const uint32_t scratch = ctx.r1.u32 - 0x400;  // under the game's stack
+  for (int n = 0; n < 8; ++n) {
+    slow::BotState& b = slow::g_bots[n];
+    const uint32_t chr = ch::Bot(base, n);
+    if (chr != b.chr) {  // another simulant (or none) in this slot: start afresh
+      b = {};
+      b.chr = chr;
+    }
+    const uint32_t prop = ch::PropOfChr(base, chr);
+    if (!chr || !prop) continue;
+    const uint32_t aibot = ch::AibotOf(base, chr);
+    const bool alive = !ch::IsDown(base, chr);
+    // The rewind's history (a death starts a new one).
+    if (!alive) {
+      b.history.count = 0;
+    } else {
+      const pl::Vec at = pl::LoadVec(base, prop + pl::kPropPos);
+      b.history.Remember({at.x, at.y, at.z, slow::LoadF32(base, aibot + kAibotRotY), pl::LoadS16(base, prop + pl::kPropRooms)});
+    }
+    // Stolen time (as a shooter): the haste runs down while alive; death ends it.
+    if (!alive) {
+      b.haste60 = 0.0f;
+      b.shield_due = false;
+    } else if (b.haste60 > 0.0f) {
+      b.haste60 = std::max(0.0f, b.haste60 - dt60);
+    }
+    if (b.shield_due && alive) {
+      b.shield_due = false;
+      PPCContext call = ctx;
+      call.r1.u64 = scratch - 0x200;
+      call.r3.u64 = chr;
+      call.f1.f64 = std::min(slow::LoadF32(base, chr + slow::kChrShield) + slow::g_rules.shield, slow::kFullShield);
+      sub_821169C0(call, base);  // chr_set_shield
+    }
+    slow::State& st = b.st;
+    if (st.left60 <= 0.0f) continue;
+    if (!alive) {  // death ends the poison; the slow waits for the next life
+      st.poison_left60 = 0.0f;
+      st.poison_due = 0;
+      st.rewind_due = false;
+      continue;
+    }
+    st.left60 -= dt60;
+    slow::PoisonClockOn(st, dt60);
+    // The blur, topped up to its level (fading out over the last 2 seconds).
+    const float fade = std::min(1.0f, std::max(st.left60, 0.0f) / 120.0f);
+    const int32_t want = int32_t(float(slow::TierBlur(slow::g_rules, st.tier)) * fade);
+    if (pl::LoadS16(base, chr + kChrBlur) < want) pl::StoreS16(base, chr + kChrBlur, int16_t(want));
+    if (st.age_due) {  // aged clip
+      st.age_due = false;
+      pl::StoreU32(base, aibot + ch::kAibotLoadedAmmo, 0);
+      pl::StoreU32(base, aibot + ch::kAibotLoadedAmmo + 4, 0);
+    }
+    if (st.rewind_due) {  // rewind: back where it was
+      st.rewind_due = false;
+      slow::Place p;
+      if (b.history.Ago(int(slow::g_rules.rewind * 60.0f), &p)) {
+        pl::StoreVec(base, scratch, {p.x, p.y, p.z});
+        pl::StoreS16(base, scratch + 16, p.room);
+        pl::StoreS16(base, scratch + 18, -1);
+        pl::StoreU32(base, chr + kChrHidden, pl::LoadU32(base, chr + kChrHidden) | kChrWarpOnScreen);
+        PPCContext call = ctx;
+        call.r1.u64 = scratch - 0x200;
+        call.r3.u64 = chr;
+        call.r4.u64 = scratch;
+        call.r5.u64 = scratch + 16;
+        call.f1.f64 = p.theta;
+        call.r7.u64 = 1;
+        sub_8211E9D8(call, base);  // chr_move_to_pos
+        b.history.count = 0;
+        REXLOG_INFO("[TEMP_BOTS] chronos rewind: bot {} back to {:.0f} {:.0f} {:.0f}", n, p.x, p.y, p.z);
+      }
+    }
+    // The poison's ticks.
+    if (st.poison_due > 0) {
+      pl::StoreVec(base, scratch + 32, {0.0f, 0.0f, 0.0f});
+      pl::StoreU32(base, scratch + 48, uint32_t(slow::kWeaponSlow) << 24);  // gset {weapon, 0, 0, primary}
+      for (; st.poison_due > 0; --st.poison_due) {
+        PPCContext call = ctx;
+        call.r1.u64 = scratch - 0x200;
+        call.r3.u64 = chr;
+        call.f1.f64 = slow::g_rules.poison_damage;
+        call.r5.u64 = scratch + 32;
+        call.r6.u64 = scratch + 48;
+        call.r7.u64 = st.attacker_prop;
+        slow::g_poisoning = true;
+        sub_8212DD90(call, base);  // chr_damage_by_dizziness
+        slow::g_poisoning = false;
+      }
+    }
+  }
+  // TEMP_BOTS: each simulant's Chronos state once a second.
+  if (frame % 60 == 0) {
+    for (int n = 0; n < 8; ++n) {
+      const slow::BotState& b = slow::g_bots[n];
+      if (!b.chr || (b.st.left60 <= 0.0f && b.haste60 <= 0.0f)) continue;
+      REXLOG_INFO("[TEMP_BOTS] chronos bot {}: slow {:.1f} s x{}, haste {:.1f} s, clock x{:.2f}, blur {}, damage {:.2f}, "
+                  "shield {:.2f}", n, b.st.left60 / 60.0f, b.st.stacks, b.haste60 / 60.0f,
+                  slow::ClockFactorOn(b.st, b.haste60, slow::g_rules.move), pl::LoadS16(base, b.chr + kChrBlur),
+                  slow::LoadF32(base, b.chr + ch::kChrDamage), slow::LoadF32(base, b.chr + slow::kChrShield));
+    }
+  }
+}
+
+// Around bot_tick (sub_820C9150, called from the props tick sub_821FAC50 at 0x821FB0C4
+// and 0x821FB27C, r31 = the simulant's prop; after it 0x821FB0C8 / 0x821FB280): a
+// slowed or hasted simulant's whole tick (its AI, timers, movement and shots) runs on
+// a scaled clock, as the local player's move and gun ticks do (pd_slow.h ScaleClock).
+void PdSlowBotClock(uint8_t* base, uint32_t prop) {
+  namespace slow = pd::slow;
+  slow::g_bot_clock_scaled = -1;
+  const uint32_t chr = ChrOfProp(base, prop);
+  const int n = pd::chr::BotNumber(base, chr);
+  if (n < 0 || n >= 8 || pd::chr::IsDown(base, chr)) return;  // not while dead (the respawn)
+  slow::BotState& b = slow::g_bots[n];
+  if (pd::chr::g_forced[n].frozen) {  // TEMP_BOTS: `botfreeze`, a target standing still
+    slow::ScaleClock(base, 0.0f, &b.clock);
+    slow::g_bot_clock_scaled = n;
+    return;
+  }
+  if (b.chr != chr || (b.st.left60 <= 0.0f && b.haste60 <= 0.0f)) return;
+  slow::ScaleClock(base, slow::ClockFactorOn(b.st, b.haste60, slow::g_rules.move), &b.clock);
+  slow::g_bot_clock_scaled = n;
+}
+void PdSlowBotClockDone(uint8_t* base) {
+  namespace slow = pd::slow;
+  if (slow::g_bot_clock_scaled < 0) return;
+  slow::RestoreClock(base, slow::g_bots[slow::g_bot_clock_scaled].clock);
+  slow::g_bot_clock_scaled = -1;
 }
 
 // Around the gun tick (bgun_tick_gameplay2, called at 0x820FC798; 0x820FC79C after it):
@@ -2906,8 +3152,10 @@ void PdChamFrame(uint8_t* base) {
     cham::g_hud_sonar = 0.0f;
     cham::g_hud_cooldown = 0.0f;
     cham::g_hud_holding = false;
+    std::fill(std::begin(cham::g_bot_cloak), std::end(cham::g_bot_cloak), false);
     return;
   }
+  cham::TickBotCloaks(base);  // simulants holding a Chameleon are cloaked
   const float dt60 = pl::LoadF32(base, cham::kClockFreal);
   cham::TickMotion(base, dt60);
   // The pulse ends with the holder's death, or when the gun is put away.
@@ -3319,6 +3567,7 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   if (!player || pl::LoadU32(base, 0x82648BF8 + 1188) != player) return;  // not the local player's turn
   PdRicoTick(ctx, base);  // the Ricochet Laser's bounce beams (once a level frame)
   PdSlowPlayerTick(ctx, base);  // Chronos: stolen time, aged clip, rewind, poison
+  PdSlowBotsTick(ctx, base);    // Chronos on simulants (host)
   PdBotTestFrame(ctx, base);    // TEMP_BOTS: forced simulant weapons
 
   if (pl::g_track_frames > 0) {
@@ -3455,6 +3704,10 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
     case pl::Action::kBotFree:
       for (auto& forced : pd::chr::g_forced) forced = {};
       REXLOG_INFO("[test] botfree: simulants choose their weapons again");
+      break;
+    case pl::Action::kBotFreeze:
+      if (r.number >= 0 && r.number < 8) pd::chr::g_forced[r.number].frozen = r.function != 0;
+      REXLOG_INFO("[test] botfreeze {} {}", r.number, r.function);
       break;
     case pl::Action::kNone:
       break;

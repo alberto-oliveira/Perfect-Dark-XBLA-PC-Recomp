@@ -883,6 +883,36 @@ address = 0x820CB294
 name = "PdHookBotSlotWeapon"
 registers = ["r5", "r9"]
 
+# Chronos on simulants (pd_slow.h, "Simulants"): the props tick (sub_821FAC50) calls
+# bot_tick (sub_820C9150, r3 = r31 = the simulant's prop) at two places. Before each
+# call a slowed or hasted simulant's clock is scaled; after it, put back.
+[[midasm_hook]]
+address = 0x821FB0C4
+name = "PdHookSlowBotClock"
+registers = ["r31"]
+
+[[midasm_hook]]
+address = 0x821FB0C8
+name = "PdHookSlowBotClockDone"
+
+[[midasm_hook]]
+address = 0x821FB27C
+name = "PdHookSlowBotClock"
+registers = ["r31"]
+
+[[midasm_hook]]
+address = 0x821FB280
+name = "PdHookSlowBotClockDone"
+
+# chr_shoot (sub_8212EEF0) just before it calls chr_create_fireslot (`bl 0x82118C70` at
+# 0x82130288; r1 = its frame: gset 144(r1), gun position 152(r1), where the shot ended
+# 200(r1); r28 = the chr): a simulant's Carom LX shot bounces, a cloaked Chameleon holder
+# is shown for a moment (main.cpp PdBotShot).
+[[midasm_hook]]
+address = 0x82130288
+name = "PdHookBotShot"
+registers = ["r1", "r28"]
+
 # ---- Custom weapons: the left hand (stage 4a) ---------------------------------------------
 # The weapon switch sub_8217C4A8 after setting both hands' weapon (0x8217C7FC, before
 # `bl inv_calculate_current_index`; r26 = player); the gun loader sub_8217B268 after

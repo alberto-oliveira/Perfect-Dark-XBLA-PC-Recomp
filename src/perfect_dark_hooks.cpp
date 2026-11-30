@@ -75,6 +75,9 @@ uint32_t PdSlowChargeDrain(uint8_t* base, uint32_t hand, uint32_t loaded, uint32
 void PdSlowMoveClock(uint8_t* base);
 void PdSlowGunClock(uint8_t* base);
 void PdSlowGunClockDone(uint8_t* base);
+void PdSlowBotClock(uint8_t* base, uint32_t prop);
+void PdBotShot(PPCContext& ctx, uint8_t* base, uint32_t sp, uint32_t chr);
+void PdSlowBotClockDone(uint8_t* base);
 
 namespace {
 // The calling guest thread's full context and guest memory, for a hook that needs
@@ -694,6 +697,12 @@ void PdHookCustomObjectColour(PPCRegister& r3, PPCRegister& r4) {
     if (player < 0 || pd::slow::g_marked60[player] <= 0.0f) return;
     tint = pd::slow::g_player_tint;
     strength = pd::slow::g_player_tint_strength;
+  } else if (base[prop] == 3) {  // prop type 3 = a chr: a simulant this PC sees slowed
+    if (pd::slow::g_player_tint == pd::custom::kNoTint) return;
+    const int bot = pd::chr::BotNumber(base, pd::custom::LoadU32(base, prop + 4));
+    if (bot < 0 || bot >= 8 || pd::slow::g_bot_marked60[bot] <= 0.0f) return;
+    tint = pd::slow::g_player_tint;
+    strength = pd::slow::g_player_tint_strength;
   } else {
     if (base[prop] != 4) return;  // prop type 4 = a weapon
     const uint32_t obj = pd::custom::LoadU32(base, prop + 4);
@@ -946,7 +955,8 @@ void PdHookChamReveal(PPCRegister& r11, PPCRegister& r31) {
   namespace cham = pd::cham;
   uint8_t* base = HookBase();
   const int n = cham::PlayerNumberOfChr(base, r31.u32);
-  if (n < 0 || !cham::Holds(base, pd::player::Player(base, n))) return;
+  const bool holds = n >= 0 ? cham::Holds(base, pd::player::Player(base, n)) : cham::BotHolds(base, r31.u32);
+  if (!holds) return;
   r11.u64 = uint32_t(std::max(1, cham::g_rules.reveal_ms * 60 / 1000));
 }
 
@@ -986,6 +996,16 @@ void PdHookChamCloakAlpha(PPCRegister& r3) {
 void PdHookTestPlayerTick() {
   PdTestPlayerTick(HookContext(), HookBase());
 }
+
+// Around bot_tick (sub_820C9150) in the props tick (r31 = the simulant's prop): a
+// simulant slowed or hasted by Chronos runs on a scaled clock (main.cpp PdSlowBotClock).
+void PdHookSlowBotClock(PPCRegister& r31) { PdSlowBotClock(HookBase(), r31.u32); }
+void PdHookSlowBotClockDone() { PdSlowBotClockDone(HookBase()); }
+
+// chr_shoot (sub_8212EEF0) just before chr_create_fireslot (0x82130288; r1 = chr_shoot's
+// frame, r28 = the chr): a simulant's Carom LX shot bounces, a Chameleon holder is shown
+// (main.cpp PdBotShot).
+void PdHookBotShot(PPCRegister& r1, PPCRegister& r28) { PdBotShot(HookContext(), HookBase(), r1.u32, r28.u32); }
 
 // TEMP_BOTS: botinv_tick's entry (sub_820CC318, r3 = the chr): a simulant a test made
 // hold one weapon (`botgive`, pd_chr.h) skips its weapon choice (return_on_true).

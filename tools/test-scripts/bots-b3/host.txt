@@ -1,0 +1,96 @@
+# Scenario "bots-b3" (custom weapons behaviour, steps 5/6): 2 copies + 2 simulants. Runs
+# after lobby-host.txt. Checks ([TEMP_BOTS] / [TEMP_FIX] / [TEMP_CHAM_DMG] lines):
+#   - Chronos on a simulant: "chronos hit on bot 0: slowed", then once a second
+#     "chronos bot 0: slow ... clock x0.50, blur ..., damage" rising with the poison; a
+#     full charge rewinds it ("chronos rewind");
+#   - a simulant hitting with Chronos (bot 1): "chronos hit by bot 1 ... its haste", its
+#     state line with "haste" and clock above 1; the client slowed ("chronos hit taken");
+#   - Carom LX on a simulant: damage lines with weapon 82 on the bot's chr, and "Carom shot
+#     ended on a player: no bounce" for a direct hit;
+#   - Chameleon on a simulant: a chr_damage line with weapon 79.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Ready / Start
+waitmenu none 60
+wait 4000
+botgive 0 1               # bot 0: unarmed (the target)
+botgive 1 0x44            # bot 1: Chronos (shoots the players)
+give 0x44
+equip 0x44
+wait 3000
+
+log bots-b3: Chronos primary at bot 0
+tp near bot0 300
+face bot0
+wait 300
+face bot0
+trig 0 255 60
+wait 3000
+bots after-chronos
+wait 4000
+bots slowed-4s
+
+log bots-b3: Chronos full charge at bot 0
+btn x
+wait 3000
+btn rb                    # the charge
+wait 4500
+tp near bot0 300
+face bot0
+wait 200
+face bot0
+trig 0 255 60
+wait 2000
+bots after-charge
+btn rb
+wait 1000
+
+log bots-b3: Carom at bot 0
+give 0x52
+equip 0x52
+wait 2500
+tp near bot0 300
+face bot0
+wait 200
+face bot0
+trig 0 255 60
+wait 1500
+bots after-carom
+
+log bots-b3: Chameleon at bot 0
+give 0x4F
+equip 0x4F
+wait 2500
+tp near bot0 300
+face bot0
+wait 200
+face bot0
+trig 0 255 60
+wait 1500
+bots after-cham
+wait 8000
+bots end
+pos end
+signal host-done
+log bots-b3: host done

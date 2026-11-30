@@ -1,0 +1,79 @@
+# Scenario "bots-b4" (custom weapons behaviour, steps 5/6): 2 copies + 2 simulants. Runs
+# after lobby-host.txt. Bot 0 stands still (botfreeze) as a target; bot 1 holds the Carom
+# LX, then the Chameleon. Checks ([test] bots / [TEMP_BOTS] / [TEMP_FIX] lines):
+#   - host Carom LX direct hit on bot 0: its damage rises, "Carom shot ended on a player:
+#     no bounce";
+#   - host Chameleon hit on bot 0: its damage rises by about 1.1;
+#   - bot 1's Carom shots bounce ("bot 1 Carom pulse: n bounce(s)");
+#   - bot 1 holding the Chameleon is cloaked ("cloaked 1"), on the client too.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Ready / Start
+waitmenu none 60
+wait 4000
+botgive 0 1
+botfreeze 0
+botgive 1 0x52
+give 0x52
+equip 0x52
+wait 3000
+bots start
+
+log bots-b4: Carom at the frozen bot 0
+tp near bot0 250
+face bot0
+wait 500
+bots before-carom
+trig 0 255 60
+wait 1500
+bots after-carom-1
+trig 0 255 60
+wait 1500
+bots after-carom-2
+
+log bots-b4: Chameleon at the frozen bot 0
+give 0x4F
+equip 0x4F
+wait 2500
+face bot0
+wait 300
+bots before-cham
+trig 0 255 60
+wait 1200
+bots after-cham-1
+trig 0 255 60
+wait 1200
+bots after-cham-2
+
+log bots-b4: bot 1 takes the Chameleon
+botgive 1 0x4F
+wait 4000
+bots cham-bot
+signal cham-bot
+wait 6000
+bots cham-bot-later
+shot bots-b4-host
+pos end
+signal host-done
+log bots-b4: host done

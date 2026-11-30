@@ -390,6 +390,7 @@ struct State {
   float left60 = 0.0f;  // 60ths of a second of slow left (counts down while alive)
   uint32_t tier = 0;    // the hit that started it (kTierShot...)
   int32_t attacker = -1;  // who hit them (this PC's player number), for the poison's credit
+  uint32_t attacker_prop = 0;  // a simulant attacker's prop (0: the attacker is player `attacker`)
   float poison_left60 = 0.0f;  // 60ths of a second of poison left (death ends it)
   float poison_next60 = 0.0f;  // 60ths of a second to the next tick
   int32_t poison_due = 0;      // ticks to apply (the frame tick counts, the player tick applies)
@@ -485,32 +486,35 @@ inline void SwayOffset(float t60, float degrees, float* theta, float* verta) {
   *verta = degrees * 0.6f * std::sin(kTwoPi * t60 / (1.9f * 60.0f) + 1.0f);
 }
 
-// A Slow Gun hit on the local player. Returns false for a hit that changes nothing (the
-// stacks were already at their most).
-inline bool Start(uint32_t tier, int32_t attacker) {
+// A Slow Gun hit on the slow state `s` (the local player's g_state, or a simulant's).
+// Returns false for a hit that changes nothing (the stacks were already at their most).
+inline bool StartOn(State& s, uint32_t tier, int32_t attacker) {
   const float length = g_rules.seconds * 60.0f * TierLength(g_rules, tier);
   // Time debt: a hit while slowed adds its time to what is left (up to max_seconds) and
   // its stacks (a full charge full_stacks, any other hit 1), up to max_stacks. Once the
   // stacks are at their most, a hit changes nothing: no time, no fresh poison, no aged
   // clip, no rewind. So stacking shots is capped, and a full charge gets there faster.
   const int32_t add = tier >= kTierFull ? g_rules.full_stacks : 1;
-  if (g_state.left60 > 0.0f) {
-    if (g_state.stacks >= g_rules.max_stacks) return false;
-    g_state.left60 = std::min(g_state.left60 + length, std::max(g_rules.max_seconds * 60.0f, length));
-    g_state.stacks = std::min(g_state.stacks + add, g_rules.max_stacks);
+  if (s.left60 > 0.0f) {
+    if (s.stacks >= g_rules.max_stacks) return false;
+    s.left60 = std::min(s.left60 + length, std::max(g_rules.max_seconds * 60.0f, length));
+    s.stacks = std::min(s.stacks + add, g_rules.max_stacks);
   } else {
-    g_state.left60 = length;
-    g_state.stacks = std::min(add, g_rules.max_stacks);
+    s.left60 = length;
+    s.stacks = std::min(add, g_rules.max_stacks);
   }
-  g_state.tier = std::max(g_state.tier, tier);
-  g_state.attacker = attacker;
-  g_state.age_due = g_rules.age_clip;
-  if (tier >= kTierFull && g_rules.rewind > 0.0f) g_state.rewind_due = true;
+  s.tier = std::max(s.tier, tier);
+  s.attacker = attacker;
+  s.attacker_prop = 0;
+  s.age_due = g_rules.age_clip;
+  if (tier >= kTierFull && g_rules.rewind > 0.0f) s.rewind_due = true;
   // The poison starts again too: a tick a second from now, for poison_seconds.
-  g_state.poison_left60 = g_rules.poison_seconds * 60.0f;
-  g_state.poison_next60 = 60.0f;
+  s.poison_left60 = g_rules.poison_seconds * 60.0f;
+  s.poison_next60 = 60.0f;
   return true;
 }
+// A Slow Gun hit on the local player.
+inline bool Start(uint32_t tier, int32_t attacker) { return StartOn(g_state, tier, attacker); }
 
 // The cure: this PC's player, slowed, hit someone else with Chronos. Everything ends at
 // once, whatever the stacks: the slow, the poison, the stacks, the effects still due, and
@@ -528,8 +532,7 @@ inline bool Cure() {
 
 // The poison's clock for one frame of `dt60` 60ths (the player alive): counts the ticks
 // that fall due; they are applied from the player's own tick (main.cpp, PdSlowPoison).
-inline void PoisonClock(float dt60) {
-  State& s = g_state;
+inline void PoisonClockOn(State& s, float dt60) {
   if (s.poison_left60 <= 0.0f) return;
   s.poison_left60 -= dt60;
   s.poison_next60 -= dt60;
@@ -539,21 +542,25 @@ inline void PoisonClock(float dt60) {
   }
 }
 
+inline void PoisonClock(float dt60) { PoisonClockOn(g_state, dt60); }
+
 // The speed factor (0-1) for a percentage while slowed, 1 otherwise: each stack after the
 // first takes stack_step % more (time debt), down to 15%.
-inline float Factor(int32_t percent) {
-  if (!Active()) return 1.0f;
-  const int32_t stacked = percent - std::max(g_state.stacks - 1, 0) * g_rules.stack_step;
+inline float FactorOn(const State& s, int32_t percent) {
+  if (s.left60 <= 0.0f) return 1.0f;
+  const int32_t stacked = percent - std::max(s.stacks - 1, 0) * g_rules.stack_step;
   return std::clamp(stacked, 15, 100) / 100.0f;
 }
+inline float Factor(int32_t percent) { return FactorOn(g_state, percent); }
 
 // The factor for the move and gun clocks: the slow's while slowed, else the haste's (above
-// 1) while hasted, else 1. A slow wins over a haste (a slowed shooter is cured by its hit
-// anyway). The mouse aim only follows the slow (Factor).
-inline float ClockFactor(int32_t percent) {
-  if (Active()) return Factor(percent);
-  return g_haste60 > 0.0f ? std::clamp(g_rules.haste, 100, 300) / 100.0f : 1.0f;
+// 1) while hasted (`haste60` left), else 1. A slow wins over a haste (a slowed shooter is
+// cured by its hit anyway). The mouse aim only follows the slow (Factor).
+inline float ClockFactorOn(const State& s, float haste60, int32_t percent) {
+  if (s.left60 > 0.0f) return FactorOn(s, percent);
+  return haste60 > 0.0f ? std::clamp(g_rules.haste, 100, 300) / 100.0f : 1.0f;
 }
+inline float ClockFactor(int32_t percent) { return ClockFactorOn(g_state, g_haste60, percent); }
 
 // For the mouse look, read on the input thread.
 inline std::atomic<float> g_aim_factor{1.0f};
@@ -617,6 +624,52 @@ inline uint32_t TierOfCharge(float charge) {
 inline void MarkSlowed(int player, uint32_t tier) {
   if (player < 0 || player >= 8) return;
   g_marked60[player] = std::max(g_marked60[player], g_rules.seconds * 60.0f * TierLength(g_rules, tier));
+}
+
+// ---- Simulants -----------------------------------------------------------------------
+//
+// Chronos hits simulants as it hits players (the user's "full parity", 2026-11-30): the
+// slow (their whole clock: movement, aim, fire), the blur, the aged clip, the rewind,
+// the poison and the stacks; and a simulant that hits with Chronos gets the stolen time
+// (a haste) and, for a full charge, the shield. Simulants live on the host (it runs their
+// AI and shots), so all of this is kept there, in one BotState per simulant
+// (pd::chr::Bot numbering); the other PCs see the result through the game's own sync.
+// main.cpp: PdSlowHitSend (hits), PdSlowBotsTick (timers and effects), PdSlowBotClock
+// (around bot_tick: the clock).
+
+// Where a simulant was, each frame of the last few seconds (as g_history for the player).
+struct History {
+  Place places[kHistoryFrames];
+  int next = 0, count = 0;
+  void Remember(const Place& p) {
+    places[next] = p;
+    next = (next + 1) % kHistoryFrames;
+    count = std::min(count + 1, kHistoryFrames);
+  }
+  bool Ago(int frames, Place* out) const {
+    if (count == 0) return false;
+    frames = std::clamp(frames, 1, count);
+    *out = places[(next - frames + kHistoryFrames) % kHistoryFrames];
+    return true;
+  }
+};
+
+struct BotState {
+  uint32_t chr = 0;         // the simulant this belongs to (a new chr starts it afresh)
+  State st;                 // its slow, as the local player's
+  float haste60 = 0.0f;     // stolen time: its haste left
+  bool shield_due = false;  // stolen time: a shield to give (a full-charge hit)
+  History history;          // for the rewind
+  ClockScaler clock;        // its scaled clock (PdSlowBotClock)
+};
+inline BotState g_bots[8];
+inline int g_bot_clock_scaled = -1;  // which simulant's clock is scaled right now, -1 none
+
+// Who this PC sees slowed among the simulants (the tint), by this PC's simulant number.
+inline float g_bot_marked60[8] = {};
+inline void MarkBotSlowed(int bot, uint32_t tier) {
+  if (bot < 0 || bot >= 8) return;
+  g_bot_marked60[bot] = std::max(g_bot_marked60[bot], g_rules.seconds * 60.0f * TierLength(g_rules, tier));
 }
 
 }  // namespace pd::slow

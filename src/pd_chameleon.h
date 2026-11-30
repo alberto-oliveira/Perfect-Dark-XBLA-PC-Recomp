@@ -77,6 +77,8 @@
 // Header-only, C++17.
 #pragma once
 
+#include "pd_chr.h"  // simulants
+
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -421,9 +423,67 @@ inline void BuildMarkers(const uint8_t* base) {
       m.y = y / depth / t;
       markers.push_back(m);
     }
+    // The simulants too (their prop is about chest high already).
+    for (int n = 0;; ++n) {
+      const uint32_t chr = pd::chr::Bot(base, n);
+      if (!chr) break;
+      const uint32_t prop = pd::chr::PropOfChr(base, chr);
+      if (!prop || pd::chr::IsDown(base, chr)) continue;
+      const pl::Vec p = pl::LoadVec(base, prop + pl::kPropPos);
+      const pl::Vec d{p.x - cam.x, p.y - cam.y, p.z - cam.z};
+      const float z = d.x * look.x + d.y * look.y + d.z * look.z;
+      Marker m;
+      m.metres = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z) / 100.0f;
+      m.behind = z <= 1.0f;
+      const float depth = std::max(std::fabs(z), 1.0f);
+      m.x = (d.x * right.x + d.y * right.y + d.z * right.z) / depth / t;
+      m.y = (d.x * up.x + d.y * up.y + d.z * up.z) / depth / t;
+      markers.push_back(m);
+    }
   }
   std::lock_guard<std::mutex> lock(g_marker_mutex);
   g_markers.swap(markers);
+}
+
+// ---- Simulants holding the Chameleon ---------------------------------------------------
+//
+// A simulant holding it is cloaked too (the user's decision, 2026-11-30), through the
+// game's own simulant cloak: the aibot's "cloak device on" bit (aibot+0x4C, 0x02, N64
+// cloakdeviceenabled), with which the chr tick (chr.c ~2105) cloaks it while it has
+// cloak ammo (ammoheld[AMMOTYPE_CLOAK], kept full here). Each PC sets it for its copy
+// (the simulants' weapons reach every PC). Firing shows it for a moment
+// (chr_uncloak_temporarily, from main.cpp's simulant shot hook). Its shots go through
+// walls the way simulants fire the Farsight (pd::custom::BotAs).
+constexpr uint8_t kAibotCloakDevice = 0x02;   // aibot+0x4C bit
+constexpr uint32_t kAmmoTypeCloak = 0x14;     // AMMOTYPE_CLOAK
+inline bool g_bot_cloak[8] = {};              // the bit was set by us (cleared when it lets go)
+
+// Once a frame (game thread): each simulant's cloak follows whether it holds a Chameleon.
+inline void TickBotCloaks(uint8_t* base) {
+  for (int n = 0; n < 8; ++n) {
+    const uint32_t chr = pd::chr::Bot(base, n);
+    const uint32_t aibot = pd::chr::AibotOf(base, chr);
+    if (!aibot) {
+      g_bot_cloak[n] = false;
+      continue;
+    }
+    const bool holds = pl::LoadU32(base, aibot + pd::chr::kAibotWeapon) == kWeapon && !pd::chr::IsDown(base, chr);
+    if (holds) {
+      base[aibot + pd::chr::kAibotFlags] |= kAibotCloakDevice;
+      const uint32_t ammoheld = pl::LoadU32(base, aibot + pd::chr::kAibotAmmoHeld);
+      if (ammoheld) pl::StoreU32(base, ammoheld + kAmmoTypeCloak * 4, 3600);
+      g_bot_cloak[n] = true;
+    } else if (g_bot_cloak[n]) {
+      base[aibot + pd::chr::kAibotFlags] &= uint8_t(~kAibotCloakDevice);
+      g_bot_cloak[n] = false;
+    }
+  }
+}
+
+// Whether simulant chr `chr` holds a Chameleon.
+inline bool BotHolds(const uint8_t* base, uint32_t chr) {
+  const uint32_t aibot = pd::chr::AibotOf(base, chr);
+  return aibot && pl::LoadU32(base, aibot + pd::chr::kAibotWeapon) == kWeapon;
 }
 
 }  // namespace pd::cham
