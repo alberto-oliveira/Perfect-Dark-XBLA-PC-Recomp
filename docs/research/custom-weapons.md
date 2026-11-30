@@ -774,6 +774,84 @@ host blob (XBOW v2, RICO v3, SLOW v6, CHAM v3):
   ~1.1 s apart at 200%, clip 5; Chameleon 1.1 -> 0.55 at 50%, 1.0 s apart at 50%, clip 4.
   The client received every host value.
 
+## Simulants and player behaviour (branch custom-weapons-behaviour, 2026-11-30)
+
+Static research (generated code + N64 decomp, `bot.c`/`botinv.c`/`botact.c`/`chraction.c`).
+[V] = verified by a debug string or a close structural match; [G] = guess.
+
+### Player behaviour
+
+- **Disarm**: `bgun_disarm` sub_8217FED0 (XBLA takes a 2nd byte argument: non-zero =
+  remove without dropping). It reads the right hand's gset weapon (`lbz r29,1632(player)`)
+  and returns for anything above 43 (RCP45): **0x8217FF10 `cmpwi cr6,r29,43` /
+  0x8217FF14 `bgt 0x82180214`** [V] (N64 `weaponnum <= WEAPON_RCP45`). This is why a custom
+  weapon cannot be disarmed. The rest is the same as N64: an UNDROPPABLE flag check
+  (sub_82186078, flag 0x08000000), coop critical items, then the model from sub_821F4C68 (our
+  AsLook hook gives the custom model), `weapon_create` sub_8221EC48 (no weapon-number checks),
+  `obj_set_dropped`, `obj_drop`, network replication, `inv_remove_item_by_num` sub_82107298, re-equip.
+- **Death drop**: `player_die_by_shooter` sub_820FD1F0 -> `current_player_drop_all_items`
+  sub_82221C10 [V] loops weapons 1-93 and skips model < 0, items not in the inventory
+  (sub_82105A78), and UNDROPPABLE weapons -> `weapon_create_for_player_drop` sub_8221FE78.
+  No gun-line cutoff, so custom weapons should drop (to verify).
+- **Sweep**: every function that reads the player's weapon (`lbz 5544`, `lbz 1632`,
+  `bl bgun_get_weapon_num`, `lbz 5546`) and compares with 35/36/43-47/93/94 is already
+  hooked, except bgun_disarm. The other hits are table bounds (94) or explicit weapon
+  lists (e.g. sub_82183890: 36/37/2/5/20).
+
+### Simulants: choosing and fetching weapons
+
+- `g_BotWeaponConfigs` **0x825C0B50**, 16 B x 94 (weapons 0x00-0x5D) [V]: u8 score1, u8 score2,
+  u8 ..., u16 flags (bit 17/18 of the word read at +0 by `lhzx`: haspriammogoal /
+  hassecammogoal), dist config, ammo targets, reload delay. The rows of the borrowed numbers
+  (0x825C0F70 0x42, 0x825C0F90 0x44, 0x825C1040 0x4F, 0x825C1050 0x50, 0x825C1070 0x52) are
+  empty: both scores 0 and no ammo goal.
+- `botinv_tick` 0x820CC318 [V] skips a weapon with no ammo goal at **0x820CC6AC** -> a
+  simulant never equips a custom weapon, even one it picked up. Other functions:
+  botinv_score_weapon 0x820CB318 (no bounds; switch on weapon-1 up to 30, default for the
+  others), botinv_switch_to_weapon 0x820CBC58, botinv_drop 0x820CBEF0 (model must be > 0),
+  botinv_get_dist_config 0x820CBBD0, botinv_allows_weapon 0x820CBBF8.
+- Walking over a weapon picks it up whatever its number (bot_test_prop_for_pickup 0x820C2E50,
+  bot_pickup_prop 0x820C2A28). Going to FETCH one is only done for the setup's 6 slots:
+  `botinv_score_all_weapons` **sub_820CC178** and `mp_get_weapon_slot_by_weapon_num`
+  **sub_820CB2B8** read `g_MpWeapons[g_MpSetup.weapons[i]]` directly (`lbzx` at 0x820CC1EC
+  and 0x820CB2E8). A custom weapon's virtual index (47+) reads past the table, so these need
+  `pd::weapons::WeaponNumber`. The extra slots (pd_mp_weapons) are not seen by bots (the
+  aibot per-slot stats are [6][2]).
+- bot_disarm 0x820C3DF0 [V]: no upper bound (only unarmed and briefcase 87).
+
+### Simulants: firing
+
+Bots do not use the player's gun code: `bot_tick` **sub_820C9150** [V] (called twice by
+sub_821FAC50, the props tick) -> `bot_tick_unpaused` sub_820C6268 sets the hands firing, and
+`chr_shoot` **sub_8212EEF0** [V] makes the shot. The gset there is the held weapon object's
+(obj+92 -> 144(r1) weapon, 147(r1) function). Weapon checks (all `cmplwi`/`cmpwi` on a
+register that is reloaded afterwards, so AsBase-style hooks are safe):
+
+| Address | Check | Meaning |
+|---|---|---|
+| 0x820C6514 | aibot+32 == 29 | Laser: loadedammo = 999 (no reload) |
+| 0x820C65EC | aibot+32 == 13 | RCP120 cloak (secondary) |
+| 0x820C85D0 | aibot+32 == 6 | Mauler: charge the secondary |
+| 0x820C8708 / 0x820C8728 | 11 / 20 | Cyclone discharge / Reaper spin |
+| 0x8212EFE0 | aibot+32 == 20 | Reaper (chr_shoot) |
+| 0x8212F0AC | gset == 29 | Laser: always draws a beam (220(r1) = 1) |
+| 0x8212F3A0 | gset == 22 | Farsight: `botact_shoot_farsight` sub_820CCE78 (which checks aibot+32 == 22 again at 0x820CCEB0): 30 % chance to hit the target through walls |
+| 0x8212F538..0x8212F590 | 24, 25, 18+secondary, 23, 27, 52, 6 | projectile launchers (-> 0x8212F5D8) and the Mauler charge (0x8212F5A0) |
+| 0x8212F658..0x8212F6D4 | 24, 52, 25 / 27 / 23 / 18 | which projectile: rocket 83/84, BOLT 86 (made at 0x8212F68C, result r3 at 0x8212F690), grenade round 85; anything else -> sub_8221E980 with the CURRENT PLAYER's chr |
+| 0x82130220..0x821302E8 | 2-18, 20-22, 28-29, 36-43 | beam whitelist -> beam_create via sub_82118C70 |
+
+Custom numbers fail every one of them, so a simulant with a custom weapon would draw no beam,
+fire the Detonator through the wrong projectile path, and get no Laser ammo/charge/Farsight
+behaviour.
+
+### Simulants: clock
+
+bot_tick runs the whole bot (AI, timers, movement through chr_tick) on the global
+`g_Vars.lvupdate*` (+52 lvupdate240, +56 lvupdate60, +76 lvupdate60freal). Scaling them around
+the two `bl 0x820C9150` calls in sub_821FAC50 (0x821FB0C4, returns to 0x821FB0C8;
+0x821FB27C, returns to 0x821FB280; r3 = r31 = the bot's prop) for one bot gives that bot alone a slower or
+faster clock: the same idea as the player's move clock (0x820F4DB0), used for Chronos on bots.
+
 ## Test tools added (branch weapon-research)
 
 The pipe commands `give`, `equip`, `look`, `face <player|gamertag> [verta]`,
