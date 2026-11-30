@@ -2262,8 +2262,12 @@ void PdSlowHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blu
   const uint32_t charge = base[gset + slow::kGsetCharge];
   *disarm = 1;
   *blur_code = slow::Tier(function, charge);
-  // Stolen time: this PC's player (the shooter) gets a combat boost for the hit.
-  slow::g_boost_due += slow::StolenTime60(slow::g_rules, *blur_code);
+  // Stolen time: this PC's player (the shooter) gets a haste for the hit (pd_slow.h), and a
+  // shield for a fully charged one.
+  slow::g_haste60 += float(slow::StolenTime60(slow::g_rules, *blur_code));
+  if (*blur_code >= slow::kTierFull && slow::g_rules.shield > 0.0f) slow::g_shield_due = true;
+  REXLOG_INFO("[TEMP_FIX] chronos hit sent: tier {}, victim {}, haste now {:.1f} s", *blur_code, r4,
+              slow::g_haste60 / 60.0f);
   // The cure: a slowed shooter is freed of everything.
   slow::Cure();
 }
@@ -2280,12 +2284,15 @@ void PdSlowHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, u
   *disarm = 0;
   base[sp + 87] = 0;
   if (r4 != 0) return;  // the victim is not this PC's player (players[0])
-  slow::Start(blur_code, int32_t(r3));  // false (ignored) at the most stacks
+  const bool started = slow::Start(blur_code, int32_t(r3));  // false (ignored) at the most stacks
+  REXLOG_INFO("[TEMP_FIX] chronos hit taken: tier {}, {} ({:.1f} s, x{})", blur_code, started ? "slowed" : "no change",
+              slow::g_state.left60 / 60.0f, slow::g_state.stacks);
 }
 
 // bgun_tick_mauler_charge where a charge step takes a round (0x821760A4): `hand` is the
 // hand, `loaded` its rounds, `level` the new whole charge (1-5). Returns the rounds the
-// game then takes one from: a Slow Gun step takes its share of the clip (ChargeDrain).
+// game then takes one from: a Slow Gun step takes its share of the clip (ChargeDrain),
+// which can be none (the game's own -1 is then made up for).
 uint32_t PdSlowChargeDrain(uint8_t* base, uint32_t hand, uint32_t loaded, uint32_t level) {
   namespace slow = pd::slow;
   if (base[hand] != slow::kWeaponSlow) return loaded;  // hand+0 = its weapon
@@ -2295,7 +2302,7 @@ uint32_t PdSlowChargeDrain(uint8_t* base, uint32_t hand, uint32_t loaded, uint32
   if (!local || hand < local + pd::custom::kPlayerHands || hand >= local + pd::custom::kHandLeft + pd::custom::kHandSize)
     return loaded;
   const int32_t drain = slow::ChargeDrain(int32_t(loaded), int32_t(level));
-  return drain > 1 ? uint32_t(int32_t(loaded) - (drain - 1)) : loaded;
+  return uint32_t(int32_t(loaded) - drain + 1);  // the game takes 1 from this
 }
 
 // The Slow Gun's colours, from its settings (every frame).
@@ -2326,14 +2333,21 @@ REXCVAR_DEFINE_INT32(pd_chronos_max_stacks, 3, "PerfectDark",
 REXCVAR_DEFINE_INT32(pd_chronos_full_stacks, 2, "PerfectDark",
                      "Chronos time debt: how many stacks a fully charged hit counts as");
 REXCVAR_DEFINE_DOUBLE(pd_chronos_steal, 3.0, "PerfectDark",
-                      "Chronos stolen time: the shooter's combat boost per hit, seconds (0 = none)");
+                      "Chronos stolen time: the shooter's haste per hit, seconds (0 = none)");
 REXCVAR_DEFINE_DOUBLE(pd_chronos_steal_full, 8.0, "PerfectDark",
-                      "Chronos stolen time: the shooter's combat boost per fully charged hit, seconds");
+                      "Chronos stolen time: the shooter's haste per fully charged hit, seconds");
+REXCVAR_DEFINE_INT32(pd_chronos_haste, 150, "PerfectDark",
+                     "Chronos stolen time: the shooter's movement and gun speed while hasted, % (100-300)");
+REXCVAR_DEFINE_DOUBLE(pd_chronos_shield, 4.0, "PerfectDark",
+                      "Chronos: the shield a fully charged hit gives the shooter (a full shield is 8; 0 = none)");
+REXCVAR_DEFINE_INT32(pd_chronos_recovery, 90, "PerfectDark",
+                     "Chronos: its fire rate, the frames each shot waits besides the Magnum's recoil "
+                     "(90 = a shot every ~1.8 s; 0-127)");
 REXCVAR_DEFINE_BOOL(pd_chronos_age_clip, true, "PerfectDark", "Chronos aged clip: a hit empties the victim's loaded rounds");
 REXCVAR_DEFINE_DOUBLE(pd_chronos_rewind, 10.0, "PerfectDark",
                       "Chronos rewind: a full charge throws the victim back this many seconds (0 = off)");
 REXCVAR_DEFINE_INT32(pd_chronos_max_ammo, 30, "PerfectDark",
-                     "Chronos: the most rounds a player can carry for it, its clip of 6 included");
+                     "Chronos: the most rounds a player can carry for it, its clip of 3 included");
 REXCVAR_DEFINE_INT32(pd_slow_beam_width, 200, "PerfectDark",
                      "Slow Gun: its shots' beams, % of the Laser's width (wider when charged)");
 REXCVAR_DEFINE_DOUBLE(pd_slow_poison_seconds, 8.0, "PerfectDark",
@@ -2372,15 +2386,19 @@ pd::slow::Rules PdSlowOwnRules() {
   r.max_stacks = std::clamp(REXCVAR_GET(pd_chronos_max_stacks), 1, 20);
   r.full_stacks = std::clamp(REXCVAR_GET(pd_chronos_full_stacks), 1, 20);
   r.max_ammo = std::clamp(REXCVAR_GET(pd_chronos_max_ammo), pd::slow::kClip, 999);
+  r.haste = std::clamp(REXCVAR_GET(pd_chronos_haste), 100, 300);
+  r.shield = float(std::clamp(REXCVAR_GET(pd_chronos_shield), 0.0, double(pd::slow::kFullShield)));
+  r.recovery = std::clamp(REXCVAR_GET(pd_chronos_recovery), 0, 127);
   return r;
 }
 
 void PdSlowLogRules(const char* who, const pd::slow::Rules& r) {
   REXLOG_INFO("[slow] {}: {:.1f} s (x{:.1f} full charge), move {}%, aim {}%, fire {}%, blur {}/{}, sway {:.1f}/{:.1f}, "
               "poison {:.1f} s x {:.2f}; Chronos: max {:.0f} s, stack -{}% (max {}, full charge {}), steal {:.1f}/{:.1f} s, "
-              "aged clip {}, rewind {:.1f} s, ammo {}", who, r.seconds, r.full_charge, r.move, r.aim, r.fire, r.blur, r.blur_full,
+              "aged clip {}, rewind {:.1f} s, ammo {}, haste {}%, shield {:.1f}, recovery {}", who, r.seconds, r.full_charge, r.move, r.aim, r.fire, r.blur, r.blur_full,
               r.sway, r.sway_full, r.poison_seconds, r.poison_damage, r.max_seconds, r.stack_step, r.max_stacks, r.full_stacks,
-              r.steal, r.steal_full, r.age_clip ? "on" : "off", r.rewind, r.max_ammo);
+              r.steal, r.steal_full, r.age_clip ? "on" : "off", r.rewind, r.max_ammo, r.haste, r.shield,
+              r.recovery);
 }
 
 void PdSlowRulesFrame() {
@@ -2413,14 +2431,57 @@ void PdSlowRulesFrame() {
 }  // namespace
 
 void PdSlowTick(uint8_t* base);
+
+// TEMP_FIX (weapon fixes, step 2): Chronos's state on this PC, for the fix-chronos scenario:
+// a line each second while slowed or hasted (the clock factor, the GLOBAL slow motion flag
+// g_Vars+1684 that a combat boost turned on, death, the shield), each change of the right
+// hand's rounds while it holds Chronos (fire rate, charge drain), and each death/respawn.
+void PdFixChronosLog(uint8_t* base) {
+  namespace slow = pd::slow;
+  static int frames = 0, last_loaded = -1, last_dead = -1;
+  const uint32_t player = GuestU32(base, pd::player::kPlayers);
+  if (!player || GuestU32(base, kGVarsMpRunning) == 0) return;
+  const uint32_t prop = GuestU32(base, player + pd::player::kProp);
+  const uint32_t chr = prop ? GuestU32(base, prop + 4) : 0;
+  const int dead = GuestU32(base, player + kPlayerIsDead) != 0 ? 1 : 0;
+  if (dead != last_dead) {
+    if (last_dead >= 0) REXLOG_INFO("[TEMP_FIX] chronos: dead {} -> {} (slow {:.1f} s left)", last_dead, dead,
+                                    slow::g_state.left60 / 60.0f);
+    last_dead = dead;
+  }
+  const uint32_t hand = player + pd::custom::kPlayerHands;
+  if (base[player + pd::player::kWeapon] == slow::kWeaponSlow) {
+    const int loaded = int(int32_t(GuestU32(base, hand + slow::kHandLoadedAmmo)));
+    if (loaded != last_loaded) {
+      REXLOG_INFO("[TEMP_FIX] chronos rounds {} -> {} (charge {:.2f})", last_loaded, loaded,
+                  slow::LoadF32(base, hand + slow::kHandCharge));
+      last_loaded = loaded;
+    }
+  } else {
+    last_loaded = -1;
+  }
+  if (++frames % 60 != 0) return;
+  if (!slow::Active() && slow::g_haste60 <= 0.0f && GuestU32(base, pd::player::kGVars + 1684) == 0) return;
+  REXLOG_INFO("[TEMP_FIX] chronos state: slow {:.1f} s x{}, haste {:.1f} s, clock x{:.2f}, aim x{:.2f}, speedpill {}, "
+              "dead {}, shield {:.2f}",
+              slow::g_state.left60 / 60.0f, slow::g_state.stacks, slow::g_haste60 / 60.0f,
+              slow::ClockFactor(slow::g_rules.move), slow::g_aim_factor.load(),
+              GuestU32(base, pd::player::kGVars + 1684), dead, chr ? slow::LoadF32(base, chr + slow::kChrShield) : 0.0f);
+}
+
 void PdSlowFrame(uint8_t* base) {
   namespace slow = pd::slow;
   PdSlowRulesFrame();
   // Chronos's ammo type (pd_slow.h, "Its ammo"): its reserve's capacity follows the rules.
   SetGuestU32(base, slow::kAmmoTypes + slow::kAmmoType * slow::kAmmoTypeSize,
               uint32_t(slow::ReserveCapacity(slow::g_rules.max_ammo)));
+  // Its fire rate: both function copies' recovery time (s8, 60ths) follows the rules.
+  for (const uint32_t func : slow::g_functions) {
+    if (func) base[func + slow::kFuncRecovery] = uint8_t(int8_t(slow::g_rules.recovery));
+  }
   slow::g_player_tint = pd::custom::ParseTint(REXCVAR_GET(pd_slow_player_tint));
   PdSlowTick(base);
+  PdFixChronosLog(base);  // TEMP_FIX
   const uint32_t charge = pd::custom::ParseTint(REXCVAR_GET(pd_slow_charge_tint));
   if (charge != pd::custom::kNoTint) slow::g_charge_colour = (charge << 8) | 0x7F;  // the Mauler's own alpha
   const uint32_t beam = pd::custom::ParseTint(REXCVAR_GET(pd_slow_beam_tint));
@@ -2465,6 +2526,15 @@ void PdSlowTick(uint8_t* base) {
                       int16_t((base[prop + pd::player::kPropRooms] << 8) | base[prop + pd::player::kPropRooms + 1])});
     }
   }
+  // Stolen time's haste (this PC's player as a shooter): it runs down while alive; death
+  // ends it, and any shield still due.
+  if (GuestU32(base, player + kPlayerIsDead) != 0) {
+    slow::g_haste60 = 0.0f;
+    slow::g_shield_due = false;
+  } else if (slow::g_haste60 > 0.0f) {
+    slow::g_haste60 = std::max(0.0f, slow::g_haste60 - frame60);
+  }
+  slow::g_hud_haste = slow::g_haste60 / 60.0f;
   // The cure (pd_slow.h Cure): the blur and the breathing the slow held up go at once.
   if (slow::g_cure_due) {
     slow::g_cure_due = false;
@@ -2521,7 +2591,8 @@ void PdSlowTick(uint8_t* base) {
     st = {};
     slow::g_sway = {};
   }
-  slow::g_aim_factor = slow::Factor(slow::g_rules.aim);
+  // Dead, the aim is not slowed (the death screen and the respawn run at normal speed).
+  slow::g_aim_factor = dead ? 1.0f : slow::Factor(slow::g_rules.aim);
 }
 
 // The poison's ticks that fell due, applied from the local player's own tick (the test
@@ -2537,7 +2608,8 @@ bool TestTeleport(PPCContext& ctx, uint8_t* base, uint32_t player, pd::player::V
 
 // Chronos's effects that need the game's functions, from this PC's player's own tick
 // (the test tools' input-step hook: g_Vars.currentplayer is that player):
-//   - stolen time (the shooter's side): bgun_add_boost sub_82178668(60ths);
+//   - stolen time's shield (the shooter's side, after a fully charged hit): chr_set_shield
+//     sub_821169C0 (r3 chr, f1 amount), which also shows the health bar; up to a full 8;
 //   - aged clip: both hands' loaded rounds (hand+544) become 0;
 //   - rewind: the player goes back to where it was (TestTeleport, as the test pipe's
 //     `tp`), with a frame of static (player+16 visionmode 3);
@@ -2550,12 +2622,19 @@ void PdSlowPlayerTick(PPCContext& ctx, uint8_t* base) {
   const uint32_t player = GuestU32(base, pd::player::kPlayers);
   if (!player || GuestU32(base, kGVarsCurrentPlayer) != player) return;
   const bool alive = GuestU32(base, player + kPlayerIsDead) == 0;
-  if (slow::g_boost_due > 0 && alive) {
-    PPCContext call = ctx;
-    call.r1.u64 = ctx.r1.u32 - 0x600;
-    call.r3.u64 = uint32_t(slow::g_boost_due);
-    slow::g_boost_due = 0;
-    sub_82178668(call, base);  // bgun_add_boost
+  if (slow::g_shield_due && alive) {
+    slow::g_shield_due = false;
+    const uint32_t prop = GuestU32(base, player + pl::kProp);
+    const uint32_t chr = prop ? GuestU32(base, prop + 4) : 0;  // prop+4 = its chr
+    if (chr) {
+      const float now = slow::LoadF32(base, chr + slow::kChrShield);
+      PPCContext call = ctx;
+      call.r1.u64 = ctx.r1.u32 - 0x600;
+      call.r3.u64 = chr;
+      call.f1.f64 = std::min(now + slow::g_rules.shield, slow::kFullShield);
+      sub_821169C0(call, base);  // chr_set_shield
+      REXLOG_INFO("[TEMP_FIX] Chronos shield: {:.2f} -> {:.2f}", now, slow::LoadF32(base, chr + slow::kChrShield));
+    }
   }
   if (!slow::Active() || !alive) return;
   if (st.age_due) {
@@ -2706,12 +2785,15 @@ void PdChamShotHit(PPCContext& ctx, uint8_t* base) {
 
 // The local player's move tick before its input step (0x820F4DB0): movement and stick aim
 // run slower (the game puts the clock back at the tick's end).
+// Also the shooter's haste (faster). Not while dead: the death screen and the respawn run
+// on this clock too, and a slowed respawn took far too long.
 void PdSlowMoveClock(uint8_t* base) {
   namespace slow = pd::slow;
-  if (!slow::Active()) return;
+  if (!slow::Active() && slow::g_haste60 <= 0.0f) return;
   const uint32_t player = GuestU32(base, pd::player::kPlayers);
   if (!player || GuestU32(base, kGVarsCurrentPlayer) != player) return;  // only this PC's player
-  slow::ScaleClock(base, slow::Factor(slow::g_rules.move), &slow::g_move_clock);
+  if (GuestU32(base, player + kPlayerIsDead) != 0) return;
+  slow::ScaleClock(base, slow::ClockFactor(slow::g_rules.move), &slow::g_move_clock);
 }
 
 // Around the gun tick (bgun_tick_gameplay2, called at 0x820FC798; 0x820FC79C after it):
@@ -2719,10 +2801,11 @@ void PdSlowMoveClock(uint8_t* base) {
 void PdSlowGunClock(uint8_t* base) {
   namespace slow = pd::slow;
   slow::g_gun_clock_scaled = false;
-  if (!slow::Active()) return;
+  if (!slow::Active() && slow::g_haste60 <= 0.0f) return;
   const uint32_t player = GuestU32(base, pd::player::kPlayers);
   if (!player || GuestU32(base, kGVarsCurrentPlayer) != player) return;
-  slow::ScaleClock(base, slow::Factor(slow::g_rules.fire), &slow::g_gun_clock);
+  if (GuestU32(base, player + kPlayerIsDead) != 0) return;  // not while dead (as the move clock)
+  slow::ScaleClock(base, slow::ClockFactor(slow::g_rules.fire), &slow::g_gun_clock);
   slow::g_gun_clock_scaled = true;
 }
 void PdSlowGunClockDone(uint8_t* base) {

@@ -1,0 +1,58 @@
+# Scenario "fix-chronos" (weapon fixes, step 2): 3 copies. Runs after lobby-host.txt.
+# Checks, from the [TEMP_FIX] lines of each copy:
+#   - stolen time is a haste of the host's own: its state lines show "haste n s, clock x1.50"
+#     after each hit, and every copy's "speedpill" (g_Vars+1684, the global slow motion a
+#     combat boost turned on) stays 0 (peeks speedpill-*);
+#   - the full charge (hit 2) gives the host a shield: "Chronos shield: 0.00 -> 4.00";
+#   - clip 3 and the charge: "rounds" lines; the charge reaches 5 with 3 rounds (2 left at
+#     the shot... 3 -> 2 at level 4, 2 -> 1 at level 5, then the shot);
+#   - fire rate: holding the trigger, "rounds 3 -> 2 -> 1" about 1.8 s apart;
+#   - death: the poison is set to kill (pd_slow_poison_damage 50): each victim dies a
+#     second after its hit and respawns ("dead 1 -> 0") at normal speed.
+
+cvar pd_slow_poison_damage 50
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+give 0x44
+equip 0x44
+waitsignal armed 2 60
+wait 1000
+tp near Zqclient 250
+wait 300
+face Zqclient
+wait 2500
+log fix-chronos: hit 1 (primary) at Zqclient
+trig 0 255 60
+wait 1500
+peek 8264928C 4 speedpill-host-hit1
+signal hit1
+wait 4000
+btn x                        # reload a full clip of 3 for the charge
+wait 4000
+tp near Zqclient2 250
+wait 300
+face Zqclient2
+btn rb                       # the charge
+wait 4000
+face Zqclient2
+log fix-chronos: hit 2 (full charge) at Zqclient2
+trig 0 255 60
+wait 1500
+peek 8264928C 4 speedpill-host-hit2
+signal hit2
+wait 9000                    # the haste (8 s) runs out
+btn rb                       # back to the shot
+btn x
+wait 4000
+look 0 0
+log fix-chronos: fire rate (trigger held 7 s)
+trig 0 255 7000
+wait 1000
+pos end
+signal host-done
+waitsignal client-done 2 120
+log fix-chronos: host done
