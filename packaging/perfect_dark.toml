@@ -45,3 +45,13 @@ net_private_match = false
 pd_unlock_all_cheats = false
 pd_story_complete = false
 pd_unlock_all_multiplayer = false
+# ==== Mods (friends release) ====
+# Custom gun models: the game uses the files in resources\modpack.
+pd_file_override = true
+# Thrown-knife poison and its blur carry over a respawn, as on the N64.
+pd_n64_poison = true
+# The host's custom weapon settings (the game adds the full list, with
+# comments, the first time it starts). These differ from the defaults.
+pd_xbow_explosion = "large"
+pd_rico_bounces = 15
+pd_rico_kill_bounce = 15

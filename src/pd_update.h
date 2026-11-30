@@ -27,6 +27,13 @@
 
 namespace pd::update {
 
+// Friends release: this modded build is shared privately as a ZIP, so it must never
+// update itself from the upstream project's releases (that would replace the mods
+// with the unmodded game). With this false, the game's Check for Updates only says
+// updates are off, and LatestRelease (also used by the launcher's --update) refuses.
+// A new version is installed by extracting its ZIP over the old folder.
+inline constexpr bool kUpdatesEnabled = false;
+
 inline const wchar_t* const kReleasesApi =
     L"https://api.github.com/repos/CaiusCodes/Perfect-Dark-XBLA-PC-Recomp/releases/latest";
 inline const char* const kZipPrefix = "Perfect-Dark-XBLA-PC-Recomp-v";
@@ -378,6 +385,10 @@ inline bool IsSha256(const std::string& s) {
 
 // The latest release: its version and its ZIP with the ZIP's SHA-256.
 inline bool LatestRelease(Release& out, const std::wstring& agent, std::string& error) {
+  if (!kUpdatesEnabled) {
+    error = "updates are off in this build";
+    return false;
+  }
   std::string body;
   if (!HttpGet(ApiUrl(), agent, &body, nullptr, {}, error)) return false;
   Json root;
