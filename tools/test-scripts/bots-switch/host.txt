@@ -1,0 +1,30 @@
+# Scenario "bots-switch" (custom weapons behaviour): 2 copies + 2 simulants, a free match
+# with the game's own weapon slots. The [TEMP_BOTS] "switch calls" lines show how often
+# the game asks simulants to switch weapons with vanilla weapons (compare custom ones).
+pick 825FA258
+waitmenu 825F9FA4
+pick 58B9
+waitmenu 825FAF74
+pick 5019
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8
+waitmenu none 60
+wait 25000
+bots end
+signal host-done
+log bots-switch: host done

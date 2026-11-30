@@ -1014,9 +1014,20 @@ bool PdHookBotInvTick(PPCRegister& r3) { return pd::chr::IsForced(HookBase(), r3
 // TEMP_BOTS: botinv_switch_to_weapon's entry (sub_820CBC58; r3 chr, r4 weapon, r5
 // function): logs a simulant taking a custom weapon.
 void PdHookBotSwitchLog(PPCRegister& r3, PPCRegister& r4, PPCRegister& r5) {
-  if (!pd::custom::IsCustom(r4.u32)) return;
-  REXLOG_INFO("[TEMP_BOTS] bot {} switches to weapon {} function {}", pd::chr::BotNumber(HookBase(), r3.u32),
-              int(r4.s32), int(r5.s32));
+  // Every call counted, a line a second per simulant: how often the game asks for a switch
+  // (vanilla weapons and custom ones alike), and to what.
+  const uint8_t* base = HookBase();
+  const int bot = pd::chr::BotNumber(base, r3.u32);
+  if (bot < 0 || bot >= 8) return;
+  static uint32_t window[8] = {}, calls[8] = {};
+  const uint32_t frame = pd::player::LoadU32(base, pd::player::kLevelFrames);
+  ++calls[bot];
+  if (frame - window[bot] < 60 && frame >= window[bot]) return;
+  REXLOG_INFO("[TEMP_BOTS] bot {}: {} switch calls in the last second, now to weapon {} function {} (holds {})", bot,
+              calls[bot], int(r4.s32), int(r5.s32),
+              int(pd::player::LoadU32(base, pd::chr::AibotOf(base, r3.u32) + pd::chr::kAibotWeapon)));
+  window[bot] = frame;
+  calls[bot] = 0;
 }
 
 // TEMP_BOTS: chr_shoot (sub_8212EEF0) once it has the held weapon's gset (r10 = the gset
