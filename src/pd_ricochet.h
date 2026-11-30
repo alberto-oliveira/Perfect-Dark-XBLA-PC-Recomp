@@ -165,32 +165,41 @@ inline bool BounceKills(int bounce, bool stream) { return !stream && g_kill_boun
 // every PC must use the same rules: online, the host's. It sends them as a host
 // blob (netplay::SetHostBlob, as the Detonator Crossbow's explosion) and each
 // joined PC uses what it last heard. Blob: [version][bounces][growth][kill bounce],
-// then the Stream's range as a u16 (big-endian).
+// then u16s (big-endian): the Stream's range, power %, fire rate %.
 constexpr uint32_t kBlobKey = 0x5249434F;  // "RICO"
-constexpr uint8_t kBlobVersion = 2;  // 2: the Stream's range added
+constexpr uint8_t kBlobVersion = 3;  // 2: the Stream's range; 3: power and fire rate
 
 struct Rules {
   int bounces = 3, growth = 50, kill_bounce = 3;
   int stream_range = 900;  // the Stream's whole path, units (pd_rico_stream_range)
+  int power = 100;         // its hits' damage, % (bounces included; pd_weapon_tuning.h)
+  int fire_rate = 100;     // how soon the pulse fires again, % (not the Stream, which fires every frame)
   bool operator!=(const Rules& o) const {
     return bounces != o.bounces || growth != o.growth || kill_bounce != o.kill_bounce ||
-           stream_range != o.stream_range;
+           stream_range != o.stream_range || power != o.power || fire_rate != o.fire_rate;
   }
 };
 
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
-  const uint32_t range = uint32_t(std::clamp(r.stream_range, 0, 0xFFFF));
-  return {kBlobVersion, uint8_t(r.bounces), uint8_t(r.growth), uint8_t(r.kill_bounce),
-          uint8_t(range >> 8), uint8_t(range)};
+  std::vector<uint8_t> blob{kBlobVersion, uint8_t(r.bounces), uint8_t(r.growth), uint8_t(r.kill_bounce)};
+  for (const int v : {r.stream_range, r.power, r.fire_rate}) {
+    const uint32_t u = uint32_t(std::clamp(v, 0, 0xFFFF));
+    blob.push_back(uint8_t(u >> 8));
+    blob.push_back(uint8_t(u));
+  }
+  return blob;
 }
 inline bool DecodeBlob(const std::vector<uint8_t>& blob, Rules* r) {
-  if (blob.size() < 6 || blob[0] != kBlobVersion) return false;
+  if (blob.size() < 10 || blob[0] != kBlobVersion) return false;
   r->bounces = std::min<int>(blob[1], kMaxBounces);
   r->growth = blob[2];
   r->kill_bounce = blob[3];
   r->stream_range = (blob[4] << 8) | blob[5];
+  r->power = (blob[6] << 8) | blob[7];
+  r->fire_rate = (blob[8] << 8) | blob[9];
   return true;
 }
+inline int g_power = 100, g_fire_rate = 100;  // the rules in use (RicoApply)
 
 constexpr float kPulseRange = 20000.0f;   // how far a pulse (or one bounce of it) is followed
 // The Stream's whole path, bounces included. The game's is 300.0 (the constant at

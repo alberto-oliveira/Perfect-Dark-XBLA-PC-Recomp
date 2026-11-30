@@ -31,6 +31,7 @@
 // Header-only, C++17. The game glue (settings, hooks) is in main.cpp.
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -84,18 +85,42 @@ inline uint32_t ParseExplosion(const std::string& text) {
 // would use that player's own pd_xbow_explosion. Online, the host's counts: it
 // sends it as a host blob (netplay::SetHostBlob, the channel the weapons mod's
 // slots use) under its own key, and each joined PC uses what it last heard.
-// Blob: [version][explosion type].
+// The Detonator's power, fire rate and clip (pd_weapon_tuning.h) travel with it.
+// Blob: [version][explosion type], then u16s (big-endian): power %, fire rate %, clip.
 constexpr uint32_t kBlobKey = 0x58424F57;  // "XBOW"
-constexpr uint8_t kBlobVersion = 1;
+constexpr uint8_t kBlobVersion = 2;  // 2: power, fire rate and clip
+constexpr int32_t kClip = 5;         // its clip as made (the crossbow's)
 
-inline std::vector<uint8_t> EncodeBlob(uint32_t explosion) { return {kBlobVersion, uint8_t(explosion)}; }
+struct Rules {
+  uint32_t explosion = kExplosionMedium;
+  int32_t power = 100;      // its bolts' own hit, % (the explosion is `explosion`)
+  int32_t fire_rate = 100;  // %
+  int32_t clip = kClip;
+  bool operator!=(const Rules& o) const {
+    return explosion != o.explosion || power != o.power || fire_rate != o.fire_rate || clip != o.clip;
+  }
+};
 
-inline bool DecodeBlob(const std::vector<uint8_t>& blob, uint32_t* explosion) {
-  if (blob.size() < 2 || blob[0] != kBlobVersion) return false;
+inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
+  std::vector<uint8_t> blob{kBlobVersion, uint8_t(r.explosion)};
+  for (const int32_t v : {r.power, r.fire_rate, r.clip}) {
+    const uint32_t u = uint32_t(std::clamp(v, 0, 0xFFFF));
+    blob.push_back(uint8_t(u >> 8));
+    blob.push_back(uint8_t(u));
+  }
+  return blob;
+}
+
+inline bool DecodeBlob(const std::vector<uint8_t>& blob, Rules* r) {
+  if (blob.size() < 8 || blob[0] != kBlobVersion) return false;
   if (blob[1] < 1 || blob[1] >= kExplosionTypeCount) return false;
-  *explosion = blob[1];
+  r->explosion = blob[1];
+  r->power = (blob[2] << 8) | blob[3];
+  r->fire_rate = (blob[4] << 8) | blob[5];
+  r->clip = (blob[6] << 8) | blob[7];
   return true;
 }
+inline Rules g_rules;  // the rules in use (this PC's, or the host's online)
 
 // The explosion type this PC's Detonator bolts use: its own setting, or online
 // on a joined PC the host's (medium until the host's is heard). Set each frame.

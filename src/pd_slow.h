@@ -113,8 +113,8 @@ inline void StoreF32(uint8_t* base, uint32_t address, float f) {
 // bgun_tick_inc_attacking_shoot's helper): once unk24 + unk25 frames (the recoil) have
 // passed, a NEW press of the trigger fires at once if unk27 >= 0. With unk27 = -1 every
 // shot waits unk24 + unk25 + recoverytime60. So the copies get unk27 = -1 and a long
-// recovery time (the Rules' `recovery`, written each frame: main.cpp PdSlowFrame), and a
-// low damage (the hit's real work is the slow and the poison).
+// recovery time (kRecovery60; the fire rate setting changes it from there:
+// pd_weapon_tuning.h), and a low damage (the hit's real work is the slow and the poison).
 constexpr uint32_t kDefPrimary = 0x14;
 constexpr uint32_t kDefSecondary = 0x18;
 constexpr uint32_t kFuncSize = 0x40;  // struct funcdef_shoot is 0x3D bytes
@@ -123,9 +123,8 @@ constexpr uint32_t kFuncRecovery = 0x18;
 constexpr uint32_t kFuncDamage = 0x1C;
 constexpr uint32_t kFuncUnk27 = 0x27;
 constexpr uint32_t kFuncSound = 0x3A;
-constexpr int8_t kRecovery60 = 90;   // + the Magnum's recoil = one shot per ~1.8 s (the rules' default)
+constexpr int8_t kRecovery60 = 90;   // + the Magnum's recoil = one shot per ~1.8 s (fire rate 100%)
 constexpr float kDamage = 0.6f;      // a shot's damage (the Mauler's does 1.2; full health is about 8)
-inline uint32_t g_functions[2] = {};  // its two function copies (their recovery follows the rules)
 
 // Gives weapon `number`'s definition (already made by pd::custom::Install, a copy of the
 // Magnum's) its own two functions. `alloc(size)` returns guest heap memory.
@@ -148,7 +147,6 @@ inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, uint32_t num
     std::memcpy(base + copy + kFuncSound, base + mauler_shot + kFuncSound, 2);
     if (slot == kDefSecondary) std::memcpy(base + copy + kFuncName, base + mauler_charge + kFuncName, 2);
     StoreU32(base, def + slot, copy);
-    g_functions[slot == kDefPrimary ? 0 : 1] = copy;
   }
 }
 
@@ -170,7 +168,7 @@ constexpr uint32_t kAmmoDefClip = 0x08;
 constexpr uint32_t kAmmoTypes = 0x825CDAA8;  // g_AmmoTypes
 constexpr uint32_t kAmmoTypeSize = 12;
 constexpr uint32_t kAmmoType = 17;           // AMMOTYPE_DART
-constexpr int32_t kClip = 3;                 // Chronos's clip (the Magnum's is 6)
+constexpr int32_t kClip = 3;                 // Chronos's clip as made (the Magnum's is 6; pd_chronos_clip)
 constexpr uint32_t kEntryAmmoType = 1;       // the multiplayer table entry: its crates' ammo type
 constexpr uint32_t kPlayerAmmoHeld = 6096;   // player: ammoheldarr, s32 reserve rounds by type
 
@@ -189,8 +187,8 @@ inline void InstallAmmo(uint8_t* base, uint32_t weapons_table, uint32_t number, 
   StoreU32(base, def + kDefAmmo, copy);
   if (entry) base[entry + kEntryAmmoType] = uint8_t(kAmmoType);
 }
-// The reserve a player may carry for the most rounds `max_ammo` (clip included).
-inline int32_t ReserveCapacity(int32_t max_ammo) { return std::max(max_ammo - kClip, 0); }
+// The reserve a player may carry for the most rounds `max_ammo` (a clip of `clip` included).
+inline int32_t ReserveCapacity(int32_t max_ammo, int32_t clip) { return std::max(max_ammo - clip, 0); }
 
 // ---- The charge: the whole clip ------------------------------------------------------
 //
@@ -302,7 +300,9 @@ struct Rules {
   float steal_full = 8.0f;     // ... per fully charged hit
   int32_t haste = 150;         // stolen time: the shooter's speed while hasted (movement, gun), %
   float shield = 4.0f;         // stolen time: the shield a fully charged hit gives the shooter (a full one is 8)
-  int32_t recovery = kRecovery60;  // its fire rate: the frames each shot waits beyond the Magnum's recoil
+  int32_t power = 100;         // its shots' damage, % (pd_weapon_tuning.h; not the poison's)
+  int32_t fire_rate = 100;     // how soon it fires again, % (100: a shot every ~2 s)
+  int32_t clip = kClip;        // its clip
   bool age_clip = true;        // aged clip: a hit empties the victim's loaded rounds
   int32_t max_ammo = 30;       // the most rounds a player can carry for it, the clip's 6 included
   float rewind = 10.0f;        // rewind: a full charge throws the victim back this many seconds (0 = off)
@@ -319,10 +319,10 @@ inline Rules g_rules;
 // poison damage x100, sway x10, sway after a full charge x10, the most slow x10, the stack
 // step, stolen time x10, stolen time per full charge x10, aged clip
 // (0/1), rewind x10, the most ammo, the most stacks, a full charge's stacks, haste %,
-// shield x10, recovery frames.
+// shield x10, power %, fire rate %, clip.
 constexpr uint32_t kBlobKey = 0x534C4F57;  // "SLOW"
-constexpr uint8_t kBlobVersion = 5;  // 5: haste, shield and recovery added (stolen time is no longer a boost)
-constexpr int kBlobValues = 23;
+constexpr uint8_t kBlobVersion = 6;  // 5: haste, shield (no more boost); 6: power, fire rate, clip
+constexpr int kBlobValues = 25;
 
 inline bool operator!=(const Rules& a, const Rules& b) {
   return a.seconds != b.seconds || a.full_charge != b.full_charge || a.move != b.move || a.aim != b.aim ||
@@ -332,7 +332,8 @@ inline bool operator!=(const Rules& a, const Rules& b) {
          a.steal != b.steal || a.steal_full != b.steal_full ||
          a.age_clip != b.age_clip || a.rewind != b.rewind ||
          a.max_ammo != b.max_ammo || a.max_stacks != b.max_stacks || a.full_stacks != b.full_stacks ||
-         a.haste != b.haste || a.shield != b.shield || a.recovery != b.recovery;
+         a.haste != b.haste || a.shield != b.shield || a.power != b.power || a.fire_rate != b.fire_rate ||
+         a.clip != b.clip;
 }
 
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
@@ -343,7 +344,8 @@ inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
                             r.stack_step, int32_t(r.steal * 10.0f + 0.5f),
                             int32_t(r.steal_full * 10.0f + 0.5f), r.age_clip ? 1 : 0,
                             int32_t(r.rewind * 10.0f + 0.5f), r.max_ammo, r.max_stacks,
-                            r.full_stacks, r.haste, int32_t(r.shield * 10.0f + 0.5f), r.recovery};
+                            r.full_stacks, r.haste, int32_t(r.shield * 10.0f + 0.5f), r.power, r.fire_rate,
+                            r.clip};
   std::vector<uint8_t> blob{kBlobVersion};
   for (const int32_t v : values) {
     const uint32_t u = uint32_t(std::clamp(v, 0, 0xFFFF));
@@ -377,7 +379,9 @@ inline bool DecodeBlob(const std::vector<uint8_t>& blob, Rules* r) {
   r->full_stacks = at(19);
   r->haste = at(20);
   r->shield = float(at(21)) / 10.0f;
-  r->recovery = at(22);
+  r->power = at(22);
+  r->fire_rate = at(23);
+  r->clip = at(24);
   return true;
 }
 

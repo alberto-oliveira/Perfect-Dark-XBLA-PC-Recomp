@@ -11,6 +11,7 @@
 #include "pd_ricochet.h"        // the Ricochet Laser
 #include "pd_slow.h"            // the Slow Gun
 #include "pd_chameleon.h"       // the Chameleon
+#include "pd_weapon_tuning.h"   // the custom weapons' power, fire rate and clip
 #include "pd_player.h"  // the local player, for test scripts
 #include "pd_file_override.h"  // custom gun models: loose files over packed ones
 
@@ -805,6 +806,7 @@ void CheckHostStageSetup() {
 // joined PC waits for them), then notes the stage's weapon pickups and the
 // weapons they start with.
 void PdCustomInstall(uint8_t* base);  // custom weapons (further down)
+void PdTuningFrame(uint8_t* base);    // their power, fire rate and clip (further down)
 uint32_t PdCustomLoadGunModel(PPCContext& ctx, uint8_t* base, uint32_t id);  // further down
 
 void PdSetupCreateProps(PPCContext& ctx, uint8_t* base) {
@@ -1291,6 +1293,11 @@ REXCVAR_DEFINE_BOOL(pd_xbow_bolt_blink, true, "PerfectDark",
 REXCVAR_DEFINE_STRING(pd_xbow_explosion, "medium", "PerfectDark",
                       "The Detonator Crossbow's bolt explosions: small (the Phoenix's), medium (a "
                       "SuperDragon grenade's), large (a rocket's), or an explosion type 1-25");
+REXCVAR_DEFINE_INT32(pd_xbow_power, 100, "PerfectDark",
+                     "Detonator Crossbow: its bolts' own hit, % (the blast is pd_xbow_explosion). Online, the host's");
+REXCVAR_DEFINE_INT32(pd_xbow_fire_rate, 100, "PerfectDark",
+                     "Detonator Crossbow: how soon it fires again, % (200 = twice as often). Online, the host's");
+REXCVAR_DEFINE_INT32(pd_xbow_clip, 5, "PerfectDark", "Detonator Crossbow: its clip, bolts. Online, the host's");
 
 // Each frame (game thread): which explosion this PC's Detonator bolts use. The
 // host sends its own whenever it starts hosting or the setting changes; a joined
@@ -1298,7 +1305,7 @@ REXCVAR_DEFINE_STRING(pd_xbow_explosion, "medium", "PerfectDark",
 // no session, its own setting.
 namespace {
 bool xbow_hosting = false;               // the host blob went out for this hosting session
-uint32_t xbow_sent = 0;                  // the explosion type last sent
+pd::crossbow::Rules xbow_sent;           // the rules last sent
 int xbow_poll_frames = 0;
 }
 
@@ -1311,32 +1318,42 @@ void PdXbowNetFrame() {
   pd::custom::g_tint_strength = uint32_t(std::clamp(REXCVAR_GET(pd_custom_tint_strength), 0, 100)) * 255 / 100;
   xbow::g_bolt_tint = pd::custom::ParseTint(REXCVAR_GET(pd_xbow_bolt_tint));
   xbow::g_bolt_blink = REXCVAR_GET(pd_xbow_bolt_blink);
-  const uint32_t own = xbow::ParseExplosion(REXCVAR_GET(pd_xbow_explosion));
+  xbow::Rules own;
+  own.explosion = xbow::ParseExplosion(REXCVAR_GET(pd_xbow_explosion));
+  own.power = std::clamp(REXCVAR_GET(pd_xbow_power), 0, 1000);
+  own.fire_rate = std::clamp(REXCVAR_GET(pd_xbow_fire_rate), 10, 1000);
+  own.clip = std::clamp(REXCVAR_GET(pd_xbow_clip), 1, 255);
+  const auto use = [](const xbow::Rules& r) {
+    xbow::g_rules = r;
+    xbow::g_explosion = r.explosion;
+  };
   if (netplay::IsHostingSession()) {
     if (!xbow_hosting || own != xbow_sent) {
       const std::vector<uint8_t> blob = xbow::EncodeBlob(own);
       netplay::SetHostBlob(xbow::kBlobKey, blob.data(), blob.size());
-      REXLOG_INFO("[xbow] hosting: Detonator explosion type {} sent to the joined PCs", own);
+      REXLOG_INFO("[xbow] hosting: Detonator explosion type {}, power {}%, fire rate {}%, clip {} sent to the "
+                  "joined PCs", own.explosion, own.power, own.fire_rate, own.clip);
       xbow_hosting = true;
       xbow_sent = own;
     }
-    xbow::g_explosion = own;
+    use(own);
     return;
   }
   xbow_hosting = false;
   if (!netplay::IsJoinedSession()) {
-    xbow::g_explosion = own;
+    use(own);
     return;
   }
   if (++xbow_poll_frames % 30 != 0) return;
   netplay::HostBlob blob;
-  uint32_t host = 0;
-  if (!netplay::LatestHostBlob(xbow::kBlobKey, &blob) || !xbow::DecodeBlob(blob.data, &host)) host = xbow::kExplosionMedium;
-  if (host != xbow::g_explosion) {
-    REXLOG_INFO("[xbow] joined: Detonator explosion type {} ({})", host,
-                blob.valid ? "the host's" : "medium, nothing heard from the host yet");
+  xbow::Rules host;  // the defaults until the host's are heard
+  const bool heard = netplay::LatestHostBlob(xbow::kBlobKey, &blob) && xbow::DecodeBlob(blob.data, &host);
+  if (!heard) host = xbow::Rules{};
+  if (host != xbow::g_rules) {
+    REXLOG_INFO("[xbow] joined: Detonator explosion type {}, power {}%, fire rate {}%, clip {} ({})", host.explosion,
+                host.power, host.fire_rate, host.clip, heard ? "the host's" : "defaults, nothing heard from the host yet");
   }
-  xbow::g_explosion = host;
+  use(host);
 }
 
 // ---- The Ricochet Laser (pd_ricochet.h) --------------------------------------------
@@ -1361,6 +1378,11 @@ REXCVAR_DEFINE_INT32(pd_rico_damage_growth, 50, "PerfectDark",
 REXCVAR_DEFINE_INT32(pd_rico_kill_bounce, 3, "PerfectDark",
                      "Ricochet Laser: a pulse that hits a player after this many bounces kills (0 = never; "
                      "not the Stream). Online, the host's counts");
+REXCVAR_DEFINE_INT32(pd_rico_power, 100, "PerfectDark",
+                     "Carom LX: its hits' damage, % (bounces included). Online, the host's counts");
+REXCVAR_DEFINE_INT32(pd_rico_fire_rate, 100, "PerfectDark",
+                     "Carom LX: how soon its pulse fires again, % (200 = twice as often; not the Stream). Online, "
+                     "the host's counts");
 REXCVAR_DEFINE_INT32(pd_rico_stream_range, 900, "PerfectDark",
                      "Carom LX: how far its Stream (secondary) reaches, bounces included, units (the Laser's: "
                      "300). Online, the host's counts");
@@ -1448,6 +1470,8 @@ void RicoApply(const pd::ricochet::Rules& r) {
   pd::ricochet::g_growth = r.growth;
   pd::ricochet::g_kill_bounce = r.kill_bounce;
   pd::ricochet::g_stream_range = float(r.stream_range);
+  pd::ricochet::g_power = r.power;
+  pd::ricochet::g_fire_rate = r.fire_rate;
 }
 
 void PdRicoRulesFrame() {
@@ -1458,13 +1482,15 @@ void PdRicoRulesFrame() {
   own.growth = std::clamp(REXCVAR_GET(pd_rico_damage_growth), 0, 255);
   own.kill_bounce = std::clamp(REXCVAR_GET(pd_rico_kill_bounce), 0, rico::kMaxBounces);
   own.stream_range = std::clamp(REXCVAR_GET(pd_rico_stream_range), 100, 5000);
+  own.power = std::clamp(REXCVAR_GET(pd_rico_power), 0, 1000);
+  own.fire_rate = std::clamp(REXCVAR_GET(pd_rico_fire_rate), 10, 1000);
   if (netplay::IsHostingSession()) {
     if (!rico_hosting || own != rico_sent) {
       const std::vector<uint8_t> blob = rico::EncodeBlob(own);
       netplay::SetHostBlob(rico::kBlobKey, blob.data(), blob.size());
       REXLOG_INFO("[rico] hosting: rules sent to the joined PCs: {} bounces, +{}% damage per bounce, kill after {}, "
-                  "Stream range {}",
-                  own.bounces, own.growth, own.kill_bounce, own.stream_range);
+                  "Stream range {}, power {}%, fire rate {}%",
+                  own.bounces, own.growth, own.kill_bounce, own.stream_range, own.power, own.fire_rate);
       rico_hosting = true;
       rico_sent = own;
     }
@@ -1480,11 +1506,13 @@ void PdRicoRulesFrame() {
   netplay::HostBlob blob;
   rico::Rules host;  // the defaults until the host's are heard
   const bool heard = netplay::LatestHostBlob(rico::kBlobKey, &blob) && rico::DecodeBlob(blob.data, &host);
-  const rico::Rules current{rico::g_bounces, rico::g_growth, rico::g_kill_bounce, int(rico::g_stream_range)};
+  const rico::Rules current{rico::g_bounces, rico::g_growth, rico::g_kill_bounce, int(rico::g_stream_range),
+                            rico::g_power, rico::g_fire_rate};
   if (host != current) {
-    REXLOG_INFO("[rico] joined: {} rules: {} bounces, +{}% damage per bounce, kill after {}, Stream range {}",
+    REXLOG_INFO("[rico] joined: {} rules: {} bounces, +{}% damage per bounce, kill after {}, Stream range {}, "
+                "power {}%, fire rate {}%",
                 heard ? "the host's" : "default (nothing heard from the host yet)", host.bounces, host.growth,
-                host.kill_bounce, host.stream_range);
+                host.kill_bounce, host.stream_range, host.power, host.fire_rate);
   }
   RicoApply(host);
 }
@@ -1912,6 +1940,7 @@ void PdRicoShot(PPCContext& ctx, uint8_t* base) {
   const uint8_t function = base[hand + 3];  // the hand's gset: +3 = the function (1 = the Stream)
   const bool stream = function == 1;
   if (int8_t(base[player + rico::kPlayerWeapon]) != int8_t(rico::kWeaponRicochet)) return;
+  if (player == pl::Player(base, 0)) REXLOG_INFO("[TEMP_TUNE] Carom shot (function {})", function);  // TEMP_TUNE
   if (ctx.r3.u32 != 0) return;  // it hit a prop: no bounce
   const rico::Vec pos = RicoLoadVec(base, ctx.r1.u32 + 144);
   rico::Vec dir = RicoLoadVec(base, ctx.r1.u32 + 112);
@@ -2350,9 +2379,10 @@ REXCVAR_DEFINE_INT32(pd_chronos_haste, 150, "PerfectDark",
                      "Chronos stolen time: the shooter's movement and gun speed while hasted, % (100-300)");
 REXCVAR_DEFINE_DOUBLE(pd_chronos_shield, 4.0, "PerfectDark",
                       "Chronos: the shield a fully charged hit gives the shooter (a full shield is 8; 0 = none)");
-REXCVAR_DEFINE_INT32(pd_chronos_recovery, 90, "PerfectDark",
-                     "Chronos: its fire rate, the frames each shot waits besides the Magnum's recoil "
-                     "(90 = a shot every ~1.8 s; 0-127)");
+REXCVAR_DEFINE_INT32(pd_chronos_power, 100, "PerfectDark", "Chronos: its shots' damage, % (not the poison's)");
+REXCVAR_DEFINE_INT32(pd_chronos_fire_rate, 100, "PerfectDark",
+                     "Chronos: how soon it fires again, % (100 = a shot every ~2 s; 200 = twice as often)");
+REXCVAR_DEFINE_INT32(pd_chronos_clip, 3, "PerfectDark", "Chronos: its clip, rounds");
 REXCVAR_DEFINE_BOOL(pd_chronos_age_clip, true, "PerfectDark", "Chronos aged clip: a hit empties the victim's loaded rounds");
 REXCVAR_DEFINE_DOUBLE(pd_chronos_rewind, 10.0, "PerfectDark",
                       "Chronos rewind: a full charge throws the victim back this many seconds (0 = off)");
@@ -2395,20 +2425,22 @@ pd::slow::Rules PdSlowOwnRules() {
   r.rewind = float(std::clamp(REXCVAR_GET(pd_chronos_rewind), 0.0, 15.0));
   r.max_stacks = std::clamp(REXCVAR_GET(pd_chronos_max_stacks), 1, 20);
   r.full_stacks = std::clamp(REXCVAR_GET(pd_chronos_full_stacks), 1, 20);
-  r.max_ammo = std::clamp(REXCVAR_GET(pd_chronos_max_ammo), pd::slow::kClip, 999);
+  r.clip = std::clamp(REXCVAR_GET(pd_chronos_clip), 1, 255);
+  r.max_ammo = std::clamp(REXCVAR_GET(pd_chronos_max_ammo), r.clip, 999);
   r.haste = std::clamp(REXCVAR_GET(pd_chronos_haste), 100, 300);
   r.shield = float(std::clamp(REXCVAR_GET(pd_chronos_shield), 0.0, double(pd::slow::kFullShield)));
-  r.recovery = std::clamp(REXCVAR_GET(pd_chronos_recovery), 0, 127);
+  r.power = std::clamp(REXCVAR_GET(pd_chronos_power), 0, 1000);
+  r.fire_rate = std::clamp(REXCVAR_GET(pd_chronos_fire_rate), 10, 1000);
   return r;
 }
 
 void PdSlowLogRules(const char* who, const pd::slow::Rules& r) {
   REXLOG_INFO("[slow] {}: {:.1f} s (x{:.1f} full charge), move {}%, aim {}%, fire {}%, blur {}/{}, sway {:.1f}/{:.1f}, "
               "poison {:.1f} s x {:.2f}; Chronos: max {:.0f} s, stack -{}% (max {}, full charge {}), steal {:.1f}/{:.1f} s, "
-              "aged clip {}, rewind {:.1f} s, ammo {}, haste {}%, shield {:.1f}, recovery {}", who, r.seconds, r.full_charge, r.move, r.aim, r.fire, r.blur, r.blur_full,
+              "aged clip {}, rewind {:.1f} s, ammo {}, haste {}%, shield {:.1f}, power {}%, fire rate {}%, clip {}", who, r.seconds, r.full_charge, r.move, r.aim, r.fire, r.blur, r.blur_full,
               r.sway, r.sway_full, r.poison_seconds, r.poison_damage, r.max_seconds, r.stack_step, r.max_stacks, r.full_stacks,
               r.steal, r.steal_full, r.age_clip ? "on" : "off", r.rewind, r.max_ammo, r.haste, r.shield,
-              r.recovery);
+              r.power, r.fire_rate, r.clip);
 }
 
 void PdSlowRulesFrame() {
@@ -2484,11 +2516,7 @@ void PdSlowFrame(uint8_t* base) {
   PdSlowRulesFrame();
   // Chronos's ammo type (pd_slow.h, "Its ammo"): its reserve's capacity follows the rules.
   SetGuestU32(base, slow::kAmmoTypes + slow::kAmmoType * slow::kAmmoTypeSize,
-              uint32_t(slow::ReserveCapacity(slow::g_rules.max_ammo)));
-  // Its fire rate: both function copies' recovery time (s8, 60ths) follows the rules.
-  for (const uint32_t func : slow::g_functions) {
-    if (func) base[func + slow::kFuncRecovery] = uint8_t(int8_t(slow::g_rules.recovery));
-  }
+              uint32_t(slow::ReserveCapacity(slow::g_rules.max_ammo, slow::g_rules.clip)));
   slow::g_player_tint = pd::custom::ParseTint(REXCVAR_GET(pd_slow_player_tint));
   PdSlowTick(base);
   PdFixChronosLog(base);  // TEMP_FIX
@@ -2843,9 +2871,10 @@ REXCVAR_DEFINE_INT32(pd_cham_sonar_rounds, 0, "PerfectDark", "Chameleon: the rou
 REXCVAR_DEFINE_DOUBLE(pd_cham_sonar_cooldown, 8.0, "PerfectDark", "Chameleon: seconds between Sonar Pulses");
 REXCVAR_DEFINE_BOOL(pd_cham_stillness, true, "PerfectDark", "Chameleon: a holder standing still is invisible");
 REXCVAR_DEFINE_BOOL(pd_cham_mutual, true, "PerfectDark", "Chameleon: holders see each other despite the cloak");
-REXCVAR_DEFINE_INT32(pd_cham_recovery, 22, "PerfectDark",
-                     "Chameleon: its fire rate, the frames each shot waits besides its 8 frames of recoil "
-                     "(22 = 2 shots a second; 0-127)");
+REXCVAR_DEFINE_INT32(pd_cham_power, 100, "PerfectDark", "Chameleon: its shots' damage, % of pd_cham_damage");
+REXCVAR_DEFINE_INT32(pd_cham_fire_rate, 100, "PerfectDark",
+                     "Chameleon: how soon it fires again, % (100 = 2 shots a second; 200 = twice as often)");
+REXCVAR_DEFINE_INT32(pd_cham_clip, 8, "PerfectDark", "Chameleon: its clip, rounds");
 
 namespace {
 bool cham_hosting = false;
@@ -2862,15 +2891,18 @@ pd::cham::Rules PdChamOwnRules() {
   r.sonar_cooldown = float(std::clamp(REXCVAR_GET(pd_cham_sonar_cooldown), 0.0, 600.0));
   r.stillness = REXCVAR_GET(pd_cham_stillness);
   r.mutual = REXCVAR_GET(pd_cham_mutual);
-  r.recovery = std::clamp(REXCVAR_GET(pd_cham_recovery), 0, 127);
+  r.power = std::clamp(REXCVAR_GET(pd_cham_power), 0, 1000);
+  r.fire_rate = std::clamp(REXCVAR_GET(pd_cham_fire_rate), 10, 1000);
+  r.clip = std::clamp(REXCVAR_GET(pd_cham_clip), 1, 255);
   return r;
 }
 
 void PdChamLogRules(const char* who, const pd::cham::Rules& r) {
   REXLOG_INFO("[cham] {}: damage {:.2f}, reveal {} ms, X-ray range {}, sonar {:.1f} s for {} every {:.1f} s, "
-              "stillness {}, mutual sight {}, recovery {}", who, r.damage, r.reveal_ms, r.xray_range, r.sonar_seconds,
+              "stillness {}, mutual sight {}, power {}%, fire rate {}%, clip {}", who, r.damage, r.reveal_ms, r.xray_range, r.sonar_seconds,
               r.sonar_cost > 0 ? std::to_string(r.sonar_cost) + " rounds" : std::string("the whole clip"),
-              r.sonar_cooldown, r.stillness ? "on" : "off", r.mutual ? "on" : "off", r.recovery);
+              r.sonar_cooldown, r.stillness ? "on" : "off", r.mutual ? "on" : "off", r.power,
+              r.fire_rate, r.clip);
 }
 
 // The rules in use: this PC's settings, or online the host's ("CHAM" blob), as Chronos's.
@@ -2931,10 +2963,11 @@ void PdTempChamDamageFrame(uint8_t* base) {
   if (!chr) return;
   const float health = pl::LoadF32(base, me + 228), shield = pl::LoadF32(base, chr + 0x180);
   const int weapon = base[me + pl::kWeapon];
-  static int last_loaded = -1;  // the Chameleon's rounds: one log line per shot (its fire rate)
-  const int loaded = weapon == pd::cham::kWeapon ? int(int32_t(pl::LoadU32(base, me + pd::cham::kPlayerHandLoaded))) : -1;
+  static int last_loaded = -1;  // a custom weapon's rounds: one log line per shot (fire rate, clip)
+  const int loaded =
+      pd::custom::IsCustom(uint32_t(weapon)) ? int(int32_t(pl::LoadU32(base, me + pd::cham::kPlayerHandLoaded))) : -1;
   if (loaded != last_loaded) {
-    if (loaded >= 0) REXLOG_INFO("[TEMP_CHAM_DMG] chameleon rounds {} -> {}", last_loaded, loaded);
+    if (loaded >= 0) REXLOG_INFO("[TEMP_CHAM_DMG] weapon {} rounds {} -> {}", weapon, last_loaded, loaded);
     last_loaded = loaded;
   }
   if (health != last_health || shield != last_shield || weapon != last_weapon) {
@@ -2957,10 +2990,7 @@ void PdChamFrame(uint8_t* base) {
   cham::g_beam_width = std::clamp(REXCVAR_GET(pd_cham_beam_width), 10, 1000);
   cham::g_farsight_colours = REXCVAR_GET(pd_cham_xray_colours) == "farsight";
   cham::g_mutual_alpha = std::clamp(REXCVAR_GET(pd_cham_mutual_alpha), 0, 255);
-  if (cham::g_primary) {
-    pl::StoreF32(base, cham::g_primary + cham::kFuncDamage, cham::g_rules.damage);
-    base[cham::g_primary + cham::kFuncRecovery] = uint8_t(int8_t(cham::g_rules.recovery));  // its fire rate
-  }
+  if (cham::g_primary) pl::StoreF32(base, cham::g_primary + cham::kFuncDamage, cham::g_rules.damage);
   PdTempChamDamageFrame(base);  // TEMP_CHAM_DMG
   const uint32_t me = pl::Player(base, 0);
   if (pl::LoadU32(base, cham::kGVarsMpRunning) == 0 || !me) {
@@ -3003,6 +3033,65 @@ void PdCustomInstall(uint8_t* base) {
                         [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
   // The Chameleon's shot (the Phoenix's damage) and its Sonar Pulse.
   pd::cham::InstallFunctions(base, pd::custom::kWeapons, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
+  // Power, fire rate and clip (pd_weapon_tuning.h): every custom weapon's own primary
+  // (Chronos's charge shot too) and its own ammo definition, copied from its base
+  // weapon's where it still shares them, so changing them leaves the base weapon alone.
+  const auto alloc = [memory](uint32_t size) { return memory->SystemHeapAlloc(size); };
+  for (const pd::custom::Weapon& w : pd::custom::kList) {
+    pd::tuning::OwnFunction(base, w.number, 0, alloc);
+    pd::tuning::OwnAmmo(base, w.number, alloc);
+  }
+  pd::tuning::OwnFunction(base, pd::slow::kWeaponSlow, 1, alloc);
+  for (int i = 0; i < pd::custom::kCount; ++i) {
+    const pd::tuning::Weapon& t = pd::tuning::g_weapons[i];
+    const pd::tuning::Shot& s = t.shots[0];
+    REXLOG_INFO("[tuning] {}: shot {:08X} (recoil {}+{}, recovery {}, unk27 {}), ammo {:08X} (clip {})",
+                pd::custom::kList[i].name, s.func, s.unk24, s.unk25, s.recovery, s.unk27, t.ammo, t.clip);
+  }
+}
+
+// Each frame (after the weapons' rules): every custom weapon's power, fire rate and clip
+// (the host's online) into pd_weapon_tuning.h, which writes them into their definitions.
+void PdTuningFrame(uint8_t* base) {
+  namespace tuning = pd::tuning;
+  const auto set = [](uint8_t number, int32_t power, int32_t fire_rate, int32_t clip) {
+    const int i = pd::custom::IndexOf(number);
+    if (i >= 0) tuning::g_settings[i] = {power, fire_rate, clip};
+  };
+  set(pd::crossbow::kWeaponDetonator, pd::crossbow::g_rules.power, pd::crossbow::g_rules.fire_rate,
+      pd::crossbow::g_rules.clip);
+  set(pd::ricochet::kWeaponRicochet, pd::ricochet::g_power, pd::ricochet::g_fire_rate, 0);  // no ammo
+  set(pd::slow::kWeaponSlow, pd::slow::g_rules.power, pd::slow::g_rules.fire_rate, pd::slow::g_rules.clip);
+  set(pd::cham::kWeapon, pd::cham::g_rules.power, pd::cham::g_rules.fire_rate, pd::cham::g_rules.clip);
+  if (pd::custom::g_installed) tuning::Apply(base);
+  // TEMP_TUNE: the timings and clips written, whenever the settings change.
+  static tuning::Settings logged[pd::custom::kCount];
+  for (int i = 0; i < pd::custom::kCount; ++i) {
+    const tuning::Settings& now = tuning::g_settings[i];
+    if (now.power == logged[i].power && now.fire_rate == logged[i].fire_rate && now.clip == logged[i].clip) continue;
+    logged[i] = now;
+    const tuning::Shot& shot = tuning::g_weapons[i].shots[0];
+    const tuning::Timings t = tuning::TimingsFor(shot, now.fire_rate);
+    REXLOG_INFO("[TEMP_TUNE] {}: power {}%, fire rate {}% -> recoil {}+{}, recovery {}, unk27 {}; clip {}",
+                pd::custom::kList[i].name, now.power, now.fire_rate, t.unk24, t.unk25, t.recovery, t.unk27, now.clip);
+  }
+}
+
+// chr_damage's entry (0x82128200: r3 chr, f1 damage, r6 gset): a custom weapon's hit does
+// its power's share of the damage (pd_weapon_tuning.h). chr_damage runs on the shooter's
+// PC (the victim's PC only replays the hit), so a hit is scaled once. Chronos's poison is
+// not its shot: it keeps its own damage (pd_slow_poison_damage). An explosion has no gset.
+// A crossbow bolt's hit carries the BOLT's gset (weapon 86, the same for every bolt), which
+// is the bolt object's own (obj+92, kObjWeaponNum): a Detonator bolt is one of
+// g_detonator_bolts, so its hit takes the Detonator's power.
+double PdCustomPower(const uint8_t* base, uint32_t gset, double damage) {
+  namespace xbow = pd::crossbow;
+  if (!gset || pd::slow::g_poisoning) return damage;
+  uint32_t weapon = base[gset];  // gset+0 = the weapon
+  if (weapon == xbow::kWeaponBolt && xbow::g_detonator_bolts.count(gset - xbow::kObjWeaponNum)) {
+    weapon = xbow::kWeaponDetonator;
+  }
+  return damage * pd::tuning::PowerFactor(weapon);
 }
 
 // ---- Custom weapons: a first-person gun model of our own (stage 4a) -------------------
@@ -3412,6 +3501,7 @@ void PdNoteGameFrame(uint8_t* base) {
   PdRicoFrame();
   PdSlowFrame(base);
   PdChamFrame(base);
+  PdTuningFrame(base);
   PdFileOverrideNetFrame();
   PdMpMusicFrame(base);
   PdWeaponsFrame();

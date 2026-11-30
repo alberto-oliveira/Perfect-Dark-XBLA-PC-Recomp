@@ -147,8 +147,8 @@ inline int PlayerNumberOfChr(const uint8_t* base, uint32_t chr) {
 // Its fire rate: with unk27 >= 0 a NEW press of the trigger fires as soon as the recoil
 // (unk24 + unk25 = 8 frames) is over, so mashing fired ~7 shots a second. With unk27 = -1
 // (as Chronos's, pd_slow.h) every shot waits the recoil + recoverytime60: the copy gets -1
-// and the rules' `recovery` (main.cpp PdChamFrame writes it each frame; 22 = 30 frames a
-// shot = 2 shots a second).
+// and a recovery of 22 frames (30 frames a shot = 2 shots a second: fire rate 100%; the
+// setting changes it from there, pd_weapon_tuning.h).
 // The secondary is a special function made from nothing (N64 struct funcdef_special: +0
 // type, +4 name, +7 ammoindex, +8 noise settings, +0x10 flags, +0x14 special number,
 // +0x18 recovery): no ammo of its own (ammoindex -1: the pulse's cost is taken by Fire),
@@ -177,6 +177,8 @@ constexpr uint32_t kSpecialRecovery = 0x18;
 constexpr uint32_t kFuncFlagNoMuzzleFlash = 0x2000;
 constexpr uint32_t kSpecialSonar = 21;     // a special number the game does not have (it knows 1-12)
 constexpr uint32_t kSpecialRecovery60 = 30;
+constexpr int8_t kRecovery60 = 22;         // its shot's recovery: 2 shots a second
+constexpr int32_t kClip = 8;               // its clip as made (the silenced Falcon 2's)
 
 inline uint32_t g_primary = 0;  // its primary's definition (its damage follows the rules)
 
@@ -190,6 +192,7 @@ inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, Alloc alloc)
     std::memcpy(base + primary, base + shot, kFuncSize);
     pl::StoreF32(base, primary + kFuncDamage, 1.1f);
     base[primary + kFuncUnk27] = uint8_t(int8_t(-1));  // every shot waits its recovery (above)
+    base[primary + kFuncRecovery] = uint8_t(kRecovery60);
     pl::StoreU32(base, def + kDefPrimary, primary);
     g_primary = primary;
   }
@@ -219,7 +222,9 @@ struct Rules {
   float sonar_cooldown = 8.0f;  // seconds from one pulse to the next
   bool stillness = true;        // a holder standing still is invisible
   bool mutual = true;           // holders see each other
-  int32_t recovery = 22;        // its fire rate: frames each shot waits beyond the recoil (8): 22 = 2 a second
+  int32_t power = 100;          // its shots' damage, % of `damage` (pd_weapon_tuning.h)
+  int32_t fire_rate = 100;      // how soon it fires again, % (100: 2 shots a second)
+  int32_t clip = kClip;         // its clip
 };
 inline Rules g_rules;
 
@@ -227,21 +232,21 @@ inline bool operator!=(const Rules& a, const Rules& b) {
   return a.damage != b.damage || a.reveal_ms != b.reveal_ms || a.xray_range != b.xray_range ||
          a.sonar_seconds != b.sonar_seconds || a.sonar_cost != b.sonar_cost ||
          a.sonar_cooldown != b.sonar_cooldown || a.stillness != b.stillness || a.mutual != b.mutual ||
-         a.recovery != b.recovery;
+         a.power != b.power || a.fire_rate != b.fire_rate || a.clip != b.clip;
 }
 
 // Blob "CHAM": [version], then u16s (big-endian): damage x100, reveal ms, X-ray range,
 // sonar seconds x10, sonar cost, sonar cooldown x10, stillness (0/1), mutual sight (0/1),
-// recovery frames.
+// power %, fire rate %, clip.
 constexpr uint32_t kBlobKey = 0x4348414D;  // "CHAM"
-constexpr uint8_t kBlobVersion = 2;  // 2: the recovery (fire rate) added
-constexpr int kBlobValues = 9;
+constexpr uint8_t kBlobVersion = 3;  // 3: power, fire rate and clip
+constexpr int kBlobValues = 11;
 
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
   const int32_t values[] = {int32_t(r.damage * 100.0f + 0.5f), r.reveal_ms, r.xray_range,
                             int32_t(r.sonar_seconds * 10.0f + 0.5f), r.sonar_cost,
                             int32_t(r.sonar_cooldown * 10.0f + 0.5f), r.stillness ? 1 : 0, r.mutual ? 1 : 0,
-                            r.recovery};
+                            r.power, r.fire_rate, r.clip};
   std::vector<uint8_t> blob{kBlobVersion};
   for (const int32_t v : values) {
     const uint32_t u = uint32_t(std::clamp(v, 0, 0xFFFF));
@@ -261,7 +266,9 @@ inline bool DecodeBlob(const std::vector<uint8_t>& blob, Rules* r) {
   r->sonar_cooldown = float(at(5)) / 10.0f;
   r->stillness = at(6) != 0;
   r->mutual = at(7) != 0;
-  r->recovery = at(8);
+  r->power = at(8);
+  r->fire_rate = at(9);
+  r->clip = at(10);
   return true;
 }
 
