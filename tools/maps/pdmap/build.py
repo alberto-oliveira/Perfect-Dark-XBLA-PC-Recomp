@@ -1,0 +1,426 @@
+"""Turn a Map (geom.py) into the game's stage files.
+
+  bg     each room: its faces cut into pieces (for vertex lighting), lit
+         (baked vertex colours), given texture coordinates, and drawn by one
+         display list: per texture a material block (materials.py), then
+         batches of up to 16 vertices (G_VTX) and their triangles (G_TRI4).
+         Plus the room table, portals (the openings) and sections 2 and 3.
+  tiles  floors (walkable, flat or sloped), walls; per room.
+  pads   spawn points, weapon spots, ammo crates; and the bots' waypoints
+         (waypoints.py).
+  setup  intro spawns, weapon spawns with ammo crates, the AI lists.
+
+Everything is checked as it is built; problems go into the report.
+"""
+import math
+from collections import defaultdict
+
+from . import materials as materials_mod
+from .bg import BgFile, BgRoom, Portal, VBASE, G_VTX, G_COL, G_TRI4, G_ENDDL, G_TEXCMD
+from .binio import Writer
+from .geom import FLOOR, WALL
+from .pads import PadsFile, Pad
+from .setup import SetupWriter
+from .tiles import TilesFile, Tile, FLOOR1, FLOOR2, WALL as T_WALL, BLOCK_SIGHT, BLOCK_SHOOT, STEP, DIE
+
+PAD_HEIGHT = 63        # vanilla pads sit ~63 units above the floor
+VTX_BATCH = 16         # G_VTX loads at most 16 vertices
+MAX_COLOURS = 64       # a vertex's colour byte is index * 4: 64 colours per G_COL load
+
+# The material block's commands, in vanilla order. Each texture's own values
+# come from materials.json; these defaults are Felicity's common opaque ones.
+MATERIAL_ORDER = ["E7", "BA001400", "B9", "FC", "BA001000", "BB", "C0", "BA001100", "BA000C00", "B7", "B6", "FB"]
+MATERIAL_DEFAULTS = {
+    "E7": (0xE7000000, 0x00000000),
+    "BA001400": (0xBA001402, 0x00100000),
+    "B9": (0xB900031D, 0x0C182078),
+    "FC": (0xFC26A004, 0x1F1093FF),
+    "BA001000": (0xBA001001, 0x00010000),
+    "BB": (0xBB003001, 0xFFFFFFFF),
+    "BA001100": (0xBA001102, 0x00000000),
+    "BA000C00": (0xBA000C02, 0x00002000),
+    "B7": (0xB7000000, 0x00002000),
+    "FB": (0xFB000000, 0x000000FF),
+}
+
+
+class Report:
+    def __init__(self):
+        self.lines = []
+        self.warnings = []
+
+    def info(self, s): self.lines.append(s)
+    def warn(self, s): self.warnings.append(s)
+
+
+# ---- lighting ------------------------------------------------------------------
+
+def light_vertex(room, rooms_near, p, n):
+    """Baked colour of a vertex: the room's ambient + each nearby light, by
+    distance (smooth falloff to its radius) and angle (Lambert, softened so
+    faces turned away aren't black)."""
+    r, g, b = room.ambient
+    for src in rooms_near:
+        for L in src.lights:
+            d = (L.pos[0] - p[0], L.pos[1] - p[1], L.pos[2] - p[2])
+            dist = math.sqrt(d[0] ** 2 + d[1] ** 2 + d[2] ** 2) or 1.0
+            if dist >= L.radius:
+                continue
+            fall = (1.0 - dist / L.radius) ** 1.6
+            lam = (d[0] * n[0] + d[1] * n[1] + d[2] * n[2]) / dist
+            lam = 0.35 + 0.65 * max(0.0, lam)
+            k = fall * lam * room.lit
+            r += L.colour[0] * k
+            g += L.colour[1] * k
+            b += L.colour[2] * k
+    return (min(255, int(r)), min(255, int(g)), min(255, int(b)))
+
+
+def quantise(colours, limit=MAX_COLOURS):
+    """Round colours coarser and coarser until at most `limit` distinct."""
+    step = 1
+    while True:
+        q = {c: tuple(min(255, (ch + step // 2) // step * step) for ch in c) for c in colours}
+        if len(set(q.values())) <= limit:
+            return q
+        step *= 2
+
+
+# ---- texture coordinates -----------------------------------------------------
+
+def uv_axes(normal):
+    """Which world axes a face's texture follows: floors/ceilings x and z;
+    walls their horizontal axis and -y (so textures stand upright)."""
+    ax = max(range(3), key=lambda i: abs(normal[i]))
+    if ax == 1:
+        return (0, 1.0), (2, 1.0)
+    return ((2, 1.0) if ax == 0 else (0, 1.0)), (1, -1.0)
+
+
+# ---- pieces ------------------------------------------------------------------------
+
+def pieces(face, cell):
+    """Cut a face into smaller polygons (quads: a grid; others: as is)."""
+    pts = face.pts
+    if len(pts) != 4:
+        return [pts]
+    a, b, c, d = pts
+    lu = max(math.dist(a, b), math.dist(d, c))
+    lv = max(math.dist(a, d), math.dist(b, c))
+    nu, nv = max(1, math.ceil(lu / cell)), max(1, math.ceil(lv / cell))
+
+    def at(u, v):
+        top = [a[k] + (b[k] - a[k]) * u for k in range(3)]
+        bot = [d[k] + (c[k] - d[k]) * u for k in range(3)]
+        return tuple(top[k] + (bot[k] - top[k]) * v for k in range(3))
+    out = []
+    for i in range(nu):
+        for j in range(nv):
+            out.append([at(i / nu, j / nv), at((i + 1) / nu, j / nv), at((i + 1) / nu, (j + 1) / nv),
+                        at(i / nu, (j + 1) / nv)])
+    return out
+
+
+# ---- the room display list ---------------------------------------------------
+
+def material_cmds(tex, mats):
+    m = mats.get(tex)
+    state = dict(MATERIAL_DEFAULTS)
+    c0 = (0xC0080002, 0)
+    if m:
+        for k, v in m["state"].items():
+            state[k] = tuple(v)
+        c0 = tuple(m["c0"])
+        if "B6" in m["state"]:
+            state.pop("B7", None)
+    cmds = []
+    for k in MATERIAL_ORDER:
+        if k == "C0":
+            cmds.append((c0[0], (c0[1] & ~0xFFF) | tex))
+        elif k in state:
+            cmds.append(state[k])
+    return cmds
+
+
+def build_room_gfx(base, batches_by_tex, mats):
+    """Room gfx block bytes (layout as vanilla: header, one leaf block, pad,
+    empty display list, vertices, colours, the display list).
+
+    batches_by_tex: {tex: [(verts, tris)]}; verts = [(x, y, z, s, t, colour index)],
+    tris = [(i, j, k)] indices into verts (< 16)."""
+    verts, colours_used = [], []
+    dl = []
+    for tex, batches in batches_by_tex.items():
+        dl.extend(material_cmds(tex, mats))
+        dl.append((G_COL << 24, 0x0D000000))   # all the room's colours (as vanilla)
+        for bverts, btris in batches:
+            first = len(verts)
+            verts.extend(bverts)
+            n = len(bverts)
+            dl.append(((G_VTX << 24) | (((n - 1) << 4) << 16) | (n * 12), 0x0E000000 + first * 12))
+            for k in range(0, len(btris), 4):
+                group = btris[k:k + 4]
+                w0, w1 = G_TRI4 << 24, 0
+                for t, (x, y, z) in enumerate(group):
+                    w1 |= (x & 0xF) << (t * 8) | (y & 0xF) << (t * 8 + 4)
+                    w0 |= (z & 0xF) << (t * 4)
+                dl.append((w0, w1))
+    dl.append((G_ENDDL << 24, 0))
+    return verts, dl
+
+
+def room_bytes(base, verts, colours, dl):
+    w = Writer()
+    w.raw(bytes(0x18))
+    leaf = w.tell()                    # 0x18: the one leaf block
+    w.raw(bytes(0x14))
+    w.pad_to(8)
+    w.u32(G_ENDDL << 24); w.u32(0)    # the empty display list vanilla rooms have
+    vtx = w.tell()
+    for (x, y, z, s, t, ci) in verts:
+        w.s16(x); w.s16(y); w.s16(z); w.u8(0); w.u8(ci * 4); w.s16(s); w.s16(t)
+    w.pad_to(8)
+    col = w.tell()
+    for (r, g, b) in colours:
+        w.u32((r << 24) | (g << 16) | (b << 8) | 0xFF)
+    w.pad_to(8)
+    gdl = w.tell()
+    for w0, w1 in dl:
+        w.u32(w0); w.u32(w1)
+    w.put_u32(0x00, base + vtx)
+    w.put_u32(0x04, base + col)
+    w.put_u32(0x08, base + leaf)       # opaque blocks
+    w.put_u32(0x0C, 0)                 # no translucent blocks
+    w.put_u16(0x10, 0xFFFF)            # lights index -1
+    w.put_u16(0x12, 0)
+    w.put_u32(leaf + 4, 0)             # leaf: type 0, next none
+    w.put_u32(leaf + 8, base + gdl)
+    w.put_u32(leaf + 12, base + vtx)
+    w.put_u32(leaf + 16, base + col)
+    return w.bytes()
+
+
+# ---- the whole map ---------------------------------------------------------------
+
+def build(m, report=None, mats=None):
+    report = report or Report()
+    mats = mats if mats is not None else materials_mod.load()
+    faces = m.faces()
+    rooms = m.rooms
+    nrooms = len(rooms)
+
+    neighbours = defaultdict(set)
+    for op in m.openings:
+        neighbours[op.a.index].add(op.b)
+        neighbours[op.b.index].add(op.a)
+
+    # Room positions: the centre of each room's box.
+    pos = {r.index: tuple(round((r.lo[k] + r.hi[k]) / 2) for k in range(3)) for r in rooms}
+
+    # ---- render data per room ----
+    room_data = {}
+    textures_used = set()
+    for r in rooms:
+        near = [r] + sorted(neighbours[r.index], key=lambda x: x.index)
+        tris_by_tex = defaultdict(list)   # tex -> [((p, s, t, col) x3)]
+        raw_cols = set()
+        px, py, pz = pos[r.index]
+        for f in faces:
+            if f.room is not r or f.tex is None:
+                continue
+            if f.tex not in mats:
+                report.warn(f"room {r.name}: texture 0x{f.tex:X} is not in materials.json (drawn with defaults)")
+            n64w, n64h = (mats[f.tex]["n64"] if f.tex in mats else (32, 32)) or (32, 32)
+            (ua, us), (va, vs) = uv_axes(f.normal)
+            textures_used.add(f.tex)
+            for poly in pieces(f, m.cell):
+                vs_ = []
+                for p in poly:
+                    col = light_vertex(r, near, p, f.normal)
+                    raw_cols.add(col)
+                    s = p[ua] * us * m.density * 32
+                    t = p[va] * vs * m.density * 32
+                    vs_.append([p, s, t, col])
+                # shift s and t by whole texture repeats to keep them small
+                rep_s, rep_t = n64w * 32, n64h * 32
+                ds = math.floor(min(v[1] for v in vs_) / rep_s) * rep_s
+                dt = math.floor(min(v[2] for v in vs_) / rep_t) * rep_t
+                for v in vs_:
+                    v[1] -= ds
+                    v[2] -= dt
+                for k in range(1, len(vs_) - 1):   # fan into triangles
+                    tris_by_tex[f.tex].append((vs_[0], vs_[k], vs_[k + 1]))
+        q = quantise(raw_cols)
+        palette = sorted(set(q.values()))
+        index = {c: i for i, c in enumerate(palette)}
+
+        # Batch the triangles: up to 16 distinct vertices per G_VTX.
+        batches_by_tex = {}
+        nverts = ntris = 0
+        for tex, tris in tris_by_tex.items():
+            batches = []
+            bverts, bmap, btris = [], {}, []
+            for tri in tris:
+                keys = []
+                for (p, s, t, col) in tri:
+                    key = (round(p[0] - px), round(p[1] - py), round(p[2] - pz), round(s), round(t),
+                           index[q[col]])
+                    keys.append(key)
+                new = [k for k in dict.fromkeys(keys) if k not in bmap]
+                if len(bverts) + len(new) > VTX_BATCH:
+                    batches.append((bverts, btris))
+                    bverts, bmap, btris = [], {}, []
+                    new = list(dict.fromkeys(keys))
+                for k in new:
+                    bmap[k] = len(bverts)
+                    bverts.append(k)
+                btris.append(tuple(bmap[k] for k in keys))
+            if bverts:
+                batches.append((bverts, btris))
+            batches_by_tex[tex] = batches
+            nverts += sum(len(b[0]) for b in batches)
+            ntris += len(tris)
+        for (x, y, z, s, t, ci) in [v for bs in batches_by_tex.values() for b in bs for v in b[0]]:
+            if not all(-32768 <= c <= 32767 for c in (x, y, z, s, t)):
+                report.warn(f"room {r.name}: a vertex is out of s16 range ({x}, {y}, {z}, {s}, {t})")
+                break
+        room_data[r.index] = (batches_by_tex, palette, nverts, ntris)
+
+    # ---- the bg file ----
+    bg = BgFile()
+    bg.header_words = [0, 0, 0, 1, 1, 0]          # bg commands and lights present (as vanilla)
+    bg.cmds_raw = bytes.fromhex("0001000000000000")
+    bg.lights_raw = b""
+    bg.rooms = [BgRoom(0, (0.0, 0.0, 0.0), 0, 0)]
+    for r in rooms:
+        bg.rooms.append(BgRoom(1, tuple(float(c) for c in pos[r.index]), 128, 255))
+    bg.rooms.append(BgRoom(1, (0.0, 0.0, 0.0), 0, 0))   # end sentinel
+    bg.rooms.append(BgRoom(0, (0.0, 0.0, 0.0), 0, 0))
+    # Portals: one per opening (vertex group = the opening's 4 corners).
+    bg.portals, bg.portal_groups = [], []
+    for i, op in enumerate(m.openings):
+        pt = Portal()
+        pt.vindex = i + 1
+        pt.room1, pt.room2 = op.a.index, op.b.index
+        pt.flags = 0
+        pt.pad = b"\0"
+        pt.vertices = [tuple(float(c) for c in p) for p in op.polygon()]
+        bg.portals.append(pt)
+        bg.portal_groups.append((4, b"\0\0\0", pt.vertices))
+    bg.portal_groups.append((0, b"\0\0\0", []))
+    bg.textures = sorted(textures_used)
+    bg.tail = b""
+
+    # Room bytes need their virtual address, which depends on the primary
+    # data's size: write once to learn it, then again with the right bases.
+    room_bytes_by_index = {r.index: b"" for r in rooms}
+    for _ in range(2):
+        base = VBASE + _primary_size(bg, nrooms)
+        for r in rooms:
+            batches_by_tex, palette, _, _ = room_data[r.index]
+            verts, dl = build_room_gfx(base, batches_by_tex, mats)
+            data = room_bytes(base, verts, palette, dl)
+            room_bytes_by_index[r.index] = data
+            base += len(data)
+    for r in rooms:
+        data = room_bytes_by_index[r.index]
+        bb = (r.lo[0] - pos[r.index][0], r.lo[1] - pos[r.index][1], r.lo[2] - pos[r.index][2],
+              r.hi[0] - pos[r.index][0], r.hi[1] - pos[r.index][1], r.hi[2] - pos[r.index][2])
+        bg.bboxes[r.index] = tuple(int(c) for c in bb)
+        ntex = len(room_data[r.index][0])
+        # The engine allocates this * 16 (+ 0x100) for the room: the data plus
+        # the texture commands' expansion (tex_load_from_gdl adds GBI for each
+        # texture). Generous, like vanilla's (2-4x the room's size).
+        bg.allocs[r.index] = min(0xFFFF, (len(data) * 2 + ntex * 0x200 + 0x800 + 15) // 16)
+        bg.nlights[r.index] = 0
+        _, palette, nv, nt = room_data[r.index]
+        report.info(f"room {r.index:2d} {r.name:14s} {nt:5d} tris {nv:5d} verts {len(palette):3d} colours "
+                    f"{ntex:2d} textures {len(data):6d} B")
+    bg_bytes = bg.write(room_bytes=room_bytes_by_index)
+
+    # ---- tiles ----
+    tiles = TilesFile()
+    tiles.rooms = [[] for _ in range(nrooms + 1)]
+    for f in faces:
+        if f.collide is None:
+            continue
+        pts = [tuple(int(round(c)) for c in p) for p in f.pts]
+        if f.collide == FLOOR:
+            flags = FLOOR1 | FLOOR2 | BLOCK_SIGHT | BLOCK_SHOOT
+            if f.step:
+                flags |= STEP
+            if f.die:
+                flags |= DIE
+            # vanilla floors run clockwise seen from above (negative shoelace in x, z)
+            area = sum(pts[i][0] * pts[(i + 1) % len(pts)][2] - pts[(i + 1) % len(pts)][0] * pts[i][2]
+                       for i in range(len(pts)))
+            if area > 0:
+                pts = list(reversed(pts))
+        else:
+            flags = T_WALL | BLOCK_SIGHT | BLOCK_SHOOT
+            # walls: top, bottom, bottom, top (vanilla order) for quads
+            if len(pts) == 4:
+                ys = sorted({p[1] for p in pts})
+                tops = [p for p in pts if p[1] == ys[-1]]
+                bots = [p for p in pts if p[1] == ys[0]]
+                if len(tops) == 2 and len(bots) == 2:
+                    a, b = tops
+                    ba = next(p for p in bots if (p[0], p[2]) == (a[0], a[2]))
+                    bb_ = next(p for p in bots if (p[0], p[2]) == (b[0], b[2]))
+                    pts = [a, ba, bb_, b]
+        t = Tile(pts, flags, f.floortype if f.collide == FLOOR else 0, 0x333 if f.collide == FLOOR else 0x111)
+        tiles.rooms[f.room.index].append(t)
+    tiles_bytes = tiles.write()
+
+    # ---- pads ----
+    pads = PadsFile()
+    spawn_pads = []
+    for p, facing in m.spawns:
+        a = math.radians(facing)
+        look = (round(math.sin(a), 4), 0.0, round(math.cos(a), 4))
+        spawn_pads.append(len(pads.pads))
+        pads.pads.append(Pad(pos=(int(p[0]), int(p[1]) + PAD_HEIGHT, int(p[2])), look=look))
+    weapon_pads = []        # (weapon pad, crate pad or None)
+    for p, crate in m.weapons:
+        wp = len(pads.pads)
+        pads.pads.append(Pad(pos=(int(p[0]), int(p[1]) + PAD_HEIGHT, int(p[2]))))
+        cp = None
+        if crate is not None:
+            cp = len(pads.pads)
+            pads.pads.append(Pad(pos=(int(crate[0]), int(crate[1]) + PAD_HEIGHT, int(crate[2]))))
+        weapon_pads.append((wp, cp))
+    from . import waypoints
+    wp_points, wp_links = waypoints.add_waypoints(m, faces, pads, report)
+    pads_bytes = pads.write()
+
+    # ---- setup ----
+    sw = SetupWriter()
+    sw.spawn_pads = spawn_pads
+    if len(weapon_pads) > 16:
+        report.warn(f"{len(weapon_pads)} weapon spots: only 16 weapon slots exist (the rest are dropped)")
+    for i, (wp, cp) in enumerate(weapon_pads[:16]):
+        sw.add_weapon(wp, i)
+        if cp is not None:
+            sw.add_ammo_crate(cp)
+    setup_bytes = sw.build()
+
+    report.info(f"{nrooms} rooms, {len(m.openings)} portals, {len(faces)} faces, "
+                f"{sum(len(t) for t in tiles.rooms)} tiles, {len(pads.pads)} pads, {len(pads.waypoints)} waypoints, "
+                f"{len(m.spawns)} spawns, {len(m.weapons)} weapon spots, {len(textures_used)} textures")
+    report.info(f"files: bg {len(bg_bytes)} B, tiles {len(tiles_bytes)} B, pads {len(pads_bytes)} B, "
+                f"setup {len(setup_bytes)} B")
+    files = {"bg.bin": bg_bytes, "tiles.bin": tiles_bytes, "pads.bin": pads_bytes, "setup.bin": setup_bytes}
+    extra = {"faces": faces, "points": wp_points, "links": wp_links}
+    return files, report, extra
+
+
+def _primary_size(bg, nrooms):
+    """The primary data's size (BgFile.write lays it out the same way)."""
+    size = 0x18 + 0x14 * (nrooms + 3)
+    size += len(bg.lights_raw)
+    size = (size + 3) & ~3
+    size += len(bg.cmds_raw)
+    size += 8 * (len(bg.portals) + 1)
+    for count, pad, verts in bg.portal_groups:
+        size += 4 + 12 * count
+    return (size + 3) & ~3

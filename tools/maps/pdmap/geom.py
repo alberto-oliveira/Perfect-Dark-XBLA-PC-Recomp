@@ -1,0 +1,343 @@
+"""Map scripts: describe a map with rooms, openings and solids; get faces.
+
+A map is a set of ROOMS: axis-aligned boxes of open space. Rooms touching
+each other on a face can share an OPENING (a doorway, or a hole in a floor
+to the room below): the opening is cut out of both rooms' faces and becomes
+a PORTAL, so the game draws a room only when the camera can see into it
+through its openings. Inside a room, SOLIDS add geometry: blocks (pillars,
+crates, platforms), ramps and stairs.
+
+Coordinates are PD units (1 unit ~ 1 cm); y is up. A player is about 160
+units tall (eyes ~ 160 above the floor when standing) and fits through
+~100 units wide; the game's floors are usually 250-450 units apart.
+
+Example (tools/maps/maps/hello.py):
+
+    m = Map("Hello Room")
+    hall = m.room("hall", (-800, 0, -800), (800, 400, 800),
+                  floor=0x723, wall=0x24F, ceiling=0x960)
+    hall.light((0, 350, 0), (255, 240, 220), 1500)
+    hall.block((-100, 0, -100), (100, 120, 100), tex=0x186)
+    m.spawn((-600, 0, -600), 45)
+    m.weapon((0, 0, 500))
+
+Faces are convex polygons whose corners run counter-clockwise seen from the
+side that is drawn (the game culls back faces; N64 convention, checked on
+the vanilla floors).
+"""
+import math
+
+# Collision kinds of a face (the tiles file's flags are chosen from these).
+FLOOR, WALL, NOCOLLIDE = "floor", "wall", None
+
+AXES = {"x": 0, "y": 1, "z": 2}
+
+
+def _sub(a, b): return (a[0] - b[0], a[1] - b[1], a[2] - b[2])
+def _cross(a, b): return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+def _dot(a, b): return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+
+def _norm(v):
+    n = math.sqrt(_dot(v, v)) or 1.0
+    return (v[0] / n, v[1] / n, v[2] / n)
+
+
+class Face:
+    """A convex polygon to draw and/or collide with."""
+
+    def __init__(self, pts, tex, normal, collide, room, kind, step=False, die=False, floortype=0):
+        self.normal = _norm(normal)
+        # Put the corners counter-clockwise as seen from the normal's side.
+        if len(pts) >= 3 and _dot(_cross(_sub(pts[1], pts[0]), _sub(pts[2], pts[0])), self.normal) < 0:
+            pts = list(reversed(pts))
+        self.pts = [tuple(p) for p in pts]
+        self.tex = tex
+        self.collide = collide
+        self.room = room
+        self.kind = kind
+        self.step = step
+        self.die = die
+        self.floortype = floortype
+
+
+# ---- rectangles -------------------------------------------------------------
+
+def subtract(rect, holes):
+    """rect = (u0, v0, u1, v1) minus holes (same form) -> list of rects covering
+    the rest. Cuts at every hole edge, keeps the cells outside all holes, then
+    merges cells back into larger rectangles."""
+    u0, v0, u1, v1 = rect
+    holes = [(max(h[0], u0), max(h[1], v0), min(h[2], u1), min(h[3], v1)) for h in holes]
+    holes = [h for h in holes if h[0] < h[2] and h[1] < h[3]]
+    if not holes:
+        return [rect]
+    us = sorted({u0, u1, *[h[0] for h in holes], *[h[2] for h in holes]})
+    vs = sorted({v0, v1, *[h[1] for h in holes], *[h[3] for h in holes]})
+    cells = []
+    for j in range(len(vs) - 1):
+        row = []
+        for i in range(len(us) - 1):
+            cu, cv = (us[i] + us[i + 1]) / 2, (vs[j] + vs[j + 1]) / 2
+            inside = any(h[0] <= cu <= h[2] and h[1] <= cv <= h[3] for h in holes)
+            if not inside:
+                # merge with the previous cell in this row when adjacent
+                if row and row[-1][2] == us[i]:
+                    row[-1] = (row[-1][0], vs[j], us[i + 1], vs[j + 1])
+                else:
+                    row.append((us[i], vs[j], us[i + 1], vs[j + 1]))
+        cells.append(row)
+    # merge rows: a rect continues upward if the next row has the same u-span
+    out = []
+    open_rects = {}
+    for row in cells:
+        nxt = {}
+        for r in row:
+            key = (r[0], r[2])
+            if key in open_rects and open_rects[key][3] == r[1]:
+                prev = open_rects.pop(key)
+                nxt[key] = (prev[0], prev[1], prev[2], r[3])
+            else:
+                nxt[key] = r
+        out.extend(open_rects.values())
+        open_rects = nxt
+    out.extend(open_rects.values())
+    return out
+
+
+def split(rect, size):
+    """Cut a rect into pieces at most `size` wide (for vertex lighting)."""
+    u0, v0, u1, v1 = rect
+    nu = max(1, math.ceil((u1 - u0) / size))
+    nv = max(1, math.ceil((v1 - v0) / size))
+    out = []
+    for i in range(nu):
+        for j in range(nv):
+            out.append((u0 + (u1 - u0) * i / nu, v0 + (v1 - v0) * j / nv,
+                        u0 + (u1 - u0) * (i + 1) / nu, v0 + (v1 - v0) * (j + 1) / nv))
+    return out
+
+
+def plane_pts(axis, coord, rect):
+    """Corners of a rect lying on plane axis = coord; rect in the other two
+    axes (in x, y, z order)."""
+    i, j = [a for a in range(3) if a != axis]
+    out = []
+    for (u, v) in ((rect[0], rect[1]), (rect[2], rect[1]), (rect[2], rect[3]), (rect[0], rect[3])):
+        p = [0.0, 0.0, 0.0]
+        p[axis], p[i], p[j] = coord, u, v
+        out.append(tuple(p))
+    return out
+
+
+# ---- the map ------------------------------------------------------------------
+
+class Light:
+    def __init__(self, pos, colour, radius):
+        self.pos, self.colour, self.radius = pos, colour, radius
+
+
+class Opening:
+    """A shared hole between two rooms: a rect on the plane axis = coord."""
+
+    def __init__(self, a, b, axis, coord, rect):
+        self.a, self.b, self.axis, self.coord, self.rect = a, b, axis, coord, rect
+
+    def polygon(self):
+        return plane_pts(self.axis, self.coord, self.rect)
+
+
+class Room:
+    def __init__(self, m, name, lo, hi, floor, wall, ceiling, ambient, floortype, lit):
+        self.map, self.name = m, name
+        self.lo, self.hi = tuple(lo), tuple(hi)
+        self.floor_tex, self.wall_tex, self.ceiling_tex = floor, wall, ceiling
+        self.ambient = ambient
+        self.floortype = floortype
+        self.lights = []
+        self.solids = []       # (kind, args)
+        self.index = 0         # bg room number, set by Map.rooms order (1-based)
+        self.lit = lit         # vertex light strength scale (1 = normal)
+
+    def light(self, pos, colour=(255, 245, 230), radius=1200):
+        self.lights.append(Light(tuple(pos), colour, radius))
+        return self
+
+    def block(self, lo, hi, tex=None, top=None, die=False):
+        """A solid box (pillar, crate, platform). Its top is walkable floor."""
+        self.solids.append(("block", dict(lo=tuple(lo), hi=tuple(hi), tex=tex or self.wall_tex,
+                                          top=top or tex or self.floor_tex, die=die)))
+        return self
+
+    def ramp(self, lo, hi, up="+x", tex=None, top=None, stairs=False, step=25):
+        """A wedge rising from lo's y to hi's y towards `up` (+x, -x, +z, -z).
+        With stairs=True it is drawn as steps (collision is still the slope)."""
+        self.solids.append(("ramp", dict(lo=tuple(lo), hi=tuple(hi), up=up, tex=tex or self.wall_tex,
+                                         top=top or tex or self.floor_tex, stairs=stairs, step=step)))
+        return self
+
+    def pit(self, lo, hi, tex=None):
+        """A deadly floor area (GEOFLAG_DIE) at the given rect (y = lo's y)."""
+        self.solids.append(("pit", dict(lo=tuple(lo), hi=tuple(hi), tex=tex or self.floor_tex)))
+        return self
+
+
+class Map:
+    def __init__(self, name, density=0.4, cell=240):
+        self.name = name
+        self.rooms = []
+        self.openings = []
+        self.spawns = []       # (pos, facing degrees)
+        self.weapons = []      # pos (location order = the weapon slots' order)
+        self.settings = {}     # extra map.txt lines
+        self.density = density # texels per unit
+        self.cell = cell       # max face piece size for lighting
+
+    def room(self, name, lo, hi, floor, wall, ceiling=None, ambient=(70, 70, 76), floortype=2, lit=1.0):
+        r = Room(self, name, lo, hi, floor, wall, ceiling, ambient, floortype, lit)
+        self.rooms.append(r)
+        r.index = len(self.rooms)
+        return r
+
+    def connect(self, a, b, lo, hi):
+        """An opening between rooms a and b where they touch. lo/hi bound the
+        opening (any extra extent is clipped to both rooms' shared face)."""
+        for axis in range(3):
+            for first, second in ((a, b), (b, a)):
+                if first.hi[axis] == second.lo[axis]:
+                    coord = first.hi[axis]
+                    i, j = [k for k in range(3) if k != axis]
+                    rect = (max(lo[i], a.lo[i], b.lo[i]), max(lo[j], a.lo[j], b.lo[j]),
+                            min(hi[i], a.hi[i], b.hi[i]), min(hi[j], a.hi[j], b.hi[j]))
+                    if rect[0] >= rect[2] or rect[1] >= rect[3]:
+                        raise ValueError(f"opening {a.name}-{b.name}: empty")
+                    op = Opening(a, b, axis, coord, rect)
+                    self.openings.append(op)
+                    return op
+        raise ValueError(f"rooms {a.name} and {b.name} do not touch")
+
+    def spawn(self, pos, facing=0):
+        """A player spawn point on the floor at pos; facing in degrees (0 = +z)."""
+        self.spawns.append((tuple(pos), facing))
+
+    def weapon(self, pos, crate=(70, 0)):
+        """A weapon spawn on the floor at pos (slots in the order given, at most
+        16); crate = where its ammo crate goes, as an (x, z) offset from pos, or
+        None. The game fills a crate from the weapon spawn listed before it."""
+        crate_pos = None if crate is None else (pos[0] + crate[0], pos[1], pos[2] + crate[1])
+        self.weapons.append((tuple(pos), crate_pos))
+
+    # ---- faces ----
+
+    def faces(self):
+        out = []
+        for r in self.rooms:
+            out.extend(self._room_faces(r))
+            for kind, a in r.solids:
+                out.extend(getattr(self, "_" + kind + "_faces")(r, **a))
+        return out
+
+    def room_openings(self, r):
+        return [op for op in self.openings if op.a is r or op.b is r]
+
+    def _room_faces(self, r):
+        faces = []
+        lo, hi = r.lo, r.hi
+        for axis in range(3):
+            for sign in (-1, 1):
+                coord = lo[axis] if sign < 0 else hi[axis]
+                i, j = [k for k in range(3) if k != axis]
+                holes = [op.rect for op in self.room_openings(r) if op.axis == axis and op.coord == coord]
+                if axis == 1 and sign < 0:
+                    # Pits replace the floor where they are (one floor tile per spot,
+                    # so the game finds the deadly one).
+                    holes += [(a["lo"][0], a["lo"][2], a["hi"][0], a["hi"][2])
+                              for kind, a in r.solids if kind == "pit" and a["lo"][1] == coord]
+                if axis == 1:
+                    tex = r.floor_tex if sign < 0 else r.ceiling_tex
+                    if tex is None:
+                        continue       # no ceiling: open to the sky
+                    kind, collide = ("floor", FLOOR) if sign < 0 else ("ceiling", NOCOLLIDE)
+                else:
+                    tex, kind, collide = r.wall_tex, "wall", WALL
+                normal = [0, 0, 0]
+                normal[axis] = -sign      # faces point into the room
+                for rect in subtract((lo[i], lo[j], hi[i], hi[j]), holes):
+                    faces.append(Face(plane_pts(axis, coord, rect), tex, tuple(normal), collide, r, kind,
+                                      floortype=r.floortype))
+        return faces
+
+    def _block_faces(self, r, lo, hi, tex, top, die):
+        faces = []
+        for axis in range(3):
+            for sign in (-1, 1):
+                if axis == 1 and sign < 0 and lo[1] <= r.lo[1]:
+                    continue  # bottom on the floor: never seen
+                coord = lo[axis] if sign < 0 else hi[axis]
+                i, j = [k for k in range(3) if k != axis]
+                normal = [0, 0, 0]
+                normal[axis] = sign       # faces point out of the block
+                is_top = axis == 1 and sign > 0
+                faces.append(Face(plane_pts(axis, coord, (lo[i], lo[j], hi[i], hi[j])),
+                                  top if is_top else tex, tuple(normal),
+                                  FLOOR if is_top else (WALL if axis != 1 else NOCOLLIDE), r,
+                                  "top" if is_top else "side", die=die and is_top, floortype=r.floortype))
+        return faces
+
+    def _pit_faces(self, r, lo, hi, tex):
+        return [Face(plane_pts(1, lo[1], (lo[0], lo[2], hi[0], hi[2])), tex, (0, 1, 0), FLOOR, r, "pit", die=True)]
+
+    def _ramp_faces(self, r, lo, hi, up, tex, top, stairs, step):
+        axis = AXES[up[1]]           # the axis it rises along (0 x or 2 z)
+        sign = 1 if up[0] == "+" else -1
+        other = 2 if axis == 0 else 0
+        y0, y1 = lo[1], hi[1]
+        a0, a1 = lo[axis], hi[axis]
+        low_end, high_end = (a0, a1) if sign > 0 else (a1, a0)
+
+        def P(a, o, y):
+            p = [0.0, y, 0.0]
+            p[axis], p[other] = a, o
+            return tuple(p)
+        faces = []
+        o0, o1 = lo[other], hi[other]
+        slope = [P(low_end, o0, y0), P(low_end, o1, y0), P(high_end, o1, y1), P(high_end, o0, y1)]
+        # the slope's normal: up and back towards the low end
+        run, rise = abs(a1 - a0), (y1 - y0)
+        n = [0.0, run, 0.0]
+        n[axis] = -sign * rise
+        if stairs:
+            # Drawn as steps; collision: an invisible slope (STEP) for smooth climbing.
+            faces.append(Face(slope, None, tuple(n), FLOOR, r, "stairs-collision", step=True))
+            count = max(1, round(rise / step))
+            for k in range(count):
+                s0 = low_end + (high_end - low_end) * k / count
+                s1 = low_end + (high_end - low_end) * (k + 1) / count
+                h0 = y0 + rise * k / count
+                h1 = y0 + rise * (k + 1) / count
+                # riser (vertical, facing the low end) and tread (flat)
+                riser_n = [0.0, 0.0, 0.0]
+                riser_n[axis] = -sign
+                faces.append(Face([P(s0, o0, h0), P(s0, o1, h0), P(s0, o1, h1), P(s0, o0, h1)], tex,
+                                  tuple(riser_n), NOCOLLIDE, r, "riser"))
+                faces.append(Face([P(s0, o0, h1), P(s0, o1, h1), P(s1, o1, h1), P(s1, o0, h1)], top,
+                                  (0, 1, 0), NOCOLLIDE, r, "tread"))
+                for o, on in ((o0, -1), (o1, 1)):
+                    side_n = [0.0, 0.0, 0.0]
+                    side_n[other] = on
+                    if h1 > y0:
+                        faces.append(Face([P(s0, o, y0), P(s1, o, y0), P(s1, o, h1), P(s0, o, h1)], tex,
+                                          tuple(side_n), NOCOLLIDE, r, "stair-side"))
+        else:
+            faces.append(Face(slope, top, tuple(n), FLOOR, r, "ramp"))
+        # The two sides (triangles) and the high end, as walls.
+        for o, on in ((o0, -1), (o1, 1)):
+            side_n = [0.0, 0.0, 0.0]
+            side_n[other] = on
+            faces.append(Face([P(low_end, o, y0), P(high_end, o, y0), P(high_end, o, y1)],
+                              None if stairs else tex, tuple(side_n), WALL, r, "ramp-side"))
+        back_n = [0.0, 0.0, 0.0]
+        back_n[axis] = sign
+        faces.append(Face([P(high_end, o0, y0), P(high_end, o1, y0), P(high_end, o1, y1), P(high_end, o0, y1)],
+                          tex, tuple(back_n), WALL, r, "ramp-back"))
+        return faces
