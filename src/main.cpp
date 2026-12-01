@@ -15,6 +15,7 @@
 #include "pd_player.h"  // the local player, for test scripts
 #include "pd_chr.h"     // simulants
 #include "pd_file_override.h"  // custom gun models: loose files over packed ones
+#include "pd_custom_maps.h"     // custom maps: new stages in free test slots
 
 #include <rex/chrono/clock.h>
 #include <rex/diag_timing.h>
@@ -1237,6 +1238,8 @@ uint32_t PdSoloStageSetup(PPCContext& ctx, uint8_t* base, uint32_t loaded) {
 uint32_t PdStageNameText(const uint8_t* base, uint32_t offset, uint32_t text) {
   namespace stages = pd::stages;
   if (offset < stages::kArenaNameCount * 4) return text;
+  // A custom map: its borrowed name text (PerfectDarkApp::TickCustomMapNames).
+  if (const pd::maps::Map* map = pd::maps::FindByStage(base[stages::kMpSetupStage])) return map->name_text;
   const uint16_t name = stages::SoloStageName(base, base[stages::kMpSetupStage]);
   return name ? name : stages::U32(base + stages::kArenaNameTexts + 16 * 4);
 }
@@ -1246,6 +1249,9 @@ uint32_t PdStageNameText(const uint8_t* base, uint32_t offset, uint32_t text) {
 // a string. 0 when the stage is not a solo stage either (the game's label stays).
 uint32_t PdArenaRowLabel(PPCContext& ctx, uint8_t* base) {
   namespace stages = pd::stages;
+  if (const pd::maps::Map* map = pd::maps::FindByStage(base[stages::kMpSetupStage])) {
+    if (map->name_guest) return map->name_guest;
+  }
   const uint16_t name = stages::SoloStageName(base, base[stages::kMpSetupStage]);
   return name ? CallGuest(sub_821886E8, ctx, base, name) : 0;  // text id -> string
 }
@@ -1270,10 +1276,13 @@ bool PdRandomArena(uint32_t* stage) {
   const uint8_t* base = rex::system::kernel_state()->memory()->virtual_membase();
   static std::mt19937 rng(std::random_device{}());
   const int arenas = stages::kMpArenaRandomIndex;  // the 16 real arenas, not Random itself
-  std::uniform_int_distribution<int> pick(0, arenas + stages::kSoloArenaCount - 1);
+  // The custom maps join the draw too.
+  const int maps = pd::maps::Count();
+  std::uniform_int_distribution<int> pick(0, arenas + stages::kSoloArenaCount + maps - 1);
   const int i = pick(rng);
   *stage = i < arenas ? uint32_t(stages::S16(base + stages::kMpArenas + uint32_t(i) * stages::kMpArenaSize))
-                      : stages::kSoloArenas[i - arenas];
+           : i < arenas + stages::kSoloArenaCount ? stages::kSoloArenas[i - arenas]
+                                                  : pd::maps::Get().maps[size_t(i - arenas - stages::kSoloArenaCount)].slot.stage;
   REXLOG_INFO("[stages] random arena: stage 0x{:02X}", *stage);
   return true;
 }
@@ -1392,6 +1401,10 @@ REXCVAR_DEFINE_BOOL(pd_file_override, false, "PerfectDark",
                     "Custom gun models: use the override folder's file_XXXX.bin instead of packed file XXXX "
                     "(assets\\DataFiles\\override; in a release, resources\\modpack)");
 
+REXCVAR_DEFINE_BOOL(pd_custom_maps, true, "PerfectDark",
+                    "Custom maps: the maps in DataFiles\\custom_maps (a release: modpack\\custom_maps) are offered "
+                    "in Game Setup > Arena, group Custom Maps. Every PC in a match needs the same maps");
+
 // Where the override files are:
 //   dev build:      <exe folder>\assets\DataFiles\override
 //   release layout: resources\modpack (the exe is in resources\runtime). The friends
@@ -1406,6 +1419,10 @@ void PdFileOverrideStartup() {
   const auto folder = release_layout ? exe_folder.parent_path() / L"modpack"
                                      : exe_folder / L"assets" / L"DataFiles" / L"override";
   pd::fileoverride::Load(folder, REXCVAR_GET(pd_file_override));
+  // Custom maps (pd_custom_maps.h): DataFiles\custom_maps next to the override folder
+  // (a release: modpack\custom_maps).
+  const auto maps = release_layout ? folder / L"custom_maps" : folder.parent_path() / L"custom_maps";
+  pd::maps::Load(maps, REXCVAR_GET(pd_custom_maps));
 }
 
 // Each frame (game thread): every PC in a match must have the same override files
@@ -1451,6 +1468,58 @@ void PdFileOverrideNetFrame() {
                                       "may look different here");
     else REXLOG_WARN("[gunmodel] joined: the host sent no override fingerprint (no override files there?)");
     gunm_last_result = result;
+  }
+}
+
+// Each frame (game thread): the custom maps' files must be the same on every PC
+// (each PC loads the map from its own files). Like "GUNM" above: the host sends a
+// fingerprint of all its maps (blob "MAPS": u32 count, u32 hash); a joined PC
+// compares it twice a second and warns on screen once when they differ.
+namespace {
+bool maps_hosting = false;
+int maps_poll_frames = 0;
+int maps_last_result = -1;
+constexpr uint32_t kMapsBlobKey = 0x4D415053;  // "MAPS"
+}  // namespace
+
+void PdCustomMapsNetFrame() {
+  namespace netplay = rex::kernel::xam::netplay;
+  const auto& s = pd::maps::Get();
+  const uint32_t count = uint32_t(s.maps.size());
+  const uint8_t mine[8] = {uint8_t(count >> 24), uint8_t(count >> 16), uint8_t(count >> 8), uint8_t(count),
+                           uint8_t(s.fingerprint >> 24), uint8_t(s.fingerprint >> 16), uint8_t(s.fingerprint >> 8),
+                           uint8_t(s.fingerprint)};
+  if (netplay::IsHostingSession()) {
+    if (!maps_hosting) {
+      netplay::SetHostBlob(kMapsBlobKey, mine, sizeof(mine));
+      REXLOG_INFO("[maps] hosting: {} custom map(s), fingerprint {:08X} sent", count, s.fingerprint);
+      maps_hosting = true;
+    }
+    return;
+  }
+  maps_hosting = false;
+  if (!netplay::IsJoinedSession()) {
+    maps_poll_frames = 0;
+    maps_last_result = -1;
+    return;
+  }
+  if (++maps_poll_frames % 30 != 0) return;
+  netplay::HostBlob blob;
+  int result = 2;
+  if (netplay::LatestHostBlob(kMapsBlobKey, &blob) && blob.data.size() >= sizeof(mine)) {
+    result = std::memcmp(blob.data.data(), mine, sizeof(mine)) == 0 ? 0 : 1;
+  }
+  if (result == 2 && maps_poll_frames < 300) return;
+  if (result != maps_last_result) {
+    if (result == 0) {
+      REXLOG_INFO("[maps] joined: the host has the same custom maps ({:08X})", s.fingerprint);
+    } else if (result == 1) {
+      REXLOG_WARN("[maps] joined: the host's custom maps DIFFER from this PC's");
+      netplay::ShowNotice("The host's custom maps differ from yours: a custom map may not load or play right.");
+    } else {
+      REXLOG_WARN("[maps] joined: the host sent no custom maps fingerprint (an older build?)");
+    }
+    maps_last_result = result;
   }
 }
 
@@ -3665,6 +3734,7 @@ void PdNoteGameFrame(uint8_t* base) {
   PdChamFrame(base);
   PdTuningFrame(base);
   PdFileOverrideNetFrame();
+  PdCustomMapsNetFrame();
   PdMpMusicFrame(base);
   PdWeaponsFrame();
   PerfectDarkApp::NoteGameStage(

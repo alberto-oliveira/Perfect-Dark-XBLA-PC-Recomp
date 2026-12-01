@@ -58,6 +58,7 @@
 #include "pd_slow.h"           // the Slow Gun: a slowed player aims slower
 #include "pd_chameleon.h"      // the Chameleon: its Sonar Pulse markers
 #include "pd_stages.h"         // pd_solo_stages: the solo mission stages as arenas
+#include "pd_custom_maps.h"    // custom maps: new stages in free test slots
 #include "pd_weapon_settings.h"  // the custom weapons' settings, commented, in perfect_dark.toml
 #include <rex/input/sdl/sdl_input_driver.h>
 #include <rex/cvar.h>
@@ -5298,6 +5299,20 @@ class PerfectDarkApp : public rex::ReXApp {
       REXLOG_INFO("[custom] weapon 0x{:02X}: name text 0x{:04X} = \"{}\"{}", w.number, w.text_id, w.name,
                   ok ? "" : " FAILED (text id not loaded)");
     }
+    // The custom maps' names (pd_custom_maps.h): each borrows an unused text id of
+    // the multiplayer menu bank, which the lobby and the match show by text id.
+    for (const pd::maps::Map& m : pd::maps::Get().maps) {
+      const uint32_t old_text = GuestTextAddress(mem, m.name_text);
+      std::string old_name;
+      for (uint32_t a = old_text; a && old_name.size() < 40; ++a) {
+        const char c = char(ReadGuestU8(mem, a));
+        if (!c) break;
+        old_name += c == '\n' ? '|' : c;
+      }
+      const bool ok = OverrideText(mem, m.name_text, m.name.c_str());
+      REXLOG_INFO("[maps] \"{}\": name text 0x{:04X} (was \"{}\"){}", m.name, m.name_text, old_name,
+                  ok ? "" : " FAILED (text id not loaded)");
+    }
     // The Chameleon's secondary function (pd_chameleon.h): the Horizon Scanner's text.
     const std::string sonar_text = std::string(pd::cham::kSonarName) + "\n";
     const bool sonar = OverrideText(mem, pd::cham::kTextSonar, sonar_text.c_str());
@@ -7101,6 +7116,9 @@ class PerfectDarkApp : public rex::ReXApp {
   // Dark / Classic / Random groups. Its entries are list index 17 and up, one
   // per pd::stages::kSoloArenas stage, named with the game's short mission names.
   static inline uint32_t arena_group_text_ = 0;  // guest: "Solo Missions\n"
+  // A fifth group, "Custom Maps", follows when there are custom maps
+  // (pd_custom_maps.h): list index 17 + the solo stages' count and up.
+  static inline uint32_t maps_group_text_ = 0;  // guest: "Custom Maps\n"
 
   // The Arena list's handler, in place of the game's sub_821DB818. A list handler
   // gets an operation in r3 and a data pointer in r5:
@@ -7120,16 +7138,34 @@ class PerfectDarkApp : public rex::ReXApp {
     }
     uint8_t* p = base + data;
     const uint32_t value = stages::U32(p);
-    // For ops 3 and 6: which solo stage entry *data is (outside 0..count-1: a game entry).
+    // For ops 3 and 6: which solo stage or custom map entry *data is (outside
+    // 0..count-1: a game entry).
+    const int maps = maps_group_text_ ? pd::maps::Count() : 0;
     const int solo = int(value) - stages::kMpArenaCount;
     const bool is_solo = solo >= 0 && solo < stages::kSoloArenaCount;
+    const int custom = solo - stages::kSoloArenaCount;
+    const bool is_custom = custom >= 0 && custom < maps;
+    const int total = stages::kMpArenaCount + stages::kSoloArenaCount + maps;
+    // Choosing an entry of ours: the game's handler does everything choosing an
+    // arena needs (it writes the stage to g_MpSetup and, when hosting online, sends
+    // it to the joined PCs). It takes the stage from g_MpArenas, so entry 0 holds
+    // our stage just while the game's handler chooses entry 0.
+    const auto choose = [&](uint16_t stage) {
+      uint8_t* entry0 = base + stages::kMpArenas;
+      const uint16_t saved = stages::U16(entry0);
+      stages::Put16(entry0, stage);
+      stages::Put32(p, 0);
+      sub_821DB818(ctx, base);
+      stages::Put16(entry0, saved);
+      stages::Put32(p, value);
+    };
     switch (op) {
       case 1:
-        stages::Put32(p, uint32_t(stages::kMpArenaCount + stages::kSoloArenaCount));
+        stages::Put32(p, uint32_t(total));
         ctx.r3.u64 = 0;
         return;
       case 2:
-        stages::Put32(p, uint32_t(stages::kMpArenaGroups + 1));
+        stages::Put32(p, uint32_t(stages::kMpArenaGroups + 1 + (maps ? 1 : 0)));
         ctx.r3.u64 = 0;
         return;
       case 3:
@@ -7138,10 +7174,18 @@ class PerfectDarkApp : public rex::ReXApp {
           ctx.r3.u64 = CallGame(ctx, base, sub_821886E8, name);  // text id -> string
           return;
         }
+        if (is_custom) {
+          ctx.r3.u64 = pd::maps::Get().maps[size_t(custom)].name_guest;
+          return;
+        }
         break;
       case 4:
         if (value == uint32_t(stages::kMpArenaGroups)) {
           ctx.r3.u64 = arena_group_text_;
+          return;
+        }
+        if (maps && value == uint32_t(stages::kMpArenaGroups + 1)) {
+          ctx.r3.u64 = maps_group_text_;
           return;
         }
         break;
@@ -7151,21 +7195,22 @@ class PerfectDarkApp : public rex::ReXApp {
           ctx.r3.u64 = 0;
           return;
         }
+        if (maps && value == uint32_t(stages::kMpArenaGroups + 1)) {
+          stages::Put32(p + 8, uint32_t(stages::kMpArenaCount + stages::kSoloArenaCount));
+          ctx.r3.u64 = 0;
+          return;
+        }
         break;
       case 6:
         if (is_solo) {
-          // The game's handler does everything choosing an arena needs: it writes
-          // the stage to g_MpSetup and, when hosting online, sends it to the joined
-          // PCs. It takes the stage from g_MpArenas, so entry 0 holds the solo
-          // stage just while the game's handler chooses entry 0.
-          uint8_t* entry0 = base + stages::kMpArenas;
-          const uint16_t saved = stages::U16(entry0);
-          stages::Put16(entry0, stages::kSoloArenas[solo]);
-          stages::Put32(p, 0);
-          sub_821DB818(ctx, base);
-          stages::Put16(entry0, saved);
-          stages::Put32(p, value);
+          choose(stages::kSoloArenas[solo]);
           REXLOG_INFO("[stages] arena menu: solo stage 0x{:02X} chosen", stages::kSoloArenas[solo]);
+          return;
+        }
+        if (is_custom) {
+          const pd::maps::Map& map = pd::maps::Get().maps[size_t(custom)];
+          choose(map.slot.stage);
+          REXLOG_INFO("[maps] arena menu: \"{}\" (stage 0x{:02X}) chosen", map.name, map.slot.stage);
           return;
         }
         break;
@@ -7176,6 +7221,12 @@ class PerfectDarkApp : public rex::ReXApp {
           ctx.r3.u64 = 0;
           return;
         }
+        const int chosen_map = pd::maps::IndexOfStage(base[stages::kMpSetupStage]);
+        if (maps && chosen_map >= 0) {
+          stages::Put32(p, uint32_t(stages::kMpArenaCount + stages::kSoloArenaCount + chosen_map));
+          ctx.r3.u64 = 0;
+          return;
+        }
         break;
       }
       case 27:
@@ -7183,10 +7234,10 @@ class PerfectDarkApp : public rex::ReXApp {
         // handler answers 17 in the full game and 1 in the trial (Skedar only,
         // via a license check, sub_822580B8). Entries past it are shown locked,
         // and choosing one leaves the dialog. In the full game the solo stages
-        // can be chosen too.
+        // can be chosen too, and so can the custom maps.
         sub_821DB818(ctx, base);
         if (stages::U32(p) == uint32_t(stages::kMpArenaCount)) {
-          stages::Put32(p, uint32_t(stages::kMpArenaCount + stages::kSoloArenaCount));
+          stages::Put32(p, uint32_t(total));
         }
         return;
       default:
@@ -7219,10 +7270,24 @@ class PerfectDarkApp : public rex::ReXApp {
       return;
     }
     WriteGuestBytes(mem, arena_group_text_, "Solo Missions\n", 15);
+    // The custom maps' names, as guest strings (the list and the Arena row take
+    // strings), and their group's name.
+    auto& maps = pd::maps::Get().maps;
+    if (!maps.empty()) {
+      maps_group_text_ = mem->SystemHeapAlloc(32);
+      if (maps_group_text_) WriteGuestBytes(mem, maps_group_text_, "Custom Maps\n", 13);
+      for (pd::maps::Map& m : maps) {
+        const std::string name = m.name + "\n";
+        m.name_guest = mem->SystemHeapAlloc(uint32_t(name.size() + 1));
+        if (m.name_guest) WriteGuestBytes(mem, m.name_guest, name.c_str(), uint32_t(name.size() + 1));
+      }
+      if (!maps_group_text_) REXLOG_WARN("[maps] arena list: out of guest memory; custom maps not listed");
+    }
     WriteGuestU32(mem, item + stages::kMenuItemHandler, handler);
     // Wider, for the solo stages' longer names.
     WriteGuestU32(mem, item + stages::kMenuItemWidth, stages::kArenaListWidthSolo);
-    REXLOG_INFO("[menu_patch] arena list: {} solo stages added", stages::kSoloArenaCount);
+    REXLOG_INFO("[menu_patch] arena list: {} solo stages and {} custom maps added", stages::kSoloArenaCount,
+                maps_group_text_ ? maps.size() : size_t(0));
   }
 
   // ---- Pad marking keys (pd_solo_mark_keys) -----------------------------------

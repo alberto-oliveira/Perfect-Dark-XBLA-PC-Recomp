@@ -1,0 +1,16 @@
+# Scenario "custom-map": the clients press Ready, then check they are on the
+# custom map's stage (58 = slot 0x3A) and take screenshots. Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120            # the match has started
+waitstage 58 30
+log custom-map: in the match on stage 58
+wait 3000
+shot custom-client{copy}-spawn
+pos spawn
+waitsignal host-walked 1 60
+wait 500
+pos after-host-walked
+shot custom-client{copy}-late
+signal client-done-{copy}

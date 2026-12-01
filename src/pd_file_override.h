@@ -53,6 +53,9 @@ struct State {
   std::map<uint32_t, std::vector<uint8_t>> files;     // file id -> contents
   std::map<uint32_t, std::vector<uint8_t>> textures;  // texture number -> texels
   std::map<uint32_t, std::vector<uint8_t>> texture_slots;  // texture number -> new size + D3D header
+  // Custom maps' files (pd_custom_maps.h): served like `files`, but whatever
+  // pd_file_override says (they have their own setting, pd_custom_maps).
+  std::map<uint32_t, std::vector<uint8_t>> map_files;
   uint32_t patched_table = 0;                      // the table PatchTable last wrote to
   uint32_t fingerprint = 0, count = 0;             // of the loaded files (online check)
   std::mutex mutex;                                // hooks run on loader threads too
@@ -122,18 +125,37 @@ inline void Load(const std::filesystem::path& folder, bool enabled) {
               s.files.size(), s.textures.size(), s.texture_slots.size(), folder.string(), s.fingerprint);
 }
 
+// A custom map's file (pd_custom_maps.h, at start-up): served as file `id`.
+inline void AddMapFile(uint32_t id, std::vector<uint8_t> data) {
+  State& s = Get();
+  std::lock_guard<std::mutex> lock(s.mutex);
+  s.map_files[id] = std::move(data);
+}
+
+// The loose file for `id` (a map's first, then a custom gun model's), or nullptr.
+inline const std::vector<uint8_t>* FindFile(const State& s, uint32_t id) {
+  if (const auto it = s.map_files.find(id); it != s.map_files.end()) return &it->second;
+  if (!s.enabled) return nullptr;
+  if (const auto it = s.files.find(id); it != s.files.end()) return &it->second;
+  return nullptr;
+}
+
 // Step 1: the loose files' sizes into the game's entry table (once per table).
 inline void PatchTable(uint8_t* base) {
   State& s = Get();
-  if (!s.enabled || s.files.empty()) return;
+  if ((!s.enabled || s.files.empty()) && s.map_files.empty()) return;
   std::lock_guard<std::mutex> lock(s.mutex);
   const uint32_t table = LoadBE32(base, kTablePointer);
   if (!table || table == s.patched_table) return;
-  for (const auto& [id, data] : s.files) {
-    const uint32_t entry = table + id * 16 - 16;
-    const uint32_t packed = LoadBE32(base, entry + 4);
-    StoreBE32(base, entry + 4, uint32_t(data.size()));
-    REXLOG_INFO("[gunmodel] override: file 0x{:04X} size {} -> {}", id, packed, data.size());
+  for (const auto* group : {&s.files, &s.map_files}) {
+    if (group == &s.files && !s.enabled) continue;
+    for (const auto& [id, data] : *group) {
+      const uint32_t entry = table + id * 16 - 16;
+      const uint32_t packed = LoadBE32(base, entry + 4);
+      StoreBE32(base, entry + 4, uint32_t(data.size()));
+      REXLOG_INFO("[{}] override: file 0x{:04X} size {} -> {}", group == &s.files ? "gunmodel" : "maps", id, packed,
+                  data.size());
+    }
   }
   s.patched_table = table;
 }
@@ -141,14 +163,15 @@ inline void PatchTable(uint8_t* base) {
 // Step 2: the read path of sub_822549C0. True = `dest` now holds the loose file.
 inline bool Serve(uint8_t* base, uint32_t id, uint32_t dest) {
   State& s = Get();
-  if (!s.enabled) return false;
+  if (!s.enabled && s.map_files.empty()) return false;
   std::lock_guard<std::mutex> lock(s.mutex);
-  const auto it = s.files.find(id);
-  if (it == s.files.end() || !dest) {
+  const std::vector<uint8_t>* file = FindFile(s, id);
+  if (!file || !dest) {
     return false;
   }
-  std::memcpy(base + dest, it->second.data(), it->second.size());
-  REXLOG_INFO("[gunmodel] served file 0x{:04X} ({} bytes) to 0x{:08X}", id, it->second.size(), dest);
+  std::memcpy(base + dest, file->data(), file->size());
+  REXLOG_INFO("[{}] served file 0x{:04X} ({} bytes) to 0x{:08X}", s.map_files.count(id) ? "maps" : "gunmodel", id,
+              file->size(), dest);
   return true;
 }
 
