@@ -6545,11 +6545,34 @@ class PerfectDarkApp : public rex::ReXApp {
                   IM_COL32(230, 245, 255, int(255 * alpha)), text.c_str());
   }
 
+  // Chronos's stolen time (pd_slow.h): while this PC's player is hasted after a hit, a small
+  // green "HASTE n" box a little under where the slow's countdown sits.
+  static void DrawChronosHaste() {
+    const float seconds = pd::slow::g_hud_haste.load();
+    if (seconds <= 0.0f) return;
+    char text[32];
+    std::snprintf(text, sizeof(text), "HASTE  %d", int(std::ceil(seconds)));
+    ImGuiIO& io = ImGui::GetIO();
+    const PictureRect pic = PicturePixels(io);
+    const float scale = pic.h / 720.0f;
+    ImFont* font = ImGui::GetFont();
+    const float size = 20.0f * scale;
+    const ImVec2 extent = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text);
+    const ImVec2 pad(12.0f * scale, 5.0f * scale);
+    const ImVec2 min(pic.x + (pic.w - extent.x) * 0.5f - pad.x, pic.y + 130.0f * scale);
+    const ImVec2 max(min.x + extent.x + pad.x * 2.0f, min.y + extent.y + pad.y * 2.0f);
+    ImDrawList* draw = ImGui::GetForegroundDrawList();
+    draw->AddRectFilled(min, max, IM_COL32(8, 40, 16, 170), 5.0f * scale);
+    draw->AddRect(min, max, IM_COL32(128, 255, 48, 220), 5.0f * scale, 0, 1.5f * scale);
+    draw->AddText(font, size, ImVec2(min.x + pad.x, min.y + pad.y), IM_COL32(210, 255, 200, 255), text);
+  }
+
   // Chronos (pd_slow.h): while this PC's player is slowed, how long it has left, at the top
   // of the picture: "CHRONOS 12", the stacks after it ("x2") when there is more than one,
   // and "(waiting)" while the player is dead (the time stops until the next life). The numbers come from
   // the game thread (PdSlowTick) through atomics.
   static void DrawChronosCountdown() {
+    DrawChronosHaste();
     const float seconds = pd::slow::g_hud_seconds.load();
     // Gone once the slow ends (run out, or cured by hitting someone): the box
     // disappearing tells the player it is over.

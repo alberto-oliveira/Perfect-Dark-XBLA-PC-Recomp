@@ -2059,9 +2059,13 @@ uint32_t PdRicoRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
     call.r1.u64 = ctx.r1.u32 - 0x600;
     call.r3.u64 = gdl;
     call.r4.u64 = beam;
-    call.r5.u64 = 0;
+    // beam_render(gdl, beam, zbuffer, texture). Its third argument goes on to tex_select
+    // as the z-buffer flag: with 0 (as the gun renderer draws the hand's own beam, over
+    // everything) a bounce showed through walls. 1 = depth-tested, as the game draws the
+    // other players' beams (props_render_beams).
+    call.r5.u64 = 1;
     call.r6.u64 = 0;
-    sub_82182A30(call, base);  // beam_render(gdl, beam, 0, 0): as the gun renderer draws the hand's beam
+    sub_82182A30(call, base);
     gdl = call.r3.u32;
   }
   return gdl;
