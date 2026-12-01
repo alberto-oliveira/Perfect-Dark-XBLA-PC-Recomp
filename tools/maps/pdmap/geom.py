@@ -61,6 +61,15 @@ class Face:
         self.floortype = floortype
 
 
+def _on_floor(f, x, y, z):
+    """Is (x, z) on flat floor face f at height y?"""
+    if any(abs(p[1] - y) > 1 for p in f.pts):
+        return False
+    xs = [p[0] for p in f.pts]
+    zs = [p[2] for p in f.pts]
+    return min(xs) <= x <= max(xs) and min(zs) <= z <= max(zs)
+
+
 # ---- rectangles -------------------------------------------------------------
 
 def subtract(rect, holes):
@@ -169,11 +178,14 @@ class Room:
                                           top=top or tex or self.floor_tex, die=die)))
         return self
 
-    def ramp(self, lo, hi, up="+x", tex=None, top=None, stairs=False, step=25):
+    def ramp(self, lo, hi, up="+x", tex=None, top=None, stairs=False, step=25, back=None):
         """A wedge rising from lo's y to hi's y towards `up` (+x, -x, +z, -z).
-        With stairs=True it is drawn as steps (collision is still the slope)."""
+        With stairs=True it is drawn as steps (collision is still the slope).
+        back: the wall under its high end. None (default) = only when no floor
+        carries on at the top (a wall whose top is a floor's edge stops the
+        bots there); True/False to choose."""
         self.solids.append(("ramp", dict(lo=tuple(lo), hi=tuple(hi), up=up, tex=tex or self.wall_tex,
-                                         top=top or tex or self.floor_tex, stairs=stairs, step=step)))
+                                         top=top or tex or self.floor_tex, stairs=stairs, step=step, back=back)))
         return self
 
     def pit(self, lo, hi, tex=None):
@@ -251,7 +263,18 @@ class Map:
             out.extend(self._room_faces(r))
             for kind, a in r.solids:
                 out.extend(getattr(self, "_" + kind + "_faces")(r, **a))
-        return out
+        # A ramp's back wall goes when a floor carries on at its top (auto mode).
+        floors = [f for f in out if f.collide == FLOOR and f.kind != "stairs-collision"]
+        keep = []
+        for f in out:
+            if f.kind == "ramp-back" and getattr(f, "auto_back", False):
+                cx = sum(p[0] for p in f.pts) / len(f.pts) + f.normal[0] * 20
+                cz = sum(p[2] for p in f.pts) / len(f.pts) + f.normal[2] * 20
+                top = max(p[1] for p in f.pts)
+                if any(_on_floor(g, cx, top, cz) for g in floors):
+                    continue
+            keep.append(f)
+        return keep
 
     def room_openings(self, r):
         return [op for op in self.openings if op.a is r or op.b is r]
@@ -303,7 +326,7 @@ class Map:
     def _pit_faces(self, r, lo, hi, tex):
         return [Face(plane_pts(1, lo[1], (lo[0], lo[2], hi[0], hi[2])), tex, (0, 1, 0), FLOOR, r, "pit", die=True)]
 
-    def _ramp_faces(self, r, lo, hi, up, tex, top, stairs, step):
+    def _ramp_faces(self, r, lo, hi, up, tex, top, stairs, step, back=True):
         axis = AXES[up[1]]           # the axis it rises along (0 x or 2 z)
         sign = 1 if up[0] == "+" else -1
         other = 2 if axis == 0 else 0
@@ -352,8 +375,11 @@ class Map:
             side_n[other] = on
             faces.append(Face([P(low_end, o, y0), P(high_end, o, y0), P(high_end, o, y1)],
                               None if stairs else tex, tuple(side_n), WALL, r, "ramp-side"))
-        back_n = [0.0, 0.0, 0.0]
-        back_n[axis] = sign
-        faces.append(Face([P(high_end, o0, y0), P(high_end, o1, y0), P(high_end, o1, y1), P(high_end, o0, y1)],
-                          tex, tuple(back_n), WALL, r, "ramp-back"))
+        if back is not False:
+            back_n = [0.0, 0.0, 0.0]
+            back_n[axis] = sign
+            f = Face([P(high_end, o0, y0), P(high_end, o1, y0), P(high_end, o1, y1),
+                      P(high_end, o0, y1)], tex, tuple(back_n), WALL, r, "ramp-back")
+            f.auto_back = back is None   # Map.faces() drops it if a floor carries on at the top
+            faces.append(f)
         return faces

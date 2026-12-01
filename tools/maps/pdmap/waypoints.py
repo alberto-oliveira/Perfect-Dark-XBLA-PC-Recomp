@@ -25,6 +25,7 @@ SPACING = 200
 MARGIN = 70        # keep points this far inside a floor face
 LINK = 330         # longest link
 GROUP_SIZE = 10
+PAD_HEIGHT = 63    # vanilla pads sit this far above the floor
 STEP_UP = 45       # the most a point may rise over the floor between it and the next
 
 
@@ -227,7 +228,10 @@ def add_waypoints(m, faces, pads, report):
 
     first_pad = len(pads.pads)
     for p in points:
-        pads.pads.append(Pad(pos=(int(round(p[0])), int(round(p[1])) + 1, int(round(p[2])))))
+        # Pads sit PAD_HEIGHT above the floor, as vanilla ones do: the bots check
+        # they can see the next pad, and a pad at floor level hides behind the
+        # edges of floors (they block sight), e.g. at the top of stairs.
+        pads.pads.append(Pad(pos=(int(round(p[0])), int(round(p[1])) + PAD_HEIGHT, int(round(p[2])))))
     for i, p in enumerate(points):
         pads.waypoints.append(Waypoint(first_pad + i, group_of[i], sorted(links[i])))
     for gi, members in enumerate(groups):
@@ -255,8 +259,10 @@ def add_waypoints(m, faces, pads, report):
                     comp[v] = s
                     stack.append(v)
     islands = len(set(comp.values()))
-    if islands > 1:
-        sizes = sorted((list(comp.values()).count(c) for c in set(comp.values())), reverse=True)
+    sizes = sorted((list(comp.values()).count(c) for c in set(comp.values())), reverse=True)
+    # Single points are tops of blocks nobody can climb: harmless. Bigger ones
+    # are areas the bots can't reach.
+    if len([n for n in sizes if n > 2]) > 1:
         report.warn(f"waypoints: {islands} separate islands (sizes {sizes[:6]}): bots can't reach every area")
     report.info(f"waypoints: {len(points)} points, {sum(len(v) for v in links.values()) // 2} links, "
                 f"{len(groups)} groups, {islands} island(s)")
