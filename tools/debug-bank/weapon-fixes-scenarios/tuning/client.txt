@@ -1,0 +1,63 @@
+# Scenario "tuning", Zqclient: the target, with a Falcon 2; respawns when killed.
+# Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 3000
+give 2
+equip 2
+waitsignal phase0 1 180
+btn a
+wait 300
+btn a
+wait 300
+btn a
+wait 300
+btn a
+wait 300
+btn a
+wait 300
+btn a
+wait 300
+waitsignal phase1 1 180
+btn a
+wait 300
+btn a
+wait 300
+btn a
+wait 300
+btn a
+wait 300
+btn a
+wait 300
+btn a
+wait 300
+waitsignal phase2 1 180
+btn a
+wait 300
+btn a
+wait 300
+btn a
+wait 300
+btn a
+wait 300
+btn a
+wait 300
+btn a
+wait 300
+waitsignal phase3 1 180
+btn a
+wait 300
+btn a
+wait 300
+btn a
+wait 300
+btn a
+wait 300
+btn a
+wait 300
+btn a
+wait 300
+waitsignal host-done 1 60
+log tuning: client done

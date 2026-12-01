@@ -1010,6 +1010,21 @@ address = 0x820FC7A4
 name = "PdHookRicoRenderBeams"
 registers = ["r3"]
 
+# shot_calculate_hits sub_821FBAA8 on a Laser Stream's path only (after `beq` at
+# 0x821FBC70), just after `lfs f27,2824(r11)` loaded the Stream's range (300.0): a Carom
+# LX's Stream reaches pd_rico_stream_range instead.
+[[midasm_hook]]
+address = 0x821FBC74
+name = "PdHookRicoStreamRange"
+registers = ["f27"]
+
+# chr_damage sub_82128200's entry (r3 chr, f1 damage, r6 gset): a custom weapon's hit is
+# scaled by its power (pd_weapon_tuning.h).
+[[midasm_hook]]
+address = 0x82128200
+name = "PdHookCustomPower"
+registers = ["r6", "f1"]
+
 # ---- The Slow Gun (src/pd_slow.h) -------------------------------------------------------
 # chr_damage sub_82128200 just before it sends a player hit (`bl sub_822ABD68`; r10 =
 # the blur code it sends, r22 = the shot's gset, r3/r4 = the call's first arguments):

@@ -66,6 +66,8 @@ bool PdXbowBoltTick(PPCContext& ctx, uint8_t* base, uint32_t prop, uint32_t obj)
 void PdTestPlayerTick(PPCContext& ctx, uint8_t* base);
 void PdRicoShot(PPCContext& ctx, uint8_t* base);
 uint32_t PdRicoRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl);
+double PdRicoStreamRange(const uint8_t* base, double range);
+double PdCustomPower(const uint8_t* base, uint32_t gset, double damage);
 void PdSlowHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4);
 void PdSlowHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4);
 uint32_t PdSlowChargeDrain(uint8_t* base, uint32_t hand, uint32_t loaded, uint32_t level);
@@ -798,6 +800,16 @@ void PdHookRicoShot() { PdRicoShot(HookContext(), HookBase()); }
 // display list): the bounce beams are drawn into it.
 void PdHookRicoRenderBeams(PPCRegister& r3) { r3.u64 = PdRicoRenderBeams(HookContext(), HookBase(), r3.u32); }
 
+// chr_damage's entry (sub_82128200; r3 chr, f1 damage, r6 gset): a custom weapon's hit is
+// scaled by its power (main.cpp PdCustomPower). The registers come as arguments:
+// HookContext() is the OUTER hook's context when our own code calls chr_damage (a Carom
+// bounce, the poison).
+void PdHookCustomPower(PPCRegister& r6, PPCRegister& f1) { f1.f64 = PdCustomPower(HookBase(), r6.u32, f1.f64); }
+
+// shot_calculate_hits (sub_821FBAA8) on a Laser Stream's path, just after it loaded the
+// Stream's range into f27: a Carom LX's Stream reaches further (main.cpp).
+void PdHookRicoStreamRange(PPCRegister& f27) { f27.f64 = PdRicoStreamRange(HookBase(), f27.f64); }
+
 // ---- The Slow Gun (pd_slow.h) ---------------------------------------------------------
 
 // chr_damage just before it sends a player hit (`bl sub_822ABD68` at 0x8212A598; r9 =
@@ -842,7 +854,7 @@ void PdHookSlowAsMauler(PPCRegister& weapon) {
 // which the game's table of pickup amounts does not know.
 void PdHookSlowPickupAmmo(PPCRegister& r3, PPCRegister& r31) {
   if (r31.u32 == 0 || HookBase()[r31.u32 + 92] != pd::slow::kWeaponSlow) return;
-  r3.u64 = uint32_t(pd::slow::kClip);
+  r3.u64 = uint32_t(pd::slow::g_rules.clip);  // a pickup gives one clip
 }
 
 // The gun renderer (sub_821761F8) just before it blends a charging Mauler's colour

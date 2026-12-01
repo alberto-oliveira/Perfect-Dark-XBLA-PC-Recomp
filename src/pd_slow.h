@@ -11,7 +11,8 @@
 //     (out of the shooter's reach: a defence as much as a punishment);
 //   - a cure: a slowed player who hits someone else with Chronos is freed of every
 //     effect, the blur included, however many stacks it had;
-//   - stolen time: the shooter gets a short combat boost for each hit.
+//   - stolen time: the shooter gets a few seconds of haste for each hit (moves and fires
+//     faster, on its own PC only), and a shield for a fully charged one.
 //
 // A custom weapon (pd_custom_weapons.h) made from the DY357 Magnum (its model, its
 // animations, its ammo), with a laser-like shot and the Mauler's charge as its
@@ -112,7 +113,8 @@ inline void StoreF32(uint8_t* base, uint32_t address, float f) {
 // bgun_tick_inc_attacking_shoot's helper): once unk24 + unk25 frames (the recoil) have
 // passed, a NEW press of the trigger fires at once if unk27 >= 0. With unk27 = -1 every
 // shot waits unk24 + unk25 + recoverytime60. So the copies get unk27 = -1 and a long
-// recovery time, and a low damage (the hit's real work is the slow and the poison).
+// recovery time (kRecovery60; the fire rate setting changes it from there:
+// pd_weapon_tuning.h), and a low damage (the hit's real work is the slow and the poison).
 constexpr uint32_t kDefPrimary = 0x14;
 constexpr uint32_t kDefSecondary = 0x18;
 constexpr uint32_t kFuncSize = 0x40;  // struct funcdef_shoot is 0x3D bytes
@@ -121,7 +123,7 @@ constexpr uint32_t kFuncRecovery = 0x18;
 constexpr uint32_t kFuncDamage = 0x1C;
 constexpr uint32_t kFuncUnk27 = 0x27;
 constexpr uint32_t kFuncSound = 0x3A;
-constexpr int8_t kRecovery60 = 60;   // + the Magnum's recoil = one shot per ~1.3 s
+constexpr int8_t kRecovery60 = 90;   // + the Magnum's recoil = one shot per ~1.8 s (fire rate 100%)
 constexpr float kDamage = 0.6f;      // a shot's damage (the Mauler's does 1.2; full health is about 8)
 
 // Gives weapon `number`'s definition (already made by pd::custom::Install, a copy of the
@@ -154,7 +156,8 @@ inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, uint32_t num
 //   +0 s32 the ammo type, +4 the casing, +8 s16 the clip size, +0x0C the reload animation,
 //   +0x10 flags.
 // The Magnum's is {type 10 (AMMOTYPE_MAGNUM), clip 6}. Copied as it is, Chronos would share
-// the Magnum's reserve (up to 200 rounds). So its copy gets a type of its own, AMMOTYPE_DART
+// the Magnum's reserve (up to 200 rounds) and its clip. So its copy gets a clip of 3 and a
+// type of its own, AMMOTYPE_DART
 // (17): defined by the game, used by no weapon, and below 20, so multiplayer ammo crates can
 // carry it (setup.c, `priammotype < 20`). How much of a type a player can carry besides the
 // clip is that type's capacity in g_AmmoTypes (12 bytes per type, +0 s32): the Rules'
@@ -165,7 +168,7 @@ constexpr uint32_t kAmmoDefClip = 0x08;
 constexpr uint32_t kAmmoTypes = 0x825CDAA8;  // g_AmmoTypes
 constexpr uint32_t kAmmoTypeSize = 12;
 constexpr uint32_t kAmmoType = 17;           // AMMOTYPE_DART
-constexpr int32_t kClip = 6;                 // the Magnum's clip, which Chronos keeps
+constexpr int32_t kClip = 3;                 // Chronos's clip as made (the Magnum's is 6; pd_chronos_clip)
 constexpr uint32_t kEntryAmmoType = 1;       // the multiplayer table entry: its crates' ammo type
 constexpr uint32_t kPlayerAmmoHeld = 6096;   // player: ammoheldarr, s32 reserve rounds by type
 
@@ -179,11 +182,13 @@ inline void InstallAmmo(uint8_t* base, uint32_t weapons_table, uint32_t number, 
   if (!copy) return;
   std::memcpy(base + copy, base + ammo, kAmmoDefSize);
   StoreU32(base, copy + 0, kAmmoType);
+  base[copy + kAmmoDefClip] = uint8_t(kClip >> 8);  // s16, big-endian
+  base[copy + kAmmoDefClip + 1] = uint8_t(kClip);
   StoreU32(base, def + kDefAmmo, copy);
   if (entry) base[entry + kEntryAmmoType] = uint8_t(kAmmoType);
 }
-// The reserve a player may carry for the most rounds `max_ammo` (clip included).
-inline int32_t ReserveCapacity(int32_t max_ammo) { return std::max(max_ammo - kClip, 0); }
+// The reserve a player may carry for the most rounds `max_ammo` (a clip of `clip` included).
+inline int32_t ReserveCapacity(int32_t max_ammo, int32_t clip) { return std::max(max_ammo - clip, 0); }
 
 // ---- The charge: the whole clip ------------------------------------------------------
 //
@@ -191,19 +196,22 @@ inline int32_t ReserveCapacity(int32_t max_ammo) { return std::max(max_ammo - kC
 // 0-5) by 0.05 a frame while the secondary is selected and more than one round is
 // loaded, and takes ONE round each time the charge passes a whole number
 // (`loadedammo[0]--` at 0x821760A4): a full Mauler charge costs 5 rounds. The Slow
-// Gun keeps the 0-5 scale (the damage, the colour and the sound follow it) but each
-// step takes its share of the rounds left, keeping one for the shot itself: with a
-// full clip (the Magnum's 6) that is 1 + 1 + 1 + 1 + 1, and the shot fires the last round.
+// Gun keeps the 0-5 scale (the damage, the colour and the sound follow it) but the
+// steps share out the rounds there are, keeping one for the shot itself. The game only
+// raises the charge while at least 2 rounds are loaded (bondgun.c: `loadedammo[0] >= 2`),
+// so the rounds are taken by the LAST steps: with a full clip of 3 that is
+// 0 + 0 + 0 + 1 + 1, and the shot fires the last round (a clip of 6: 1 + 1 + 1 + 1 + 1).
 constexpr uint32_t kHandCharge = 572;       // f32 mm_maulercharge, 0-5
 constexpr uint32_t kHandLoadedAmmo = 544;   // s32 loadedammo[0]
 constexpr int32_t kChargeSteps = 5;
 
-// The rounds the step up to charge `level` (1-5) takes from `loaded`.
+// The rounds the step up to charge `level` (1-5) takes from `loaded` (0 or more).
 inline int32_t ChargeDrain(int32_t loaded, int32_t level) {
   const int32_t steps_left = kChargeSteps + 1 - std::clamp(level, 1, kChargeSteps);  // this one included
   const int32_t spare = loaded - 1;                                                   // one stays for the shot
-  if (spare <= 0) return 0;
-  return (spare + steps_left - 1) / steps_left;  // rounded up, so the last step empties the clip
+  // Fewer spare rounds than steps to come: this step is not one of the last ones, it takes none.
+  if (spare < steps_left) return 0;
+  return (spare + steps_left - 1) / steps_left;  // shared out, rounded up: the last step empties the clip
 }
 
 // ---- Colours ---------------------------------------------------------------------------
@@ -288,8 +296,13 @@ struct Rules {
   int32_t stack_step = 10;     // time debt: each further stack takes this many % more speed (floor 15%)
   int32_t max_stacks = 3;      // time debt: the most stacks; a hit beyond them changes nothing
   int32_t full_stacks = 2;     // time debt: the stacks a fully charged hit counts as
-  float steal = 3.0f;          // stolen time: the shooter's combat boost per hit, seconds
+  float steal = 3.0f;          // stolen time: the shooter's haste per hit, seconds
   float steal_full = 8.0f;     // ... per fully charged hit
+  int32_t haste = 150;         // stolen time: the shooter's speed while hasted (movement, gun), %
+  float shield = 4.0f;         // stolen time: the shield a fully charged hit gives the shooter (a full one is 8)
+  int32_t power = 100;         // its shots' damage, % (pd_weapon_tuning.h; not the poison's)
+  int32_t fire_rate = 100;     // how soon it fires again, % (100: a shot every ~2 s)
+  int32_t clip = kClip;        // its clip
   bool age_clip = true;        // aged clip: a hit empties the victim's loaded rounds
   int32_t max_ammo = 30;       // the most rounds a player can carry for it, the clip's 6 included
   float rewind = 10.0f;        // rewind: a full charge throws the victim back this many seconds (0 = off)
@@ -305,10 +318,11 @@ inline Rules g_rules;
 // full charge x10, move, aim, fire, blur, blur after a full charge, poison seconds x10,
 // poison damage x100, sway x10, sway after a full charge x10, the most slow x10, the stack
 // step, stolen time x10, stolen time per full charge x10, aged clip
-// (0/1), rewind x10, the most ammo, the most stacks, a full charge's stacks.
+// (0/1), rewind x10, the most ammo, the most stacks, a full charge's stacks, haste %,
+// shield x10, power %, fire rate %, clip.
 constexpr uint32_t kBlobKey = 0x534C4F57;  // "SLOW"
-constexpr uint8_t kBlobVersion = 4;  // 4: time's up removed; the most ammo, the stack cap added
-constexpr int kBlobValues = 20;
+constexpr uint8_t kBlobVersion = 6;  // 5: haste, shield (no more boost); 6: power, fire rate, clip
+constexpr int kBlobValues = 25;
 
 inline bool operator!=(const Rules& a, const Rules& b) {
   return a.seconds != b.seconds || a.full_charge != b.full_charge || a.move != b.move || a.aim != b.aim ||
@@ -317,7 +331,9 @@ inline bool operator!=(const Rules& a, const Rules& b) {
          a.sway_full != b.sway_full || a.max_seconds != b.max_seconds || a.stack_step != b.stack_step ||
          a.steal != b.steal || a.steal_full != b.steal_full ||
          a.age_clip != b.age_clip || a.rewind != b.rewind ||
-         a.max_ammo != b.max_ammo || a.max_stacks != b.max_stacks || a.full_stacks != b.full_stacks;
+         a.max_ammo != b.max_ammo || a.max_stacks != b.max_stacks || a.full_stacks != b.full_stacks ||
+         a.haste != b.haste || a.shield != b.shield || a.power != b.power || a.fire_rate != b.fire_rate ||
+         a.clip != b.clip;
 }
 
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
@@ -328,7 +344,8 @@ inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
                             r.stack_step, int32_t(r.steal * 10.0f + 0.5f),
                             int32_t(r.steal_full * 10.0f + 0.5f), r.age_clip ? 1 : 0,
                             int32_t(r.rewind * 10.0f + 0.5f), r.max_ammo, r.max_stacks,
-                            r.full_stacks};
+                            r.full_stacks, r.haste, int32_t(r.shield * 10.0f + 0.5f), r.power, r.fire_rate,
+                            r.clip};
   std::vector<uint8_t> blob{kBlobVersion};
   for (const int32_t v : values) {
     const uint32_t u = uint32_t(std::clamp(v, 0, 0xFFFF));
@@ -360,6 +377,11 @@ inline bool DecodeBlob(const std::vector<uint8_t>& blob, Rules* r) {
   r->max_ammo = at(17);
   r->max_stacks = at(18);
   r->full_stacks = at(19);
+  r->haste = at(20);
+  r->shield = float(at(21)) / 10.0f;
+  r->power = at(22);
+  r->fire_rate = at(23);
+  r->clip = at(24);
   return true;
 }
 
@@ -379,10 +401,18 @@ struct State {
 };
 inline State g_state;
 
-// Stolen time, on the SHOOTER's PC: 60ths of a second of combat boost to give this PC's
-// player (from its own tick, through bgun_add_boost sub_82178668, which works on
-// g_Vars.currentplayer and handles the network itself).
-inline int32_t g_boost_due = 0;
+// Stolen time, on the SHOOTER's PC. It used to be a combat boost (bgun_add_boost), but the
+// game's boost tick (sub_821787E0) turns on the GLOBAL slow motion (g_Vars+1684/+1676, N64
+// speedpillon/speedpilltime) while any player is boosted: the whole match, every PC, went
+// slow. So it is a haste of our own: for g_haste60 60ths of a second this PC's player runs
+// at the rules' `haste` % (its move and gun clocks scaled up at the same sites as the slow
+// scales them down; nothing is sent, nothing else changes). A fully charged hit also gives
+// the shooter a shield (from its own tick: chr_set_shield sub_821169C0, g_shield_due).
+inline float g_haste60 = 0.0f;
+inline bool g_shield_due = false;
+inline std::atomic<float> g_hud_haste{0.0f};  // the haste's seconds left, for the countdown box
+constexpr float kFullShield = 8.0f;           // the most shield (a shield pickup's)
+constexpr uint32_t kChrShield = 0x180;        // chrdata f32 cshield
 inline int32_t StolenTime60(const Rules& r, uint32_t tier) {
   const float seconds = tier >= kTierFull ? r.steal_full : (tier == kTierCharged ? (r.steal + r.steal_full) / 2.0f : r.steal);
   return int32_t(seconds * 60.0f);
@@ -515,6 +545,14 @@ inline float Factor(int32_t percent) {
   if (!Active()) return 1.0f;
   const int32_t stacked = percent - std::max(g_state.stacks - 1, 0) * g_rules.stack_step;
   return std::clamp(stacked, 15, 100) / 100.0f;
+}
+
+// The factor for the move and gun clocks: the slow's while slowed, else the haste's (above
+// 1) while hasted, else 1. A slow wins over a haste (a slowed shooter is cured by its hit
+// anyway). The mouse aim only follows the slow (Factor).
+inline float ClockFactor(int32_t percent) {
+  if (Active()) return Factor(percent);
+  return g_haste60 > 0.0f ? std::clamp(g_rules.haste, 100, 300) / 100.0f : 1.0f;
 }
 
 // For the mouse look, read on the input thread.

@@ -1,0 +1,79 @@
+# Scenario "cham-dmg2" (weapon fixes, step 3): 2 copies. Runs after lobby-host.txt.
+# More cases of a Chameleon holder (Zqclient, standing still, cloaked) being shot; each
+# copy logs [TEMP_CHAM_DMG] lines (compare the victim's "me: health" steps).
+#   A: Chameleon from 1500 units (beyond the game's own on-screen test: the fallback hit)
+#   B: Carom LX pulse   C: DY357 Magnum   D: Chronos
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+give 0x4F
+give 0x52
+give 8
+give 0x44
+equip 0x4F
+wait 2500
+waitsignal readyA 1 90
+tp near Zqclient 1500
+wait 500
+log cham-dmg2: phase A (Chameleon from 1500 units (the fallback hit))
+face Zqclient
+wait 300
+trig 0 255 60
+wait 2500
+face Zqclient
+wait 300
+trig 0 255 60
+wait 2500
+signal doneA
+equip 0x52
+wait 2500
+waitsignal readyB 1 90
+tp near Zqclient 300
+wait 500
+log cham-dmg2: phase B (Carom LX pulse, no bounce)
+face Zqclient
+wait 300
+trig 0 255 60
+wait 2500
+face Zqclient
+wait 300
+trig 0 255 60
+wait 2500
+signal doneB
+equip 8
+wait 2500
+waitsignal readyC 1 90
+tp near Zqclient 300
+wait 500
+log cham-dmg2: phase C (DY357 Magnum)
+face Zqclient
+wait 300
+trig 0 255 60
+wait 2500
+face Zqclient
+wait 300
+trig 0 255 60
+wait 2500
+signal doneC
+equip 0x44
+wait 2500
+waitsignal readyD 1 90
+tp near Zqclient 300
+wait 500
+log cham-dmg2: phase D (Chronos shot)
+face Zqclient
+wait 300
+trig 0 255 60
+wait 2500
+face Zqclient
+wait 300
+trig 0 255 60
+wait 2500
+signal doneD
+signal host-done
+waitsignal client-done 1 120
+log cham-dmg2: host done

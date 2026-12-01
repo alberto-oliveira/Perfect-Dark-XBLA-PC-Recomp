@@ -140,9 +140,14 @@ current menu, and the selected option of an open dropdown.
 - `cham-handson` (2 copies, `-ExtraArgs pd_file_override`, make_chameleon.py's files
   installed): both players get the Chameleon (0x4F), a silenced Falcon 2 and the Phoenix,
   with Chameleon pickups in the extra slots, then play by hand.
+- `weapon-fixes-handson` (2 copies, `-ExtraArgs pd_file_override`): both players get the
+  Carom LX, Chronos and the Chameleon, with their pickups in the weapon slots, then play
+  by hand (the fixes after the friends' playtest).
 
 The Carom LX's development scenarios (bounces, hits, Stream, wall sweeps) need
 its debug code back: they are in `tools/debug-bank/ricochet-laser-scenarios/`. So do
 Chronos's (probe, fire rate, slow, poison, tint, model, temporal effects):
 `tools/debug-bank/slow-gun-scenarios/`. The Chameleon's (fire rate, through walls, cloak seen by
 bystanders, Sonar Pulse and host rules, model) are in `tools/debug-bank/chameleon-scenarios/`.
+The weapon fixes' (Stream reach, Chronos haste/shield/deaths, damage on a Chameleon holder,
+power/fire rate/clip tuning) are in `tools/debug-bank/weapon-fixes-scenarios/`.

@@ -1,0 +1,32 @@
+# Scenario "fix-carom" (weapon-fixes step 1): 2 copies. Runs after lobby-host.txt.
+# The Carom LX's Stream reaches pd_rico_stream_range (900) instead of 300: the host
+# fires it in several directions, up at the sky too; each [TEMP_FIX] line gives the
+# length of the game's own segment (up to the range when no wall is closer).
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+give 0x52
+equip 0x52
+wait 2500
+btn rb                       # the Stream
+wait 1500
+tp near 1 600
+wait 1000
+face 1 0 6
+trig 0 255 1500
+wait 500
+tp near 1 850
+wait 1000
+face 1 0 4
+trig 0 255 1500
+wait 500
+face 1 0 -4
+trig 0 255 1500
+wait 500
+pos end
+signal host-done
+log fix-carom: host done

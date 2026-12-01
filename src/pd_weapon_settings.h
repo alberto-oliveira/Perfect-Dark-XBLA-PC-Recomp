@@ -61,6 +61,9 @@ inline const std::vector<Section>& Sections() {
             "The bolts' explosions: small (the Phoenix's), medium (a SuperDragon grenade's), large (a rocket's), "
             "or an explosion type 1-25.",
             true},
+           {"pd_xbow_power", "Its bolts' own hit, % (the blast is pd_xbow_explosion).", true},
+           {"pd_xbow_fire_rate", "How soon it fires again, % (100 = as made; 200 = twice as often).", true},
+           {"pd_xbow_clip", "Its clip, bolts (5 = the crossbow's).", true},
        }},
       {"Carom LX (the Ricochet Laser)",
        {
@@ -75,6 +78,10 @@ inline const std::vector<Section>& Sections() {
            {"pd_rico_damage_growth", "The damage each bounce adds, in % of the shot's own.", true},
            {"pd_rico_kill_bounce",
             "A pulse that hits a player after this many bounces kills (0 = never; not the Stream).", true},
+           {"pd_rico_power", "Its hits' damage, % (bounces included).", true},
+           {"pd_rico_fire_rate", "How soon its pulse fires again, % (200 = twice as often; not the Stream).", true},
+           {"pd_rico_stream_range", "How far the Stream (secondary) reaches, bounces included, units (the Laser's: 300).",
+            true},
        }},
       {"Chronos (the Slow Gun): its look",
        {
@@ -106,9 +113,16 @@ inline const std::vector<Section>& Sections() {
            {"pd_chronos_max_seconds", "The most slow that stacked hits can pile up, seconds.", true},
            {"pd_chronos_age_clip", "true = a hit empties the victim's loaded rounds.", true},
            {"pd_chronos_rewind", "A full charge throws the victim back this many seconds: 0-15 (0 = off).", true},
-           {"pd_chronos_steal", "The shooter's combat boost per hit, seconds (0 = none).", true},
-           {"pd_chronos_steal_full", "The shooter's combat boost per fully charged hit, seconds.", true},
-           {"pd_chronos_max_ammo", "The most rounds a player can carry for it, its clip of 6 included.", true},
+           {"pd_chronos_steal", "The shooter's haste per hit, seconds (0 = none).", true},
+           {"pd_chronos_steal_full", "The shooter's haste per fully charged hit, seconds.", true},
+           {"pd_chronos_haste", "The shooter's movement and gun speed while hasted, %: 100-300.", true},
+           {"pd_chronos_shield", "The shield a fully charged hit gives the shooter (a full shield is 8; 0 = none).",
+            true},
+           {"pd_chronos_power", "Its shots' damage, % (not the poison's).", true},
+           {"pd_chronos_fire_rate", "How soon it fires again, % (100 = a shot every ~2 s; 200 = twice as often).",
+            true},
+           {"pd_chronos_clip", "Its clip, rounds.", true},
+           {"pd_chronos_max_ammo", "The most rounds a player can carry for it, its clip included.", true},
        }},
       {"Chameleon: its look",
        {
@@ -128,6 +142,9 @@ inline const std::vector<Section>& Sections() {
            {"pd_cham_sonar_cooldown", "Seconds from one Sonar Pulse to the next.", true},
            {"pd_cham_stillness", "true = a Chameleon holder standing still is fully invisible.", true},
            {"pd_cham_mutual", "true = Chameleon holders see each other despite the cloak.", true},
+           {"pd_cham_power", "Its shots' damage, % of pd_cham_damage.", true},
+           {"pd_cham_fire_rate", "How soon it fires again, % (100 = 2 shots a second; 200 = twice as often).", true},
+           {"pd_cham_clip", "Its clip, rounds (8 = the Falcon 2's).", true},
        }},
   };
   return sections;

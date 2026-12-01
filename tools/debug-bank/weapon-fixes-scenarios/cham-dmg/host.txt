@@ -1,0 +1,139 @@
+# Scenario "cham-dmg" (weapon fixes, step 3): 2 copies. Runs after lobby-host.txt.
+# Why a Chameleon holder dies to one shot: the host shoots Zqclient 3 times in each
+# phase; every copy logs [TEMP_CHAM_DMG] chr_damage / hit send / hit replay / me lines.
+#   phase 1: host Falcon 2 -> Zqclient holding the Chameleon
+#   phase 2: host Falcon 2 -> Zqclient holding a Falcon 2 (the baseline)
+#   phase 3: host Chameleon -> Zqclient holding the Chameleon
+#   phase 4: the Chameleon's fire rate: the host mashes the trigger for 3 s
+#            ("chameleon rounds" lines: about 2 a second)
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+give 2
+give 0x4F
+equip 2
+waitsignal phase1-ready 1 60
+tp near Zqclient 300
+wait 500
+log cham-dmg: phase 1 (Falcon 2 at a Chameleon holder)
+face Zqclient
+wait 300
+trig 0 255 60
+wait 2000
+face Zqclient
+wait 300
+trig 0 255 60
+wait 2000
+face Zqclient
+wait 300
+trig 0 255 60
+wait 2000
+signal phase1-done
+waitsignal phase2-ready 1 60
+tp near Zqclient 300
+wait 500
+log cham-dmg: phase 2 (Falcon 2 at a Falcon 2 holder)
+face Zqclient
+wait 300
+trig 0 255 60
+wait 2000
+face Zqclient
+wait 300
+trig 0 255 60
+wait 2000
+face Zqclient
+wait 300
+trig 0 255 60
+wait 2000
+signal phase2-done
+equip 0x4F
+wait 2500
+waitsignal phase3-ready 1 60
+tp near Zqclient 300
+wait 500
+log cham-dmg: phase 3 (Chameleon at a Chameleon holder)
+face Zqclient
+wait 300
+trig 0 255 60
+wait 2000
+face Zqclient
+wait 300
+trig 0 255 60
+wait 2000
+face Zqclient
+wait 300
+trig 0 255 60
+wait 2000
+signal phase3-done
+btn x
+wait 3000
+look 0 0
+log cham-dmg: phase 4 (mashing the trigger for 3 s)
+trig 0 255 40
+wait 60
+trig 0 255 40
+wait 60
+trig 0 255 40
+wait 60
+trig 0 255 40
+wait 60
+trig 0 255 40
+wait 60
+trig 0 255 40
+wait 60
+trig 0 255 40
+wait 60
+trig 0 255 40
+wait 60
+trig 0 255 40
+wait 60
+trig 0 255 40
+wait 60
+trig 0 255 40
+wait 60
+trig 0 255 40
+wait 60
+trig 0 255 40
+wait 60
+trig 0 255 40
+wait 60
+trig 0 255 40
+wait 60
+trig 0 255 40
+wait 60
+trig 0 255 40
+wait 60
+trig 0 255 40
+wait 60
+trig 0 255 40
+wait 60
+trig 0 255 40
+wait 60
+trig 0 255 40
+wait 60
+trig 0 255 40
+wait 60
+trig 0 255 40
+wait 60
+trig 0 255 40
+wait 60
+trig 0 255 40
+wait 60
+trig 0 255 40
+wait 60
+trig 0 255 40
+wait 60
+trig 0 255 40
+wait 60
+trig 0 255 40
+wait 60
+trig 0 255 40
+wait 60
+wait 1000
+signal host-done
+waitsignal client-done 1 120
+log cham-dmg: host done
