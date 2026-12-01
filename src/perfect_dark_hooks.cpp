@@ -21,6 +21,7 @@
 #include "pd_slow.h"            // the Slow Gun
 #include "pd_chameleon.h"       // the Chameleon
 #include "pd_file_override.h"   // custom gun models: loose files over packed ones
+#include "pd_chr.h"             // simulants
 
 // main.cpp
 bool PdSkipArcadeLogo();
@@ -74,6 +75,9 @@ uint32_t PdSlowChargeDrain(uint8_t* base, uint32_t hand, uint32_t loaded, uint32
 void PdSlowMoveClock(uint8_t* base);
 void PdSlowGunClock(uint8_t* base);
 void PdSlowGunClockDone(uint8_t* base);
+void PdSlowBotClock(uint8_t* base, uint32_t prop);
+void PdBotShot(PPCContext& ctx, uint8_t* base, uint32_t sp, uint32_t chr);
+void PdSlowBotClockDone(uint8_t* base);
 
 namespace {
 // The calling guest thread's full context and guest memory, for a hook that needs
@@ -693,6 +697,12 @@ void PdHookCustomObjectColour(PPCRegister& r3, PPCRegister& r4) {
     if (player < 0 || pd::slow::g_marked60[player] <= 0.0f) return;
     tint = pd::slow::g_player_tint;
     strength = pd::slow::g_player_tint_strength;
+  } else if (base[prop] == 3) {  // prop type 3 = a chr: a simulant this PC sees slowed
+    if (pd::slow::g_player_tint == pd::custom::kNoTint) return;
+    const int bot = pd::chr::BotNumber(base, pd::custom::LoadU32(base, prop + 4));
+    if (bot < 0 || bot >= 8 || pd::slow::g_bot_marked60[bot] <= 0.0f) return;
+    tint = pd::slow::g_player_tint;
+    strength = pd::slow::g_player_tint_strength;
   } else {
     if (base[prop] != 4) return;  // prop type 4 = a weapon
     const uint32_t obj = pd::custom::LoadU32(base, prop + 4);
@@ -945,7 +955,8 @@ void PdHookChamReveal(PPCRegister& r11, PPCRegister& r31) {
   namespace cham = pd::cham;
   uint8_t* base = HookBase();
   const int n = cham::PlayerNumberOfChr(base, r31.u32);
-  if (n < 0 || !cham::Holds(base, pd::player::Player(base, n))) return;
+  const bool holds = n >= 0 ? cham::Holds(base, pd::player::Player(base, n)) : cham::BotHolds(base, r31.u32);
+  if (!holds) return;
   r11.u64 = uint32_t(std::max(1, cham::g_rules.reveal_ms * 60 / 1000));
 }
 
@@ -986,6 +997,16 @@ void PdHookTestPlayerTick() {
   PdTestPlayerTick(HookContext(), HookBase());
 }
 
+// Around bot_tick (sub_820C9150) in the props tick (r31 = the simulant's prop): a
+// simulant slowed or hasted by Chronos runs on a scaled clock (main.cpp PdSlowBotClock).
+void PdHookSlowBotClock(PPCRegister& r31) { PdSlowBotClock(HookBase(), r31.u32); }
+void PdHookSlowBotClockDone() { PdSlowBotClockDone(HookBase()); }
+
+// chr_shoot (sub_8212EEF0) just before chr_create_fireslot (0x82130288; r1 = chr_shoot's
+// frame, r28 = the chr): a simulant's Carom LX shot bounces, a Chameleon holder is shown
+// (main.cpp PdBotShot).
+void PdHookBotShot(PPCRegister& r1, PPCRegister& r28) { PdBotShot(HookContext(), HookBase(), r1.u32, r28.u32); }
+
 // ---- Custom weapons (pd_custom_weapons.h) ------------------------------------------
 // A few generic hooks, each placed at several addresses (perfect_dark_config.toml,
 // "Custom weapons"). Each passes one register: the weapon number being checked.
@@ -1003,6 +1024,29 @@ bool PdHookCustomPass(PPCRegister& weapon) {
 void PdHookCustomAsBase(PPCRegister& weapon) {
   if (!pd::custom::IsCustom(weapon.u32)) return;
   weapon.u64 = pd::custom::AsBase(weapon.u32);
+}
+
+// ---- Simulants with custom weapons ---------------------------------------------------
+
+// A weapon check on the simulants' fire path (bot_tick_unpaused, chr_shoot,
+// botact_shoot_farsight; perfect_dark_config.toml "Simulants"), on a register that is
+// not used afterwards: a custom weapon is taken for the weapon whose simulant behaviour
+// it has (pd::custom::BotAs: the Carom LX for the Laser, the Chronos for the Mauler...).
+void PdHookBotAs(PPCRegister& weapon) {
+  if (!pd::custom::IsCustom(weapon.u32)) return;
+  weapon.u64 = pd::custom::BotAs(weapon.u32);
+}
+
+// The simulants' reads of the match's weapon slots (botinv_score_all_weapons,
+// mp_get_weapon_slot_by_weapon_num, mp_has_shield) take g_MpWeapons[slot] straight from
+// the game's table: a custom weapon's slot index (47 and up) would read past it. The
+// weapon number the code just loaded is replaced by the right one
+// (pd::weapons::WeaponNumber); `slot` = which of the 6 slots.
+void PdHookBotSlotWeapon(PPCRegister& number, PPCRegister& slot) {
+  const uint8_t* base = HookBase();
+  const uint8_t index = base[pd::weapons::kGameSlots + slot.u32];
+  if (index < pd::weapons::kWeaponTableCount) return;  // the game's own read is right
+  number.u64 = pd::weapons::WeaponNumber(base, index);
 }
 
 // "Which model is this weapon drawn with?" (the third-person model, sub_821F4C68,

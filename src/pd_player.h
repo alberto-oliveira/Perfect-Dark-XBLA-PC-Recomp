@@ -176,7 +176,10 @@ inline int PlayerByName(const uint8_t* base, const std::string& name) {
 
 // ---- Requests from the test pipe ----------------------------------------------------
 
-enum class Action { kNone, kGive, kEquip, kLook, kFace, kTeleport, kTeleportNear, kPos };
+// kBots: log every simulant (pd_chr.h). face/tp near also take a simulant, written
+// bot0..bot7: its number is then kBotTarget + n.
+enum class Action { kNone, kGive, kEquip, kLook, kFace, kTeleport, kTeleportNear, kPos, kBots };
+constexpr int kBotTarget = 100;
 
 struct Request {
   Action action = Action::kNone;

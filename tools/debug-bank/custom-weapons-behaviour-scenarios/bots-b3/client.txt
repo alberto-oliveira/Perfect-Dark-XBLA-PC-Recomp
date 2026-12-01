@@ -1,0 +1,11 @@
+# Scenario "bots-b3": the client stays in the match while simulant 1 (Chronos) hunts it.
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 4000
+bots client-start
+waitsignal host-done 1 240
+bots client-end
+pos client-end
+shot bots-b3-client{copy}
+log bots-b3: client done

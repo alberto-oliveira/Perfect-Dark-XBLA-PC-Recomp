@@ -1,0 +1,51 @@
+# Scenario "bots-r1" (custom weapons behaviour, step 1): 2 copies. Runs after lobby-host.txt.
+# Adds 2 simulants through the menus (Game Setup > Simulants > Add Simulant), starts the
+# match, then checks the simulant test tools: `bots` lists them, `botgive` makes bot 0
+# hold the Carom LX and bot 1 the Chronos, and the [TEMP_BOTS] lines show whether they
+# switch to them and fire them.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+log bots-r1: simulants menu open
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 2         # the simulant list
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+log bots-r1: 2 simulants added
+shot bots-r1-menu
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Ready / Start
+waitmenu none 60
+wait 4000
+bots start
+botgive 0 0x52
+botgive 1 0x44
+wait 2000
+bots given
+tp near bot0 400
+face bot0
+wait 6000
+bots t6
+shot bots-r1-host
+tp near bot1 400
+face bot1
+wait 6000
+bots t12
+pos end
+signal host-done
+log bots-r1: host done

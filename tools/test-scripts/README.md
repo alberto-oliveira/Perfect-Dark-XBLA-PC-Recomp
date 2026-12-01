@@ -88,6 +88,7 @@ join order (the local player is always 0), so scripts are safer with names.
 | `tp <x> <y> <z> [theta]` | move there (onto the floor below that point), facing theta |
 | `tp near <player> <distance>` | move to `distance` units in front of that player, facing them |
 | `pos [tag]` | log every player's position, room, view, weapon and knockback speed |
+| `bots [tag]` | log every simulant: position, weapon and function, clip, damage taken, blur, cloak |
 | `track <frames>` / `track off` | log the local player like `pos` every N level frames |
 | `watchplayer <offset> <bytes>` | `watch` on the local player's struct (page-wide: noisy) |
 
@@ -143,6 +144,12 @@ current menu, and the selected option of an open dropdown.
 - `weapon-fixes-handson` (2 copies, `-ExtraArgs pd_file_override`): both players get the
   Carom LX, Chronos and the Chameleon, with their pickups in the weapon slots, then play
   by hand (the fixes after the friends' playtest).
+- `bots-handson` (2 copies + 3 simulants, `-ExtraArgs pd_file_override`): the game's
+  weapon slots are the custom weapons, so the simulants fetch and use them; both players
+  get all four, then play by hand.
+
+`face` and `tp near` also take a simulant, written `bot0` .. `bot7` (the host's order;
+joined PCs list simulants in another order).
 
 The Carom LX's development scenarios (bounces, hits, Stream, wall sweeps) need
 its debug code back: they are in `tools/debug-bank/ricochet-laser-scenarios/`. So do
@@ -150,4 +157,6 @@ Chronos's (probe, fire rate, slow, poison, tint, model, temporal effects):
 `tools/debug-bank/slow-gun-scenarios/`. The Chameleon's (fire rate, through walls, cloak seen by
 bystanders, Sonar Pulse and host rules, model) are in `tools/debug-bank/chameleon-scenarios/`.
 The weapon fixes' (Stream reach, Chronos haste/shield/deaths, damage on a Chameleon holder,
-power/fire rate/clip tuning) are in `tools/debug-bank/weapon-fixes-scenarios/`.
+power/fire rate/clip tuning) are in `tools/debug-bank/weapon-fixes-scenarios/`. The
+simulant and disarm ones (custom weapons for simulants, Chronos and the Carom on simulants,
+the client crash stress test) are in `tools/debug-bank/custom-weapons-behaviour-scenarios/`.

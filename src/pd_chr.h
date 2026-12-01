@@ -1,0 +1,137 @@
+// Characters that are not players: the multiplayer simulants (bots).
+//
+// In a multiplayer match the game keeps every character, players first and then the
+// simulants, in g_MpAllChrPtrs (mp_chr_to_chrindex, sub_821CF108, loops over it). A
+// simulant is a chr with an aibot (chr+724): the bot's brain, the N64 `struct aibot`
+// (the offsets below are the N64's and were checked in bot_tick_unpaused/chr_shoot).
+//
+// Simulants live on the host: the host runs their AI and shots (bot_tick sub_820C9150,
+// chr_shoot sub_8212EEF0), the joined PCs show copies.
+//
+// Header-only, like pd_player.h.
+#pragma once
+
+#include <cstdint>
+#include <cstdio>
+#include <string>
+
+#include "pd_player.h"
+
+namespace pd::chr {
+
+namespace pl = pd::player;
+
+constexpr uint32_t kMpNumChrs = 0x826414F4;     // s32 g_MpNumChrs
+constexpr uint32_t kMpAllChrPtrs = 0x826418C0;  // chrdata* g_MpAllChrPtrs[], players then simulants
+constexpr int kMaxMpChrs = 16;                  // 8 players + 8 simulants
+
+// chrdata
+constexpr uint32_t kChrProp = 28;     // the chr's prop (its position at prop+8)
+constexpr uint32_t kChrDamage = 256;  // f32 damage taken (0x100)
+constexpr uint32_t kChrBlur = 728;    // s16 blurdrugamount (dizziness)
+constexpr uint32_t kChrAibot = 724;   // the aibot, 0 for a player or a solo guard
+
+// aibot (N64 struct aibot)
+constexpr uint32_t kAibotAmmoHeld = 28;     // s32* ammoheld[ammo type]
+constexpr uint32_t kAibotWeapon = 32;       // s32 the weapon held
+constexpr uint32_t kAibotLoadedAmmo = 36;   // s32 loadedammo[2] (one per hand)
+constexpr uint32_t kAibotFlags = 76;        // u8: 0x80 inhill, 0x40 melee, 0x20 gunfunc (secondary)
+constexpr uint8_t kAibotSecondary = 0x20;
+
+// How many characters the match has (players and simulants).
+inline int ChrCount(const uint8_t* base) {
+  const int32_t n = int32_t(pl::LoadU32(base, kMpNumChrs));
+  return n < 0 ? 0 : (n > kMaxMpChrs ? kMaxMpChrs : n);
+}
+
+// The aibot of a chr, 0 for a player.
+inline uint32_t AibotOf(const uint8_t* base, uint32_t chr) { return chr ? pl::LoadU32(base, chr + kChrAibot) : 0; }
+inline bool IsBot(const uint8_t* base, uint32_t chr) { return AibotOf(base, chr) != 0; }
+
+// The n-th simulant's chr (0 = the first one), or 0 when there are fewer.
+inline uint32_t Bot(const uint8_t* base, int n) {
+  if (n < 0) return 0;
+  for (int i = 0; i < ChrCount(base); ++i) {
+    const uint32_t chr = pl::LoadU32(base, kMpAllChrPtrs + uint32_t(i) * 4);
+    if (IsBot(base, chr) && n-- == 0) return chr;
+  }
+  return 0;
+}
+
+// Which simulant a chr is (0 = the first), or -1 if it is not one.
+inline int BotNumber(const uint8_t* base, uint32_t chr) {
+  for (int n = 0;; ++n) {
+    const uint32_t bot = Bot(base, n);
+    if (!bot) return -1;
+    if (bot == chr) return n;
+  }
+}
+
+inline uint32_t PropOfChr(const uint8_t* base, uint32_t chr) { return chr ? pl::LoadU32(base, chr + kChrProp) : 0; }
+
+// A chr dying or dead (chr+7 actiontype: N64 ACT_DIE 4, ACT_DEAD 5) is not hit by our tests.
+constexpr uint32_t kChrActionType = 7;
+inline bool IsDown(const uint8_t* base, uint32_t chr) {
+  const int8_t action = int8_t(base[chr + kChrActionType]);
+  return action == 4 || action == 5;
+}
+
+// A simulant's body, for our own hit tests (a vertical capsule like a player's in
+// pd_ricochet.h): from its feet (chr+0xB8 ground) up to its height (chr+0x28), at its
+// prop's x/z. Out-of-range values fall back to a standing player's size.
+constexpr uint32_t kChrHeight = 0x28;
+constexpr uint32_t kChrGround = 0xB8;
+inline void BotBody(const uint8_t* base, uint32_t chr, pl::Vec* feet, pl::Vec* head) {
+  const pl::Vec at = pl::LoadVec(base, PropOfChr(base, chr) + pl::kPropPos);
+  float ground = pl::LoadF32(base, chr + kChrGround);
+  float height = pl::LoadF32(base, chr + kChrHeight);
+  if (!(ground > at.y - 400.0f && ground <= at.y)) ground = at.y - 100.0f;
+  if (!(height > 50.0f && height < 400.0f)) height = 185.0f;
+  *feet = {at.x, ground, at.z};
+  *head = {at.x, ground + height, at.z};
+}
+
+// ---- Multiplayer numbers ------------------------------------------------------------
+//
+// The player-hit message (chr_damage's send sub_822ABD68, the replay sub_821274A0) names
+// the attacker and the victim by their multiplayer number: players 0-7, simulants 8 and
+// up (8 + the simulant's config slot; the same on every PC). Each chr's config is in
+// g_MpAllChrConfigPtrs (0x82642030, parallel to g_MpAllChrPtrs): a player config (216
+// bytes each at 0x82641950) or a simulant config (116 bytes each at 0x826414F8). This is
+// how mp_chr_to_config_number sub_821CF188 turns one into the other.
+constexpr uint32_t kMpAllChrConfigPtrs = 0x82642030;
+constexpr uint32_t kBotConfigs = 0x826414F8;
+constexpr uint32_t kBotConfigSize = 116;
+
+// The chr with multiplayer number n, or 0.
+inline uint32_t ChrOfMpNumber(const uint8_t* base, int n) {
+  if (n < 0 || n >= 16) return 0;
+  const uint32_t want = n < 8 ? pl::kConfigs + uint32_t(n) * pl::kConfigSize
+                              : kBotConfigs + uint32_t(n - 8) * kBotConfigSize;
+  for (int i = 0; i < ChrCount(base); ++i) {
+    if (pl::LoadU32(base, kMpAllChrConfigPtrs + uint32_t(i) * 4) == want) {
+      return pl::LoadU32(base, kMpAllChrPtrs + uint32_t(i) * 4);
+    }
+  }
+  return 0;
+}
+
+// One line describing simulant n: position, weapon and function, clip, damage taken, blur.
+inline std::string DescribeBot(const uint8_t* base, int n) {
+  const uint32_t chr = Bot(base, n);
+  const uint32_t prop = PropOfChr(base, chr);
+  if (!prop) return "no bot " + std::to_string(n);
+  const uint32_t aibot = AibotOf(base, chr);
+  const pl::Vec pos = pl::LoadVec(base, prop + pl::kPropPos);
+  char text[256];
+  std::snprintf(text, sizeof(text),
+                "bot %d (chr %08X) at %.1f %.1f %.1f weapon %d %s clip %d/%d damage %.2f blur %d cloaked %d", n, chr, pos.x,
+                pos.y, pos.z, int(pl::LoadU32(base, aibot + kAibotWeapon)),
+                (base[aibot + kAibotFlags] & kAibotSecondary) ? "secondary" : "primary",
+                int(pl::LoadU32(base, aibot + kAibotLoadedAmmo)), int(pl::LoadU32(base, aibot + kAibotLoadedAmmo + 4)),
+                pl::LoadF32(base, chr + kChrDamage), int(pl::LoadS16(base, chr + kChrBlur)),
+                (pl::LoadU32(base, chr + 0x14) & 0x20000000) ? 1 : 0);  // chr->hidden CHRHFLAG_CLOAKED
+  return text;
+}
+
+}  // namespace pd::chr

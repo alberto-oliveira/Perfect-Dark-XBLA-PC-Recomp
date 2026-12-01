@@ -799,6 +799,120 @@ address = 0x8210A0B0
 name = "PdHookCustomHeldGunAfter"
 registers = ["r30"]
 
+# ---- Custom weapons: disarm -----------------------------------------------------------
+# bgun_disarm (sub_8217FED0) gives up on any weapon above 43 (RCP45): `cmpwi cr6,r29,43`
+# / `bgt` (N64 `weaponnum <= WEAPON_RCP45`; r29 = the right hand's weapon). A custom
+# weapon jumps past it, so a Disarm takes it from the player like any gun.
+[[midasm_hook]]
+address = 0x8217FF10
+name = "PdHookCustomPass"
+registers = ["r29"]
+jump_address_on_true = 0x8217FF18
+
+# ---- Custom weapons: simulants --------------------------------------------------------
+# Simulants fire through their own code (bot_tick_unpaused sub_820C6268, chr_shoot
+# sub_8212EEF0), which asks "is it the Laser / Mauler / Farsight / crossbow?" by weapon
+# number. At each check the custom weapon becomes the weapon it behaves like for
+# simulants (pd::custom::BotAs). Every register here is reloaded or overwritten before
+# its next use (docs/research/custom-weapons.md "Simulants: firing").
+
+# bot_tick_unpaused: `cmpwi r11,29` (aibot weapon): the Laser never reloads (clip 999).
+[[midasm_hook]]
+address = 0x820C6514
+name = "PdHookBotAs"
+registers = ["r11"]
+
+# bot_tick_unpaused: `cmpwi r11,6`: the Mauler charges its secondary.
+[[midasm_hook]]
+address = 0x820C85D0
+name = "PdHookBotAs"
+registers = ["r11"]
+
+# chr_shoot: `cmplwi r10,29` (gset weapon): the Laser always draws its beam.
+[[midasm_hook]]
+address = 0x8212F0AC
+name = "PdHookBotAs"
+registers = ["r10"]
+
+# chr_shoot: `cmplwi r9,22`: the Farsight's shot through walls (botact_shoot_farsight).
+[[midasm_hook]]
+address = 0x8212F3A0
+name = "PdHookBotAs"
+registers = ["r9"]
+
+# botact_shoot_farsight (sub_820CCE78): `cmpwi r11,22` (aibot weapon), the same question.
+[[midasm_hook]]
+address = 0x820CCEB0
+name = "PdHookBotAs"
+registers = ["r11"]
+
+# chr_shoot: the projectile launchers and the Mauler charge (`cmplwi r11,24` ... `6`).
+[[midasm_hook]]
+address = 0x8212F538
+name = "PdHookBotAs"
+registers = ["r11"]
+
+# chr_shoot: which projectile (`cmplwi r11,24` ... 27 = the crossbow's bolt).
+[[midasm_hook]]
+address = 0x8212F658
+name = "PdHookBotAs"
+registers = ["r11"]
+
+# chr_shoot: the weapons that draw a tracer beam (2-18, 20-22, 28-29, 36-43).
+[[midasm_hook]]
+address = 0x82130224
+name = "PdHookBotAs"
+registers = ["r11"]
+
+# The match's weapon slots as simulants read them: g_MpWeapons[slot] taken straight from
+# the game's table (r28/r9 = which slot). Right after the `lbzx` that loaded the weapon
+# number: botinv_score_all_weapons (r20), mp_get_weapon_slot_by_weapon_num (r4),
+# mp_has_shield (r5).
+[[midasm_hook]]
+address = 0x820CC1F0
+name = "PdHookBotSlotWeapon"
+registers = ["r20", "r28"]
+
+[[midasm_hook]]
+address = 0x820CB2EC
+name = "PdHookBotSlotWeapon"
+registers = ["r4", "r9"]
+
+[[midasm_hook]]
+address = 0x820CB294
+name = "PdHookBotSlotWeapon"
+registers = ["r5", "r9"]
+
+# Chronos on simulants (pd_slow.h, "Simulants"): the props tick (sub_821FAC50) calls
+# bot_tick (sub_820C9150, r3 = r31 = the simulant's prop) at two places. Before each
+# call a slowed or hasted simulant's clock is scaled; after it, put back.
+[[midasm_hook]]
+address = 0x821FB0C4
+name = "PdHookSlowBotClock"
+registers = ["r31"]
+
+[[midasm_hook]]
+address = 0x821FB0C8
+name = "PdHookSlowBotClockDone"
+
+[[midasm_hook]]
+address = 0x821FB27C
+name = "PdHookSlowBotClock"
+registers = ["r31"]
+
+[[midasm_hook]]
+address = 0x821FB280
+name = "PdHookSlowBotClockDone"
+
+# chr_shoot (sub_8212EEF0) just before it calls chr_create_fireslot (`bl 0x82118C70` at
+# 0x82130288; r1 = its frame: gset 144(r1), gun position 152(r1), where the shot ended
+# 200(r1); r28 = the chr): a simulant's Carom LX shot bounces, a cloaked Chameleon holder
+# is shown for a moment (main.cpp PdBotShot).
+[[midasm_hook]]
+address = 0x82130288
+name = "PdHookBotShot"
+registers = ["r1", "r28"]
+
 # ---- Custom weapons: the left hand (stage 4a) ---------------------------------------------
 # The weapon switch sub_8217C4A8 after setting both hands' weapon (0x8217C7FC, before
 # `bl inv_calculate_current_index`; r26 = player); the gun loader sub_8217B268 after

@@ -92,7 +92,7 @@ constexpr int kMaxBounces = 10;
 struct Segment {
   Vec from, to;
   int bounce = 0;
-  int victim = -1;
+  uint32_t victim = 0;  // the chr it ended on (a player or a simulant), 0 = none
   bool wall_end = false;
   Vec normal{};
 };
@@ -249,7 +249,8 @@ constexpr int8_t kBeamStream = -2;
 struct BeamInfo {
   bool active = false;
   uint32_t shot = 0;        // which shot it belongs to (its later bounces share it)
-  uint32_t shooter = 0;     // the shooter's player struct
+  uint32_t shooter = 0;     // the shooter's prop (a player's or a simulant's)
+  bool deals_damage = false;  // this PC deals its hits (the shooter's own PC; the host for a simulant)
   int bounce = 0;
   bool stream = false;
   uint8_t function = 0;

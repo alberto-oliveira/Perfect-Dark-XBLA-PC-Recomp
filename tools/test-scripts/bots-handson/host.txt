@@ -1,0 +1,49 @@
+# Scenario "bots-handson" (custom weapons behaviour + weapon fixes: the user's check by hand):
+# 2 copies + 3 simulants, left in the match; start with -ExtraArgs pd_file_override (the
+# custom guns' own model files). Runs after lobby-host.txt. The game's 6 weapon slots
+# are the custom weapons (Detonator, Carom LX, Chronos, Chameleon, Carom LX, Chronos), so
+# the simulants fetch them; both players get all four.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+
+pokeb 826418B0 2F
+pokeb 826418B1 30
+pokeb 826418B2 31
+pokeb 826418B3 32
+pokeb 826418B4 30
+pokeb 826418B5 31
+signal slots
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Ready / Start
+waitmenu none 60
+wait 5000
+give 0x51                 # Detonator Crossbow
+give 0x52                 # Carom LX
+give 0x44                 # Chronos
+give 0x4F                 # Chameleon
+equip 0x44
+log bots-handson: host ready, play by hand

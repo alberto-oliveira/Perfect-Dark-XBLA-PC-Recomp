@@ -1,0 +1,17 @@
+# Scenario "bots-b1": the client sets the same slots, readies, and logs its view.
+waitsignal slots 1 120
+pokeb 826418B0 2F
+pokeb 826418B1 30
+pokeb 826418B2 31
+pokeb 826418B3 32
+pokeb 826418B4 30
+pokeb 826418B5 31
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 4000
+bots client-start
+waitsignal host-done 1 180
+bots client-end
+shot bots-b1-client{copy}
+log bots-b1: client done

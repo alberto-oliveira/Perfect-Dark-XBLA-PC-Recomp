@@ -1,0 +1,9 @@
+# Scenario "bots-crash", client: stays in the match and watches.
+pick 825FA2F8
+signal ready-{copy}
+waitmenu none 120
+wait 4000
+give 0x52
+equip 0x52
+waitsignal host-done 1 400
+log bots-crash: client done

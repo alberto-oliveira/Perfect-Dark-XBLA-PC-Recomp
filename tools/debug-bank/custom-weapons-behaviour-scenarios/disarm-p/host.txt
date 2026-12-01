@@ -1,0 +1,87 @@
+# Scenario "disarm-p" (custom weapons behaviour, step 3): 2 copies, no simulants. Runs after
+# lobby-host.txt. For each custom weapon the client holds it, the host disarms the client
+# with the Unarmed secondary (Disarm), then walks onto the dropped gun and equips it.
+# Checks (logs): the client's "pos" weapon goes from the custom number to 1 (Unarmed); the
+# host's "pos" after "equip" shows the custom number (it picked the dropped gun up);
+# screenshots disarm-<weapon>-*.png show the dropped gun (custom model) and the host holding it.
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Ready / Start
+waitmenu none 60
+wait 4000
+give 1
+equip 1
+wait 2000
+btn rb                    # Unarmed: secondary = Disarm
+wait 1000
+
+# One round per weapon: the client signals armed-<w>, the host disarms, signals done-<w>.
+waitsignal armed-52 1 60
+tp near Zqclient 70
+face Zqclient
+wait 500
+trig 0 255 300
+wait 2000
+pos after-disarm-52
+shot disarm-52-host
+tp near Zqclient 15
+wait 1500
+equip 0x52
+wait 2500
+pos pickup-52
+shot disarm-52-pickup
+equip 1
+wait 2000
+signal done-52
+
+waitsignal armed-44 1 60
+tp near Zqclient 70
+face Zqclient
+wait 500
+trig 0 255 300
+wait 2000
+pos after-disarm-44
+tp near Zqclient 15
+wait 1500
+equip 0x44
+wait 2500
+pos pickup-44
+shot disarm-44-pickup
+equip 1
+wait 2000
+signal done-44
+
+waitsignal armed-4F 1 60
+tp near Zqclient 70
+face Zqclient
+wait 500
+trig 0 255 300
+wait 2000
+pos after-disarm-4F
+tp near Zqclient 15
+wait 1500
+equip 0x4F
+wait 2500
+pos pickup-4F
+shot disarm-4F-pickup
+equip 1
+wait 2000
+signal done-4F
+
+waitsignal armed-51 1 60
+tp near Zqclient 70
+face Zqclient
+wait 500
+trig 0 255 300
+wait 2000
+pos after-disarm-51
+tp near Zqclient 15
+wait 1500
+equip 0x51
+wait 2500
+pos pickup-51
+shot disarm-51-pickup
+signal done-51
+log disarm-p: host done

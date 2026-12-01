@@ -6136,6 +6136,12 @@ class PerfectDarkApp : public rex::ReXApp {
     auto set_player = [&](const std::string& text) {
       const bool numeric = !text.empty() && std::isdigit(static_cast<unsigned char>(text[0]));
       request.number = numeric ? std::atoi(text.c_str()) : -1;
+      // bot0..bot7: a simulant (pd_chr.h)
+      if (!numeric && text.size() > 3 && text.compare(0, 3, "bot") == 0 &&
+          std::isdigit(static_cast<unsigned char>(text[3]))) {
+        request.number = pd::player::kBotTarget + std::atoi(text.c_str() + 3);
+        return;
+      }
       if (!numeric) request.who = text;
     };
     if (c.verb == "give" || c.verb == "equip") {  // give|equip <weapon number>
@@ -6164,6 +6170,9 @@ class PerfectDarkApp : public rex::ReXApp {
       request.d = num(3);
     } else if (c.verb == "pos") {  // pos [tag]: log every player's position
       request.action = pd::player::Action::kPos;
+      request.tag = arg(0);
+    } else if (c.verb == "bots") {  // bots [tag]: log every simulant (weapon, clip, damage, cloak)
+      request.action = pd::player::Action::kBots;
       request.tag = arg(0);
     } else {
       return TestStep::kNotMine;

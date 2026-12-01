@@ -1,0 +1,67 @@
+# Scenario "bots-b1" (custom weapons behaviour, step 4): 2 copies + 2 simulants. Runs after
+# lobby-host.txt. Checks, from [TEMP_BOTS] / [TEMP_CHAM_DMG] lines:
+#   - forced: bot 0 fires the Carom LX (clip 999 = the Laser's no-reload) and the
+#     Chronos charge (function 1), bot 1 the Chameleon and the Detonator Crossbow; their
+#     hits on the host show as chr_damage lines with weapon 82/68/79/86;
+#   - free: with the game's 6 weapon slots set to the custom weapons (indices 47-50),
+#     the simulants pick them up and switch to them by themselves ("switches to").
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+
+# The 6 slots: Detonator, Carom, Chronos, Chameleon, Carom, Chronos (virtual indices).
+pokeb 826418B0 2F
+pokeb 826418B1 30
+pokeb 826418B2 31
+pokeb 826418B3 32
+pokeb 826418B4 30
+pokeb 826418B5 31
+signal slots
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Ready / Start
+waitmenu none 60
+wait 4000
+bots start
+botgive 0 0x52
+botgive 1 0x4F
+tp near bot0 500
+face bot0
+wait 8000
+bots carom-cham
+tp near bot1 500
+face bot1
+wait 8000
+bots cham
+botgive 0 0x44 1
+botgive 1 0x51
+tp near bot0 500
+face bot0
+wait 10000
+bots chronos-xbow
+shot bots-b1-forced
+botfree
+log bots-b1: free phase
+wait 30000
+bots free-end
+pos end
+signal host-done
+log bots-b1: host done
