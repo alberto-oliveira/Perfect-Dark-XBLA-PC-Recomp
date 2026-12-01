@@ -77,7 +77,6 @@ void PdSlowGunClock(uint8_t* base);
 void PdSlowGunClockDone(uint8_t* base);
 void PdSlowBotClock(uint8_t* base, uint32_t prop);
 void PdBotShot(PPCContext& ctx, uint8_t* base, uint32_t sp, uint32_t chr);
-void PdTempRoomCount(uint8_t* base);  // TEMP_CRASH
 void PdSlowBotClockDone(uint8_t* base);
 
 namespace {
@@ -1007,48 +1006,6 @@ void PdHookSlowBotClockDone() { PdSlowBotClockDone(HookBase()); }
 // frame, r28 = the chr): a simulant's Carom LX shot bounces, a Chameleon holder is shown
 // (main.cpp PdBotShot).
 void PdHookBotShot(PPCRegister& r1, PPCRegister& r28) { PdBotShot(HookContext(), HookBase(), r1.u32, r28.u32); }
-
-// TEMP_CRASH: the room renderer sub_820D9EA0 before it loads the visible-room count.
-void PdHookTempRoomCount() { PdTempRoomCount(HookBase()); }
-
-// TEMP_BOTS: botinv_tick's entry (sub_820CC318, r3 = the chr): a simulant a test made
-// hold one weapon (`botgive`, pd_chr.h) skips its weapon choice (return_on_true).
-bool PdHookBotInvTick(PPCRegister& r3) { return pd::chr::IsForced(HookBase(), r3.u32); }
-
-// TEMP_BOTS: botinv_switch_to_weapon's entry (sub_820CBC58; r3 chr, r4 weapon, r5
-// function): logs a simulant taking a custom weapon.
-void PdHookBotSwitchLog(PPCRegister& r3, PPCRegister& r4, PPCRegister& r5) {
-  // Every call counted, a line a second per simulant: how often the game asks for a switch
-  // (vanilla weapons and custom ones alike), and to what.
-  const uint8_t* base = HookBase();
-  const int bot = pd::chr::BotNumber(base, r3.u32);
-  if (bot < 0 || bot >= 8) return;
-  static uint32_t window[8] = {}, calls[8] = {};
-  const uint32_t frame = pd::player::LoadU32(base, pd::player::kLevelFrames);
-  ++calls[bot];
-  if (frame - window[bot] < 60 && frame >= window[bot]) return;
-  REXLOG_INFO("[TEMP_BOTS] bot {}: {} switch calls in the last second, now to weapon {} function {} (holds {})", bot,
-              calls[bot], int(r4.s32), int(r5.s32),
-              int(pd::player::LoadU32(base, pd::chr::AibotOf(base, r3.u32) + pd::chr::kAibotWeapon)));
-  window[bot] = frame;
-  calls[bot] = 0;
-}
-
-// TEMP_BOTS: chr_shoot (sub_8212EEF0) once it has the held weapon's gset (r10 = the gset
-// word: weapon, ..., function in the low byte; r28 = the chr): logs a simulant's shot
-// with a custom weapon (at most once a second per bot).
-void PdHookBotShotLog(PPCRegister& r10, PPCRegister& r28) {
-  const uint8_t* base = HookBase();
-  const uint32_t weapon = r10.u32 >> 24;
-  const int bot = pd::chr::BotNumber(base, r28.u32);
-  if (bot < 0 || bot >= 8 || !pd::custom::IsCustom(weapon)) return;
-  static uint32_t last[8] = {};
-  const uint32_t frame = pd::player::LoadU32(base, pd::player::kLevelFrames);
-  if (frame - last[bot] < 60 && frame >= last[bot]) return;
-  last[bot] = frame;
-  REXLOG_INFO("[TEMP_BOTS] bot {} shoots weapon {} function {} - {}", bot, weapon, r10.u32 & 0xFF,
-              pd::chr::DescribeBot(base, bot));
-}
 
 // ---- Custom weapons (pd_custom_weapons.h) ------------------------------------------
 // A few generic hooks, each placed at several addresses (perfect_dark_config.toml,

@@ -6171,20 +6171,9 @@ class PerfectDarkApp : public rex::ReXApp {
     } else if (c.verb == "pos") {  // pos [tag]: log every player's position
       request.action = pd::player::Action::kPos;
       request.tag = arg(0);
-    } else if (c.verb == "bots") {  // bots [tag]: log every simulant (TEMP_BOTS)
+    } else if (c.verb == "bots") {  // bots [tag]: log every simulant (weapon, clip, damage, cloak)
       request.action = pd::player::Action::kBots;
       request.tag = arg(0);
-    } else if (c.verb == "botgive") {  // botgive <bot> <weapon> [function 0|1]: the bot holds it (TEMP_BOTS)
-      request.action = pd::player::Action::kBotGive;
-      request.number = std::atoi(arg(0).c_str());
-      request.weapon = int(std::strtol(arg(1).c_str(), nullptr, 0));
-      request.function = std::atoi(arg(2).c_str());
-    } else if (c.verb == "botfree") {  // botfree: simulants choose their weapons again (TEMP_BOTS)
-      request.action = pd::player::Action::kBotFree;
-    } else if (c.verb == "botfreeze") {  // botfreeze <bot> [0|1]: the bot stands still (TEMP_BOTS)
-      request.action = pd::player::Action::kBotFreeze;
-      request.number = std::atoi(arg(0).c_str());
-      request.function = arg(1).empty() ? 1 : std::atoi(arg(1).c_str());
     } else {
       return TestStep::kNotMine;
     }

@@ -134,21 +134,4 @@ inline std::string DescribeBot(const uint8_t* base, int n) {
   return text;
 }
 
-// ---- Test tools: a simulant made to hold one weapon (TEMP_BOTS) ----------------------
-//
-// `botgive <bot> <weapon> [function]` gives a simulant a weapon and makes it hold it:
-// its weapon choice (botinv_tick) is skipped while g_forced[n] is set
-// (PdHookBotInvTick), so it keeps firing that weapon at whoever it attacks.
-struct Forced {
-  int weapon = 0;  // 0 = not forced
-  int function = 0;
-  bool frozen = false;  // `botfreeze`: its clock stopped (PdSlowBotClock), so it stands still
-};
-inline Forced g_forced[8];
-
-inline bool IsForced(const uint8_t* base, uint32_t chr) {
-  const int n = BotNumber(base, chr);
-  return n >= 0 && n < 8 && g_forced[n].weapon != 0;
-}
-
 }  // namespace pd::chr

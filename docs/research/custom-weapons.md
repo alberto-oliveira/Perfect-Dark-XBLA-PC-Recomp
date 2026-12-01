@@ -884,6 +884,18 @@ faster clock: the same idea as the player's move clock (0x820F4DB0), used for Ch
   the joined PCs too (`bots-b4`).
 - The game calls botinv_switch_to_weapon ~30 times a second for every simulant, vanilla
   weapons too (`bots-switch`).
+- **Room lists (client crash, 2026-11-30)**: portal_find_rooms sub_820DC1A8 copies only the
+  first 8 entries (16 bytes) of its start room list and then walks it to the -1; it stamps
+  each portal it passes in an array at 0x82629990 (+ portal × 2; the stamp counter byte is
+  0x825C1170). On a joined PC a simulant's room list could be longer than 7 rooms, so the
+  copy had no -1: garbage rooms, negative portal numbers, and stamps over the visible-room
+  count 0x82629910 (max 60; read by the room renderer sub_820D9EA0) and the prop list. Found
+  with a hardware write watch on that count. `RicoSafeRooms` now gives the game only real
+  rooms (0 to g_Vars+1244), at most 7 and a -1, everywhere the bounce code passes rooms.
+- The scenarios above (`disarm-p`, `bots-r1`, `bots-b1`, `bots-b3`, `bots-b4`,
+  `bots-switch`, `bots-crash`) need the debug code back (`botgive`, `botfreeze`, the logs):
+  both are in the debug bank (`tools/debug-bank/custom-weapons-behaviour.cpp`,
+  `tools/debug-bank/custom-weapons-behaviour-scenarios/`).
 - **To-do (future): simulants detonating Detonator bolts.** Vanilla simulants never detonate
   remote mines: botact_throw sets BOTFLAG_THREWREMOTEMINE, which nothing reads, and only the
   player's input calls player_activate_remote_mine_detonator. Taking the Detonator as the
