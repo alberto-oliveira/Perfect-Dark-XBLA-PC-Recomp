@@ -884,6 +884,13 @@ faster clock: the same idea as the player's move clock (0x820F4DB0), used for Ch
   the joined PCs too (`bots-b4`).
 - The game calls botinv_switch_to_weapon ~30 times a second for every simulant, vanilla
   weapons too (`bots-switch`).
+- **To-do (future): simulants detonating Detonator bolts.** Vanilla simulants never detonate
+  remote mines: botact_throw sets BOTFLAG_THREWREMOTEMINE, which nothing reads, and only the
+  player's input calls player_activate_remote_mine_detonator. Taking the Detonator as the
+  mine would also make them throw it (botact_is_weapon_throwable). Idea: tag a simulant's
+  Detonator bolts where chr_shoot makes them (result r3 at 0x8212F690, gset 144(r1)), and
+  have the host detonate a simulant's lodged bolts once an enemy is within the blast radius,
+  after an arming delay (both host settings); check who gets the frag.
 
 ## Test tools added (branch weapon-research)
 
