@@ -155,3 +155,20 @@ python -I tools\maps\metrics.py C:\pd-unpack\files
 | Spawns | 12 | the vanilla count, except G5/Complex/Pipes |
 | Spawn routes | median 33–62 m, max 75–128 m | |
 | Readability | not measured | bright, distinct-looking textures, a landmark per area (the guidelines in the plan) |
+
+## Engine mechanics (step 5, 2026-12-01)
+Setup objects are vanilla commands copied byte for byte, with the pad, model and flags patched (`tools/maps/pdmap/objects.py`). Their command lengths come from the jump table of `sub_821FD198` at 0x821FD1CC, which maps each type to `li r3, <words>`.
+
+| Mechanic | Template | Notes |
+|---|---|---|
+| Sliding door | Grid's door, model 0x81, 55 words | Needs three changes: clear **sibling** (+0xBC; Grid's door is half of a double door, and a stale sibling index crashed the game on load); clear **keyflags** (+0x74 = 0x2000 asks for a key, which the game checks even for automatic doors); add DOORFLAG_AUTOMATIC 0x10 (+0x70) and OBJFLAG_DOOR_HASPORTAL 0x10000000. |
+| Laser beam | a solo stage's laser (stage 0x27, model 0x9C) | Door type 11, door flags 0xC00 (damage on contact, unblockable). A gate is 4 beams stacked across a doorway. The waypoints treat it as a wall. |
+| Glass | Grid's glass, model 4, flags 0x04000B62 | Breakable. |
+| Lift | Base's lift, model 0x2E | Plus a tag (objtype 0x16, `tagnum`, relative command offset 1) and `activate_lift(n, tag)` in AI list 0x1001. The bots need four waypoints in a chain: wait (0x1405) – on (0x1805) – on – wait, each with the lift number. |
+
+**Pads** place and size objects. The bbox is in pad axes: x = up × look, y = up, z = look.
+- Doors and lasers: the thickness is on x and the width on up.
+- Glass: the width is on x and the thickness on up.
+- The door pad must lie inside a room, at floor height, in the wall plane. The game finds the door's portal by a line along x through the pad's centre.
+
+**The sky:** the no-fog table (0x825C14F0, 0x38 bytes per stage) has entries for all our slots, and a runtime patch of the slot's entry does land in memory. But even a copy of Villa's whole entry leaves the sky black on our slots: XBLA doesn't draw the sky from that table there. Custom maps therefore keep ceilings everywhere (open to the sky = black). The fog table is at 0x825C12B4 (0x2C bytes per entry).

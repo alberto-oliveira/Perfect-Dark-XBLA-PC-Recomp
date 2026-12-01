@@ -77,14 +77,33 @@ for k, a in enumerate(order):
     b = order[(k + 1) % len(order)]
     ra, rb = ring[a], ring[b]
     along = (a[1] * C) if a[0] != b[0] else (a[0] * C)   # the door's centre along the shared wall
-    MAP.door(ra, rb, along, width=260)
-for (i, j) in ((0, 1), (1, 0), (0, -1), (-1, 0)):
+    if {a, b} == {(0, -1), (1, -1)}:
+        # A laser gate between the south and south-east rooms: see and shoot
+        # through it, but it blocks the way and burns.
+        MAP.laser_gate(ra, rb, along, width=260, height=230)
+    else:
+        MAP.door(ra, rb, along, width=260)
+for (i, j) in ((1, 0), (0, -1), (-1, 0)):
     MAP.door(hall, ring[(i, j)], 0, width=300, height=280)
+# Step 5 mechanics ---------------------------------------------------------------
+# An automatic sliding door from the hall to the north room.
+MAP.door(hall, ring[(0, 1)], 0, width=200, height=240, slider=True)
 
 # Upper floor: its rooms joined; a balcony window over the hall from the middle one.
 MAP.door(upper[1], upper[0], C, width=300)
 MAP.door(upper[0], upper[-1], C, width=300)
-MAP.connect(hall, upper[0], (C // 2, H_RING + 110, -300), (C // 2, H_RING + 320, 300))   # waist-high sill
+# The balcony window over the hall: breakable glass above a waist-high sill.
+MAP.glass_window(hall, upper[0], 0, width=600, height=210, bottom=H_RING + 110)
+
+# A lift from the south-east room up to the upper floor above it.
+MAP.lift(ring[(1, -1)], upper[-1], 1250, -1250, wait=(-220, 0))
+
+# A deadly strip across the north room: a pit floor (red).
+ring[(-1, 1)].pit((-1450, 0, 900), (-1250, 0, 1100), tex=0x952)
+
+# The west side is darker: a dim corner.
+ring[(-1, -1)].ambient = (34, 32, 30)
+
 
 # North-east corner: stairs up through a hole in the ceiling to the upper floor.
 ne = ring[(1, 1)]
@@ -98,7 +117,7 @@ ring[(0, -1)].block((-150, 0, -1300), (150, 160, -1100), tex=T["concrete"])
 ring[(-1, 0)].block((-1100, 0, -150), (-900, 120, 150), tex=T["crate"])
 
 # Spawns (facing: 0 = +z, 90 = +x) and weapons.
-for pos, facing in [((-1200, 0, 1200), 135), ((0, 0, 1300), 180), ((1250, 0, 0), 270), ((1250, 0, -1250), 315),
+for pos, facing in [((-1200, 0, 1200), 135), ((0, 0, 1300), 180), ((1250, 0, 0), 270), ((1250, 0, -850), 315),
                     ((0, 0, -1420), 0), ((-1250, 0, -1250), 45), ((-1300, 0, 0), 90), ((1250, H_RING, 0), 270),
                     ((300, 0, -300), 315), ((-300, 0, 300), 135)]:
     MAP.spawn(pos, facing)

@@ -129,7 +129,11 @@ def _seg_poly(a, b, w):
     return True
 
 
-def add_waypoints(m, faces, pads, report):
+def add_waypoints(m, faces, pads, report, fixed=(), exclude=(), blockers=()):
+    """fixed: extra waypoints given as (pad, links to other fixed ones by index,
+    link to the nearby floor's waypoints?) - the lifts' pads. exclude: boxes
+    (x0, z0, x1, z1, y0, y1) where no waypoints are generated (lift shafts).
+    blockers: extra polygons the bots can't cross (laser gates)."""
     floors, walls = [], []
     for f in faces:
         if f.collide == FLOOR:
@@ -142,6 +146,16 @@ def add_waypoints(m, faces, pads, report):
             walls.append({"n": n, "d": sum(n[k] * f.pts[0][k] for k in range(3)), "pts": f.pts,
                           "box": tuple(min(p[k] for p in f.pts) for k in range(3)) +
                                  tuple(max(p[k] for p in f.pts) for k in range(3))})
+    for pts in blockers:
+        a_, b_, c_ = pts[0], pts[1], pts[2]
+        u = [b_[k] - a_[k] for k in range(3)]
+        v = [c_[k] - a_[k] for k in range(3)]
+        n = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+        ln = math.sqrt(sum(c * c for c in n)) or 1.0
+        n = tuple(c / ln for c in n)
+        walls.append({"n": n, "d": sum(n[k] * pts[0][k] for k in range(3)), "pts": pts,
+                      "box": tuple(min(p[k] for p in pts) for k in range(3)) +
+                             tuple(max(p[k] for p in pts) for k in range(3))})
     safe = [f for f in floors if not f["die"]]
 
     # 1. sample points
@@ -159,6 +173,8 @@ def add_waypoints(m, faces, pads, report):
                     continue
                 if _covered(floors, x, z, y):
                     continue        # inside a solid standing on this floor
+                if any(e[0] <= x <= e[2] and e[1] <= z <= e[3] and e[4] <= y <= e[5] for e in exclude):
+                    continue        # a lift shaft
                 points.append((x, y, z, fl["face"].room.index))
     # drop near-duplicates (faces sharing edges)
     uniq = []
@@ -201,12 +217,35 @@ def add_waypoints(m, faces, pads, report):
                     links[j].discard(i)
                     break
 
+    # 2b. the fixed points (lifts): appended after the generated ones
+    nfree = len(points)
+    for k, (pad, flinks, to_floor) in enumerate(fixed):
+        x, y, z = pad.pos
+        points.append((float(x), float(y) - 50, float(z), None))
+    for k, (pad, flinks, to_floor) in enumerate(fixed):
+        i = nfree + k
+        for f in flinks:
+            links[i].add(nfree + f)
+            links[nfree + f].add(i)
+        if to_floor:
+            near = sorted(range(nfree), key=lambda j: math.dist(points[j][:3], points[i][:3]))[:6]
+            got = 0
+            for j in near:
+                if math.dist(points[j][:3], points[i][:3]) <= LINK and walkable(points[i], points[j]):
+                    links[i].add(j)
+                    links[j].add(i)
+                    got += 1
+                    if got == 3:
+                        break
+            if not got:
+                report.warn(f"waypoints: a lift's wait point at {pad.pos} has no floor waypoint near it")
+
     # 3. groups
     group_of = {}
     groups = []
     by_room = defaultdict(list)
     for i, p in enumerate(points):
-        by_room[p[3]].append(i)
+        by_room[p[3] if p[3] is not None else -1].append(i)   # the lift points: a group of their own
     for room, members in sorted(by_room.items()):
         left = set(members)
         while left:
@@ -227,11 +266,13 @@ def add_waypoints(m, faces, pads, report):
             groups.append(cluster)
 
     first_pad = len(pads.pads)
-    for p in points:
+    for p in points[:nfree]:
         # Pads sit PAD_HEIGHT above the floor, as vanilla ones do: the bots check
         # they can see the next pad, and a pad at floor level hides behind the
         # edges of floors (they block sight), e.g. at the top of stairs.
         pads.pads.append(Pad(pos=(int(round(p[0])), int(round(p[1])) + PAD_HEIGHT, int(round(p[2])))))
+    for k, (pad, flinks, to_floor) in enumerate(fixed):
+        pads.pads.append(pad)                       # lift pads keep their own flags and lift number
     for i, p in enumerate(points):
         pads.waypoints.append(Waypoint(first_pad + i, group_of[i], sorted(links[i])))
     for gi, members in enumerate(groups):

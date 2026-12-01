@@ -204,6 +204,8 @@ class Map:
         self.settings = {}     # extra map.txt lines
         self.density = density # texels per unit
         self.cell = cell       # max face piece size for lighting
+        self.objects = []      # engine mechanics: (kind, dict) for build.py / objects.py
+        self.lifts = []
 
     def room(self, name, lo, hi, floor, wall, ceiling=None, ambient=(70, 70, 76), floortype=2, lit=1.0):
         r = Room(self, name, lo, hi, floor, wall, ceiling, ambient, floortype, lit)
@@ -228,10 +230,43 @@ class Map:
                     return op
         raise ValueError(f"rooms {a.name} and {b.name} do not touch")
 
-    def door(self, a, b, at, width=220, height=260, bottom=None):
+    def door(self, a, b, at, width=220, height=260, bottom=None, slider=False):
         """A doorway in the wall rooms a and b share: centred at `at` along the
         wall, `width` wide, from `bottom` (default: the higher of the two
-        floors) up `height`."""
+        floors) up `height`. slider=True puts an automatic sliding door in it
+        (it closes the portal when shut)."""
+        op = self._doorway(a, b, at, width, height, bottom)
+        if slider:
+            self.objects.append(("door", dict(opening=op)))
+        return op
+
+    def glass_window(self, a, b, at, width, height, bottom):
+        """A window between rooms a and b, glazed with breakable glass."""
+        op = self._doorway(a, b, at, width, height, bottom)
+        self.objects.append(("glass", dict(opening=op)))
+        return op
+
+    def laser_gate(self, a, b, at, width=220, height=220, beams=4, bottom=None):
+        """A doorway closed by laser beams: see and shoot through it, but
+        touching it hurts and it can't be crossed."""
+        op = self._doorway(a, b, at, width, height, bottom)
+        self.objects.append(("laser", dict(opening=op, beams=beams)))
+        return op
+
+    def lift(self, lower, upper, x, z, wait=(0, 200), wait_up=None):
+        """A lift between a room and the room right above it, at (x, z): a hole
+        in the upper room's floor and a platform going up and down. wait /
+        wait_up = where the bots wait for it at the bottom / top, as (dx, dz)
+        from the lift (default: the same for both)."""
+        from .objects import LIFT_HALF_X, LIFT_HALF_Z
+        hx, hz = LIFT_HALF_X + 25, LIFT_HALF_Z + 25
+        y = upper.lo[1]
+        op = self.connect(lower, upper, (x - hx, y, z - hz), (x + hx, y, z + hz))
+        self.lifts.append(dict(lower=lower, upper=upper, x=x, z=z, opening=op, wait=wait,
+                               wait_up=wait_up or wait, hole=(x - hx, z - hz, x + hx, z + hz)))
+        return op
+
+    def _doorway(self, a, b, at, width, height, bottom):
         for axis in (0, 2):
             for first, second in ((a, b), (b, a)):
                 if first.hi[axis] == second.lo[axis]:
@@ -295,7 +330,7 @@ class Map:
                 if axis == 1:
                     tex = r.floor_tex if sign < 0 else r.ceiling_tex
                     if tex is None:
-                        continue       # no ceiling: open to the sky
+                        continue       # no ceiling (shows black: XBLA draws no sky for our slots)
                     kind, collide = ("floor", FLOOR) if sign < 0 else ("ceiling", NOCOLLIDE)
                 else:
                     tex, kind, collide = r.wall_tex, "wall", WALL

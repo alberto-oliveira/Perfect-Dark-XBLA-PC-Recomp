@@ -1134,6 +1134,17 @@ uint32_t PdSoloStageSetup(PPCContext& ctx, uint8_t* base, uint32_t loaded) {
   if (index >= stages::kStageCount) return loaded;
   const uint8_t* entry = base + stages::kStages + index * stages::kStageEntrySize;
   const int stagenum = stages::S16(entry + stages::kStageId);
+  // A custom map (pd_custom_maps.h) has its own multiplayer setup, served as is.
+  // It has no hills or case spots (yet), so those scenarios are played as Combat.
+  if (pd::maps::FindByStage(uint32_t(stagenum))) {
+    const uint8_t scenario = base[stages::kMpSetupScenario];
+    if (!stages::ScenarioPlayableOnSoloStage(scenario)) {
+      base[stages::kMpSetupScenario] = stages::kScenarioCombat;
+      REXLOG_WARN("[maps] stage 0x{:02X}: scenario {} needs spots custom maps lack; playing Combat", stagenum,
+                  scenario);
+    }
+    return loaded;
+  }
   if (stages::SoloStageIndex(base, uint32_t(stagenum)) < 0) return loaded;  // a real arena
 
   // A scenario that needs hills or case spots, which the solo stages lack, is

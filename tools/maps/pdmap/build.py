@@ -389,8 +389,63 @@ def build(m, report=None, mats=None):
             cp = len(pads.pads)
             pads.pads.append(Pad(pos=(int(crate[0]), int(crate[1]) + PAD_HEIGHT, int(crate[2]))))
         weapon_pads.append((wp, cp))
+    # ---- engine mechanics: doors, glass, lasers, lifts (objects.py) ----
+    from . import objects
+    object_cmds = b""
+    for kind, a in m.objects:
+        op = a["opening"]
+        axis, coord, rect = op.axis, op.coord, op.rect
+        # the doorway's span along the wall and its height (rect is in the
+        # plane's other two axes, in x, y, z order)
+        if axis == 0:
+            (y0, w0, y1, w1) = rect
+        else:
+            (w0, y0, w1, y1) = rect
+        centre, width, height = (w0 + w1) / 2, w1 - w0, y1 - y0
+        if kind == "door":
+            pn = len(pads.pads)
+            pads.pads.append(objects.wall_pad(axis, coord, centre, y0, width, height, 20, "door"))
+            object_cmds += objects.door(pn)
+        elif kind == "glass":
+            pn = len(pads.pads)
+            pads.pads.append(objects.wall_pad(axis, coord, centre, y0, width, height, 0, "glass"))
+            object_cmds += objects.glass(pn)
+        elif kind == "laser":
+            n = a["beams"]
+            for k in range(n):
+                pn = len(pads.pads)
+                yb = y0 + 25 + (height - 70) * k / max(1, n - 1)
+                pads.pads.append(objects.wall_pad(axis, coord, centre, yb, width, 30, 8, "laser"))
+                object_cmds += objects.laser(pn)
+    fixed = []          # (pad, links to other fixed indices, link to the floor's waypoints)
+    exclude = []        # (x0, z0, x1, z1, y0, y1): no generated waypoints there
+    lift_activations = []
+    for n, L in enumerate(m.lifts, start=1):
+        ys = (L["lower"].lo[1], L["upper"].lo[1])
+        stops = []
+        for y in ys:
+            stops.append(len(pads.pads))
+            pads.pads.append(objects.lift_pad(L["x"], y, L["z"]))
+        object_cmds += objects.lift(n, stops)
+        lift_activations.append((n, n))
+        # The bots' pads: wait (bottom) - on (bottom) - on (top) - wait (top).
+        chain = objects.lift_ai_pads(n, L["x"], L["z"], ys, L["wait"])
+        if L["wait_up"] != L["wait"]:
+            top = objects.lift_ai_pads(n, L["x"], L["z"], ys, L["wait_up"])
+            chain[3] = top[3]
+        base = len(fixed)
+        for k, (pad, role, level) in enumerate(chain):
+            links = [base + k - 1] if k > 0 else []
+            if k < len(chain) - 1:
+                links.append(base + k + 1)
+            fixed.append((pad, links, role == "wait"))
+        x0, z0, x1, z1 = L["hole"]
+        exclude.append((x0 - 40, z0 - 40, x1 + 40, z1 + 40, ys[0] - 10, ys[1] + 10))
+
     from . import waypoints
-    wp_points, wp_links = waypoints.add_waypoints(m, faces, pads, report)
+    blockers = [a["opening"].polygon() for kind, a in m.objects if kind == "laser"]
+    wp_points, wp_links = waypoints.add_waypoints(m, faces, pads, report, fixed=fixed, exclude=exclude,
+                                                  blockers=blockers)
     pads_bytes = pads.write()
 
     # ---- setup ----
@@ -402,6 +457,8 @@ def build(m, report=None, mats=None):
         sw.add_weapon(wp, i)
         if cp is not None:
             sw.add_ammo_crate(cp)
+    sw.props += object_cmds
+    sw.lifts = lift_activations
     setup_bytes = sw.build()
 
     report.info(f"{nrooms} rooms, {len(m.openings)} portals, {len(faces)} faces, "
