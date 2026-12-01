@@ -216,6 +216,22 @@ class Map:
                     return op
         raise ValueError(f"rooms {a.name} and {b.name} do not touch")
 
+    def door(self, a, b, at, width=220, height=260, bottom=None):
+        """A doorway in the wall rooms a and b share: centred at `at` along the
+        wall, `width` wide, from `bottom` (default: the higher of the two
+        floors) up `height`."""
+        for axis in (0, 2):
+            for first, second in ((a, b), (b, a)):
+                if first.hi[axis] == second.lo[axis]:
+                    other = 2 if axis == 0 else 0
+                    y0 = max(a.lo[1], b.lo[1]) if bottom is None else bottom
+                    lo = [0, y0, 0]
+                    hi = [0, y0 + height, 0]
+                    lo[other], hi[other] = at - width / 2, at + width / 2
+                    lo[axis] = hi[axis] = first.hi[axis]
+                    return self.connect(a, b, lo, hi)
+        raise ValueError(f"rooms {a.name} and {b.name} share no wall")
+
     def spawn(self, pos, facing=0):
         """A player spawn point on the floor at pos; facing in degrees (0 = +z)."""
         self.spawns.append((tuple(pos), facing))

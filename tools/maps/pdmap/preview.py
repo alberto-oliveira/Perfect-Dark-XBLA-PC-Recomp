@@ -15,8 +15,10 @@ def render(m, faces, points, links, path, size=900):
     c = png.Canvas(size, size)
 
     def P(x, z):
-        # x to the right, z DOWN the image (so +z is "south")
-        return int(20 + (x - x0) * scale), int(20 + (z - z0) * scale)
+        # North (+z) up. PD's world is mirrored compared with a usual map: facing
+        # north in the game, +x is on your LEFT. So +x goes left here too, and
+        # the preview matches what you see in the game (and its radar).
+        return int(20 + (x1 - x) * scale), int(20 + (z1 - z) * scale)
 
     floors = sorted((f for f in faces if f.collide == FLOOR), key=lambda f: max(p[1] for p in f.pts))
     ys = [p[1] for f in floors for p in f.pts] or [0]
@@ -52,7 +54,7 @@ def render(m, faces, points, links, path, size=900):
         x, y = P(p[0], p[2])
         c.rect(x - 4, y - 4, x + 5, y + 5, (60, 220, 90))
         a = math.radians(facing)
-        c.line(x, y, int(x + 12 * math.sin(a)), int(y + 12 * math.cos(a)), (60, 220, 90))
+        c.line(x, y, int(x - 12 * math.sin(a)), int(y - 12 * math.cos(a)), (60, 220, 90))
     for (p, crate) in m.weapons:
         x, y = P(p[0], p[2])
         c.rect(x - 4, y - 4, x + 5, y + 5, (240, 200, 40))
