@@ -1,0 +1,51 @@
+# Scenario "bots-crash" (custom weapons behaviour: the client crash of 2026-11-30): 2 copies
+# + 3 simulants that fire the Carom LX Stream all the time (bounce beams on every PC).
+# Checks the [TEMP_CRASH] lines: the visible-room count, the bounce beams' display list.
+pick 825FA258
+waitmenu 825F9FA4
+pick 58B9
+waitmenu 825FAF74
+pick 5019
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8
+waitmenu none 60
+wait 4000
+botgive 0 0x52 1
+botgive 1 0x52 1
+botgive 2 0x52 1
+botgive 3 0x52 1
+give 0x52
+equip 0x52
+log bots-crash: simulants on the Stream
+wait 60000
+bots t60
+wait 60000
+bots t120
+wait 60000
+bots t180
+wait 120000
+signal host-done
+log bots-crash: host done

@@ -77,6 +77,7 @@ void PdSlowGunClock(uint8_t* base);
 void PdSlowGunClockDone(uint8_t* base);
 void PdSlowBotClock(uint8_t* base, uint32_t prop);
 void PdBotShot(PPCContext& ctx, uint8_t* base, uint32_t sp, uint32_t chr);
+void PdTempRoomCount(uint8_t* base);  // TEMP_CRASH
 void PdSlowBotClockDone(uint8_t* base);
 
 namespace {
@@ -1006,6 +1007,9 @@ void PdHookSlowBotClockDone() { PdSlowBotClockDone(HookBase()); }
 // frame, r28 = the chr): a simulant's Carom LX shot bounces, a Chameleon holder is shown
 // (main.cpp PdBotShot).
 void PdHookBotShot(PPCRegister& r1, PPCRegister& r28) { PdBotShot(HookContext(), HookBase(), r1.u32, r28.u32); }
+
+// TEMP_CRASH: the room renderer sub_820D9EA0 before it loads the visible-room count.
+void PdHookTempRoomCount() { PdTempRoomCount(HookBase()); }
 
 // TEMP_BOTS: botinv_tick's entry (sub_820CC318, r3 = the chr): a simulant a test made
 // hold one weapon (`botgive`, pd_chr.h) skips its weapon choice (return_on_true).

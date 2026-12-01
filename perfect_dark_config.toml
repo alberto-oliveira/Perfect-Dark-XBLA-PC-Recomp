@@ -1348,6 +1348,13 @@ registers = ["r3"]
 address = 0x820F29A4
 name = "PdHookTestPlayerTick"
 
+# TEMP_CRASH: the room renderer sub_820D9EA0 just before it loads the visible-room count
+# (`lwz r5,-26352(r21)` at 0x820D9F14): a count above 60 is logged and cut (client crash
+# 2026-11-30, count 0x7002 overflowed the stack).
+[[midasm_hook]]
+address = 0x820D9F14
+name = "PdHookTempRoomCount"
+
 # TEMP_BOTS: simulants in tests (pd_chr.h, `botgive`). botinv_tick's entry (sub_820CC318,
 # r3 = the chr): a simulant made to hold one weapon skips its weapon choice.
 [[midasm_hook]]
