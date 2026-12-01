@@ -1019,11 +1019,11 @@ name = "PdHookRicoStreamRange"
 registers = ["f27"]
 
 # chr_damage sub_82128200's entry (r3 chr, f1 damage, r6 gset): a custom weapon's hit is
-# scaled by its power (pd_weapon_tuning.h). Also the TEMP_CHAM_DMG log.
+# scaled by its power (pd_weapon_tuning.h).
 [[midasm_hook]]
 address = 0x82128200
 name = "PdHookCustomPower"
-registers = ["r3", "r6", "r7", "r8", "r9", "f1"]
+registers = ["r6", "f1"]
 
 # ---- The Slow Gun (src/pd_slow.h) -------------------------------------------------------
 # chr_damage sub_82128200 just before it sends a player hit (`bl sub_822ABD68`; r10 =

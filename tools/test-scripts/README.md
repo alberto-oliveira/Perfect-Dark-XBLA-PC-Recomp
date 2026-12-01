@@ -143,15 +143,11 @@ current menu, and the selected option of an open dropdown.
 - `weapon-fixes-handson` (2 copies, `-ExtraArgs pd_file_override`): both players get the
   Carom LX, Chronos and the Chameleon, with their pickups in the weapon slots, then play
   by hand (the fixes after the friends' playtest).
-- Weapon fixes, development (they read `[TEMP_FIX]` / `[TEMP_CHAM_DMG]` lines):
-  `fix-carom` (2 copies: the Stream's reach), `fix-chronos` (3 copies: haste, global slow
-  motion off, shield, clip 3 and the charge, fire rate, deaths), `fix-chronos-death`
-  (2 copies: a slowed death's respawn time), `cham-dmg`, `cham-dmg2`, `cham-dmg3` (2
-  copies: the health a Chameleon holder loses to each weapon; the Carom's double hit),
-  `tuning` (2 copies: every custom gun's power, fire rate and clip set by the host).
 
 The Carom LX's development scenarios (bounces, hits, Stream, wall sweeps) need
 its debug code back: they are in `tools/debug-bank/ricochet-laser-scenarios/`. So do
 Chronos's (probe, fire rate, slow, poison, tint, model, temporal effects):
 `tools/debug-bank/slow-gun-scenarios/`. The Chameleon's (fire rate, through walls, cloak seen by
 bystanders, Sonar Pulse and host rules, model) are in `tools/debug-bank/chameleon-scenarios/`.
+The weapon fixes' (Stream reach, Chronos haste/shield/deaths, damage on a Chameleon holder,
+power/fire rate/clip tuning) are in `tools/debug-bank/weapon-fixes-scenarios/`.

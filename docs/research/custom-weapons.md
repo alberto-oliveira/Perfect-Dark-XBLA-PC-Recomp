@@ -705,8 +705,9 @@ its recoil settings).
 ## Fixes and tunings after the playtest (branch weapon-fixes, 2026-11-30)
 
 The friends' playtest of the Carom LX, Chronos and the Chameleon found these problems.
-Each fix was checked with a scenario in `tools/test-scripts/` (fix-carom, fix-chronos,
-fix-chronos-death, cham-dmg, cham-dmg2, cham-dmg3).
+Each fix was checked with a scenario (fix-carom, fix-chronos, fix-chronos-death, cham-dmg,
+cham-dmg2, cham-dmg3; now in `tools/debug-bank/weapon-fixes-scenarios/` with their debug
+code, `tools/debug-bank/weapon-fixes.cpp`).
 
 | Problem | Cause | Fix |
 |---|---|---|
@@ -727,8 +728,9 @@ no longer fires after the 8-frame recoil; `pd_cham_recovery` 22 gives 2 shots a 
 
 "A Chameleon holder dies to one shot": not reproduced. Falcon 2, Magnum, Chameleon (300
 and 1500 units) and Carom hits on a cloaked holder took the same health as on anyone
-else. The only extra damage found was the Carom's double hit above (on anyone). The
-probe (TEMP_CHAM_DMG) stays in until the hands-on. Two things the probe showed:
+else. The only extra damage found was the Carom's double hit above (on anyone), and the
+hands-on found no one-shot either. Two things the probe (TEMP_CHAM_DMG, now in the debug
+bank) showed:
 - A player hit's health loss is damage × 0.125 (the hit message's f2), × 2 for hitpart
   15 (the head); the other hit parts made no difference.
 - `HookContext()` is the guest thread's context, not the `PPCContext` copy our code passes
@@ -767,7 +769,7 @@ host blob (XBOW v2, RICO v3, SLOW v6, CHAM v3):
   (`chr_damage_by_explosion`), so the Detonator's blast is not scaled. A bolt's hit
   carries the bolt object's own gset (weapon 86, at obj+92), so a bolt in
   `g_detonator_bolts` takes the Detonator's power.
-- Scenario `tuning` (2 copies): Detonator bolt 1 -> 3 at 300%, shots 0.15 s apart at 200%,
+- Scenario `tuning` (2 copies, now in the debug bank): Detonator bolt 1 -> 3 at 300%, shots 0.15 s apart at 200%,
   clip 3; Carom 1 -> 2 at 200%, 0.8 s apart at 50% (as made 0.4 s); Chronos 0.6 -> 1.2,
   ~1.1 s apart at 200%, clip 5; Chameleon 1.1 -> 0.55 at 50%, 1.0 s apart at 50%, clip 4.
   The client received every host value.
