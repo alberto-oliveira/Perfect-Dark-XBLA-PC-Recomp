@@ -1,6 +1,6 @@
 # A multiplayer stage editor for the PD recomp: feasibility and plan
 
-Status (2026-11-21): planned only, not started. It replaces an earlier idea of porting GoldenEye's Archives, Bunker and Caverns; those maps could later be rebuilt by hand in the editor. When work starts, check the addresses below against the code as it is then, and choose the editor toolchain.
+Status (2026-11-21): planned only, not started. **Replaced on 2026-12-01 by `docs/plans/custom-maps.md`**: Claude now designs the layouts as Python map scripts, so no editor toolchain is needed. The format notes below are still valid, except "no offline decoder": `tools/models/pdunpack` decodes Textures.raw and PackedSegFile offline. When work starts, check the addresses below against the code as it is then.
 
 ## Context
 You want to make your own multiplayer stages for the PD XBLA recomp and play them online with simulants. The editor doesn't have to run inside the game. It can be a separate application whose output the game picks up.

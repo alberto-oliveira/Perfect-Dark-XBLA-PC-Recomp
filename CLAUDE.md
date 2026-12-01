@@ -40,6 +40,13 @@ This file describes the workflow for perfect dark modding using Claude Code. Som
 - `dev` is the integration branch: mod branches start from `dev`, and their PRs go to `dev`.
 - `main` only receives `dev` when I decide to; Claude doesn't open PRs to `main`.
 
+## Custom maps mod (2026-11-30)
+
+- Plan: `docs/plans/custom-maps.md`, branch `custom-maps`. Claude creates the branch from `dev` itself.
+- For this mod, Claude runs test copies and scripted scenarios without asking first, and closes them with `Stop-Process -Name perfect_dark -Force`. This overrides "asks me each time" above.
+- Claude commits each step once its own scripted test passes. My hands-on tests (visuals, how it feels, fun) all come at the end of development, before cleanup and the PR.
+- Map design follows the maps we like (Area 52, Complex, Felicity, Fortress, Temple, Villa, Warehouse, G5 Building, Grid) and avoids what makes the disliked ones bad (Base, Sewers, Car Park, Ruins, Pipes). Ravine and Skedar are OK.
+
 ## Ground-rules
 
 - While this project has been forked from another repository, this project is personal and UNDER NO CIRCUMSTANCES you should do anything that affects the project it has been forked from
