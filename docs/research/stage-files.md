@@ -171,4 +171,23 @@ Setup objects are vanilla commands copied byte for byte, with the pad, model and
 - Glass: the width is on x and the thickness on up.
 - The door pad must lie inside a room, at floor height, in the wall plane. The game finds the door's portal by a line along x through the pad's centre.
 
-**The sky:** the no-fog table (0x825C14F0, 0x38 bytes per stage) has entries for all our slots, and a runtime patch of the slot's entry does land in memory. But even a copy of Villa's whole entry leaves the sky black on our slots: XBLA doesn't draw the sky from that table there. Custom maps therefore keep ceilings everywhere (open to the sky = black). The fog table is at 0x825C12B4 (0x2C bytes per entry).
+**The sky (solved 2026-12-03):** XBLA doesn't draw the N64 sky from the env tables. Its sky renderer (sub_8223B0C8, which still holds the N64 "sky appears to cover two opposite corners" string) takes the classic path only when the byte at 0x82656744 is set. Otherwise it draws the remastered skybox that the pointer at 0x82644720 points to (one or two models, sub_82238A68 / sub_822390E0). lv_init (sub_8218A528) sets that pointer once per level: sub_8223AF80 stores the stage at 0x826446A4, then stores the result of sub_822397C8, a switch on the stage number (9 to 79, jump table 0x822397EC), at 0x8223AFC8. There are 9 skyboxes (0x825E9F58 to 0x825E9F98, 8 bytes apart). 36 stages fall to the default 0x82644750 (no model = black), our custom slots among them.
+
+Experiments (Villa's own files as a custom map, from the same open-air point):
+- On Villa's stage the sky is blue; on a custom slot it is black.
+- Copying Villa's no-fog env entry into the slot's entry before the level loads: the live env then matches Villa's, and the sky is still black. Zeroing the env sky on Villa mid-match changes nothing either. The env is not what decides the XBLA sky.
+- Fix: a hook at 0x8223AFC8 (PdMapSky) replaces the skybox with the one sub_822397C8 gives for the map's `sky = <stage>`. The sky then draws, identical to Villa's, on both PCs.
+
+| Skybox | Look | Stages |
+|---|---|---|
+| 0x825E9F58 | bright day: sun glare, blue, a few stars (one model) | 0x16 0x2A 0x32 |
+| 0x825E9F60 | space night, green aurora | 0x34 |
+| 0x825E9F68 | orange sunset clouds | 0x1C |
+| 0x825E9F70 | storm clouds with a break of light | 0x31 |
+| 0x825E9F78 | grey storm clouds | 0x21 0x27 |
+| 0x825E9F80 | dark reddish night clouds | 0x09 0x19 0x2F 0x35 0x3B |
+| 0x825E9F88 | brown smoggy overcast | 0x17 0x1D 0x1F 0x20 0x29 0x39 0x3C 0x3D 0x41-0x44 0x47 |
+| 0x825E9F90 | clear starry night | 0x22 0x30 0x37 |
+| 0x825E9F98 | blue day with clouds | 0x25 0x26 0x2C 0x2D 0x45 0x4F |
+
+Map scripts pick one with `MAP.sky = "<name>"` (pdmap/geom.py SKIES).

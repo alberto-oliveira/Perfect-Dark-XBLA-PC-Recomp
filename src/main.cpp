@@ -3727,6 +3727,29 @@ void PdMapMechanicsTick(PPCContext& ctx, uint8_t* base) {
   }
 }
 
+// ---- Custom map skies ----------------------------------------------------------------
+// XBLA draws a sky as one of 9 remastered skybox models, chosen per stage at level load
+// by sub_822397C8 (a switch on the stage number). Stages outside its list, our custom
+// slots among them, get none, and an open roof shows black. (The env tables, which
+// the N64 sky used, don't matter here: the XBLA path never reads them.) A custom map
+// borrows a stage's skybox with "sky = <stage number>" in its map.txt, e.g. 0x45 =
+// Villa's blue sky with clouds.
+constexpr uint32_t kSkyStage = 0x826446A4;  // sub_8223AF80 stores the level's stage here first
+
+uint32_t PdMapSky(PPCContext& ctx, uint8_t* base, uint32_t skybox) {
+  const uint32_t stage = pd::player::LoadU32(base, kSkyStage);
+  const pd::maps::Map* map = pd::maps::FindByStage(stage);
+  if (!map) return skybox;
+  const auto it = map->settings.find("sky");
+  if (it == map->settings.end()) return skybox;
+  const uint32_t donor = uint32_t(std::strtoul(it->second.c_str(), nullptr, 0));
+  PPCContext call = ctx;
+  call.r3.u64 = donor;
+  sub_822397C8(call, base);  // the game's own choice for the donor stage
+  REXLOG_INFO("[maps] {}: the sky of stage 0x{:02X} (skybox {:08X})", map->folder, donor, call.r3.u32);
+  return call.r3.u32;
+}
+
 void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   namespace pl = pd::player;
   const uint32_t player = pl::Player(base, 0);

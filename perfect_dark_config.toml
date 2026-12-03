@@ -1356,3 +1356,13 @@ name = "PdHookTestPlayerTick"
 address = 0x821039C0
 name = "PdHookMapGravity"
 registers = ["f13", "r11"]
+
+# ---- Custom map skies (main.cpp PdMapSky) ----------------------------------------------
+# lv_init's sky setup (sub_8223AF80) stores the stage's skybox, chosen by sub_822397C8
+# (a switch on the stage number; our custom slots get none = a black sky), at
+# 0x82644720 with this stw (r3 = the skybox). A custom map's "sky = <stage>" borrows
+# that stage's skybox.
+[[midasm_hook]]
+address = 0x8223AFC8
+name = "PdHookMapSky"
+registers = ["r3"]

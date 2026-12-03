@@ -1,0 +1,4 @@
+# TEMP_SKY: log the Arena table (g_MpArenas, 17 x 6 bytes) from the lobby.
+
+peek 825DD560 104 arenas
+log sky-probe: done

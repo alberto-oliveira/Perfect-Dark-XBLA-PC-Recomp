@@ -216,6 +216,23 @@ class Room:
         return self
 
 
+# The XBLA skyboxes a map can borrow (Map.sky), by the stage that has each one: XBLA
+# draws a sky as one of 9 remastered models chosen per stage number (src/main.cpp
+# PdMapSky; screenshots in docs/research/stage-files.md). Without one, open-roofed
+# rooms show black.
+SKIES = {
+    "sunny": 0x16,        # bright day: sun glare, blue sky, a few stars
+    "aurora": 0x34,       # space night with green aurora (Attack Ship)
+    "sunset": 0x1C,       # orange sunset clouds (Crash Site)
+    "storm_light": 0x31,  # storm clouds with a break of light (Air Force One)
+    "storm": 0x21,        # grey storm clouds
+    "red_night": 0x09,    # dark reddish night clouds
+    "smog": 0x1D,         # brown smoggy overcast (Chicago)
+    "night": 0x30,        # clear starry night (Defection)
+    "blue_day": 0x45,     # blue day with clouds (Villa)
+}
+
+
 class Map:
     def __init__(self, name, density=0.4, cell=240):
         self.name = name
@@ -231,6 +248,7 @@ class Map:
         self.teleports = []    # our mechanics (src/pd_map_mechanics.h), written to map.txt
         self.jumps = []
         self.zones = []
+        self.sky = None        # a SKIES name: the sky seen through open roofs (None = black)
 
     def room(self, name, lo, hi, floor, wall, ceiling=None, ambient=(70, 70, 76), floortype=2, lit=1.0):
         r = Room(self, name, lo, hi, floor, wall, ceiling, ambient, floortype, lit)
@@ -298,8 +316,10 @@ class Map:
         self.zones.append(dict(kind=kind, lo=tuple(lo), hi=tuple(hi), factor=factor))
 
     def mechanics_settings(self):
-        """The map.txt lines for our mechanics."""
+        """The map.txt lines for our mechanics (and the sky)."""
         out = {}
+        if self.sky:
+            out["sky"] = f"0x{SKIES[self.sky]:02X}"
         for i, t in enumerate(self.teleports, 1):
             (x, y, z), (tx, ty, tz) = t["pos"], t["dest"]
             out[f"teleport{i}"] = f"{x} {y} {z} {t['radius']} {tx} {ty} {tz} {t['facing']}"

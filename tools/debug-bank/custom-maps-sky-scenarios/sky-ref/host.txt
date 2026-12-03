@@ -1,0 +1,54 @@
+# TEMP_SKY scenario "sky-ref" (2 copies): Villa's sky, vanilla (sky-ref) or its files on
+# a custom slot (sky-copy). Screenshots looking up and around, then the env, stage
+# and env-table memory, to compare the two.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choose 825DDF58 11        # Villa (vanilla, stage 0x45)
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 3000
+tp -4264 -583 -2339 0
+wait 600
+pos sky-ref
+look 0 60
+wait 400
+shot sky-ref-up
+look 90 20
+wait 400
+shot sky-ref-w
+look 180 20
+wait 400
+shot sky-ref-s
+look 270 20
+wait 400
+shot sky-ref-e
+peek 825C1150 4 stageindex
+peek 825C1180 128 env
+peek 82629D00 128 envglobals
+peek 825C2790 3416 stages
+peek 825C1288 616 fogtable
+peek 825C14F0 4096 nofogtable
+# Our slot's live env values into Villa's: does the sky change mid-match?
+poke 825C1188 00000000
+poke 825C1190 00000000
+poke 825C119C 41f00000
+poke 825C11A0 41f00000
+poke 825C11A4 41f00000
+poke 825C11C4 00000000
+poke 825C11C8 00000000
+poke 825C11CC 00000000
+look 0 60
+wait 800
+shot sky-ref-poked
+log sky-ref: done
