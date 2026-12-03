@@ -101,6 +101,18 @@ MAP.lift(ring[(1, -1)], upper[-1], 1250, -1250, wait=(-220, 0))
 # A deadly strip across the north room: a pit floor (red).
 ring[(-1, 1)].pit((-1450, 0, 900), (-1250, 0, 1100), tex=0x952)
 
+# Step 6 mechanics ---------------------------------------------------------------
+# A teleporter in the west room to the upper floor's north room.
+ring[(-1, 0)].teleporter((-1300, 0, 300), (800, H_RING, 1000), facing=270)
+# A high platform in the hall's north-west corner, reached only by a jump pad;
+# a weapon waits on top. The hall has low gravity: floaty jumps and falls.
+hall.block((-500, 0, 250), (-250, 300, 500), tex=T["concrete"])
+hall.jump_pad((0, 0, -200), (-375, 300, 375), apex=150)
+MAP.zone("gravity", (-500, 0, -500), (500, H_HALL, 500), 0.45)
+# A speed strip down the middle of the north room.
+ring[(0, 1)].decal((-100, 0, 560), (100, 0, 1440), tex=0x276)
+MAP.zone("speed", (-100, 0, 560), (100, H_RING, 1440), 1.6)
+
 # The west side is darker: a dim corner.
 ring[(-1, -1)].ambient = (34, 32, 30)
 
@@ -122,5 +134,5 @@ for pos, facing in [((-1200, 0, 1200), 135), ((0, 0, 1300), 180), ((1250, 0, 0),
                     ((300, 0, -300), 315), ((-300, 0, 300), 135)]:
     MAP.spawn(pos, facing)
 for pos in [(0, 0, 0), (-1000, 0, 1000), (1000, 0, -1000), (0, 0, -1000), (-1000, 120, 0),
-            (1000, H_RING, 1000), (1000, H_RING, -1000), (0, 0, 1000)]:
+            (1000, H_RING, 1000), (1000, H_RING, -1000), (0, 0, 1000), (-375, 300, 375)]:
     MAP.weapon(pos)

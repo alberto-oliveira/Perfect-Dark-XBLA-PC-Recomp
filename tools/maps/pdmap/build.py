@@ -438,9 +438,17 @@ def build(m, report=None, mats=None):
             links = [base + k - 1] if k > 0 else []
             if k < len(chain) - 1:
                 links.append(base + k + 1)
-            fixed.append((pad, links, role == "wait"))
+            fixed.append((pad, links, role == "wait", []))
         x0, z0, x1, z1 = L["hole"]
         exclude.append((x0 - 40, z0 - 40, x1 + 40, z1 + 40, ys[0] - 10, ys[1] + 10))
+
+    # Teleporters: a waypoint on the pad and one at the destination, linked ONE
+    # way (pad -> destination), each also joined to its floor's waypoints.
+    for t in m.teleports:
+        (x, y, z), (tx, ty, tz) = t["pos"], t["dest"]
+        base = len(fixed)
+        fixed.append((Pad(pos=(int(x), int(y) + 50, int(z))), [], True, [base + 1]))
+        fixed.append((Pad(pos=(int(tx), int(ty) + 50, int(tz))), [], True, []))
 
     from . import waypoints
     blockers = [a["opening"].polygon() for kind, a in m.objects if kind == "laser"]

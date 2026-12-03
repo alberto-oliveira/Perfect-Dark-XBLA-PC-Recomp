@@ -58,6 +58,7 @@ void PdPropEnable(PPCContext& ctx, uint8_t* base, uint32_t prop);
 bool PdMakeCrateWithoutAmmo(uint8_t* base, uint32_t crate_obj);
 uint32_t PdSoloStageSetup(PPCContext& ctx, uint8_t* base, uint32_t loaded);
 uint32_t PdStageNameText(const uint8_t* base, uint32_t offset, uint32_t text);
+void PdMapGravity(PPCRegister& f13, PPCRegister& r11);
 uint32_t PdArenaRowLabel(PPCContext& ctx, uint8_t* base);
 bool PdRandomArena(uint32_t* stage);
 
@@ -1094,3 +1095,7 @@ void PdHookCustomFireLocal(PPCRegister& r11) {
   pd::crossbow::g_firing_weapon = r11.u32;
   PdHookCustomAsBase(r11);
 }
+
+// ---- Custom map mechanics (pd_map_mechanics.h) ------------------------------------------
+// The walk tick's fall step, gravity just loaded into f13 (0x821039C0): gravity zones.
+void PdHookMapGravity(PPCRegister& f13, PPCRegister& r11) { PdMapGravity(f13, r11); }

@@ -44,6 +44,8 @@ def export(script, out=None):
         f.write(f"name = {m.name}\n")
         for k, v in m.settings.items():
             f.write(f"{k} = {v}\n")
+        for k, v in m.mechanics_settings().items():
+            f.write(f"{k} = {v}\n")
     preview.render(m, extra["faces"], extra["points"], extra["links"], os.path.join(out, "preview.png"))
     text = "\n".join(report.lines + [f"WARNING: {w}" for w in report.warnings])
     with open(os.path.join(out, "report.txt"), "w", encoding="utf-8") as f:

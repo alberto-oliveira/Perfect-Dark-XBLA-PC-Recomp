@@ -1,0 +1,60 @@
+# Scenario "custom-mech6" (2 copies): the pilot map's own mechanics (step 6).
+# Game theta: 0 = +z (north), 90 = -x (west), 180 = -z, 270 = +x (east).
+# tp needs a point inside a room: floor + 50.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choose 825DDF58 27        # the first custom map
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 58 30
+log custom-mech6: in the match
+wait 2500
+
+# 1. The teleporter in the west room (pad at -1300, 300) -> upper floor (800, 350, 1000).
+tp -1300 50 120 0
+look 0 -20
+wait 500
+shot mech6-teleporter
+stick 0 32000 700
+wait 1200
+pos teleported
+shot mech6-teleported
+
+# 2. The jump pad in the hall (pad at 0, -200) -> the platform (-375, 300, 375).
+tp 0 50 -420 0
+look 0 0
+wait 500
+track 10
+stick 0 32000 500
+wait 900
+shot mech6-flight
+wait 3500
+track off
+pos jumped
+shot mech6-platform
+
+# 3. The speed strip in the north room (x -100..100, z 560..1440): walk 1 s on it,
+# then 1 s in the south-west room (a clear run north) for comparison.
+tp 0 50 600 0
+wait 400
+pos speed-start
+stick 0 32000 1000
+pos speed-end
+tp -1000 50 -1400 0
+wait 400
+pos normal-start
+stick 0 32000 1000
+pos normal-end
+signal host-done
+log custom-mech6: done

@@ -15,6 +15,8 @@
 #include <cstdio>
 #include <string>
 
+#include <rex/kernel/xam/netplay.h>
+
 #include "pd_player.h"
 
 namespace pd::chr {
@@ -42,6 +44,21 @@ constexpr uint8_t kAibotSecondary = 0x20;
 inline int ChrCount(const uint8_t* base) {
   const int32_t n = int32_t(pl::LoadU32(base, kMpNumChrs));
   return n < 0 ? 0 : (n > kMaxMpChrs ? kMaxMpChrs : n);
+}
+
+// Does this PC run the simulants (each frame's work on them)? The host does, and so does
+// a PC playing alone; a joined PC only shows them (the host sends where they are). It
+// stays "joined" for the whole level: when the host leaves, a joined PC stops being in
+// a joined session while it still tears the level down, and its simulants' chrs are
+// stale by then (reading their aibots crashed: 0x0E000390, December 2026).
+inline bool RunsSimulants(const uint8_t* base) {
+  static uint32_t last_frame = 0;
+  static bool joined_this_level = false;
+  const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
+  if (frame < last_frame) joined_this_level = false;  // a new level started
+  last_frame = frame;
+  if (rex::kernel::xam::netplay::IsJoinedSession()) joined_this_level = true;
+  return !joined_this_level;
 }
 
 // The aibot of a chr, 0 for a player.

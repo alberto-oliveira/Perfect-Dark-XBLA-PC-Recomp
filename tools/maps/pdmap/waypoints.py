@@ -131,7 +131,8 @@ def _seg_poly(a, b, w):
 
 def add_waypoints(m, faces, pads, report, fixed=(), exclude=(), blockers=()):
     """fixed: extra waypoints given as (pad, links to other fixed ones by index,
-    link to the nearby floor's waypoints?) - the lifts' pads. exclude: boxes
+    link to the nearby floor's waypoints?, one-way links to other fixed ones):
+    the lifts' and teleporters' pads. exclude: boxes
     (x0, z0, x1, z1, y0, y1) where no waypoints are generated (lift shafts).
     blockers: extra polygons the bots can't cross (laser gates)."""
     floors, walls = [], []
@@ -219,14 +220,21 @@ def add_waypoints(m, faces, pads, report, fixed=(), exclude=(), blockers=()):
 
     # 2b. the fixed points (lifts): appended after the generated ones
     nfree = len(points)
-    for k, (pad, flinks, to_floor) in enumerate(fixed):
+    blocked = set()                      # (u, v): links that can't be taken from u to v
+    for k, (pad, flinks, to_floor, oneway) in enumerate(fixed):
         x, y, z = pad.pos
         points.append((float(x), float(y) - 50, float(z), None))
-    for k, (pad, flinks, to_floor) in enumerate(fixed):
+    for k, (pad, flinks, to_floor, oneway) in enumerate(fixed):
         i = nfree + k
         for f in flinks:
             links[i].add(nfree + f)
             links[nfree + f].add(i)
+        for f in oneway:                 # a teleporter: from here to there only
+            # The game's links are always two-sided: a one-way link is listed
+            # on both ends, and the end you can't leave by it is flagged (below).
+            links[i].add(nfree + f)
+            links[nfree + f].add(i)
+            blocked.add((nfree + f, i))
         if to_floor:
             near = sorted(range(nfree), key=lambda j: math.dist(points[j][:3], points[i][:3]))[:6]
             got = 0
@@ -244,8 +252,9 @@ def add_waypoints(m, faces, pads, report, fixed=(), exclude=(), blockers=()):
     group_of = {}
     groups = []
     by_room = defaultdict(list)
-    for i, p in enumerate(points):
-        by_room[p[3] if p[3] is not None else -1].append(i)   # the lift points: a group of their own
+    alone = {u for pair in blocked for u in pair}   # each teleporter end: a group of its own,
+    for i, p in enumerate(points):                   # so the group graph is one-way there too
+        by_room[100000 + i if i in alone else p[3] if p[3] is not None else -1].append(i)  # lift points: own group
     for room, members in sorted(by_room.items()):
         left = set(members)
         while left:
@@ -271,19 +280,31 @@ def add_waypoints(m, faces, pads, report, fixed=(), exclude=(), blockers=()):
         # they can see the next pad, and a pad at floor level hides behind the
         # edges of floors (they block sight), e.g. at the top of stairs.
         pads.pads.append(Pad(pos=(int(round(p[0])), int(round(p[1])) + PAD_HEIGHT, int(round(p[2])))))
-    for k, (pad, flinks, to_floor) in enumerate(fixed):
+    for k, (pad, flinks, to_floor, oneway) in enumerate(fixed):
         pads.pads.append(pad)                       # lift pads keep their own flags and lift number
+    # One-way links, as in every vanilla arena: the end you leave from lists the
+    # other end | 0x4000, the end you arrive at lists it back | 0x8000. The route
+    # finder (N64 waypoints.c) floods forward skipping 0x8000 entries, then walks
+    # back from the goal skipping 0x4000 ones; a link listed on one end only
+    # leaves that walk with no way back, and the game crashes (a NULL waypoint).
+    def flagged(u, v):
+        return v | (0x8000 if (u, v) in blocked else 0x4000 if (v, u) in blocked else 0)
+
     for i, p in enumerate(points):
-        pads.waypoints.append(Waypoint(first_pad + i, group_of[i], sorted(links[i])))
+        pads.waypoints.append(Waypoint(first_pad + i, group_of[i], [flagged(i, v) for v in sorted(links[i])]))
+    # Groups follow their points: a group pair joined only by one-way links is
+    # one-way too, flagged the same way.
+    goes = set()                         # (group, group) pairs some link goes along
+    for u in range(len(points)):
+        for v in links[u]:
+            if group_of[u] != group_of[v] and (u, v) not in blocked:
+                goes.add((group_of[u], group_of[v]))
     for gi, members in enumerate(groups):
         g = Waygroup()
         g.waypoints = sorted(members)
-        nb = set()
-        for u in members:
-            for v in links[u]:
-                if group_of[v] != gi:
-                    nb.add(group_of[v])
-        g.neighbours = sorted(nb)
+        nb = {b for a, b in goes if a == gi} | {a for a, b in goes if b == gi}
+        g.neighbours = [gj | (0 if (gi, gj) in goes and (gj, gi) in goes else 0x4000 if (gi, gj) in goes else 0x8000)
+                        for gj in sorted(nb)]
         pads.waygroups.append(g)
 
     # checks

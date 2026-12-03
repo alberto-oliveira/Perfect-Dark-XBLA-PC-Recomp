@@ -1,0 +1,21 @@
+# Scenario "custom-mech6-bots": the client presses Ready (a hosted match needs a
+# second player), waits upstairs while the host logs the simulants, then quits the
+# match from the pause menu (Exit Game > Yes). Leaving a match with simulants used
+# to crash a joined PC (stale simulants read while the level is torn down).
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+log custom-mech6-bots: client in the match
+wait 2000
+tp 1100 400 -1100 90
+wait 28000
+btn start 300
+waitmenu 825FB654            # Pause Menu
+pick 825FB6C0                # Exit Game
+waitmenu 825DC10C            # Warning
+pick 825DC0D0                # Yes
+waitmenu 825DC644 30         # Game Over
+signal client-left
+wait 10000
+log custom-mech6-bots: client left the match and still runs

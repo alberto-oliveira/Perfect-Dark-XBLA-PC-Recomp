@@ -193,6 +193,28 @@ class Room:
         self.solids.append(("pit", dict(lo=tuple(lo), hi=tuple(hi), tex=tex or self.floor_tex)))
         return self
 
+    def decal(self, lo, hi, tex):
+        """A patch of floor with its own texture (marks a pad, a strip...)."""
+        self.solids.append(("pit", dict(lo=tuple(lo), hi=tuple(hi), tex=tex, die=False)))
+        return self
+
+    def teleporter(self, pos, dest, facing=0, radius=60, tex=0xDA7):
+        """Step on it at pos (on this room's floor) and you appear at dest
+        (x, y = floor, z), facing `facing` (map degrees: 0 = +z, 90 = +x).
+        Bots use it too (a one-way waypoint link)."""
+        x, y, z = pos
+        self.decal((x - radius, y, z - radius), (x + radius, y, z + radius), tex)
+        self.map.teleports.append(dict(pos=tuple(pos), dest=tuple(dest), facing=facing, radius=radius))
+        return self
+
+    def jump_pad(self, pos, target, apex=250, radius=60, tex=0x95C):
+        """Step on it and you fly to target (x, y = floor, z), `apex` units above
+        the higher end. Players only (bots take other ways)."""
+        x, y, z = pos
+        self.decal((x - radius, y, z - radius), (x + radius, y, z + radius), tex)
+        self.map.jumps.append(dict(pos=tuple(pos), target=tuple(target), apex=apex, radius=radius))
+        return self
+
 
 class Map:
     def __init__(self, name, density=0.4, cell=240):
@@ -206,6 +228,9 @@ class Map:
         self.cell = cell       # max face piece size for lighting
         self.objects = []      # engine mechanics: (kind, dict) for build.py / objects.py
         self.lifts = []
+        self.teleports = []    # our mechanics (src/pd_map_mechanics.h), written to map.txt
+        self.jumps = []
+        self.zones = []
 
     def room(self, name, lo, hi, floor, wall, ceiling=None, ambient=(70, 70, 76), floortype=2, lit=1.0):
         r = Room(self, name, lo, hi, floor, wall, ceiling, ambient, floortype, lit)
@@ -265,6 +290,25 @@ class Map:
         self.lifts.append(dict(lower=lower, upper=upper, x=x, z=z, opening=op, wait=wait,
                                wait_up=wait_up or wait, hole=(x - hx, z - hz, x + hx, z + hz)))
         return op
+
+    def zone(self, kind, lo, hi, factor):
+        """A box where players move differently: kind "gravity" (factor x the
+        game's gravity: 0.4 = floaty jumps and falls) or "speed" (factor x
+        the walking speed)."""
+        self.zones.append(dict(kind=kind, lo=tuple(lo), hi=tuple(hi), factor=factor))
+
+    def mechanics_settings(self):
+        """The map.txt lines for our mechanics."""
+        out = {}
+        for i, t in enumerate(self.teleports, 1):
+            (x, y, z), (tx, ty, tz) = t["pos"], t["dest"]
+            out[f"teleport{i}"] = f"{x} {y} {z} {t['radius']} {tx} {ty} {tz} {t['facing']}"
+        for i, j in enumerate(self.jumps, 1):
+            (x, y, z), (tx, ty, tz) = j["pos"], j["target"]
+            out[f"jump{i}"] = f"{x} {y} {z} {j['radius']} {tx} {ty} {tz} {j['apex']}"
+        for i, zn in enumerate(self.zones, 1):
+            out[f"zone{i}"] = f"{zn['kind']} {' '.join(str(c) for c in zn['lo'] + zn['hi'])} {zn['factor']}"
+        return out
 
     def _doorway(self, a, b, at, width, height, bottom):
         for axis in (0, 2):
@@ -358,8 +402,9 @@ class Map:
                                   "top" if is_top else "side", die=die and is_top, floortype=r.floortype))
         return faces
 
-    def _pit_faces(self, r, lo, hi, tex):
-        return [Face(plane_pts(1, lo[1], (lo[0], lo[2], hi[0], hi[2])), tex, (0, 1, 0), FLOOR, r, "pit", die=True)]
+    def _pit_faces(self, r, lo, hi, tex, die=True):
+        return [Face(plane_pts(1, lo[1], (lo[0], lo[2], hi[0], hi[2])), tex, (0, 1, 0), FLOOR, r,
+                     "pit" if die else "decal", die=die)]
 
     def _ramp_faces(self, r, lo, hi, up, tex, top, stairs, step, back=True):
         axis = AXES[up[1]]           # the axis it rises along (0 x or 2 z)

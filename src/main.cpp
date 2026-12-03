@@ -16,6 +16,7 @@
 #include "pd_chr.h"     // simulants
 #include "pd_file_override.h"  // custom gun models: loose files over packed ones
 #include "pd_custom_maps.h"     // custom maps: new stages in free test slots
+#include "pd_map_mechanics.h"   // custom maps: teleporters, jump pads, zones
 
 #include <rex/chrono/clock.h>
 #include <rex/diag_timing.h>
@@ -2930,11 +2931,13 @@ void PdChamShotHit(PPCContext& ctx, uint8_t* base) {
 // on this clock too, and a slowed respawn took far too long.
 void PdSlowMoveClock(uint8_t* base) {
   namespace slow = pd::slow;
-  if (!slow::Active() && slow::g_haste60 <= 0.0f) return;
+  // A custom map's speed zone (pd_map_mechanics.h) scales the same clock.
+  const float zone = pd::mech::g_speed_factor;
+  if (!slow::Active() && slow::g_haste60 <= 0.0f && zone == 1.0f) return;
   const uint32_t player = GuestU32(base, pd::player::kPlayers);
   if (!player || GuestU32(base, kGVarsCurrentPlayer) != player) return;  // only this PC's player
   if (GuestU32(base, player + kPlayerIsDead) != 0) return;
-  slow::ScaleClock(base, slow::ClockFactor(slow::g_rules.move), &slow::g_move_clock);
+  slow::ScaleClock(base, slow::ClockFactor(slow::g_rules.move) * zone, &slow::g_move_clock);
 }
 
 // ---- Simulants' shots ------------------------------------------------------------------
@@ -2997,7 +3000,7 @@ void PdSlowBotsTick(PPCContext& ctx, uint8_t* base) {
   namespace ch = pd::chr;
   namespace pl = pd::player;
   namespace netplay = rex::kernel::xam::netplay;
-  if (netplay::IsJoinedSession()) return;  // simulants live on the host
+  if (!ch::RunsSimulants(base)) return;  // simulants live on the host
   static uint32_t ticked_frame = 0;
   const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
   if (frame == ticked_frame) return;
@@ -3593,6 +3596,137 @@ uint32_t TestTargetProp(const uint8_t* base, int number) {
 
 }  // namespace
 
+// ---- Custom map mechanics (pd_map_mechanics.h) --------------------------------------
+namespace {
+constexpr uint32_t kMechFallSpeed = 128;                  // player bdeltapos.y (units per 60th, + = up)
+constexpr uint32_t kMechIsDead = 224;                     // player isdead
+constexpr uint32_t kMechFrame60 = 0x82648BF8 + 76;        // g_Vars lvupdate60freal: 60ths this frame
+constexpr uint32_t kMechMatchRunning = 0x82648BF8 + 1336;
+
+// The host moves a simulant to a teleporter's destination with the game's own
+// chr_move_to_pos (sub_8211E9D8: r3 chr, r4 pos, r5 rooms, f1 angle in radians taking
+// r6's place, r7 force), which finds the ground there and puts the chr in its rooms.
+// The rooms come from bg_find_rooms_by_pos, as in TestTeleport.
+bool MechBotTeleport(PPCContext& ctx, uint8_t* base, uint32_t chr, const pd::mech::Teleporter& t) {
+  namespace pl = pd::player;
+  const uint32_t pos = ctx.r1.u32 - 0x400;  // scratch below the game's stack
+  const uint32_t inrooms = pos + 16, aboverooms = pos + 64, best = pos + 112;
+  pl::StoreVec(base, pos, {t.tx, t.ty + 50.0f, t.tz});
+  PPCContext call = ctx;
+  call.r1.u64 = pos - 0x200;
+  call.r3.u64 = pos;
+  call.r4.u64 = inrooms;
+  call.r5.u64 = aboverooms;
+  call.r6.u64 = 20;
+  call.r7.u64 = best;
+  sub_820D56C8(call, base);  // bg_find_rooms_by_pos
+  if (pl::LoadS16(base, inrooms) < 0) {  // not inside a room's box: the closest room
+    pl::StoreS16(base, inrooms, pl::LoadS16(base, best));
+    pl::StoreS16(base, inrooms + 2, -1);
+  }
+  if (pl::LoadS16(base, inrooms) <= 0) return false;
+  call = ctx;
+  call.r1.u64 = pos - 0x200;
+  call.r3.u64 = chr;
+  call.r4.u64 = pos;
+  call.r5.u64 = inrooms;
+  call.f1.f64 = double(t.facing) * 3.14159265 / 180.0;  // map facing = the chr's angle
+  call.r7.u64 = 1;                                      // force
+  sub_8211E9D8(call, base);  // chr_move_to_pos
+  return call.r3.u32 != 0;
+}
+}  // namespace
+
+// Once a frame, on this PC's player's turn (PdTestPlayerTick).
+void PdMapMechanicsTick(PPCContext& ctx, uint8_t* base) {
+  namespace pl = pd::player;
+  namespace mech = pd::mech;
+  mech::g_gravity_factor = 1.0f;
+  mech::g_speed_factor = 1.0f;
+  const mech::Mechanics& m = mech::For(base[pd::stages::kMpSetupStage]);
+  mech::Flight& f = mech::g_flight;
+  if (!m.map || pl::LoadU32(base, kMechMatchRunning) == 0) {
+    f = {};
+    return;
+  }
+  const float frame60 = pl::LoadF32(base, kMechFrame60);
+  if (f.cooldown60 > 0.0f) f.cooldown60 -= frame60;
+
+  const uint32_t player = pl::Player(base, 0);
+  const uint32_t prop = pl::PropOf(base, player);
+  if (prop && pl::LoadU32(base, player + kMechIsDead) == 0) {
+    const pl::Vec p = pl::LoadVec(base, prop + pl::kPropPos);
+    const float feet = pl::LoadF32(base, player + pl::kManGround);
+    const float ground = pl::LoadF32(base, player + pl::kGround);
+
+    for (const mech::Zone& z : m.zones) {
+      if (z.Contains(p.x, feet + 1.0f, p.z)) (z.gravity ? mech::g_gravity_factor : mech::g_speed_factor) = z.factor;
+    }
+
+    if (f.active) {
+      // In flight: hold the sideways speed; the game handles the rise and the fall.
+      f.elapsed60 += frame60;
+      // The push stops over the target (the fall finishes straight down).
+      const float left_x = f.tx - p.x, left_z = f.tz - p.z;
+      const bool over = left_x * left_x + left_z * left_z < 25.0f * 25.0f;
+      pl::StoreVec(base, player + pl::kShotSpeed,
+                   over ? pl::Vec{} : pl::Vec{f.vx * mech::kPushScale, 0.0f, f.vz * mech::kPushScale});
+      const bool landed = f.elapsed60 > 6.0f && feet <= ground + 0.5f;
+      if (landed || f.elapsed60 > f.frames60 + 30.0f) {
+        pl::StoreVec(base, player + pl::kShotSpeed, {});
+        f.active = false;
+        f.cooldown60 = 30.0f;
+        REXLOG_INFO("[maps] jump: landed at {:.0f} {:.0f} {:.0f} after {:.0f}/60 s", p.x, ground, p.z, f.elapsed60);
+      }
+    } else if (f.cooldown60 <= 0.0f) {
+      for (const mech::Teleporter& t : m.teleporters) {
+        if (!mech::OnPad(p.x, p.z, feet, t.x, t.y, t.z, t.radius)) continue;
+        const bool ok = TestTeleport(ctx, base, player, {t.tx, t.ty + 50.0f, t.tz}, 360.0f - t.facing, -1);
+        f.cooldown60 = 90.0f;
+        REXLOG_INFO("[maps] teleport: player to {:.0f} {:.0f} {:.0f}{}", t.tx, t.ty, t.tz, ok ? "" : " FAILED");
+        break;
+      }
+      for (const mech::JumpPad& j : m.jumps) {
+        if (f.cooldown60 > 0.0f || !mech::OnPad(p.x, p.z, feet, j.x, j.y, j.z, j.radius)) continue;
+        const mech::Launch l =
+            mech::PlanJump(p.x, ground, p.z, j.tx, j.ty, j.tz, j.apex, mech::kGravity * mech::g_gravity_factor);
+        pl::StoreF32(base, player + pl::kManGround, ground + 1.0f);  // off the ground: the game's fall code runs
+        pl::StoreF32(base, player + kMechFallSpeed, l.vy);
+        pl::StoreVec(base, player + pl::kShotSpeed, {l.vx * mech::kPushScale, 0.0f, l.vz * mech::kPushScale});
+        f = {true, l.vx, l.vz, j.tx, j.tz, l.frames60, 0.0f, 0.0f};
+        REXLOG_INFO("[maps] jump: from {:.0f} {:.0f} {:.0f} to {:.0f} {:.0f} {:.0f}: up {:.2f}, across {:.2f} {:.2f}, "
+                    "{:.0f}/60 s",
+                    p.x, ground, p.z, j.tx, j.ty, j.tz, l.vy, l.vx, l.vz, l.frames60);
+        break;
+      }
+    }
+  } else {
+    f.active = false;
+  }
+
+  // The simulants run on the host only (a joined PC just shows them).
+  if (m.teleporters.empty() || !pd::chr::RunsSimulants(base)) return;
+  static float bot_cooldown60[pd::chr::kMaxMpChrs] = {};
+  for (int n = 0;; ++n) {
+    const uint32_t chr = pd::chr::Bot(base, n);
+    if (!chr || n >= pd::chr::kMaxMpChrs) break;
+    if (bot_cooldown60[n] > 0.0f) {
+      bot_cooldown60[n] -= frame60;
+      continue;
+    }
+    const uint32_t bprop = pd::chr::PropOfChr(base, chr);
+    if (!bprop || pd::chr::IsDown(base, chr)) continue;
+    const pl::Vec b = pl::LoadVec(base, bprop + pl::kPropPos);  // a chr's prop is ~100 above its feet
+    for (const mech::Teleporter& t : m.teleporters) {
+      if (!mech::OnPad(b.x, b.z, b.y - 100.0f, t.x, t.y, t.z, t.radius)) continue;
+      const bool ok = MechBotTeleport(ctx, base, chr, t);
+      bot_cooldown60[n] = 90.0f;
+      REXLOG_INFO("[maps] teleport: simulant {} to {:.0f} {:.0f} {:.0f}{}", n, t.tx, t.ty, t.tz, ok ? "" : " FAILED");
+      break;
+    }
+  }
+}
+
 void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   namespace pl = pd::player;
   const uint32_t player = pl::Player(base, 0);
@@ -3600,6 +3734,7 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   PdRicoTick(ctx, base);  // the Ricochet Laser's bounce beams (once a level frame)
   PdSlowPlayerTick(ctx, base);  // Chronos: stolen time, aged clip, rewind, poison
   PdSlowBotsTick(ctx, base);    // Chronos on simulants (host)
+  PdMapMechanicsTick(ctx, base);  // custom maps: teleporters, jump pads, zones
 
   if (pl::g_track_frames > 0) {
     const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
@@ -3882,3 +4017,13 @@ uint32_t PdNetLocalInput(uint32_t input) {
 }
 
 REX_DEFINE_APP(perfect_dark, PerfectDarkApp::Create)
+
+// The walk tick's fall step (sub_821032A0 at 0x821039C0: f13 = the gravity just
+// loaded, r11 = the player): a custom map's gravity zone (pd_map_mechanics.h) scales it
+// for this PC's player.
+void PdMapGravity(PPCRegister& f13, PPCRegister& r11) {
+  if (pd::mech::g_gravity_factor == 1.0f) return;
+  const uint8_t* base = rex::system::kernel_state()->memory()->virtual_membase();
+  if (r11.u32 != pd::player::Player(base, 0)) return;
+  f13.f64 *= double(pd::mech::g_gravity_factor);
+}
