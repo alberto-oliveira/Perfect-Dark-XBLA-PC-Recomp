@@ -1,0 +1,9 @@
+# Scenario "custom-quit": the client presses Ready, then stays while the host quits.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+log custom-quit: client in the match
+waitsignal host-left 1 120
+wait 5000
+log custom-quit: client still runs after the host left

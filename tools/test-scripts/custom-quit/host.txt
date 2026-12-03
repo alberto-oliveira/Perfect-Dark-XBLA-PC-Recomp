@@ -1,0 +1,51 @@
+# Scenario "custom-quit" (2 copies + 4 simulants): the host quits a match with
+# simulants on the pilot (pause > Exit Game > Yes) about 20 s in; the client stays.
+# Ending a match freed the simulants while the game still listed them, and both PCs
+# crashed reading them (December 2026). Both copies must still run afterwards.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choose 825DDF58 28        # the pilot (custom maps sort by folder: atrium, pilot)
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 62 30            # the pilot's slot (0x3E; the Atrium has 0x3A)
+log custom-quit: in the match
+wait 20000
+btn start 300
+waitmenu 825FB654            # Pause Menu
+pick 825FB6C0                # Exit Game
+waitmenu 825DC10C            # Warning
+pick 825DC0D0                # Yes
+wait 10000
+signal host-left
+log custom-quit: host left the match and still runs

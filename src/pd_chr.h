@@ -61,8 +61,26 @@ inline bool RunsSimulants(const uint8_t* base) {
   return !joined_this_level;
 }
 
-// The aibot of a chr, 0 for a player.
-inline uint32_t AibotOf(const uint8_t* base, uint32_t chr) { return chr ? pl::LoadU32(base, chr + kChrAibot) : 0; }
+// A pointer the game could have allocated: its heaps start at 0x40000000 (simulants'
+// chrs sit around 0x40DE0000). Freed chrs hold garbage such as 0x00400000.
+inline bool Plausible(uint32_t p) { return p >= 0x40000000u && p < 0xA0000000u; }
+
+// Is `chr` a live chr? When a match ends (the host ends it, or a player leaves) the game
+// frees the chrs while g_MpAllChrPtrs still lists them for a few frames; reading a freed
+// simulant's aibot crashed both the host and the clients (December 2026). A live chr's
+// prop points back at it (prop+4).
+inline bool IsLiveChr(const uint8_t* base, uint32_t chr) {
+  if (!Plausible(chr)) return false;
+  const uint32_t prop = pl::LoadU32(base, chr + kChrProp);
+  return Plausible(prop) && pl::LoadU32(base, prop + 4) == chr;
+}
+
+// The aibot of a chr, 0 for a player (or a chr that is no longer live).
+inline uint32_t AibotOf(const uint8_t* base, uint32_t chr) {
+  if (!IsLiveChr(base, chr)) return 0;
+  const uint32_t aibot = pl::LoadU32(base, chr + kChrAibot);
+  return Plausible(aibot) ? aibot : 0;
+}
 inline bool IsBot(const uint8_t* base, uint32_t chr) { return AibotOf(base, chr) != 0; }
 
 // The n-th simulant's chr (0 = the first one), or 0 when there are fewer.
