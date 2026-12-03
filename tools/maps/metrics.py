@@ -20,6 +20,8 @@ Measures every vanilla arena (and, later, our own maps) from their files:
   dark %        share of the drawn area darker than 30%
 
 Usage: python -I tools/maps/metrics.py [folder with file_XXXX.bin]
+       python -I tools/maps/metrics.py --map game/DataFiles/custom_maps/<name>
+         (one of our maps, against the targets in docs/research/stage-files.md)
 """
 import heapq
 import math
@@ -197,5 +199,28 @@ def main(folder):
         print()
 
 
+# The targets for our maps (docs/research/stage-files.md): (low, high), None = open.
+TARGETS = {"floor m2": (1000, 3500), "levels": (2, 4), "m2/room": (30, None), "loops/10": (2.5, 6),
+           "spawns": (12, None), "path med": (33, 62), "path max": (75, 128)}
+
+
+def main_map(folder):
+    """Measures one of our exported maps and checks it against TARGETS."""
+    def read(name):
+        return open(os.path.join(folder, name), "rb").read()
+    m = measure(BgFile.parse(read("bg.bin")), TilesFile.parse(read("tiles.bin")), PadsFile.parse(read("pads.bin")),
+                spawn_pads(read("setup.bin")))
+    print(os.path.basename(os.path.normpath(folder)))
+    for c in COLUMNS:
+        lo, hi = TARGETS.get(c, (None, None))
+        v = m[c]
+        bad = not isinstance(v, str) and ((lo is not None and v < lo) or (hi is not None and v > hi))
+        target = f"  target {lo if lo is not None else ''}..{hi if hi is not None else ''}" if c in TARGETS else ""
+        print(f"  {c:10s} {fmt(v)}{target}{'   <-- OUT' if bad else ''}")
+
+
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "C:/pd-unpack/files")
+    if len(sys.argv) > 2 and sys.argv[1] == "--map":
+        main_map(sys.argv[2])
+    else:
+        main(sys.argv[1] if len(sys.argv) > 1 else "C:/pd-unpack/files")

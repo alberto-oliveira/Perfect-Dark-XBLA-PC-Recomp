@@ -30,7 +30,7 @@ btn b
 waitmenu 825FAF74
 pick 5014                 # Arena
 waitmenu 825DDF80
-choose 825DDF58 27        # the first custom map
+choose 825DDF58 28        # the pilot (custom maps sort by folder: atrium, pilot)
 waitmenu 825FAF74
 pick 58BD                 # Finished Setup
 waitmenu 825FA134
@@ -39,7 +39,7 @@ waitsignal ready {clients} 120
 wait 1000
 pick 825FA2F8             # Start
 waitmenu none 60
-waitstage 58 30
+waitstage 62 30            # the pilot's slot (0x3E; the Atrium has 0x3A)
 log custom-mech6-bots: in the match
 # The host waits by the teleporter's destination, out of the bots' way.
 tp 1000 400 1300 135

@@ -1,0 +1,126 @@
+# Scenario "custom-atrium" (2 copies): the finished map, tools/maps/maps/atrium.py
+# (custom maps step 7). The host walks the map: courtyard views, a courtyard door,
+# both stairs, the glass balcony (break it, drop into the courtyard), both
+# teleporters, the speed corridor. Positions in the log, screenshots for looks.
+# Game theta: 0 = +z (north), 90 = -x (west), 180 = -z, 270 = +x (east).
+# tp needs a point inside a room: floor + 50 (upper floor 400 -> 450).
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choose 825DDF58 27        # Atrium (custom maps sort by folder: atrium, pilot)
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 58 30
+log custom-atrium: in the match
+wait 2500
+pos spawn
+
+# 1. Views: the courtyard from its south-west corner, and from the upper east
+# window (looking west over the courtyard).
+tp -650 50 -650 0
+look 315 5
+wait 600
+shot atrium-court
+tp 1400 450 0 90
+look 90 -10
+wait 600
+shot atrium-window-east
+
+# 2. A courtyard doorway into the north wing (doorway at x = 420, z = 800).
+tp 420 50 680 0
+look 0 0
+wait 400
+stick 0 32000 1200
+wait 200
+pos court-to-north
+
+# 3. The north-east stairs (x 1400..1650, rising north from z 900 to 1600).
+tp 1525 50 830 0
+look 0 0
+wait 400
+stick 0 32000 2600
+wait 300
+pos ne-stairs-top
+shot atrium-ne-upstairs
+
+# 4. The south-west stairs (rising south from z -900 to -1600).
+tp -1525 50 -830 180
+look 180 0
+wait 400
+stick 0 32000 2600
+wait 300
+pos sw-stairs-top
+
+# 5. The north glass balcony (z = 800, x -400..400, from the upper floor): break
+# it (it takes several Falcon shots: three were not enough), walk out, drop into
+# the courtyard.
+tp 0 450 1100 180
+look 180 -5
+give 2
+wait 300
+equip 2
+wait 800
+shot atrium-glass-before
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+wait 400
+shot atrium-glass-after
+stick 0 32000 1500
+wait 1500
+pos glass-dropped
+
+# 6. The teleporters: north-west ground pad (-1520, 1520) -> upper south-east
+# (1250, 400, -1250); south-east ground pad (1520, -1520) -> upper north-west.
+tp -1520 50 1380 0
+look 0 0
+wait 400
+stick 0 32000 600
+wait 1200
+pos teleport-nw
+wait 1600
+tp 1520 50 -1380 180
+look 180 0
+wait 400
+stick 0 32000 600
+wait 1200
+pos teleport-se
+shot atrium-teleported
+
+# 7. The speed corridor (x1.6): 1 s east along the north corridor, then 1 s on a
+# normal floor (the upper south room, west to east) for comparison.
+tp -1500 50 1850 270
+wait 400
+pos speed-start
+stick 0 32000 1000
+pos speed-end
+tp -700 450 -1500 270
+wait 400
+pos normal-start
+stick 0 32000 1000
+pos normal-end
+signal host-done
+log custom-atrium: done
