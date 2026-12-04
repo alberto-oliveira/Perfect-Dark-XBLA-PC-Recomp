@@ -4,7 +4,7 @@
 # the map: rooms on all levels of all three buildings, the lifts (the Middle's 3
 # stops), ladders, teleporters ("[maps] teleport: simulant"), the glass bridges,
 # nobody stuck. Then the client quits the match; both copies must keep running.
-# Runs after lobby-host.txt. Spires is Arena row 29 / stage 63 while the spike exists.
+# Runs after lobby-host.txt. Spires is Arena row 28 / stage 62.
 
 pick 825FA258             # Game Settings
 waitmenu 825F9FA4
@@ -40,7 +40,7 @@ btn b
 waitmenu 825FAF74
 pick 5014                 # Arena
 waitmenu 825DDF80
-choose 825DDF58 29        # Spires (row 29 while the spike map exists)
+choose 825DDF58 28        # Spires (the second custom map, after the Atrium)
 waitmenu 825FAF74
 pick 58BD                 # Finished Setup
 waitmenu 825FA134
@@ -49,7 +49,7 @@ waitsignal ready {clients} 120
 wait 1000
 pick 825FA2F8             # Start
 waitmenu none 60
-waitstage 63 30
+waitstage 62 30
 log custom-spires-bots: in the match
 tp -3000 930 700 90
 wait 2000

@@ -1,5 +1,5 @@
 # Scenario "custom-spires" (2 copies): the Spires walk-through (tools/maps/maps/spires.py,
-# Arena row 29, stage 0x3F = 63 while the spike exists). Screenshots per building and
+# Arena row 28, stage 0x3E = 62). Screenshots per building and
 # per chasm; the covered bridge (blast doors) and the open one with its rusty door
 # (up to 3 tries); every stair, ladder and lift; both glass bridges, the railings,
 # the catwalk from both ends, the laser window (shots at the client on the catwalk,
@@ -16,7 +16,7 @@ pick 58B9                 # Advanced Setup
 waitmenu 825FAF74
 pick 5014                 # Arena
 waitmenu 825DDF80
-choose 825DDF58 29        # Spires (row 29 while the spike map exists: "spike" sorts first; 28 after cleanup)
+choose 825DDF58 28        # Spires (the second custom map, after the Atrium)
 waitmenu 825FAF74
 pick 58BD                 # Finished Setup
 waitmenu 825FA134
@@ -25,7 +25,7 @@ waitsignal ready {clients} 120
 wait 1000
 pick 825FA2F8             # Start
 waitmenu none 60
-waitstage 63 30
+waitstage 62 30
 log custom-spires: in the match
 wait 2500
 pos spawn
