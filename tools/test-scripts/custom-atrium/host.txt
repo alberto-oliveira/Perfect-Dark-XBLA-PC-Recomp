@@ -1,0 +1,195 @@
+# Scenario "custom-atrium" (2 copies): the reworked Atrium (tools/maps/maps/atrium.py,
+# custom maps 7c). The host walks the map: doors (automatic, plain, manual), a
+# corridor, both stairs, all four ladders, both bridges, the glass drop, both
+# teleporters, the speed strip; screenshots for the looks.
+# Game theta: 0 = +z (north), 90 = -x (west), 180 = -z (south), 270 = +x (east).
+# tp needs a point inside a room: floor + 50 (upper floor 440 -> 490).
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choose 825DDF58 27        # Atrium
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 58 30
+log custom-atrium: in the match
+wait 2500
+pos spawn
+
+# Views.
+tp -800 50 -800 0
+look 45 25
+wait 700
+shot atrium-court
+look 45 60
+wait 500
+shot atrium-sky
+tp 0 490 1300 180
+look 180 -8
+wait 700
+shot atrium-bridge
+tp -260 490 1110 0
+look 200 -20
+wait 700
+shot atrium-rail
+tp 0 50 1500 0
+look 200 10
+wait 600
+shot atrium-hall
+tp 0 50 2090 270
+look 270 5
+wait 600
+shot atrium-tunnel
+
+# Doors from the courtyard into the north hall: automatic (x 350), plain (x -350).
+tp 350 50 800 0
+look 0 0
+wait 400
+stick 0 32000 2200
+wait 300
+pos auto-door
+tp -350 50 800 0
+wait 400
+stick 0 32000 1500
+wait 300
+pos plain-door
+# A corridor: the north hall east to the north-east corner.
+tp 500 50 1470 270
+look 270 0
+wait 400
+stick 0 32000 2600
+wait 300
+pos corridor
+
+# The stairs: north-east (rising north) and south-west (rising south).
+tp 1725 50 1095 0
+look 0 0
+wait 400
+stick 0 32000 3000
+wait 300
+pos stairs-ne
+tp -1725 50 -1095 180
+look 180 0
+wait 400
+stick 0 32000 3000
+wait 300
+pos stairs-sw
+
+# The four ladders.
+tp 0 50 2090 180
+look 180 0
+wait 400
+stick 0 32000 5000
+wait 300
+pos ladder-n
+tp 2090 50 0 90
+look 90 0
+wait 400
+stick 0 32000 5000
+wait 300
+pos ladder-e
+tp 0 50 -2090 0
+look 0 0
+wait 400
+stick 0 32000 5000
+wait 300
+pos ladder-s
+tp -2090 50 0 270
+look 270 0
+wait 400
+stick 0 32000 5000
+wait 300
+pos ladder-w
+
+# The bridges: north to south, east to west.
+tp 0 490 1300 180
+look 180 0
+wait 400
+stick 0 32000 7000
+wait 300
+pos bridge-ns
+tp 1300 490 0 90
+look 90 0
+wait 400
+stick 0 32000 7000
+wait 300
+pos bridge-ew
+
+# The glass: the north balcony's west pane (x -700..-250); break it, drop.
+tp -475 490 1250 180
+look 180 -5
+give 2
+wait 300
+equip 2
+wait 800
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 800
+stick 0 32000 1500
+wait 1500
+pos glass-drop
+
+# The manual door: the north-west corner into the north-east tunnel (x -1470).
+tp -1470 50 1750 0
+look 0 0
+wait 400
+stick 0 32000 800
+wait 200
+pos manual-closed
+btn a 300
+wait 4000
+stick 0 32000 1500
+wait 300
+pos manual-open
+
+# The teleporters: north-west pad -> upper south-east; south-east pad -> upper north-west.
+tp -1750 50 1600 0
+look 0 0
+wait 400
+stick 0 32000 600
+wait 1200
+pos teleport-nw
+wait 1600
+tp 1750 50 -1600 180
+look 180 0
+wait 400
+stick 0 32000 600
+wait 1200
+pos teleport-se
+
+# The speed strip (north-east tunnel) against an ordinary floor, 1 s each.
+tp 300 50 2090 270
+look 270 0
+wait 400
+pos speed-start
+stick 0 32000 1000
+pos speed-end
+tp -900 490 1300 270
+wait 400
+pos normal-start
+stick 0 32000 1000
+pos normal-end
+signal host-done
+log custom-atrium: done

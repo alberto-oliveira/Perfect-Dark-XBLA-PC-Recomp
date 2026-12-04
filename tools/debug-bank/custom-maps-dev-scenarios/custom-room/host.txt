@@ -1,0 +1,80 @@
+# Scenario "custom-room" (2 copies; the client only readies up): the first custom map's room tests, for
+# tools/maps/maps/hello.py (the Hello Room: 16 x 16 m, crate in the middle,
+# ramp onto a platform in the south-east, stairs up to a ledge along the north).
+# Runs after lobby-host.txt. Arena list index 27 = the first custom map.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choose 825DDF58 27        # the first custom map
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 58 30
+log custom-room: in the match
+wait 2500
+pos spawn
+
+# Views. Game theta: 0 = +z, 90 = -x, 180 = -z, 270 = +x (the map scripts' facing
+# runs the other way: game theta = 360 - facing). tp needs a point INSIDE a room (not on its floor
+# plane), so floor-level spots use y = floor + 50.
+tp -650 50 650 225
+look 225 -5
+wait 700
+shot room-view-sw
+tp 650 50 -300 65
+look 65 -5
+wait 700
+shot room-view-e
+tp 0 190 -700 0
+look 0 -20
+wait 700
+shot room-view-ledge
+
+# Walls: walk into the west wall for 2 s; x must stop short of -800.
+tp -500 50 200 90
+stick 0 32000 2000
+wait 300
+pos wall-west
+
+# Ramp: from (50, 0, 500) east up the ramp onto the platform (y 60).
+tp 50 50 500 270
+stick 0 32000 1500
+wait 300
+pos ramp-top
+
+# Stairs: from (-575, 0, -300) north up the stairs onto the ledge (y 140).
+tp -575 50 -300 180
+stick 0 32000 2200
+wait 300
+pos stairs-top
+
+# The crate blocks: walk at it from the south.
+tp 0 50 300 180
+stick 0 32000 2000
+wait 300
+pos crate
+
+# Bullet impacts on the east wall.
+tp 300 50 0 270
+give 2
+wait 300
+equip 2
+wait 800
+look 270 0
+trig 0 255 120
+wait 300
+trig 0 255 120
+wait 300
+trig 0 255 120
+wait 600
+shot room-shots
+log custom-room: done

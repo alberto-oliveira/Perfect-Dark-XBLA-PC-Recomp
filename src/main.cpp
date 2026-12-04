@@ -15,6 +15,8 @@
 #include "pd_player.h"  // the local player, for test scripts
 #include "pd_chr.h"     // simulants
 #include "pd_file_override.h"  // custom gun models: loose files over packed ones
+#include "pd_custom_maps.h"     // custom maps: new stages in free test slots
+#include "pd_map_mechanics.h"   // custom maps: teleporters, jump pads, zones
 
 #include <rex/chrono/clock.h>
 #include <rex/diag_timing.h>
@@ -1133,6 +1135,17 @@ uint32_t PdSoloStageSetup(PPCContext& ctx, uint8_t* base, uint32_t loaded) {
   if (index >= stages::kStageCount) return loaded;
   const uint8_t* entry = base + stages::kStages + index * stages::kStageEntrySize;
   const int stagenum = stages::S16(entry + stages::kStageId);
+  // A custom map (pd_custom_maps.h) has its own multiplayer setup, served as is.
+  // It has no hills or case spots (yet), so those scenarios are played as Combat.
+  if (pd::maps::FindByStage(uint32_t(stagenum))) {
+    const uint8_t scenario = base[stages::kMpSetupScenario];
+    if (!stages::ScenarioPlayableOnSoloStage(scenario)) {
+      base[stages::kMpSetupScenario] = stages::kScenarioCombat;
+      REXLOG_WARN("[maps] stage 0x{:02X}: scenario {} needs spots custom maps lack; playing Combat", stagenum,
+                  scenario);
+    }
+    return loaded;
+  }
   if (stages::SoloStageIndex(base, uint32_t(stagenum)) < 0) return loaded;  // a real arena
 
   // A scenario that needs hills or case spots, which the solo stages lack, is
@@ -1237,6 +1250,8 @@ uint32_t PdSoloStageSetup(PPCContext& ctx, uint8_t* base, uint32_t loaded) {
 uint32_t PdStageNameText(const uint8_t* base, uint32_t offset, uint32_t text) {
   namespace stages = pd::stages;
   if (offset < stages::kArenaNameCount * 4) return text;
+  // A custom map: its borrowed name text (PerfectDarkApp::TickCustomMapNames).
+  if (const pd::maps::Map* map = pd::maps::FindByStage(base[stages::kMpSetupStage])) return map->name_text;
   const uint16_t name = stages::SoloStageName(base, base[stages::kMpSetupStage]);
   return name ? name : stages::U32(base + stages::kArenaNameTexts + 16 * 4);
 }
@@ -1246,6 +1261,9 @@ uint32_t PdStageNameText(const uint8_t* base, uint32_t offset, uint32_t text) {
 // a string. 0 when the stage is not a solo stage either (the game's label stays).
 uint32_t PdArenaRowLabel(PPCContext& ctx, uint8_t* base) {
   namespace stages = pd::stages;
+  if (const pd::maps::Map* map = pd::maps::FindByStage(base[stages::kMpSetupStage])) {
+    if (map->name_guest) return map->name_guest;
+  }
   const uint16_t name = stages::SoloStageName(base, base[stages::kMpSetupStage]);
   return name ? CallGuest(sub_821886E8, ctx, base, name) : 0;  // text id -> string
 }
@@ -1270,10 +1288,13 @@ bool PdRandomArena(uint32_t* stage) {
   const uint8_t* base = rex::system::kernel_state()->memory()->virtual_membase();
   static std::mt19937 rng(std::random_device{}());
   const int arenas = stages::kMpArenaRandomIndex;  // the 16 real arenas, not Random itself
-  std::uniform_int_distribution<int> pick(0, arenas + stages::kSoloArenaCount - 1);
+  // The custom maps join the draw too.
+  const int maps = pd::maps::Count();
+  std::uniform_int_distribution<int> pick(0, arenas + stages::kSoloArenaCount + maps - 1);
   const int i = pick(rng);
   *stage = i < arenas ? uint32_t(stages::S16(base + stages::kMpArenas + uint32_t(i) * stages::kMpArenaSize))
-                      : stages::kSoloArenas[i - arenas];
+           : i < arenas + stages::kSoloArenaCount ? stages::kSoloArenas[i - arenas]
+                                                  : pd::maps::Get().maps[size_t(i - arenas - stages::kSoloArenaCount)].slot.stage;
   REXLOG_INFO("[stages] random arena: stage 0x{:02X}", *stage);
   return true;
 }
@@ -1392,6 +1413,10 @@ REXCVAR_DEFINE_BOOL(pd_file_override, false, "PerfectDark",
                     "Custom gun models: use the override folder's file_XXXX.bin instead of packed file XXXX "
                     "(assets\\DataFiles\\override; in a release, resources\\modpack)");
 
+REXCVAR_DEFINE_BOOL(pd_custom_maps, true, "PerfectDark",
+                    "Custom maps: the maps in DataFiles\\custom_maps (a release: modpack\\custom_maps) are offered "
+                    "in Game Setup > Arena, group Custom Maps. Every PC in a match needs the same maps");
+
 // Where the override files are:
 //   dev build:      <exe folder>\assets\DataFiles\override
 //   release layout: resources\modpack (the exe is in resources\runtime). The friends
@@ -1406,6 +1431,10 @@ void PdFileOverrideStartup() {
   const auto folder = release_layout ? exe_folder.parent_path() / L"modpack"
                                      : exe_folder / L"assets" / L"DataFiles" / L"override";
   pd::fileoverride::Load(folder, REXCVAR_GET(pd_file_override));
+  // Custom maps (pd_custom_maps.h): DataFiles\custom_maps next to the override folder
+  // (a release: modpack\custom_maps).
+  const auto maps = release_layout ? folder / L"custom_maps" : folder.parent_path() / L"custom_maps";
+  pd::maps::Load(maps, REXCVAR_GET(pd_custom_maps));
 }
 
 // Each frame (game thread): every PC in a match must have the same override files
@@ -1451,6 +1480,58 @@ void PdFileOverrideNetFrame() {
                                       "may look different here");
     else REXLOG_WARN("[gunmodel] joined: the host sent no override fingerprint (no override files there?)");
     gunm_last_result = result;
+  }
+}
+
+// Each frame (game thread): the custom maps' files must be the same on every PC
+// (each PC loads the map from its own files). Like "GUNM" above: the host sends a
+// fingerprint of all its maps (blob "MAPS": u32 count, u32 hash); a joined PC
+// compares it twice a second and warns on screen once when they differ.
+namespace {
+bool maps_hosting = false;
+int maps_poll_frames = 0;
+int maps_last_result = -1;
+constexpr uint32_t kMapsBlobKey = 0x4D415053;  // "MAPS"
+}  // namespace
+
+void PdCustomMapsNetFrame() {
+  namespace netplay = rex::kernel::xam::netplay;
+  const auto& s = pd::maps::Get();
+  const uint32_t count = uint32_t(s.maps.size());
+  const uint8_t mine[8] = {uint8_t(count >> 24), uint8_t(count >> 16), uint8_t(count >> 8), uint8_t(count),
+                           uint8_t(s.fingerprint >> 24), uint8_t(s.fingerprint >> 16), uint8_t(s.fingerprint >> 8),
+                           uint8_t(s.fingerprint)};
+  if (netplay::IsHostingSession()) {
+    if (!maps_hosting) {
+      netplay::SetHostBlob(kMapsBlobKey, mine, sizeof(mine));
+      REXLOG_INFO("[maps] hosting: {} custom map(s), fingerprint {:08X} sent", count, s.fingerprint);
+      maps_hosting = true;
+    }
+    return;
+  }
+  maps_hosting = false;
+  if (!netplay::IsJoinedSession()) {
+    maps_poll_frames = 0;
+    maps_last_result = -1;
+    return;
+  }
+  if (++maps_poll_frames % 30 != 0) return;
+  netplay::HostBlob blob;
+  int result = 2;
+  if (netplay::LatestHostBlob(kMapsBlobKey, &blob) && blob.data.size() >= sizeof(mine)) {
+    result = std::memcmp(blob.data.data(), mine, sizeof(mine)) == 0 ? 0 : 1;
+  }
+  if (result == 2 && maps_poll_frames < 300) return;
+  if (result != maps_last_result) {
+    if (result == 0) {
+      REXLOG_INFO("[maps] joined: the host has the same custom maps ({:08X})", s.fingerprint);
+    } else if (result == 1) {
+      REXLOG_WARN("[maps] joined: the host's custom maps DIFFER from this PC's");
+      netplay::ShowNotice("The host's custom maps differ from yours: a custom map may not load or play right.");
+    } else {
+      REXLOG_WARN("[maps] joined: the host sent no custom maps fingerprint (an older build?)");
+    }
+    maps_last_result = result;
   }
 }
 
@@ -2850,11 +2931,13 @@ void PdChamShotHit(PPCContext& ctx, uint8_t* base) {
 // on this clock too, and a slowed respawn took far too long.
 void PdSlowMoveClock(uint8_t* base) {
   namespace slow = pd::slow;
-  if (!slow::Active() && slow::g_haste60 <= 0.0f) return;
+  // A custom map's speed zone (pd_map_mechanics.h) scales the same clock.
+  const float zone = pd::mech::g_speed_factor;
+  if (!slow::Active() && slow::g_haste60 <= 0.0f && zone == 1.0f) return;
   const uint32_t player = GuestU32(base, pd::player::kPlayers);
   if (!player || GuestU32(base, kGVarsCurrentPlayer) != player) return;  // only this PC's player
   if (GuestU32(base, player + kPlayerIsDead) != 0) return;
-  slow::ScaleClock(base, slow::ClockFactor(slow::g_rules.move), &slow::g_move_clock);
+  slow::ScaleClock(base, slow::ClockFactor(slow::g_rules.move) * zone, &slow::g_move_clock);
 }
 
 // ---- Simulants' shots ------------------------------------------------------------------
@@ -2917,7 +3000,7 @@ void PdSlowBotsTick(PPCContext& ctx, uint8_t* base) {
   namespace ch = pd::chr;
   namespace pl = pd::player;
   namespace netplay = rex::kernel::xam::netplay;
-  if (netplay::IsJoinedSession()) return;  // simulants live on the host
+  if (!ch::RunsSimulants(base)) return;  // simulants live on the host
   static uint32_t ticked_frame = 0;
   const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
   if (frame == ticked_frame) return;
@@ -3513,6 +3596,160 @@ uint32_t TestTargetProp(const uint8_t* base, int number) {
 
 }  // namespace
 
+// ---- Custom map mechanics (pd_map_mechanics.h) --------------------------------------
+namespace {
+constexpr uint32_t kMechFallSpeed = 128;                  // player bdeltapos.y (units per 60th, + = up)
+constexpr uint32_t kMechIsDead = 224;                     // player isdead
+constexpr uint32_t kMechFrame60 = 0x82648BF8 + 76;        // g_Vars lvupdate60freal: 60ths this frame
+constexpr uint32_t kMechMatchRunning = 0x82648BF8 + 1336;
+
+// The host moves a simulant to a teleporter's destination with the game's own
+// chr_move_to_pos (sub_8211E9D8: r3 chr, r4 pos, r5 rooms, f1 angle in radians taking
+// r6's place, r7 force), which finds the ground there and puts the chr in its rooms.
+// The rooms come from bg_find_rooms_by_pos, as in TestTeleport.
+bool MechBotTeleport(PPCContext& ctx, uint8_t* base, uint32_t chr, const pd::mech::Teleporter& t) {
+  namespace pl = pd::player;
+  const uint32_t pos = ctx.r1.u32 - 0x400;  // scratch below the game's stack
+  const uint32_t inrooms = pos + 16, aboverooms = pos + 64, best = pos + 112;
+  pl::StoreVec(base, pos, {t.tx, t.ty + 50.0f, t.tz});
+  PPCContext call = ctx;
+  call.r1.u64 = pos - 0x200;
+  call.r3.u64 = pos;
+  call.r4.u64 = inrooms;
+  call.r5.u64 = aboverooms;
+  call.r6.u64 = 20;
+  call.r7.u64 = best;
+  sub_820D56C8(call, base);  // bg_find_rooms_by_pos
+  if (pl::LoadS16(base, inrooms) < 0) {  // not inside a room's box: the closest room
+    pl::StoreS16(base, inrooms, pl::LoadS16(base, best));
+    pl::StoreS16(base, inrooms + 2, -1);
+  }
+  if (pl::LoadS16(base, inrooms) <= 0) return false;
+  call = ctx;
+  call.r1.u64 = pos - 0x200;
+  call.r3.u64 = chr;
+  call.r4.u64 = pos;
+  call.r5.u64 = inrooms;
+  call.f1.f64 = double(t.facing) * 3.14159265 / 180.0;  // map facing = the chr's angle
+  call.r7.u64 = 1;                                      // force
+  sub_8211E9D8(call, base);  // chr_move_to_pos
+  return call.r3.u32 != 0;
+}
+}  // namespace
+
+// Once a frame, on this PC's player's turn (PdTestPlayerTick).
+void PdMapMechanicsTick(PPCContext& ctx, uint8_t* base) {
+  namespace pl = pd::player;
+  namespace mech = pd::mech;
+  mech::g_gravity_factor = 1.0f;
+  mech::g_speed_factor = 1.0f;
+  const mech::Mechanics& m = mech::For(base[pd::stages::kMpSetupStage]);
+  mech::Flight& f = mech::g_flight;
+  if (!m.map || pl::LoadU32(base, kMechMatchRunning) == 0) {
+    f = {};
+    return;
+  }
+  const float frame60 = pl::LoadF32(base, kMechFrame60);
+  if (f.cooldown60 > 0.0f) f.cooldown60 -= frame60;
+
+  const uint32_t player = pl::Player(base, 0);
+  const uint32_t prop = pl::PropOf(base, player);
+  if (prop && pl::LoadU32(base, player + kMechIsDead) == 0) {
+    const pl::Vec p = pl::LoadVec(base, prop + pl::kPropPos);
+    const float feet = pl::LoadF32(base, player + pl::kManGround);
+    const float ground = pl::LoadF32(base, player + pl::kGround);
+
+    for (const mech::Zone& z : m.zones) {
+      if (z.Contains(p.x, feet + 1.0f, p.z)) (z.gravity ? mech::g_gravity_factor : mech::g_speed_factor) = z.factor;
+    }
+
+    if (f.active) {
+      // In flight: hold the sideways speed; the game handles the rise and the fall.
+      f.elapsed60 += frame60;
+      // The push stops over the target (the fall finishes straight down).
+      const float left_x = f.tx - p.x, left_z = f.tz - p.z;
+      const bool over = left_x * left_x + left_z * left_z < 25.0f * 25.0f;
+      pl::StoreVec(base, player + pl::kShotSpeed,
+                   over ? pl::Vec{} : pl::Vec{f.vx * mech::kPushScale, 0.0f, f.vz * mech::kPushScale});
+      const bool landed = f.elapsed60 > 6.0f && feet <= ground + 0.5f;
+      if (landed || f.elapsed60 > f.frames60 + 30.0f) {
+        pl::StoreVec(base, player + pl::kShotSpeed, {});
+        f.active = false;
+        f.cooldown60 = 30.0f;
+        REXLOG_INFO("[maps] jump: landed at {:.0f} {:.0f} {:.0f} after {:.0f}/60 s", p.x, ground, p.z, f.elapsed60);
+      }
+    } else if (f.cooldown60 <= 0.0f) {
+      for (const mech::Teleporter& t : m.teleporters) {
+        if (!mech::OnPad(p.x, p.z, feet, t.x, t.y, t.z, t.radius)) continue;
+        const bool ok = TestTeleport(ctx, base, player, {t.tx, t.ty + 50.0f, t.tz}, 360.0f - t.facing, -1);
+        f.cooldown60 = 90.0f;
+        REXLOG_INFO("[maps] teleport: player to {:.0f} {:.0f} {:.0f}{}", t.tx, t.ty, t.tz, ok ? "" : " FAILED");
+        break;
+      }
+      for (const mech::JumpPad& j : m.jumps) {
+        if (f.cooldown60 > 0.0f || !mech::OnPad(p.x, p.z, feet, j.x, j.y, j.z, j.radius)) continue;
+        const mech::Launch l =
+            mech::PlanJump(p.x, ground, p.z, j.tx, j.ty, j.tz, j.apex, mech::kGravity * mech::g_gravity_factor);
+        pl::StoreF32(base, player + pl::kManGround, ground + 1.0f);  // off the ground: the game's fall code runs
+        pl::StoreF32(base, player + kMechFallSpeed, l.vy);
+        pl::StoreVec(base, player + pl::kShotSpeed, {l.vx * mech::kPushScale, 0.0f, l.vz * mech::kPushScale});
+        f = {true, l.vx, l.vz, j.tx, j.tz, l.frames60, 0.0f, 0.0f};
+        REXLOG_INFO("[maps] jump: from {:.0f} {:.0f} {:.0f} to {:.0f} {:.0f} {:.0f}: up {:.2f}, across {:.2f} {:.2f}, "
+                    "{:.0f}/60 s",
+                    p.x, ground, p.z, j.tx, j.ty, j.tz, l.vy, l.vx, l.vz, l.frames60);
+        break;
+      }
+    }
+  } else {
+    f.active = false;
+  }
+
+  // The simulants run on the host only (a joined PC just shows them).
+  if (m.teleporters.empty() || !pd::chr::RunsSimulants(base)) return;
+  static float bot_cooldown60[pd::chr::kMaxMpChrs] = {};
+  for (int n = 0;; ++n) {
+    const uint32_t chr = pd::chr::Bot(base, n);
+    if (!chr || n >= pd::chr::kMaxMpChrs) break;
+    if (bot_cooldown60[n] > 0.0f) {
+      bot_cooldown60[n] -= frame60;
+      continue;
+    }
+    const uint32_t bprop = pd::chr::PropOfChr(base, chr);
+    if (!bprop || pd::chr::IsDown(base, chr)) continue;
+    const pl::Vec b = pl::LoadVec(base, bprop + pl::kPropPos);  // a chr's prop is ~100 above its feet
+    for (const mech::Teleporter& t : m.teleporters) {
+      if (!mech::OnPad(b.x, b.z, b.y - 100.0f, t.x, t.y, t.z, t.radius)) continue;
+      const bool ok = MechBotTeleport(ctx, base, chr, t);
+      bot_cooldown60[n] = 90.0f;
+      REXLOG_INFO("[maps] teleport: simulant {} to {:.0f} {:.0f} {:.0f}{}", n, t.tx, t.ty, t.tz, ok ? "" : " FAILED");
+      break;
+    }
+  }
+}
+
+// ---- Custom map skies ----------------------------------------------------------------
+// XBLA draws a sky as one of 9 remastered skybox models, chosen per stage at level load
+// by sub_822397C8 (a switch on the stage number). Stages outside its list, our custom
+// slots among them, get none, and an open roof shows black. (The env tables, which
+// the N64 sky used, don't matter here: the XBLA path never reads them.) A custom map
+// borrows a stage's skybox with "sky = <stage number>" in its map.txt, e.g. 0x45 =
+// Villa's blue sky with clouds.
+constexpr uint32_t kSkyStage = 0x826446A4;  // sub_8223AF80 stores the level's stage here first
+
+uint32_t PdMapSky(PPCContext& ctx, uint8_t* base, uint32_t skybox) {
+  const uint32_t stage = pd::player::LoadU32(base, kSkyStage);
+  const pd::maps::Map* map = pd::maps::FindByStage(stage);
+  if (!map) return skybox;
+  const auto it = map->settings.find("sky");
+  if (it == map->settings.end()) return skybox;
+  const uint32_t donor = uint32_t(std::strtoul(it->second.c_str(), nullptr, 0));
+  PPCContext call = ctx;
+  call.r3.u64 = donor;
+  sub_822397C8(call, base);  // the game's own choice for the donor stage
+  REXLOG_INFO("[maps] {}: the sky of stage 0x{:02X} (skybox {:08X})", map->folder, donor, call.r3.u32);
+  return call.r3.u32;
+}
+
 void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   namespace pl = pd::player;
   const uint32_t player = pl::Player(base, 0);
@@ -3520,6 +3757,7 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   PdRicoTick(ctx, base);  // the Ricochet Laser's bounce beams (once a level frame)
   PdSlowPlayerTick(ctx, base);  // Chronos: stolen time, aged clip, rewind, poison
   PdSlowBotsTick(ctx, base);    // Chronos on simulants (host)
+  PdMapMechanicsTick(ctx, base);  // custom maps: teleporters, jump pads, zones
 
   if (pl::g_track_frames > 0) {
     const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
@@ -3665,6 +3903,7 @@ void PdNoteGameFrame(uint8_t* base) {
   PdChamFrame(base);
   PdTuningFrame(base);
   PdFileOverrideNetFrame();
+  PdCustomMapsNetFrame();
   PdMpMusicFrame(base);
   PdWeaponsFrame();
   PerfectDarkApp::NoteGameStage(
@@ -3801,3 +4040,13 @@ uint32_t PdNetLocalInput(uint32_t input) {
 }
 
 REX_DEFINE_APP(perfect_dark, PerfectDarkApp::Create)
+
+// The walk tick's fall step (sub_821032A0 at 0x821039C0: f13 = the gravity just
+// loaded, r11 = the player): a custom map's gravity zone (pd_map_mechanics.h) scales it
+// for this PC's player.
+void PdMapGravity(PPCRegister& f13, PPCRegister& r11) {
+  if (pd::mech::g_gravity_factor == 1.0f) return;
+  const uint8_t* base = rex::system::kernel_state()->memory()->virtual_membase();
+  if (r11.u32 != pd::player::Player(base, 0)) return;
+  f13.f64 *= double(pd::mech::g_gravity_factor);
+}

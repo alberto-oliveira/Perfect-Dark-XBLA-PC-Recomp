@@ -1,0 +1,90 @@
+# Scenario "custom-mech6-bots" (2 copies + 4 simulants): the simulants use the pilot's
+# teleporter (west room pad at -1300, 300 -> upper north room 800, 350, 1000). The host
+# waits at the destination, so routes from the west side of the map go through the
+# pad (one waypoint hop). The host logs every simulant every 2 seconds; the
+# "[maps] teleport: simulant" lines show who used it. Runs after lobby-host.txt.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choose 825DDF58 28        # the pilot (custom maps sort by folder: atrium, pilot)
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 62 30            # the pilot's slot (0x3E; the Atrium has 0x3A)
+log custom-mech6-bots: in the match
+# The host waits by the teleporter's destination, out of the bots' way.
+tp 1000 400 1300 135
+wait 2000
+bots t000
+wait 2000
+bots t001
+wait 2000
+bots t002
+wait 2000
+bots t003
+wait 2000
+bots t004
+wait 2000
+bots t005
+wait 2000
+bots t006
+wait 2000
+bots t007
+wait 2000
+bots t008
+wait 2000
+bots t009
+wait 2000
+bots t010
+wait 2000
+bots t011
+wait 2000
+bots t012
+wait 2000
+bots t013
+wait 2000
+bots t014
+wait 2000
+bots t015
+wait 2000
+bots t016
+wait 2000
+bots t017
+wait 2000
+bots t018
+wait 2000
+bots t019
+# The client quits the match about 30 s in (a match with 4 simulants can end on
+# its own by the kill limit after a minute and a half).
+waitsignal client-left 1 120
+wait 10000
+log custom-mech6-bots: done (the client left; the host still runs)

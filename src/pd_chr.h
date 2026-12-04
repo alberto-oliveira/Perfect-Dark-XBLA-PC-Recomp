@@ -15,6 +15,8 @@
 #include <cstdio>
 #include <string>
 
+#include <rex/kernel/xam/netplay.h>
+
 #include "pd_player.h"
 
 namespace pd::chr {
@@ -44,8 +46,41 @@ inline int ChrCount(const uint8_t* base) {
   return n < 0 ? 0 : (n > kMaxMpChrs ? kMaxMpChrs : n);
 }
 
-// The aibot of a chr, 0 for a player.
-inline uint32_t AibotOf(const uint8_t* base, uint32_t chr) { return chr ? pl::LoadU32(base, chr + kChrAibot) : 0; }
+// Does this PC run the simulants (each frame's work on them)? The host does, and so does
+// a PC playing alone; a joined PC only shows them (the host sends where they are). It
+// stays "joined" for the whole level: when the host leaves, a joined PC stops being in
+// a joined session while it still tears the level down, and its simulants' chrs are
+// stale by then (reading their aibots crashed: 0x0E000390, December 2026).
+inline bool RunsSimulants(const uint8_t* base) {
+  static uint32_t last_frame = 0;
+  static bool joined_this_level = false;
+  const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
+  if (frame < last_frame) joined_this_level = false;  // a new level started
+  last_frame = frame;
+  if (rex::kernel::xam::netplay::IsJoinedSession()) joined_this_level = true;
+  return !joined_this_level;
+}
+
+// A pointer the game could have allocated: its heaps start at 0x40000000 (simulants'
+// chrs sit around 0x40DE0000). Freed chrs hold garbage such as 0x00400000.
+inline bool Plausible(uint32_t p) { return p >= 0x40000000u && p < 0xA0000000u; }
+
+// Is `chr` a live chr? When a match ends (the host ends it, or a player leaves) the game
+// frees the chrs while g_MpAllChrPtrs still lists them for a few frames; reading a freed
+// simulant's aibot crashed both the host and the clients (December 2026). A live chr's
+// prop points back at it (prop+4).
+inline bool IsLiveChr(const uint8_t* base, uint32_t chr) {
+  if (!Plausible(chr)) return false;
+  const uint32_t prop = pl::LoadU32(base, chr + kChrProp);
+  return Plausible(prop) && pl::LoadU32(base, prop + 4) == chr;
+}
+
+// The aibot of a chr, 0 for a player (or a chr that is no longer live).
+inline uint32_t AibotOf(const uint8_t* base, uint32_t chr) {
+  if (!IsLiveChr(base, chr)) return 0;
+  const uint32_t aibot = pl::LoadU32(base, chr + kChrAibot);
+  return Plausible(aibot) ? aibot : 0;
+}
 inline bool IsBot(const uint8_t* base, uint32_t chr) { return AibotOf(base, chr) != 0; }
 
 // The n-th simulant's chr (0 = the first one), or 0 when there are fewer.

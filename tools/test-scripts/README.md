@@ -148,6 +148,15 @@ current menu, and the selected option of an open dropdown.
   weapon slots are the custom weapons, so the simulants fetch and use them; both players
   get all four, then play by hand.
 
+- Custom maps (the Atrium is the Arena list's first custom map: row 27, stage 0x3A):
+  - `atrium-handson` (2+ copies): start a match on the Atrium, then play by hand.
+  - `custom-atrium` (2 copies): the Atrium walk-through: doors (automatic, plain, manual),
+    a corridor, both stairs, the four ladders, both bridges, the glass drop, both
+    teleporters, the speed strip, screenshots. `custom-atrium-bots` (+4 simulants): where
+    the bots go, ladders, manual doors, bridges, nobody stuck.
+  - `custom-quit` (+4 simulants, the host quits) and `custom-leave` (the client quits,
+    both press on past Game Over): leaving a match must not crash either PC.
+
 `face` and `tp near` also take a simulant, written `bot0` .. `bot7` (the host's order;
 joined PCs list simulants in another order).
 
@@ -160,3 +169,6 @@ The weapon fixes' (Stream reach, Chronos haste/shield/deaths, damage on a Chamel
 power/fire rate/clip tuning) are in `tools/debug-bank/weapon-fixes-scenarios/`. The
 simulant and disarm ones (custom weapons for simulants, Chronos and the Carom on simulants,
 the client crash stress test) are in `tools/debug-bank/custom-weapons-behaviour-scenarios/`.
+The custom maps' development scenarios (hello room, Felicity copy, the toolkit's test map,
+the manual door, and the removed pilot map with its scenarios) are in `tools/debug-bank/custom-maps-dev-scenarios/`, and the sky
+investigation's in `tools/debug-bank/custom-maps-sky-scenarios/`.

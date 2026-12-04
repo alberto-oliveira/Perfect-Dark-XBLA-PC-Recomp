@@ -1,0 +1,150 @@
+"""Setup objects for the engine's own mechanics: doors, laser beams, glass, lifts.
+
+Each object is a vanilla command copied byte for byte (so every field the
+game reads has a value it is used to) with only its pad, model and flags
+changed. Templates:
+
+  door   Grid's sliding door (model 0x81), 55 words
+  laser  a laser beam from a solo stage (stage 0x27, model 0x9C), 55 words:
+         a door of type 11 (laser) with DAMAGEONCONTACT; never opens
+  glass  Grid's breakable glass pane (model 0x04), 24 words
+  lift   Base's lift platform (model 0x2E), 37 words, plus its tag (4 words,
+         objtype 0x16) so the bots' AI list can switch it on (activate_lift)
+
+An object is placed and SIZED by its pad: position, two direction vectors
+(up, look) and a bbox in the pad's own axes (x = up x look, y = up, z = look).
+The helpers below build those pads for objects standing in our axis-aligned
+walls.
+"""
+from .pads import Pad, AIWAITLIFT, AIONLIFT, AIWALKDIRECT
+
+DOOR = bytes.fromhex(
+    "01000001008100800000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000003e8"
+    "00000000000000000fff00000000e666000100000001aaaa0001aaaa00000ccc0004000000000020"
+    "00000258000000000000000000000000000000000000000000000000000000000000000000000000"
+    "00000000000000000000000000000000000000000000000000000000000000010000000000000000"
+    "00000000ff000000000000000000000000000000")
+LASER = bytes.fromhex(
+    "01000001009c01680600040022000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000003e8"
+    "00000000000000000fff000000011999000119997fffffff7fffffff7fffffff0c00000b00000000"
+    "00004650000000000000000000000000000000000000000000000000000000000000000000000000"
+    "00000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "00000000ff000000000000000000000000000000")
+GLASS = bytes.fromhex(
+    "0100002a000400d004000b6200000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000003e8"
+    "00000000000000000fff000000000000")
+LIFT = bytes.fromhex(
+    "01000030002e004c835204e800304300000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000003e8"
+    "00000000000000000fff0000004c004dffffffff0000000000000000000000000000000000000000"
+    "00000000000015550032000000000000000000000000000000000000")
+
+assert len(DOOR) == 55 * 4 and len(LASER) == 55 * 4 and len(GLASS) == 24 * 4 and len(LIFT) == 37 * 4
+
+OBJFLAG_DOOR_HASPORTAL = 0x10000000
+DOORFLAG_AUTOMATIC = 0x0010
+
+# The lift platform's size, from its vanilla pad: x +-71 across, z +-53 deep,
+# 19 thick (the model is scaled to it).
+LIFT_HALF_X, LIFT_HALF_Z, LIFT_THICK = 71, 53, 19
+
+
+def _put16(b, at, v):
+    b[at:at + 2] = (v & 0xFFFF).to_bytes(2, "big")
+
+
+def _put32(b, at, v):
+    b[at:at + 4] = (v & 0xFFFFFFFF).to_bytes(4, "big")
+
+
+def _with_pad(template, pad):
+    b = bytearray(template)
+    _put16(b, 6, pad)
+    return b
+
+
+def wall_pad(axis, coord, centre, y0, width, height, thickness, kind):
+    """A pad for an object standing in the wall plane axis = coord (0 = x, 2 = z),
+    centred at `centre` along the wall, from y0 up `height`.
+
+    Doors and lasers put the thickness on the pad's x axis and the width on
+    its y axis (up); glass puts the width on x and the thickness on y."""
+    look = (0.0, 1.0, 0.0)                              # pad z axis: height
+    along = (1.0, 0.0, 0.0) if axis == 2 else (0.0, 0.0, 1.0)
+    across = (0.0, 0.0, 1.0) if axis == 2 else (1.0, 0.0, 0.0)
+    pos = [0, int(y0), 0]
+    pos[axis] = int(coord)
+    pos[2 if axis == 0 else 0] = int(centre)
+    if kind == "glass":
+        up = across                                     # pad y: thickness
+        bbox = (-width / 2, width / 2, -thickness / 2, thickness / 2, 0.0, float(height))
+        # x = up x look must run along the wall: flip `up` if it doesn't
+        x = (up[1] * look[2] - up[2] * look[1], up[2] * look[0] - up[0] * look[2], up[0] * look[1] - up[1] * look[0])
+        if abs(x[0] - along[0]) + abs(x[2] - along[2]) > 0.5:
+            up = tuple(-c for c in up)
+    else:
+        up = along                                      # pad y: width
+        bbox = (-thickness / 2, thickness / 2, -width / 2, width / 2, 0.0, float(height))
+    return Pad(pos=tuple(pos), up=up, look=look, bbox=bbox)
+
+
+def door(pad, portal=True, automatic=True):
+    b = _with_pad(DOOR, pad)
+    # Grid's door is one half of a double door: its sibling field (+0xBC, a
+    # relative command index) points at the other half. Ours is single.
+    _put32(b, 0xBC, 0)
+    # Its keyflags (+0x74) ask for a key: none here (the game checks it even
+    # for automatic doors).
+    _put32(b, 0x74, 0)
+    flags = int.from_bytes(b[8:12], "big")
+    if portal:
+        flags |= OBJFLAG_DOOR_HASPORTAL
+    _put32(b, 8, flags)
+    if automatic:
+        _put16(b, 0x70, int.from_bytes(b[0x70:0x72], "big") | DOORFLAG_AUTOMATIC)
+    return bytes(b)
+
+
+def laser(pad):
+    return bytes(_with_pad(LASER, pad))
+
+
+def glass(pad):
+    return bytes(_with_pad(GLASS, pad))
+
+
+def lift_pad(x, y, z):
+    """A lift stop: the platform's pad at floor height y."""
+    return Pad(pos=(int(x), int(y), int(z)), up=(0.0, 1.0, 0.0), look=(0.0, 0.0, -1.0),
+               bbox=(-LIFT_HALF_X, LIFT_HALF_X, 0.0, LIFT_THICK, -LIFT_HALF_Z, LIFT_HALF_Z))
+
+
+def lift(tag, stop_pads):
+    """The tag (tag number, pointing at the next command) + the lift itself,
+    standing at its first stop, moving between up to 4 stops."""
+    tagcmd = bytes.fromhex("00000016") + tag.to_bytes(2, "big") + (1).to_bytes(2, "big") + bytes(8)
+    b = _with_pad(LIFT, stop_pads[0])
+    stops = list(stop_pads) + [-1] * (4 - len(stop_pads))
+    for k, pn in enumerate(stops):
+        _put16(b, 0x5C + 2 * k, pn)
+    return tagcmd + bytes(b)
+
+
+def lift_ai_pads(lift_number, x, z, ys, wait_offset):
+    """The bots' pads for a lift (as Base's): at each stop an ON pad on the
+    platform and a WAIT pad next to it (wait_offset = (dx, dz) from the lift).
+    Returns [(pad, role)] in chain order: wait0, on0, on1, wait1 (2 stops)."""
+    out = []
+    for k, y in enumerate(ys):
+        on = Pad(pos=(int(x), int(y) + 50, int(z)), flags=AIWALKDIRECT | AIONLIFT, lift=lift_number)
+        wait = Pad(pos=(int(x + wait_offset[0]), int(y) + 50, int(z + wait_offset[1])),
+                   flags=AIWALKDIRECT | AIWAITLIFT, lift=lift_number)
+        out.append((wait, "wait", k))
+        out.append((on, "on", k))
+    # chain order: wait0 on0 on1 wait1
+    if len(ys) == 2:
+        out = [out[0], out[1], out[3], out[2]]
+    return out

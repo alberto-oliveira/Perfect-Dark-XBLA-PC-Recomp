@@ -1347,3 +1347,22 @@ registers = ["r3"]
 [[midasm_hook]]
 address = 0x820F29A4
 name = "PdHookTestPlayerTick"
+
+# ---- Custom map mechanics (src/pd_map_mechanics.h) ------------------------------------
+# The walk tick's fall step (sub_821032A0): f13 = the gravity (0.2778, from
+# 0x82002C7C), r11 = the player, just before the new fall speed is worked out
+# (fnmsubs at 0x821039C8). A map's gravity zone scales f13 for this PC's player.
+[[midasm_hook]]
+address = 0x821039C0
+name = "PdHookMapGravity"
+registers = ["f13", "r11"]
+
+# ---- Custom map skies (main.cpp PdMapSky) ----------------------------------------------
+# lv_init's sky setup (sub_8223AF80) stores the stage's skybox, chosen by sub_822397C8
+# (a switch on the stage number; our custom slots get none = a black sky), at
+# 0x82644720 with this stw (r3 = the skybox). A custom map's "sky = <stage>" borrows
+# that stage's skybox.
+[[midasm_hook]]
+address = 0x8223AFC8
+name = "PdHookMapSky"
+registers = ["r3"]

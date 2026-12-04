@@ -1,0 +1,83 @@
+# Scenario "custom-mech" (2 copies): the pilot map's engine mechanics (step 5).
+# Game theta: 0 = +z (north), 90 = -x (west), 180 = -z, 270 = +x (east).
+# tp needs a point inside a room: floor + 50.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choose 825DDF58 28        # the pilot (custom maps sort by folder: atrium, pilot)
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 62 30            # the pilot's slot (0x3E; the Atrium has 0x3A)
+log custom-mech: in the match
+wait 2500
+
+# 2. The automatic sliding door, hall -> north room (door at z = 500).
+tp 0 50 250 0
+look 0 0
+wait 500
+shot mech-door-closed
+stick 0 32000 600
+wait 200
+shot mech-door-opening
+stick 0 32000 1400
+wait 300
+pos door-through
+
+# 3. The laser gate, south room -> south-east room (gate at x = 500, z -1130..-870).
+tp 250 50 -1000 270
+look 270 0
+wait 500
+shot mech-laser
+stick 0 32000 2000
+wait 300
+pos laser-stopped
+shot mech-laser-touch
+
+# 4. The glass window, from the upper middle room into the hall (window at x = 500).
+tp 800 400 0 90
+look 90 -3
+give 2
+wait 300
+equip 2
+wait 800
+shot mech-glass-before
+trig 0 255 120
+wait 400
+trig 0 255 120
+wait 400
+trig 0 255 120
+wait 800
+shot mech-glass-after
+
+# 5. The lift: from the south-east room (x 1030) east onto the platform at
+# (1250, -1250), then wait for it to go up to the upper floor (y 350).
+tp 1030 50 -1250 270
+look 270 0
+wait 500
+shot mech-lift-bottom
+stick 0 32000 500
+wait 300
+pos lift-on
+wait 9000
+pos lift-later
+shot mech-lift-later
+
+# 6. The pit in the north-west room (x -1450..-1250, z 900..1100).
+tp -1350 50 750 0
+look 0 -20
+wait 500
+shot mech-pit
+stick 0 32000 900
+wait 2500
+pos pit-after
+log custom-mech: done

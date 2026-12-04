@@ -1,0 +1,68 @@
+# Scenario "custom-pilot" (2 copies): tools/maps/maps/pilot.py (Proving Grounds)
+# as the first custom map. Checks rooms seen through doors (portals), walking
+# through a door (the room changes), the stairs up through the ceiling hole to
+# the upper floor, and the balcony over the hall.
+# Game theta: 0 = +z (north), 90 = -x (west), 180 = -z, 270 = +x (east).
+# tp needs a point inside a room: floor + 50.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choose 825DDF58 28        # the pilot (custom maps sort by folder: atrium, pilot)
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 62 30            # the pilot's slot (0x3E; the Atrium has 0x3A)
+log custom-pilot: in the match
+wait 2500
+pos spawn
+
+# The hall, looking north through the door into the north room.
+tp 0 50 -380 0
+look 0 0
+wait 700
+shot pilot-hall-north
+# The west room, looking east into the hall (its far wall, the east door, the balcony).
+tp -1250 50 0 270
+look 270 8
+wait 700
+shot pilot-west-to-hall
+# The south-west corner, looking north along the west side (two doors in a row).
+tp -1000 50 -1300 0
+look 0 0
+wait 700
+shot pilot-loop-west
+
+# Through a door: hall (room 1) west into the west room.
+tp -300 50 0 90
+pos door-before
+stick 0 32000 1200
+wait 300
+pos door-after
+
+# Stairs in the north-east room, up through the hole to the upper floor (y 350).
+tp 1275 50 560 0
+look 0 10
+wait 500
+shot pilot-stairs
+stick 0 32000 2600
+wait 300
+pos stairs-top
+shot pilot-upper
+
+# The balcony: from the upper middle room, looking down into the hall.
+tp 750 400 0 90
+look 90 -25
+wait 700
+shot pilot-balcony
+pos balcony
+signal host-done
+log custom-pilot: done

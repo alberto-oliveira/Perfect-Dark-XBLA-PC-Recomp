@@ -1,0 +1,6 @@
+# Scenario "atrium-handson": the client presses Ready; then it is all yours.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+log atrium-handson: in the match, hands-on from here
