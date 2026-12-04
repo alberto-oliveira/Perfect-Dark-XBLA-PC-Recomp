@@ -232,16 +232,24 @@ class Room:
         self.solids.append(("pit", dict(lo=tuple(lo), hi=tuple(hi), tex=tex, die=False)))
         return self
 
-    def ladder(self, lo, hi, top, tex=0xE3):
+    def ladder(self, lo, hi, top, tex=0xE3, face=None):
         """A ladder: a vertical rect from lo to hi (one horizontal axis is
         constant: the ladder's plane, a few units in front of a wall), climbed
         by walking into it. top = where you step off at the top (x, y = that
         floor, z); bots climb it too (a bottom and a top waypoint, linked).
-        0xE3 is Warehouse's ladder (rails and a rung, see-through between)."""
+        0xE3 is Warehouse's ladder (rails and a rung, see-through between).
+        face: the side the climber stands on ("+x", "-x", "+z", "-z"); by
+        default away from the room's nearer wall. Give it for a ladder on a
+        block standing in the room (a post)."""
         lo, hi = tuple(lo), tuple(hi)
         axis = 0 if lo[0] == hi[0] else 2
-        # it faces into the room: away from the nearer wall
-        sign = -1 if abs(lo[axis] - self.hi[axis]) < abs(lo[axis] - self.lo[axis]) else 1
+        if face is not None:
+            if AXES[face[1]] != axis:
+                raise ValueError("ladder: face must be across the ladder's plane")
+            sign = 1 if face[0] == "+" else -1
+        else:
+            # it faces into the room: away from the nearer wall
+            sign = -1 if abs(lo[axis] - self.hi[axis]) < abs(lo[axis] - self.lo[axis]) else 1
         self.solids.append(("ladder", dict(lo=lo, hi=hi, tex=tex, axis=axis, sign=sign)))
         bottom = [(lo[0] + hi[0]) / 2, lo[1], (lo[2] + hi[2]) / 2]
         bottom[axis] += sign * 70

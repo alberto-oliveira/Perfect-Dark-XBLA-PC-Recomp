@@ -21,11 +21,22 @@ lowest floor to a deadly canyon floor. Bridges cross them at some levels only.
   EAST       white and teal (a lab). A ladder hall bottom -> middle with two
              ladders, a lift bottom -> middle (south back room), stairs middle ->
              upper (north back room); the upper floor's back is one big room.
-  bridges    chasm W, bottom: solid and covered (deck, parapets, roof).
+  bridges    chasm W, bottom: solid and covered (deck, parapets, a roof you
+               fall through), automatic BLAST DOORS at both ends.
+             chasm W, y 640: the hidden CATWALK, narrow, no railings, hung under
+               the glass bridge; a ladder up to it from a balcony at each end
+               (middle floor, open doorways from both buildings).
+             chasm W, upper: ALL GLASS (floor panes on a thin steel frame,
+               glass railings). Shoot the floor out from under someone.
+             chasm E, bottom: PARTLY GLASS (solid edges, a glass strip down the
+               middle, glass railings).
              chasm E, middle: solid and open (low railings, pillars as cover),
-             a RUSTY door (Ruins' sticky door) at its east end.
-             (Glass bridges, the catwalk, balconies, teleports and the jump pad
-             come in later steps.)
+               a RUSTY door (Ruins' sticky door) at its east end.
+             chasm E, upper: no bridge.
+  windows    open windows on every facade hall (jump out onto a bridge), and a
+             wide LASER WINDOW from the Middle's upper west hall over the glass
+             bridge: shoot through it, nobody gets through.
+             (Teleports, the jump pad and the roof nest come in later steps.)
 
 How it is written: the two end buildings share one layout, described in
 "outward" coordinates u = |x| (u grows away from the middle) and placed with
@@ -257,9 +268,52 @@ for z in (-BRIDGE, BRIDGE - 20):
     cW.block((-C1, 0, z), (-C0, 100, z + 20), tex=TEX["stone"])                    # parapets
     for x in (-1750, -1500, -1250):
         cW.block((x - 15, 100, z), (x + 15, 270, z + 20), tex=TEX["steel"])          # posts
-cW.block((-C1, 270, -BRIDGE - 20), (-C0, 300, BRIDGE + 20), tex=TEX["steel"])      # the roof
-MAP.door(W[0, "hall"], cW, 0, width=240, height=260)
-MAP.door(M[0, "hallW"], cW, 0, width=240, height=260)
+# the roof: drawn only, so whoever falls through the glass bridge above drops
+# through it onto the deck (instead of being stranded on top)
+cW.block((-C1, 270, -BRIDGE - 20), (-C0, 300, BRIDGE + 20), tex=TEX["steel"], collide=False)
+MAP.door(W[0, "hall"], cW, 0, width=240, height=260, slider=True)        # blast doors
+MAP.door(M[0, "hallW"], cW, 0, width=240, height=260, slider=True)
+
+
+def glass_bridge(c, y, x0, x1, strip):
+    """Glass floor panes from x0 to x1 at height y, |z| < strip (two panes
+    end to end), steel rails under their long edges, and glass railings
+    (two panes a side, 110 high) along the bridge's edges."""
+    xm = (x0 + x1) / 2
+    for a, b in ((x0, xm), (xm, x1)):
+        MAP.glass_pane((a, y, -strip), (b, y, strip))
+        for z in (-BRIDGE, BRIDGE):
+            MAP.glass_pane((a, y, z), (b, y + 110, z))
+    for z in (-strip, strip):
+        c.block((x0, y - 30, z - 10), (x1, y - 2, z + 10), tex=TEX["steel"], collide=False)
+
+
+# Chasm W, upper: all glass.
+glass_bridge(cW, LV[2][0], -C1, -C0, BRIDGE)
+MAP.door(W[2, "hall"], cW, 0, width=240, height=260)
+MAP.door(M[2, "hallW"], cW, 0, width=240, height=260)
+
+# Chasm W, the catwalk (top at 640), under the glass bridge, and its balconies.
+# Each balcony is a ledge at middle-floor level in front of a doorway; a post at
+# its chasm edge holds up the catwalk's end, with a ladder on the post's face.
+CW_Y = 640
+y = LV[1][0]
+for bx0, bx1, post, face, door_room in ((-C1, -1700, (-1740, -1700), "-x", W[1, "hall"]),
+                                       (-1300, -C0, (-1300, -1260), "+x", M[1, "hallW"])):
+    cW.block((bx0, y - 60, -300), (bx1, y, 300), tex=TEX["stone"], top=TEX["deck"])      # the balcony
+    cW.block((post[0], y, -60), (post[1], CW_Y - 40, 60), tex=TEX["steel"])              # the post
+    px = post[0] - 4 if face == "-x" else post[1] + 4
+    top_x = post[0] + 60 if face == "-x" else post[1] - 60
+    cW.ladder((px, y, -50), (px, CW_Y, 50), top=(top_x, CW_Y, 0), face=face)
+    MAP.door(door_room, cW, 0, width=220, height=260)
+cW.block((-1740, CW_Y - 40, -60), (-1260, CW_Y, 60), tex=TEX["steel"], top=TEX["deck"])   # the catwalk
+
+# Chasm E, bottom: partly glass (solid edges, a glass strip, glass railings).
+cE.block((C0, -60, -BRIDGE), (C1, 0, -60), tex=TEX["stone"], top=TEX["deck"])
+cE.block((C0, -60, 60), (C1, 0, BRIDGE), tex=TEX["stone"], top=TEX["deck"])
+glass_bridge(cE, 0, C0, C1, 60)
+MAP.door(M[0, "hallE"], cE, 0, width=240, height=260)
+MAP.door(E[0, "hall"], cE, 0, width=240, height=260)
 # Chasm E, middle: an open bridge, low railings, two pillars for cover.
 y = LV[1][0]
 cE.block((C0, y - 60, -BRIDGE), (C1, y, BRIDGE), tex=TEX["stone"], top=TEX["deck"])
@@ -272,10 +326,15 @@ MAP.door(E[1, "hall"], cE, 0, width=220, height=260, slider=True, rusty=True)
 # facade windows onto the chasms (open: the brave can jump out onto a bridge)
 for k in range(3):
     for z in (-600, 600):
-        MAP.door(M[k, "hallW"], cW, z, width=300, height=150, bottom=LV[k][0] + 100)
+        if (k, z) != (2, -600):            # there: the laser window
+            MAP.door(M[k, "hallW"], cW, z, width=300, height=150, bottom=LV[k][0] + 100)
         MAP.door(M[k, "hallE"], cE, z, width=300, height=150, bottom=LV[k][0] + 100)
         MAP.door(W[k, "hall"], cW, z, width=300, height=150, bottom=LV[k][0] + 100)
         MAP.door(E[k, "hall"], cE, z, width=300, height=150, bottom=LV[k][0] + 100)
+
+# The laser window: the Middle's upper west hall over the glass bridge, floor to
+# 2.2 m, 5 m wide. Shots and looks pass; people don't.
+MAP.laser_gate(M[2, "hallW"], cW, -550, width=500, height=220, beams=5)
 
 # ---- spawns and weapons (placeholders until step 4) --------------------------------
 MAP.spawn((-3000, 0, 600), 90)                  # West bottom north room

@@ -1,7 +1,10 @@
 # Scenario "custom-spires" (2 copies): the Spires walk-through (tools/maps/maps/spires.py,
-# Arena row 29, stage 0x3F = 63 while the spike exists). Step 2 (the shell): screenshots per building and
-# per chasm; both solid bridges (the covered one, and the open one with its rusty
-# door: up to 3 tries); every stair, ladder and lift; a fall into the canyon.
+# Arena row 29, stage 0x3F = 63 while the spike exists). Screenshots per building and
+# per chasm; the covered bridge (blast doors) and the open one with its rusty door
+# (up to 3 tries); every stair, ladder and lift; both glass bridges, the railings,
+# the catwalk from both ends, the laser window (shots at the client on the catwalk,
+# through it and through a plain window; blocks people), glass shot out from under the player (canyon: dies; the
+# glass bridge: through the covered bridge's roof onto its deck); a fall.
 # Game theta: 0 = +z (north), 90 = -x (west), 180 = -z (south), 270 = +x (east).
 # Floors 0, 440, 880: tp needs floor + 50. pos logs eye height (floor + 159).
 
@@ -184,8 +187,200 @@ wait 16000
 track off
 pos lift-e
 
-# ---- a fall into the canyon (off the covered bridge's roof, north) ----
-tp -1500 350 0 0
+# ---- step 3: glass, the catwalk, the laser window ----
+tp -2300 930 0 270
+look 270 -5
+wait 700
+shot spires-glass-w
+tp -2300 490 300 270
+look 250 5
+wait 700
+shot spires-catwalk
+tp -760 930 -550 90
+look 90 -10
+wait 700
+shot spires-laser-window
+tp 700 50 0 270
+look 270 -10
+wait 700
+shot spires-glass-e
+# Cross the all-glass bridge (chasm W, upper): West upper hall -> M2-hallW (33).
+tp -2300 930 0 270
+look 270 0
+wait 400
+stick 0 32000 5000
+wait 300
+pos glass-w
+# Cross the partly-glass bridge (chasm E, bottom): Middle -> E0-hall (14).
+tp 800 50 0 270
+look 270 0
+wait 400
+stick 0 32000 5000
+wait 300
+pos glass-e
+# The glass railings hold: walk north into them halfway across (z stays < 150).
+tp -2300 930 0 270
+wait 400
+stick 0 32000 1400
+look 0 0
+wait 300
+stick 0 32000 1500
+wait 300
+pos railing-n
+# The catwalk: from the West middle hall onto its balcony, up the post's ladder,
+# along the catwalk (y 640: eye 799), off its far end onto the Middle balcony.
+tp -2300 490 0 270
+look 270 0
+wait 400
+stick 0 32000 2600
+pos catwalk-up
+stick 0 32000 2600
+wait 800
+pos catwalk-across
+# ...and up from the Middle side.
+tp -800 490 0 90
+look 90 0
+wait 400
+stick 0 32000 2600
+pos catwalk-up-m
+# The laser window (M2-hallW, x -960, z -800..-300): shots pass. The client
+# stands on the catwalk (the line of fire passes under the glass bridge); the
+# host aims at it through the laser window and fires 20 Falcon shots. The
+# client's log shows the hits as a death (weapon 0). (Checked 2026-12-04: it
+# survives 13 s on the catwalk unshot, and dies from this volley.)
+signal laser-go
+waitsignal laser-client 1 40
+tp -800 930 -650 90
+give 2
+wait 300
+equip 2
+wait 1000
+face Zqclient
+wait 400
+shot laser-aim
+trig 0 255 60
+wait 250
+trig 0 255 60
+wait 250
+trig 0 255 60
+wait 250
+trig 0 255 60
+wait 250
+trig 0 255 60
+wait 250
+trig 0 255 60
+wait 250
+trig 0 255 60
+wait 250
+trig 0 255 60
+wait 250
+trig 0 255 60
+wait 250
+trig 0 255 60
+wait 250
+trig 0 255 60
+wait 250
+trig 0 255 60
+wait 250
+trig 0 255 60
+wait 250
+trig 0 255 60
+wait 250
+trig 0 255 60
+wait 250
+trig 0 255 60
+wait 250
+trig 0 255 60
+wait 250
+trig 0 255 60
+wait 250
+trig 0 255 60
+wait 250
+trig 0 255 60
+wait 250
+shot laser-after
+signal laser-fired
+wait 5000
+
+# Shoot the glass strip out from under your feet (chasm E, bottom): fall, die.
+tp 1250 50 0 0
+wait 600
+pos glass-stand-e
+look 0 -89
+wait 400
+give 2
+wait 300
+equip 2
+wait 600
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+wait 1200
+pos glass-break-e1
+wait 4000
+pos glass-break-e2
+wait 3000
+wait 8000                 # the respawn countdown (10 s)
+wait 3000
+# The same on the all-glass bridge, beside the catwalk: through the covered
+# bridge's roof onto its deck (y 0), alive.
+tp -1650 930 100 0
+wait 600
+pos glass-stand-w
+look 0 -89
+wait 400
+give 2
+wait 300
+equip 2
+wait 600
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+wait 2000
+pos glass-break-w
+
+# The laser window stops people (and hurts): walk into it. Last: it may kill.
+wait 2000
+tp -800 930 -550 90
+look 90 0
+wait 400
+stick 0 32000 1500
+wait 300
+pos laser-walk
+wait 12000                 # a possible death's respawn countdown (10 s)
+
+# ---- a fall into the canyon (off the West catwalk balcony's north edge) ----
+tp -1850 490 0 0
 wait 400
 pos fall-start
 look 0 0
