@@ -37,6 +37,10 @@ tp 0 490 1300 180
 look 180 -8
 wait 700
 shot atrium-bridge
+tp -260 490 1110 0
+look 200 -20
+wait 700
+shot atrium-rail
 tp 0 50 1500 0
 look 200 10
 wait 600

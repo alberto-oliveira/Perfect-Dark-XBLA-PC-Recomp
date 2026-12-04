@@ -520,9 +520,17 @@ class Map:
         for axis in range(3):
             for sign in (-1, 1):
                 coord = lo[axis] if sign < 0 else hi[axis]
-                if (sign < 0 and coord <= r.lo[axis]) or (sign > 0 and coord >= r.hi[axis]):
-                    continue  # on (or past) the room's own wall, floor or ceiling: never seen
                 i, j = [k for k in range(3) if k != axis]
+                if (sign < 0 and coord <= r.lo[axis]) or (sign > 0 and coord >= r.hi[axis]):
+                    # On (or past) the room's own wall, floor or ceiling: never seen,
+                    # unless an opening there shows it (a bridge railing's end in
+                    # the bridge's doorway).
+                    rect = (lo[i], lo[j], hi[i], hi[j])
+                    if not any(op.axis == axis and op.plane_of(r) == coord and
+                               op.rect[0] < rect[2] and rect[0] < op.rect[2] and
+                               op.rect[1] < rect[3] and rect[1] < op.rect[3]
+                               for op in self.room_openings(r)):
+                        continue
                 normal = [0, 0, 0]
                 normal[axis] = sign       # faces point out of the block
                 is_top = axis == 1 and sign > 0
