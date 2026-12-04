@@ -959,6 +959,58 @@ works on g_Vars.currentplayer. It does nothing while a weapon switch is under wa
 **The Callisto NTG** is weapon 12 (0x0C); 11 is its index in the multiplayer weapon list.
 First-person files hi 0x383, lo 0x4C6 (`gunindex.py`).
 
+### Implementation notes (branch swap-gun)
+
+All verified in scripted tests (scenarios in `tools/test-scripts/swap-*`; the TEMP_SWAP
+probes' logs).
+
+**The tag and the press online (swap-r1, 3 copies).**
+- A swap bolt's hit, sent as disarm 1 + blur code 0, reached only the target's PC; there
+  the attacker's replicated weapon (player +5544) was the swap gun. Simulant disarm punches
+  arrive as the same pair from attacker 8+ (no swap gun): they are left to the game.
+- The press reached every PC through sub_8220D220 with the presser's local number.
+- Every PC's copy of a bolt lodged in the same player (bolt copies are made by every PC's
+  replay). A bolt's `timer240` (obj+98) is -1 while it flies, then counts 13 down to 1 once
+  it has landed, and stays at 1. An object's prop is at obj+20.
+- Another PC's player moves smoothly towards each position it sends: a 283-unit teleport
+  arrived as a few steps, none over 200 units. So each PC freezes the other player's place
+  once it moves more than 40 units in a frame (the other PC swapped first). Without that
+  the second PC to swap sent its player to the other's new place.
+
+**The swap.** Each PC teleports its own player with the test tools' `TestTeleport` (the
+target's room first). `bgun_disarm` a few frames before the end drops the target's gun where
+the shooter lands; the gun is in the hand for a few more frames. The target is turned 180
+degrees with one frame of static (visionmode 3); the shooter takes the target's view angle.
+
+**Counterplay and credit (swap-r3, 3 copies).** A countdown ends when either player dies
+(each PC by what it sees). `player_die_by_shooter` (0x820FD200, r3) runs on the dying
+player's own PC for every death, falls included, and its shooter is what the game records
+and sends: within the window the target's PC gives the death to the swapper. Verified for
+the target's own death (as a fall), a third player's kill and a death after the window.
+Every PC then showed the same killer ("Killed Zqclient" on the swapper's HUD).
+
+**Simulants (swap-bots).** The host replays every hit, including a client's hit on a
+simulant, so it keeps the players' tags on simulants. When the countdown ends it disarms the
+simulant (`bot_disarm` 0x820C3DF0: chr, attacker prop) and moves it to the shooter's place
+(`chr_move_to_pos`), turned around; the shooter's own PC moves the shooter.
+
+**Its functions.** Primary: a copy of the crossbow's bolt named "Tag" (text 0x4C8C, L_GUN_140,
+solo only). Secondary: a copy of the remote mine's Detonate named "Swap" (0x4C8D, L_GUN_141).
+The copy keeps the special function, so the press still goes through sub_8220D220; the E+R
+shortcut works because the registry's secondary is `kFuncMineDetonate`. Swap bolts get a cyan
+overlay.
+
+**The model (swap-skin).** `tools/models/make_swapgun.py` (see its header). Two findings for
+any model with new parts:
+- The game reads a mesh's texture v upwards: PNG row = (1 - v) x height, for the PNGs
+  `textures.py` writes. Blender shows the same coordinates the other way up, because
+  `xblamesh.py glb` passes v unchanged.
+- A new part should use one texture coordinate for all its vertices (a spot of solid
+  colour). Coordinates that ran across a small painted patch made the game sample a tiny mip
+  level, where the patch faded into black.
+The Callisto's third-person model points along -x (its rounded shell is the front, the
+long dotted tail the back), as the other guns do.
+
 ## Test tools added (branch weapon-research)
 
 The pipe commands `give`, `equip`, `look`, `face <player|gamertag> [verta]`,
