@@ -8,7 +8,7 @@ The custom maps mod (`docs/plans/custom-maps.md`). The file formats and design m
 | `check_vanilla.py [files dir]` | Round-trips the 16 vanilla arenas through `pdmap` and lists what their display lists use. It must say `FAILURES: 0` after any change to `pdmap`. |
 | `metrics.py [files dir]` | Design metrics of the vanilla arenas (size, levels, floor per room, loops, routes between spawns, light), grouped by the arenas we like and dislike. `--map <folder>` measures one of our maps against the targets. |
 | `export.py <map script> [out]` | Builds a map script into a custom map folder (`game/DataFiles/custom_maps/<name>`: bg, tiles, pads, setup, map.txt, preview.png, report.txt). |
-| `maps/` | The map scripts: `atrium.py` (the finished map), `pilot.py` (Proving Grounds, every mechanic), `hello.py` (the smallest example). |
+| `maps/` | The map scripts: `atrium.py` (the finished map) and `hello.py` (the smallest example). The pilot, Proving Grounds, which uses every mechanic (lift, laser gate, pit, jump pad, gravity zone), is kept in `tools/debug-bank/custom-maps-dev-scenarios/pilot.py`. |
 | `copy_arena.py`, `texture_sheet.py` | A vanilla arena as a custom map (loader tests); contact sheets of the textures vanilla rooms use. |
 
 ## Writing a map (`pdmap/geom.py`)

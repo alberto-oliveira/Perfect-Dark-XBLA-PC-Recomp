@@ -16,4 +16,12 @@ order from row 27, and take the free stage slots in the same order: 0x3A, 0x3E,
 - `custom-door`: which button opens a manual door (Use = A; the door takes a few
   seconds), on the thick map.
 
+- `pilot.py` (Proving Grounds, steps 3-6) and its scenarios: `custom-pilot` (rooms,
+  portals, stairs), `custom-mech` (doors, laser gate, glass, lift, pit), `custom-mech6`
+  (teleporter, jump pad, gravity and speed zones), `custom-bots` and `custom-mech6-bots`
+  (simulants; the latter also quits from the client), `pilot-handson`. Removed from the
+  game at your request after the Atrium was done; it is the only map using the lift,
+  laser gate, pit, jump pad and gravity zone. Export it with
+  `python -I tools/maps/export.py <this folder>/pilot.py`.
+
 Removed in the custom maps cleanup (the commit that added this file).
