@@ -500,7 +500,14 @@ def build(m, report=None, mats=None):
         fixed.append((Pad(pos=(int(tx), int(ty) + 50, int(tz))), [], True, []))
 
     from . import waypoints
+    # Walls the bots can't cross that are objects, not tiles: laser gates, and
+    # free-standing upright glass (railings: the waypoints would otherwise link
+    # straight through them, and the bots press into the glass).
     blockers = [a["opening"].polygon() for kind, a in m.objects if kind == "laser"]
+    for kind, a in m.objects:
+        if kind == "glass_pane" and not a["flat"]:
+            (x0, y0, z0), (x1, y1, z1) = a["lo"], a["hi"]
+            blockers.append([(x0, y0, z0), (x1, y0, z1), (x1, y1, z1), (x0, y1, z0)])
     glass_faces = []
     for (x0, y, z0, x1, z1) in _merge_rects(glass_floors):
         room = _room_at(m, ((x0 + x1) / 2, y + 10, (z0 + z1) / 2))

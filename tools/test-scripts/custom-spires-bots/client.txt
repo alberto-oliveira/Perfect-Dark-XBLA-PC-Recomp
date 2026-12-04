@@ -1,0 +1,35 @@
+# Scenario "custom-spires-bots": the client presses Ready, waits in the East's upper
+# back room while the host logs the simulants, then quits the match from the pause
+# menu (Exit Game > Yes) and presses on past Game Over. Leaving a match with
+# simulants must not crash either PC.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+log custom-spires-bots: client in the match
+wait 2000
+tp 3000 930 700 270
+waitsignal bots-done 1 300
+# Pausing fails while dead (the simulants hunt the client). Start respawns a dead
+# player (or pauses a live one), B closes the pause if it opened, and the second
+# Start then pauses a live player either way.
+wait 11000
+btn start 300
+wait 1500
+btn b 300
+wait 500
+btn start 300
+waitmenu 825FB654            # Pause Menu
+pick 825FB6C0                # Exit Game
+waitmenu 825DC10C            # Warning
+pick 825DC0D0                # Yes
+waitmenu 825DC644 30         # Game Over
+wait 1500
+btn a 200
+wait 1500
+btn a 200
+wait 1500
+btn b 200
+wait 8000
+signal client-left
+log custom-spires-bots: client still runs after leaving

@@ -53,6 +53,7 @@ side = -1 (West) or +1 (East); each adds its own vertical routes.
 Coordinates: 1 unit = 1 cm, +x = east, +z = north, y up; facing 0 = +z, 90 = +x.
 """
 from pdmap.geom import Map
+from pdmap.objects import LIFT_HALF_X, LIFT_HALF_Z
 
 T = 40                                          # wall and slab thickness
 LV = [(0, 400), (440, 840), (880, 1280)]        # (floor, ceiling) per level
@@ -90,6 +91,22 @@ AURORA = (120, 230, 200)
 def mid(r):
     """A room's centre (x, z)."""
     return (r.lo[0] + r.hi[0]) / 2, (r.lo[2] + r.hi[2]) / 2
+
+
+def lift_rails(r, x, z, open_side):
+    """Guard rails round a lift's hole in room r's floor (a stop above the
+    bottom), on every side but open_side ("+x", "-x", "+z", "-z": where the bots
+    wait for it). Without them, people (and bots) walk into the empty shaft
+    while the platform is away; a bot was seen wedged on the hole's edge."""
+    hx, hz = LIFT_HALF_X + 25, LIFT_HALF_Z + 25      # the hole (Map.lift)
+    y, t, h = r.lo[1], 15, 100
+    sides = {"-x": ((x - hx - t, y, z - hz - t), (x - hx, y + h, z + hz + t)),
+             "+x": ((x + hx, y, z - hz - t), (x + hx + t, y + h, z + hz + t)),
+             "-z": ((x - hx, y, z - hz - t), (x + hx, y + h, z - hz)),
+             "+z": ((x - hx, y, z + hz), (x + hx, y + h, z + hz + t))}
+    for side, (lo, hi) in sides.items():
+        if side != open_side:
+            r.block(lo, hi, tex=TEX["steel"])
 
 
 def lamp(r, colour, radius=1100, *spots):
@@ -205,6 +222,7 @@ MAP.door(W[2, "N"], W[1, "ladder"], -3200, width=120, height=220, bottom=LV[2][0
 W[1, "ladder"].ladder((-3250, LV[1][0], LZ - 4), (-3150, LV[2][0], LZ - 4), top=(-3200, LV[2][0], LZ + T + 120))
 # the express lift: the lobby's floor straight up to the upper south room
 MAP.lift([W[0, "S"], W[2, "S"]], -3150, -650, wait=(0, 250))
+lift_rails(W[2, "S"], -3150, -650, "+z")
 
 # East doorways
 MAP.door(E[0, "hall"], E[0, "N"], 600, width=240)
@@ -221,6 +239,7 @@ MAP.door(E[1, "S"], E[0, "ladder"], 2950, width=120, height=220, bottom=LV[1][0]
 E[0, "ladder"].ladder((2900, 0, -LZ + 4), (3000, LV[1][0], -LZ + 4), top=(2950, LV[1][0], -LZ - T - 120))
 # a lift bottom -> middle (south back rooms)
 MAP.lift([E[0, "S"], E[1, "S"]], 3150, -650, wait=(0, 250))
+lift_rails(E[1, "S"], 3150, -650, "+z")
 # stairs middle -> upper along the outer wall (north room), rising south: the run-up
 # is at the north wall, and the upper back room's floor carries on past the top
 E[1, "N"].ramp((3150, LV[1][0], 250), (UX, LV[2][0], 890), up="-z", tex=TEX["stone"], top=TEX["e_floor"],
@@ -256,6 +275,8 @@ for k, (y0, y1) in enumerate(LV):
     MAP.door(M[k, "core"], M[k, "S"], 300, width=220)
 # the 3-stop lift in the core
 MAP.lift([M[0, "core"], M[1, "core"], M[2, "core"]], 0, 0, wait=(250, 0))
+for k in (1, 2):
+    lift_rails(M[k, "core"], 0, 0, "+x")
 # stairs: bottom -> middle in the north room (rising east, against the north wall),
 # middle -> upper in the south room (rising west, against the south wall)
 M[0, "N"].ramp((-300, 0, 750), (340, LV[1][0], Z), up="+x", tex=TEX["steel"], top=TEX["m_floor"], stairs=True)
