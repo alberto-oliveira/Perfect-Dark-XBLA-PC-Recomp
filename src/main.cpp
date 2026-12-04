@@ -3765,6 +3765,8 @@ void PdCustomInstall(uint8_t* base) {
                         [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
   // The Chameleon's shot (the Phoenix's damage) and its Sonar Pulse.
   pd::cham::InstallFunctions(base, pd::custom::kWeapons, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
+  // The swap gun's secondary: Detonate, renamed Swap.
+  pd::swap::InstallFunctions(base, pd::custom::kWeapons, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
   // Power, fire rate and clip (pd_weapon_tuning.h): every custom weapon's own primary
   // (Chronos's charge shot too) and its own ammo definition, copied from its base
   // weapon's where it still shares them, so changing them leaves the base weapon alone.

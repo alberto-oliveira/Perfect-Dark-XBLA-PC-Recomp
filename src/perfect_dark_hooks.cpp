@@ -20,6 +20,7 @@
 #include "pd_ricochet.h"        // the Ricochet Laser
 #include "pd_slow.h"            // the Slow Gun
 #include "pd_chameleon.h"       // the Chameleon
+#include "pd_swap.h"            // the swap gun
 #include "pd_file_override.h"   // custom gun models: loose files over packed ones
 #include "pd_chr.h"             // simulants
 
@@ -660,6 +661,11 @@ bool ObjectOverlay(uint8_t* base, uint32_t obj, uint32_t& tint, uint32_t& streng
       pd::crossbow::g_detonator_bolts.count(obj)) {
     tint = pd::crossbow::g_bolt_tint;
     strength = pd::crossbow::BoltTintStrength(pd::custom::LoadU32(base, pd::crossbow::kLevelFrames));
+    return true;
+  }
+  if (weapon == 86 && pd::swap::g_bolts.count(obj)) {  // a swap gun's bolt (pd_swap.h): cyan
+    tint = pd::swap::kBoltTint;
+    strength = pd::swap::kBoltTintStrength;
     return true;
   }
   return false;

@@ -146,6 +146,21 @@ inline const std::vector<Section>& Sections() {
            {"pd_cham_fire_rate", "How soon it fires again, % (100 = 2 shots a second; 200 = twice as often).", true},
            {"pd_cham_clip", "Its clip, rounds (8 = the Falcon 2's).", true},
        }},
+      {"Swap gun (Transposer)",
+       {
+           {"pd_swap_countdown", "Seconds from pressing Swap to the swap.", true},
+           {"pd_swap_blur", "The target's blur during the countdown: 0-5000.", true},
+           {"pd_swap_disarm", "true = the target drops their gun just before the swap.", true},
+           {"pd_swap_turnaround", "true = the target is turned around after the swap (with a frame of static).", true},
+           {"pd_swap_anchor_delay",
+            "Translocator: seconds from Swap to the jump to your newest bolt in a wall or floor (0 = no translocator).",
+            true},
+           {"pd_swap_credit_window",
+            "Swap credit: the target's death within this many seconds of a swap counts as your kill (0 = off).", true},
+           {"pd_swap_power", "Its bolt's damage, %.", true},
+           {"pd_swap_fire_rate", "How soon it fires again, %.", true},
+           {"pd_swap_clip", "Its clip, rounds (0 = the crossbow's).", true},
+       }},
   };
   return sections;
 }

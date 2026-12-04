@@ -5319,6 +5319,11 @@ class PerfectDarkApp : public rex::ReXApp {
     const bool sonar = OverrideText(mem, pd::cham::kTextSonar, sonar_text.c_str());
     REXLOG_INFO("[custom] Chameleon secondary: text 0x{:04X} = \"{}\"{}", pd::cham::kTextSonar, pd::cham::kSonarName,
                 sonar ? "" : " FAILED (text id not loaded)");
+    // The swap gun's secondary (pd_swap.h): the Data Uplink's "Connect".
+    const std::string swap_text = std::string(pd::swap::kSwapName) + "\n";
+    const bool swap = OverrideText(mem, pd::swap::kTextSwap, swap_text.c_str());
+    REXLOG_INFO("[custom] swap gun secondary: text 0x{:04X} = \"{}\"{}", pd::swap::kTextSwap, pd::swap::kSwapName,
+                swap ? "" : " FAILED (text id not loaded)");
   }
 
   static void OverrideLobbyLabels(rex::memory::Memory* mem) {

@@ -133,6 +133,34 @@ inline bool DecodeBlob(const std::vector<uint8_t>& blob, Rules* r) {
   return true;
 }
 
+// ---- Its secondary: "Swap" -------------------------------------------------------------
+
+// The secondary is a copy of the remote mine's Detonate (pd_custom_weapons.h
+// kFuncMineDetonate: the same special function, so pressing it still calls sub_8220D220),
+// named "Swap" through a borrowed text: L_GUN_141, the Data Uplink's "Connect" (solo only).
+constexpr uint16_t kTextSwap = 0x4C8D;
+inline const char* const kSwapName = "Swap";
+constexpr uint32_t kDefSecondary = 0x18;    // weapondef functions[1]
+constexpr uint32_t kSpecialSize = 0x20;     // struct funcdef_special
+constexpr uint32_t kFuncName = 0x04;        // u16 its name's text id
+
+// Gives the swap gun its own copy of Detonate, named Swap (once, at install).
+template <typename Alloc>
+inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, Alloc alloc) {
+  const uint32_t def = pl::LoadU32(base, weapons_table + kWeapon * 4);
+  const uint32_t detonate = def ? pl::LoadU32(base, def + kDefSecondary) : 0;
+  const uint32_t swap = detonate ? alloc(kSpecialSize) : 0;
+  if (!swap) return;
+  std::memcpy(base + swap, base + detonate, kSpecialSize);
+  base[swap + kFuncName] = uint8_t(kTextSwap >> 8);
+  base[swap + kFuncName + 1] = uint8_t(kTextSwap);
+  pl::StoreU32(base, def + kDefSecondary, swap);
+}
+
+// The colour laid over the swap gun's bolts (as the Detonator's are red): cyan.
+constexpr uint32_t kBoltTint = 0x40E0FF;
+constexpr uint32_t kBoltTintStrength = 200;  // of 255
+
 // ---- Bolts ------------------------------------------------------------------------------
 
 // The swap gun's bolts, by object (every PC makes its own copy of each bolt when it replays

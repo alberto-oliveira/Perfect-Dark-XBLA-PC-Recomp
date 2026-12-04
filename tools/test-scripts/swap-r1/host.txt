@@ -5,8 +5,9 @@
 #   - the tag's send on the host and its arrival on Zqclient's PC only (marker cleared);
 #   - each press seen on all three PCs, with the host's number there;
 #   - where each PC's copy of the bolt lodged (its parent);
-#   - R1 logs only: nobody moves yet.
+#   - the swap (3 s countdown: the host's rule, used by the clients too) and the jump.
 
+cvar pd_swap_countdown 3     # the host's rule: the clients must use it too ("joined: the host's rules")
 waitplayers {players} 120
 waitsignal ready {clients} 120
 wait 1000
@@ -26,7 +27,9 @@ trig 0 255 60
 wait 2500
 pos tagged
 btn rb                       # to the secondary (Swap)
-wait 1500
+wait 300
+shot r1-host-swap-name       # the game shows the function's name: "Swap"
+wait 1200
 log swap-r1: press Swap
 trig 0 255 60
 wait 4000
