@@ -18,10 +18,10 @@ from collections import defaultdict
 from . import materials as materials_mod
 from .bg import BgFile, BgRoom, Portal, VBASE, G_VTX, G_COL, G_TRI4, G_ENDDL, G_TEXCMD
 from .binio import Writer
-from .geom import FLOOR, WALL
+from .geom import FLOOR, WALL, LADDER
 from .pads import PadsFile, Pad
 from .setup import SetupWriter
-from .tiles import TilesFile, Tile, FLOOR1, FLOOR2, WALL as T_WALL, BLOCK_SIGHT, BLOCK_SHOOT, STEP, DIE
+from .tiles import TilesFile, Tile, FLOOR1, FLOOR2, WALL as T_WALL, BLOCK_SIGHT, BLOCK_SHOOT, STEP, DIE, LADDER as T_LADDER
 
 PAD_HEIGHT = 63        # vanilla pads sit ~63 units above the floor
 VTX_BATCH = 16         # G_VTX loads at most 16 vertices
@@ -238,8 +238,13 @@ def build(m, report=None, mats=None):
                 for p in poly:
                     col = light_vertex(r, near, p, f.normal)
                     raw_cols.add(col)
-                    s = p[ua] * us * m.density * 32
-                    t = p[va] * vs * m.density * 32
+                    if f.uv:      # mapped on its own (a ladder)
+                        dens, o = f.uv
+                        s = (p[ua] - o[ua]) * us * dens * 32
+                        t = (p[va] - o[va]) * vs * dens * 32
+                    else:
+                        s = p[ua] * us * m.density * 32
+                        t = p[va] * vs * m.density * 32
                     vs_.append([p, s, t, col])
                 # shift s and t by whole texture repeats to keep them small
                 rep_s, rep_t = n64w * 32, n64h * 32
@@ -365,6 +370,8 @@ def build(m, report=None, mats=None):
                 pts = list(reversed(pts))
         else:
             flags = T_WALL | BLOCK_SIGHT | BLOCK_SHOOT
+            if f.collide == LADDER:
+                flags |= T_LADDER | FLOOR2      # 0x5E, as Warehouse's ladder
             # walls: top, bottom, bottom, top (vanilla order) for quads
             if len(pts) == 4:
                 ys = sorted({p[1] for p in pts})
@@ -448,6 +455,14 @@ def build(m, report=None, mats=None):
             fixed.append((pad, links, role == "wait", []))
         x0, z0, x1, z1 = L["hole"]
         exclude.append((x0 - 40, z0 - 40, x1 + 40, z1 + 40, ys[0] - 10, ys[1] + 10))
+
+    # Ladders: a waypoint at the foot and one where you step off at the top,
+    # linked both ways (as Warehouse's ladder), each joined to its floor.
+    for L in m.ladders:
+        (bx, by, bz), (tx, ty, tz) = L["bottom"], L["top"]
+        base = len(fixed)
+        fixed.append((Pad(pos=(int(bx), int(by) + 50, int(bz))), [base + 1], True, []))
+        fixed.append((Pad(pos=(int(tx), int(ty) + 50, int(tz))), [base], True, []))
 
     # Teleporters: a waypoint on the pad and one at the destination, linked ONE
     # way (pad -> destination), each also joined to its floor's waypoints.

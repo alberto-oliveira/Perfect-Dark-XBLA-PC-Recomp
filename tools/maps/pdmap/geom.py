@@ -29,6 +29,7 @@ import math
 
 # Collision kinds of a face (the tiles file's flags are chosen from these).
 FLOOR, WALL, NOCOLLIDE = "floor", "wall", None
+LADDER = "ladder"     # a wall you climb (tile flags 0x5E, as Warehouse's ladder)
 
 AXES = {"x": 0, "y": 1, "z": 2}
 
@@ -46,8 +47,11 @@ def _norm(v):
 class Face:
     """A convex polygon to draw and/or collide with."""
 
-    def __init__(self, pts, tex, normal, collide, room, kind, step=False, die=False, floortype=0):
+    def __init__(self, pts, tex, normal, collide, room, kind, step=False, die=False, floortype=0, uv=None):
         self.normal = _norm(normal)
+        # uv: (texels per unit, origin point) for a face mapped on its own (a ladder:
+        # one texture width across); None = the map's density from the world origin.
+        self.uv = uv
         # Put the corners counter-clockwise as seen from the normal's side.
         if len(pts) >= 3 and _dot(_cross(_sub(pts[1], pts[0]), _sub(pts[2], pts[0])), self.normal) < 0:
             pts = list(reversed(pts))
@@ -220,6 +224,22 @@ class Room:
         self.solids.append(("pit", dict(lo=tuple(lo), hi=tuple(hi), tex=tex, die=False)))
         return self
 
+    def ladder(self, lo, hi, top, tex=0xE3):
+        """A ladder: a vertical rect from lo to hi (one horizontal axis is
+        constant: the ladder's plane, a few units in front of a wall), climbed
+        by walking into it. top = where you step off at the top (x, y = that
+        floor, z); bots climb it too (a bottom and a top waypoint, linked).
+        0xE3 is Warehouse's ladder (rails and a rung, see-through between)."""
+        lo, hi = tuple(lo), tuple(hi)
+        axis = 0 if lo[0] == hi[0] else 2
+        # it faces into the room: away from the nearer wall
+        sign = -1 if abs(lo[axis] - self.hi[axis]) < abs(lo[axis] - self.lo[axis]) else 1
+        self.solids.append(("ladder", dict(lo=lo, hi=hi, tex=tex, axis=axis, sign=sign)))
+        bottom = [(lo[0] + hi[0]) / 2, lo[1], (lo[2] + hi[2]) / 2]
+        bottom[axis] += sign * 70
+        self.map.ladders.append(dict(bottom=tuple(bottom), top=tuple(top)))
+        return self
+
     def teleporter(self, pos, dest, facing=0, radius=60, tex=0xDA7):
         """Step on it at pos (on this room's floor) and you appear at dest
         (x, y = floor, z), facing `facing` (map degrees: 0 = +z, 90 = +x).
@@ -267,6 +287,7 @@ class Map:
         self.cell = cell       # max face piece size for lighting
         self.objects = []      # engine mechanics: (kind, dict) for build.py / objects.py
         self.lifts = []
+        self.ladders = []      # (bottom, top) waypoint pairs for the bots
         self.teleports = []    # our mechanics (src/pd_map_mechanics.h), written to map.txt
         self.jumps = []
         self.zones = []
@@ -504,6 +525,19 @@ class Map:
                                   kind_collide if collide else NOCOLLIDE, r,
                                   "top" if is_top else "side", die=die and is_top, floortype=r.floortype))
         return faces
+
+    def _ladder_faces(self, r, lo, hi, tex, axis, sign):
+        other = 2 if axis == 0 else 0
+        pts = plane_pts(axis, lo[axis], (min(lo[1], hi[1]), min(lo[other], hi[other]),
+                                         max(lo[1], hi[1]), max(lo[other], hi[other])) if axis == 0 else
+                        (min(lo[0], hi[0]), min(lo[1], hi[1]), max(lo[0], hi[0]), max(lo[1], hi[1])))
+        normal = [0, 0, 0]
+        normal[axis] = sign
+        width = abs(hi[other] - lo[other])
+        # one texture width (64 texels) across the ladder, the same density up it
+        # (a rung every 50 units on a 100-wide ladder, as Warehouse's)
+        origin = (min(lo[0], hi[0]), min(lo[1], hi[1]), min(lo[2], hi[2]))
+        return [Face(pts, tex, tuple(normal), LADDER, r, "ladder", uv=(64.0 / width, origin))]
 
     def _pit_faces(self, r, lo, hi, tex, die=True):
         # On the room's floor the floor has a hole for it (_room_faces); anywhere

@@ -61,6 +61,17 @@ stick 0 32000 2600
 wait 300
 pos stairs-top
 
+# 3b. The ladder in the shaft (x -1244, z -50..50, up to the upper room's doorway).
+tp -1380 50 0 270
+look 270 0
+wait 400
+shot thick-ladder
+track 15
+stick 0 32000 4500
+wait 300
+track off
+pos ladder-top
+
 # 4. Screenshots.
 tp -200 490 -300 270
 look 270 -10

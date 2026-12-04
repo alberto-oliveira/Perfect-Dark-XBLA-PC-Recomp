@@ -7,6 +7,8 @@ Not a map to play: it checks the new pieces in the game.
          and a lower wall band
   upper  a room above the west one, on a 40-unit floor slab, reached by stairs
          through a shaft in the slab
+  shaft  a tall room west of the west room: in from the ground floor, a LADDER
+         up its east wall to a doorway into the upper room
 """
 from pdmap.geom import Map
 
@@ -35,6 +37,15 @@ MAP.door(upper, east, 0, width=500, height=150, bottom=H + W + 100)
 # Stairs in the west room up through the slab into the upper room.
 west.ramp((-1150, 0, 100), (-900, H + W, 750), up="+z", tex=0x271, stairs=True)
 MAP.connect(west, upper, (-1150, H, 100), (-900, H + W, 750))
+
+# The ladder shaft: in from the west room at ground level; the ladder (a few
+# units off its east wall) climbs to a doorway into the upper room.
+shaft = MAP.room("shaft", (-1600, 0, -400), (-1200 - W, 2 * H, 400), floor=0x13E, wall=0x271,
+                 ceiling=0x90A, ambient=(80, 80, 84))
+shaft.light((-1420, 700, 0), (220, 235, 255), 900)
+MAP.door(shaft, west, -250, width=180)
+MAP.door(shaft, upper, 0, width=120, height=220, bottom=H + W)
+shaft.ladder((-1200 - W - 4, 0, -50), (-1200 - W - 4, H + W, 50), top=(-1100, H + W, 0))
 
 # Volume: pilasters on the east room's walls, girders across its open roof,
 # beams under the west room's ceiling.

@@ -196,8 +196,9 @@ class RoomGfx:
                     out.append(w1 & 0xFFF)
         return out
 
-    def triangles(self):
-        """World-independent triangles: yields (v0, v1, v2) vertex tuples.
+    def triangles(self, with_tex=False):
+        """World-independent triangles: yields (v0, v1, v2) vertex tuples
+        (with_tex=True: ((v0, v1, v2), texture number last loaded, or None)).
 
         Follows the display lists: G_VTX loads up to 16 vertices into slots
         from this leaf's vertex array; G_TRI1/G_TRI4 draw from the slots.
@@ -209,9 +210,12 @@ class RoomGfx:
             cbase = leaf_col.get(start, self.colours_off)
             slots = [None] * 16
             loaded = []          # the colours the last G_COL loaded
+            tex = None
             for w0, w1 in cmds:
                 op = w0 >> 24
-                if op == G_COL:
+                if op == G_TEXCMD:
+                    tex = w1 & 0xFFF
+                elif op == G_COL:
                     # w1 = segment 0D + offset from this leaf's colours.
                     # Vanilla rooms store w0 = 0x07000000 (no count), so take
                     # every colour from there on.
@@ -240,7 +244,7 @@ class RoomGfx:
                             continue
                         tri = (slots[x], slots[y], slots[z])
                         if all(tri):
-                            yield tri
+                            yield (tri, tex) if with_tex else tri
 
     # ---- writing ----
 
