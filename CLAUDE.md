@@ -48,6 +48,12 @@ This file describes the workflow for perfect dark modding using Claude Code. Som
 - Claude goes through the steps without waiting for me between them (2026-12-01).
 - Map design follows the maps we like (Area 52, Complex, Felicity, Fortress, Temple, Villa, Warehouse, G5 Building, Grid) and avoids what makes the disliked ones bad (Base, Sewers, Car Park, Ruins, Pipes). Ravine and Skedar are OK.
 
+## Spires map mod (2026-12-03)
+
+- Plan: `docs/plans/spires.md`, branch `spires`, worked on in the main clone `F:\Workspace\git\pd` (test clients `F:\pd-client`, `F:\pd-client-2`).
+- Same testing rules as the custom maps mod: Claude runs test copies and scripted scenarios without asking, closes them with `Stop-Process -Name perfect_dark -Force`, commits each step once its scripted test passes, and goes through the steps without waiting for me. My hands-on tests come at the end, before cleanup and the PR.
+- Copies from the `pd-wt` worktree (swap gun) share addresses with this clone's: before a run, Claude checks that no `perfect_dark` process is running.
+
 ## Ground-rules
 
 - While this project has been forked from another repository, this project is personal and UNDER NO CIRCUMSTANCES you should do anything that affects the project it has been forked from
