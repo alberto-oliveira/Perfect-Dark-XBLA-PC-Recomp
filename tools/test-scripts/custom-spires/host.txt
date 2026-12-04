@@ -4,7 +4,9 @@
 # (up to 3 tries); every stair, ladder and lift; both glass bridges, the railings,
 # the catwalk from both ends, the laser window (shots at the client on the catwalk,
 # through it and through a plain window; blocks people), glass shot out from under the player (canyon: dies; the
-# glass bridge: through the covered bridge's roof onto its deck); a fall.
+# glass bridge: through the covered bridge's roof onto its deck); the four
+# teleporters, both balconies (manual doors, a drop), the jump pad, the roof
+# ladder; a fall.
 # Game theta: 0 = +z (north), 90 = -x (west), 180 = -z (south), 270 = +x (east).
 # Floors 0, 440, 880: tp needs floor + 50. pos logs eye height (floor + 159).
 
@@ -334,9 +336,7 @@ wait 1200
 pos glass-break-e1
 wait 4000
 pos glass-break-e2
-wait 3000
-wait 8000                 # the respawn countdown (10 s)
-wait 3000
+wait 16000                # the respawn countdown (10 s) and some
 # The same on the all-glass bridge, beside the catwalk: through the covered
 # bridge's roof onto its deck (y 0), alive.
 tp -1650 930 100 0
@@ -368,6 +368,94 @@ trig 0 255 80
 wait 400
 wait 2000
 pos glass-break-w
+
+# ---- step 4: teleporters, balconies, the jump pad, the roof nest ----
+# End to end: West lobby pad (-2800, -880) -> East upper back room (3000, 880, 700), room 22.
+tp -2800 50 -760 180
+look 180 0
+wait 400
+stick 0 32000 500
+wait 1200
+pos tele-w
+# East bottom north room pad (3150, 850) -> West upper north room (-3000, 880, 700), room 12.
+tp 3150 50 730 0
+look 0 0
+wait 400
+stick 0 32000 500
+wait 1200
+pos tele-e
+# Middle bottom south room -> the west balcony (-1825, 880, -360), chasm W (room 1);
+# its manual door (x -2000, z -330) into the West upper hall (room 7).
+tp -250 50 -580 180
+look 180 0
+wait 400
+stick 0 32000 250
+wait 1200
+pos tele-balc-w
+tp -1875 930 -330 90
+look 90 0
+wait 400
+stick 0 32000 600
+wait 200
+btn a 300
+wait 4000
+stick 0 32000 1500
+wait 300
+pos balc-w-door
+# Middle bottom south room -> the east balcony (1825, 880, 0), chasm E (room 3);
+# its manual door into the East upper hall (room 16)...
+tp 250 50 -580 180
+look 180 0
+wait 400
+stick 0 32000 250
+wait 1200
+pos tele-balc-e
+tp 1875 930 0 270
+look 270 0
+wait 400
+stick 0 32000 600
+wait 200
+pos balc-e-at-door
+btn a 300
+stick 0 -20000 300
+wait 5000
+shot balc-e-door
+stick 0 32000 1500
+wait 300
+pos balc-e-door
+# ...and a drop off it, west, onto the open bridge below (y 440: eye 599).
+tp 1875 930 0 90
+look 90 0
+wait 400
+stick 0 32000 900
+wait 1500
+pos balc-e-drop
+# The jump pad: the Middle's upper east hall onto its ledge, the pad at (1150, 880, 0),
+# across chasm E onto the east balcony (x 1650..2000).
+tp 700 930 0 270
+look 270 0
+wait 400
+stick 0 32000 900
+wait 1000
+pos jump-1
+wait 2500
+pos jump-2
+shot spires-jump-landing
+# The roof nest: up the ladder in the upper core (x 400, north wall) through the
+# hatch onto the roof (room 38, y 1320: eye 1479).
+tp 400 930 0 0
+look 0 0
+wait 400
+stick 0 32000 4500
+wait 300
+pos roof-climb
+tp 0 1370 0 270
+look 270 -15
+wait 700
+shot spires-roof-east
+look 90 -15
+wait 500
+shot spires-roof-west
 
 # The laser window stops people (and hurts): walk into it. Last: it may kill.
 wait 2000

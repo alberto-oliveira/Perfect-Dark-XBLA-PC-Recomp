@@ -36,7 +36,16 @@ lowest floor to a deadly canyon floor. Bridges cross them at some levels only.
   windows    open windows on every facade hall (jump out onto a bridge), and a
              wide LASER WINDOW from the Middle's upper west hall over the glass
              bridge: shoot through it, nobody gets through.
-             (Teleports, the jump pad and the roof nest come in later steps.)
+  balconies  at upper-floor level on the end buildings' facades: the west one
+             beside the glass bridge, the east one over chasm E's middle bridge.
+             Manual doors into the buildings; or drop off.
+  teleports  West lobby -> East upper; East bottom -> West upper; the Middle's
+             bottom south room -> each balcony.
+  jump pad   a ledge off the Middle's upper east hall, across chasm E onto the
+             east balcony (players only).
+  roof nest  the Middle's whole roof, open to the sky, parapets and low cover,
+             overlooking both chasms; a ladder through a hatch from the upper
+             core is the only way up.
 
 How it is written: the two end buildings share one layout, described in
 "outward" coordinates u = |x| (u grows away from the middle) and placed with
@@ -47,7 +56,8 @@ from pdmap.geom import Map
 
 T = 40                                          # wall and slab thickness
 LV = [(0, 400), (440, 840), (880, 1280)]        # (floor, ceiling) per level
-ROOF = 1320                                     # the roofline: the chasms' top
+ROOF = 1320                                     # the Middle building's roof
+TOP = 1700                                      # the chasms' and the roof nest's top (open sky)
 Z = 1000                                        # the buildings' and chasms' half depth (z)
 MX = 960                                        # the Middle building: x -960..960
 C0, C1 = MX + T, 2000                           # a chasm: |x| from 1000 to 2000
@@ -90,17 +100,17 @@ def lamp(r, colour, radius=1100, *spots):
 
 # ---- the chasms ------------------------------------------------------------------
 # Each is two rooms stacked: the play space (from 4 m under the bottom floor up
-# to the roofline, open to the sky above and at both ends) and the depths (a
+# to 4 m over the Middle's roof, open to the sky above and at both ends) and the depths (a
 # dark canyon down to the deadly floor), joined by the chasm's whole floor.
 chasm, depths = {}, {}
 for side, name in ((-1, "W"), (1, "E")):
     x0, x1 = sorted((side * C0, side * C1))
     # (its floor is all hole: floor= only textures the doorways' and windows' sills)
-    c = MAP.room(f"chasm-{name}", (x0, -400, -Z), (x1, ROOF, Z), floor=TEX["deck"], wall=TEX["facade"],
+    c = MAP.room(f"chasm-{name}", (x0, -400, -Z), (x1, TOP, Z), floor=TEX["deck"], wall=TEX["facade"],
                  ceiling=None, ambient=(46, 62, 72), open_sides="ns")
     cx = (x0 + x1) / 2
-    c.light((cx, ROOF - 20, -500), AURORA, 2200)
-    c.light((cx, ROOF - 20, 500), (130, 190, 255), 2200)
+    c.light((cx, ROOF, -500), AURORA, 2200)
+    c.light((cx, ROOF, 500), (130, 190, 255), 2200)
     c.light((cx, 300, 0), (150, 190, 200), 1400)       # the bridges' level
     d = MAP.room(f"chasm-{name}-depths", (x0, DEEP, -Z), (x1, -400, Z), floor=TEX["rock"], wall=TEX["rock"],
                  ceiling=None, ambient=(26, 36, 44), open_sides="ns", lit=0.8)
@@ -336,21 +346,85 @@ for k in range(3):
 # 2.2 m, 5 m wide. Shots and looks pass; people don't.
 MAP.laser_gate(M[2, "hallW"], cW, -550, width=500, height=220, beams=5)
 
-# ---- spawns and weapons (placeholders until step 4) --------------------------------
+# ---- the balconies, the jump pad -------------------------------------------------
+# Ledges at upper-floor level on the end buildings' facades, reached by the
+# Middle's teleporters (below) and left by a MANUAL door into the building, or by
+# dropping off.
+#   west: beside the glass bridge (its railing between them: shoot it to step
+#         across), over the catwalk's west balcony
+#   east: over chasm E's middle bridge (drop onto it), and the jump pad's landing
+y = LV[2][0]
+cW.block((-C1, y - 60, -550), (-1650, y, -170), tex=TEX["stone"], top=TEX["deck"])
+MAP.door(W[2, "hall"], cW, -330, width=200, height=240, slider=True, auto=False)
+cE.block((1650, y - 60, -300), (C1, y, 300), tex=TEX["stone"], top=TEX["deck"])
+MAP.door(E[2, "hall"], cE, 0, width=200, height=240, slider=True, auto=False)
+# The jump pad: a ledge off the Middle's upper east hall, across chasm E onto
+# the east balcony (players only; the balcony's door and wall catch overshoots).
+cE.block((C0, y - 60, -250), (1250, y, 250), tex=TEX["stone"], top=TEX["deck"])
+MAP.door(M[2, "hallE"], cE, 0, width=220, height=260)
+cE.jump_pad((1150, y, 0), (1725, y, 0), apex=200)   # lands ~2 m past its target
+
+# ---- teleporters -------------------------------------------------------------------
+# End to end: the West's lobby -> the East's upper back room, the East's bottom
+# north room -> the West's upper north room. The Middle's bottom south room ->
+# each balcony. (Facing: map degrees, 0 = +z, 90 = +x.)
+W[0, "S"].teleporter((-2800, 0, -880), (3000, LV[2][0], 700), facing=270)
+E[0, "N"].teleporter((3150, 0, 850), (-3000, LV[2][0], 700), facing=90)
+M[0, "S"].teleporter((-250, 0, -700), (-1825, LV[2][0], -360), facing=90)
+M[0, "S"].teleporter((250, 0, -700), (1825, LV[2][0], 0), facing=270)
+
+# ---- the roof nest -------------------------------------------------------------------
+# A terrace across the Middle building's roof (10 m deep), open to the sky,
+# behind a parapet. It opens onto both chasms (so they are drawn from up here:
+# rooms show only through openings), and is reached only by a ladder through a
+# hatch from the upper core (a deliberate one-way-in nook, for sniping down both
+# chasms). Kept small so it stays a nook, not a fourth floor.
+RZ = 500
+roof = MAP.room("roof", (-MX, ROOF, -RZ), (MX, TOP, RZ), floor=TEX["m_floor"], wall=TEX["facade"],
+                ceiling=None, ambient=(60, 72, 84), open_sides="ns")
+roof.light((0, TOP, 0), AURORA, 2000)
+for c in (cW, cE):
+    MAP.connect(c, roof, (-C1, ROOF, -RZ), (C1, TOP, RZ))
+for lo, hi in (((-MX, ROOF, -RZ), (MX, ROOF + 110, -RZ + 30)), ((-MX, ROOF, RZ - 30), (MX, ROOF + 110, RZ)),
+               ((-MX, ROOF, -RZ + 30), (-MX + 30, ROOF + 110, RZ - 30)),
+               ((MX - 30, ROOF, -RZ + 30), (MX, ROOF + 110, RZ - 30))):
+    roof.block(lo, hi, tex=TEX["stone"])
+for lo, hi in (((-300, ROOF, -380), (-160, ROOF + 90, -240)), ((560, ROOF, 200), (700, ROOF + 70, 340)),
+               ((-660, ROOF, 180), (-560, ROOF + 120, 300))):
+    roof.block(lo, hi, tex=TEX["steel"])                        # vents and housings: low cover
+# the hatch: up the upper core's north wall, through the roof slab
+MAP.connect(M[2, "core"], roof, (330, LV[2][1], 80), (470, ROOF, CZ))
+M[2, "core"].ladder((350, LV[2][0], CZ - 4), (450, ROOF, CZ - 4), top=(400, ROOF, CZ + 160), face="-z")
+
+# ---- spawns and weapons ---------------------------------------------------------------
+# 12 spawns: every building and level, none on a pad or a route's run-up.
 MAP.spawn((-3000, 0, 600), 90)                  # West bottom north room
 MAP.spawn((-2300, 0, -600), 90)                 # West bottom hall
 MAP.spawn((-2900, LV[1][0], 600), 90)           # West middle north room
 MAP.spawn((-2900, LV[2][0], -400), 90)          # West upper south room
-MAP.spawn((0, 0, -600), 0)                      # Middle bottom south room
+MAP.spawn((0, 0, -400), 0)                      # Middle bottom south room
 MAP.spawn((-760, LV[1][0], -400), 0)            # Middle middle west hall
 MAP.spawn((300, LV[1][0], 500), 180)            # Middle middle north room
 MAP.spawn((0, LV[2][0], 600), 180)              # Middle upper north room
-MAP.spawn((3000, 0, 600), 270)                  # East bottom north room
+MAP.spawn((3000, 0, 500), 270)                  # East bottom north room
 MAP.spawn((2900, LV[1][0], 600), 270)           # East middle north room
 MAP.spawn((2300, LV[1][0], -600), 270)          # East middle hall
 MAP.spawn((3000, LV[2][0], -500), 270)          # East upper back room
+# Weapon spots (the slot order): the bridges, the balconies, the catwalk's ends,
+# the roof nest (the sniper's spot), then one per building and level.
 MAP.weapon((-1500, 0, 0))                       # the covered bridge
-MAP.weapon((1500, LV[1][0], 0))                 # the open bridge
+MAP.weapon((1500, LV[1][0], 0), crate=(0, 70))  # the open bridge
+MAP.weapon((-1825, LV[2][0], -480))             # the west balcony
+MAP.weapon((1825, LV[2][0], 200))               # the east balcony
+MAP.weapon((-1850, LV[1][0], 200))              # the catwalk's west balcony
+MAP.weapon((-1150, LV[1][0], -200))             # the catwalk's Middle balcony
+MAP.weapon((0, ROOF, -300))                     # the roof nest
+MAP.weapon((-2850, 0, -350))                    # West lobby
+MAP.weapon((-3000, LV[1][0], 500))              # West middle north room
+MAP.weapon((-2850, LV[2][0], -900))             # West upper south room
+MAP.weapon((300, 0, 400))                       # Middle bottom north room
 MAP.weapon((0, LV[1][0], 600))                  # Middle middle north room
-MAP.weapon((-3000, 0, -400))                    # the lobby
+MAP.weapon((-300, LV[2][0], -400))              # Middle upper south room
+MAP.weapon((3000, 0, -900))                     # East bottom south room
+MAP.weapon((3000, LV[1][0], -500))              # East middle south room
 MAP.weapon((3000, LV[2][0], 400))               # East upper back room
