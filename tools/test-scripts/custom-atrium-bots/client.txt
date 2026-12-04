@@ -8,4 +8,4 @@ signal ready-{copy}
 waitmenu none 120
 log custom-atrium-bots: client in the match
 wait 2000
-tp 1250 450 -1100 270
+tp 1470 490 -1470 270
