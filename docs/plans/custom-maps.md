@@ -173,7 +173,7 @@ When development ends, the PR goes from `custom-maps` to `dev`:
 - I bring the build command, the player count, a checklist and the summary of changes.
 - Fixes from it are tuned and re-tested by script, then handed back to you until you're happy.
 
-**7c. The Atrium rework** (from your feedback on the first version, 2026-12-03)
+**7c. The Atrium rework** (from your feedback on the first version, 2026-12-03). DONE: R1 50280e8, R2 d0ace01, R3 2b24ecb, R4 085ea3d; after your hands-on, the railing fix f560808.
 
 What you asked for, and how:
 

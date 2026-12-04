@@ -171,6 +171,12 @@ Setup objects are vanilla commands copied byte for byte, with the pad, model and
 - Glass: the width is on x and the thickness on up.
 - The door pad must lie inside a room, at floor height, in the wall plane. The game finds the door's portal by a line along x through the pad's centre.
 
+**Ladders, manual doors, flat glass (2026-12-03, the Atrium rework):**
+- Ladders (Warehouse's, copied): a vertical quad of collision tile with flags 0x5E (LADDER 0x40 | BLOCK_SHOOT | BLOCK_SIGHT | WALL | FLOOR2), a few units in front of a wall, and a drawn quad on the same plane with texture 0xE3 (rails and a rung on a transparent background), mapped at 0.64 texels per unit from the ladder's edge (one texture width across 100 units, a rung every 50). Walking into it climbs it; at the top the player steps forward onto the floor behind. Vanilla links a waypoint at the foot to one at the top, both ways, and the simulants climb.
+- A sliding door without DOORFLAG_AUTOMATIC opens with Use (A on a pad, E on the keyboard). Grid's door takes a few seconds to open. The simulants open such doors.
+- Grid's glass object lies flat when its pad's up (the pane's thickness) is (0, 1, 0) and its look is horizontal: a tinted see-through skylight that breaks when shot. It needs no portal.
+- Breakable glass in a window takes several Falcon shots (3 not enough, 8 enough); once broken the opening is passable.
+
 **The sky (solved 2026-12-03):** XBLA doesn't draw the N64 sky from the env tables. Its sky renderer (sub_8223B0C8, which still holds the N64 "sky appears to cover two opposite corners" string) takes the classic path only when the byte at 0x82656744 is set. Otherwise it draws the remastered skybox that the pointer at 0x82644720 points to (one or two models, sub_82238A68 / sub_822390E0). lv_init (sub_8218A528) sets that pointer once per level: sub_8223AF80 stores the stage at 0x826446A4, then stores the result of sub_822397C8, a switch on the stage number (9 to 79, jump table 0x822397EC), at 0x8223AFC8. There are 9 skyboxes (0x825E9F58 to 0x825E9F98, 8 bytes apart). 36 stages fall to the default 0x82644750 (no model = black), our custom slots among them.
 
 Experiments (Villa's own files as a custom map, from the same open-air point):
