@@ -140,14 +140,29 @@ inline bool DecodeBlob(const std::vector<uint8_t>& blob, Rules* r) {
 // named "Swap" through a borrowed text: L_GUN_141, the Data Uplink's "Connect" (solo only).
 constexpr uint16_t kTextSwap = 0x4C8D;
 inline const char* const kSwapName = "Swap";
+// The primary (the crossbow's "Sedate" bolt) is renamed "Tag": its own copy, named through
+// L_GUN_140, the "Jamming Device" (solo only).
+constexpr uint16_t kTextTag = 0x4C8C;
+inline const char* const kTagName = "Tag";
+constexpr uint32_t kDefPrimary = 0x14;      // weapondef functions[0]
+constexpr uint32_t kFuncCopySize = 0x70;    // struct funcdef_shootprojectile is 0x62 bytes
 constexpr uint32_t kDefSecondary = 0x18;    // weapondef functions[1]
 constexpr uint32_t kSpecialSize = 0x20;     // struct funcdef_special
 constexpr uint32_t kFuncName = 0x04;        // u16 its name's text id
 
-// Gives the swap gun its own copy of Detonate, named Swap (once, at install).
+// Gives the swap gun its own copy of Detonate, named Swap, and of the bolt, named Tag (once,
+// at install; before pd_weapon_tuning.h's OwnFunction, which then keeps this copy).
 template <typename Alloc>
 inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, Alloc alloc) {
   const uint32_t def = pl::LoadU32(base, weapons_table + kWeapon * 4);
+  const uint32_t bolt = def ? pl::LoadU32(base, def + kDefPrimary) : 0;
+  const uint32_t tag = bolt ? alloc(kFuncCopySize) : 0;
+  if (tag) {
+    std::memcpy(base + tag, base + bolt, kFuncCopySize);
+    base[tag + kFuncName] = uint8_t(kTextTag >> 8);
+    base[tag + kFuncName + 1] = uint8_t(kTextTag);
+    pl::StoreU32(base, def + kDefPrimary, tag);
+  }
   const uint32_t detonate = def ? pl::LoadU32(base, def + kDefSecondary) : 0;
   const uint32_t swap = detonate ? alloc(kSpecialSize) : 0;
   if (!swap) return;

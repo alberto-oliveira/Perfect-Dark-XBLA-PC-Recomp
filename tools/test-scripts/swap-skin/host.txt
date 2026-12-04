@@ -1,0 +1,47 @@
+# Scenario "swap-skin" (swap gun: its own model): 2 copies, started with
+# -ExtraArgs pd_file_override (make_swapgun.py's files in game\DataFiles\override).
+# Runs after lobby-host.txt. First person idle, firing and reloading; then the client
+# photographs the host's third-person model from the front, both sides and behind; then a
+# floor pickup (the host drops it: the client shoots the host dead).
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+tp 83 -604 -19 270
+give 0x50
+equip 0x50
+wait 3000
+shot skin-fp-idle
+trig 0 255 60
+wait 300
+shot skin-fp-fire
+btn x                        # reload
+wait 600
+shot skin-fp-reload
+wait 2500
+look 270 -40                 # the gun seen from higher up
+wait 500
+shot skin-fp-down
+look 270 0
+signal placed
+waitsignal faced 1 60
+wait 1500
+signal front
+wait 1500
+look 0 0                     # side on to the client
+wait 1000
+signal side
+wait 1500
+look 180 0                   # the other side
+wait 1000
+signal side2
+wait 1500
+look 90 0                    # back to the client
+wait 1000
+signal back
+wait 1500
+signal host-done
+log swap-skin: END

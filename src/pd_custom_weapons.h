@@ -126,8 +126,11 @@ inline constexpr Weapon kList[] = {
     // The swap gun, working name "Transposer" (pd_swap.h): the crossbow underneath (its bolt
     // tags a player), drawn as the Callisto NTG (weapon 12); secondary: the remote mine's
     // Detonate, which here swaps the shooter and the tagged player. Number and name: the
-    // Necklace's (solo item 0x50, text 0x4CE2), free since the Test Gun was removed.
-    {0x50, 27, 0x4CE2, "Transposer", kFuncMineDetonate, 0, 0, 12},
+    // Necklace's (solo item 0x50, text 0x4CE2), free since the Test Gun was removed. Its own
+    // model (make_swapgun.py): the Callisto split cyan / magenta, a longer horn with two ring
+    // emitters and two chevrons on its back; first person 0x287 (mesh 0x288), third person and
+    // pickup 0x289 (mesh 0x28A) as model 0x111 (MODEL_CHRFLASHBANG, a cut weapon).
+    {0x50, 27, 0x4CE2, "Transposer", kFuncMineDetonate, 0, 0, 12, 0x287, 0x287, 0x111, 0x289},
 };
 constexpr int kCount = int(sizeof(kList) / sizeof(kList[0]));
 

@@ -5324,6 +5324,10 @@ class PerfectDarkApp : public rex::ReXApp {
     const bool swap = OverrideText(mem, pd::swap::kTextSwap, swap_text.c_str());
     REXLOG_INFO("[custom] swap gun secondary: text 0x{:04X} = \"{}\"{}", pd::swap::kTextSwap, pd::swap::kSwapName,
                 swap ? "" : " FAILED (text id not loaded)");
+    const std::string tag_text = std::string(pd::swap::kTagName) + "\n";
+    const bool tag = OverrideText(mem, pd::swap::kTextTag, tag_text.c_str());
+    REXLOG_INFO("[custom] swap gun primary: text 0x{:04X} = \"{}\"{}", pd::swap::kTextTag, pd::swap::kTagName,
+                tag ? "" : " FAILED (text id not loaded)");
   }
 
   static void OverrideLobbyLabels(rex::memory::Memory* mem) {
