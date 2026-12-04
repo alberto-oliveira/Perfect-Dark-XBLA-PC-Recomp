@@ -3121,6 +3121,8 @@ void PdSlowBotsTick(PPCContext& ctx, uint8_t* base) {
 // and 0x821FB27C, r31 = the simulant's prop; after it 0x821FB0C8 / 0x821FB280): a
 // slowed or hasted simulant's whole tick (its AI, timers, movement and shots) runs on
 // a scaled clock, as the local player's move and gun ticks do (pd_slow.h ScaleClock).
+REXCVAR_DEFINE_BOOL(pd_swap_test_botfreeze, false, "PerfectDark",
+                    "TEMP_SWAP test: every simulant stands still (its clock stopped), a target for scripts");
 void PdSlowBotClock(uint8_t* base, uint32_t prop) {
   namespace slow = pd::slow;
   slow::g_bot_clock_scaled = -1;
@@ -3128,6 +3130,11 @@ void PdSlowBotClock(uint8_t* base, uint32_t prop) {
   const int n = pd::chr::BotNumber(base, chr);
   if (n < 0 || n >= 8 || pd::chr::IsDown(base, chr)) return;  // not while dead (the respawn)
   slow::BotState& b = slow::g_bots[n];
+  if (REXCVAR_GET(pd_swap_test_botfreeze)) {  // TEMP_SWAP: a simulant standing still
+    slow::ScaleClock(base, 0.0f, &b.clock);
+    slow::g_bot_clock_scaled = n;
+    return;
+  }
   if (b.chr != chr || (b.st.left60 <= 0.0f && b.haste60 <= 0.0f)) return;
   slow::ScaleClock(base, slow::ClockFactorOn(b.st, b.haste60, slow::g_rules.move), &b.clock);
   slow::g_bot_clock_scaled = n;
@@ -3354,6 +3361,7 @@ void PdSwapRulesFrame() {
 
 // A player's name for the HUD and the logs ("player N" if it has none).
 std::string PdSwapName(const uint8_t* base, int n) {
+  if (n >= 8) return "simulant " + std::to_string(n - 8);
   const std::string name = pd::crossbow::PlayerName(base, n);
   return name.empty() ? "player " + std::to_string(n) : name;
 }
@@ -3376,8 +3384,7 @@ void PdSwapFrame(uint8_t* base) {
     if (swap::Holds(base, n)) swap::g_held_frame[n] = frame + 1;
   }
   // A tag ends with the target's death (the bolt goes with the body) or the shooter's.
-  if (swap::g_my_target >= 0 && swap::g_my_target <= 7 &&
-      (!swap::PlayerAlive(base, swap::g_my_target) || !swap::PlayerAlive(base, 0))) {
+  if (swap::g_my_target >= 0 && (!swap::Alive(base, swap::g_my_target) || !swap::PlayerAlive(base, 0))) {
     REXLOG_INFO("[swap] tag on {} ended (a death)", PdSwapName(base, swap::g_my_target));
     swap::g_my_target = -1;
   }
@@ -3464,6 +3471,14 @@ bool PdSwapHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, u
     swap::g_tagged_by[r3] = frame + 1;
     REXLOG_INFO("[swap] tagged by {}", PdSwapName(base, int(r3)));
   }
+  // The host keeps every player's tag on a simulant (one tag per player: the newest).
+  if (r3 < 16 && pd::chr::RunsSimulants(base)) {
+    swap::ForgetBotTags(int(r3));
+    if (r4 >= 8 && r4 < 16) {
+      swap::g_bot_tagged_by[r4 - 8][r3] = frame + 1;
+      REXLOG_INFO("[swap] {} tagged {}", PdSwapName(base, int(r3)), PdSwapName(base, int(r4)));
+    }
+  }
   return true;
 }
 
@@ -3524,23 +3539,56 @@ void PdSwapBoltTick(uint8_t* base, uint32_t prop, uint32_t obj) {
 
 namespace {
 
-// Where player `n` is (its prop: eye height), its first room and its view angle.
+// Where player or simulant `n` is (its prop: a player's is at eye height), its first room
+// and its facing (degrees, as a player's theta).
 bool PdSwapPlaceOf(const uint8_t* base, int n, pd::player::Vec* pos, int16_t* room, float* theta) {
   namespace pl = pd::player;
-  const uint32_t player = pl::Player(base, n);
-  const uint32_t prop = player ? pl::PropOf(base, player) : 0;
+  uint32_t prop = 0;
+  if (n < 8) {
+    const uint32_t player = pl::Player(base, n);
+    prop = player ? pl::PropOf(base, player) : 0;
+    if (prop) *theta = pl::LoadF32(base, player + pl::kTheta);
+  } else {
+    const uint32_t chr = pd::chr::ChrOfMpNumber(base, n);
+    const uint32_t aibot = pd::chr::AibotOf(base, chr);
+    prop = pd::chr::PropOfChr(base, chr);
+    if (prop && aibot) *theta = pl::LoadF32(base, aibot + kAibotRotY) * 180.0f / 3.14159265f;
+  }
   if (!prop) return false;
   *pos = pl::LoadVec(base, prop + pl::kPropPos);
   *room = pl::LoadS16(base, prop + pl::kPropRooms);
-  *theta = pl::LoadF32(base, player + pl::kTheta);
   return true;
+}
+
+// The host moves a simulant to `pos` (in `room`), facing `theta` degrees, with the game's
+// chr_move_to_pos (as Chronos's rewind of a simulant: PdSlowBotsTick).
+bool PdSwapMoveBot(PPCContext& ctx, uint8_t* base, uint32_t chr, const pd::player::Vec& pos, int16_t room, float theta) {
+  namespace pl = pd::player;
+  const uint32_t scratch = ctx.r1.u32 - 0x400;  // below the game's stack
+  pl::StoreVec(base, scratch, pos);
+  pl::StoreS16(base, scratch + 16, room);
+  pl::StoreS16(base, scratch + 18, -1);
+  pl::StoreU32(base, chr + kChrHidden, pl::LoadU32(base, chr + kChrHidden) | kChrWarpOnScreen);
+  PPCContext call = ctx;
+  call.r1.u64 = scratch - 0x200;
+  call.r3.u64 = chr;
+  call.r4.u64 = scratch;
+  call.r5.u64 = scratch + 16;
+  call.f1.f64 = double(theta) * 3.14159265 / 180.0;
+  call.r7.u64 = 1;  // force
+  sub_8211E9D8(call, base);  // chr_move_to_pos
+  return call.r3.u32 != 0;
 }
 
 }  // namespace
 
-// This PC's player's countdowns (from its own tick, PdTestPlayerTick: g_Vars.currentplayer
-// is this PC's player, so the game's functions act on it): the target's blur and disarm,
-// then the teleport when the countdown ends. A death of either player ends it first.
+// The countdowns this PC runs (from its player's own tick, PdTestPlayerTick:
+// g_Vars.currentplayer is this PC's player, so the game's functions act on it):
+//   - this PC's player as the shooter: at the end, it takes the target's place;
+//   - this PC's player as the target: blurred, disarmed just before the end, then it takes
+//     the shooter's place, turned around;
+//   - a simulant as the target (the host): disarmed, then moved to the shooter's place.
+// A death of the shooter or the target ends a countdown first (the counterplay).
 REXCVAR_DEFINE_BOOL(pd_swap_test_selfkill, false, "PerfectDark",
                     "TEMP_SWAP test: kill this PC's player once (player_die_by_shooter, itself as the shooter)");
 void PdSwapPlayerTick(PPCContext& ctx, uint8_t* base) {
@@ -3558,16 +3606,22 @@ void PdSwapPlayerTick(PPCContext& ctx, uint8_t* base) {
   if (swap::g_pending.empty()) return;
   const uint32_t me = pl::Player(base, 0);
   const float dt60 = pl::LoadF32(base, swap::kClockFreal);
+  const bool host = pd::chr::RunsSimulants(base);
   for (size_t i = 0; i < swap::g_pending.size();) {
     swap::Pending& p = swap::g_pending[i];
-    const int other = p.target == 0 ? p.shooter : p.target;
+    const bool me_shooter = p.shooter == 0, me_target = p.target == 0;
+    const bool bot = p.target >= 8 && host;  // a simulant this PC moves
+    // The place to follow: the target's for the shooter, the shooter's for the target (or
+    // for a simulant target).
+    const int other = me_shooter ? p.target : p.shooter;
     // Fizzle: the shooter or the target died (or left).
-    if (!swap::PlayerAlive(base, 0) || (!p.anchor && !swap::PlayerAlive(base, other))) {
-      REXLOG_INFO("[swap] countdown ended: {} died", swap::PlayerAlive(base, 0) ? PdSwapName(base, other) : "this PC's player");
+    const bool alive = p.anchor ? swap::Alive(base, 0) : swap::Alive(base, p.shooter) && swap::Alive(base, p.target);
+    if (!alive) {
+      REXLOG_INFO("[swap] countdown ended: a death ({} / {})", PdSwapName(base, p.shooter), PdSwapName(base, p.target));
       swap::g_pending.erase(swap::g_pending.begin() + long(i));
       continue;
     }
-    // Follow the other player (see Pending::frozen).
+    // Follow the other one (see Pending::frozen).
     if (!p.anchor && !p.frozen) {
       pl::Vec pos;
       int16_t room;
@@ -3587,32 +3641,44 @@ void PdSwapPlayerTick(PPCContext& ctx, uint8_t* base) {
       }
     }
     p.left60 -= dt60;
-    if (p.target == 0) {
-      // The target: blurred during the countdown (topped up, never lowered), and disarmed
-      // just before the swap: bgun_disarm(attacker prop, 0 = drop it), on this PC's player.
-      const uint32_t chr = pd::chr::ChrOfMpNumber(base, 0);
-      if (chr) {
-        const int16_t now = pl::LoadS16(base, chr + kChrBlur);
-        if (now < swap::g_rules.blur) pl::StoreS16(base, chr + kChrBlur, int16_t(swap::g_rules.blur));
+    const bool disarm_now = !p.disarmed && swap::g_rules.disarm && p.left60 <= swap::kDisarmLead60;
+    const uint32_t shooter_prop = p.shooter < 8 ? pl::PropOf(base, pl::Player(base, p.shooter)) : 0;
+    if (me_target) {
+      // This PC's player: blurred during the countdown (topped up, never lowered), and
+      // disarmed just before the swap: bgun_disarm(attacker prop, 0 = drop it).
+      const uint32_t prop = pl::PropOf(base, me);
+      const uint32_t chr = prop ? GuestU32(base, prop + 4) : 0;  // prop+4 = its chr
+      if (chr && pl::LoadS16(base, chr + kChrBlur) < swap::g_rules.blur) {
+        pl::StoreS16(base, chr + kChrBlur, int16_t(swap::g_rules.blur));
       }
-      if (!p.disarmed && swap::g_rules.disarm && p.left60 <= swap::kDisarmLead60) {
+      if (disarm_now) {
         p.disarmed = true;
         const int8_t held = int8_t(base[me + swap::kPlayerWeapon]);
         PPCContext call = ctx;
         call.r1.u64 = ctx.r1.u32 - 0x600;
-        call.r3.u64 = pl::PropOf(base, pl::Player(base, p.shooter));
+        call.r3.u64 = shooter_prop;
         call.r4.u64 = 0;
         sub_8217FED0(call, base);  // bgun_disarm
         // (The gun leaves the hand over the next frames: `pos` shows weapon 1, Unarmed, after it.)
         REXLOG_INFO("[swap] disarm: bgun_disarm with weapon {} in hand", held);
       }
+    } else if (bot && disarm_now) {
+      // A simulant target: bot_disarm(chr, attacker prop) drops its gun.
+      p.disarmed = true;
+      PPCContext call = ctx;
+      call.r1.u64 = ctx.r1.u32 - 0x600;
+      call.r3.u64 = pd::chr::ChrOfMpNumber(base, p.target);
+      call.r4.u64 = shooter_prop;
+      sub_820C3DF0(call, base);  // bot_disarm
+      REXLOG_INFO("[swap] disarm: bot_disarm on {}", PdSwapName(base, p.target));
     }
     if (p.left60 > 0.0f) {
       ++i;
       continue;
     }
-    // The swap (or the jump). Each PC moves only its own player.
+    // The swap (or the jump). Each PC moves only its own player; the host the simulants.
     const pl::Vec from = pl::LoadVec(base, pl::PropOf(base, me) + pl::kPropPos);
+    const int16_t from_room = pl::LoadS16(base, pl::PropOf(base, me) + pl::kPropRooms);
     const float my_theta = pl::LoadF32(base, me + pl::kTheta);
     bool moved = false;
     pl::Vec to{};
@@ -3638,10 +3704,23 @@ void PdSwapPlayerTick(PPCContext& ctx, uint8_t* base) {
       REXLOG_INFO("[swap] jump to the anchor: {} (bolt {:08X}, prop {:08X})", moved ? "done" : "FAILED", obj, bolt_prop);
     } else if (p.seen) {
       to = p.other_pos;
-      if (p.shooter == 0) {
-        // The shooter takes the target's place, looking where the target looked.
+      // A simulant target turns around (as a player does), from its own facing.
+      float bot_theta = 0.0f;
+      if (bot) {
+        pl::Vec unused;
+        int16_t unused_room;
+        PdSwapPlaceOf(base, p.target, &unused, &unused_room, &bot_theta);
+        if (swap::g_rules.turnaround) bot_theta = std::fmod(bot_theta + 180.0f, 360.0f);
+      }
+      if (me_shooter) {
+        // The shooter takes the target's place, looking where the target looked; a simulant
+        // target first takes the shooter's place (the host moves both).
+        if (bot) {
+          const bool bot_moved = PdSwapMoveBot(ctx, base, pd::chr::ChrOfMpNumber(base, p.target), from, from_room, bot_theta);
+          REXLOG_INFO("[swap] simulant {} moved to the shooter's place: {}", PdSwapName(base, p.target), bot_moved ? "done" : "FAILED");
+        }
         moved = TestTeleport(ctx, base, me, to, p.other_theta, p.other_room);
-      } else {
+      } else if (me_target) {
         // The target takes the shooter's place, turned around (with a frame of static).
         const float theta = swap::g_rules.turnaround ? std::fmod(my_theta + 180.0f, 360.0f) : my_theta;
         moved = TestTeleport(ctx, base, me, to, theta, p.other_room);
@@ -3653,10 +3732,15 @@ void PdSwapPlayerTick(PPCContext& ctx, uint8_t* base) {
           swap::g_credit_to = p.shooter;
           swap::g_credit_left60 = swap::g_rules.credit_window * 60.0f;
         }
+      } else if (bot) {
+        // Another PC's player swaps with a simulant: the host moves the simulant to that
+        // player's place (the player moves itself on its own PC).
+        moved = PdSwapMoveBot(ctx, base, pd::chr::ChrOfMpNumber(base, p.target), to, p.other_room, bot_theta);
       }
-      REXLOG_INFO("[swap] swap {} with {}: from ({:.0f}, {:.0f}, {:.0f}) to ({:.0f}, {:.0f}, {:.0f}) room {}{}",
-                  moved ? "done" : "FAILED", PdSwapName(base, other), from.x, from.y, from.z, to.x, to.y, to.z,
-                  p.other_room, p.frozen ? " (place kept from before their jump)" : "");
+      REXLOG_INFO("[swap] swap {}: {} with {}: from ({:.0f}, {:.0f}, {:.0f}) to ({:.0f}, {:.0f}, {:.0f}) room {}{}",
+                  moved ? "done" : "FAILED", me_shooter || me_target ? "this PC's player" : PdSwapName(base, p.target),
+                  PdSwapName(base, other), from.x, from.y, from.z, to.x, to.y, to.z, p.other_room,
+                  p.frozen ? " (place kept from before their jump)" : "");
     }
     swap::g_pending.erase(swap::g_pending.begin() + long(i));
   }
@@ -4212,7 +4296,8 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
         break;
       }
       pl::Vec target = pl::LoadVec(base, other + pl::kPropPos);
-      target.y -= 40.0f;  // the prop is at eye height: aim at the chest
+      // A player's prop is at eye height: aim at the chest. A simulant's is at its chest already.
+      if (r.number < pl::kBotTarget) target.y -= 40.0f;
       float theta, verta;
       pl::AnglesTowards(pl::LoadVec(base, pl::PropOf(base, player) + pl::kPropPos), target, &theta, &verta);
       if (r.c != 0.0f) verta = r.b;  // face <player> <verta>: that player's direction, this vertical angle

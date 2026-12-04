@@ -1,0 +1,59 @@
+# Scenario "swap-bots" (swap gun, simulants): 2 copies + 1 simulant. Runs after
+# lobby-host.txt. The host tags the simulant and swaps with it (the host moves both);
+# then the client does the same (the client moves itself, the host the simulant).
+# Read: [swap] lines, `pos` and `bots` before/after on both PCs.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+
+# The simulant stands still (TEMP_SWAP cvar), so it neither dodges the bolts nor fights.
+cvar pd_swap_test_botfreeze 1
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Ready / Start
+waitmenu none 60
+wait 5000
+give 0x50
+equip 0x50
+wait 2000
+
+# 1: the host swaps with the simulant
+tp near bot0 250
+wait 300
+face bot0
+log swap-bots: host tags the simulant
+trig 0 255 60
+wait 1200
+tp near bot0 250
+wait 300
+face bot0
+trig 0 255 60             # a second bolt, in case the simulant moved
+wait 1500
+btn rb                    # Swap
+wait 1500
+pos H-before
+bots H-before
+trig 0 255 60
+wait 3000
+pos H-after
+bots H-after
+signal client-turn
+
+# 2: the client swaps with it
+waitsignal client-done 1 120
+bots C-after
+log swap-bots: END

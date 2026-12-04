@@ -53,6 +53,7 @@
 #include <string>
 #include <vector>
 
+#include "pd_chr.h"
 #include "pd_player.h"
 
 namespace pd::swap {
@@ -169,6 +170,15 @@ inline uint32_t g_my_target_frame = 0;
 // The target's side: which players have tagged this PC's player (by attacker number; 0 = no tag).
 inline uint32_t g_tagged_by[16] = {};
 
+// Simulants (the host moves them): which players tagged each simulant, by simulant (its
+// number - 8) and attacker. Each player has one tag at a time: a new tag by the same
+// attacker replaces it (ForgetBotTags).
+inline uint32_t g_bot_tagged_by[8][16] = {};
+inline void ForgetBotTags(int attacker) {
+  if (attacker < 0 || attacker >= 16) return;
+  for (auto& row : g_bot_tagged_by) row[attacker] = 0;
+}
+
 // The translocator: this PC's player's newest bolt stuck in a wall or floor (0 = none), and
 // the frame it landed. Found each frame among this PC's copies of its own bolts (its own
 // copy is the one that counts: only this PC moves this player).
@@ -177,8 +187,9 @@ inline uint32_t g_anchor_frame = 0;
 
 // ---- Swaps under way ----------------------------------------------------------------------
 
-// A countdown this PC runs. `shooter`/`target` in this PC's numbering; this PC's player (0)
-// is one of them. An anchor jump has no target (-1).
+// A countdown this PC runs. `shooter`/`target` in this PC's numbering. This PC's player (0)
+// is one of them, or the target is a simulant (8 and up) this PC (the host) moves. An
+// anchor jump has no target (-1).
 struct Pending {
   int shooter = -1;
   int target = -1;
@@ -226,11 +237,18 @@ inline bool g_hud_mark_behind = false;
 
 // ---- The rules of a press -------------------------------------------------------------
 
-// Whether player `n` is alive (this PC's view of it). Simulants are handled in main.cpp.
+// Whether player `n` is alive (this PC's view of it).
 inline bool PlayerAlive(const uint8_t* base, int n) {
   if (n < 0 || n > 7) return false;
   const uint32_t player = pl::Player(base, n);
   return player && pl::LoadU32(base, player + kPlayerIsDead) == 0;
+}
+
+// The same for a player (0-7) or a simulant (8 and up).
+inline bool Alive(const uint8_t* base, int n) {
+  if (n < 8) return PlayerAlive(base, n);
+  const uint32_t chr = pd::chr::ChrOfMpNumber(base, n);
+  return chr && !pd::chr::IsDown(base, chr);
 }
 
 inline Pending NewPending(int shooter, int target, bool anchor, float seconds) {
@@ -248,7 +266,7 @@ inline Pending NewPending(int shooter, int target, bool anchor, float seconds) {
 inline std::string OnPress(const uint8_t* base, int shooter, uint32_t frame) {
   if (shooter == 0) {
     // This PC's player pressed: the newest of its tag (on a live target) and its anchor.
-    const bool tag = g_my_target >= 0 && g_my_target <= 7 && PlayerAlive(base, g_my_target);
+    const bool tag = g_my_target >= 0 && Alive(base, g_my_target);
     const bool anchor = g_anchor != 0 && g_rules.anchor_delay > 0.0f;
     if (tag && (!anchor || g_my_target_frame >= g_anchor_frame)) {
       g_pending.push_back(NewPending(0, g_my_target, false, g_rules.countdown));
@@ -268,6 +286,15 @@ inline std::string OnPress(const uint8_t* base, int shooter, uint32_t frame) {
     g_pending.push_back(NewPending(shooter, 0, false, g_rules.countdown));
     return "swapped by player " + std::to_string(shooter);
   }
+  // ... or, on the host, a simulant they tagged: the host moves the simulant.
+  if (shooter < 16 && pd::chr::RunsSimulants(base)) {
+    for (int b = 0; b < 8; ++b) {
+      if (!g_bot_tagged_by[b][shooter] || !Alive(base, 8 + b)) continue;
+      ForgetBotTags(shooter);
+      g_pending.push_back(NewPending(shooter, 8 + b, false, g_rules.countdown));
+      return "swaps simulant " + std::to_string(b);
+    }
+  }
   return "";
 }
 
@@ -277,6 +304,7 @@ inline void Reset() {
   std::fill(std::begin(g_held_frame), std::end(g_held_frame), 0u);
   g_my_target = -1;
   std::fill(std::begin(g_tagged_by), std::end(g_tagged_by), 0u);
+  for (auto& row : g_bot_tagged_by) std::fill(std::begin(row), std::end(row), 0u);
   g_anchor = 0;
   g_anchor_frame = 0;
   g_pending.clear();

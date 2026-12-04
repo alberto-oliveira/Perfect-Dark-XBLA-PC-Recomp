@@ -1,0 +1,31 @@
+# Scenario "swap-bots", the client: swaps with the simulant after the host. Runs after
+# lobby-client.txt.
+
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 5000
+give 0x50
+equip 0x50
+waitsignal client-turn 1 120
+tp near bot0 250
+wait 300
+face bot0
+log swap-bots: client tags the simulant
+trig 0 255 60
+wait 1200
+tp near bot0 250
+wait 300
+face bot0
+trig 0 255 60             # a second bolt, in case the simulant moved
+wait 1500
+btn rb
+wait 1500
+pos C-before
+bots C-before
+trig 0 255 60
+wait 3000
+pos C-after
+bots C-after
+signal client-done
+log swap-bots: END
