@@ -42,6 +42,45 @@ inline double PercentFromByte(uint8_t h) {
   return (3.0 * t * t - 2.0) * 100.0;
 }
 
+// ---- The online Handicaps dialog's stepped sliders ----------------------------------
+//
+// The vanilla slider has 255 positions (one per handicap byte). The game moves a
+// held slider by a share of its whole range each frame, and the mouse drags it by
+// pushing the stick, so with 255 positions a key hold or a drag jumps several
+// values at once. The online dialog's sliders have one position per entry of this
+// table instead (the slider's maximum is kSliderMax): a key tap or a wheel notch
+// is exactly one step. The slider's value is the step; the byte stored and sent
+// is ByteFromStep(step).
+
+constexpr int kSliderPercents[] = {10,  20,  30,  40,  50,  60,  70,  80,  90,  100, 125, 150, 175,
+                                   200, 250, 300, 350, 400, 450, 500, 600, 700, 800, 900, 1000};
+constexpr int kSliderSteps = int(sizeof(kSliderPercents) / sizeof(kSliderPercents[0]));  // 25
+constexpr int kSliderMax = kSliderSteps - 1;                                               // the last step
+
+inline uint8_t ByteFromStep(int step) {
+  return ByteFromPercent(kSliderPercents[std::clamp(step, 0, kSliderMax)]);
+}
+
+// The step nearest the byte's percentage: a pd_handicaps value between steps
+// (e.g. 33%) puts the slider on the nearest one (30%).
+inline int StepFromByte(uint8_t h) {
+  const double percent = PercentFromByte(h);
+  int best = 0;
+  for (int i = 1; i < kSliderSteps; ++i) {
+    if (std::fabs(kSliderPercents[i] - percent) < std::fabs(kSliderPercents[best] - percent)) best = i;
+  }
+  return best;
+}
+
+// The slider's text, like the vanilla "100%". A byte made from a step shows the
+// step's round number: near the top one byte is ~9%, so the byte for 600% itself
+// reads back as 604%. Any other byte (from pd_handicaps) shows what it really is.
+inline std::string SliderText(uint8_t h) {
+  const int step = StepFromByte(h);
+  const long percent = h == ByteFromStep(step) ? kSliderPercents[step] : std::lround(PercentFromByte(h));
+  return std::to_string(percent) + "%";
+}
+
 // Strips surrounding spaces/tabs and lowercases (gamertags compare case-insensitively).
 inline std::string LowerTrim(std::string s) {
   s.erase(0, s.find_first_not_of(" \t"));
