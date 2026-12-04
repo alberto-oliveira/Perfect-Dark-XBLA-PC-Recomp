@@ -1,0 +1,199 @@
+# Scenario "custom-spires" (2 copies): the Spires walk-through (tools/maps/maps/spires.py,
+# Arena row 29, stage 0x3F = 63 while the spike exists). Step 2 (the shell): screenshots per building and
+# per chasm; both solid bridges (the covered one, and the open one with its rusty
+# door: up to 3 tries); every stair, ladder and lift; a fall into the canyon.
+# Game theta: 0 = +z (north), 90 = -x (west), 180 = -z (south), 270 = +x (east).
+# Floors 0, 440, 880: tp needs floor + 50. pos logs eye height (floor + 159).
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choose 825DDF58 29        # Spires (row 29 while the spike map exists: "spike" sorts first; 28 after cleanup)
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 63 30
+log custom-spires: in the match
+wait 2500
+pos spawn
+
+# ---- views ----
+tp -2800 50 -900 0
+look 10 15
+wait 700
+shot spires-west-lobby
+tp -2300 930 -900 0
+look 0 5
+wait 700
+shot spires-west-upper
+tp 400 50 0 90
+look 90 10
+wait 700
+shot spires-middle-core
+tp -450 50 600 0
+look 300 5
+wait 700
+shot spires-middle-north
+tp 3000 930 -900 0
+look 10 5
+wait 700
+shot spires-east-upper
+tp 2300 50 -800 0
+look 0 5
+wait 700
+shot spires-east-hall
+tp -900 490 600 90
+look 90 -12
+wait 700
+shot spires-chasm-w
+tp -1900 50 0 270
+look 270 5
+wait 700
+shot spires-covered
+tp 1500 490 100 0
+look 0 10
+wait 700
+shot spires-chasm-e
+look 0 55
+wait 500
+shot spires-sky
+tp -1500 350 150 0
+look 0 -40
+wait 700
+shot spires-depths
+tp 1200 490 0 270
+look 270 5
+wait 700
+shot spires-bridge-e
+
+# ---- the bridges ----
+# The covered bridge (chasm W, bottom): West hall -> Middle west hall (room 23).
+tp -2300 50 0 270
+look 270 0
+wait 400
+stick 0 32000 5000
+wait 300
+pos bridge-w
+# The open bridge (chasm E, middle): Middle east hall -> the rusty door (x 2000..2040).
+tp 800 490 0 270
+look 270 0
+wait 400
+stick 0 32000 4000
+wait 300
+pos rusty-closed
+btn a 300
+wait 3000
+stick 0 32000 1500
+wait 300
+pos rusty-1
+tp 1880 490 0 270
+wait 400
+btn a 300
+wait 3000
+stick 0 32000 1500
+wait 300
+pos rusty-2
+tp 1880 490 0 270
+wait 400
+btn a 300
+wait 3000
+stick 0 32000 1500
+wait 300
+pos rusty-3
+
+# ---- stairs ----
+# West, bottom -> middle (north room, rising north): ends in W1-N (room 11).
+tp -3275 50 100 0
+look 0 0
+wait 400
+stick 0 32000 3000
+wait 300
+pos stairs-w
+# Middle, bottom -> middle (north room, rising east): M1-N (room 30).
+tp -450 50 875 270
+look 270 0
+wait 400
+stick 0 32000 3000
+wait 300
+pos stairs-m1
+# Middle, middle -> upper (south room, rising west): M2-S (room 36).
+tp 450 490 -875 90
+look 90 0
+wait 400
+stick 0 32000 3000
+wait 300
+pos stairs-m2
+# East, middle -> upper (north room, rising south from the north wall): E2-back (room 22).
+tp 3275 490 960 180
+look 180 0
+wait 400
+stick 0 32000 3000
+wait 300
+pos stairs-e
+
+# ---- ladders ----
+# West: the ladder hall's north wall, middle -> upper north room W2-N (room 12).
+tp -3200 490 -60 0
+look 0 0
+wait 400
+stick 0 32000 5000
+wait 300
+pos ladder-w
+# East: the ladder hall's two ladders, bottom -> E1-N (room 20) and E1-S (room 21).
+tp 3200 50 -60 0
+look 0 0
+wait 400
+stick 0 32000 5000
+wait 300
+pos ladder-en
+tp 2950 50 60 180
+look 180 0
+wait 400
+stick 0 32000 5000
+wait 300
+pos ladder-es
+
+# ---- lifts: stand on the platform and log the ride ----
+# West: the lobby (0) straight up to the upper south room (880).
+tp -3150 50 -650 0
+wait 300
+track 30
+wait 20000
+track off
+pos lift-w
+# Middle: the core's 3-stop lift (0, 440, 880).
+tp 0 50 0 0
+wait 300
+track 30
+wait 28000
+track off
+pos lift-m
+# East: bottom (0) -> middle (440).
+tp 3150 50 -650 0
+wait 300
+track 30
+wait 16000
+track off
+pos lift-e
+
+# ---- a fall into the canyon (off the covered bridge's roof, north) ----
+tp -1500 350 0 0
+wait 400
+pos fall-start
+look 0 0
+stick 0 32000 1500
+wait 1500
+pos fall-1
+wait 4000
+pos fall-2
+
+signal host-done
+log custom-spires: END
