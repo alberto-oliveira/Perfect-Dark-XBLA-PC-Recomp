@@ -11,6 +11,7 @@
 #include "pd_ricochet.h"        // the Ricochet Laser
 #include "pd_slow.h"            // the Slow Gun
 #include "pd_chameleon.h"       // the Chameleon
+#include "pd_swap.h"            // the swap gun
 #include "pd_weapon_tuning.h"   // the custom weapons' power, fire rate and clip
 #include "pd_player.h"  // the local player, for test scripts
 #include "pd_chr.h"     // simulants
@@ -824,6 +825,7 @@ void PdSetupCreateProps(PPCContext& ctx, uint8_t* base) {
   pd::crossbow::g_pending_tries.clear();
   pd::crossbow::g_detonator_bolts.clear();
   pd::crossbow::g_firing_weapon = 0;
+  pd::swap::Reset();  // the swap gun's bolts, tags and countdowns
   if (weapons::LoadU32(base, weapons::kMatchRunning) == 0 && weapons::LoadU32(base, weapons::kMatchRunning2) == 0) {
     return;  // not a multiplayer match: the stage has no weapon spawn locations
   }
@@ -2193,8 +2195,16 @@ uint32_t PdRicoRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
 void PdXbowBoltCreated(uint8_t* base, uint32_t obj) {
   namespace xbow = pd::crossbow;
   const bool detonator = xbow::g_firing_weapon == xbow::kWeaponDetonator;
+  const bool swap = xbow::g_firing_weapon == pd::swap::kWeapon;
+  REXLOG_INFO("[swap] TEMP bolt created {:08X} by weapon 0x{:02X}", obj, xbow::g_firing_weapon);  // TEMP_SWAP
   xbow::g_firing_weapon = 0;
   if (!obj) return;
+  // The swap gun's bolts (pd_swap.h), the same way.
+  if (swap) {
+    pd::swap::g_bolts.insert(obj);
+  } else {
+    pd::swap::g_bolts.erase(obj);
+  }
   if (detonator) {
     xbow::g_detonator_bolts.insert(obj);
   } else {
@@ -2315,8 +2325,13 @@ void XbowAlignScorch(PPCContext& ctx, uint8_t* base, uint32_t prop, uint32_t obj
 //   - on every other PC this copy of the bolt is just deleted: the explosion
 //     arrives from the owner's PC.
 // True = done: the hook jumps past the rest of the bolt branch.
+void PdSwapBoltTick(uint8_t* base, uint32_t prop, uint32_t obj);
 bool PdXbowBoltTick(PPCContext& ctx, uint8_t* base, uint32_t prop, uint32_t obj) {
   namespace xbow = pd::crossbow;
+  if (pd::swap::g_bolts.count(obj)) {  // a swap gun's bolt: where it lands (pd_swap.h)
+    PdSwapBoltTick(base, prop, obj);
+    return false;
+  }
   if (!xbow::g_detonator_bolts.count(obj)) return false;  // only the Detonator Crossbow's bolts
 
   const int owner = xbow::OwnerPlayer(base, obj);
@@ -2417,8 +2432,11 @@ constexpr uint8_t kPropTypePlayer = 6;                       // prop->type (N64 
 // simulants 8 and up: pd_chr.h). A Slow Gun hit is sent as disarm + its tier
 // (pd_slow.h); any other hit goes as the game made it. chr_damage runs on the shooter's
 // PC: this PC's player's, or, for a simulant's shot, the host.
+bool PdSwapHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4);
+bool PdSwapHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4);
 void PdSlowHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4) {
   namespace slow = pd::slow;
+  if (PdSwapHitSend(base, gset, disarm, blur_code, r3, r4)) return;  // a swap gun bolt's tag (pd_swap.h)
   namespace ch = pd::chr;
   const uint8_t weapon = base[gset + slow::kGsetWeapon];
   if (weapon == pd::cham::kWeapon) pd::cham::g_shot_hit_player = true;  // the game's own test hit someone
@@ -2464,6 +2482,7 @@ void PdSlowHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blu
 // PC; a Slow Gun's mark is noted and cleared before the game reads either.
 void PdSlowHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4) {
   namespace slow = pd::slow;
+  if (PdSwapHitEntry(base, sp, disarm, r3, r4)) return;  // a swap gun's tag (pd_swap.h)
   const uint32_t blur_code = base[sp + 87];
   if (*disarm == 0 && blur_code == 0) return;
   if (!slow::IsMarker(*disarm, blur_code)) return;
@@ -3258,6 +3277,380 @@ void PdChamFrame(uint8_t* base) {
   cham::g_hud_holding = cham::Holds(base, me) && pl::LoadU32(base, me + cham::kPlayerIsDead) == 0;
 }
 
+// ---- The swap gun (pd_swap.h) ------------------------------------------------------
+
+REXCVAR_DEFINE_DOUBLE(pd_swap_countdown, 2.0, "PerfectDark",
+                      "Swap gun: seconds from pressing Swap to the swap [host]");
+REXCVAR_DEFINE_INT32(pd_swap_blur, 1200, "PerfectDark",
+                     "Swap gun: the target's blur during the countdown (0-5000) [host]");
+REXCVAR_DEFINE_BOOL(pd_swap_disarm, true, "PerfectDark",
+                    "Swap gun: the target drops their gun just before the swap [host]");
+REXCVAR_DEFINE_BOOL(pd_swap_turnaround, true, "PerfectDark",
+                    "Swap gun: the target is turned around after the swap [host]");
+REXCVAR_DEFINE_DOUBLE(pd_swap_anchor_delay, 1.0, "PerfectDark",
+                      "Swap gun: translocator, seconds from Swap to the jump to your bolt in a wall (0 = off) [host]");
+REXCVAR_DEFINE_DOUBLE(pd_swap_credit_window, 5.0, "PerfectDark",
+                      "Swap gun: the shooter gets the target's death within this many seconds of a swap (0 = off) [host]");
+REXCVAR_DEFINE_INT32(pd_swap_power, 100, "PerfectDark", "Swap gun: its bolt's damage, % [host]");
+REXCVAR_DEFINE_INT32(pd_swap_fire_rate, 100, "PerfectDark", "Swap gun: how soon it fires again, % [host]");
+REXCVAR_DEFINE_INT32(pd_swap_clip, 0, "PerfectDark", "Swap gun: its clip, rounds (0 = the crossbow's) [host]");
+
+namespace {
+
+pd::swap::Rules PdSwapOwnRules() {
+  pd::swap::Rules r;
+  r.countdown = float(std::clamp(REXCVAR_GET(pd_swap_countdown), 0.0, 30.0));
+  r.blur = std::clamp(REXCVAR_GET(pd_swap_blur), 0, 5000);
+  r.disarm = REXCVAR_GET(pd_swap_disarm);
+  r.turnaround = REXCVAR_GET(pd_swap_turnaround);
+  r.anchor_delay = float(std::clamp(REXCVAR_GET(pd_swap_anchor_delay), 0.0, 30.0));
+  r.credit_window = float(std::clamp(REXCVAR_GET(pd_swap_credit_window), 0.0, 60.0));
+  r.power = std::clamp(REXCVAR_GET(pd_swap_power), 0, 1000);
+  r.fire_rate = std::clamp(REXCVAR_GET(pd_swap_fire_rate), 10, 1000);
+  r.clip = std::clamp(REXCVAR_GET(pd_swap_clip), 0, 255);
+  return r;
+}
+
+void PdSwapLogRules(const char* who, const pd::swap::Rules& r) {
+  REXLOG_INFO("[swap] {}: countdown {:.1f} s, blur {}, disarm {}, turnaround {}, anchor {:.1f} s, credit {:.1f} s, "
+              "power {}%, fire rate {}%, clip {}",
+              who, r.countdown, r.blur, r.disarm, r.turnaround, r.anchor_delay, r.credit_window, r.power, r.fire_rate,
+              r.clip);
+}
+
+// The rules in use: this PC's own offline or when hosting (sent to the joined PCs as the
+// "SWAP" host blob); on a joined PC the host's (the defaults until they are heard). As
+// the other custom weapons' (PdChamRulesFrame).
+bool swap_hosting = false;
+pd::swap::Rules swap_sent;
+uint32_t swap_poll_frames = 0;
+void PdSwapRulesFrame() {
+  namespace netplay = rex::kernel::xam::netplay;
+  namespace swap = pd::swap;
+  const swap::Rules own = PdSwapOwnRules();
+  if (netplay::IsHostingSession()) {
+    if (!swap_hosting || own != swap_sent) {
+      const std::vector<uint8_t> blob = swap::EncodeBlob(own);
+      netplay::SetHostBlob(swap::kBlobKey, blob.data(), blob.size());
+      PdSwapLogRules("hosting: rules sent to the joined PCs", own);
+      swap_hosting = true;
+      swap_sent = own;
+    }
+    swap::g_rules = own;
+    return;
+  }
+  swap_hosting = false;
+  if (!netplay::IsJoinedSession()) {
+    swap::g_rules = own;
+    return;
+  }
+  if (++swap_poll_frames % 30 != 0) return;
+  netplay::HostBlob blob;
+  swap::Rules host;  // the defaults until the host's are heard
+  const bool heard = netplay::LatestHostBlob(swap::kBlobKey, &blob) && swap::DecodeBlob(blob.data, &host);
+  if (host != swap::g_rules) PdSwapLogRules(heard ? "joined: the host's rules" : "joined: default rules (nothing heard)", host);
+  swap::g_rules = host;
+}
+
+// A player's name for the HUD and the logs ("player N" if it has none).
+std::string PdSwapName(const uint8_t* base, int n) {
+  const std::string name = pd::crossbow::PlayerName(base, n);
+  return name.empty() ? "player " + std::to_string(n) : name;
+}
+
+}  // namespace
+
+// Once a frame (game thread): the rules, who holds the gun, tags on dead players, the HUD.
+void PdSwapFrame(uint8_t* base) {
+  namespace swap = pd::swap;
+  namespace pl = pd::player;
+  PdSwapRulesFrame();
+  if (GuestU32(base, kGVarsMpRunning) == 0 || !pl::Player(base, 0)) {
+    if (!swap::g_pending.empty() || swap::g_my_target >= 0) swap::Reset();
+    swap::g_hud_seconds = 0.0f;
+    swap::g_hud_tagged = false;
+    return;
+  }
+  const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
+  for (int n = 0; n < 8; ++n) {
+    if (swap::Holds(base, n)) swap::g_held_frame[n] = frame + 1;
+  }
+  // A tag ends with the target's death (the bolt goes with the body) or the shooter's.
+  if (swap::g_my_target >= 0 && swap::g_my_target <= 7 &&
+      (!swap::PlayerAlive(base, swap::g_my_target) || !swap::PlayerAlive(base, 0))) {
+    REXLOG_INFO("[swap] tag on {} ended (a death)", PdSwapName(base, swap::g_my_target));
+    swap::g_my_target = -1;
+  }
+  for (int n = 0; n < 16; ++n) {
+    if (swap::g_tagged_by[n] && (!swap::PlayerAlive(base, 0) || (n <= 7 && !swap::PlayerAlive(base, n)))) {
+      swap::g_tagged_by[n] = 0;
+    }
+  }
+  // The swap credit's window runs down.
+  if (swap::g_credit_left60 > 0.0f) {
+    swap::g_credit_left60 = std::max(0.0f, swap::g_credit_left60 - pl::LoadF32(base, swap::kClockFreal));
+    if (swap::g_credit_left60 <= 0.0f) swap::g_credit_to = -1;
+  }
+  // The HUD: the countdown this PC's player is in (the soonest), the shooter's tag.
+  float seconds = 0.0f;
+  bool target = false, anchor = false;
+  int other = -1;
+  for (const swap::Pending& p : swap::g_pending) {
+    if (seconds == 0.0f || p.left60 / 60.0f < seconds) {
+      seconds = std::max(p.left60 / 60.0f, 0.01f);
+      target = p.target == 0;
+      anchor = p.anchor;
+      other = target ? p.shooter : p.target;
+    }
+  }
+  pd::cham::Marker mark;
+  bool marked = false;
+  if (target && other >= 0 && other <= 7) {  // the target sees where the shooter is
+    const uint32_t prop = pl::PropOf(base, pl::Player(base, other));
+    if (prop) {
+      pl::Vec at = pl::LoadVec(base, prop + pl::kPropPos);
+      at.y -= 20.0f;  // the chest
+      marked = pd::cham::MarkerAt(base, at, &mark);
+    }
+  }
+  const bool tagged = swap::Holds(base, 0) && swap::g_my_target >= 0;
+  {
+    std::lock_guard<std::mutex> lock(swap::g_hud_mutex);
+    swap::g_hud_other_name = other >= 0 ? PdSwapName(base, other) : "";
+    swap::g_hud_tagged_name = tagged ? PdSwapName(base, swap::g_my_target) : "";
+    swap::g_hud_mark = marked;
+    swap::g_hud_mark_x = mark.x;
+    swap::g_hud_mark_y = mark.y;
+    swap::g_hud_mark_metres = mark.metres;
+    swap::g_hud_mark_behind = mark.behind;
+  }
+  swap::g_hud_target = target;
+  swap::g_hud_anchor = anchor;
+  swap::g_hud_seconds = seconds;
+  swap::g_hud_tagged = tagged;
+}
+
+// chr_damage is sending a player hit (PdSlowHitSend, on the shooter's PC): a swap bolt's hit
+// is sent with the swap tag ("disarm + blur code 0"), and the shooter's PC notes its target.
+// True if it was a swap bolt's hit.
+bool PdSwapHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4) {
+  namespace swap = pd::swap;
+  if (base[gset] != swap::kWeaponBolt || !swap::g_bolts.count(gset - pd::crossbow::kObjWeaponNum)) return false;
+  *disarm = 1;
+  *blur_code = 0;  // also: no crossbow dizziness (the swap's own blur comes with the countdown)
+  if (r3 == 0) {  // this PC's player shot it
+    swap::g_my_target = int(r4);
+    swap::g_my_target_frame = pd::player::LoadU32(base, pd::player::kLevelFrames);
+  }
+  REXLOG_INFO("[swap] tag sent: {} tagged {} (bolt {:08X})", PdSwapName(base, int(r3)), PdSwapName(base, int(r4)),
+              gset - pd::crossbow::kObjWeaponNum);
+  return true;
+}
+
+// The start of the player-hit function (PdSlowHitEntry, every PC replays a hit there): a
+// swap tag ("disarm + blur code 0" from a swap gun holder) is noted on the target's PC and
+// its disarm flag cleared, so the game disarms nobody. True if it was a swap tag.
+bool PdSwapHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4) {
+  namespace swap = pd::swap;
+  const uint32_t frame = pd::player::LoadU32(base, pd::player::kLevelFrames);
+  // TEMP_SWAP: every hit with a flag, for probe P1
+  if (*disarm || base[sp + 87]) {
+    REXLOG_INFO("[swap] TEMP hit entry: attacker {} victim {} disarm {} blur code {} (attacker holds swap gun: {})", r3,
+                r4, *disarm, base[sp + 87], swap::HeldRecently(base, int(r3), frame));
+  }
+  if (*disarm == 0 || base[sp + 87] != 0 || !swap::HeldRecently(base, int(r3), frame)) return false;
+  *disarm = 0;
+  if (r4 == 0 && r3 < 16) {  // this PC's player is the target
+    swap::g_tagged_by[r3] = frame + 1;
+    REXLOG_INFO("[swap] tagged by {}", PdSwapName(base, int(r3)));
+  }
+  return true;
+}
+
+// sub_8220D220 (the Detonate press, on every PC for every player) is about to set player
+// `player`'s mine bit. For a swap gun holder: no mine bit (returns true: clear it), and the
+// press starts this PC's part of a swap.
+bool PdSwapPress(uint8_t* base, uint32_t player) {
+  namespace swap = pd::swap;
+  if (!swap::Holds(base, int(player))) return false;
+  const uint32_t frame = pd::player::LoadU32(base, pd::player::kLevelFrames);
+  const std::string what = swap::OnPress(base, int(player), frame);
+  REXLOG_INFO("[swap] press by {}{}{}", PdSwapName(base, int(player)), what.empty() ? "" : ": ", what);
+  return true;
+}
+
+// player_die_by_shooter (0x820FD200, r3 = the shooter; the dying player is
+// g_Vars.currentplayer): within the swap credit's window after a swap, this PC's player's
+// death goes to the shooter who swapped it.
+uint32_t PdSwapCredit(uint8_t* base, uint32_t shooter) {
+  namespace swap = pd::swap;
+  const uint32_t me = pd::player::Player(base, 0);
+  // TEMP_SWAP: every death, for probe P1
+  REXLOG_INFO("[swap] TEMP death: current player {:08X} (this PC's {:08X}), shooter {}", GuestU32(base, kGVarsCurrentPlayer),
+              me, shooter);
+  if (!me || GuestU32(base, kGVarsCurrentPlayer) != me) return shooter;
+  if (swap::g_credit_to < 0 || swap::g_credit_left60 <= 0.0f || int(shooter) == swap::g_credit_to) return shooter;
+  REXLOG_INFO("[swap] swap credit: the death goes to {} (was {})", PdSwapName(base, swap::g_credit_to),
+              PdSwapName(base, int(shooter)));
+  const uint32_t to = uint32_t(swap::g_credit_to);
+  swap::g_credit_to = -1;
+  swap::g_credit_left60 = 0.0f;
+  return to;
+}
+
+// A swap bolt's tick (from PdXbowBoltTick, on every PC for its copy of each bolt): the
+// translocator's anchor is this PC's player's newest bolt that landed stuck in nothing
+// (a wall or a floor: no parent prop).
+void PdSwapBoltTick(uint8_t* base, uint32_t prop, uint32_t obj) {
+  namespace swap = pd::swap;
+  namespace xbow = pd::crossbow;
+  static std::set<uint32_t> landed;  // bolts already seen landed (cleared with the bolts)
+  if (swap::g_bolts.empty()) landed.clear();
+  // timer240 is -1 while the bolt flies; it counts down from 13 to 1 once it has landed
+  // (seen in test swap-r1), then stays at 1.
+  if (xbow::LoadS16(base, obj + xbow::kObjTimer240) == -1 || landed.count(obj)) return;  // flying, or seen
+  landed.insert(obj);
+  const int owner = xbow::OwnerPlayer(base, obj);
+  const bool in_nothing = xbow::LoadU32(base, prop + xbow::kPropParent) == 0;
+  // TEMP_SWAP: where each PC's copy lodged (probe P1)
+  const pd::player::Vec at = pd::player::LoadVec(base, prop + xbow::kPropPos);
+  REXLOG_INFO("[swap] TEMP bolt {:08X} of {} landed at ({:.0f}, {:.0f}, {:.0f}) in {}", obj, PdSwapName(base, owner),
+              at.x, at.y, at.z, xbow::DescribeParent(base, prop));
+  if (owner == 0 && in_nothing) {
+    swap::g_anchor = obj;
+    swap::g_anchor_frame = pd::player::LoadU32(base, pd::player::kLevelFrames);
+  }
+}
+
+namespace {
+
+// Where player `n` is (its prop: eye height), its first room and its view angle.
+bool PdSwapPlaceOf(const uint8_t* base, int n, pd::player::Vec* pos, int16_t* room, float* theta) {
+  namespace pl = pd::player;
+  const uint32_t player = pl::Player(base, n);
+  const uint32_t prop = player ? pl::PropOf(base, player) : 0;
+  if (!prop) return false;
+  *pos = pl::LoadVec(base, prop + pl::kPropPos);
+  *room = pl::LoadS16(base, prop + pl::kPropRooms);
+  *theta = pl::LoadF32(base, player + pl::kTheta);
+  return true;
+}
+
+}  // namespace
+
+// This PC's player's countdowns (from its own tick, PdTestPlayerTick: g_Vars.currentplayer
+// is this PC's player, so the game's functions act on it): the target's blur and disarm,
+// then the teleport when the countdown ends. A death of either player ends it first.
+void PdSwapPlayerTick(PPCContext& ctx, uint8_t* base) {
+  namespace swap = pd::swap;
+  namespace pl = pd::player;
+  if (swap::g_pending.empty()) return;
+  const uint32_t me = pl::Player(base, 0);
+  const float dt60 = pl::LoadF32(base, swap::kClockFreal);
+  for (size_t i = 0; i < swap::g_pending.size();) {
+    swap::Pending& p = swap::g_pending[i];
+    const int other = p.target == 0 ? p.shooter : p.target;
+    // Fizzle: the shooter or the target died (or left).
+    if (!swap::PlayerAlive(base, 0) || (!p.anchor && !swap::PlayerAlive(base, other))) {
+      REXLOG_INFO("[swap] countdown ended: {} died", swap::PlayerAlive(base, 0) ? PdSwapName(base, other) : "this PC's player");
+      swap::g_pending.erase(swap::g_pending.begin() + long(i));
+      continue;
+    }
+    // Follow the other player (see Pending::frozen).
+    if (!p.anchor && !p.frozen) {
+      pl::Vec pos;
+      int16_t room;
+      float theta;
+      if (PdSwapPlaceOf(base, other, &pos, &room, &theta)) {
+        const float dx = pos.x - p.other_pos.x, dy = pos.y - p.other_pos.y, dz = pos.z - p.other_pos.z;
+        if (p.seen && dx * dx + dy * dy + dz * dz > swap::kJump * swap::kJump) {
+          p.frozen = true;  // the other PC swapped first: keep the place before the jump
+          REXLOG_INFO("[swap] {} jumped {:.0f} units: their place before it is kept", PdSwapName(base, other),
+                      std::sqrt(dx * dx + dy * dy + dz * dz));
+        } else {
+          p.other_pos = pos;
+          p.other_room = room;
+          p.other_theta = theta;
+          p.seen = true;
+        }
+      }
+    }
+    p.left60 -= dt60;
+    if (p.target == 0) {
+      // The target: blurred during the countdown (topped up, never lowered), and disarmed
+      // just before the swap: bgun_disarm(attacker prop, 0 = drop it), on this PC's player.
+      const uint32_t chr = pd::chr::ChrOfMpNumber(base, 0);
+      if (chr) {
+        const int16_t now = pl::LoadS16(base, chr + kChrBlur);
+        if (now < swap::g_rules.blur) pl::StoreS16(base, chr + kChrBlur, int16_t(swap::g_rules.blur));
+      }
+      if (!p.disarmed && swap::g_rules.disarm && p.left60 <= swap::kDisarmLead60) {
+        p.disarmed = true;
+        const int8_t held = int8_t(base[me + swap::kPlayerWeapon]);
+        PPCContext call = ctx;
+        call.r1.u64 = ctx.r1.u32 - 0x600;
+        call.r3.u64 = pl::PropOf(base, pl::Player(base, p.shooter));
+        call.r4.u64 = 0;
+        sub_8217FED0(call, base);  // bgun_disarm
+        // (The gun leaves the hand over the next frames: `pos` shows weapon 1, Unarmed, after it.)
+        REXLOG_INFO("[swap] disarm: bgun_disarm with weapon {} in hand", held);
+      }
+    }
+    if (p.left60 > 0.0f) {
+      ++i;
+      continue;
+    }
+    // The swap (or the jump). Each PC moves only its own player.
+    const pl::Vec from = pl::LoadVec(base, pl::PropOf(base, me) + pl::kPropPos);
+    const float my_theta = pl::LoadF32(base, me + pl::kTheta);
+    bool moved = false;
+    pl::Vec to{};
+    if (p.anchor) {
+      // The translocator: onto the floor under this PC's player's anchor bolt, a step back
+      // from it towards where the player is (out of the wall it is stuck in).
+      const uint32_t obj = swap::g_anchor;
+      const uint32_t bolt_prop = obj && swap::g_bolts.count(obj) ? GuestU32(base, obj + 20) : 0;  // obj+20 = its prop
+      if (bolt_prop) {
+        const pl::Vec at = pl::LoadVec(base, bolt_prop + pl::kPropPos);
+        float dx = from.x - at.x, dz = from.z - at.z;
+        const float len = std::sqrt(dx * dx + dz * dz);
+        if (len > 1.0f) {
+          dx = dx / len * 40.0f;
+          dz = dz / len * 40.0f;
+        }
+        to = {at.x + dx, at.y + 10.0f, at.z + dz};
+        const int16_t room = pl::LoadS16(base, bolt_prop + pl::kPropRooms);
+        moved = TestTeleport(ctx, base, me, to, my_theta, room);
+        if (moved) XbowDeleteBolt(base, obj);  // the anchor is used up
+      }
+      swap::g_anchor = 0;
+      REXLOG_INFO("[swap] jump to the anchor: {} (bolt {:08X}, prop {:08X})", moved ? "done" : "FAILED", obj, bolt_prop);
+    } else if (p.seen) {
+      to = p.other_pos;
+      if (p.shooter == 0) {
+        // The shooter takes the target's place, looking where the target looked.
+        moved = TestTeleport(ctx, base, me, to, p.other_theta, p.other_room);
+      } else {
+        // The target takes the shooter's place, turned around (with a frame of static).
+        const float theta = swap::g_rules.turnaround ? std::fmod(my_theta + 180.0f, 360.0f) : my_theta;
+        moved = TestTeleport(ctx, base, me, to, theta, p.other_room);
+        if (moved && swap::g_rules.turnaround) {
+          base[me + swap::kPlayerVisionMode] = 0;
+          base[me + swap::kPlayerVisionMode + 1] = 3;  // u16 visionmode 3: a frame of static
+        }
+        if (moved && swap::g_rules.credit_window > 0.0f) {
+          swap::g_credit_to = p.shooter;
+          swap::g_credit_left60 = swap::g_rules.credit_window * 60.0f;
+        }
+      }
+      REXLOG_INFO("[swap] swap {} with {}: from ({:.0f}, {:.0f}, {:.0f}) to ({:.0f}, {:.0f}, {:.0f}) room {}{}",
+                  moved ? "done" : "FAILED", PdSwapName(base, other), from.x, from.y, from.z, to.x, to.y, to.z,
+                  p.other_room, p.frozen ? " (place kept from before their jump)" : "");
+    }
+    swap::g_pending.erase(swap::g_pending.begin() + long(i));
+  }
+}
+
 // ---- Custom weapons (pd_custom_weapons.h) ----------------------------------------
 
 // Makes the custom weapons once, the first time the game thread gets here.
@@ -3307,6 +3700,7 @@ void PdTuningFrame(uint8_t* base) {
   set(pd::ricochet::kWeaponRicochet, pd::ricochet::g_power, pd::ricochet::g_fire_rate, 0);  // no ammo
   set(pd::slow::kWeaponSlow, pd::slow::g_rules.power, pd::slow::g_rules.fire_rate, pd::slow::g_rules.clip);
   set(pd::cham::kWeapon, pd::cham::g_rules.power, pd::cham::g_rules.fire_rate, pd::cham::g_rules.clip);
+  set(pd::swap::kWeapon, pd::swap::g_rules.power, pd::swap::g_rules.fire_rate, pd::swap::g_rules.clip);
   if (pd::custom::g_installed) tuning::Apply(base);
 }
 
@@ -3323,6 +3717,8 @@ double PdCustomPower(const uint8_t* base, uint32_t gset, double damage) {
   uint32_t weapon = base[gset];  // gset+0 = the weapon
   if (weapon == xbow::kWeaponBolt && xbow::g_detonator_bolts.count(gset - xbow::kObjWeaponNum)) {
     weapon = xbow::kWeaponDetonator;
+  } else if (weapon == xbow::kWeaponBolt && pd::swap::g_bolts.count(gset - xbow::kObjWeaponNum)) {
+    weapon = pd::swap::kWeapon;  // a swap gun's bolt (pd_swap.h)
   }
   return damage * pd::tuning::PowerFactor(weapon);
 }
@@ -3757,6 +4153,7 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   PdRicoTick(ctx, base);  // the Ricochet Laser's bounce beams (once a level frame)
   PdSlowPlayerTick(ctx, base);  // Chronos: stolen time, aged clip, rewind, poison
   PdSlowBotsTick(ctx, base);    // Chronos on simulants (host)
+  PdSwapPlayerTick(ctx, base);  // the swap gun: countdowns, disarm, the swap itself
   PdMapMechanicsTick(ctx, base);  // custom maps: teleporters, jump pads, zones
 
   if (pl::g_track_frames > 0) {
@@ -3901,6 +4298,7 @@ void PdNoteGameFrame(uint8_t* base) {
   PdRicoFrame();
   PdSlowFrame(base);
   PdChamFrame(base);
+  PdSwapFrame(base);
   PdTuningFrame(base);
   PdFileOverrideNetFrame();
   PdCustomMapsNetFrame();

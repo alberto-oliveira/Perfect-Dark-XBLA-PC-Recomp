@@ -57,6 +57,7 @@
 #include "pd_player.h"         // test pipe: the local player (give, look, tp, ...)
 #include "pd_slow.h"           // the Slow Gun: a slowed player aims slower
 #include "pd_chameleon.h"      // the Chameleon: its Sonar Pulse markers
+#include "pd_swap.h"           // the swap gun: its countdown and markers
 #include "pd_stages.h"         // pd_solo_stages: the solo mission stages as arenas
 #include "pd_custom_maps.h"    // custom maps: new stages in free test slots
 #include "pd_weapon_settings.h"  // the custom weapons' settings, commented, in perfect_dark.toml
@@ -6769,6 +6770,90 @@ class PerfectDarkApp : public rex::ReXApp {
     draw->AddText(font, size, ImVec2(min.x + pad.x, min.y + pad.y), teal, text);
   }
 
+  // The swap gun (pd_swap.h), from the game thread's numbers (main.cpp PdSwapFrame):
+  //   - during a countdown, a box at the top of the picture: "SWAP 1.4 <name>" (cyan for
+  //     the shooter, magenta for the target, with "kill <name> to stop it"; "JUMP" for the
+  //     translocator), and for the target a magenta marker on the shooter;
+  //   - while this PC's player holds the gun with a player tagged: "TAGGED <name>" under
+  //     the crosshair.
+  static void DrawSwap() {
+    namespace swap = pd::swap;
+    const float seconds = swap::g_hud_seconds.load();
+    const bool tagged = swap::g_hud_tagged.load();
+    if (seconds <= 0.0f && !tagged) return;
+    std::string other, tagged_name;
+    bool mark;
+    float mx, my, metres;
+    bool behind;
+    {
+      std::lock_guard<std::mutex> lock(swap::g_hud_mutex);
+      other = swap::g_hud_other_name;
+      tagged_name = swap::g_hud_tagged_name;
+      mark = swap::g_hud_mark;
+      mx = swap::g_hud_mark_x;
+      my = swap::g_hud_mark_y;
+      metres = swap::g_hud_mark_metres;
+      behind = swap::g_hud_mark_behind;
+    }
+    ImGuiIO& io = ImGui::GetIO();
+    const PictureRect pic = PicturePixels(io);
+    const float scale = pic.h / 720.0f;
+    ImFont* font = ImGui::GetFont();
+    ImDrawList* draw = ImGui::GetForegroundDrawList();
+    const ImU32 cyan = IM_COL32(64, 224, 255, 235), magenta = IM_COL32(255, 72, 200, 235);
+    if (seconds > 0.0f) {
+      const bool target = swap::g_hud_target.load();
+      const ImU32 colour = target ? magenta : cyan;
+      char text[96];
+      if (swap::g_hud_anchor.load()) {
+        std::snprintf(text, sizeof(text), "JUMP  %.1f", seconds);
+      } else if (target) {
+        std::snprintf(text, sizeof(text), "SWAP  %.1f   kill %s to stop it", seconds, other.c_str());
+      } else {
+        std::snprintf(text, sizeof(text), "SWAP  %.1f   with %s", seconds, other.c_str());
+      }
+      const float size = 24.0f * scale;
+      const ImVec2 extent = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text);
+      const ImVec2 pad(14.0f * scale, 6.0f * scale);
+      const ImVec2 min(pic.x + (pic.w - extent.x) * 0.5f - pad.x, pic.y + 170.0f * scale);
+      const ImVec2 max(min.x + extent.x + pad.x * 2.0f, min.y + extent.y + pad.y * 2.0f);
+      draw->AddRectFilled(min, max, IM_COL32(16, 8, 32, 180), 5.0f * scale);
+      draw->AddRect(min, max, colour, 5.0f * scale, 0, 1.5f * scale);
+      draw->AddText(font, size, ImVec2(min.x + pad.x, min.y + pad.y), IM_COL32(240, 240, 255, 255), text);
+      if (target && mark) {  // the shooter, as the Chameleon's sonar marks players
+        const float half_w = pic.w * 0.5f, half_h = pic.h * 0.5f;
+        const float cx = pic.x + half_w, cy = pic.y + half_h;
+        const float edge = 24.0f * scale;
+        float px = cx + mx * half_h;
+        float py = cy - my * half_h;
+        if (behind) {
+          px = mx >= 0.0f ? pic.x + pic.w - edge : pic.x + edge;
+          py = pic.y + pic.h - edge * 2.0f;
+        }
+        px = std::clamp(px, pic.x + edge, pic.x + pic.w - edge);
+        py = std::clamp(py, pic.y + edge, pic.y + pic.h - edge);
+        const float r = 12.0f * scale;
+        const ImVec2 pts[4] = {ImVec2(px, py - r), ImVec2(px + r, py), ImVec2(px, py + r), ImVec2(px - r, py)};
+        draw->AddPolyline(pts, 4, magenta, ImDrawFlags_Closed, 3.0f * scale);
+        char dist[32];
+        std::snprintf(dist, sizeof(dist), "%.0f m", metres);
+        const float dsize = 16.0f * scale;
+        const ImVec2 dext = font->CalcTextSizeA(dsize, FLT_MAX, 0.0f, dist);
+        draw->AddText(font, dsize, ImVec2(px - dext.x * 0.5f, py + r + 2.0f * scale), magenta, dist);
+      }
+    }
+    if (tagged) {
+      const std::string text = "TAGGED  " + tagged_name;
+      const float size = 18.0f * scale;
+      const ImVec2 extent = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text.c_str());
+      const ImVec2 pad(10.0f * scale, 4.0f * scale);
+      const ImVec2 min(pic.x + (pic.w - extent.x) * 0.5f - pad.x, pic.y + pic.h * 0.62f);
+      const ImVec2 max(min.x + extent.x + pad.x * 2.0f, min.y + extent.y + pad.y * 2.0f);
+      draw->AddRectFilled(min, max, IM_COL32(6, 28, 40, 150), 4.0f * scale);
+      draw->AddText(font, size, ImVec2(min.x + pad.x, min.y + pad.y), cyan, text.c_str());
+    }
+  }
+
   // ---- Combat Simulator player pages --------------------------------------
   // Player Setup's three pages were split by where the game put them rather
   // than by what they do: Control carried the aiming settings *and* seven
@@ -10037,6 +10122,7 @@ inline void PerfectDarkInputTracker::OnDraw(ImGuiIO& /*io*/) {
   PerfectDarkApp::DrawPrivateMatchNotice();
   PerfectDarkApp::DrawChronosCountdown();
   PerfectDarkApp::DrawChameleonSonar();
+  PerfectDarkApp::DrawSwap();
   PerfectDarkApp::TickControllerPrompts();
   PerfectDarkApp::TickTitlePrompt();
   PerfectDarkApp::TickTextOverrides();

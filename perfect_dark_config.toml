@@ -1348,6 +1348,23 @@ registers = ["r3"]
 address = 0x820F29A4
 name = "PdHookTestPlayerTick"
 
+# ---- The swap gun (src/pd_swap.h) -------------------------------------------------------
+# The Detonate press sub_8220D220 (every PC runs it for every player's press: the local
+# input, and the hand's fire dispatch replaying a remote press), at `or r11,r7,r11` (r7 =
+# the player's bit in g_PlayersDetonatingMines, r31 = the player): a swap gun holder's
+# press starts a swap and sets no mine bit (r7 = 0).
+[[midasm_hook]]
+address = 0x8220D24C
+name = "PdHookSwapPress"
+registers = ["r7", "r31"]
+
+# player_die_by_shooter sub_820FD1F0 at `mr r28,r3` (r3 = the shooter): within the swap
+# credit's window, this PC's player's death goes to whoever swapped it.
+[[midasm_hook]]
+address = 0x820FD200
+name = "PdHookSwapCredit"
+registers = ["r3"]
+
 # ---- Custom map mechanics (src/pd_map_mechanics.h) ------------------------------------
 # The walk tick's fall step (sub_821032A0): f13 = the gravity (0.2778, from
 # 0x82002C7C), r11 = the player, just before the new fall speed is worked out

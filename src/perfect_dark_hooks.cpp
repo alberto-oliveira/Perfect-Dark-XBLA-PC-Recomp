@@ -73,6 +73,8 @@ double PdRicoStreamRange(const uint8_t* base, double range);
 double PdCustomPower(const uint8_t* base, uint32_t gset, double damage);
 void PdSlowHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4);
 void PdSlowHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4);
+bool PdSwapPress(uint8_t* base, uint32_t player);
+uint32_t PdSwapCredit(uint8_t* base, uint32_t shooter);
 uint32_t PdSlowChargeDrain(uint8_t* base, uint32_t hand, uint32_t loaded, uint32_t level);
 void PdSlowMoveClock(uint8_t* base);
 void PdSlowGunClock(uint8_t* base);
@@ -1096,6 +1098,17 @@ void PdHookCustomFireLocal(PPCRegister& r11) {
   pd::crossbow::g_firing_weapon = r11.u32;
   PdHookCustomAsBase(r11);
 }
+
+// ---- The swap gun (pd_swap.h) ------------------------------------------------------
+
+// The Detonate press sub_8220D220 at `or r11,r7,r11` (r7 = the player's mine bit, r31 =
+// the player): a swap gun holder's press is a swap (main.cpp PdSwapPress), not a detonation.
+void PdHookSwapPress(PPCRegister& r7, PPCRegister& r31) {
+  if (PdSwapPress(HookBase(), r31.u32)) r7.u64 = 0;
+}
+
+// player_die_by_shooter at `mr r28,r3` (r3 = the shooter): the swap credit.
+void PdHookSwapCredit(PPCRegister& r3) { r3.u64 = PdSwapCredit(HookBase(), r3.u32); }
 
 // ---- Custom map mechanics (pd_map_mechanics.h) ------------------------------------------
 // The walk tick's fall step, gravity just loaded into f13 (0x821039C0): gravity zones.
