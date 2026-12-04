@@ -30,6 +30,7 @@ import math
 # Collision kinds of a face (the tiles file's flags are chosen from these).
 FLOOR, WALL, NOCOLLIDE = "floor", "wall", None
 LADDER = "ladder"     # a wall you climb (tile flags 0x5E, as Warehouse's ladder)
+BARRIER = "barrier"   # an invisible wall on a room's open side: stops people, not bullets
 
 AXES = {"x": 0, "y": 1, "z": 2}
 
@@ -63,6 +64,11 @@ class Face:
         self.step = step
         self.die = die
         self.floortype = floortype
+
+
+def _side_letter(axis, sign):
+    """A room wall's letter for Map.room(open_sides=...)."""
+    return {(0, 1): "e", (0, -1): "w", (2, 1): "n", (2, -1): "s"}.get((axis, sign), "")
 
 
 def _on_floor(f, x, y, z):
@@ -178,7 +184,8 @@ class Opening:
 
 
 class Room:
-    def __init__(self, m, name, lo, hi, floor, wall, ceiling, ambient, floortype, lit, wall_lower=None):
+    def __init__(self, m, name, lo, hi, floor, wall, ceiling, ambient, floortype, lit, wall_lower=None,
+                 open_sides=""):
         self.map, self.name = m, name
         self.lo, self.hi = tuple(lo), tuple(hi)
         self.floor_tex, self.wall_tex, self.ceiling_tex = floor, wall, ceiling
@@ -189,6 +196,7 @@ class Room:
         self.solids = []       # (kind, args)
         self.index = 0         # bg room number, set by Map.rooms order (1-based)
         self.lit = lit         # vertex light strength scale (1 = normal)
+        self.open_sides = open_sides  # walls left out ("n", "s", "e", "w"): see Map.room
 
     def light(self, pos, colour=(255, 245, 230), radius=1200):
         self.lights.append(Light(tuple(pos), colour, radius))
@@ -294,10 +302,14 @@ class Map:
         self.sky = None        # a SKIES name: the sky seen through open roofs (None = black)
 
     def room(self, name, lo, hi, floor, wall, ceiling=None, ambient=(70, 70, 76), floortype=2, lit=1.0,
-             wall_lower=None):
+             wall_lower=None, open_sides=""):
         """A room: a box of open space. ceiling=None leaves it open to the sky
-        (Map.sky). wall_lower=(texture, height) gives the walls a lower band."""
-        r = Room(self, name, lo, hi, floor, wall, ceiling, ambient, floortype, lit, wall_lower)
+        (Map.sky). wall_lower=(texture, height) gives the walls a lower band.
+        open_sides: the walls to leave out, as letters: "n" (+z), "s" (-z),
+        "e" (+x), "w" (-x). An open side shows the sky (or the void) and has
+        an invisible barrier instead: nobody walks or falls out, but shots
+        fly through it."""
+        r = Room(self, name, lo, hi, floor, wall, ceiling, ambient, floortype, lit, wall_lower, open_sides)
         self.rooms.append(r)
         r.index = len(self.rooms)
         return r
@@ -321,15 +333,18 @@ class Map:
                     return op
         raise ValueError(f"rooms {a.name} and {b.name} do not touch (or no overlap for this opening)")
 
-    def door(self, a, b, at, width=220, height=260, bottom=None, slider=False, auto=True):
+    def door(self, a, b, at, width=220, height=260, bottom=None, slider=False, auto=True, rusty=False):
         """A doorway in the wall rooms a and b share: centred at `at` along the
         wall, `width` wide, from `bottom` (default: the higher of the two
         floors) up `height`. slider=True puts a sliding door in it (it closes
         the portal when shut): automatic, or with auto=False one you open by
-        pressing the action button."""
+        pressing the action button. rusty=True: a sliding door that sticks, as
+        Skedar Ruins' doors (OBJFLAG3_DOOR_STICKY): while it moves it now and
+        then jams with sparks, and half the time it stops dead and has to be
+        pushed again."""
         op = self._doorway(a, b, at, width, height, bottom)
-        if slider:
-            self.objects.append(("door", dict(opening=op, automatic=auto)))
+        if slider or rusty:
+            self.objects.append(("door", dict(opening=op, automatic=auto and not rusty, rusty=rusty)))
         return op
 
     def glass_window(self, a, b, at, width, height, bottom):
@@ -345,6 +360,20 @@ class Map:
         shooting it breaks it, as in a window."""
         self.objects.append(("glass_flat", dict(lo=tuple(lo), hi=tuple(hi))))
 
+    def glass_pane(self, lo, hi, walkable=True):
+        """A free-standing breakable glass pane over the box lo..hi; it needs
+        no opening or wall around it.
+          flat (lo[1] == hi[1]): a floor you can walk on, Grid's glass floor
+            object (model 0xE3). Shoot it and it breaks: whoever stands on it
+            falls. walkable=False keeps the bots off it.
+          upright (lo and hi share x or z): a pane of window glass (a railing
+            or a screen), from lo[1] up to hi[1]."""
+        lo, hi = tuple(lo), tuple(hi)
+        flat = lo[1] == hi[1]
+        if not flat and lo[0] != hi[0] and lo[2] != hi[2]:
+            raise ValueError("glass_pane: flat (same y) or upright (same x or z)")
+        self.objects.append(("glass_pane", dict(lo=lo, hi=hi, flat=flat, walkable=flat and walkable)))
+
     def laser_gate(self, a, b, at, width=220, height=220, beams=4, bottom=None):
         """A doorway closed by laser beams: see and shoot through it, but
         touching it hurts and it can't be crossed."""
@@ -352,18 +381,22 @@ class Map:
         self.objects.append(("laser", dict(opening=op, beams=beams)))
         return op
 
-    def lift(self, lower, upper, x, z, wait=(0, 200), wait_up=None):
-        """A lift between a room and the room right above it, at (x, z): a hole
-        in the upper room's floor and a platform going up and down. wait /
-        wait_up = where the bots wait for it at the bottom / top, as (dx, dz)
-        from the lift (default: the same for both)."""
+    def lift(self, rooms, x, z, wait=(0, 200)):
+        """A lift at (x, z) through 2 to 4 rooms stacked on top of each other
+        (`rooms`, bottom first): a hole in each upper room's floor and a
+        platform stopping at every room's floor. wait = where the bots wait
+        for it on each floor, as (dx, dz) from the lift: one for all floors, or
+        a list with one per floor. (Ravine's lift has 3 stops: the engine and
+        the bots handle up to 4.)"""
         from .objects import LIFT_HALF_X, LIFT_HALF_Z
+        if not 2 <= len(rooms) <= 4:
+            raise ValueError("lift: 2 to 4 rooms")
+        waits = list(wait) if isinstance(wait[0], (tuple, list)) else [wait] * len(rooms)
         hx, hz = LIFT_HALF_X + 25, LIFT_HALF_Z + 25
-        y = upper.lo[1]
-        op = self.connect(lower, upper, (x - hx, y, z - hz), (x + hx, y, z + hz))
-        self.lifts.append(dict(lower=lower, upper=upper, x=x, z=z, opening=op, wait=wait,
-                               wait_up=wait_up or wait, hole=(x - hx, z - hz, x + hx, z + hz)))
-        return op
+        for lower, upper in zip(rooms, rooms[1:]):
+            y = upper.lo[1]
+            self.connect(lower, upper, (x - hx, y, z - hz), (x + hx, y, z + hz))
+        self.lifts.append(dict(rooms=list(rooms), x=x, z=z, waits=waits, hole=(x - hx, z - hz, x + hx, z + hz)))
 
     def zone(self, kind, lo, hi, factor):
         """A box where players move differently: kind "gravity" (factor x the
@@ -486,6 +519,8 @@ class Map:
                     if tex is None:
                         continue       # no ceiling (shows black: XBLA draws no sky for our slots)
                     kind, collide = ("floor", FLOOR) if sign < 0 else ("ceiling", NOCOLLIDE)
+                elif _side_letter(axis, sign) in r.open_sides:
+                    tex, kind, collide = None, "barrier", BARRIER   # not drawn: the sky shows
                 else:
                     tex, kind, collide = r.wall_tex, "wall", WALL
                 normal = [0, 0, 0]
@@ -499,7 +534,7 @@ class Map:
     @staticmethod
     def _wall_bands(r, axis, rect, tex):
         """A wall rect split at the room's lower band (wall_lower), if any."""
-        if axis == 1 or not r.wall_lower:
+        if axis == 1 or not r.wall_lower or tex is None:
             return [(rect, tex)]
         band_tex, height = r.wall_lower
         cut = r.lo[1] + height

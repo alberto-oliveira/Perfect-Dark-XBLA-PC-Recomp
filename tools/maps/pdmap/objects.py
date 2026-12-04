@@ -8,6 +8,8 @@ changed. Templates:
   laser  a laser beam from a solo stage (stage 0x27, model 0x9C), 55 words:
          a door of type 11 (laser) with DAMAGEONCONTACT; never opens
   glass  Grid's breakable glass pane (model 0x04), 24 words
+  glass floor  Grid's glass floor (model 0xE3, flags 0x04000068): the same
+         command with another model and flags
   lift   Base's lift platform (model 0x2E), 37 words, plus its tag (4 words,
          objtype 0x16) so the bots' AI list can switch it on (activate_lift)
 
@@ -45,7 +47,15 @@ LIFT = bytes.fromhex(
 assert len(DOOR) == 55 * 4 and len(LASER) == 55 * 4 and len(GLASS) == 24 * 4 and len(LIFT) == 37 * 4
 
 OBJFLAG_DOOR_HASPORTAL = 0x10000000
+OBJFLAG_XTOPADBOUNDS = 0x00000010   # stretch the model across the pad's x extent
+OBJFLAG3_DOOR_STICKY = 0x00000004   # Skedar Ruins' doors: jam now and then (N64 door_calc_intended_frac)
 DOORFLAG_AUTOMATIC = 0x0010
+
+# Grid's glass floor: model 0xE3 with flags 0x04000068 (its window glass is
+# model 4, 0x04000B62). Grid scales it on y and z only, so every pane keeps
+# the model's own width (3.33 m); XTOPADBOUNDS lets ours take any width.
+GLASS_FLOOR_MODEL = 0x00E3
+GLASS_FLOOR_FLAGS = 0x04000068 | OBJFLAG_XTOPADBOUNDS
 
 # The lift platform's size, from its vanilla pad: x +-71 across, z +-53 deep,
 # 19 thick (the model is scaled to it).
@@ -91,7 +101,7 @@ def wall_pad(axis, coord, centre, y0, width, height, thickness, kind):
     return Pad(pos=tuple(pos), up=up, look=look, bbox=bbox)
 
 
-def door(pad, portal=True, automatic=True):
+def door(pad, portal=True, automatic=True, sticky=False):
     b = _with_pad(DOOR, pad)
     # Grid's door is one half of a double door: its sibling field (+0xBC, a
     # relative command index) points at the other half. Ours is single.
@@ -105,6 +115,10 @@ def door(pad, portal=True, automatic=True):
     _put32(b, 8, flags)
     if automatic:
         _put16(b, 0x70, int.from_bytes(b[0x70:0x72], "big") | DOORFLAG_AUTOMATIC)
+    if sticky:
+        # flags3 (+0x10): the only thing that makes Ruins' doors stick (their
+        # other differences are a slower speed, a model and a sound)
+        _put32(b, 0x10, int.from_bytes(b[0x10:0x14], "big") | OBJFLAG3_DOOR_STICKY)
     return bytes(b)
 
 
@@ -114,6 +128,23 @@ def laser(pad):
 
 def glass(pad):
     return bytes(_with_pad(GLASS, pad))
+
+
+def glass_floor(pad):
+    b = _with_pad(GLASS, pad)
+    _put16(b, 4, GLASS_FLOOR_MODEL)
+    _put32(b, 8, GLASS_FLOOR_FLAGS)
+    return bytes(b)
+
+
+def glass_floor_pad(lo, hi):
+    """A pad for a glass floor pane over the rect lo..hi at height lo[1], set
+    as Grid's: up (the pad's y) = -z, so its y extent runs along z; look (its
+    z) = +y, the pane's (zero) thickness; x = up x look = +x, the width."""
+    (x0, y, z0), (x1, _, z1) = lo, hi
+    w, d = abs(x1 - x0), abs(z1 - z0)
+    return Pad(pos=(int((x0 + x1) / 2), int(y), int((z0 + z1) / 2)), up=(0.0, 0.0, -1.0), look=(0.0, 1.0, 0.0),
+               bbox=(-w / 2, w / 2, -d / 2, d / 2, 0.0, 0.0))
 
 
 def lift_pad(x, y, z):
@@ -133,18 +164,15 @@ def lift(tag, stop_pads):
     return tagcmd + bytes(b)
 
 
-def lift_ai_pads(lift_number, x, z, ys, wait_offset):
-    """The bots' pads for a lift (as Base's): at each stop an ON pad on the
-    platform and a WAIT pad next to it (wait_offset = (dx, dz) from the lift).
-    Returns [(pad, role)] in chain order: wait0, on0, on1, wait1 (2 stops)."""
+def lift_ai_pads(lift_number, x, z, ys, waits):
+    """The bots' pads for a lift, as Base's (2 stops) and Ravine's (3): at each
+    stop an ON pad on the platform and a WAIT pad next to it (waits[k] =
+    (dx, dz) from the lift). Returns [(wait pad, on pad)], one per stop. The
+    links (build.py): every ON pad to every other, each WAIT pad to its own
+    ON pad and to the floor around it."""
     out = []
-    for k, y in enumerate(ys):
+    for y, (dx, dz) in zip(ys, waits):
         on = Pad(pos=(int(x), int(y) + 50, int(z)), flags=AIWALKDIRECT | AIONLIFT, lift=lift_number)
-        wait = Pad(pos=(int(x + wait_offset[0]), int(y) + 50, int(z + wait_offset[1])),
-                   flags=AIWALKDIRECT | AIWAITLIFT, lift=lift_number)
-        out.append((wait, "wait", k))
-        out.append((on, "on", k))
-    # chain order: wait0 on0 on1 wait1
-    if len(ys) == 2:
-        out = [out[0], out[1], out[3], out[2]]
+        wait = Pad(pos=(int(x + dx), int(y) + 50, int(z + dz)), flags=AIWALKDIRECT | AIWAITLIFT, lift=lift_number)
+        out.append((wait, on))
     return out

@@ -1,0 +1,135 @@
+# Scenario "spires-spike-bots" (TEMP, 2 copies + 4 simulants): the simulants on the
+# spike map. The host waits in the east upper room (east2), which the bots can only
+# reach by the west building's 3-stop lift and the glass bridge; the bots are logged
+# every 2 s for 90 s. Runs after lobby-host.txt.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choose 825DDF58 28        # the spike (the second custom map)
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 62 30
+log spires-spike-bots: in the match
+tp 1300 930 300 90
+wait 2000
+bots t000
+wait 2000
+bots t001
+wait 2000
+bots t002
+wait 2000
+bots t003
+wait 2000
+bots t004
+wait 2000
+bots t005
+wait 2000
+bots t006
+wait 2000
+bots t007
+wait 2000
+bots t008
+wait 2000
+bots t009
+wait 2000
+bots t010
+wait 2000
+bots t011
+wait 2000
+bots t012
+wait 2000
+bots t013
+wait 2000
+bots t014
+wait 2000
+bots t015
+wait 2000
+bots t016
+wait 2000
+bots t017
+wait 2000
+bots t018
+wait 2000
+bots t019
+wait 2000
+bots t020
+wait 2000
+bots t021
+wait 2000
+bots t022
+wait 2000
+bots t023
+wait 2000
+bots t024
+wait 2000
+bots t025
+wait 2000
+bots t026
+wait 2000
+bots t027
+wait 2000
+bots t028
+wait 2000
+bots t029
+wait 2000
+bots t030
+wait 2000
+bots t031
+wait 2000
+bots t032
+wait 2000
+bots t033
+wait 2000
+bots t034
+wait 2000
+bots t035
+wait 2000
+bots t036
+wait 2000
+bots t037
+wait 2000
+bots t038
+wait 2000
+bots t039
+wait 2000
+bots t040
+wait 2000
+bots t041
+wait 2000
+bots t042
+wait 2000
+bots t043
+wait 2000
+bots t044
+signal host-done
+log spires-spike-bots: END

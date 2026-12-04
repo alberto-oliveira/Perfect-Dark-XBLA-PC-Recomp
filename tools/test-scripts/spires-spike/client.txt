@@ -1,0 +1,27 @@
+# Scenario "spires-spike" (TEMP): the client presses Ready, then watches the rusty
+# door from the bottom bridge's east end (a screenshot after each of the host's tries,
+# so both PCs' views of the door can be compared).
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+log spires-spike: client in the match
+waitsignal door-start 1 300
+tp 350 50 0 90
+look 90 0
+wait 500
+waitsignal door-1 1 60
+shot c-rusty-1
+waitsignal door-2 1 60
+shot c-rusty-2
+waitsignal door-3 1 60
+shot c-rusty-3
+waitsignal door-4 1 60
+shot c-rusty-4
+waitsignal door-5 1 60
+shot c-rusty-5
+waitsignal door-6 1 60
+shot c-rusty-6
+pos client-door-end
+waitsignal host-done 1 300
+log spires-spike: client END
