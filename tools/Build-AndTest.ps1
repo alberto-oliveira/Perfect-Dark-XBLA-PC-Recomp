@@ -28,6 +28,12 @@
 .PARAMETER NoRun
   Stop after the copy: don't start the game.
 
+.PARAMETER Clients
+  The client copies' folders (default F:\pd-client, F:\pd-client-2). The build is
+  copied there, and the copies run from this checkout's build plus these folders.
+  A second checkout (a git worktree) uses its own clients so the two don't
+  overwrite each other's copies, e.g. -Clients F:\pd-wt-client,F:\pd-wt-client-2.
+
 .EXAMPLE
   .\tools\Build-AndTest.ps1 -Copies 3 -Monitors 1,2,2 -Mute
 .EXAMPLE
@@ -39,6 +45,7 @@ param(
     [switch]$Configure,
     [switch]$Codegen,
     [switch]$NoRun,
+    [string[]]$Clients = @(),
     [Parameter(ValueFromRemainingArguments = $true)][string[]]$RunArgs = @()
 )
 
@@ -84,7 +91,8 @@ $commands += 'cmake --build --preset win-amd64-release'
 
 # One cmd.exe for all the build steps: vcvars64 sets up the compiler's
 # environment, then each command runs only if the previous one succeeded (&&).
-$cmdFile = Join-Path $env:TEMP 'pd-build-and-test.cmd'
+# The file name includes the checkout's folder name, so two checkouts never share it.
+$cmdFile = Join-Path $env:TEMP "pd-build-and-test-$(Split-Path -Leaf $repo).cmd"
 $lines = @(
     '@echo off',
     "call `"$vcvars`" >nul || exit /b 1",
@@ -103,7 +111,15 @@ if ($buildExit -ne 0) { throw "Build failed (exit code $buildExit); not copying 
 
 Write-Host ''
 Write-Host '> copy to the test copies'
-& (Join-Path $PSScriptRoot 'Copy-TestCopies.ps1')
+# -Clients "a,b" may arrive as one string; split it into folders.
+$Clients = @(($Clients -join ',') -split ',' | Where-Object { $_ -ne '' })
+if ($Clients.Count -gt 0) {
+    & (Join-Path $PSScriptRoot 'Copy-TestCopies.ps1') -Targets $Clients
+    # Run-TestCopies takes every copy's folder: this checkout's build is the host.
+    $RunArgs += @('-Folders', ((@($buildDir) + $Clients) -join ','))
+} else {
+    & (Join-Path $PSScriptRoot 'Copy-TestCopies.ps1')
+}
 
 if ($NoRun) {
     Write-Host 'Not starting the game (-NoRun).'

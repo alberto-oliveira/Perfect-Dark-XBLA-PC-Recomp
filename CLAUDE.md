@@ -54,6 +54,12 @@ This file describes the workflow for perfect dark modding using Claude Code. Som
 - Same testing rules as the custom maps mod: Claude runs test copies and scripted scenarios without asking, closes them with `Stop-Process -Name perfect_dark -Force`, commits each step once its scripted test passes, and goes through the steps without waiting for me. My hands-on tests come at the end, before cleanup and the PR.
 - Copies from the `pd-wt` worktree (swap gun) share addresses with this clone's: before a run, Claude checks that no `perfect_dark` process is running.
 
+## Swap gun mod (2026-12-03)
+
+- Plan: `C:\Users\Alberto\.claude\plans\hi-claude-we-are-atomic-feather-of-8ea0b653-23eb-4668-bc34-aeb3a34329c5.md`, branch `swap-gun`, worked on in the git worktree `F:\Workspace\git\pd-wt` (the main checkout keeps other work).
+- Test copies for the worktree: host `pd-wt\out\build\win-amd64-release`, clients `F:\pd-wt-client` and `F:\pd-wt-client-2`, given with `-Clients F:\pd-wt-client,F:\pd-wt-client-2`. They use the same addresses as the main checkout's copies, so the two never run at the same time: Claude checks that no `perfect_dark` process is running before starting copies.
+- As for the custom maps: Claude runs test copies and scripted scenarios without asking, commits each step once its scripted test passes, goes through the steps without waiting, and leaves my hands-on tests to the end.
+
 ## Ground-rules
 
 - While this project has been forked from another repository, this project is personal and UNDER NO CIRCUMSTANCES you should do anything that affects the project it has been forked from

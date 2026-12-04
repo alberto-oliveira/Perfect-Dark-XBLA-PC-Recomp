@@ -904,6 +904,61 @@ faster clock: the same idea as the player's move clock (0x820F4DB0), used for Ch
   have the host detonate a simulant's lodged bolts once an enemy is within the blast radius,
   after an arming delay (both host settings); check who gets the frag.
 
+## Swap gun (branch swap-gun, 2026-12-03)
+
+A crossbow bolt "tags" a player; the secondary swaps the shooter and the target after a
+countdown. The design is described at the top of `src/pd_swap.h`.
+
+### Static research (XBLA addresses)
+
+**The hit message's flags** (verified by reading the code). chr_damage sends a player hit
+with sub_822ABD68 (call at 0x8212A598). Its arguments:
+
+| Argument | Message byte | Bits sent | What it is |
+|---|---|---|---|
+| f1 | +128 | 8 (quantised) | the damage |
+| f2 | +132 | 8 (quantised) | f19 at the call (scaled for simulants) |
+| r7 | +136 | 1 | r27 at the call (unknown flag) |
+| r8 | +137 | 1 | `788(r1) != 0` (unknown flag) |
+| r9 | +138 | 1 | disarm (FUNCFLAG_DISARM) |
+| r10 | +139 | 2 | blur code |
+
+- The serialiser (sub_822AE650) writes each byte with the bit counts above; the receiver
+  passes them to sub_821274A0 in r7, r9, r10 and the stack byte 87(r1).
+- Blur codes, set just before the call (0x8212A530-0x8212A558): weapon 28
+  (Tranquilizer) = 1, 86 (a crossbow bolt) = 2, 31 (N-Bomb) = 3, anything else 0.
+- Every combination of disarm and blur code is taken: (0, any) vanilla hits, (1, 0) an
+  Unarmed disarm punch, (1, 1-3) Chronos's tiers. The swap tag is sent as (1, 0), and the
+  target's PC tells it from a punch by the attacker's weapon: the attacker holds (or held
+  in the last 3 s) the swap gun.
+
+**The Detonate press.** sub_8220D220(player) sets the player's bit in
+g_PlayersDetonatingMines (0x82643AE0) and plays a sound. Two callers (verified):
+- `bmove_process_input` sub_820F2988 at 0x820F4A70: the local press (and the E+R
+  shortcut, 0x820F3DE8).
+- The hand's fire dispatch sub_821FC9D8 at 0x821FCC74 (player = g_Vars.currentplayernum),
+  which every PC runs for every player's gun: the replay of a remote press.
+- Hook site: `or r11,r7,r11` at 0x8220D24C (r7 = the player's bit, r31 = the player). Zero
+  r7 and the bit is not set.
+
+**Kill credit** (verified by reading the code).
+- `player_die` = sub_820FE100: the shooter is chr+236 (s16 `lastshooter`) when chr+238
+  (s16 `timeshooter`) > 0, else the player itself. The chr offsets are the N64's. The game
+  only sets these in chr init (sub_821115D0: -1 and 0). Simulants falling to their death
+  read the same fields (sub_821102F8).
+- `player_die_by_shooter` = sub_820FD1F0 (r3 = the shooter, the dying player is
+  g_Vars.currentplayer): it records the death (sub_82181D88(shooter, player), the N64
+  mpstats_record_death, which writes "Killed ..." / "Killed by ...") and sends it online
+  (sub_822ABF30). It runs on the dying player's own PC. A hook at 0x820FD200
+  (`mr r28,r3`) can give the death to someone else.
+
+**Disarm.** `bgun_disarm` sub_8217FED0(r3 = the attacker's prop, r4 = 0 to drop the gun)
+works on g_Vars.currentplayer. It does nothing while a weapon switch is under way (N64:
+`switchtoweaponnum != -1`).
+
+**The Callisto NTG** is weapon 12 (0x0C); 11 is its index in the multiplayer weapon list.
+First-person files hi 0x383, lo 0x4C6 (`gunindex.py`).
+
 ## Test tools added (branch weapon-research)
 
 The pipe commands `give`, `equip`, `look`, `face <player|gamertag> [verta]`,
