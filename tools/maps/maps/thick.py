@@ -61,6 +61,9 @@ east.block((300, 0, -500), (500, 200, -300), tex=0x186)
 east.block((600, 0, 200), (720, 90, 320), tex=0x186)
 east.block((800, 0, -100), (1100, 120, 50), tex=0x186)
 
+# A flat glass pane (a skylight) over the east room's open roof.
+MAP.flat_glass((400, 860, -400), (800, 860, 0))
+
 MAP.spawn((-600, 0, -300), 90)
 MAP.spawn((600, 0, 500), 270)
 MAP.spawn((-600, H + W, -400), 90)

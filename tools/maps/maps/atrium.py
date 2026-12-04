@@ -3,8 +3,9 @@
 An open courtyard under a sunset sky, ringed by two floors of offices, with two
 L-shaped service tunnels wrapped round the outside.
 
-  courtyard  20 x 20 m, open to the sky under a lattice of roof girders, with
-             crates of varied sizes. Two bridges at upper-floor level cross it
+  courtyard  20 x 20 m under a glass roof (the sunset sky shows through; shot
+             panes break and open it) on a lattice of girders, with crates of
+             varied sizes. Two bridges at upper-floor level cross it
              (north-south and east-west), meeting over its centre; their
              columns are cover below.
   ground     side halls (12 x 8.6 m) and corner rooms (8.6 x 8.6 m) joined by
@@ -247,11 +248,20 @@ for k in range(4):
     for x in (-300, 300):
         lo, hi = box(k, x - 30, x + 30, R1 - 40, R1, 0, G)
         hall[k].block(lo, hi, tex=TEX["beam"])
-# Roof girders over the courtyard: a lattice in two layers (so none overlap).
+# Roof girders over the courtyard: a lattice in two layers (so none overlap)...
 for z in (-500, 0, 500):
     court.block((-C, 980, z - 30), (C, 1030, z + 30), tex=TEX["stone"], collide=False)
 for x in (-500, 0, 500):
     court.block((x - 30, 1030, -C), (x + 30, 1080, C), tex=TEX["stone"], collide=False)
+# ...glazed: a flat glass pane over each of its 16 cells, just above the girders
+# (the cornice hides the edges). The sky shows through; shoot a pane and it
+# breaks, opening the roof there.
+# Between the top girders (along z) the panes stop at the girder; across the
+# lower ones (along x, below them) they meet edge to edge, so no sky shows
+# unglazed.
+for x0, x1 in [(-C, -530), (-470, -30), (30, 470), (530, C)]:
+    for z0, z1 in [(-C, -500), (-500, 0), (0, 500), (500, C)]:
+        MAP.flat_glass((x0, 1085, z0), (x1, 1085, z1))
 
 # ---- crates in the courtyard: varied sizes ---------------------------------------------
 # Kept off the doorways' approaches (each wall's doorways sit at +-350 along it)

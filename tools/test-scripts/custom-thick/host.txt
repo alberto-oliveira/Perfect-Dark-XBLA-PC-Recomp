@@ -89,4 +89,39 @@ tp -900 50 -600 0
 look 60 25
 wait 600
 shot thick-west-beams
+# R4: the flat glass pane (x 400..800, z -400..0, at y 860): look up, shoot it.
+tp 600 50 -200 0
+look 0 85
+wait 600
+shot thick-glass-flat
+tp 300 50 -500 0
+look 45 55
+wait 600
+shot thick-glass-flat-side
+give 2
+wait 300
+equip 2
+wait 800
+tp 600 50 -200 0
+look 0 85
+wait 500
+trig 0 255 80
+wait 150
+shot thick-glass-flat-hit1
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 2000
+shot thick-glass-flat-after
 log custom-thick: done

@@ -407,6 +407,15 @@ def build(m, report=None, mats=None):
     from . import objects
     object_cmds = b""
     for kind, a in m.objects:
+        if kind == "glass_flat":
+            # pad: up (its y, the pane's thickness) = the sky, look (its z, the
+            # pane's depth) = +z, so its x (up x look) = +x is the pane's width
+            (x0, y, z0), (x1, _, z1) = a["lo"], a["hi"]
+            pn = len(pads.pads)
+            pads.pads.append(Pad(pos=(int((x0 + x1) / 2), int(y), int(z0)), up=(0.0, 1.0, 0.0), look=(0.0, 0.0, 1.0),
+                                 bbox=(-(x1 - x0) / 2, (x1 - x0) / 2, 0.0, 0.0, 0.0, float(z1 - z0))))
+            object_cmds += objects.glass(pn)
+            continue
         op = a["opening"]
         axis, coord, rect = op.axis, op.coord, op.rect
         # the doorway's span along the wall and its height (rect is in the

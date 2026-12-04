@@ -338,6 +338,13 @@ class Map:
         self.objects.append(("glass", dict(opening=op)))
         return op
 
+    def flat_glass(self, lo, hi):
+        """A breakable glass pane lying flat (a skylight), over the rect lo..hi
+        at height lo[1]: Grid's glass object with its pad turned so that its
+        thickness points up. Tinted and see-through (the sky shows through);
+        shooting it breaks it, as in a window."""
+        self.objects.append(("glass_flat", dict(lo=tuple(lo), hi=tuple(hi))))
+
     def laser_gate(self, a, b, at, width=220, height=220, beams=4, bottom=None):
         """A doorway closed by laser beams: see and shoot through it, but
         touching it hurts and it can't be crossed."""
