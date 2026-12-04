@@ -1,0 +1,114 @@
+# Scenario "swap-r3" (swap gun, R3): 3 copies. Runs after lobby-host.txt.
+# The host (shooter) and Zqclient (target); Zqclient2 is a third player.
+#   A. fizzle: the host presses Swap, then dies during the countdown (TEMP cvar
+#      pd_swap_test_selfkill): nobody moves ("countdown ended" on both PCs);
+#   B. swap credit: after a swap, Zqclient dies by itself (as a fall): the death goes to
+#      the host ("swap credit" on Zqclient's PC; "Killed Zqclient" on the host's HUD);
+#   C. after a swap, Zqclient2 kills Zqclient (DY357-LX): the death goes to the host;
+#   D. a death 6.5 s after a swap (window 5 s): no credit.
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+give 0x50
+equip 0x50
+waitsignal armed {clients} 60
+
+# A: fizzle
+tp near Zqclient 250
+wait 300
+face Zqclient
+wait 2500
+log swap-r3: A tag
+trig 0 255 60
+wait 2500
+btn rb                       # Swap
+wait 1500
+pos A-before
+log swap-r3: A press, then the shooter dies
+trig 0 255 60
+wait 600
+cvar pd_swap_test_selfkill 1
+wait 4000
+pos A-after
+wait 3000
+btn a                        # respawn (pressed a few times: the first presses come too early)
+wait 1500
+btn a
+wait 1500
+btn a
+wait 1500
+btn a
+wait 4000
+pos respawned
+
+# B: credit for the target's own death
+give 0x50
+equip 0x50
+wait 2500
+tp near Zqclient 250
+wait 300
+face Zqclient
+wait 2500
+log swap-r3: B tag
+trig 0 255 60
+wait 2500
+btn rb
+wait 1500
+trig 0 255 60
+wait 3000
+pos B-swapped
+signal b-swapped
+waitsignal b-dead 1 60
+wait 500
+shot r3-host-b-1
+wait 1000
+shot r3-host-b-2
+
+# C: credit for a third player's kill
+waitsignal c-ready 1 90
+btn rb                       # back to the bolt
+wait 1500
+tp near Zqclient 250
+wait 300
+face Zqclient
+wait 2500
+log swap-r3: C tag
+trig 0 255 60
+wait 2500
+btn rb
+wait 1500
+trig 0 255 60
+wait 3000
+pos C-swapped
+signal c-swapped
+waitsignal c-dead 1 60
+shot r3-host-c-1
+wait 1000
+shot r3-host-c-2
+
+# D: a death after the window
+waitsignal d-ready 1 90
+btn rb
+wait 1500
+tp near Zqclient 250
+wait 300
+face Zqclient
+wait 2500
+log swap-r3: D tag
+trig 0 255 60
+wait 2500
+btn rb
+wait 1500
+trig 0 255 60
+wait 3000
+pos D-swapped
+signal d-swapped
+waitsignal d-dead 1 60
+wait 1000
+shot r3-host-d
+signal done
+log swap-r3: END

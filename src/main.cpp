@@ -3541,9 +3541,20 @@ bool PdSwapPlaceOf(const uint8_t* base, int n, pd::player::Vec* pos, int16_t* ro
 // This PC's player's countdowns (from its own tick, PdTestPlayerTick: g_Vars.currentplayer
 // is this PC's player, so the game's functions act on it): the target's blur and disarm,
 // then the teleport when the countdown ends. A death of either player ends it first.
+REXCVAR_DEFINE_BOOL(pd_swap_test_selfkill, false, "PerfectDark",
+                    "TEMP_SWAP test: kill this PC's player once (player_die_by_shooter, itself as the shooter)");
 void PdSwapPlayerTick(PPCContext& ctx, uint8_t* base) {
   namespace swap = pd::swap;
   namespace pl = pd::player;
+  if (REXCVAR_GET(pd_swap_test_selfkill)) {  // TEMP_SWAP: a death with no one else to blame (as a fall)
+    REXCVAR_SET(pd_swap_test_selfkill, false);
+    PPCContext call = ctx;
+    call.r1.u64 = ctx.r1.u32 - 0x600;
+    call.r3.u64 = GuestU32(base, pl::kGVars + 1196);  // g_Vars.currentplayernum: itself
+    call.r4.u64 = 1;                                  // force
+    REXLOG_INFO("[swap] TEMP self-kill (shooter {})", call.r3.u32);
+    sub_820FD1F0(call, base);  // player_die_by_shooter
+  }
   if (swap::g_pending.empty()) return;
   const uint32_t me = pl::Player(base, 0);
   const float dt60 = pl::LoadF32(base, swap::kClockFreal);

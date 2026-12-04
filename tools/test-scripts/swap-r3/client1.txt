@@ -1,0 +1,58 @@
+# Scenario "swap-r3", Zqclient (the target). Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 5000
+give 2
+equip 2
+signal armed-{copy}
+
+# B: dies by itself just after the swap
+waitsignal b-swapped 1 180
+wait 500
+log swap-r3: B self-kill
+cvar pd_swap_test_selfkill 1
+wait 1000
+signal b-dead
+wait 3000
+wait 3000
+btn a                        # respawn (pressed a few times: the first presses come too early)
+wait 1500
+btn a
+wait 1500
+btn a
+wait 1500
+btn a
+wait 4000
+pos respawned
+give 2
+equip 2
+signal c-ready
+
+# C: killed by Zqclient2
+waitsignal c-dead 1 180
+wait 3000
+wait 3000
+btn a                        # respawn (pressed a few times: the first presses come too early)
+wait 1500
+btn a
+wait 1500
+btn a
+wait 1500
+btn a
+wait 4000
+pos respawned
+give 2
+equip 2
+signal d-ready
+
+# D: dies by itself 6.5 s after the swap
+waitsignal d-swapped 1 180
+wait 6500
+log swap-r3: D self-kill (after the window)
+cvar pd_swap_test_selfkill 1
+wait 1000
+signal d-dead
+waitsignal done 1 60
+log swap-r3: END
