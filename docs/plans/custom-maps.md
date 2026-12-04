@@ -173,6 +173,43 @@ When development ends, the PR goes from `custom-maps` to `dev`:
 - I bring the build command, the player count, a checklist and the summary of changes.
 - Fixes from it are tuned and re-tested by script, then handed back to you until you're happy.
 
+**7c. The Atrium rework** (from your feedback on the first version, 2026-12-03)
+
+What you asked for, and how:
+
+| Feedback | Change |
+|---|---|
+| Walls and ceilings are paper-thin | Rooms get a gap between them: walls 40 units thick, a 40-unit slab between floors. Every opening becomes a short tunnel (sides, lintel, sill) owned by one room, with the portal at the far face, so doors and holes get real frames. |
+| Ground-floor textures change in every room | One floor texture and two wall textures (a lower band and an upper part) for the whole ground floor. The upper floor keeps its look. |
+| The fountain can't be reached and has a blue flicker | The fountain goes. The flicker was a texture patch drawn on the same plane as the surface under it; patches on floors are now cut into the floor (no overlap). |
+| Too small | Two L-shaped outer tunnels round the office ring (north + east with the speed strip; south + west plain). Each has two tall sections with a LADDER up into the upper side room. Short corridors join the ground-floor rooms instead of direct doors. About 45 x 45 m and ~40 rooms (Felicity has 39). |
+| Doors | Automatic sliding doors on one courtyard doorway per side; manual doors (press to open) at the tunnel entrances. |
+| Boxes in the middle | Crates and stacks of varied sizes in the courtyard. |
+| Flat, boxy walls | Pilasters along the courtyard and hall walls, beams under the ceilings, a cornice round the top of the courtyard; the thick-wall door frames help too. |
+| Glass roof with a view | The courtyard is open to the sunset sky (8f39a02), under a lattice of roof girders. Flat breakable glass panes are a separate experiment (glass objects may not lie flat); the lattice is the fallback. |
+| Bridges between upper rooms | Two bridges at upper-floor level, north-south and east-west, crossing over the courtyard centre. They pass through an opening in the middle of each balcony, with glass panes on both sides. Columns go down to the courtyard floor for cover. |
+
+Steps (each committed when its scripted test passes):
+- **R1 Toolkit:**
+  - Thick openings (gap tunnels, vertical shafts through slabs).
+  - Room bounding boxes from their faces.
+  - Blocks drop faces flush with a room's boundary; hanging blocks (beams) get their bottom face.
+  - Floor patches cut into the floor.
+  - Wall bands (`wall_lower`).
+  - Manual doors (`Map.door(..., slider=True, auto=False)`).
+  - The pilot stays as it is (rooms that touch get no tunnel).
+  - Test: the pilot's scenarios still pass.
+- **R2 Ladders:** `Room.ladder(...)`: a ladder face with the vanilla tile flags (0x5E, as Warehouse's), plus a linked bottom and top waypoint, as vanilla does.
+  - Test: a scripted climb (the player's height rises; they step out at the top), and bots climbing.
+- **R3 The new Atrium:**
+  - Layout, textures, doors, boxes, detail, bridges, tunnels, ladders, sky and mechanics.
+  - Test: `custom-atrium` covers doors (automatic and manual), both stairs, all four ladders, walking across both bridges, the balcony glass drop, teleporters, the speed strip and the sky (screenshots).
+  - Also `custom-atrium-bots` (bots use the bridges, ladders and doors; nobody stuck) and `metrics.py --map`.
+- **R4 Glass roof experiment** (time-boxed): can glass objects lie flat? If yes, glass panes go in the lattice; if not, it stays open.
+- Then your hands-on round with `atrium-handson`.
+
+Risks: bots and manual doors (if they don't open them, the tunnel doors become automatic); ladder climbing needs the right tile flags and geometry (copied from Warehouse); a portal set back by the wall thickness must still match its room (to be checked in game).
+
 **8. Cleanup and release**
 - TEMP code goes to `tools/debug-bank/custom-maps.cpp`.
 - `tools/Make-Release.ps1` includes the map files, and the MODS page gets a section.

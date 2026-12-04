@@ -1,0 +1,81 @@
+# TEMP scenario "custom-thick" (2 copies): the toolkit's test map tools/maps/maps/thick.py
+# (Arena row 29: custom maps sort atrium, pilot, thick). Thick-wall doorway, a
+# manual sliding door (which button opens it?), stairs through a floor slab, and
+# screenshots of the frames, beams, girders, wall bands and the sunset sky.
+# Game theta: 0 = +z, 90 = -x, 180 = -z, 270 = +x.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choose 825DDF58 29        # Thick Walls
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 2500
+log custom-thick: in the match
+
+# 1. The plain doorway through the 40-unit wall (x -20..20, z 170..430).
+tp -300 50 300 270
+wait 400
+stick 0 32000 1200
+wait 200
+pos doorway
+
+# 2. The manual sliding door (z -550..-350): walk into it, then try the buttons.
+tp -300 50 -450 270
+look 270 0
+wait 400
+stick 0 32000 800
+wait 200
+pos door-closed
+shot thick-door-closed
+btn x 200
+wait 1500
+stick 0 32000 800
+wait 200
+pos after-x
+btn b 200
+wait 1500
+stick 0 32000 800
+wait 200
+pos after-b
+btn a 200
+wait 1500
+stick 0 32000 800
+wait 200
+pos after-a
+
+# 3. The stairs through the slab (x -1150..-900, rising north from z 100 to 750).
+tp -1025 50 60 0
+look 0 0
+wait 400
+stick 0 32000 2600
+wait 300
+pos stairs-top
+
+# 4. Screenshots.
+tp -200 490 -300 270
+look 270 -10
+wait 600
+shot thick-window
+tp 1000 50 -650 0
+look 35 25
+wait 600
+shot thick-east-sky
+tp -700 50 400 0
+look 150 5
+wait 600
+shot thick-doorway-frame
+tp -900 50 -600 0
+look 60 25
+wait 600
+shot thick-west-beams
+log custom-thick: done

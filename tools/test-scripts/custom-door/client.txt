@@ -1,0 +1,6 @@
+# Scenario "custom-door": the client presses Ready; then it is all yours.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+log custom-door: in the match, hands-on from here

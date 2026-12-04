@@ -146,21 +146,39 @@ class Light:
         self.pos, self.colour, self.radius = pos, colour, radius
 
 
-class Opening:
-    """A shared hole between two rooms: a rect on the plane axis = coord."""
+# Rooms may stand apart by up to this much (a wall's or a floor slab's thickness):
+# an opening between them then runs through the wall as a short tunnel.
+MAX_WALL = 120
 
-    def __init__(self, a, b, axis, coord, rect):
+
+class Opening:
+    """A hole between two rooms: a rect on the plane axis = coord.
+
+    Rooms either touch (near == coord) or stand a wall's thickness apart along
+    `axis`. Then the opening is a short tunnel through the wall from the near
+    room's face (`near`, owned by room `owner`) to the far room's face
+    (`coord`), and the PORTAL lies on the far face: a player in the tunnel is
+    in the owner room."""
+
+    def __init__(self, a, b, axis, coord, rect, near=None, owner=None):
         self.a, self.b, self.axis, self.coord, self.rect = a, b, axis, coord, rect
+        self.near = coord if near is None else near
+        self.owner = owner or a
 
     def polygon(self):
         return plane_pts(self.axis, self.coord, self.rect)
 
+    def plane_of(self, r):
+        """The plane (on self.axis) where room r has this hole."""
+        return self.near if r is self.owner else self.coord
+
 
 class Room:
-    def __init__(self, m, name, lo, hi, floor, wall, ceiling, ambient, floortype, lit):
+    def __init__(self, m, name, lo, hi, floor, wall, ceiling, ambient, floortype, lit, wall_lower=None):
         self.map, self.name = m, name
         self.lo, self.hi = tuple(lo), tuple(hi)
         self.floor_tex, self.wall_tex, self.ceiling_tex = floor, wall, ceiling
+        self.wall_lower = wall_lower   # (texture, height): the walls' lower band, or None
         self.ambient = ambient
         self.floortype = floortype
         self.lights = []
@@ -172,10 +190,14 @@ class Room:
         self.lights.append(Light(tuple(pos), colour, radius))
         return self
 
-    def block(self, lo, hi, tex=None, top=None, die=False):
-        """A solid box (pillar, crate, platform). Its top is walkable floor."""
+    def block(self, lo, hi, tex=None, top=None, die=False, collide=True):
+        """A solid box (pillar, crate, platform). Its top is walkable floor.
+        Faces lying on the room's own walls, floor or ceiling are left out
+        (never seen), so a box can stand against a wall (a pilaster) or hang
+        from the ceiling (a beam: its bottom is drawn). collide=False: drawn
+        only (beams and girders overhead)."""
         self.solids.append(("block", dict(lo=tuple(lo), hi=tuple(hi), tex=tex or self.wall_tex,
-                                          top=top or tex or self.floor_tex, die=die)))
+                                          top=top or tex or self.floor_tex, die=die, collide=collide)))
         return self
 
     def ramp(self, lo, hi, up="+x", tex=None, top=None, stairs=False, step=25, back=None):
@@ -250,8 +272,11 @@ class Map:
         self.zones = []
         self.sky = None        # a SKIES name: the sky seen through open roofs (None = black)
 
-    def room(self, name, lo, hi, floor, wall, ceiling=None, ambient=(70, 70, 76), floortype=2, lit=1.0):
-        r = Room(self, name, lo, hi, floor, wall, ceiling, ambient, floortype, lit)
+    def room(self, name, lo, hi, floor, wall, ceiling=None, ambient=(70, 70, 76), floortype=2, lit=1.0,
+             wall_lower=None):
+        """A room: a box of open space. ceiling=None leaves it open to the sky
+        (Map.sky). wall_lower=(texture, height) gives the walls a lower band."""
+        r = Room(self, name, lo, hi, floor, wall, ceiling, ambient, floortype, lit, wall_lower)
         self.rooms.append(r)
         r.index = len(self.rooms)
         return r
@@ -261,26 +286,29 @@ class Map:
         opening (any extra extent is clipped to both rooms' shared face)."""
         for axis in range(3):
             for first, second in ((a, b), (b, a)):
-                if first.hi[axis] == second.lo[axis]:
-                    coord = first.hi[axis]
+                gap = second.lo[axis] - first.hi[axis]
+                if 0 <= gap <= MAX_WALL:
                     i, j = [k for k in range(3) if k != axis]
                     rect = (max(lo[i], a.lo[i], b.lo[i]), max(lo[j], a.lo[j], b.lo[j]),
                             min(hi[i], a.hi[i], b.hi[i]), min(hi[j], a.hi[j], b.hi[j]))
                     if rect[0] >= rect[2] or rect[1] >= rect[3]:
-                        raise ValueError(f"opening {a.name}-{b.name}: empty")
-                    op = Opening(a, b, axis, coord, rect)
+                        continue
+                    # The tunnel through a wall belongs to the lower room (`first`);
+                    # the portal is on the upper room's face.
+                    op = Opening(a, b, axis, second.lo[axis], rect, near=first.hi[axis], owner=first)
                     self.openings.append(op)
                     return op
-        raise ValueError(f"rooms {a.name} and {b.name} do not touch")
+        raise ValueError(f"rooms {a.name} and {b.name} do not touch (or no overlap for this opening)")
 
-    def door(self, a, b, at, width=220, height=260, bottom=None, slider=False):
+    def door(self, a, b, at, width=220, height=260, bottom=None, slider=False, auto=True):
         """A doorway in the wall rooms a and b share: centred at `at` along the
         wall, `width` wide, from `bottom` (default: the higher of the two
-        floors) up `height`. slider=True puts an automatic sliding door in it
-        (it closes the portal when shut)."""
+        floors) up `height`. slider=True puts a sliding door in it (it closes
+        the portal when shut): automatic, or with auto=False one you open by
+        pressing the action button."""
         op = self._doorway(a, b, at, width, height, bottom)
         if slider:
-            self.objects.append(("door", dict(opening=op)))
+            self.objects.append(("door", dict(opening=op, automatic=auto)))
         return op
 
     def glass_window(self, a, b, at, width, height, bottom):
@@ -333,7 +361,8 @@ class Map:
     def _doorway(self, a, b, at, width, height, bottom):
         for axis in (0, 2):
             for first, second in ((a, b), (b, a)):
-                if first.hi[axis] == second.lo[axis]:
+                if 0 <= second.lo[axis] - first.hi[axis] <= MAX_WALL and \
+                        first.lo[1] < second.hi[1] and second.lo[1] < first.hi[1]:
                     other = 2 if axis == 0 else 0
                     y0 = max(a.lo[1], b.lo[1]) if bottom is None else bottom
                     lo = [0, y0, 0]
@@ -362,6 +391,8 @@ class Map:
             out.extend(self._room_faces(r))
             for kind, a in r.solids:
                 out.extend(getattr(self, "_" + kind + "_faces")(r, **a))
+        for op in self.openings:
+            out.extend(self._tunnel_faces(op))
         # A ramp's back wall goes when a floor carries on at its top (auto mode).
         floors = [f for f in out if f.collide == FLOOR and f.kind != "stairs-collision"]
         keep = []
@@ -378,6 +409,36 @@ class Map:
     def room_openings(self, r):
         return [op for op in self.openings if op.a is r or op.b is r]
 
+    def _tunnel_faces(self, op):
+        """The sides of an opening through a wall (or a floor slab), from the
+        near face to the far one, owned by op.owner: door jambs, the lintel
+        and the sill (or a shaft's four walls)."""
+        if op.coord == op.near:
+            return []
+        r, axis = op.owner, op.axis
+        i, j = [k for k in range(3) if k != axis]
+        u0, v0, u1, v1 = op.rect
+        faces = []
+        for k, c, sign in ((i, u0, 1), (i, u1, -1), (j, v0, 1), (j, v1, -1)):
+            # the side lies on plane k = c, spans the other in-plane axis and the
+            # wall's depth along `axis`; it faces into the opening
+            o = j if k == i else i
+            olo, ohi = (v0, v1) if k == i else (u0, u1)
+            pts = []
+            for (a_, b_) in ((op.near, olo), (op.coord, olo), (op.coord, ohi), (op.near, ohi)):
+                p = [0.0, 0.0, 0.0]
+                p[axis], p[o], p[k] = a_, b_, c
+                pts.append(tuple(p))
+            normal = [0, 0, 0]
+            normal[k] = sign
+            if k == 1 and sign > 0:      # the sill / tunnel floor
+                faces.append(Face(pts, r.floor_tex, tuple(normal), FLOOR, r, "floor", floortype=r.floortype))
+            elif k == 1:                 # the lintel
+                faces.append(Face(pts, r.wall_tex, tuple(normal), NOCOLLIDE, r, "lintel"))
+            else:
+                faces.append(Face(pts, r.wall_tex, tuple(normal), WALL, r, "jamb"))
+        return faces
+
     def _room_faces(self, r):
         faces = []
         lo, hi = r.lo, r.hi
@@ -385,10 +446,11 @@ class Map:
             for sign in (-1, 1):
                 coord = lo[axis] if sign < 0 else hi[axis]
                 i, j = [k for k in range(3) if k != axis]
-                holes = [op.rect for op in self.room_openings(r) if op.axis == axis and op.coord == coord]
+                holes = [op.rect for op in self.room_openings(r) if op.axis == axis and op.plane_of(r) == coord]
                 if axis == 1 and sign < 0:
-                    # Pits replace the floor where they are (one floor tile per spot,
-                    # so the game finds the deadly one).
+                    # Pits and floor patches replace the floor where they are (one
+                    # floor tile per spot, so the game finds the deadly one; and no
+                    # two surfaces on one plane, which flicker).
                     holes += [(a["lo"][0], a["lo"][2], a["hi"][0], a["hi"][2])
                               for kind, a in r.solids if kind == "pit" and a["lo"][1] == coord]
                 if axis == 1:
@@ -401,29 +463,53 @@ class Map:
                 normal = [0, 0, 0]
                 normal[axis] = -sign      # faces point into the room
                 for rect in subtract((lo[i], lo[j], hi[i], hi[j]), holes):
-                    faces.append(Face(plane_pts(axis, coord, rect), tex, tuple(normal), collide, r, kind,
-                                      floortype=r.floortype))
+                    for rect2, tex2 in self._wall_bands(r, axis, rect, tex):
+                        faces.append(Face(plane_pts(axis, coord, rect2), tex2, tuple(normal), collide, r, kind,
+                                          floortype=r.floortype))
         return faces
 
-    def _block_faces(self, r, lo, hi, tex, top, die):
+    @staticmethod
+    def _wall_bands(r, axis, rect, tex):
+        """A wall rect split at the room's lower band (wall_lower), if any."""
+        if axis == 1 or not r.wall_lower:
+            return [(rect, tex)]
+        band_tex, height = r.wall_lower
+        cut = r.lo[1] + height
+        # y is the rect's first coordinate on x walls (y, z) and its second on z walls (x, y)
+        yi = 0 if axis == 0 else 1
+        y0, y1 = rect[yi], rect[yi + 2]
+        if cut <= y0:
+            return [(rect, tex)]
+        if cut >= y1:
+            return [(rect, band_tex)]
+        lower, upper = list(rect), list(rect)
+        lower[yi + 2] = cut
+        upper[yi] = cut
+        return [(tuple(lower), band_tex), (tuple(upper), tex)]
+
+    def _block_faces(self, r, lo, hi, tex, top, die, collide=True):
         faces = []
         for axis in range(3):
             for sign in (-1, 1):
-                if axis == 1 and sign < 0 and lo[1] <= r.lo[1]:
-                    continue  # bottom on the floor: never seen
                 coord = lo[axis] if sign < 0 else hi[axis]
+                if (sign < 0 and coord <= r.lo[axis]) or (sign > 0 and coord >= r.hi[axis]):
+                    continue  # on (or past) the room's own wall, floor or ceiling: never seen
                 i, j = [k for k in range(3) if k != axis]
                 normal = [0, 0, 0]
                 normal[axis] = sign       # faces point out of the block
                 is_top = axis == 1 and sign > 0
+                kind_collide = FLOOR if is_top else (WALL if axis != 1 else NOCOLLIDE)
                 faces.append(Face(plane_pts(axis, coord, (lo[i], lo[j], hi[i], hi[j])),
                                   top if is_top else tex, tuple(normal),
-                                  FLOOR if is_top else (WALL if axis != 1 else NOCOLLIDE), r,
+                                  kind_collide if collide else NOCOLLIDE, r,
                                   "top" if is_top else "side", die=die and is_top, floortype=r.floortype))
         return faces
 
     def _pit_faces(self, r, lo, hi, tex, die=True):
-        return [Face(plane_pts(1, lo[1], (lo[0], lo[2], hi[0], hi[2])), tex, (0, 1, 0), FLOOR, r,
+        # On the room's floor the floor has a hole for it (_room_faces); anywhere
+        # else (a block's top) it sits a little above, so the two don't flicker.
+        y = lo[1] if lo[1] == r.lo[1] else lo[1] + 1.5
+        return [Face(plane_pts(1, y, (lo[0], lo[2], hi[0], hi[2])), tex, (0, 1, 0), FLOOR, r,
                      "pit" if die else "decal", die=die)]
 
     def _ramp_faces(self, r, lo, hi, up, tex, top, stairs, step, back=True):

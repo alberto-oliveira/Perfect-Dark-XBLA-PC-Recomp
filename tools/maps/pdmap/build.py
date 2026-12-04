@@ -324,8 +324,15 @@ def build(m, report=None, mats=None):
             base += len(data)
     for r in rooms:
         data = room_bytes_by_index[r.index]
-        bb = (r.lo[0] - pos[r.index][0], r.lo[1] - pos[r.index][1], r.lo[2] - pos[r.index][2],
-              r.hi[0] - pos[r.index][0], r.hi[1] - pos[r.index][1], r.hi[2] - pos[r.index][2])
+        # The box of everything the room draws: its own box, plus the tunnels
+        # through walls it owns (they reach past it).
+        lo_, hi_ = list(r.lo), list(r.hi)
+        for f in faces:
+            if f.room is r:
+                for p in f.pts:
+                    for k in range(3):
+                        lo_[k], hi_[k] = min(lo_[k], p[k]), max(hi_[k], p[k])
+        bb = tuple(lo_[k] - pos[r.index][k] for k in range(3)) + tuple(hi_[k] - pos[r.index][k] for k in range(3))
         bg.bboxes[r.index] = tuple(int(c) for c in bb)
         ntex = len(room_data[r.index][0])
         # The engine allocates this * 16 (+ 0x100) for the room: the data plus
@@ -405,7 +412,7 @@ def build(m, report=None, mats=None):
         if kind == "door":
             pn = len(pads.pads)
             pads.pads.append(objects.wall_pad(axis, coord, centre, y0, width, height, 20, "door"))
-            object_cmds += objects.door(pn)
+            object_cmds += objects.door(pn, automatic=a.get("automatic", True))
         elif kind == "glass":
             pn = len(pads.pads)
             pads.pads.append(objects.wall_pad(axis, coord, centre, y0, width, height, 0, "glass"))
