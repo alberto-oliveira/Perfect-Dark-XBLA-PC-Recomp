@@ -7442,12 +7442,16 @@ class PerfectDarkApp : public rex::ReXApp {
     const std::string key = pd::handicap::LowerTrim(name);
     uint32_t ret = 0;
     switch (op) {
-      case 9:  // get
-        if (data) pd::handicap::StoreU32(base, data, HostHandicapFor(key));
+      case 9:  // get: the slider's value is a step of pd::handicap::kSliderPercents, not the byte
+        if (data) pd::handicap::StoreU32(base, data, uint32_t(pd::handicap::StepFromByte(HostHandicapFor(key))));
         break;
-      case 6:  // set
+      case 6:  // set: the player moved the slider to a step; keep that step's byte
         if (data && !key.empty()) {
-          const uint8_t value = uint8_t(std::min<uint32_t>(pd::handicap::LoadU32(base, data), 255));
+          const int step = int(std::min<uint32_t>(pd::handicap::LoadU32(base, data), pd::handicap::kSliderMax));
+          const uint8_t value = pd::handicap::ByteFromStep(step);
+          if (HostHandicapFor(key) != value) {
+            REXLOG_INFO("[handicap] slider '{}' -> {}%", key, pd::handicap::kSliderPercents[step]);
+          }
           std::lock_guard<std::mutex> lock(handicap_mutex_);
           session_handicaps_[key] = value;
         }
@@ -7455,7 +7459,7 @@ class PerfectDarkApp : public rex::ReXApp {
       case 10: {  // the value as text, like the vanilla "100%"
         const uint32_t buffer = data ? pd::handicap::LoadU32(base, data + 4) : 0;
         if (buffer) {
-          const std::string text = fmt::format("{:.0f}%", pd::handicap::PercentFromByte(HostHandicapFor(key)));
+          const std::string text = pd::handicap::SliderText(HostHandicapFor(key));
           std::memcpy(base + buffer, text.c_str(), text.size() + 1);
         }
         break;
@@ -7513,7 +7517,7 @@ class PerfectDarkApp : public rex::ReXApp {
     const uint32_t restore = kHandicapDialogItems + uint32_t(kHandicapRestoreRow) * 20;
     const uint32_t end = kHandicapDialogItems + uint32_t(kHandicapEndRow) * 20;
     if (ReadGuestU32(mem, kHandicapDialogDef + 8) != kHandicapDialogItems || ReadGuestU32(mem, slider) >> 24 != 0x08 ||
-        ReadGuestU32(mem, slider + 16) != kHandicapSliderHandler ||
+        ReadGuestU32(mem, slider + 12) != 0xFF || ReadGuestU32(mem, slider + 16) != kHandicapSliderHandler ||
         ReadGuestU32(mem, restore + 16) != kHandicapRestoreHandler || ReadGuestU32(mem, end) >> 24 != 0x1D) {
       REXLOG_INFO("[menu_patch] handicaps dialog is not as expected (items {:08X}, slider {:08X} {:08X}, "
                   "restore {:08X}, end {:08X}); online page keeps the vanilla dialog",
@@ -7541,6 +7545,9 @@ class PerfectDarkApp : public rex::ReXApp {
       // label and handler; byte 1 (the player slot) is set to the row number.
       CopyMenuItem(mem, slider, out);
       WriteGuestU32(mem, out, (ReadGuestU32(mem, slider) & 0xFF00FFFF) | (uint32_t(i) << 16));
+      // +12 is the slider's maximum (255 in the vanilla one): one position per
+      // step of pd::handicap::kSliderPercents, so each tap moves one step.
+      WriteGuestU32(mem, out + 12, uint32_t(pd::handicap::kSliderMax));
       WriteGuestU32(mem, out + 8, fd->AllocateThunk(labels[i], 0));
       WriteGuestU32(mem, out + 16, fd->AllocateThunk(handlers[i], 0));
     }

@@ -1,0 +1,59 @@
+# Scenario "handicap-slider" (2 copies): the online Handicaps dialog's stepped
+# sliders (pd::handicap::kSliderPercents). Each tap must move exactly one step:
+#   the client's slider: 100% + 3 taps right = 175% (byte 0x8F)
+#   the host's slider:   100% + 2 taps left  =  80% (byte 0x70)
+# The host log shows "[handicap] slider 'name' -> N%" for each tap, and after the
+# start the peeks show the bytes (the client gets them through the HCAP message).
+# Runs after lobby-host.txt.
+
+cvar pd_handicaps            # no list: every slider starts at 100% (step 9)
+waitplayers {players} 120
+wait 1000
+
+# Lobby > Game Settings > Advanced Setup > Game Setup > Handicaps (title 54B9).
+pick 825FA258                # Game Settings
+waitmenu 825F9FA4
+pick 58B9                    # Advanced Setup
+waitmenu 825FAF74
+pick 54B9                    # Handicaps
+waitmenu 54B9
+wait 500
+shot handicap-before
+
+pickrow 1                    # the client's slider (A opens it)
+wait 300
+btn right
+wait 300
+btn right
+wait 300
+btn right
+wait 300
+btn a                        # closes it
+wait 300
+
+pickrow 0                    # the host's slider
+wait 300
+btn left
+wait 300
+btn left
+wait 300
+btn a
+wait 500
+shot handicap-after
+
+btn b                        # back to Game Setup
+waitmenu 825FAF74
+pick 58BD                    # Finished Setup
+waitmenu 825FA134
+
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start (lobby row 10)
+waitmenu none 60
+wait 3000
+
+# Player configs: 216 bytes each from 0x82641950; the handicap is the byte at
+# +0xCD, the second byte of the word at +0xCC (128 = 100%).
+peek 82641A1C 4 handicap-cfg0
+peek 82641AF4 4 handicap-cfg1
+log handicap-slider: done

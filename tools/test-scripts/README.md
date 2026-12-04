@@ -116,6 +116,10 @@ current menu, and the selected option of an open dropdown.
 - `host-settings`: as `basic`, then log every copy's handicap bytes (with the
   `[handicap]` and `[weapons]` lines, they show the host's settings reached
   everyone), and the host walks forward for 2 seconds.
+- `handicap-slider` (2 copies): the online Handicaps dialog's stepped sliders. With no
+  `pd_handicaps`, 3 taps right on the client's slider and 2 left on the host's must give
+  175% and 80% (`[handicap] slider` lines, then bytes 0x8F and 0x70 on both PCs).
+  `handicap-slider-handson`: the host stops in that dialog once the client is Ready.
 - `detonator`: as `basic`, with the host's weapon slots 7-16 all Detonator
   Crossbows (`pd_mp_weapons`), for playing the Detonator Crossbow by hand.
 - `ricochet-handson` (2 copies): both players get the Carom LX, the Laser and the

@@ -1,0 +1,15 @@
+# Scenario "handicap-slider-handson" (2 copies): the host waits for the client,
+# then opens Game Setup > Handicaps and stops there, for trying the stepped
+# sliders by hand (mouse drag, wheel, keyboard). Back out and start the match by
+# hand. Runs after lobby-host.txt.
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA258                # Game Settings
+waitmenu 825F9FA4
+pick 58B9                    # Advanced Setup
+waitmenu 825FAF74
+pick 54B9                    # Handicaps
+waitmenu 54B9
+log handicap-slider-handson: ready
