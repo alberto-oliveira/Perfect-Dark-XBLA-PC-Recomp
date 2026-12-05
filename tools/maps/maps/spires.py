@@ -31,7 +31,7 @@ How it is written: the two end buildings share one layout (end_building), in
 side = -1 (West) or +1 (East).
 Coordinates: 1 unit = 1 cm, +x = east, +z = north, y up; facing 0 = +z, 90 = +x.
 """
-from pdmap.geom import Map
+from pdmap.geom import Map, subtract
 from pdmap.objects import LIFT_HALF_X, LIFT_HALF_Z
 
 T = 40                                          # wall and slab thickness
@@ -91,6 +91,39 @@ def xs(side, u0, u1):
 def slab(r, x0, x1, z0, z1, y, top, tex=None):
     """A floor slab (a gallery or a landing) whose top is at y."""
     r.block((x0, y - SLAB, z0), (x1, y, z1), tex=tex or TEX["steel"], top=top)
+
+
+def hollow_tower(r, box, y0, y1, floors, holes, light, tex=None, top=None):
+    """A hollow tower in room r, built from blocks: walls T thick round the
+    footprint box = (x0, z0, x1, z1) from y0 up to y1, and slabs inside.
+      floors: the heights of the slabs (their tops) inside the walls; the top
+              one is usually y1 (the tower's roof, a perch you stand on).
+              Each floor's ladder hatch is given in `holes`.
+      holes:  {"-x" | "+x" | "-z" | "+z": [(a0, a1, b0, b1), ...]} openings in
+              each wall: a = along the wall (z for the x walls, x for the z
+              walls), b = height. Doorways go down to the floor; windows have
+              a sill (no jump button: a sill 90 high keeps people in).
+              Also {"floor <y>": [(x0, z0, x1, z1), ...]}: the hatches in the
+              slab at y, where a ladder comes up through it.
+      light:  (colour, radius) for a light at each floor, inside.
+    The x walls cover the footprint's whole z; the z walls sit between them."""
+    x0, z0, x1, z1 = box
+    tex = tex or TEX["facade"]
+    walls = {"-x": (0, x0, x0 + T, (z0, z1)), "+x": (0, x1 - T, x1, (z0, z1)),
+             "-z": (2, z0, z0 + T, (x0 + T, x1 - T)), "+z": (2, z1 - T, z1, (x0 + T, x1 - T))}
+    for name, (axis, c0, c1, (a0, a1)) in walls.items():
+        for (u0, v0, u1, v1) in subtract((a0, y0, a1, y1), holes.get(name, [])):
+            if axis == 0:
+                r.block((c0, v0, u0), (c1, v1, u1), tex=tex, top=TEX["deck"])
+            else:
+                r.block((u0, v0, c0), (u1, v1, c1), tex=tex, top=TEX["deck"])
+    ix0, iz0, ix1, iz1 = x0 + T, z0 + T, x1 - T, z1 - T
+    for y in floors:
+        for (u0, v0, u1, v1) in subtract((ix0, iz0, ix1, iz1), holes.get(f"floor {y}", [])):
+            r.block((u0, y - SLAB, v0), (u1, y, v1), tex=TEX["steel"], top=TEX["deck"])
+    colour, radius = light
+    for y in [y0] + [f for f in floors if f < y1]:
+        r.light(((x0 + x1) / 2, y + 200, (z0 + z1) / 2), colour, radius)
 
 
 # ---- the chasms ------------------------------------------------------------------
@@ -281,17 +314,35 @@ ends(cW, W, M, 0, 1000, width=240, slider=True)
 W600N = 1000 + COV_HW + WIDE - 40               # the wide 600 bridge overlaps the covered one's north edge
 stack(cW, W, M, cwx0, cwx1, HW[0], HW[2], W600N, +1, -1200, low_glass=(-1800, -1440), high_glass="all")
 stack(cW, W, M, cwx0, cwx1, HW[0], HW[2], -1400, -1, -1600)
-# the chasm's tower: from the canyon floor to 2600 (its top is reached by
-# teleport). W 1100 runs from building to building straight through it, in a
-# passage as high as the doorways.
+# the chasm's tower: solid from the canyon floor up to 1100, then hollow (2.2 x 2.7 m
+# inside) up to its top at 2600. W 1100 runs from building to building straight
+# through its bottom level. Inside: a ladder up the north wall to a floor at 1850,
+# a second one up the south wall through a hatch onto the top (a perch, also
+# reached by teleport). Windows at both levels.
 TWR_W = (-2050, -1050, -1750, -700)
 W1100 = (TWR_W[1] + TWR_W[3]) / 2               # z -875
-bridge(cW, cwx0, cwx1, HW[1], W1100)
+TW_MID = 1850
+bridge(cW, cwx0, TWR_W[0], HW[1], W1100)
+bridge(cW, TWR_W[2], cwx1, HW[1], W1100)
 ends(cW, W, M, HW[1], W1100)
-cW.block((TWR_W[0], BOTTOM, TWR_W[1]), (TWR_W[2], HW[1] - SLAB - 50, TWR_W[3]), tex=TEX["facade"])
-cW.block((TWR_W[0], HW[1] + DOOR_H, TWR_W[1]), (TWR_W[2], 2600, TWR_W[3]), tex=TEX["facade"], top=TEX["deck"])
-for z0, z1 in ((TWR_W[1], W1100 - BW - 40), (W1100 + BW + 40, TWR_W[3])):   # the passage's side walls
-    cW.block((TWR_W[0], HW[1] - SLAB - 50, z0), (TWR_W[2], HW[1] + DOOR_H, z1), tex=TEX["facade"])
+cW.block((TWR_W[0], BOTTOM, TWR_W[1]), (TWR_W[2], HW[1], TWR_W[3]), tex=TEX["facade"], top=TEX["deck"])
+passage = (W1100 - 120, HW[1], W1100 + 120, HW[1] + DOOR_H)
+win_lo, win_hi = (HW[1] + 90, HW[1] + 210), (TW_MID + 90, TW_MID + 210)
+hollow_tower(cW, TWR_W, HW[1], 2600, [TW_MID, 2600], {
+    "-x": [passage, (-940, win_hi[0], -810, win_hi[1])],
+    "+x": [passage, (-940, win_hi[0], -810, win_hi[1])],
+    "-z": [(-1960, win_lo[0], -1840, win_lo[1])],
+    "+z": [(-1960, win_hi[0], -1840, win_hi[1])],
+    f"floor {TW_MID}": [(-1960, -840, -1840, -740)],          # over the first ladder (100 deep)
+    "floor 2600": [(-1910, -1010, -1790, -910)],              # over the second
+}, ((150, 190, 200), 450))
+cW.ladder((-1950, HW[1], -744), (-1850, TW_MID, -744), top=(-1900, TW_MID, -950), face="-z")
+cW.ladder((-1900, TW_MID, -1006), (-1800, 2600, -1006), top=(-1850, 2600, -800), face="+z")
+# A climber faces the wall: where an open top has no wall above the ladder he walks
+# straight over its edge into the chasm. A parapet over each top hatch stops him
+# there (as the end buildings' roof ladders, whose wall goes on up).
+PARAPET = 120
+cW.block((-1930, 2600, TWR_W[1]), (-1770, 2600 + PARAPET, TWR_W[1] + T), tex=TEX["facade"], top=TEX["deck"])
 depths["W"].block((TWR_W[0], DEEP, TWR_W[1]), (TWR_W[2], BOTTOM, TWR_W[3]), tex=TEX["rock"])
 
 # Chasm E (x 840..2400): heights 300, 900, 1400, 2000 (roof to roof).
@@ -316,9 +367,21 @@ bridge(cE, cex0, cex1, ROOF, E2000)
 MAP.drop((1100, ROOF, E2000 + BW - 15), (1100, HE[1], E2000 + BW + 80))
 bridge(cE, cex0, cex1, HE[0], -1650)
 ends(cE, M, E, HE[0], -1650)
+# chasm E's tower: solid up to 1400, then hollow up to a lookout at 1800. E 1400
+# passes through it; a ladder on its north wall climbs through a hatch onto the
+# lookout. A window on its south side.
 TWR_E = (1450, 450, 1800, 750)
+TE_TOP = 1800
 cE.block((TWR_E[0], BOTTOM, TWR_E[1]), (TWR_E[2], HE[2], TWR_E[3]), tex=TEX["facade"], top=TEX["deck"])
 depths["E"].block((TWR_E[0], DEEP, TWR_E[1]), (TWR_E[2], BOTTOM, TWR_E[3]), tex=TEX["rock"])
+passage = (600 - 120, HE[2], 600 + 120, HE[2] + DOOR_H)
+hollow_tower(cE, TWR_E, HE[2], TE_TOP, [TE_TOP], {
+    "-x": [passage], "+x": [passage],
+    "-z": [(1560, HE[2] + 90, 1690, HE[2] + 210)],
+    f"floor {TE_TOP}": [(1565, 610, 1685, 710)],
+}, ((150, 190, 200), 400))
+cE.ladder((1575, HE[2], 706), (1675, TE_TOP, 706), top=(1625, TE_TOP, 520), face="-z")
+cE.block((1545, TE_TOP, TWR_E[3] - T), (1705, TE_TOP + PARAPET, TWR_E[3]), tex=TEX["facade"], top=TEX["deck"])
 bridge(cE, cex0, TWR_E[0], HE[2], 600)
 bridge(cE, TWR_E[2], cex1, HE[2], 600)
 ends(cE, M, E, HE[2], 600)
@@ -368,10 +431,18 @@ for r, c, heights in ((W, cW, [0] + HW), (M, cW, [0] + HW), (M, cE, [0] + HE), (
 # No parapets: the roofs' chasm edges are open (a fall), only the map's outer edges
 # have invisible barriers. Low cover from ducts, AC units and vent housings,
 # never along an edge.
-# The Middle's roof tower: 3 x 3 m, 6 m up, a ladder on its north face.
+# The Middle's roof tower: 3 x 3 m, 6 m up, hollow: a doorway on its north side at
+# roof level, a ladder up its west wall through a hatch onto its top, windows at
+# two heights.
 TWR_M = (-150, -1650, 150, -1350)
-Mroof.block((TWR_M[0], ROOF, TWR_M[1]), (TWR_M[2], 2600, TWR_M[3]), tex=TEX["facade"], top=TEX["deck"])
-Mroof.ladder((-50, ROOF, TWR_M[3] + 4), (50, 2600, TWR_M[3] + 4), top=(0, 2600, -1500), face="+z")
+hollow_tower(Mroof, TWR_M, ROOF, 2600, [2600], {
+    "+z": [(-80, ROOF, 80, ROOF + 220)],
+    "+x": [(-1560, ROOF + 100, -1440, ROOF + 220), (-1560, ROOF + 350, -1440, ROOF + 470)],
+    "-z": [(-60, ROOF + 230, 60, ROOF + 350)],
+    "floor 2600": [(-110, -1560, -10, -1440)],
+}, ((130, 190, 255), 400))
+Mroof.ladder((-106, ROOF, -1550), (-106, 2600, -1450), top=(60, 2600, -1500), face="+x")
+Mroof.block((TWR_M[0], 2600, -1580), (TWR_M[0] + T, 2600 + PARAPET, -1420), tex=TEX["facade"], top=TEX["deck"])
 # Jump pads across each chasm, roof to roof, both ways. The sideways push tops out
 # at ~11.7 units per 60th (measured: asking for 12.8 or 14 flew the same ~1890), so a
 # long jump needs a long flight: pads near the edges (~19.5 m to fly) and a 11.5 m
@@ -386,7 +457,7 @@ Eroof.jump_pad((2550, ROOF, -1700), (600, ROOF, -1700), apex=JA)
 TW_TOP = ((TWR_W[0] + TWR_W[2]) / 2, 2600, (TWR_W[1] + TWR_W[3]) / 2)
 Wroof.teleporter((-3100, ROOF, 0), (TW_TOP[0] + 40, 2600, TW_TOP[2] + 80), facing=90)
 cW.teleporter((TWR_W[0] + 70, 2600, TWR_W[1] + 70), (-3000, ROOF, 300), facing=90)
-Eroof.teleporter((3100, ROOF, 0), (0, 2600, -1500), facing=0)
+Eroof.teleporter((3100, ROOF, 0), (80, 2600, -1420), facing=0)
 # ...and from the end buildings' ground floors up into the Middle's top galleries
 W.teleporter((-3200, 0, 1700), (-625, HW[2], 1700), facing=180)
 E.teleporter((3200, 0, -1700), (625, HE[2], -1700), facing=0)
@@ -437,13 +508,13 @@ for pos in (
     (3000, 0, 0),                   # 2  slot 3: the East ground floor
     (-2600, HW[1], 0),              # 3  slot 4: the West 1100 gallery
     (-1100, HW[0], W600N),          # 4  slot 5: on W 600 (north, wide)
-    (-1900, 2600, -875),            # 5  slot 6: the top of chasm W's tower (teleport only)
+    (-2010, 2600, -780),            # 5  slot 6: the top of chasm W's tower (ladders, teleport)
     (2600, HE[1], 0),               # 6  slot 1: the East 900 gallery
     (-620, HW[2], 0),               # 7  slot 2: the Middle's 1700 west gallery
     (-2900, ROOF, -500),            # 8  slot 3: the West roof
     (2900, ROOF, 500),              # 9  slot 4: the East roof
-    (1625, HE[2], 600),             # 10 slot 5: E 1400, on chasm E's tower
-    (0, 2600, -1560),               # 11 slot 6: the roof tower's top (ladder)
+    (1520, TE_TOP, 520),            # 10 slot 5: the lookout on chasm E's tower
+    (-60, 2600, -1610),             # 11 slot 6: the roof tower's top (ladder)
     (620, HE[1], 0),                # 12 slot 1: the Middle's 900 east gallery
     (1600, HE[0], -1650),           # 13 slot 2: on E 300 (south)
     (1600, ROOF, E2000),            # 14 slot 3: on E 2000 (roof to roof)
