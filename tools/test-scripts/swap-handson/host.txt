@@ -1,33 +1,17 @@
-# Scenario "swap-handson" (the Swap Mine: the user's check by hand): 2 copies + 1 simulant,
+# Scenario "swap-handson" (the Swap Mine: the user's check by hand): 2 copies (no simulants),
 # left in the match, started with -ExtraArgs pd_file_override (make_swapmine.py's files in
 # game\DataFiles\override). Runs after lobby-host.txt. Both players get Swap Mines (0x50)
 # and a Falcon 2 (a gun to lose to the disarm); every weapon slot is the Swap Mine (table
-# index 51), so its pickups lie around and the simulant fetches and uses it.
+# index 51), so its pickups lie around.
 # How it plays (default rules): primary "Throw" throws a sticky mine (walls, floors,
 # players); up to 3 stay placed, a 4th blows up the oldest. Secondary "Teleport" (or E+R):
 # after 0.5 s you jump to your oldest mine, and a small blast goes off where you stood
 # 0.6 s later. A player within 2 m of where you land (or the one the mine is stuck in)
 # swaps places with you: they land on that blast, unarmed, turned around and blurred; you
 # get half a shield. Their death within 5 s counts as your kill. Your mines are marked
-# through walls (the next one says NEXT). The simulant teleports to its own mines when an
-# enemy is near one.
+# through walls (the next one says NEXT).
 
 cvar pd_mp_weapons 51,51,51,51,51,51,51,51,51,51
-pick 825FA258             # Game Settings
-waitmenu 825F9FA4
-pick 58B9                 # Advanced Setup
-waitmenu 825FAF74
-pick 5019                 # Simulants
-waitmenu 825DE27C
-pick 5054                 # Add Simulant
-waitmenu 5065
-choose 825DE11C 2
-waitmenu 825DE27C
-btn b
-waitmenu 825FAF74
-pick 58BD                 # Finished Setup
-waitmenu 825FA134
-
 # The 6 weapon slots: all Swap Mines (table index 51 = 0x33).
 pokeb 826418B0 33
 pokeb 826418B1 33

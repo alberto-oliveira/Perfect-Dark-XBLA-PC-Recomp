@@ -995,6 +995,10 @@ logs).
 **Ammo.** Its own ammo type 0x1F (g_AmmoTypes 0x825CDAA8, 12 bytes each; capacity 10), so
 real remote mines and crates don't give Swap Mines. A weapon pickup gives
 `pd_swap_pickup_mines` through weapon_get_pickup_ammo_qty's exit (0x8220CD60).
+The pickup lies on the floor only because the entry gets the give-weapon bit: the
+multiplayer table entry's byte 5, bit 0x80. The weapon spawn (sub_821FE370, reading it at
+0x821FE530) makes the weapon object only when it is set. Guns have it, but the remote mine,
+the grenades and the other mines don't: their slots only fill ammo crates.
 
 **The teleport (swap-tele).** The charge (0.5 s) runs on the thrower's PC; it fizzles if
 the thrower dies. The landing spot: a mine in a player = that player's position; on a

@@ -197,6 +197,12 @@ constexpr uint32_t kAmmoTypeSize = 12;
 constexpr uint32_t kAmmoType = 0x1F;         // AMMOTYPE_1F
 constexpr int32_t kCarryMost = 10;           // mines a player can carry (a remote mine's)
 constexpr uint32_t kEntryAmmoType = 1;       // the multiplayer table entry: its crates' ammo type
+// The entry's byte 5, bit 0x80 ("give weapon"): set, the slot's spawn points get the weapon
+// itself lying on the floor (sub_821FE370 makes the object only then, 0x821FE530). Guns have
+// it; the remote mine, the grenades and the other mines don't (their slots only fill ammo
+// crates), so the Swap Mine's entry, copied from the remote mine's, has to get it.
+constexpr uint32_t kEntryFlags = 5;
+constexpr uint8_t kEntryGiveWeapon = 0x80;
 
 // Gives the Swap Mine its own Throw (sticky) and Teleport (once, at install; before
 // pd_weapon_tuning.h's OwnFunction/OwnAmmo, which then keep these copies).
@@ -231,7 +237,8 @@ inline void InstallModel(uint8_t* base, uint32_t weapons_table, uint32_t model) 
 }
 
 // Its ammo definition (already its own: pd_weapon_tuning.h OwnAmmo) gets the own type, the
-// type a capacity, and its multiplayer table entry (`entry`, 0 if none) that type for crates.
+// type a capacity, and its multiplayer table entry (`entry`, 0 if none) that type for crates
+// (none: crates carry types 1-19 only) and the give-weapon bit, so mines lie on the floor.
 inline void InstallAmmo(uint8_t* base, uint32_t weapons_table, uint32_t entry) {
   const uint32_t def = pl::LoadU32(base, weapons_table + kWeapon * 4);
   const uint32_t ammo = def ? pl::LoadU32(base, def + kDefAmmo) : 0;
@@ -239,7 +246,9 @@ inline void InstallAmmo(uint8_t* base, uint32_t weapons_table, uint32_t entry) {
   pl::StoreU32(base, ammo + 0, kAmmoType);
   const int16_t clip = int16_t((base[ammo + 8] << 8) | base[ammo + 9]);
   pl::StoreU32(base, kAmmoTypes + kAmmoType * kAmmoTypeSize, uint32_t(std::max(kCarryMost - clip, 0)));
-  if (entry) base[entry + kEntryAmmoType] = uint8_t(kAmmoType);
+  if (!entry) return;
+  base[entry + kEntryAmmoType] = uint8_t(kAmmoType);
+  base[entry + kEntryFlags] |= kEntryGiveWeapon;
 }
 
 // The colour laid over the mines (objects in the world, pickups): cyan, pulsing; the

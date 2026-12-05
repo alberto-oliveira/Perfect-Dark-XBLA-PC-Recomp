@@ -1,0 +1,38 @@
+# Scenario "swap-pickup" (TEMP_SWAP, 2 copies, -ExtraArgs pd_file_override): every weapon
+# slot is the Swap Mine; the players start without it. Logs where its pickups lie ("[swap]
+# TEMP pickup at", 3 s in) and screenshots one; then the host walks onto it: "[swap] TEMP
+# pickup taken" and `pos` showing weapon 0x50. Runs after lobby-host.txt.
+
+cvar pd_mp_weapons 51,51,51,51,51,51,51,51,51,51
+pokeb 826418B0 33
+pokeb 826418B1 33
+pokeb 826418B2 33
+pokeb 826418B3 33
+pokeb 826418B4 33
+pokeb 826418B5 33
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+pos start
+shot start
+# Stage 67's pickup at (-198, -753, 137): look at it from 2 m, then step onto it.
+tp -198 -700 337
+look 0 -30
+wait 500
+shot look0
+look 180 -30
+wait 500
+shot look180
+tp -198 -700 137
+wait 2000
+pos taken
+equip 0x50
+wait 1500
+trig 0 255 300
+wait 2000
+pos thrown
+log swap-pickup: END

@@ -3389,6 +3389,14 @@ void PdSwapFrame(uint8_t* base) {
   }
   const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
   const float dt60 = pl::LoadF32(base, swap::kClockFreal);
+  if (frame == 180) {  // TEMP_SWAP: where the Swap Mine pickups lie (scripts walk onto one)
+    for (const auto& p : pd::weapons::g_pickups) {
+      const uint32_t prop = pl::LoadU32(base, p.obj + swap::kObjProp);
+      if (!prop || base[p.obj + swap::kObjWeaponNum] != swap::kWeapon) continue;
+      const pl::Vec at = pl::LoadVec(base, prop + pl::kPropPos);
+      REXLOG_INFO("[swap] TEMP pickup at {:.0f} {:.0f} {:.0f}", at.x, at.y, at.z);
+    }
+  }
   for (int n = 0; n < 8; ++n) {
     if (swap::Holds(base, n)) swap::g_held_frame[n] = frame + 1;
     if (swap::BotHolds(base, 8 + n)) {
@@ -3516,6 +3524,7 @@ void PdSwapMineMade(uint8_t* base, uint32_t obj) {
 uint32_t PdSwapPickupAmount(const uint8_t* base, uint32_t obj, uint32_t rounds) {
   namespace swap = pd::swap;
   if (!obj || base[obj + swap::kObjWeaponNum] != swap::kWeapon) return rounds;
+  REXLOG_INFO("[swap] TEMP pickup taken: {} mines", swap::g_rules.pickup_mines);  // TEMP_SWAP
   return uint32_t(swap::g_rules.pickup_mines);
 }
 

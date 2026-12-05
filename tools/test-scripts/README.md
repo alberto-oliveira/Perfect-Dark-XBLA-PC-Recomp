@@ -157,8 +157,11 @@ current menu, and the selected option of an open dropdown.
   get all four, then play by hand.
 - The Swap Mine (0x50, `src/pd_swap.h`):
   - `swap-handson` (2 copies, `-ExtraArgs pd_file_override`, make_swapmine.py's files
-    installed): both players get Swap Mines and a Falcon 2, with Swap Mine pickups in the
-    extra slots, then play by hand.
+    installed): no simulants; both players get Swap Mines and a Falcon 2, with Swap Mine
+    pickups in every slot, then play by hand.
+  - `swap-pickup` (2 copies, `-ExtraArgs pd_file_override`, TEMP_SWAP): Swap Mines in every
+    slot and none in hand; logs where the pickups lie, screenshots one (stage 67), walks
+    onto it, equips the Swap Mine and throws one.
   - `swap-mines` (3 copies): mines on the floor, on a player and up high, then one too
     many (the oldest blows up on every PC), then a teleport; [swap] lines in every log.
   - `swap-tele` (2 copies): mines of 2 uses, a wall landing, a swap and its credit, a
