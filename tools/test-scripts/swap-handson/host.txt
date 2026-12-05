@@ -9,7 +9,10 @@
 # 0.6 s later. A player within 2 m of where you land (or the one the mine is stuck in)
 # swaps places with you: they land on that blast, unarmed, turned around and blurred; you
 # get half a shield. Their death within 5 s counts as your kill. Your mines are marked
-# through walls (the next one says NEXT).
+# through walls (the next one says NEXT). A teleport keeps the mine's height (a high wall mine
+# drops you from there); a spot without room for you moves to the nearest one with room, or
+# shows BLOCKED; for 2 s after landing you are moved out if stuck. Shooting someone else's
+# mine blows it up.
 
 cvar pd_mp_weapons 51,51,51,51,51,51,51,51,51,51
 # The 6 weapon slots: all Swap Mines (table index 51 = 0x33).

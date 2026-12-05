@@ -173,6 +173,15 @@ current menu, and the selected option of an open dropdown.
     default; the client logs the host's values.
   - `swap-skin` (2 copies, `-ExtraArgs pd_file_override`): the model in first person,
     held in third person, and a mine stuck on a player.
+  - `swap-ammo` (2 copies, TEMP_SWAP): every mine thrown one by one (the hand and its clip
+    and reserve), then a re-equip with 0 mines; real remote mines for comparison.
+  - `swap-drop` (2 copies, TEMP_SWAP): the host's Swap Mine dropped by a swap after its
+    mine was used up (no phantom mine).
+  - `swap-air` (2 copies, TEMP_SWAP): mid-air teleports to a high wall and a ceiling, then
+    with `pd_swap_airborne` off; the stage's doors logged.
+  - `swap-stuck` (2 copies, TEMP_SWAP): mines on a door and in a corner (clear landings),
+    then `pd_swap_test_badspot` (the guard moves the player out).
+  - `swap-shoot` (2 copies): the client shoots the host's mine (gone on both PCs).
   - `swap-watch` (2 copies + 1 simulant, TEMP_SWAP): swap-handson's setup, then guest
     writes to a mine object logged for 12 s (why a simulant's mine vanishes).
 

@@ -1001,14 +1001,47 @@ multiplayer table entry's byte 5, bit 0x80. The weapon spawn (sub_821FE370, read
 the grenades and the other mines don't: their slots only fill ammo crates.
 
 **The teleport (swap-tele).** The charge (0.5 s) runs on the thrower's PC; it fizzles if
-the thrower dies. The landing spot: a mine in a player = that player's position; on a
-floor (up axis up) 30 above it; on a ceiling 40 below it; on a wall 45 out along its
-horizontal normal. A mine lying upside down below the hand it left is a floor (simulants'
-throws land that way). The thrower is moved with `TestTeleport`. After
+the thrower dies. The landing spot (the feet): a mine in a player or simulant (the parent
+prop's type is 3 or 6) = where they stand; any other parent (a door, an object) or none is a
+surface: on a floor (up axis up) on the mine; on a ceiling 175 under it (the head just
+below); on a wall 45 out along its horizontal normal with the eyes at the mine's height. A
+mine lying upside down below the hand it left is a floor (simulants' throws land that way).
+Before the fix, a mine on a door used the door's own position (its centre, inside it).
+The thrower is moved with `TestTeleport`; with `pd_swap_airborne` it keeps the spot's
+height (`air_feet`: no floor needed, bdeltapos.y +128 zeroed, the game's fall takes over;
+swap-air: a high wall mine, the eyes at y -107, fell 427 units in under 6 frames). After
 `pd_swap_blast_delay`, `explosion_create_complex` (sub_8214A048: prop, pos, rooms, type,
 owner, 0, source sync id, 0 = local and sent on) goes off where the thrower stood; on a
 mine's last use the mine is its source, so every PC deletes its copy. The owner argument is
 a chr index too.
+
+**The safeguard (swap-stuck).** Line tests with `cd_test_los_oobok_findclosest_autoflags`
+(sub_820E4E88; flags CDTYPE_BG 0x20 | DOORS 0x02 | OBJS 0x01), from the Carom's room helpers:
+a spot has room for a player when 8 rays of 32 units at the chest (feet + 60) and at the
+head (feet + 150), and the middle line from the knees to over the head, meet nothing; and it
+must be reachable from the mine (a line from 8 units off its surface to the chest, BG and
+DOORS). The nearest such spot (the spot, then rings of 8 at 30/60/90/120 units, level and
++-40) is used; with none the teleport is refused ("BLOCKED"). For 2 s after landing a guard
+(the same test at 24 units, or the stick pushed 1 s without moving 10 units while not
+falling) moves the player to the nearest spot with room, else back where it started (the
+explosion due there moved to where it was stuck). Facts: the player's prop y is at the eyes
+(feet + 159 standing); vv_manground (player +116) is the feet, also while falling.
+
+**Shooting mines (swap-shoot).** shot_create's hook (0x821FC9B8, PdRicoShot) gives the
+shot's start (144(r1)) and where the hand's shot ended (hand +1372). On the shooter's PC a
+line passing within 20 units of another player's placed mine (not one in a player) marks
+it; the player tick then sets its owner bits to the shooter (so a kill is the shooter's) and
+calls `prop_explode`: the explosion message removes it on every PC.
+
+**The detonator hand.** The equip loads a mine into the left hand too (vanilla's remote mine
+doesn't; the check that keeps it out wasn't found): that mine was never thrown, and with 1
+mine left the right hand stayed empty (only the detonator showed). While the Swap Mine is
+held, the left hand's clip (hand +544) goes back to the reserve (player +6096 + 4 x type).
+
+**Phantom mines.** A freed mine's object slot can be reused by a dropped Swap Mine (a
+disarmed holder's), which passed the old live test. A placed mine must still carry the
+uncollectable flag, and a mine owned by this PC's player is taken only from its own throw
+(hook at the local throw sub_8217EEA8, 0x8217EEB8).
 
 **The swap.** The partner is whoever the mine is stuck in, else the closest live player or
 simulant within `pd_swap_radius` of the landing spot. Its PC hears through the gun's marked
@@ -1038,8 +1071,9 @@ deals never comes back to it through the hit entry.
   teleports to them. Earlier client-only losses were probably the same, where the client's
   copy flew into a player.
 
-**Host settings.** The "SWAP" blob v2 (13 values) carries every `pd_swap_*` setting to the
-clients (swap-rules: a client logged all 13 host values).
+**Host settings.** The "SWAP" blob v3 (15 values, with `pd_swap_airborne` and
+`pd_swap_shootable`) carries every `pd_swap_*` setting to the clients (swap-rules: a client
+logged all 15 host values).
 
 **The model (swap-skin).** `tools/models/make_swapmine.py` (see its header): the "swap puck",
 the remote mine repainted (its face split cyan/magenta with opposed chevrons and a lit lens,
