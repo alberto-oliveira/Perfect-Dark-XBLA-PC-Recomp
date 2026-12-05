@@ -1,4 +1,4 @@
-# Scenario "spires-handson" (2+ copies, 4 simulants): the host adds 4 simulants, picks
+# Scenario "spires-handson" (2+ copies, no simulants): the host picks
 # Spires (Game Settings > Advanced Setup > Arena > Custom Maps; row 28)
 # and starts the match once every client is ready. Then it's all yours:
 # nothing else is scripted.
@@ -6,26 +6,6 @@
 pick 825FA258             # Game Settings
 waitmenu 825F9FA4
 pick 58B9                 # Advanced Setup
-waitmenu 825FAF74
-pick 5019                 # Simulants
-waitmenu 825DE27C
-pick 5054                 # Add Simulant
-waitmenu 5065
-choose 825DE11C 2
-waitmenu 825DE27C
-pick 5054                 # Add Simulant
-waitmenu 5065
-choose 825DE11C 2
-waitmenu 825DE27C
-pick 5054                 # Add Simulant
-waitmenu 5065
-choose 825DE11C 2
-waitmenu 825DE27C
-pick 5054                 # Add Simulant
-waitmenu 5065
-choose 825DE11C 2
-waitmenu 825DE27C
-btn b
 waitmenu 825FAF74
 pick 5014                 # Arena
 waitmenu 825DDF80
