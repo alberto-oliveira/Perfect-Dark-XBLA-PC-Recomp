@@ -473,3 +473,9 @@ The old step 7 as planned: README and stage-files.md findings, the release build
   - No gallery stop: the Middle's galleries are at its sides, not at the shaft.
 - **R11** (8f89abf): four platform lifts on the facades (A–D), next to bridge ends, up to a gallery doorway or the Middle's roof. A lift without doors doesn't wait at its stops: step on as it arrives, hold forward to step off.
 - The test pipe gained `waitpos`, `until … end`, `lifts` and `waitlift` (tools/test-scripts/README.md).
+- **R12** (7ee4120, dd2057b): the walk-through (`custom-spires`) covers everything above and passes. The bots runs found four traps, now fixed:
+  - Bots walked into the facade glass to reach waypoints on the window sills: the sills have none now, and the glass blocks links.
+  - Lift C let bots off onto the covered bridge's glass roof: it now runs from W 600 (south) to the Middle's 1100 gallery.
+  - The end buildings' roof ladders stopped climbers in the hatch: they now stand on a post facing the outer wall, and you step off forwards.
+  - Bots that got onto a tower perch couldn't get down: the tower ladders give them a one-way drop. The perches stay the players' (bots don't go up).
+  - Metrics: floor 7967 m², path median 67.7 (target 33–62), loops 6.0: over target, like Refinement 1, because the map is bigger by request.
