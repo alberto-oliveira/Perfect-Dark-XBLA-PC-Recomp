@@ -15,6 +15,8 @@ cvar pd_swap_turnaround false
 cvar pd_swap_credit_window 3
 cvar pd_swap_pickup_mines 4
 cvar pd_swap_bot_teleport false
+cvar pd_swap_airborne false
+cvar pd_swap_shootable false
 
 waitplayers {players} 120
 waitsignal ready {clients} 120

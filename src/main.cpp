@@ -874,6 +874,19 @@ void PdSetupCreateProps(PPCContext& ctx, uint8_t* base) {
     }
   }
 
+  // TEMP_SWAP: the stage's doors (setup type 1), logged with their props 3 s into the match
+  // (PdSwapFrame), for scripts that throw mines at doors.
+  pd::swap::g_temp_doors.clear();
+  {
+    uint32_t obj = weapons::LoadU32(base, weapons::kSetupList);
+    for (int guard = 0; obj && guard < 5000 && base[obj + 3] != weapons::kSetupTypeEnd; ++guard) {
+      if (base[obj + 3] == 1) pd::swap::g_temp_doors.push_back(obj);
+      const uint32_t words = object_words(obj);
+      if (words == 0) break;
+      obj += words * 4;
+    }
+  }
+
   const weapons::MatchConfig& match = weapons::g_match;
   REXLOG_INFO("[weapons] stage {} ({}): slots {}, respawn shuffle {} (seed {}), {} weapon pickups, {} ammo "
               "crates, selection {}",
@@ -2062,7 +2075,9 @@ void RicoDrawBounces(PPCContext& ctx, uint8_t* base, uint32_t shooter_prop, bool
 void PdRicoTick(PPCContext& ctx, uint8_t* base);
 void PdSlowShotHit(PPCContext& ctx, uint8_t* base);
 void PdChamShotHit(PPCContext& ctx, uint8_t* base);
+void PdSwapShotHit(PPCContext& ctx, uint8_t* base);
 void PdRicoShot(PPCContext& ctx, uint8_t* base) {
+  PdSwapShotHit(ctx, base);  // the Swap Mine: a shot at someone else's mine destroys it
   PdSlowShotHit(ctx, base);  // the Slow Gun: who its shot hit (the tint)
   PdChamShotHit(ctx, base);  // the Chameleon: a hit through walls the game's test missed
   namespace pl = pd::player;
@@ -2768,7 +2783,7 @@ void PdSlowTick(uint8_t* base) {
 // so a poison kill gives the attacker the frag. The vector is zero: no knockback.
 namespace {
 bool TestTeleport(PPCContext& ctx, uint8_t* base, uint32_t player, pd::player::Vec want, float theta,
-                  int16_t first_room);  // the test tools' teleport (below)
+                  int16_t first_room, const float* air_feet = nullptr);  // the test tools' teleport (below)
 }
 
 // Chronos's effects that need the game's functions, from this PC's player's own tick
@@ -3295,6 +3310,10 @@ REXCVAR_DEFINE_DOUBLE(pd_swap_credit_window, 5.0, "PerfectDark",
 REXCVAR_DEFINE_INT32(pd_swap_pickup_mines, 3, "PerfectDark", "Swap Mine: mines from picking the weapon up [host]");
 REXCVAR_DEFINE_BOOL(pd_swap_bot_teleport, true, "PerfectDark",
                     "Swap Mine: simulants holding it teleport to their mines when an enemy is near one [host]");
+REXCVAR_DEFINE_BOOL(pd_swap_airborne, true, "PerfectDark",
+                    "Swap Mine: a teleport keeps the mine's height, so you can land in mid-air and fall "
+                    "(false = onto the floor under it) [host]");
+REXCVAR_DEFINE_BOOL(pd_swap_shootable, true, "PerfectDark", "Swap Mine: other players' shots destroy a mine [host]");
 
 namespace {
 
@@ -3313,14 +3332,17 @@ pd::swap::Rules PdSwapOwnRules() {
   r.credit_window = float(std::clamp(REXCVAR_GET(pd_swap_credit_window), 0.0, 60.0));
   r.pickup_mines = std::clamp(REXCVAR_GET(pd_swap_pickup_mines), 1, 10);
   r.bot_teleport = REXCVAR_GET(pd_swap_bot_teleport);
+  r.airborne = REXCVAR_GET(pd_swap_airborne);
+  r.shootable = REXCVAR_GET(pd_swap_shootable);
   return r;
 }
 
 void PdSwapLogRules(const char* who, const pd::swap::Rules& r) {
   REXLOG_INFO("[swap] {}: max mines {}, uses {}, charge {:.1f} s, radius {}, shield {}%, blast {} after {:.1f} s, "
-              "blur {}, disarm {}, turnaround {}, credit {:.1f} s, pickup {} mines, simulants teleport {}",
+              "blur {}, disarm {}, turnaround {}, credit {:.1f} s, pickup {} mines, simulants teleport {}, airborne {}, "
+              "shootable {}",
               who, r.max_mines, r.mine_uses, r.charge, r.radius, r.shield, r.blast, r.blast_delay, r.blur, r.disarm,
-              r.turnaround, r.credit_window, r.pickup_mines, r.bot_teleport);
+              r.turnaround, r.credit_window, r.pickup_mines, r.bot_teleport, r.airborne, r.shootable);
 }
 
 // The rules in use: this PC's own offline or when hosting (sent to the joined PCs as the
@@ -3389,6 +3411,15 @@ void PdSwapFrame(uint8_t* base) {
   }
   const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
   const float dt60 = pl::LoadF32(base, swap::kClockFreal);
+  if (frame == 180) {  // TEMP_SWAP: the doors
+    for (const uint32_t d : swap::g_temp_doors) {
+      const uint32_t prop = pl::LoadU32(base, d + swap::kObjProp);
+      if (!prop) continue;
+      const pl::Vec at = pl::LoadVec(base, prop + pl::kPropPos);
+      REXLOG_INFO("[swap] TEMP door {:08X} at {:.0f} {:.0f} {:.0f} room {}", d, at.x, at.y, at.z,
+                  pl::LoadS16(base, prop + swap::kPropRooms));
+    }
+  }
   if (frame == 180) {  // TEMP_SWAP: where the Swap Mine pickups lie (scripts walk onto one)
     for (const auto& p : pd::weapons::g_pickups) {
       const uint32_t prop = pl::LoadU32(base, p.obj + swap::kObjProp);
@@ -3502,6 +3533,8 @@ void PdSwapFrame(uint8_t* base) {
   }
   swap::g_hud_swapped_left60 = std::max(0.0f, swap::g_hud_swapped_left60 - dt60);
   swap::g_hud_swapped = swap::g_hud_swapped_left60 / 60.0f;
+  swap::g_hud_blocked_left60 = std::max(0.0f, swap::g_hud_blocked_left60 - dt60);
+  swap::g_hud_blocked = swap::g_hud_blocked_left60 / 60.0f;
   // The HUD: this PC's player's charge, and its mines while it holds the Swap Mine.
   float charge = 0.0f;
   for (const swap::Teleport& t : swap::g_teleports) {
@@ -3791,6 +3824,148 @@ bool PdSwapExplode(PPCContext& ctx, uint8_t* base, const pd::swap::Blast& b) {
   return call.r3.u32 != 0;
 }
 
+// ---- The Swap Mine's safeguard: room for a player (pd_swap.h Landing, Guard) -----------
+// A teleport must not leave its player inside a wall, a door or an object. Before the move,
+// PdSwapFindSpot checks the landing spot and, if it is blocked, looks around it for the
+// nearest spot with room for a standing player; with none, the teleport is refused. After
+// the move, PdSwapGuardTick watches the player for 2 s. The checks are line tests, the
+// game's own (cd_test_los_oobok_findclosest_autoflags sub_820E4E88, as the Carom LX finds
+// walls), with the room lookups of the Carom's helpers (RicoScratch, RicoRoomsAt).
+constexpr uint32_t kSwapCdWalls = 0x20 | 0x02;         // CDTYPE_BG | CDTYPE_DOORS
+constexpr uint32_t kSwapCdSolid = 0x20 | 0x02 | 0x01;  // and CDTYPE_OBJS (crates, glass, machines)
+constexpr float kSwapSpotReach = 32.0f;   // a landing spot: nothing this close (a player's radius is 30)
+constexpr float kSwapInsideReach = 24.0f; // the guard: something this close is inside the player
+
+// True if nothing of `flags` is on the straight line from `from` to `to`.
+bool PdSwapLineClear(PPCContext& ctx, uint8_t* base, pd::player::Vec from, pd::player::Vec to, uint32_t flags) {
+  const RicoScratch s(ctx);
+  const uint32_t rooms = RicoSafeRooms(base, s, RicoRoomsAt(ctx, base, s, {from.x, from.y, from.z}));
+  if (pd::player::LoadS16(base, rooms) < 0) return false;  // in no room at all
+  RicoStoreVec(base, s.from, {from.x, from.y, from.z});
+  RicoStoreVec(base, s.to, {to.x, to.y, to.z});
+  PPCContext call = ctx;
+  call.r1.u64 = s.Stack();
+  call.r3.u64 = s.from;
+  call.r4.u64 = rooms;
+  call.r5.u64 = s.to;
+  call.r6.u64 = flags;
+  sub_820E4E88(call, base);  // cd_test_los_oobok_findclosest_autoflags: 0 = it hit something
+  return call.r3.s32 != 0;
+}
+
+// Room for a standing player with its feet at `feet`: nothing within `reach` of its middle,
+// in 8 directions at the chest and at the head, and nothing on its middle line from the
+// knees to just over the head.
+bool PdSwapSpaceClear(PPCContext& ctx, uint8_t* base, pd::player::Vec feet, float reach) {
+  namespace swap = pd::swap;
+  for (const float h : {swap::kChestHeight, swap::kHeadRoom - 25.0f}) {
+    const pd::player::Vec c{feet.x, feet.y + h, feet.z};
+    for (int k = 0; k < 8; ++k) {
+      const float a = float(k) * 0.78539816f;  // 45 degrees
+      const pd::player::Vec to{c.x + std::cos(a) * reach, c.y, c.z + std::sin(a) * reach};
+      if (!PdSwapLineClear(ctx, base, c, to, kSwapCdSolid)) return false;
+    }
+  }
+  const pd::player::Vec chest{feet.x, feet.y + swap::kChestHeight, feet.z};
+  return PdSwapLineClear(ctx, base, chest, {feet.x, feet.y + 25.0f, feet.z}, kSwapCdSolid) &&
+         PdSwapLineClear(ctx, base, chest, {feet.x, feet.y + swap::kHeadRoom, feet.z}, kSwapCdSolid);
+}
+
+// The nearest spot to `want` (feet) with room for a player (PdSwapSpaceClear at `reach`) that
+// can be reached from `anchor` in a straight line (no wall or door between): `want` itself,
+// else rings of 8 at 30, 60, 90 and 120 units, each level and 40 units up and down. No floor
+// is needed (a mid-air spot is fine). False if there is none.
+bool PdSwapFindSpot(PPCContext& ctx, uint8_t* base, pd::player::Vec want, pd::player::Vec anchor, float reach,
+                    pd::player::Vec* out) {
+  namespace swap = pd::swap;
+  int tried = 0;
+  const auto fits = [&](pd::player::Vec f) {
+    ++tried;
+    return PdSwapSpaceClear(ctx, base, f, reach) &&
+           PdSwapLineClear(ctx, base, anchor, {f.x, f.y + swap::kChestHeight, f.z}, kSwapCdWalls);
+  };
+  if (fits(want)) {
+    *out = want;
+    return true;
+  }
+  for (const float r : {30.0f, 60.0f, 90.0f, 120.0f}) {
+    for (const float dy : {0.0f, 40.0f, -40.0f}) {
+      for (int k = 0; k < 8; ++k) {
+        const float a = float(k) * 0.78539816f;
+        const pd::player::Vec f{want.x + std::cos(a) * r, want.y + dy, want.z + std::sin(a) * r};
+        if (fits(f)) {
+          REXLOG_INFO("[swap] TEMP spot ({:.0f}, {:.0f}, {:.0f}) blocked: moved {:.0f} out, {:+.0f} up ({} tried)", want.x,
+                      want.y, want.z, r, dy, tried);  // TEMP_SWAP
+          *out = f;
+          return true;
+        }
+      }
+    }
+  }
+  REXLOG_INFO("[swap] TEMP spot ({:.0f}, {:.0f}, {:.0f}) blocked, no room near it ({} tried)", want.x, want.y, want.z,
+              tried);  // TEMP_SWAP
+  return false;
+}
+
+// The guard after this PC's player landed (pd_swap.h Guard): inside something for a few
+// frames, or pushing the stick for 1 s without moving (not while falling), and it is moved to
+// the nearest spot with room; with none, back to where the teleport started, the explosion
+// due there moved to where it was stuck (so it doesn't land on the player, and a used-up
+// mine still goes away with it on every PC).
+void PdSwapGuardTick(PPCContext& ctx, uint8_t* base, uint32_t me) {
+  namespace swap = pd::swap;
+  namespace pl = pd::player;
+  swap::Guard& g = swap::g_guard;
+  if (!g.active) return;
+  const uint32_t prop = PdSwapPropOf(base, 0);
+  if (!prop || !swap::Alive(base, 0) || --g.frames_left <= 0) {
+    g.active = false;
+    return;
+  }
+  // The feet: vv_manground (it goes down with the player while it falls; the prop's height is
+  // not the eyes: about 76 over the feet when standing).
+  const pl::Vec eye = pl::LoadVec(base, prop + pl::kPropPos);
+  const pl::Vec feet{eye.x, pl::LoadF32(base, me + pl::kManGround), eye.z};
+  g.inside_frames = PdSwapSpaceClear(ctx, base, feet, kSwapInsideReach) ? 0 : g.inside_frames + 1;
+  const float forwards = pl::LoadF32(base, me + 376), sideways = pl::LoadF32(base, me + 368);  // speedforwards/sideways
+  const float fall = pl::LoadF32(base, me + 128);                                              // bdeltapos.y
+  const bool pushing = (std::fabs(forwards) > 0.1f || std::fabs(sideways) > 0.1f) && std::fabs(fall) < 0.5f;
+  const float dx = feet.x - g.still_at.x, dy = feet.y - g.still_at.y, dz = feet.z - g.still_at.z;
+  if (!pushing || dx * dx + dy * dy + dz * dz > swap::kGuardStuckMove * swap::kGuardStuckMove) {
+    g.pushing_frames = 0;
+    g.still_at = feet;
+  } else {
+    ++g.pushing_frames;
+  }
+  if (g.inside_frames < 3 && g.pushing_frames < swap::kGuardStuckFrames) return;
+  g.active = false;
+  const float theta = pl::LoadF32(base, me + pl::kTheta);
+  const int16_t room = pl::LoadS16(base, prop + swap::kPropRooms);
+  pl::Vec spot;
+  if (PdSwapFindSpot(ctx, base, feet, g.anchor, kSwapSpotReach, &spot) &&
+      (std::fabs(spot.x - feet.x) + std::fabs(spot.y - feet.y) + std::fabs(spot.z - feet.z)) > 1.0f) {
+    const bool moved = TestTeleport(ctx, base, me, {spot.x, spot.y + swap::kChestHeight, spot.z}, theta, room, &spot.y);
+    REXLOG_INFO("[swap] guard: {} at ({:.0f}, {:.0f}, {:.0f}), moved to ({:.0f}, {:.0f}, {:.0f}): {}",
+                g.inside_frames >= 3 ? "inside something" : "stuck", feet.x, feet.y, feet.z, spot.x, spot.y, spot.z,
+                moved ? "done" : "FAILED");
+    if (moved) return;
+  }
+  for (swap::Blast& b : swap::g_blasts) {  // the explosion due where it started goes where it was stuck
+    if (b.owner == 0 && std::fabs(b.at.x - g.origin.x) < 2.0f && std::fabs(b.at.z - g.origin.z) < 2.0f) {
+      b.at = eye;
+      for (int r = 0; r < 7; ++r) {
+        b.rooms[r] = pl::LoadS16(base, prop + swap::kPropRooms + uint32_t(r) * 2);
+        if (b.rooms[r] < 0) break;
+      }
+    }
+  }
+  const bool back = TestTeleport(ctx, base, me, {g.origin.x, g.origin.y + swap::kChestHeight, g.origin.z}, theta,
+                                 g.origin_room, &g.origin.y);
+  REXLOG_INFO("[swap] guard: {} at ({:.0f}, {:.0f}, {:.0f}), no room near: back to ({:.0f}, {:.0f}, {:.0f}): {}",
+              g.inside_frames >= 3 ? "inside something" : "stuck", feet.x, feet.y, feet.z, g.origin.x, g.origin.y,
+              g.origin.z, back ? "done" : "FAILED");
+}
+
 // Throwing one mine too many: the oldest of `owner`'s blows up where it is (prop_explode, as
 // the Detonator's bolts: its sync id goes with the explosion, so every copy is deleted).
 void PdSwapTrimMines(PPCContext& ctx, uint8_t* base, int owner) {
@@ -3818,7 +3993,10 @@ void PdSwapTrimMines(PPCContext& ctx, uint8_t* base, int owner) {
 //   - this PC's player (or on the host a simulant) swapped by someone: disarm, blur, move.
 REXCVAR_DEFINE_BOOL(pd_swap_test_selfkill, false, "PerfectDark",
                     "TEMP_SWAP test: kill this PC's player once (player_die_by_shooter, itself as the shooter)");
+REXCVAR_DEFINE_BOOL(pd_swap_test_badspot, false, "PerfectDark",
+                    "TEMP_SWAP test: teleports skip the landing check and land against the mine's surface (the guard's test)");
 void PdSwapBotsTick(PPCContext& ctx, uint8_t* base);
+void PdSwapShotMinesTick(PPCContext& ctx, uint8_t* base);
 void PdSwapPlayerTick(PPCContext& ctx, uint8_t* base) {
   namespace swap = pd::swap;
   namespace pl = pd::player;
@@ -3864,8 +4042,22 @@ void PdSwapPlayerTick(PPCContext& ctx, uint8_t* base) {
         swap::g_teleports.erase(swap::g_teleports.begin() + long(i));
         continue;
       }
-      swap::LandingSpot(base, *m, &t.to, &t.to_room);
-      // The partner: whoever the mine is stuck to, else the closest one near the landing spot.
+      // Where it lands: the mine's spot, or the nearest one near it with room for a player
+      // (the safeguard); with none, the teleport is refused and the mine keeps its use.
+      const swap::Landing landing = swap::LandingSpot(base, *m);
+      t.to_room = landing.room;
+      t.to_air = swap::g_rules.airborne && !landing.on_player;
+      t.anchor = landing.anchor;
+      if (REXCVAR_GET(pd_swap_test_badspot)) {  // TEMP_SWAP: overlapping the surface, for the guard
+        t.to = {landing.anchor.x, landing.anchor.y - swap::kChestHeight, landing.anchor.z};
+      } else if (!PdSwapFindSpot(ctx, base, landing.feet, landing.anchor, kSwapSpotReach, &t.to)) {
+        REXLOG_INFO("[swap] teleport of {}: BLOCKED, no room near the mine", PdSwapName(base, t.who));
+        if (t.who == 0) swap::g_hud_blocked_left60 = 90.0f;
+        swap::g_teleports.erase(swap::g_teleports.begin() + long(i));
+        continue;
+      }
+      // The partner: whoever the mine is stuck to, else the closest one near the landing spot
+      // (from its chest: a player's prop is at its eyes).
       const uint32_t parent = pl::LoadU32(base, m->prop + swap::kPropParent);
       float best = 1e30f;
       for (int n = 0; n < 16; ++n) {
@@ -3877,7 +4069,7 @@ void PdSwapPlayerTick(PPCContext& ctx, uint8_t* base) {
           break;
         }
         const pl::Vec p = pl::LoadVec(base, prop + pl::kPropPos);
-        const float dx = p.x - t.to.x, dz = p.z - t.to.z, dy = p.y - t.to.y;
+        const float dx = p.x - t.to.x, dz = p.z - t.to.z, dy = p.y - (t.to.y + swap::kChestHeight);
         const float d2 = dx * dx + dz * dz;
         const float r = float(swap::g_rules.radius);
         if (d2 <= r * r && std::fabs(dy) <= std::max(r, 150.0f) && d2 < best) {
@@ -3898,8 +4090,9 @@ void PdSwapPlayerTick(PPCContext& ctx, uint8_t* base) {
       }
       t.fired = true;
       t.wait_frames = t.partner >= 0 ? swap::kPartnerLeadFrames : 0;
-      REXLOG_INFO("[swap] teleport of {} to ({:.0f}, {:.0f}, {:.0f}) room {}, partner {}", PdSwapName(base, t.who), t.to.x,
-                  t.to.y, t.to.z, t.to_room, t.partner >= 0 ? PdSwapName(base, t.partner) : "none");
+      REXLOG_INFO("[swap] teleport of {} to ({:.0f}, {:.0f}, {:.0f}) room {}{}, partner {}", PdSwapName(base, t.who),
+                  t.to.x, t.to.y, t.to.z, t.to_room, t.to_air ? " (mid-air kept)" : "",
+                  t.partner >= 0 ? PdSwapName(base, t.partner) : "none");
     }
     if (t.wait_frames-- > 0) {
       ++i;
@@ -3909,23 +4102,38 @@ void PdSwapPlayerTick(PPCContext& ctx, uint8_t* base) {
     const uint32_t prop = PdSwapPropOf(base, t.who);
     swap::Blast b;
     b.at = pl::LoadVec(base, prop + pl::kPropPos);
+    const float feet_before = t.who == 0 ? pl::LoadF32(base, me + pl::kManGround) : b.at.y;
     for (int r = 0; r < 7; ++r) {
       b.rooms[r] = pl::LoadS16(base, prop + swap::kPropRooms + uint32_t(r) * 2);
       if (b.rooms[r] < 0) break;
     }
     bool moved = false;
     if (t.who == 0) {
-      moved = TestTeleport(ctx, base, me, t.to, pl::LoadF32(base, me + pl::kTheta), t.to_room);
+      // The ground is searched for from the chest down; mid-air, the feet keep t.to's height.
+      moved = TestTeleport(ctx, base, me, {t.to.x, t.to.y + swap::kChestHeight, t.to.z}, pl::LoadF32(base, me + pl::kTheta),
+                           t.to_room, t.to_air ? &t.to.y : nullptr);
     } else {
       pl::Vec unused;
       int16_t unused_room;
       float theta = 0.0f;
       PdSwapPlaceOf(base, t.who, &unused, &unused_room, &theta);
-      moved = PdSwapMoveBot(ctx, base, PdSwapChrOf(base, t.who), t.to, t.to_room, theta);
+      // (A simulant is stood on the floor under the spot: chr_move_to_pos finds the ground.)
+      moved = PdSwapMoveBot(ctx, base, PdSwapChrOf(base, t.who), {t.to.x, t.to.y + swap::kChestHeight, t.to.z},
+                            t.to_room, theta);
     }
     swap::Mine* m = swap::FindMine(t.mine);
     REXLOG_INFO("[swap] teleport of {}: {} from ({:.0f}, {:.0f}, {:.0f}) to ({:.0f}, {:.0f}, {:.0f})",
                 PdSwapName(base, t.who), moved ? "done" : "FAILED", b.at.x, b.at.y, b.at.z, t.to.x, t.to.y, t.to.z);
+    if (moved && t.who == 0) {  // the guard watches this PC's player for 2 s (PdSwapGuardTick)
+      swap::Guard& g = swap::g_guard;
+      g = {};
+      g.active = true;
+      g.frames_left = swap::kGuardFrames;
+      g.origin = {b.at.x, feet_before, b.at.z};
+      g.origin_room = b.rooms[0];
+      g.anchor = {t.to.x, t.to.y + swap::kChestHeight, t.to.z};
+      g.still_at = t.to;
+    }
     if (moved) {
       if (t.partner >= 0) PdSwapAddShield(ctx, base, t.who, swap::g_rules.shield);
       // The explosion where it was; a used-up mine goes with it (its copies everywhere).
@@ -3939,6 +4147,11 @@ void PdSwapPlayerTick(PPCContext& ctx, uint8_t* base) {
     }
     swap::g_teleports.erase(swap::g_teleports.begin() + long(i));
   }
+
+  // The safeguard after this PC's player's teleport.
+  PdSwapGuardTick(ctx, base, me);
+  // Mines this PC's player shot.
+  PdSwapShotMinesTick(ctx, base);
 
   // The explosions where teleported players were.
   for (size_t i = 0; i < swap::g_blasts.size();) {
@@ -4049,9 +4262,8 @@ void PdSwapBotsTick(PPCContext& ctx, uint8_t* base) {
     const swap::Mine* m = swap::OldestMine(base, n);
     if (!m || frame < m->frame + swap::kBotMineReadyFrames) continue;
     // An enemy (anyone else) near where it would land.
-    pl::Vec to;
-    int16_t room;
-    swap::LandingSpot(base, *m, &to, &room);
+    const pl::Vec feet = swap::LandingSpot(base, *m).feet;
+    const pl::Vec to{feet.x, feet.y + swap::kChestHeight, feet.z};
     const float r = float(swap::g_rules.radius);
     bool enemy = false;
     for (int o = 0; o < 16 && !enemy; ++o) {
@@ -4070,6 +4282,72 @@ void PdSwapBotsTick(PPCContext& ctx, uint8_t* base) {
     swap::g_teleports.push_back(t);
     swap::g_bot_cooldown60[b] = swap::kBotCooldown60;
     REXLOG_INFO("[swap] {} teleports to its mine {:08X}: an enemy is near it", PdSwapName(base, n), m->obj);
+  }
+}
+
+// Shooting mines (pd_swap_shootable). shot_create's hook (PdRicoShot, every PC, every
+// player's shot; r1 frame: the start at 144(r1), r31 = the hand): on the shooter's own PC, a
+// shot whose line passes within kShotRadius of another player's (or simulant's) placed mine
+// destroys it. Mines stuck in players are left out (that shot is at the player). The mine is
+// blown up in the player tick (PdSwapShotMinesTick), not inside the shot.
+constexpr float kSwapShotRadius = 20.0f;  // units around a mine's centre (it is about 25 across)
+void PdSwapShotHit(PPCContext& ctx, uint8_t* base) {
+  namespace swap = pd::swap;
+  namespace pl = pd::player;
+  if (!swap::g_rules.shootable || swap::g_mines.empty()) return;
+  const uint32_t player = pl::LoadU32(base, pl::kGVars + 1188);  // g_Vars.currentplayer: the shooter
+  if (!player || player != pl::Player(base, 0)) return;          // decided on the shooter's PC
+  const uint32_t hand = player + pd::custom::kPlayerHands + ctx.r31.u32 * pd::custom::kHandSize;
+  const pl::Vec from = pl::LoadVec(base, ctx.r1.u32 + 144);
+  const pl::Vec end = pl::LoadVec(base, hand + pd::ricochet::kHandHitPos);  // where the shot ended
+  const float sx = end.x - from.x, sy = end.y - from.y, sz = end.z - from.z;
+  const float len2 = sx * sx + sy * sy + sz * sz;
+  if (len2 < 1.0f) return;
+  const float len = std::sqrt(len2);
+  // A little past where it ended: a mine on the wall it hit is half in front of it.
+  const float reach = (len + kSwapShotRadius) / len;
+  for (const swap::Mine& m : swap::g_mines) {
+    if (m.owner == 0 || !swap::MineLive(base, m)) continue;
+    const uint32_t parent = pl::LoadU32(base, m.prop + swap::kPropParent);
+    if (parent && (base[parent] == swap::kPropTypeChr || base[parent] == swap::kPropTypePlayer)) continue;
+    const pl::Vec at = pl::LoadVec(base, m.prop + pl::kPropPos);
+    // The closest point of the shot's line to the mine (clamped to the line).
+    const float t = std::clamp(((at.x - from.x) * sx + (at.y - from.y) * sy + (at.z - from.z) * sz) / len2, 0.0f, reach);
+    const float dx = from.x + sx * t - at.x, dy = from.y + sy * t - at.y, dz = from.z + sz * t - at.z;
+    if (dx * dx + dy * dy + dz * dz > kSwapShotRadius * kSwapShotRadius) continue;
+    if (std::find(swap::g_shot_mines.begin(), swap::g_shot_mines.end(), m.obj) == swap::g_shot_mines.end()) {
+      swap::g_shot_mines.push_back(m.obj);
+    }
+  }
+}
+
+// The mines this PC's player shot blow up (prop_explode, as one mine too many: the explosion
+// takes the mine's sync id, so its copy goes on every PC). Its owner bits become the shooter
+// first: a kill from that explosion is the shooter's.
+void PdSwapShotMinesTick(PPCContext& ctx, uint8_t* base) {
+  namespace swap = pd::swap;
+  namespace pl = pd::player;
+  for (size_t i = 0; i < swap::g_shot_mines.size();) {
+    swap::Mine* m = swap::FindMine(swap::g_shot_mines[i]);
+    if (!m || !swap::MineLive(base, *m)) {
+      swap::g_shot_mines.erase(swap::g_shot_mines.begin() + long(i));
+      continue;
+    }
+    const uint32_t hidden = pl::LoadU32(base, m->obj + swap::kObjHidden);
+    const uint32_t shooter = uint32_t(pd::chr::ChrIndexOfMpNumber(base, 0)) & 0xF;
+    pl::StoreU32(base, m->obj + swap::kObjHidden, (hidden & 0x0FFFFFFF) | (shooter << 28));
+    PPCContext call = ctx;
+    call.r1.u64 = ctx.r1.u32 - 0x600;
+    call.r3.u64 = m->prop;
+    call.r4.u64 = swap::g_rules.blast;
+    sub_82205A18(call, base);  // prop_explode: false if no explosion slot is free (tried next frame)
+    if (!call.r3.u32) {
+      ++i;
+      continue;
+    }
+    REXLOG_INFO("[swap] mine {:08X} of {} shot by {}: blew up", m->obj, PdSwapName(base, m->owner), PdSwapName(base, 0));
+    swap::DeleteMineCopy(base, *m);
+    swap::g_shot_mines.erase(swap::g_shot_mines.begin() + long(i));
   }
 }
 
@@ -4308,11 +4586,16 @@ void TestSetLook(uint8_t* base, uint32_t player, float theta, float verta) {
 // height, reset bond2 and the camera's copy, and put the prop in its new room.
 // False if no room there has a floor below `want`.
 //
+// With `air_feet` (the Swap Mine's mid-air teleports) the feet go to that height instead,
+// when it is above the floor (the game's own fall then takes over), and a point with no
+// floor under it at all is accepted too (in the first room found): the player falls out of
+// the level, as walking off its edge would.
+//
 // `first_room` (if > 0) is tried first: room bounding boxes overlap, so a point
 // can be "in" several rooms and only some have the floor under it (test T0: the
 // first room found had no ground there and the player fell out of the level).
 bool TestTeleport(PPCContext& ctx, uint8_t* base, uint32_t player, pd::player::Vec want, float theta,
-                  int16_t first_room) {
+                  int16_t first_room, const float* air_feet) {
   namespace pl = pd::player;
   const uint32_t prop = pl::PropOf(base, player);
   if (!prop) return false;
@@ -4353,6 +4636,8 @@ bool TestTeleport(PPCContext& ctx, uint8_t* base, uint32_t player, pd::player::V
   // With no floor below the point it returns about -4.29e9 (N64: -4294967296).
   int16_t room = -1;
   float ground = 0.0f;
+  int16_t first_valid = -1;  // for a mid-air point with no floor under it
+  float no_ground = 0.0f;    // what the ground search answered there
   for (const int16_t r : candidates) {
     if (r <= 0) continue;
     pl::StoreS16(base, rooms, r);
@@ -4375,13 +4660,21 @@ bool TestTeleport(PPCContext& ctx, uint8_t* base, uint32_t player, pd::player::V
       ground = g;
       break;
     }
+    if (first_valid < 0) {
+      first_valid = r;
+      no_ground = g;
+    }
+  }
+  if (room <= 0 && air_feet && first_valid > 0) {
+    room = first_valid;
+    ground = no_ground;
   }
   if (room <= 0) return false;
   pl::StoreS16(base, rooms, room);
   pl::StoreS16(base, rooms + 2, -1);
 
   pl::Vec at = want;
-  at.y = ground + pl::LoadF32(base, player + pl::kEyeHeight);
+  at.y = (air_feet ? std::max(*air_feet, ground) : ground) + pl::LoadF32(base, player + pl::kEyeHeight);
   pl::StoreF32(base, player + pl::kManGround, ground);
   pl::StoreF32(base, player + pl::kGround, ground);
   TestSetLook(base, player, theta, 0.0f);
@@ -4395,6 +4688,7 @@ bool TestTeleport(PPCContext& ctx, uint8_t* base, uint32_t player, pd::player::V
   pl::StoreVec(base, prop + pl::kPropPos, at);
   pl::StoreVec(base, player + pl::kPrevPos, at);
   pl::StoreVec(base, player + pl::kShotSpeed, {});  // no knockback carried over
+  if (air_feet) pl::StoreF32(base, player + 128, 0.0f);  // bdeltapos.y: a mid-air landing falls from rest
 
   call = ctx;
   call.r1.u64 = pos - 0x200;

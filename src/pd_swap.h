@@ -108,6 +108,8 @@ struct Rules {
   float credit_window = 5.0f;  // the swapped player's death within this goes to the player (0 = off)
   int32_t pickup_mines = 3;    // mines from picking the weapon up
   bool bot_teleport = true;    // simulants holding it teleport to their mines (pd_swap_bot_teleport)
+  bool airborne = true;        // a teleport keeps the mine's height (mid-air: you fall); false = onto the floor
+  bool shootable = true;       // other players' shots destroy a mine
 };
 inline Rules g_rules;
 
@@ -115,14 +117,15 @@ inline bool operator!=(const Rules& a, const Rules& b) {
   return a.max_mines != b.max_mines || a.mine_uses != b.mine_uses || a.charge != b.charge || a.radius != b.radius ||
          a.shield != b.shield || a.blast != b.blast || a.blast_delay != b.blast_delay || a.blur != b.blur ||
          a.disarm != b.disarm || a.turnaround != b.turnaround || a.credit_window != b.credit_window ||
-         a.pickup_mines != b.pickup_mines || a.bot_teleport != b.bot_teleport;
+         a.pickup_mines != b.pickup_mines || a.bot_teleport != b.bot_teleport || a.airborne != b.airborne ||
+         a.shootable != b.shootable;
 }
 
 // The host blob (as the other custom weapons'): [version], then u16s (big-endian), in the
 // order of Rules; seconds x10.
 constexpr uint32_t kBlobKey = 0x53574150;  // "SWAP"
-constexpr uint8_t kBlobVersion = 2;        // 2: the mine (1 was the gun)
-constexpr int kBlobValues = 13;
+constexpr uint8_t kBlobVersion = 3;        // 3: + airborne, shootable (2: the mine; 1 was the gun)
+constexpr int kBlobValues = 15;
 
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
   const int32_t values[kBlobValues] = {r.max_mines,
@@ -137,7 +140,9 @@ inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
                                        r.turnaround ? 1 : 0,
                                        int32_t(r.credit_window * 10.0f + 0.5f),
                                        r.pickup_mines,
-                                       r.bot_teleport ? 1 : 0};
+                                       r.bot_teleport ? 1 : 0,
+                                       r.airborne ? 1 : 0,
+                                       r.shootable ? 1 : 0};
   std::vector<uint8_t> blob{kBlobVersion};
   for (const int32_t v : values) {
     const uint32_t u = uint32_t(std::clamp(v, 0, 0xFFFF));
@@ -162,6 +167,8 @@ inline bool DecodeBlob(const std::vector<uint8_t>& blob, Rules* r) {
   r->credit_window = float(at(10)) / 10.0f;
   r->pickup_mines = at(11);
   r->bot_teleport = at(12) != 0;
+  r->airborne = at(13) != 0;
+  r->shootable = at(14) != 0;
   return true;
 }
 
@@ -385,8 +392,10 @@ struct Teleport {
   bool fired = false;         // the charge is over: the partner was told, the move follows
   int partner = -1;           // whom it swaps with (-1 = nobody)
   int wait_frames = 0;        // frames left before the move (the partner's PC hears first)
-  pl::Vec to{};               // the landing spot
+  pl::Vec to{};               // the landing spot (feet)
   int16_t to_room = -1;
+  bool to_air = false;        // keep the height (pd_swap_airborne, not on a player)
+  pl::Vec anchor{};           // LandingSpot's anchor
 };
 inline std::vector<Teleport> g_teleports;
 constexpr int kPartnerLeadFrames = 3;  // frames between the marked hit and the move
@@ -404,37 +413,84 @@ struct Blast {
 inline std::vector<Blast> g_blasts;
 constexpr int kBlastMostTries = 600;  // no free explosion slot for 10 s: dropped
 
-// Where a teleport to mine `m` lands: next to it on a floor, under it on a ceiling, a step
-// out of a wall (along the mine's up axis, which is the surface's normal: a stuck mine lies
-// flat on its surface), or where the player it is stuck to stands. TestTeleport then finds
-// the floor under the spot.
-inline void LandingSpot(const uint8_t* base, const Mine& m, pl::Vec* to, int16_t* room) {
+// Where a teleport to mine `m` aims (the feet of whoever teleports):
+//   - stuck in a player or simulant: where they stand (onto the floor there);
+//   - on anything else (the world, a door, an object) it lies flat on a surface, whose
+//     normal is the mine's up axis:
+//       a floor: on the mine;
+//       a ceiling: the head just under it;
+//       a wall: a step out along the normal (a player's radius is 30), the eyes at the
+//       mine's height (a mine thrown at eye level is a standing teleport; one high on a
+//       wall lands in the air there).
+// With pd_swap_airborne the height is kept (the player may land in mid-air and fall); else
+// the player is stood on the floor under the spot. `anchor` is a point just off the mine's
+// surface: a landing spot must be reachable from there in a straight line (no wall or door
+// in between), so the safeguard's search (main.cpp PdSwapFindSpot) never lands on the far
+// side of the wall the mine is on.
+constexpr uint8_t kPropTypeChr = 3;
+constexpr uint8_t kPropTypePlayer = 6;
+constexpr float kChestHeight = 60.0f;   // from the feet: the height lines are tested at
+constexpr float kHeadRoom = 175.0f;     // feet to just over the head (a standing player)
+constexpr float kEyeLevel = 159.0f;     // feet to the eyes (a standing player; prop y is at the eyes)
+struct Landing {
+  pl::Vec feet{};
+  pl::Vec anchor{};
+  int16_t room = -1;      // the mine's room (tried first for the floor)
+  bool on_player = false;
+};
+inline Landing LandingSpot(const uint8_t* base, const Mine& m) {
+  Landing l;
   const uint32_t parent = pl::LoadU32(base, m.prop + kPropParent);
-  if (parent) {  // stuck to a player or a simulant: where they are
-    *to = pl::LoadVec(base, parent + pl::kPropPos);
-    *room = pl::LoadS16(base, parent + kPropRooms);
-    return;
+  const uint8_t parent_type = parent ? base[parent] : 0;
+  if (parent && (parent_type == kPropTypeChr || parent_type == kPropTypePlayer)) {
+    l.feet = l.anchor = pl::LoadVec(base, parent + pl::kPropPos);
+    l.room = pl::LoadS16(base, parent + kPropRooms);
+    l.on_player = true;
+    return l;
   }
   const pl::Vec at = pl::LoadVec(base, m.prop + pl::kPropPos);
   pl::Vec up = pl::LoadVec(base, m.obj + kObjRealRot + 12);
   const float len = std::sqrt(up.x * up.x + up.y * up.y + up.z * up.z);
   if (len > 1e-4f) up = {up.x / len, up.y / len, up.z / len};
-  *room = pl::LoadS16(base, m.prop + kPropRooms);
+  l.room = pl::LoadS16(base, m.prop + kPropRooms);
+  if (up.y < -0.7f && at.y <= m.thrown_y) up = {-up.x, -up.y, -up.z};  // upside down on a floor (a simulant's)
+  l.anchor = {at.x + up.x * 8.0f, at.y + up.y * 8.0f, at.z + up.z * 8.0f};
   if (up.y > 0.7f) {
-    *to = {at.x, at.y + 30.0f, at.z};  // a floor
-  } else if (up.y < -0.7f && at.y > m.thrown_y) {
-    // Upside down and above the hand it left: a ceiling. (A simulant's mine can also lie
-    // upside down on a floor, below the hand: that is a floor, below.)
-    *to = {at.x, at.y - 40.0f, at.z};
+    l.feet = {at.x, at.y + 2.0f, at.z};  // a floor
   } else if (up.y < -0.7f) {
-    *to = {at.x, at.y + 30.0f, at.z};  // a floor, upside down
+    l.feet = {at.x, at.y - kHeadRoom, at.z};  // a ceiling
   } else {
-    // A wall: a step out along the horizontal normal (a player's radius is 30).
     const float h = std::sqrt(up.x * up.x + up.z * up.z);
     const float k = h > 1e-4f ? 45.0f / h : 0.0f;
-    *to = {at.x + up.x * k, at.y, at.z + up.z * k};
+    l.feet = {at.x + up.x * k, at.y - kEyeLevel, at.z + up.z * k};  // a wall
   }
+  return l;
 }
+
+// The safeguard after a landing (main.cpp PdSwapGuardTick; this PC's own player only): for
+// kGuardFrames it watches for the player being inside something (a door closing on it), or
+// pushing the stick without moving, and then moves it to the nearest clear spot (or back
+// where it came from, with that spot's explosion moved to where it was stuck).
+constexpr int kGuardFrames = 120;          // 2 s
+constexpr int kGuardStuckFrames = 60;      // 1 s pushing without moving
+constexpr float kGuardStuckMove = 10.0f;   // units: less than this in kGuardStuckFrames is stuck
+struct Guard {
+  bool active = false;
+  int frames_left = 0;
+  pl::Vec origin{};         // feet where the teleport started
+  int16_t origin_room = -1;
+  pl::Vec anchor{};         // reachability for the search: where it landed
+  pl::Vec still_at{};       // position when the stick-push count started
+  int pushing_frames = 0;
+  int inside_frames = 0;
+};
+inline Guard g_guard;
+
+// "BLOCKED" on the HUD (seconds left): the teleport found no clear spot near the mine.
+inline std::vector<uint32_t> g_shot_mines;  // mines this PC's player shot, to blow up (main.cpp)
+inline std::vector<uint32_t> g_temp_doors;  // TEMP_SWAP: the stage's door setup objects (main.cpp)
+inline std::atomic<float> g_hud_blocked{0.0f};
+inline float g_hud_blocked_left60 = 0.0f;  // game thread
 
 // ---- The swapped player's side ----------------------------------------------------------
 
@@ -493,6 +549,10 @@ inline void Reset() {
   std::fill(std::begin(g_bot_cooldown60), std::end(g_bot_cooldown60), 0.0f);
   g_hud_charge = 0.0f;
   g_hud_swapped = 0.0f;
+  g_hud_blocked = 0.0f;
+  g_hud_blocked_left60 = 0.0f;
+  g_guard = {};
+  g_shot_mines.clear();
   g_hud_swapped_left60 = 0.0f;
   std::lock_guard<std::mutex> lock(g_hud_mutex);
   g_hud_marks.clear();

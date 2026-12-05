@@ -1,0 +1,71 @@
+# Scenario "swap-air" (TEMP_SWAP, 2 copies, -ExtraArgs pd_file_override): mid-air teleports.
+# The host throws a mine up at a wall or ceiling and teleports to it, its position tracked
+# every 6 frames (a fall shows as y going down); then the same with pd_swap_airborne off (the
+# old: stood on the floor under it). Also logs the stage's doors ("[swap] TEMP door").
+# Runs after lobby-host.txt.
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+give 0x50
+equip 0x50
+wait 2000
+tp near Zqclient 700
+wait 300
+face Zqclient 30 180        # away from Zqclient, up at 30 degrees
+wait 500
+log swap-air: high throw
+trig 0 255 60
+wait 2500
+btn rb                       # Teleport
+wait 1500
+track 6
+log swap-air: high teleport
+trig 0 255 60
+wait 3000
+track off
+pos high-after
+shot air-high
+btn rb                       # Throw again
+wait 1500
+tp near Zqclient 700
+wait 300
+face Zqclient 70 180        # away from Zqclient, nearly straight up
+wait 500
+log swap-air: ceiling throw
+trig 0 255 60
+wait 2500
+btn rb                       # Teleport
+wait 1500
+track 6
+log swap-air: ceiling teleport
+trig 0 255 60
+wait 3000
+track off
+pos ceiling-after
+shot air-ceiling
+btn rb                       # Throw again
+wait 1500
+cvar pd_swap_airborne false
+tp near Zqclient 700
+wait 300
+face Zqclient 30 180        # away from Zqclient, up at 30 degrees
+wait 500
+log swap-air: high-floor throw
+trig 0 255 60
+wait 2500
+btn rb                       # Teleport
+wait 1500
+track 6
+log swap-air: high-floor teleport
+trig 0 255 60
+wait 3000
+track off
+pos high-floor-after
+shot air-high-floor
+btn rb                       # Throw again
+wait 1500
+log swap-air: END

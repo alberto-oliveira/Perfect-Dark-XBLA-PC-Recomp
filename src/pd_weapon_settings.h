@@ -162,6 +162,10 @@ inline const std::vector<Section>& Sections() {
             "Swap credit: the swapped player's death within this many seconds counts as your kill (0 = off).", true},
            {"pd_swap_pickup_mines", "Mines you get from picking the weapon up: 1-10.", true},
            {"pd_swap_bot_teleport", "true = simulants holding it teleport to their mines when an enemy is near one.", true},
+           {"pd_swap_airborne",
+            "true = a teleport keeps the mine's height: you can land in mid-air and fall (false = onto the floor under it).",
+            true},
+           {"pd_swap_shootable", "true = other players can shoot your mines to destroy them.", true},
        }},
   };
   return sections;

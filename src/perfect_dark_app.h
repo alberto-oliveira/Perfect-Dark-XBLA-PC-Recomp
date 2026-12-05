@@ -6783,6 +6783,7 @@ class PerfectDarkApp : public rex::ReXApp {
   // The Swap Mine (pd_swap.h), from the game thread's numbers (main.cpp PdSwapFrame):
   //   - while this PC's player charges a teleport: "TELEPORT 0.3" at the top of the picture;
   //   - after it was swapped by someone: "SWAPPED by <name>" for 2 s (magenta);
+  //   - when its teleport found no room near the mine: "BLOCKED" for 1.5 s (magenta);
   //   - while it holds the Swap Mine: a small cyan hexagon on each of its own mines, seen
   //     through walls, with the teleports left on it; the oldest one (the next teleport)
   //     drawn bigger and brighter, with "NEXT".
@@ -6790,6 +6791,7 @@ class PerfectDarkApp : public rex::ReXApp {
     namespace swap = pd::swap;
     const float charge = swap::g_hud_charge.load();
     const float swapped = swap::g_hud_swapped.load();
+    const float blocked = swap::g_hud_blocked.load();
     std::string swapped_name;
     std::vector<swap::MineMark> marks;
     {
@@ -6797,7 +6799,7 @@ class PerfectDarkApp : public rex::ReXApp {
       swapped_name = swap::g_hud_swapped_name;
       marks = swap::g_hud_marks;
     }
-    if (charge <= 0.0f && swapped <= 0.0f && marks.empty()) return;
+    if (charge <= 0.0f && swapped <= 0.0f && blocked <= 0.0f && marks.empty()) return;
     ImGuiIO& io = ImGui::GetIO();
     const PictureRect pic = PicturePixels(io);
     const float scale = pic.h / 720.0f;
@@ -6818,6 +6820,8 @@ class PerfectDarkApp : public rex::ReXApp {
     if (charge > 0.0f) {
       std::snprintf(text, sizeof(text), "TELEPORT  %.1f", charge);
       box(text, cyan);
+    } else if (blocked > 0.0f) {
+      box("BLOCKED", magenta);
     } else if (swapped > 0.0f) {
       std::snprintf(text, sizeof(text), "SWAPPED by %s", swapped_name.c_str());
       box(text, magenta);

@@ -1,0 +1,24 @@
+# Scenario "swap-shoot", client: shoots the host's Swap Mine from 110 units.
+# Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 5000
+give 2
+equip 2
+waitsignal placed 1 90
+tp -1100 -600 602
+look 90 0
+wait 1000
+pos client-aim
+shot shoot-swap-before
+log swap-shoot: client fires at the Swap Mine
+trig 0 255 100
+wait 400
+trig 0 255 100
+wait 1500
+shot shoot-swap-after
+signal shot
+wait 4000
+log swap-shoot: END

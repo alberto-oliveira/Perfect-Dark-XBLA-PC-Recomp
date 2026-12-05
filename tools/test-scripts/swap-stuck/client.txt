@@ -1,0 +1,7 @@
+# Scenario "swap-stuck", client: Ready, then stands by. Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 75000
+log swap-stuck: END
