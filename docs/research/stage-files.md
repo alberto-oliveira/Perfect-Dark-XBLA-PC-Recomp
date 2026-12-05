@@ -105,6 +105,7 @@ python -I tools\maps\metrics.py C:\pd-unpack\files
   - **At 0x821039C0, f13 = gravity and r11 = the current player.** The new fall speed is computed at 0x821039C8. A midasm hook at 0x821039C0 that scales f13 gives low gravity.
   - A **jump pad** sets +128 to an upward speed and lifts +116 one unit above the ground, so the fall code takes over.
   - Falling for more than 4 s kills the player (N64 `TICKS(240)`), so arcs must stay shorter.
+  - The sideways push tops out at about 11.7 units per 60th (Spires R4: asking for 12.8 or 14 flew the same ~1890 units in 161 frames). A jump longer than about 1500 units needs a longer flight, i.e. a higher apex: Spires' roof pads fly 1950 with an apex of 1150 (182 frames). One host crash (lr 0x820D8644, in sub_820D8548) happened once during that work and didn't come back on the next run.
 - **DIE floors:** a player dies when standing within 20 units of a DIE tile (N64 bondwalk.c:945); this also applies to AI chrs and hoverbikes.
 - **Still open:**
   - the env (fog/sky) choice for a stage number (N64 `env_choose_and_apply`, env.c:302; step 5)

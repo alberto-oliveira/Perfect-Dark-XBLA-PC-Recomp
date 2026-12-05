@@ -38,7 +38,7 @@ T = 40                                          # wall and slab thickness
 Z = 2000                                        # everything's half length (z)
 ROOF = 2000                                     # the roofs' floor
 CEIL = ROOF - T                                 # the atria's ceiling
-TOP = 2900                                      # the chasms' and roofs' top (open sky)
+TOP = 3400                                      # the chasms' and roofs' top (open sky)
 DEEP = -2500                                    # the canyon's deadly floor
 BOTTOM = -400                                   # where a chasm's play space meets its depths
 MX = 800                                        # the Middle: x -800..800
@@ -360,6 +360,55 @@ for r, c, heights in ((W, cW, [0] + HW), (M, cW, [0] + HW), (M, cE, [0] + HE), (
         for z0, z1 in free_spans(r, c, y):
             if z1 - z0 >= 450:
                 glass_wall(r, c, y, z0, z1, height)
+# ---- the roofs: a tower, jump pads, teleporters, ducts and vents --------------------------
+# No parapets: the roofs' chasm edges are open (a fall), only the map's outer edges
+# have invisible barriers. Low cover from ducts, AC units and vent housings,
+# never along an edge.
+# The Middle's roof tower: 3 x 3 m, 6 m up, a ladder on its north face.
+TWR_M = (-150, -1650, 150, -1350)
+Mroof.block((TWR_M[0], ROOF, TWR_M[1]), (TWR_M[2], 2600, TWR_M[3]), tex=TEX["facade"], top=TEX["deck"])
+Mroof.ladder((-50, ROOF, TWR_M[3] + 4), (50, 2600, TWR_M[3] + 4), top=(0, 2600, -1500), face="+z")
+# Jump pads across each chasm, roof to roof, both ways. The sideways push tops out
+# at ~11.7 units per 60th (measured: asking for 12.8 or 14 flew the same ~1890), so a
+# long jump needs a long flight: pads near the edges (~19.5 m to fly) and a 11.5 m
+# apex give ~3 s in the air at ~10.7 a 60th (a fall over 4 s kills, so not higher).
+JA = 1150                                       # apex over the roofs (the sky is at TOP)
+Wroof.jump_pad((-2550, ROOF, 1700), (-600, ROOF, 1700), apex=JA)
+Mroof.jump_pad((-650, ROOF, -1100), (-2600, ROOF, -1100), apex=JA)
+Mroof.jump_pad((650, ROOF, 1100), (2600, ROOF, 1100), apex=JA)
+Eroof.jump_pad((2550, ROOF, -1700), (600, ROOF, -1700), apex=JA)
+# Teleporters: the West roof <-> the top of chasm W's tower (a perch over the
+# broken bridge), the East roof -> the Middle's roof tower.
+TW_TOP = ((TWR_W[0] + TWR_W[2]) / 2, 2600, (TWR_W[1] + TWR_W[3]) / 2)
+Wroof.teleporter((-3100, ROOF, 0), (TW_TOP[0] + 40, 2600, TW_TOP[2] + 80), facing=90)
+cW.teleporter((TWR_W[0] + 70, 2600, TWR_W[1] + 70), (-3000, ROOF, 300), facing=90)
+Eroof.teleporter((3100, ROOF, 0), (0, 2600, -1500), facing=0)
+# ...and from the end buildings' ground floors up into the Middle's top galleries
+W.teleporter((-3200, 0, 1700), (-625, HW[2], 1700), facing=180)
+E.teleporter((3200, 0, -1700), (625, HE[2], -1700), facing=0)
+# ducts (long, waist high: cover), AC units, vent housings
+for x0, x1 in ((-450, -330), (330, 450)):
+    for z0, z1 in ((-900, -250), (250, 900)):
+        Mroof.block((x0, ROOF, z0), (x1, ROOF + 100, z1), tex=TEX["steel"])
+for r, side in ((Wroof, -1), (Eroof, 1)):
+    for (u, z) in ((2950, -1100), (3050, 900), (2800, -250)):
+        x0, x1 = xs(side, u - 90, u + 90)
+        r.block((x0, ROOF, z - 70), (x1, ROOF + 120, z + 70), tex=TEX["steel"])       # AC units
+    x0, x1 = xs(side, 3150, 3250)
+    r.block((x0, ROOF, 1200), (x1, ROOF + 90, 1900), tex=TEX["steel"])                 # a duct
+for (x, z) in ((-300, 1500), (300, -500), (-650, 300)):
+    Mroof.block((x - 60, ROOF, z - 60), (x + 60, ROOF + 70, z + 60), tex=TEX["steel"])    # vent housings
+# pipes along the atria's outer walls (drawn only, overhead)
+for r, wall_x, side in ((W, -UX, 1), (E, UX, -1), (M, None, 0)):
+    for y in (420, 1020, 1620):
+        for k, d in enumerate((0, 50)):
+            if wall_x is None:
+                for z in (-Z, Z - 40):
+                    r.block((-VX, y + d, z), (VX, y + d + 30, z + 40), tex=TEX["steel"], collide=False)
+            else:
+                x0, x1 = sorted((wall_x, wall_x + side * 40))
+                r.block((x0, y + d, -Z), (x1, y + d + 30, Z), tex=TEX["steel"], collide=False)
+
 # ---- spawns and weapons (provisional) ---------------------------------------------------
 MAP.spawn((-3000, 0, 1200), 90)
 MAP.spawn((-3000, 0, -1200), 90)

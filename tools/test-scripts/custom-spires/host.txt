@@ -10,6 +10,9 @@
 #      out the respawn, 20 s): a facade window shot out and walked through, a
 #      glass stretch and the all-glass bridge shot out from under the player, a
 #      fall into the canyon.
+#  R4  the roof jump pads (all four), the teleporters (roofs, the W tower's top
+#      and back, the ground floors), the roof tower's ladder, a drop off the
+#      Middle roof onto a bridge.
 # tp finds the floor in the map's tiles: glass isn't one, so glass bridges are
 # entered from their doorways (the tunnel's floor).
 # Game theta: 0 = +z (north), 90 = -x (west), 180 = -z (south), 270 = +x (east).
@@ -344,6 +347,91 @@ wait 200
 stick 0 32000 600
 wait 2000
 pos drop-covered
+# ==== R4: the roofs and towers ====
+# roof jump: West roof -> the Middle roof (eye ~2159, x ~ -450)
+tp -2750 2050 1700 270
+look 270 0
+wait 400
+stick 0 32000 600
+wait 4500
+pos rjump-w-m
+# roof jump: the Middle roof -> the West roof (x ~ -2750)
+tp -450 2050 -1100 90
+look 90 0
+wait 400
+stick 0 32000 600
+wait 4500
+pos rjump-m-w
+# roof jump: the Middle roof -> the East roof (x ~ 2750)
+tp 450 2050 1100 270
+look 270 0
+wait 400
+stick 0 32000 600
+wait 4500
+pos rjump-m-e
+# roof jump: the East roof -> the Middle roof (x ~ 450)
+tp 2750 2050 -1700 90
+look 90 0
+wait 400
+stick 0 32000 600
+wait 4500
+pos rjump-e-m
+# teleport: West roof -> the top of chasm W's tower (eye ~2759)
+tp -3100 2050 150 180
+look 180 0
+wait 400
+stick 0 32000 400
+wait 1500
+pos tele-roof-tower-w
+shot spires-tower-w-top
+# teleport: the tower's top -> back to the West roof (-3000, 300)
+tp -1900 2650 -880 135
+look 135 0
+wait 400
+stick 0 32000 450
+wait 1500
+pos tele-tower-roof-w
+# teleport: East roof -> the Middle's roof tower (eye ~2759)
+tp 3100 2050 150 180
+look 180 0
+wait 400
+stick 0 32000 400
+wait 1500
+pos tele-roof-tower-m
+# teleport: the West ground floor -> the Middle's 1700 west gallery
+tp -3200 50 1850 180
+look 180 0
+wait 400
+stick 0 32000 400
+wait 1500
+pos tele-w-ground
+# teleport: the East ground floor -> the Middle's 1400 east gallery
+tp 3200 50 -1850 0
+look 0 0
+wait 400
+stick 0 32000 400
+wait 1500
+pos tele-e-ground
+# the roof tower's ladder (north face) -> its top (eye ~2759)
+tp 0 2050 -1150 180
+look 180 0
+wait 400
+stick 0 32000 4500
+wait 500
+pos ladder-roof-tower
+shot spires-roof-tower-top
+# a drop off the Middle roof's west edge onto W 1700 (north) below (eye ~1859)
+tp -700 2050 1480 90
+look 90 0
+wait 400
+stick 0 32000 700
+wait 2000
+pos drop-roof
+tp 0 2050 1700 180
+look 180 5
+wait 700
+shot spires-roof-details
+
 # a facade window: the West's ground floor, shoot the window at z -625 out, walk out
 tp -2600 50 -625 270
 look 270 0
