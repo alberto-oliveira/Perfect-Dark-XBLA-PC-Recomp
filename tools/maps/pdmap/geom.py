@@ -346,7 +346,7 @@ class Map:
                     return op
         raise ValueError(f"rooms {a.name} and {b.name} do not touch (or no overlap for this opening)")
 
-    def door(self, a, b, at, width=220, height=260, bottom=None, slider=False, auto=True, rusty=False):
+    def door(self, a, b, at, width=220, height=260, bottom=None, slider=False, auto=True, rusty=False, a52=False):
         """A doorway in the wall rooms a and b share: centred at `at` along the
         wall, `width` wide, from `bottom` (default: the higher of the two
         floors) up `height`. slider=True puts a sliding door in it (it closes
@@ -354,9 +354,14 @@ class Map:
         pressing the action button. rusty=True: a sliding door that sticks, as
         Skedar Ruins' doors (OBJFLAG3_DOOR_STICKY): while it moves it now and
         then jams with sparks, and half the time it stops dead and has to be
-        pushed again."""
+        pushed again. a52=True: Area 52's automatic double door instead (it
+        splits across the middle, the halves opening up and down)."""
         op = self._doorway(a, b, at, width, height, bottom)
-        if slider or rusty:
+        if a52:
+            # Area 52's automatic double door: it splits across the middle (the
+            # top half rises, the bottom half sinks)
+            self.objects.append(("door_a52", dict(opening=op)))
+        elif slider or rusty:
             self.objects.append(("door", dict(opening=op, automatic=auto and not rusty, rusty=rusty)))
         return op
 
@@ -413,6 +418,65 @@ class Map:
         # the shaft, where no generated waypoints go
         self.lifts.append(dict(stops=[(x, r.lo[1], z) for r in rooms], waits=waits,
                                exclude=(x - hx, z - hz, x + hx, z + hz)))
+
+    def elevator(self, rooms, x, z, sides, axis="z", wait=160, tex=None):
+        """Grid's enclosed elevator at (x, z) through 2 to 4 stacked rooms (bottom
+        first): a cab (2.64 x 3 m, 2.25 m high) in a shaft. The shaft's walls are
+        blocks standing in each room, from its floor to its ceiling (the next
+        room's floor slab); each stop has a doorway with Grid's sliding double
+        door, which the game opens only while the cab is there. sides[k] = the
+        side of the shaft stop k's doorway is on, "+" or "-" along `axis` ("z":
+        the doors face north/south, "x": east/west). The bots wait `wait` units
+        in front of each doorway and ride it."""
+        from .objects import CAB_HALF_ACROSS, CAB_HALF_ALONG, CAB_HEIGHT, LIFT_DOOR_HALF, LIFT_DOOR_HEIGHT
+        if not 2 <= len(rooms) <= 4 or len(sides) != len(rooms):
+            raise ValueError("elevator: 2 to 4 rooms, one side each")
+        ax = AXES[axis]
+        ac = 0 if ax == 2 else 2                       # the across axis
+        c = {0: x, 2: z}
+        ha, hl = CAB_HALF_ACROSS + 8, CAB_HALF_ALONG + 5   # the shaft's inside
+        T = 20                                         # its walls
+        plane = CAB_HALF_ALONG + 9                     # the doors' plane, as Grid's (159)
+
+        def box(a0, a1, l0, l1, y0, y1):
+            lo, hi = [0, y0, 0], [0, y1, 0]
+            lo[ac], hi[ac] = c[ac] + a0, c[ac] + a1
+            lo[ax], hi[ax] = c[ax] + l0, c[ax] + l1
+            return tuple(lo), tuple(hi)
+        for k, r in enumerate(rooms):
+            y0 = r.lo[1]
+            top = k + 1 == len(rooms)
+            # up to the ceiling; the top stop's shaft is a hut with a roof
+            y1 = min(r.hi[1], y0 + CAB_HEIGHT + 60) if top else r.hi[1]
+            tex_ = tex or r.wall_tex
+            if top:
+                r.block(*box(-ha - T, ha + T, -hl - T, hl + T, y1, y1 + T), tex=tex_)
+            # the two side walls (along the axis) and the closed end
+            for s in (-1, 1):
+                r.block(*box(s * ha if s > 0 else -ha - T, ha + T if s > 0 else -ha, -hl - T, hl + T, y0, y1), tex=tex_)
+            door_sign = 1 if sides[k] == "+" else -1
+            # the far (closed) end wall
+            l0, l1 = (-hl - T, -hl) if door_sign > 0 else (hl, hl + T)
+            r.block(*box(-ha, ha, l0, l1, y0, y1), tex=tex_)
+            # the doorway's end: two jambs and a lintel
+            l0, l1 = (hl, hl + T) if door_sign > 0 else (-hl - T, -hl)
+            r.block(*box(-ha, -LIFT_DOOR_HALF, l0, l1, y0, y1), tex=tex_)
+            r.block(*box(LIFT_DOOR_HALF, ha, l0, l1, y0, y1), tex=tex_)
+            if y1 > y0 + LIFT_DOOR_HEIGHT:
+                r.block(*box(-LIFT_DOOR_HALF, LIFT_DOOR_HALF, l0, l1, y0 + LIFT_DOOR_HEIGHT, y1), tex=tex_)
+        for lower, upper in zip(rooms, rooms[1:]):
+            lo, hi = box(-ha, ha, -hl, hl, upper.lo[1], upper.lo[1])
+            self.connect(lower, upper, lo, hi)
+        waits = []
+        for sd in sides:
+            w = [0.0, 0.0]
+            w[0 if ax == 0 else 1] = (1 if sd == "+" else -1) * (plane + wait)
+            waits.append(tuple(w))
+        lo, hi = box(-ha - T, ha + T, -hl - T, hl + T, 0, 0)
+        L = dict(kind="elevator", stops=[(x, r.lo[1], z) for r in rooms], waits=waits, axis=ax,
+                 sides=[1 if sd == "+" else -1 for sd in sides], plane=plane,
+                 exclude=(lo[0], lo[2], hi[0], hi[2]))
+        self.lifts.append(L)
 
     def shuttle(self, a, b, size=(280, 160), wait=150, waits=None):
         """A moving platform (Base's lift) running back and forth between stops

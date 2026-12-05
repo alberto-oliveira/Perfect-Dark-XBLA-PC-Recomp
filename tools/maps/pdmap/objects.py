@@ -44,7 +44,41 @@ LIFT = bytes.fromhex(
     "00000000000000000fff0000004c004dffffffff0000000000000000000000000000000000000000"
     "00000000000015550032000000000000000000000000000000000000")
 
+# Grid's enclosed elevator (its mpsetup, offsets 0x1DA8..0x21FC): the cab (a lift,
+# model 0xE5, 37 words), one of its lift doors (model 0x81, 55 words: two halves a
+# floor, siblings) and a lift-door link (objtype 0x13, 5 words).
+ELEVATOR = bytes.fromhex(
+    "0100003000e500ce035204e800304300000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000003e8"
+    "00000000000000000fff000000ce00cfffffffff0000000100000003000000000000000000000000"
+    "000000000000071c0010aaaa16000000000000000000000000000000")
+LIFT_DOOR = bytes.fromhex(
+    "010000010081007c0400040000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000003e8"
+    "00000000000000000fff00000000e666000100000001aaaa0001aaaa00000ccc0004000000000000"
+    "0000012c000000000000000000000000000000000000000000000000000000000000000000000000"
+    "00000000000000000000000000000000000000000000000000000000000000010000000000001200"
+    "00000000ff000000000000000000000000000000")
+# Area 52's automatic double door (its mpsetup, 0x1B70 and 0x1C4C): two halves
+# that split across the middle, the top one rising (model 0x1A, automatic, sibling
+# +1) and the bottom one sinking (model 0x19, sibling -1); door type 4 (vertical).
+A52_TOP = bytes.fromhex(
+    "01000001001a004f1000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000003e8"
+    "00000000000000000fff00000000f3330000f333003200000008555500002aaa0010000400000000"
+    "0000012c000000000000000000000000000000000000000000000000000000000000000000000000"
+    "00000000000000000000000000000000000000000000000000000000000000010000000000000100"
+    "00000000ff000000000000000000000000000000")
+A52_BOTTOM = bytes.fromhex(
+    "010000010019004e1000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000003e8"
+    "00000000000000000fff00000000f3330000f333003200000008555500002aaa0000000400000000"
+    "0fffffff000000000000000000000000000000000000000000000000000000000000000000000000"
+    "00000000000000000000000000000000000000000000000000000000ffffffff0000000000000000"
+    "00000000ff000000000000000000000000000000")
+
 assert len(DOOR) == 55 * 4 and len(LASER) == 55 * 4 and len(GLASS) == 24 * 4 and len(LIFT) == 37 * 4
+assert len(ELEVATOR) == 37 * 4 and len(LIFT_DOOR) == 55 * 4 and len(A52_TOP) == 55 * 4 and len(A52_BOTTOM) == 55 * 4
 
 OBJFLAG_DOOR_HASPORTAL = 0x10000000
 OBJFLAG_XTOPADBOUNDS = 0x00000010   # stretch the model across the pad's x extent
@@ -183,3 +217,87 @@ def lift_ai_pads(lift_number, stops, waits):
         wait = Pad(pos=(int(x + dx), int(y) + 50, int(z + dz)), flags=AIWALKDIRECT | AIWAITLIFT, lift=lift_number)
         out.append((wait, on))
     return out
+
+
+# ---- Grid's enclosed elevator ---------------------------------------------------------
+# The cab's size, from Grid's pads 206/207: 2.64 m across, 3 m along its doors'
+# axis, 2.25 m high (the model is scaled to the pad's box).
+CAB_HALF_ACROSS, CAB_HALF_ALONG, CAB_HEIGHT = 132, 150, 225
+# Its doors: two halves a stop, each 1 m wide and 2 m high, just outside the cab's
+# end (Grid: 159 from the cab's centre).
+LIFT_DOOR_HALF, LIFT_DOOR_HEIGHT = 100, 200
+
+
+def cab_pad(x, y, z, axis):
+    """A stop of the elevator: the cab's pad at floor height y. axis = the axis
+    (0 x or 2 z) its doors face along: Grid's look +z, turned for x."""
+    look = (0.0, 0.0, 1.0) if axis == 2 else (1.0, 0.0, 0.0)
+    return Pad(pos=(int(x), int(y), int(z)), up=(0.0, 1.0, 0.0), look=look,
+               bbox=(-CAB_HALF_ACROSS, CAB_HALF_ACROSS, 0.0, CAB_HEIGHT, -CAB_HALF_ALONG, CAB_HALF_ALONG))
+
+
+def lift_door_pads(x, y, z, axis, sign, plane):
+    """The two halves of a stop's door, in the plane `plane` units from the cab's
+    centre on the `sign` side of `axis`. As Grid's: each half's pad sits near the
+    doorway's edge with up pointing to the middle, and covers 1 m up to it."""
+    out = []
+    for edge in (-1, 1):                        # the left and the right half
+        across = 2 if axis == 0 else 0
+        pos = [0, int(y) + 55, 0]                # as Grid's: 55 up, the box from -55
+        pos[axis] = int((z if axis == 2 else x) + sign * plane)
+        pos[across] = int((x if axis == 2 else z) + edge * (LIFT_DOOR_HALF - 11))
+        up = [0.0, 0.0, 0.0]
+        up[across] = -float(edge)               # towards the middle
+        out.append(Pad(pos=tuple(pos), up=tuple(up), look=(0.0, 1.0, 0.0),
+                       bbox=(-10.0, 10.0, -11.0, LIFT_DOOR_HALF - 11.0, -55.0, LIFT_DOOR_HEIGHT - 55.0)))
+    return out
+
+
+def elevator(tag, stop_pads, door_pads):
+    """Grid's elevator as Grid writes it: the tag, the cab (a lift), the door
+    halves (two a stop, siblings) and one link per half. Every reference is a
+    RELATIVE command index, so the commands must stay together in this order.
+    stop_pads: the cab's pad per stop; door_pads: (left, right) per stop."""
+    n = len(stop_pads)
+    tagcmd = bytes.fromhex("00000016") + tag.to_bytes(2, "big") + (1).to_bytes(2, "big") + bytes(8)
+    cab = bytearray(ELEVATOR)
+    _put16(cab, 6, stop_pads[0])
+    stops = list(stop_pads) + [-1] * (4 - n)
+    for k, pn in enumerate(stops):
+        _put16(cab, 0x5C + 2 * k, pn)
+    # doors[4] (+0x64): each stop's first half, relative to the cab (Grid: 1, 3)
+    for k in range(4):
+        _put32(cab, 0x64 + 4 * k, 1 + 2 * k if k < n else 0)
+    out = tagcmd + bytes(cab)
+    for left, right in door_pads:
+        for pn, sibling in ((left, 1), (right, -1)):
+            b = _with_pad(LIFT_DOOR, pn)
+            _put32(b, 0xBC, sibling)
+            out += bytes(b)
+    # links: half j (at cab + 1 + j) <-> the cab, at stop j // 2. A link sits at
+    # cab + 1 + 2n + j, so the half is -2n away and the cab -(2n + 1 + j).
+    for j in range(2 * n):
+        out += (bytes.fromhex("00000013") + (-2 * n).to_bytes(4, "big", signed=True)
+                + (-(2 * n + 1 + j)).to_bytes(4, "big", signed=True) + bytes(4) + (j // 2).to_bytes(4, "big"))
+    return out
+
+
+# ---- Area 52's automatic double door ---------------------------------------------------
+
+def a52_door_pads(axis, coord, centre, y0, width, height):
+    """The two halves of an Area 52 door in a doorway: both pads where the halves
+    meet (mid-height), up along the wall, look +y (the top half) and -y (the
+    bottom one); each covers the doorway's width and half its height."""
+    along = (1.0, 0.0, 0.0) if axis == 2 else (0.0, 0.0, 1.0)
+    pos = [0, int(y0 + height / 2), 0]
+    pos[axis] = int(coord)
+    pos[2 if axis == 0 else 0] = int(centre)
+    box = (-10.0, 10.0, -width / 2, width / 2, 0.0, height / 2)
+    return [Pad(pos=tuple(pos), up=along, look=(0.0, 1.0, 0.0), bbox=box),
+            Pad(pos=tuple(pos), up=along, look=(0.0, -1.0, 0.0), bbox=box)]
+
+
+def a52_door(top_pad, bottom_pad):
+    """The pair, top half first (it is the automatic one; the bottom half follows
+    it as its sibling)."""
+    return bytes(_with_pad(A52_TOP, top_pad)) + bytes(_with_pad(A52_BOTTOM, bottom_pad))

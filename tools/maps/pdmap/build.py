@@ -453,7 +453,11 @@ def build(m, report=None, mats=None):
         else:
             (w0, y0, w1, y1) = rect
         centre, width, height = (w0 + w1) / 2, w1 - w0, y1 - y0
-        if kind == "door":
+        if kind == "door_a52":
+            pn = len(pads.pads)
+            pads.pads.extend(objects.a52_door_pads(axis, coord, centre, y0, width, height))
+            object_cmds += objects.a52_door(pn, pn + 1)
+        elif kind == "door":
             pn = len(pads.pads)
             pads.pads.append(objects.wall_pad(axis, coord, centre, y0, width, height, 20, "door"))
             object_cmds += objects.door(pn, automatic=a.get("automatic", True), sticky=a.get("rusty", False))
@@ -474,10 +478,24 @@ def build(m, report=None, mats=None):
     for n, L in enumerate(m.lifts, start=1):
         ys = [st[1] for st in L["stops"]]
         stops = []
-        for (sx, sy, sz) in L["stops"]:
-            stops.append(len(pads.pads))
-            pads.pads.append(objects.lift_pad(sx, sy, sz, *L.get("half", (objects.LIFT_HALF_X, objects.LIFT_HALF_Z))))
-        object_cmds += objects.lift(n, stops)
+        if L.get("kind") == "elevator":
+            # Grid's elevator: the cab's pad per stop, then each stop's door halves
+            door_pads = []
+            for (sx, sy, sz) in L["stops"]:
+                stops.append(len(pads.pads))
+                pads.pads.append(objects.cab_pad(sx, sy, sz, L["axis"]))
+            for (sx, sy, sz), sign in zip(L["stops"], L["sides"]):
+                pair = []
+                for pad in objects.lift_door_pads(sx, sy, sz, L["axis"], sign, L["plane"]):
+                    pair.append(len(pads.pads))
+                    pads.pads.append(pad)
+                door_pads.append(tuple(pair))
+            object_cmds += objects.elevator(n, stops, door_pads)
+        else:
+            for (sx, sy, sz) in L["stops"]:
+                stops.append(len(pads.pads))
+                pads.pads.append(objects.lift_pad(sx, sy, sz, *L.get("half", (objects.LIFT_HALF_X, objects.LIFT_HALF_Z))))
+            object_cmds += objects.lift(n, stops)
         lift_activations.append((n, n))
         # The bots' pads, as Ravine's 3-stop lift: the ON pads (one per stop)
         # all linked to each other; each WAIT pad linked to its own ON pad and

@@ -1,0 +1,11 @@
+# Scenario "zz-elevator" (TEMP): the client presses Ready, keeps to the east deck's
+# far corner, and joins the host's phase C there.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+log zz-elevator: client in the match
+wait 2000
+tp 800 490 800 0
+waitsignal host-done 1 300
+log zz-elevator: client END
