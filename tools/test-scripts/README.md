@@ -168,8 +168,10 @@ current menu, and the selected option of an open dropdown.
     them and the host teleports it to them.
   - `swap-rules` (2 copies): the host sets every `pd_swap_*` setting away from its
     default; the client logs the host's values.
-  - `swap-skin` (2 copies, `-ExtraArgs pd_file_override`): the model in first person
-    and the mine stuck on a wall, a floor and a player.
+  - `swap-skin` (2 copies, `-ExtraArgs pd_file_override`): the model in first person,
+    held in third person, and a mine stuck on a player.
+  - `swap-watch` (2 copies + 1 simulant, TEMP_SWAP): swap-handson's setup, then guest
+    writes to a mine object logged for 12 s (why a simulant's mine vanishes).
 
 - Custom maps (the Atrium is the Arena list's first custom map: row 27, stage 0x3A):
   - `atrium-handson` (2+ copies): start a match on the Atrium, then play by hand.

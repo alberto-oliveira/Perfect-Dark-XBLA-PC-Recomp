@@ -1027,8 +1027,12 @@ deals never comes back to it through the hit entry.
 - The game's shooter in `player_die_by_shooter` is a chr index: the swap credit to a
   simulant must be turned back into one (8 crashed a client).
 - A simulant waiting to respawn is parked at y -99899: not a teleport target.
-- Known limitation: on a client, a simulant's mine copy sometimes vanishes about 12 frames
-  after the throw (the host's copy, which matters, stays).
+- Known limitation: a simulant's mine that hits a player head-on is freed about 22 frames
+  after the throw, on every PC at the same frame (swap-watch: 30 units from the player; not a
+  pickup: the uncollectable flag stays and the simulants' pickup check never sees it). A
+  player's mine on a player sticks. A simulant's mines on floors and walls stay, and it
+  teleports to them. Earlier client-only losses were probably the same, where the client's
+  copy flew into a player.
 
 **Host settings.** The "SWAP" blob v2 (13 values) carries every `pd_swap_*` setting to the
 clients (swap-rules: a client logged all 13 host values).

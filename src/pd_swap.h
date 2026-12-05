@@ -57,6 +57,7 @@
 #include <cstring>
 #include <mutex>
 #include <string>
+#include <map>
 #include <vector>
 
 #include "pd_chr.h"
@@ -260,6 +261,7 @@ struct Mine {
   float thrown_y = 0.0f;  // the height it left the hand at (LandingSpot: floor or ceiling)
 };
 inline std::vector<Mine> g_mines;
+inline std::map<uint32_t, pl::Vec> g_temp_last;  // TEMP_SWAP: a new mine's last place
 
 inline Mine* FindMine(uint32_t obj) {
   for (Mine& m : g_mines) {

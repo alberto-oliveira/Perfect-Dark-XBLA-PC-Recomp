@@ -3403,6 +3403,9 @@ void PdSwapFrame(uint8_t* base) {
     swap::Mine& m = swap::g_mines[i];
     if (swap::MineLive(base, m)) {
       // TEMP_SWAP: where each PC's copy came to rest (probe), 1.5 s after the throw.
+      if (frame < m.frame + 60) {  // TEMP_SWAP: where a new mine flies (for the gone log)
+        swap::g_temp_last[m.obj] = pl::LoadVec(base, m.prop + pl::kPropPos);
+      }
       if (frame == m.frame + 90) {
         const pl::Vec at = pl::LoadVec(base, m.prop + pl::kPropPos);
         const pl::Vec up = pl::LoadVec(base, m.obj + swap::kObjRealRot + 12);
@@ -3415,6 +3418,21 @@ void PdSwapFrame(uint8_t* base) {
       continue;
     }
     // TEMP_SWAP: why it counts as gone
+    if (swap::g_temp_last.count(m.obj)) {
+      const pl::Vec at = swap::g_temp_last[m.obj];
+      float nearest = 1e9f;
+      int who = -1;
+      for (int n = 0; n < 16; ++n) {
+        const uint32_t prop = PdSwapPropOf(base, n);
+        if (!prop) continue;
+        const pl::Vec p = pl::LoadVec(base, prop + pl::kPropPos);
+        const float d = std::sqrt((p.x - at.x) * (p.x - at.x) + (p.y - at.y) * (p.y - at.y) + (p.z - at.z) * (p.z - at.z));
+        if (d < nearest) nearest = d, who = n;
+      }
+      REXLOG_INFO("[swap] TEMP gone mine was at ({:.0f}, {:.0f}, {:.0f}) after {} frames; nearest {} at {:.0f}", at.x, at.y,
+                  at.z, frame - m.frame, who >= 0 ? PdSwapName(base, who) : "-", nearest);
+      swap::g_temp_last.erase(m.obj);
+    }
     REXLOG_INFO("[swap] mine {:08X} of {} is gone (obj+20 {:08X} prop {:08X}, prop+4 {:08X}, weapon {}, id {:08X}, hidden {:08X})",
                 m.obj, PdSwapName(base, m.owner), pl::LoadU32(base, m.obj + swap::kObjProp), m.prop,
                 pl::LoadU32(base, m.prop + swap::kPropObj), base[m.obj + swap::kObjWeaponNum],
