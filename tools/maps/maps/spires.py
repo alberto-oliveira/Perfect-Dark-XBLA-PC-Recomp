@@ -66,6 +66,10 @@ MAP = Map("Spires", cell=360)                   # bigger lighting pieces: every 
 MAP.sky = "aurora"
 
 WARM, COLD, LAB = (255, 236, 205), (200, 225, 255), (225, 255, 240)
+# coloured lamps: the dark rooms' only light, and accents here and there
+RED, CYAN, GREEN, AMBER, VIOLET, TEAL = ((255, 60, 45), (60, 200, 255), (90, 255, 120), (255, 165, 60),
+                                        (190, 90, 255), (60, 230, 200))
+DARK = (14, 14, 18)                              # a dark room's ambient
 AURORA = (120, 230, 200)
 
 
@@ -122,12 +126,14 @@ for side, name in ((-1, "W"), (1, "E")):
     cx = (x0 + x1) / 2
     # (its floor is all hole: floor= only textures the doorways' and windows' sills)
     c = MAP.room(f"chasm-{name}", (x0, BOTTOM, -Z), (x1, TOP, Z), floor=TEX["deck"], wall=TEX["facade"],
-                 ceiling=None, ambient=(46, 62, 72), open_sides="ns")
+                 ceiling=None, ambient=(18, 24, 32), open_sides="ns")
+    # dark between the buildings: a dim glow of the sky from above, a little
+    # light on the low bridges; the towers' coloured lamps stand out
     for z in (-1300, 0, 1300):
-        c.light((cx, ROOF + 200, z), AURORA if z <= 0 else (130, 190, 255), 2400)
-        c.light((cx, 600, z), (150, 190, 200), 1600)        # the low bridges
+        c.light((cx, ROOF + 200, z), (70, 130, 115) if z <= 0 else (75, 110, 150), 2200)
+        c.light((cx, 600, z), (70, 90, 105), 1300)          # the low bridges
     d = MAP.room(f"chasm-{name}-depths", (x0, DEEP, -Z), (x1, BOTTOM, Z), floor=TEX["rock"], wall=TEX["rock"],
-                 ceiling=None, ambient=(26, 36, 44), open_sides="ns", lit=0.8)
+                 ceiling=None, ambient=(12, 16, 22), open_sides="ns", lit=0.8)
     for z in (-1200, 1200):
         d.light((cx, -900, z), (70, 120, 140), 1800)
         d.light((cx, DEEP + 200, z), (40, 110, 90), 1600)   # a faint green glow at the bottom
@@ -203,6 +209,7 @@ M = MAP.room("M-atrium", (-MX, 0, -Z), (MX, CEIL, Z), floor=TEX["m_floor"], wall
 for y in (300, 1200):
     for z in (-1400, -600, 600, 1400):          # (none at z 0: the elevator's shaft)
         M.light((0, y, z), COLD, 1100)
+M.light((0, 230, 420), VIOLET, 550)              # over the elevator's ground-floor doors
 VX = MX - GD                                    # the void between the galleries: x -450..450
 for h in HW:
     slab(M, -MX, -VX, -Z, Z, h, TEX["m_floor"])
@@ -236,22 +243,29 @@ MAP.elevator([M, Mroof], 0, 0, sides=["+", "+"], axis="z", tex=TEX["steel"])
 ROOM_H, CORR_H = 360, 300
 
 
-def annex(side, name, atrium, tex, light):
-    """The corridor and back rooms behind an end building (u = |x| > UX)."""
+def annex(side, name, atrium, tex, light, dark, accent):
+    """The corridor and back rooms behind an end building (u = |x| > UX).
+    dark = (the back room to leave dark, "s" or "n", its one lamp's colour);
+    accent = the colour of the corridor's middle lamp."""
     kw = dict(floor=tex["floor"], wall=tex["wall"], ceiling=tex["ceiling"], ambient=(72, 70, 68),
               wall_lower=(tex["band"], 90))
     cx0, cx1 = xs(side, UX + T, UX + T + 240)
     corr = MAP.room(f"{name}-corridor", (cx0, 0, -1800), (cx1, CORR_H, 1800), **kw)
     rx0, rx1 = xs(side, UX + 2 * T + 240, UX + 2 * T + 840)
-    south = MAP.room(f"{name}-back-s", (rx0, 0, -1800), (rx1, ROOM_H, -20), **kw)
-    north = MAP.room(f"{name}-back-n", (rx0, 0, 20), (rx1, ROOM_H, 1800), **kw)
+    dark_kw = dict(kw, ambient=DARK)
+    south = MAP.room(f"{name}-back-s", (rx0, 0, -1800), (rx1, ROOM_H, -20), **(dark_kw if dark[0] == "s" else kw))
+    north = MAP.room(f"{name}-back-n", (rx0, 0, 20), (rx1, ROOM_H, 1800), **(dark_kw if dark[0] == "n" else kw))
     cu = side * (UX + T + 120)                  # the corridor's middle (x)
     for z in (-1200, 0, 1200):
-        corr.light((cu, 240, z), light, 700)
+        corr.light((cu, 240, z), accent if z == 0 else light, 700)
     ru = side * (UX + 2 * T + 540)              # the back rooms' middle (x)
-    for r, zs in ((south, (-1300, -500)), (north, (500, 1300))):
-        for z in zs:
-            r.light((ru, 300, z), light, 800)
+    for r, zs, key in ((south, (-1300, -500), "s"), (north, (500, 1300), "n")):
+        if key == dark[0]:
+            # one coloured lamp at the far end; the rest is dark
+            r.light((ru, 300, zs[0] if key == "s" else zs[1]), dark[1], 750)
+        else:
+            for z in zs:
+                r.light((ru, 300, z), light, 800)
     # the atrium <-> the corridor: two Area 52 doors; the corridor <-> the rooms:
     # one open doorway, one Area 52 door
     MAP.door(atrium, corr, -1000, width=200, height=260, a52=True)
@@ -271,18 +285,22 @@ def annex(side, name, atrium, tex, light):
 
 
 Wcorr, Wback_s, Wback_n = annex(-1, "W", W, dict(floor=TEX["w_floor"], wall=TEX["w_wall"], band=TEX["w_band"],
-                                                ceiling=TEX["w_ceiling"]), WARM)
+                                                ceiling=TEX["w_ceiling"]), WARM, ("s", RED), AMBER)
 Ecorr, Eback_s, Eback_n = annex(1, "E", E, dict(floor=TEX["e_floor"], wall=TEX["e_wall"], band=TEX["e_band"],
-                                               ceiling=TEX["e_ceiling"]), LAB)
+                                               ceiling=TEX["e_ceiling"]), LAB, ("n", CYAN), TEAL)
 # the Middle's rooms: in by an Area 52 door under the west galleries, or an open
 # doorway under the east ones (the zig-zag ramps run between the two)
 Mrooms = []
 for sgn, name in ((1, "n"), (-1, "s")):
     z0, z1 = sorted((sgn * (Z + T), sgn * (Z + T + 800)))
+    dark = name == "s"                          # the south room is dark, one green lamp
     r = MAP.room(f"M-room-{name}", (-MX, 0, z0), (MX, ROOM_H, z1), floor=TEX["m_floor"], wall=TEX["m_wall"],
-                 ceiling=TEX["m_ceiling"], wall_lower=(TEX["m_band"], 90), ambient=(70, 74, 84))
-    for x in (-450, 450):
-        r.light((x, 300, (z0 + z1) / 2), COLD, 800)
+                 ceiling=TEX["m_ceiling"], wall_lower=(TEX["m_band"], 90), ambient=DARK if dark else (70, 74, 84))
+    if dark:
+        r.light((450, 300, (z0 + z1) / 2), GREEN, 750)
+    else:
+        for x in (-450, 450):
+            r.light((x, 300, (z0 + z1) / 2), COLD, 800)
     MAP.door(M, r, -625, width=200, height=260, a52=True)
     MAP.door(M, r, 625, width=200, height=250)
     zc = (z0 + z1) / 2
@@ -396,7 +414,7 @@ hollow_tower(cW, TWR_W, HW[1], 2600, [TW_MID, 2600], {
     "+z": [(-1960, win_hi[0], -1840, win_hi[1])],
     f"floor {TW_MID}": [(-1970, -840, -1830, -740)],          # over the first ladder (100 deep)
     "floor 2600": [(-1910, -1010, -1790, -910)],              # over the second (the wall is its east side)
-}, ((150, 190, 200), 450))
+}, (VIOLET, 450))
 cW.ladder((-1940, HW[1], -744), (-1860, TW_MID, -744), top=(-1900, TW_MID, -950), face="-z", bots="down")
 cW.ladder((-1880, TW_MID, -1006), (-1800, 2600, -1006), top=(-1850, 2600, -800), face="+z", bots="down")
 # A climber faces the wall: where an open top has no wall above the ladder he walks
@@ -441,7 +459,7 @@ hollow_tower(cE, TWR_E, HE[2], TE_TOP, [TE_TOP], {
     "-x": [passage], "+x": [passage],
     "-z": [(1560, HE[2] + 90, 1690, HE[2] + 210)],
     f"floor {TE_TOP}": [(1555, 610, 1695, 710)],
-}, ((150, 190, 200), 400))
+}, (AMBER, 400))
 cE.ladder((1585, HE[2], 706), (1665, TE_TOP, 706), top=(1625, TE_TOP, 520), face="-z", bots="down")
 cE.block((1535, TE_TOP, TWR_E[3] - T), (1715, TE_TOP + PARAPET, TWR_E[3]), tex=TEX["facade"], top=TEX["deck"])
 bridge(cE, cex0, TWR_E[0], HE[2], 600)
@@ -531,7 +549,7 @@ hollow_tower(Mroof, TWR_M, ROOF, 2600, [2600], {
     "+x": [(-1560, ROOF + 100, -1440, ROOF + 220), (-1560, ROOF + 350, -1440, ROOF + 470)],
     "-z": [(-60, ROOF + 230, 60, ROOF + 350)],
     "floor 2600": [(-110, -1570, -10, -1430)],
-}, ((130, 190, 255), 400))
+}, (RED, 400))
 Mroof.ladder((-106, ROOF, -1540), (-106, 2600, -1460), top=(60, 2600, -1500), face="+x", bots="down")
 Mroof.block((TWR_M[0], 2600, -1590), (TWR_M[0] + T, 2600 + PARAPET, -1410), tex=TEX["facade"], top=TEX["deck"])
 # Jump pads across each chasm, roof to roof, both ways. The sideways push tops out
@@ -562,8 +580,29 @@ for r, side in ((Wroof, -1), (Eroof, 1)):
         r.block((x0, ROOF, z - 70), (x1, ROOF + 120, z + 70), tex=TEX["steel"])       # AC units
     x0, x1 = xs(side, 3150, 3250)
     r.block((x0, ROOF, 1200), (x1, ROOF + 90, 1900), tex=TEX["steel"])                 # a duct
-for (x, z) in ((-300, 1500), (300, -500), (-650, 300)):
+for (x, z) in ((-300, 1500), (180, -500), (-650, 300)):
     Mroof.block((x - 60, ROOF, z - 60), (x + 60, ROOF + 70, z + 60), tex=TEX["steel"])    # vent housings
+def clear_runs(r, lo, hi, least=200):
+    """The stretches along z of the box lo..hi that run into none of room r's
+    solids (by their boxes), at least `least` long, as (z0, z1)."""
+    cuts = []
+    for kind, a in r.solids:
+        if "lo" not in a or kind == "ladder":
+            continue
+        slo = [min(a["lo"][i], a["hi"][i]) for i in range(3)]
+        shi = [max(a["lo"][i], a["hi"][i]) for i in range(3)]
+        if all(slo[i] < hi[i] and shi[i] > lo[i] for i in range(3)):
+            cuts.append((slo[2], shi[2]))
+    runs, z = [], lo[2]
+    for c0, c1 in sorted(cuts):
+        if c0 > z:
+            runs.append((z, c0))
+        z = max(z, c1)
+    if z < hi[2]:
+        runs.append((z, hi[2]))
+    return [(z0, z1) for z0, z1 in runs if z1 - z0 >= least]
+
+
 # pipes along the atria's outer walls (drawn only, overhead)
 for r, wall_x, side in ((W, -UX, 1), (E, UX, -1), (M, None, 0)):
     for y in (420, 1020, 1620):
@@ -572,8 +611,12 @@ for r, wall_x, side in ((W, -UX, 1), (E, UX, -1), (M, None, 0)):
                 for z in (-Z, Z - 40):
                     r.block((-VX, y + d, z), (VX, y + d + 30, z + 40), tex=TEX["steel"], collide=False)
             else:
+                # along the outer wall, in the stretches clear of the landings and
+                # the ramp against that wall (a pipe running through a slab
+                # flickers with its floor)
                 x0, x1 = sorted((wall_x, wall_x + side * 40))
-                r.block((x0, y + d, -Z), (x1, y + d + 30, Z), tex=TEX["steel"], collide=False)
+                for z0, z1 in clear_runs(r, (x0, y + d, -Z), (x1, y + d + 30, Z)):
+                    r.block((x0, y + d, z0), (x1, y + d + 30, z1), tex=TEX["steel"], collide=False)
 
 # ---- spawns and weapons ------------------------------------------------------------------
 # Spawns: never on a bridge; ground floors and galleries, two per building level side.

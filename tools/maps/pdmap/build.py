@@ -455,6 +455,8 @@ def build(m, report=None, mats=None):
         centre, width, height = (w0 + w1) / 2, w1 - w0, y1 - y0
         if kind == "door_a52":
             pn = len(pads.pads)
+            # on the portal's face: the pad must lie in a room (in the wall's
+            # middle the door wasn't drawn from one side). Map.door frames it.
             pads.pads.extend(objects.a52_door_pads(axis, coord, centre, y0, width, height))
             object_cmds += objects.a52_door(pn, pn + 1)
         elif kind == "door":

@@ -370,9 +370,33 @@ class Map:
             # Area 52's automatic double door: it splits across the middle (the
             # top half rises, the bottom half sinks)
             self.objects.append(("door_a52", dict(opening=op)))
+            self._a52_frame(op, height)
         elif slider or rusty:
             self.objects.append(("door", dict(opening=op, automatic=auto and not rusty, rusty=rusty)))
         return op
+
+    def _a52_frame(self, op, height, jamb=40, depth=20):
+        """A frame round an Area 52 door, in the room whose face the door's pad is
+        on. The pad must lie in a room (in the wall's middle the door wasn't drawn
+        from one side), so the 20-thick door stands 10 out of that face: the
+        frame's jambs and lintel hide its edges, also with the top half up."""
+        r = op.a if op.a.lo[op.axis] == op.coord else op.b
+        if op.axis == 0:
+            y0, w0, y1, w1 = op.rect
+        else:
+            w0, y0, w1, y1 = op.rect
+        top = min(r.hi[1], y1 + height / 2 + 20)
+
+        def piece(a0, a1, b0, b1):
+            lo, hi = [0, b0, 0], [0, b1, 0]
+            lo[op.axis], hi[op.axis] = op.coord, op.coord + depth
+            k = 2 if op.axis == 0 else 0
+            lo[k], hi[k] = a0, a1
+            r.block(tuple(lo), tuple(hi))               # in the room's wall texture
+        piece(w0 - jamb, w0, y0, top)
+        piece(w1, w1 + jamb, y0, top)
+        if top > y1:
+            piece(w0, w1, y1, top)
 
     def glass_window(self, a, b, at, width, height, bottom):
         """A window between rooms a and b, glazed with breakable glass."""
@@ -445,7 +469,12 @@ class Map:
         c = {0: x, 2: z}
         ha, hl = CAB_HALF_ACROSS + 8, CAB_HALF_ALONG + 5   # the shaft's inside
         T = 20                                         # its walls
-        plane = CAB_HALF_ALONG + 9                     # the doors' plane, as Grid's (159)
+        DW = 40                                        # the doorway's end: deeper
+        # the doors' plane: the middle of the doorway's end, so a door half,
+        # open or shut, is inside the wall (in its 20-unit-thin wall at Grid's
+        # 159 an open half stood in front of the jamb, seen from the cab)
+        plane = hl + DW / 2
+        wing = 2 * LIFT_DOOR_HALF + 20                 # an open half slides out to 2 x LIFT_DOOR_HALF
 
         def box(a0, a1, l0, l1, y0, y1):
             lo, hi = [0, y0, 0], [0, y1, 0]
@@ -458,19 +487,26 @@ class Map:
             # up to the ceiling; the top stop's shaft is a hut with a roof
             y1 = min(r.hi[1], y0 + CAB_HEIGHT + 60) if top else r.hi[1]
             tex_ = tex or r.wall_tex
-            if top:
-                r.block(*box(-ha - T, ha + T, -hl - T, hl + T, y1, y1 + T), tex=tex_)
-            # the two side walls (along the axis) and the closed end
-            for s in (-1, 1):
-                r.block(*box(s * ha if s > 0 else -ha - T, ha + T if s > 0 else -ha, -hl - T, hl + T, y0, y1), tex=tex_)
             door_sign = 1 if sides[k] == "+" else -1
+            # along the axis, the shaft runs from the far end's outer face to
+            # the doorway's end's inner face (hl on the door's side)
+            if door_sign > 0:
+                far, inner, outer = (-hl - T, -hl), hl, hl + DW
+            else:
+                far, inner, outer = (hl, hl + T), -hl, -hl - DW
+            if top:
+                r.block(*box(-wing, wing, min(far[0], outer), max(far[1], outer), y1, y1 + T), tex=tex_)
+            # the two side walls, from the far end to the doorway's end
+            l0, l1 = sorted((far[0] if door_sign > 0 else far[1], inner))
+            r.block(*box(-ha - T, -ha, l0, l1, y0, y1), tex=tex_)
+            r.block(*box(ha, ha + T, l0, l1, y0, y1), tex=tex_)
             # the far (closed) end wall
-            l0, l1 = (-hl - T, -hl) if door_sign > 0 else (hl, hl + T)
-            r.block(*box(-ha, ha, l0, l1, y0, y1), tex=tex_)
-            # the doorway's end: two jambs and a lintel
-            l0, l1 = (hl, hl + T) if door_sign > 0 else (-hl - T, -hl)
-            r.block(*box(-ha, -LIFT_DOOR_HALF, l0, l1, y0, y1), tex=tex_)
-            r.block(*box(LIFT_DOOR_HALF, ha, l0, l1, y0, y1), tex=tex_)
+            r.block(*box(-ha, ha, far[0], far[1], y0, y1), tex=tex_)
+            # the doorway's end: DW deep, as wide as an open door needs (wings past
+            # the shaft's sides, so the halves slide into it), and a lintel
+            l0, l1 = sorted((inner, outer))
+            r.block(*box(-wing, -LIFT_DOOR_HALF, l0, l1, y0, y1), tex=tex_)
+            r.block(*box(LIFT_DOOR_HALF, wing, l0, l1, y0, y1), tex=tex_)
             if y1 > y0 + LIFT_DOOR_HEIGHT:
                 r.block(*box(-LIFT_DOOR_HALF, LIFT_DOOR_HALF, l0, l1, y0 + LIFT_DOOR_HEIGHT, y1), tex=tex_)
         for lower, upper in zip(rooms, rooms[1:]):
@@ -481,7 +517,7 @@ class Map:
             w = [0.0, 0.0]
             w[0 if ax == 0 else 1] = (1 if sd == "+" else -1) * (plane + wait)
             waits.append(tuple(w))
-        lo, hi = box(-ha - T, ha + T, -hl - T, hl + T, 0, 0)
+        lo, hi = box(-wing, wing, -hl - DW, hl + DW, 0, 0)
         L = dict(kind="elevator", stops=[(x, r.lo[1], z) for r in rooms], waits=waits, axis=ax,
                  sides=[1 if sd == "+" else -1 for sd in sides], plane=plane,
                  exclude=(lo[0], lo[2], hi[0], hi[2]))
@@ -769,11 +805,20 @@ class Map:
             # long edges and its low end. The high end meets a ledge's edge.
             under = [(p[0], p[1] - thick, p[2]) for p in slope]
             faces.append(Face(under, tex, tuple(-v for v in n), NOCOLLIDE, r, "ramp-under"))
+            # Each long edge in short pieces: the game tests a wall tile against
+            # its whole height range, so one slanted strip from y0 to y1 was an
+            # invisible wall under the ramp's high part. A piece rises <= 40.
+            pieces = max(1, math.ceil((y1 - y0) / 40))
             for o, on in ((o0, -1), (o1, 1)):
                 side_n = [0.0, 0.0, 0.0]
                 side_n[other] = on
-                faces.append(Face([P(low_end, o, y0 - thick), P(high_end, o, y1 - thick), P(high_end, o, y1),
-                                   P(low_end, o, y0)], tex, tuple(side_n), WALL, r, "ramp-side"))
+                for k in range(pieces):
+                    sa = low_end + (high_end - low_end) * k / pieces
+                    sb = low_end + (high_end - low_end) * (k + 1) / pieces
+                    ya = y0 + (y1 - y0) * k / pieces
+                    yb = y0 + (y1 - y0) * (k + 1) / pieces
+                    faces.append(Face([P(sa, o, ya - thick), P(sb, o, yb - thick), P(sb, o, yb),
+                                       P(sa, o, ya)], tex, tuple(side_n), WALL, r, "ramp-side"))
             end_n = [0.0, 0.0, 0.0]
             end_n[axis] = -sign
             if y0 - thick > r.lo[1]:

@@ -232,7 +232,8 @@ def cab_pad(x, y, z, axis):
     """A stop of the elevator: the cab's pad at floor height y. axis = the axis
     (0 x or 2 z) its doors face along: Grid's look +z, turned for x."""
     look = (0.0, 0.0, 1.0) if axis == 2 else (1.0, 0.0, 0.0)
-    return Pad(pos=(int(x), int(y), int(z)), up=(0.0, 1.0, 0.0), look=look,
+    # 2 units up: a cab standing exactly on the room's floor flickered with it
+    return Pad(pos=(int(x), int(y) + 2, int(z)), up=(0.0, 1.0, 0.0), look=look,
                bbox=(-CAB_HALF_ACROSS, CAB_HALF_ACROSS, 0.0, CAB_HEIGHT, -CAB_HALF_ALONG, CAB_HALF_ALONG))
 
 
