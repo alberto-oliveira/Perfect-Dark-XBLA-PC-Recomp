@@ -159,35 +159,9 @@ current menu, and the selected option of an open dropdown.
   - `swap-handson` (2 copies, `-ExtraArgs pd_file_override`, make_swapmine.py's files
     installed): no simulants; both players get Swap Mines and a Falcon 2, with Swap Mine
     pickups in every slot, then play by hand.
-  - `swap-pickup` (2 copies, `-ExtraArgs pd_file_override`, TEMP_SWAP): Swap Mines in every
-    slot and none in hand; logs where the pickups lie, screenshots one (stage 67), walks
-    onto it (the pickup message), equips the Swap Mine and throws one.
-  - `swap-mines` (3 copies): mines on the floor, on a player and up high, then one too
-    many (the oldest blows up on every PC), then a teleport; [swap] lines in every log.
-  - `swap-tele` (2 copies): mines of 2 uses, a wall landing, a swap and its credit, a
-    fizzle (the thrower dies during the charge).
-  - `swap-bots` (2 copies + 1 simulant): host <-> simulant and client <-> simulant swaps
-    with the simulant frozen, then 60 s with Swap Mines in every slot: the simulant throws
-    them and the host teleports it to them.
   - `swap-rules` (2 copies): the host sets every `pd_swap_*` setting away from its
     default; the client logs the host's values.
-  - `swap-skin` (2 copies, `-ExtraArgs pd_file_override`): the model in first person,
-    held in third person, and a mine stuck on a player.
-  - `swap-ammo` (2 copies, TEMP_SWAP): every mine thrown one by one (the hand and its clip
-    and reserve), then a re-equip with 0 mines; real remote mines for comparison.
-  - `swap-drop` (2 copies, TEMP_SWAP): the host's Swap Mine dropped by a swap after its
-    mine was used up (no phantom mine).
-  - `swap-air` (2 copies, TEMP_SWAP): mid-air teleports to a high wall and a ceiling, then
-    with `pd_swap_airborne` off; the stage's doors logged.
-  - `swap-stuck` (2 copies, TEMP_SWAP): mines on a door and in a corner (clear landings),
-    then `pd_swap_test_badspot` (the guard moves the player out), then a forced BLOCKED
-    (`pd_swap_test_blocked`: the mine blows up, the next teleport goes to the next mine).
-  - `swap-low` (2 copies, TEMP_SWAP): wall mines low over the floor (they land, no BLOCKED),
-    a mine in the client (a swap), the check when a mine sticks (forced with
-    `pd_swap_test_blocked`: it blows up), the give-up key (`pd_swap_test_giveup`).
   - `swap-shoot` (2 copies): the client shoots the host's mine (gone on both PCs).
-  - `swap-watch` (2 copies + 1 simulant, TEMP_SWAP): swap-handson's setup, then guest
-    writes to a mine object logged for 12 s (why a simulant's mine vanishes).
 
 - Custom maps (the Atrium is the Arena list's first custom map: row 27, stage 0x3A):
   - `atrium-handson` (2+ copies): start a match on the Atrium, then play by hand.
@@ -218,7 +192,9 @@ bystanders, Sonar Pulse and host rules, model) are in `tools/debug-bank/chameleo
 The weapon fixes' (Stream reach, Chronos haste/shield/deaths, damage on a Chameleon holder,
 power/fire rate/clip tuning) are in `tools/debug-bank/weapon-fixes-scenarios/`. The
 simulant and disarm ones (custom weapons for simulants, Chronos and the Carom on simulants,
-the client crash stress test) are in `tools/debug-bank/custom-weapons-behaviour-scenarios/`.
+the client crash stress test) are in `tools/debug-bank/custom-weapons-behaviour-scenarios/`. The Swap Mine's (the
+tag gun it started as, the mine, teleports, simulants, model, ammo, mid-air, the safeguard,
+pickups) are in `tools/debug-bank/swap-mine-scenarios/`.
 The custom maps' development scenarios (hello room, Felicity copy, the toolkit's test map,
 the manual door, and the removed pilot map with its scenarios) are in `tools/debug-bank/custom-maps-dev-scenarios/`, and the sky
 investigation's in `tools/debug-bank/custom-maps-sky-scenarios/`.

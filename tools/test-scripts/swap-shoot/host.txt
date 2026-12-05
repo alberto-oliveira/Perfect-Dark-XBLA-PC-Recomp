@@ -3,7 +3,7 @@
 # facing -x: it lands 2 units under the crosshair, at (-1212, -606, 602)); the client walks
 # up to 110 units from it and fires a Falcon 2 along the same line. Pass: "[swap] mine ...
 # shot by Zqclient: blew up" on the client, the mine gone on both PCs ("[swap] mine ... is
-# gone"), the host's "TEMP my mines" back to 0. Runs after lobby-host.txt.
+# gone"). Runs after lobby-host.txt.
 
 waitplayers {players} 120
 waitsignal ready {clients} 120

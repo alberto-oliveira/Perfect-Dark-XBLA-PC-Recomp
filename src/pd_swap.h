@@ -58,7 +58,6 @@
 #include <cstring>
 #include <mutex>
 #include <string>
-#include <map>
 #include <vector>
 
 #include "pd_chr.h"
@@ -321,7 +320,6 @@ struct Mine {
 };
 constexpr int kStuckStillFrames = 6;  // not moving for this long: it has stuck to something
 inline std::vector<Mine> g_mines;
-inline std::map<uint32_t, pl::Vec> g_temp_last;  // TEMP_SWAP: a new mine's last place
 
 inline Mine* FindMine(uint32_t obj) {
   for (Mine& m : g_mines) {
@@ -531,7 +529,6 @@ inline Guard g_guard;
 // "BLOCKED" on the HUD (seconds left): the teleport found no clear spot near the mine.
 inline std::vector<uint32_t> g_shot_mines;  // mines this PC's player shot, to blow up (main.cpp)
 inline std::vector<uint32_t> g_blocked_mines;  // mines with no room near them, to blow up (main.cpp)
-inline std::vector<uint32_t> g_temp_doors;  // TEMP_SWAP: the stage's door setup objects (main.cpp)
 inline std::atomic<float> g_hud_blocked{0.0f};
 inline float g_hud_blocked_left60 = 0.0f;  // game thread
 

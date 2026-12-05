@@ -94,7 +94,6 @@ REXCVAR_DECLARE(double, pd_shine);
 REXCVAR_DECLARE(bool, pd_view_bob);
 REXCVAR_DECLARE(bool, pd_light_capture);
 REXCVAR_DECLARE(std::string, pd_giveup_key);
-REXCVAR_DECLARE(bool, pd_swap_test_giveup);  // TEMP_SWAP
 REXCVAR_DECLARE(bool, pd_mp_weapon_shuffle);
 REXCVAR_DECLARE(bool, pd_solo_stages);
 REXCVAR_DECLARE(bool, pd_solo_mark_keys);
@@ -6796,8 +6795,7 @@ class PerfectDarkApp : public rex::ReXApp {
   // The give-up key (pd_swap.h): held down while the window has focus.
   static void TickGiveUpKey(bool focused) {
     const int vk = pd::swap::GiveUpVk(REXCVAR_GET(pd_giveup_key));
-    pd::swap::g_giveup_down = (focused && vk != 0 && (GetAsyncKeyState(vk) & 0x8000) != 0) ||
-                              REXCVAR_GET(pd_swap_test_giveup);  // TEMP_SWAP: the key held, for a script
+    pd::swap::g_giveup_down = focused && vk != 0 && (GetAsyncKeyState(vk) & 0x8000) != 0;
   }
 
   static void DrawSwap() {

@@ -969,8 +969,8 @@ First-person files hi 0x383, lo 0x4C6 (`gunindex.py`).
 
 ### Implementation notes: the mine (branch swap-gun)
 
-All verified in scripted tests (scenarios in `tools/test-scripts/swap-*`; the TEMP_SWAP
-logs).
+All verified in scripted tests (the scenarios and their TEMP_SWAP logs are now in
+`tools/debug-bank/swap-mine-scenarios/` and `tools/debug-bank/swap-mine.cpp`).
 
 **The thrown mine (swap-mines, 3 copies).**
 - The weapon is based on the remote mine (34). Its primary is our own copy of the remote
