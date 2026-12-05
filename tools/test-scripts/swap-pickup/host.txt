@@ -28,7 +28,9 @@ look 180 -30
 wait 500
 shot look180
 tp -198 -700 137
-wait 2000
+wait 400
+shot pickup-message
+wait 1600
 pos taken
 equip 0x50
 wait 1500

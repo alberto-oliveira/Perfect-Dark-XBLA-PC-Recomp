@@ -1021,7 +1021,8 @@ a spot has room for a player when 8 rays of 32 units at the chest (feet + 60) an
 head (feet + 150), and the middle line from the knees to over the head, meet nothing; and it
 must be reachable from the mine (a line from 8 units off its surface to the chest, BG and
 DOORS). The nearest such spot (the spot, then rings of 8 at 30/60/90/120 units, level and
-+-40) is used; with none the teleport is refused ("BLOCKED"). For 2 s after landing a guard
++-40) is used; with none the teleport is refused ("BLOCKED") and that mine blows up (as one
+too many), so the next teleport goes to the next mine. For 2 s after landing a guard
 (the same test at 24 units, or the stick pushed 1 s without moving 10 units while not
 falling) moves the player to the nearest spot with room, else back where it started (the
 explosion due there moved to where it was stuck). Facts: the player's prop y is at the eyes
@@ -1035,8 +1036,16 @@ calls `prop_explode`: the explosion message removes it on every PC.
 
 **The detonator hand.** The equip loads a mine into the left hand too (vanilla's remote mine
 doesn't; the check that keeps it out wasn't found): that mine was never thrown, and with 1
-mine left the right hand stayed empty (only the detonator showed). While the Swap Mine is
-held, the left hand's clip (hand +544) goes back to the reserve (player +6096 + 4 x type).
+mine left the right hand stayed empty (only the detonator showed). Emptying the left hand's
+clip (hand +544) every frame made it reload again and again (the detonator's animation
+looping), so it keeps its mine until the right hand's clip and the reserve (player +6096 +
+4 x type) are both empty, and then that mine goes into the right hand's clip.
+
+**The pickup message.** A mine pickup is named by its ammo type: sub_8220C778 looks it up in
+the ammo-name table 0x825E2880 (16-byte rows {u32 type, u16 singular text, u16 plural text,
+u8 determiners[5]}, ending in a 0 row with the weapon-name table right after). Type 0x1F had
+no row (an empty name); a copy with one (the remote mines' row, texts 0x4CE2 "Swap Mine" and
+0x4CE0 "Swap Mines", weapon 0x3F's name borrowed) is handed to the lookup (hook 0x8220C830, r8).
 
 **Phantom mines.** A freed mine's object slot can be reused by a dropped Swap Mine (a
 disarmed holder's), which passed the old live test. A placed mine must still carry the

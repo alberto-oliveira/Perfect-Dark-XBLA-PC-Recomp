@@ -4,7 +4,8 @@
 # ("[swap] TEMP spot" when it was moved, "BLOCKED" when refused; no "guard" line), with the
 # mine on the door counted as a surface (the door is its parent). Last, with
 # pd_swap_test_badspot (the landing check skipped, the player against the mine's surface), the
-# guard must move the player out ("[swap] guard: inside something"). Runs after lobby-host.txt.
+# guard must move the player out ("[swap] guard: inside something"). Last, a forced BLOCKED:
+# the mine blows up and the next teleport goes to the next mine. Runs after lobby-host.txt.
 
 waitplayers {players} 120
 waitsignal ready {clients} 120
@@ -106,4 +107,32 @@ pos badspot-after
 shot stuck-badspot
 btn rb                       # Throw again
 wait 1500
+cvar pd_swap_test_badspot false
+# Blocked (forced: pd_swap_test_blocked): the oldest mine blows up, the next teleport goes to
+# the next mine ("[swap] mine ... blocked: blew up", then a teleport to the second mine).
+tp -423 -600 603
+look 90 0
+wait 700
+log swap-stuck: blocked throw 1 (far wall)
+trig 0 255 60
+wait 2500
+look 270 0
+wait 700
+log swap-stuck: blocked throw 2 (behind)
+trig 0 255 60
+wait 2500
+tp -1489 -600 -401
+wait 500
+cvar pd_swap_test_blocked true
+btn rb                       # Teleport
+wait 1500
+log swap-stuck: blocked teleport (forced no room)
+trig 0 255 60
+wait 2500
+cvar pd_swap_test_blocked false
+log swap-stuck: teleport to the next mine
+trig 0 255 60
+wait 3000
+pos blocked-after
+shot stuck-blocked
 log swap-stuck: END

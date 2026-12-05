@@ -213,6 +213,41 @@ constexpr uint32_t kEntryAmmoType = 1;       // the multiplayer table entry: its
 constexpr uint32_t kEntryFlags = 5;
 constexpr uint8_t kEntryGiveWeapon = 0x80;
 
+// The ammo pickup message ("Picked up 3 ..."): a mine pickup is named by its ammo type, which
+// sub_8220C778 looks up in the ammo-name table (0x825E2880; rows of 16 bytes {u32 ammo type,
+// u16 singular text, u16 plural text, u8 determiners[5], 3 spare}, ending with a 0 row, the
+// weapon-name table right after it). Type 0x1F has no row, so the name came out empty. A
+// copy with a row for it (the remote mines' row with our texts) goes first, and the lookup
+// is handed the copy (hook before its call, main.cpp/perfect_dark_hooks.cpp).
+constexpr uint32_t kAmmoNames = 0x825E2880;
+constexpr uint32_t kAmmoNameRowSize = 16;
+constexpr uint32_t kRemoteMineAmmo = 0x0C;
+// The plural, through a borrowed text: weapon 0x3F's name (solo only).
+constexpr uint16_t kTextMines = 0x4CE0;
+inline const char* const kMinesName = "Swap Mines";
+inline uint32_t g_ammo_names = 0;  // the copy (guest address), 0 = none
+template <typename Alloc>
+inline uint32_t BuildAmmoNames(uint8_t* base, Alloc alloc, uint16_t singular_text) {
+  uint32_t rows = 0;  // rows before the end row (the first row's type is 999, not 0)
+  while ((rows == 0 || pl::LoadU32(base, kAmmoNames + rows * kAmmoNameRowSize) != 0) && rows < 100) ++rows;
+  const uint32_t table = alloc((rows + 2) * kAmmoNameRowSize);
+  if (!table) return 0;
+  std::memset(base + table, 0, kAmmoNameRowSize);
+  for (uint32_t r = 0; r < rows; ++r) {
+    if (pl::LoadU32(base, kAmmoNames + r * kAmmoNameRowSize) == kRemoteMineAmmo) {
+      std::memcpy(base + table, base + kAmmoNames + r * kAmmoNameRowSize, kAmmoNameRowSize);
+    }
+  }
+  pl::StoreU32(base, table, kAmmoType);
+  base[table + 4] = uint8_t(singular_text >> 8);
+  base[table + 5] = uint8_t(singular_text);
+  base[table + 6] = uint8_t(kTextMines >> 8);
+  base[table + 7] = uint8_t(kTextMines);
+  std::memcpy(base + table + kAmmoNameRowSize, base + kAmmoNames, rows * kAmmoNameRowSize);
+  std::memset(base + table + (rows + 1) * kAmmoNameRowSize, 0, kAmmoNameRowSize);  // the end row
+  return table;
+}
+
 // Gives the Swap Mine its own Throw (sticky) and Teleport (once, at install; before
 // pd_weapon_tuning.h's OwnFunction/OwnAmmo, which then keep these copies).
 template <typename Alloc>
@@ -488,6 +523,7 @@ inline Guard g_guard;
 
 // "BLOCKED" on the HUD (seconds left): the teleport found no clear spot near the mine.
 inline std::vector<uint32_t> g_shot_mines;  // mines this PC's player shot, to blow up (main.cpp)
+inline std::vector<uint32_t> g_blocked_mines;  // mines with no room near them, to blow up (main.cpp)
 inline std::vector<uint32_t> g_temp_doors;  // TEMP_SWAP: the stage's door setup objects (main.cpp)
 inline std::atomic<float> g_hud_blocked{0.0f};
 inline float g_hud_blocked_left60 = 0.0f;  // game thread
@@ -553,6 +589,7 @@ inline void Reset() {
   g_hud_blocked_left60 = 0.0f;
   g_guard = {};
   g_shot_mines.clear();
+  g_blocked_mines.clear();
   g_hud_swapped_left60 = 0.0f;
   std::lock_guard<std::mutex> lock(g_hud_mutex);
   g_hud_marks.clear();

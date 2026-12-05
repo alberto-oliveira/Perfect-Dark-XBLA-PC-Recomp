@@ -5325,6 +5325,10 @@ class PerfectDarkApp : public rex::ReXApp {
     const bool teleport = OverrideText(mem, pd::swap::kTextTeleport, teleport_text.c_str());
     REXLOG_INFO("[custom] Swap Mine secondary: text 0x{:04X} = \"{}\"{}", pd::swap::kTextTeleport,
                 pd::swap::kTeleportName, teleport ? "" : " FAILED (text id not loaded)");
+    const std::string mines_text = std::string(pd::swap::kMinesName) + "\n";
+    const bool mines = OverrideText(mem, pd::swap::kTextMines, mines_text.c_str());
+    REXLOG_INFO("[custom] Swap Mine plural: text 0x{:04X} = \"{}\"{}", pd::swap::kTextMines, pd::swap::kMinesName,
+                mines ? "" : " FAILED (text id not loaded)");
     const std::string throw_text = std::string(pd::swap::kThrowName) + "\n";
     const bool thrown = OverrideText(mem, pd::swap::kTextThrow, throw_text.c_str());
     REXLOG_INFO("[custom] Swap Mine primary: text 0x{:04X} = \"{}\"{}", pd::swap::kTextThrow, pd::swap::kThrowName,

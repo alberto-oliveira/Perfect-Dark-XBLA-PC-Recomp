@@ -161,7 +161,7 @@ current menu, and the selected option of an open dropdown.
     pickups in every slot, then play by hand.
   - `swap-pickup` (2 copies, `-ExtraArgs pd_file_override`, TEMP_SWAP): Swap Mines in every
     slot and none in hand; logs where the pickups lie, screenshots one (stage 67), walks
-    onto it, equips the Swap Mine and throws one.
+    onto it (the pickup message), equips the Swap Mine and throws one.
   - `swap-mines` (3 copies): mines on the floor, on a player and up high, then one too
     many (the oldest blows up on every PC), then a teleport; [swap] lines in every log.
   - `swap-tele` (2 copies): mines of 2 uses, a wall landing, a swap and its credit, a
@@ -180,7 +180,8 @@ current menu, and the selected option of an open dropdown.
   - `swap-air` (2 copies, TEMP_SWAP): mid-air teleports to a high wall and a ceiling, then
     with `pd_swap_airborne` off; the stage's doors logged.
   - `swap-stuck` (2 copies, TEMP_SWAP): mines on a door and in a corner (clear landings),
-    then `pd_swap_test_badspot` (the guard moves the player out).
+    then `pd_swap_test_badspot` (the guard moves the player out), then a forced BLOCKED
+    (`pd_swap_test_blocked`: the mine blows up, the next teleport goes to the next mine).
   - `swap-shoot` (2 copies): the client shoots the host's mine (gone on both PCs).
   - `swap-watch` (2 copies + 1 simulant, TEMP_SWAP): swap-handson's setup, then guest
     writes to a mine object logged for 12 s (why a simulant's mine vanishes).

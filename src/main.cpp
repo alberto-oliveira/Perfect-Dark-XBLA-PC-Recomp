@@ -3428,17 +3428,21 @@ void PdSwapFrame(uint8_t* base) {
       REXLOG_INFO("[swap] TEMP pickup at {:.0f} {:.0f} {:.0f}", at.x, at.y, at.z);
     }
   }
-  // The left hand is the detonator, but the equip loads a mine into it too (the remote mine
-  // doesn't do that, and it isn't found where): that mine is never thrown, and with 1 mine
-  // left the right hand stays empty, so only the detonator shows. It goes back to the reserve,
-  // where the right hand's reload finds it.
+  // The left hand is the detonator, but the game loads a mine into it too (the remote mine's
+  // doesn't; the check that keeps it out wasn't found). That mine is never thrown: with 1 mine
+  // left the right hand stayed empty and only the detonator showed. Emptying the left hand
+  // every frame made it reload over and over (the detonator's animation looping), so it keeps
+  // its mine, and only once the right hand and the reserve are both empty does that mine go
+  // into the right hand's clip, the last one to throw.
   if (base[me + swap::kPlayerWeapon] == swap::kWeapon) {
+    const uint32_t right_clip = me + pd::custom::kPlayerHands + swap::kHandLoadedAmmo;
     const uint32_t left_clip = me + pd::custom::kHandLeft + swap::kHandLoadedAmmo;
+    const uint32_t reserve = me + swap::kPlayerAmmoHeld + swap::kAmmoType * 4;
     const int32_t in_left = int32_t(pl::LoadU32(base, left_clip));
-    if (in_left > 0) {
-      const uint32_t reserve = me + swap::kPlayerAmmoHeld + swap::kAmmoType * 4;
-      pl::StoreU32(base, reserve, pl::LoadU32(base, reserve) + uint32_t(in_left));
+    if (in_left > 0 && pl::LoadU32(base, right_clip) == 0 && pl::LoadU32(base, reserve) == 0) {
+      pl::StoreU32(base, right_clip, uint32_t(in_left));
       pl::StoreU32(base, left_clip, 0);
+      REXLOG_INFO("[swap] TEMP the detonator hand's mine moved to the right hand");  // TEMP_SWAP
     }
   }
   {  // TEMP_SWAP: this PC's player's mine count, and a dropped Swap Mine in a freed mine's slot
@@ -3467,10 +3471,11 @@ void PdSwapFrame(uint8_t* base) {
     const int32_t own = int32_t(pl::LoadU32(base, me + 6096 + swap::kAmmoType * 4));
     const int32_t remote = int32_t(pl::LoadU32(base, me + 6096 + 0x0C * 4));
     const int32_t state = int32_t(pl::LoadU32(base, me + cw::kPlayerHands + 1540));
+    const int32_t left_state = int32_t(pl::LoadU32(base, me + cw::kHandLeft + 1540));
     static std::string last;
     char text[160];
-    std::snprintf(text, sizeof(text), "weapon %02X clip right %d left %d reserve 1F %d 0C %d hand state %d", weapon, right,
-                  left, own, remote, state);
+    std::snprintf(text, sizeof(text), "weapon %02X clip right %d left %d reserve 1F %d 0C %d hand state %d left %d", weapon,
+                  right, left, own, remote, state, left_state);
     if (last != text && (weapon == swap::kWeapon || weapon == 34)) {
       last = text;
       REXLOG_INFO("[swap] TEMP ammo {}", text);
@@ -3995,6 +4000,7 @@ REXCVAR_DEFINE_BOOL(pd_swap_test_selfkill, false, "PerfectDark",
                     "TEMP_SWAP test: kill this PC's player once (player_die_by_shooter, itself as the shooter)");
 REXCVAR_DEFINE_BOOL(pd_swap_test_badspot, false, "PerfectDark",
                     "TEMP_SWAP test: teleports skip the landing check and land against the mine's surface (the guard's test)");
+REXCVAR_DEFINE_BOOL(pd_swap_test_blocked, false, "PerfectDark", "TEMP_SWAP test: every teleport finds no room (BLOCKED)");
 void PdSwapBotsTick(PPCContext& ctx, uint8_t* base);
 void PdSwapShotMinesTick(PPCContext& ctx, uint8_t* base);
 void PdSwapPlayerTick(PPCContext& ctx, uint8_t* base) {
@@ -4050,9 +4056,13 @@ void PdSwapPlayerTick(PPCContext& ctx, uint8_t* base) {
       t.anchor = landing.anchor;
       if (REXCVAR_GET(pd_swap_test_badspot)) {  // TEMP_SWAP: overlapping the surface, for the guard
         t.to = {landing.anchor.x, landing.anchor.y - swap::kChestHeight, landing.anchor.z};
-      } else if (!PdSwapFindSpot(ctx, base, landing.feet, landing.anchor, kSwapSpotReach, &t.to)) {
-        REXLOG_INFO("[swap] teleport of {}: BLOCKED, no room near the mine", PdSwapName(base, t.who));
+      } else if (REXCVAR_GET(pd_swap_test_blocked) ||  // TEMP_SWAP
+                 !PdSwapFindSpot(ctx, base, landing.feet, landing.anchor, kSwapSpotReach, &t.to)) {
+        // No room near it: the mine blows up (as one mine too many), so the next teleport
+        // goes to the next mine.
+        REXLOG_INFO("[swap] teleport of {}: BLOCKED, no room near the mine: it blows up", PdSwapName(base, t.who));
         if (t.who == 0) swap::g_hud_blocked_left60 = 90.0f;
+        swap::g_blocked_mines.push_back(m->obj);
         swap::g_teleports.erase(swap::g_teleports.begin() + long(i));
         continue;
       }
@@ -4321,34 +4331,45 @@ void PdSwapShotHit(PPCContext& ctx, uint8_t* base) {
   }
 }
 
-// The mines this PC's player shot blow up (prop_explode, as one mine too many: the explosion
-// takes the mine's sync id, so its copy goes on every PC). Its owner bits become the shooter
-// first: a kill from that explosion is the shooter's.
+// Mines to blow up (prop_explode, as one mine too many: the explosion takes the mine's sync
+// id, so its copy goes on every PC): the ones this PC's player shot, whose owner bits become
+// the shooter first (a kill from that explosion is the shooter's), and the ones a teleport
+// found no room near (their owner's).
 void PdSwapShotMinesTick(PPCContext& ctx, uint8_t* base) {
   namespace swap = pd::swap;
   namespace pl = pd::player;
-  for (size_t i = 0; i < swap::g_shot_mines.size();) {
-    swap::Mine* m = swap::FindMine(swap::g_shot_mines[i]);
-    if (!m || !swap::MineLive(base, *m)) {
-      swap::g_shot_mines.erase(swap::g_shot_mines.begin() + long(i));
-      continue;
+  const auto blow_up = [&](std::vector<uint32_t>& list, bool shot) {
+    for (size_t i = 0; i < list.size();) {
+      swap::Mine* m = swap::FindMine(list[i]);
+      if (!m || !swap::MineLive(base, *m)) {
+        list.erase(list.begin() + long(i));
+        continue;
+      }
+      if (shot) {
+        const uint32_t hidden = pl::LoadU32(base, m->obj + swap::kObjHidden);
+        const uint32_t shooter = uint32_t(pd::chr::ChrIndexOfMpNumber(base, 0)) & 0xF;
+        pl::StoreU32(base, m->obj + swap::kObjHidden, (hidden & 0x0FFFFFFF) | (shooter << 28));
+      }
+      PPCContext call = ctx;
+      call.r1.u64 = ctx.r1.u32 - 0x600;
+      call.r3.u64 = m->prop;
+      call.r4.u64 = swap::g_rules.blast;
+      sub_82205A18(call, base);  // prop_explode: false if no explosion slot is free (tried next frame)
+      if (!call.r3.u32) {
+        ++i;
+        continue;
+      }
+      if (shot) {
+        REXLOG_INFO("[swap] mine {:08X} of {} shot by {}: blew up", m->obj, PdSwapName(base, m->owner), PdSwapName(base, 0));
+      } else {
+        REXLOG_INFO("[swap] mine {:08X} of {} blocked: blew up", m->obj, PdSwapName(base, m->owner));
+      }
+      swap::DeleteMineCopy(base, *m);
+      list.erase(list.begin() + long(i));
     }
-    const uint32_t hidden = pl::LoadU32(base, m->obj + swap::kObjHidden);
-    const uint32_t shooter = uint32_t(pd::chr::ChrIndexOfMpNumber(base, 0)) & 0xF;
-    pl::StoreU32(base, m->obj + swap::kObjHidden, (hidden & 0x0FFFFFFF) | (shooter << 28));
-    PPCContext call = ctx;
-    call.r1.u64 = ctx.r1.u32 - 0x600;
-    call.r3.u64 = m->prop;
-    call.r4.u64 = swap::g_rules.blast;
-    sub_82205A18(call, base);  // prop_explode: false if no explosion slot is free (tried next frame)
-    if (!call.r3.u32) {
-      ++i;
-      continue;
-    }
-    REXLOG_INFO("[swap] mine {:08X} of {} shot by {}: blew up", m->obj, PdSwapName(base, m->owner), PdSwapName(base, 0));
-    swap::DeleteMineCopy(base, *m);
-    swap::g_shot_mines.erase(swap::g_shot_mines.begin() + long(i));
-  }
+  };
+  blow_up(swap::g_shot_mines, true);
+  blow_up(swap::g_blocked_mines, false);
 }
 
 // ---- Custom weapons (pd_custom_weapons.h) ----------------------------------------
@@ -4387,6 +4408,11 @@ void PdCustomInstall(uint8_t* base) {
                         swap_index >= 0 && pd::custom::g_entries
                             ? pd::custom::g_entries + uint32_t(swap_index) * pd::weapons::kWeaponEntrySize
                             : 0);
+  // Its name in the ammo pickup message.
+  {
+    const pd::custom::Weapon* w = pd::custom::Find(pd::swap::kWeapon);
+    if (w) pd::swap::g_ammo_names = pd::swap::BuildAmmoNames(base, alloc, w->text_id);
+  }
   // Its own model for the thrown mines as well as the pickups (when the files are there).
   pd::swap::InstallModel(base, pd::custom::kWeapons, pd::custom::OwnModelNumber(pd::swap::kWeapon));
   for (int i = 0; i < pd::custom::kCount; ++i) {

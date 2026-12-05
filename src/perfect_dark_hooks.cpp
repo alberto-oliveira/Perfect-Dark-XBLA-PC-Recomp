@@ -1131,6 +1131,12 @@ void PdHookSwapCredit(PPCRegister& r3) { r3.u64 = PdSwapCredit(HookBase(), r3.u3
 // 0 = none; every PC, for every throw): a Swap Mine joins the list (main.cpp PdSwapMineMade).
 void PdHookSwapMineMade(PPCRegister& r30) { PdSwapMineMade(HookBase(), r30.u32); }
 
+// sub_8220C778 (the ammo pickup message's name) just before its lookup call (0x8220C830;
+// r8 = the ammo-name table): the copy with the Swap Mine's row (pd_swap.h BuildAmmoNames).
+void PdHookSwapAmmoNames(PPCRegister& r8) {
+  if (pd::swap::g_ammo_names) r8.u64 = pd::swap::g_ammo_names;
+}
+
 // The local throw sub_8217EEA8, after its prologue: this PC's player is throwing now.
 void PdHookSwapLocalThrow() { pd::swap::g_local_throw_frame = pd::player::LoadU32(HookBase(), pd::player::kLevelFrames) + 1; }
 
