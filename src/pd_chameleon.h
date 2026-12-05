@@ -389,7 +389,7 @@ constexpr float kFovY = 60.0f;  // the game's vertical field of view without zoo
 
 // Where point `p` (world) is on this PC's screen, from the camera's copy of the view
 // (player+7128 pos, +7140 look, +7152 up), as a Marker. False if there is no local player.
-// Shared with the swap gun's marker on its shooter (pd_swap.h).
+// Shared with the Swap Mine's markers on its mines (pd_swap.h).
 inline bool MarkerAt(const uint8_t* base, const pl::Vec& p, Marker* out) {
   const uint32_t me = pl::Player(base, 0);
   if (!me) return false;

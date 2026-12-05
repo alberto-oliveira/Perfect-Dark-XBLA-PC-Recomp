@@ -1348,11 +1348,11 @@ registers = ["r3"]
 address = 0x820F29A4
 name = "PdHookTestPlayerTick"
 
-# ---- The swap gun (src/pd_swap.h) -------------------------------------------------------
+# ---- The Swap Mine (src/pd_swap.h) ------------------------------------------------------
 # The Detonate press sub_8220D220 (every PC runs it for every player's press: the local
 # input, and the hand's fire dispatch replaying a remote press), at `or r11,r7,r11` (r7 =
-# the player's bit in g_PlayersDetonatingMines, r31 = the player): a swap gun holder's
-# press starts a swap and sets no mine bit (r7 = 0).
+# the player's bit in g_PlayersDetonatingMines, r31 = the player): a Swap Mine holder's
+# press starts a teleport and sets no mine bit (r7 = 0).
 [[midasm_hook]]
 address = 0x8220D24C
 name = "PdHookSwapPress"
@@ -1364,6 +1364,21 @@ registers = ["r7", "r31"]
 address = 0x820FD200
 name = "PdHookSwapCredit"
 registers = ["r3"]
+
+# The thrown-projectile maker sub_821709E8 at its end (`mr r3,r30` at 0x82170CE8; r30 = the
+# object it made, 0 = none; every PC, for local throws, replayed throws and simulants'): a
+# Swap Mine gets its sync id and joins the list.
+[[midasm_hook]]
+address = 0x82170CE8
+name = "PdHookSwapMineMade"
+registers = ["r30"]
+
+# weapon_get_pickup_ammo_qty sub_8220CB10 at its exit (0x8220CD60; r3 = the rounds, r31 =
+# the weapon object): a Swap Mine pickup gives pd_swap_pickup_mines.
+[[midasm_hook]]
+address = 0x8220CD60
+name = "PdHookSwapPickupAmount"
+registers = ["r3", "r31"]
 
 # ---- Custom map mechanics (src/pd_map_mechanics.h) ------------------------------------
 # The walk tick's fall step (sub_821032A0): f13 = the gravity (0.2778, from

@@ -20,7 +20,7 @@
 #include "pd_ricochet.h"        // the Ricochet Laser
 #include "pd_slow.h"            // the Slow Gun
 #include "pd_chameleon.h"       // the Chameleon
-#include "pd_swap.h"            // the swap gun
+#include "pd_swap.h"            // the Swap Mine
 #include "pd_file_override.h"   // custom gun models: loose files over packed ones
 #include "pd_chr.h"             // simulants
 
@@ -76,6 +76,8 @@ void PdSlowHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blu
 void PdSlowHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4);
 bool PdSwapPress(uint8_t* base, uint32_t player);
 uint32_t PdSwapCredit(uint8_t* base, uint32_t shooter);
+void PdSwapMineMade(uint8_t* base, uint32_t obj);
+uint32_t PdSwapPickupAmount(const uint8_t* base, uint32_t obj, uint32_t rounds);
 uint32_t PdSlowChargeDrain(uint8_t* base, uint32_t hand, uint32_t loaded, uint32_t level);
 void PdSlowMoveClock(uint8_t* base);
 void PdSlowGunClock(uint8_t* base);
@@ -652,6 +654,19 @@ bool held_colour_changed = false;
 // bolt colour, pulsing with the level frame counter. Returns false for anything else.
 bool ObjectOverlay(uint8_t* base, uint32_t obj, uint32_t& tint, uint32_t& strength) {
   const uint32_t weapon = base[obj + 92];
+  if (weapon == pd::swap::kWeapon) {
+    // A Swap Mine (pd_swap.h), thrown or a pickup: cyan, pulsing; this PC's player's oldest
+    // mine (the next teleport) pulses brighter.
+    namespace swap = pd::swap;
+    const uint32_t frame = pd::custom::LoadU32(base, pd::crossbow::kLevelFrames);
+    const swap::Mine* next = swap::OldestMine(base, 0);
+    const uint32_t peak = next && next->obj == obj ? swap::kNextMineTintStrength : swap::kMineTintStrength;
+    const float phase = float(frame % swap::kMinePulseFrames) / float(swap::kMinePulseFrames);
+    const float wave = 0.5f - 0.5f * std::cos(phase * 6.2831853f);  // 0 -> 1 -> 0
+    tint = swap::kMineTint;
+    strength = uint32_t(float(peak) * (0.35f + 0.65f * wave));
+    return true;
+  }
   tint = pd::custom::TintOf(weapon);
   if (tint != pd::custom::kNoTint) {
     strength = pd::custom::g_tint_strength;
@@ -661,11 +676,6 @@ bool ObjectOverlay(uint8_t* base, uint32_t obj, uint32_t& tint, uint32_t& streng
       pd::crossbow::g_detonator_bolts.count(obj)) {
     tint = pd::crossbow::g_bolt_tint;
     strength = pd::crossbow::BoltTintStrength(pd::custom::LoadU32(base, pd::crossbow::kLevelFrames));
-    return true;
-  }
-  if (weapon == 86 && pd::swap::g_bolts.count(obj)) {  // a swap gun's bolt (pd_swap.h): cyan
-    tint = pd::swap::kBoltTint;
-    strength = pd::swap::kBoltTintStrength;
     return true;
   }
   return false;
@@ -1105,16 +1115,27 @@ void PdHookCustomFireLocal(PPCRegister& r11) {
   PdHookCustomAsBase(r11);
 }
 
-// ---- The swap gun (pd_swap.h) ------------------------------------------------------
+// ---- The Swap Mine (pd_swap.h) ------------------------------------------------------
 
 // The Detonate press sub_8220D220 at `or r11,r7,r11` (r7 = the player's mine bit, r31 =
-// the player): a swap gun holder's press is a swap (main.cpp PdSwapPress), not a detonation.
+// the player): a Swap Mine holder's press is a teleport (main.cpp PdSwapPress), not a
+// detonation.
 void PdHookSwapPress(PPCRegister& r7, PPCRegister& r31) {
   if (PdSwapPress(HookBase(), r31.u32)) r7.u64 = 0;
 }
 
 // player_die_by_shooter at `mr r28,r3` (r3 = the shooter): the swap credit.
 void PdHookSwapCredit(PPCRegister& r3) { r3.u64 = PdSwapCredit(HookBase(), r3.u32); }
+
+// The thrown-projectile maker sub_821709E8 at its end (0x82170CE8, r30 = the object it made,
+// 0 = none; every PC, for every throw): a Swap Mine joins the list (main.cpp PdSwapMineMade).
+void PdHookSwapMineMade(PPCRegister& r30) { PdSwapMineMade(HookBase(), r30.u32); }
+
+// weapon_get_pickup_ammo_qty (sub_8220CB10) at its exit (0x8220CD60; r3 = the rounds, r31 =
+// the weapon object): a Swap Mine pickup's mines (main.cpp PdSwapPickupAmount).
+void PdHookSwapPickupAmount(PPCRegister& r3, PPCRegister& r31) {
+  r3.u64 = PdSwapPickupAmount(HookBase(), r31.u32, r3.u32);
+}
 
 // ---- Custom map mechanics (pd_map_mechanics.h) ------------------------------------------
 // The walk tick's fall step, gravity just loaded into f13 (0x821039C0): gravity zones.

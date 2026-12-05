@@ -1,55 +1,61 @@
-// Perfect Dark XBLA PC Recomp - the swap gun (working name "Transposer").
+// Perfect Dark XBLA PC Recomp - the Swap Mine (weapon 0x50).
 //
-// A gun that swaps places:
-//   - Primary: a crossbow bolt. A bolt that hits a player "tags" them (it stays lodged in
-//     them, as a crossbow bolt does).
-//   - Secondary, "Swap": a countdown starts (2 s by default). Both players see it, and the
-//     target sees where the shooter is. When it runs out, the target drops their gun and
-//     the two players change places. The target is turned around (with a frame of static);
-//     the shooter faces where the target was looking. The target's dropped gun is left
-//     where the shooter lands, ready to be picked up ("pickpocket").
-//   - Counterplay: if the shooter (or the target) dies during the countdown, nothing happens.
-//   - Translocator: with no player tagged, the secondary takes the shooter to their newest
-//     bolt stuck in a wall or floor (after a shorter countdown).
-//   - Swap credit: if the target dies within a few seconds of the swap (a fall, someone
-//     else's shot, their own explosion), the shooter gets the kill.
+// A sticky throwable mine that swaps places:
+//   - Primary, "Throw": throws a mine that sticks to whatever it hits first: a wall, a
+//     floor, a ceiling or a player. Each player can have a few mines placed at once
+//     (pd_swap_max_mines, 3): throwing one more blows up the oldest (a small explosion),
+//     the way a thrown Laptop replaces the last one.
+//   - Secondary, "Teleport" (also E+R / pad A+B, as the Detonator's Detonate): after a
+//     short charge (pd_swap_charge, 0.5 s) the player is teleported to their OLDEST mine.
+//     Killed during the charge: nothing happens. A mine takes a set number of teleports
+//     (pd_swap_mine_uses, 1); then it is gone.
+//   - The mine "takes the player's place": a moment after the teleport (pd_swap_blast_delay)
+//     a small explosion goes off where the player was.
+//   - The swap: if another player (or a simulant) is near the landing spot
+//     (pd_swap_radius), the two change places: the other one is sent to where the player
+//     was, onto that explosion. They drop their gun (it stays where they stood, at the
+//     player's feet), see a little blur and are turned around; the player gets half a
+//     shield; and if they die within a few seconds (pd_swap_credit_window), the player
+//     gets the kill.
 //
-// A custom weapon (pd_custom_weapons.h): the crossbow underneath (its bolt, ammo and
-// animations), drawn as the Callisto NTG, with the remote mine's Detonate as its
-// secondary function (pd_custom_weapons.h kFuncMineDetonate).
+// A custom weapon (pd_custom_weapons.h): the remote mine underneath (its throw, its ammo,
+// its first-person model and animations, the detonator in the left hand, as the
+// Detonator Crossbow has it), with its own copy of the throw that sticks to anything
+// (FUNCFLAG_STICKTOWALL: a remote mine sticks only because of its weapon number) and the
+// remote mine's Detonate as its secondary, renamed Teleport. A thrown mine is a weapon
+// object with this weapon's number (0x50), which the game's mine code does not know: it
+// never explodes by itself, and a real remote mine's Detonate leaves it alone.
 //
-// How it works online. Each PC moves only its own player (a player's position comes from
-// its own PC), so a swap is two teleports: the shooter's PC moves the shooter to where it
-// sees the target, and the target's PC moves the target to where it sees the shooter, both
-// when their own countdown ends. Both PCs must therefore know about the tag and the press:
-//   - The tag. A bolt's hit is decided on the shooter's PC (chr_damage), which sends the
-//     player hit to every PC (sub_822ABD68). The message has only a few flag bits
-//     (docs/research/custom-weapons.md, "Swap gun"): disarm (1 bit) and a blur code
-//     (2 bits). Chronos already uses "disarm + blur code 1-3", and an Unarmed disarm punch
-//     sends "disarm + 0". A swap bolt's hit is sent as "disarm + 0" too; the target's PC
-//     tells it from a punch by the attacker's weapon (a swap gun holder cannot punch).
-//     The target's PC notes the tag and clears the disarm flag before the game reads it.
-//   - The press. The secondary is the remote mine's Detonate: pressing it calls
-//     sub_8220D220(player), which sets the player's bit in g_PlayersDetonatingMines. Every
-//     PC replays a remote player's press through the same function. A hook there (on
-//     every PC) notes the press of a swap gun holder and leaves the mine bit unset, so the
-//     holder's remote mines don't blow up.
+// How it works online:
+//   - Every PC makes its own copy of every thrown mine (it replays the throw), at the same
+//     object address, and the game gives each one the same sync id on every PC (prop+44;
+//     0x400, 0x401... in test swap-mines). An explosion with a mine as its source names the
+//     mine by that id in its network message, so every PC deletes its copy
+//     (explosion_create, docs/research/custom-weapons.md "Swap Mine").
+//   - Only the owner's PC decides anything about its mines: which mine, where it landed,
+//     whether someone is near it. The other copies may sit a little off (each PC flies its
+//     own copy), so the owner's copy is the one that counts.
+//   - The press reaches every PC (the remote mine's Detonate press is replayed on each PC:
+//     sub_8220D220); only the owner's PC acts on it.
+//   - The swap: the owner's PC tells the other player's PC with a marked hit (the Chronos
+//     way: a tiny hit sent with "disarm + blur code 0", which no other weapon sends from a
+//     Swap Mine holder), a few frames before it teleports its own player. The other PC
+//     then moves its own player to where it sees the owner (still at the old place).
+//     A simulant partner is moved by the host, which sees the marked hit too.
 //
-// Player numbers: each PC numbers the players itself, with its own player first (0), so
-// "player 2" means different players on different PCs. Every number in this file is this
-// PC's numbering (the hit message and the press arrive in it). Simulants are 8 and up
-// (multiplayer chr numbers, pd_chr.h).
+// Player numbers: each PC numbers the players itself, with its own player first (0).
+// Every number in this file is this PC's numbering. Simulants are 8 and up (pd_chr.h).
 //
-// Header-only, C++17. The game glue (settings, hooks, the teleports) is in main.cpp and
-// perfect_dark_hooks.cpp; the hook sites in perfect_dark_config.toml, "Swap gun".
+// Header-only, C++17. The game glue (hooks, settings, the teleports) is in main.cpp and
+// perfect_dark_hooks.cpp; the hook sites in perfect_dark_config.toml, "Swap Mine".
 #pragma once
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <mutex>
-#include <set>
 #include <string>
 #include <vector>
 
@@ -60,10 +66,8 @@ namespace pd::swap {
 
 namespace pl = pd::player;
 
-constexpr uint8_t kWeapon = 0x50;        // the custom weapon's number (pd_custom_weapons.h)
-constexpr uint8_t kWeaponCrossbow = 27;  // its base weapon
-constexpr uint8_t kWeaponCallisto = 12;  // its look
-constexpr uint8_t kWeaponBolt = 86;      // a crossbow bolt's own weapon number (its gset)
+constexpr uint8_t kWeapon = 0x50;          // the custom weapon's number (pd_custom_weapons.h)
+constexpr uint8_t kWeaponRemoteMine = 34;  // its base weapon
 
 // Player fields (XBLA).
 constexpr uint32_t kPlayerIsDead = 224;   // s32 isdead
@@ -72,44 +76,67 @@ constexpr uint32_t kPlayerVisionMode = 16;  // u16 visionmode (3 = one frame of 
 constexpr uint32_t kGVarsMpRunning = pl::kGVars + 1336;  // s32 g_Vars.normmplayerisrunning
 constexpr uint32_t kClockFreal = pl::kGVars + 76;         // f32 lvupdate60freal: 60ths of a second this frame
 
-// The chr fields player_die reads to credit a kill (N64 chrdata, the same offsets on XBLA:
-// player_die sub_820FE100 reads them): the last shooter's player number, and a timer that
-// must be above 0 for it to count. The game never sets them in multiplayer.
-constexpr uint32_t kChrLastShooter = 236;  // s16
-constexpr uint32_t kChrTimeShooter = 238;  // s16
+// Object and prop fields (N64 layout; as pd_crossbow.h).
+constexpr uint32_t kObjType = 3;          // u8 (OBJTYPE_WEAPON = 8)
+constexpr uint8_t kObjTypeWeapon = 8;
+constexpr uint32_t kObjFlags = 8;         // u32 obj->flags
+constexpr uint32_t kObjFlagUncollectable = 0x00100000;  // OBJFLAG_UNCOLLECTABLE: nobody picks it up
+constexpr uint32_t kObjProp = 20;         // its prop
+constexpr uint32_t kObjRealRot = 28;      // 3x3 f32 rows: the object's axes (row 1 = up)
+constexpr uint32_t kObjHidden = 64;       // owner in bits 28-31; 4 = deleting
+constexpr uint32_t kObjWeaponNum = 92;
+constexpr uint32_t kHiddenDeleting = 4;
+constexpr uint32_t kPropObj = 4;
+constexpr uint32_t kPropParent = 24;
+constexpr uint32_t kPropSyncId = 44;      // s32, -1 = none
+constexpr uint32_t kPropRooms = 58;       // s16 rooms[], ending in -1
 
 // ---- Rules (the host's online) ----------------------------------------------------------
 
 struct Rules {
-  float countdown = 2.0f;      // seconds from the press to the swap
-  int32_t blur = 1200;         // the target's blur during the countdown (0-5000)
-  bool disarm = true;          // the target drops their gun just before the swap
-  bool turnaround = true;      // the target is turned around after the swap
-  float anchor_delay = 1.0f;   // translocator: seconds from the press to the jump (0 = no translocator)
-  float credit_window = 5.0f;  // swap credit: seconds after a swap the shooter gets the target's death (0 = off)
-  int32_t power = 100;         // the bolt's damage, % (pd_weapon_tuning.h)
-  int32_t fire_rate = 100;     // how soon it fires again, %
-  int32_t clip = 0;            // its clip (0 = the crossbow's)
+  int32_t max_mines = 3;       // mines one player can have placed (1-8)
+  int32_t mine_uses = 1;       // teleports a mine takes (1-9)
+  float charge = 0.5f;         // seconds from the press to the teleport
+  int32_t radius = 200;        // units (100 = 1 m) from the landing spot: a player there is swapped
+  int32_t shield = 50;         // % of a full shield the player gets for a swap
+  uint32_t blast = 22;         // the explosion type at the old place (22 = small)
+  float blast_delay = 0.6f;    // seconds from the teleport to that explosion
+  int32_t blur = 1200;         // the swapped player's blur (0-5000)
+  bool disarm = true;          // the swapped player drops their gun
+  bool turnaround = true;      // the swapped player is turned around
+  float credit_window = 5.0f;  // the swapped player's death within this goes to the player (0 = off)
+  int32_t pickup_mines = 3;    // mines from picking the weapon up
+  bool bot_teleport = true;    // simulants holding it teleport to their mines (pd_swap_bot_teleport)
 };
 inline Rules g_rules;
 
 inline bool operator!=(const Rules& a, const Rules& b) {
-  return a.countdown != b.countdown || a.blur != b.blur || a.disarm != b.disarm || a.turnaround != b.turnaround ||
-         a.anchor_delay != b.anchor_delay || a.credit_window != b.credit_window || a.power != b.power ||
-         a.fire_rate != b.fire_rate || a.clip != b.clip;
+  return a.max_mines != b.max_mines || a.mine_uses != b.mine_uses || a.charge != b.charge || a.radius != b.radius ||
+         a.shield != b.shield || a.blast != b.blast || a.blast_delay != b.blast_delay || a.blur != b.blur ||
+         a.disarm != b.disarm || a.turnaround != b.turnaround || a.credit_window != b.credit_window ||
+         a.pickup_mines != b.pickup_mines || a.bot_teleport != b.bot_teleport;
 }
 
-// The host blob (as the other custom weapons'): [version], then u16s (big-endian):
-// countdown x10, blur, disarm (0/1), turnaround (0/1), anchor delay x10, credit window
-// x10, power %, fire rate %, clip.
+// The host blob (as the other custom weapons'): [version], then u16s (big-endian), in the
+// order of Rules; seconds x10.
 constexpr uint32_t kBlobKey = 0x53574150;  // "SWAP"
-constexpr uint8_t kBlobVersion = 1;
-constexpr int kBlobValues = 9;
+constexpr uint8_t kBlobVersion = 2;        // 2: the mine (1 was the gun)
+constexpr int kBlobValues = 13;
 
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
-  const int32_t values[] = {int32_t(r.countdown * 10.0f + 0.5f), r.blur, r.disarm ? 1 : 0, r.turnaround ? 1 : 0,
-                            int32_t(r.anchor_delay * 10.0f + 0.5f), int32_t(r.credit_window * 10.0f + 0.5f),
-                            r.power, r.fire_rate, r.clip};
+  const int32_t values[kBlobValues] = {r.max_mines,
+                                       r.mine_uses,
+                                       int32_t(r.charge * 10.0f + 0.5f),
+                                       r.radius,
+                                       r.shield,
+                                       int32_t(r.blast),
+                                       int32_t(r.blast_delay * 10.0f + 0.5f),
+                                       r.blur,
+                                       r.disarm ? 1 : 0,
+                                       r.turnaround ? 1 : 0,
+                                       int32_t(r.credit_window * 10.0f + 0.5f),
+                                       r.pickup_mines,
+                                       r.bot_teleport ? 1 : 0};
   std::vector<uint8_t> blob{kBlobVersion};
   for (const int32_t v : values) {
     const uint32_t u = uint32_t(std::clamp(v, 0, 0xFFFF));
@@ -121,72 +148,152 @@ inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
 inline bool DecodeBlob(const std::vector<uint8_t>& blob, Rules* r) {
   if (blob.size() < 1 + kBlobValues * 2 || blob[0] != kBlobVersion) return false;
   auto at = [&](int i) { return int32_t((blob[1 + i * 2] << 8) | blob[2 + i * 2]); };
-  r->countdown = float(at(0)) / 10.0f;
-  r->blur = at(1);
-  r->disarm = at(2) != 0;
-  r->turnaround = at(3) != 0;
-  r->anchor_delay = float(at(4)) / 10.0f;
-  r->credit_window = float(at(5)) / 10.0f;
-  r->power = at(6);
-  r->fire_rate = at(7);
-  r->clip = at(8);
+  r->max_mines = at(0);
+  r->mine_uses = at(1);
+  r->charge = float(at(2)) / 10.0f;
+  r->radius = at(3);
+  r->shield = at(4);
+  r->blast = uint32_t(at(5));
+  r->blast_delay = float(at(6)) / 10.0f;
+  r->blur = at(7);
+  r->disarm = at(8) != 0;
+  r->turnaround = at(9) != 0;
+  r->credit_window = float(at(10)) / 10.0f;
+  r->pickup_mines = at(11);
+  r->bot_teleport = at(12) != 0;
   return true;
 }
 
-// ---- Its secondary: "Swap" -------------------------------------------------------------
+// ---- Its functions: "Throw" and "Teleport" ----------------------------------------------
 
 // The secondary is a copy of the remote mine's Detonate (pd_custom_weapons.h
 // kFuncMineDetonate: the same special function, so pressing it still calls sub_8220D220),
-// named "Swap" through a borrowed text: L_GUN_141, the Data Uplink's "Connect" (solo only).
-constexpr uint16_t kTextSwap = 0x4C8D;
-inline const char* const kSwapName = "Swap";
-// The primary (the crossbow's "Sedate" bolt) is renamed "Tag": its own copy, named through
-// L_GUN_140, the "Jamming Device" (solo only).
-constexpr uint16_t kTextTag = 0x4C8C;
-inline const char* const kTagName = "Tag";
+// named "Teleport" through a borrowed text: L_GUN_141, the Data Uplink's "Connect" (solo only).
+constexpr uint16_t kTextTeleport = 0x4C8D;
+inline const char* const kTeleportName = "Teleport";
+// The primary is the remote mine's throw (funcdef_throw: +0x10 flags, +0x14 the model it
+// throws), its own copy: it sticks to anything (FUNCFLAG_STICKTOWALL) and is named "Throw"
+// through L_GUN_140, the "Jamming Device" (solo only).
+constexpr uint16_t kTextThrow = 0x4C8C;
+inline const char* const kThrowName = "Throw";
 constexpr uint32_t kDefPrimary = 0x14;      // weapondef functions[0]
-constexpr uint32_t kFuncCopySize = 0x70;    // struct funcdef_shootprojectile is 0x62 bytes
 constexpr uint32_t kDefSecondary = 0x18;    // weapondef functions[1]
+constexpr uint32_t kFuncCopySize = 0x70;    // as pd_weapon_tuning.h copies a function (a throw is 0x20)
 constexpr uint32_t kSpecialSize = 0x20;     // struct funcdef_special
 constexpr uint32_t kFuncName = 0x04;        // u16 its name's text id
+constexpr uint32_t kFuncFlags = 0x10;       // u32 funcdef flags
+constexpr uint32_t kFuncStickToWall = 0x100;  // FUNCFLAG_STICKTOWALL
+constexpr uint32_t kThrowModel = 0x14;      // u32 funcdef_throw.projectilemodelnum
 
-// Gives the swap gun its own copy of Detonate, named Swap, and of the bolt, named Tag (once,
-// at install; before pd_weapon_tuning.h's OwnFunction, which then keeps this copy).
+// Its ammo: a type of its own, so picking up real remote mines does not give Swap Mines.
+// AMMOTYPE_1F is defined by the game and used by nothing. Types from 20 up get no ammo
+// crates (setup.c: `priammotype < 20`), so mines come only from picking the weapon up
+// (main.cpp PdSwapPickupAmount gives pd_swap_pickup_mines).
+constexpr uint32_t kDefAmmo = 0x1C;          // weapondef ammos[0]
+constexpr uint32_t kAmmoTypes = 0x825CDAA8;  // g_AmmoTypes, 12 bytes a type, +0 s32 capacity
+constexpr uint32_t kAmmoTypeSize = 12;
+constexpr uint32_t kAmmoType = 0x1F;         // AMMOTYPE_1F
+constexpr int32_t kCarryMost = 10;           // mines a player can carry (a remote mine's)
+constexpr uint32_t kEntryAmmoType = 1;       // the multiplayer table entry: its crates' ammo type
+
+// Gives the Swap Mine its own Throw (sticky) and Teleport (once, at install; before
+// pd_weapon_tuning.h's OwnFunction/OwnAmmo, which then keep these copies).
 template <typename Alloc>
 inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, Alloc alloc) {
   const uint32_t def = pl::LoadU32(base, weapons_table + kWeapon * 4);
-  const uint32_t bolt = def ? pl::LoadU32(base, def + kDefPrimary) : 0;
-  const uint32_t tag = bolt ? alloc(kFuncCopySize) : 0;
-  if (tag) {
-    std::memcpy(base + tag, base + bolt, kFuncCopySize);
-    base[tag + kFuncName] = uint8_t(kTextTag >> 8);
-    base[tag + kFuncName + 1] = uint8_t(kTextTag);
-    pl::StoreU32(base, def + kDefPrimary, tag);
+  const uint32_t throw_func = def ? pl::LoadU32(base, def + kDefPrimary) : 0;
+  const uint32_t own_throw = throw_func ? alloc(kFuncCopySize) : 0;
+  if (own_throw) {
+    std::memcpy(base + own_throw, base + throw_func, kFuncCopySize);
+    base[own_throw + kFuncName] = uint8_t(kTextThrow >> 8);
+    base[own_throw + kFuncName + 1] = uint8_t(kTextThrow);
+    pl::StoreU32(base, own_throw + kFuncFlags, pl::LoadU32(base, own_throw + kFuncFlags) | kFuncStickToWall);
+    pl::StoreU32(base, def + kDefPrimary, own_throw);
   }
   const uint32_t detonate = def ? pl::LoadU32(base, def + kDefSecondary) : 0;
-  const uint32_t swap = detonate ? alloc(kSpecialSize) : 0;
-  if (!swap) return;
-  std::memcpy(base + swap, base + detonate, kSpecialSize);
-  base[swap + kFuncName] = uint8_t(kTextSwap >> 8);
-  base[swap + kFuncName + 1] = uint8_t(kTextSwap);
-  pl::StoreU32(base, def + kDefSecondary, swap);
+  const uint32_t teleport = detonate ? alloc(kSpecialSize) : 0;
+  if (!teleport) return;
+  std::memcpy(base + teleport, base + detonate, kSpecialSize);
+  base[teleport + kFuncName] = uint8_t(kTextTeleport >> 8);
+  base[teleport + kFuncName + 1] = uint8_t(kTextTeleport);
+  pl::StoreU32(base, def + kDefSecondary, teleport);
 }
 
-// The colour laid over the swap gun's bolts (as the Detonator's are red): cyan.
-constexpr uint32_t kBoltTint = 0x40E0FF;
-constexpr uint32_t kBoltTintStrength = 200;  // of 255
+// Its ammo definition (already its own: pd_weapon_tuning.h OwnAmmo) gets the own type, the
+// type a capacity, and its multiplayer table entry (`entry`, 0 if none) that type for crates.
+inline void InstallAmmo(uint8_t* base, uint32_t weapons_table, uint32_t entry) {
+  const uint32_t def = pl::LoadU32(base, weapons_table + kWeapon * 4);
+  const uint32_t ammo = def ? pl::LoadU32(base, def + kDefAmmo) : 0;
+  if (!ammo) return;
+  pl::StoreU32(base, ammo + 0, kAmmoType);
+  const int16_t clip = int16_t((base[ammo + 8] << 8) | base[ammo + 9]);
+  pl::StoreU32(base, kAmmoTypes + kAmmoType * kAmmoTypeSize, uint32_t(std::max(kCarryMost - clip, 0)));
+  if (entry) base[entry + kEntryAmmoType] = uint8_t(kAmmoType);
+}
 
-// ---- Bolts ------------------------------------------------------------------------------
+// The colour laid over the mines (objects in the world, pickups): cyan, pulsing; the
+// oldest of this PC's player's own mines (the next teleport) pulses brighter.
+constexpr uint32_t kMineTint = 0x40E0FF;
+constexpr uint32_t kMineTintStrength = 150;      // of 255, at the pulse's peak
+constexpr uint32_t kNextMineTintStrength = 230;
+constexpr uint32_t kMinePulseFrames = 50;
 
-// The swap gun's bolts, by object (every PC makes its own copy of each bolt when it replays
-// the shot). Filled where the Detonator's are (main.cpp PdXbowBoltCreated). A bolt's hit
-// carries the bolt's own gset (weapon 86), which is the object's +92 (pd_crossbow.h
-// kObjWeaponNum): the hit's gset - 92 is the bolt. Emptied at each stage start.
-inline std::set<uint32_t> g_bolts;
+// ---- The mines ----------------------------------------------------------------------------
+
+// A placed mine (every PC keeps every player's, in throw order).
+struct Mine {
+  uint32_t obj = 0;
+  uint32_t prop = 0;
+  int owner = -1;       // this PC's numbering (players 0-7; simulants 8 and up)
+  uint32_t frame = 0;   // level frame it was thrown
+  int uses_left = 1;
+};
+inline std::vector<Mine> g_mines;
+
+inline Mine* FindMine(uint32_t obj) {
+  for (Mine& m : g_mines) {
+    if (m.obj == obj) return &m;
+  }
+  return nullptr;
+}
+
+// True while mine `m` still exists: its object still has its prop, still a Swap Mine, not
+// being deleted (an explosion message or our own deletion), and not freed (a freed
+// object's prop goes back to 0 or another object).
+inline bool MineLive(const uint8_t* base, const Mine& m) {
+  if (!m.obj || !m.prop) return false;
+  if (pl::LoadU32(base, m.obj + kObjProp) != m.prop || pl::LoadU32(base, m.prop + kPropObj) != m.obj) return false;
+  if (base[m.obj + kObjWeaponNum] != kWeapon) return false;
+  return (pl::LoadU32(base, m.obj + kObjHidden) & kHiddenDeleting) == 0;
+}
+
+// The oldest live mine of player `owner` (nullptr = none).
+// The sync id its copies share (the game's, -1 = none).
+inline int32_t MineSyncId(const uint8_t* base, const Mine& m) { return int32_t(pl::LoadU32(base, m.prop + kPropSyncId)); }
+
+inline Mine* OldestMine(const uint8_t* base, int owner) {
+  for (Mine& m : g_mines) {
+    if (m.owner == owner && MineLive(base, m)) return &m;
+  }
+  return nullptr;
+}
+
+inline int CountMines(const uint8_t* base, int owner) {
+  int n = 0;
+  for (const Mine& m : g_mines) n += m.owner == owner && MineLive(base, m) ? 1 : 0;
+  return n;
+}
+
+// Marks a mine's object for deletion (this PC's copy), as the game's mine branch does after
+// an explosion.
+inline void DeleteMineCopy(uint8_t* base, const Mine& m) {
+  if (!MineLive(base, m)) return;
+  pl::StoreU32(base, m.obj + kObjHidden, pl::LoadU32(base, m.obj + kObjHidden) | kHiddenDeleting);
+}
 
 // ---- Who holds it -----------------------------------------------------------------------
 
-// True if player `n` (this PC's numbering) holds the swap gun now.
+// True if player `n` (this PC's numbering) holds the Swap Mine now.
 inline bool Holds(const uint8_t* base, int n) {
   if (n < 0 || n > 7) return false;
   const uint32_t player = pl::Player(base, n);
@@ -194,7 +301,7 @@ inline bool Holds(const uint8_t* base, int n) {
 }
 
 // When each player was last seen holding it (level frame + 1; 0 = never this match), so a
-// bolt still flying after its shooter switched weapon still counts.
+// marked hit sent just after a weapon switch still counts.
 inline uint32_t g_held_frame[8] = {};
 constexpr uint32_t kHeldGraceFrames = 180;  // 3 s
 
@@ -203,82 +310,6 @@ inline bool HeldRecently(const uint8_t* base, int n, uint32_t frame) {
   if (n < 0 || n > 7 || g_held_frame[n] == 0) return false;
   return frame + 1 - g_held_frame[n] <= kHeldGraceFrames;
 }
-
-// ---- Tags -------------------------------------------------------------------------------
-
-// The shooter's side: whom this PC's player tagged last (-1 = nobody), and when (level frame).
-inline int g_my_target = -1;
-inline uint32_t g_my_target_frame = 0;
-
-// The target's side: which players have tagged this PC's player (by attacker number; 0 = no tag).
-inline uint32_t g_tagged_by[16] = {};
-
-// Simulants (the host moves them): which players tagged each simulant, by simulant (its
-// number - 8) and attacker. Each player has one tag at a time: a new tag by the same
-// attacker replaces it (ForgetBotTags).
-inline uint32_t g_bot_tagged_by[8][16] = {};
-inline void ForgetBotTags(int attacker) {
-  if (attacker < 0 || attacker >= 16) return;
-  for (auto& row : g_bot_tagged_by) row[attacker] = 0;
-}
-
-// The translocator: this PC's player's newest bolt stuck in a wall or floor (0 = none), and
-// the frame it landed. Found each frame among this PC's copies of its own bolts (its own
-// copy is the one that counts: only this PC moves this player).
-inline uint32_t g_anchor = 0;
-inline uint32_t g_anchor_frame = 0;
-
-// ---- Swaps under way ----------------------------------------------------------------------
-
-// A countdown this PC runs. `shooter`/`target` in this PC's numbering. This PC's player (0)
-// is one of them, or the target is a simulant (8 and up) this PC (the host) moves. An
-// anchor jump has no target (-1).
-struct Pending {
-  int shooter = -1;
-  int target = -1;
-  bool anchor = false;     // a translocator jump to g_anchor
-  float left60 = 0.0f;     // 60ths of a second left
-  bool disarmed = false;   // the target's disarm is done (a few frames before the swap)
-  // Where the other player is, followed every frame until the swap. Both PCs teleport when
-  // their own countdown ends, but they heard the press at slightly different times: the PC
-  // that swaps second may already see the other player at their NEW place (the other PC
-  // swapped first). So once the other player jumps more than kJump in one frame (their
-  // teleport), the place seen just before is kept (`frozen`).
-  pl::Vec other_pos{};
-  int16_t other_room = -1;
-  float other_theta = 0.0f;
-  bool seen = false;
-  bool frozen = false;
-};
-// Units in one frame that mean a teleport, not a walk. Another PC's player moves smoothly
-// towards each new position it sends, so a teleport shows as a few big steps (test swap-r1:
-// a 283-unit jump arrived in steps, none of them 200); running is well under 20 a frame.
-constexpr float kJump = 40.0f;
-inline std::vector<Pending> g_pending;
-constexpr float kDisarmLead60 = 6.0f;  // the disarm comes this many 60ths before the swap
-
-// The swap credit: on the target's PC, after a swap, which player gets this PC's player's
-// death (-1 = none) and for how long.
-inline int g_credit_to = -1;
-inline float g_credit_left60 = 0.0f;
-
-// ---- The HUD (drawn on the UI thread: perfect_dark_app.h DrawSwap) ----------------------
-
-// The countdown box: seconds left (0 = none), and whether this PC's player is the target.
-inline std::atomic<float> g_hud_seconds{0.0f};
-inline std::atomic<bool> g_hud_target{false};
-inline std::atomic<bool> g_hud_anchor{false};
-// The shooter's "TAGGED <name>" box (this PC's player holds the gun and has a tag).
-inline std::atomic<bool> g_hud_tagged{false};
-// Names for the boxes, and the marker on the shooter for the target (as the Chameleon's).
-inline std::mutex g_hud_mutex;
-inline std::string g_hud_other_name;   // under g_hud_mutex: the other player in the countdown
-inline std::string g_hud_tagged_name;  // under g_hud_mutex: whom this PC's player tagged
-inline bool g_hud_mark = false;        // under g_hud_mutex: a marker on the shooter
-inline float g_hud_mark_x = 0, g_hud_mark_y = 0, g_hud_mark_metres = 0;  // as pd::cham::Marker
-inline bool g_hud_mark_behind = false;
-
-// ---- The rules of a press -------------------------------------------------------------
 
 // Whether player `n` is alive (this PC's view of it).
 inline bool PlayerAlive(const uint8_t* base, int n) {
@@ -294,67 +325,121 @@ inline bool Alive(const uint8_t* base, int n) {
   return chr && !pd::chr::IsDown(base, chr);
 }
 
-inline Pending NewPending(int shooter, int target, bool anchor, float seconds) {
-  Pending p;
-  p.shooter = shooter;
-  p.target = target;
-  p.anchor = anchor;
-  p.left60 = seconds * 60.0f;
-  return p;
+// ---- The teleport (this PC's player, or on the host a simulant) --------------------------
+
+// A teleport under way: the charge, then the move. `who` is this PC's player (0) or, on
+// the host, a simulant (8 and up).
+struct Teleport {
+  int who = 0;
+  uint32_t mine = 0;          // the mine's object
+  float left60 = 0.0f;        // charge left, 60ths of a second
+  bool fired = false;         // the charge is over: the partner was told, the move follows
+  int partner = -1;           // whom it swaps with (-1 = nobody)
+  int wait_frames = 0;        // frames left before the move (the partner's PC hears first)
+  pl::Vec to{};               // the landing spot
+  int16_t to_room = -1;
+};
+inline std::vector<Teleport> g_teleports;
+constexpr int kPartnerLeadFrames = 3;  // frames between the marked hit and the move
+
+// An explosion due where someone was.
+struct Blast {
+  pl::Vec at{};
+  int16_t rooms[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
+  float left60 = 0.0f;
+  int32_t source_id = -1;   // the used-up mine's sync id (its copies go with the blast), or -1
+  uint32_t mine = 0;        // that mine's object (this PC's copy), 0 = none
+  int owner = 0;            // whose blast (credit)
+  int tries = 0;
+};
+inline std::vector<Blast> g_blasts;
+constexpr int kBlastMostTries = 600;  // no free explosion slot for 10 s: dropped
+
+// Where a teleport to mine `m` lands: next to it on a floor, under it on a ceiling, a step
+// out of a wall (along the mine's up axis, which is the surface's normal: a stuck mine lies
+// flat on its surface), or where the player it is stuck to stands. TestTeleport then finds
+// the floor under the spot.
+inline void LandingSpot(const uint8_t* base, const Mine& m, pl::Vec* to, int16_t* room) {
+  const uint32_t parent = pl::LoadU32(base, m.prop + kPropParent);
+  if (parent) {  // stuck to a player or a simulant: where they are
+    *to = pl::LoadVec(base, parent + pl::kPropPos);
+    *room = pl::LoadS16(base, parent + kPropRooms);
+    return;
+  }
+  const pl::Vec at = pl::LoadVec(base, m.prop + pl::kPropPos);
+  pl::Vec up = pl::LoadVec(base, m.obj + kObjRealRot + 12);
+  const float len = std::sqrt(up.x * up.x + up.y * up.y + up.z * up.z);
+  if (len > 1e-4f) up = {up.x / len, up.y / len, up.z / len};
+  *room = pl::LoadS16(base, m.prop + kPropRooms);
+  if (up.y > 0.7f) {
+    *to = {at.x, at.y + 30.0f, at.z};  // a floor
+  } else if (up.y < -0.7f) {
+    *to = {at.x, at.y - 40.0f, at.z};  // a ceiling: below it
+  } else {
+    // A wall: a step out along the horizontal normal (a player's radius is 30).
+    const float h = std::sqrt(up.x * up.x + up.z * up.z);
+    const float k = h > 1e-4f ? 45.0f / h : 0.0f;
+    *to = {at.x + up.x * k, at.y, at.z + up.z * k};
+  }
 }
 
-// Player `shooter` pressed Swap (this PC saw it: its own press or a replayed one). Starts
-// this PC's part of it, if this PC's player is in it. Returns a short description for the
-// log ("" = nothing for this PC). `frame` is the level frame.
-inline std::string OnPress(const uint8_t* base, int shooter, uint32_t frame) {
-  if (shooter == 0) {
-    // This PC's player pressed: the newest of its tag (on a live target) and its anchor.
-    const bool tag = g_my_target >= 0 && Alive(base, g_my_target);
-    const bool anchor = g_anchor != 0 && g_rules.anchor_delay > 0.0f;
-    if (tag && (!anchor || g_my_target_frame >= g_anchor_frame)) {
-      g_pending.push_back(NewPending(0, g_my_target, false, g_rules.countdown));
-      const int target = g_my_target;
-      g_my_target = -1;
-      return "swap with player " + std::to_string(target);
-    }
-    if (anchor) {
-      g_pending.push_back(NewPending(0, -1, true, g_rules.anchor_delay));
-      return "jump to the anchor bolt";
-    }
-    return "";
-  }
-  // Another player pressed: this PC's player is their target if they tagged it.
-  if (shooter < 16 && g_tagged_by[shooter] != 0 && PlayerAlive(base, 0)) {
-    g_tagged_by[shooter] = 0;
-    g_pending.push_back(NewPending(shooter, 0, false, g_rules.countdown));
-    return "swapped by player " + std::to_string(shooter);
-  }
-  // ... or, on the host, a simulant they tagged: the host moves the simulant.
-  if (shooter < 16 && pd::chr::RunsSimulants(base)) {
-    for (int b = 0; b < 8; ++b) {
-      if (!g_bot_tagged_by[b][shooter] || !Alive(base, 8 + b)) continue;
-      ForgetBotTags(shooter);
-      g_pending.push_back(NewPending(shooter, 8 + b, false, g_rules.countdown));
-      return "swaps simulant " + std::to_string(b);
-    }
-  }
-  return "";
-}
+// ---- The swapped player's side ----------------------------------------------------------
+
+// On this PC, its player was swapped by `by` (this PC's numbering): it is disarmed now and
+// moved after a few frames (the dropped gun stays where it stood) to `to`, where this PC
+// saw `by` when the marked hit arrived. On the host the same for a simulant partner.
+struct Swapped {
+  int who = 0;          // this PC's player (0) or a simulant (8 and up)
+  int by = -1;
+  pl::Vec to{};
+  int16_t to_room = -1;
+  int frames = 0;       // frames until the move
+  bool disarmed = false;
+};
+inline std::vector<Swapped> g_swapped;
+constexpr int kSwappedMoveFrames = 6;  // disarm first, move this many frames later
+
+// The swap credit: on the swapped player's PC, which player gets this PC's player's death
+// (-1 = none) and for how long.
+inline int g_credit_to = -1;
+inline float g_credit_left60 = 0.0f;
+
+// Simulants (host): each simulant's mine wait, for bot teleports (main.cpp PdSwapBotsTick).
+inline float g_bot_cooldown60[8] = {};
+
+// ---- The HUD (drawn on the UI thread: perfect_dark_app.h DrawSwap) ----------------------
+
+// The charge: seconds left (0 = none).
+inline std::atomic<float> g_hud_charge{0.0f};
+// "Swapped by <name>", seconds left to show it.
+inline std::atomic<float> g_hud_swapped{0.0f};
+inline float g_hud_swapped_left60 = 0.0f;  // game thread
+// Markers on this PC's player's own mines (while it holds the Swap Mine).
+struct MineMark {
+  float x = 0, y = 0, metres = 0;  // as pd::cham::Marker
+  bool behind = false;
+  bool next = false;               // the oldest: the next teleport
+  int uses = 1;
+};
+inline std::mutex g_hud_mutex;
+inline std::string g_hud_swapped_name;      // under g_hud_mutex
+inline std::vector<MineMark> g_hud_marks;   // under g_hud_mutex
 
 // Forgets everything (no match, or a new stage).
 inline void Reset() {
-  g_bolts.clear();
+  g_mines.clear();
   std::fill(std::begin(g_held_frame), std::end(g_held_frame), 0u);
-  g_my_target = -1;
-  std::fill(std::begin(g_tagged_by), std::end(g_tagged_by), 0u);
-  for (auto& row : g_bot_tagged_by) std::fill(std::begin(row), std::end(row), 0u);
-  g_anchor = 0;
-  g_anchor_frame = 0;
-  g_pending.clear();
+  g_teleports.clear();
+  g_blasts.clear();
+  g_swapped.clear();
   g_credit_to = -1;
   g_credit_left60 = 0.0f;
-  g_hud_seconds = 0.0f;
-  g_hud_tagged = false;
+  std::fill(std::begin(g_bot_cooldown60), std::end(g_bot_cooldown60), 0.0f);
+  g_hud_charge = 0.0f;
+  g_hud_swapped = 0.0f;
+  g_hud_swapped_left60 = 0.0f;
+  std::lock_guard<std::mutex> lock(g_hud_mutex);
+  g_hud_marks.clear();
 }
 
 }  // namespace pd::swap
