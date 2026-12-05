@@ -176,6 +176,11 @@ CHANGING KEYS
   Changes apply at once and are saved. Mouse Sensitivity and Invert Look are
   on the same page. Esc, F4, F7 and F9 are reserved and cannot be bound.
 
+  Stuck somewhere (a Swap Mine teleport gone wrong)? Hold K for 1.5 s in a
+  match to give up: your player dies as from a fall. Another key: set
+  pd_giveup_key = "K" in resources\userdata\perfect_dark.toml to another
+  letter or digit ("" turns it off).
+
 DISPLAY
   Settings > Graphics adds Resolution (1280 x 720 up to 3840 x 2160),
   Game Display (Windowed / Fullscreen), Vsync and Show FPS. Changes apply

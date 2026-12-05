@@ -52,6 +52,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -312,7 +313,13 @@ struct Mine {
   uint32_t frame = 0;   // level frame it was thrown
   int uses_left = 1;
   float thrown_y = 0.0f;  // the height it left the hand at (LandingSpot: floor or ceiling)
+  // The check when it sticks (main.cpp PdSwapStuckTick, on the owner's PC): where it was
+  // last frame, for how many frames it hasn't moved, and whether it has been checked.
+  pl::Vec last_at{};
+  int still_frames = 0;
+  bool checked = false;
 };
+constexpr int kStuckStillFrames = 6;  // not moving for this long: it has stuck to something
 inline std::vector<Mine> g_mines;
 inline std::map<uint32_t, pl::Vec> g_temp_last;  // TEMP_SWAP: a new mine's last place
 
@@ -528,6 +535,24 @@ inline std::vector<uint32_t> g_temp_doors;  // TEMP_SWAP: the stage's door setup
 inline std::atomic<float> g_hud_blocked{0.0f};
 inline float g_hud_blocked_left60 = 0.0f;  // game thread
 
+// ---- The give-up key ------------------------------------------------------------------------
+// A way out of a spot the safeguard missed: holding pd_giveup_key (a letter or a digit, K by
+// default; empty turns it off) for kGiveUpSeconds kills this PC's player, as a fall would
+// (a suicide: the game takes the frag off as usual). Any weapon, any match. The app polls the
+// key (it knows whether the window has focus); the game thread counts and kills
+// (main.cpp PdSwapGiveUpTick).
+constexpr float kGiveUpSeconds = 1.5f;
+inline std::atomic<bool> g_giveup_down{false};  // app -> game thread: the key is held
+inline std::atomic<float> g_hud_giveup{0.0f};   // game thread -> HUD: seconds left while held (0: not held)
+inline float g_giveup_held60 = 0.0f;            // game thread: how long it has been held (60ths)
+inline bool g_giveup_fired = false;             // game thread: done, until the key is let go
+// The key's virtual-key code: one letter or digit, else 0 (off).
+inline int GiveUpVk(const std::string& key) {
+  if (key.size() != 1) return 0;
+  const char c = char(std::toupper(static_cast<unsigned char>(key[0])));
+  return ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) ? int(c) : 0;
+}
+
 // ---- The swapped player's side ----------------------------------------------------------
 
 // On this PC, its player was swapped by `by` (this PC's numbering): it is disarmed now and
@@ -590,6 +615,8 @@ inline void Reset() {
   g_guard = {};
   g_shot_mines.clear();
   g_blocked_mines.clear();
+  g_giveup_held60 = 0.0f;
+  g_hud_giveup = 0.0f;
   g_hud_swapped_left60 = 0.0f;
   std::lock_guard<std::mutex> lock(g_hud_mutex);
   g_hud_marks.clear();

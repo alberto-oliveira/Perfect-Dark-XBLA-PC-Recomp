@@ -182,6 +182,9 @@ current menu, and the selected option of an open dropdown.
   - `swap-stuck` (2 copies, TEMP_SWAP): mines on a door and in a corner (clear landings),
     then `pd_swap_test_badspot` (the guard moves the player out), then a forced BLOCKED
     (`pd_swap_test_blocked`: the mine blows up, the next teleport goes to the next mine).
+  - `swap-low` (2 copies, TEMP_SWAP): wall mines low over the floor (they land, no BLOCKED),
+    a mine in the client (a swap), the check when a mine sticks (forced with
+    `pd_swap_test_blocked`: it blows up), the give-up key (`pd_swap_test_giveup`).
   - `swap-shoot` (2 copies): the client shoots the host's mine (gone on both PCs).
   - `swap-watch` (2 copies + 1 simulant, TEMP_SWAP): swap-handson's setup, then guest
     writes to a mine object logged for 12 s (why a simulant's mine vanishes).

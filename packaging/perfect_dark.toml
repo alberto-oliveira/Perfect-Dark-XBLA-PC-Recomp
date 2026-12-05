@@ -50,6 +50,9 @@ pd_unlock_all_multiplayer = false
 pd_file_override = true
 # Thrown-knife poison and its blur carry over a respawn, as on the N64.
 pd_n64_poison = true
+# Stuck somewhere? Hold this key for 1.5 s in a match to give up (a suicide).
+# One letter or digit; "" turns it off.
+pd_giveup_key = "K"
 # The host's custom weapon settings (the game adds the full list, with
 # comments, the first time it starts). These differ from the defaults.
 pd_xbow_explosion = "large"

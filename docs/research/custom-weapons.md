@@ -1007,9 +1007,16 @@ surface: on a floor (up axis up) on the mine; on a ceiling 175 under it (the hea
 below); on a wall 45 out along its horizontal normal with the eyes at the mine's height. A
 mine lying upside down below the hand it left is a floor (simulants' throws land that way).
 Before the fix, a mine on a door used the door's own position (its centre, inside it).
-The thrower is moved with `TestTeleport`; with `pd_swap_airborne` it keeps the spot's
-height (`air_feet`: no floor needed, bdeltapos.y +128 zeroed, the game's fall takes over;
-swap-air: a high wall mine, the eyes at y -107, fell 427 units in under 6 frames). After
+The feet are then lifted onto the floor under the spot when that floor is higher (the floor
+search `cd_find_ground_at_cyl_ctfril`, from the mine's height: `TestFindGround`): a wall mine
+low over the floor put the feet under it before, and every spot near it failed the safeguard
+(hands-on 4: most BLOCKED teleports). A mine in a player uses the floor under that player (a
+player's prop is at its eyes). The thrower is moved with `TestTeleport`; with
+`pd_swap_airborne` it keeps the spot's height (`air_feet`: no floor needed, bdeltapos.y +128
+zeroed). vv_manground (player +116) must be set to the feet, not the floor: with it at the
+floor the next frame stood the player on the floor at once (the first version: 427 units in
+under 6 frames); with it at the feet the game's own fall runs (swap-air: a ceiling teleport
+fell from eye y 62 to -328 over about 60 frames). After
 `pd_swap_blast_delay`, `explosion_create_complex` (sub_8214A048: prop, pos, rooms, type,
 owner, 0, source sync id, 0 = local and sent on) goes off where the thrower stood; on a
 mine's last use the mine is its source, so every PC deletes its copy. The owner argument is
@@ -1022,7 +1029,9 @@ head (feet + 150), and the middle line from the knees to over the head, meet not
 must be reachable from the mine (a line from 8 units off its surface to the chest, BG and
 DOORS). The nearest such spot (the spot, then rings of 8 at 30/60/90/120 units, level and
 +-40) is used; with none the teleport is refused ("BLOCKED") and that mine blows up (as one
-too many), so the next teleport goes to the next mine. For 2 s after landing a guard
+too many), so the next teleport goes to the next mine. The same check runs once when a mine
+sticks (on its owner's PC, after it hasn't moved for 6 frames; not for mines in a player):
+with no room near it, it blows up then (swap-low). For 2 s after landing a guard
 (the same test at 24 units, or the stick pushed 1 s without moving 10 units while not
 falling) moves the player to the nearest spot with room, else back where it started (the
 explosion due there moved to where it was stuck). Facts: the player's prop y is at the eyes
@@ -1033,6 +1042,11 @@ shot's start (144(r1)) and where the hand's shot ended (hand +1372). On the shoo
 line passing within 20 units of another player's placed mine (not one in a player) marks
 it; the player tick then sets its owner bits to the shooter (so a kill is the shooter's) and
 calls `prop_explode`: the explosion message removes it on every PC.
+
+**The give-up key (swap-low).** For the spots the safeguard misses: holding `pd_giveup_key`
+(a letter or digit, K by default, a PC setting) for 1.5 s in a match kills this PC's player
+with `player_die_by_shooter` (sub_820FD1F0, the player itself as the shooter, forced: as a
+fall). The app polls the key (window focus), the game thread counts; "GIVING UP" on the HUD.
 
 **The detonator hand.** The equip loads a mine into the left hand too (vanilla's remote mine
 doesn't; the check that keeps it out wasn't found): that mine was never thrown, and with 1

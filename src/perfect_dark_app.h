@@ -93,6 +93,8 @@ REXCVAR_DECLARE(int32_t, pd_mp_facing_delay_ms);
 REXCVAR_DECLARE(double, pd_shine);
 REXCVAR_DECLARE(bool, pd_view_bob);
 REXCVAR_DECLARE(bool, pd_light_capture);
+REXCVAR_DECLARE(std::string, pd_giveup_key);
+REXCVAR_DECLARE(bool, pd_swap_test_giveup);  // TEMP_SWAP
 REXCVAR_DECLARE(bool, pd_mp_weapon_shuffle);
 REXCVAR_DECLARE(bool, pd_solo_stages);
 REXCVAR_DECLARE(bool, pd_solo_mark_keys);
@@ -6791,8 +6793,16 @@ class PerfectDarkApp : public rex::ReXApp {
   //   - while it holds the Swap Mine: a small cyan hexagon on each of its own mines, seen
   //     through walls, with the teleports left on it; the oldest one (the next teleport)
   //     drawn bigger and brighter, with "NEXT".
+  // The give-up key (pd_swap.h): held down while the window has focus.
+  static void TickGiveUpKey(bool focused) {
+    const int vk = pd::swap::GiveUpVk(REXCVAR_GET(pd_giveup_key));
+    pd::swap::g_giveup_down = (focused && vk != 0 && (GetAsyncKeyState(vk) & 0x8000) != 0) ||
+                              REXCVAR_GET(pd_swap_test_giveup);  // TEMP_SWAP: the key held, for a script
+  }
+
   static void DrawSwap() {
     namespace swap = pd::swap;
+    const float giveup = swap::g_hud_giveup.load();
     const float charge = swap::g_hud_charge.load();
     const float swapped = swap::g_hud_swapped.load();
     const float blocked = swap::g_hud_blocked.load();
@@ -6803,7 +6813,7 @@ class PerfectDarkApp : public rex::ReXApp {
       swapped_name = swap::g_hud_swapped_name;
       marks = swap::g_hud_marks;
     }
-    if (charge <= 0.0f && swapped <= 0.0f && blocked <= 0.0f && marks.empty()) return;
+    if (giveup <= 0.0f && charge <= 0.0f && swapped <= 0.0f && blocked <= 0.0f && marks.empty()) return;
     ImGuiIO& io = ImGui::GetIO();
     const PictureRect pic = PicturePixels(io);
     const float scale = pic.h / 720.0f;
@@ -6821,7 +6831,10 @@ class PerfectDarkApp : public rex::ReXApp {
       draw->AddText(font, size, ImVec2(min.x + pad.x, min.y + pad.y), IM_COL32(240, 240, 255, 255), text);
     };
     char text[96];
-    if (charge > 0.0f) {
+    if (giveup > 0.0f) {
+      std::snprintf(text, sizeof(text), "GIVING UP  %.1f", giveup);
+      box(text, magenta);
+    } else if (charge > 0.0f) {
       std::snprintf(text, sizeof(text), "TELEPORT  %.1f", charge);
       box(text, cyan);
     } else if (blocked > 0.0f) {
@@ -10135,6 +10148,7 @@ inline void PerfectDarkInputTracker::OnDraw(ImGuiIO& /*io*/) {
   PerfectDarkApp::DrawPrivateMatchNotice();
   PerfectDarkApp::DrawChronosCountdown();
   PerfectDarkApp::DrawChameleonSonar();
+  PerfectDarkApp::TickGiveUpKey(app_ && app_->HasWindowFocus());
   PerfectDarkApp::DrawSwap();
   PerfectDarkApp::TickControllerPrompts();
   PerfectDarkApp::TickTitlePrompt();
