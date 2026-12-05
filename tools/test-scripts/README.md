@@ -99,7 +99,7 @@ join order (the local player is always 0), so scripts are safer with names.
 Weapon numbers (N64 order): 1 Unarmed, 2 Falcon 2, 6 Mauler, 14 Laptop Gun, 19 Shotgun,
 20 Reaper, 24 Rocket Launcher, 25 Slayer, 27 Crossbow, 28 Tranquilizer, 29 Laser,
 30 Grenade, 31 N-Bomb, 35 Combat Boost, 0x51 Detonator Crossbow, 0x52 Carom LX (the
-Ricochet Laser), 0x44 Chronos, 0x4F Chameleon, 0x50 the swap gun ("Transposer").
+Ricochet Laser), 0x44 Chronos, 0x4F Chameleon, 0x50 Swap Mine.
 
 Every waiting command gives up after `[sec]` seconds (default 60). It then logs
 `[test] FAILED <command> (stage, menu)` and drops the rest of the script, so a
@@ -155,18 +155,21 @@ current menu, and the selected option of an open dropdown.
 - `bots-handson` (2 copies + 3 simulants, `-ExtraArgs pd_file_override`): the game's
   weapon slots are the custom weapons, so the simulants fetch and use them; both players
   get all four, then play by hand.
-- The swap gun ("Transposer", 0x50, `src/pd_swap.h`):
-  - `swap-handson` (2 copies, `-ExtraArgs pd_file_override`, make_swapgun.py's files
-    installed): both players get the swap gun and a Falcon 2, with swap gun pickups in
-    the extra slots, then play by hand.
-  - `swap-r1` (3 copies): a tag, a swap (the host's 3 s countdown reaches the clients),
-    then a bolt in the floor and the translocator jump; [swap] lines in every log.
-  - `swap-r3` (3 copies): the counterplay (the shooter dies during the countdown) and the
-    swap credit (the target's own death, a third player's kill, a death after the window).
-  - `swap-bots` (2 copies + 1 simulant, frozen): host <-> simulant and client <->
-    simulant swaps.
+- The Swap Mine (0x50, `src/pd_swap.h`):
+  - `swap-handson` (2 copies, `-ExtraArgs pd_file_override`, make_swapmine.py's files
+    installed): both players get Swap Mines and a Falcon 2, with Swap Mine pickups in the
+    extra slots, then play by hand.
+  - `swap-mines` (3 copies): mines on the floor, on a player and up high, then one too
+    many (the oldest blows up on every PC), then a teleport; [swap] lines in every log.
+  - `swap-tele` (2 copies): mines of 2 uses, a wall landing, a swap and its credit, a
+    fizzle (the thrower dies during the charge).
+  - `swap-bots` (2 copies + 1 simulant): host <-> simulant and client <-> simulant swaps
+    with the simulant frozen, then 60 s with Swap Mines in every slot: the simulant throws
+    them and the host teleports it to them.
+  - `swap-rules` (2 copies): the host sets every `pd_swap_*` setting away from its
+    default; the client logs the host's values.
   - `swap-skin` (2 copies, `-ExtraArgs pd_file_override`): the model in first person
-    (idle, fire, reload) and third person from four sides.
+    and the mine stuck on a wall, a floor and a player.
 
 - Custom maps (the Atrium is the Arena list's first custom map: row 27, stage 0x3A):
   - `atrium-handson` (2+ copies): start a match on the Atrium, then play by hand.

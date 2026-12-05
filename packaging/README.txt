@@ -12,7 +12,7 @@ THIS IS A MODDED BUILD
 
 This copy was made by a friend and sent to you privately. It adds mods to the
 port: new custom weapons with their own models (the Detonator Crossbow, the
-Carom LX, Chronos, the Chameleon and the Transposer), handicaps, solo
+Carom LX, Chronos, the Chameleon and the Swap Mine), handicaps, solo
 missions as multiplayer arenas and more. The custom gun models are in
 resources\modpack; they are made from the game's own models, so please do
 not upload or pass on this
