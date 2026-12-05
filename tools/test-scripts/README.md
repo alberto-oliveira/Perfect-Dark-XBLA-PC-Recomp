@@ -90,6 +90,8 @@ join order (the local player is always 0), so scripts are safer with names.
 | `pos [tag]` | log every player's position, room, view, weapon and knockback speed |
 | `bots [tag]` | log every simulant: position, weapon and function, clip, damage taken, blur, cloak |
 | `track <frames>` / `track off` | log the local player like `pos` every N level frames |
+| `waitpos <x\|y\|z> <'>'\|'<'> <value> [sec]` | wait until the local player's position passes a value (`waitpos y > 2100 40`: up a lift) |
+| `until <x\|y\|z> <'>'\|'<'> <value> <times>` ... `end` | repeat the lines up to `end`, at most `times` rounds, until the local player's position passes the value (checked before each round; e.g. step at a lift's doors until inside) |
 | `watchplayer <offset> <bytes>` | `watch` on the local player's struct (page-wide: noisy) |
 
 Weapon numbers (N64 order): 1 Unarmed, 2 Falcon 2, 6 Mauler, 14 Laptop Gun, 19 Shotgun,

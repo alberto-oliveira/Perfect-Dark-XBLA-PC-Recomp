@@ -22,7 +22,9 @@ at the bridges' heights, and long ramps hanging in the void between them.
             the top landing through a hatch onto the roof.
   MIDDLE    steel and blue (the hub). Ramps zig-zag across the void from side
             to side: 0 -> 300 (E) -> 600 (W) -> 900 (E) -> 1100 (W) -> 1400 (E) ->
-            1700 (W). A lift straight from the ground floor to the roof.
+            1700 (W). Grid's elevator from the ground floor to the roof.
+  ROOMS     on the ground floors: behind each end building's outer wall a
+            corridor and two back rooms; a room off each end of the Middle.
   EAST      white and teal (a lab). Ramps 0 -> 300 -> 900 (along the galleries),
             900 -> 1400 (against the outer wall), a ladder onto the roof.
 
@@ -32,7 +34,6 @@ side = -1 (West) or +1 (East).
 Coordinates: 1 unit = 1 cm, +x = east, +z = north, y up; facing 0 = +z, 90 = +x.
 """
 from pdmap.geom import Map, subtract
-from pdmap.objects import LIFT_HALF_X, LIFT_HALF_Z
 
 T = 40                                          # wall and slab thickness
 Z = 2000                                        # everything's half length (z)
@@ -66,21 +67,6 @@ MAP.sky = "aurora"
 
 WARM, COLD, LAB = (255, 236, 205), (200, 225, 255), (225, 255, 240)
 AURORA = (120, 230, 200)
-
-
-def lift_rails(r, x, z, y, open_side):
-    """Guard rails round a lift's hole in a floor at height y, on every side
-    but open_side ("+x", "-x", "+z", "-z": where the bots wait for it). Without
-    them people (and bots) walk into the empty shaft while the platform is away."""
-    hx, hz = LIFT_HALF_X + 25, LIFT_HALF_Z + 25      # the hole (Map.lift)
-    t, h = 15, 100
-    sides = {"-x": ((x - hx - t, y, z - hz - t), (x - hx, y + h, z + hz + t)),
-             "+x": ((x + hx, y, z - hz - t), (x + hx + t, y + h, z + hz + t)),
-             "-z": ((x - hx, y, z - hz - t), (x + hx, y + h, z - hz)),
-             "+z": ((x - hx, y, z + hz), (x + hx, y + h, z + hz + t))}
-    for side, (lo, hi) in sides.items():
-        if side != open_side:
-            r.block(lo, hi, tex=TEX["steel"])
 
 
 def xs(side, u0, u1):
@@ -209,8 +195,8 @@ E, Eroof = end_building(1, "E", dict(floor=TEX["e_floor"], wall=TEX["e_wall"], b
 M = MAP.room("M-atrium", (-MX, 0, -Z), (MX, CEIL, Z), floor=TEX["m_floor"], wall=TEX["m_wall"],
              ceiling=TEX["m_ceiling"], wall_lower=(TEX["m_band"], 110), ambient=(72, 76, 86))
 for y in (300, 1200):
-    for z in (-1400, 0, 1400):
-        M.light((0, y, z), COLD, 1300)
+    for z in (-1400, -600, 600, 1400):          # (none at z 0: the elevator's shaft)
+        M.light((0, y, z), COLD, 1100)
 VX = MX - GD                                    # the void between the galleries: x -450..450
 for h in HW:
     slab(M, -MX, -VX, -Z, Z, h, TEX["m_floor"])
@@ -221,15 +207,83 @@ for (y0, y1, z) in ((0, 300, 1700), (300, 600, -1900), (600, 900, 1100), (900, 1
                     (1100, 1400, 400), (1400, 1700, -600)):
     up = "+x" if y1 in HE else "-x"
     M.ramp((-VX, y0, z), (VX, y1, z + 200), up=up, top=TEX["m_floor"], tex=TEX["steel"], thick=SLAB)
-# the express lift: the ground floor straight up to the roof
+# the roof
 Mroof = MAP.room("M-roof", (-MX, ROOF, -Z), (MX, TOP, Z), floor=TEX["m_floor"], wall=TEX["facade"],
                  ceiling=None, ambient=(60, 72, 84), open_sides="ns")
 Mroof.light((0, ROOF + 400, -1000), AURORA, 2400)
 Mroof.light((0, ROOF + 400, 1000), (130, 190, 255), 2400)
 for c in (cW, cE):
     MAP.connect(c, Mroof, (-C1, ROOF, -Z), (C1, TOP, Z))
-MAP.lift([M, Mroof], 0, 0, wait=(250, 0))
-lift_rails(Mroof, 0, 0, ROOF, "+x")
+# Grid's enclosed elevator in the middle of the void, from the ground floor up to a
+# hut on the roof; its doors face north at both stops. The zig-zag ramps cross the
+# void clear of its shaft (z +-175). (A player who leans on a lift door blocks it:
+# with both doorways on one side, whoever waits at the cab's back wall is clear of
+# the doors at both ends. The ride takes ~10 s.)
+MAP.elevator([M, Mroof], 0, 0, sides=["+", "+"], axis="z", tex=TEX["steel"])
+
+# ---- rooms on the ground floors ------------------------------------------------------
+# The atria stay open from the ground floor to the roof; the rooms are built on to
+# them. Behind each end building's outer wall: a corridor along it, and two back
+# rooms behind that, side by side, with a glass partition between them. Off the
+# Middle's north and south walls: a room each, with two ways in. Area 52's
+# automatic doors on some doorways.
+ROOM_H, CORR_H = 360, 300
+
+
+def annex(side, name, atrium, tex, light):
+    """The corridor and back rooms behind an end building (u = |x| > UX)."""
+    kw = dict(floor=tex["floor"], wall=tex["wall"], ceiling=tex["ceiling"], ambient=(72, 70, 68),
+              wall_lower=(tex["band"], 90))
+    cx0, cx1 = xs(side, UX + T, UX + T + 240)
+    corr = MAP.room(f"{name}-corridor", (cx0, 0, -1800), (cx1, CORR_H, 1800), **kw)
+    rx0, rx1 = xs(side, UX + 2 * T + 240, UX + 2 * T + 840)
+    south = MAP.room(f"{name}-back-s", (rx0, 0, -1800), (rx1, ROOM_H, -20), **kw)
+    north = MAP.room(f"{name}-back-n", (rx0, 0, 20), (rx1, ROOM_H, 1800), **kw)
+    cu = side * (UX + T + 120)                  # the corridor's middle (x)
+    for z in (-1200, 0, 1200):
+        corr.light((cu, 240, z), light, 700)
+    ru = side * (UX + 2 * T + 540)              # the back rooms' middle (x)
+    for r, zs in ((south, (-1300, -500)), (north, (500, 1300))):
+        for z in zs:
+            r.light((ru, 300, z), light, 800)
+    # the atrium <-> the corridor: two Area 52 doors; the corridor <-> the rooms:
+    # one open doorway, one Area 52 door
+    MAP.door(atrium, corr, -1000, width=200, height=260, a52=True)
+    MAP.door(atrium, corr, 1000, width=200, height=260, a52=True)
+    MAP.door(corr, south, -1500, width=200, height=260)
+    MAP.door(corr, north, 1500, width=200, height=260, a52=True)
+    # between the back rooms: a glass partition, and an open doorway at the far end
+    MAP.glass_window(south, north, side * (UX + 2 * T + 470), width=360, height=200, bottom=60)
+    MAP.door(south, north, side * (UX + 2 * T + 760), width=140, height=260)
+    # cover: crates in the south room, a low wall in the north one
+    for (u, z) in ((UX + 300, -900), (UX + 500, -1150)):
+        x0, x1 = xs(side, u, u + 110)
+        south.block((x0, 0, z), (x1, 110, z + 110), tex=TEX["steel"])
+    x0, x1 = xs(side, UX + 2 * T + 380, UX + 2 * T + 560)
+    north.block((x0, 0, 800), (x1, 100, 860), tex=tex["band"])
+    return corr, south, north
+
+
+Wcorr, Wback_s, Wback_n = annex(-1, "W", W, dict(floor=TEX["w_floor"], wall=TEX["w_wall"], band=TEX["w_band"],
+                                                ceiling=TEX["w_ceiling"]), WARM)
+Ecorr, Eback_s, Eback_n = annex(1, "E", E, dict(floor=TEX["e_floor"], wall=TEX["e_wall"], band=TEX["e_band"],
+                                               ceiling=TEX["e_ceiling"]), LAB)
+# the Middle's rooms: in by an Area 52 door under the west galleries, or an open
+# doorway under the east ones (the zig-zag ramps run between the two)
+Mrooms = []
+for sgn, name in ((1, "n"), (-1, "s")):
+    z0, z1 = sorted((sgn * (Z + T), sgn * (Z + T + 800)))
+    r = MAP.room(f"M-room-{name}", (-MX, 0, z0), (MX, ROOM_H, z1), floor=TEX["m_floor"], wall=TEX["m_wall"],
+                 ceiling=TEX["m_ceiling"], wall_lower=(TEX["m_band"], 90), ambient=(70, 74, 84))
+    for x in (-450, 450):
+        r.light((x, 300, (z0 + z1) / 2), COLD, 800)
+    MAP.door(M, r, -625, width=200, height=260, a52=True)
+    MAP.door(M, r, 625, width=200, height=250)
+    zc = (z0 + z1) / 2
+    r.block((-120, 0, zc - 120), (120, ROOM_H, zc + 120), tex=TEX["m_band"])      # a pillar
+    r.block((300, 0, zc - 50), (500, 110, zc + 50), tex=TEX["steel"])             # a crate stack
+    Mrooms.append(r)
+
 
 # ---- the bridges -----------------------------------------------------------------------
 # Thin (1.6 m), no railings. Over each chasm, some come in STACKS: a wide bridge
@@ -486,7 +540,7 @@ for r, wall_x, side in ((W, -UX, 1), (E, UX, -1), (M, None, 0)):
 
 # ---- spawns and weapons ------------------------------------------------------------------
 # Spawns: never on a bridge; ground floors and galleries, two per building level side.
-MAP.spawn((-2600, 0, 1200), 90)
+MAP.spawn((-4000, 0, -1200), 0)               # the West's south back room
 MAP.spawn((-2600, HW[1], -1300), 90)
 MAP.spawn((-2600, HW[0], 1500), 180)
 MAP.spawn((-2600, HW[2], -1500), 0)
@@ -494,7 +548,7 @@ MAP.spawn((-620, HW[0], -1000), 0)
 MAP.spawn((620, HE[0], 1000), 180)
 MAP.spawn((-620, HW[1], 0), 0)
 MAP.spawn((620, HE[1], 0), 180)
-MAP.spawn((2600, 0, -1200), 270)
+MAP.spawn((4000, 0, 1200), 180)                # the East's north back room
 MAP.spawn((2600, HE[1], 1300), 270)
 MAP.spawn((2600, HE[0], 1500), 180)
 MAP.spawn((2600, HE[2], -1500), 0)
@@ -503,9 +557,9 @@ MAP.spawn((2600, HE[2], -1500), 0)
 # weapons. So spots 4, 5, 10 and 11 (slots 5 and 6) go out on the bridges and the
 # towers, to pull the fights out there; the rest sit in the buildings and on the roofs.
 for pos in (
-    (-3000, 0, 0),                  # 0  slot 1: the West ground floor
+    (-4100, 0, 1200),               # 0  slot 1: the West's north back room
     (0, 0, 1300),                   # 1  slot 2: the Middle ground floor
-    (3000, 0, 0),                   # 2  slot 3: the East ground floor
+    (4100, 0, -1200),               # 2  slot 3: the East's south back room
     (-2600, HW[1], 0),              # 3  slot 4: the West 1100 gallery
     (-1100, HW[0], W600N),          # 4  slot 5: on W 600 (north, wide)
     (-2010, 2600, -780),            # 5  slot 6: the top of chasm W's tower (ladders, teleport)

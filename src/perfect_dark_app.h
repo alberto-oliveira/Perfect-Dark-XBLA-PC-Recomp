@@ -6139,6 +6139,58 @@ class PerfectDarkApp : public rex::ReXApp {
       }
     }
 
+    // waitpos <x|y|z> <'>'|'<'> <value> [sec]: wait until the local player's position
+    // passes a value, e.g. `waitpos y > 2100 40` (up a lift). Read straight from guest
+    // memory (a float read racing the game thread is fine for a test).
+    // The condition both use: <x|y|z> <'>'|'<'> <value>, from args[first].
+    auto pos_passes = [&](size_t first, bool* known) {
+      const uint8_t* base = mem->virtual_membase();
+      const uint32_t prop = pd::player::PropOf(base, pd::player::Player(base, 0));
+      *known = prop != 0;
+      if (!prop) return false;
+      const pd::player::Vec p = pd::player::LoadVec(base, prop + pd::player::kPropPos);
+      const float v = arg(first) == "x" ? p.x : arg(first) == "y" ? p.y : p.z;
+      const float want = float(std::atof(arg(first + 2).c_str()));
+      return arg(first + 1) == ">" ? v > want : v < want;
+    };
+    if (c.verb == "waitpos") {
+      bool known = false;
+      return pos_passes(0, &known) ? TestStep::kDone : hold(3);
+    }
+    // until <x|y|z> <'>'|'<'> <value> <times> ... end: run the lines up to the
+    // matching `end` again and again, at most <times> times, until the local player's
+    // position passes the value (checked before each round). E.g. step at a lift's
+    // doors until inside the cab, then stop stepping.
+    if (c.verb == "until" || c.verb == "end") {
+      if (c.verb == "end") return TestStep::kDone;  // (only reached with no `until`)
+      size_t close = 1;
+      for (int depth = 1; close < test_queue_.size(); ++close) {
+        const std::string& v = test_queue_[close].verb;
+        depth += v == "until" ? 1 : v == "end" ? -1 : 0;
+        if (depth == 0) break;
+      }
+      bool known = false;
+      const bool there = pos_passes(0, &known);
+      const int times = std::atoi(arg(3).c_str());
+      if (there || times <= 0) {
+        // Leave the loop: drop the block and its `end` (the runner pops the `until`).
+        // (log first: erasing from the deque invalidates `c`)
+        REXLOG_INFO("[test] until {} {} {}: {}", arg(0), arg(1), arg(2), there ? "there" : "rounds used up");
+        const size_t last = std::min(close, test_queue_.size() - 1);
+        test_queue_.erase(test_queue_.begin() + 1, test_queue_.begin() + ptrdiff_t(last) + 1);
+        return TestStep::kDone;
+      }
+      // Another round: [until, block, end, ...] becomes
+      // [until, block, until(times - 1), block, end, ...]; the runner pops the first.
+      std::vector<TestCmd> block(test_queue_.begin() + 1, test_queue_.begin() + ptrdiff_t(close));
+      TestCmd again = c;
+      again.args.resize(4);
+      again.args[3] = std::to_string(times - 1);
+      test_queue_.insert(test_queue_.begin() + 1, again);
+      test_queue_.insert(test_queue_.begin() + 1, block.begin(), block.end());
+      return TestStep::kDone;
+    }
+
     // The local player (pd_player.h): the request goes to the game thread, which
     // carries it out at the player's next tick; the script waits for that (10 s).
     if (c.verb == "track") {  // track <frames>|off: log player 0 every N level frames
