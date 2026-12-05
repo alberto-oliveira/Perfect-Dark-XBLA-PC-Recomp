@@ -1137,6 +1137,18 @@ void PdHookSwapPickupAmount(PPCRegister& r3, PPCRegister& r31) {
   r3.u64 = PdSwapPickupAmount(HookBase(), r31.u32, r3.u32);
 }
 
+// bot_check_pickups' collectable check (0x820C353C, the weapon number just loaded into r11,
+// r10 = the object): simulants skip thrown mines by weapon number; a placed Swap Mine
+// (flagged uncollectable when thrown: main.cpp PdSwapMineMade) is made to look like a
+// remote mine there, so its thrower doesn't walk over it and take it back. Swap Mine
+// pickups are not flagged and stay collectable.
+void PdHookSwapBotCollect(PPCRegister& r10, PPCRegister& r11) {
+  namespace swap = pd::swap;
+  const uint8_t* base = HookBase();
+  if (r11.u32 != swap::kWeapon) return;
+  if (pd::player::LoadU32(base, r10.u32 + swap::kObjFlags) & swap::kObjFlagUncollectable) r11.u64 = 34;  // remote mine
+}
+
 // ---- Custom map mechanics (pd_map_mechanics.h) ------------------------------------------
 // The walk tick's fall step, gravity just loaded into f13 (0x821039C0): gravity zones.
 void PdHookMapGravity(PPCRegister& f13, PPCRegister& r11) { PdMapGravity(f13, r11); }

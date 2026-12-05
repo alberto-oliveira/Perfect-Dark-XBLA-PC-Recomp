@@ -11,14 +11,9 @@ waitsignal client-turn 1 120
 tp near bot0 250
 wait 300
 face bot0
-log swap-bots: client tags the simulant
+log swap-bots: client throws at the simulant
 trig 0 255 60
-wait 1200
-tp near bot0 250
-wait 300
-face bot0
-trig 0 255 60             # a second bolt, in case the simulant moved
-wait 1500
+wait 2500
 btn rb
 wait 1500
 pos C-before
@@ -28,4 +23,5 @@ wait 3000
 pos C-after
 bots C-after
 signal client-done
+wait 70000
 log swap-bots: END

@@ -247,6 +247,7 @@ struct Mine {
   int owner = -1;       // this PC's numbering (players 0-7; simulants 8 and up)
   uint32_t frame = 0;   // level frame it was thrown
   int uses_left = 1;
+  float thrown_y = 0.0f;  // the height it left the hand at (LandingSpot: floor or ceiling)
 };
 inline std::vector<Mine> g_mines;
 
@@ -305,7 +306,20 @@ inline bool Holds(const uint8_t* base, int n) {
 inline uint32_t g_held_frame[8] = {};
 constexpr uint32_t kHeldGraceFrames = 180;  // 3 s
 
+// The same for simulants (8 and up): its aibot's weapon (pd_chr.h kAibotWeapon).
+inline bool BotHolds(const uint8_t* base, int n) {
+  if (n < 8 || n > 15) return false;
+  const uint32_t aibot = pd::chr::AibotOf(base, pd::chr::ChrOfMpNumber(base, n));
+  return aibot && pl::LoadU32(base, aibot + pd::chr::kAibotWeapon) == kWeapon;
+}
+inline uint32_t g_bot_held_frame[8] = {};
+
 inline bool HeldRecently(const uint8_t* base, int n, uint32_t frame) {
+  if (n >= 8 && n <= 15) {
+    if (BotHolds(base, n)) return true;
+    const uint32_t seen = g_bot_held_frame[n - 8];
+    return seen != 0 && frame + 1 - seen <= kHeldGraceFrames;
+  }
   if (Holds(base, n)) return true;
   if (n < 0 || n > 7 || g_held_frame[n] == 0) return false;
   return frame + 1 - g_held_frame[n] <= kHeldGraceFrames;
@@ -322,7 +336,11 @@ inline bool PlayerAlive(const uint8_t* base, int n) {
 inline bool Alive(const uint8_t* base, int n) {
   if (n < 8) return PlayerAlive(base, n);
   const uint32_t chr = pd::chr::ChrOfMpNumber(base, n);
-  return chr && !pd::chr::IsDown(base, chr);
+  if (!chr || pd::chr::IsDown(base, chr)) return false;
+  // A simulant waiting to respawn is parked far below the stage (swap-bots saw y -99899):
+  // not a place to teleport to or from.
+  const uint32_t prop = pd::chr::PropOfChr(base, chr);
+  return prop && pd::player::LoadVec(base, prop + pd::player::kPropPos).y > -50000.0f;
 }
 
 // ---- The teleport (this PC's player, or on the host a simulant) --------------------------
@@ -373,8 +391,12 @@ inline void LandingSpot(const uint8_t* base, const Mine& m, pl::Vec* to, int16_t
   *room = pl::LoadS16(base, m.prop + kPropRooms);
   if (up.y > 0.7f) {
     *to = {at.x, at.y + 30.0f, at.z};  // a floor
+  } else if (up.y < -0.7f && at.y > m.thrown_y) {
+    // Upside down and above the hand it left: a ceiling. (A simulant's mine can also lie
+    // upside down on a floor, below the hand: that is a floor, below.)
+    *to = {at.x, at.y - 40.0f, at.z};
   } else if (up.y < -0.7f) {
-    *to = {at.x, at.y - 40.0f, at.z};  // a ceiling: below it
+    *to = {at.x, at.y + 30.0f, at.z};  // a floor, upside down
   } else {
     // A wall: a step out along the horizontal normal (a player's radius is 30).
     const float h = std::sqrt(up.x * up.x + up.z * up.z);
@@ -404,8 +426,10 @@ constexpr int kSwappedMoveFrames = 6;  // disarm first, move this many frames la
 inline int g_credit_to = -1;
 inline float g_credit_left60 = 0.0f;
 
-// Simulants (host): each simulant's mine wait, for bot teleports (main.cpp PdSwapBotsTick).
+// Simulants (host): each simulant's wait before its next teleport (main.cpp PdSwapBotsTick).
 inline float g_bot_cooldown60[8] = {};
+constexpr uint32_t kBotMineReadyFrames = 120;  // a mine must have been placed for 2 s
+constexpr float kBotCooldown60 = 240.0f;       // 4 s between a simulant's teleports
 
 // ---- The HUD (drawn on the UI thread: perfect_dark_app.h DrawSwap) ----------------------
 
@@ -429,6 +453,7 @@ inline std::vector<MineMark> g_hud_marks;   // under g_hud_mutex
 inline void Reset() {
   g_mines.clear();
   std::fill(std::begin(g_held_frame), std::end(g_held_frame), 0u);
+  std::fill(std::begin(g_bot_held_frame), std::end(g_bot_held_frame), 0u);
   g_teleports.clear();
   g_blasts.clear();
   g_swapped.clear();

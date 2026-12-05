@@ -828,6 +828,14 @@ address = 0x820C85D0
 name = "PdHookBotAs"
 registers = ["r11"]
 
+# botact_is_weapon_throwable (sub_820CD0C0, r3 = the weapon, at its first instruction): the
+# Swap Mine is thrown like a remote mine. (The other custom weapons' BotAs weapons are not
+# throwable, so they are unchanged here.)
+[[midasm_hook]]
+address = 0x820CD0C0
+name = "PdHookBotAs"
+registers = ["r3"]
+
 # chr_shoot: `cmplwi r10,29` (gset weapon): the Laser always draws its beam.
 [[midasm_hook]]
 address = 0x8212F0AC
@@ -1379,6 +1387,13 @@ registers = ["r30"]
 address = 0x8220CD60
 name = "PdHookSwapPickupAmount"
 registers = ["r3", "r31"]
+
+# bot_check_pickups (sub_820C3400): `cmplwi r11,31` after loading the weapon object's
+# number: a placed Swap Mine is skipped like a thrown remote mine (PdHookSwapBotCollect).
+[[midasm_hook]]
+address = 0x820C353C
+name = "PdHookSwapBotCollect"
+registers = ["r10", "r11"]
 
 # ---- Custom map mechanics (src/pd_map_mechanics.h) ------------------------------------
 # The walk tick's fall step (sub_821032A0): f13 = the gravity (0.2778, from
