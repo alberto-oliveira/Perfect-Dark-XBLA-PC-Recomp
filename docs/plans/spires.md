@@ -388,3 +388,71 @@ The old step 7 as planned: README and stage-files.md findings, the release build
 - Horizontal lifts may not work. The fallback is jump pads, decided in R1 before any layout work.
 - Very large rooms mean many faces. If a file limit shows up, split the chasm rooms along z, with openings between the pieces.
 - The bots on railing-less bridges may fall a lot. Bridge waypoints stay on the deck's centre line; if needed, add hidden waypoint blockers along the edges.
+
+## Refinement 2 (after the hands-on of 2026-12-05)
+
+**What the user asked for:**
+- The covered bridge: you clip through its roof when dropping onto it. Make the roof glass you can stand on. You get off it only by breaking it (the user's choice).
+- Some divisions inside each building, making rooms and corridors (not too many).
+- Hollow towers, tight (room for two at most), with ladders inside and windows at different heights.
+- Scrap the broken W 1100 bridge with the gap lift: a conventional bridge instead.
+- Small platform lifts outside the buildings, close to some bridges.
+- Grid's enclosed elevator in the Middle, replacing the open express lift.
+- Area 52's automatic double doors on doorways of the new rooms. The rusty door and the blast doors stay as they are.
+
+**What Grid and Area 52 use** (their mpsetup files, sizes from sub_821FD198's table):
+- **Grid's elevator:**
+  - a tag (type 0x16, 4 words), then the lift itself (type 0x30, cab model 0xE5, flags 0x035204E8)
+  - 4 lift doors: model 0x81, flags 0x04000400, two halves a floor linked as siblings (+0xBC = 1 / −1)
+  - 4 links (type 0x13, 5 words: the door and the lift as relative object indices, then the stop number: 0, 0, 1, 1)
+- **Area 52's automatic doors:** pairs of halves, model 0x1A with door flags 0x10 (automatic) and sibling +1, then model 0x19 with sibling −1. Door type 4, flags 0x10000000 (has portal).
+
+### Steps (no pauses; each commits once its scripted test passes)
+
+**R7: spikes on a zz- test map** (moved to the debug bank when done):
+- A52 double door: a new `Map.door(..., a52=True)` writing the pair. Test:
+  - it opens for a player and for a bot, and shuts the portal
+  - no crash on load
+- Grid elevator: a new `Map.elevator(rooms, x, z)` writing the tag, the cab, a door pair per stop and the links. Test:
+  - ride it up and down
+  - the doors open only at the cab's stop
+  - the bots ride it
+  - no falling into the shaft
+- If the elevator can't be made to work, keep the open express lift and note why.
+
+**R8: the bridges:**
+- **Covered bridge:** a roof of walkable glass (Grid's glass floor). Bots stay off it (walkable=False); the drop link from W 600 is removed.
+- **W 1100:** a conventional bridge, building to building, passing **through** chasm W's tower.
+- The gap lift goes; the jump pad gap on E 900 stays.
+- Test:
+  - drop from W 600 onto the glass roof: the player stands on it
+  - shoot it: the player falls onto the deck
+  - cross W 1100 through the tower
+
+**R9: hollow towers:**
+- Built from wall blocks, about 2.2 m inside, with intermediate floors.
+- Ladders inside, with holes in the floors; windows (wall gaps) at two or three heights.
+- **W tower:** entered from W 1100, a ladder up to its top (the teleporter perch stays).
+- **E tower:** E 1400 passes through it; it now rises to 1800, with a ladder up to a lookout.
+- **Roof tower:** a door at roof level, a ladder up to its top.
+- Test:
+  - climb every ladder
+  - stand at a window
+  - check that two players fit
+
+**R10: rooms inside the buildings:**
+- Each end building's ground floor: a corridor along the outer wall and two back rooms. Area 52 doors on some doorways; a glass partition here and there.
+- The Middle's ground floor: north and south rooms, and the elevator hall in the centre.
+- The Grid elevator replaces the open express lift: ground floor to the roof, with a stop at a gallery if the spike allows more than two stops.
+- Test:
+  - walk the new routes
+  - the doors open for players and bots
+  - ride the elevator
+
+**R11: outside lifts:**
+- Three or four small platform lifts on the facades, next to bridge ends. Each runs from a bridge's level up to a ledge with a doorway into a higher gallery.
+- Test: ride each one both ways; the bots use them.
+
+**R12: re-check and hands-on:**
+- Every room stays under the 64 KB vertex limit; metrics; spawns and weapons re-checked; the walk-through; the bots.
+- Then the hands-on: `spires-handson`, no simulants.
