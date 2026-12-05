@@ -1,3 +1,8 @@
+# DEBUG BANK (2026-12-05): the swap gun's model script, from before the redesign as the Swap Mine
+# (the gun itself is in git history at 2a67f23). Its ids (files 0x287-0x28A, texture slots
+# 0xD0D-0xD10) now belong to tools/models/make_swapmine.py. To run it again, copy it back to
+# tools/models/ (it imports xbla_format, glb2xbla and recolour from its own folder).
+#
 # The swap gun's own model ("Transposer"): the Callisto NTG split in two colours down its middle,
 # cyan on one side and magenta on the other (each side's details in the other side's colour), a
 # longer horn with two ring emitters around it (one cyan, one magenta), and two opposed chevron

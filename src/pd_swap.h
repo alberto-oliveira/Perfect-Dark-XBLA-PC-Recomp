@@ -183,6 +183,7 @@ constexpr uint32_t kSpecialSize = 0x20;     // struct funcdef_special
 constexpr uint32_t kFuncName = 0x04;        // u16 its name's text id
 constexpr uint32_t kFuncFlags = 0x10;       // u32 funcdef flags
 constexpr uint32_t kFuncStickToWall = 0x100;  // FUNCFLAG_STICKTOWALL
+constexpr uint32_t kFuncThrowModel = 0x14;  // u32 a throw's projectile model (the remote mine's 0x115)
 constexpr uint32_t kThrowModel = 0x14;      // u32 funcdef_throw.projectilemodelnum
 
 // Its ammo: a type of its own, so picking up real remote mines does not give Swap Mines.
@@ -217,6 +218,15 @@ inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, Alloc alloc)
   base[teleport + kFuncName] = uint8_t(kTextTeleport >> 8);
   base[teleport + kFuncName + 1] = uint8_t(kTextTeleport);
   pl::StoreU32(base, def + kDefSecondary, teleport);
+}
+
+// With its own model files (tools/models/make_swapmine.py, in the override folder), a
+// thrown mine is drawn with the pickup's model number `model` too (the throw copy's
+// projectile model; pd::custom::OwnModelNumber).
+inline void InstallModel(uint8_t* base, uint32_t weapons_table, uint32_t model) {
+  const uint32_t def = pl::LoadU32(base, weapons_table + kWeapon * 4);
+  const uint32_t throw_func = def ? pl::LoadU32(base, def + kDefPrimary) : 0;
+  if (throw_func && model) pl::StoreU32(base, throw_func + kFuncThrowModel, model);
 }
 
 // Its ammo definition (already its own: pd_weapon_tuning.h OwnAmmo) gets the own type, the

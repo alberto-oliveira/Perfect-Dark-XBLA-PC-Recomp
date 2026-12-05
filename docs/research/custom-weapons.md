@@ -1033,7 +1033,17 @@ deals never comes back to it through the hit entry.
 **Host settings.** The "SWAP" blob v2 (13 values) carries every `pd_swap_*` setting to the
 clients (swap-rules: a client logged all 13 host values).
 
-**The model (swap-skin).** `tools/models/make_swapgun.py` (see its header). Two findings for
+**The model (swap-skin).** `tools/models/make_swapmine.py` (see its header): the "swap puck",
+the remote mine repainted (its face split cyan/magenta with opposed chevrons and a lit lens,
+a gunmetal rim, magenta legs) with a ring around the lens and two prongs on the rim added.
+The remote mine's first-person file 0x393 holds the mine (group 0, bone 33) and the
+detonator (group 1, bone 34) in one mesh, 0xA26; its thrown and pickup model is 0x115
+(file 0x368, mesh 0x858). Both atlases (0x15A0, 0xFC7) share one 512x512 layout. The
+custom weapon's left hand draws from its own first-person file (`LeftModelFile`), and the
+throw function's projectile model (+0x14) is set to the pickup's model number 0x111, so a
+thrown mine is the puck too. The new parts' colours are solid spots painted into texels no
+triangle uses. The gun's model script, `make_swapgun.py`, is in the debug bank
+(`tools/debug-bank/swap-gun/`). Two findings for
 any model with new parts:
 - The game reads a mesh's texture v upwards: PNG row = (1 - v) x height, for the PNGs
   `textures.py` writes. Blender shows the same coordinates the other way up, because

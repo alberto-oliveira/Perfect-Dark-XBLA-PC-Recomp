@@ -1,8 +1,8 @@
-# Scenario "swap-skin" (swap gun: its own model): 2 copies, started with
-# -ExtraArgs pd_file_override (make_swapgun.py's files in game\DataFiles\override).
-# Runs after lobby-host.txt. First person idle, firing and reloading; then the client
-# photographs the host's third-person model from the front, both sides and behind; then a
-# floor pickup (the host drops it: the client shoots the host dead).
+# Scenario "swap-skin" (Swap Mine: its own model, the "swap puck"): 2 copies, started with
+# -ExtraArgs pd_file_override (make_swapmine.py's files in game\DataFiles\override).
+# Runs after lobby-host.txt. First person: idle, looking down at the mine and the
+# detonator, the throw. Then a mine on the floor ahead (seen by the host), the client's
+# view of the host holding it, and a mine stuck on the client (seen by the host).
 
 waitplayers {players} 120
 waitsignal ready {clients} 120
@@ -15,33 +15,29 @@ give 0x50
 equip 0x50
 wait 3000
 shot skin-fp-idle
-trig 0 255 60
-wait 300
-shot skin-fp-fire
-btn x                        # reload
+look 270 -60                 # the mine and the detonator from above
 wait 600
-shot skin-fp-reload
-wait 2500
-look 270 -40                 # the gun seen from higher up
-wait 500
 shot skin-fp-down
+look 270 -35
+wait 400
+trig 0 255 60                # a mine onto the floor ahead
+wait 200
+shot skin-fp-throw
+wait 2500
+look 270 -45
+wait 800
+shot skin-mine-floor
 look 270 0
 signal placed
 waitsignal faced 1 60
-wait 1500
+wait 1000
 signal front
 wait 1500
-look 0 0                     # side on to the client
-wait 1000
-signal side
-wait 1500
-look 180 0                   # the other side
-wait 1000
-signal side2
-wait 1500
-look 90 0                    # back to the client
-wait 1000
-signal back
-wait 1500
-signal host-done
+face Zqclient
+wait 500
+trig 0 255 60                # a mine onto the client
+wait 2000
+shot skin-mine-player
+signal stuck
+waitsignal client-done 1 60
 log swap-skin: END

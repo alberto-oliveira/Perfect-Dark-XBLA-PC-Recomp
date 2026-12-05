@@ -127,8 +127,11 @@ inline constexpr Weapon kList[] = {
     // ammo, made a type of its own), with the remote mine's detonator in the left hand (as
     // the Detonator Crossbow has it: model file 0x393); secondary: the remote mine's
     // Detonate, which here teleports to the oldest mine. Number and name: the Necklace's
-    // (solo item 0x50, text 0x4CE2), free since the Test Gun was removed.
-    {0x50, 34, 0x4CE2, "Swap Mine", kFuncMineDetonate, 34, 0x393, 34},
+    // (solo item 0x50, text 0x4CE2), free since the Test Gun was removed. Its own model, the
+    // "swap puck" (make_swapmine.py): the remote mine split cyan/magenta with a lit lens, a
+    // ring and two prongs; first person 0x287 (mesh 0x288, the detonator in it too), thrown,
+    // stuck and pickup 0x289 (mesh 0x28A) as model 0x111.
+    {0x50, 34, 0x4CE2, "Swap Mine", kFuncMineDetonate, 34, 0x393, 34, 0x287, 0x287, 0x111, 0x289},
 };
 constexpr int kCount = int(sizeof(kList) / sizeof(kList[0]));
 
@@ -461,6 +464,12 @@ inline bool HasOwnModels(const Weapon& w) {
   const auto& files = pd::fileoverride::Get().files;
   return files.count(w.model_hi) && files.count(w.model_lo ? w.model_lo : w.model_hi) &&
          (!w.model_number || files.count(w.model_file));
+}
+// The left hand's model file: a weapon that looks like its left-hand weapon (the Swap Mine: the
+// remote mine, whose first-person file holds the detonator too) and has its own model files
+// draws the left hand from its own file.
+inline uint16_t LeftModelFile(const Weapon& w) {
+  return w.left_weapon && w.left_weapon == w.look && HasOwnModels(w) ? w.model_hi : w.left_model_file;
 }
 inline uint32_t OwnModelNumber(uint32_t number) {
   const int i = IndexOf(number);

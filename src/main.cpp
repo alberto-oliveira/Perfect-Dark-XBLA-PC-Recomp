@@ -832,7 +832,8 @@ void PdSetupCreateProps(PPCContext& ctx, uint8_t* base) {
   // The custom weapons' left-hand models (stage 4a), for this stage.
   for (int i = 0; i < pd::custom::kCount; ++i) {
     const pd::custom::Weapon& w = pd::custom::kList[i];
-    pd::custom::g_left_model[i] = w.left_model_file ? PdCustomLoadGunModel(ctx, base, w.left_model_file) : 0;
+    const uint16_t left_file = pd::custom::LeftModelFile(w);
+    pd::custom::g_left_model[i] = left_file ? PdCustomLoadGunModel(ctx, base, left_file) : 0;
     if (w.left_model_file && !pd::custom::g_left_cmds[i]) {
       pd::custom::g_left_cmds[i] = rex::system::kernel_state()->memory()->SystemHeapAlloc(pd::custom::kLeftCmdsSize);
     }
@@ -4025,6 +4026,8 @@ void PdCustomInstall(uint8_t* base) {
                         swap_index >= 0 && pd::custom::g_entries
                             ? pd::custom::g_entries + uint32_t(swap_index) * pd::weapons::kWeaponEntrySize
                             : 0);
+  // Its own model for the thrown mines as well as the pickups (when the files are there).
+  pd::swap::InstallModel(base, pd::custom::kWeapons, pd::custom::OwnModelNumber(pd::swap::kWeapon));
   for (int i = 0; i < pd::custom::kCount; ++i) {
     const pd::tuning::Weapon& t = pd::tuning::g_weapons[i];
     const pd::tuning::Shot& s = t.shots[0];
