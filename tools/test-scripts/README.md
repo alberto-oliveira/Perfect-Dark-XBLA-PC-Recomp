@@ -164,6 +164,15 @@ current menu, and the selected option of an open dropdown.
     the bots go, ladders, manual doors, bridges, nobody stuck.
   - `custom-quit` (+4 simulants, the host quits) and `custom-leave` (the client quits,
     both press on past Game Over): leaving a match must not crash either PC.
+- Spires (the second custom map: row 28, stage 62):
+  - `spires-handson` (2+ copies): start a match on Spires, then play by hand.
+  - `custom-spires` (2 copies): the walk-through: every ramp and ladder, the bridges and
+    drops, the glass bridges and the covered bridge's glass roof, the towers, the rooms
+    and Area 52 doors, the elevator, the four platform lifts, the teleporters and jump
+    pads, every spawn and weapon spot. `custom-spires-bots` (+4 simulants, the host on
+    the West's roof): where the bots go; nobody should stand still for long.
+  - The development scenarios (refinement steps, the elevator spike on Grid and on a
+    test map, ladders, the ramp) are in `tools/debug-bank/spires-scenarios/`.
 
 `face` and `tp near` also take a simulant, written `bot0` .. `bot7` (the host's order;
 joined PCs list simulants in another order).

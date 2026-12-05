@@ -35,3 +35,23 @@ To use them again: `python -I tools\maps\export.py tools\debug-bank\spires-scena
 (its built folder is also parked in `game\DataFiles\custom_maps_off\zz-shuttle`), copy
 the scenario folders back into `tools\test-scripts\`. The folder name sorts after
 "spires", so it is Arena row 29 (stage 63) and Spires keeps row 28.
+
+## Refinement 2 (R7-R12, 2026-12-05)
+
+Moved here in the cleanup commit after 5c4e1ce. Each uses the Spires map as it
+stands (Arena row 28, stage 62) unless noted; the host runs the steps, the client waits.
+
+- `zz-elevator/` + `zz-elevator.py`: R7's elevator spike, a test map with Grid's
+  elevator and an Area 52 door (Arena row 29, stage 63; its built folder is parked
+  in `game\DataFiles\custom_maps_off\zz-elevator`). `zz-grid-lift/`: the control, the
+  same steps on Grid's own elevator (row 6). `grid-handson/`: Grid, played by hand.
+  What they found: a player touching a lift door blocks it; stand back, Use, walk in.
+- `spires-r8/` .. `spires-r11/`: each refinement step's own checks (R8 the covered
+  bridge's glass roof and W 1100 through the tower, R9 the hollow towers and their
+  ladders, R10 the rooms, Area 52 doors and the elevator, R11 the four platform
+  lifts). `custom-spires` covers all of them now.
+- `zz-ladders/`: the end buildings' roof ladders, climbed in bursts (`until y > 2120`).
+- `zz-ramp/`: walk sideways under the West's first ramp (the invisible wall that a
+  slanted ramp side made, fixed by cutting it into pieces).
+- `spires-look/`: screenshots from the hunt for the stretched-triangle glitch (a
+  room over 64 KB of vertices).
