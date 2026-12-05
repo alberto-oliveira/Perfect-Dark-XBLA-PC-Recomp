@@ -1,0 +1,19 @@
+# Scenario "swap-tele", client: holds a Falcon 2, stands still; after the swap it dies by
+# its own hand (TEMP_SWAP self-kill): the swap credit. Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 5000
+give 2
+equip 2
+signal armed-{copy}
+waitsignal swapped 1 180
+wait 1000
+log swap-tele: client self-kill
+cvar pd_swap_test_selfkill 1
+wait 1000
+signal selfkilled
+waitsignal done 1 120
+pos client-end
+log swap-tele: END

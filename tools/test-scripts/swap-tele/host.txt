@@ -1,0 +1,100 @@
+# Scenario "swap-tele" (Swap Mine, M2/M3 details): 2 copies. Runs after lobby-host.txt.
+# The host, with mines of 2 uses (its rule, used by the client too):
+#   1. a mine on the floor far from Zqclient; Teleport (nobody near: no swap; blast where
+#      it was; the mine keeps 1 use); a step away; Teleport again (its last use: gone);
+#   2. a mine thrown level (a wall or a far floor): where does the teleport land?
+#   3. a mine on Zqclient: the swap; Zqclient then dies by its own hand (TEMP self-kill):
+#      the swap credit gives the host the kill;
+#   4. a mine on the floor, Teleport, and the host dies during the charge: a fizzle.
+# Read the [swap] lines of both logs.
+
+cvar pd_swap_mine_uses 2
+cvar pd_swap_charge 1.0
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+give 0x50
+equip 0x50
+waitsignal armed {clients} 60
+wait 3000
+# 1. a 2-use mine on the floor, away from Zqclient
+tp near Zqclient 700
+wait 300
+face Zqclient -55 180        # away from Zqclient, down at the floor
+wait 500
+log swap-tele: throw 1 (floor, away)
+trig 0 255 60
+wait 2500
+pos p1-thrown
+btn rb                       # Teleport
+wait 1500
+log swap-tele: teleport 1a
+trig 0 255 60
+wait 2500
+pos p1a
+tp near Zqclient 700
+wait 500
+log swap-tele: teleport 1b (last use)
+trig 0 255 60
+wait 2500
+pos p1b
+btn rb                       # Throw
+wait 1500
+# 2. level, at whatever is ahead (a wall?)
+face Zqclient 0 90
+wait 500
+log swap-tele: throw 2 (level)
+trig 0 255 60
+wait 3000
+btn rb
+wait 1500
+log swap-tele: teleport 2
+trig 0 255 60
+wait 2500
+pos p2
+shot tele-host-wall
+tp near Zqclient 700
+wait 500
+log swap-tele: teleport 2b (the wall mine's last use)
+trig 0 255 60
+wait 2500
+btn rb
+wait 1500
+# 3. at Zqclient: the swap, then the credit
+tp near Zqclient 250
+wait 300
+face Zqclient
+wait 500
+log swap-tele: throw 3 (Zqclient)
+trig 0 255 60
+wait 2500
+btn rb
+wait 1500
+log swap-tele: teleport 3 (swap)
+trig 0 255 60
+wait 2000
+signal swapped
+pos p3
+waitsignal selfkilled 1 30
+wait 2000
+btn rb
+wait 1500
+# 4. a fizzle: the host dies during the charge
+face Zqclient -60 0
+wait 500
+log swap-tele: throw 4 (floor)
+trig 0 255 60
+wait 2500
+btn rb
+wait 1500
+log swap-tele: teleport 4 (fizzle)
+trig 0 255 60
+wait 300
+cvar pd_swap_test_selfkill 1
+wait 3000
+pos p4
+signal done
+log swap-tele: END
