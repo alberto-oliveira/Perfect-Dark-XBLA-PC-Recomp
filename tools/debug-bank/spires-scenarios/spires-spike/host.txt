@@ -1,0 +1,206 @@
+# Scenario "spires-spike" (TEMP, 2 copies): the toolkit's new pieces on the spike map
+# (tools/maps/maps/spike.py, Arena row 28, stage 0x3E). The host checks: the views
+# (sky, open sides, depths), the open side's barrier, the glass bridge (stand, walk,
+# railings, break it and fall), a fall into the depths, the rusty door (6 tries), and
+# the 3-stop lift. The client watches the rusty door from the bridge.
+# Game theta: 0 = +z (north), 90 = -x (west), 180 = -z (south), 270 = +x (east).
+# Levels: floors 0, 440, 880; tp needs floor + 50.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choose 825DDF58 28        # the spike (the second custom map)
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 62 30
+log spires-spike: in the match
+wait 2500
+pos spawn
+
+# Views: the sky over the chasm, the open north side, the depths.
+tp 0 50 0 0
+look 0 35
+wait 700
+shot spike-sky
+tp 0 50 700 0
+look 0 0
+wait 700
+shot spike-openside
+tp 0 50 120 0
+look 0 -70
+wait 700
+shot spike-depths
+tp 0 930 0 270
+look 270 -10
+wait 700
+shot spike-glass
+
+# The barrier: walk north off the ledge's end (z 1000); fire through it.
+tp 0 50 800 0
+look 0 0
+wait 400
+stick 0 32000 1500
+wait 300
+pos barrier
+give 2
+wait 300
+equip 2
+wait 800
+trig 0 255 80
+wait 150
+shot spike-barrier-shot
+
+# The glass bridge: stand on it, walk across it, the railings.
+tp -400 930 0 270
+wait 600
+pos glass-stand
+look 270 0
+stick 0 32000 2000
+wait 300
+pos glass-walk
+tp 0 930 0 0
+look 0 0
+wait 400
+stick 0 32000 1200
+wait 300
+pos glass-railing-n
+
+# The rusty door (west bottom room -> bottom bridge): 6 tries, press Use then walk.
+signal door-start
+tp -700 50 0 270
+look 270 0
+wait 400
+stick 0 32000 700
+wait 200
+pos rusty-near-1
+btn a 300
+wait 3000
+shot rusty-1
+signal door-1
+stick 0 32000 900
+wait 300
+pos rusty-1
+tp -700 50 0 270
+wait 400
+stick 0 32000 700
+wait 200
+pos rusty-near-2
+btn a 300
+wait 3000
+shot rusty-2
+signal door-2
+stick 0 32000 900
+wait 300
+pos rusty-2
+tp -700 50 0 270
+wait 400
+stick 0 32000 700
+wait 200
+pos rusty-near-3
+btn a 300
+wait 3000
+shot rusty-3
+signal door-3
+stick 0 32000 900
+wait 300
+pos rusty-3
+tp -700 50 0 270
+wait 400
+stick 0 32000 700
+wait 200
+pos rusty-near-4
+btn a 300
+wait 3000
+shot rusty-4
+signal door-4
+stick 0 32000 900
+wait 300
+pos rusty-4
+tp -700 50 0 270
+wait 400
+stick 0 32000 700
+wait 200
+pos rusty-near-5
+btn a 300
+wait 3000
+shot rusty-5
+signal door-5
+stick 0 32000 900
+wait 300
+pos rusty-5
+tp -700 50 0 270
+wait 400
+stick 0 32000 700
+wait 200
+pos rusty-near-6
+btn a 300
+wait 3000
+shot rusty-6
+signal door-6
+stick 0 32000 900
+wait 300
+pos rusty-6
+signal door-end
+
+# The 3-stop lift (west building, x -1300 z -300): stand where it stops, ride it.
+tp -1300 50 -300 0
+wait 300
+track 30
+wait 26000
+track off
+pos lift-end
+
+# Break the glass under your feet (the east pane) and fall.
+tp 250 930 0 0
+wait 600
+look 0 -89
+wait 400
+equip 2
+wait 600
+trig 0 255 80
+wait 350
+trig 0 255 80
+wait 350
+trig 0 255 80
+wait 350
+trig 0 255 80
+wait 350
+trig 0 255 80
+wait 350
+trig 0 255 80
+wait 350
+trig 0 255 80
+wait 350
+trig 0 255 80
+wait 1500
+pos glass-break-1
+wait 4000
+pos glass-break-2
+wait 6000
+pos glass-respawn
+tp -400 930 0 270
+look 270 -30
+wait 700
+shot spike-glass-broken
+
+# Into the depths: walk north off the bottom bridge.
+tp 0 50 0 0
+look 0 0
+wait 400
+stick 0 32000 900
+wait 2000
+pos fall-1
+wait 4000
+pos fall-2
+
+signal host-done
+log spires-spike: END

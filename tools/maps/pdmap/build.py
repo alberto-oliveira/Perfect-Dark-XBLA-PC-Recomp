@@ -18,7 +18,7 @@ from collections import defaultdict
 from . import materials as materials_mod
 from .bg import BgFile, BgRoom, Portal, VBASE, G_VTX, G_COL, G_TRI4, G_ENDDL, G_TEXCMD
 from .binio import Writer
-from .geom import FLOOR, WALL, LADDER
+from .geom import FLOOR, WALL, LADDER, BARRIER, Face
 from .pads import PadsFile, Pad
 from .setup import SetupWriter
 from .tiles import TilesFile, Tile, FLOOR1, FLOOR2, WALL as T_WALL, BLOCK_SIGHT, BLOCK_SHOOT, STEP, DIE, LADDER as T_LADDER
@@ -289,6 +289,13 @@ def build(m, report=None, mats=None):
             if not all(-32768 <= c <= 32767 for c in (x, y, z, s, t)):
                 report.warn(f"room {r.name}: a vertex is out of s16 range ({x}, {y}, {z}, {s}, {t})")
                 break
+        # The game draws garbage (stretched, untextured triangles) from a room
+        # whose vertices pass 64 KB (12 bytes each, so 5461 of them): the later
+        # ones wrap back to the start (found on Spires, 2026-12-04). Fewer, larger
+        # lighting pieces (Map(cell=...)) or a split room bring it back under.
+        if nverts * 12 > 0xFFFF:
+            report.warn(f"room {r.name}: {nverts} vertices ({nverts * 12} B) pass the game's 64 KB a room: "
+                        f"it draws garbage; raise Map(cell=...) (now {m.cell}) or split the room")
         room_data[r.index] = (batches_by_tex, palette, nverts, ntris)
 
     # ---- the bg file ----
@@ -368,6 +375,10 @@ def build(m, report=None, mats=None):
                        for i in range(len(pts)))
             if area > 0:
                 pts = list(reversed(pts))
+        elif f.collide == BARRIER:
+            # an open side: stops people (WALL) but neither sight nor shots, so
+            # bullets fly out into the sky instead of sparking in mid-air
+            flags = T_WALL
         else:
             flags = T_WALL | BLOCK_SIGHT | BLOCK_SHOOT
             if f.collide == LADDER:
@@ -406,7 +417,24 @@ def build(m, report=None, mats=None):
     # ---- engine mechanics: doors, glass, lasers, lifts (objects.py) ----
     from . import objects
     object_cmds = b""
+    glass_floors = []   # walkable glass: floors for the bots' waypoints only (no tiles)
     for kind, a in m.objects:
+        if kind == "glass_pane":
+            lo, hi = a["lo"], a["hi"]
+            pn = len(pads.pads)
+            if a["flat"]:
+                pads.pads.append(objects.glass_floor_pad(lo, hi))
+                object_cmds += objects.glass_floor(pn)
+                if a["walkable"]:
+                    glass_floors.append((min(lo[0], hi[0]), lo[1], min(lo[2], hi[2]),
+                                         max(lo[0], hi[0]), max(lo[2], hi[2])))
+            else:
+                axis = 0 if lo[0] == hi[0] else 2       # the pane's plane: x = const or z = const
+                other = 2 if axis == 0 else 0
+                pads.pads.append(objects.wall_pad(axis, lo[axis], (lo[other] + hi[other]) / 2, lo[1],
+                                                  abs(hi[other] - lo[other]), hi[1] - lo[1], 0, "glass"))
+                object_cmds += objects.glass(pn)
+            continue
         if kind == "glass_flat":
             # pad: up (its y, the pane's thickness) = the sky, look (its z, the
             # pane's depth) = +z, so its x (up x look) = +x is the pane's width
@@ -425,10 +453,16 @@ def build(m, report=None, mats=None):
         else:
             (w0, y0, w1, y1) = rect
         centre, width, height = (w0 + w1) / 2, w1 - w0, y1 - y0
-        if kind == "door":
+        if kind == "door_a52":
+            pn = len(pads.pads)
+            # on the portal's face: the pad must lie in a room (in the wall's
+            # middle the door wasn't drawn from one side). Map.door frames it.
+            pads.pads.extend(objects.a52_door_pads(axis, coord, centre, y0, width, height))
+            object_cmds += objects.a52_door(pn, pn + 1)
+        elif kind == "door":
             pn = len(pads.pads)
             pads.pads.append(objects.wall_pad(axis, coord, centre, y0, width, height, 20, "door"))
-            object_cmds += objects.door(pn, automatic=a.get("automatic", True))
+            object_cmds += objects.door(pn, automatic=a.get("automatic", True), sticky=a.get("rusty", False))
         elif kind == "glass":
             pn = len(pads.pads)
             pads.pads.append(objects.wall_pad(axis, coord, centre, y0, width, height, 0, "glass"))
@@ -444,26 +478,37 @@ def build(m, report=None, mats=None):
     exclude = []        # (x0, z0, x1, z1, y0, y1): no generated waypoints there
     lift_activations = []
     for n, L in enumerate(m.lifts, start=1):
-        ys = (L["lower"].lo[1], L["upper"].lo[1])
+        ys = [st[1] for st in L["stops"]]
         stops = []
-        for y in ys:
-            stops.append(len(pads.pads))
-            pads.pads.append(objects.lift_pad(L["x"], y, L["z"]))
-        object_cmds += objects.lift(n, stops)
+        if L.get("kind") == "elevator":
+            # Grid's elevator: the cab's pad per stop, then each stop's door halves
+            door_pads = []
+            for (sx, sy, sz) in L["stops"]:
+                stops.append(len(pads.pads))
+                pads.pads.append(objects.cab_pad(sx, sy, sz, L["axis"]))
+            for (sx, sy, sz), sign in zip(L["stops"], L["sides"]):
+                pair = []
+                for pad in objects.lift_door_pads(sx, sy, sz, L["axis"], sign, L["plane"]):
+                    pair.append(len(pads.pads))
+                    pads.pads.append(pad)
+                door_pads.append(tuple(pair))
+            object_cmds += objects.elevator(n, stops, door_pads)
+        else:
+            for (sx, sy, sz) in L["stops"]:
+                stops.append(len(pads.pads))
+                pads.pads.append(objects.lift_pad(sx, sy, sz, *L.get("half", (objects.LIFT_HALF_X, objects.LIFT_HALF_Z))))
+            object_cmds += objects.lift(n, stops)
         lift_activations.append((n, n))
-        # The bots' pads: wait (bottom) - on (bottom) - on (top) - wait (top).
-        chain = objects.lift_ai_pads(n, L["x"], L["z"], ys, L["wait"])
-        if L["wait_up"] != L["wait"]:
-            top = objects.lift_ai_pads(n, L["x"], L["z"], ys, L["wait_up"])
-            chain[3] = top[3]
+        # The bots' pads, as Ravine's 3-stop lift: the ON pads (one per stop)
+        # all linked to each other; each WAIT pad linked to its own ON pad and
+        # to the floor around it. fixed indices: wait k = base + 2k, on k = +1.
         base = len(fixed)
-        for k, (pad, role, level) in enumerate(chain):
-            links = [base + k - 1] if k > 0 else []
-            if k < len(chain) - 1:
-                links.append(base + k + 1)
-            fixed.append((pad, links, role == "wait", []))
-        x0, z0, x1, z1 = L["hole"]
-        exclude.append((x0 - 40, z0 - 40, x1 + 40, z1 + 40, ys[0] - 10, ys[1] + 10))
+        nstops = len(ys)
+        for k, (wait, on) in enumerate(objects.lift_ai_pads(n, L["stops"], L["waits"])):
+            fixed.append((wait, [base + 2 * k + 1], True, []))
+            fixed.append((on, [base + 2 * j + 1 for j in range(nstops) if j != k] + [base + 2 * k], False, []))
+        x0, z0, x1, z1 = L["exclude"]
+        exclude.append((x0 - 40, z0 - 40, x1 + 40, z1 + 40, min(ys) - 10, max(ys) + 10))
 
     # Ladders: a waypoint at the foot and one where you step off at the top,
     # linked both ways (as Warehouse's ladder), each joined to its floor.
@@ -481,9 +526,44 @@ def build(m, report=None, mats=None):
         fixed.append((Pad(pos=(int(x), int(y) + 50, int(z))), [], True, [base + 1]))
         fixed.append((Pad(pos=(int(tx), int(ty) + 50, int(tz))), [], True, []))
 
+    # Drops: a waypoint at the upper floor's edge and one on the floor below,
+    # linked ONE way (down), each joined to its floor's waypoints.
+    for d in m.drops:
+        (x, y, z), (tx, ty, tz) = d["frm"], d["to"]
+        base = len(fixed)
+        fixed.append((Pad(pos=(int(x), int(y) + 50, int(z))), [], True, [base + 1]))
+        fixed.append((Pad(pos=(int(tx), int(ty) + 50, int(tz))), [], True, []))
+
     from . import waypoints
-    blockers = [a["opening"].polygon() for kind, a in m.objects if kind == "laser"]
-    wp_points, wp_links = waypoints.add_waypoints(m, faces, pads, report, fixed=fixed, exclude=exclude,
+    # No waypoints on a glazed window's sill (the floor of its tunnel through the
+    # wall): the bots would walk into the glass to reach them.
+    for kind, a in m.objects:
+        if kind == "glass":
+            op = a["opening"]
+            lo_a, hi_a = sorted((op.near, op.coord))
+            if op.axis == 0:                       # rect = (y0, z0, y1, z1)
+                y0, z0, y1, z1 = op.rect
+                exclude.append((lo_a - 1, z0 - 1, hi_a + 1, z1 + 1, y0 - 10, y1))
+            elif op.axis == 2:                     # rect = (x0, y0, x1, y1)
+                x0, y0, x1, y1 = op.rect
+                exclude.append((x0 - 1, lo_a - 1, x1 + 1, hi_a + 1, y0 - 10, y1))
+    # Walls the bots can't cross that are objects, not tiles: laser gates, glazed
+    # windows, and free-standing upright glass (railings): the waypoints would
+    # otherwise link straight through them, and the bots press into the glass.
+    blockers = [a["opening"].polygon() for kind, a in m.objects if kind in ("laser", "glass")]
+    for kind, a in m.objects:
+        if kind == "glass_pane" and not a["flat"]:
+            (x0, y0, z0), (x1, y1, z1) = a["lo"], a["hi"]
+            blockers.append([(x0, y0, z0), (x1, y0, z1), (x1, y1, z1), (x0, y1, z0)])
+    glass_faces = []
+    for (x0, y, z0, x1, z1) in _merge_rects(glass_floors):
+        room = _room_at(m, ((x0 + x1) / 2, y + 10, (z0 + z1) / 2))
+        if room is None:
+            report.warn(f"glass floor at ({x0}, {y}, {z0})..({x1}, {z1}): in no room (no waypoints on it)")
+            continue
+        glass_faces.append(Face([(x0, y, z0), (x1, y, z0), (x1, y, z1), (x0, y, z1)], None, (0, 1, 0), FLOOR, room,
+                                "glass"))
+    wp_points, wp_links = waypoints.add_waypoints(m, faces + glass_faces, pads, report, fixed=fixed, exclude=exclude,
                                                   blockers=blockers)
     pads_bytes = pads.write()
 
@@ -508,6 +588,40 @@ def build(m, report=None, mats=None):
     files = {"bg.bin": bg_bytes, "tiles.bin": tiles_bytes, "pads.bin": pads_bytes, "setup.bin": setup_bytes}
     extra = {"faces": faces, "points": wp_points, "links": wp_links}
     return files, report, extra
+
+
+def _merge_rects(rects):
+    """Glass floor panes (x0, y, z0, x1, z1) merged where two at one height
+    share a whole edge: a row of panes becomes one floor, so the bots'
+    waypoints are sampled along it (one pane alone gets one point, in its
+    middle, which may be too far from the next pane's)."""
+    rects = list(rects)
+    merged = True
+    while merged:
+        merged = False
+        for i in range(len(rects)):
+            for j in range(i + 1, len(rects)):
+                a, b = rects[i], rects[j]
+                if a[1] != b[1]:
+                    continue
+                if a[2] == b[2] and a[4] == b[4] and (a[3] == b[0] or b[3] == a[0]):     # side by side in x
+                    rects[i] = (min(a[0], b[0]), a[1], a[2], max(a[3], b[3]), a[4])
+                elif a[0] == b[0] and a[3] == b[3] and (a[4] == b[2] or b[4] == a[2]):   # side by side in z
+                    rects[i] = (a[0], a[1], min(a[2], b[2]), a[3], max(a[4], b[4]))
+                else:
+                    continue
+                del rects[j]
+                merged = True
+                break
+            if merged:
+                break
+    return rects
+
+
+def _room_at(m, p):
+    """The room whose box holds point p (the smallest, if boxes touch), or None."""
+    inside = [r for r in m.rooms if all(r.lo[k] <= p[k] <= r.hi[k] for k in range(3))]
+    return min(inside, key=lambda r: (r.hi[0] - r.lo[0]) * (r.hi[2] - r.lo[2]), default=None)
 
 
 def _primary_size(bg, nrooms):

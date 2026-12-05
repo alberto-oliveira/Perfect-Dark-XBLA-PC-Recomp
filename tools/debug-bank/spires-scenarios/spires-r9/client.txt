@@ -1,0 +1,16 @@
+# Scenario "spires-r9" (TEMP): the client presses Ready and waits on the East's
+# ground floor until the host is done.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+log spires-r9: client in the match
+wait 2000
+tp 3300 50 1800 180
+waitsignal two-fit 1 300
+tp -1950 1900 -960 0
+wait 1500
+pos client-in-tower
+signal client-in
+waitsignal host-done 1 300
+log spires-r9: client END

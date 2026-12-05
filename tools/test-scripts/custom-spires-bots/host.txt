@@ -1,0 +1,226 @@
+# Scenario "custom-spires-bots" (2 copies + 6 simulants): the simulants on Spires
+# (the G5-style refinement). The host logs every simulant every 2 s for 160 s, moving
+# every 40 s (the West roof, the West 1100 gallery, the Middle roof, the East 900
+# gallery) so the bots have to cross the chasms: bridges, drops (bridge to bridge),
+# ladders (end buildings, towers), Grid's elevator in the Middle, the platform lifts
+# on the facades, Area 52 doors, teleporters ("[maps] teleport: simulant"). A bot
+# below y -400 has fallen into the canyon: few falls, nobody stuck.
+# Then the client quits the match; both copies must keep running.
+# Runs after lobby-host.txt. Spires is Arena row 28 / stage 62.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choose 825DDF58 28        # Spires (the second custom map, after the Atrium)
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 62 30
+log custom-spires-bots: in the match
+tp -3000 2050 -800 90
+wait 2000
+bots t000
+wait 2000
+bots t001
+wait 2000
+bots t002
+wait 2000
+bots t003
+wait 2000
+bots t004
+wait 2000
+bots t005
+wait 2000
+bots t006
+wait 2000
+bots t007
+wait 2000
+bots t008
+wait 2000
+bots t009
+wait 2000
+bots t010
+wait 2000
+bots t011
+wait 2000
+bots t012
+wait 2000
+bots t013
+wait 2000
+bots t014
+wait 2000
+bots t015
+wait 2000
+bots t016
+wait 2000
+bots t017
+wait 2000
+bots t018
+wait 2000
+bots t019
+tp -2600 1150 300 90
+wait 2000
+bots t020
+wait 2000
+bots t021
+wait 2000
+bots t022
+wait 2000
+bots t023
+wait 2000
+bots t024
+wait 2000
+bots t025
+wait 2000
+bots t026
+wait 2000
+bots t027
+wait 2000
+bots t028
+wait 2000
+bots t029
+wait 2000
+bots t030
+wait 2000
+bots t031
+wait 2000
+bots t032
+wait 2000
+bots t033
+wait 2000
+bots t034
+wait 2000
+bots t035
+wait 2000
+bots t036
+wait 2000
+bots t037
+wait 2000
+bots t038
+wait 2000
+bots t039
+tp 0 2050 1500 180
+wait 2000
+bots t040
+wait 2000
+bots t041
+wait 2000
+bots t042
+wait 2000
+bots t043
+wait 2000
+bots t044
+wait 2000
+bots t045
+wait 2000
+bots t046
+wait 2000
+bots t047
+wait 2000
+bots t048
+wait 2000
+bots t049
+wait 2000
+bots t050
+wait 2000
+bots t051
+wait 2000
+bots t052
+wait 2000
+bots t053
+wait 2000
+bots t054
+wait 2000
+bots t055
+wait 2000
+bots t056
+wait 2000
+bots t057
+wait 2000
+bots t058
+wait 2000
+bots t059
+tp 2600 950 -300 270
+wait 2000
+bots t060
+wait 2000
+bots t061
+wait 2000
+bots t062
+wait 2000
+bots t063
+wait 2000
+bots t064
+wait 2000
+bots t065
+wait 2000
+bots t066
+wait 2000
+bots t067
+wait 2000
+bots t068
+wait 2000
+bots t069
+wait 2000
+bots t070
+wait 2000
+bots t071
+wait 2000
+bots t072
+wait 2000
+bots t073
+wait 2000
+bots t074
+wait 2000
+bots t075
+wait 2000
+bots t076
+wait 2000
+bots t077
+wait 2000
+bots t078
+wait 2000
+bots t079
+signal bots-done
+log custom-spires-bots: logging done
+# The client leaves; the match goes on with the simulants (or ends: press on).
+waitsignal client-left 1 90
+wait 8000
+pos after-leave
+log custom-spires-bots: host still runs after the client left

@@ -30,6 +30,7 @@ import math
 # Collision kinds of a face (the tiles file's flags are chosen from these).
 FLOOR, WALL, NOCOLLIDE = "floor", "wall", None
 LADDER = "ladder"     # a wall you climb (tile flags 0x5E, as Warehouse's ladder)
+BARRIER = "barrier"   # an invisible wall on a room's open side: stops people, not bullets
 
 AXES = {"x": 0, "y": 1, "z": 2}
 
@@ -63,6 +64,11 @@ class Face:
         self.step = step
         self.die = die
         self.floortype = floortype
+
+
+def _side_letter(axis, sign):
+    """A room wall's letter for Map.room(open_sides=...)."""
+    return {(0, 1): "e", (0, -1): "w", (2, 1): "n", (2, -1): "s"}.get((axis, sign), "")
 
 
 def _on_floor(f, x, y, z):
@@ -178,7 +184,8 @@ class Opening:
 
 
 class Room:
-    def __init__(self, m, name, lo, hi, floor, wall, ceiling, ambient, floortype, lit, wall_lower=None):
+    def __init__(self, m, name, lo, hi, floor, wall, ceiling, ambient, floortype, lit, wall_lower=None,
+                 open_sides=""):
         self.map, self.name = m, name
         self.lo, self.hi = tuple(lo), tuple(hi)
         self.floor_tex, self.wall_tex, self.ceiling_tex = floor, wall, ceiling
@@ -189,6 +196,7 @@ class Room:
         self.solids = []       # (kind, args)
         self.index = 0         # bg room number, set by Map.rooms order (1-based)
         self.lit = lit         # vertex light strength scale (1 = normal)
+        self.open_sides = open_sides  # walls left out ("n", "s", "e", "w"): see Map.room
 
     def light(self, pos, colour=(255, 245, 230), radius=1200):
         self.lights.append(Light(tuple(pos), colour, radius))
@@ -204,14 +212,18 @@ class Room:
                                           top=top or tex or self.floor_tex, die=die, collide=collide)))
         return self
 
-    def ramp(self, lo, hi, up="+x", tex=None, top=None, stairs=False, step=25, back=None):
+    def ramp(self, lo, hi, up="+x", tex=None, top=None, stairs=False, step=25, back=None, thick=None):
         """A wedge rising from lo's y to hi's y towards `up` (+x, -x, +z, -z).
         With stairs=True it is drawn as steps (collision is still the slope).
         back: the wall under its high end. None (default) = only when no floor
         carries on at the top (a wall whose top is a floor's edge stops the
-        bots there); True/False to choose."""
+        bots there); True/False to choose.
+        thick: a SLAB of that thickness instead of a solid wedge, for a ramp
+        hanging in the air between two ledges (an open atrium): its underside
+        is drawn, parallel to the slope, and there is no wall under it."""
         self.solids.append(("ramp", dict(lo=tuple(lo), hi=tuple(hi), up=up, tex=tex or self.wall_tex,
-                                         top=top or tex or self.floor_tex, stairs=stairs, step=step, back=back)))
+                                         top=top or tex or self.floor_tex, stairs=stairs, step=step, back=back,
+                                         thick=thick)))
         return self
 
     def pit(self, lo, hi, tex=None):
@@ -224,20 +236,37 @@ class Room:
         self.solids.append(("pit", dict(lo=tuple(lo), hi=tuple(hi), tex=tex, die=False)))
         return self
 
-    def ladder(self, lo, hi, top, tex=0xE3):
+    def ladder(self, lo, hi, top, tex=0xE3, face=None, bots=True):
         """A ladder: a vertical rect from lo to hi (one horizontal axis is
         constant: the ladder's plane, a few units in front of a wall), climbed
         by walking into it. top = where you step off at the top (x, y = that
         floor, z); bots climb it too (a bottom and a top waypoint, linked).
-        0xE3 is Warehouse's ladder (rails and a rung, see-through between)."""
+        0xE3 is Warehouse's ladder (rails and a rung, see-through between).
+        face: the side the climber stands on ("+x", "-x", "+z", "-z"); by
+        default away from the room's nearer wall. Give it for a ladder on a
+        block standing in the room (a post).
+        bots=False: no waypoints, the bots leave it alone. bots="down": only a
+        one-way link from the top to the foot, as a drop down the hatch it
+        climbs through: the bots never go up, but one that got up there anyway
+        (it walked into the ladder, or a teleporter put it there) gets down.
+        (Spires: bots routed up ladders whose top is stepped off backwards
+        through a hatch stalled at the foot or at the top.)"""
         lo, hi = tuple(lo), tuple(hi)
         axis = 0 if lo[0] == hi[0] else 2
-        # it faces into the room: away from the nearer wall
-        sign = -1 if abs(lo[axis] - self.hi[axis]) < abs(lo[axis] - self.lo[axis]) else 1
+        if face is not None:
+            if AXES[face[1]] != axis:
+                raise ValueError("ladder: face must be across the ladder's plane")
+            sign = 1 if face[0] == "+" else -1
+        else:
+            # it faces into the room: away from the nearer wall
+            sign = -1 if abs(lo[axis] - self.hi[axis]) < abs(lo[axis] - self.lo[axis]) else 1
         self.solids.append(("ladder", dict(lo=lo, hi=hi, tex=tex, axis=axis, sign=sign)))
         bottom = [(lo[0] + hi[0]) / 2, lo[1], (lo[2] + hi[2]) / 2]
         bottom[axis] += sign * 70
-        self.map.ladders.append(dict(bottom=tuple(bottom), top=tuple(top)))
+        if bots == "down":
+            self.map.drop(top, bottom)
+        elif bots:
+            self.map.ladders.append(dict(bottom=tuple(bottom), top=tuple(top)))
         return self
 
     def teleporter(self, pos, dest, facing=0, radius=60, tex=0xDA7):
@@ -290,14 +319,19 @@ class Map:
         self.ladders = []      # (bottom, top) waypoint pairs for the bots
         self.teleports = []    # our mechanics (src/pd_map_mechanics.h), written to map.txt
         self.jumps = []
+        self.drops = []        # one-way waypoint links off an edge (Map.drop)
         self.zones = []
         self.sky = None        # a SKIES name: the sky seen through open roofs (None = black)
 
     def room(self, name, lo, hi, floor, wall, ceiling=None, ambient=(70, 70, 76), floortype=2, lit=1.0,
-             wall_lower=None):
+             wall_lower=None, open_sides=""):
         """A room: a box of open space. ceiling=None leaves it open to the sky
-        (Map.sky). wall_lower=(texture, height) gives the walls a lower band."""
-        r = Room(self, name, lo, hi, floor, wall, ceiling, ambient, floortype, lit, wall_lower)
+        (Map.sky). wall_lower=(texture, height) gives the walls a lower band.
+        open_sides: the walls to leave out, as letters: "n" (+z), "s" (-z),
+        "e" (+x), "w" (-x). An open side shows the sky (or the void) and has
+        an invisible barrier instead: nobody walks or falls out, but shots
+        fly through it."""
+        r = Room(self, name, lo, hi, floor, wall, ceiling, ambient, floortype, lit, wall_lower, open_sides)
         self.rooms.append(r)
         r.index = len(self.rooms)
         return r
@@ -321,16 +355,48 @@ class Map:
                     return op
         raise ValueError(f"rooms {a.name} and {b.name} do not touch (or no overlap for this opening)")
 
-    def door(self, a, b, at, width=220, height=260, bottom=None, slider=False, auto=True):
+    def door(self, a, b, at, width=220, height=260, bottom=None, slider=False, auto=True, rusty=False, a52=False):
         """A doorway in the wall rooms a and b share: centred at `at` along the
         wall, `width` wide, from `bottom` (default: the higher of the two
         floors) up `height`. slider=True puts a sliding door in it (it closes
         the portal when shut): automatic, or with auto=False one you open by
-        pressing the action button."""
+        pressing the action button. rusty=True: a sliding door that sticks, as
+        Skedar Ruins' doors (OBJFLAG3_DOOR_STICKY): while it moves it now and
+        then jams with sparks, and half the time it stops dead and has to be
+        pushed again. a52=True: Area 52's automatic double door instead (it
+        splits across the middle, the halves opening up and down)."""
         op = self._doorway(a, b, at, width, height, bottom)
-        if slider:
-            self.objects.append(("door", dict(opening=op, automatic=auto)))
+        if a52:
+            # Area 52's automatic double door: it splits across the middle (the
+            # top half rises, the bottom half sinks)
+            self.objects.append(("door_a52", dict(opening=op)))
+            self._a52_frame(op, height)
+        elif slider or rusty:
+            self.objects.append(("door", dict(opening=op, automatic=auto and not rusty, rusty=rusty)))
         return op
+
+    def _a52_frame(self, op, height, jamb=40, depth=20):
+        """A frame round an Area 52 door, in the room whose face the door's pad is
+        on. The pad must lie in a room (in the wall's middle the door wasn't drawn
+        from one side), so the 20-thick door stands 10 out of that face: the
+        frame's jambs and lintel hide its edges, also with the top half up."""
+        r = op.a if op.a.lo[op.axis] == op.coord else op.b
+        if op.axis == 0:
+            y0, w0, y1, w1 = op.rect
+        else:
+            w0, y0, w1, y1 = op.rect
+        top = min(r.hi[1], y1 + height / 2 + 20)
+
+        def piece(a0, a1, b0, b1):
+            lo, hi = [0, b0, 0], [0, b1, 0]
+            lo[op.axis], hi[op.axis] = op.coord, op.coord + depth
+            k = 2 if op.axis == 0 else 0
+            lo[k], hi[k] = a0, a1
+            r.block(tuple(lo), tuple(hi))               # in the room's wall texture
+        piece(w0 - jamb, w0, y0, top)
+        piece(w1, w1 + jamb, y0, top)
+        if top > y1:
+            piece(w0, w1, y1, top)
 
     def glass_window(self, a, b, at, width, height, bottom):
         """A window between rooms a and b, glazed with breakable glass."""
@@ -345,6 +411,20 @@ class Map:
         shooting it breaks it, as in a window."""
         self.objects.append(("glass_flat", dict(lo=tuple(lo), hi=tuple(hi))))
 
+    def glass_pane(self, lo, hi, walkable=True):
+        """A free-standing breakable glass pane over the box lo..hi; it needs
+        no opening or wall around it.
+          flat (lo[1] == hi[1]): a floor you can walk on, Grid's glass floor
+            object (model 0xE3). Shoot it and it breaks: whoever stands on it
+            falls. walkable=False keeps the bots off it.
+          upright (lo and hi share x or z): a pane of window glass (a railing
+            or a screen), from lo[1] up to hi[1]."""
+        lo, hi = tuple(lo), tuple(hi)
+        flat = lo[1] == hi[1]
+        if not flat and lo[0] != hi[0] and lo[2] != hi[2]:
+            raise ValueError("glass_pane: flat (same y) or upright (same x or z)")
+        self.objects.append(("glass_pane", dict(lo=lo, hi=hi, flat=flat, walkable=flat and walkable)))
+
     def laser_gate(self, a, b, at, width=220, height=220, beams=4, bottom=None):
         """A doorway closed by laser beams: see and shoot through it, but
         touching it hurts and it can't be crossed."""
@@ -352,18 +432,132 @@ class Map:
         self.objects.append(("laser", dict(opening=op, beams=beams)))
         return op
 
-    def lift(self, lower, upper, x, z, wait=(0, 200), wait_up=None):
-        """A lift between a room and the room right above it, at (x, z): a hole
-        in the upper room's floor and a platform going up and down. wait /
-        wait_up = where the bots wait for it at the bottom / top, as (dx, dz)
-        from the lift (default: the same for both)."""
+    def lift(self, rooms, x, z, wait=(0, 200)):
+        """A lift at (x, z) through 2 to 4 rooms stacked on top of each other
+        (`rooms`, bottom first): a hole in each upper room's floor and a
+        platform stopping at every room's floor. wait = where the bots wait
+        for it on each floor, as (dx, dz) from the lift: one for all floors, or
+        a list with one per floor. (Ravine's lift has 3 stops: the engine and
+        the bots handle up to 4.)"""
         from .objects import LIFT_HALF_X, LIFT_HALF_Z
+        if not 2 <= len(rooms) <= 4:
+            raise ValueError("lift: 2 to 4 rooms")
+        waits = list(wait) if isinstance(wait[0], (tuple, list)) else [wait] * len(rooms)
         hx, hz = LIFT_HALF_X + 25, LIFT_HALF_Z + 25
-        y = upper.lo[1]
-        op = self.connect(lower, upper, (x - hx, y, z - hz), (x + hx, y, z + hz))
-        self.lifts.append(dict(lower=lower, upper=upper, x=x, z=z, opening=op, wait=wait,
-                               wait_up=wait_up or wait, hole=(x - hx, z - hz, x + hx, z + hz)))
-        return op
+        for lower, upper in zip(rooms, rooms[1:]):
+            y = upper.lo[1]
+            self.connect(lower, upper, (x - hx, y, z - hz), (x + hx, y, z + hz))
+        # stops: where the platform stands at each floor; exclude: (x0, z0, x1, z1),
+        # the shaft, where no generated waypoints go
+        self.lifts.append(dict(stops=[(x, r.lo[1], z) for r in rooms], waits=waits,
+                               exclude=(x - hx, z - hz, x + hx, z + hz)))
+
+    def elevator(self, rooms, x, z, sides, axis="z", wait=160, tex=None):
+        """Grid's enclosed elevator at (x, z) through 2 to 4 stacked rooms (bottom
+        first): a cab (2.64 x 3 m, 2.25 m high) in a shaft. The shaft's walls are
+        blocks standing in each room, from its floor to its ceiling (the next
+        room's floor slab); each stop has a doorway with Grid's sliding double
+        door, which the game opens only while the cab is there. sides[k] = the
+        side of the shaft stop k's doorway is on, "+" or "-" along `axis` ("z":
+        the doors face north/south, "x": east/west). The bots wait `wait` units
+        in front of each doorway and ride it."""
+        from .objects import CAB_HALF_ACROSS, CAB_HALF_ALONG, CAB_HEIGHT, LIFT_DOOR_HALF, LIFT_DOOR_HEIGHT
+        if not 2 <= len(rooms) <= 4 or len(sides) != len(rooms):
+            raise ValueError("elevator: 2 to 4 rooms, one side each")
+        ax = AXES[axis]
+        ac = 0 if ax == 2 else 2                       # the across axis
+        c = {0: x, 2: z}
+        ha, hl = CAB_HALF_ACROSS + 8, CAB_HALF_ALONG + 5   # the shaft's inside
+        T = 20                                         # its walls
+        DW = 40                                        # the doorway's end: deeper
+        # the doors' plane: the middle of the doorway's end, so a door half,
+        # open or shut, is inside the wall (in its 20-unit-thin wall at Grid's
+        # 159 an open half stood in front of the jamb, seen from the cab)
+        plane = hl + DW / 2
+        wing = 2 * LIFT_DOOR_HALF + 20                 # an open half slides out to 2 x LIFT_DOOR_HALF
+
+        def box(a0, a1, l0, l1, y0, y1):
+            lo, hi = [0, y0, 0], [0, y1, 0]
+            lo[ac], hi[ac] = c[ac] + a0, c[ac] + a1
+            lo[ax], hi[ax] = c[ax] + l0, c[ax] + l1
+            return tuple(lo), tuple(hi)
+        for k, r in enumerate(rooms):
+            y0 = r.lo[1]
+            top = k + 1 == len(rooms)
+            # up to the ceiling; the top stop's shaft is a hut with a roof
+            y1 = min(r.hi[1], y0 + CAB_HEIGHT + 60) if top else r.hi[1]
+            tex_ = tex or r.wall_tex
+            door_sign = 1 if sides[k] == "+" else -1
+            # along the axis, the shaft runs from the far end's outer face to
+            # the doorway's end's inner face (hl on the door's side)
+            if door_sign > 0:
+                far, inner, outer = (-hl - T, -hl), hl, hl + DW
+            else:
+                far, inner, outer = (hl, hl + T), -hl, -hl - DW
+            if top:
+                r.block(*box(-wing, wing, min(far[0], outer), max(far[1], outer), y1, y1 + T), tex=tex_)
+            # the two side walls, from the far end to the doorway's end
+            l0, l1 = sorted((far[0] if door_sign > 0 else far[1], inner))
+            r.block(*box(-ha - T, -ha, l0, l1, y0, y1), tex=tex_)
+            r.block(*box(ha, ha + T, l0, l1, y0, y1), tex=tex_)
+            # the far (closed) end wall
+            r.block(*box(-ha, ha, far[0], far[1], y0, y1), tex=tex_)
+            # the doorway's end: DW deep, as wide as an open door needs (wings past
+            # the shaft's sides, so the halves slide into it), and a lintel
+            l0, l1 = sorted((inner, outer))
+            r.block(*box(-wing, -LIFT_DOOR_HALF, l0, l1, y0, y1), tex=tex_)
+            r.block(*box(LIFT_DOOR_HALF, wing, l0, l1, y0, y1), tex=tex_)
+            if y1 > y0 + LIFT_DOOR_HEIGHT:
+                r.block(*box(-LIFT_DOOR_HALF, LIFT_DOOR_HALF, l0, l1, y0 + LIFT_DOOR_HEIGHT, y1), tex=tex_)
+        for lower, upper in zip(rooms, rooms[1:]):
+            lo, hi = box(-ha, ha, -hl, hl, upper.lo[1], upper.lo[1])
+            self.connect(lower, upper, lo, hi)
+        waits = []
+        for sd in sides:
+            w = [0.0, 0.0]
+            w[0 if ax == 0 else 1] = (1 if sd == "+" else -1) * (plane + wait)
+            waits.append(tuple(w))
+        lo, hi = box(-wing, wing, -hl - DW, hl + DW, 0, 0)
+        L = dict(kind="elevator", stops=[(x, r.lo[1], z) for r in rooms], waits=waits, axis=ax,
+                 sides=[1 if sd == "+" else -1 for sd in sides], plane=plane,
+                 exclude=(lo[0], lo[2], hi[0], hi[2]))
+        self.lifts.append(L)
+
+    def shuttle(self, a, b, size=(280, 160), wait=150, waits=None):
+        """A moving platform (Base's lift) running back and forth between stops
+        a and b, given as the platform's centre (x, y = the floor it is flush
+        with, z): it bridges a gap, e.g. between the two halves of a broken
+        bridge. It moves along a straight line between the stops (sideways, or
+        up and sideways). size = (length along the run, width across), so the
+        platform can be as wide as the bridge; place the stops so that it slides
+        a little INTO each deck's end (a drawer): a platform that stops short
+        leaves a gap people fall through. Nothing is cut out of the map. The
+        bots wait `wait` units back from each stop's end, on the side away from
+        the other stop, and ride it. (Give the two stops different heights: the
+        bots seem to judge "the platform is here" by its height.)
+        Sideways runs carry the bots but NOT players (the engine only carries a
+        player up and down): for a gap people cross, use a lift IN the gap (the
+        stops above each other, size = the gap) and give `waits`, one (dx, dz)
+        from each stop's centre: where the bots wait for it on each side."""
+        a, b = tuple(a), tuple(b)
+        dx, dz = b[0] - a[0], b[2] - a[2]
+        n = math.hypot(dx, dz) or 1.0
+        ux, uz = dx / n, dz / n
+        back = size[0] / 2 + wait
+        if waits is None:
+            waits = [(-ux * back, -uz * back), (ux * back, uz * back)]
+        along_x = abs(dx) >= abs(dz)
+        hx, hz = (size[0] / 2, size[1] / 2) if along_x else (size[1] / 2, size[0] / 2)
+        self.lifts.append(dict(stops=[a, b], waits=waits, half=(hx, hz),
+                               exclude=(min(a[0], b[0]) - hx, min(a[2], b[2]) - hz,
+                                        max(a[0], b[0]) + hx, max(a[2], b[2]) + hz)))
+
+    def drop(self, frm, to):
+        """A place where the bots may step off an edge and drop onto the floor
+        below: a ONE-WAY waypoint link from frm (on the upper floor, at its
+        edge) to `to` (on the lower floor, below), each given as (x, y = the
+        floor, z). Players need nothing: they just walk off."""
+        self.drops.append(dict(frm=tuple(frm), to=tuple(to)))
 
     def zone(self, kind, lo, hi, factor):
         """A box where players move differently: kind "gravity" (factor x the
@@ -486,6 +680,8 @@ class Map:
                     if tex is None:
                         continue       # no ceiling (shows black: XBLA draws no sky for our slots)
                     kind, collide = ("floor", FLOOR) if sign < 0 else ("ceiling", NOCOLLIDE)
+                elif _side_letter(axis, sign) in r.open_sides:
+                    tex, kind, collide = None, "barrier", BARRIER   # not drawn: the sky shows
                 else:
                     tex, kind, collide = r.wall_tex, "wall", WALL
                 normal = [0, 0, 0]
@@ -499,7 +695,7 @@ class Map:
     @staticmethod
     def _wall_bands(r, axis, rect, tex):
         """A wall rect split at the room's lower band (wall_lower), if any."""
-        if axis == 1 or not r.wall_lower:
+        if axis == 1 or not r.wall_lower or tex is None:
             return [(rect, tex)]
         band_tex, height = r.wall_lower
         cut = r.lo[1] + height
@@ -561,7 +757,7 @@ class Map:
         return [Face(plane_pts(1, y, (lo[0], lo[2], hi[0], hi[2])), tex, (0, 1, 0), FLOOR, r,
                      "pit" if die else "decal", die=die)]
 
-    def _ramp_faces(self, r, lo, hi, up, tex, top, stairs, step, back=True):
+    def _ramp_faces(self, r, lo, hi, up, tex, top, stairs, step, back=True, thick=None):
         axis = AXES[up[1]]           # the axis it rises along (0 x or 2 z)
         sign = 1 if up[0] == "+" else -1
         other = 2 if axis == 0 else 0
@@ -604,6 +800,31 @@ class Map:
                                           tuple(side_n), NOCOLLIDE, r, "stair-side"))
         else:
             faces.append(Face(slope, top, tuple(n), FLOOR, r, "ramp"))
+        if thick:
+            # A slab: the underside (the slope moved down by `thick`), its two
+            # long edges and its low end. The high end meets a ledge's edge.
+            under = [(p[0], p[1] - thick, p[2]) for p in slope]
+            faces.append(Face(under, tex, tuple(-v for v in n), NOCOLLIDE, r, "ramp-under"))
+            # Each long edge in short pieces: the game tests a wall tile against
+            # its whole height range, so one slanted strip from y0 to y1 was an
+            # invisible wall under the ramp's high part. A piece rises <= 40.
+            pieces = max(1, math.ceil((y1 - y0) / 40))
+            for o, on in ((o0, -1), (o1, 1)):
+                side_n = [0.0, 0.0, 0.0]
+                side_n[other] = on
+                for k in range(pieces):
+                    sa = low_end + (high_end - low_end) * k / pieces
+                    sb = low_end + (high_end - low_end) * (k + 1) / pieces
+                    ya = y0 + (y1 - y0) * k / pieces
+                    yb = y0 + (y1 - y0) * (k + 1) / pieces
+                    faces.append(Face([P(sa, o, ya - thick), P(sb, o, yb - thick), P(sb, o, yb),
+                                       P(sa, o, ya)], tex, tuple(side_n), WALL, r, "ramp-side"))
+            end_n = [0.0, 0.0, 0.0]
+            end_n[axis] = -sign
+            if y0 - thick > r.lo[1]:
+                faces.append(Face([P(low_end, o0, y0 - thick), P(low_end, o1, y0 - thick), P(low_end, o1, y0),
+                                   P(low_end, o0, y0)], tex, tuple(end_n), WALL, r, "ramp-end"))
+            return faces
         # The two sides (triangles) and the high end, as walls.
         for o, on in ((o0, -1), (o1, 1)):
             side_n = [0.0, 0.0, 0.0]

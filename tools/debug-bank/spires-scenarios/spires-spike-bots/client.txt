@@ -1,0 +1,11 @@
+# Scenario "spires-spike-bots" (TEMP): the client presses Ready and waits in the east
+# upper room too, while the host logs the simulants.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+log spires-spike-bots: client in the match
+wait 2000
+tp 1300 930 -300 90
+waitsignal host-done 1 300
+log spires-spike-bots: client END

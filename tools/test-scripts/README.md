@@ -90,6 +90,10 @@ join order (the local player is always 0), so scripts are safer with names.
 | `pos [tag]` | log every player's position, room, view, weapon and knockback speed |
 | `bots [tag]` | log every simulant: position, weapon and function, clip, damage taken, blur, cloak |
 | `track <frames>` / `track off` | log the local player like `pos` every N level frames |
+| `waitpos <x\|y\|z> <'>'\|'<'> <value> [sec]` | wait until the local player's position passes a value (`waitpos y > 2100 40`: up a lift) |
+| `until <x\|y\|z> <'>'\|'<'> <value> <times>` ... `end` | repeat the lines up to `end`, at most `times` rounds, until the local player's position passes the value (checked before each round; e.g. step at a lift's doors until inside) |
+| `lifts [tag]` | log every lift (cabs and platforms): where it is (y = its floor, give or take 15) |
+| `waitlift <x> <z> <'>'\|'<'> <y> [sec]` | wait until the lift nearest (x, z) is above / below height y (e.g. a platform at its bottom stop) |
 | `watchplayer <offset> <bytes>` | `watch` on the local player's struct (page-wide: noisy) |
 
 Weapon numbers (N64 order): 1 Unarmed, 2 Falcon 2, 6 Mauler, 14 Laptop Gun, 19 Shotgun,
@@ -160,6 +164,15 @@ current menu, and the selected option of an open dropdown.
     the bots go, ladders, manual doors, bridges, nobody stuck.
   - `custom-quit` (+4 simulants, the host quits) and `custom-leave` (the client quits,
     both press on past Game Over): leaving a match must not crash either PC.
+- Spires (the second custom map: row 28, stage 62):
+  - `spires-handson` (2+ copies): start a match on Spires, then play by hand.
+  - `custom-spires` (2 copies): the walk-through: every ramp and ladder, the bridges and
+    drops, the glass bridges and the covered bridge's glass roof, the towers, the rooms
+    and Area 52 doors, the elevator, the four platform lifts, the teleporters and jump
+    pads, every spawn and weapon spot. `custom-spires-bots` (+4 simulants, the host on
+    the West's roof): where the bots go; nobody should stand still for long.
+  - The development scenarios (refinement steps, the elevator spike on Grid and on a
+    test map, ladders, the ramp) are in `tools/debug-bank/spires-scenarios/`.
 
 `face` and `tp near` also take a simulant, written `bot0` .. `bot7` (the host's order;
 joined PCs list simulants in another order).

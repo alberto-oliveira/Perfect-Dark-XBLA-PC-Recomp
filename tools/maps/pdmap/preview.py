@@ -2,7 +2,7 @@
 weapons and the bots' waypoint links. For checking a layout by eye."""
 import math
 
-from .geom import FLOOR, WALL
+from .geom import FLOOR, WALL, BARRIER
 from . import png
 
 
@@ -39,7 +39,7 @@ def render(m, faces, points, links, path, size=900):
             if len(xs_) >= 2:
                 c.rect(int(min(xs_)), yy, int(max(xs_)) + 1, yy + 1, col)
     for f in faces:
-        if f.collide == WALL:
+        if f.collide in (WALL, BARRIER):
             pts = [P(p[0], p[2]) for p in f.pts]
             for i in range(len(pts)):
                 c.line(*pts[i], *pts[(i + 1) % len(pts)], (235, 235, 235))

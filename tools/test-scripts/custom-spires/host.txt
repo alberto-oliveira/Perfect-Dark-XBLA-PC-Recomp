@@ -1,0 +1,931 @@
+# Scenario "custom-spires" (2 copies): the Spires walk-through (tools/maps/maps/spires.py,
+# Arena row 28, stage 0x3E = 62). The refinement (docs/plans/spires.md):
+#  R2  screenshots per building, chasm and roof; up every ramp (each from its
+#      low end, timed so the walk ends on the landing or gallery above); both
+#      roof ladders.
+#  R3  across every bridge (the covered one's blast doors, the rusty door: up to
+#      3 tries), the
+#      jump pads both ways, each drop from a bridge onto the one under it (and
+#      onto the covered bridge's glass roof). Then the ones that kill (each waits
+#      out the respawn, 20 s): a facade window shot out and walked through, a
+#      glass stretch and the all-glass bridge shot out from under the player, a
+#      fall into the canyon.
+#  R4  the roof jump pads (all four), the teleporters (roofs, the W tower's top
+#      and back, the ground floors), the roof tower's ladder, a drop off the
+#      Middle roof onto a bridge.
+#  Refinement 2 (R8-R11): W 1100 through chasm W's tower, the covered bridge's
+#      glass roof (stand on it, shoot it out), the towers' ladders, the ground-floor
+#      rooms and their doors, Grid's elevator, the four platform lifts.
+# tp finds the floor in the map's tiles: glass isn't one, so glass bridges are
+# entered from their doorways (the tunnel's floor).
+# Game theta: 0 = +z (north), 90 = -x (west), 180 = -z (south), 270 = +x (east).
+# tp needs a point above the floor; pos logs eye height (floor + 159). Walking
+# speed is about 470 units a second.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choose 825DDF58 28        # Spires (the second custom map, after the Atrium)
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 62 30
+log custom-spires: in the match
+wait 2500
+pos spawn
+
+# ---- views ----
+tp -3300 50 -1900 0
+look 20 25
+wait 700
+shot spires-west-atrium
+tp -2600 1150 -1900 0
+look 0 -10
+wait 700
+shot spires-west-gallery
+tp 0 50 -1950 0
+look 0 30
+wait 700
+shot spires-middle-atrium
+tp -600 1750 1900 180
+look 180 -25
+wait 700
+shot spires-middle-top
+tp 3300 50 1900 180
+look 180 25
+wait 700
+shot spires-east-atrium
+tp 2600 950 1900 180
+look 180 -10
+wait 700
+shot spires-east-gallery
+tp 0 2050 -1800 0
+look 0 0
+wait 700
+shot spires-roof-middle
+tp -2900 2050 1800 180
+look 160 -10
+wait 700
+shot spires-roof-west
+tp 2900 2050 -1800 0
+look 340 -10
+wait 700
+shot spires-roof-east
+tp -700 2050 0 90
+look 90 -35
+wait 700
+shot spires-chasm-w-from-roof
+tp 700 2050 0 270
+look 270 -35
+wait 700
+shot spires-chasm-e-from-roof
+
+# ---- ramps and ladders: each walk ends on the floor named ----
+# West: ground -> 600 (inner lane, north): the landing at 600, z ~ -200
+tp -2940 50 -1650 0
+look 0 0
+wait 400
+stick 0 32000 2700
+wait 400
+pos ramp-w1
+# West: 600 -> 1100 (inner lane, north): the landing at 1100, z ~ 900
+tp -2940 650 -150 0
+look 0 0
+wait 400
+stick 0 32000 2500
+wait 400
+pos ramp-w2
+# West: 1100 -> 1700 (outer lane, south): the top landing, z ~ -550
+tp -3250 1150 900 180
+look 180 0
+wait 400
+stick 0 32000 3200
+wait 400
+pos ramp-w3
+# West: up the ladder on the post under the hatch (facing in), off forwards: the roof (2000)
+tp -3340 1750 -550 270
+look 270 0
+wait 400
+until y > 2120 30
+stick 0 32000 300
+end
+stick 0 32000 500
+wait 400
+pos ladder-w
+# East: ground -> 300: the landing at 300, z ~ -950
+tp 2940 50 -1650 0
+look 0 0
+wait 400
+stick 0 32000 1500
+wait 400
+pos ramp-e1
+# East: 300 -> 900: the landing at 900, z ~ 500
+tp 2940 350 -750 0
+look 0 0
+wait 400
+stick 0 32000 2800
+wait 400
+pos ramp-e2
+# East: 900 -> 1400 (outer lane, south): the top landing, z ~ -650
+tp 3250 950 550 180
+look 180 0
+wait 400
+stick 0 32000 2600
+wait 400
+pos ramp-e3
+# East: the ladder on the post under the hatch (facing in) onto the roof (2000)
+tp 3340 1450 -750 90
+look 90 0
+wait 400
+until y > 2120 30
+stick 0 32000 300
+end
+stick 0 32000 500
+wait 400
+pos ladder-e
+# Middle: ground -> 300 east gallery
+tp -420 50 1800 270
+look 270 0
+wait 400
+stick 0 32000 2600
+wait 400
+pos ramp-m1
+# Middle: 300 -> 600 west gallery
+tp 420 350 -1800 90
+look 90 0
+wait 400
+stick 0 32000 2600
+wait 400
+pos ramp-m2
+# Middle: 600 -> 900 east gallery
+tp -420 650 1200 270
+look 270 0
+wait 400
+stick 0 32000 2600
+wait 400
+pos ramp-m3
+# Middle: 900 -> 1100 west gallery
+tp 420 950 -1200 90
+look 90 0
+wait 400
+stick 0 32000 2600
+wait 400
+pos ramp-m4
+# Middle: 1100 -> 1400 east gallery
+tp -420 1150 500 270
+look 270 0
+wait 400
+stick 0 32000 2600
+wait 400
+pos ramp-m5
+# Middle: 1400 -> 1700 west gallery
+tp 420 1450 -500 90
+look 90 0
+wait 400
+stick 0 32000 2600
+wait 400
+pos ramp-m6
+
+# ==== R3: the bridges ====
+tp -890 50 1000 90
+look 90 0
+wait 400
+shot spires-covered-bridge
+# W 0, the covered bridge: the blast doors open; the West ground floor
+tp -890 50 1000 90
+look 90 0
+wait 400
+stick 0 32000 3700
+wait 500
+pos br-w0
+# W 600 (north, wide, glass stretch): the West's 600 gallery
+tp -890 650 1260 90
+look 90 0
+wait 400
+stick 0 32000 3700
+wait 500
+pos br-w600n
+# W 1700 (north, all glass): from the doorway; the West's 1700 gallery
+tp -820 1750 1480 90
+look 90 0
+wait 400
+stick 0 32000 3800
+wait 500
+pos br-w1700n
+# W 600 (south, wide): the West's 600 gallery
+tp -890 650 -1400 90
+look 90 0
+wait 400
+stick 0 32000 3700
+wait 500
+pos br-w600s
+# W 1700 (south): the West's 1700 gallery
+tp -890 1750 -1620 90
+look 90 0
+wait 400
+stick 0 32000 3700
+wait 500
+pos br-w1700s
+# E 300 (north, wide, all glass): from the doorway; the East's 300 gallery
+tp 820 350 1250 270
+look 270 0
+wait 400
+stick 0 32000 3800
+wait 500
+pos br-e300n
+# E 300 (south): the East's 300 gallery
+tp 890 350 -1650 270
+look 270 0
+wait 400
+stick 0 32000 3700
+wait 500
+pos br-e300s
+# E 1400: through chasm E's tower; the East's 1400 gallery
+tp 890 1450 600 270
+look 270 0
+wait 400
+stick 0 32000 3700
+wait 500
+pos br-e1400
+# E 2000, roof to roof: the East roof
+tp 700 2050 -1120 270
+look 270 0
+wait 400
+stick 0 32000 4000
+wait 500
+pos br-e2000
+# E 900 (north): the rusty door at the East end (x 2400): Use, walk on (3 tries)
+tp 890 950 1470 270
+look 270 0
+wait 400
+stick 0 32000 3300
+wait 300
+pos rusty-at
+btn a 300
+wait 3000
+stick 0 32000 1200
+wait 300
+pos rusty-0
+tp 2330 950 1470 270
+wait 300
+btn a 300
+wait 3000
+stick 0 32000 1200
+wait 300
+pos rusty-1
+tp 2330 950 1470 270
+wait 300
+btn a 300
+wait 3000
+stick 0 32000 1200
+wait 300
+pos rusty-2
+# E 900 (south, wide), broken: the Middle half's pad -> the East half
+tp 890 950 -900 270
+look 270 0
+wait 400
+stick 0 32000 900
+wait 500
+pos jump-e
+wait 2500
+pos jump-e-land
+# ...and back: the East half's pad -> the Middle half
+tp 2350 950 -900 90
+look 90 0
+wait 400
+stick 0 32000 900
+wait 500
+pos jump-w
+wait 2500
+pos jump-w-land
+# drop: W 1700 (north, all glass) -> the wide W 600 below (eye ~759)
+tp -820 1750 1480 90
+look 90 0
+wait 400
+stick 0 32000 1000
+look 180 0
+wait 200
+stick 0 32000 350
+wait 2000
+pos drop-w1700n
+# drop: W 1700 (south) -> the wide W 600 (south) below (eye ~759)
+tp -890 1750 -1620 90
+look 90 0
+wait 400
+stick 0 32000 1000
+look 0 0
+wait 200
+stick 0 32000 350
+wait 2000
+pos drop-w1700s
+# drop: E 900 (north) -> the wide all-glass E 300 below (eye ~459)
+tp 890 950 1470 270
+look 270 0
+wait 400
+stick 0 32000 1000
+look 180 0
+wait 200
+stick 0 32000 350
+wait 2000
+pos drop-e900n
+# drop: E 2000 roof bridge -> the wide E 900 (south)'s Middle half (eye ~1059)
+tp 700 2050 -1120 270
+look 270 0
+wait 400
+stick 0 32000 900
+look 0 0
+wait 200
+stick 0 32000 350
+wait 2000
+pos drop-e2000
+# drop: W 600 (north, wide) off its south edge -> the covered bridge's glass roof (eye ~459)
+tp -890 650 1260 90
+look 90 0
+wait 400
+stick 0 32000 1000
+look 180 0
+wait 200
+stick 0 32000 350
+wait 2000
+pos drop-covered
+wait 2000
+pos drop-covered-still
+# ...shoot it out from under: onto the deck (eye ~159)
+look 90 -89
+give 2
+wait 300
+equip 2
+wait 600
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+wait 2500
+pos covered-roof-broken
+# ==== R4: the roofs and towers ====
+# roof jump: West roof -> the Middle roof (eye ~2159, x ~ -450)
+tp -2750 2050 1700 270
+look 270 0
+wait 400
+stick 0 32000 600
+wait 4500
+pos rjump-w-m
+# roof jump: the Middle roof -> the West roof (x ~ -2750)
+tp -450 2050 -1100 90
+look 90 0
+wait 400
+stick 0 32000 600
+wait 4500
+pos rjump-m-w
+# roof jump: the Middle roof -> the East roof (x ~ 2750)
+tp 450 2050 1100 270
+look 270 0
+wait 400
+stick 0 32000 600
+wait 4500
+pos rjump-m-e
+# roof jump: the East roof -> the Middle roof (x ~ 450)
+tp 2750 2050 -1700 90
+look 90 0
+wait 400
+stick 0 32000 600
+wait 4500
+pos rjump-e-m
+# teleport: West roof -> the top of chasm W's tower (eye ~2759)
+tp -3100 2050 150 180
+look 180 0
+wait 400
+stick 0 32000 400
+wait 1500
+pos tele-roof-tower-w
+shot spires-tower-w-top
+# teleport: the tower's top -> back to the West roof (-3000, 300)
+tp -1900 2650 -880 135
+look 135 0
+wait 400
+stick 0 32000 450
+wait 1500
+pos tele-tower-roof-w
+# teleport: East roof -> the Middle's roof tower (eye ~2759)
+tp 3100 2050 150 180
+look 180 0
+wait 400
+stick 0 32000 400
+wait 1500
+pos tele-roof-tower-m
+# teleport: the West ground floor -> the Middle's 1700 west gallery
+tp -3200 50 1850 180
+look 180 0
+wait 400
+stick 0 32000 400
+wait 1500
+pos tele-w-ground
+# teleport: the East ground floor -> the Middle's 1400 east gallery
+tp 3200 50 -1850 0
+look 0 0
+wait 400
+stick 0 32000 400
+wait 1500
+pos tele-e-ground
+# the roof tower: in through its doorway (z < -1390), up its ladder (west wall),
+# step off onto its top (eye ~2759)
+tp 0 2050 -1150 180
+look 180 0
+wait 400
+stick 0 32000 800
+wait 400
+pos tm-in
+tp -30 2050 -1500 90
+look 90 0
+wait 400
+stick 0 32000 9000
+wait 1000
+look 270 0
+stick 0 32000 400
+wait 600
+pos ladder-roof-tower
+shot spires-roof-tower-top
+# a drop off the Middle roof's west edge onto W 1700 (north) below (eye ~1859)
+tp -700 2050 1480 90
+look 90 0
+wait 400
+stick 0 32000 700
+wait 2000
+pos drop-roof
+tp 0 2050 1700 180
+look 180 5
+wait 700
+shot spires-roof-details
+
+# ==== R5: every spawn and weapon spot has a floor (eye = floor + 159) ====
+tp -4000 50 -1200 0
+wait 1200
+pos spawn0-floor0
+tp -2600 1150 -1300 0
+wait 1200
+pos spawn1-floor1100
+tp -2600 650 1500 0
+wait 1200
+pos spawn2-floor600
+tp -2600 1750 -1500 0
+wait 1200
+pos spawn3-floor1700
+tp -620 650 -1000 0
+wait 1200
+pos spawn4-floor600
+tp 620 350 1000 0
+wait 1200
+pos spawn5-floor300
+tp -620 1150 0 0
+wait 1200
+pos spawn6-floor1100
+tp 620 950 0 0
+wait 1200
+pos spawn7-floor900
+tp 4000 50 1200 0
+wait 1200
+pos spawn8-floor0
+tp 2600 950 1300 0
+wait 1200
+pos spawn9-floor900
+tp 2600 350 1500 0
+wait 1200
+pos spawn10-floor300
+tp 2600 1450 -1500 0
+wait 1200
+pos spawn11-floor1400
+tp -4100 50 1140 0
+wait 1200
+pos weapon0-floor0
+tp 0 50 1240 0
+wait 1200
+pos weapon1-floor0
+tp 4100 50 -1260 0
+wait 1200
+pos weapon2-floor0
+tp -2600 1150 -60 0
+wait 1200
+pos weapon3-floor1100
+tp -1100 650 1200 0
+wait 1200
+pos weapon4-floor600
+tp -2010 2650 -840 0
+wait 1200
+pos weapon5-floor2600
+tp 2600 950 -60 0
+wait 1200
+pos weapon6-floor900
+tp -620 1750 -60 0
+wait 1200
+pos weapon7-floor1700
+tp -2900 2050 -560 0
+wait 1200
+pos weapon8-floor2000
+tp 2900 2050 440 0
+wait 1200
+pos weapon9-floor2000
+tp 1520 1850 460 0
+wait 1200
+pos weapon10-floor1800
+tp 20 2650 -1610 0
+wait 1200
+pos weapon11-floor2600
+tp 620 950 -60 0
+wait 1200
+pos weapon12-floor900
+tp 1600 350 -1710 0
+wait 1200
+pos weapon13-floor300
+tp 1600 2050 -1180 0
+wait 1200
+pos weapon14-floor2000
+tp -1820 1150 -940 180
+wait 1200
+pos weapon15-floor1100
+
+# a facade window: the West's ground floor, shoot the window at z -625 out, walk out
+tp -2600 50 -625 270
+look 270 0
+give 2
+wait 300
+equip 2
+wait 600
+trig 0 255 60
+wait 300
+trig 0 255 60
+wait 300
+trig 0 255 60
+wait 300
+trig 0 255 60
+wait 300
+trig 0 255 60
+wait 300
+trig 0 255 60
+wait 300
+trig 0 255 60
+wait 300
+trig 0 255 60
+wait 300
+trig 0 255 60
+wait 300
+shot window-broken
+stick 0 32000 1500
+wait 2500
+pos window-out
+wait 20000
+# W 600 (north): stand on its glass stretch (x -1800..-1440), shoot it out: a fall
+# into the canyon (dead). Waits out the respawn.
+tp -1300 650 1260 90
+look 90 0
+wait 400
+stick 0 32000 600
+wait 300
+pos glass-stand
+look 90 -89
+give 2
+wait 300
+equip 2
+wait 600
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+wait 3000
+pos glass-break
+wait 20000
+# a fall into the canyon off E 300 (south)'s south edge: dead (weapon 0)
+tp 1600 350 -1650 180
+look 180 0
+wait 400
+stick 0 32000 800
+wait 4000
+pos canyon-fall
+wait 20000
+# the all-glass E 300 (north): onto it from the doorway, shoot it out: dead
+tp 820 350 1250 270
+look 270 0
+wait 400
+stick 0 32000 1500
+wait 300
+pos glass-e-stand
+look 270 -89
+give 2
+wait 300
+equip 2
+wait 600
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+wait 3000
+pos glass-e-break
+wait 20000
+
+# ==== Refinement 2 ====
+# ---- W 1100: building to building through chasm W's tower (eye ~1259, x < -2440)
+tp -890 1150 -875 90
+look 90 0
+wait 400
+stick 0 32000 1500
+wait 300
+pos w1100-in-tower
+shot spires-w1100-tower
+stick 0 32000 2300
+wait 500
+pos w1100-across
+tp -2600 1150 -875 270
+look 270 0
+wait 700
+shot spires-w1100-from-west
+# ---- the W tower: up the first ladder (north wall) from the passage: the 1850 floor (eye ~2009)
+tp -1900 1150 -880 0
+look 0 0
+wait 400
+track 60
+stick 0 32000 9000
+wait 1000
+pos tw-ladder1
+# ...the second ladder (south wall): the top (eye ~2759)
+tp -1850 1900 -930 180
+look 180 0
+wait 400
+stick 0 32000 9000
+wait 1000
+pos tw-ladder2
+look 0 0
+stick 0 32000 500
+wait 700
+pos tw-perch
+shot spires-tw-top
+tp -1850 1900 -960 90
+look 90 0
+wait 600
+shot spires-tw-window
+# ---- the E tower: through it on E 1400 (the East's 1400 gallery: x > 2440, eye ~1559)
+tp 890 1450 600 270
+look 270 0
+wait 400
+stick 0 32000 3700
+wait 500
+pos te-through
+# up its ladder onto the lookout (eye ~1959)
+tp 1625 1450 600 0
+look 0 0
+wait 400
+stick 0 32000 6000
+wait 1000
+pos te-lookout-ladder
+look 180 0
+stick 0 32000 400
+wait 600
+pos te-lookout
+look 180 -15
+wait 500
+shot spires-te-lookout
+# ---- the West's rooms (rooms: 11 corridor, 12 back-s, 13 back-n). Each walk ends in the room named.
+tp -3300 50 -1000 90
+look 90 0
+wait 400
+stick 0 32000 1500
+wait 500
+pos w-atrium-corr-s
+tp -3300 50 1000 90
+look 90 0
+wait 400
+stick 0 32000 1500
+wait 500
+pos w-atrium-corr-n
+tp -3560 50 -1500 90
+look 90 0
+wait 400
+stick 0 32000 1200
+wait 500
+pos w-corr-back-s
+shot spires-w-back-s
+tp -3560 50 1500 90
+look 90 0
+wait 400
+stick 0 32000 1500
+wait 500
+pos w-corr-back-n
+tp -4240 50 -300 0
+look 0 0
+wait 400
+stick 0 32000 1200
+wait 500
+pos w-back-s-n
+tp -3900 50 -400 0
+look 0 0
+wait 600
+shot spires-w-glass
+tp -3560 50 -1750 0
+look 0 0
+wait 600
+shot spires-w-corridor
+# ---- the East's rooms (14 corridor, 15 back-s, 16 back-n)
+tp 3300 50 -1000 270
+look 270 0
+wait 400
+stick 0 32000 1500
+wait 500
+pos e-atrium-corr-s
+tp 3300 50 1000 270
+look 270 0
+wait 400
+stick 0 32000 1500
+wait 500
+pos e-atrium-corr-n
+tp 3560 50 -1500 270
+look 270 0
+wait 400
+stick 0 32000 1200
+wait 500
+pos e-corr-back-s
+tp 3560 50 1500 270
+look 270 0
+wait 400
+stick 0 32000 1500
+wait 500
+pos e-corr-back-n
+tp 4240 50 300 180
+look 180 0
+wait 400
+stick 0 32000 1200
+wait 500
+pos e-back-n-s
+# ---- the Middle's rooms (17 north, 18 south)
+tp -625 50 1800 0
+look 0 0
+wait 400
+stick 0 32000 1200
+wait 500
+pos m-room-n-a52
+tp 625 50 1800 0
+look 0 0
+wait 400
+stick 0 32000 1200
+wait 500
+pos m-room-n-open
+tp -625 50 -1800 180
+look 180 0
+wait 400
+stick 0 32000 1200
+wait 500
+pos m-room-s-a52
+tp 625 50 -1800 180
+look 180 0
+wait 400
+stick 0 32000 1200
+wait 500
+pos m-room-s-open
+tp -600 50 2200 180
+look 160 0
+wait 600
+shot spires-m-room-n
+# ---- the elevator: from the ground floor to the roof, doors north (z 159) at both.
+# A player touching a lift door blocks it: stand back, Use, then step in at the
+# doors every 2.65 s with a short step back, until inside (z < 160); the doors
+# open on the north side at both stops, so he waits at the cab's back wall, clear of
+# them. Ride; once up, give the doors 2.5 s to open, turn round and
+# walk out north onto the roof (eye ~2159, z > 200).
+tp 0 50 300 180
+look 180 0
+wait 1000
+track 60
+btn a 300
+until z < 160 12
+stick 0 32000 500
+wait 1500
+stick 0 -32000 150
+wait 500
+end
+waitpos z < 160 5
+# on in, to the cab's back wall (someone in the doorway keeps the doors open)
+stick 0 32000 400
+wait 500
+pos el-in-cab
+waitpos y > 2100 60
+pos el-up
+wait 2500
+look 0 0
+stick 0 32000 2000
+wait 2500
+pos el-out
+shot spires-elevator-roof
+track off
+lifts start
+# ---- lift A: from the bridge at 1100 onto the platform, up to 1700, off
+tp -2250 1150 -875 180
+look 180 0
+wait 500
+waitlift -2300 -1055 < 1115 40
+lifts A-low
+stick 0 32000 400
+wait 300
+pos lift-A-on
+waitpos y > 1760 40
+look 90 0
+stick 0 32000 1500
+wait 500
+pos lift-A-off
+# ---- lift B: from the bridge at 300 onto the platform, up to 900, off
+tp 2250 350 -1650 0
+look 0 0
+wait 500
+waitlift 2300 -1470 < 315 40
+lifts B-low
+stick 0 32000 400
+wait 300
+pos lift-B-on
+waitpos y > 960 40
+look 270 0
+stick 0 32000 1500
+wait 500
+pos lift-B-off
+# ---- lift C: from the bridge at 600 onto the platform, up to 1100, off
+tp -990 650 -1350 0
+look 0 0
+wait 500
+waitlift -940 -1120 < 615 40
+lifts C-low
+stick 0 32000 500
+wait 300
+pos lift-C-on
+waitpos y > 1160 40
+look 270 0
+stick 0 32000 1500
+wait 500
+pos lift-C-off
+# ---- lift D: from the bridge at 1400 onto the platform, up to 2000, off
+tp 990 1450 600 180
+look 180 0
+wait 500
+waitlift 940 420 < 1415 40
+lifts D-low
+stick 0 32000 400
+wait 300
+pos lift-D-on
+waitpos y > 2060 40
+look 90 0
+stick 0 32000 1500
+wait 500
+pos lift-D-off
+tp -1300 1250 -1500 270
+look 300 -10
+wait 700
+shot spires-lift-a
+
+signal host-done
+log custom-spires: END

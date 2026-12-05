@@ -18,7 +18,7 @@ Here:
 import math
 from collections import defaultdict, deque
 
-from .geom import FLOOR, WALL
+from .geom import FLOOR, WALL, BARRIER
 from .pads import Pad, Waypoint, Waygroup
 
 SPACING = 200
@@ -142,7 +142,7 @@ def add_waypoints(m, faces, pads, report, fixed=(), exclude=(), blockers=()):
             zs = [p[2] for p in f.pts]
             floors.append({"face": f, "box": (min(xs), min(zs), max(xs), max(zs)), "height": _plane_height(f.pts),
                            "die": f.die})
-        elif f.collide == WALL:
+        elif f.collide in (WALL, BARRIER):
             n = f.normal
             walls.append({"n": n, "d": sum(n[k] * f.pts[0][k] for k in range(3)), "pts": f.pts,
                           "box": tuple(min(p[k] for p in f.pts) for k in range(3)) +
@@ -326,6 +326,16 @@ def add_waypoints(m, faces, pads, report, fixed=(), exclude=(), blockers=()):
     # are areas the bots can't reach.
     if len([n for n in sizes if n > 2]) > 1:
         report.warn(f"waypoints: {islands} separate islands (sizes {sizes[:6]}): bots can't reach every area")
+        # where the big ones (other than the main one) are: their bounding boxes
+        members = {}
+        for i, c in comp.items():
+            members.setdefault(c, []).append(points[i])
+        for pts in sorted(members.values(), key=len, reverse=True)[1:]:
+            if len(pts) >= 20:
+                lo = [min(p[k] for p in pts) for k in range(3)]
+                hi = [max(p[k] for p in pts) for k in range(3)]
+                report.warn(f"waypoints: an island of {len(pts)} points in x {lo[0]:.0f}..{hi[0]:.0f}, "
+                            f"y {lo[1]:.0f}..{hi[1]:.0f}, z {lo[2]:.0f}..{hi[2]:.0f}")
     report.info(f"waypoints: {len(points)} points, {sum(len(v) for v in links.values()) // 2} links, "
                 f"{len(groups)} groups, {islands} island(s)")
     return points, links

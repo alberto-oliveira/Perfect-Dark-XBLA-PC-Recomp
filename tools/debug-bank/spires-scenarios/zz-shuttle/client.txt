@@ -1,0 +1,13 @@
+# Scenario "zz-shuttle" (TEMP): the client presses Ready, keeps to the east deck's
+# far corner, and joins the host's phase C there.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+log zz-shuttle: client in the match
+wait 2000
+tp 1450 200 500 0
+waitsignal go-east 1 300
+tp 1400 200 300 90
+waitsignal host-done 1 300
+log zz-shuttle: client END

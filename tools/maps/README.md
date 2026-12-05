@@ -8,7 +8,7 @@ The custom maps mod (`docs/plans/custom-maps.md`). The file formats and design m
 | `check_vanilla.py [files dir]` | Round-trips the 16 vanilla arenas through `pdmap` and lists what their display lists use. It must say `FAILURES: 0` after any change to `pdmap`. |
 | `metrics.py [files dir]` | Design metrics of the vanilla arenas (size, levels, floor per room, loops, routes between spawns, light), grouped by the arenas we like and dislike. `--map <folder>` measures one of our maps against the targets. |
 | `export.py <map script> [out]` | Builds a map script into a custom map folder (`game/DataFiles/custom_maps/<name>`: bg, tiles, pads, setup, map.txt, preview.png, report.txt). |
-| `maps/` | The map scripts: `atrium.py` (the finished map) and `hello.py` (the smallest example). The pilot, Proving Grounds, which uses every mechanic (lift, laser gate, pit, jump pad, gravity zone), is kept in `tools/debug-bank/custom-maps-dev-scenarios/pilot.py`. |
+| `maps/` | The map scripts: `atrium.py` and `spires.py` (the finished maps) and `hello.py` (the smallest example). The pilot, Proving Grounds, which uses every mechanic (lift, laser gate, pit, jump pad, gravity zone), is kept in `tools/debug-bank/custom-maps-dev-scenarios/pilot.py`. |
 | `copy_arena.py`, `texture_sheet.py` | A vanilla arena as a custom map (loader tests); contact sheets of the textures vanilla rooms use. |
 
 ## Writing a map (`pdmap/geom.py`)
@@ -16,14 +16,22 @@ The custom maps mod (`docs/plans/custom-maps.md`). The file formats and design m
 A map is rooms (boxes of open space) joined by openings. What a script can use:
 - `Map.room(name, lo, hi, floor, wall, ceiling, wall_lower=(tex, height))`: `ceiling=None` leaves it open to `Map.sky` (one of `geom.SKIES`: `sunset`, `blue_day`, `night`...).
 - Rooms can touch, or stand up to `MAX_WALL` apart: a doorway between them then runs through the wall, with jambs, lintel and sill. Use 40 for walls and floor slabs.
-- Openings: `Map.door` (`slider=True` adds a sliding door; `auto=False` makes it one you open with Use), `Map.glass_window`, `Map.laser_gate`, `Map.connect` (holes, e.g. for stairs), `Map.lift`.
-- Solids in a room: `block` (crates, pilasters, beams with `collide=False`; faces against the room's walls are left out), `ramp` (`stairs=True`), `pit`, `decal`, `ladder`, `teleporter`, `jump_pad`; `Map.zone` (gravity, speed); `Map.flat_glass` (a breakable skylight).
-- `Map.spawn`, `Map.weapon`. Bots' waypoints are generated (ladders, lifts and teleporters get theirs).
+- Openings: `Map.door` (`slider=True` adds a sliding door; `auto=False` makes it one you open with Use; `rusty=True` Ruins' door that sticks; `a52=True` Area 52's split door), `Map.glass_window`, `Map.laser_gate`, `Map.connect` (holes, e.g. for stairs and hatches).
+- Lifts: `Map.lift` (an open platform through floor holes, 2-4 stops), `Map.elevator` (Grid's enclosed cab with doors at each stop; it cycles by itself), `Map.shuttle` (a doorless platform between two points, also sideways; it doesn't wait at its stops).
+- Solids in a room: `block` (crates, pilasters, beams with `collide=False`; faces against the room's walls are left out), `ramp` (`stairs=True`), `pit`, `decal`, `ladder` (`face=` on a post; `bots=False` or `"down"`), `teleporter`, `jump_pad`; `Map.zone` (gravity, speed); `Map.flat_glass` (a breakable skylight); `Map.glass_pane` (Grid's breakable glass floor or wall, `walkable=False` for a roof).
+- `Map.spawn`, `Map.weapon`. Bots' waypoints are generated (ladders, lifts and teleporters get theirs); `Map.drop` adds a one-way link off an edge. The report warns about separate islands and says where the big ones are.
+- A big map: `Map(name, cell=360)`. A room's vertices must stay under 5461 (64 KB): the report warns.
 
 Lessons from the Atrium:
 - Stairs need a run-up at the bottom and a landing at the top (about 110 units).
 - Keep crates off the doorways' approaches.
 - Some floor textures look nothing like their contact-sheet tile in the game; check a screenshot.
+
+Lessons from Spires:
+- A ladder whose wall stops at the top is stepped off forwards (Warehouse's). One against a wall that goes on up (through a hatch) stops the climber in the hatch: he has to turn round to get off, and the bots can't. Put such a ladder on a post facing the wall, or give it `bots="down"`; and put a parapet over a hatch on an open top, or the climber walks straight over the edge.
+- Bots get stuck where a lift or a doorway lets them off onto something that only goes down (a glass roof): check the bots run (`custom-spires-bots`) for still stretches.
+- Weapons draw the bots: keep them off ladder feet and out of sight through glass the bots can't get past.
+- A teleporter's arrival keeps the player's momentum: leave 2 m before an edge.
 
 Setup, once:
 ```

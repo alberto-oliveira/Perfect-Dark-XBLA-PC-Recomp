@@ -1,0 +1,91 @@
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choose 825DDF58 28        # Spires (the second custom map, after the Atrium)
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 62 30
+log spires-r9: in the match
+wait 2500
+pos spawn
+# ---- the W tower: up the first ladder (north wall) from the passage: the 1850 floor (eye ~2009)
+tp -1900 1150 -880 0
+look 0 0
+wait 400
+track 60
+stick 0 32000 9000
+wait 1000
+pos tw-ladder1
+# ...the second ladder (south wall): the top (eye ~2759)
+tp -1850 1900 -930 180
+look 180 0
+wait 400
+stick 0 32000 9000
+wait 1000
+pos tw-ladder2
+look 0 0
+stick 0 32000 500
+wait 700
+pos tw-perch
+shot spires-tw-top
+# a window at 1850 (west wall), and two players on the 1850 floor
+tp -1850 1900 -960 90
+look 90 0
+wait 600
+shot spires-tw-window
+signal two-fit
+waitsignal client-in 1 60
+wait 500
+pos tw-two
+# ---- the E tower: through it on E 1400 (the East's 1400 gallery: x > 2440, eye ~1559)
+tp 890 1450 600 270
+look 270 0
+wait 400
+stick 0 32000 3700
+wait 500
+pos te-through
+# up its ladder onto the lookout (eye ~1959)
+tp 1625 1450 600 0
+look 0 0
+wait 400
+stick 0 32000 6000
+wait 1000
+pos te-lookout-ladder
+look 180 0
+stick 0 32000 400
+wait 600
+pos te-lookout
+look 180 -15
+wait 500
+shot spires-te-lookout
+# ---- the roof tower: in through its doorway (z < -1390)
+tp 0 2050 -1150 180
+look 180 0
+wait 400
+stick 0 32000 800
+wait 400
+pos tm-in
+shot spires-tm-inside
+# up its ladder (west wall) to the top (eye ~2759)
+tp -30 2050 -1500 90
+look 90 0
+wait 400
+stick 0 32000 9000
+wait 1000
+pos tm-top-ladder
+look 270 0
+stick 0 32000 400
+wait 600
+pos tm-top
+track off
+signal host-done
+log spires-r9: END

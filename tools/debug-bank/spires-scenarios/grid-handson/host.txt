@@ -1,0 +1,20 @@
+# Scenario "grid-handson" (TEMP, Spires refinement 2 R7; 2+ copies, no simulants): the host
+# picks Grid (Arena row 6, stage 0x47) and starts; then it is all yours (try the elevator).
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choose 825DDF58 6         # Grid
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 71 30
+log grid-handson: in the match, hands-on from here

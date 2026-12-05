@@ -1,0 +1,82 @@
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choose 825DDF58 28        # Spires (the second custom map, after the Atrium)
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 62 30
+log spires-r8: in the match
+wait 2500
+pos spawn
+# ---- W 1100: building to building through chasm W's tower (eye ~1259, x < -2440)
+tp -890 1150 -875 90
+look 90 0
+wait 400
+stick 0 32000 1500
+wait 300
+pos w1100-in-tower
+shot spires-w1100-tower
+stick 0 32000 2300
+wait 500
+pos w1100-across
+tp -2600 1150 -875 270
+look 270 0
+wait 700
+shot spires-w1100-from-west
+# ---- the covered bridge's glass roof: drop onto it from W 600 (north)'s south
+# edge (eye ~459), stand on it, then shoot it out from under: onto the deck (eye ~159)
+tp -890 650 1260 90
+look 90 0
+wait 400
+stick 0 32000 1000
+look 180 0
+wait 200
+stick 0 32000 350
+wait 2000
+pos roof-landed
+wait 2000
+pos roof-still
+look 180 -20
+wait 500
+shot spires-glass-roof
+look 90 -89
+give 2
+wait 300
+equip 2
+wait 600
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+wait 2500
+pos roof-broken
+look 90 0
+wait 500
+shot spires-roof-broken-deck
+signal host-done
+log spires-r8: END
