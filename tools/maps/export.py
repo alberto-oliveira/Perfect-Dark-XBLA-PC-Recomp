@@ -40,7 +40,11 @@ def export(script, out=None):
         with open(os.path.join(out, fname), "wb") as f:
             f.write(data)
     with open(os.path.join(out, "map.txt"), "w", encoding="utf-8") as f:
-        f.write(f"# Made by tools/maps/export.py from {os.path.relpath(script, REPO)}\n")
+        try:
+            src = os.path.relpath(script, REPO)
+        except ValueError:                       # a script on another drive
+            src = os.path.abspath(script)
+        f.write(f"# Made by tools/maps/export.py from {src}\n")
         f.write(f"name = {m.name}\n")
         for k, v in m.settings.items():
             f.write(f"{k} = {v}\n")

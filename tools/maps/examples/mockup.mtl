@@ -1,0 +1,33 @@
+newmtl Hall
+Kd 0.8 0.8 0.8
+
+newmtl Side
+Kd 0.8 0.8 0.8
+
+newmtl Court
+Kd 0.8 0.8 0.8
+
+newmtl Door
+Kd 0.8 0.8 0.8
+
+newmtl Glass
+Kd 0.8 0.8 0.8
+
+newmtl Crate
+Kd 0.8 0.8 0.8
+
+newmtl Ledge
+Kd 0.8 0.8 0.8
+
+newmtl Ladder
+Kd 0.8 0.8 0.8
+
+newmtl Lamp
+Kd 0.8 0.8 0.8
+
+newmtl Pad
+Kd 0.8 0.8 0.8
+
+newmtl Marker
+Kd 0.8 0.8 0.8
+
