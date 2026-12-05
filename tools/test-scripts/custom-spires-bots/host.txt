@@ -1,9 +1,10 @@
-# Scenario "custom-spires-bots" (2 copies + 6 simulants): the simulants on Spires.
-# The host logs every simulant every 2 s for 120 s, moving every 40 s (West upper
-# north room, the Middle's upper core, the East balcony) so the bots have to cross
-# the map: rooms on all levels of all three buildings, the lifts (the Middle's 3
-# stops), ladders, teleporters ("[maps] teleport: simulant"), the glass bridges,
-# nobody stuck. Then the client quits the match; both copies must keep running.
+# Scenario "custom-spires-bots" (2 copies + 6 simulants): the simulants on Spires
+# (the G5-style refinement). The host logs every simulant every 2 s for 160 s, moving
+# every 40 s (the West roof, the West 1100 gallery, the Middle roof, the East 900
+# gallery) so the bots have to cross the chasms: bridges, drops (bridge to bridge),
+# the gap lift on W 1100, ladders, the express lift, teleporters ("[maps] teleport:
+# simulant"). A bot below y -400 has fallen into the canyon: few falls, nobody stuck.
+# Then the client quits the match; both copies must keep running.
 # Runs after lobby-host.txt. Spires is Arena row 28 / stage 62.
 
 pick 825FA258             # Game Settings
@@ -51,7 +52,7 @@ pick 825FA2F8             # Start
 waitmenu none 60
 waitstage 62 30
 log custom-spires-bots: in the match
-tp -3000 930 700 90
+tp -3000 2050 -800 90
 wait 2000
 bots t000
 wait 2000
@@ -92,7 +93,7 @@ wait 2000
 bots t018
 wait 2000
 bots t019
-tp 0 930 100 0
+tp -2600 1150 300 90
 wait 2000
 bots t020
 wait 2000
@@ -133,7 +134,7 @@ wait 2000
 bots t038
 wait 2000
 bots t039
-tp 1825 930 0 270
+tp 0 2050 1500 180
 wait 2000
 bots t040
 wait 2000
@@ -174,6 +175,47 @@ wait 2000
 bots t058
 wait 2000
 bots t059
+tp 2600 950 -300 270
+wait 2000
+bots t060
+wait 2000
+bots t061
+wait 2000
+bots t062
+wait 2000
+bots t063
+wait 2000
+bots t064
+wait 2000
+bots t065
+wait 2000
+bots t066
+wait 2000
+bots t067
+wait 2000
+bots t068
+wait 2000
+bots t069
+wait 2000
+bots t070
+wait 2000
+bots t071
+wait 2000
+bots t072
+wait 2000
+bots t073
+wait 2000
+bots t074
+wait 2000
+bots t075
+wait 2000
+bots t076
+wait 2000
+bots t077
+wait 2000
+bots t078
+wait 2000
+bots t079
 signal bots-done
 log custom-spires-bots: logging done
 # The client leaves; the match goes on with the simulants (or ends: press on).

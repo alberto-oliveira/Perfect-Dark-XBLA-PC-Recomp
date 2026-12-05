@@ -61,7 +61,7 @@ TEX = dict(
     facade=0x71B, rock=0x281, deck=0x13E, stone=0x271, steel=0x715,
 )
 
-MAP = Map("Spires")
+MAP = Map("Spires", cell=360)                   # bigger lighting pieces: every room under the 64 KB of vertices
 MAP.sky = "aurora"
 
 WARM, COLD, LAB = (255, 236, 205), (200, 225, 255), (225, 255, 240)
@@ -409,20 +409,40 @@ for r, wall_x, side in ((W, -UX, 1), (E, UX, -1), (M, None, 0)):
                 x0, x1 = sorted((wall_x, wall_x + side * 40))
                 r.block((x0, y + d, -Z), (x1, y + d + 30, Z), tex=TEX["steel"], collide=False)
 
-# ---- spawns and weapons (provisional) ---------------------------------------------------
-MAP.spawn((-3000, 0, 1200), 90)
-MAP.spawn((-3000, 0, -1200), 90)
+# ---- spawns and weapons ------------------------------------------------------------------
+# Spawns: never on a bridge; ground floors and galleries, two per building level side.
+MAP.spawn((-2600, 0, 1200), 90)
+MAP.spawn((-2600, HW[1], -1300), 90)
 MAP.spawn((-2600, HW[0], 1500), 180)
 MAP.spawn((-2600, HW[2], -1500), 0)
-MAP.spawn((0, 0, -1000), 0)
-MAP.spawn((0, 0, 1000), 180)
+MAP.spawn((-620, HW[0], -1000), 0)
+MAP.spawn((620, HE[0], 1000), 180)
 MAP.spawn((-620, HW[1], 0), 0)
 MAP.spawn((620, HE[1], 0), 180)
-MAP.spawn((3000, 0, 1200), 270)
-MAP.spawn((3000, 0, -1200), 270)
+MAP.spawn((2600, 0, -1200), 270)
+MAP.spawn((2600, HE[1], 1300), 270)
 MAP.spawn((2600, HE[0], 1500), 180)
 MAP.spawn((2600, HE[2], -1500), 0)
-MAP.weapon((-3000, 0, 0))
-MAP.weapon((0, 0, 600))
-MAP.weapon((3000, 0, 0))
-MAP.weapon((0, ROOF, 1000))
+# Weapons: the game deals the 16 spots over the weapon set's 6 slots in turn (spot k
+# gets slot k mod 6, N64 mpGetMpWeaponByLocation), and the last slots hold the strong
+# weapons. So spots 4, 5, 10 and 11 (slots 5 and 6) go out on the bridges and the
+# towers, to pull the fights out there; the rest sit in the buildings and on the roofs.
+for pos in (
+    (-3000, 0, 0),                  # 0  slot 1: the West ground floor
+    (0, 0, 1300),                   # 1  slot 2: the Middle ground floor
+    (3000, 0, 0),                   # 2  slot 3: the East ground floor
+    (-2600, HW[1], 0),              # 3  slot 4: the West 1100 gallery
+    (-1100, HW[0], W600N),          # 4  slot 5: on W 600 (north, wide)
+    (-1900, 2600, -875),            # 5  slot 6: the top of chasm W's tower (teleport only)
+    (2600, HE[1], 0),               # 6  slot 1: the East 900 gallery
+    (-620, HW[2], 0),               # 7  slot 2: the Middle's 1700 west gallery
+    (-2900, ROOF, -500),            # 8  slot 3: the West roof
+    (2900, ROOF, 500),              # 9  slot 4: the East roof
+    (1625, HE[2], 600),             # 10 slot 5: E 1400, on chasm E's tower
+    (0, 2600, -1560),               # 11 slot 6: the roof tower's top (ladder)
+    (620, HE[1], 0),                # 12 slot 1: the Middle's 900 east gallery
+    (1600, HE[0], -1650),           # 13 slot 2: on E 300 (south)
+    (1600, ROOF, E2000),            # 14 slot 3: on E 2000 (roof to roof)
+    (-2000, HW[1], -600),           # 15 slot 4: on the broken W 1100, the West half
+):
+    MAP.weapon(pos)

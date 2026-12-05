@@ -8,8 +8,8 @@ signal ready-{copy}
 waitmenu none 120
 log custom-spires-bots: client in the match
 wait 2000
-tp 3000 930 700 270
-waitsignal bots-done 1 300
+tp 3000 50 700 270
+waitsignal bots-done 1 400
 # Pausing fails while dead (the simulants hunt the client). Start respawns a dead
 # player (or pauses a live one), B closes the pause if it opened, and the second
 # Start then pauses a live player either way.

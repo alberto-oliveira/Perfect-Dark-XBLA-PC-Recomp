@@ -289,6 +289,13 @@ def build(m, report=None, mats=None):
             if not all(-32768 <= c <= 32767 for c in (x, y, z, s, t)):
                 report.warn(f"room {r.name}: a vertex is out of s16 range ({x}, {y}, {z}, {s}, {t})")
                 break
+        # The game draws garbage (stretched, untextured triangles) from a room
+        # whose vertices pass 64 KB (12 bytes each, so 5461 of them): the later
+        # ones wrap back to the start (found on Spires, 2026-12-04). Fewer, larger
+        # lighting pieces (Map(cell=...)) or a split room bring it back under.
+        if nverts * 12 > 0xFFFF:
+            report.warn(f"room {r.name}: {nverts} vertices ({nverts * 12} B) pass the game's 64 KB a room: "
+                        f"it draws garbage; raise Map(cell=...) (now {m.cell}) or split the room")
         room_data[r.index] = (batches_by_tex, palette, nverts, ntris)
 
     # ---- the bg file ----

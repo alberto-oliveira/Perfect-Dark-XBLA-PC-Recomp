@@ -1,0 +1,62 @@
+# TEMP_ spires-look: screenshots for the glitched-geometry hunt (moved to the debug bank after).
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choose 825DDF58 28        # Spires (the second custom map, after the Atrium)
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 62 30
+log custom-spires: in the match
+wait 1500
+tp 0 50 -1700 0
+look 0 20
+wait 800
+shot look-m-ground
+tp -620 650 -1700 0
+look 0 10
+wait 800
+shot look-m-w600
+tp 620 950 1700 180
+look 180 10
+wait 800
+shot look-m-e900
+tp 600 50 0 90
+look 90 30
+wait 800
+shot look-m-westfacade
+tp -620 1750 -1700 0
+look 0 -30
+wait 800
+shot look-m-w1700
+tp -3000 50 -1700 0
+look 0 20
+wait 800
+shot look-w-ground
+tp -2600 1150 1500 180
+look 180 0
+wait 800
+shot look-w-1100
+tp 3000 50 1700 180
+look 180 20
+wait 800
+shot look-e-ground
+tp -1100 650 1260 180
+look 180 -10
+wait 800
+shot look-chasm-w
+tp 1600 2050 -1120 0
+look 0 -20
+wait 800
+shot look-chasm-e
+signal host-done
+log spires-look: END

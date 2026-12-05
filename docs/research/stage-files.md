@@ -94,6 +94,8 @@ python -I tools\maps\metrics.py C:\pd-unpack\files
   - 0x4C (bg→gfx scale 0.5)
   - 0x18/0x1A/0x23/0x28/0x4D/0x4E/0x50: they work too, but they're kept in reserve
 
+**A room's vertices must stay under 64 KB** (5461 vertices of 12 bytes). Past that the game draws garbage: stretched, untextured triangles that use the room's first vertices in place of the later ones, so an offset is 16-bit somewhere between the display list (24-bit offsets) and the draw. Found on Spires (2026-12-04): the atria had 5500 to 7171 vertices; with `Map(cell=360)` (bigger lighting pieces) they're at 3100 to 4300 and draw cleanly. `build.py` warns when a room passes the limit.
+
 ## Engine addresses for the mechanics (XBLA)
 - **Falling and gravity:** the walk tick `sub_821032A0` (N64 bondwalk.c ~953). Player fields:
   - +116 `vv_manground` (feet height)

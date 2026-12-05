@@ -432,6 +432,92 @@ look 180 5
 wait 700
 shot spires-roof-details
 
+# ==== R5: every spawn and weapon spot has a floor (eye = floor + 159) ====
+tp -2600 50 1200 0
+wait 1200
+pos spawn0-floor0
+tp -2600 1150 -1300 0
+wait 1200
+pos spawn1-floor1100
+tp -2600 650 1500 0
+wait 1200
+pos spawn2-floor600
+tp -2600 1750 -1500 0
+wait 1200
+pos spawn3-floor1700
+tp -620 650 -1000 0
+wait 1200
+pos spawn4-floor600
+tp 620 350 1000 0
+wait 1200
+pos spawn5-floor300
+tp -620 1150 0 0
+wait 1200
+pos spawn6-floor1100
+tp 620 950 0 0
+wait 1200
+pos spawn7-floor900
+tp 2600 50 -1200 0
+wait 1200
+pos spawn8-floor0
+tp 2600 950 1300 0
+wait 1200
+pos spawn9-floor900
+tp 2600 350 1500 0
+wait 1200
+pos spawn10-floor300
+tp 2600 1450 -1500 0
+wait 1200
+pos spawn11-floor1400
+tp -3000 50 -60 0
+wait 1200
+pos weapon0-floor0
+tp 0 50 1240 0
+wait 1200
+pos weapon1-floor0
+tp 3000 50 -60 0
+wait 1200
+pos weapon2-floor0
+tp -2600 1150 -60 0
+wait 1200
+pos weapon3-floor1100
+tp -1100 650 1200 0
+wait 1200
+pos weapon4-floor600
+tp -1900 2650 -935 0
+wait 1200
+pos weapon5-floor2600
+tp 2600 950 -60 0
+wait 1200
+pos weapon6-floor900
+tp -620 1750 -60 0
+wait 1200
+pos weapon7-floor1700
+tp -2900 2050 -560 0
+wait 1200
+pos weapon8-floor2000
+tp 2900 2050 440 0
+wait 1200
+pos weapon9-floor2000
+tp 1625 1450 540 0
+wait 1200
+pos weapon10-floor1400
+tp 0 2650 -1620 0
+wait 1200
+pos weapon11-floor2600
+tp 620 950 -60 0
+wait 1200
+pos weapon12-floor900
+tp 1600 350 -1710 0
+wait 1200
+pos weapon13-floor300
+tp 1600 2050 -1180 0
+wait 1200
+pos weapon14-floor2000
+tp -2000 1150 -660 0
+wait 1200
+pos weapon15-floor1100
+
 # a facade window: the West's ground floor, shoot the window at z -625 out, walk out
 tp -2600 50 -625 270
 look 270 0
