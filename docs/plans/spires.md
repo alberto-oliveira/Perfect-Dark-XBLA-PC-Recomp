@@ -456,3 +456,20 @@ The old step 7 as planned: README and stage-files.md findings, the release build
 **R12: re-check and hands-on:**
 - Every room stays under the 64 KB vertex limit; metrics; spawns and weapons re-checked; the walk-through; the bots.
 - Then the hands-on: `spires-handson`, no simulants.
+
+### Refinement 2: what was done (2026-12-05)
+
+- **R7** (ec37598): the elevator and the Area 52 door work. The scripted elevator test had failed because a player pushing against a lift door blocks it; the doors open by themselves at the cab's stop.
+- **R8** (13fdee7): the covered bridge's roof is walkable glass (bots keep off; you get down only by shooting it out). W 1100 is a plain bridge at z −875 through chasm W's tower; the gap lift is gone.
+- **R9** (03e48d6): hollow towers (`hollow_tower()`):
+  - W: two ladders, 1100 → 1850 → the top perch.
+  - E: E 1400 passes through; a ladder up to a lookout at 1800.
+  - The Middle's roof tower: a doorway and an inside ladder.
+  - A parapet over each top hatch, so climbers don't walk over the edge.
+- **R10** (b30210c): the atria stay open; the rooms are built on.
+  - A corridor and two back rooms behind each end building; a room off each end of the Middle.
+  - Area 52 doors on some doorways, and a glass partition.
+  - Grid's elevator in the Middle, ground floor to roof, doors north at both stops; the ride takes ~10 s.
+  - No gallery stop: the Middle's galleries are at its sides, not at the shaft.
+- **R11** (8f89abf): four platform lifts on the facades (A–D), next to bridge ends, up to a gallery doorway or the Middle's roof. A lift without doors doesn't wait at its stops: step on as it arrives, hold forward to step off.
+- The test pipe gained `waitpos`, `until … end`, `lifts` and `waitlift` (tools/test-scripts/README.md).

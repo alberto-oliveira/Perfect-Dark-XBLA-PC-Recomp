@@ -538,7 +538,7 @@ Eroof.jump_pad((2550, ROOF, -1700), (600, ROOF, -1700), apex=JA)
 TW_TOP = ((TWR_W[0] + TWR_W[2]) / 2, 2600, (TWR_W[1] + TWR_W[3]) / 2)
 Wroof.teleporter((-3100, ROOF, 0), (TW_TOP[0] + 40, 2600, TW_TOP[2] + 80), facing=90)
 cW.teleporter((TWR_W[0] + 70, 2600, TWR_W[1] + 70), (-3000, ROOF, 300), facing=90)
-Eroof.teleporter((3100, ROOF, 0), (80, 2600, -1420), facing=0)
+Eroof.teleporter((3100, ROOF, 0), (60, 2600, -1590), facing=0)   # the tower top's far side: room to stop
 # ...and from the end buildings' ground floors up into the Middle's top galleries
 W.teleporter((-3200, 0, 1700), (-625, HW[2], 1700), facing=180)
 E.teleporter((3200, 0, -1700), (625, HE[2], -1700), facing=0)

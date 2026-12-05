@@ -135,6 +135,9 @@ stick 0 -32000 150
 wait 500
 end
 waitpos z < 160 5
+# on in, to the cab's back wall (someone in the doorway keeps the doors open)
+stick 0 32000 400
+wait 500
 pos el-in-cab
 waitpos y > 2100 60
 pos el-up

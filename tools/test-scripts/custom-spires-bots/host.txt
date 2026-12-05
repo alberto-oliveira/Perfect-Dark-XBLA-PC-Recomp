@@ -2,8 +2,9 @@
 # (the G5-style refinement). The host logs every simulant every 2 s for 160 s, moving
 # every 40 s (the West roof, the West 1100 gallery, the Middle roof, the East 900
 # gallery) so the bots have to cross the chasms: bridges, drops (bridge to bridge),
-# the gap lift on W 1100, ladders, the express lift, teleporters ("[maps] teleport:
-# simulant"). A bot below y -400 has fallen into the canyon: few falls, nobody stuck.
+# ladders (end buildings, towers), Grid's elevator in the Middle, the platform lifts
+# on the facades, Area 52 doors, teleporters ("[maps] teleport: simulant"). A bot
+# below y -400 has fallen into the canyon: few falls, nobody stuck.
 # Then the client quits the match; both copies must keep running.
 # Runs after lobby-host.txt. Spires is Arena row 28 / stage 62.
 
