@@ -232,3 +232,159 @@ Custom maps load in folder order. `spires` sorts after `atrium`, so it lands on 
   - the roof nest
   - the balconies
   - whether it's fun
+
+
+---
+
+# Refinement (2026-12-04, after the first look)
+
+
+### Context
+Steps 2–6 of `docs/plans/spires.md` built Spires as three buildings full of rooms, with one or two bridges per chasm. After the hands-on, the user wants it closer to G5 Building:
+- Wider gaps between the buildings, and wider buildings.
+- Many thin bridges at different heights, with most of the combat on them.
+- No railings on the bridges or the roofs, so players can drop from a higher bridge onto a lower one. Dropping is the only "jump": the game has no jump button.
+- Some bridges broken by a moving platform or a jump pad.
+- Roof tops with jump pads and teleporters.
+- Fewer rooms: open spaces with ramps instead of solid stairs.
+- Some glass walls.
+- Kept: the details (vents, pipes) and the variety of ways between levels.
+
+**The references** are `examples/spires_top.drawio.svg` and `examples/spires_side.drawio.svg`. Both parsed fine (the draw.io data is embedded, so the geometry is exact).
+- **Top view:** three buildings in a row. The middle one is 210 deep and the outer ones 120; all are 840 wide. Between them are chasms 350–360 wide.
+  - Bridges are 40 wide, about 1.3 player widths. There are 6 over one chasm and 7 over the other.
+  - Some bridges overlap in plan: they are stacked at different heights.
+  - There are 3 towers: one standing in each chasm, and one on the middle building.
+- **Side view:** buildings 840 tall, about 2.4 times the chasm width. Each chasm has 4–5 bridges at staggered heights:
+  - left chasm: about 24 %, 51 %, 68 % and 90 % of the building height
+  - right chasm: 11 %, 33 %, 60 % and 83 %
+- **Towers in the side view:**
+  - The left chasm's tower rises above the roofs.
+  - The right chasm's tower stops at about 70 % of the building height.
+  - The middle building's tower rises about 30 % above the roof.
+
+Branch `spires`, main clone. This rework replaces the current layout and comes before the old step 7 (cleanup and the PR).
+
+### The new layout (proposal; numbers are starting values)
+x runs across the chasms and z along them. 1 unit = 1 cm.
+
+| Part | Extent |
+|---|---|
+| All buildings and chasms, along z | −2000..2000 (40 m; now 20 m) |
+| West building | x −3400..−2400 (10 m deep) |
+| Chasm W | x −2400..−800 (16 m; now 10 m) |
+| Middle building | x −800..800 (16 m) |
+| Chasm E | x 800..2400 (16 m) |
+| East building | x 2400..3400 (10 m) |
+
+- **Height** (the user chose 20 m with 4 bridges per chasm, 2026-12-04):
+  - Roofs at y 2000, which is 20 m (now 13 m).
+  - Deadly canyon floor at y −2500.
+  - Tower tops: the W chasm tower at 2600, the E chasm tower at 1400, the roof tower at 2600.
+  - I'm keeping the buildings lower than the sketch's 2.4:1 so routes stay short. Path targets: median 33–62 m, max 75–128 m.
+- **Bridge heights**, staggered as in the side view, 4 per chasm:
+  - W: 0, 600, 1100, 1700
+  - E: 300, 900, 1400, 2000 (the last one runs roof to roof)
+- **Bridges in plan:**
+  - Each chasm gets 5–6 bridges spread along z, at about −1600, −900, −300, 300, 900 and 1600.
+  - Two or three per chasm are stacked over each other, so you can drop from one onto the one below.
+  - Bridges are 160 wide (1.6 m; now 3 m), solid decks with no railings. Some decks have a breakable glass section (`Map.glass_pane`).
+- **Broken bridges:**
+  - Chasm W at 1100: a 5 m gap in the middle, crossed by a **moving platform** that shuttles between the two halves.
+    - **R1 result (2026-12-04):** a sideways platform carries the bots but not players. The engine only carries a player up and down. So the moving platform is a **lift in the gap**: the bridge's two halves are at different heights, and a platform as big as the gap rises and falls between them. While it is away, the gap is open to the canyon.
+  - Chasm E at 900: a gap crossed by a **jump pad** on each side, one per direction.
+- **Buildings as open atria**, one big room per building with few side rooms:
+  - **End buildings:** galleries (ledges) along the chasm facade, one at each of that chasm's bridge heights. Long **ramps** join them: no stairs, no corridors.
+  - **Middle building:** west galleries at the W heights and east galleries at the E heights. Ramps zig-zag across between them, so climbing it alternates sides. The current 3-stop lift stays in the middle as a quick way up.
+  - One small side room per building, for a weapon and a teleporter, so there is still some cover.
+- **Glass walls:**
+  - Parts of the facades are breakable glass windows (`Map.glass_window`) instead of open holes, so you see the bridges from inside and can shoot the glass out.
+  - The atria's north and south end walls get glass panels with the sky behind them.
+- **Roofs:**
+  - Open to the sky, with no parapets. You can fall off the chasm edges; invisible barriers stay only on the map's outer edges.
+  - Vents and pipes as cover, as now.
+  - Jump pads go roof to roof, both ways, across each chasm.
+  - Teleporters on the roofs:
+    - W roof → the top of the W chasm tower (a sniper perch; teleport back from it)
+    - E roof → the middle building's roof tower
+- **Towers:**
+  - **W chasm tower:** a pillar about 3 × 3.5 m standing in the chasm. Its top is reached by teleport only. A 1100 bridge passes it and has a ledge at the tower.
+  - **E chasm tower:** its top at 1400 is on the E 1400 bridge's route: the bridge goes building → tower → building.
+  - **Roof tower:** on the middle building's roof, with a ladder up.
+- **Kept:**
+  - the canyon, the aurora sky, the textures per building, the vents and pipes, the 3-stop lift
+  - ladders (the roof tower; one per end building between galleries)
+  - teleporters from the bottom floors up
+  - The user chose these extras on 2026-12-04:
+    - the rusty door at one bridge end
+    - the laser window on one gallery (shots pass, people don't)
+    - glass sections in some bridge decks
+    - **full glass bridges**: one per chasm, all-glass decks with no railings, e.g. W 1700 and E 300
+    - the **covered bridge with blast doors**: the W bottom bridge at 0, as now but thin. Its roof is drawn only, so whoever drops onto it falls through onto the deck.
+    - **glass walls inside the buildings too**: upright breakable panes (`Map.glass_pane`) as partitions between the atrium and its side room, and along some gallery edges. The bots get them as waypoint blockers, as the current railings do.
+- **Dropped:** the room grid, solid stairs, railings, the catwalk and its balconies.
+
+### Steps (each one commits after its scripted test passes)
+**How I work through them** (the user, 2026-12-04): no pauses between steps. I keep going and run every test myself: test copies, scenarios, logs and screenshots. A failure gets fixed and re-run within the step. Only tests that need the user's eyes or feel wait for the end, in R6. If a decision only the user can make comes up, I note it and carry on with a sensible default, and the open questions go to the user with R6.
+
+### Step R1: spike for the moving platform and drop links
+- **Moving platform:** test whether Base's lift (`objects.lift`, model 0x2E) can move **horizontally**, with stop pads at the same y and a different x. We don't know whether the engine interpolates x and z between stops, whether a player standing on it is carried along, or whether the bots ride it.
+- New `Map.shuttle(room, a, b, wait)` in `pdmap/geom.py`: two stops, no floor hole. It reuses `lift_pad`, `lift` and `lift_ai_pads`.
+- **Fallback** if the lift won't move sideways or doesn't carry players: replace that gap with a jump pad pair, and record the finding.
+- **Drop links:** new `Map.drop(from_pos, to_pos)`, a one-way waypoint link that uses the teleporter's one-way path in `pdmap/waypoints.py`. Without it the bots never drop from bridge to bridge.
+- **Test map:** a small temporary map, not named "spike". It is moved to `tools/debug-bank/spires-scenarios/` when the step is done, so no stray stage stays in the game.
+- **Scenario:** a player rides the shuttle (`track`) and the bots are watched riding it and taking a drop link.
+
+### Step R2: the shell
+- Rewrite `tools/maps/maps/spires.py`: the new extents, the open atria with galleries and ramps, the chasms and the canyon, the roofs (open, with edge openings into the chasms).
+- Also an early check that a 40 m chasm room with many faces builds and loads.
+- **Scenario:** rework `custom-spires`. It covers screenshots per building and chasm, and a walk up every ramp in each atrium. `check_vanilla` must report FAILURES 0.
+
+### Step R3: the bridges
+- All bridges at their heights: thin, no railings, some stacked.
+- Glass sections, the two full glass bridges, the covered bridge with its blast doors, the shuttle gap, the jump pad gap, the rusty door, the laser window, the glass facade windows, the glass walls inside the buildings.
+- **Scenario:**
+  - cross every bridge
+  - drop from an upper bridge onto the one under it (alive)
+  - fall off into the canyon (dead)
+  - ride the shuttle, use both jump pads
+  - shoot out a glass section, a full glass bridge (the player falls) and a facade window
+  - drop onto the covered bridge's roof: the player lands on its deck
+  - go through the blast doors
+
+### Step R4: towers and roofs
+- The three towers, the roof jump pads and teleporters, the ladders, the vents and pipes.
+- **Scenario:** every teleporter and jump pad, the tower ladder, a drop off the roof onto a bridge.
+
+### Step R5: spawns, weapons, bots, metrics
+- **Spawns:** 12, in the buildings and on wide landings, never on a bridge.
+- **Weapons:** the strong weapons on the bridges and towers, to pull the fights out there.
+- **Bots:** `custom-spires-bots` reworked; the bots must use the bridges, the drops and the shuttle without falling much. Rails don't exist any more, so watch for falls.
+- **Metrics:** `metrics.py --map` within the targets. Floor area may run past 3,500 m² because of the bridges; I'll trim the bridge count if routes get too long.
+
+### Step R6: the hands-on
+- Rework `spires-handson`; it still reaches the match start with 4 simulants.
+- Hand over the command, the checklist and a summary of the changes.
+
+### Then
+The old step 7 as planned: README and stage-files.md findings, the release build with the MODS line, the PR to `dev`.
+
+### Files
+- `tools/maps/maps/spires.py`: rewritten.
+- `tools/maps/pdmap/geom.py`: `Map.shuttle`, `Map.drop`.
+- `tools/maps/pdmap/build.py`, `tools/maps/pdmap/waypoints.py`: drop links, the shuttle's AI pads.
+- `tools/maps/pdmap/objects.py`: reused as it is.
+- `tools/test-scripts/custom-spires*`, `spires-handson`.
+- `docs/plans/spires.md`: a "Refinement" section.
+- Memory: `spires-status.md`.
+
+### Verification
+- **Every step:** `python tools/maps/export.py` for spires and `check_vanilla.py` (FAILURES 0, the Atrium still byte-identical).
+- **Tests:** run with `cmd //c "tools\\Build and Test.bat" -Copies 2 -Monitors 2,3 -Mute -Scenario custom-spires`, then the `-bots` scenario. Read the `pos` / `track` / `bots` lines and the screenshots in the host and client logs.
+- **Before each run:** check that no `perfect_dark` process is running. Close the copies with `Stop-Process -Name perfect_dark -Force`.
+- **At the end:** the user's hands-on: `"tools\Build and Test.bat" -Copies 2 -Monitors 2,3 -Mute -Scenario spires-handson`.
+
+### Risks
+- Horizontal lifts may not work. The fallback is jump pads, decided in R1 before any layout work.
+- Very large rooms mean many faces. If a file limit shows up, split the chasm rooms along z, with openings between the pieces.
+- The bots on railing-less bridges may fall a lot. Bridge waypoints stay on the deck's centre line; if needed, add hidden waypoint blockers along the edges.

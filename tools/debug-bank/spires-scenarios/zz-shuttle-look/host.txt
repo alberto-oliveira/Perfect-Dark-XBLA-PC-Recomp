@@ -1,0 +1,75 @@
+# Scenario "zz-shuttle-look" (TEMP, Spires refinement R1; 2 copies, no simulants):
+# watch lane A's shuttle from the west deck's edge, close: a screenshot every
+# 0.5 s for 12 s, looking down past the deck's end into the gap.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choose 825DDF58 29        # Shuttle Test (the third custom map)
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 63 30
+log zz-shuttle-look: in the match
+wait 1500
+tp -330 50 -110 216
+look 216 -38
+wait 500
+shot close-00
+wait 500
+shot close-01
+wait 500
+shot close-02
+wait 500
+shot close-03
+wait 500
+shot close-04
+wait 500
+shot close-05
+wait 500
+shot close-06
+wait 500
+shot close-07
+wait 500
+shot close-08
+wait 500
+shot close-09
+wait 500
+shot close-10
+wait 500
+shot close-11
+wait 500
+shot close-12
+wait 500
+shot close-13
+wait 500
+shot close-14
+wait 500
+shot close-15
+wait 500
+shot close-16
+wait 500
+shot close-17
+wait 500
+shot close-18
+wait 500
+shot close-19
+wait 500
+shot close-20
+wait 500
+shot close-21
+wait 500
+shot close-22
+wait 500
+shot close-23
+wait 500
+signal host-done
+log zz-shuttle-look: END

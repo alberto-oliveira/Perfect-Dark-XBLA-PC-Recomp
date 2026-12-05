@@ -212,14 +212,18 @@ class Room:
                                           top=top or tex or self.floor_tex, die=die, collide=collide)))
         return self
 
-    def ramp(self, lo, hi, up="+x", tex=None, top=None, stairs=False, step=25, back=None):
+    def ramp(self, lo, hi, up="+x", tex=None, top=None, stairs=False, step=25, back=None, thick=None):
         """A wedge rising from lo's y to hi's y towards `up` (+x, -x, +z, -z).
         With stairs=True it is drawn as steps (collision is still the slope).
         back: the wall under its high end. None (default) = only when no floor
         carries on at the top (a wall whose top is a floor's edge stops the
-        bots there); True/False to choose."""
+        bots there); True/False to choose.
+        thick: a SLAB of that thickness instead of a solid wedge, for a ramp
+        hanging in the air between two ledges (an open atrium): its underside
+        is drawn, parallel to the slope, and there is no wall under it."""
         self.solids.append(("ramp", dict(lo=tuple(lo), hi=tuple(hi), up=up, tex=tex or self.wall_tex,
-                                         top=top or tex or self.floor_tex, stairs=stairs, step=step, back=back)))
+                                         top=top or tex or self.floor_tex, stairs=stairs, step=step, back=back,
+                                         thick=thick)))
         return self
 
     def pit(self, lo, hi, tex=None):
@@ -306,6 +310,7 @@ class Map:
         self.ladders = []      # (bottom, top) waypoint pairs for the bots
         self.teleports = []    # our mechanics (src/pd_map_mechanics.h), written to map.txt
         self.jumps = []
+        self.drops = []        # one-way waypoint links off an edge (Map.drop)
         self.zones = []
         self.sky = None        # a SKIES name: the sky seen through open roofs (None = black)
 
@@ -404,7 +409,41 @@ class Map:
         for lower, upper in zip(rooms, rooms[1:]):
             y = upper.lo[1]
             self.connect(lower, upper, (x - hx, y, z - hz), (x + hx, y, z + hz))
-        self.lifts.append(dict(rooms=list(rooms), x=x, z=z, waits=waits, hole=(x - hx, z - hz, x + hx, z + hz)))
+        # stops: where the platform stands at each floor; exclude: (x0, z0, x1, z1),
+        # the shaft, where no generated waypoints go
+        self.lifts.append(dict(stops=[(x, r.lo[1], z) for r in rooms], waits=waits,
+                               exclude=(x - hx, z - hz, x + hx, z + hz)))
+
+    def shuttle(self, a, b, size=(280, 160), wait=150):
+        """A moving platform (Base's lift) running back and forth between stops
+        a and b, given as the platform's centre (x, y = the floor it is flush
+        with, z): it bridges a gap, e.g. between the two halves of a broken
+        bridge. It moves along a straight line between the stops (sideways, or
+        up and sideways). size = (length along the run, width across), so the
+        platform can be as wide as the bridge; place the stops so that it slides
+        a little INTO each deck's end (a drawer): a platform that stops short
+        leaves a gap people fall through. Nothing is cut out of the map. The
+        bots wait `wait` units back from each stop's end, on the side away from
+        the other stop, and ride it. (Give the two stops different heights: the
+        bots seem to judge "the platform is here" by its height.)"""
+        a, b = tuple(a), tuple(b)
+        dx, dz = b[0] - a[0], b[2] - a[2]
+        n = math.hypot(dx, dz) or 1.0
+        ux, uz = dx / n, dz / n
+        back = size[0] / 2 + wait
+        waits = [(-ux * back, -uz * back), (ux * back, uz * back)]
+        along_x = abs(dx) >= abs(dz)
+        hx, hz = (size[0] / 2, size[1] / 2) if along_x else (size[1] / 2, size[0] / 2)
+        self.lifts.append(dict(stops=[a, b], waits=waits, half=(hx, hz),
+                               exclude=(min(a[0], b[0]) - hx, min(a[2], b[2]) - hz,
+                                        max(a[0], b[0]) + hx, max(a[2], b[2]) + hz)))
+
+    def drop(self, frm, to):
+        """A place where the bots may step off an edge and drop onto the floor
+        below: a ONE-WAY waypoint link from frm (on the upper floor, at its
+        edge) to `to` (on the lower floor, below), each given as (x, y = the
+        floor, z). Players need nothing: they just walk off."""
+        self.drops.append(dict(frm=tuple(frm), to=tuple(to)))
 
     def zone(self, kind, lo, hi, factor):
         """A box where players move differently: kind "gravity" (factor x the
@@ -604,7 +643,7 @@ class Map:
         return [Face(plane_pts(1, y, (lo[0], lo[2], hi[0], hi[2])), tex, (0, 1, 0), FLOOR, r,
                      "pit" if die else "decal", die=die)]
 
-    def _ramp_faces(self, r, lo, hi, up, tex, top, stairs, step, back=True):
+    def _ramp_faces(self, r, lo, hi, up, tex, top, stairs, step, back=True, thick=None):
         axis = AXES[up[1]]           # the axis it rises along (0 x or 2 z)
         sign = 1 if up[0] == "+" else -1
         other = 2 if axis == 0 else 0
@@ -647,6 +686,22 @@ class Map:
                                           tuple(side_n), NOCOLLIDE, r, "stair-side"))
         else:
             faces.append(Face(slope, top, tuple(n), FLOOR, r, "ramp"))
+        if thick:
+            # A slab: the underside (the slope moved down by `thick`), its two
+            # long edges and its low end. The high end meets a ledge's edge.
+            under = [(p[0], p[1] - thick, p[2]) for p in slope]
+            faces.append(Face(under, tex, tuple(-v for v in n), NOCOLLIDE, r, "ramp-under"))
+            for o, on in ((o0, -1), (o1, 1)):
+                side_n = [0.0, 0.0, 0.0]
+                side_n[other] = on
+                faces.append(Face([P(low_end, o, y0 - thick), P(high_end, o, y1 - thick), P(high_end, o, y1),
+                                   P(low_end, o, y0)], tex, tuple(side_n), WALL, r, "ramp-side"))
+            end_n = [0.0, 0.0, 0.0]
+            end_n[axis] = -sign
+            if y0 - thick > r.lo[1]:
+                faces.append(Face([P(low_end, o0, y0 - thick), P(low_end, o1, y0 - thick), P(low_end, o1, y0),
+                                   P(low_end, o0, y0)], tex, tuple(end_n), WALL, r, "ramp-end"))
+            return faces
         # The two sides (triangles) and the high end, as walls.
         for o, on in ((o0, -1), (o1, 1)):
             side_n = [0.0, 0.0, 0.0]

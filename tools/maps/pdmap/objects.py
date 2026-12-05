@@ -147,10 +147,11 @@ def glass_floor_pad(lo, hi):
                bbox=(-w / 2, w / 2, -d / 2, d / 2, 0.0, 0.0))
 
 
-def lift_pad(x, y, z):
-    """A lift stop: the platform's pad at floor height y."""
+def lift_pad(x, y, z, half_x=LIFT_HALF_X, half_z=LIFT_HALF_Z):
+    """A lift stop: the platform's pad at floor height y. The platform is
+    fitted to the pad's box (XTOPADBOUNDS etc.), so half_x / half_z size it."""
     return Pad(pos=(int(x), int(y), int(z)), up=(0.0, 1.0, 0.0), look=(0.0, 0.0, -1.0),
-               bbox=(-LIFT_HALF_X, LIFT_HALF_X, 0.0, LIFT_THICK, -LIFT_HALF_Z, LIFT_HALF_Z))
+               bbox=(-half_x, half_x, 0.0, LIFT_THICK, -half_z, half_z))
 
 
 def lift(tag, stop_pads):
@@ -158,20 +159,26 @@ def lift(tag, stop_pads):
     standing at its first stop, moving between up to 4 stops."""
     tagcmd = bytes.fromhex("00000016") + tag.to_bytes(2, "big") + (1).to_bytes(2, "big") + bytes(8)
     b = _with_pad(LIFT, stop_pads[0])
+    # Base's flags (0x835204E8) fit the model to the pad's y and z extents but
+    # not x: the platform then stood ~70 units off its pad along x (it left a
+    # gap at a sideways shuttle's stops, and stuck out of a lift's hole).
+    # XTOPADBOUNDS centres it on the pad across x too.
+    flags = int.from_bytes(b[8:12], "big") | OBJFLAG_XTOPADBOUNDS
+    _put32(b, 8, flags)
     stops = list(stop_pads) + [-1] * (4 - len(stop_pads))
     for k, pn in enumerate(stops):
         _put16(b, 0x5C + 2 * k, pn)
     return tagcmd + bytes(b)
 
 
-def lift_ai_pads(lift_number, x, z, ys, waits):
+def lift_ai_pads(lift_number, stops, waits):
     """The bots' pads for a lift, as Base's (2 stops) and Ravine's (3): at each
-    stop an ON pad on the platform and a WAIT pad next to it (waits[k] =
-    (dx, dz) from the lift). Returns [(wait pad, on pad)], one per stop. The
-    links (build.py): every ON pad to every other, each WAIT pad to its own
-    ON pad and to the floor around it."""
+    stop (x, y, z) an ON pad on the platform and a WAIT pad next to it
+    (waits[k] = (dx, dz) from the stop). Returns [(wait pad, on pad)], one per
+    stop. The links (build.py): every ON pad to every other, each WAIT pad to
+    its own ON pad and to the floor around it."""
     out = []
-    for y, (dx, dz) in zip(ys, waits):
+    for (x, y, z), (dx, dz) in zip(stops, waits):
         on = Pad(pos=(int(x), int(y) + 50, int(z)), flags=AIWALKDIRECT | AIONLIFT, lift=lift_number)
         wait = Pad(pos=(int(x + dx), int(y) + 50, int(z + dz)), flags=AIWALKDIRECT | AIWAITLIFT, lift=lift_number)
         out.append((wait, on))

@@ -203,3 +203,10 @@ Experiments (Villa's own files as a custom map, from the same open-air point):
 | 0x825E9F98 | blue day with clouds | 0x25 0x26 0x2C 0x2D 0x45 0x4F |
 
 Map scripts pick one with `MAP.sky = "<name>"` (pdmap/geom.py SKIES).
+
+**Moving platforms, drop links (2026-12-04, Spires refinement R1; test map `zz-shuttle`, scenarios in `tools/debug-bank/spires-scenarios/`):**
+- **Base's lift needs XTOPADBOUNDS.** Its flags (0x835204E8) fit the model to the pad's y and z extents only. Along x the platform sat about 70 units off its pad: a sideways platform stopped short of the deck it should meet, and a lift's platform stuck out of its hole on one side. With OBJFLAG_XTOPADBOUNDS (0x10) added, the platform is fitted to the pad's box on all three axes, so any size works (`Map.shuttle(size=)`).
+- **A lift moves along the straight line between its stop pads, sideways too.** Stops at the same height with different x: the platform shuttles back and forth (about a 6 s cycle over 3.6 m).
+- **The bots ride a sideways platform, but players aren't carried sideways.** A tracked player on it rose with it (the stops were at different heights) but kept the same x while it slid away, then fell. The engine only carries a player up and down. With both stops at the same height, the bots also walked into the gap while the platform was away.
+- **A lift in a gap** works for both: a platform as big as the gap, rising between the heights of the two bridge halves. In 10 walk-on tries, 7 ended on the far deck; the rest walked in while the platform was up, or had just died. In 90 s of bots, one bot fell once.
+- **Drop links** (`Map.drop`, a one-way waypoint link off an edge, like a teleporter's): the bots spawned on a ledge whose only way down is the drop, and they came down onto the deck.

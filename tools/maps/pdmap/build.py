@@ -465,11 +465,11 @@ def build(m, report=None, mats=None):
     exclude = []        # (x0, z0, x1, z1, y0, y1): no generated waypoints there
     lift_activations = []
     for n, L in enumerate(m.lifts, start=1):
-        ys = [r.lo[1] for r in L["rooms"]]
+        ys = [st[1] for st in L["stops"]]
         stops = []
-        for y in ys:
+        for (sx, sy, sz) in L["stops"]:
             stops.append(len(pads.pads))
-            pads.pads.append(objects.lift_pad(L["x"], y, L["z"]))
+            pads.pads.append(objects.lift_pad(sx, sy, sz, *L.get("half", (objects.LIFT_HALF_X, objects.LIFT_HALF_Z))))
         object_cmds += objects.lift(n, stops)
         lift_activations.append((n, n))
         # The bots' pads, as Ravine's 3-stop lift: the ON pads (one per stop)
@@ -477,11 +477,11 @@ def build(m, report=None, mats=None):
         # to the floor around it. fixed indices: wait k = base + 2k, on k = +1.
         base = len(fixed)
         nstops = len(ys)
-        for k, (wait, on) in enumerate(objects.lift_ai_pads(n, L["x"], L["z"], ys, L["waits"])):
+        for k, (wait, on) in enumerate(objects.lift_ai_pads(n, L["stops"], L["waits"])):
             fixed.append((wait, [base + 2 * k + 1], True, []))
             fixed.append((on, [base + 2 * j + 1 for j in range(nstops) if j != k] + [base + 2 * k], False, []))
-        x0, z0, x1, z1 = L["hole"]
-        exclude.append((x0 - 40, z0 - 40, x1 + 40, z1 + 40, ys[0] - 10, ys[-1] + 10))
+        x0, z0, x1, z1 = L["exclude"]
+        exclude.append((x0 - 40, z0 - 40, x1 + 40, z1 + 40, min(ys) - 10, max(ys) + 10))
 
     # Ladders: a waypoint at the foot and one where you step off at the top,
     # linked both ways (as Warehouse's ladder), each joined to its floor.
@@ -495,6 +495,14 @@ def build(m, report=None, mats=None):
     # way (pad -> destination), each also joined to its floor's waypoints.
     for t in m.teleports:
         (x, y, z), (tx, ty, tz) = t["pos"], t["dest"]
+        base = len(fixed)
+        fixed.append((Pad(pos=(int(x), int(y) + 50, int(z))), [], True, [base + 1]))
+        fixed.append((Pad(pos=(int(tx), int(ty) + 50, int(tz))), [], True, []))
+
+    # Drops: a waypoint at the upper floor's edge and one on the floor below,
+    # linked ONE way (down), each joined to its floor's waypoints.
+    for d in m.drops:
+        (x, y, z), (tx, ty, tz) = d["frm"], d["to"]
         base = len(fixed)
         fixed.append((Pad(pos=(int(x), int(y) + 50, int(z))), [], True, [base + 1]))
         fixed.append((Pad(pos=(int(tx), int(ty) + 50, int(tz))), [], True, []))

@@ -1,0 +1,288 @@
+# Scenario "zz-shuttle" (TEMP, Spires refinement R1; 2 copies + 4 simulants): the
+# shuttle test map (tools/maps/maps/zz-shuttle.py, Arena row 29, stage 63).
+#  A  the host walks onto each lane's platform from the west deck, rides it up,
+#     walks off east; 5 tries a lane (the gap's floor is safe), tracked.
+#  B  both players on the east decks; the bots (spawned on the ledge, whose only
+#     way down is the drop link) must drop, then cross on a shuttle. Logged
+#     every 1.5 s for 90 s.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choose 825DDF58 29        # Shuttle Test (the third custom map)
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 63 30
+log zz-shuttle: in the match
+wait 1500
+pos spawn
+# ---- A: lane z -300 ----
+tp -340 50 -300 270
+wait 500
+look 270 -10
+wait 300
+track 10
+stick 0 32000 450
+wait 4500
+stick 0 32000 1500
+wait 500
+track off
+pos try-300-0
+tp -340 50 -300 270
+wait 1700
+look 270 -10
+wait 300
+track 10
+stick 0 32000 450
+wait 4500
+stick 0 32000 1500
+wait 500
+track off
+pos try-300-1
+tp -340 50 -300 270
+wait 2900
+look 270 -10
+wait 300
+track 10
+stick 0 32000 450
+wait 4500
+stick 0 32000 1500
+wait 500
+shot ride--300
+track off
+pos try-300-2
+tp -340 50 -300 270
+wait 900
+look 270 -10
+wait 300
+track 10
+stick 0 32000 450
+wait 4500
+stick 0 32000 1500
+wait 500
+track off
+pos try-300-3
+tp -340 50 -300 270
+wait 2300
+look 270 -10
+wait 300
+track 10
+stick 0 32000 450
+wait 4500
+stick 0 32000 1500
+wait 500
+track off
+pos try-300-4
+# ---- A: lane z 300 ----
+tp -340 50 300 270
+wait 3500
+look 270 -10
+wait 300
+track 10
+stick 0 32000 450
+wait 4500
+stick 0 32000 1500
+wait 500
+track off
+pos try300-0
+tp -340 50 300 270
+wait 1300
+look 270 -10
+wait 300
+track 10
+stick 0 32000 450
+wait 4500
+stick 0 32000 1500
+wait 500
+track off
+pos try300-1
+tp -340 50 300 270
+wait 200
+look 270 -10
+wait 300
+track 10
+stick 0 32000 450
+wait 4500
+stick 0 32000 1500
+wait 500
+shot ride-300
+track off
+pos try300-2
+tp -340 50 300 270
+wait 500
+look 270 -10
+wait 300
+track 10
+stick 0 32000 450
+wait 4500
+stick 0 32000 1500
+wait 500
+track off
+pos try300-3
+tp -340 50 300 270
+wait 1700
+look 270 -10
+wait 300
+track 10
+stick 0 32000 450
+wait 4500
+stick 0 32000 1500
+wait 500
+track off
+pos try300-4
+# ---- B: the bots ----
+signal go-east
+tp 1300 110 -400 90
+look 90 0
+wait 1500
+bots c000
+wait 1500
+bots c001
+wait 1500
+bots c002
+wait 1500
+bots c003
+wait 1500
+bots c004
+wait 1500
+bots c005
+wait 1500
+bots c006
+wait 1500
+bots c007
+wait 1500
+bots c008
+wait 1500
+bots c009
+wait 1500
+bots c010
+wait 1500
+bots c011
+wait 1500
+bots c012
+wait 1500
+bots c013
+wait 1500
+bots c014
+wait 1500
+bots c015
+wait 1500
+bots c016
+wait 1500
+bots c017
+wait 1500
+bots c018
+wait 1500
+bots c019
+wait 1500
+bots c020
+wait 1500
+bots c021
+wait 1500
+bots c022
+wait 1500
+bots c023
+wait 1500
+bots c024
+wait 1500
+bots c025
+wait 1500
+bots c026
+wait 1500
+bots c027
+wait 1500
+bots c028
+wait 1500
+bots c029
+wait 1500
+bots c030
+wait 1500
+bots c031
+wait 1500
+bots c032
+wait 1500
+bots c033
+wait 1500
+bots c034
+wait 1500
+bots c035
+wait 1500
+bots c036
+wait 1500
+bots c037
+wait 1500
+bots c038
+wait 1500
+bots c039
+wait 1500
+bots c040
+wait 1500
+bots c041
+wait 1500
+bots c042
+wait 1500
+bots c043
+wait 1500
+bots c044
+wait 1500
+bots c045
+wait 1500
+bots c046
+wait 1500
+bots c047
+wait 1500
+bots c048
+wait 1500
+bots c049
+wait 1500
+bots c050
+wait 1500
+bots c051
+wait 1500
+bots c052
+wait 1500
+bots c053
+wait 1500
+bots c054
+wait 1500
+bots c055
+wait 1500
+bots c056
+wait 1500
+bots c057
+wait 1500
+bots c058
+wait 1500
+bots c059
+pos c-end
+signal host-done
+log zz-shuttle: END
