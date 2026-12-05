@@ -3,6 +3,15 @@
 #  R2  screenshots per building, chasm and roof; up every ramp (each from its
 #      low end, timed so the walk ends on the landing or gallery above); both
 #      roof ladders; the Middle's express lift to the roof.
+#  R3  across every bridge (the covered one's blast doors, the rusty door: up to
+#      3 tries), the lift in chasm W's broken bridge (3 tries, staggered), the
+#      jump pads both ways, each drop from a bridge onto the one under it (and
+#      through the covered bridge's roof). Then the ones that kill (each waits
+#      out the respawn, 20 s): a facade window shot out and walked through, a
+#      glass stretch and the all-glass bridge shot out from under the player, a
+#      fall into the canyon.
+# tp finds the floor in the map's tiles: glass isn't one, so glass bridges are
+# entered from their doorways (the tunnel's floor).
 # Game theta: 0 = +z (north), 90 = -x (west), 180 = -z (south), 270 = +x (east).
 # tp needs a point above the floor; pos logs eye height (floor + 159). Walking
 # speed is about 470 units a second.
@@ -172,6 +181,313 @@ wait 400
 stick 0 32000 2600
 wait 400
 pos ramp-m6
+
+# ==== R3: the bridges ====
+tp -890 50 1000 90
+look 90 0
+wait 400
+shot spires-covered-bridge
+# W 0, the covered bridge: the blast doors open; the West ground floor
+tp -890 50 1000 90
+look 90 0
+wait 400
+stick 0 32000 3700
+wait 500
+pos br-w0
+# W 600 (north, wide, glass stretch): the West's 600 gallery
+tp -890 650 1260 90
+look 90 0
+wait 400
+stick 0 32000 3700
+wait 500
+pos br-w600n
+# W 1700 (north, all glass): from the doorway; the West's 1700 gallery
+tp -820 1750 1480 90
+look 90 0
+wait 400
+stick 0 32000 3800
+wait 500
+pos br-w1700n
+# W 600 (south, wide): the West's 600 gallery
+tp -890 650 -1400 90
+look 90 0
+wait 400
+stick 0 32000 3700
+wait 500
+pos br-w600s
+# W 1700 (south): the West's 1700 gallery
+tp -890 1750 -1620 90
+look 90 0
+wait 400
+stick 0 32000 3700
+wait 500
+pos br-w1700s
+# E 300 (north, wide, all glass): from the doorway; the East's 300 gallery
+tp 820 350 1250 270
+look 270 0
+wait 400
+stick 0 32000 3800
+wait 500
+pos br-e300n
+# E 300 (south): the East's 300 gallery
+tp 890 350 -1650 270
+look 270 0
+wait 400
+stick 0 32000 3700
+wait 500
+pos br-e300s
+# E 1400: over the tower's top; the East's 1400 gallery
+tp 890 1450 600 270
+look 270 0
+wait 400
+stick 0 32000 3700
+wait 500
+pos br-e1400
+# E 2000, roof to roof: the East roof
+tp 700 2050 -1120 270
+look 270 0
+wait 400
+stick 0 32000 4000
+wait 500
+pos br-e2000
+# E 900 (north): the rusty door at the East end (x 2400): Use, walk on (3 tries)
+tp 890 950 1470 270
+look 270 0
+wait 400
+stick 0 32000 3300
+wait 300
+pos rusty-at
+btn a 300
+wait 3000
+stick 0 32000 1200
+wait 300
+pos rusty-0
+tp 2330 950 1470 270
+wait 300
+btn a 300
+wait 3000
+stick 0 32000 1200
+wait 300
+pos rusty-1
+tp 2330 950 1470 270
+wait 300
+btn a 300
+wait 3000
+stick 0 32000 1200
+wait 300
+pos rusty-2
+# E 900 (south, wide), broken: the Middle half's pad -> the East half
+tp 890 950 -900 270
+look 270 0
+wait 400
+stick 0 32000 900
+wait 500
+pos jump-e
+wait 2500
+pos jump-e-land
+# ...and back: the East half's pad -> the Middle half
+tp 2350 950 -900 90
+look 90 0
+wait 400
+stick 0 32000 900
+wait 500
+pos jump-w
+wait 2500
+pos jump-w-land
+# drop: W 1700 (north, all glass) -> the wide W 600 below (eye ~759)
+tp -820 1750 1480 90
+look 90 0
+wait 400
+stick 0 32000 1000
+look 180 0
+wait 200
+stick 0 32000 350
+wait 2000
+pos drop-w1700n
+# drop: W 1700 (south) -> the wide W 600 (south) below (eye ~759)
+tp -890 1750 -1620 90
+look 90 0
+wait 400
+stick 0 32000 1000
+look 0 0
+wait 200
+stick 0 32000 350
+wait 2000
+pos drop-w1700s
+# drop: E 900 (north) -> the wide all-glass E 300 below (eye ~459)
+tp 890 950 1470 270
+look 270 0
+wait 400
+stick 0 32000 1000
+look 180 0
+wait 200
+stick 0 32000 350
+wait 2000
+pos drop-e900n
+# drop: E 2000 roof bridge -> the wide E 900 (south)'s Middle half (eye ~1059)
+tp 700 2050 -1120 270
+look 270 0
+wait 400
+stick 0 32000 900
+look 0 0
+wait 200
+stick 0 32000 350
+wait 2000
+pos drop-e2000
+# drop: W 600 (north, wide) off its south edge -> through the covered bridge's roof onto its deck (eye ~159)
+tp -890 650 1260 90
+look 90 0
+wait 400
+stick 0 32000 1000
+look 180 0
+wait 200
+stick 0 32000 600
+wait 2000
+pos drop-covered
+# a facade window: the West's ground floor, shoot the window at z -625 out, walk out
+tp -2600 50 -625 270
+look 270 0
+give 2
+wait 300
+equip 2
+wait 600
+trig 0 255 60
+wait 300
+trig 0 255 60
+wait 300
+trig 0 255 60
+wait 300
+trig 0 255 60
+wait 300
+trig 0 255 60
+wait 300
+trig 0 255 60
+wait 300
+trig 0 255 60
+wait 300
+trig 0 255 60
+wait 300
+trig 0 255 60
+wait 300
+shot window-broken
+stick 0 32000 1500
+wait 2500
+pos window-out
+wait 20000
+# W 600 (north): stand on its glass stretch (x -1800..-1440), shoot it out: a fall
+# into the canyon (dead). Waits out the respawn.
+tp -1300 650 1260 90
+look 90 0
+wait 400
+stick 0 32000 600
+wait 300
+pos glass-stand
+look 90 -89
+give 2
+wait 300
+equip 2
+wait 600
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+wait 3000
+pos glass-break
+wait 20000
+# W 1100, broken: walk onto the lift in the gap from the West half (try 0), ride, walk on
+tp -1800 1150 -600 270
+look 270 0
+wait 200
+track 15
+stick 0 32000 500
+wait 4500
+stick 0 32000 1800
+wait 400
+track off
+pos gaplift-0
+wait 400
+wait 11000
+# W 1100, broken: walk onto the lift in the gap from the West half (try 1), ride, walk on
+tp -1800 1150 -600 270
+look 270 0
+wait 1700
+track 15
+stick 0 32000 500
+wait 4500
+stick 0 32000 1800
+wait 400
+track off
+pos gaplift-1
+wait 400
+wait 11000
+# W 1100, broken: walk onto the lift in the gap from the West half (try 2), ride, walk on
+tp -1800 1150 -600 270
+look 270 0
+wait 3100
+track 15
+stick 0 32000 500
+wait 4500
+stick 0 32000 1800
+wait 400
+track off
+pos gaplift-2
+wait 400
+wait 11000
+# a fall into the canyon off E 300 (south)'s south edge: dead (weapon 0)
+tp 1600 350 -1650 180
+look 180 0
+wait 400
+stick 0 32000 800
+wait 4000
+pos canyon-fall
+wait 20000
+# the all-glass E 300 (north): onto it from the doorway, shoot it out: dead
+tp 820 350 1250 270
+look 270 0
+wait 400
+stick 0 32000 1500
+wait 300
+pos glass-e-stand
+look 270 -89
+give 2
+wait 300
+equip 2
+wait 600
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+wait 3000
+pos glass-e-break
+wait 20000
 
 # ---- the express lift: the Middle's ground floor -> the roof ----
 tp 0 50 0 0

@@ -198,10 +198,168 @@ for c in (cW, cE):
 MAP.lift([M, Mroof], 0, 0, wait=(250, 0))
 lift_rails(Mroof, 0, 0, ROOF, "+x")
 
-# ---- the ground floors' doorways onto the chasms (more in the next step) ----------
-MAP.door(W, cW, 1000, width=220, height=260)
-MAP.door(M, cW, 1000, width=220, height=260)
+# ---- the bridges -----------------------------------------------------------------------
+# Thin (1.6 m), no railings. Over each chasm, some come in STACKS: a wide bridge
+# (3.6 m) with a thin one above it, beside it in plan and overlapping it a little,
+# so whoever steps off the upper one's edge lands on the lower one. (Walking off an
+# edge carries you 0-2 m out: the run test.) A drop link lets the bots do it too.
+# A doorway in each facade at each end, at the bridge's height.
+BW, WIDE = 80, 180                              # a bridge's half width: thin, a stack's lower one
+STACK = WIDE + BW - 40                          # the upper one's centre, from the lower one's
+DOOR_W, DOOR_H = 200, 260
 
+
+def bridge(c, x0, x1, y, z, hw=BW, glass=None, tex=None):
+    """A deck from x0 to x1 at height y, centred on z: stone with a steel keel
+    under it (drawn only). glass = (gx0, gx1): that stretch is a breakable glass
+    pane instead (or "all")."""
+    tex = tex or TEX["stone"]
+    if glass == "all":
+        glass = (x0, x1)
+    if glass:
+        gx0, gx1 = glass
+        for a, b in ((x0, gx0), (gx1, x1)):
+            if b > a:
+                c.block((a, y - SLAB, z - hw), (b, y, z + hw), tex=tex, top=TEX["deck"])
+        # the pane(s), at most ~8 m each, on two steel rails (drawn only)
+        n = max(1, round((gx1 - gx0) / 800))
+        for k in range(n):
+            a, b = gx0 + (gx1 - gx0) * k / n, gx0 + (gx1 - gx0) * (k + 1) / n
+            MAP.glass_pane((a, y, z - hw), (b, y, z + hw))
+        for zz in (z - hw, z + hw - 20):
+            c.block((gx0, y - 30, zz), (gx1, y - 2, zz + 20), tex=TEX["steel"], collide=False)
+    else:
+        c.block((x0, y - SLAB, z - hw), (x1, y, z + hw), tex=tex, top=TEX["deck"])
+    for k in ((0,) if hw <= BW else (-hw / 2, hw / 2)):   # the keel(s)
+        c.block((x0, y - SLAB - 50, z + k - 15), (x1, y - SLAB, z + k + 15), tex=TEX["steel"], collide=False)
+
+
+def ends(c, near, far, y, z, width=DOOR_W, **door):
+    """The doorways at both ends of a bridge over chasm c (near and far: the
+    buildings' rooms), at height y and z."""
+    for r in (near, far):
+        if r is not None:
+            MAP.door(r, c, z, width=width, height=DOOR_H, bottom=y, **door)
+
+
+def stack(c, near, far, x0, x1, low, high, z, side, drop_x, low_glass=None, high_glass=None):
+    """A stack: the wide bridge at height `low` centred on z, the thin one at
+    `high` beside it on `side` (+1: north, -1: south), and a drop link at drop_x."""
+    zh = z + side * STACK
+    bridge(c, x0, x1, low, z, hw=WIDE, glass=low_glass)
+    ends(c, near, far, low, z, width=2 * WIDE - 40)
+    bridge(c, x0, x1, high, zh, glass=high_glass)
+    ends(c, near, far, high, zh)
+    edge = zh - side * BW
+    MAP.drop((drop_x, high, edge + side * 15), (drop_x, low, edge - side * 80))
+    return zh
+
+
+# Chasm W (x -2400..-840): heights 0, 600, 1100, 1700.
+#   north  the covered bridge (0, z 1000); over its north half the wide 600 bridge
+#          with a glass stretch, beside which the all-glass 1700 bridge: a stair
+#          of drops down to the covered bridge's deck (its roof lets you through)
+#   south  a stack: the wide 600 bridge, the thin 1700 beside it to the south
+#   z -600 1100, broken: a lift in the gap, beside the chasm's tower
+cwx0, cwx1 = -C1, -C0
+# the covered bridge (G5's), 0 at z 1000: wider, posts, a roof that is drawn only
+# (whoever drops onto it from above falls through onto the deck), blast doors
+bridge(cW, cwx0, cwx1, 0, 1000, hw=120)
+for zz in (1000 - 120, 1000 + 100):
+    for x in (-2100, -1620, -1140):
+        cW.block((x - 15, 0, zz), (x + 15, 270, zz + 20), tex=TEX["steel"])
+cW.block((cwx0, 270, 1000 - 140), (cwx1, 300, 1000 + 140), tex=TEX["steel"], collide=False)
+ends(cW, W, M, 0, 1000, width=240, slider=True)
+W600N = 1000 + 120 + WIDE - 40                  # the wide 600 bridge overlaps the covered one's north edge
+stack(cW, W, M, cwx0, cwx1, HW[0], HW[2], W600N, +1, -1200, low_glass=(-1800, -1440), high_glass="all")
+MAP.drop((-1100, HW[0], W600N - WIDE + 15), (-1100, 0, 1000))      # the wide 600 -> the covered bridge
+stack(cW, W, M, cwx0, cwx1, HW[0], HW[2], -1400, -1, -1600)
+# the broken bridge at 1100: the West half level, a 3 m gap, the Middle half a
+# slope from 900 up to 1100; a platform as big as the gap rises and falls between
+# 900 and 1100 (people ride it up or down; while it is away the gap is open)
+GAP0, GAP1 = -1700, -1400
+bridge(cW, cwx0, GAP0, HW[1], -600)
+cW.ramp((GAP1, 900 - SLAB, -600 - BW), (cwx1, HW[1], -600 + BW), up="+x", tex=TEX["stone"], top=TEX["deck"],
+        thick=SLAB)
+MAP.shuttle(((GAP0 + GAP1) / 2, HW[1], -600), ((GAP0 + GAP1) / 2, 900, -600), size=(GAP1 - GAP0, 2 * BW),
+            waits=[(-(GAP1 - GAP0) / 2 - 150, 0), ((GAP1 - GAP0) / 2 + 150, 0)])
+ends(cW, W, M, HW[1], -600)
+# the chasm's tower: a pillar from the canyon floor to 2600, beside the broken
+# bridge (its top is reached by teleport: R4)
+TWR_W = (-2050, -1050, -1750, -700)
+cW.block((TWR_W[0], BOTTOM, TWR_W[1]), (TWR_W[2], 2600, TWR_W[3]), tex=TEX["facade"], top=TEX["deck"])
+depths["W"].block((TWR_W[0], DEEP, TWR_W[1]), (TWR_W[2], BOTTOM, TWR_W[3]), tex=TEX["rock"])
+
+# Chasm E (x 840..2400): heights 300, 900, 1400, 2000 (roof to roof).
+#   north  a stack: the wide all-glass 300 bridge, the thin 900 beside it with a
+#          RUSTY door at its East end
+#   south  a stack: the wide 900 bridge, broken by a 5 m gap with a JUMP PAD on
+#          each side; the thin roof-to-roof bridge (2000) beside it. And 300.
+#   z 600  1400, across the chasm's tower (its top is part of the bridge)
+cex0, cex1 = C0, C1
+E900N = stack(cE, M, None, cex0, cex1, HE[0], HE[1], 1250, +1, 1600, low_glass="all")
+MAP.door(E, cE, 1250, width=2 * WIDE - 40, height=DOOR_H, bottom=HE[0])
+MAP.door(E, cE, E900N, width=DOOR_W, height=DOOR_H, bottom=HE[1], slider=True, rusty=True)
+JG0, JG1 = 1350, 1850                         # the jump gap
+E900S = -900
+bridge(cE, cex0, JG0, HE[1], E900S, hw=WIDE)
+bridge(cE, JG1, cex1, HE[1], E900S, hw=WIDE)
+ends(cE, M, E, HE[1], E900S, width=2 * WIDE - 40)
+cE.jump_pad((JG0 - 100, HE[1], E900S), (JG1 + 50, HE[1], E900S), apex=180)   # lands ~2 m past its target
+cE.jump_pad((JG1 + 100, HE[1], E900S), (JG0 - 50, HE[1], E900S), apex=180)
+E2000 = E900S - STACK                           # roof to roof (the roofs open onto the chasm)
+bridge(cE, cex0, cex1, ROOF, E2000)
+MAP.drop((1100, ROOF, E2000 + BW - 15), (1100, HE[1], E2000 + BW + 80))
+bridge(cE, cex0, cex1, HE[0], -1650)
+ends(cE, M, E, HE[0], -1650)
+TWR_E = (1450, 450, 1800, 750)
+cE.block((TWR_E[0], BOTTOM, TWR_E[1]), (TWR_E[2], HE[2], TWR_E[3]), tex=TEX["facade"], top=TEX["deck"])
+depths["E"].block((TWR_E[0], DEEP, TWR_E[1]), (TWR_E[2], BOTTOM, TWR_E[3]), tex=TEX["rock"])
+bridge(cE, cex0, TWR_E[0], HE[2], 600)
+bridge(cE, TWR_E[2], cex1, HE[2], 600)
+ends(cE, M, E, HE[2], 600)
+
+# ---- glass walls -----------------------------------------------------------------------
+# Each facade: a row of breakable windows (450 wide, Grid's window glass, with
+# pillars between them) along each gallery and the ground floor, wherever no
+# bridge's doorway is near. Shoot one out to drop or jump onto a bridge.
+def glass_wall(r, c, y, z0, z1, height, pane=450, gap=50):
+    """Floor-to-head glass from z0 to z1 in the wall between rooms r and c, at
+    floor height y: panes `pane` wide with `gap` of wall between them. A broken
+    pane is a way out (a 240-high hole is passable; with a sill or at 200 high
+    the player stayed inside)."""
+    z = z0
+    while z + pane <= z1:
+        MAP.glass_window(r, c, z + pane / 2, width=pane, height=height, bottom=y)
+        z += pane + gap
+
+
+def free_spans(r, c, y, keep=350):
+    """The stretches of the wall between r and c at height y that are clear of
+    doorways (and `keep` units from them)."""
+    busy = []
+    for op in MAP.openings:
+        if {op.a, op.b} == {r, c} and op.axis == 0:
+            y0, z0, y1, z1 = op.rect               # (an opening in an x wall: (y, z) corners)
+            if y0 < y + 300 and y1 > y:
+                busy.append((z0 - keep, z1 + keep))
+    spans, z = [], -Z + 150
+    for b0, b1 in sorted(busy) + [(Z - 150, Z)]:
+        if b0 > z:
+            spans.append((z, b0))
+        z = max(z, b1)
+    return spans
+
+
+# the laser window: the Middle's top west gallery, beside the all-glass bridge's
+# doorway (shots and looks pass, people don't)
+MAP.laser_gate(M, cW, 500, width=500, height=220, beams=5, bottom=HW[2])
+for r, c, heights in ((W, cW, [0] + HW), (M, cW, [0] + HW), (M, cE, [0] + HE), (E, cE, [0] + HE)):
+    for y, above in zip(heights, heights[1:] + [CEIL + SLAB]):
+        height = min(240, above - SLAB - y - 10)
+        for z0, z1 in free_spans(r, c, y):
+            if z1 - z0 >= 450:
+                glass_wall(r, c, y, z0, z1, height)
 # ---- spawns and weapons (provisional) ---------------------------------------------------
 MAP.spawn((-3000, 0, 1200), 90)
 MAP.spawn((-3000, 0, -1200), 90)

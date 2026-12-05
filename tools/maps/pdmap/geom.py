@@ -414,7 +414,7 @@ class Map:
         self.lifts.append(dict(stops=[(x, r.lo[1], z) for r in rooms], waits=waits,
                                exclude=(x - hx, z - hz, x + hx, z + hz)))
 
-    def shuttle(self, a, b, size=(280, 160), wait=150):
+    def shuttle(self, a, b, size=(280, 160), wait=150, waits=None):
         """A moving platform (Base's lift) running back and forth between stops
         a and b, given as the platform's centre (x, y = the floor it is flush
         with, z): it bridges a gap, e.g. between the two halves of a broken
@@ -425,13 +425,18 @@ class Map:
         leaves a gap people fall through. Nothing is cut out of the map. The
         bots wait `wait` units back from each stop's end, on the side away from
         the other stop, and ride it. (Give the two stops different heights: the
-        bots seem to judge "the platform is here" by its height.)"""
+        bots seem to judge "the platform is here" by its height.)
+        Sideways runs carry the bots but NOT players (the engine only carries a
+        player up and down): for a gap people cross, use a lift IN the gap (the
+        stops above each other, size = the gap) and give `waits`, one (dx, dz)
+        from each stop's centre: where the bots wait for it on each side."""
         a, b = tuple(a), tuple(b)
         dx, dz = b[0] - a[0], b[2] - a[2]
         n = math.hypot(dx, dz) or 1.0
         ux, uz = dx / n, dz / n
         back = size[0] / 2 + wait
-        waits = [(-ux * back, -uz * back), (ux * back, uz * back)]
+        if waits is None:
+            waits = [(-ux * back, -uz * back), (ux * back, uz * back)]
         along_x = abs(dx) >= abs(dz)
         hx, hz = (size[0] / 2, size[1] / 2) if along_x else (size[1] / 2, size[0] / 2)
         self.lifts.append(dict(stops=[a, b], waits=waits, half=(hx, hz),
