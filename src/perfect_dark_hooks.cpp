@@ -1131,6 +1131,9 @@ void PdHookSwapCredit(PPCRegister& r3) { r3.u64 = PdSwapCredit(HookBase(), r3.u3
 // 0 = none; every PC, for every throw): a Swap Mine joins the list (main.cpp PdSwapMineMade).
 void PdHookSwapMineMade(PPCRegister& r30) { PdSwapMineMade(HookBase(), r30.u32); }
 
+// The local throw sub_8217EEA8, after its prologue: this PC's player is throwing now.
+void PdHookSwapLocalThrow() { pd::swap::g_local_throw_frame = pd::player::LoadU32(HookBase(), pd::player::kLevelFrames) + 1; }
+
 // weapon_get_pickup_ammo_qty (sub_8220CB10) at its exit (0x8220CD60; r3 = the rounds, r31 =
 // the weapon object): a Swap Mine pickup's mines (main.cpp PdSwapPickupAmount).
 void PdHookSwapPickupAmount(PPCRegister& r3, PPCRegister& r31) {

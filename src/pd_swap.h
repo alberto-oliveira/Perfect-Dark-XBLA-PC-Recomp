@@ -196,6 +196,8 @@ constexpr uint32_t kAmmoTypes = 0x825CDAA8;  // g_AmmoTypes, 12 bytes a type, +0
 constexpr uint32_t kAmmoTypeSize = 12;
 constexpr uint32_t kAmmoType = 0x1F;         // AMMOTYPE_1F
 constexpr int32_t kCarryMost = 10;           // mines a player can carry (a remote mine's)
+constexpr uint32_t kHandLoadedAmmo = 544;    // a hand's s32 loadedammo[0] (its clip)
+constexpr uint32_t kPlayerAmmoHeld = 6096;   // the player's s32 ammoheldarr[type] (the reserve)
 constexpr uint32_t kEntryAmmoType = 1;       // the multiplayer table entry: its crates' ammo type
 // The entry's byte 5, bit 0x80 ("give weapon"): set, the slot's spawn points get the weapon
 // itself lying on the floor (sub_821FE370 makes the object only then, 0x821FE530). Guns have
@@ -286,8 +288,16 @@ inline bool MineLive(const uint8_t* base, const Mine& m) {
   if (!m.obj || !m.prop) return false;
   if (pl::LoadU32(base, m.obj + kObjProp) != m.prop || pl::LoadU32(base, m.prop + kPropObj) != m.obj) return false;
   if (base[m.obj + kObjWeaponNum] != kWeapon) return false;
+  // Every placed mine was made uncollectable (PdSwapMineMade). A Swap Mine without that flag at
+  // the same address is a new object in the freed mine's slot: a dropped Swap Mine (a disarmed
+  // or killed holder's), which is a pickup, not a mine.
+  if ((pl::LoadU32(base, m.obj + kObjFlags) & kObjFlagUncollectable) == 0) return false;
   return (pl::LoadU32(base, m.obj + kObjHidden) & kHiddenDeleting) == 0;
 }
+
+// The level frame (+1) of this PC's player's last own throw (the local throw's hook), 0 =
+// none pending: a new mine owned by this PC's player is accepted only from that throw.
+inline uint32_t g_local_throw_frame = 0;
 
 // The oldest live mine of player `owner` (nullptr = none).
 // The sync id its copies share (the game's, -1 = none).

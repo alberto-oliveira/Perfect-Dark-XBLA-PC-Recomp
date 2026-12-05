@@ -1219,6 +1219,13 @@ address = 0x821760A4
 name = "PdHookSlowChargeDrain"
 registers = ["r8", "r10", "r11"]
 
+# The local throw sub_8217EEA8 (this PC's own player's throws only; replays and simulants
+# have their own callers of the maker), after its prologue: the mine the maker makes next
+# may belong to this PC's player (PdSwapMineMade refuses one that comes from anywhere else).
+[[midasm_hook]]
+address = 0x8217EEB8
+name = "PdHookSwapLocalThrow"
+
 # weapon_get_pickup_ammo_qty sub_8220CB10 at its exit (0x8220CD60; r3 = the rounds a weapon
 # pickup gives, r31 = the weapon object, 0 on its error path): it knows only the game's own
 # ammo types, so a Chronos pickup gives one clip (PdHookSlowPickupAmmo).

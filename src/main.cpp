@@ -3397,6 +3397,54 @@ void PdSwapFrame(uint8_t* base) {
       REXLOG_INFO("[swap] TEMP pickup at {:.0f} {:.0f} {:.0f}", at.x, at.y, at.z);
     }
   }
+  // The left hand is the detonator, but the equip loads a mine into it too (the remote mine
+  // doesn't do that, and it isn't found where): that mine is never thrown, and with 1 mine
+  // left the right hand stays empty, so only the detonator shows. It goes back to the reserve,
+  // where the right hand's reload finds it.
+  if (base[me + swap::kPlayerWeapon] == swap::kWeapon) {
+    const uint32_t left_clip = me + pd::custom::kHandLeft + swap::kHandLoadedAmmo;
+    const int32_t in_left = int32_t(pl::LoadU32(base, left_clip));
+    if (in_left > 0) {
+      const uint32_t reserve = me + swap::kPlayerAmmoHeld + swap::kAmmoType * 4;
+      pl::StoreU32(base, reserve, pl::LoadU32(base, reserve) + uint32_t(in_left));
+      pl::StoreU32(base, left_clip, 0);
+    }
+  }
+  {  // TEMP_SWAP: this PC's player's mine count, and a dropped Swap Mine in a freed mine's slot
+    static int last_count = -1;
+    const int count = swap::CountMines(base, 0);
+    if (count != last_count) {
+      last_count = count;
+      REXLOG_INFO("[swap] TEMP my mines: {}", count);
+    }
+    static uint32_t last_dropped = 0;
+    for (const swap::Mine& m : swap::g_mines) {
+      if (m.obj && m.obj != last_dropped && pl::LoadU32(base, m.obj + swap::kObjProp) == m.prop &&
+          base[m.obj + swap::kObjWeaponNum] == swap::kWeapon &&
+          (pl::LoadU32(base, m.obj + swap::kObjFlags) & swap::kObjFlagUncollectable) == 0) {
+        last_dropped = m.obj;
+        REXLOG_INFO("[swap] TEMP a collectable Swap Mine sits in mine {:08X}'s slot (owner {}): not a mine", m.obj,
+                    PdSwapName(base, m.owner));
+      }
+    }
+  }
+  {  // TEMP_SWAP: the hand's ammo whenever it changes (the first-person model research)
+    namespace cw = pd::custom;
+    const uint8_t weapon = base[me + swap::kPlayerWeapon];
+    const int32_t right = int32_t(pl::LoadU32(base, me + cw::kPlayerHands + 544));
+    const int32_t left = int32_t(pl::LoadU32(base, me + cw::kHandLeft + 544));
+    const int32_t own = int32_t(pl::LoadU32(base, me + 6096 + swap::kAmmoType * 4));
+    const int32_t remote = int32_t(pl::LoadU32(base, me + 6096 + 0x0C * 4));
+    const int32_t state = int32_t(pl::LoadU32(base, me + cw::kPlayerHands + 1540));
+    static std::string last;
+    char text[160];
+    std::snprintf(text, sizeof(text), "weapon %02X clip right %d left %d reserve 1F %d 0C %d hand state %d", weapon, right,
+                  left, own, remote, state);
+    if (last != text && (weapon == swap::kWeapon || weapon == 34)) {
+      last = text;
+      REXLOG_INFO("[swap] TEMP ammo {}", text);
+    }
+  }
   for (int n = 0; n < 8; ++n) {
     if (swap::Holds(base, n)) swap::g_held_frame[n] = frame + 1;
     if (swap::BotHolds(base, 8 + n)) {
@@ -3501,6 +3549,14 @@ void PdSwapMineMade(uint8_t* base, uint32_t obj) {
   m.owner = pd::chr::MpNumberOfChrIndex(base, int(pl::LoadU32(base, obj + swap::kObjHidden) >> 28));
   if (m.owner < 0) return;
   m.frame = pl::LoadU32(base, pl::kLevelFrames);
+  // This PC's own player's mine comes only from its own throw, which calls the maker at once
+  // (g_local_throw_frame = that frame + 1).
+  const uint32_t local_throw = swap::g_local_throw_frame;
+  swap::g_local_throw_frame = 0;
+  if (m.owner == 0 && (local_throw == 0 || m.frame >= local_throw)) {
+    REXLOG_INFO("[swap] TEMP mine {:08X} owned by this PC's player but not from its throw: ignored", obj);  // TEMP_SWAP
+    return;
+  }
   m.uses_left = swap::g_rules.mine_uses;
   m.thrown_y = pl::LoadVec(base, prop + pl::kPropPos).y;
   // A thrown weapon object can be picked up by walking over it (obj_test_for_pickup): test
