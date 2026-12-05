@@ -533,10 +533,22 @@ def build(m, report=None, mats=None):
         fixed.append((Pad(pos=(int(tx), int(ty) + 50, int(tz))), [], True, []))
 
     from . import waypoints
-    # Walls the bots can't cross that are objects, not tiles: laser gates, and
-    # free-standing upright glass (railings: the waypoints would otherwise link
-    # straight through them, and the bots press into the glass).
-    blockers = [a["opening"].polygon() for kind, a in m.objects if kind == "laser"]
+    # No waypoints on a glazed window's sill (the floor of its tunnel through the
+    # wall): the bots would walk into the glass to reach them.
+    for kind, a in m.objects:
+        if kind == "glass":
+            op = a["opening"]
+            lo_a, hi_a = sorted((op.near, op.coord))
+            if op.axis == 0:                       # rect = (y0, z0, y1, z1)
+                y0, z0, y1, z1 = op.rect
+                exclude.append((lo_a - 1, z0 - 1, hi_a + 1, z1 + 1, y0 - 10, y1))
+            elif op.axis == 2:                     # rect = (x0, y0, x1, y1)
+                x0, y0, x1, y1 = op.rect
+                exclude.append((x0 - 1, lo_a - 1, x1 + 1, hi_a + 1, y0 - 10, y1))
+    # Walls the bots can't cross that are objects, not tiles: laser gates, glazed
+    # windows, and free-standing upright glass (railings): the waypoints would
+    # otherwise link straight through them, and the bots press into the glass.
+    blockers = [a["opening"].polygon() for kind, a in m.objects if kind in ("laser", "glass")]
     for kind, a in m.objects:
         if kind == "glass_pane" and not a["flat"]:
             (x0, y0, z0), (x1, y1, z1) = a["lo"], a["hi"]

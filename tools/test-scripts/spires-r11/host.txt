@@ -46,16 +46,16 @@ look 270 0
 stick 0 32000 1500
 wait 500
 pos lift-B-off
-# ---- lift C: from the bridge at 0 onto the platform, up to 600, off
-tp -990 50 1040 180
-look 180 0
+# ---- lift C: from the bridge at 600 onto the platform, up to 1100, off
+tp -990 650 -1350 0
+look 0 0
 wait 500
-waitlift -940 780 < 15 40
+waitlift -940 -1120 < 615 40
 lifts C-low
-stick 0 32000 550
+stick 0 32000 500
 wait 300
 pos lift-C-on
-waitpos y > 660 40
+waitpos y > 1160 40
 look 270 0
 stick 0 32000 1500
 wait 500

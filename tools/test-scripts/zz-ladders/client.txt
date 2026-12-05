@@ -1,0 +1,11 @@
+# Scenario "zz-ladders" (TEMP): the client presses Ready and waits
+# ground floor until the host is done.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+log zz-ladders: client in the match
+wait 2000
+tp 3300 50 1800 180
+waitsignal host-done 1 300
+log zz-ladders: client END

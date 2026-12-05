@@ -236,7 +236,7 @@ class Room:
         self.solids.append(("pit", dict(lo=tuple(lo), hi=tuple(hi), tex=tex, die=False)))
         return self
 
-    def ladder(self, lo, hi, top, tex=0xE3, face=None):
+    def ladder(self, lo, hi, top, tex=0xE3, face=None, bots=True):
         """A ladder: a vertical rect from lo to hi (one horizontal axis is
         constant: the ladder's plane, a few units in front of a wall), climbed
         by walking into it. top = where you step off at the top (x, y = that
@@ -244,7 +244,13 @@ class Room:
         0xE3 is Warehouse's ladder (rails and a rung, see-through between).
         face: the side the climber stands on ("+x", "-x", "+z", "-z"); by
         default away from the room's nearer wall. Give it for a ladder on a
-        block standing in the room (a post)."""
+        block standing in the room (a post).
+        bots=False: no waypoints, the bots leave it alone. bots="down": only a
+        one-way link from the top to the foot, as a drop down the hatch it
+        climbs through: the bots never go up, but one that got up there anyway
+        (it walked into the ladder, or a teleporter put it there) gets down.
+        (Spires: bots routed up ladders whose top is stepped off backwards
+        through a hatch stalled at the foot or at the top.)"""
         lo, hi = tuple(lo), tuple(hi)
         axis = 0 if lo[0] == hi[0] else 2
         if face is not None:
@@ -257,7 +263,10 @@ class Room:
         self.solids.append(("ladder", dict(lo=lo, hi=hi, tex=tex, axis=axis, sign=sign)))
         bottom = [(lo[0] + hi[0]) / 2, lo[1], (lo[2] + hi[2]) / 2]
         bottom[axis] += sign * 70
-        self.map.ladders.append(dict(bottom=tuple(bottom), top=tuple(top)))
+        if bots == "down":
+            self.map.drop(top, bottom)
+        elif bots:
+            self.map.ladders.append(dict(bottom=tuple(bottom), top=tuple(top)))
         return self
 
     def teleporter(self, pos, dest, facing=0, radius=60, tex=0xDA7):

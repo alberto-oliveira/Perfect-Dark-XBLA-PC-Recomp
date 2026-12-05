@@ -110,11 +110,14 @@ wait 400
 stick 0 32000 3200
 wait 400
 pos ramp-w3
-# West: up the outer wall's ladder through the hatch: the roof (2000)
-tp -3250 1750 -550 90
-look 90 0
+# West: up the ladder on the post under the hatch (facing in), off forwards: the roof (2000)
+tp -3340 1750 -550 270
+look 270 0
 wait 400
-stick 0 32000 5000
+until y > 2120 30
+stick 0 32000 300
+end
+stick 0 32000 500
 wait 400
 pos ladder-w
 # East: ground -> 300: the landing at 300, z ~ -950
@@ -138,11 +141,14 @@ wait 400
 stick 0 32000 2600
 wait 400
 pos ramp-e3
-# East: the ladder onto the roof (2000)
-tp 3250 1450 -750 270
-look 270 0
+# East: the ladder on the post under the hatch (facing in) onto the roof (2000)
+tp 3340 1450 -750 90
+look 90 0
 wait 400
-stick 0 32000 6000
+until y > 2120 30
+stick 0 32000 300
+end
+stick 0 32000 500
 wait 400
 pos ladder-e
 # Middle: ground -> 300 east gallery
@@ -557,7 +563,7 @@ pos weapon13-floor300
 tp 1600 2050 -1180 0
 wait 1200
 pos weapon14-floor2000
-tp -2250 1150 -935 0
+tp -1820 1150 -940 180
 wait 1200
 pos weapon15-floor1100
 
@@ -888,16 +894,16 @@ look 270 0
 stick 0 32000 1500
 wait 500
 pos lift-B-off
-# ---- lift C: from the bridge at 0 onto the platform, up to 600, off
-tp -990 50 1040 180
-look 180 0
+# ---- lift C: from the bridge at 600 onto the platform, up to 1100, off
+tp -990 650 -1350 0
+look 0 0
 wait 500
-waitlift -940 780 < 15 40
+waitlift -940 -1120 < 615 40
 lifts C-low
-stick 0 32000 550
+stick 0 32000 500
 wait 300
 pos lift-C-on
-waitpos y > 660 40
+waitpos y > 1160 40
 look 270 0
 stick 0 32000 1500
 wait 500

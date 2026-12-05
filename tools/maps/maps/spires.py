@@ -177,12 +177,18 @@ def end_building(side, name, tex, light, heights):
     roof.light((side * 2900, ROOF + 400, 0), AURORA, 2400)
     MAP.connect(roof, chasm["W" if side < 0 else "E"], (min(ax0, -C1), ROOF, -Z), (max(ax1, C1), TOP, Z))
     hz = z3 - 150                                # the ladder's z
-    wall_x = side * UX
     hx0, hx1 = xs(side, UX - 140, UX)
     MAP.connect(a, roof, (hx0, CEIL, hz - 70), (hx1, ROOF, hz + 70))
-    lx = wall_x - side * 4
+    # The ladder is on a steel post under the hatch's inner edge, facing the outer
+    # wall: the climber stands between the two, faces inwards, and at the top steps
+    # forward off the ceiling slab's edge onto the roof, as on Warehouse's ladders.
+    # (On the outer wall, which goes on up, he stopped in the hatch and had to turn
+    # round to get off: the bots can't, and stayed at its foot.)
+    px0, px1 = xs(side, UX - 160, UX - 140)
+    a.block((px0, h3, hz - 60), (px1, CEIL, hz + 60), tex=TEX["steel"])
+    lx = side * (UX - 136)
     a.ladder((lx, h3, hz - 50), (lx, ROOF, hz + 50), top=(side * (UX - 220), ROOF, hz),
-             face="-x" if side > 0 else "+x")
+             face="+x" if side > 0 else "-x")
     return a, roof
 
 
@@ -363,7 +369,8 @@ for zz in (1000 - COV_HW, 1000 + COV_HW - 20):
 for k in range(2):                              # two panes of ~7.8 m
     a = cwx0 + (cwx1 - cwx0) * k / 2
     b = cwx0 + (cwx1 - cwx0) * (k + 1) / 2
-    MAP.glass_pane((a, COV_ROOF, 1000 - COV_HW - 20), (b, COV_ROOF, 1000 + COV_HW + 20), walkable=False)
+    # exactly as wide as the deck: lift C runs up right beside it
+    MAP.glass_pane((a, COV_ROOF, 1000 - COV_HW), (b, COV_ROOF, 1000 + COV_HW), walkable=False)
 ends(cW, W, M, 0, 1000, width=240, slider=True)
 W600N = 1000 + COV_HW + WIDE - 40               # the wide 600 bridge overlaps the covered one's north edge
 stack(cW, W, M, cwx0, cwx1, HW[0], HW[2], W600N, +1, -1200, low_glass=(-1800, -1440), high_glass="all")
@@ -387,14 +394,15 @@ hollow_tower(cW, TWR_W, HW[1], 2600, [TW_MID, 2600], {
     "+x": [passage, (-940, win_hi[0], -810, win_hi[1])],
     "-z": [(-1960, win_lo[0], -1840, win_lo[1])],
     "+z": [(-1960, win_hi[0], -1840, win_hi[1])],
-    f"floor {TW_MID}": [(-1960, -840, -1840, -740)],          # over the first ladder (100 deep)
-    "floor 2600": [(-1910, -1010, -1790, -910)],              # over the second
+    f"floor {TW_MID}": [(-1970, -840, -1830, -740)],          # over the first ladder (100 deep)
+    "floor 2600": [(-1910, -1010, -1790, -910)],              # over the second (the wall is its east side)
 }, ((150, 190, 200), 450))
-cW.ladder((-1950, HW[1], -744), (-1850, TW_MID, -744), top=(-1900, TW_MID, -950), face="-z")
-cW.ladder((-1900, TW_MID, -1006), (-1800, 2600, -1006), top=(-1850, 2600, -800), face="+z")
+cW.ladder((-1940, HW[1], -744), (-1860, TW_MID, -744), top=(-1900, TW_MID, -950), face="-z", bots="down")
+cW.ladder((-1880, TW_MID, -1006), (-1800, 2600, -1006), top=(-1850, 2600, -800), face="+z", bots="down")
 # A climber faces the wall: where an open top has no wall above the ladder he walks
 # straight over its edge into the chasm. A parapet over each top hatch stops him
-# there (as the end buildings' roof ladders, whose wall goes on up).
+# there (as the end buildings' roof ladders, whose wall goes on up). The ladders are
+# 80 wide in hatches 140 wide: a bot climbing at a ladder's edge hit the slab.
 PARAPET = 120
 cW.block((-1930, 2600, TWR_W[1]), (-1770, 2600 + PARAPET, TWR_W[1] + T), tex=TEX["facade"], top=TEX["deck"])
 depths["W"].block((TWR_W[0], DEEP, TWR_W[1]), (TWR_W[2], BOTTOM, TWR_W[3]), tex=TEX["rock"])
@@ -432,10 +440,10 @@ passage = (600 - 120, HE[2], 600 + 120, HE[2] + DOOR_H)
 hollow_tower(cE, TWR_E, HE[2], TE_TOP, [TE_TOP], {
     "-x": [passage], "+x": [passage],
     "-z": [(1560, HE[2] + 90, 1690, HE[2] + 210)],
-    f"floor {TE_TOP}": [(1565, 610, 1685, 710)],
+    f"floor {TE_TOP}": [(1555, 610, 1695, 710)],
 }, ((150, 190, 200), 400))
-cE.ladder((1575, HE[2], 706), (1675, TE_TOP, 706), top=(1625, TE_TOP, 520), face="-z")
-cE.block((1545, TE_TOP, TWR_E[3] - T), (1705, TE_TOP + PARAPET, TWR_E[3]), tex=TEX["facade"], top=TEX["deck"])
+cE.ladder((1585, HE[2], 706), (1665, TE_TOP, 706), top=(1625, TE_TOP, 520), face="-z", bots="down")
+cE.block((1535, TE_TOP, TWR_E[3] - T), (1715, TE_TOP + PARAPET, TWR_E[3]), tex=TEX["facade"], top=TEX["deck"])
 bridge(cE, cex0, TWR_E[0], HE[2], 600)
 bridge(cE, TWR_E[2], cex1, HE[2], 600)
 ends(cE, M, E, HE[2], 600)
@@ -461,8 +469,10 @@ def outside_lift(c, room, x, z, low, high, low_wait, high_wait, doorway=True):
 outside_lift(cW, W, -C1 + LIFT_SIZE / 2, W1100 - BW - LIFT_SIZE / 2, HW[1], HW[2], (50, 180), (-250, 0))
 # B: beside E 300 (south)'s East end, up to the East's 900 gallery
 outside_lift(cE, E, C1 - LIFT_SIZE / 2, -1650 + BW + LIFT_SIZE / 2, HE[0], HE[1], (-50, -180), (250, 0))
-# C: beside the covered bridge's Middle end, up to the Middle's 600 west gallery
-outside_lift(cW, M, -C0 - LIFT_SIZE / 2, 1000 - COV_HW - LIFT_SIZE / 2, 0, HW[0], (-50, 260), (250, 0))
+# C: beside W 600 (south, wide)'s Middle end, up to the Middle's 1100 west gallery. (Not
+# beside the covered bridge: whoever stepped out while the platform was down landed
+# on its glass roof, and a bot can't get off that.)
+outside_lift(cW, M, -C0 - LIFT_SIZE / 2, -1400 + WIDE + LIFT_SIZE / 2, HW[0], HW[1], (-50, -230), (250, 0))
 # D: beside E 1400's Middle end, up onto the Middle's roof
 outside_lift(cE, Mroof, C0 + LIFT_SIZE / 2, 600 - BW - LIFT_SIZE / 2, HE[2], ROOF, (50, 180), (-250, 0),
              doorway=False)
@@ -520,10 +530,10 @@ hollow_tower(Mroof, TWR_M, ROOF, 2600, [2600], {
     "+z": [(-80, ROOF, 80, ROOF + 220)],
     "+x": [(-1560, ROOF + 100, -1440, ROOF + 220), (-1560, ROOF + 350, -1440, ROOF + 470)],
     "-z": [(-60, ROOF + 230, 60, ROOF + 350)],
-    "floor 2600": [(-110, -1560, -10, -1440)],
+    "floor 2600": [(-110, -1570, -10, -1430)],
 }, ((130, 190, 255), 400))
-Mroof.ladder((-106, ROOF, -1550), (-106, 2600, -1450), top=(60, 2600, -1500), face="+x")
-Mroof.block((TWR_M[0], 2600, -1580), (TWR_M[0] + T, 2600 + PARAPET, -1420), tex=TEX["facade"], top=TEX["deck"])
+Mroof.ladder((-106, ROOF, -1540), (-106, 2600, -1460), top=(60, 2600, -1500), face="+x", bots="down")
+Mroof.block((TWR_M[0], 2600, -1590), (TWR_M[0] + T, 2600 + PARAPET, -1410), tex=TEX["facade"], top=TEX["deck"])
 # Jump pads across each chasm, roof to roof, both ways. The sideways push tops out
 # at ~11.7 units per 60th (measured: asking for 12.8 or 14 flew the same ~1890), so a
 # long jump needs a long flight: pads near the edges (~19.5 m to fly) and a 11.5 m
@@ -599,6 +609,9 @@ for pos in (
     (620, HE[1], 0),                # 12 slot 1: the Middle's 900 east gallery
     (1600, HE[0], -1650),           # 13 slot 2: on E 300 (south)
     (1600, ROOF, E2000),            # 14 slot 3: on E 2000 (roof to roof)
-    (-2250, HW[1], W1100),          # 15 slot 4: on W 1100, west of the tower
+    (-1820, HW[1], -980),           # 15 slot 4: on W 1100, in the tower's south-east corner
+                                    #    (out of sight of the West's windows: bots that saw it
+                                    #    walked into the glass; away from the ladder's foot: a
+                                    #    bot fetching it walked into the ladder and up)
 ):
     MAP.weapon(pos)
