@@ -39,30 +39,83 @@ stick 0 32000 1200
 wait 1000
 pos a52-through
 shot a52-side
-# ---- B: as a person would: press action at the bottom doors (close up), keep
-# walking in; inside, turn to the top doorway (+z) and press action; on arrival press
-# again and walk out. Tracked. ----
-tp 0 50 -260 0
+# ---- B: the elevator, as a person uses it. A player touching a lift door blocks
+# it (the halves can't slide), so stand ~1 m back, Use, wait, walk to the cab's
+# centre and stand still: the cab leaves once its doors close, and the arrival
+# stop's doors open by themselves for ~5 s. Up (bottom doorway +z), then down. ----
+tp 0 50 300 180
+look 180 0
+wait 1000
+track 30
+btn a 300
+wait 7000
+pos b-called
+shot b-called
+stick 0 32000 500
+wait 700
+pos b-in-cab
+shot b-in-cab
+wait 5000
+pos b-top
+shot b-top
+stick 0 32000 2000
+wait 2500
+pos b-out-top
+# and back down: from the upper hall, at the top doorway (-z side)
+tp 0 490 -300 0
 look 0 0
 wait 1000
-track 15
 btn a 300
-stick 0 32000 12000
-wait 12500
-pos b-after-call
-btn a 300
-wait 2000
-btn a 300
-wait 8000
-pos b-ride
-btn a 300
-stick 0 32000 4000
-wait 4500
-pos b-out-top-1
-btn a 300
-stick 0 32000 4000
-wait 4500
-pos b-out-top-2
+# the cab may be on its way elsewhere: step at the doors every 2.65 s (in, a short
+# step back so a closed door isn't pushed for long); once inside, the steps stay in
+# the cab, against its closed far end
+stick 0 32000 500
+wait 1500
+stick 0 -32000 150
+wait 500
+stick 0 32000 500
+wait 1500
+stick 0 -32000 150
+wait 500
+stick 0 32000 500
+wait 1500
+stick 0 -32000 150
+wait 500
+stick 0 32000 500
+wait 1500
+stick 0 -32000 150
+wait 500
+stick 0 32000 500
+wait 1500
+stick 0 -32000 150
+wait 500
+stick 0 32000 500
+wait 1500
+stick 0 -32000 150
+wait 500
+stick 0 32000 500
+wait 1500
+stick 0 -32000 150
+wait 500
+stick 0 32000 500
+wait 1500
+stick 0 -32000 150
+wait 500
+stick 0 32000 500
+wait 1500
+stick 0 -32000 150
+wait 500
+stick 0 32000 500
+wait 1500
+stick 0 -32000 150
+wait 500
+pos b-in-cab-2
+wait 3000
+pos b-bottom
+stick 0 32000 2000
+wait 2500
+pos b-out-bottom
+shot b-end
 track off
 shot b-end
 signal host-done

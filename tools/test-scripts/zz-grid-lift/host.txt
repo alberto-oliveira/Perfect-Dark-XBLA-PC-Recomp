@@ -1,6 +1,7 @@
 # Scenario "zz-grid-lift" (TEMP, Spires refinement 2 R7; 2 copies, no simulants): the
-# control for the elevator spike: does Grid's own elevator open its BOTTOM doors
-# here? Grid (Arena row 7, stage 0x47): cab at (0, 0, -1400), bottom doors at z -1241.
+# control for the elevator spike, on Grid itself (Arena row 6, stage 0x47): cab at
+# (0, 0, -1400), stops y 0 / 400; bottom doors at z -1241 (+z end), top doors at
+# z -1559 (-z end). How does a player get OUT at the top?
 pick 825FA258             # Game Settings
 waitmenu 825F9FA4
 pick 58B9                 # Advanced Setup
@@ -19,30 +20,26 @@ waitmenu none 60
 waitstage 71 30
 log zz-grid-lift: in the match
 wait 1500
-# as a person: press action at the bottom doors (doorway on +z of the cab), walk in
-# (-z), push on through the cab to its far end (the top doorway is on -z)
-tp 0 50 -1060 180
+# a player pushing against a lift door blocks it (the halves can't slide through
+# him): stand back ~1 m, Use, wait for the doors, walk to the cab's centre, stand still
+tp 0 50 -1130 180
 look 180 0
 wait 1000
-track 15
+track 30
 btn a 300
-stick 0 32000 12000
-wait 12500
-pos g-after-call
-btn a 300
-wait 2000
-btn a 300
-wait 8000
-pos g-ride
-btn a 300
-stick 0 32000 4000
-wait 4500
-pos g-out-top-1
-btn a 300
-stick 0 32000 4000
-wait 4500
-pos g-out-top-2
+wait 10000
+pos g-called
+shot g-called
+stick 0 32000 500
+wait 700
+pos g-in-cab
+wait 20000
+pos g-top-idle
+shot g-top-idle
+stick 0 32000 3000
+wait 3500
+pos g-top-out
+shot g-top-out
 track off
-shot g-end
 signal host-done
 log zz-grid-lift: END
