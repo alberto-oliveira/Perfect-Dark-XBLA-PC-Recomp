@@ -1,22 +1,11 @@
-# Scenario "custom-spires": the client presses Ready and stays at its spawn point,
-# except for the laser window check: it stands on the catwalk (chasm W) while the
-# host shoots at it through the laser window, and logs whether it died (weapon 0).
+# Scenario "custom-spires": the client presses Ready and stays out of the way
+# (on the West's ground floor) until the host is done.
 
 pick 825FA2F8                # Ready
 signal ready-{copy}
 waitmenu none 120
 log custom-spires: client in the match
-waitsignal laser-go 1 600
-tp -1500 690 0 270
-wait 500
-pos laser-target
-signal laser-client
-waitsignal laser-fired 1 60
-wait 1000
-pos laser-hit
-wait 3000
-pos laser-hit-2
-wait 9000                    # the respawn countdown (10 s)
-tp 3000 50 600 270           # out of the way again (East bottom north room)
-waitsignal host-done 1 600
+wait 2000
+tp -3300 50 1800 180
+waitsignal host-done 1 900
 log custom-spires: client END

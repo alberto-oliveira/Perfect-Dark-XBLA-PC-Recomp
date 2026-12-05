@@ -1,14 +1,11 @@
 # Scenario "custom-spires" (2 copies): the Spires walk-through (tools/maps/maps/spires.py,
-# Arena row 28, stage 0x3E = 62). Screenshots per building and
-# per chasm; the covered bridge (blast doors) and the open one with its rusty door
-# (up to 3 tries); every stair, ladder and lift; both glass bridges, the railings,
-# the catwalk from both ends, the laser window (shots at the client on the catwalk,
-# through it and through a plain window; blocks people), glass shot out from under the player (canyon: dies; the
-# glass bridge: through the covered bridge's roof onto its deck); the four
-# teleporters, both balconies (manual doors, a drop), the jump pad, the roof
-# ladder; a fall.
+# Arena row 28, stage 0x3E = 62). The refinement (docs/plans/spires.md):
+#  R2  screenshots per building, chasm and roof; up every ramp (each from its
+#      low end, timed so the walk ends on the landing or gallery above); both
+#      roof ladders; the Middle's express lift to the roof.
 # Game theta: 0 = +z (north), 90 = -x (west), 180 = -z (south), 270 = +x (east).
-# Floors 0, 440, 880: tp needs floor + 50. pos logs eye height (floor + 159).
+# tp needs a point above the floor; pos logs eye height (floor + 159). Walking
+# speed is about 470 units a second.
 
 pick 825FA258             # Game Settings
 waitmenu 825F9FA4
@@ -31,452 +28,158 @@ wait 2500
 pos spawn
 
 # ---- views ----
-tp -2800 50 -900 0
-look 10 15
+tp -3300 50 -1900 0
+look 20 25
 wait 700
-shot spires-west-lobby
-tp -2300 930 -900 0
-look 0 5
+shot spires-west-atrium
+tp -2600 1150 -1900 0
+look 0 -10
 wait 700
-shot spires-west-upper
-tp 400 50 0 90
-look 90 10
+shot spires-west-gallery
+tp 0 50 -1950 0
+look 0 30
 wait 700
-shot spires-middle-core
-tp -450 50 600 0
-look 300 5
+shot spires-middle-atrium
+tp -600 1750 1900 180
+look 180 -25
 wait 700
-shot spires-middle-north
-tp 3000 930 -900 0
-look 10 5
+shot spires-middle-top
+tp 3300 50 1900 180
+look 180 25
 wait 700
-shot spires-east-upper
-tp 2300 50 -800 0
-look 0 5
+shot spires-east-atrium
+tp 2600 950 1900 180
+look 180 -10
 wait 700
-shot spires-east-hall
-tp -900 490 600 90
-look 90 -12
+shot spires-east-gallery
+tp 0 2050 -1800 0
+look 0 0
 wait 700
-shot spires-chasm-w
-tp -1900 50 0 270
-look 270 5
+shot spires-roof-middle
+tp -2900 2050 1800 180
+look 160 -10
 wait 700
-shot spires-covered
-tp 1500 490 100 0
-look 0 10
+shot spires-roof-west
+tp 2900 2050 -1800 0
+look 340 -10
 wait 700
-shot spires-chasm-e
-look 0 55
-wait 500
-shot spires-sky
-tp -1500 350 150 0
-look 0 -40
+shot spires-roof-east
+tp -700 2050 0 90
+look 90 -35
 wait 700
-shot spires-depths
-tp 1200 490 0 270
-look 270 5
+shot spires-chasm-w-from-roof
+tp 700 2050 0 270
+look 270 -35
 wait 700
-shot spires-bridge-e
+shot spires-chasm-e-from-roof
 
-# ---- the bridges ----
-# The covered bridge (chasm W, bottom): West hall -> Middle west hall (room 23).
-tp -2300 50 0 270
-look 270 0
-wait 400
-stick 0 32000 5000
-wait 300
-pos bridge-w
-# The open bridge (chasm E, middle): Middle east hall -> the rusty door (x 2000..2040).
-tp 800 490 0 270
-look 270 0
-wait 400
-stick 0 32000 4000
-wait 300
-pos rusty-closed
-btn a 300
-wait 3000
-stick 0 32000 1500
-wait 300
-pos rusty-1
-tp 1880 490 0 270
-wait 400
-btn a 300
-wait 3000
-stick 0 32000 1500
-wait 300
-pos rusty-2
-tp 1880 490 0 270
-wait 400
-btn a 300
-wait 3000
-stick 0 32000 1500
-wait 300
-pos rusty-3
-
-# ---- stairs ----
-# West, bottom -> middle (north room, rising north): ends in W1-N (room 11).
-tp -3275 50 100 0
+# ---- ramps and ladders: each walk ends on the floor named ----
+# West: ground -> 600 (inner lane, north): the landing at 600, z ~ -200
+tp -2940 50 -1650 0
 look 0 0
 wait 400
-stick 0 32000 3000
-wait 300
-pos stairs-w
-# Middle, bottom -> middle (north room, rising east): M1-N (room 30).
-tp -450 50 875 270
-look 270 0
+stick 0 32000 2700
 wait 400
-stick 0 32000 3000
-wait 300
-pos stairs-m1
-# Middle, middle -> upper (south room, rising west): M2-S (room 36).
-tp 450 490 -875 90
+pos ramp-w1
+# West: 600 -> 1100 (inner lane, north): the landing at 1100, z ~ 900
+tp -2940 650 -150 0
+look 0 0
+wait 400
+stick 0 32000 2500
+wait 400
+pos ramp-w2
+# West: 1100 -> 1700 (outer lane, south): the top landing, z ~ -550
+tp -3250 1150 900 180
+look 180 0
+wait 400
+stick 0 32000 3200
+wait 400
+pos ramp-w3
+# West: up the outer wall's ladder through the hatch: the roof (2000)
+tp -3250 1750 -550 90
 look 90 0
 wait 400
-stick 0 32000 3000
-wait 300
-pos stairs-m2
-# East, middle -> upper (north room, rising south from the north wall): E2-back (room 22).
-tp 3275 490 960 180
-look 180 0
-wait 400
-stick 0 32000 3000
-wait 300
-pos stairs-e
-
-# ---- ladders ----
-# West: the ladder hall's north wall, middle -> upper north room W2-N (room 12).
-tp -3200 490 -60 0
-look 0 0
-wait 400
 stick 0 32000 5000
-wait 300
+wait 400
 pos ladder-w
-# East: the ladder hall's two ladders, bottom -> E1-N (room 20) and E1-S (room 21).
-tp 3200 50 -60 0
+# East: ground -> 300: the landing at 300, z ~ -950
+tp 2940 50 -1650 0
 look 0 0
 wait 400
-stick 0 32000 5000
-wait 300
-pos ladder-en
-tp 2950 50 60 180
+stick 0 32000 1500
+wait 400
+pos ramp-e1
+# East: 300 -> 900: the landing at 900, z ~ 500
+tp 2940 350 -750 0
+look 0 0
+wait 400
+stick 0 32000 2800
+wait 400
+pos ramp-e2
+# East: 900 -> 1400 (outer lane, south): the top landing, z ~ -650
+tp 3250 950 550 180
 look 180 0
 wait 400
-stick 0 32000 5000
-wait 300
-pos ladder-es
+stick 0 32000 2600
+wait 400
+pos ramp-e3
+# East: the ladder onto the roof (2000)
+tp 3250 1450 -750 270
+look 270 0
+wait 400
+stick 0 32000 6000
+wait 400
+pos ladder-e
+# Middle: ground -> 300 east gallery
+tp -420 50 1800 270
+look 270 0
+wait 400
+stick 0 32000 2600
+wait 400
+pos ramp-m1
+# Middle: 300 -> 600 west gallery
+tp 420 350 -1800 90
+look 90 0
+wait 400
+stick 0 32000 2600
+wait 400
+pos ramp-m2
+# Middle: 600 -> 900 east gallery
+tp -420 650 1200 270
+look 270 0
+wait 400
+stick 0 32000 2600
+wait 400
+pos ramp-m3
+# Middle: 900 -> 1100 west gallery
+tp 420 950 -1200 90
+look 90 0
+wait 400
+stick 0 32000 2600
+wait 400
+pos ramp-m4
+# Middle: 1100 -> 1400 east gallery
+tp -420 1150 500 270
+look 270 0
+wait 400
+stick 0 32000 2600
+wait 400
+pos ramp-m5
+# Middle: 1400 -> 1700 west gallery
+tp 420 1450 -500 90
+look 90 0
+wait 400
+stick 0 32000 2600
+wait 400
+pos ramp-m6
 
-# ---- lifts: stand on the platform and log the ride ----
-# West: the lobby (0) straight up to the upper south room (880).
-tp -3150 50 -650 0
-wait 300
-track 30
-wait 20000
-track off
-pos lift-w
-# Middle: the core's 3-stop lift (0, 440, 880).
+# ---- the express lift: the Middle's ground floor -> the roof ----
 tp 0 50 0 0
 wait 300
 track 30
-wait 28000
+wait 22000
 track off
 pos lift-m
-# East: bottom (0) -> middle (440).
-tp 3150 50 -650 0
-wait 300
-track 30
-wait 16000
-track off
-pos lift-e
-
-# ---- step 3: glass, the catwalk, the laser window ----
-tp -2300 930 0 270
-look 270 -5
-wait 700
-shot spires-glass-w
-tp -2300 490 300 270
-look 250 5
-wait 700
-shot spires-catwalk
-tp -760 930 -550 90
-look 90 -10
-wait 700
-shot spires-laser-window
-tp 700 50 0 270
-look 270 -10
-wait 700
-shot spires-glass-e
-# Cross the all-glass bridge (chasm W, upper): West upper hall -> M2-hallW (33).
-tp -2300 930 0 270
-look 270 0
-wait 400
-stick 0 32000 5000
-wait 300
-pos glass-w
-# Cross the partly-glass bridge (chasm E, bottom): Middle -> E0-hall (14).
-tp 800 50 0 270
-look 270 0
-wait 400
-stick 0 32000 5000
-wait 300
-pos glass-e
-# The glass railings hold: walk north into them halfway across (z stays < 150).
-tp -2300 930 0 270
-wait 400
-stick 0 32000 1400
-look 0 0
-wait 300
-stick 0 32000 1500
-wait 300
-pos railing-n
-# The catwalk: from the West middle hall onto its balcony, up the post's ladder,
-# along the catwalk (y 640: eye 799), off its far end onto the Middle balcony.
-tp -2300 490 0 270
-look 270 0
-wait 400
-stick 0 32000 2600
-pos catwalk-up
-stick 0 32000 2600
-wait 800
-pos catwalk-across
-# ...and up from the Middle side.
-tp -800 490 0 90
-look 90 0
-wait 400
-stick 0 32000 2600
-pos catwalk-up-m
-# The laser window (M2-hallW, x -960, z -800..-300): shots pass. The client
-# stands on the catwalk (the line of fire passes under the glass bridge); the
-# host aims at it through the laser window and fires 20 Falcon shots. The
-# client's log shows the hits as a death (weapon 0). (Checked 2026-12-04: it
-# survives 13 s on the catwalk unshot, and dies from this volley.)
-signal laser-go
-waitsignal laser-client 1 40
-tp -800 930 -650 90
-give 2
-wait 300
-equip 2
-wait 1000
-face Zqclient
-wait 400
-shot laser-aim
-trig 0 255 60
-wait 250
-trig 0 255 60
-wait 250
-trig 0 255 60
-wait 250
-trig 0 255 60
-wait 250
-trig 0 255 60
-wait 250
-trig 0 255 60
-wait 250
-trig 0 255 60
-wait 250
-trig 0 255 60
-wait 250
-trig 0 255 60
-wait 250
-trig 0 255 60
-wait 250
-trig 0 255 60
-wait 250
-trig 0 255 60
-wait 250
-trig 0 255 60
-wait 250
-trig 0 255 60
-wait 250
-trig 0 255 60
-wait 250
-trig 0 255 60
-wait 250
-trig 0 255 60
-wait 250
-trig 0 255 60
-wait 250
-trig 0 255 60
-wait 250
-trig 0 255 60
-wait 250
-shot laser-after
-signal laser-fired
-wait 5000
-
-# Shoot the glass strip out from under your feet (chasm E, bottom): fall, die.
-tp 1250 50 0 0
-wait 600
-pos glass-stand-e
-look 0 -89
-wait 400
-give 2
-wait 300
-equip 2
-wait 600
-trig 0 255 80
-wait 400
-trig 0 255 80
-wait 400
-trig 0 255 80
-wait 400
-trig 0 255 80
-wait 400
-trig 0 255 80
-wait 400
-trig 0 255 80
-wait 400
-trig 0 255 80
-wait 400
-trig 0 255 80
-wait 400
-trig 0 255 80
-wait 400
-wait 1200
-pos glass-break-e1
-wait 4000
-pos glass-break-e2
-wait 16000                # the respawn countdown (10 s) and some
-# The same on the all-glass bridge, beside the catwalk: through the covered
-# bridge's roof onto its deck (y 0), alive.
-tp -1650 930 100 0
-wait 600
-pos glass-stand-w
-look 0 -89
-wait 400
-give 2
-wait 300
-equip 2
-wait 600
-trig 0 255 80
-wait 400
-trig 0 255 80
-wait 400
-trig 0 255 80
-wait 400
-trig 0 255 80
-wait 400
-trig 0 255 80
-wait 400
-trig 0 255 80
-wait 400
-trig 0 255 80
-wait 400
-trig 0 255 80
-wait 400
-trig 0 255 80
-wait 400
-wait 2000
-pos glass-break-w
-
-# ---- step 4: teleporters, balconies, the jump pad, the roof nest ----
-# End to end: West lobby pad (-2800, -880) -> East upper back room (3000, 880, 700), room 22.
-tp -2800 50 -760 180
-look 180 0
-wait 400
-stick 0 32000 500
-wait 1200
-pos tele-w
-# East bottom north room pad (3150, 850) -> West upper north room (-3000, 880, 700), room 12.
-tp 3150 50 730 0
-look 0 0
-wait 400
-stick 0 32000 500
-wait 1200
-pos tele-e
-# Middle bottom south room -> the west balcony (-1825, 880, -360), chasm W (room 1);
-# its manual door (x -2000, z -330) into the West upper hall (room 7).
-tp -250 50 -580 180
-look 180 0
-wait 400
-stick 0 32000 250
-wait 1200
-pos tele-balc-w
-tp -1875 930 -330 90
-look 90 0
-wait 400
-stick 0 32000 600
-wait 200
-btn a 300
-wait 4000
-stick 0 32000 1500
-wait 300
-pos balc-w-door
-# Middle bottom south room -> the east balcony (1825, 880, 0), chasm E (room 3);
-# its manual door into the East upper hall (room 16)...
-tp 250 50 -580 180
-look 180 0
-wait 400
-stick 0 32000 250
-wait 1200
-pos tele-balc-e
-tp 1875 930 0 270
-look 270 0
-wait 400
-stick 0 32000 600
-wait 200
-pos balc-e-at-door
-btn a 300
-stick 0 -20000 300
-wait 5000
-shot balc-e-door
-stick 0 32000 1500
-wait 300
-pos balc-e-door
-# ...and a drop off it, west, onto the open bridge below (y 440: eye 599).
-tp 1875 930 0 90
-look 90 0
-wait 400
-stick 0 32000 900
-wait 1500
-pos balc-e-drop
-# The jump pad: the Middle's upper east hall onto its ledge, the pad at (1150, 880, 0),
-# across chasm E onto the east balcony (x 1650..2000).
-tp 700 930 0 270
-look 270 0
-wait 400
-stick 0 32000 900
-wait 1000
-pos jump-1
-wait 2500
-pos jump-2
-shot spires-jump-landing
-# The roof nest: up the ladder in the upper core (x 400, north wall) through the
-# hatch onto the roof (room 38, y 1320: eye 1479).
-tp 400 930 0 0
-look 0 0
-wait 400
-stick 0 32000 4500
-wait 300
-pos roof-climb
-tp 0 1370 0 270
-look 270 -15
-wait 700
-shot spires-roof-east
-look 90 -15
-wait 500
-shot spires-roof-west
-
-# The laser window stops people (and hurts): walk into it. Last: it may kill.
-wait 2000
-tp -800 930 -550 90
-look 90 0
-wait 400
-stick 0 32000 1500
-wait 300
-pos laser-walk
-wait 12000                 # a possible death's respawn countdown (10 s)
-
-# ---- a fall into the canyon (off the West catwalk balcony's north edge) ----
-tp -1850 490 0 0
-wait 400
-pos fall-start
-look 0 0
-stick 0 32000 1500
-wait 1500
-pos fall-1
-wait 4000
-pos fall-2
 
 signal host-done
 log custom-spires: END
