@@ -6157,6 +6157,35 @@ class PerfectDarkApp : public rex::ReXApp {
       bool known = false;
       return pos_passes(0, &known) ? TestStep::kDone : hold(3);
     }
+    // lifts [tag]: log every lift (cabs, platforms) and where it is.
+    // waitlift <x> <z> <'>'|'<'> <y> [sec]: wait until the lift nearest (x, z) is
+    // above / below height y (its pad's floor level; e.g. a platform at its top stop).
+    // The props hang in a list at g_Vars+1376 (next at +32, the object at +4, its type
+    // byte at obj+3: 0x30 = lift), as sub_821FA840 walks it.
+    if (c.verb == "lifts" || c.verb == "waitlift") {
+      const uint8_t* base = mem->virtual_membase();
+      constexpr uint32_t kPropList = 0x82648BF8 + 1376, kPropNext = 32, kObjTypeLift = 0x30;
+      const float want_x = float(std::atof(arg(0).c_str())), want_z = float(std::atof(arg(1).c_str()));
+      float best_d = 1e30f;
+      pd::player::Vec best{};
+      bool found = false;
+      uint32_t prop = pd::player::LoadU32(base, kPropList);
+      for (int n = 0; prop && n < 4000; ++n, prop = pd::player::LoadU32(base, prop + kPropNext)) {
+        const uint32_t obj = pd::player::LoadU32(base, prop + 4);
+        if (base[prop] != 1 || !obj || base[obj + 3] != kObjTypeLift) continue;  // 1 = PROPTYPE_OBJ
+        const pd::player::Vec p = pd::player::LoadVec(base, prop + pd::player::kPropPos);
+        if (c.verb == "lifts") {
+          REXLOG_INFO("[test] lift {}: at {:.0f} {:.0f} {:.0f}", arg(0), p.x, p.y, p.z);
+          continue;
+        }
+        const float d = (p.x - want_x) * (p.x - want_x) + (p.z - want_z) * (p.z - want_z);
+        if (d < best_d) best_d = d, best = p, found = true;
+      }
+      if (c.verb == "lifts") return TestStep::kDone;
+      if (!found) return hold(4);
+      const float y = float(std::atof(arg(3).c_str()));
+      return (arg(2) == ">" ? best.y > y : best.y < y) ? TestStep::kDone : hold(4);
+    }
     // until <x|y|z> <'>'|'<'> <value> <times> ... end: run the lines up to the
     // matching `end` again and again, at most <times> times, until the local player's
     // position passes the value (checked before each round). E.g. step at a lift's

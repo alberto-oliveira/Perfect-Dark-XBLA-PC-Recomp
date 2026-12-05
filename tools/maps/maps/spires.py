@@ -440,6 +440,33 @@ bridge(cE, cex0, TWR_E[0], HE[2], 600)
 bridge(cE, TWR_E[2], cex1, HE[2], 600)
 ends(cE, M, E, HE[2], 600)
 
+# ---- outside lifts ------------------------------------------------------------------
+# Small platforms (Base's lift, 2 x 2 m) running up a facade beside a bridge's end,
+# from the bridge's height to a doorway into a gallery higher up (or onto the
+# Middle's roof). Step on from the bridge, step off into the doorway. While the
+# platform is down, that doorway opens onto a drop: mind the step.
+LIFT_SIZE = 200
+
+
+def outside_lift(c, room, x, z, low, high, low_wait, high_wait, doorway=True):
+    """A platform centred (x, z) in chasm c, against the facade of `room`, from
+    `low` up to `high`, with a doorway into `room` at `high` (unless it ends on a
+    roof). low_wait/high_wait: where the bots wait at each stop, as (dx, dz)."""
+    MAP.shuttle((x, low, z), (x, high, z), size=(LIFT_SIZE, LIFT_SIZE), waits=[low_wait, high_wait])
+    if doorway:
+        MAP.door(room, c, z, width=LIFT_SIZE - 40, height=DOOR_H, bottom=high)
+
+
+# A: beside W 1100's West end, up to the West's 1700 gallery
+outside_lift(cW, W, -C1 + LIFT_SIZE / 2, W1100 - BW - LIFT_SIZE / 2, HW[1], HW[2], (50, 180), (-250, 0))
+# B: beside E 300 (south)'s East end, up to the East's 900 gallery
+outside_lift(cE, E, C1 - LIFT_SIZE / 2, -1650 + BW + LIFT_SIZE / 2, HE[0], HE[1], (-50, -180), (250, 0))
+# C: beside the covered bridge's Middle end, up to the Middle's 600 west gallery
+outside_lift(cW, M, -C0 - LIFT_SIZE / 2, 1000 - COV_HW - LIFT_SIZE / 2, 0, HW[0], (-50, 260), (250, 0))
+# D: beside E 1400's Middle end, up onto the Middle's roof
+outside_lift(cE, Mroof, C0 + LIFT_SIZE / 2, 600 - BW - LIFT_SIZE / 2, HE[2], ROOF, (50, 180), (-250, 0),
+             doorway=False)
+
 # ---- glass walls -----------------------------------------------------------------------
 # Each facade: a row of breakable windows (450 wide, Grid's window glass, with
 # pillars between them) along each gallery and the ground floor, wherever no
