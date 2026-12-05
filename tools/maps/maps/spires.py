@@ -256,38 +256,42 @@ def stack(c, near, far, x0, x1, low, high, z, side, drop_x, low_glass=None, high
 
 
 # Chasm W (x -2400..-840): heights 0, 600, 1100, 1700.
-#   north  the covered bridge (0, z 1000); over its north half the wide 600 bridge
-#          with a glass stretch, beside which the all-glass 1700 bridge: a stair
-#          of drops down to the covered bridge's deck (its roof lets you through)
+#   north  the covered bridge (0, z 1000) with a roof of walkable glass; over its
+#          north half the wide 600 bridge with a glass stretch, beside which the
+#          all-glass 1700 bridge: a stair of drops down onto the glass roof (off
+#          it only by shooting it out: you fall onto the deck)
 #   south  a stack: the wide 600 bridge, the thin 1700 beside it to the south
-#   z -600 1100, broken: a lift in the gap, beside the chasm's tower
+#   z -875 1100, building to building THROUGH the chasm's tower
 cwx0, cwx1 = -C1, -C0
-# the covered bridge (G5's), 0 at z 1000: wider, posts, a roof that is drawn only
-# (whoever drops onto it from above falls through onto the deck), blast doors
-bridge(cW, cwx0, cwx1, 0, 1000, hw=120)
-for zz in (1000 - 120, 1000 + 100):
+# the covered bridge (G5's), 0 at z 1000: wider, posts, blast doors, and a roof of
+# Grid's glass floor at 300 that people stand on (dropping from W 600). The only
+# way down from it is to shoot it out and fall onto the deck. The bots keep off it.
+COV_HW, COV_ROOF = 120, 300
+bridge(cW, cwx0, cwx1, 0, 1000, hw=COV_HW)
+for zz in (1000 - COV_HW, 1000 + COV_HW - 20):
     for x in (-2100, -1620, -1140):
-        cW.block((x - 15, 0, zz), (x + 15, 270, zz + 20), tex=TEX["steel"])
-cW.block((cwx0, 270, 1000 - 140), (cwx1, 300, 1000 + 140), tex=TEX["steel"], collide=False)
+        cW.block((x - 15, 0, zz), (x + 15, COV_ROOF, zz + 20), tex=TEX["steel"])
+    # the roof's frame along each edge, under the glass (drawn only)
+    cW.block((cwx0, COV_ROOF - 30, zz), (cwx1, COV_ROOF - 2, zz + 20), tex=TEX["steel"], collide=False)
+for k in range(2):                              # two panes of ~7.8 m
+    a = cwx0 + (cwx1 - cwx0) * k / 2
+    b = cwx0 + (cwx1 - cwx0) * (k + 1) / 2
+    MAP.glass_pane((a, COV_ROOF, 1000 - COV_HW - 20), (b, COV_ROOF, 1000 + COV_HW + 20), walkable=False)
 ends(cW, W, M, 0, 1000, width=240, slider=True)
-W600N = 1000 + 120 + WIDE - 40                  # the wide 600 bridge overlaps the covered one's north edge
+W600N = 1000 + COV_HW + WIDE - 40               # the wide 600 bridge overlaps the covered one's north edge
 stack(cW, W, M, cwx0, cwx1, HW[0], HW[2], W600N, +1, -1200, low_glass=(-1800, -1440), high_glass="all")
-MAP.drop((-1100, HW[0], W600N - WIDE + 15), (-1100, 0, 1000))      # the wide 600 -> the covered bridge
 stack(cW, W, M, cwx0, cwx1, HW[0], HW[2], -1400, -1, -1600)
-# the broken bridge at 1100: the West half level, a 3 m gap, the Middle half a
-# slope from 900 up to 1100; a platform as big as the gap rises and falls between
-# 900 and 1100 (people ride it up or down; while it is away the gap is open)
-GAP0, GAP1 = -1700, -1400
-bridge(cW, cwx0, GAP0, HW[1], -600)
-cW.ramp((GAP1, 900 - SLAB, -600 - BW), (cwx1, HW[1], -600 + BW), up="+x", tex=TEX["stone"], top=TEX["deck"],
-        thick=SLAB)
-MAP.shuttle(((GAP0 + GAP1) / 2, HW[1], -600), ((GAP0 + GAP1) / 2, 900, -600), size=(GAP1 - GAP0, 2 * BW),
-            waits=[(-(GAP1 - GAP0) / 2 - 150, 0), ((GAP1 - GAP0) / 2 + 150, 0)])
-ends(cW, W, M, HW[1], -600)
-# the chasm's tower: a pillar from the canyon floor to 2600, beside the broken
-# bridge (its top is reached by teleport: R4)
+# the chasm's tower: from the canyon floor to 2600 (its top is reached by
+# teleport). W 1100 runs from building to building straight through it, in a
+# passage as high as the doorways.
 TWR_W = (-2050, -1050, -1750, -700)
-cW.block((TWR_W[0], BOTTOM, TWR_W[1]), (TWR_W[2], 2600, TWR_W[3]), tex=TEX["facade"], top=TEX["deck"])
+W1100 = (TWR_W[1] + TWR_W[3]) / 2               # z -875
+bridge(cW, cwx0, cwx1, HW[1], W1100)
+ends(cW, W, M, HW[1], W1100)
+cW.block((TWR_W[0], BOTTOM, TWR_W[1]), (TWR_W[2], HW[1] - SLAB - 50, TWR_W[3]), tex=TEX["facade"])
+cW.block((TWR_W[0], HW[1] + DOOR_H, TWR_W[1]), (TWR_W[2], 2600, TWR_W[3]), tex=TEX["facade"], top=TEX["deck"])
+for z0, z1 in ((TWR_W[1], W1100 - BW - 40), (W1100 + BW + 40, TWR_W[3])):   # the passage's side walls
+    cW.block((TWR_W[0], HW[1] - SLAB - 50, z0), (TWR_W[2], HW[1] + DOOR_H, z1), tex=TEX["facade"])
 depths["W"].block((TWR_W[0], DEEP, TWR_W[1]), (TWR_W[2], BOTTOM, TWR_W[3]), tex=TEX["rock"])
 
 # Chasm E (x 840..2400): heights 300, 900, 1400, 2000 (roof to roof).
@@ -378,7 +382,7 @@ Mroof.jump_pad((-650, ROOF, -1100), (-2600, ROOF, -1100), apex=JA)
 Mroof.jump_pad((650, ROOF, 1100), (2600, ROOF, 1100), apex=JA)
 Eroof.jump_pad((2550, ROOF, -1700), (600, ROOF, -1700), apex=JA)
 # Teleporters: the West roof <-> the top of chasm W's tower (a perch over the
-# broken bridge), the East roof -> the Middle's roof tower.
+# W 1100 bridge), the East roof -> the Middle's roof tower.
 TW_TOP = ((TWR_W[0] + TWR_W[2]) / 2, 2600, (TWR_W[1] + TWR_W[3]) / 2)
 Wroof.teleporter((-3100, ROOF, 0), (TW_TOP[0] + 40, 2600, TW_TOP[2] + 80), facing=90)
 cW.teleporter((TWR_W[0] + 70, 2600, TWR_W[1] + 70), (-3000, ROOF, 300), facing=90)
@@ -443,6 +447,6 @@ for pos in (
     (620, HE[1], 0),                # 12 slot 1: the Middle's 900 east gallery
     (1600, HE[0], -1650),           # 13 slot 2: on E 300 (south)
     (1600, ROOF, E2000),            # 14 slot 3: on E 2000 (roof to roof)
-    (-2000, HW[1], -600),           # 15 slot 4: on the broken W 1100, the West half
+    (-2250, HW[1], W1100),          # 15 slot 4: on W 1100, west of the tower
 ):
     MAP.weapon(pos)
