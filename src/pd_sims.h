@@ -142,6 +142,7 @@ struct Sim {
   // Retreat.
   bool retreat_used = false;  // once per life
   float retreat_left60 = 0.0f;
+  float reflee_in60 = 0.0f;   // time left before the escape is picked again
 
   // Lose track: 0 = watching, 1 = going to the last seen spot, 2 = searching there.
   int track_phase = 0;

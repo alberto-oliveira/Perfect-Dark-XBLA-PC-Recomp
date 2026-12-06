@@ -3413,16 +3413,28 @@ void PdSimsBotsTick(PPCContext& ctx, uint8_t* base) {
       if (s.retreat_left60 <= 0.0f) {
         if (action == sims::kMaRunAway) action = sims::kMaMainLoop;
         if (rules.log) REXLOG_INFO("[sims] sim {} retreat over", n);
+        continue;
+      }
+      // chr_run_from_pos picks one far point and a route of pads to it, which can lead
+      // back past the threat: the escape is picked again from where the threat is now.
+      s.reflee_in60 -= dt60;
+      const uint32_t threat = SimsTargetChr(ctx, base, scratch, chr);
+      if (s.reflee_in60 <= 0.0f && threat && action == sims::kMaRunAway) {
+        s.reflee_in60 = 45.0f;
+        SimsRunFrom(ctx, base, scratch, chr, pl::LoadVec(base, ch::PropOfChr(base, threat) + pl::kPropPos));
       }
       continue;
     }
     const uint32_t target = SimsTargetChr(ctx, base, scratch, chr);
-    if (rules.retreat && !s.retreat_used && action == sims::kMaAttack && type != sims::kTypeKaze && target &&
-        sims::HealthLeft(base, chr) < rules.retreat_health) {
+    // "In combat" = it has a target and sees it (an unarmed simulant fights from its
+    // GETITEM task as well, so the task is not checked).
+    if (rules.retreat && !s.retreat_used && type != sims::kTypeKaze && target &&
+        pl::LoadU32(base, aibot + sims::kAibotTargetInSight) != 0 && sims::HealthLeft(base, chr) < rules.retreat_health) {
       SimsRunFrom(ctx, base, scratch, chr, pl::LoadVec(base, ch::PropOfChr(base, target) + pl::kPropPos));
       action = sims::kMaRunAway;  // the game leaves this task alone: we end it
       s.retreat_used = true;
       s.retreat_left60 = rules.retreat_seconds * 60.0f;
+      s.reflee_in60 = 45.0f;
       s.track_phase = 0;
       if (rules.log) REXLOG_INFO("[sims] sim {} retreats (health {:.2f})", n, sims::HealthLeft(base, chr));
       continue;
@@ -3650,7 +3662,7 @@ void PdSimsMove(PPCContext& ctx, uint8_t* base, bool owner, uint32_t chr, uint32
 //   simprobe <bot> free      back to normal
 //   simprobe <bot> strafe <d> forced sidestep: d = 1 right, -1 left, 0 off
 //   simprobe <bot> gotome    run to the local player's position (the GOTOPOS task)
-//   simprobe <bot> hurt <a>  set its damage taken to a (8 = dead)
+//   simprobe <bot> hurt <h>  set its health left to h (0-1, of its maxdamage)
 //   simprobe <bot> place <d>  move it d units in front of the local player, facing them
 //   simprobe <bot> pin <1|0>  it thinks as usual but does not move
 //   simprobe <bot> target <p> its target becomes player p (bot_set_target)
@@ -3716,7 +3728,8 @@ void PdSimsProbe(PPCContext& ctx, uint8_t* base, int bot, const std::string& mod
     SimsRunTo(ctx, base, scratch, chr, to, rooms);
     base[chr + sims::kChrMyAction] = sims::kMaGotoPos;
   } else if (mode == "hurt") {
-    pl::StoreF32(base, chr + sims::kChrDamage, a);
+    const float max = pl::LoadF32(base, chr + sims::kChrMaxDamage);
+    pl::StoreF32(base, chr + sims::kChrDamage, max * (1.0f - std::clamp(a, 0.0f, 1.0f)));
   } else if (mode == "place") {
     // In front of the local player (the scenario puts them somewhere open), facing them:
     // a known spot for the strafe probe, away from doorways.
