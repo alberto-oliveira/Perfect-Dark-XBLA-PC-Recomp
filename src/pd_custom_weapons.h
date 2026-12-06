@@ -153,9 +153,12 @@ constexpr uint32_t kBotAmmoGoals = 4;
 constexpr uint16_t kBotSecondaryGoal = 0x4000;
 
 // Simulants use only the primary of these: the Detonator's Detonate, the Chameleon's
-// Sonar Pulse (user's decision, 2026-11-30) and the Swap Mine's Teleport (the host
-// teleports simulants itself: main.cpp PdSwapBotsTick) are player-only.
-inline bool BotPrimaryOnly(uint32_t number) { return number == 0x51 || number == 0x4F || number == 0x50; }
+// Sonar Pulse (user's decision, 2026-11-30), the Swap Mine's Teleport (the host
+// teleports simulants itself: main.cpp PdSwapBotsTick) and the sniper's Thermal Imager
+// (a view for players) are player-only.
+inline bool BotPrimaryOnly(uint32_t number) {
+  return number == 0x51 || number == 0x4F || number == 0x50 || number == 0x42;
+}
 
 // The weapon a simulant's code should take a custom weapon for (PdHookBotAs, at the
 // weapon checks of the simulant fire path: bot_tick_unpaused, chr_shoot). Not always the
@@ -170,6 +173,7 @@ inline uint32_t BotAs(uint32_t number) {
     case 0x44: return 6;   // Chronos: the Mauler's charge
     case 0x4F: return 22;  // Chameleon: the Farsight's shots through walls
     case 0x50: return 34;  // Swap Mine: thrown as a remote mine
+    case 0x42: return 21;  // the sniper: the Sniper Rifle (no zoom, camo or thermal for them)
     default: return number;
   }
 }

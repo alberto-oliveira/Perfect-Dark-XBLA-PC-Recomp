@@ -5624,13 +5624,51 @@ pd::sniper::Rules PdSnipeOwnRules() {
   return r;
 }
 
+// The rules in use: this PC's own offline or when hosting (sent to the joined PCs as the
+// "SNIP" host blob); on a joined PC the host's (the defaults until they are heard). As the
+// other custom weapons' (PdSwapRulesFrame).
+bool snipe_hosting = false;
+pd::sniper::Rules snipe_sent;
+uint32_t snipe_poll_frames = 0;
+void PdSnipeRulesFrame() {
+  namespace netplay = rex::kernel::xam::netplay;
+  namespace sniper = pd::sniper;
+  const sniper::Rules own = PdSnipeOwnRules();
+  if (netplay::IsHostingSession()) {
+    if (!snipe_hosting || !sniper::SameRules(own, snipe_sent)) {
+      const std::vector<uint8_t> blob = sniper::EncodeBlob(own);
+      netplay::SetHostBlob(sniper::kBlobKey, blob.data(), blob.size());
+      REXLOG_INFO("[sniper] hosting: rules sent to the joined PCs: {}", sniper::Describe(own));
+      snipe_hosting = true;
+      snipe_sent = own;
+    }
+    sniper::g_rules = own;
+    return;
+  }
+  snipe_hosting = false;
+  if (!netplay::IsJoinedSession()) {
+    sniper::g_rules = own;
+    return;
+  }
+  if (++snipe_poll_frames % 30 != 0) return;
+  netplay::HostBlob blob;
+  sniper::Rules host;  // the defaults until the host's are heard
+  const bool heard = netplay::LatestHostBlob(sniper::kBlobKey, &blob) && sniper::DecodeBlob(blob.data, &host);
+  if (!sniper::SameRules(host, sniper::g_rules)) {
+    REXLOG_INFO("[sniper] joined: {}: {}", heard ? "the host's rules" : "default rules (nothing heard)",
+                sniper::Describe(host));
+  }
+  sniper::g_rules = host;
+}
+
 // Once a frame (game thread): the rules, and who holds the sniper.
 void PdSnipeFrame(uint8_t* base) {
   namespace sniper = pd::sniper;
   namespace pl = pd::player;
-  sniper::g_rules = PdSnipeOwnRules();
+  PdSnipeRulesFrame();
   if (pl::LoadU32(base, pd::cham::kGVarsMpRunning) == 0) {
     std::fill(std::begin(sniper::g_held_frame), std::end(sniper::g_held_frame), 0u);
+    std::fill(std::begin(sniper::g_bot_held_frame), std::end(sniper::g_bot_held_frame), 0u);
     sniper::g_thermal = false;  // a new match starts with its own devices
     return;
   }
@@ -5688,7 +5726,7 @@ bool PdSnipeHitEntry(const uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_
   sniper::g_marked = {};
   if (*disarm != 1 || base[sp + 87] != 0) return false;
   const int attacker = int(r3);
-  if (pd::swap::Holds(base, attacker)) return false;  // the Swap Mine's mark (pd_swap.h)
+  if (pd::swap::Holds(base, attacker) || pd::swap::BotHolds(base, attacker)) return false;  // the Swap Mine's mark
   if (!sniper::HeldRecently(base, attacker, pl::LoadU32(base, pl::kLevelFrames))) return false;
   *disarm = 0;
   if (r4 == 0) sniper::g_marked = {true, attacker};  // this PC's player was hit

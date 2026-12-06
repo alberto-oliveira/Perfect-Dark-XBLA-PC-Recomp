@@ -1,0 +1,29 @@
+# Scenario "snipe-rules" (the sniper's host settings): 2 copies. Runs after lobby-host.txt.
+# The host sets every sniper setting away from its default; the client must log the same
+# values ("[sniper] joined: the host's rules"). Read: the [sniper] rules lines.
+
+cvar pd_sniper_head_kill false
+cvar pd_sniper_body_pct 60
+cvar pd_sniper_limb_pct 35
+cvar pd_sniper_hip_spread 55
+cvar pd_sniper_pitch 0.7
+cvar pd_sniper_zoom1 8
+cvar pd_sniper_zoom2 20
+cvar pd_sniper_zoom3 40
+cvar pd_sniper_power 90
+cvar pd_sniper_fire_rate 120
+cvar pd_sniper_clip 4
+cvar pd_sniper_knockback 2.5
+cvar pd_sniper_flash_ms 500
+cvar pd_sniper_blur 1000
+cvar pd_sniper_flinch 6
+cvar pd_sniper_camo_pct 40
+cvar pd_sniper_camo_damage 1.5
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Ready / Start
+waitmenu none 60
+wait 3000
+log snipe-rules: END

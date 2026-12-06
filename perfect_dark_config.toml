@@ -1556,6 +1556,14 @@ name = "PdHookSnipePierceShield"
 registers = ["r1", "r28", "f29", "f30"]
 jump_address_on_true = 0x82127730
 
+# botact_get_shoot_interval60 sub_820CD540 (r3 = the weapon, kept in r30) just after it
+# summed a shot function's unk24 + unk25 into r3 (0x820CD5A8): a simulant waits only that
+# between shots (16 frames for the rifle), so the sniper's recovery is added for it.
+[[midasm_hook]]
+address = 0x820CD5A8
+name = "PdHookSnipeBotInterval"
+registers = ["r3", "r30"]
+
 # obj_damage sub_82220930 at its glass check (0x82220CF0; r31 = the object, r30 = the
 # weapon, r27 = the player who did it): a glass pane breaks here once its damage (+76)
 # reaches its most (+78). For the sniper the damage is raised to the most first, so every

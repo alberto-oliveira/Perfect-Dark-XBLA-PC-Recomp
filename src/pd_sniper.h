@@ -61,7 +61,10 @@
 #include <chrono>
 #include <cstdint>
 #include <cstring>
+#include <string>
+#include <vector>
 
+#include "pd_chr.h"             // simulants (their held weapon)
 #include "pd_custom_weapons.h"  // its function bit (FuncBitWeapon)
 #include "pd_player.h"
 
@@ -168,6 +171,80 @@ struct Rules {
 };
 inline Rules g_rules;
 
+// The host blob (as the other custom weapons'): online every PC uses the host's rules, sent
+// as [version] then u16s (big-endian) in this order; fractions are x100 (pitch, camo
+// damage) or x10 (knockback, flinch).
+constexpr uint32_t kBlobKey = 0x534E4950;  // "SNIP"
+constexpr uint8_t kBlobVersion = 1;
+constexpr int kBlobValues = 20;
+
+inline void RulesValues(const Rules& r, int32_t* v) {
+  const int32_t values[kBlobValues] = {r.head_kill ? 1 : 0,
+                                       r.body_pct,
+                                       r.limb_pct,
+                                       r.hip_spread,
+                                       int32_t(r.pitch * 100.0f + 0.5f),
+                                       r.zoom[0],
+                                       r.zoom[1],
+                                       r.zoom[2],
+                                       r.power,
+                                       r.fire_rate,
+                                       r.clip,
+                                       int32_t(r.knockback * 10.0f + 0.5f),
+                                       r.flash_ms,
+                                       r.blur,
+                                       int32_t(r.flinch * 10.0f + 0.5f),
+                                       r.camo_pct,
+                                       int32_t(r.camo_damage * 100.0f + 0.5f),
+                                       0, 0, 0};  // spare (heat trails, if they come)
+  std::memcpy(v, values, sizeof(values));
+}
+inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
+  int32_t values[kBlobValues];
+  RulesValues(r, values);
+  std::vector<uint8_t> blob{kBlobVersion};
+  for (const int32_t v : values) {
+    const uint32_t u = uint32_t(std::clamp(v, 0, 0xFFFF));
+    blob.push_back(uint8_t(u >> 8));
+    blob.push_back(uint8_t(u));
+  }
+  return blob;
+}
+inline bool DecodeBlob(const std::vector<uint8_t>& blob, Rules* r) {
+  if (blob.size() < 1 + kBlobValues * 2 || blob[0] != kBlobVersion) return false;
+  auto at = [&](int i) { return int32_t((blob[1 + i * 2] << 8) | blob[2 + i * 2]); };
+  r->head_kill = at(0) != 0;
+  r->body_pct = at(1);
+  r->limb_pct = at(2);
+  r->hip_spread = at(3);
+  r->pitch = float(at(4)) / 100.0f;
+  r->zoom[0] = at(5);
+  r->zoom[1] = at(6);
+  r->zoom[2] = at(7);
+  r->power = at(8);
+  r->fire_rate = at(9);
+  r->clip = at(10);
+  r->knockback = float(at(11)) / 10.0f;
+  r->flash_ms = at(12);
+  r->blur = at(13);
+  r->flinch = float(at(14)) / 10.0f;
+  r->camo_pct = at(15);
+  r->camo_damage = float(at(16)) / 100.0f;
+  return true;
+}
+inline bool SameRules(const Rules& a, const Rules& b) { return EncodeBlob(a) == EncodeBlob(b); }
+
+// The rules as one line, for the logs.
+inline std::string Describe(const Rules& r) {
+  char text[400];
+  std::snprintf(text, sizeof(text),
+                "head kill %d, body %d%%, limb %d%%, hip spread %d, pitch %.2f, zoom %d/%d/%dx, power %d%%, fire rate "
+                "%d%%, clip %d, knockback x%.1f, flash %d ms, blur %d, flinch %.1f, camo %d%% (damage x%.2f)",
+                r.head_kill ? 1 : 0, r.body_pct, r.limb_pct, r.hip_spread, r.pitch, r.zoom[0], r.zoom[1], r.zoom[2],
+                r.power, r.fire_rate, r.clip, r.knockback, r.flash_ms, r.blur, r.flinch, r.camo_pct, r.camo_damage);
+  return text;
+}
+
 // ---- Damage -------------------------------------------------------------------------------
 // Hit parts (N64 HITPART_*) and chr_damage's multiplier for each.
 constexpr uint32_t kHitPelvis = 7;
@@ -241,16 +318,39 @@ inline Marked g_marked;
 inline uint32_t g_held_frame[8] = {};
 constexpr uint32_t kHeldGraceFrames = 180;  // 3 s
 
+// Simulants (multiplayer numbers 8 and up) fire it too (as the sniper rifle: pd_custom_weapons.h
+// BotAs), and their hits are marked the same way: one holds it when its aibot's weapon is it.
+inline bool BotHolds(const uint8_t* base, int n) {
+  if (n < 8 || n > 15) return false;
+  const uint32_t aibot = pd::chr::AibotOf(base, pd::chr::ChrOfMpNumber(base, n));
+  return aibot && pl::LoadU32(base, aibot + pd::chr::kAibotWeapon) == kWeapon;
+}
+inline uint32_t g_bot_held_frame[8] = {};
+
 inline bool HeldRecently(const uint8_t* base, int n, uint32_t frame) {
-  if (n < 0 || n > 7) return false;  // simulants: a later step
+  if (n >= 8 && n <= 15) {
+    if (BotHolds(base, n)) return true;
+    const uint32_t seen = g_bot_held_frame[n - 8];
+    return seen != 0 && frame + 1 - seen <= kHeldGraceFrames;
+  }
+  if (n < 0 || n > 7) return false;
   if (Holds(base, pl::Player(base, n))) return true;
   return g_held_frame[n] != 0 && frame + 1 - g_held_frame[n] <= kHeldGraceFrames;
+}
+
+// A simulant's frames between shots: the game's botact_get_shoot_interval60 (sub_820CD540)
+// gives only the shot's recoil (unk24 + unk25: 16 frames for the rifle), so the sniper's
+// recovery (its primary's, which the fire rate setting tunes) is added, as a player waits it.
+inline int32_t BotShotInterval(const uint8_t* base, int32_t recoil) {
+  if (!g_primary) return recoil;
+  return recoil + int8_t(base[g_primary + kFuncRecovery]);
 }
 
 // Once a frame: who holds it now.
 inline void NoteHolders(const uint8_t* base, uint32_t frame) {
   for (int n = 0; n < 8; ++n) {
     if (Holds(base, pl::Player(base, n))) g_held_frame[n] = frame + 1;
+    if (BotHolds(base, 8 + n)) g_bot_held_frame[n] = frame + 1;
   }
 }
 
@@ -418,9 +518,10 @@ constexpr uint32_t kRcp120 = 13;
 inline bool g_camo = false;        // the camo of the player the gun tick is on (set and read in one tick)
 inline bool g_local_camo = false;  // this PC's player's camo (for the log)
 
-// Player n on this PC wants the camo: alive, holding the sniper, scoped, first function.
+// Player n on this PC wants the camo: the camo is on in the rules, and the player is alive,
+// holding the sniper, scoped, with the first function.
 inline bool WantsCamo(const uint8_t* base, uint32_t player, int n) {
-  return player && n >= 0 && Holds(base, player) && Aiming(base, player) &&
+  return g_rules.camo_pct > 0 && player && n >= 0 && Holds(base, player) && Aiming(base, player) &&
          pl::LoadU32(base, player + kPlayerIsDead) == 0 && !SecondarySelected(base, n);
 }
 

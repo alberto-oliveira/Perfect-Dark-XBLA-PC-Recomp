@@ -1,0 +1,11 @@
+# Scenario "snipe-bots", the client: plays nothing, just stands where it spawned; logs
+# the simulants now and then. Runs after lobby-client.txt.
+
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 30000
+bots c30
+waitsignal done 1 120
+bots cend
+log snipe-bots: END
