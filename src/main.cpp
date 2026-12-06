@@ -5627,6 +5627,7 @@ void PdSnipeFrame(uint8_t* base) {
   sniper::g_rules = PdSnipeOwnRules();
   if (pl::LoadU32(base, pd::cham::kGVarsMpRunning) == 0) {
     std::fill(std::begin(sniper::g_held_frame), std::end(sniper::g_held_frame), 0u);
+    sniper::g_thermal = false;  // a new match starts with its own devices
     return;
   }
   sniper::NoteHolders(base, pl::LoadU32(base, pl::kLevelFrames));
@@ -5636,6 +5637,12 @@ void PdSnipeFrame(uint8_t* base) {
   if (!me) return;
   if (pl::LoadU32(base, me + sniper::kPlayerIsDead) != 0) sniper::g_zoom = {};
   if (sniper::Holds(base, me)) pl::StoreF32(base, me + sniper::kPlayerZoomFov, sniper::ZoomFov(sniper::g_rules, sniper::g_zoom.level));
+  // Thermal: the IR scanner while the second function is selected (pd_sniper.h "Thermal").
+  const bool alive = pl::LoadU32(base, me + sniper::kPlayerIsDead) == 0;
+  const bool thermal = alive && sniper::Holds(base, me) && sniper::SecondarySelected(base, 0);
+  if (sniper::SetThermal(base, me, thermal)) {
+    REXLOG_INFO("[sniper] thermal {} (devices {:08X})", thermal ? "on" : "off", pl::LoadU32(base, me + sniper::kPlayerDevices));
+  }
 }
 
 // The input step before its zoom calls (0x820F4238; sp = r1, gvars = r27): for the sniper the
@@ -5768,11 +5775,15 @@ void PdSnipeShotSound(PPCContext& ctx, uint8_t* base, uint32_t gset, uint32_t ha
 //   pd_sniper_test_zoom: the sniper's zoom fov (player+5916, gunzoomfovs[0]) is set to
 //     this every frame (0 = off);
 //   pd_sniper_test_ir: the IR scanner device (0x08 in player+196) is kept on;
-//   pd_sniper_test_pitch: the sniper's shot sound is played at this pitch (0 = off).
+//   pd_sniper_test_pitch: the sniper's shot sound is played at this pitch (0 = off);
+//   pd_sniper_test_func: the sniper's function choice (its gunfuncs bit, pd_sniper.h
+//     "Thermal") is set to this every frame (-1 = off), as a script cannot be sure of
+//     the function-change input.
 REXCVAR_DEFINE_BOOL(pd_sniper_test_scoped, false, "PerfectDark", "TEMP_SNIPE: hold the local player in aim mode");
 REXCVAR_DEFINE_DOUBLE(pd_sniper_test_zoom, 0.0, "PerfectDark", "TEMP_SNIPE: force the sniper's zoom fov (0 = off)");
 REXCVAR_DEFINE_BOOL(pd_sniper_test_ir, false, "PerfectDark", "TEMP_SNIPE: keep the IR scanner on");
 REXCVAR_DEFINE_DOUBLE(pd_sniper_test_pitch, 0.0, "PerfectDark", "TEMP_SNIPE: the sniper shot's pitch (0 = off)");
+REXCVAR_DEFINE_INT32(pd_sniper_test_func, -1, "PerfectDark", "TEMP_SNIPE: force the sniper's function (-1 = off)");
 REXCVAR_DEFINE_DOUBLE(pd_sniper_test_shield, 0.0, "PerfectDark",
                       "TEMP_SNIPE: give the local player this shield (chr+0x180) each time the value changes");
 
@@ -5832,6 +5843,12 @@ void PdSnipeProbeFrame(uint8_t* base) {
   }
   const double zoom = REXCVAR_GET(pd_sniper_test_zoom);
   if (zoom > 0.0) pl::StoreF32(base, me + snipe_probe::kZoomFovs, float(zoom));
+  const int32_t func = REXCVAR_GET(pd_sniper_test_func);
+  if (func == 0 || func == 1) {
+    uint8_t bit;
+    const uint32_t at = pd::sniper::FuncByte(0, &bit);
+    base[at] = func ? uint8_t(base[at] | bit) : uint8_t(base[at] & ~bit);
+  }
   if (REXCVAR_GET(pd_sniper_test_ir)) {
     pl::StoreU32(base, me + snipe_probe::kDevices, pl::LoadU32(base, me + snipe_probe::kDevices) | 0x08);
   }

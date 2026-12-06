@@ -62,6 +62,7 @@
 #include <cstdint>
 #include <cstring>
 
+#include "pd_custom_weapons.h"  // its function bit (FuncBitWeapon)
 #include "pd_player.h"
 
 namespace pd::sniper {
@@ -341,6 +342,51 @@ inline Flinch Punch(uint8_t* base, const Rules& r, uint32_t player, uint32_t chr
   g_flash_ms.store(r.flash_ms);
   g_flash_start_ms.store(NowMs());
   return FlinchFor(r, frame);
+}
+
+// ---- Thermal (the second function) -------------------------------------------------------
+// The second function is named "Thermal Imager" and switches on the game's own IR scanner
+// (the solo mode's IR goggles): device bit 0x08 in the player's active devices (player+196).
+// With it on, the HUD draws its red scanline lens (sub_820FC6E0) and chr_render draws
+// players solid red, cloaked ones too. The game clears goggle bits now and then, so the
+// bit is put back every frame while the player holds the sniper with its second function
+// selected; it is taken off when that stops, on death, and when the match ends, but only if
+// we put it there (g_thermal).
+// The selected function is one bit per weapon in the player's config (gunfuncs, cfg+199,
+// bit = weapon number - 1; player n uses config n): a custom weapon has a spare bit of its
+// own, under the weapon number pd_custom_weapons.h FuncBitWeapon gives it.
+constexpr uint32_t kConfigGunFuncs = 199;
+constexpr uint32_t kPlayerDevices = 196;  // u32: devicesactive
+constexpr uint32_t kDeviceIr = 0x08;
+
+// The address and bit of player n's function choice for the sniper.
+inline uint32_t FuncByte(int n, uint8_t* bit) {
+  const int w = pd::custom::FuncBitWeapon(pd::custom::IndexOf(kWeapon)) - 1;
+  *bit = uint8_t(1u << (w & 7));
+  return pl::kConfigs + uint32_t(n) * pl::kConfigSize + kConfigGunFuncs + uint32_t(w >> 3);
+}
+inline bool SecondarySelected(const uint8_t* base, int n) {
+  uint8_t bit;
+  const uint32_t at = FuncByte(n, &bit);
+  return (base[at] & bit) != 0;
+}
+
+inline bool g_thermal = false;  // the IR bit is ours
+
+// Once a frame for this PC's player: Thermal on or off. `want` = alive, holding the sniper,
+// function 1. Returns true when it changed.
+inline bool SetThermal(uint8_t* base, uint32_t player, bool want) {
+  const uint32_t devices = pl::LoadU32(base, player + kPlayerDevices);
+  if (want) {
+    pl::StoreU32(base, player + kPlayerDevices, devices | kDeviceIr);
+    const bool changed = !g_thermal;
+    g_thermal = true;
+    return changed;
+  }
+  if (!g_thermal) return false;
+  pl::StoreU32(base, player + kPlayerDevices, devices & ~kDeviceIr);
+  g_thermal = false;
+  return true;
 }
 
 // ---- Glass --------------------------------------------------------------------------------
