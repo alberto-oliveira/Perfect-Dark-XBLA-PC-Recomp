@@ -167,6 +167,24 @@ inline const std::vector<Section>& Sections() {
             true},
            {"pd_swap_shootable", "true = other players can shoot your mines to destroy them.", true},
        }},
+      // Not a weapon, but host settings of the same kind (src/pd_sims.h).
+      {"Simulant behaviours",
+       {
+           {"pd_sims_retaliate", "true = a simulant shot by someone it is not fighting turns on them.", true},
+           {"pd_sims_sidestep", "true = simulants sidestep while shooting, instead of standing still.", true},
+           {"pd_sims_sidestep_min_difficulty",
+            "The lowest difficulty that sidesteps: 0 Meat, 1 Easy, 2 Normal, 3 Hard, 4 Perfect, 5 Dark.", true},
+           {"pd_sims_sidestep_speed", "Sidestep speed, % of the simulant's run speed.", true},
+           {"pd_sims_retreat", "true = a badly hurt simulant backs off for a few seconds, once per life.", true},
+           {"pd_sims_retreat_health", "The health left (%, shield not counted) that makes it back off.", true},
+           {"pd_sims_retreat_seconds", "How long a retreat lasts, seconds.", true},
+           {"pd_sims_lose_track",
+            "true = a simulant looks for an unseen target where it last saw it (false = it always knows where you are).",
+            true},
+           {"pd_sims_search_seconds", "How long it searches that spot, seconds.", true},
+           {"pd_sims_weapons",
+            "true = simulants choose weapons by distance: shotgun close, sniper far, no rockets point-blank.", true},
+       }},
   };
   return sections;
 }

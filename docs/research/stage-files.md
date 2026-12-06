@@ -58,6 +58,7 @@ python -I tools\maps\metrics.py C:\pd-unpack\files
 - **Pads** (round-trip exact even when the flags are derived from the values, as the decomp's `mkpads` does):
   - Every vanilla pad stores room `0x3FF`, which means "find the room at load".
   - The waypoint neighbour values carry flag bits 0x8000/0x4000; the index is `value & 0x3FFF`.
+  - **Waypoints per room:** the game counts a room's waypoints in a u8 (struct room +0x09), which wraps past 255. No vanilla room comes close, but Spires' atria have 283–433. With the wrapped count, the closest-waypoint lookup (sub_821EF0F8) missed most of a room's waypoints and simulants got stuck under ramps and roofs. `src/pd_waypoints.h` keeps a u16 count of its own and puts it in the register wherever the game reads the u8, so maps no longer need a limit.
 
 ## Stage numbers and free slots (XBLA `g_Stages` 0x825C2790, 61 × 0x38)
 - **Stage NUMBERS** are the entry's +0x00 field: N64 `STAGE_*`, as in `g_MpSetup+17`. They differ from the table index in the decomp's comments. Arenas:

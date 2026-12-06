@@ -1,0 +1,171 @@
+# Scenario "spires-stuck" (TEMP_SIMS; 2 copies + 6 simulants on Spires): where do the
+# simulants get stuck? The host and the client move around the map every 30 s for 4 min
+# so the simulants cross all of it; the host's "[sims] TEMP stuck" lines give each stuck
+# simulant's spot and the waypoint pad it is heading for. Our behaviours are off (the
+# game's own navigation), unless the run sets them on.
+# Runs after lobby-host.txt. Spires is Arena row 28 / stage 62.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 1
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 3
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 3
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 4
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choose 825DDF58 28        # Spires
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 62 30
+log spires-stuck: in the match
+cvar pd_sims_log true
+cvar pd_sims_retaliate false
+cvar pd_sims_sidestep false
+cvar pd_sims_retreat false
+cvar pd_sims_lose_track false
+cvar pd_sims_weapons false
+tp -3000 2050 -800 90
+signal move0
+wait 5000
+bots p00
+wait 5000
+bots p01
+wait 5000
+bots p02
+wait 5000
+bots p03
+wait 5000
+bots p04
+wait 5000
+bots p05
+tp -2600 1150 300 90
+signal move1
+wait 5000
+bots p10
+wait 5000
+bots p11
+wait 5000
+bots p12
+wait 5000
+bots p13
+wait 5000
+bots p14
+wait 5000
+bots p15
+tp 0 2050 1500 180
+signal move2
+wait 5000
+bots p20
+wait 5000
+bots p21
+wait 5000
+bots p22
+wait 5000
+bots p23
+wait 5000
+bots p24
+wait 5000
+bots p25
+tp 2600 950 -300 270
+signal move3
+wait 5000
+bots p30
+wait 5000
+bots p31
+wait 5000
+bots p32
+wait 5000
+bots p33
+wait 5000
+bots p34
+wait 5000
+bots p35
+tp 3000 50 700 270
+signal move4
+wait 5000
+bots p40
+wait 5000
+bots p41
+wait 5000
+bots p42
+wait 5000
+bots p43
+wait 5000
+bots p44
+wait 5000
+bots p45
+tp -2600 1150 300 90
+signal move5
+wait 5000
+bots p50
+wait 5000
+bots p51
+wait 5000
+bots p52
+wait 5000
+bots p53
+wait 5000
+bots p54
+wait 5000
+bots p55
+tp 0 2050 1500 180
+signal move6
+wait 5000
+bots p60
+wait 5000
+bots p61
+wait 5000
+bots p62
+wait 5000
+bots p63
+wait 5000
+bots p64
+wait 5000
+bots p65
+tp 2600 950 -300 270
+signal move7
+wait 5000
+bots p70
+wait 5000
+bots p71
+wait 5000
+bots p72
+wait 5000
+bots p73
+wait 5000
+bots p74
+wait 5000
+bots p75
+log spires-stuck: done

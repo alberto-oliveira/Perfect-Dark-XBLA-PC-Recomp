@@ -1,0 +1,75 @@
+# Scenario "sims-retreat" (TEMP_SIMS; 2 copies + 1 simulant on Felicity): a badly hurt
+# simulant in a fight backs off (pd_sims_retreat). The simulant is put in a closed
+# room facing the host (fixed spots), told to target it, then hurt to ~20% health.
+# Pass: "[sims] sim 0 retreats", its distance from the host (-890 450) grows in the
+# `sims` lines, then "retreat over" after 4 s. Only retreat is on.
+# Runs after lobby-host.txt.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4000
+log sims-retreat: in the match
+cvar pd_sims_log true
+cvar pd_sims_retaliate false
+cvar pd_sims_sidestep false
+cvar pd_sims_retreat true
+cvar pd_sims_lose_track false
+signal clientgo
+simprobe bot0 hold
+tp -1020 -600 575
+wait 1000
+simprobe bot0 place 0
+wait 300
+tp -890 -600 450
+simprobe bot0 free
+simprobe bot0 target 0
+wait 1000
+sims t00
+simprobe bot0 hurt 0.2
+wait 500
+sims t01
+wait 500
+sims t02
+wait 500
+sims t03
+wait 500
+sims t04
+wait 500
+sims t05
+wait 500
+sims t06
+wait 500
+sims t07
+wait 500
+sims t08
+wait 500
+sims t09
+wait 500
+sims t10
+wait 500
+sims t11
+wait 500
+sims t12
+wait 500
+sims t13
+wait 500
+sims t14
+log sims-retreat: done

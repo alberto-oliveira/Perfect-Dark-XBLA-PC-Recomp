@@ -18,6 +18,7 @@
 #include "pd_file_override.h"  // custom gun models: loose files over packed ones
 #include "pd_custom_maps.h"     // custom maps: new stages in free test slots
 #include "pd_map_mechanics.h"   // custom maps: teleporters, jump pads, zones
+#include "pd_sims.h"            // simulant behaviours
 
 #include <rex/chrono/clock.h>
 #include <rex/diag_timing.h>
@@ -2470,8 +2471,11 @@ void PdSlowHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blu
 // the blur code is the byte at 87(r1) (its stack argument), r3/r4 = the attacker's and the
 // victim's player numbers. On the victim's PC this is the replay of a hit sent by another
 // PC; a Slow Gun's mark is noted and cleared before the game reads either.
+void PdSimsNoteHitByNumber(const uint8_t* base, uint32_t attacker, uint32_t victim);  // simulant behaviours
+
 void PdSlowHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4) {
   namespace slow = pd::slow;
+  PdSimsNoteHitByNumber(base, r3, r4);  // a hit on a simulant: who did it (pd_sims.h, retaliate)
   if (PdSwapHitEntry(base, sp, disarm, r3, r4)) return;  // the Swap Mine's marked hit (pd_swap.h)
   const uint32_t blur_code = base[sp + 87];
   if (*disarm == 0 && blur_code == 0) return;
@@ -3135,6 +3139,541 @@ void PdSlowBotClockDone(uint8_t* base) {
   if (slow::g_bot_clock_scaled < 0) return;
   slow::RestoreClock(base, slow::g_bots[slow::g_bot_clock_scaled].clock);
   slow::g_bot_clock_scaled = -1;
+}
+
+// ---- Simulant behaviours (pd_sims.h) ----------------------------------------------------
+//
+// All host-only: the host runs the simulants' brains, the joined PCs show what it decides.
+// PdSimsBotsTick (once a level frame, from the local player's tick) takes the slow
+// decisions: retreat, retaliate, lose track. PdSimsMove (every simulant tick, just before
+// bot_apply_movement) does the sidestep. PdSimsNoteHit records who hit a simulant.
+
+REXCVAR_DEFINE_BOOL(pd_sims_retaliate, true, "PerfectDark",
+                    "Simulants: a simulant shot by someone it is not fighting turns on them [host]");
+REXCVAR_DEFINE_BOOL(pd_sims_sidestep, true, "PerfectDark",
+                    "Simulants: sidestep while shooting at a good distance, instead of standing still [host]");
+REXCVAR_DEFINE_INT32(pd_sims_sidestep_min_difficulty, 1, "PerfectDark",
+                     "Simulants: the lowest difficulty that sidesteps (0 Meat, 1 Easy, 2 Normal, 3 Hard, 4 Perfect, "
+                     "5 Dark) [host]");
+REXCVAR_DEFINE_INT32(pd_sims_sidestep_speed, 70, "PerfectDark",
+                     "Simulants: sidestep speed, % of the simulant's run speed [host]");
+REXCVAR_DEFINE_BOOL(pd_sims_retreat, true, "PerfectDark",
+                    "Simulants: a badly hurt simulant backs off for a few seconds, once per life [host]");
+REXCVAR_DEFINE_INT32(pd_sims_retreat_health, 30, "PerfectDark",
+                     "Simulants: the health left (%, shield not counted) that makes a simulant back off [host]");
+REXCVAR_DEFINE_DOUBLE(pd_sims_retreat_seconds, 4.0, "PerfectDark", "Simulants: how long a retreat lasts (seconds) [host]");
+REXCVAR_DEFINE_BOOL(pd_sims_lose_track, true, "PerfectDark",
+                    "Simulants: a target out of sight is looked for where it was last seen, not found through "
+                    "walls [host]");
+REXCVAR_DEFINE_DOUBLE(pd_sims_search_seconds, 4.0, "PerfectDark",
+                      "Simulants: how long a simulant searches the spot where it last saw its target (seconds) [host]");
+REXCVAR_DEFINE_BOOL(pd_sims_weapons, true, "PerfectDark",
+                    "Simulants: weapons are scored by the distance to the target (shotgun close, sniper far, no "
+                    "rockets point-blank) [host]");
+REXCVAR_DEFINE_BOOL(pd_sims_log, false, "PerfectDark", "Simulants: log each behaviour decision ([sims] lines)");
+
+namespace {
+
+void SimsReadRules() {
+  pd::sims::Rules& r = pd::sims::g_rules;
+  r.retaliate = REXCVAR_GET(pd_sims_retaliate);
+  r.sidestep = REXCVAR_GET(pd_sims_sidestep);
+  r.sidestep_min_difficulty = std::clamp(REXCVAR_GET(pd_sims_sidestep_min_difficulty), 0, 6);
+  r.sidestep_speed = float(std::clamp(REXCVAR_GET(pd_sims_sidestep_speed), 10, 100)) / 100.0f;
+  r.retreat = REXCVAR_GET(pd_sims_retreat);
+  r.retreat_health = float(std::clamp(REXCVAR_GET(pd_sims_retreat_health), 1, 99)) / 100.0f;
+  r.retreat_seconds = float(std::clamp(REXCVAR_GET(pd_sims_retreat_seconds), 0.5, 30.0));
+  r.lose_track = REXCVAR_GET(pd_sims_lose_track);
+  r.search_seconds = float(std::clamp(REXCVAR_GET(pd_sims_search_seconds), 0.0, 30.0));
+  r.weapons = REXCVAR_GET(pd_sims_weapons);
+  r.log = REXCVAR_GET(pd_sims_log);
+}
+
+// ---- Game functions the behaviours call --------------------------------------------
+// Each call gets a copy of the hook's context, with its stack moved below `scratch`
+// (the argument space under the game's stack), as Chronos's rewind does.
+
+PPCContext SimsCall(PPCContext& ctx, uint32_t scratch) {
+  PPCContext call = ctx;
+  call.r1.u64 = scratch - 0x200;
+  return call;
+}
+
+// chr_get_target_prop sub_8210C258: the prop the chr targets (0 when chr->target is -1).
+uint32_t SimsTargetChr(PPCContext& ctx, uint8_t* base, uint32_t scratch, uint32_t chr) {
+  if (pd::player::LoadS16(base, chr + pd::sims::kChrTarget) < 0) return 0;
+  PPCContext call = SimsCall(ctx, scratch);
+  call.r3.u64 = chr;
+  sub_8210C258(call, base);
+  const uint32_t target = ChrOfProp(base, call.r3.u32);
+  return pd::chr::IsLiveChr(base, target) ? target : 0;
+}
+
+// chr_compare_teams sub_8211DB50(chr1, chr2, 2 = COMPARE_ENEMIES).
+bool SimsEnemies(PPCContext& ctx, uint8_t* base, uint32_t scratch, uint32_t chr, uint32_t other) {
+  PPCContext call = SimsCall(ctx, scratch);
+  call.r3.u64 = chr;
+  call.r4.u64 = other;
+  call.r5.u64 = 2;
+  sub_8211DB50(call, base);
+  return call.r3.u32 != 0;
+}
+
+// chr_go_to_room_pos sub_82122AA8(chr, pos, rooms, 2 = GOPOSFLAG_RUN): run there along the
+// waypoints (the game's GOTOPOS task does the same).
+void SimsRunTo(PPCContext& ctx, uint8_t* base, uint32_t scratch, uint32_t chr, const pd::player::Vec& pos,
+               const int16_t* rooms) {
+  namespace pl = pd::player;
+  pl::StoreVec(base, scratch, pos);
+  for (int i = 0; i < 8; ++i) pl::StoreS16(base, scratch + 16 + uint32_t(i) * 2, i < 7 ? rooms[i] : int16_t(-1));
+  PPCContext call = SimsCall(ctx, scratch);
+  call.r3.u64 = chr;
+  call.r4.u64 = scratch;
+  call.r5.u64 = scratch + 16;
+  call.r6.u64 = 2;
+  sub_82122AA8(call, base);
+}
+
+// chr_run_from_pos sub_82126DB8(chr, 2 = GOPOSFLAG_RUN, f1 distance, r6 pos): as the
+// game's "too close" distance mode (botcmd_tick_dist_mode) backs away.
+void SimsRunFrom(PPCContext& ctx, uint8_t* base, uint32_t scratch, uint32_t chr, const pd::player::Vec& from) {
+  pd::player::StoreVec(base, scratch, from);
+  PPCContext call = SimsCall(ctx, scratch);
+  call.r3.u64 = chr;
+  call.r4.u64 = 2;
+  call.f1.f64 = 10000.0;
+  call.r6.u64 = scratch;
+  sub_82126DB8(call, base);
+}
+
+// chr_stand sub_82120608.
+void SimsStand(PPCContext& ctx, uint8_t* base, uint32_t scratch, uint32_t chr) {
+  PPCContext call = SimsCall(ctx, scratch);
+  call.r3.u64 = chr;
+  sub_82120608(call, base);
+}
+
+// bot_set_target sub_820C3FD0(chr, -1): the simulant drops its target (it picks a new
+// one in its next tick).
+void SimsDropTarget(PPCContext& ctx, uint8_t* base, uint32_t scratch, uint32_t chr) {
+  PPCContext call = SimsCall(ctx, scratch);
+  call.r3.u64 = chr;
+  call.r4.u64 = uint64_t(int64_t(-1));
+  sub_820C3FD0(call, base);
+}
+
+// Can simulant `chr` (facing theta) take a step of `dist` units to side `dir`? Two
+// checks:
+//  - walls, objects and other chrs: chr_can_jump_in_direction sub_82122948(chr, side,
+//    f1 distance), the test solo guards make before a sideways jump;
+//  - a floor: the ground just past the simulant's edge that way (its radius + `dist`)
+//    must not be more than a step below its own: no stepping off a ledge. The ground is
+//    found with chr_find_entered_rooms_at_pos sub_82108488(0, pos, rooms) and
+//    cd_find_ground_at_cyl_ct sub_820E7CE8(pos, f1 radius, r5 rooms). That gives the
+//    highest floor anywhere in the cylinder, so the cylinder is kept thin (5 units):
+//    one as wide as the simulant would still touch the upper floor past the edge.
+
+bool SimsSideClear(PPCContext& ctx, uint8_t* base, uint32_t scratch, uint32_t chr, float theta, int dir, float dist) {
+  namespace pl = pd::player;
+  namespace sims = pd::sims;
+  {
+    PPCContext call = SimsCall(ctx, scratch);
+    call.r3.u64 = chr;
+    call.r4.u64 = dir > 0 ? 1 : 0;
+    call.f1.f64 = dist;
+    sub_82122948(call, base);
+    if (call.r3.u32 == 0) return false;
+  }
+  const pl::Vec at = pl::LoadVec(base, pd::chr::PropOfChr(base, chr) + pl::kPropPos);
+  const pl::Vec side = sims::SideVector(theta, dir);
+  const float reach = pl::LoadF32(base, chr + sims::kChrRadius) + dist;
+  const pl::Vec test = {at.x + side.x * reach, at.y, at.z + side.z * reach};
+  pl::StoreVec(base, scratch, test);
+  // The room search (sub_82108488 -> sub_820D6A20) walks out from the rooms already in
+  // the list (in/out, -1 ends it), so it starts from the simulant's own rooms.
+  const uint32_t prop = pd::chr::PropOfChr(base, chr);
+  bool ended = false;
+  for (int i = 0; i < 8; ++i) {
+    const int16_t room = (ended || i == 7) ? int16_t(-1) : pl::LoadS16(base, prop + pl::kPropRooms + uint32_t(i) * 2);
+    if (room < 0) ended = true;
+    pl::StoreS16(base, scratch + 16 + uint32_t(i) * 2, room);
+  }
+  {
+    PPCContext call = SimsCall(ctx, scratch);
+    call.r3.u64 = 0;
+    call.r4.u64 = scratch;
+    call.r5.u64 = scratch + 16;
+    sub_82108488(call, base);
+  }
+  if (pl::LoadS16(base, scratch + 16) < 0) return false;  // no room there: outside the map
+  PPCContext call = SimsCall(ctx, scratch);
+  call.r3.u64 = scratch;
+  call.f1.f64 = 5.0;
+  call.r5.u64 = scratch + 16;
+  call.r6.u64 = 0;
+  call.r7.u64 = 0;
+  sub_820E7CE8(call, base);
+  const float ground = float(call.f1.f64);
+  return ground > -99999.0f && ground >= pl::LoadF32(base, chr + sims::kChrGround) - 40.0f;
+}
+
+}  // namespace
+
+// A simulant was hit (host): `victim` by `attacker` (chrs). `via` says which hook saw it.
+// chr_damage runs on the host for hits made there (the host's player, simulants); a
+// joined player's hit arrives as a player-hit message (PdSimsNoteHitByNumber).
+void PdSimsNoteHit(const uint8_t* base, uint32_t victim, uint32_t attacker, const char* via) {
+  namespace sims = pd::sims;
+  namespace ch = pd::chr;
+  if (!ch::RunsSimulants(base) || victim == attacker) return;
+  const int n = ch::BotNumber(base, victim);
+  if (n < 0 || n >= 8) return;
+  const int index = sims::ChrIndexOf(base, attacker);
+  if (index < 0) return;
+  sims::Sim& s = sims::StateOf(n, victim);
+  if (s.attacker == index && s.since_hit60 < 120.0f) {
+    ++s.hits_in_row;
+  } else {
+    s.hits_in_row = 1;
+  }
+  s.attacker = index;
+  s.since_hit60 = 0.0f;
+  if (sims::g_rules.log) REXLOG_INFO("[sims] sim {} hit by chr {} (x{}, via {})", n, index, s.hits_in_row, via);
+}
+
+// chr_damage's entry (r3 victim chr, r7 the attacker's prop).
+void PdSimsNoteDamage(const uint8_t* base, uint32_t victim, uint32_t attacker_prop) {
+  if (!pd::chr::Plausible(attacker_prop)) return;
+  const uint32_t attacker = ChrOfProp(base, attacker_prop);
+  if (pd::chr::IsLiveChr(base, attacker)) PdSimsNoteHit(base, victim, attacker, "damage");
+}
+
+// The player-hit function's entry (r3/r4 = the attacker's and the victim's multiplayer
+// numbers; simulants are 8 and up).
+void PdSimsNoteHitByNumber(const uint8_t* base, uint32_t attacker, uint32_t victim) {
+  if (victim < 8 || victim >= 16 || attacker >= 16) return;
+  const uint32_t v = pd::chr::ChrOfMpNumber(base, int(victim));
+  const uint32_t a = pd::chr::ChrOfMpNumber(base, int(attacker));
+  if (pd::chr::IsLiveChr(base, v) && pd::chr::IsLiveChr(base, a)) PdSimsNoteHit(base, v, a, "hit message");
+}
+
+// Once a level frame on the host: retreat, retaliate, lose track (in that order of
+// priority: one decision per simulant per frame).
+void PdSimsBotsTick(PPCContext& ctx, uint8_t* base) {
+  namespace sims = pd::sims;
+  namespace ch = pd::chr;
+  namespace pl = pd::player;
+  if (!ch::RunsSimulants(base)) return;
+  static uint32_t ticked_frame = 0;
+  const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
+  if (frame == ticked_frame) return;
+  ticked_frame = frame;
+  SimsReadRules();
+  const sims::Rules& rules = sims::g_rules;
+  const float dt60 = pl::LoadF32(base, sims::kClockFreal);
+  const uint32_t scratch = ctx.r1.u32 - 0x400;  // under the game's stack
+  for (int n = 0; n < 8; ++n) {
+    const uint32_t chr = ch::Bot(base, n);
+    const uint32_t aibot = ch::AibotOf(base, chr);
+    if (!aibot) continue;
+    sims::Sim& s = sims::StateOf(n, chr);
+    if (ch::IsDown(base, chr)) {  // a new life starts afresh
+      s.retreat_used = false;
+      s.retreat_left60 = 0.0f;
+      s.track_phase = 0;
+      s.seen = false;
+      s.stepping = false;
+      s.attacker = -1;
+      s.since_hit60 = 1e9f;
+      continue;
+    }
+    s.since_hit60 += dt60;
+    if (s.retaliate_cooldown60 > 0.0f) s.retaliate_cooldown60 -= dt60;
+    uint8_t& action = base[chr + sims::kChrMyAction];
+
+    // Our "run away" task must not outlive the behaviour that set it.
+    if (action == sims::kMaRunAway && s.retreat_left60 <= 0.0f && s.track_phase != 2) action = sims::kMaMainLoop;
+
+    const uint32_t aprop = ch::PropOfChr(base, chr);
+    const uint8_t type = sims::Personality(base, aibot);
+
+    // Retreat: running away, or starting to.
+    if (s.retreat_left60 > 0.0f) {
+      s.retreat_left60 -= dt60;
+      if (s.retreat_left60 <= 0.0f) {
+        if (action == sims::kMaRunAway) action = sims::kMaMainLoop;
+        if (rules.log) REXLOG_INFO("[sims] sim {} retreat over", n);
+        continue;
+      }
+      // chr_run_from_pos picks one far point and a route of pads to it, which can lead
+      // back past the threat: the escape is picked again from where the threat is now.
+      s.reflee_in60 -= dt60;
+      const uint32_t threat = SimsTargetChr(ctx, base, scratch, chr);
+      if (s.reflee_in60 <= 0.0f && threat && action == sims::kMaRunAway) {
+        s.reflee_in60 = 45.0f;
+        SimsRunFrom(ctx, base, scratch, chr, pl::LoadVec(base, ch::PropOfChr(base, threat) + pl::kPropPos));
+      }
+      continue;
+    }
+    const uint32_t target = SimsTargetChr(ctx, base, scratch, chr);
+    // "In combat" = it has a target and sees it (an unarmed simulant fights from its
+    // GETITEM task as well, so the task is not checked).
+    if (rules.retreat && !s.retreat_used && type != sims::kTypeKaze && target &&
+        pl::LoadU32(base, aibot + sims::kAibotTargetInSight) != 0 && sims::HealthLeft(base, chr) < rules.retreat_health) {
+      SimsRunFrom(ctx, base, scratch, chr, pl::LoadVec(base, ch::PropOfChr(base, target) + pl::kPropPos));
+      action = sims::kMaRunAway;  // the game leaves this task alone: we end it
+      s.retreat_used = true;
+      s.retreat_left60 = rules.retreat_seconds * 60.0f;
+      s.reflee_in60 = 45.0f;
+      s.track_phase = 0;
+      if (rules.log) REXLOG_INFO("[sims] sim {} retreats (health {:.2f})", n, sims::HealthLeft(base, chr));
+      continue;
+    }
+
+    // Retaliate: hit (in the last second) by an enemy it is not fighting.
+    if (rules.retaliate && s.since_hit60 < 60.0f && s.retaliate_cooldown60 <= 0.0f && type != sims::kTypePeace) {
+      const uint32_t attacker = sims::ChrAtIndex(base, s.attacker);
+      const int32_t feud = int32_t(pl::LoadU32(base, aibot + sims::kAibotFeud));
+      const bool attacking_it = action == sims::kMaAttack &&
+                                pl::LoadS16(base, aibot + sims::kAibotAttacking) == int16_t(s.attacker);
+      const bool feud_elsewhere = type == sims::kTypeFeud && feud >= 0 && feud != s.attacker;
+      if (ch::IsLiveChr(base, attacker) && !ch::IsDown(base, attacker) && attacker != target && !attacking_it &&
+          !feud_elsewhere && SimsEnemies(ctx, base, scratch, chr, attacker)) {
+        const bool sees_target = target && pl::LoadU32(base, aibot + sims::kAibotTargetInSight) != 0;
+        if (!sees_target || s.hits_in_row >= 2) {
+          pl::StoreS16(base, aibot + sims::kAibotAttacking, int16_t(s.attacker));
+          // Its target (what it aims and shoots at) becomes the attacker too: an unarmed
+          // simulant soon goes back to fetching a weapon, but still faces its attacker.
+          PPCContext call = SimsCall(ctx, scratch);
+          call.r3.u64 = chr;
+          call.r4.u64 = uint64_t(int64_t(sims::PropNumber(base, ch::PropOfChr(base, attacker))));
+          sub_820C3FD0(call, base);  // bot_set_target
+          action = sims::kMaAttack;
+          base[aibot + sims::kAibotDistMode] = 0xFF;         // -1: the distance mode starts afresh
+          pl::StoreU32(base, aibot + sims::kAibotAbortAttack, 300);  // give up after 5 s out of sight
+          s.retaliate_cooldown60 = 180.0f;
+          s.track_phase = 0;
+          if (rules.log) REXLOG_INFO("[sims] sim {} retaliates against chr {}", n, s.attacker);
+          continue;
+        }
+      }
+    }
+
+    // Lose track.
+    if (!rules.lose_track) {
+      if (s.track_phase != 0 && (action == sims::kMaRunAway || action == sims::kMaGotoPos)) action = sims::kMaMainLoop;
+      s.track_phase = 0;
+      continue;
+    }
+    const bool in_sight = target && pl::LoadU32(base, aibot + sims::kAibotTargetInSight) != 0;
+    // "In sight" is the game's, updated in the simulant's own tick (after this one), so
+    // for a frame or so it can describe a target that has just teleported (a teleporter,
+    // a test `tp`): a jump of over 200 units in a frame (running is under 10) is not "seen".
+    // After such a jump "in sight" is ignored for 10 frames, until the game's own check
+    // has caught up.
+    const pl::Vec target_at = target ? pl::LoadVec(base, ch::PropOfChr(base, target) + pl::kPropPos) : pl::Vec{};
+    const float jx = target_at.x - s.target_was.x, jy = target_at.y - s.target_was.y, jz = target_at.z - s.target_was.z;
+    if (target && target == s.target_was_chr && jx * jx + jy * jy + jz * jz > 200.0f * 200.0f) s.blind60 = 10.0f;
+    s.target_was = target_at;
+    s.target_was_chr = target;
+    if (s.blind60 > 0.0f) s.blind60 -= dt60;
+    if (in_sight && s.blind60 <= 0.0f) {  // watching: remember where
+      const uint32_t tprop = ch::PropOfChr(base, target);
+      s.tracked = target;
+      s.seen = true;
+      s.seen_at = target_at;
+      for (int i = 0; i < 8; ++i) {
+        const int16_t room = i < 7 ? pl::LoadS16(base, tprop + pl::kPropRooms + uint32_t(i) * 2) : int16_t(-1);
+        s.seen_rooms[i] = room;
+        if (room < 0) {
+          for (int j = i; j < 8; ++j) s.seen_rooms[j] = -1;
+          break;
+        }
+      }
+      s.unseen60 = 0.0f;
+      if (s.track_phase != 0) {
+        s.track_phase = 0;
+        if (action == sims::kMaRunAway || action == sims::kMaGotoPos) action = sims::kMaMainLoop;  // fight again
+        if (rules.log) REXLOG_INFO("[sims] sim {} found its target again", n);
+      }
+      continue;
+    }
+    const pl::Vec at = pl::LoadVec(base, aprop + pl::kPropPos);
+    const float dx = at.x - s.seen_at.x, dz = at.z - s.seen_at.z;
+    const float to_spot = std::sqrt(dx * dx + dz * dz);
+    if (s.track_phase == 0) {
+      if (!target || target != s.tracked || !s.seen) continue;
+      s.unseen60 += dt60;
+      const int8_t dist = int8_t(base[aibot + sims::kAibotDistMode]);
+      if (s.unseen60 > 60.0f && action == sims::kMaAttack && (dist == sims::kDistAdvance || dist == sims::kDistGoto)) {
+        pl::StoreVec(base, aibot + sims::kAibotGotoPos, s.seen_at);
+        for (int i = 0; i < 8; ++i) pl::StoreS16(base, aibot + sims::kAibotGotoRooms + uint32_t(i) * 2, s.seen_rooms[i]);
+        SimsRunTo(ctx, base, scratch, chr, s.seen_at, s.seen_rooms);
+        action = sims::kMaGotoPos;
+        s.track_phase = 1;
+        s.going_left60 = 8.0f * 60.0f;
+        s.retried = false;
+        s.moved_check60 = 60.0f;
+        s.moved_from = at;
+        if (rules.log) REXLOG_INFO("[sims] sim {} lost its target: to the last seen spot {:.0f} {:.0f} {:.0f}", n, s.seen_at.x, s.seen_at.y, s.seen_at.z);
+      }
+    } else if (s.track_phase == 1) {
+      // On its way. The game's go-to can stall short of the spot (no route found): if
+      // it stops moving, or takes too long, it searches where it is instead.
+      bool stalled = false;
+      if (action == sims::kMaGotoPos) {
+        s.going_left60 -= dt60;
+        s.moved_check60 -= dt60;
+        if (s.moved_check60 <= 0.0f) {
+          const float mx = at.x - s.moved_from.x, mz = at.z - s.moved_from.z;
+          stalled = mx * mx + mz * mz < 30.0f * 30.0f;
+          s.moved_check60 = 60.0f;
+          s.moved_from = at;
+          if (stalled && !s.retried) {  // once: a fresh route from where it is now
+            s.retried = true;
+            stalled = false;
+            SimsRunTo(ctx, base, scratch, chr, s.seen_at, s.seen_rooms);
+            if (rules.log) REXLOG_INFO("[sims] sim {} stalled on its way: a new route", n);
+          }
+        }
+        if (!stalled && s.going_left60 > 0.0f) continue;
+      }
+      if (stalled || s.going_left60 <= 0.0f || (action == sims::kMaMainLoop && to_spot < 200.0f)) {
+        // There (the game ended the task near the spot), or as near as it gets.
+        action = sims::kMaRunAway;
+        SimsStand(ctx, base, scratch, chr);
+        s.track_phase = 2;
+        s.search_left60 = rules.search_seconds * 60.0f;
+        if (rules.log) REXLOG_INFO("[sims] sim {} searches {} ({:.0f} from the spot)", n, stalled ? "where it stalled" : "the spot", to_spot);
+      } else {
+        s.track_phase = 0;  // something else took over
+        s.seen = false;
+      }
+    } else if (s.track_phase == 2) {
+      s.search_left60 -= dt60;
+      // Look around: turn slowly (it faces where it moves when it has no target in sight).
+      const float roty = pl::LoadF32(base, aibot + sims::kAibotRotY) + 0.03f * dt60;
+      pl::StoreF32(base, aibot + sims::kAibotRotY, roty >= 6.2831853f ? roty - 6.2831853f : roty);
+      if (s.search_left60 <= 0.0f) {
+        s.track_phase = 0;
+        s.seen = false;
+        SimsDropTarget(ctx, base, scratch, chr);
+        action = sims::kMaMainLoop;
+        if (rules.log) REXLOG_INFO("[sims] sim {} gave up the search", n);
+      }
+    }
+  }
+}
+
+// bot_tick just before bot_apply_movement (0x820C9A2C; `owner` = r30 != 0 on the owner
+// path, r31 = the chr, r28 = the aibot). The owner path has just set the simulant's
+// speeds (forwards 1 while it runs a path, sideways always 0); a simulant at a good
+// distance from a target it sees, standing to shoot, is moved sideways instead:
+// speedmultsideways = ±speed, with roty (the way it moves) set to theta (the way it
+// faces) so the step is square to its aim. bot_update_lateral and the chr collision
+// then move it as they move a running simulant; the joined PCs see it move.
+void PdSimsMove(PPCContext& ctx, uint8_t* base, bool owner, uint32_t chr, uint32_t aibot) {
+  namespace sims = pd::sims;
+  namespace ch = pd::chr;
+  namespace pl = pd::player;
+  if (!owner || !ch::RunsSimulants(base) || ch::AibotOf(base, chr) != aibot) return;
+  const int n = ch::BotNumber(base, chr);
+  if (n < 0 || n >= 8) return;
+  sims::Sim& s = sims::StateOf(n, chr);
+  const sims::Rules& rules = sims::g_rules;
+  // bot_tick runs twice a frame for a simulant (both calls from props_tick, seen in the
+  // probe: same level frame, lvupdate60freal 1 each). Each call sets the speeds afresh,
+  // so ours are written every time; the timers and the stuck check advance once a frame.
+  const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
+  const bool new_frame = frame != s.move_frame;
+  s.move_frame = frame;
+  const float dt60 = new_frame ? pl::LoadF32(base, sims::kClockFreal) : 0.0f;
+  const uint8_t action = base[chr + sims::kChrMyAction];
+  const bool want =
+      !ch::IsDown(base, chr) &&
+      rules.sidestep && sims::Difficulty(base, aibot) >= rules.sidestep_min_difficulty &&
+      (action == sims::kMaAttack || action == sims::kMaFollow || action == sims::kMaDefend) &&
+      int8_t(base[aibot + sims::kAibotDistMode]) == sims::kDistOk &&
+      int8_t(base[chr + sims::kChrActionType]) == sims::kActStand &&
+      pl::LoadS16(base, chr + sims::kChrTarget) >= 0 &&
+      pl::LoadU32(base, aibot + sims::kAibotTargetInSight) != 0;
+  const pl::Vec at = pl::LoadVec(base, ch::PropOfChr(base, chr) + pl::kPropPos);
+  if (!want) {
+    s.stepping = false;
+    s.stuck_frames = 0;
+    return;
+  }
+  if (s.rest60 > 0.0f) {  // both sides were blocked a moment ago
+    s.rest60 -= dt60;
+    s.stepping = false;
+    return;
+  }
+  const uint32_t scratch = ctx.r1.u32 - 0x400;
+  const int difficulty = sims::Difficulty(base, aibot);
+  if (!s.stepping) {  // starting: a random side, checked at once
+    s.dir = (sims::Random() & 1) ? 1 : -1;
+    s.flip_in60 = sims::SidestepSpell(difficulty);
+    s.check_in60 = 0.0f;
+    s.stuck_frames = 0;
+  } else if (new_frame) {
+    const float dx = at.x - s.last_pos.x, dz = at.z - s.last_pos.z;
+    s.stuck_frames = (dx * dx + dz * dz < 0.25f) ? s.stuck_frames + 1 : 0;  // under half a unit a frame
+  }
+  s.flip_in60 -= dt60;
+  if (s.flip_in60 <= 0.0f) {
+    s.dir = int8_t(-s.dir);
+    s.flip_in60 = sims::SidestepSpell(difficulty);
+    s.check_in60 = 0.0f;
+  }
+  if (s.stuck_frames >= 8) {  // against something: the other way
+    s.dir = int8_t(-s.dir);
+    s.stuck_frames = 0;
+    s.check_in60 = 0.0f;
+  }
+  const float theta = pl::LoadF32(base, aibot + sims::kAibotLookAngle);
+  s.check_in60 -= dt60;
+  if (s.check_in60 <= 0.0f) {  // a wall or a drop that way? (every 1/15 s)
+    s.check_in60 = 4.0f;
+    if (!SimsSideClear(ctx, base, scratch, chr, theta, s.dir, 30.0f)) {
+      if (SimsSideClear(ctx, base, scratch, chr, theta, -s.dir, 30.0f)) {
+        s.dir = int8_t(-s.dir);
+        s.flip_in60 = sims::SidestepSpell(difficulty);
+      } else {
+        s.stepping = false;
+        s.rest60 = 30.0f;
+        pl::StoreF32(base, aibot + sims::kAibotSpeedSideways, 0.0f);
+        return;
+      }
+    }
+  }
+  pl::StoreF32(base, aibot + sims::kAibotRotY, theta);
+  pl::StoreF32(base, aibot + sims::kAibotSpeedForwards, 0.0f);
+  pl::StoreF32(base, aibot + sims::kAibotSpeedSideways, float(s.dir) * rules.sidestep_speed);
+  s.stepping = true;
+  if (new_frame) s.last_pos = at;
+}
+
+// botinv_score_weapon sub_820CB318 as it stores its "use" score (`score` = *r24; r25 =
+// the weapon, r26 = the chr; both of its exits, 0x820CBBA4 and 0x820CBBB8): the score is
+// changed by the distance to the simulant's target (pd_sims.h RangeFactor). botinv_tick
+// holds the weapon with the best "use" score, so the simulant switches when the fight's
+// distance changes. Host only (the scores are only used there).
+void PdSimsScoreWeapon(const uint8_t* base, uint32_t chr, uint32_t weapon, uint32_t* score) {
+  namespace sims = pd::sims;
+  namespace ch = pd::chr;
+  namespace pl = pd::player;
+  if (!sims::g_rules.weapons || !ch::RunsSimulants(base) || !ch::AibotOf(base, chr)) return;
+  const sims::Range range = sims::RangeOf(weapon);
+  if (range == sims::Range::kAny) return;
+  const int16_t target = pl::LoadS16(base, chr + sims::kChrTarget);
+  if (target < 0) return;
+  const uint32_t tprop = pl::LoadU32(base, sims::kGVarsProps) + uint32_t(target) * sims::kPropSize;
+  const pl::Vec a = pl::LoadVec(base, ch::PropOfChr(base, chr) + pl::kPropPos);
+  const pl::Vec b = pl::LoadVec(base, tprop + pl::kPropPos);
+  const float distance = std::sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z));
+  const float factor = sims::RangeFactor(range, distance);
+  const int was = int32_t(*score);
+  *score = uint32_t(std::max(0, int(float(was) * factor + 0.5f)));
 }
 
 // Around the gun tick (bgun_tick_gameplay2, called at 0x820FC798; 0x820FC79C after it):
@@ -4885,6 +5424,7 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   PdRicoTick(ctx, base);  // the Ricochet Laser's bounce beams (once a level frame)
   PdSlowPlayerTick(ctx, base);  // Chronos: stolen time, aged clip, rewind, poison
   PdSlowBotsTick(ctx, base);    // Chronos on simulants (host)
+  PdSimsBotsTick(ctx, base);    // simulant behaviours (host)
   PdSwapPlayerTick(ctx, base);  // the Swap Mine: teleports, blasts, swaps
   PdMapMechanicsTick(ctx, base);  // custom maps: teleporters, jump pads, zones
 
@@ -5016,6 +5556,9 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
       break;
     case pl::Action::kBots:
       for (int n = 0; pd::chr::Bot(base, n); ++n) REXLOG_INFO("[test] bots {}: {}", r.tag, pd::chr::DescribeBot(base, n));
+      break;
+    case pl::Action::kSims:
+      for (int n = 0; pd::chr::Bot(base, n); ++n) REXLOG_INFO("[test] sims {}: {}", r.tag, pd::sims::Describe(base, n));
       break;
     case pl::Action::kNone:
       break;

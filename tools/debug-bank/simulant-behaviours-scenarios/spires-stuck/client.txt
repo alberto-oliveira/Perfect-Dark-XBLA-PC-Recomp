@@ -1,0 +1,32 @@
+# Scenario "spires-stuck", client: moves around the map too (other spots than the host).
+# Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal move0 1 120
+wait 2000
+tp 3000 50 700 270
+waitsignal move1 1 120
+wait 2000
+tp 0 2050 1500 180
+waitsignal move2 1 120
+wait 2000
+tp 2600 950 -300 270
+waitsignal move3 1 120
+wait 2000
+tp -3000 2050 -800 90
+waitsignal move4 1 120
+wait 2000
+tp -2600 1150 300 90
+waitsignal move5 1 120
+wait 2000
+tp 2600 950 -300 270
+waitsignal move6 1 120
+wait 2000
+tp 3000 50 700 270
+waitsignal move7 1 120
+wait 2000
+tp -3000 2050 -800 90
+wait 30000
+log spires-stuck: client done
