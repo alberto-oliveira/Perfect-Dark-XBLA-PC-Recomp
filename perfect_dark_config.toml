@@ -931,6 +931,45 @@ address = 0x820C9A2C
 name = "PdHookSimsMove"
 registers = ["r28", "r30", "r31"]
 
+# ---- Waypoints: rooms with more than 255 (pd_waypoints.h) ---------------------------
+
+# A room's waypoint count is a u8 (struct room +9) and wraps past 255 (Spires' atria
+# have up to 496): the closest-waypoint lookup then misses most of a room's waypoints
+# and simulants get stuck. setup_load_waypoints (sub_821F06A0): we keep our own u16
+# count beside the game's (clear before its room reset, count at each
+# `numwaypoints++` with r30 = the room, ready at its end).
+[[midasm_hook]]
+address = 0x821F07F4
+name = "PdHookWaypointsClear"
+
+[[midasm_hook]]
+address = 0x821F08C8
+name = "PdHookWaypointsCount"
+registers = ["r30"]
+
+[[midasm_hook]]
+address = 0x821F08DC
+name = "PdHookWaypointsFinish"
+registers = ["r28", "r31"]
+
+# The reads of the count, just after their `lbz`: waypoint_find_closest_to_pos
+# sub_821EF0F8 (r10 = room; r11, then the loop bound r7) and botroom's defend pads
+# sub_820CDAB0 (r10 = room * 140, r26).
+[[midasm_hook]]
+address = 0x821EF1F0
+name = "PdHookWaypointsLookupFirst"
+registers = ["r10", "r11"]
+
+[[midasm_hook]]
+address = 0x821EF47C
+name = "PdHookWaypointsLookupLoop"
+registers = ["r7", "r10"]
+
+[[midasm_hook]]
+address = 0x820CDBE0
+name = "PdHookWaypointsBotRoom"
+registers = ["r10", "r26"]
+
 # botinv_score_weapon sub_820CB318 storing its "use" score at both exits (`stw r5,0(r24)`
 # at 0x820CBBA4, `stw r31,0(r24)` at 0x820CBBB8; r25 = the weapon, r26 = the chr): the
 # score changes with the distance to the target (pd_sims.h RangeFactor).
