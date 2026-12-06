@@ -135,8 +135,11 @@ inline constexpr Weapon kList[] = {
     // The sniper (pd_sniper.h), working name "Longshot": the vanilla Sniper Rifle (weapon 21:
     // its model, scope, zoom and ammo) with a slow, loud, strong shot that has to be aimed;
     // secondary: the same shot with the Thermal Imager (pd::sniper::InstallFunctions).
-    // Number and name: solo item 0x42's (text 0x4CE1).
-    {0x42, 21, 0x4CE1, "Longshot", 0, 0, 0, 21},
+    // Number and name: solo item 0x42's (text 0x4CE1). Its own model (make_sniper.py): the
+    // rifle in arctic white, graphite and amber, a longer barrel with a muzzle brake and a
+    // wider scope; first person 0x28B (mesh 0x28C), third person and pickup 0x28D (mesh
+    // 0x28E) as model 0x19F (MODEL_CHRLUMPHAMMER2, free in multiplayer).
+    {0x42, 21, 0x4CE1, "Longshot", 0, 0, 0, 21, 0x28B, 0x28B, 0x19F, 0x28D},
 };
 constexpr int kCount = int(sizeof(kList) / sizeof(kList[0]));
 
