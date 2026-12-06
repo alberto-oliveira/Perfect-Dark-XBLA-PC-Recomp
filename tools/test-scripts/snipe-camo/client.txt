@@ -1,0 +1,23 @@
+# Scenario "snipe-camo", client: holds the sniper scoped at the corridor's end (Camo on),
+# then unscopes (Camo off). Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 5000
+give 0x42
+equip 0x42
+tp -1100 -600 602
+look 270 0
+wait 500
+signal placed
+waitsignal look 1 60
+cvar pd_sniper_test_scoped true
+wait 500
+signal camo
+waitsignal shot 1 60
+cvar pd_sniper_test_scoped false
+wait 500
+signal unscoped
+waitsignal done 1 120
+log snipe-camo: END

@@ -5598,6 +5598,8 @@ REXCVAR_DEFINE_DOUBLE(pd_sniper_knockback, 3.0, "PerfectDark", "Sniper: a hit's 
 REXCVAR_DEFINE_INT32(pd_sniper_flash_ms, 350, "PerfectDark", "Sniper: the victim's red flash, ms");
 REXCVAR_DEFINE_INT32(pd_sniper_blur, 1500, "PerfectDark", "Sniper: the victim's blur (the game draws up to 5000)");
 REXCVAR_DEFINE_DOUBLE(pd_sniper_flinch, 4.0, "PerfectDark", "Sniper: the victim's view kick, degrees");
+REXCVAR_DEFINE_INT32(pd_sniper_camo_pct, 30, "PerfectDark", "Sniper: Camo, how hidden a scoped holder is (%)");
+REXCVAR_DEFINE_DOUBLE(pd_sniper_camo_damage, 2.0, "PerfectDark", "Sniper: Camo, the damage a cloaked holder takes (x)");
 
 // This PC's own sniper rules, from its settings (the host's reach the others in a later step).
 pd::sniper::Rules PdSnipeOwnRules() {
@@ -5617,6 +5619,8 @@ pd::sniper::Rules PdSnipeOwnRules() {
   r.flash_ms = std::clamp(REXCVAR_GET(pd_sniper_flash_ms), 0, 3000);
   r.blur = std::clamp(REXCVAR_GET(pd_sniper_blur), 0, 5000);
   r.flinch = float(std::clamp(REXCVAR_GET(pd_sniper_flinch), 0.0, 45.0));
+  r.camo_pct = std::clamp(REXCVAR_GET(pd_sniper_camo_pct), 0, 100);
+  r.camo_damage = float(std::clamp(REXCVAR_GET(pd_sniper_camo_damage), 0.0, 20.0));
   return r;
 }
 
@@ -5717,6 +5721,14 @@ bool PdSnipePierceShield(uint8_t* base, uint32_t sp, uint32_t chr, double damage
   const bool pierce = sniper::PierceShield(health_amount);
   if (pierce) REXLOG_INFO("[sniper] head shot: past the shield");
   return pierce;
+}
+
+// chr_damage's entry (the shooter's PC; chr = the victim): a sniper holder in camo takes
+// camo_damage times the damage (pd_sniper.h "Camo").
+double PdSnipeCamoDamage(const uint8_t* base, uint32_t chr, double damage) {
+  const double d = pd::sniper::CamoDamage(base, pd::sniper::g_rules, chr, damage);
+  if (d != damage) REXLOG_INFO("[sniper] camo: damage {:.2f} -> {:.2f}", damage, d);
+  return d;
 }
 
 // obj_damage's glass check (0x82220CF0): a glass pane breaks once its damage (obj+76, s16)

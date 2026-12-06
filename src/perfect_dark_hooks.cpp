@@ -20,6 +20,7 @@
 #include "pd_ricochet.h"        // the Ricochet Laser
 #include "pd_slow.h"            // the Slow Gun
 #include "pd_chameleon.h"       // the Chameleon
+#include "pd_sniper.h"          // the sniper's camo (it shares the Chameleon's cloak hooks)
 #include "pd_swap.h"            // the Swap Mine
 #include "pd_file_override.h"   // custom gun models: loose files over packed ones
 #include "pd_chr.h"             // simulants
@@ -81,6 +82,7 @@ double PdSnipeShotSpread(const uint8_t* base, uint32_t player, double spread);
 bool PdSnipePierceShield(uint8_t* base, uint32_t sp, uint32_t chr, double damage, double health_amount);
 bool PdSnipeZoom(uint8_t* base, uint32_t sp, uint32_t gvars);
 void PdSnipeGlass(uint8_t* base, uint32_t obj, uint32_t weapon, uint32_t playernum);
+double PdSnipeCamoDamage(const uint8_t* base, uint32_t chr, double damage);
 void PdSnipeTestGlassDestroy(const uint8_t* base, uint32_t obj);
 void PdSnipeShotSound(PPCContext& ctx, uint8_t* base, uint32_t gset, uint32_t handle);
 void PdSlowHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4);
@@ -857,6 +859,7 @@ void PdHookCustomPower(PPCRegister& r3, PPCRegister& r6, PPCRegister& r7, PPCReg
   uint32_t damage_shield = r9.u32;
   f1.f64 = PdSnipeDamage(HookBase(), r6.u32, r8.u32, &damage_shield, f1.f64);
   r9.u64 = damage_shield;
+  f1.f64 = PdSnipeCamoDamage(HookBase(), r3.u32, f1.f64);  // a sniper in camo takes more
   f1.f64 = PdCustomPower(HookBase(), r6.u32, f1.f64);
   PdSimsNoteDamage(HookBase(), r3.u32, r7.u32);
 }
@@ -975,10 +978,22 @@ void PdHookChamXrayRange(PPCRegister& f1, PPCRegister& r29) {
 
 // bgun_tick_gameplay2 before its RCP120 cloak part (0x8217CF08; r31 = the player): a
 // Chameleon holder's cloak device is turned on, every frame.
+// The sniper's camo (pd_sniper.h "Camo") turns it on the same way while its holder is scoped
+// with the first function.
 void PdHookChamCloak(PPCRegister& r31) {
   namespace cham = pd::cham;
+  namespace sniper = pd::sniper;
   uint8_t* base = HookBase();
-  if (!cham::Holds(base, r31.u32)) return;
+  // The gun tick runs for every player on this PC; only this PC's own player (number 0)
+  // can want the camo (the others' cloaks come from their own PCs).
+  const bool local = cham::IsLocalPlayer(base, r31.u32);
+  const bool camo = sniper::WantsCamo(base, r31.u32, local ? 0 : -1);
+  if (local && camo != sniper::g_local_camo) {
+    REXLOG_INFO("[sniper] camo {}", camo ? "on" : "off");
+    sniper::g_local_camo = camo;
+  }
+  sniper::g_camo = camo;  // for the RCP120 check just after, in the same tick
+  if (!cham::Holds(base, r31.u32) && !camo) return;
   const uint32_t at = r31.u32 + cham::kPlayerDevices;
   pd::player::StoreU32(base, at, pd::player::LoadU32(base, at) | cham::kDeviceCloakRcp120);
 }
@@ -986,12 +1001,16 @@ void PdHookChamCloak(PPCRegister& r31) {
 // ... its "is it the RCP120" check (`cmplwi r11,13` at 0x8217CF2C; r11 = the weapon): a
 // Chameleon jumps past the cloak's ammo cost and the "not the RCP120: cloak off" (to
 // 0x8217D0D4). Any other weapon gets there as before (so a weapon change ends the cloak).
-bool PdHookChamKeepCloak(PPCRegister& r11) { return r11.u32 == pd::cham::kWeapon; }
+// A sniper in camo jumps too; without the camo the game turns its device off.
+bool PdHookChamKeepCloak(PPCRegister& r11) {
+  return r11.u32 == pd::cham::kWeapon || (r11.u32 == pd::sniper::kWeapon && pd::sniper::g_camo);
+}
 
 // The chr tick's cloak (sub_82108BD0, `cmplwi r9,13` at 0x8210904C; r9 = the player's
 // weapon, not used after): a Chameleon answers as the RCP120, so its device cloaks it.
+// The sniper too (its device is only on in camo).
 void PdHookChamAsRcp(PPCRegister& r9) {
-  if (r9.u32 == pd::cham::kWeapon) r9.u64 = pd::cham::kRcp120;
+  if (r9.u32 == pd::cham::kWeapon || r9.u32 == pd::sniper::kWeapon) r9.u64 = pd::cham::kRcp120;
 }
 
 // chr_uncloak_temporarily (sub_82108B90) as it sets the reveal (`sth r11,730(r31)` at
@@ -1031,7 +1050,16 @@ uint32_t cham_alpha_chr = 0;
 }
 void PdHookChamCloakAlphaEntry(PPCRegister& r3) { cham_alpha_chr = r3.u32; }
 void PdHookChamCloakAlpha(PPCRegister& r3) {
-  r3.u64 = uint32_t(pd::cham::CloakAlpha(HookBase(), cham_alpha_chr, int32_t(r3.u32)));
+  uint8_t* base = HookBase();
+  int32_t alpha = pd::cham::CloakAlpha(base, cham_alpha_chr, int32_t(r3.u32));
+  alpha = pd::sniper::CamoAlpha(base, pd::sniper::g_rules, cham_alpha_chr, alpha);  // the sniper's camo
+  // TEMP_SNIPE: now and then, a cloaked sniper holder's alpha.
+  static uint32_t calls = 0;
+  if (pd::sniper::Cloaked(base, cham_alpha_chr) && (++calls % 240) == 0) {
+    REXLOG_INFO("[snipe] TEMP camo alpha: chr {:08X} game {} -> {} (fade {:02X})", cham_alpha_chr, int32_t(r3.u32), alpha,
+                base[cham_alpha_chr + pd::sniper::kChrCloakFade]);
+  }
+  r3.u64 = uint32_t(alpha);
 }
 
 // ---- The sniper (pd_sniper.h) ----------------------------------------------------------

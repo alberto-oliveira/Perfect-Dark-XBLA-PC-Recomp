@@ -163,6 +163,8 @@ struct Rules {
   int32_t flash_ms = 350;      // the victim's red flash, ms
   int32_t blur = 1500;         // the victim's blur (chr+728; the game draws up to 5000)
   float flinch = 4.0f;         // the victim's view kick, degrees up (and up to half that sideways)
+  int32_t camo_pct = 30;       // Camo: how hidden a scoped holder is, % (30: 70% visible)
+  float camo_damage = 2.0f;    // Camo: the damage a cloaked holder takes, x
 };
 inline Rules g_rules;
 
@@ -387,6 +389,75 @@ inline bool SetThermal(uint8_t* base, uint32_t player, bool want) {
   pl::StoreU32(base, player + kPlayerDevices, devices & ~kDeviceIr);
   g_thermal = false;
   return true;
+}
+
+// ---- Camo (scoped with the primary function) --------------------------------------------
+// While its holder is scoped with the first function, the sniper partly cloaks them; the
+// price is double damage taken. The cloak is the game's own RCP120 cloak, as the
+// Chameleon's (pd_chameleon.h "Cloak"), through the same three hooks:
+//   - the gun tick (0x8217CF08) puts the cloak device (0x80 in player+196) on while the
+//     holder wants the camo (WantsCamo);
+//   - its RCP120 check (0x8217CF2C) jumps past the cloak's ammo cost and its "not the
+//     RCP120: cloak off" while the camo is on; otherwise the game turns the device off
+//     itself (unscoping, the second function, another weapon, death);
+//   - the chr tick (0x8210904C) sees the sniper as the RCP120, so the device cloaks the
+//     player; the cloak (chr+20 bit 0x20000000) reaches the other PCs as the game's does.
+// Firing reveals the player for a moment (chr_uncloak_temporarily), as for any cloak.
+// How cloaked it looks: chr_get_cloak_alpha's answer (0 invisible .. 255 opaque; a
+// finished cloak shimmers between 1 and 20) is raised for a sniper holder (CamoAlpha), to
+// (100 - camo_pct)% of opaque plus the shimmer, so the holder stays mostly visible.
+// Thermal (IR) shows a cloaked player fully, as the game's IR does: a deliberate counter.
+// The double damage is applied on the shooter's PC (chr_damage's entry), which sees the
+// victim's cloak bit and held weapon.
+constexpr uint32_t kDeviceCloak = 0x80;
+constexpr uint32_t kChrHidden = 20;                // u32 hidden flags
+constexpr uint32_t kChrHiddenCloaked = 0x20000000;
+constexpr uint32_t kChrCloakFade = 737;            // u8: bit 0 = cloakfadefinished
+constexpr uint32_t kRcp120 = 13;
+
+inline bool g_camo = false;        // the camo of the player the gun tick is on (set and read in one tick)
+inline bool g_local_camo = false;  // this PC's player's camo (for the log)
+
+// Player n on this PC wants the camo: alive, holding the sniper, scoped, first function.
+inline bool WantsCamo(const uint8_t* base, uint32_t player, int n) {
+  return player && n >= 0 && Holds(base, player) && Aiming(base, player) &&
+         pl::LoadU32(base, player + kPlayerIsDead) == 0 && !SecondarySelected(base, n);
+}
+
+// The number on this PC of the player whose chr is `chr`, or -1.
+inline int NumberOfChr(const uint8_t* base, uint32_t chr) {
+  if (!chr) return -1;
+  const uint32_t prop = pl::LoadU32(base, chr + 28);  // chr->prop
+  for (int n = 0; prop && n < 8; ++n) {
+    const uint32_t player = pl::Player(base, n);
+    if (player && pl::PropOf(base, player) == prop) return n;
+  }
+  return -1;
+}
+
+inline bool Cloaked(const uint8_t* base, uint32_t chr) {
+  return chr && (pl::LoadU32(base, chr + kChrHidden) & kChrHiddenCloaked) != 0;
+}
+
+// chr_get_cloak_alpha's answer for `chr`, given the game's (`alpha`): a cloaked sniper
+// holder is shown at (100 - camo_pct)% at least; once its cloak has faded in, the game's
+// shimmer (1-20) is added on top so the outline still flickers.
+inline int32_t CamoAlpha(const uint8_t* base, const Rules& r, uint32_t chr, int32_t alpha) {
+  if (!Cloaked(base, chr)) return alpha;
+  const int n = NumberOfChr(base, chr);
+  if (n < 0 || !Holds(base, pl::Player(base, n))) return alpha;
+  const int32_t floor = 255 * (100 - std::clamp(r.camo_pct, 0, 100)) / 100;
+  if (base[chr + kChrCloakFade] & 1) return std::min(floor + alpha, 255);
+  return std::max(alpha, floor);
+}
+
+// The damage a hit on `chr` does (chr_damage's entry, the shooter's PC): x camo_damage
+// when the victim is a cloaked sniper holder.
+inline double CamoDamage(const uint8_t* base, const Rules& r, uint32_t chr, double damage) {
+  if (!Cloaked(base, chr)) return damage;
+  const int n = NumberOfChr(base, chr);
+  if (n < 0 || !Holds(base, pl::Player(base, n))) return damage;
+  return damage * r.camo_damage;
 }
 
 // ---- Glass --------------------------------------------------------------------------------
