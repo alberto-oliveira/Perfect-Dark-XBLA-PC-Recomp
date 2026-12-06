@@ -7,11 +7,14 @@ neighbours each, in groups of ~7.
 
 Here:
   1. Points are sampled on every walkable floor face, in a grid `SPACING`
-     apart, kept away from the face's edges (deadly floors are skipped).
+     apart, kept away from the face's edges (deadly floors are skipped), and
+     not under anything too low to stand (HEADROOM; a hanging ramp's underside).
   2. Two points are linked when they are close, a person could walk straight
      from one to the other: no wall in between (walls are polygons; openings
      are holes in them) and solid floor all along the way, at a walkable
-     height (no gaps, no cliffs).
+     height (no gaps, no cliffs, no step up the side of a ramp) and with
+     HEADROOM all along. A step down off an edge (up to STEP_DOWN) is a
+     one-way link: down only.
   3. Groups: points of one room, cut into clusters of at most GROUP_SIZE by a
      breadth-first walk; groups are neighbours when any of their points are.
 """
@@ -27,6 +30,12 @@ LINK = 330         # longest link
 GROUP_SIZE = 10
 PAD_HEIGHT = 63    # vanilla pads sit this far above the floor
 STEP_UP = 45       # the most a point may rise over the floor between it and the next
+STEP_DOWN = 120    # the most the floor may drop on a link (taken one way only, down)
+HEADROOM = 200     # the least room under anything overhead, for a point or a link
+                   # (the Atrium's doorways are 220 high)
+SLOPE_HEADROOM = 40  # more under a sloped underside (a hanging ramp): its sides are wall
+                   # tiles in 40-high pieces, each tested over its whole height range.
+                   # Spires' simulants got stuck under a ramp with 214 left.
 
 
 def _floor_height(floors, x, z, y_hint):
@@ -51,6 +60,21 @@ def _covered(floors, x, z, y):
             continue
         h = f["height"](x, z)
         if h is not None and y + 1 < h < y + 180:
+            return True
+    return False
+
+
+def _low_overhead(ceilings, x, z, y):
+    """Is something overhead (a face looking down: a ramp's or a slab's
+    underside, a room's ceiling) too low above the floor at y: less than
+    HEADROOM, plus SLOPE_HEADROOM if it slopes?
+    A floor top only shows a solid's top (_covered); a hanging ramp's top can
+    be well over a person's height while its underside is too low to pass."""
+    for c in ceilings:
+        if not c["box"][0] <= x <= c["box"][2] or not c["box"][1] <= z <= c["box"][3]:
+            continue
+        h = c["height"](x, z)
+        if h is not None and y + 1 < h < y + c["need"]:
             return True
     return False
 
@@ -135,8 +159,14 @@ def add_waypoints(m, faces, pads, report, fixed=(), exclude=(), blockers=()):
     the lifts' and teleporters' pads. exclude: boxes
     (x0, z0, x1, z1, y0, y1) where no waypoints are generated (lift shafts).
     blockers: extra polygons the bots can't cross (laser gates)."""
-    floors, walls = [], []
+    floors, walls, ceilings = [], [], []
     for f in faces:
+        if f.normal[1] < -0.3:
+            # Looking down, drawn or not: what a person walking under it hits.
+            xs = [p[0] for p in f.pts]
+            zs = [p[2] for p in f.pts]
+            ceilings.append({"box": (min(xs), min(zs), max(xs), max(zs)), "height": _plane_height(f.pts),
+                             "need": HEADROOM + (SLOPE_HEADROOM if f.normal[1] > -0.999 else 0)})
         if f.collide == FLOOR:
             xs = [p[0] for p in f.pts]
             zs = [p[2] for p in f.pts]
@@ -174,6 +204,8 @@ def add_waypoints(m, faces, pads, report, fixed=(), exclude=(), blockers=()):
                     continue
                 if _covered(floors, x, z, y):
                     continue        # inside a solid standing on this floor
+                if _low_overhead(ceilings, x, z, y):
+                    continue        # under a ramp or a slab, too low to stand
                 if any(e[0] <= x <= e[2] and e[1] <= z <= e[3] and e[4] <= y <= e[5] for e in exclude):
                     continue        # a lift shaft
                 points.append((x, y, z, fl["face"].room.index))
@@ -186,33 +218,71 @@ def add_waypoints(m, faces, pads, report, fixed=(), exclude=(), blockers=()):
 
     # 2. links
     def walkable(p, q):
+        """Which ways a person can walk straight between p and q: (p -> q, q -> p).
+        A step down off an edge (a platform, a ramp's side) can be taken one way
+        only: down."""
         d = math.dist(p[:3], q[:3])
         steps = max(2, int(d // 40))
-        for k in range(1, steps):
-            t = k / steps
-            x = p[0] + (q[0] - p[0]) * t
-            z = p[2] + (q[2] - p[2]) * t
-            y = p[1] + (q[1] - p[1]) * t
-            g = _floor_height(safe, x, z, y)
-            if g is None or abs(g - y) > STEP_UP:
-                return False
-        return not _segment_hits_wall(p, q, walls)
+        up = down = False               # a step up / down on the way from p to q
+        prev = p[1]                     # the floor under the last sample
+        for k in range(1, steps + 1):
+            if k < steps:
+                t = k / steps
+                x = p[0] + (q[0] - p[0]) * t
+                z = p[2] + (q[2] - p[2]) * t
+                y = p[1] + (q[1] - p[1]) * t
+                g = _floor_height(safe, x, z, y)
+                if g is None or abs(g - y) > STEP_UP:
+                    return False, False
+                if _low_overhead(ceilings, x, z, g):
+                    return False, False     # passes under a ramp or a slab
+            else:
+                g = q[1]
+            # The floor itself must not jump from one sample to the next: a line
+            # from the ground up to the middle of a ramp stays within STEP_UP of
+            # both floors, but at the ramp's side the floor rises by a wall's height.
+            rise = g - prev
+            if rise > STEP_UP:
+                up = True
+            elif rise < -STEP_UP:
+                down = True
+            if abs(rise) > STEP_DOWN:
+                return False, False
+            prev = g
+        if up and down or _segment_hits_wall(p, q, walls):
+            return False, False
+        return not up, not down
 
     links = defaultdict(set)
+    blocked = set()                      # (u, v): links that can't be taken from u to v
     for i, p in enumerate(points):
         for j in range(i + 1, len(points)):
             q = points[j]
-            if math.dist(p[:3], q[:3]) <= LINK and walkable(p, q):
+            if math.dist(p[:3], q[:3]) > LINK:
+                continue
+            fwd, back = walkable(p, q)
+            if fwd or back:
                 links[i].add(j)
                 links[j].add(i)
+                if not fwd:
+                    blocked.add((i, j))  # a step down from j to i: no way up
+                if not back:
+                    blocked.add((j, i))
+
+    def one_way(u, v):
+        return (u, v) in blocked or (v, u) in blocked
+
     # thin out: drop a link i-j if some k links both and is roughly on the way
-    # (keeps the graph like vanilla's, ~3-4 neighbours)
+    # (keeps the graph like vanilla's, ~3-4 neighbours). One-way links are left
+    # alone, and don't count as a way round.
     for i in range(len(points)):
         for j in list(links[i]):
-            if j < i:
+            if j < i or one_way(i, j):
                 continue
             dij = math.dist(points[i][:3], points[j][:3])
             for k in links[i] & links[j]:
+                if one_way(i, k) or one_way(k, j):
+                    continue
                 if math.dist(points[i][:3], points[k][:3]) + math.dist(points[k][:3], points[j][:3]) < dij * 1.08:
                     links[i].discard(j)
                     links[j].discard(i)
@@ -220,7 +290,6 @@ def add_waypoints(m, faces, pads, report, fixed=(), exclude=(), blockers=()):
 
     # 2b. the fixed points (lifts): appended after the generated ones
     nfree = len(points)
-    blocked = set()                      # (u, v): links that can't be taken from u to v
     for k, (pad, flinks, to_floor, oneway) in enumerate(fixed):
         x, y, z = pad.pos
         points.append((float(x), float(y) - 50, float(z), None))
@@ -239,7 +308,7 @@ def add_waypoints(m, faces, pads, report, fixed=(), exclude=(), blockers=()):
             near = sorted(range(nfree), key=lambda j: math.dist(points[j][:3], points[i][:3]))[:6]
             got = 0
             for j in near:
-                if math.dist(points[j][:3], points[i][:3]) <= LINK and walkable(points[i], points[j]):
+                if math.dist(points[j][:3], points[i][:3]) <= LINK and all(walkable(points[i], points[j])):
                     links[i].add(j)
                     links[j].add(i)
                     got += 1
