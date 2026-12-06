@@ -1,0 +1,66 @@
+# Scenario "sims-retaliate" (2 copies + 1 simulant on Felicity): a simulant fighting the
+# client is shot by the host and turns on it (pd_sims_retaliate).
+# The simulant is pinned (TEMP_SIMS: it thinks, but does not move) between the two, in
+# a closed room (fixed spots: the spawns are random), and told to target the client.
+# Pass: "[sims] 0 hit by chr 0 ... via damage" then "[sims] 0 retaliates against chr 0",
+# and the `sims` lines after it show "attacking 0". Only retaliate is on.
+# Runs after lobby-host.txt.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4000
+log sims-retaliate: in the match
+cvar pd_sims_log true
+cvar pd_sims_retaliate true
+cvar pd_sims_sidestep false
+cvar pd_sims_retreat false
+cvar pd_sims_lose_track false
+give 10
+equip 10
+signal clientgo
+waitsignal clientin 1 60
+simprobe bot0 hold
+tp -1020 -600 575
+wait 1000
+simprobe bot0 place 0
+wait 300
+tp -890 -600 450
+simprobe bot0 free
+simprobe bot0 pin 1
+simprobe bot0 target 1
+wait 1500
+sims r0
+face bot0
+shot retaliate-host-aim
+trig 0 255 300
+face bot0
+wait 150
+face bot0
+wait 300
+sims r1
+wait 1000
+sims r2
+wait 1000
+sims r3
+wait 2000
+sims r4
+simprobe bot0 pin 0
+log sims-retaliate: done

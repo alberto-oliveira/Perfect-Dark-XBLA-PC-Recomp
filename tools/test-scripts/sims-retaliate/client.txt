@@ -1,0 +1,16 @@
+# Scenario "sims-retaliate", client: stands at the far end of the room as the
+# simulant's target while the host shoots the simulant.
+# Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal clientgo 1 90
+tp -1150 -600 700
+wait 300
+signal clientin
+wait 3000
+face bot0
+shot retaliate-client-view
+wait 6000
+log sims-retaliate: client done

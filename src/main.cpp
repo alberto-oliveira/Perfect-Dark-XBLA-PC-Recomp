@@ -3440,6 +3440,12 @@ void PdSimsBotsTick(PPCContext& ctx, uint8_t* base) {
         const bool sees_target = target && pl::LoadU32(base, aibot + sims::kAibotTargetInSight) != 0;
         if (!sees_target || s.hits_in_row >= 2) {
           pl::StoreS16(base, aibot + sims::kAibotAttacking, int16_t(s.attacker));
+          // Its target (what it aims and shoots at) becomes the attacker too: an unarmed
+          // simulant soon goes back to fetching a weapon, but still faces its attacker.
+          PPCContext call = SimsCall(ctx, scratch);
+          call.r3.u64 = chr;
+          call.r4.u64 = uint64_t(int64_t(sims::PropNumber(base, ch::PropOfChr(base, attacker))));
+          sub_820C3FD0(call, base);  // bot_set_target
           action = sims::kMaAttack;
           base[aibot + sims::kAibotDistMode] = 0xFF;         // -1: the distance mode starts afresh
           pl::StoreU32(base, aibot + sims::kAibotAbortAttack, 300);  // give up after 5 s out of sight
@@ -3562,6 +3568,11 @@ void PdSimsMove(PPCContext& ctx, uint8_t* base, bool owner, uint32_t chr, uint32
   const bool new_frame = frame != s.move_frame;
   s.move_frame = frame;
   const float dt60 = new_frame ? pl::LoadF32(base, sims::kClockFreal) : 0.0f;
+  if (s.pinned) {  // TEMP_SIMS probe: stays where it is (a target the client can hit)
+    pl::StoreF32(base, aibot + sims::kAibotSpeedForwards, 0.0f);
+    pl::StoreF32(base, aibot + sims::kAibotSpeedSideways, 0.0f);
+    return;
+  }
   const bool forced = s.forced_dir != 0;  // TEMP_SIMS probe
   g_sims_trace = forced;
   const uint8_t action = base[chr + sims::kChrMyAction];
@@ -3640,6 +3651,8 @@ void PdSimsMove(PPCContext& ctx, uint8_t* base, bool owner, uint32_t chr, uint32
 //   simprobe <bot> gotome    run to the local player's position (the GOTOPOS task)
 //   simprobe <bot> hurt <a>  set its damage taken to a (8 = dead)
 //   simprobe <bot> place <d>  move it d units in front of the local player, facing them
+//   simprobe <bot> pin <1|0>  it thinks as usual but does not move
+//   simprobe <bot> target <p> its target becomes player p (bot_set_target)
 namespace {  // (where the swap mine's helpers live, further down)
 bool PdSwapMoveBot(PPCContext& ctx, uint8_t* base, uint32_t chr, const pd::player::Vec& pos, int16_t room, float theta);
 }
@@ -3667,6 +3680,16 @@ void PdSimsProbe(PPCContext& ctx, uint8_t* base, int bot, const std::string& mod
     if (s.orig_type >= 0) base[config + sims::kConfigType] = uint8_t(s.orig_type);
     s.orig_type = -1;
     base[chr + sims::kChrMyAction] = sims::kMaMainLoop;
+  } else if (mode == "target") {  // a = a player number (on the host, 1 = the first client)
+    const uint32_t prop = pl::PropOf(base, pl::Player(base, int(a)));
+    if (prop) {
+      PPCContext call = SimsCall(ctx, scratch);
+      call.r3.u64 = chr;
+      call.r4.u64 = uint64_t(int64_t(sims::PropNumber(base, prop)));
+      sub_820C3FD0(call, base);  // bot_set_target
+    }
+  } else if (mode == "pin") {
+    s.pinned = a > 0.5f;
   } else if (mode == "strafe") {
     s.forced_dir = a > 0.5f ? 1 : (a < -0.5f ? -1 : 0);
   } else if (mode == "gotome") {

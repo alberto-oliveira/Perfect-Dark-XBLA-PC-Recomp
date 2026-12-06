@@ -91,6 +91,15 @@ constexpr int8_t kDistOk = 2;
 constexpr int8_t kDistAdvance = 3;
 constexpr int8_t kDistGoto = 4;
 
+// The props array (g_Vars+1372, 92 bytes a prop): chr+382 "target" is a prop's number
+// in it (chr_get_target_prop sub_8210C258).
+constexpr uint32_t kGVarsProps = pl::kGVars + 1372;
+constexpr uint32_t kPropSize = 92;
+inline int PropNumber(const uint8_t* base, uint32_t prop) {
+  const uint32_t props = pl::LoadU32(base, kGVarsProps);
+  return prop >= props ? int((prop - props) / kPropSize) : -1;
+}
+
 // g_Vars+76: lvupdate60freal, the frame's length in 60ths of a second.
 constexpr uint32_t kClockFreal = pl::kGVars + 76;
 
@@ -148,6 +157,7 @@ struct Sim {
 
   // TEMP_SIMS probes.
   int forced_dir = 0;        // simprobe strafe: forced sidestep (0 = off)
+  bool pinned = false;       // simprobe pin: its brain runs, but it does not move
   bool held = false;         // simprobe hold: the brain is kept idle
   int orig_type = -1;        // simprobe hold: its personality before (held = PeaceSim, no target)
 };
