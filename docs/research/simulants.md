@@ -312,6 +312,33 @@ The implementation happens on branch `simulant-behaviours`.
 - **A held simulant** (probe `simprobe hold`): personality PeaceSim + our idle task
   (MA 45, unused by the game) keeps it standing without a target.
 
+## What was built (branch `simulant-behaviours`, 2026-12-06)
+
+The behaviours are in `src/pd_sims.h` and `main.cpp` (PdSimsBotsTick, PdSimsMove,
+PdSimsScoreWeapon). They run on the host only, and each one has its own setting:
+
+| Setting | Behaviour |
+|---|---|
+| `pd_sims_retaliate` | Turns on whoever shot it, if that player is closer than its target or the target is out of sight. |
+| `pd_sims_sidestep` (`_min_difficulty`, `_speed`) | Sidesteps while it stands and shoots. A ledge guard checks for walls and drops on that side. |
+| `pd_sims_retreat` (`_health`, `_seconds`) | Runs away for a while when it's low on health and its target is in sight. |
+| `pd_sims_lose_track` (`_search_seconds`) | Once its target is out of sight, goes to where it last saw the target and searches there, instead of chasing the target's real position. |
+| `pd_sims_weapons` | Scores its weapons by range: shotguns close up, sniper rifles far away. |
+| `pd_sims_log` | Logs each decision (`[sims]` lines). |
+
+**Stuck on big rooms (Spires).** A room's waypoint count is a u8 (struct room +0x09),
+and Spires' atria have 283–433 waypoints. With the count wrapped, `waypoint_find_closest_to_pos`
+missed most of a room's waypoints and sent simulants under ramps and roofs.
+`src/pd_waypoints.h` keeps a u16 count of its own and swaps it in wherever the game reads
+the u8. The map generator (`tools/maps/pdmap/waypoints.py`) also had two faults:
+- It made links from the ground up onto the side of a ramp. A step up is now refused, and
+  a step down becomes a one-way link.
+- It placed points under low ramps. It now checks headroom.
+
+The debug code (`simprobe`, the stuck detector) and the dev scenarios are in
+`tools/debug-bank/simulant-behaviours.cpp` and `simulant-behaviours-scenarios/`. The
+hands-on scenarios are `sims-handson` (Felicity) and `spires-sims-handson`.
+
 ## Addresses
 
 | Address | What |
@@ -345,3 +372,6 @@ The implementation happens on branch `simulant-behaviours`.
 | 0x82288380 | network object of an mp number (verified) |
 | 0x821CF2C0 / 0x821CF200 | "this PC owns the chr" / "mp number is remote" (verified) |
 | 0x82283D90 | "this PC is a client" (guess) |
+| 0x821EF0F8 | `waypoint_find_closest_to_pos(pos, rooms)`; reads the room count at 0x821EF1EC and 0x821EF478 (verified) |
+| 0x821F06A0 | `setup_load_waypoints`; counts at 0x821F08C0..C8, r30 = room (verified) |
+| 0x820CDAB0 | botroom's defend-pad search; reads the room count at 0x820CDBDC (verified) |

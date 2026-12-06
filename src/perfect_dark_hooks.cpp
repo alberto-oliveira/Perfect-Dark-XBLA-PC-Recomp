@@ -1039,28 +1039,10 @@ void PdHookSimsMove(PPCRegister& r28, PPCRegister& r30, PPCRegister& r31) {
 // ---- Rooms with more than 255 bot waypoints (pd_waypoints.h) ----
 // setup_load_waypoints (sub_821F06A0): before it resets the rooms' counts
 // (0x821F07F4), at each `numwaypoints++` (0x821F08C8, r30 = the room), and at its
-// end (0x821F08DC; r28 = g_Vars, r31 + -27104 holds the g_Rooms pointer).
+// end (0x821F08DC).
 void PdHookWaypointsClear() { pd::waypoints::Clear(); }
 void PdHookWaypointsCount(PPCRegister& r30) { pd::waypoints::Count(r30.s32); }
-void PdHookWaypointsFinish(PPCRegister& r28, PPCRegister& r31) {
-  pd::waypoints::Finish();
-  // TEMP_WAYPOINTS: the rooms whose count the game's u8 got wrong.
-  const uint8_t* base = HookBase();
-  auto load32 = [&](uint32_t a) {
-    uint32_t v;
-    std::memcpy(&v, base + a, 4);
-    return __builtin_bswap32(v);
-  };
-  const int rooms = int(load32(r28.u32 + 1244));
-  const uint32_t g_rooms = load32(r31.u32 - 27104);
-  for (int room = 0; room < rooms && room < pd::waypoints::kMaxRooms; ++room) {
-    const uint32_t game = base[g_rooms + uint32_t(room) * 140 + 9];
-    const uint32_t ours = pd::waypoints::RoomCount(room, game);
-    if (pd::waypoints::State().per_room[room] != game)
-      REXLOG_INFO("[waypoints] TEMP room {}: {} waypoints, the game's u8 says {} (lookup uses {})", room,
-                  pd::waypoints::State().per_room[room], game, ours);
-  }
-}
+void PdHookWaypointsFinish() { pd::waypoints::Finish(); }
 
 // The reads of a room's `numwaypoints` (struct room +9, rooms are 140 bytes), just
 // after the `lbz`: our count goes in the register instead.

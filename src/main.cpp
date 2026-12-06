@@ -3272,8 +3272,6 @@ void SimsDropTarget(PPCContext& ctx, uint8_t* base, uint32_t scratch, uint32_t c
 //    cd_find_ground_at_cyl_ct sub_820E7CE8(pos, f1 radius, r5 rooms). That gives the
 //    highest floor anywhere in the cylinder, so the cylinder is kept thin (5 units):
 //    one as wide as the simulant would still touch the upper floor past the edge.
-bool g_sims_trace = false;  // TEMP_SIMS: log the side checks of a forced sidestep
-bool g_sims_trace_weapons = false;  // TEMP_SIMS: log the weapon score changes (simprobe weapons)
 
 bool SimsSideClear(PPCContext& ctx, uint8_t* base, uint32_t scratch, uint32_t chr, float theta, int dir, float dist) {
   namespace pl = pd::player;
@@ -3284,7 +3282,6 @@ bool SimsSideClear(PPCContext& ctx, uint8_t* base, uint32_t scratch, uint32_t ch
     call.r4.u64 = dir > 0 ? 1 : 0;
     call.f1.f64 = dist;
     sub_82122948(call, base);
-    if (g_sims_trace) REXLOG_INFO("[sims] TEMP side {} move test {}", dir, call.r3.u32);
     if (call.r3.u32 == 0) return false;
   }
   const pl::Vec at = pl::LoadVec(base, pd::chr::PropOfChr(base, chr) + pl::kPropPos);
@@ -3308,9 +3305,6 @@ bool SimsSideClear(PPCContext& ctx, uint8_t* base, uint32_t scratch, uint32_t ch
     call.r5.u64 = scratch + 16;
     sub_82108488(call, base);
   }
-  if (g_sims_trace)
-    REXLOG_INFO("[sims] TEMP side {} at {:.0f} {:.0f} {:.0f} rooms {} {} {}", dir, test.x, test.y, test.z,
-                pl::LoadS16(base, scratch + 16), pl::LoadS16(base, scratch + 18), pl::LoadS16(base, scratch + 20));
   if (pl::LoadS16(base, scratch + 16) < 0) return false;  // no room there: outside the map
   PPCContext call = SimsCall(ctx, scratch);
   call.r3.u64 = scratch;
@@ -3320,9 +3314,6 @@ bool SimsSideClear(PPCContext& ctx, uint8_t* base, uint32_t scratch, uint32_t ch
   call.r7.u64 = 0;
   sub_820E7CE8(call, base);
   const float ground = float(call.f1.f64);
-  if (g_sims_trace)
-    REXLOG_INFO("[sims] TEMP side {} room {} ground {:.1f} own {:.1f}", dir, pl::LoadS16(base, scratch + 16), ground,
-                pl::LoadF32(base, chr + sims::kChrGround));
   return ground > -99999.0f && ground >= pl::LoadF32(base, chr + sims::kChrGround) - 40.0f;
 }
 
@@ -3400,119 +3391,6 @@ void PdSimsBotsTick(PPCContext& ctx, uint8_t* base) {
     if (s.retaliate_cooldown60 > 0.0f) s.retaliate_cooldown60 -= dt60;
     uint8_t& action = base[chr + sims::kChrMyAction];
 
-    // TEMP_SIMS stuck detector (pd_sims_log): a simulant on its way somewhere (ACT_GOPOS)
-    // that moved under 25 units in a second is logged with where it is going: the gopos
-    // end point (chr+44), the final waypoint (chr+72) and the next one (chr+76 +
-    // 4 * curindex chr+100); a waypoint starts with its pad number.
-    s.stuck_check60 -= dt60;
-    if (s.stuck_check60 <= 0.0f) {
-      s.stuck_check60 = 60.0f;
-      const pl::Vec now = pl::LoadVec(base, ch::PropOfChr(base, chr) + pl::kPropPos);
-      const float mx = now.x - s.stuck_from.x, mz = now.z - s.stuck_from.z;
-      const bool going = int8_t(base[chr + sims::kChrActionType]) == sims::kActGoPos;
-      s.stuck_for60 = (going && mx * mx + mz * mz < 25.0f * 25.0f) ? s.stuck_for60 + 60.0f : 0.0f;
-      s.stuck_from = now;
-      if (s.stuck_for60 >= 120.0f && rules.log) {
-        auto pad_of = [&](uint32_t waypoint) { return ch::Plausible(waypoint) ? int(pl::LoadU32(base, waypoint)) : -1; };
-        const uint8_t cur = base[chr + 100];
-        const uint32_t next = cur < 6 ? pl::LoadU32(base, chr + 76 + uint32_t(cur) * 4) : 0;
-        const pl::Vec end = pl::LoadVec(base, chr + 44);
-        REXLOG_INFO("[sims] TEMP stuck sim {} at {:.0f} {:.0f} {:.0f} for {:.0f}s action {} next pad {} (#{}) final pad {} "
-                    "end {:.0f} {:.0f} {:.0f}",
-                    n, now.x, now.y, now.z, s.stuck_for60 / 60.0f, int(action), pad_of(next), int(cur),
-                    pad_of(pl::LoadU32(base, chr + 72)), end.x, end.y, end.z);
-        // Once per episode (at 2 s): the route, the simulant's rooms, and the waypoint
-        // the game's waypoint_find_closest_to_pos sub_821EF0F8(pos, rooms) picks for it now.
-        if (s.stuck_for60 < 180.0f) {
-          const uint32_t prop = ch::PropOfChr(base, chr);
-          std::string route, rooms;
-          for (uint32_t i = 0; i < 6; ++i) route += std::to_string(pad_of(pl::LoadU32(base, chr + 76 + i * 4))) + " ";
-          for (uint32_t i = 0; i < 8; ++i) {
-            const int16_t r = pl::LoadS16(base, prop + pl::kPropRooms + i * 2);
-            if (r < 0) break;
-            rooms += std::to_string(r) + " ";
-          }
-          PPCContext call = SimsCall(ctx, scratch);
-          call.r3.u64 = prop + pl::kPropPos;
-          call.r4.u64 = prop + pl::kPropRooms;
-          sub_821EF0F8(call, base);
-          REXLOG_INFO("[sims] TEMP stuck sim {} route {}flags {:02X} rooms {}closest pad {}", n, route,
-                      int(base[chr + 101]), rooms, pad_of(call.r3.u32));
-          // The 10 nearest waypoints (3D, any room) and the two tests the lookup makes on
-          // each: line of sight sub_820E4D00(pos, rooms, padpos, padrooms, 32 = BG,
-          // 3 = floors; 0 = blocked) and a cylinder move sub_820E4880(..., 48 = BG |
-          // path blockers, 1 = check vertical, f1 = f2 = 0; -1 = error, 0 = blocked).
-          // Pads: pad_unpack sub_821ED720(pad, 0x42 = pos | room, out): pos +0, room +72.
-          const pl::Vec at = pl::LoadVec(base, prop + pl::kPropPos);
-          const uint32_t wps = pl::LoadU32(base, 0x82643828);
-          std::vector<std::pair<float, int>> nearest;
-          const uint32_t pad = scratch + 0x40;
-          for (uint32_t w = wps; ch::Plausible(w) && int32_t(pl::LoadU32(base, w)) >= 0; w += 16) {
-            PPCContext up = SimsCall(ctx, scratch);
-            up.r3.u64 = pl::LoadU32(base, w);
-            up.r4.u64 = 0x42;
-            up.r5.u64 = pad;
-            sub_821ED720(up, base);
-            const pl::Vec q = pl::LoadVec(base, pad);
-            const float d = std::sqrt((q.x - at.x) * (q.x - at.x) + (q.y - at.y) * (q.y - at.y) + (q.z - at.z) * (q.z - at.z));
-            nearest.push_back({d, int(pl::LoadU32(base, w))});
-          }
-          std::sort(nearest.begin(), nearest.end());
-          for (size_t i = 0; i < nearest.size() && i < 10; ++i) {
-            PPCContext up = SimsCall(ctx, scratch);
-            up.r3.u64 = uint32_t(nearest[i].second);
-            up.r4.u64 = 0x42;
-            up.r5.u64 = pad;
-            sub_821ED720(up, base);
-            const int room = int(int32_t(pl::LoadU32(base, pad + 72)));
-            pl::StoreS16(base, scratch + 0x100, int16_t(room));
-            pl::StoreS16(base, scratch + 0x102, int16_t(-1));
-            PPCContext los = SimsCall(ctx, scratch);
-            los.r3.u64 = prop + pl::kPropPos;
-            los.r4.u64 = prop + pl::kPropRooms;
-            los.r5.u64 = pad;
-            los.r6.u64 = scratch + 0x100;
-            los.r7.u64 = 32;
-            los.r8.u64 = 3;
-            sub_820E4D00(los, base);
-            PPCContext cyl = SimsCall(ctx, scratch);
-            cyl.r3.u64 = prop + pl::kPropPos;
-            cyl.r4.u64 = prop + pl::kPropRooms;
-            cyl.r5.u64 = pad;
-            cyl.r6.u64 = scratch + 0x100;
-            cyl.r7.u64 = 48;
-            cyl.r8.u64 = 1;
-            cyl.f1.f64 = 0.0;
-            cyl.f2.f64 = 0.0;
-            sub_820E4880(cyl, base);
-            const pl::Vec q = pl::LoadVec(base, pad);
-            REXLOG_INFO("[sims] TEMP stuck sim {} cand pad {} at {:.0f} {:.0f} {:.0f} dist {:.0f} room {} los {} cyl {}", n,
-                        nearest[i].second, q.x, q.y, q.z, nearest[i].first, room, int(los.r3.s32), int(cyl.r3.s32));
-          }
-        }
-      }
-    }
-
-    // TEMP_SIMS probe: a held simulant stands idle.
-    if (s.held) {
-      action = sims::kMaRunAway;
-      if (int8_t(base[chr + sims::kChrActionType]) != sims::kActStand) SimsStand(ctx, base, scratch, chr);
-      continue;
-    }
-    // TEMP_SIMS probe: the local player vanishes once this simulant has fought it for 1 s.
-    if (s.vanish) {
-      const uint32_t me = pl::Player(base, 0);
-      const bool fighting_me = action == sims::kMaAttack && pl::LoadU32(base, aibot + sims::kAibotTargetInSight) != 0 &&
-                               SimsTargetChr(ctx, base, scratch, chr) == ChrOfProp(base, pl::PropOf(base, me));
-      s.vanish_seen60 = fighting_me ? s.vanish_seen60 + dt60 : 0.0f;
-      if (s.vanish_seen60 > 60.0f) {
-        s.vanish = false;
-        const pl::Vec was = pl::LoadVec(base, pl::PropOf(base, me) + pl::kPropPos);
-        TestTeleport(ctx, base, me, s.vanish_to, 0.0f, -1);
-        REXLOG_INFO("[sims] TEMP vanish: the host left {:.0f} {:.0f} {:.0f} for {:.0f} {:.0f} {:.0f}", was.x, was.y, was.z,
-                    s.vanish_to.x, s.vanish_to.y, s.vanish_to.z);
-      }
-    }
     // Our "run away" task must not outlive the behaviour that set it.
     if (action == sims::kMaRunAway && s.retreat_left60 <= 0.0f && s.track_phase != 2) action = sims::kMaMainLoop;
 
@@ -3710,31 +3588,21 @@ void PdSimsMove(PPCContext& ctx, uint8_t* base, bool owner, uint32_t chr, uint32
   const bool new_frame = frame != s.move_frame;
   s.move_frame = frame;
   const float dt60 = new_frame ? pl::LoadF32(base, sims::kClockFreal) : 0.0f;
-  if (s.pinned) {  // TEMP_SIMS probe: stays where it is (a target the client can hit)
-    pl::StoreF32(base, aibot + sims::kAibotSpeedForwards, 0.0f);
-    pl::StoreF32(base, aibot + sims::kAibotSpeedSideways, 0.0f);
-    return;
-  }
-  const bool forced = s.forced_dir != 0;  // TEMP_SIMS probe
-  g_sims_trace = forced;
   const uint8_t action = base[chr + sims::kChrMyAction];
   const bool want =
       !ch::IsDown(base, chr) &&
-      (forced || (rules.sidestep && sims::Difficulty(base, aibot) >= rules.sidestep_min_difficulty &&
-                  (action == sims::kMaAttack || action == sims::kMaFollow || action == sims::kMaDefend) &&
-                  int8_t(base[aibot + sims::kAibotDistMode]) == sims::kDistOk &&
-                  int8_t(base[chr + sims::kChrActionType]) == sims::kActStand &&
-                  pl::LoadS16(base, chr + sims::kChrTarget) >= 0 &&
-                  pl::LoadU32(base, aibot + sims::kAibotTargetInSight) != 0));
+      rules.sidestep && sims::Difficulty(base, aibot) >= rules.sidestep_min_difficulty &&
+      (action == sims::kMaAttack || action == sims::kMaFollow || action == sims::kMaDefend) &&
+      int8_t(base[aibot + sims::kAibotDistMode]) == sims::kDistOk &&
+      int8_t(base[chr + sims::kChrActionType]) == sims::kActStand &&
+      pl::LoadS16(base, chr + sims::kChrTarget) >= 0 &&
+      pl::LoadU32(base, aibot + sims::kAibotTargetInSight) != 0;
   const pl::Vec at = pl::LoadVec(base, ch::PropOfChr(base, chr) + pl::kPropPos);
   if (!want) {
     s.stepping = false;
     s.stuck_frames = 0;
     return;
   }
-  if (forced)
-    REXLOG_INFO("[sims] TEMP move: frame {} dt {:.2f} rest {:.0f} stepping {} dir {}", pl::LoadU32(base, pl::kLevelFrames),
-                dt60, s.rest60, s.stepping ? 1 : 0, int(s.dir));
   if (s.rest60 > 0.0f) {  // both sides were blocked a moment ago
     s.rest60 -= dt60;
     s.stepping = false;
@@ -3742,9 +3610,8 @@ void PdSimsMove(PPCContext& ctx, uint8_t* base, bool owner, uint32_t chr, uint32
   }
   const uint32_t scratch = ctx.r1.u32 - 0x400;
   const int difficulty = sims::Difficulty(base, aibot);
-  if (forced) s.dir = int8_t(s.forced_dir);
   if (!s.stepping) {  // starting: a random side, checked at once
-    if (!forced) s.dir = (sims::Random() & 1) ? 1 : -1;
+    s.dir = (sims::Random() & 1) ? 1 : -1;
     s.flip_in60 = sims::SidestepSpell(difficulty);
     s.check_in60 = 0.0f;
     s.stuck_frames = 0;
@@ -3753,23 +3620,22 @@ void PdSimsMove(PPCContext& ctx, uint8_t* base, bool owner, uint32_t chr, uint32
     s.stuck_frames = (dx * dx + dz * dz < 0.25f) ? s.stuck_frames + 1 : 0;  // under half a unit a frame
   }
   s.flip_in60 -= dt60;
-  if (!forced && s.flip_in60 <= 0.0f) {
+  if (s.flip_in60 <= 0.0f) {
     s.dir = int8_t(-s.dir);
     s.flip_in60 = sims::SidestepSpell(difficulty);
     s.check_in60 = 0.0f;
   }
-  if (!forced && s.stuck_frames >= 8) {  // against something: the other way
+  if (s.stuck_frames >= 8) {  // against something: the other way
     s.dir = int8_t(-s.dir);
     s.stuck_frames = 0;
     s.check_in60 = 0.0f;
   }
-  const float theta =
-      (forced && s.has_heading) ? s.heading : pl::LoadF32(base, aibot + sims::kAibotLookAngle);  // TEMP_SIMS heading
+  const float theta = pl::LoadF32(base, aibot + sims::kAibotLookAngle);
   s.check_in60 -= dt60;
   if (s.check_in60 <= 0.0f) {  // a wall or a drop that way? (every 1/15 s)
     s.check_in60 = 4.0f;
     if (!SimsSideClear(ctx, base, scratch, chr, theta, s.dir, 30.0f)) {
-      if (!forced && SimsSideClear(ctx, base, scratch, chr, theta, -s.dir, 30.0f)) {
+      if (SimsSideClear(ctx, base, scratch, chr, theta, -s.dir, 30.0f)) {
         s.dir = int8_t(-s.dir);
         s.flip_in60 = sims::SidestepSpell(difficulty);
       } else {
@@ -3808,130 +3674,6 @@ void PdSimsScoreWeapon(const uint8_t* base, uint32_t chr, uint32_t weapon, uint3
   const float factor = sims::RangeFactor(range, distance);
   const int was = int32_t(*score);
   *score = uint32_t(std::max(0, int(float(was) * factor + 0.5f)));
-  if (factor != 1.0f && sims::g_rules.log && g_sims_trace_weapons)
-    REXLOG_INFO("[sims] TEMP weapon {} at {:.0f}: score {} -> {}", weapon, distance, was, int32_t(*score));
-}
-
-// TEMP_SIMS: the `simprobe` test command (pd_player.h kSimProbe), on the game thread.
-//   simprobe <bot> hold      the simulant stands idle (its brain kept busy with nothing)
-//   simprobe <bot> free      back to normal
-//   simprobe <bot> strafe <d> forced sidestep: d = 1 right, -1 left, 0 off
-//   simprobe <bot> gotome    run to the local player's position (the GOTOPOS task)
-//   simprobe <bot> hurt <h>  set its health left to h (0-1, of its maxdamage)
-//   simprobe <bot> place <d>  move it d units in front of the local player, facing them
-//   simprobe <bot> pin <1|0>  it thinks as usual but does not move
-//   simprobe <bot> target <p> its target becomes player p (bot_set_target)
-//   simprobe <bot> vanish     the local player teleports far away once it fought it 1 s
-//   simprobe <bot> weapons <1|0> log the weapon score changes (all simulants)
-//   simprobe <bot> arm <w>    give it weapon w with full ammo and make it hold it
-//   simprobe <bot> heading <deg> the forced sidestep's facing (side +1 = (cos, 0, -sin)); < 0 off
-namespace {  // (where the swap mine's helpers live, further down)
-bool PdSwapMoveBot(PPCContext& ctx, uint8_t* base, uint32_t chr, const pd::player::Vec& pos, int16_t room, float theta);
-}
-
-void PdSimsProbe(PPCContext& ctx, uint8_t* base, int bot, const std::string& mode, float a) {
-  namespace sims = pd::sims;
-  namespace ch = pd::chr;
-  namespace pl = pd::player;
-  const uint32_t chr = ch::Bot(base, bot);
-  if (!ch::AibotOf(base, chr)) {
-    REXLOG_INFO("[test] simprobe: no simulant {}", bot);
-    return;
-  }
-  sims::Sim& s = sims::StateOf(bot, chr);
-  const uint32_t scratch = ctx.r1.u32 - 0x400;
-  const uint32_t config = pl::LoadU32(base, ch::AibotOf(base, chr) + sims::kAibotConfig);
-  if (mode == "hold") {
-    s.held = true;
-    if (s.orig_type < 0) s.orig_type = base[config + sims::kConfigType];
-    base[config + sims::kConfigType] = sims::kTypePeace;  // no target: it does not shoot
-    SimsDropTarget(ctx, base, scratch, chr);
-  } else if (mode == "free") {
-    s.held = false;
-    s.forced_dir = 0;
-    if (s.orig_type >= 0) base[config + sims::kConfigType] = uint8_t(s.orig_type);
-    s.orig_type = -1;
-    base[chr + sims::kChrMyAction] = sims::kMaMainLoop;
-  } else if (mode == "target") {  // a = a player number (on the host, 1 = the first client)
-    const uint32_t prop = pl::PropOf(base, pl::Player(base, int(a)));
-    if (prop) {
-      PPCContext call = SimsCall(ctx, scratch);
-      call.r3.u64 = chr;
-      call.r4.u64 = uint64_t(int64_t(sims::PropNumber(base, prop)));
-      sub_820C3FD0(call, base);  // bot_set_target
-    }
-  } else if (mode == "heading") {  // a = degrees, < 0 = off
-    s.has_heading = a >= 0.0f;
-    s.heading = a * 3.14159265f / 180.0f;
-  } else if (mode == "arm") {  // a = the weapon (once: its own inventory code takes over)
-    // As the custom weapons' old `botgive` (tools/debug-bank/custom-weapons-behaviour.cpp):
-    // botinv_give_single_weapon sub_820CB078(chr, weapon), both functions' ammo full
-    // (botact_get_ammo_type_by_function sub_820CC910 -> aibot ammoheld[type]), then
-    // botinv_switch_to_weapon sub_820CBC58(chr, weapon, 0).
-    const uint32_t aibot = ch::AibotOf(base, chr);
-    PPCContext call = SimsCall(ctx, scratch);
-    call.r3.u64 = chr;
-    call.r4.u64 = uint32_t(a);
-    sub_820CB078(call, base);
-    const uint32_t ammoheld = pl::LoadU32(base, aibot + ch::kAibotAmmoHeld);
-    for (int function = 0; function < 2 && ammoheld; ++function) {
-      call = SimsCall(ctx, scratch);
-      call.r3.u64 = uint32_t(a);
-      call.r4.u64 = uint32_t(function);
-      sub_820CC910(call, base);
-      const int32_t type = call.r3.s32;
-      if (type > 0 && type < 33) pl::StoreU32(base, ammoheld + uint32_t(type) * 4, 999);
-    }
-    call = SimsCall(ctx, scratch);
-    call.r3.u64 = chr;
-    call.r4.u64 = uint32_t(a);
-    call.r5.u64 = 0;
-    sub_820CBC58(call, base);
-  } else if (mode == "vanish") {  // to a fixed far spot (Felicity's east side, room 30)
-    s.vanish = true;
-    s.vanish_seen60 = 0.0f;
-    s.vanish_to = {2125.0f, -534.0f, 900.0f};
-  } else if (mode == "weapons") {  // a = 1: log the weapon score changes
-    g_sims_trace_weapons = a > 0.5f;
-  } else if (mode == "pin") {
-    s.pinned = a > 0.5f;
-  } else if (mode == "strafe") {
-    s.forced_dir = a > 0.5f ? 1 : (a < -0.5f ? -1 : 0);
-  } else if (mode == "gotome") {
-    s.held = false;  // (still a PeaceSim if it was held: it only runs)
-    const uint32_t me = pl::PropOf(base, pl::Player(base, 0));
-    if (!me) return;
-    const pl::Vec to = pl::LoadVec(base, me + pl::kPropPos);
-    int16_t rooms[8];
-    for (int i = 0; i < 8; ++i) rooms[i] = i < 7 ? pl::LoadS16(base, me + pl::kPropRooms + uint32_t(i) * 2) : int16_t(-1);
-    for (int i = 0; i < 8; ++i) {
-      if (rooms[i] < 0) {
-        for (int j = i; j < 8; ++j) rooms[j] = -1;
-        break;
-      }
-    }
-    const uint32_t aibot = ch::AibotOf(base, chr);
-    pl::StoreVec(base, aibot + sims::kAibotGotoPos, to);
-    for (int i = 0; i < 8; ++i) pl::StoreS16(base, aibot + sims::kAibotGotoRooms + uint32_t(i) * 2, rooms[i]);
-    SimsRunTo(ctx, base, scratch, chr, to, rooms);
-    base[chr + sims::kChrMyAction] = sims::kMaGotoPos;
-  } else if (mode == "hurt") {
-    const float max = pl::LoadF32(base, chr + sims::kChrMaxDamage);
-    pl::StoreF32(base, chr + sims::kChrDamage, max * (1.0f - std::clamp(a, 0.0f, 1.0f)));
-  } else if (mode == "place") {
-    // In front of the local player (the scenario puts them somewhere open), facing them:
-    // a known spot for the strafe probe, away from doorways.
-    const uint32_t player = pl::Player(base, 0);
-    const uint32_t me = pl::PropOf(base, player);
-    if (!me) return;
-    const float facing = pl::LoadF32(base, player + pl::kTheta);  // degrees
-    const double rad = double(facing) * 3.14159265358979323846 / 180.0;
-    const pl::Vec at = pl::LoadVec(base, me + pl::kPropPos);
-    const pl::Vec to = {at.x + float(-std::sin(rad)) * a, at.y, at.z + float(std::cos(rad)) * a};
-    const bool moved = PdSwapMoveBot(ctx, base, chr, to, pl::LoadS16(base, me + pl::kPropRooms), std::fmod(facing + 180.0f, 360.0f));
-    REXLOG_INFO("[test] simprobe place: {}", moved ? "moved" : "NOT MOVED");
-  }
-  REXLOG_INFO("[test] simprobe {} {} {:.1f}: {}", bot, mode, a, sims::Describe(base, bot));
 }
 
 // Around the gun tick (bgun_tick_gameplay2, called at 0x820FC798; 0x820FC79C after it):
@@ -5817,9 +5559,6 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
       break;
     case pl::Action::kSims:
       for (int n = 0; pd::chr::Bot(base, n); ++n) REXLOG_INFO("[test] sims {}: {}", r.tag, pd::sims::Describe(base, n));
-      break;
-    case pl::Action::kSimProbe:  // TEMP_SIMS
-      PdSimsProbe(ctx, base, r.number - pl::kBotTarget, r.tag, r.a);
       break;
     case pl::Action::kNone:
       break;

@@ -950,7 +950,6 @@ registers = ["r30"]
 [[midasm_hook]]
 address = 0x821F08DC
 name = "PdHookWaypointsFinish"
-registers = ["r28", "r31"]
 
 # The reads of the count, just after their `lbz`: waypoint_find_closest_to_pos
 # sub_821EF0F8 (r10 = room; r11, then the loop bound r7) and botroom's defend pads
