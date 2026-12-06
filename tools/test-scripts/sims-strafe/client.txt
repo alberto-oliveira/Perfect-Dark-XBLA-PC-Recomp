@@ -1,0 +1,19 @@
+# Scenario "sims-strafe", client: joins, then watches the simulant from near the host
+# in the natural part (screenshots of the puppet sidestepping).
+# Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal clientgo 1 90
+wait 30000
+tp near bot0 500
+face bot0
+shot strafe-client-1
+wait 2000
+face bot0
+shot strafe-client-2
+wait 2000
+face bot0
+shot strafe-client-3
+log sims-strafe: client done

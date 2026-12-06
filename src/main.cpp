@@ -3621,7 +3621,8 @@ void PdSimsMove(PPCContext& ctx, uint8_t* base, bool owner, uint32_t chr, uint32
     s.stuck_frames = 0;
     s.check_in60 = 0.0f;
   }
-  const float theta = pl::LoadF32(base, aibot + sims::kAibotLookAngle);
+  const float theta =
+      (forced && s.has_heading) ? s.heading : pl::LoadF32(base, aibot + sims::kAibotLookAngle);  // TEMP_SIMS heading
   s.check_in60 -= dt60;
   if (s.check_in60 <= 0.0f) {  // a wall or a drop that way? (every 1/15 s)
     s.check_in60 = 4.0f;
@@ -3653,6 +3654,7 @@ void PdSimsMove(PPCContext& ctx, uint8_t* base, bool owner, uint32_t chr, uint32
 //   simprobe <bot> place <d>  move it d units in front of the local player, facing them
 //   simprobe <bot> pin <1|0>  it thinks as usual but does not move
 //   simprobe <bot> target <p> its target becomes player p (bot_set_target)
+//   simprobe <bot> heading <deg> the forced sidestep's facing (side +1 = (cos, 0, -sin)); < 0 off
 namespace {  // (where the swap mine's helpers live, further down)
 bool PdSwapMoveBot(PPCContext& ctx, uint8_t* base, uint32_t chr, const pd::player::Vec& pos, int16_t room, float theta);
 }
@@ -3688,6 +3690,9 @@ void PdSimsProbe(PPCContext& ctx, uint8_t* base, int bot, const std::string& mod
       call.r4.u64 = uint64_t(int64_t(sims::PropNumber(base, prop)));
       sub_820C3FD0(call, base);  // bot_set_target
     }
+  } else if (mode == "heading") {  // a = degrees, < 0 = off
+    s.has_heading = a >= 0.0f;
+    s.heading = a * 3.14159265f / 180.0f;
   } else if (mode == "pin") {
     s.pinned = a > 0.5f;
   } else if (mode == "strafe") {

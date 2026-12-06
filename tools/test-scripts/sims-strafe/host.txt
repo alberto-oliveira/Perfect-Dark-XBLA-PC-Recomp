@@ -1,0 +1,170 @@
+# Scenario "sims-strafe" (TEMP_SIMS; 2 copies + 1 simulant on Felicity): the sidestep.
+#  a) the ledge guard: the held simulant is put on the roof next to a drop (ground -186,
+#     the floor below -480, ~135 units in +z) and forced to sidestep both ways, facing
+#     two ways. Pass: its ground stays -186 (it stops at the edge or a wall).
+#  b) the behaviour: 30 s of a normal match with only the sidestep on. Pass: `sims`
+#     lines with "step 1" (sideways at a good distance), no long stuck stretches.
+# Runs after lobby-host.txt.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4000
+log sims-strafe: in the match
+cvar pd_sims_log true
+cvar pd_sims_retaliate false
+cvar pd_sims_sidestep true
+cvar pd_sims_retreat false
+cvar pd_sims_lose_track false
+signal clientgo
+simprobe bot0 hold
+wait 1000
+# a) toward the drop: heading 270 makes side +1 = +z (the edge ~135 units away), then
+#    side -1 = -z (back across the roof), then heading 180: side +1 = -x, -1 = +x.
+tp -1115 -27 -1035
+wait 500
+simprobe bot0 place 0
+wait 300
+tp near bot0 300
+wait 300
+simprobe bot0 heading 270
+simprobe bot0 strafe 1
+wait 500
+sims h270p0
+wait 500
+sims h270p1
+wait 500
+sims h270p2
+wait 500
+sims h270p3
+wait 500
+sims h270p4
+wait 500
+sims h270p5
+simprobe bot0 strafe -1
+wait 500
+sims h270m0
+wait 500
+sims h270m1
+wait 500
+sims h270m2
+wait 500
+sims h270m3
+wait 500
+sims h270m4
+wait 500
+sims h270m5
+simprobe bot0 strafe 0
+wait 300
+simprobe bot0 heading 180
+simprobe bot0 strafe 1
+wait 500
+sims h180p0
+wait 500
+sims h180p1
+wait 500
+sims h180p2
+wait 500
+sims h180p3
+wait 500
+sims h180p4
+wait 500
+sims h180p5
+simprobe bot0 strafe -1
+wait 500
+sims h180m0
+wait 500
+sims h180m1
+wait 500
+sims h180m2
+wait 500
+sims h180m3
+wait 500
+sims h180m4
+wait 500
+sims h180m5
+simprobe bot0 strafe 0
+wait 300
+simprobe bot0 heading -1
+# b) natural
+simprobe bot0 free
+tp near bot0 600
+log sims-strafe: natural
+wait 1000
+sims n01
+wait 1000
+sims n02
+wait 1000
+sims n03
+wait 1000
+sims n04
+wait 1000
+sims n05
+wait 1000
+sims n06
+wait 1000
+sims n07
+wait 1000
+sims n08
+wait 1000
+sims n09
+wait 1000
+sims n10
+wait 1000
+sims n11
+wait 1000
+sims n12
+wait 1000
+sims n13
+wait 1000
+sims n14
+wait 1000
+sims n15
+wait 1000
+sims n16
+wait 1000
+sims n17
+wait 1000
+sims n18
+wait 1000
+sims n19
+wait 1000
+sims n20
+wait 1000
+sims n21
+wait 1000
+sims n22
+wait 1000
+sims n23
+wait 1000
+sims n24
+wait 1000
+sims n25
+wait 1000
+sims n26
+wait 1000
+sims n27
+wait 1000
+sims n28
+wait 1000
+sims n29
+wait 1000
+sims n30
+log sims-strafe: done

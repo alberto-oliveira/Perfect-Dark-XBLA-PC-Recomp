@@ -158,6 +158,8 @@ struct Sim {
   // TEMP_SIMS probes.
   int forced_dir = 0;        // simprobe strafe: forced sidestep (0 = off)
   bool pinned = false;       // simprobe pin: its brain runs, but it does not move
+  bool has_heading = false;  // simprobe heading: the forced sidestep's facing (radians)
+  float heading = 0.0f;
   bool held = false;         // simprobe hold: the brain is kept idle
   int orig_type = -1;        // simprobe hold: its personality before (held = PeaceSim, no target)
 };
