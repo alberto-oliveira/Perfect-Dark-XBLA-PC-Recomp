@@ -41,7 +41,7 @@ Blank lines are skipped, and `#` starts a comment, either on its own line or aft
 
 | Command | |
 |---|---|
-| `btn <a\|b\|x\|y\|start\|back\|up\|down\|left\|right\|lb\|rb> [ms]` | press a button |
+| `btn <a\|b\|x\|y\|start\|back\|up\|down\|left\|right\|lb\|rb\|ls\|rs> [ms]` | press a button (ls / rs = a stick press) |
 | `stick <lx> <ly> <ms>` / `rstick <x> <y> <ms>` | hold a stick (raw values, -32768..32767) |
 | `trig <left> <right> <ms>` | hold the triggers (0..255) |
 | `wait <ms>` | pause the script |
@@ -85,6 +85,7 @@ join order (the local player is always 0), so scripts are safer with names.
 | `equip <weapon>` | switch to a weapon the player has |
 | `look <theta> <verta>` | set the view angles (degrees; verta up from the horizon) |
 | `face <player> [verta] [turn]` | aim at that player's chest (or in its direction, at that vertical angle), then turn `turn` degrees (its sign picks the side) |
+| `aimat <player> <dy>` | turn to a player's eyes, `dy` units above or below them (0 head, -40 chest, -65 pelvis) |
 | `tp <x> <y> <z> [theta]` | move there (onto the floor below that point), facing theta |
 | `tp near <player> <distance>` | move to `distance` units in front of that player, facing them |
 | `pos [tag]` | log every player's position, room, view, weapon and knockback speed |

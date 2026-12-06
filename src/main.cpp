@@ -5591,6 +5591,9 @@ REXCVAR_DEFINE_DOUBLE(pd_sniper_pitch, 0.85, "PerfectDark", "Sniper: the shot so
 REXCVAR_DEFINE_INT32(pd_sniper_power, 100, "PerfectDark", "Sniper: its shots' damage, %");
 REXCVAR_DEFINE_INT32(pd_sniper_fire_rate, 100, "PerfectDark", "Sniper: its fire rate, % (100: one shot every 1.25 s)");
 REXCVAR_DEFINE_INT32(pd_sniper_clip, 5, "PerfectDark", "Sniper: its clip (rounds)");
+REXCVAR_DEFINE_INT32(pd_sniper_zoom1, 10, "PerfectDark", "Sniper: its first zoom level (x)");
+REXCVAR_DEFINE_INT32(pd_sniper_zoom2, 30, "PerfectDark", "Sniper: its second zoom level (x)");
+REXCVAR_DEFINE_INT32(pd_sniper_zoom3, 50, "PerfectDark", "Sniper: its third zoom level (x)");
 
 // This PC's own sniper rules, from its settings (the host's reach the others in a later step).
 pd::sniper::Rules PdSnipeOwnRules() {
@@ -5603,6 +5606,9 @@ pd::sniper::Rules PdSnipeOwnRules() {
   r.power = std::clamp(REXCVAR_GET(pd_sniper_power), 0, 1000);
   r.fire_rate = std::clamp(REXCVAR_GET(pd_sniper_fire_rate), 10, 1000);
   r.clip = std::clamp(REXCVAR_GET(pd_sniper_clip), 1, 255);
+  r.zoom[0] = std::clamp(REXCVAR_GET(pd_sniper_zoom1), 1, 200);
+  r.zoom[1] = std::clamp(REXCVAR_GET(pd_sniper_zoom2), 1, 200);
+  r.zoom[2] = std::clamp(REXCVAR_GET(pd_sniper_zoom3), 1, 200);
   return r;
 }
 
@@ -5616,6 +5622,33 @@ void PdSnipeFrame(uint8_t* base) {
     return;
   }
   sniper::NoteHolders(base, pl::LoadU32(base, pl::kLevelFrames));
+  // The local player's zoom: back to the first level in a new life; while it holds the
+  // sniper, the level's fov is the sniper's zoom fov (the view, the sight and the HUD read it).
+  const uint32_t me = pl::Player(base, 0);
+  if (!me) return;
+  if (pl::LoadU32(base, me + sniper::kPlayerIsDead) != 0) sniper::g_zoom = {};
+  if (sniper::Holds(base, me)) pl::StoreF32(base, me + sniper::kPlayerZoomFov, sniper::ZoomFov(sniper::g_rules, sniper::g_zoom.level));
+}
+
+// The input step before its zoom calls (0x820F4238; sp = r1, gvars = r27): for the sniper the
+// zoom pushes (left stick up / down while aiming) step its zoom level (pd_sniper.h "Zoom"); true = jump past the game's
+// continuous zoom (to 0x820F4260).
+bool PdSnipeZoom(uint8_t* base, uint32_t sp, uint32_t gvars) {
+  namespace sniper = pd::sniper;
+  namespace pl = pd::player;
+  const uint32_t player = pl::LoadU32(base, gvars + 1188);  // the current player
+  if (!sniper::Holds(base, player)) return false;
+  const bool zoom_out = pl::LoadF32(base, sp + 240) > 0.0f;  // movedata zoomoutfovpersec
+  const bool zoom_in = pl::LoadF32(base, sp + 244) > 0.0f;   // movedata zoominfovpersec
+  // TEMP_SNIPE: which buttons zoom.
+  if (zoom_in || zoom_out) {
+    REXLOG_INFO("[snipe] TEMP zoom buttons: in {} out {} (pad word {:08X})", zoom_in, zoom_out, pl::LoadU32(base, sp + 84));
+  }
+  if (sniper::StepZoom(zoom_in, zoom_out)) {
+    REXLOG_INFO("[sniper] zoom level {} ({}x)", sniper::g_zoom.level + 1, sniper::g_rules.zoom[sniper::g_zoom.level]);
+    pl::StoreF32(base, player + sniper::kPlayerZoomFov, sniper::ZoomFov(sniper::g_rules, sniper::g_zoom.level));
+  }
+  return true;
 }
 
 // chr_damage just before it sends a player hit (via PdSlowHitSend): a sniper hit is sent

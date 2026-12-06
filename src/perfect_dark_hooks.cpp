@@ -79,6 +79,7 @@ void PdSnipeProbeSound(PPCContext& ctx, uint8_t* base, uint32_t gset, uint32_t h
 double PdSnipeDamage(const uint8_t* base, uint32_t gset, uint32_t hitpart, uint32_t* damage_shield, double damage);
 double PdSnipeShotSpread(const uint8_t* base, uint32_t player, double spread);
 bool PdSnipePierceShield(const uint8_t* base, uint32_t chr, double damage, double health_amount);
+bool PdSnipeZoom(uint8_t* base, uint32_t sp, uint32_t gvars);
 void PdSnipeShotSound(PPCContext& ctx, uint8_t* base, uint32_t gset, uint32_t handle);
 void PdSlowHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4);
 void PdSlowHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4);
@@ -1042,6 +1043,10 @@ void PdHookSnipeSpreadNet(PPCRegister& r28, PPCRegister& f30) {
 void PdHookSnipeSpreadLocal(PPCRegister& r30, PPCRegister& f31) {
   f31.f64 = PdSnipeShotSpread(HookBase(), r30.u32, f31.f64);
 }
+
+// The input step before its zoom calls (0x820F4238; r1 = its stack, r27 = g_Vars): the
+// sniper's zoom goes in steps; true = jump past the game's continuous zoom (0x820F4260).
+bool PdHookSnipeZoom(PPCRegister& r1, PPCRegister& r27) { return PdSnipeZoom(HookBase(), r1.u32, r27.u32); }
 
 // The player-hit function (the victim's PC replaying a hit) at its shield check
 // (0x821276EC; r28 = the chr, f29 = the hit's shield damage, f30 = the health it takes): a

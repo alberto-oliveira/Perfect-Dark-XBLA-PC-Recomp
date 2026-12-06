@@ -1,0 +1,12 @@
+# Scenario "snipe-zoom", client: stands at the corridor's end. Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 5000
+tp -1100 -600 602
+look 270 0
+wait 500
+signal placed
+waitsignal done 1 120
+log snipe-zoom: END

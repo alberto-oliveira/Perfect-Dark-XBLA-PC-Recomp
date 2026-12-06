@@ -6417,7 +6417,8 @@ class PerfectDarkApp : public rex::ReXApp {
             {"a", {0x1000, 0x5800}},     {"b", {0x2000, 0x5801}},    {"x", {0x4000, 0x5802}},
             {"y", {0x8000, 0x5803}},     {"start", {0x0010, 0x5814}}, {"back", {0x0020, 0x5815}},
             {"up", {0x0001, 0x5810}},    {"down", {0x0002, 0x5811}}, {"left", {0x0004, 0x5812}},
-            {"right", {0x0008, 0x5813}}, {"lb", {0x0100, 0x5805}},   {"rb", {0x0200, 0x5804}}};
+            {"right", {0x0008, 0x5813}}, {"lb", {0x0100, 0x5805}},   {"rb", {0x0200, 0x5804}},
+            {"ls", {0x0040, 0x5806}},    {"rs", {0x0080, 0x5807}}};  // stick presses
         const uint32_t pad = uint32_t(num(0, 1)) & 3;
         const auto it = kPadButtons.find(arg(1));
         const int ms = num(2, 120);
@@ -6432,7 +6433,8 @@ class PerfectDarkApp : public rex::ReXApp {
             {"a", {0x1000, 0x5800}},     {"b", {0x2000, 0x5801}},    {"x", {0x4000, 0x5802}},
             {"y", {0x8000, 0x5803}},     {"start", {0x0010, 0x5814}}, {"back", {0x0020, 0x5815}},
             {"up", {0x0001, 0x5810}},    {"down", {0x0002, 0x5811}}, {"left", {0x0004, 0x5812}},
-            {"right", {0x0008, 0x5813}}, {"lb", {0x0100, 0x5805}},   {"rb", {0x0200, 0x5804}}};
+            {"right", {0x0008, 0x5813}}, {"lb", {0x0100, 0x5805}},   {"rb", {0x0200, 0x5804}},
+            {"ls", {0x0040, 0x5806}},    {"rs", {0x0080, 0x5807}}};  // stick presses
         const auto it = kButtons.find(arg(0));
         const int ms = num(1, 120);
         if (it != kButtons.end()) {

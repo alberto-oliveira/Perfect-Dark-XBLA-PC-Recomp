@@ -1510,6 +1510,15 @@ address = 0x82185FAC
 name = "PdHookCustomAsBase"
 registers = ["r3"]
 
+# bmove_process_input sub_820F2988 before its zoom calls (0x820F4238; r1 = its stack with
+# the movedata's zoom-out / zoom-in speeds at 240 / 244, r27 = g_Vars): the sniper's zoom
+# steps a level per press and jumps past gset_zoom_out / gset_zoom_in (to 0x820F4260).
+[[midasm_hook]]
+address = 0x820F4238
+name = "PdHookSnipeZoom"
+registers = ["r1", "r27"]
+jump_address_on_true = 0x820F4260
+
 # The shot's spread as the shot is built: online sub_8217C1E0 after its multipliers
 # (loc_8217C358, f30, r28 = the player), offline bgun_calculate_player_shot_spread
 # sub_8217BF88 (0x8217C064, f31, r30 = the player): the sniper fired from the hip spreads.

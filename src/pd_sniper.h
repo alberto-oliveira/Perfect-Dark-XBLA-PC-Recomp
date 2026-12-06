@@ -6,6 +6,7 @@
 //     ~70% of the health, an arm or leg ~45%.
 //   - Hip fire: allowed, but the shot flies off in a wide cone (wider than the Shotgun's);
 //     scoped (aiming) it goes where the crosshair is.
+//   - Zoom: in steps, 10x / 30x / 50x, instead of the sniper's slow continuous zoom.
 //   - Secondary, "Thermal Imager": the same shot, with the IR scanner's view (later step).
 //
 // A custom weapon (pd_custom_weapons.h) made from the vanilla Sniper Rifle (weapon 21: its
@@ -39,6 +40,19 @@
 // sub_8224E368(handle, 16, pitch); the sniper's shot gets the rules' pitch the same way.
 // Every PC plays every player's shot through that path (probe P1), so all hear it pitched.
 //
+// Zoom. While aiming, the input step (bmove_process_input sub_820F2988) sets the movedata's
+// zoom-out and zoom-in speeds (240(r1) / 244(r1), above 0 while held) and calls
+// gset_zoom_out / gset_zoom_in (0x820F4248 / 0x820F425C), which change the sniper's
+// zoom fov (player+5916, gunzoomfovs[0]) a little each frame. For the sniper the hook before
+// them (0x820F4238) jumps past both (to 0x820F4260) and steps the zoom level once per press
+// instead (Zoom below); the level's fov is written into gunzoomfovs[0] every frame, which the
+// game reads for the view (player_tween_fov_y, about 2 degrees a frame), the scope's sight
+// and the HUD's "10.00X". Zoom = 60 / fov: 10x = fov 6, 30x = 2, 50x = 1.2 (below the
+// game's own 2.0 limit; test P1 drew it fine). A new life starts at the first level.
+// The zoom input is the LEFT STICK pushed up or down while aiming (the move keys): the
+// pad reader sub_8225D9F8 turns stick Y > 10000 into pad bit 0x00800000 (zoom in) and
+// Y < -10000 into 0x00400000 (zoom out), and the input step reads them at 0x820F3B58.
+//
 // Header-only, C++17.
 #pragma once
 
@@ -61,6 +75,8 @@ inline const char* const kThermalName = "Thermal Imager";
 // ---- Player fields (XBLA) ----------------------------------------------------------------
 constexpr uint32_t kPlayerAimMode = 296;    // u32 insightaimmode: 1 while aiming (scoped)
 constexpr uint32_t kPlayerHealth = 228;     // f32 bondhealth: 1.0 = full
+constexpr uint32_t kPlayerIsDead = 224;
+constexpr uint32_t kPlayerZoomFov = 5916;   // f32 gunzoomfovs[0]: the sniper's zoom fov
 
 inline bool Holds(const uint8_t* base, uint32_t player) { return player && base[player + pl::kWeapon] == kWeapon; }
 inline bool Aiming(const uint8_t* base, uint32_t player) { return pl::LoadU32(base, player + kPlayerAimMode) != 0; }
@@ -130,6 +146,7 @@ struct Rules {
   int32_t limb_pct = 45;       // an arm or leg hit's share, %
   int32_t hip_spread = 45;     // the spread when not aiming (the Shotgun's is 30)
   float pitch = 0.85f;         // the shot sound's pitch (1 = the Magnum's own)
+  int32_t zoom[3] = {10, 30, 50};  // the zoom levels (x magnification)
   int32_t power = 100;         // its shots' damage, % (pd_weapon_tuning.h)
   int32_t fire_rate = 100;     // how soon it fires again, % (100: one shot every 1.25 s)
   int32_t clip = kClip;        // its clip
@@ -227,6 +244,32 @@ constexpr double kFullHealthAmount = 0.999;  // a hit's health amount this big t
 // At the replay's shield check: true = skip the shield (a marked hit that kills).
 inline bool PierceShield(double health_amount) {
   return g_marked.on && g_rules.head_kill && health_amount >= kFullHealthAmount;
+}
+
+// ---- Zoom ---------------------------------------------------------------------------------
+constexpr int kZoomLevels = 3;
+struct Zoom {
+  int level = 0;          // 0..kZoomLevels-1
+  bool in_held = false;   // the zoom buttons last frame (for one step per press)
+  bool out_held = false;
+};
+inline Zoom g_zoom;  // the local player's
+
+// The view's fov for zoom level `level`.
+inline float ZoomFov(const Rules& r, int level) {
+  const int x = std::clamp(r.zoom[std::clamp(level, 0, kZoomLevels - 1)], 1, 200);
+  return 60.0f / float(x);
+}
+
+// One input step's zoom buttons (true while held): one level per press. Returns true if the
+// level changed.
+inline bool StepZoom(bool zoom_in, bool zoom_out) {
+  const int before = g_zoom.level;
+  if (zoom_in && !g_zoom.in_held) g_zoom.level = std::min(g_zoom.level + 1, kZoomLevels - 1);
+  if (zoom_out && !g_zoom.out_held) g_zoom.level = std::max(g_zoom.level - 1, 0);
+  g_zoom.in_held = zoom_in;
+  g_zoom.out_held = zoom_out;
+  return g_zoom.level != before;
 }
 
 // ---- Hip spread ---------------------------------------------------------------------------
