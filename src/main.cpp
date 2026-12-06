@@ -3400,6 +3400,99 @@ void PdSimsBotsTick(PPCContext& ctx, uint8_t* base) {
     if (s.retaliate_cooldown60 > 0.0f) s.retaliate_cooldown60 -= dt60;
     uint8_t& action = base[chr + sims::kChrMyAction];
 
+    // TEMP_SIMS stuck detector (pd_sims_log): a simulant on its way somewhere (ACT_GOPOS)
+    // that moved under 25 units in a second is logged with where it is going: the gopos
+    // end point (chr+44), the final waypoint (chr+72) and the next one (chr+76 +
+    // 4 * curindex chr+100); a waypoint starts with its pad number.
+    s.stuck_check60 -= dt60;
+    if (s.stuck_check60 <= 0.0f) {
+      s.stuck_check60 = 60.0f;
+      const pl::Vec now = pl::LoadVec(base, ch::PropOfChr(base, chr) + pl::kPropPos);
+      const float mx = now.x - s.stuck_from.x, mz = now.z - s.stuck_from.z;
+      const bool going = int8_t(base[chr + sims::kChrActionType]) == sims::kActGoPos;
+      s.stuck_for60 = (going && mx * mx + mz * mz < 25.0f * 25.0f) ? s.stuck_for60 + 60.0f : 0.0f;
+      s.stuck_from = now;
+      if (s.stuck_for60 >= 120.0f && rules.log) {
+        auto pad_of = [&](uint32_t waypoint) { return ch::Plausible(waypoint) ? int(pl::LoadU32(base, waypoint)) : -1; };
+        const uint8_t cur = base[chr + 100];
+        const uint32_t next = cur < 6 ? pl::LoadU32(base, chr + 76 + uint32_t(cur) * 4) : 0;
+        const pl::Vec end = pl::LoadVec(base, chr + 44);
+        REXLOG_INFO("[sims] TEMP stuck sim {} at {:.0f} {:.0f} {:.0f} for {:.0f}s action {} next pad {} (#{}) final pad {} "
+                    "end {:.0f} {:.0f} {:.0f}",
+                    n, now.x, now.y, now.z, s.stuck_for60 / 60.0f, int(action), pad_of(next), int(cur),
+                    pad_of(pl::LoadU32(base, chr + 72)), end.x, end.y, end.z);
+        // Once per episode (at 2 s): the route, the simulant's rooms, and the waypoint
+        // the game's waypoint_find_closest_to_pos sub_821EF0F8(pos, rooms) picks for it now.
+        if (s.stuck_for60 < 180.0f) {
+          const uint32_t prop = ch::PropOfChr(base, chr);
+          std::string route, rooms;
+          for (uint32_t i = 0; i < 6; ++i) route += std::to_string(pad_of(pl::LoadU32(base, chr + 76 + i * 4))) + " ";
+          for (uint32_t i = 0; i < 8; ++i) {
+            const int16_t r = pl::LoadS16(base, prop + pl::kPropRooms + i * 2);
+            if (r < 0) break;
+            rooms += std::to_string(r) + " ";
+          }
+          PPCContext call = SimsCall(ctx, scratch);
+          call.r3.u64 = prop + pl::kPropPos;
+          call.r4.u64 = prop + pl::kPropRooms;
+          sub_821EF0F8(call, base);
+          REXLOG_INFO("[sims] TEMP stuck sim {} route {}flags {:02X} rooms {}closest pad {}", n, route,
+                      int(base[chr + 101]), rooms, pad_of(call.r3.u32));
+          // The 10 nearest waypoints (3D, any room) and the two tests the lookup makes on
+          // each: line of sight sub_820E4D00(pos, rooms, padpos, padrooms, 32 = BG,
+          // 3 = floors; 0 = blocked) and a cylinder move sub_820E4880(..., 48 = BG |
+          // path blockers, 1 = check vertical, f1 = f2 = 0; -1 = error, 0 = blocked).
+          // Pads: pad_unpack sub_821ED720(pad, 0x42 = pos | room, out): pos +0, room +72.
+          const pl::Vec at = pl::LoadVec(base, prop + pl::kPropPos);
+          const uint32_t wps = pl::LoadU32(base, 0x82643828);
+          std::vector<std::pair<float, int>> nearest;
+          const uint32_t pad = scratch + 0x40;
+          for (uint32_t w = wps; ch::Plausible(w) && int32_t(pl::LoadU32(base, w)) >= 0; w += 16) {
+            PPCContext up = SimsCall(ctx, scratch);
+            up.r3.u64 = pl::LoadU32(base, w);
+            up.r4.u64 = 0x42;
+            up.r5.u64 = pad;
+            sub_821ED720(up, base);
+            const pl::Vec q = pl::LoadVec(base, pad);
+            const float d = std::sqrt((q.x - at.x) * (q.x - at.x) + (q.y - at.y) * (q.y - at.y) + (q.z - at.z) * (q.z - at.z));
+            nearest.push_back({d, int(pl::LoadU32(base, w))});
+          }
+          std::sort(nearest.begin(), nearest.end());
+          for (size_t i = 0; i < nearest.size() && i < 10; ++i) {
+            PPCContext up = SimsCall(ctx, scratch);
+            up.r3.u64 = uint32_t(nearest[i].second);
+            up.r4.u64 = 0x42;
+            up.r5.u64 = pad;
+            sub_821ED720(up, base);
+            const int room = int(int32_t(pl::LoadU32(base, pad + 72)));
+            pl::StoreS16(base, scratch + 0x100, int16_t(room));
+            pl::StoreS16(base, scratch + 0x102, int16_t(-1));
+            PPCContext los = SimsCall(ctx, scratch);
+            los.r3.u64 = prop + pl::kPropPos;
+            los.r4.u64 = prop + pl::kPropRooms;
+            los.r5.u64 = pad;
+            los.r6.u64 = scratch + 0x100;
+            los.r7.u64 = 32;
+            los.r8.u64 = 3;
+            sub_820E4D00(los, base);
+            PPCContext cyl = SimsCall(ctx, scratch);
+            cyl.r3.u64 = prop + pl::kPropPos;
+            cyl.r4.u64 = prop + pl::kPropRooms;
+            cyl.r5.u64 = pad;
+            cyl.r6.u64 = scratch + 0x100;
+            cyl.r7.u64 = 48;
+            cyl.r8.u64 = 1;
+            cyl.f1.f64 = 0.0;
+            cyl.f2.f64 = 0.0;
+            sub_820E4880(cyl, base);
+            const pl::Vec q = pl::LoadVec(base, pad);
+            REXLOG_INFO("[sims] TEMP stuck sim {} cand pad {} at {:.0f} {:.0f} {:.0f} dist {:.0f} room {} los {} cyl {}", n,
+                        nearest[i].second, q.x, q.y, q.z, nearest[i].first, room, int(los.r3.s32), int(cyl.r3.s32));
+          }
+        }
+      }
+    }
+
     // TEMP_SIMS probe: a held simulant stands idle.
     if (s.held) {
       action = sims::kMaRunAway;

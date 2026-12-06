@@ -170,6 +170,9 @@ struct Sim {
   bool vanish = false;       // simprobe vanish: the local player teleports away once this
   pl::Vec vanish_to;         //   simulant has fought it (ATTACK, in sight) for a second
   float vanish_seen60 = 0.0f;
+  pl::Vec stuck_from;        // TEMP_SIMS stuck detector: where it was at the last check
+  float stuck_check60 = 0.0f;
+  float stuck_for60 = 0.0f;  // how long it has been on its way without moving
   bool has_heading = false;  // simprobe heading: the forced sidestep's facing (radians)
   float heading = 0.0f;
   bool held = false;         // simprobe hold: the brain is kept idle
