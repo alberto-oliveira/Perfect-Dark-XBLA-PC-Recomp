@@ -1,0 +1,28 @@
+# Scenario "swap-shoot" (2 copies, -ExtraArgs pd_file_override): shooting mines. The host
+# sticks a Swap Mine on the far wall of stage 67's corridor (thrown level from (-423, 603)
+# facing -x: it lands 2 units under the crosshair, at (-1212, -606, 602)); the client walks
+# up to 110 units from it and fires a Falcon 2 along the same line. Pass: "[swap] mine ...
+# shot by Zqclient: blew up" on the client, the mine gone on both PCs ("[swap] mine ... is
+# gone"). Runs after lobby-host.txt.
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+give 0x50
+equip 0x50
+wait 2000
+tp -423 -600 603
+look 90 0
+wait 700
+trig 0 255 60
+wait 2500
+tp -423 -600 400             # out of the way
+wait 500
+signal placed
+waitsignal shot 1 60
+wait 3000
+shot shoot-host
+log swap-shoot: END

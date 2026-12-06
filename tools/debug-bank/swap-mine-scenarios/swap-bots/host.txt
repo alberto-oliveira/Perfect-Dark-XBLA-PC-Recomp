@@ -1,0 +1,80 @@
+# Scenario "swap-bots" (Swap Mine, simulants): 2 copies + 1 simulant. Runs after
+# lobby-host.txt.
+#   1. The simulant stands still (TEMP_SWAP cvar). The host sticks a mine on it and
+#      teleports: the host moves both.
+#   2. The client does the same: the client moves itself, the host the simulant.
+#   3. The simulant is let go, with Swap Mines in the 6 weapon slots: it picks them up and
+#      throws them; with an enemy near one of its mines, the host teleports it there
+#      ("teleports to its mine"). 60 s of play.
+# Read: [swap] lines, `pos` and `bots` on both PCs.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+
+cvar pd_mp_weapons 51,51,51,51,51,51,51,51,51,51
+# The 6 weapon slots: all Swap Mines (table index 51 = 0x33), so the simulant fetches them.
+pokeb 826418B0 33
+pokeb 826418B1 33
+pokeb 826418B2 33
+pokeb 826418B3 33
+pokeb 826418B4 33
+pokeb 826418B5 33
+
+# The simulant stands still (TEMP_SWAP cvar), so it neither dodges nor fights.
+cvar pd_swap_test_botfreeze 1
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Ready / Start
+waitmenu none 60
+wait 5000
+give 0x50
+equip 0x50
+wait 3000
+
+# 1: the host swaps with the simulant
+tp near bot0 250
+wait 300
+face bot0
+log swap-bots: host throws at the simulant
+trig 0 255 60
+wait 2500
+btn rb                    # Teleport
+wait 1500
+pos H-before
+bots H-before
+trig 0 255 60
+wait 3000
+pos H-after
+bots H-after
+btn rb
+signal client-turn
+
+# 2: the client swaps with it
+waitsignal client-done 1 120
+bots C-after
+
+# 3: the simulant plays, with Swap Mines lying around
+log swap-bots: simulant free
+cvar pd_swap_test_botfreeze 0
+wait 30000
+bots free-mid
+# Next to the simulant (whose mines lie around it, if it has thrown at itself): an enemy
+# near its mine.
+tp near bot0 120
+wait 30000
+bots free-end
+log swap-bots: END

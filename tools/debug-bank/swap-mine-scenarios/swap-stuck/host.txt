@@ -1,0 +1,138 @@
+# Scenario "swap-stuck" (TEMP_SWAP, 2 copies, -ExtraArgs pd_file_override): the safeguard,
+# on stage 67. The host throws mines at door 40DE7820 (-368, -657, 524) from both sides and
+# into a corner, teleporting each time from the far start area: each landing must be clear
+# ("[swap] TEMP spot" when it was moved, "BLOCKED" when refused; no "guard" line), with the
+# mine on the door counted as a surface (the door is its parent). Last, with
+# pd_swap_test_badspot (the landing check skipped, the player against the mine's surface), the
+# guard must move the player out ("[swap] guard: inside something"). Last, a forced BLOCKED:
+# the mine blows up and the next teleport goes to the next mine. Runs after lobby-host.txt.
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+give 0x50
+equip 0x50
+wait 2000
+tp -368 -600 674
+look 180 0
+wait 700
+log swap-stuck: door-z throw
+trig 0 255 60
+wait 2500
+pos door-z-thrown
+tp -1489 -600 -401
+wait 500
+btn rb                       # Teleport
+wait 1500
+log swap-stuck: door-z teleport
+trig 0 255 60
+wait 3500
+pos door-z-after
+shot stuck-door-z
+btn rb                       # Throw again
+wait 1500
+tp -218 -600 524
+look 90 0
+wait 700
+log swap-stuck: door-x throw
+trig 0 255 60
+wait 2500
+pos door-x-thrown
+tp -1489 -600 -401
+wait 500
+btn rb                       # Teleport
+wait 1500
+log swap-stuck: door-x teleport
+trig 0 255 60
+wait 3500
+pos door-x-after
+shot stuck-door-x
+btn rb                       # Throw again
+wait 1500
+tp -368 -600 374
+look 0 0
+wait 700
+log swap-stuck: door-z2 throw
+trig 0 255 60
+wait 2500
+pos door-z2-thrown
+tp -1489 -600 -401
+wait 500
+btn rb                       # Teleport
+wait 1500
+log swap-stuck: door-z2 teleport
+trig 0 255 60
+wait 3500
+pos door-z2-after
+shot stuck-door-z2
+btn rb                       # Throw again
+wait 1500
+tp -423 -600 603
+look 45 -5
+wait 700
+log swap-stuck: corner throw
+trig 0 255 60
+wait 2500
+pos corner-thrown
+tp -1489 -600 -401
+wait 500
+btn rb                       # Teleport
+wait 1500
+log swap-stuck: corner teleport
+trig 0 255 60
+wait 3500
+pos corner-after
+shot stuck-corner
+btn rb                       # Throw again
+wait 1500
+cvar pd_swap_test_badspot true
+tp -423 -600 603
+look 90 0
+wait 700
+log swap-stuck: badspot throw
+trig 0 255 60
+wait 2500
+pos badspot-thrown
+tp -1489 -600 -401
+wait 500
+btn rb                       # Teleport
+wait 1500
+log swap-stuck: badspot teleport
+trig 0 255 60
+wait 3500
+pos badspot-after
+shot stuck-badspot
+btn rb                       # Throw again
+wait 1500
+cvar pd_swap_test_badspot false
+# Blocked (forced: pd_swap_test_blocked): the oldest mine blows up, the next teleport goes to
+# the next mine ("[swap] mine ... blocked: blew up", then a teleport to the second mine).
+tp -423 -600 603
+look 90 0
+wait 700
+log swap-stuck: blocked throw 1 (far wall)
+trig 0 255 60
+wait 2500
+look 270 0
+wait 700
+log swap-stuck: blocked throw 2 (behind)
+trig 0 255 60
+wait 2500
+tp -1489 -600 -401
+wait 500
+cvar pd_swap_test_blocked true
+btn rb                       # Teleport
+wait 1500
+log swap-stuck: blocked teleport (forced no room)
+trig 0 255 60
+wait 2500
+cvar pd_swap_test_blocked false
+log swap-stuck: teleport to the next mine
+trig 0 255 60
+wait 3000
+pos blocked-after
+shot stuck-blocked
+log swap-stuck: END

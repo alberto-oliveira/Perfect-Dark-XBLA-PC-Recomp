@@ -387,41 +387,50 @@ inline std::atomic<float> g_hud_cooldown{0.0f};  // seconds until the next pulse
 inline std::atomic<bool> g_hud_holding{false};   // this PC's player holds a Chameleon
 constexpr float kFovY = 60.0f;  // the game's vertical field of view without zoom (degrees)
 
-// The markers for this frame (game thread): every other player alive, from the camera's
-// copy of the view (player+7128 pos, +7140 look, +7152 up).
+// Where point `p` (world) is on this PC's screen, from the camera's copy of the view
+// (player+7128 pos, +7140 look, +7152 up), as a Marker. False if there is no local player.
+// Shared with the Swap Mine's markers on its mines (pd_swap.h).
+inline bool MarkerAt(const uint8_t* base, const pl::Vec& p, Marker* out) {
+  const uint32_t me = pl::Player(base, 0);
+  if (!me) return false;
+  const pl::Vec cam = pl::LoadVec(base, me + pl::kCamPos);
+  pl::Vec look = pl::LoadVec(base, me + pl::kCamLook);
+  pl::Vec up = pl::LoadVec(base, me + pl::kCamUp);
+  // right = look x up (PD: y up; this sign is checked by test R3, `face` then a turn)
+  pl::Vec right{look.y * up.z - look.z * up.y, look.z * up.x - look.x * up.z, look.x * up.y - look.y * up.x};
+  auto norm = [](pl::Vec v) {
+    const float l = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+    return l > 1e-6f ? pl::Vec{v.x / l, v.y / l, v.z / l} : v;
+  };
+  look = norm(look);
+  up = norm(up);
+  right = norm(right);
+  const float t = std::tan(kFovY * 0.5f * 3.14159265f / 180.0f);
+  const pl::Vec d{p.x - cam.x, p.y - cam.y, p.z - cam.z};
+  const float z = d.x * look.x + d.y * look.y + d.z * look.z;
+  Marker m;
+  m.metres = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z) / 100.0f;
+  m.behind = z <= 1.0f;
+  const float depth = std::max(std::fabs(z), 1.0f);
+  m.x = (d.x * right.x + d.y * right.y + d.z * right.z) / depth / t;
+  m.y = (d.x * up.x + d.y * up.y + d.z * up.z) / depth / t;
+  *out = m;
+  return true;
+}
+
+// The markers for this frame (game thread): every other player alive, and every simulant
+// standing, while a pulse lasts.
 inline void BuildMarkers(const uint8_t* base) {
   std::vector<Marker> markers;
-  const uint32_t me = pl::Player(base, 0);
-  if (me && g_sonar_left60 > 0.0f) {
-    const pl::Vec cam = pl::LoadVec(base, me + pl::kCamPos);
-    pl::Vec look = pl::LoadVec(base, me + pl::kCamLook);
-    pl::Vec up = pl::LoadVec(base, me + pl::kCamUp);
-    // right = look x up (PD: y up; this sign is checked by test R3, `face` then a turn)
-    pl::Vec right{look.y * up.z - look.z * up.y, look.z * up.x - look.x * up.z, look.x * up.y - look.y * up.x};
-    auto norm = [](pl::Vec v) {
-      const float l = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
-      return l > 1e-6f ? pl::Vec{v.x / l, v.y / l, v.z / l} : v;
-    };
-    look = norm(look);
-    up = norm(up);
-    right = norm(right);
-    const float t = std::tan(kFovY * 0.5f * 3.14159265f / 180.0f);
+  if (pl::Player(base, 0) && g_sonar_left60 > 0.0f) {
     for (int n = 1; n < 8; ++n) {
       const uint32_t player = pl::Player(base, n);
       const uint32_t prop = player ? pl::PropOf(base, player) : 0;
       if (!prop || pl::LoadU32(base, player + kPlayerIsDead) != 0) continue;
-      const pl::Vec p = pl::LoadVec(base, prop + pl::kPropPos);
-      const pl::Vec d{p.x - cam.x, p.y - 20.0f - cam.y, p.z - cam.z};  // a little under the eyes: the chest
-      const float z = d.x * look.x + d.y * look.y + d.z * look.z;
-      const float x = d.x * right.x + d.y * right.y + d.z * right.z;
-      const float y = d.x * up.x + d.y * up.y + d.z * up.z;
+      pl::Vec p = pl::LoadVec(base, prop + pl::kPropPos);
+      p.y -= 20.0f;  // a little under the eyes: the chest
       Marker m;
-      m.metres = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z) / 100.0f;
-      m.behind = z <= 1.0f;
-      const float depth = std::max(std::fabs(z), 1.0f);
-      m.x = x / depth / t;
-      m.y = y / depth / t;
-      markers.push_back(m);
+      if (MarkerAt(base, p, &m)) markers.push_back(m);
     }
     // The simulants too (their prop is about chest high already).
     for (int n = 0;; ++n) {
@@ -429,16 +438,8 @@ inline void BuildMarkers(const uint8_t* base) {
       if (!chr) break;
       const uint32_t prop = pd::chr::PropOfChr(base, chr);
       if (!prop || pd::chr::IsDown(base, chr)) continue;
-      const pl::Vec p = pl::LoadVec(base, prop + pl::kPropPos);
-      const pl::Vec d{p.x - cam.x, p.y - cam.y, p.z - cam.z};
-      const float z = d.x * look.x + d.y * look.y + d.z * look.z;
       Marker m;
-      m.metres = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z) / 100.0f;
-      m.behind = z <= 1.0f;
-      const float depth = std::max(std::fabs(z), 1.0f);
-      m.x = (d.x * right.x + d.y * right.y + d.z * right.z) / depth / t;
-      m.y = (d.x * up.x + d.y * up.y + d.z * up.z) / depth / t;
-      markers.push_back(m);
+      if (MarkerAt(base, pl::LoadVec(base, prop + pl::kPropPos), &m)) markers.push_back(m);
     }
   }
   std::lock_guard<std::mutex> lock(g_marker_mutex);

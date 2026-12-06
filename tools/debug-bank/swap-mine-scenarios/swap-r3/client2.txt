@@ -1,0 +1,24 @@
+# Scenario "swap-r3", Zqclient2 (the third player): kills Zqclient after swap C.
+# Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 5000
+give 9                       # DY357-LX: one shot kills
+equip 9
+signal armed-{copy}
+waitsignal c-swapped 1 300
+tp near Zqclient 300
+wait 300
+face Zqclient
+wait 300
+log swap-r3: C shot at Zqclient
+trig 0 255 60
+wait 1000
+face Zqclient
+trig 0 255 60
+wait 1500
+signal c-dead
+waitsignal done 1 120
+log swap-r3: END

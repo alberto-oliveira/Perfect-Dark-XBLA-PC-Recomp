@@ -146,6 +146,27 @@ inline const std::vector<Section>& Sections() {
            {"pd_cham_fire_rate", "How soon it fires again, % (100 = 2 shots a second; 200 = twice as often).", true},
            {"pd_cham_clip", "Its clip, rounds (8 = the Falcon 2's).", true},
        }},
+      {"Swap Mine",
+       {
+           {"pd_swap_max_mines", "Mines one player can have placed: 1-8. Throwing one more blows up the oldest.", true},
+           {"pd_swap_mine_uses", "Teleports a mine takes before it is gone: 1-9.", true},
+           {"pd_swap_charge", "Seconds from pressing Teleport to the teleport (killed meanwhile: nothing happens).", true},
+           {"pd_swap_radius", "How close a player must be to the landing spot to swap places: units (100 = 1 m).", true},
+           {"pd_swap_shield", "The shield you get for a swap, % of a full shield.", true},
+           {"pd_swap_blast", "The explosion where you were: small, medium, large or a type 1-25.", true},
+           {"pd_swap_blast_delay", "Seconds from the teleport to that explosion.", true},
+           {"pd_swap_blur", "The swapped player's blur: 0-5000.", true},
+           {"pd_swap_disarm", "true = the swapped player drops their gun (where they stood).", true},
+           {"pd_swap_turnaround", "true = the swapped player is turned around (with a frame of static).", true},
+           {"pd_swap_credit_window",
+            "Swap credit: the swapped player's death within this many seconds counts as your kill (0 = off).", true},
+           {"pd_swap_pickup_mines", "Mines you get from picking the weapon up: 1-10.", true},
+           {"pd_swap_bot_teleport", "true = simulants holding it teleport to their mines when an enemy is near one.", true},
+           {"pd_swap_airborne",
+            "true = a teleport keeps the mine's height: you can land in mid-air and fall (false = onto the floor under it).",
+            true},
+           {"pd_swap_shootable", "true = other players can shoot your mines to destroy them.", true},
+       }},
   };
   return sections;
 }

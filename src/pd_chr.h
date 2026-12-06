@@ -151,6 +151,26 @@ inline uint32_t ChrOfMpNumber(const uint8_t* base, int n) {
   return 0;
 }
 
+// The multiplayer number (above) of the chr at index `i` of g_MpAllChrPtrs, as
+// mp_chr_to_chrindex gives it (a thrown object's owner bits: the players first, in this
+// PC's numbering, then the simulants). -1 if none.
+inline int MpNumberOfChrIndex(const uint8_t* base, int i) {
+  if (i < 0 || i >= ChrCount(base)) return -1;
+  const uint32_t cfg = pl::LoadU32(base, kMpAllChrConfigPtrs + uint32_t(i) * 4);
+  if (cfg >= kBotConfigs && cfg < kBotConfigs + 8 * kBotConfigSize) return 8 + int((cfg - kBotConfigs) / kBotConfigSize);
+  return i;  // a player: its chr index is its player number
+}
+
+// The other way: the chr index of multiplayer number n (what an explosion's owner and
+// player_die_by_shooter's shooter are), or -1.
+inline int ChrIndexOfMpNumber(const uint8_t* base, int n) {
+  if (n < 8) return n;
+  for (int i = 0; i < ChrCount(base); ++i) {
+    if (MpNumberOfChrIndex(base, i) == n) return i;
+  }
+  return -1;
+}
+
 // One line describing simulant n: position, weapon and function, clip, damage taken, blur.
 inline std::string DescribeBot(const uint8_t* base, int n) {
   const uint32_t chr = Bot(base, n);

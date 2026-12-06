@@ -123,6 +123,15 @@ inline constexpr Weapon kList[] = {
     // teal scales, a longer silencer and a crest; first person 0x283 (mesh 0x284), third person
     // and pickup 0x285 (mesh 0x286) as model 0x19E (MODEL_XRAYSPECS, one solo stage only).
     {0x4F, 3, 0x4CF0, "Chameleon", 0, 0, 0, 3, 0x283, 0x283, 0x19E, 0x285},
+    // The Swap Mine (pd_swap.h): the remote mine underneath (its throw, made sticky, and its
+    // ammo, made a type of its own), with the remote mine's detonator in the left hand (as
+    // the Detonator Crossbow has it: model file 0x393); secondary: the remote mine's
+    // Detonate, which here teleports to the oldest mine. Number and name: the Necklace's
+    // (solo item 0x50, text 0x4CE2), free since the Test Gun was removed. Its own model, the
+    // "swap puck" (make_swapmine.py): the remote mine split cyan/magenta with a lit lens, a
+    // ring and two prongs; first person 0x287 (mesh 0x288, the detonator in it too), thrown,
+    // stuck and pickup 0x289 (mesh 0x28A) as model 0x111.
+    {0x50, 34, 0x4CE2, "Swap Mine", kFuncMineDetonate, 34, 0x393, 34, 0x287, 0x287, 0x111, 0x289},
 };
 constexpr int kCount = int(sizeof(kList) / sizeof(kList[0]));
 
@@ -138,9 +147,10 @@ constexpr uint32_t kBotWeaponConfigSize = 16;
 constexpr uint32_t kBotAmmoGoals = 4;
 constexpr uint16_t kBotSecondaryGoal = 0x4000;
 
-// Simulants use only the primary of these: the Detonator's Detonate and the Chameleon's
-// Sonar Pulse are player-only (user's decision, 2026-11-30).
-inline bool BotPrimaryOnly(uint32_t number) { return number == 0x51 || number == 0x4F; }
+// Simulants use only the primary of these: the Detonator's Detonate, the Chameleon's
+// Sonar Pulse (user's decision, 2026-11-30) and the Swap Mine's Teleport (the host
+// teleports simulants itself: main.cpp PdSwapBotsTick) are player-only.
+inline bool BotPrimaryOnly(uint32_t number) { return number == 0x51 || number == 0x4F || number == 0x50; }
 
 // The weapon a simulant's code should take a custom weapon for (PdHookBotAs, at the
 // weapon checks of the simulant fire path: bot_tick_unpaused, chr_shoot). Not always the
@@ -154,6 +164,7 @@ inline uint32_t BotAs(uint32_t number) {
     case 0x52: return 29;  // Carom LX: the Laser (no reload, always a beam)
     case 0x44: return 6;   // Chronos: the Mauler's charge
     case 0x4F: return 22;  // Chameleon: the Farsight's shots through walls
+    case 0x50: return 34;  // Swap Mine: thrown as a remote mine
     default: return number;
   }
 }
@@ -453,6 +464,12 @@ inline bool HasOwnModels(const Weapon& w) {
   const auto& files = pd::fileoverride::Get().files;
   return files.count(w.model_hi) && files.count(w.model_lo ? w.model_lo : w.model_hi) &&
          (!w.model_number || files.count(w.model_file));
+}
+// The left hand's model file: a weapon that looks like its left-hand weapon (the Swap Mine: the
+// remote mine, whose first-person file holds the detonator too) and has its own model files
+// draws the left hand from its own file.
+inline uint16_t LeftModelFile(const Weapon& w) {
+  return w.left_weapon && w.left_weapon == w.look && HasOwnModels(w) ? w.model_hi : w.left_model_file;
 }
 inline uint32_t OwnModelNumber(uint32_t number) {
   const int i = IndexOf(number);

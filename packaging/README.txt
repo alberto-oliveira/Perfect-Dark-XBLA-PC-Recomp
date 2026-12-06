@@ -12,9 +12,10 @@ THIS IS A MODDED BUILD
 
 This copy was made by a friend and sent to you privately. It adds mods to the
 port: new custom weapons with their own models (the Detonator Crossbow, the
-Carom LX, Chronos and the Chameleon), handicaps, solo missions as multiplayer
-arenas and more. The custom gun models are in resources\modpack; they are
-made from the game's own models, so please do not upload or pass on this
+Carom LX, Chronos, the Chameleon and the Swap Mine), handicaps, solo
+missions as multiplayer arenas and more. The custom gun models are in
+resources\modpack; they are made from the game's own models, so please do
+not upload or pass on this
 ZIP. Everyone in a match needs the same version (shown in the setup window
 and in the game's Settings).
 
@@ -174,6 +175,11 @@ CHANGING KEYS
   Esc cancels. If the key already belongs to another action, the two swap.
   Changes apply at once and are saved. Mouse Sensitivity and Invert Look are
   on the same page. Esc, F4, F7 and F9 are reserved and cannot be bound.
+
+  Stuck somewhere (a Swap Mine teleport gone wrong)? Hold K for 1.5 s in a
+  match to give up: your player dies as from a fall. Another key: set
+  pd_giveup_key = "K" in resources\userdata\perfect_dark.toml to another
+  letter or digit ("" turns it off).
 
 DISPLAY
   Settings > Graphics adds Resolution (1280 x 720 up to 3840 x 2160),

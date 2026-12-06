@@ -20,6 +20,7 @@
 #include "pd_ricochet.h"        // the Ricochet Laser
 #include "pd_slow.h"            // the Slow Gun
 #include "pd_chameleon.h"       // the Chameleon
+#include "pd_swap.h"            // the Swap Mine
 #include "pd_file_override.h"   // custom gun models: loose files over packed ones
 #include "pd_chr.h"             // simulants
 
@@ -73,6 +74,10 @@ double PdRicoStreamRange(const uint8_t* base, double range);
 double PdCustomPower(const uint8_t* base, uint32_t gset, double damage);
 void PdSlowHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4);
 void PdSlowHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4);
+bool PdSwapPress(uint8_t* base, uint32_t player);
+uint32_t PdSwapCredit(uint8_t* base, uint32_t shooter);
+void PdSwapMineMade(uint8_t* base, uint32_t obj);
+uint32_t PdSwapPickupAmount(const uint8_t* base, uint32_t obj, uint32_t rounds);
 uint32_t PdSlowChargeDrain(uint8_t* base, uint32_t hand, uint32_t loaded, uint32_t level);
 void PdSlowMoveClock(uint8_t* base);
 void PdSlowGunClock(uint8_t* base);
@@ -649,6 +654,19 @@ bool held_colour_changed = false;
 // bolt colour, pulsing with the level frame counter. Returns false for anything else.
 bool ObjectOverlay(uint8_t* base, uint32_t obj, uint32_t& tint, uint32_t& strength) {
   const uint32_t weapon = base[obj + 92];
+  if (weapon == pd::swap::kWeapon) {
+    // A Swap Mine (pd_swap.h), thrown or a pickup: cyan, pulsing; this PC's player's oldest
+    // mine (the next teleport) pulses brighter.
+    namespace swap = pd::swap;
+    const uint32_t frame = pd::custom::LoadU32(base, pd::crossbow::kLevelFrames);
+    const swap::Mine* next = swap::OldestMine(base, 0);
+    const uint32_t peak = next && next->obj == obj ? swap::kNextMineTintStrength : swap::kMineTintStrength;
+    const float phase = float(frame % swap::kMinePulseFrames) / float(swap::kMinePulseFrames);
+    const float wave = 0.5f - 0.5f * std::cos(phase * 6.2831853f);  // 0 -> 1 -> 0
+    tint = swap::kMineTint;
+    strength = uint32_t(float(peak) * (0.35f + 0.65f * wave));
+    return true;
+  }
   tint = pd::custom::TintOf(weapon);
   if (tint != pd::custom::kNoTint) {
     strength = pd::custom::g_tint_strength;
@@ -1095,6 +1113,49 @@ void PdHookCustomFireReplay(PPCRegister& r11) {
 void PdHookCustomFireLocal(PPCRegister& r11) {
   pd::crossbow::g_firing_weapon = r11.u32;
   PdHookCustomAsBase(r11);
+}
+
+// ---- The Swap Mine (pd_swap.h) ------------------------------------------------------
+
+// The Detonate press sub_8220D220 at `or r11,r7,r11` (r7 = the player's mine bit, r31 =
+// the player): a Swap Mine holder's press is a teleport (main.cpp PdSwapPress), not a
+// detonation.
+void PdHookSwapPress(PPCRegister& r7, PPCRegister& r31) {
+  if (PdSwapPress(HookBase(), r31.u32)) r7.u64 = 0;
+}
+
+// player_die_by_shooter at `mr r28,r3` (r3 = the shooter): the swap credit.
+void PdHookSwapCredit(PPCRegister& r3) { r3.u64 = PdSwapCredit(HookBase(), r3.u32); }
+
+// The thrown-projectile maker sub_821709E8 at its end (0x82170CE8, r30 = the object it made,
+// 0 = none; every PC, for every throw): a Swap Mine joins the list (main.cpp PdSwapMineMade).
+void PdHookSwapMineMade(PPCRegister& r30) { PdSwapMineMade(HookBase(), r30.u32); }
+
+// sub_8220C778 (the ammo pickup message's name) just before its lookup call (0x8220C830;
+// r8 = the ammo-name table): the copy with the Swap Mine's row (pd_swap.h BuildAmmoNames).
+void PdHookSwapAmmoNames(PPCRegister& r8) {
+  if (pd::swap::g_ammo_names) r8.u64 = pd::swap::g_ammo_names;
+}
+
+// The local throw sub_8217EEA8, after its prologue: this PC's player is throwing now.
+void PdHookSwapLocalThrow() { pd::swap::g_local_throw_frame = pd::player::LoadU32(HookBase(), pd::player::kLevelFrames) + 1; }
+
+// weapon_get_pickup_ammo_qty (sub_8220CB10) at its exit (0x8220CD60; r3 = the rounds, r31 =
+// the weapon object): a Swap Mine pickup's mines (main.cpp PdSwapPickupAmount).
+void PdHookSwapPickupAmount(PPCRegister& r3, PPCRegister& r31) {
+  r3.u64 = PdSwapPickupAmount(HookBase(), r31.u32, r3.u32);
+}
+
+// bot_check_pickups' collectable check (0x820C353C, the weapon number just loaded into r11,
+// r10 = the object): simulants skip thrown mines by weapon number; a placed Swap Mine
+// (flagged uncollectable when thrown: main.cpp PdSwapMineMade) is made to look like a
+// remote mine there, so its thrower doesn't walk over it and take it back. Swap Mine
+// pickups are not flagged and stay collectable.
+void PdHookSwapBotCollect(PPCRegister& r10, PPCRegister& r11) {
+  namespace swap = pd::swap;
+  const uint8_t* base = HookBase();
+  if (r11.u32 != swap::kWeapon) return;
+  if (pd::player::LoadU32(base, r10.u32 + swap::kObjFlags) & swap::kObjFlagUncollectable) r11.u64 = 34;  // remote mine
 }
 
 // ---- Custom map mechanics (pd_map_mechanics.h) ------------------------------------------

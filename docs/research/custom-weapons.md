@@ -904,6 +904,221 @@ faster clock: the same idea as the player's move clock (0x820F4DB0), used for Ch
   have the host detonate a simulant's lodged bolts once an enemy is within the blast radius,
   after an arming delay (both host settings); check who gets the frag.
 
+## Swap Mine (branch swap-gun, 2026-12-03 to 2026-12-05)
+
+A sticky throwable mine (weapon 0x50). The primary throws it onto a wall, a floor or a
+player; up to `pd_swap_max_mines` stay placed, and one more blows up the oldest. The
+secondary (or E+R) teleports you to your oldest mine after a short charge; a small
+explosion goes off where you stood. A player near the landing spot swaps places with you:
+they land on that explosion, unarmed, turned around and blurred, and you get a shield. The
+design is described at the top of `src/pd_swap.h`.
+
+It began as a swap gun (a crossbow bolt "tags" a player, the secondary swaps after a
+countdown; in git history at 2a67f23); after a hands-on it was redesigned as the mine. The
+research below was done for the gun; most of it carries over.
+
+### Static research (XBLA addresses)
+
+**The hit message's flags** (verified by reading the code). chr_damage sends a player hit
+with sub_822ABD68 (call at 0x8212A598). Its arguments:
+
+| Argument | Message byte | Bits sent | What it is |
+|---|---|---|---|
+| f1 | +128 | 8 (quantised) | the damage |
+| f2 | +132 | 8 (quantised) | f19 at the call (scaled for simulants) |
+| r7 | +136 | 1 | r27 at the call (unknown flag) |
+| r8 | +137 | 1 | `788(r1) != 0` (unknown flag) |
+| r9 | +138 | 1 | disarm (FUNCFLAG_DISARM) |
+| r10 | +139 | 2 | blur code |
+
+- The serialiser (sub_822AE650) writes each byte with the bit counts above; the receiver
+  passes them to sub_821274A0 in r7, r9, r10 and the stack byte 87(r1).
+- Blur codes, set just before the call (0x8212A530-0x8212A558): weapon 28
+  (Tranquilizer) = 1, 86 (a crossbow bolt) = 2, 31 (N-Bomb) = 3, anything else 0.
+- Every combination of disarm and blur code is taken: (0, any) vanilla hits, (1, 0) an
+  Unarmed disarm punch, (1, 1-3) Chronos's tiers. The swap tag is sent as (1, 0), and the
+  target's PC tells it from a punch by the attacker's weapon: the attacker holds (or held
+  in the last 3 s) the swap gun.
+
+**The Detonate press.** sub_8220D220(player) sets the player's bit in
+g_PlayersDetonatingMines (0x82643AE0) and plays a sound. Two callers (verified):
+- `bmove_process_input` sub_820F2988 at 0x820F4A70: the local press (and the E+R
+  shortcut, 0x820F3DE8).
+- The hand's fire dispatch sub_821FC9D8 at 0x821FCC74 (player = g_Vars.currentplayernum),
+  which every PC runs for every player's gun: the replay of a remote press.
+- Hook site: `or r11,r7,r11` at 0x8220D24C (r7 = the player's bit, r31 = the player). Zero
+  r7 and the bit is not set.
+
+**Kill credit** (verified by reading the code).
+- `player_die` = sub_820FE100: the shooter is chr+236 (s16 `lastshooter`) when chr+238
+  (s16 `timeshooter`) > 0, else the player itself. The chr offsets are the N64's. The game
+  only sets these in chr init (sub_821115D0: -1 and 0). Simulants falling to their death
+  read the same fields (sub_821102F8).
+- `player_die_by_shooter` = sub_820FD1F0 (r3 = the shooter, the dying player is
+  g_Vars.currentplayer): it records the death (sub_82181D88(shooter, player), the N64
+  mpstats_record_death, which writes "Killed ..." / "Killed by ...") and sends it online
+  (sub_822ABF30). It runs on the dying player's own PC. A hook at 0x820FD200
+  (`mr r28,r3`) can give the death to someone else.
+
+**Disarm.** `bgun_disarm` sub_8217FED0(r3 = the attacker's prop, r4 = 0 to drop the gun)
+works on g_Vars.currentplayer. It does nothing while a weapon switch is under way (N64:
+`switchtoweaponnum != -1`).
+
+**The Callisto NTG** is weapon 12 (0x0C); 11 is its index in the multiplayer weapon list.
+First-person files hi 0x383, lo 0x4C6 (`gunindex.py`).
+
+### Implementation notes: the mine (branch swap-gun)
+
+All verified in scripted tests (the scenarios and their TEMP_SWAP logs are now in
+`tools/debug-bank/swap-mine-scenarios/` and `tools/debug-bank/swap-mine.cpp`).
+
+**The thrown mine (swap-mines, 3 copies).**
+- The weapon is based on the remote mine (34). Its primary is our own copy of the remote
+  mine's throw function (0x825D0F3C) with FUNCFLAG_STICKTOWALL, named "Throw" (0x4C8C);
+  the secondary a copy of its Detonate named "Teleport" (0x4C8D). The press goes through
+  sub_8220D220 (hook 0x8220D24C, the mine bit cleared), so real remote mines are never set
+  off, and the E+R shortcut works.
+- A thrown mine is a weapon object (weapon 0x50) made by sub_821709E8; a hook at its end
+  (0x82170CE8, r30 = the object) sees every mine on every PC. Each PC makes its own copy, at
+  the same address, and the game gives it the same sync id (prop+44, 0x400 and up) after
+  our hook. Its owner bits (obj+64 >> 28) are the thrower's chr index
+  (`mp_chr_to_chrindex`: this PC's players first, then the simulants).
+- Thrown weapon objects can be picked up by walking over them: a placed mine is flagged
+  OBJFLAG_UNCOLLECTABLE (obj+8 0x00100000).
+- Landing spots were the same on every PC in most runs; now and then a copy lands
+  somewhere else (stuck in a player on one PC, on the floor on another). The teleport is
+  decided by the thrower's PC only, so this affects only what the others see.
+- One mine too many: the owner's PC explodes the oldest (`prop_explode` sub_82205A18); the
+  explosion message names the mine's sync id, and every other PC deletes its copy.
+- The first trigger pull during the mine's equip animation throws nothing.
+
+**Ammo.** Its own ammo type 0x1F (g_AmmoTypes 0x825CDAA8, 12 bytes each; capacity 10), so
+real remote mines and crates don't give Swap Mines. A weapon pickup gives
+`pd_swap_pickup_mines` through weapon_get_pickup_ammo_qty's exit (0x8220CD60).
+The pickup lies on the floor only because the entry gets the give-weapon bit: the
+multiplayer table entry's byte 5, bit 0x80. The weapon spawn (sub_821FE370, reading it at
+0x821FE530) makes the weapon object only when it is set. Guns have it, but the remote mine,
+the grenades and the other mines don't: their slots only fill ammo crates.
+
+**The teleport (swap-tele).** The charge (0.5 s) runs on the thrower's PC; it fizzles if
+the thrower dies. The landing spot (the feet): a mine in a player or simulant (the parent
+prop's type is 3 or 6) = where they stand; any other parent (a door, an object) or none is a
+surface: on a floor (up axis up) on the mine; on a ceiling 175 under it (the head just
+below); on a wall 45 out along its horizontal normal with the eyes at the mine's height. A
+mine lying upside down below the hand it left is a floor (simulants' throws land that way).
+Before the fix, a mine on a door used the door's own position (its centre, inside it).
+The feet are then lifted onto the floor under the spot when that floor is higher (the floor
+search `cd_find_ground_at_cyl_ctfril`, from the mine's height: `TestFindGround`): a wall mine
+low over the floor put the feet under it before, and every spot near it failed the safeguard
+(hands-on 4: most BLOCKED teleports). A mine in a player uses the floor under that player (a
+player's prop is at its eyes). The thrower is moved with `TestTeleport`; with
+`pd_swap_airborne` it keeps the spot's height (`air_feet`: no floor needed, bdeltapos.y +128
+zeroed). vv_manground (player +116) must be set to the feet, not the floor: with it at the
+floor the next frame stood the player on the floor at once (the first version: 427 units in
+under 6 frames); with it at the feet the game's own fall runs (swap-air: a ceiling teleport
+fell from eye y 62 to -328 over about 60 frames). After
+`pd_swap_blast_delay`, `explosion_create_complex` (sub_8214A048: prop, pos, rooms, type,
+owner, 0, source sync id, 0 = local and sent on) goes off where the thrower stood; on a
+mine's last use the mine is its source, so every PC deletes its copy. The owner argument is
+a chr index too.
+
+**The safeguard (swap-stuck).** Line tests with `cd_test_los_oobok_findclosest_autoflags`
+(sub_820E4E88; flags CDTYPE_BG 0x20 | DOORS 0x02 | OBJS 0x01), from the Carom's room helpers:
+a spot has room for a player when 8 rays of 32 units at the chest (feet + 60) and at the
+head (feet + 150), and the middle line from the knees to over the head, meet nothing; and it
+must be reachable from the mine (a line from 8 units off its surface to the chest, BG and
+DOORS). The nearest such spot (the spot, then rings of 8 at 30/60/90/120 units, level and
++-40) is used; with none the teleport is refused ("BLOCKED") and that mine blows up (as one
+too many), so the next teleport goes to the next mine. The same check runs once when a mine
+sticks (on its owner's PC, after it hasn't moved for 6 frames; not for mines in a player):
+with no room near it, it blows up then (swap-low). For 2 s after landing a guard
+(the same test at 24 units, or the stick pushed 1 s without moving 10 units while not
+falling) moves the player to the nearest spot with room, else back where it started (the
+explosion due there moved to where it was stuck). Facts: the player's prop y is at the eyes
+(feet + 159 standing); vv_manground (player +116) is the feet, also while falling.
+
+**Shooting mines (swap-shoot).** shot_create's hook (0x821FC9B8, PdRicoShot) gives the
+shot's start (144(r1)) and where the hand's shot ended (hand +1372). On the shooter's PC a
+line passing within 20 units of another player's placed mine (not one in a player) marks
+it; the player tick then sets its owner bits to the shooter (so a kill is the shooter's) and
+calls `prop_explode`: the explosion message removes it on every PC.
+
+**The give-up key (swap-low).** For the spots the safeguard misses: holding `pd_giveup_key`
+(a letter or digit, K by default, a PC setting) for 1.5 s in a match kills this PC's player
+with `player_die_by_shooter` (sub_820FD1F0, the player itself as the shooter, forced: as a
+fall). The app polls the key (window focus), the game thread counts; "GIVING UP" on the HUD.
+
+**The detonator hand.** The equip loads a mine into the left hand too (vanilla's remote mine
+doesn't; the check that keeps it out wasn't found): that mine was never thrown, and with 1
+mine left the right hand stayed empty (only the detonator showed). Emptying the left hand's
+clip (hand +544) every frame made it reload again and again (the detonator's animation
+looping), so it keeps its mine until the right hand's clip and the reserve (player +6096 +
+4 x type) are both empty, and then that mine goes into the right hand's clip.
+
+**The pickup message.** A mine pickup is named by its ammo type: sub_8220C778 looks it up in
+the ammo-name table 0x825E2880 (16-byte rows {u32 type, u16 singular text, u16 plural text,
+u8 determiners[5]}, ending in a 0 row with the weapon-name table right after). Type 0x1F had
+no row (an empty name); a copy with one (the remote mines' row, texts 0x4CE2 "Swap Mine" and
+0x4CE0 "Swap Mines", weapon 0x3F's name borrowed) is handed to the lookup (hook 0x8220C830, r8).
+
+**Phantom mines.** A freed mine's object slot can be reused by a dropped Swap Mine (a
+disarmed holder's), which passed the old live test. A placed mine must still carry the
+uncollectable flag, and a mine owned by this PC's player is taken only from its own throw
+(hook at the local throw sub_8217EEA8, 0x8217EEB8).
+
+**The swap.** The partner is whoever the mine is stuck in, else the closest live player or
+simulant within `pd_swap_radius` of the landing spot. Its PC hears through the gun's marked
+hit (a 0.001 `chr_damage_by_laser` sent as disarm 1 + blur code 0, from a Swap Mine
+holder); the thrower moves 3 frames later. The partner's PC disarms it, moves it to the
+thrower's old place (the last place it saw the thrower before the jump), turns it around
+and blurs it; the blast then hurts it. The thrower gets `pd_swap_shield` % of a full shield
+(8 = full, chr+0x180, `chr_set_shield` sub_821169C0). The host moves a simulant partner
+itself, and a partner it owns (its player or a simulant) is queued directly: a hit the host
+deals never comes back to it through the hit entry.
+
+**Simulants (swap-bots).**
+- They throw the mine like a remote mine: a BotAs hook at the start of
+  `botact_is_weapon_throwable` (sub_820CD0C0, r3 = the weapon).
+- `bot_check_pickups` (sub_820C3400) skips thrown mines by weapon number (0x820C353C):
+  a placed Swap Mine is made to look like a remote mine there, or its thrower walks over it
+  and takes it back. Swap Mine pickups stay collectable.
+- The host teleports a simulant to its oldest mine (placed at least 2 s) when an enemy is
+  within the radius of its landing spot, with a 4 s cooldown (`pd_swap_bot_teleport`).
+- The game's shooter in `player_die_by_shooter` is a chr index: the swap credit to a
+  simulant must be turned back into one (8 crashed a client).
+- A simulant waiting to respawn is parked at y -99899: not a teleport target.
+- Known limitation: a simulant's mine that hits a player head-on is freed about 22 frames
+  after the throw, on every PC at the same frame (swap-watch: 30 units from the player; not a
+  pickup: the uncollectable flag stays and the simulants' pickup check never sees it). A
+  player's mine on a player sticks. A simulant's mines on floors and walls stay, and it
+  teleports to them. Earlier client-only losses were probably the same, where the client's
+  copy flew into a player.
+
+**Host settings.** The "SWAP" blob v3 (15 values, with `pd_swap_airborne` and
+`pd_swap_shootable`) carries every `pd_swap_*` setting to the clients (swap-rules: a client
+logged all 15 host values).
+
+**The model (swap-skin).** `tools/models/make_swapmine.py` (see its header): the "swap puck",
+the remote mine repainted (its face split cyan/magenta with opposed chevrons and a lit lens,
+a gunmetal rim, magenta legs) with a ring around the lens and two prongs on the rim added.
+The remote mine's first-person file 0x393 holds the mine (group 0, bone 33) and the
+detonator (group 1, bone 34) in one mesh, 0xA26; its thrown and pickup model is 0x115
+(file 0x368, mesh 0x858). Both atlases (0x15A0, 0xFC7) share one 512x512 layout. The
+custom weapon's left hand draws from its own first-person file (`LeftModelFile`), and the
+throw function's projectile model (+0x14) is set to the pickup's model number 0x111, so a
+thrown mine is the puck too. The new parts' colours are solid spots painted into texels no
+triangle uses. The gun's model script, `make_swapgun.py`, is in the debug bank
+(`tools/debug-bank/swap-gun/`). Two findings for
+any model with new parts:
+- The game reads a mesh's texture v upwards: PNG row = (1 - v) x height, for the PNGs
+  `textures.py` writes. Blender shows the same coordinates the other way up, because
+  `xblamesh.py glb` passes v unchanged.
+- A new part should use one texture coordinate for all its vertices (a spot of solid
+  colour). Coordinates that ran across a small painted patch made the game sample a tiny mip
+  level, where the patch faded into black.
+The Callisto's third-person model points along -x (its rounded shell is the front, the
+long dotted tail the back), as the other guns do.
+
 ## Test tools added (branch weapon-research)
 
 The pipe commands `give`, `equip`, `look`, `face <player|gamertag> [verta]`,

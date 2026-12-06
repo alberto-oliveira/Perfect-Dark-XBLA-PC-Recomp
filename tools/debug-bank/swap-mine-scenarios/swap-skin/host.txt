@@ -1,0 +1,43 @@
+# Scenario "swap-skin" (Swap Mine: its own model, the "swap puck"): 2 copies, started with
+# -ExtraArgs pd_file_override (make_swapmine.py's files in game\DataFiles\override).
+# Runs after lobby-host.txt. First person: idle, looking down at the mine and the
+# detonator, the throw. Then a mine on the floor ahead (seen by the host), the client's
+# view of the host holding it, and a mine stuck on the client (seen by the host).
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+tp 83 -604 -19 270
+give 0x50
+equip 0x50
+wait 3000
+shot skin-fp-idle
+look 270 -60                 # the mine and the detonator from above
+wait 600
+shot skin-fp-down
+look 270 -35
+wait 400
+trig 0 255 60                # a mine onto the floor ahead
+wait 200
+shot skin-fp-throw
+wait 2500
+look 270 -45
+wait 800
+shot skin-mine-floor
+look 270 0
+signal placed
+waitsignal faced 1 60
+wait 1000
+signal front
+wait 1500
+face Zqclient
+wait 500
+trig 0 255 60                # a mine onto the client
+wait 2000
+shot skin-mine-player
+signal stuck
+waitsignal client-done 1 60
+log swap-skin: END

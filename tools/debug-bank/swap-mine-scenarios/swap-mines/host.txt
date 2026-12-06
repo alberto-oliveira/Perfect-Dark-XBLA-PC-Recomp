@@ -1,0 +1,62 @@
+# Scenario "swap-mines" (Swap Mine, probe + M1): 3 copies. Runs after lobby-host.txt.
+# The host throws Swap Mines: at the floor, at Zqclient, up (a ceiling or a wall), then a
+# 4th: one too many, so the oldest blows up. Then it presses Teleport (to its oldest mine).
+# What to read ([swap] lines in every log):
+#   - "mine ... thrown by": the same object and id on every PC;
+#   - "TEMP mine ... rests at": where each PC's copy came to rest, and in what;
+#   - "one mine too many" on the host, and "mine ... is gone" on EVERY PC for that mine;
+#   - the teleport: "press: charging", "teleport of ... to", "done", the blast.
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+give 0x50
+equip 0x50
+waitsignal armed {clients} 60
+tp near Zqclient 300
+wait 300
+wait 3000                    # the mine's equip animation (a press during it throws nothing)
+pos start
+shot mines-host-held
+# 1: the floor, in front
+face Zqclient -60 90
+wait 500
+log swap-mines: throw 1 (floor)
+trig 0 255 60
+wait 2500
+# 2: at Zqclient
+face Zqclient
+wait 500
+log swap-mines: throw 2 (Zqclient)
+trig 0 255 60
+wait 2500
+# 3: up
+face Zqclient 75 180
+wait 500
+log swap-mines: throw 3 (up)
+trig 0 255 60
+wait 2500
+pos three
+# 4: one too many (the floor behind)
+face Zqclient -60 -90
+wait 500
+log swap-mines: throw 4 (one too many)
+trig 0 255 60
+wait 3000
+shot mines-host-four
+pos four
+# Teleport: to the oldest mine (2, on Zqclient: a swap)
+btn rb                       # to the secondary (Teleport)
+wait 300
+shot mines-host-teleport-name
+wait 1200
+log swap-mines: press Teleport
+trig 0 255 60
+wait 3000
+pos after-teleport
+shot mines-host-after
+signal done
+log swap-mines: END

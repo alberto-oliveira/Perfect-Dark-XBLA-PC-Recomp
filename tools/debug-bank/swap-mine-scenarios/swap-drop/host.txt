@@ -1,0 +1,38 @@
+# Scenario "swap-drop" (TEMP_SWAP, 2 copies, -ExtraArgs pd_file_override): the phantom mine.
+# The host throws a mine and teleports to it (its last use frees the mine's object), then
+# holds Swap Mines again. The client throws a mine at the host and teleports: the swap
+# disarms the host, whose Swap Mine drops, maybe into the freed mine's slot.
+# Pass: "[swap] TEMP my mines" stays 0 on the host after the drop (a "collectable Swap Mine
+# sits in mine ...'s slot" line shows the case was met). Runs after lobby-host.txt.
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+give 0x50
+equip 0x50
+waitsignal armed {clients} 60
+wait 2000
+tp near Zqclient 700
+wait 300
+face Zqclient -55 180        # away from Zqclient, down at the floor
+wait 500
+log swap-drop: host throws
+trig 0 255 60
+wait 2500
+btn rb                       # Teleport
+wait 1500
+log swap-drop: host teleports (the mine's last use)
+trig 0 255 60
+wait 2500
+btn rb                       # Throw again
+wait 1500
+pos host-ready
+signal hostready
+waitsignal swapped 1 120
+wait 4000
+pos host-end
+shot drop-host
+log swap-drop: END

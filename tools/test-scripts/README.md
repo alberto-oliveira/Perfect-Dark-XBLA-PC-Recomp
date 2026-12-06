@@ -99,7 +99,7 @@ join order (the local player is always 0), so scripts are safer with names.
 Weapon numbers (N64 order): 1 Unarmed, 2 Falcon 2, 6 Mauler, 14 Laptop Gun, 19 Shotgun,
 20 Reaper, 24 Rocket Launcher, 25 Slayer, 27 Crossbow, 28 Tranquilizer, 29 Laser,
 30 Grenade, 31 N-Bomb, 35 Combat Boost, 0x51 Detonator Crossbow, 0x52 Carom LX (the
-Ricochet Laser).
+Ricochet Laser), 0x44 Chronos, 0x4F Chameleon, 0x50 Swap Mine.
 
 Every waiting command gives up after `[sec]` seconds (default 60). It then logs
 `[test] FAILED <command> (stage, menu)` and drops the rest of the script, so a
@@ -155,6 +155,13 @@ current menu, and the selected option of an open dropdown.
 - `bots-handson` (2 copies + 3 simulants, `-ExtraArgs pd_file_override`): the game's
   weapon slots are the custom weapons, so the simulants fetch and use them; both players
   get all four, then play by hand.
+- The Swap Mine (0x50, `src/pd_swap.h`):
+  - `swap-handson` (2 copies, `-ExtraArgs pd_file_override`, make_swapmine.py's files
+    installed): no simulants; both players get Swap Mines and a Falcon 2, with Swap Mine
+    pickups in every slot, then play by hand.
+  - `swap-rules` (2 copies): the host sets every `pd_swap_*` setting away from its
+    default; the client logs the host's values.
+  - `swap-shoot` (2 copies): the client shoots the host's mine (gone on both PCs).
 
 - Custom maps (the Atrium is the Arena list's first custom map: row 27, stage 0x3A):
   - `atrium-handson` (2+ copies): start a match on the Atrium, then play by hand.
@@ -185,7 +192,9 @@ bystanders, Sonar Pulse and host rules, model) are in `tools/debug-bank/chameleo
 The weapon fixes' (Stream reach, Chronos haste/shield/deaths, damage on a Chameleon holder,
 power/fire rate/clip tuning) are in `tools/debug-bank/weapon-fixes-scenarios/`. The
 simulant and disarm ones (custom weapons for simulants, Chronos and the Carom on simulants,
-the client crash stress test) are in `tools/debug-bank/custom-weapons-behaviour-scenarios/`.
+the client crash stress test) are in `tools/debug-bank/custom-weapons-behaviour-scenarios/`. The Swap Mine's (the
+tag gun it started as, the mine, teleports, simulants, model, ammo, mid-air, the safeguard,
+pickups) are in `tools/debug-bank/swap-mine-scenarios/`.
 The custom maps' development scenarios (hello room, Felicity copy, the toolkit's test map,
 the manual door, and the removed pilot map with its scenarios) are in `tools/debug-bank/custom-maps-dev-scenarios/`, and the sky
 investigation's in `tools/debug-bank/custom-maps-sky-scenarios/`.

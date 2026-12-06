@@ -1,0 +1,133 @@
+# Scenario "swap-ammo" (TEMP_SWAP research, 2 copies, -ExtraArgs pd_file_override): the
+# host throws its Swap Mines one at a time down the corridor (a screenshot of the hand before
+# each throw, "[swap] TEMP ammo" lines for the clip and reserve), then the same with real
+# remote mines (weapon 34). Then it throws one of each at the floor in front and shoots it
+# with a Falcon 2 (screenshots before and after): do bullets reach a thrown mine?
+# Pass: the hand shows the mine (and the detonator) while mines are left (swap-08 = 1 left),
+# the detonator alone after the last throw and after re-equipping with 0 (swap-reequip0).
+# Runs after lobby-host.txt.
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+give 2                       # held already, for the re-equip at 0 mines (give refills every type)
+give 0x50
+equip 0x50
+wait 2000
+look 0 -10
+shot swap-00
+trig 0 255 300
+wait 1800
+shot swap-01
+trig 0 255 300
+wait 1800
+shot swap-02
+trig 0 255 300
+wait 1800
+shot swap-03
+trig 0 255 300
+wait 1800
+shot swap-04
+trig 0 255 300
+wait 1800
+shot swap-05
+trig 0 255 300
+wait 1800
+shot swap-06
+trig 0 255 300
+wait 1800
+shot swap-07
+trig 0 255 300
+wait 1800
+shot swap-08
+trig 0 255 300
+wait 1800
+shot swap-09
+trig 0 255 300
+wait 1800
+shot swap-10
+trig 0 255 300
+wait 1800
+shot swap-end
+equip 2                      # away and back with 0 mines: the detonator alone
+wait 2000
+equip 0x50
+wait 2500
+shot swap-reequip0
+give 34
+equip 34
+wait 2000
+shot remote-00
+trig 0 255 300
+wait 1800
+shot remote-01
+trig 0 255 300
+wait 1800
+shot remote-02
+trig 0 255 300
+wait 1800
+shot remote-03
+trig 0 255 300
+wait 1800
+shot remote-04
+trig 0 255 300
+wait 1800
+shot remote-05
+trig 0 255 300
+wait 1800
+shot remote-06
+trig 0 255 300
+wait 1800
+shot remote-07
+trig 0 255 300
+wait 1800
+shot remote-08
+trig 0 255 300
+wait 1800
+shot remote-09
+trig 0 255 300
+wait 1800
+shot remote-10
+trig 0 255 300
+wait 1800
+shot remote-end
+# Bullets on thrown mines: one of each at the floor 1-2 m ahead, then shot.
+give 34
+equip 34
+wait 2000
+look 0 -60
+trig 0 255 300
+wait 2000
+give 2
+equip 2
+wait 1500
+look 0 -75
+shot remote-before
+trig 0 255 200
+wait 300
+trig 0 255 200
+wait 300
+trig 0 255 200
+wait 1500
+shot remote-after
+give 0x50
+equip 0x50
+wait 2000
+look 90 -60
+trig 0 255 300
+wait 2000
+equip 2
+wait 1500
+look 90 -75
+shot swapmine-before
+trig 0 255 200
+wait 300
+trig 0 255 200
+wait 300
+trig 0 255 200
+wait 1500
+shot swapmine-after
+log swap-ammo: END

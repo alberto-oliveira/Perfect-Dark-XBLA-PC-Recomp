@@ -57,6 +57,7 @@
 #include "pd_player.h"         // test pipe: the local player (give, look, tp, ...)
 #include "pd_slow.h"           // the Slow Gun: a slowed player aims slower
 #include "pd_chameleon.h"      // the Chameleon: its Sonar Pulse markers
+#include "pd_swap.h"           // the Swap Mine: its charge and markers
 #include "pd_stages.h"         // pd_solo_stages: the solo mission stages as arenas
 #include "pd_custom_maps.h"    // custom maps: new stages in free test slots
 #include "pd_weapon_settings.h"  // the custom weapons' settings, commented, in perfect_dark.toml
@@ -92,6 +93,7 @@ REXCVAR_DECLARE(int32_t, pd_mp_facing_delay_ms);
 REXCVAR_DECLARE(double, pd_shine);
 REXCVAR_DECLARE(bool, pd_view_bob);
 REXCVAR_DECLARE(bool, pd_light_capture);
+REXCVAR_DECLARE(std::string, pd_giveup_key);
 REXCVAR_DECLARE(bool, pd_mp_weapon_shuffle);
 REXCVAR_DECLARE(bool, pd_solo_stages);
 REXCVAR_DECLARE(bool, pd_solo_mark_keys);
@@ -5318,6 +5320,20 @@ class PerfectDarkApp : public rex::ReXApp {
     const bool sonar = OverrideText(mem, pd::cham::kTextSonar, sonar_text.c_str());
     REXLOG_INFO("[custom] Chameleon secondary: text 0x{:04X} = \"{}\"{}", pd::cham::kTextSonar, pd::cham::kSonarName,
                 sonar ? "" : " FAILED (text id not loaded)");
+    // The Swap Mine's functions (pd_swap.h): the Data Uplink's "Connect" and the Jamming
+    // Device's name, both solo-only.
+    const std::string teleport_text = std::string(pd::swap::kTeleportName) + "\n";
+    const bool teleport = OverrideText(mem, pd::swap::kTextTeleport, teleport_text.c_str());
+    REXLOG_INFO("[custom] Swap Mine secondary: text 0x{:04X} = \"{}\"{}", pd::swap::kTextTeleport,
+                pd::swap::kTeleportName, teleport ? "" : " FAILED (text id not loaded)");
+    const std::string mines_text = std::string(pd::swap::kMinesName) + "\n";
+    const bool mines = OverrideText(mem, pd::swap::kTextMines, mines_text.c_str());
+    REXLOG_INFO("[custom] Swap Mine plural: text 0x{:04X} = \"{}\"{}", pd::swap::kTextMines, pd::swap::kMinesName,
+                mines ? "" : " FAILED (text id not loaded)");
+    const std::string throw_text = std::string(pd::swap::kThrowName) + "\n";
+    const bool thrown = OverrideText(mem, pd::swap::kTextThrow, throw_text.c_str());
+    REXLOG_INFO("[custom] Swap Mine primary: text 0x{:04X} = \"{}\"{}", pd::swap::kTextThrow, pd::swap::kThrowName,
+                thrown ? "" : " FAILED (text id not loaded)");
   }
 
   static void OverrideLobbyLabels(rex::memory::Memory* mem) {
@@ -6767,6 +6783,99 @@ class PerfectDarkApp : public rex::ReXApp {
     const ImVec2 max(min.x + extent.x + pad.x * 2.0f, min.y + extent.y + pad.y * 2.0f);
     draw->AddRectFilled(min, max, IM_COL32(6, 36, 34, 150), 4.0f * scale);
     draw->AddText(font, size, ImVec2(min.x + pad.x, min.y + pad.y), teal, text);
+  }
+
+  // The Swap Mine (pd_swap.h), from the game thread's numbers (main.cpp PdSwapFrame):
+  //   - while this PC's player charges a teleport: "TELEPORT 0.3" at the top of the picture;
+  //   - after it was swapped by someone: "SWAPPED by <name>" for 2 s (magenta);
+  //   - when its teleport found no room near the mine: "BLOCKED" for 1.5 s (magenta);
+  //   - while it holds the Swap Mine: a small cyan hexagon on each of its own mines, seen
+  //     through walls, with the teleports left on it; the oldest one (the next teleport)
+  //     drawn bigger and brighter, with "NEXT".
+  // The give-up key (pd_swap.h): held down while the window has focus.
+  static void TickGiveUpKey(bool focused) {
+    const int vk = pd::swap::GiveUpVk(REXCVAR_GET(pd_giveup_key));
+    pd::swap::g_giveup_down = focused && vk != 0 && (GetAsyncKeyState(vk) & 0x8000) != 0;
+  }
+
+  static void DrawSwap() {
+    namespace swap = pd::swap;
+    const float giveup = swap::g_hud_giveup.load();
+    const float charge = swap::g_hud_charge.load();
+    const float swapped = swap::g_hud_swapped.load();
+    const float blocked = swap::g_hud_blocked.load();
+    std::string swapped_name;
+    std::vector<swap::MineMark> marks;
+    {
+      std::lock_guard<std::mutex> lock(swap::g_hud_mutex);
+      swapped_name = swap::g_hud_swapped_name;
+      marks = swap::g_hud_marks;
+    }
+    if (giveup <= 0.0f && charge <= 0.0f && swapped <= 0.0f && blocked <= 0.0f && marks.empty()) return;
+    ImGuiIO& io = ImGui::GetIO();
+    const PictureRect pic = PicturePixels(io);
+    const float scale = pic.h / 720.0f;
+    ImFont* font = ImGui::GetFont();
+    ImDrawList* draw = ImGui::GetForegroundDrawList();
+    const ImU32 cyan = IM_COL32(64, 224, 255, 235), magenta = IM_COL32(255, 72, 200, 235);
+    auto box = [&](const char* text, ImU32 colour) {
+      const float size = 24.0f * scale;
+      const ImVec2 extent = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text);
+      const ImVec2 pad(14.0f * scale, 6.0f * scale);
+      const ImVec2 min(pic.x + (pic.w - extent.x) * 0.5f - pad.x, pic.y + 170.0f * scale);
+      const ImVec2 max(min.x + extent.x + pad.x * 2.0f, min.y + extent.y + pad.y * 2.0f);
+      draw->AddRectFilled(min, max, IM_COL32(16, 8, 32, 180), 5.0f * scale);
+      draw->AddRect(min, max, colour, 5.0f * scale, 0, 1.5f * scale);
+      draw->AddText(font, size, ImVec2(min.x + pad.x, min.y + pad.y), IM_COL32(240, 240, 255, 255), text);
+    };
+    char text[96];
+    if (giveup > 0.0f) {
+      std::snprintf(text, sizeof(text), "GIVING UP  %.1f", giveup);
+      box(text, magenta);
+    } else if (charge > 0.0f) {
+      std::snprintf(text, sizeof(text), "TELEPORT  %.1f", charge);
+      box(text, cyan);
+    } else if (blocked > 0.0f) {
+      box("BLOCKED", magenta);
+    } else if (swapped > 0.0f) {
+      std::snprintf(text, sizeof(text), "SWAPPED by %s", swapped_name.c_str());
+      box(text, magenta);
+    }
+    // The mines, as the Chameleon's sonar marks players (pd::cham::Marker).
+    const float half_w = pic.w * 0.5f, half_h = pic.h * 0.5f;
+    const float cx = pic.x + half_w, cy = pic.y + half_h;
+    const float edge = 20.0f * scale;
+    for (const swap::MineMark& m : marks) {
+      float px = cx + m.x * half_h;
+      float py = cy - m.y * half_h;
+      if (m.behind) {
+        px = m.x >= 0.0f ? pic.x + pic.w - edge : pic.x + edge;
+        py = pic.y + pic.h - edge * 2.0f;
+      }
+      px = std::clamp(px, pic.x + edge, pic.x + pic.w - edge);
+      py = std::clamp(py, pic.y + edge, pic.y + pic.h - edge);
+      const float r = (m.next ? 11.0f : 7.0f) * scale;
+      const ImU32 colour = m.next ? cyan : IM_COL32(64, 224, 255, 150);
+      ImVec2 pts[6];
+      for (int k = 0; k < 6; ++k) {
+        const float a = 3.14159265f / 3.0f * float(k) + 3.14159265f / 6.0f;
+        pts[k] = ImVec2(px + r * std::cos(a), py + r * std::sin(a));
+      }
+      draw->AddPolyline(pts, 6, colour, ImDrawFlags_Closed, (m.next ? 2.5f : 1.5f) * scale);
+      char label[32];
+      if (m.next) {
+        std::snprintf(label, sizeof(label), "NEXT  %.0f m", m.metres);
+      } else {
+        std::snprintf(label, sizeof(label), "%.0f m", m.metres);
+      }
+      if (m.uses > 1) {
+        const size_t used = std::strlen(label);
+        std::snprintf(label + used, sizeof(label) - used, "  x%d", m.uses);
+      }
+      const float dsize = (m.next ? 15.0f : 13.0f) * scale;
+      const ImVec2 dext = font->CalcTextSizeA(dsize, FLT_MAX, 0.0f, label);
+      draw->AddText(font, dsize, ImVec2(px - dext.x * 0.5f, py + r + 2.0f * scale), colour, label);
+    }
   }
 
   // ---- Combat Simulator player pages --------------------------------------
@@ -10037,6 +10146,8 @@ inline void PerfectDarkInputTracker::OnDraw(ImGuiIO& /*io*/) {
   PerfectDarkApp::DrawPrivateMatchNotice();
   PerfectDarkApp::DrawChronosCountdown();
   PerfectDarkApp::DrawChameleonSonar();
+  PerfectDarkApp::TickGiveUpKey(app_ && app_->HasWindowFocus());
+  PerfectDarkApp::DrawSwap();
   PerfectDarkApp::TickControllerPrompts();
   PerfectDarkApp::TickTitlePrompt();
   PerfectDarkApp::TickTextOverrides();
