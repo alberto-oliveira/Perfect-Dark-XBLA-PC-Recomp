@@ -15,6 +15,9 @@
 //   - Lose track: a simulant whose target disappears goes to where it last saw it
 //     and searches there, instead of running straight to its real position (the
 //     game's simulants always know where their target is).
+//   - Weapons by range: the game scores each weapon once, whatever the distance; a
+//     close-range weapon now scores higher near the target and lower far from it, a
+//     sniper weapon the other way round, and explosives lower when the target is close.
 //
 // What lives where: this header has the offsets, the per-simulant state and the
 // decisions that need no game function; main.cpp has the ticks, the game-function
@@ -114,6 +117,7 @@ struct Rules {
   float retreat_seconds = 4.0f;
   bool lose_track = true;
   float search_seconds = 4.0f;
+  bool weapons = true;              // weapon scores by the distance to the target
   bool log = false;                 // [sims] lines for each decision
 };
 inline Rules g_rules;
@@ -201,6 +205,42 @@ inline float SidestepSpell(int difficulty) {
     case 2: return RandomRange(35.0f, 90.0f);
     case 3: return RandomRange(25.0f, 70.0f);
     default: return RandomRange(20.0f, 55.0f);
+  }
+}
+
+// Weapons by range (botinv_score_weapon's "use" score, main.cpp PdSimsScoreWeapon). The
+// weapon numbers are the N64's; custom weapons (0x42 up) keep the game's score.
+enum class Range { kAny, kClose, kFar, kSplash };
+inline Range RangeOf(uint32_t weapon) {
+  switch (weapon) {
+    case 11:  // Cyclone (sprays)
+    case 19:  // Shotgun
+    case 20:  // Reaper
+    case 26:  // Combat Knife
+      return Range::kClose;
+    case 21:  // Sniper Rifle
+    case 22:  // Farsight XR-20
+      return Range::kFar;
+    case 23:  // Devastator
+    case 24:  // Rocket Launcher
+    case 25:  // Slayer
+    case 30:  // Grenade
+    case 31:  // N-Bomb
+      return Range::kSplash;
+    default:
+      return Range::kAny;
+  }
+}
+// The factor on a weapon's score at `distance` (units) from the target. The game's own
+// scores differ a lot between weapons (seen: Shotgun 140, Sniper Rifle 28, the same at
+// any distance), so a factor, not a bonus: far away the Sniper Rifle (x3 = 84) beats the
+// Shotgun (x0.35 = 49), up close the Shotgun wins by far.
+inline float RangeFactor(Range range, float distance) {
+  switch (range) {
+    case Range::kClose: return distance < 500.0f ? 1.25f : distance > 1500.0f ? 0.35f : 1.0f;
+    case Range::kFar: return distance > 1500.0f ? 3.0f : distance < 500.0f ? 0.5f : 1.0f;
+    case Range::kSplash: return distance < 350.0f ? 0.25f : 1.0f;  // it would hurt itself
+    default: return 1.0f;
   }
 }
 

@@ -86,6 +86,7 @@ void PdSlowBotClock(uint8_t* base, uint32_t prop);
 void PdBotShot(PPCContext& ctx, uint8_t* base, uint32_t sp, uint32_t chr);
 void PdSlowBotClockDone(uint8_t* base);
 void PdSimsMove(PPCContext& ctx, uint8_t* base, bool owner, uint32_t chr, uint32_t aibot);
+void PdSimsScoreWeapon(const uint8_t* base, uint32_t chr, uint32_t weapon, uint32_t* score);
 void PdSimsNoteDamage(const uint8_t* base, uint32_t victim, uint32_t attacker_prop);
 
 namespace {
@@ -1032,6 +1033,19 @@ void PdHookSlowBotClockDone() { PdSlowBotClockDone(HookBase()); }
 // owner path, r31 = the chr, r28 = the aibot): a simulant's sidestep (main.cpp PdSimsMove).
 void PdHookSimsMove(PPCRegister& r28, PPCRegister& r30, PPCRegister& r31) {
   PdSimsMove(HookContext(), HookBase(), r30.u32 != 0, r31.u32, r28.u32);
+}
+
+// botinv_score_weapon sub_820CB318 storing its "use" score at its two exits (r5 at
+// 0x820CBBA4, r31 at 0x820CBBB8; r25 = the weapon, r26 = the chr): weapons by range.
+void PdHookSimsScoreWeapon(PPCRegister& r5, PPCRegister& r25, PPCRegister& r26) {
+  uint32_t score = r5.u32;
+  PdSimsScoreWeapon(HookBase(), r26.u32, r25.u32, &score);
+  r5.u64 = score;
+}
+void PdHookSimsScoreWeaponEarly(PPCRegister& r25, PPCRegister& r26, PPCRegister& r31) {
+  uint32_t score = r31.u32;
+  PdSimsScoreWeapon(HookBase(), r26.u32, r25.u32, &score);
+  r31.u64 = score;
 }
 
 // chr_shoot (sub_8212EEF0) just before chr_create_fireslot (0x82130288; r1 = chr_shoot's

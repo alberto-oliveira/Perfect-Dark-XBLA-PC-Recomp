@@ -3167,6 +3167,9 @@ REXCVAR_DEFINE_BOOL(pd_sims_lose_track, true, "PerfectDark",
                     "walls [host]");
 REXCVAR_DEFINE_DOUBLE(pd_sims_search_seconds, 4.0, "PerfectDark",
                       "Simulants: how long a simulant searches the spot where it last saw its target (seconds) [host]");
+REXCVAR_DEFINE_BOOL(pd_sims_weapons, true, "PerfectDark",
+                    "Simulants: weapons are scored by the distance to the target (shotgun close, sniper far, no "
+                    "rockets point-blank) [host]");
 REXCVAR_DEFINE_BOOL(pd_sims_log, false, "PerfectDark", "Simulants: log each behaviour decision ([sims] lines)");
 
 namespace {
@@ -3182,6 +3185,7 @@ void SimsReadRules() {
   r.retreat_seconds = float(std::clamp(REXCVAR_GET(pd_sims_retreat_seconds), 0.5, 30.0));
   r.lose_track = REXCVAR_GET(pd_sims_lose_track);
   r.search_seconds = float(std::clamp(REXCVAR_GET(pd_sims_search_seconds), 0.0, 30.0));
+  r.weapons = REXCVAR_GET(pd_sims_weapons);
   r.log = REXCVAR_GET(pd_sims_log);
 }
 
@@ -3269,6 +3273,7 @@ void SimsDropTarget(PPCContext& ctx, uint8_t* base, uint32_t scratch, uint32_t c
 //    highest floor anywhere in the cylinder, so the cylinder is kept thin (5 units):
 //    one as wide as the simulant would still touch the upper floor past the edge.
 bool g_sims_trace = false;  // TEMP_SIMS: log the side checks of a forced sidestep
+bool g_sims_trace_weapons = false;  // TEMP_SIMS: log the weapon score changes (simprobe weapons)
 
 bool SimsSideClear(PPCContext& ctx, uint8_t* base, uint32_t scratch, uint32_t chr, float theta, int dir, float dist) {
   namespace pl = pd::player;
@@ -3689,6 +3694,31 @@ void PdSimsMove(PPCContext& ctx, uint8_t* base, bool owner, uint32_t chr, uint32
   if (new_frame) s.last_pos = at;
 }
 
+// botinv_score_weapon sub_820CB318 as it stores its "use" score (`score` = *r24; r25 =
+// the weapon, r26 = the chr; both of its exits, 0x820CBBA4 and 0x820CBBB8): the score is
+// changed by the distance to the simulant's target (pd_sims.h RangeFactor). botinv_tick
+// holds the weapon with the best "use" score, so the simulant switches when the fight's
+// distance changes. Host only (the scores are only used there).
+void PdSimsScoreWeapon(const uint8_t* base, uint32_t chr, uint32_t weapon, uint32_t* score) {
+  namespace sims = pd::sims;
+  namespace ch = pd::chr;
+  namespace pl = pd::player;
+  if (!sims::g_rules.weapons || !ch::RunsSimulants(base) || !ch::AibotOf(base, chr)) return;
+  const sims::Range range = sims::RangeOf(weapon);
+  if (range == sims::Range::kAny) return;
+  const int16_t target = pl::LoadS16(base, chr + sims::kChrTarget);
+  if (target < 0) return;
+  const uint32_t tprop = pl::LoadU32(base, sims::kGVarsProps) + uint32_t(target) * sims::kPropSize;
+  const pl::Vec a = pl::LoadVec(base, ch::PropOfChr(base, chr) + pl::kPropPos);
+  const pl::Vec b = pl::LoadVec(base, tprop + pl::kPropPos);
+  const float distance = std::sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z));
+  const float factor = sims::RangeFactor(range, distance);
+  const int was = int32_t(*score);
+  *score = uint32_t(std::max(0, int(float(was) * factor + 0.5f)));
+  if (factor != 1.0f && sims::g_rules.log && g_sims_trace_weapons)
+    REXLOG_INFO("[sims] TEMP weapon {} at {:.0f}: score {} -> {}", weapon, distance, was, int32_t(*score));
+}
+
 // TEMP_SIMS: the `simprobe` test command (pd_player.h kSimProbe), on the game thread.
 //   simprobe <bot> hold      the simulant stands idle (its brain kept busy with nothing)
 //   simprobe <bot> free      back to normal
@@ -3699,6 +3729,7 @@ void PdSimsMove(PPCContext& ctx, uint8_t* base, bool owner, uint32_t chr, uint32
 //   simprobe <bot> pin <1|0>  it thinks as usual but does not move
 //   simprobe <bot> target <p> its target becomes player p (bot_set_target)
 //   simprobe <bot> vanish     the local player teleports far away once it fought it 1 s
+//   simprobe <bot> weapons <1|0> log the weapon score changes (all simulants)
 //   simprobe <bot> arm <w>    give it weapon w with full ammo and make it hold it
 //   simprobe <bot> heading <deg> the forced sidestep's facing (side +1 = (cos, 0, -sin)); < 0 off
 namespace {  // (where the swap mine's helpers live, further down)
@@ -3767,6 +3798,8 @@ void PdSimsProbe(PPCContext& ctx, uint8_t* base, int bot, const std::string& mod
     s.vanish = true;
     s.vanish_seen60 = 0.0f;
     s.vanish_to = {2125.0f, -534.0f, 900.0f};
+  } else if (mode == "weapons") {  // a = 1: log the weapon score changes
+    g_sims_trace_weapons = a > 0.5f;
   } else if (mode == "pin") {
     s.pinned = a > 0.5f;
   } else if (mode == "strafe") {

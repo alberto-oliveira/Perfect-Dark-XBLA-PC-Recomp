@@ -182,6 +182,8 @@ inline const std::vector<Section>& Sections() {
             "true = a simulant looks for an unseen target where it last saw it (false = it always knows where you are).",
             true},
            {"pd_sims_search_seconds", "How long it searches that spot, seconds.", true},
+           {"pd_sims_weapons",
+            "true = simulants choose weapons by distance: shotgun close, sniper far, no rockets point-blank.", true},
        }},
   };
   return sections;

@@ -931,6 +931,19 @@ address = 0x820C9A2C
 name = "PdHookSimsMove"
 registers = ["r28", "r30", "r31"]
 
+# botinv_score_weapon sub_820CB318 storing its "use" score at both exits (`stw r5,0(r24)`
+# at 0x820CBBA4, `stw r31,0(r24)` at 0x820CBBB8; r25 = the weapon, r26 = the chr): the
+# score changes with the distance to the target (pd_sims.h RangeFactor).
+[[midasm_hook]]
+address = 0x820CBBA4
+name = "PdHookSimsScoreWeapon"
+registers = ["r5", "r25", "r26"]
+
+[[midasm_hook]]
+address = 0x820CBBB8
+name = "PdHookSimsScoreWeaponEarly"
+registers = ["r25", "r26", "r31"]
+
 # ---- Custom weapons: the left hand (stage 4a) ---------------------------------------------
 # The weapon switch sub_8217C4A8 after setting both hands' weapon (0x8217C7FC, before
 # `bl inv_calculate_current_index`; r26 = player); the gun loader sub_8217B268 after

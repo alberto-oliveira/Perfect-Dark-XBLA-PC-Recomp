@@ -1,0 +1,100 @@
+# Scenario "sims-weapons" (TEMP_SIMS; 2 copies + 1 simulant on Felicity): weapons by
+# range (pd_sims_weapons). The simulant holds a Shotgun (19) and a Sniper Rifle (21),
+# is pinned (it thinks but does not move) and targets the host.
+# Pass: with the host ~3000 units away it holds the Sniper Rifle (`bots` "weapon 21"),
+# with the host ~150 units away the Shotgun ("weapon 19"), far again the Sniper Rifle;
+# the "[sims] TEMP weapon" lines show the score changes. With pd_sims_weapons off it
+# goes back to the game's choice (the Shotgun) whatever the distance.
+# Runs after lobby-host.txt.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4000
+log sims-weapons: in the match
+cvar pd_sims_log true
+cvar pd_sims_retaliate false
+cvar pd_sims_sidestep false
+cvar pd_sims_retreat false
+cvar pd_sims_lose_track false
+cvar pd_sims_weapons true
+signal clientgo
+simprobe bot0 hold
+tp -1020 -600 575
+wait 1000
+simprobe bot0 place 0
+wait 300
+tp -890 -600 450
+simprobe bot0 free
+simprobe bot0 pin 1
+simprobe bot0 arm 21
+simprobe bot0 arm 19
+simprobe bot0 target 0
+simprobe bot0 weapons 1
+# Far first (the host out of its sight: it does not fire), then near only briefly (a
+# Shotgun at 150 units kills the host quickly).
+tp 2125 -534 900
+simprobe bot0 target 0
+log sims-weapons: far
+wait 1000
+bots far0
+wait 1000
+bots far1
+wait 1000
+bots far2
+wait 1000
+bots far3
+wait 1000
+bots far4
+tp -890 -600 450
+simprobe bot0 target 0
+log sims-weapons: near
+wait 500
+bots near0
+wait 500
+bots near1
+wait 500
+bots near2
+wait 500
+bots near3
+tp 2125 -534 900
+simprobe bot0 target 0
+log sims-weapons: far again
+wait 1000
+bots again0
+wait 1000
+bots again1
+wait 1000
+bots again2
+wait 1000
+bots again3
+cvar pd_sims_weapons false
+log sims-weapons: far, behaviour off
+wait 1000
+bots off0
+wait 1000
+bots off1
+wait 1000
+bots off2
+wait 1000
+bots off3
+simprobe bot0 weapons 0
+simprobe bot0 pin 0
+log sims-weapons: done
