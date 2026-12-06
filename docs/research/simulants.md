@@ -282,6 +282,36 @@ The implementation happens on branch `simulant-behaviours`.
 7. **Simulant menu.** Where is the personality list (texts and count), so new
    personalities can be chosen in Game Setup > Simulants?
 
+## Probe results (2026-12-05, scenario `sims-probe`, Felicity, host + 1 client + 1 simulant)
+
+- **Sideways movement works.** `speedmultsideways` set at 0x820C9A2C (just before
+  `bot_apply_movement`) moves the simulant sideways on the host, about 300 units/s at
+  0.7. The chr collision stops it at walls.
+- **The puppet follows.** On the joined PC the simulant moves sideways with its run
+  animation (stills only: how it looks in motion is for the hands-on, which decides
+  whether rank 7, a real strafe animation, is needed). Lag: none measurable. The
+  client's position matched the host's track for the same moment within ~10 units.
+- **Ledges.** The first ledge guard let a simulant walk off a ledge. Two causes:
+  - `cd_find_ground_at_cyl_ct` gives the highest floor anywhere in the cylinder, so
+    a test cylinder as wide as the simulant still touched the upper floor.
+  - `chr_find_entered_rooms_at_pos` (sub_82108488) walks out from the rooms already
+    in its list, so an empty (-1) list finds nothing.
+  The fixed guard tests a thin (5 unit) cylinder just past the simulant's edge,
+  starting from its own rooms, every 4 frames, and allows a 40 unit step down.
+- **`bot_tick` runs twice a frame** for a simulant (same level frame, lvupdate60freal 1
+  each, from the two branches in `props_tick` sub_821FAC50). The speeds are reset by
+  each call, so ours are written every call. Our timers advance once per level frame.
+- **Forced tasks.** GOTOPOS set by us sticks while the simulant is armed. An unarmed
+  simulant's critical-pickup check replaces it with GETITEM. The game's go-to can
+  stall short of the spot (no route): lose track gives up after a second without
+  progress or after 8 s.
+- **Hits.** `lastshooter` (chr+0xEC) is never set on XBLA. On the host, the host's own
+  hits arrive through `chr_damage` (r3 victim, r7 attacker prop). A joined player's
+  hits arrive through the player-hit message, sub_821274A0 (r3/r4 = attacker/victim
+  mp numbers, simulants 8+). Both are hooked.
+- **A held simulant** (probe `simprobe hold`): personality PeaceSim + our idle task
+  (MA 45, unused by the game) keeps it standing without a target.
+
 ## Addresses
 
 | Address | What |
@@ -291,7 +321,16 @@ The implementation happens on branch `simulant-behaviours`.
 | 0x820C926C / 0x820C9270 | call of `bot_tick_unpaused` / its return (verified) |
 | 0x820C97DC | puppet path (verified) |
 | 0x820C99E0 | puppet run/stand from movement (verified) |
-| 0x820C9A30 | `bot_apply_movement` call, both paths (guess) |
+| 0x820C9A2C | just before the `bot_apply_movement` call, both paths: our movement hook (verified) |
+| 0x821FAC50 | `props_tick`: calls `bot_tick` from two branches (verified) |
+| 0x82122948 | `chr_can_jump_in_direction(chr, side, f1 dist)` (verified) |
+| 0x82108488 | `chr_find_entered_rooms_at_pos(chr or 0, pos, rooms in/out)` (verified) |
+| 0x820E7CE8 | `cd_find_ground_at_cyl_ct(pos, f1 radius, rooms, 0, 0)`, f1 = ground, -100000 none (verified) |
+| 0x82122AA8 | `chr_go_to_room_pos(chr, pos, rooms, 2 = run)` (verified) |
+| 0x82126DB8 | `chr_run_from_pos(chr, flags, f1 dist, r6 pos)` (verified) |
+| 0x82120608 | `chr_stand` (verified) |
+| 0x820C3FD0 | `bot_set_target(chr, propnum)` (verified) |
+| 0x8211DB50 | `chr_compare_teams(chr1, chr2, 2 = enemies)` (verified) |
 | 0x820C6268 | `bot_tick_unpaused` (verified) |
 | 0x820C3A08 | `bot_calculate_max_speed` (verified) |
 | 0x820C4538 / 0x820C45D8 | `bot_passes_peace_check` / `bot_passes_coward_check` (guess) |

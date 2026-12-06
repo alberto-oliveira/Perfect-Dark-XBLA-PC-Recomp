@@ -1,0 +1,38 @@
+# Scenario "sims-probe" (TEMP_SIMS): the client watches the held simulant sidestep
+# (screenshots: how a puppet shows it), shoots it, then logs where it is while the
+# host makes it run (the puppet's lag).
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal held 1 90
+tp near bot0 400
+wait 500
+signal clientin
+shot probe-client-hold
+
+waitsignal strafe1 1 60
+wait 400
+shot probe-client-strafe1a
+wait 500
+shot probe-client-strafe1b
+bots s1
+waitsignal strafe2 1 30
+wait 400
+shot probe-client-strafe2a
+wait 500
+shot probe-client-strafe2b
+bots s2
+waitsignal strafedone 1 30
+
+waitsignal natural 1 60
+wait 4000
+face bot0
+shot probe-client-natural1
+wait 3000
+face bot0
+shot probe-client-natural2
+wait 3000
+face bot0
+shot probe-client-natural3
+log sims-probe: client done

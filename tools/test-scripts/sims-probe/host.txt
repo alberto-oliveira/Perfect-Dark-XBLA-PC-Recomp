@@ -1,0 +1,180 @@
+# Scenario "sims-probe" (TEMP_SIMS; 2 copies + 1 simulant on Felicity): the simulant
+# behaviours mod's probe round (docs/research/simulants.md, open questions).
+#  a) a forced sidestep (simprobe strafe): does the simulant move on the host, and how
+#     does it look on the joined PC (client screenshots)?
+#  b) a forced GOTOPOS (simprobe gotome): does the task stick, does the client see it?
+#     The host logs `sims`, the client `bots`, every second: the client's lag.
+#  c) hits: the client and the host shoot the held simulant; the host's [sims] lines
+#     say which hook saw each hit ("via damage" / "via hit message").
+#  d) the behaviours on: the simulant fights the host for 25 s; `sims` lines show its
+#     sidesteps (step 1) and decisions.
+# Runs after lobby-host.txt.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4000
+log sims-probe: in the match
+cvar pd_sims_log true
+cvar pd_sims_retaliate false
+cvar pd_sims_sidestep false
+cvar pd_sims_retreat false
+cvar pd_sims_lose_track false
+sims p0
+simprobe bot0 hold
+wait 1500
+simprobe bot0 place 0
+wait 500
+tp near bot0 500
+signal held
+waitsignal clientin 1 60
+wait 1000
+
+# a) forced sidestep
+sims a0
+shot probe-host-hold
+simprobe bot0 strafe 1
+signal strafe1
+wait 500
+sims a1
+wait 500
+sims a2
+shot probe-host-strafe1
+wait 500
+sims a3
+wait 500
+sims a4
+simprobe bot0 strafe -1
+signal strafe2
+wait 500
+sims a5
+wait 500
+sims a6
+shot probe-host-strafe2
+wait 500
+sims a7
+wait 500
+sims a8
+simprobe bot0 strafe 0
+wait 500
+sims a9
+signal strafedone
+
+# d) the behaviours on, against the host
+simprobe bot0 free
+cvar pd_sims_retaliate true
+cvar pd_sims_sidestep true
+cvar pd_sims_retreat true
+cvar pd_sims_lose_track true
+signal natural
+tp near bot0 700
+wait 1000
+sims d01
+wait 1000
+sims d02
+wait 1000
+sims d03
+wait 1000
+sims d04
+shot probe-host-natural1
+wait 1000
+sims d05
+wait 1000
+sims d06
+wait 1000
+sims d07
+wait 1000
+sims d08
+wait 1000
+sims d09
+wait 1000
+sims d10
+shot probe-host-natural2
+wait 1000
+sims d11
+wait 1000
+sims d12
+wait 1000
+sims d13
+wait 1000
+sims d14
+wait 1000
+sims d15
+wait 1000
+sims d16
+wait 1000
+sims d17
+wait 1000
+sims d18
+wait 1000
+sims d19
+wait 1000
+sims d20
+wait 1000
+sims d21
+wait 1000
+sims d22
+wait 1000
+sims d23
+wait 1000
+sims d24
+wait 1000
+sims d25
+wait 1000
+sims d26
+wait 1000
+sims d27
+wait 1000
+sims d28
+wait 1000
+sims d29
+wait 1000
+sims d30
+wait 1000
+sims d31
+wait 1000
+sims d32
+wait 1000
+sims d33
+wait 1000
+sims d34
+wait 1000
+sims d35
+wait 1000
+sims d36
+wait 1000
+sims d37
+wait 1000
+sims d38
+wait 1000
+sims d39
+wait 1000
+sims d40
+wait 1000
+sims d41
+wait 1000
+sims d42
+wait 1000
+sims d43
+wait 1000
+sims d44
+wait 1000
+sims d45
+log sims-probe: done

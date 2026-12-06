@@ -85,6 +85,8 @@ void PdSlowGunClockDone(uint8_t* base);
 void PdSlowBotClock(uint8_t* base, uint32_t prop);
 void PdBotShot(PPCContext& ctx, uint8_t* base, uint32_t sp, uint32_t chr);
 void PdSlowBotClockDone(uint8_t* base);
+void PdSimsMove(PPCContext& ctx, uint8_t* base, bool owner, uint32_t chr, uint32_t aibot);
+void PdSimsNoteDamage(const uint8_t* base, uint32_t victim, uint32_t attacker_prop);
 
 namespace {
 // The calling guest thread's full context and guest memory, for a hook that needs
@@ -830,11 +832,15 @@ void PdHookRicoShot() { PdRicoShot(HookContext(), HookBase()); }
 // display list): the bounce beams are drawn into it.
 void PdHookRicoRenderBeams(PPCRegister& r3) { r3.u64 = PdRicoRenderBeams(HookContext(), HookBase(), r3.u32); }
 
-// chr_damage's entry (sub_82128200; r3 chr, f1 damage, r6 gset): a custom weapon's hit is
-// scaled by its power (main.cpp PdCustomPower). The registers come as arguments:
-// HookContext() is the OUTER hook's context when our own code calls chr_damage (a Carom
-// bounce, the poison).
-void PdHookCustomPower(PPCRegister& r6, PPCRegister& f1) { f1.f64 = PdCustomPower(HookBase(), r6.u32, f1.f64); }
+// chr_damage's entry (sub_82128200; r3 chr, f1 damage, r6 gset, r7 the attacker's prop):
+// a custom weapon's hit is scaled by its power (main.cpp PdCustomPower), and a hit on a
+// simulant notes who made it (PdSimsNoteDamage, for retaliation). The registers come as
+// arguments: HookContext() is the OUTER hook's context when our own code calls chr_damage
+// (a Carom bounce, the poison).
+void PdHookCustomPower(PPCRegister& r3, PPCRegister& r6, PPCRegister& r7, PPCRegister& f1) {
+  f1.f64 = PdCustomPower(HookBase(), r6.u32, f1.f64);
+  PdSimsNoteDamage(HookBase(), r3.u32, r7.u32);
+}
 
 // shot_calculate_hits (sub_821FBAA8) on a Laser Stream's path, just after it loaded the
 // Stream's range into f27: a Carom LX's Stream reaches further (main.cpp).
@@ -1021,6 +1027,12 @@ void PdHookTestPlayerTick() {
 // simulant slowed or hasted by Chronos runs on a scaled clock (main.cpp PdSlowBotClock).
 void PdHookSlowBotClock(PPCRegister& r31) { PdSlowBotClock(HookBase(), r31.u32); }
 void PdHookSlowBotClockDone() { PdSlowBotClockDone(HookBase()); }
+
+// bot_tick (sub_820C9150) just before bot_apply_movement (0x820C9A2C; r30 != 0 on the
+// owner path, r31 = the chr, r28 = the aibot): a simulant's sidestep (main.cpp PdSimsMove).
+void PdHookSimsMove(PPCRegister& r28, PPCRegister& r30, PPCRegister& r31) {
+  PdSimsMove(HookContext(), HookBase(), r30.u32 != 0, r31.u32, r28.u32);
+}
 
 // chr_shoot (sub_8212EEF0) just before chr_create_fireslot (0x82130288; r1 = chr_shoot's
 // frame, r28 = the chr): a simulant's Carom LX shot bounces, a Chameleon holder is shown
