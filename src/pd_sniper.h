@@ -57,6 +57,8 @@
 #pragma once
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <cstring>
 
@@ -156,6 +158,10 @@ struct Rules {
   int32_t power = 100;         // its shots' damage, % (pd_weapon_tuning.h)
   int32_t fire_rate = 100;     // how soon it fires again, % (100: one shot every 1.25 s)
   int32_t clip = kClip;        // its clip
+  float knockback = 3.0f;      // a hit's push, x the game's own (Hit punch)
+  int32_t flash_ms = 350;      // the victim's red flash, ms
+  int32_t blur = 1500;         // the victim's blur (chr+728; the game draws up to 5000)
+  float flinch = 4.0f;         // the victim's view kick, degrees up (and up to half that sideways)
 };
 inline Rules g_rules;
 
@@ -276,6 +282,65 @@ inline bool StepZoom(bool zoom_in, bool zoom_out) {
   g_zoom.in_held = zoom_in;
   g_zoom.out_held = zoom_out;
   return g_zoom.level != before;
+}
+
+// ---- Hit punch (the victim's PC) -----------------------------------------------------------
+// A marked hit (above) is replayed on the victim's PC by sub_821274A0. At its shield check
+// (0x821276EC, the PierceShield hook) the hit's push is already worked out: a vector at
+// 88(r1) / 92(r1) / 96(r1) (x, y, z), which the game then adds to the player's push
+// (player+388 x, player+396 z) times a constant (f32 at 0x82002214) at 0x821277D4. For
+// the sniper the punch adds (knockback - 1) more of that, so the push is `knockback` times
+// the game's. It also adds blur (chr+728, as the Tranquilizer does, decaying by itself), a
+// kick of the view (up, and a little to a random side), and starts a red flash that the
+// app draws over the picture (perfect_dark_app.h DrawSniperFlash) for flash_ms.
+constexpr uint32_t kPlayerPushX = 388;
+constexpr uint32_t kPlayerPushZ = 396;
+constexpr uint32_t kPushScale = 0x82002214;  // f32: the game's push per hit
+constexpr uint32_t kChrBlur = 728;           // s16: the blur amount
+constexpr int16_t kBlurMost = 5000;
+
+// When the flash started (steady clock, ms) and how long it lasts: set on the game thread,
+// read by the app's drawing.
+inline std::atomic<int64_t> g_flash_start_ms{0};
+inline std::atomic<int32_t> g_flash_ms{0};
+
+inline int64_t NowMs() {
+  return std::chrono::duration_cast<std::chrono::milliseconds>(
+             std::chrono::steady_clock::now().time_since_epoch())
+      .count();
+}
+
+// The flash's strength now: 1 at the hit, fading to 0 over flash_ms.
+inline float FlashAlpha() {
+  const int32_t length = g_flash_ms.load();
+  if (length <= 0) return 0.0f;
+  const int64_t age = NowMs() - g_flash_start_ms.load();
+  if (age < 0 || age >= length) return 0.0f;
+  return 1.0f - float(age) / float(length);
+}
+
+// The view kick of one punch, degrees (theta to the right, verta up): up by `flinch`, and
+// sideways by up to half of it, to a side picked from the frame number.
+struct Flinch {
+  float theta, verta;
+};
+inline Flinch FlinchFor(const Rules& r, uint32_t frame) {
+  const float side = float(int32_t(frame % 21) - 10) / 10.0f;  // -1..1
+  return {side * r.flinch * 0.5f, r.flinch};
+}
+
+// The punch on this PC's player (game thread, in the hit's replay): the extra push, the
+// blur and the flash. sp = the replay's stack, chr = the player's chr. The view kick is
+// returned for the caller to apply (main.cpp, through the app's look path).
+inline Flinch Punch(uint8_t* base, const Rules& r, uint32_t player, uint32_t chr, uint32_t sp, uint32_t frame) {
+  const float scale = pl::LoadF32(base, kPushScale) * (r.knockback - 1.0f);
+  pl::StoreF32(base, player + kPlayerPushX, pl::LoadF32(base, player + kPlayerPushX) + pl::LoadF32(base, sp + 88) * scale);
+  pl::StoreF32(base, player + kPlayerPushZ, pl::LoadF32(base, player + kPlayerPushZ) + pl::LoadF32(base, sp + 96) * scale);
+  const int32_t blur = std::min<int32_t>(pl::LoadS16(base, chr + kChrBlur) + r.blur, kBlurMost);
+  pl::StoreS16(base, chr + kChrBlur, int16_t(blur));
+  g_flash_ms.store(r.flash_ms);
+  g_flash_start_ms.store(NowMs());
+  return FlinchFor(r, frame);
 }
 
 // ---- Glass --------------------------------------------------------------------------------

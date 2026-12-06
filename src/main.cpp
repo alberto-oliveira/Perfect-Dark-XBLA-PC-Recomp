@@ -5594,6 +5594,10 @@ REXCVAR_DEFINE_INT32(pd_sniper_clip, 5, "PerfectDark", "Sniper: its clip (rounds
 REXCVAR_DEFINE_INT32(pd_sniper_zoom1, 10, "PerfectDark", "Sniper: its first zoom level (x)");
 REXCVAR_DEFINE_INT32(pd_sniper_zoom2, 30, "PerfectDark", "Sniper: its second zoom level (x)");
 REXCVAR_DEFINE_INT32(pd_sniper_zoom3, 50, "PerfectDark", "Sniper: its third zoom level (x)");
+REXCVAR_DEFINE_DOUBLE(pd_sniper_knockback, 3.0, "PerfectDark", "Sniper: a hit's push, x the game's own");
+REXCVAR_DEFINE_INT32(pd_sniper_flash_ms, 350, "PerfectDark", "Sniper: the victim's red flash, ms");
+REXCVAR_DEFINE_INT32(pd_sniper_blur, 1500, "PerfectDark", "Sniper: the victim's blur (the game draws up to 5000)");
+REXCVAR_DEFINE_DOUBLE(pd_sniper_flinch, 4.0, "PerfectDark", "Sniper: the victim's view kick, degrees");
 
 // This PC's own sniper rules, from its settings (the host's reach the others in a later step).
 pd::sniper::Rules PdSnipeOwnRules() {
@@ -5609,6 +5613,10 @@ pd::sniper::Rules PdSnipeOwnRules() {
   r.zoom[0] = std::clamp(REXCVAR_GET(pd_sniper_zoom1), 1, 200);
   r.zoom[1] = std::clamp(REXCVAR_GET(pd_sniper_zoom2), 1, 200);
   r.zoom[2] = std::clamp(REXCVAR_GET(pd_sniper_zoom3), 1, 200);
+  r.knockback = float(std::clamp(REXCVAR_GET(pd_sniper_knockback), 0.0, 20.0));
+  r.flash_ms = std::clamp(REXCVAR_GET(pd_sniper_flash_ms), 0, 3000);
+  r.blur = std::clamp(REXCVAR_GET(pd_sniper_blur), 0, 5000);
+  r.flinch = float(std::clamp(REXCVAR_GET(pd_sniper_flinch), 0.0, 45.0));
   return r;
 }
 
@@ -5677,13 +5685,29 @@ bool PdSnipeHitEntry(const uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_
   return true;
 }
 
-// The player-hit function at its shield check (0x821276EC; f30 = the health the hit takes):
-// true = jump past the shield (a sniper's killing head shot, pd_sniper.h).
-bool PdSnipePierceShield(const uint8_t* base, uint32_t chr, double damage, double health_amount) {
+// The player-hit function at its shield check (0x821276EC; sp = its stack, f30 = the health
+// the hit takes): a sniper's marked hit punches this PC's player (pd_sniper.h "Hit punch");
+// true = jump past the shield (a sniper's killing head shot).
+bool PdSnipePierceShield(uint8_t* base, uint32_t sp, uint32_t chr, double damage, double health_amount) {
+  namespace sniper = pd::sniper;
+  namespace pl = pd::player;
   // TEMP_SNIPE: what the hit brings.
   REXLOG_INFO("[snipe] TEMP hit replay: chr {:08X} shield {:.3f} damage {:.3f} health amount {:.3f} marked {}", chr,
-              pd::player::LoadF32(base, chr + 0x180), damage, health_amount, pd::sniper::g_marked.on);
-  const bool pierce = pd::sniper::PierceShield(health_amount);
+              pl::LoadF32(base, chr + 0x180), damage, health_amount, sniper::g_marked.on);
+  if (sniper::g_marked.on) {
+    const uint32_t player = pl::Player(base, 0);
+    // TEMP_SNIPE: the push before and after, and the blur.
+    const float px = pl::LoadF32(base, player + sniper::kPlayerPushX), pz = pl::LoadF32(base, player + sniper::kPlayerPushZ);
+    const sniper::Flinch f =
+        sniper::Punch(base, sniper::g_rules, player, chr, sp, pl::LoadU32(base, pl::kLevelFrames));
+    PerfectDarkApp::AddLookTurn(f.theta, f.verta);
+    REXLOG_INFO("[snipe] TEMP punch: hit push ({:.2f}, {:.2f}) x{:.3f}; player push ({:.2f}, {:.2f}) -> ({:.2f}, {:.2f}); "
+                "blur {}; flinch ({:.1f}, {:.1f}); flash {} ms",
+                pl::LoadF32(base, sp + 88), pl::LoadF32(base, sp + 96), pl::LoadF32(base, sniper::kPushScale), px, pz,
+                pl::LoadF32(base, player + sniper::kPlayerPushX), pl::LoadF32(base, player + sniper::kPlayerPushZ),
+                pl::LoadS16(base, chr + sniper::kChrBlur), f.theta, f.verta, sniper::g_flash_ms.load());
+  }
+  const bool pierce = sniper::PierceShield(health_amount);
   if (pierce) REXLOG_INFO("[sniper] head shot: past the shield");
   return pierce;
 }

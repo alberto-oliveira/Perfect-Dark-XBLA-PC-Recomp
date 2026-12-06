@@ -78,7 +78,7 @@ void PdSnipeLogDamage(const uint8_t* base, uint32_t chr, uint32_t gset, uint32_t
 void PdSnipeProbeSound(PPCContext& ctx, uint8_t* base, uint32_t gset, uint32_t handle, bool remote);  // TEMP_SNIPE
 double PdSnipeDamage(const uint8_t* base, uint32_t gset, uint32_t hitpart, uint32_t* damage_shield, double damage);
 double PdSnipeShotSpread(const uint8_t* base, uint32_t player, double spread);
-bool PdSnipePierceShield(const uint8_t* base, uint32_t chr, double damage, double health_amount);
+bool PdSnipePierceShield(uint8_t* base, uint32_t sp, uint32_t chr, double damage, double health_amount);
 bool PdSnipeZoom(uint8_t* base, uint32_t sp, uint32_t gvars);
 void PdSnipeGlass(uint8_t* base, uint32_t obj, uint32_t weapon, uint32_t playernum);
 void PdSnipeTestGlassDestroy(const uint8_t* base, uint32_t obj);
@@ -1053,8 +1053,8 @@ bool PdHookSnipeZoom(PPCRegister& r1, PPCRegister& r27) { return PdSnipeZoom(Hoo
 // The player-hit function (the victim's PC replaying a hit) at its shield check
 // (0x821276EC; r28 = the chr, f29 = the hit's shield damage, f30 = the health it takes): a
 // sniper's killing head shot jumps past the shield (0x82127730).
-bool PdHookSnipePierceShield(PPCRegister& r28, PPCRegister& f29, PPCRegister& f30) {
-  return PdSnipePierceShield(HookBase(), r28.u32, f29.f64, f30.f64);
+bool PdHookSnipePierceShield(PPCRegister& r1, PPCRegister& r28, PPCRegister& f29, PPCRegister& f30) {
+  return PdSnipePierceShield(HookBase(), r1.u32, r28.u32, f29.f64, f30.f64);
 }
 
 // obj_damage's glass check (0x82220CF0; r31 = the object, r30 = the weapon, r27 = the

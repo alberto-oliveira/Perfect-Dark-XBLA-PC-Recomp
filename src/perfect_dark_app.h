@@ -6683,6 +6683,25 @@ class PerfectDarkApp : public rex::ReXApp {
                   IM_COL32(230, 245, 255, int(255 * alpha)), text.c_str());
   }
 
+  // The sniper's hit punch (pd_sniper.h "Hit punch"): a red flash over the picture after this
+  // PC's player is hit by the sniper, fading out over the rules' flash_ms. Its edges are
+  // stronger than its middle, so the player still sees where they are.
+  static void DrawSniperFlash() {
+    const float alpha = pd::sniper::FlashAlpha();
+    if (alpha <= 0.0f) return;
+    ImGuiIO& io = ImGui::GetIO();
+    const PictureRect pic = PicturePixels(io);
+    const ImVec2 min(pic.x, pic.y);
+    const ImVec2 max(pic.x + pic.w, pic.y + pic.h);
+    const ImU32 edge = IM_COL32(220, 0, 0, int(200 * alpha));
+    const ImU32 middle = IM_COL32(220, 0, 0, int(90 * alpha));
+    ImDrawList* draw = ImGui::GetForegroundDrawList();
+    // Two halves, each fading from an edge to the middle (left to right).
+    const float cx = pic.x + pic.w * 0.5f;
+    draw->AddRectFilledMultiColor(min, ImVec2(cx, max.y), edge, middle, middle, edge);
+    draw->AddRectFilledMultiColor(ImVec2(cx, min.y), max, middle, edge, edge, middle);
+  }
+
   // Chronos's stolen time (pd_slow.h): while this PC's player is hasted after a hit, a small
   // green "HASTE n" box a little under where the slow's countdown sits.
   static void DrawChronosHaste() {
@@ -10162,6 +10181,7 @@ inline void PerfectDarkInputTracker::OnDraw(ImGuiIO& /*io*/) {
   PerfectDarkApp::TickNetHandicaps();
   PerfectDarkApp::DrawPrivateMatchNotice();
   PerfectDarkApp::DrawChronosCountdown();
+  PerfectDarkApp::DrawSniperFlash();
   PerfectDarkApp::DrawChameleonSonar();
   PerfectDarkApp::TickGiveUpKey(app_ && app_->HasWindowFocus());
   PerfectDarkApp::DrawSwap();

@@ -1,0 +1,31 @@
+# Scenario "snipe-punch", client: the target at the corridor's end, put back there before
+# each shot; its position 2 s after each hit shows how far the punch pushed it. Runs after
+# lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 5000
+cvar pd_sniper_knockback 1
+tp -850 -600 602
+look 270 0
+wait 500
+pos client-start
+signal placed1
+waitsignal shot1 1 60
+pos client-after-x1
+cvar pd_sniper_knockback 3
+tp -850 -600 602
+look 270 0
+wait 500
+signal placed2
+waitsignal shot2 1 60
+pos client-after-x3
+tp -850 -600 602
+look 270 0
+wait 500
+signal placed3
+waitsignal shot3 1 60
+pos client-after-x3b
+waitsignal done 1 120
+log snipe-punch: END

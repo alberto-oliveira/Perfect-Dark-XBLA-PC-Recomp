@@ -1546,13 +1546,14 @@ name = "PdHookSnipeRemoteShotSound"
 registers = ["r3", "r31"]
 
 # The player-hit function sub_821274A0 (the victim's PC replaying a hit) at its shield check
-# (0x821276EC; r28 = the chr, f29 = the hit's shield damage, f30 = the health it takes): a
-# sniper's killing head shot (marked at the entry, main.cpp PdSnipeHitEntry) jumps past the
-# shield to the health part (0x82127730).
+# (0x821276EC; r1 = its stack, r28 = the chr, f29 = the hit's shield damage, f30 = the health
+# it takes): a sniper's marked hit (marked at the entry, main.cpp PdSnipeHitEntry) punches the
+# player (push, blur, view kick, red flash); a killing head shot jumps past the shield to the
+# health part (0x82127730).
 [[midasm_hook]]
 address = 0x821276EC
 name = "PdHookSnipePierceShield"
-registers = ["r28", "f29", "f30"]
+registers = ["r1", "r28", "f29", "f30"]
 jump_address_on_true = 0x82127730
 
 # obj_damage sub_82220930 at its glass check (0x82220CF0; r31 = the object, r30 = the

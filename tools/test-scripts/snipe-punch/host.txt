@@ -1,0 +1,45 @@
+# Scenario "snipe-punch" (2 copies): the sniper's hit punch on the victim's PC. The host
+# shoots the client in the pelvis down stage 67's corridor three times, with the limb
+# body damage lowered (pd_sniper_body_pct 20; the pelvis counts as body) so the client lives: (1) with the client's
+# knockback at 1 (the game's own push), (2) and (3) at 3. Read on the client: "[sniper]
+# marked hit", "[snipe] TEMP punch" (push before/after, blur, flinch, flash), and its
+# position ("pos") after each hit. Runs after lobby-host.txt.
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+give 0x42
+equip 0x42
+cvar pd_sniper_body_pct 20
+waitsignal placed1 1 60
+tp -423 -600 603
+look 90 0
+cvar pd_sniper_test_scoped true
+wait 1500
+aimat Zqclient -65
+wait 500
+log snipe-punch: (1) knockback x1
+trig 0 255 100
+wait 2500
+signal shot1
+waitsignal placed2 1 60
+aimat Zqclient -65
+wait 500
+log snipe-punch: (2) knockback x3
+trig 0 255 100
+wait 2500
+signal shot2
+waitsignal placed3 1 60
+aimat Zqclient -65
+wait 500
+log snipe-punch: (3) knockback x3 again
+trig 0 255 100
+wait 2500
+signal shot3
+cvar pd_sniper_test_scoped false
+signal done
+wait 2000
+log snipe-punch: END
