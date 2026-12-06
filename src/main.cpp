@@ -5688,6 +5688,26 @@ bool PdSnipePierceShield(const uint8_t* base, uint32_t chr, double damage, doubl
   return pierce;
 }
 
+// obj_damage's glass check (0x82220CF0): a glass pane breaks once its damage (obj+76, s16)
+// reaches its most (obj+78). A sniper shot raises the damage to the most, so every pane
+// it goes through breaks with one shot (pd_sniper.h "Glass").
+void PdSnipeGlass(uint8_t* base, uint32_t obj, uint32_t weapon, uint32_t playernum) {
+  namespace pl = pd::player;
+  const int16_t damage = pl::LoadS16(base, obj + 76);
+  const int16_t most = pl::LoadS16(base, obj + 78);
+  const uint32_t player = playernum < 8 ? pl::Player(base, int(playernum)) : 0;
+  // TEMP_SNIPE: what reaches the glass check.
+  REXLOG_INFO("[snipe] TEMP glass hit: obj {:08X} type {} damage {}/{} weapon {:X} player {} (holds sniper {})", obj,
+              base[obj + 3], damage, most, weapon, int32_t(playernum), pd::sniper::Holds(base, player));
+  if (!pd::sniper::BreaksGlass(weapon, pd::sniper::Holds(base, player))) return;
+  if (damage < most) pl::StoreS16(base, obj + 76, most);
+}
+
+// TEMP_SNIPE: every pane that breaks.
+void PdSnipeTestGlassDestroy(const uint8_t* base, uint32_t obj) {
+  REXLOG_INFO("[snipe] TEMP glass_destroy obj {:08X} type {}", obj, base[obj + 3]);
+}
+
 // chr_damage's entry, before the power setting: a sniper shot's damage for the part it hit
 // (pd_sniper.h Damage); a killing head shot also clears `*damage_shield` (r9).
 double PdSnipeDamage(const uint8_t* base, uint32_t gset, uint32_t hitpart, uint32_t* damage_shield, double damage) {

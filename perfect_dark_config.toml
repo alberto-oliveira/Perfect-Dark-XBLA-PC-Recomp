@@ -1555,6 +1555,15 @@ name = "PdHookSnipePierceShield"
 registers = ["r28", "f29", "f30"]
 jump_address_on_true = 0x82127730
 
+# obj_damage sub_82220930 at its glass check (0x82220CF0; r31 = the object, r30 = the
+# weapon, r27 = the player who did it): a glass pane breaks here once its damage (+76)
+# reaches its most (+78). For the sniper the damage is raised to the most first, so every
+# pane a shot goes through breaks (and the break is sent to the other PCs as usual).
+[[midasm_hook]]
+address = 0x82220CF0
+name = "PdHookSnipeGlass"
+registers = ["r31", "r30", "r27"]
+
 # ---- TEMP_SNIPE: sniper probe P1 (src/main.cpp) ------------------------------------------
 # bmove_process_input sub_820F2988 after the Horizon Scanner's "always aiming"
 # (loc_820F34A0; r27 = g_Vars): a test switch holds the local player in aim mode.
@@ -1562,3 +1571,9 @@ jump_address_on_true = 0x82127730
 address = 0x820F34A0
 name = "PdHookSnipeTestAim"
 registers = ["r27"]
+
+# glass_destroy sub_8220B388's entry (r3 = the pane): a log of every pane that breaks.
+[[midasm_hook]]
+address = 0x8220B388
+name = "PdHookSnipeTestGlassDestroy"
+registers = ["r3"]

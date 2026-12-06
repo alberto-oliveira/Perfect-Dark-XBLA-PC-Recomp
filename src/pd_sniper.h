@@ -89,7 +89,10 @@ inline bool Aiming(const uint8_t* base, uint32_t player) { return pl::LoadU32(ba
 //   - unk27 = -1 (every shot waits the recoil + the recovery: pd_chameleon.h explains) and
 //     a recovery of 59 frames: one shot every 75 frames, 1.25 s (fire rate 100%);
 //   - the Magnum's sound (+0x3A) and noise settings (+0x08), and a muzzle flash (the
-//     NOMUZZLEFLASH flag, 0x2000 in +0x10, cleared).
+//     NOMUZZLEFLASH flag, 0x2000 in +0x10, cleared);
+//   - a penetration (+0x3C) of 2: shot_calculate_hits stops a shot at the n-th thing that
+//     slows bullets (a player), so with 2 it goes on through the first player and can hit
+//     a second one behind (collateral).
 // Its secondary is a copy of that shot named "Thermal Imager": the trigger fires the same
 // shot in both functions; the function itself switches the view (later step). It replaces
 // the sniper's Crouch (a special function, which only works for weapon 21 anyway).
@@ -105,6 +108,8 @@ constexpr uint32_t kFuncFlags = 0x10;
 constexpr uint32_t kFuncRecovery = 0x18;
 constexpr uint32_t kFuncUnk27 = 0x27;
 constexpr uint32_t kFuncSound = 0x3A;
+constexpr uint32_t kFuncPenetration = 0x3C;
+constexpr uint8_t kPenetration = 2;
 constexpr uint32_t kFuncFlagNoMuzzleFlash = 0x2000;
 constexpr int8_t kRecovery60 = 59;
 constexpr int32_t kClip = 5;  // its clip as made (the sniper's is 8)
@@ -129,6 +134,7 @@ inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, Alloc alloc)
   std::memcpy(base + primary + kFuncSound, base + magnum_shot + kFuncSound, 2);  // the Magnum's bang
   pl::StoreU32(base, primary + kFuncNoise, pl::LoadU32(base, magnum_shot + kFuncNoise));
   pl::StoreU32(base, primary + kFuncFlags, pl::LoadU32(base, primary + kFuncFlags) & ~kFuncFlagNoMuzzleFlash);
+  base[primary + kFuncPenetration] = kPenetration;  // on through one player
   // The secondary: the same shot under the Thermal Imager's name.
   std::memcpy(base + secondary, base + primary, kFuncSize);
   base[secondary + kFuncName] = uint8_t(kTextThermal >> 8);
@@ -270,6 +276,17 @@ inline bool StepZoom(bool zoom_in, bool zoom_out) {
   g_zoom.in_held = zoom_in;
   g_zoom.out_held = zoom_out;
   return g_zoom.level != before;
+}
+
+// ---- Glass --------------------------------------------------------------------------------
+// A shot already goes on through breakable glass (shot_calculate_hits doesn't stop at it),
+// and obj_damage gives every pane on the way the shot's damage. A pane breaks once its
+// damage reaches its most (obj_damage's glass check, 0x82220CF0): for the sniper the hook
+// there raises the damage to the most, so one shot breaks every pane it crosses.
+// `weapon` is the weapon obj_damage was given; a sniper shot may come as the base rifle
+// (21), which only counts when the player who fired holds the sniper.
+inline bool BreaksGlass(uint32_t weapon, bool shooter_holds) {
+  return weapon == kWeapon || (weapon == kSniper && shooter_holds);
 }
 
 // ---- Hip spread ---------------------------------------------------------------------------

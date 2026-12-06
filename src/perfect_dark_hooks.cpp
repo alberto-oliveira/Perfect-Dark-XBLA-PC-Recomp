@@ -80,6 +80,8 @@ double PdSnipeDamage(const uint8_t* base, uint32_t gset, uint32_t hitpart, uint3
 double PdSnipeShotSpread(const uint8_t* base, uint32_t player, double spread);
 bool PdSnipePierceShield(const uint8_t* base, uint32_t chr, double damage, double health_amount);
 bool PdSnipeZoom(uint8_t* base, uint32_t sp, uint32_t gvars);
+void PdSnipeGlass(uint8_t* base, uint32_t obj, uint32_t weapon, uint32_t playernum);
+void PdSnipeTestGlassDestroy(const uint8_t* base, uint32_t obj);
 void PdSnipeShotSound(PPCContext& ctx, uint8_t* base, uint32_t gset, uint32_t handle);
 void PdSlowHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4);
 void PdSlowHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4);
@@ -1054,6 +1056,15 @@ bool PdHookSnipeZoom(PPCRegister& r1, PPCRegister& r27) { return PdSnipeZoom(Hoo
 bool PdHookSnipePierceShield(PPCRegister& r28, PPCRegister& f29, PPCRegister& f30) {
   return PdSnipePierceShield(HookBase(), r28.u32, f29.f64, f30.f64);
 }
+
+// obj_damage's glass check (0x82220CF0; r31 = the object, r30 = the weapon, r27 = the
+// player): a sniper shot breaks every pane it goes through.
+void PdHookSnipeGlass(PPCRegister& r31, PPCRegister& r30, PPCRegister& r27) {
+  PdSnipeGlass(HookBase(), r31.u32, r30.u32, r27.u32);
+}
+
+// TEMP_SNIPE: glass_destroy's entry (r3 = the pane).
+void PdHookSnipeTestGlassDestroy(PPCRegister& r3) { PdSnipeTestGlassDestroy(HookBase(), r3.u32); }
 
 // ---- TEMP_SNIPE: sniper probe P1 (main.cpp) ---------------------------------------------
 
