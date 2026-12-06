@@ -1173,6 +1173,63 @@ hit punch for the victim, a partial camo while scoped (double damage taken).
 - Marker for the victim's PC: (disarm 1, blur 0) as the Swap Mine's, told apart from an
   Unarmed punch by the attacker holding the sniper (a sniper holder cannot punch).
 
+### Implementation notes (steps 2-9, 2026-12-06)
+
+All code is in `src/pd_sniper.h` (header comments per mechanism), wired from `src/main.cpp`
+(`PdSnipe*`) and `src/perfect_dark_hooks.cpp`; one scenario per step in `tools/test-scripts/snipe-*`.
+
+- **Weapon (R1):** registry entry 0x42 (base and look 21). The primary is a copy of the
+  rifle's shot: unk27 = -1 and recovery 59 (one shot every 75 frames), the Magnum's sound
+  and noise, a muzzle flash, penetration 2. The secondary is the same shot named "Thermal
+  Imager" (it replaces the Crouch special).
+- **Damage (R1):** at chr_damage's entry on the shooter's PC: head (part 8) kills, body
+  (torso 15, pelvis 7, 200/201; the head too when head_kill is off) takes body_pct of a full
+  health, limbs limb_pct.
+  A head kill through a shield needs the victim's PC too: its replay sub_821274A0 spends the
+  whole hit on its own shield at 0x821276EC, so a marked hit (disarm 1 + blur 0 from a
+  sniper holder, the Swap Mine's pair) with a full health amount jumps to 0x82127730.
+- **Hip spread (R1):** networked shots are built by sub_8217C1E0 (spread f30 at 0x8217C358);
+  offline 0x8217C064 (f31). A holder who is not aiming gets hip_spread.
+- **Sound (R1):** pitched at 0x821799AC (every player's shot on every PC) and 0x821203B0.
+- **Zoom (R2):** the zoom input is the **left stick Y while aiming**: the pad reader
+  sub_8225D9F8 turns stick Y > 10000 into pad bit 0x00800000 (zoom in) and < -10000 into
+  0x00400000 (out); bmove_process_input reads them at 0x820F3B58 into the movedata's zoom
+  speeds 244(r1) / 240(r1). A hook at 0x820F4238 jumps past the continuous zoom (to
+  0x820F4260) and steps one level per push. The gset zoom functions take 0x42 as the rifle
+  (AsBase at 0x82185DE4 / 0x82185EBC / 0x82185FAC).
+- **Glass (R3):** obj_damage gets the weapon as 0x42 in r6 (r30 later). At its glass check
+  0x82220CF0 (pane damage s16 obj+76, its most obj+78) the damage is raised to the most:
+  every pane the shot crosses breaks; the game sends each break to the other PCs.
+  Penetration 2 gives collateral (one shot hit two players in line). Bulletproof glass is
+  not handled (no arena with it). **A pane on a map with no portals crashes the game when
+  it breaks** (its tick calls the portal function, sub_820E8BD0, for portal 0): test maps
+  need two rooms and a connection.
+- **Hit punch (R4):** at the replay's shield check (0x821276EC) on the victim's PC: the push
+  vector at 88/96(r1) is added (knockback - 1) more times x the game's 0.75 (f32 at
+  0x82002214) to player+388 / +396; blur on chr+728; a view kick through the app's look
+  path; a red ImGui flash (not in F12 screenshots). The game's own damage display timer is
+  player+252 (sub_820F8058, a per-damage-type table at 0x825C3CC0, 28 B a row).
+- **Thermal (R5):** IR device bit 0x08 every frame while the sniper is held with the second
+  function. **The selected function is a bit in the player config's gunfuncs (cfg+199,
+  bit = weapon - 1, under the custom weapon's FuncBitWeapon)**; player+5547 is a flags byte,
+  not the function.
+- **Camo (R6):** the Chameleon's three RCP120 cloak hooks (0x8217CF08, 0x8217CF2C,
+  0x8210904C) also serve the sniper while it is scoped with the first function. **The gun
+  tick at 0x8217CF08 runs for every player on a PC**, so the camo flag is set per tick and
+  only the local player can want it. The cloak alpha (0x82109394) of a sniper holder is
+  raised to (100 - camo_pct)% + the shimmer; a hit on a cloaked holder does camo_damage
+  times the damage (chr_damage's entry, shooter's PC). Like any cloak it hides the player
+  from the radar and its name tag.
+- **Rules and simulants (R7):** host blob "SNIP" (version 1, 20 u16s). Simulants fire it as
+  the rifle (BotAs 21, primary only); their hits are marked too (HeldRecently knows
+  simulants, or a simulant's hit would arrive as a real disarm). botact_get_shoot_interval60
+  sub_820CD540 gives a simulant only the shot's recoil (unk24 + unk25) between shots: a hook
+  at 0x820CD5A8 adds the sniper's recovery.
+- **Model:** `tools/models/make_sniper.py` (files 0x28B-0x28E, slots 0xD11/0xD12, model
+  0x19F). The rifle's high-detail first-person file 0x38C links mesh 0xA32 (low detail
+  0x4CD -> 0xA31); its third-person model is 268 (0x10C) = file 0x35F -> mesh 0x85E
+  (third-person file = model number + 0x253). Both atlases share one layout (1024 px).
+
 ## Test tools added (branch weapon-research)
 
 The pipe commands `give`, `equip`, `look`, `face <player|gamertag> [verta]`,

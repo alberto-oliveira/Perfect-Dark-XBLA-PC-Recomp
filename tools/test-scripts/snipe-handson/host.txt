@@ -1,0 +1,47 @@
+# Scenario "snipe-handson" (the sniper: the user's check by hand): 2 copies (no simulants),
+# left in the match, started with -ExtraArgs pd_file_override (make_sniper.py's files in
+# game\DataFiles\override). Runs after lobby-host.txt. The arena is the Sniper Range (the
+# glass test map, tools/test-scripts/snipe-glass/range.py, exported to
+# game\DataFiles\custom_maps\zz_range): a 30 m hall with three glass panes across it. Both
+# players get the sniper (0x42) and a Falcon 2; every weapon slot is the sniper (table
+# index 52 = 0x34), so its pickups lie around.
+# How it plays (default rules): one shot every 1.25 s, 5 rounds a clip. Aim (hold the aim
+# button) to scope in: the left stick up / down (the move keys) steps the zoom 10x / 30x /
+# 50x. Fired from the hip it spreads wide. A head shot kills, through a shield too; a body
+# hit takes 70% of a full health, an arm or leg 45%. The victim is pushed back (x3), blurred,
+# flashes red and its view kicks up. A shot breaks every glass pane it crosses and goes
+# through one player into a second. Second function "Thermal Imager": the IR view (players
+# red, cloaked ones too). Scoped with the first function you are 30% cloaked (Camo), but
+# take double damage.
+
+cvar pd_mp_weapons 52,52,52,52,52,52,52,52,52,52
+# The 6 weapon slots: all the sniper (table index 52 = 0x34).
+pokeb 826418B0 34
+pokeb 826418B1 34
+pokeb 826418B2 34
+pokeb 826418B3 34
+pokeb 826418B4 34
+pokeb 826418B5 34
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choose 825DDF58 29        # Sniper Range (the third custom map: zz_range)
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+give 2                       # Falcon 2
+give 0x42                    # the sniper
+equip 0x42
+log snipe-handson: host ready, play by hand
+log snipe-handson: END

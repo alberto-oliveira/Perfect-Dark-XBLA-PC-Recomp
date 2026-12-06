@@ -163,6 +163,20 @@ current menu, and the selected option of an open dropdown.
   - `swap-rules` (2 copies): the host sets every `pd_swap_*` setting away from its
     default; the client logs the host's values.
   - `swap-shoot` (2 copies): the client shoots the host's mine (gone on both PCs).
+- The sniper (0x42, `src/pd_sniper.h`; the test switch `pd_sniper_test_scoped` holds the
+  aim, `pd_sniper_test_func` the function):
+  - `snipe-handson` (2 copies, `-ExtraArgs pd_file_override`, make_sniper.py's files
+    installed, the Sniper Range exported): no simulants; both players get the sniper and a
+    Falcon 2 on the Sniper Range, with sniper pickups in every slot, then play by hand.
+  - `snipe-rules` (2 copies): the host sets every `pd_sniper_*` setting away from its
+    default; the client logs the host's values.
+  - Development: `snipe-probe`, `snipe-r1` (damage, hip spread), `snipe-zoom` (left stick
+    pushes while aiming), `snipe-glass` (3 copies, its own test map `range.py`: three panes
+    with one shot, collateral), `snipe-punch`, `snipe-thermal`, `snipe-camo`, `snipe-bots`
+    (+2 simulants), `snipe-skin`.
+- The Sniper Range (`tools/test-scripts/snipe-glass/range.py`, exported to
+  `game/DataFiles/custom_maps/zz_range` so it comes after the Atrium and Spires: row 29,
+  stage 63): a 30 m hall of two rooms with three glass panes across it.
 
 - Custom maps (the Atrium is the Arena list's first custom map: row 27, stage 0x3A):
   - `atrium-handson` (2+ copies): start a match on the Atrium, then play by hand.
