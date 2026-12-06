@@ -1,0 +1,150 @@
+# Scenario "sims-lose-track" (TEMP_SIMS; 2 copies + 1 simulant on Felicity): a simulant
+# whose target vanishes goes to where it last saw it and searches there
+# (pd_sims_lose_track), instead of running straight to the target's new position.
+# The host waits in a closed room; the simulant plays normally (it arms itself, then
+# finds the host). Once it has fought the host for a second, the host teleports far
+# away (simprobe vanish: 2125 900, the east side).
+# Pass: "TEMP vanish", then "lost its target: to the last seen spot" (the room, around
+# -890 450), "searches ...", "gave up the search"; until then the `sims` positions stay
+# around the room, not near 2125 900. Only lose track is on.
+# Runs after lobby-host.txt.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4000
+log sims-lose-track: in the match
+cvar pd_sims_log true
+cvar pd_sims_retaliate false
+cvar pd_sims_sidestep false
+cvar pd_sims_retreat false
+cvar pd_sims_lose_track true
+signal clientgo
+# (The simulant starts in the room: from some spawns, e.g. Felicity's roof, it can take
+# a long time to come down.)
+simprobe bot0 hold
+tp -1020 -600 575
+wait 1000
+simprobe bot0 place 0
+wait 300
+tp -890 -600 450
+simprobe bot0 free
+simprobe bot0 vanish
+wait 1000
+sims k01
+wait 1000
+sims k02
+wait 1000
+sims k03
+wait 1000
+sims k04
+wait 1000
+sims k05
+wait 1000
+sims k06
+wait 1000
+sims k07
+wait 1000
+sims k08
+wait 1000
+sims k09
+wait 1000
+sims k10
+wait 1000
+sims k11
+wait 1000
+sims k12
+wait 1000
+sims k13
+wait 1000
+sims k14
+wait 1000
+sims k15
+wait 1000
+sims k16
+wait 1000
+sims k17
+wait 1000
+sims k18
+wait 1000
+sims k19
+wait 1000
+sims k20
+wait 1000
+sims k21
+wait 1000
+sims k22
+wait 1000
+sims k23
+wait 1000
+sims k24
+wait 1000
+sims k25
+wait 1000
+sims k26
+wait 1000
+sims k27
+wait 1000
+sims k28
+wait 1000
+sims k29
+wait 1000
+sims k30
+wait 1000
+sims k31
+wait 1000
+sims k32
+wait 1000
+sims k33
+wait 1000
+sims k34
+wait 1000
+sims k35
+wait 1000
+sims k36
+wait 1000
+sims k37
+wait 1000
+sims k38
+wait 1000
+sims k39
+wait 1000
+sims k40
+wait 1000
+sims k41
+wait 1000
+sims k42
+wait 1000
+sims k43
+wait 1000
+sims k44
+wait 1000
+sims k45
+wait 1000
+sims k46
+wait 1000
+sims k47
+wait 1000
+sims k48
+wait 1000
+sims k49
+wait 1000
+sims k50
+log sims-lose-track: done

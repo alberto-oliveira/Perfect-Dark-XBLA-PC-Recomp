@@ -152,13 +152,20 @@ struct Sim {
   bool seen = false;
   float unseen60 = 0.0f;
   float search_left60 = 0.0f;
+  pl::Vec target_was;        // the target's position last frame (teleport check)
+  uint32_t target_was_chr = 0;
+  float blind60 = 0.0f;       // "in sight" ignored after the target teleported
   float going_left60 = 0.0f;  // phase 1: time left to get there
   float moved_check60 = 0.0f; // phase 1: time left before the next "is it moving?" check
   pl::Vec moved_from;         // phase 1: where it was at the last check
+  bool retried = false;       // phase 1: the route was asked for again after a stall
 
   // TEMP_SIMS probes.
   int forced_dir = 0;        // simprobe strafe: forced sidestep (0 = off)
   bool pinned = false;       // simprobe pin: its brain runs, but it does not move
+  bool vanish = false;       // simprobe vanish: the local player teleports away once this
+  pl::Vec vanish_to;         //   simulant has fought it (ATTACK, in sight) for a second
+  float vanish_seen60 = 0.0f;
   bool has_heading = false;  // simprobe heading: the forced sidestep's facing (radians)
   float heading = 0.0f;
   bool held = false;         // simprobe hold: the brain is kept idle

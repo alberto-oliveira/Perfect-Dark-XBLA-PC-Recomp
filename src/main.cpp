@@ -3401,6 +3401,20 @@ void PdSimsBotsTick(PPCContext& ctx, uint8_t* base) {
       if (int8_t(base[chr + sims::kChrActionType]) != sims::kActStand) SimsStand(ctx, base, scratch, chr);
       continue;
     }
+    // TEMP_SIMS probe: the local player vanishes once this simulant has fought it for 1 s.
+    if (s.vanish) {
+      const uint32_t me = pl::Player(base, 0);
+      const bool fighting_me = action == sims::kMaAttack && pl::LoadU32(base, aibot + sims::kAibotTargetInSight) != 0 &&
+                               SimsTargetChr(ctx, base, scratch, chr) == ChrOfProp(base, pl::PropOf(base, me));
+      s.vanish_seen60 = fighting_me ? s.vanish_seen60 + dt60 : 0.0f;
+      if (s.vanish_seen60 > 60.0f) {
+        s.vanish = false;
+        const pl::Vec was = pl::LoadVec(base, pl::PropOf(base, me) + pl::kPropPos);
+        TestTeleport(ctx, base, me, s.vanish_to, 0.0f, -1);
+        REXLOG_INFO("[sims] TEMP vanish: the host left {:.0f} {:.0f} {:.0f} for {:.0f} {:.0f} {:.0f}", was.x, was.y, was.z,
+                    s.vanish_to.x, s.vanish_to.y, s.vanish_to.z);
+      }
+    }
     // Our "run away" task must not outlive the behaviour that set it.
     if (action == sims::kMaRunAway && s.retreat_left60 <= 0.0f && s.track_phase != 2) action = sims::kMaMainLoop;
 
@@ -3476,11 +3490,22 @@ void PdSimsBotsTick(PPCContext& ctx, uint8_t* base) {
       continue;
     }
     const bool in_sight = target && pl::LoadU32(base, aibot + sims::kAibotTargetInSight) != 0;
-    if (in_sight) {  // watching: remember where
+    // "In sight" is the game's, updated in the simulant's own tick (after this one), so
+    // for a frame or so it can describe a target that has just teleported (a teleporter,
+    // a test `tp`): a jump of over 200 units in a frame (running is under 10) is not "seen".
+    // After such a jump "in sight" is ignored for 10 frames, until the game's own check
+    // has caught up.
+    const pl::Vec target_at = target ? pl::LoadVec(base, ch::PropOfChr(base, target) + pl::kPropPos) : pl::Vec{};
+    const float jx = target_at.x - s.target_was.x, jy = target_at.y - s.target_was.y, jz = target_at.z - s.target_was.z;
+    if (target && target == s.target_was_chr && jx * jx + jy * jy + jz * jz > 200.0f * 200.0f) s.blind60 = 10.0f;
+    s.target_was = target_at;
+    s.target_was_chr = target;
+    if (s.blind60 > 0.0f) s.blind60 -= dt60;
+    if (in_sight && s.blind60 <= 0.0f) {  // watching: remember where
       const uint32_t tprop = ch::PropOfChr(base, target);
       s.tracked = target;
       s.seen = true;
-      s.seen_at = pl::LoadVec(base, tprop + pl::kPropPos);
+      s.seen_at = target_at;
       for (int i = 0; i < 8; ++i) {
         const int16_t room = i < 7 ? pl::LoadS16(base, tprop + pl::kPropRooms + uint32_t(i) * 2) : int16_t(-1);
         s.seen_rooms[i] = room;
@@ -3511,6 +3536,7 @@ void PdSimsBotsTick(PPCContext& ctx, uint8_t* base) {
         action = sims::kMaGotoPos;
         s.track_phase = 1;
         s.going_left60 = 8.0f * 60.0f;
+        s.retried = false;
         s.moved_check60 = 60.0f;
         s.moved_from = at;
         if (rules.log) REXLOG_INFO("[sims] sim {} lost its target: to the last seen spot {:.0f} {:.0f} {:.0f}", n, s.seen_at.x, s.seen_at.y, s.seen_at.z);
@@ -3527,6 +3553,12 @@ void PdSimsBotsTick(PPCContext& ctx, uint8_t* base) {
           stalled = mx * mx + mz * mz < 30.0f * 30.0f;
           s.moved_check60 = 60.0f;
           s.moved_from = at;
+          if (stalled && !s.retried) {  // once: a fresh route from where it is now
+            s.retried = true;
+            stalled = false;
+            SimsRunTo(ctx, base, scratch, chr, s.seen_at, s.seen_rooms);
+            if (rules.log) REXLOG_INFO("[sims] sim {} stalled on its way: a new route", n);
+          }
         }
         if (!stalled && s.going_left60 > 0.0f) continue;
       }
@@ -3666,6 +3698,8 @@ void PdSimsMove(PPCContext& ctx, uint8_t* base, bool owner, uint32_t chr, uint32
 //   simprobe <bot> place <d>  move it d units in front of the local player, facing them
 //   simprobe <bot> pin <1|0>  it thinks as usual but does not move
 //   simprobe <bot> target <p> its target becomes player p (bot_set_target)
+//   simprobe <bot> vanish     the local player teleports far away once it fought it 1 s
+//   simprobe <bot> arm <w>    give it weapon w with full ammo and make it hold it
 //   simprobe <bot> heading <deg> the forced sidestep's facing (side +1 = (cos, 0, -sin)); < 0 off
 namespace {  // (where the swap mine's helpers live, further down)
 bool PdSwapMoveBot(PPCContext& ctx, uint8_t* base, uint32_t chr, const pd::player::Vec& pos, int16_t room, float theta);
@@ -3705,6 +3739,34 @@ void PdSimsProbe(PPCContext& ctx, uint8_t* base, int bot, const std::string& mod
   } else if (mode == "heading") {  // a = degrees, < 0 = off
     s.has_heading = a >= 0.0f;
     s.heading = a * 3.14159265f / 180.0f;
+  } else if (mode == "arm") {  // a = the weapon (once: its own inventory code takes over)
+    // As the custom weapons' old `botgive` (tools/debug-bank/custom-weapons-behaviour.cpp):
+    // botinv_give_single_weapon sub_820CB078(chr, weapon), both functions' ammo full
+    // (botact_get_ammo_type_by_function sub_820CC910 -> aibot ammoheld[type]), then
+    // botinv_switch_to_weapon sub_820CBC58(chr, weapon, 0).
+    const uint32_t aibot = ch::AibotOf(base, chr);
+    PPCContext call = SimsCall(ctx, scratch);
+    call.r3.u64 = chr;
+    call.r4.u64 = uint32_t(a);
+    sub_820CB078(call, base);
+    const uint32_t ammoheld = pl::LoadU32(base, aibot + ch::kAibotAmmoHeld);
+    for (int function = 0; function < 2 && ammoheld; ++function) {
+      call = SimsCall(ctx, scratch);
+      call.r3.u64 = uint32_t(a);
+      call.r4.u64 = uint32_t(function);
+      sub_820CC910(call, base);
+      const int32_t type = call.r3.s32;
+      if (type > 0 && type < 33) pl::StoreU32(base, ammoheld + uint32_t(type) * 4, 999);
+    }
+    call = SimsCall(ctx, scratch);
+    call.r3.u64 = chr;
+    call.r4.u64 = uint32_t(a);
+    call.r5.u64 = 0;
+    sub_820CBC58(call, base);
+  } else if (mode == "vanish") {  // to a fixed far spot (Felicity's east side, room 30)
+    s.vanish = true;
+    s.vanish_seen60 = 0.0f;
+    s.vanish_to = {2125.0f, -534.0f, 900.0f};
   } else if (mode == "pin") {
     s.pinned = a > 0.5f;
   } else if (mode == "strafe") {
