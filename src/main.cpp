@@ -5474,10 +5474,15 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
       }
       pl::Vec target = pl::LoadVec(base, other + pl::kPropPos);
       // A player's prop is at eye height: aim at the chest. A simulant's is at its chest already.
-      if (r.number < pl::kBotTarget) target.y -= 40.0f;
+      // aimat <player> <dy> (r.c == 2): at its eyes + dy instead.
+      if (r.c == 2.0f) {
+        target.y += r.b;
+      } else if (r.number < pl::kBotTarget) {
+        target.y -= 40.0f;
+      }
       float theta, verta;
       pl::AnglesTowards(pl::LoadVec(base, pl::PropOf(base, player) + pl::kPropPos), target, &theta, &verta);
-      if (r.c != 0.0f) verta = r.b;  // face <player> <verta>: that player's direction, this vertical angle
+      if (r.c == 1.0f) verta = r.b;  // face <player> <verta>: that player's direction, this vertical angle
       theta = std::fmod(theta + r.d + 360.0f, 360.0f);  // face <player> <verta> <turn>: turned away from it
       TestSetLook(base, player, theta, verta);
       REXLOG_INFO("[test] face player {}: theta {:.1f} verta {:.1f}", r.number, theta, verta);
@@ -5567,6 +5572,91 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
 }
 // ---- end of the test tools ---------------------------------------------------------------
 
+// ---- TEMP_SNIPE: sniper probe P1 (docs/research/custom-weapons.md "Sniper") -----------
+// Test switches for the custom sniper's research, all off by default:
+//   pd_sniper_test_scoped: the local player is held in aim mode (player+296), as a
+//     script cannot hold the aim button while doing anything else;
+//   pd_sniper_test_zoom: the sniper's zoom fov (player+5916, gunzoomfovs[0]) is set to
+//     this every frame (0 = off);
+//   pd_sniper_test_ir: the IR scanner device (0x08 in player+196) is kept on;
+//   pd_sniper_test_pitch: the sniper's shot sound is played at this pitch (0 = off).
+REXCVAR_DEFINE_BOOL(pd_sniper_test_scoped, false, "PerfectDark", "TEMP_SNIPE: hold the local player in aim mode");
+REXCVAR_DEFINE_DOUBLE(pd_sniper_test_zoom, 0.0, "PerfectDark", "TEMP_SNIPE: force the sniper's zoom fov (0 = off)");
+REXCVAR_DEFINE_BOOL(pd_sniper_test_ir, false, "PerfectDark", "TEMP_SNIPE: keep the IR scanner on");
+REXCVAR_DEFINE_DOUBLE(pd_sniper_test_pitch, 0.0, "PerfectDark", "TEMP_SNIPE: the sniper shot's pitch (0 = off)");
+
+namespace snipe_probe {
+constexpr uint32_t kAimMode = 296;       // player: insightaimmode
+constexpr uint32_t kDevices = 196;       // player: devicesactive
+constexpr uint32_t kHealth = 228;        // player: f32 bondhealth
+constexpr uint32_t kZoomFovs = 5916;     // player: f32 gunzoomfovs[3] (0 = the sniper)
+constexpr uint32_t kZoomInFovY = 6256;   // player: f32 zoominfovy (the view's fov)
+float last_health = -1.0f;
+float last_fov = -1.0f;
+}  // namespace snipe_probe
+
+// The input step, after the Horizon Scanner's "always aiming" (0x820F34A0; r27 = g_Vars):
+// the local player is held in aim mode.
+void PdSnipeTestAim(uint8_t* base, uint32_t gvars) {
+  namespace pl = pd::player;
+  if (!REXCVAR_GET(pd_sniper_test_scoped)) return;
+  const uint32_t player = pl::LoadU32(base, gvars + 1188);  // the current player
+  if (player && player == pl::Player(base, 0)) pl::StoreU32(base, player + snipe_probe::kAimMode, 1);
+}
+
+// chr_damage's entry: what hit whom (weapon, function, hit part, damage).
+void PdSnipeLogDamage(const uint8_t* base, uint32_t chr, uint32_t gset, uint32_t hitpart, double damage) {
+  if (!gset) return;
+  REXLOG_INFO("[snipe] TEMP chr_damage: chr {:08X} weapon {} func {} hitpart {} damage {:.3f}", chr, base[gset],
+              base[gset + 3], int32_t(hitpart), damage);
+}
+
+// The shot sound just played (r3 = its handle, `gset` = the gun's gset), at the local
+// shot's sound (0x821799AC) or a remote player's (0x821203B0): logged, and pitched.
+void PdSnipeShotSound(PPCContext& ctx, uint8_t* base, uint32_t gset, uint32_t handle, bool remote) {
+  if (!gset || base[gset] != 21) return;
+  const double pitch = REXCVAR_GET(pd_sniper_test_pitch);
+  REXLOG_INFO("[snipe] TEMP shot sound: {} handle {:08X} pitch {:.2f}", remote ? "remote" : "local", handle, pitch);
+  if (!handle || pitch <= 0.0) return;
+  // The game pitches the Mauler's charged shot the same way: sub_8224E368(handle, 16, pitch).
+  const float f = float(pitch);
+  uint32_t bits;
+  std::memcpy(&bits, &f, 4);
+  PPCContext call = ctx;
+  call.r3.u64 = handle;
+  call.r4.u64 = 16;
+  call.r5.u64 = bits;
+  sub_8224E368(call, base);
+}
+
+// Once a frame: the test switches, and a log of the local player's health and view fov.
+void PdSnipeProbeFrame(uint8_t* base) {
+  namespace pl = pd::player;
+  const uint32_t me = pl::Player(base, 0);
+  if (!me || pl::LoadU32(base, pd::cham::kGVarsMpRunning) == 0) {
+    snipe_probe::last_health = snipe_probe::last_fov = -1.0f;
+    return;
+  }
+  const double zoom = REXCVAR_GET(pd_sniper_test_zoom);
+  if (zoom > 0.0) pl::StoreF32(base, me + snipe_probe::kZoomFovs, float(zoom));
+  if (REXCVAR_GET(pd_sniper_test_ir)) {
+    pl::StoreU32(base, me + snipe_probe::kDevices, pl::LoadU32(base, me + snipe_probe::kDevices) | 0x08);
+  }
+  const float health = pl::LoadF32(base, me + snipe_probe::kHealth);
+  if (health != snipe_probe::last_health) {
+    REXLOG_INFO("[snipe] TEMP health {:.3f} -> {:.3f}", snipe_probe::last_health, health);
+    snipe_probe::last_health = health;
+  }
+  const float fov = pl::LoadF32(base, me + snipe_probe::kZoomInFovY);
+  if (std::fabs(fov - snipe_probe::last_fov) > 0.05f) {
+    REXLOG_INFO("[snipe] TEMP view fov {:.2f} (aim {}, gunzoomfovs[0] {:.2f}, devices {:08X})", fov,
+                pl::LoadU32(base, me + snipe_probe::kAimMode), pl::LoadF32(base, me + snipe_probe::kZoomFovs),
+                pl::LoadU32(base, me + snipe_probe::kDevices));
+    snipe_probe::last_fov = fov;
+  }
+}
+// ---- end of TEMP_SNIPE ---------------------------------------------------------------------
+
 
 void PdNoteGameFrame(uint8_t* base) {
   PdCustomInstall(base);
@@ -5575,6 +5665,7 @@ void PdNoteGameFrame(uint8_t* base) {
   PdSlowFrame(base);
   PdChamFrame(base);
   PdSwapFrame(base);
+  PdSnipeProbeFrame(base);  // TEMP_SNIPE
   PdTuningFrame(base);
   PdFileOverrideNetFrame();
   PdCustomMapsNetFrame();

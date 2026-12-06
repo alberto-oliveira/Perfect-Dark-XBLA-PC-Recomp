@@ -1119,6 +1119,60 @@ any model with new parts:
 The Callisto's third-person model points along -x (its rounded shell is the front, the
 long dotted tail the back), as the other guns do.
 
+## Sniper (branch sniper, 2026-12-06)
+
+A better Sniper Rifle (weapon 0x42, working name Longshot, base the vanilla sniper 21):
+slow and strong, Magnum sound pitched down, pierces glass and one player, huge spread
+from the hip, discrete zoom 10x/30x/50x, secondary "Thermal Imager" (the IR scanner),
+hit punch for the victim, a partial camo while scoped (double damage taken).
+
+### Static research (XBLA addresses)
+
+- **Sniper data:** weapondef 0x825D1A30. Primary 0x825D19C8 (recovery 16, damage 1.2,
+  spread 0, sound +0x3A = 0x8058, penetration +0x3C = 1, NOMUZZLEFLASH); secondary
+  0x825D1A08 = the Crouch special (HANDATTACKTYPE_CROUCH); aimsettings 0x825D19A8 (flags
+  +0x1C = 5: MANUALZOOM | ACCURATESINGLESHOT). Magnum def 0x825CF0B0 (sound 0x8066).
+- **Zoom:** `gunzoomfovs[3]` at player+5916 (0 = sniper, 1 = Farsight, 2 = Horizon
+  Scanner; starts at 15), `zoominfovy` (the view's fov) at player+6256.
+  `gset_get_gun_zoom_fov` sub_82185DD0, `gset_zoom_out` sub_82185E98, `gset_zoom_in`
+  sub_82185F88 (clamp 2..60), called in `bmove_process_input` sub_820F2988 at 0x820F4248
+  (out) / 0x820F425C (in); the final fov goes to `player_tween_fov_y` at 0x820F4450.
+  Zoom = 60 / fov: 10x/30x/50x = fov 6/2/1.2.
+- **Aim mode:** `insightaimmode` = player+296 (hold mode stores it at 0x820F33DC, toggle at
+  0x820F3450, the Horizon Scanner forces it at 0x820F349C). Shot spread: final f31 at
+  0x8217C064 in `bgun_calculate_player_shot_spread` sub_8217BF88.
+- **Hit parts:** chr_damage (r8) multiplies head = **8** by 4 and torso = **15** by 2
+  (200/201 count as torso, 100/110 do nothing); the earlier note that 15 is the head was
+  wrong. chr_test_hit sub_82113B98, hit_create sub_821F8078, chr_hit sub_8210BB58.
+- **Glass:** shot_calculate_hits lets shots through breakable glass already (it does not
+  slow the bullet); obj_attachment_test_hit sub_8220B618 (bulletproof / slows-bullet),
+  obj_hit sub_822222B0, obj_damage sub_82220930 (glass branch 0x82220CBC), glass_destroy
+  sub_8220B388; hit loop 0x821FC030..0x821FC194 (hits[] at r1+364, 104 B; penetration
+  360(r1)).
+- **Shot sound:** getter sub_82186628 (funcdef +0x3A); played at 0x82179998 (snd_start
+  sub_82242028, handle in r3); the Mauler's pitch right after: sub_8224E368(handle, 16,
+  f32 pitch bits), loc_821799AC (r31 = the gset). Same pattern in sub_82120120
+  (0x821203B0).
+- **IR scanner:** device bit 0x08 in player+196 (devicesinhibit +7292). Lens in the HUD
+  render sub_820FC6E0 (IR branch 0x820FC928), players red in chr_render sub_821130D8
+  (0x82113500), cloak skipped under IR (0x8211331C). Function name text: L_GUN_138
+  0x4C8A "Thermal Imager" (solo only).
+
+### Probe P1 (TEMP_SNIPE, scenario snipe-probe, 2 copies; logs host 616, client 567)
+
+- Hit parts verified: a scoped shot at the client's eyes = hit part 8, 40 units lower = 15.
+- Health is a float at player+228 (full = 1.0); a hit takes damage x part multiplier x
+  0.125: head 1.0 -> 0.402 (1.2 x 4 x 0.125), chest 0.402 -> 0.105 (1.2 x 2 x 0.125).
+- Writing gunzoomfovs[0] = 6 / 2 / 1.2 while aiming tweens the view to that fov (about 2
+  degrees a frame); 1.2 (below the game's own clamp) draws fine and the HUD reads 50.00X.
+- The other player's shot sounds on the client went through the LOCAL path too
+  (0x821799AC): one hook pitches every PC's copy of the shot. sub_8224E368 with pitch 0.7
+  ran without trouble (the sound itself is for the ear).
+- IR (device 0x08 kept on by a test switch) draws on Plume: binocular lens, red scanlines,
+  the client solid red.
+- Marker for the victim's PC: (disarm 1, blur 0) as the Swap Mine's, told apart from an
+  Unarmed punch by the attacker holding the sniper (a sniper holder cannot punch).
+
 ## Test tools added (branch weapon-research)
 
 The pipe commands `give`, `equip`, `look`, `face <player|gamertag> [verta]`,

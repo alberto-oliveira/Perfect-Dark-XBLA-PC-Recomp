@@ -73,6 +73,9 @@ void PdRicoShot(PPCContext& ctx, uint8_t* base);
 uint32_t PdRicoRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 double PdRicoStreamRange(const uint8_t* base, double range);
 double PdCustomPower(const uint8_t* base, uint32_t gset, double damage);
+void PdSnipeTestAim(uint8_t* base, uint32_t gvars);  // TEMP_SNIPE
+void PdSnipeLogDamage(const uint8_t* base, uint32_t chr, uint32_t gset, uint32_t hitpart, double damage);  // TEMP_SNIPE
+void PdSnipeShotSound(PPCContext& ctx, uint8_t* base, uint32_t gset, uint32_t handle, bool remote);  // TEMP_SNIPE
 void PdSlowHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4);
 void PdSlowHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4);
 bool PdSwapPress(uint8_t* base, uint32_t player);
@@ -839,7 +842,8 @@ void PdHookRicoRenderBeams(PPCRegister& r3) { r3.u64 = PdRicoRenderBeams(HookCon
 // simulant notes who made it (PdSimsNoteDamage, for retaliation). The registers come as
 // arguments: HookContext() is the OUTER hook's context when our own code calls chr_damage
 // (a Carom bounce, the poison).
-void PdHookCustomPower(PPCRegister& r3, PPCRegister& r6, PPCRegister& r7, PPCRegister& f1) {
+void PdHookCustomPower(PPCRegister& r3, PPCRegister& r6, PPCRegister& r7, PPCRegister& r8, PPCRegister& f1) {
+  PdSnipeLogDamage(HookBase(), r3.u32, r6.u32, r8.u32, f1.f64);  // TEMP_SNIPE
   f1.f64 = PdCustomPower(HookBase(), r6.u32, f1.f64);
   PdSimsNoteDamage(HookBase(), r3.u32, r7.u32);
 }
@@ -1015,6 +1019,20 @@ uint32_t cham_alpha_chr = 0;
 void PdHookChamCloakAlphaEntry(PPCRegister& r3) { cham_alpha_chr = r3.u32; }
 void PdHookChamCloakAlpha(PPCRegister& r3) {
   r3.u64 = uint32_t(pd::cham::CloakAlpha(HookBase(), cham_alpha_chr, int32_t(r3.u32)));
+}
+
+// ---- TEMP_SNIPE: sniper probe P1 (main.cpp) ---------------------------------------------
+
+// The input step after the Horizon Scanner's "always aiming" (0x820F34A0; r27 = g_Vars).
+void PdHookSnipeTestAim(PPCRegister& r27) { PdSnipeTestAim(HookBase(), r27.u32); }
+
+// Just after a shot's sound started (r3 = its handle, r31 = the gset): the local player's
+// shot (sub_82179620, 0x821799AC) and another player's (sub_82120120, 0x821203B0).
+void PdHookSnipeShotSound(PPCRegister& r3, PPCRegister& r31) {
+  PdSnipeShotSound(HookContext(), HookBase(), r31.u32, r3.u32, false);
+}
+void PdHookSnipeRemoteShotSound(PPCRegister& r3, PPCRegister& r31) {
+  PdSnipeShotSound(HookContext(), HookBase(), r31.u32, r3.u32, true);
 }
 
 // ---- Test tools (pd_player.h) ------------------------------------------------------

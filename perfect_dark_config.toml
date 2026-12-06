@@ -1207,7 +1207,7 @@ registers = ["f27"]
 [[midasm_hook]]
 address = 0x82128200
 name = "PdHookCustomPower"
-registers = ["r3", "r6", "r7", "f1"]
+registers = ["r3", "r6", "r7", "r8", "f1"]
 
 # ---- The Slow Gun (src/pd_slow.h) -------------------------------------------------------
 # chr_damage sub_82128200 just before it sends a player hit (`bl sub_822ABD68`; r10 =
@@ -1489,3 +1489,24 @@ registers = ["f13", "r11"]
 address = 0x8223AFC8
 name = "PdHookMapSky"
 registers = ["r3"]
+
+# ---- TEMP_SNIPE: sniper probe P1 (src/main.cpp) ------------------------------------------
+# bmove_process_input sub_820F2988 after the Horizon Scanner's "always aiming"
+# (loc_820F34A0; r27 = g_Vars): a test switch holds the local player in aim mode.
+[[midasm_hook]]
+address = 0x820F34A0
+name = "PdHookSnipeTestAim"
+registers = ["r27"]
+
+# Just after a shot's sound started (r3 = its handle, r31 = the gset), where the game
+# pitches the Mauler's: the local shot (sub_82179620 loc_821799AC) and a remote
+# player's (sub_82120120 loc_821203B0).
+[[midasm_hook]]
+address = 0x821799AC
+name = "PdHookSnipeShotSound"
+registers = ["r3", "r31"]
+
+[[midasm_hook]]
+address = 0x821203B0
+name = "PdHookSnipeRemoteShotSound"
+registers = ["r3", "r31"]

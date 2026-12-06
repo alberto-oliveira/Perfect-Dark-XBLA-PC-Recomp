@@ -6270,6 +6270,12 @@ class PerfectDarkApp : public rex::ReXApp {
       request.c = arg(1).empty() ? 0.0f : 1.0f;  // 1 = use verta b
       request.b = num(1);
       request.d = num(2);
+    } else if (c.verb == "aimat") {  // aimat <player> <dy>: aim at that player's eye height + dy
+                                     // (0 = the head, -40 = the chest, -110 = the legs)
+      request.action = pd::player::Action::kFace;
+      set_player(arg(0));
+      request.c = 2.0f;  // 2 = b is a height offset from the eyes
+      request.b = num(1);
     } else if (c.verb == "tp" && arg(0) == "near") {  // tp near <player> <distance>
       request.action = pd::player::Action::kTeleportNear;
       set_player(arg(1));
