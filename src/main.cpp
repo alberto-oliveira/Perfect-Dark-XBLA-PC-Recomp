@@ -12,6 +12,7 @@
 #include "pd_slow.h"            // the Slow Gun
 #include "pd_chameleon.h"       // the Chameleon
 #include "pd_swap.h"            // the Swap Mine
+#include "pd_sniper.h"          // the sniper
 #include "pd_weapon_tuning.h"   // the custom weapons' power, fire rate and clip
 #include "pd_player.h"  // the local player, for test scripts
 #include "pd_chr.h"     // simulants
@@ -2425,8 +2426,11 @@ constexpr uint8_t kPropTypePlayer = 6;                       // prop->type (N64 
 // PC: this PC's player's, or, for a simulant's shot, the host.
 bool PdSwapHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4);
 bool PdSwapHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4);
+bool PdSnipeHitSend(const uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code);
+bool PdSnipeHitEntry(const uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4);
 void PdSlowHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4) {
   namespace slow = pd::slow;
+  if (PdSnipeHitSend(base, gset, disarm, blur_code)) return;  // the sniper's marked hit (pd_sniper.h)
   if (PdSwapHitSend(base, gset, disarm, blur_code, r3, r4)) return;  // the Swap Mine's marked hit (pd_swap.h)
   namespace ch = pd::chr;
   const uint8_t weapon = base[gset + slow::kGsetWeapon];
@@ -2476,6 +2480,7 @@ void PdSimsNoteHitByNumber(const uint8_t* base, uint32_t attacker, uint32_t vict
 void PdSlowHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4) {
   namespace slow = pd::slow;
   PdSimsNoteHitByNumber(base, r3, r4);  // a hit on a simulant: who did it (pd_sims.h, retaliate)
+  if (PdSnipeHitEntry(base, sp, disarm, r3, r4)) return;  // the sniper's marked hit (pd_sniper.h)
   if (PdSwapHitEntry(base, sp, disarm, r3, r4)) return;  // the Swap Mine's marked hit (pd_swap.h)
   const uint32_t blur_code = base[sp + 87];
   if (*disarm == 0 && blur_code == 0) return;
@@ -4901,6 +4906,8 @@ void PdCustomInstall(uint8_t* base) {
   pd::cham::InstallFunctions(base, pd::custom::kWeapons, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
   // The Swap Mine's sticky Throw and its Teleport (Detonate renamed).
   pd::swap::InstallFunctions(base, pd::custom::kWeapons, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
+  // The sniper's slow, loud shot and its Thermal Imager (the same shot, another name).
+  pd::sniper::InstallFunctions(base, pd::custom::kWeapons, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
   // Power, fire rate and clip (pd_weapon_tuning.h): every custom weapon's own primary
   // (Chronos's charge shot too) and its own ammo definition, copied from its base
   // weapon's where it still shares them, so changing them leaves the base weapon alone.
@@ -4910,6 +4917,7 @@ void PdCustomInstall(uint8_t* base) {
     pd::tuning::OwnAmmo(base, w.number, alloc);
   }
   pd::tuning::OwnFunction(base, pd::slow::kWeaponSlow, 1, alloc);
+  pd::tuning::OwnFunction(base, pd::sniper::kWeapon, 1, alloc);  // the sniper's Thermal Imager shot
   // The Swap Mine's ammo (now its own copy): a type of its own (pd_swap.h InstallAmmo).
   const int swap_index = pd::custom::IndexOf(pd::swap::kWeapon);
   pd::swap::InstallAmmo(base, pd::custom::kWeapons,
@@ -4945,6 +4953,7 @@ void PdTuningFrame(uint8_t* base) {
   set(pd::slow::kWeaponSlow, pd::slow::g_rules.power, pd::slow::g_rules.fire_rate, pd::slow::g_rules.clip);
   set(pd::cham::kWeapon, pd::cham::g_rules.power, pd::cham::g_rules.fire_rate, pd::cham::g_rules.clip);
   set(pd::swap::kWeapon, 100, 100, 0);  // the Swap Mine: as made (a throw has nothing to tune)
+  set(pd::sniper::kWeapon, pd::sniper::g_rules.power, pd::sniper::g_rules.fire_rate, pd::sniper::g_rules.clip);
   if (pd::custom::g_installed) tuning::Apply(base);
 }
 
@@ -5572,6 +5581,109 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
 }
 // ---- end of the test tools ---------------------------------------------------------------
 
+// ---- The sniper (pd_sniper.h) ---------------------------------------------------------------
+REXCVAR_DEFINE_BOOL(pd_sniper_head_kill, true, "PerfectDark", "Sniper: a head shot kills (through a shield too)");
+REXCVAR_DEFINE_INT32(pd_sniper_body_pct, 70, "PerfectDark", "Sniper: a body hit's share of a full health, %");
+REXCVAR_DEFINE_INT32(pd_sniper_limb_pct, 45, "PerfectDark", "Sniper: an arm or leg hit's share of a full health, %");
+REXCVAR_DEFINE_INT32(pd_sniper_hip_spread, 45, "PerfectDark",
+                     "Sniper: the shot's spread when not aiming (the Shotgun's is 30; 0 = none)");
+REXCVAR_DEFINE_DOUBLE(pd_sniper_pitch, 0.85, "PerfectDark", "Sniper: the shot sound's pitch (1 = the Magnum's own)");
+REXCVAR_DEFINE_INT32(pd_sniper_power, 100, "PerfectDark", "Sniper: its shots' damage, %");
+REXCVAR_DEFINE_INT32(pd_sniper_fire_rate, 100, "PerfectDark", "Sniper: its fire rate, % (100: one shot every 1.25 s)");
+REXCVAR_DEFINE_INT32(pd_sniper_clip, 5, "PerfectDark", "Sniper: its clip (rounds)");
+
+// This PC's own sniper rules, from its settings (the host's reach the others in a later step).
+pd::sniper::Rules PdSnipeOwnRules() {
+  pd::sniper::Rules r;
+  r.head_kill = REXCVAR_GET(pd_sniper_head_kill);
+  r.body_pct = std::clamp(REXCVAR_GET(pd_sniper_body_pct), 0, 1000);
+  r.limb_pct = std::clamp(REXCVAR_GET(pd_sniper_limb_pct), 0, 1000);
+  r.hip_spread = std::clamp(REXCVAR_GET(pd_sniper_hip_spread), 0, 500);
+  r.pitch = float(std::clamp(REXCVAR_GET(pd_sniper_pitch), 0.25, 4.0));
+  r.power = std::clamp(REXCVAR_GET(pd_sniper_power), 0, 1000);
+  r.fire_rate = std::clamp(REXCVAR_GET(pd_sniper_fire_rate), 10, 1000);
+  r.clip = std::clamp(REXCVAR_GET(pd_sniper_clip), 1, 255);
+  return r;
+}
+
+// Once a frame (game thread): the rules, and who holds the sniper.
+void PdSnipeFrame(uint8_t* base) {
+  namespace sniper = pd::sniper;
+  namespace pl = pd::player;
+  sniper::g_rules = PdSnipeOwnRules();
+  if (pl::LoadU32(base, pd::cham::kGVarsMpRunning) == 0) {
+    std::fill(std::begin(sniper::g_held_frame), std::end(sniper::g_held_frame), 0u);
+    return;
+  }
+  sniper::NoteHolders(base, pl::LoadU32(base, pl::kLevelFrames));
+}
+
+// chr_damage just before it sends a player hit (via PdSlowHitSend): a sniper hit is sent
+// marked, disarm 1 with blur code 0 (pd_sniper.h, "a marked hit"). Returns true if it was.
+bool PdSnipeHitSend(const uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code) {
+  if (!gset || base[gset] != pd::sniper::kWeapon) return false;
+  *disarm = 1;
+  *blur_code = 0;
+  return true;
+}
+
+// The player-hit function's entry on the victim's PC (via PdSlowHitEntry): a marked hit from
+// a sniper holder is noted for the rest of the replay, and its disarm cleared. Returns true
+// if it was one. r3/r4 = the attacker's and the victim's numbers on this PC.
+bool PdSnipeHitEntry(const uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4) {
+  namespace sniper = pd::sniper;
+  namespace pl = pd::player;
+  sniper::g_marked = {};
+  if (*disarm != 1 || base[sp + 87] != 0) return false;
+  const int attacker = int(r3);
+  if (pd::swap::Holds(base, attacker)) return false;  // the Swap Mine's mark (pd_swap.h)
+  if (!sniper::HeldRecently(base, attacker, pl::LoadU32(base, pl::kLevelFrames))) return false;
+  *disarm = 0;
+  if (r4 == 0) sniper::g_marked = {true, attacker};  // this PC's player was hit
+  REXLOG_INFO("[sniper] marked hit from player {} on player {}", attacker, r4);
+  return true;
+}
+
+// The player-hit function at its shield check (0x821276EC; f30 = the health the hit takes):
+// true = jump past the shield (a sniper's killing head shot, pd_sniper.h).
+bool PdSnipePierceShield(const uint8_t* base, uint32_t chr, double damage, double health_amount) {
+  // TEMP_SNIPE: what the hit brings.
+  REXLOG_INFO("[snipe] TEMP hit replay: chr {:08X} shield {:.3f} damage {:.3f} health amount {:.3f} marked {}", chr,
+              pd::player::LoadF32(base, chr + 0x180), damage, health_amount, pd::sniper::g_marked.on);
+  const bool pierce = pd::sniper::PierceShield(health_amount);
+  if (pierce) REXLOG_INFO("[sniper] head shot: past the shield");
+  return pierce;
+}
+
+// chr_damage's entry, before the power setting: a sniper shot's damage for the part it hit
+// (pd_sniper.h Damage); a killing head shot also clears `*damage_shield` (r9).
+double PdSnipeDamage(const uint8_t* base, uint32_t gset, uint32_t hitpart, uint32_t* damage_shield, double damage) {
+  if (!gset || base[gset] != pd::sniper::kWeapon) return damage;
+  const double d = pd::sniper::Damage(pd::sniper::g_rules, hitpart, damage, damage_shield);
+  REXLOG_INFO("[sniper] hit part {}: damage {:.2f} -> {:.2f}{}", int32_t(hitpart), damage, d,
+              *damage_shield ? "" : " (through the shield)");
+  return d;
+}
+
+// A shot's spread, as the shot is built (r28/r30 = the player, the spread in f30/f31).
+double PdSnipeShotSpread(const uint8_t* base, uint32_t player, double spread) {
+  return pd::sniper::ShotSpread(base, player, spread);
+}
+
+// Just after a shot's sound started (r3 = its handle, `gset` = the gun's): a sniper shot is
+// pitched as the game pitches the Mauler's charged shot, sub_8224E368(handle, 16, pitch).
+void PdSnipeShotSound(PPCContext& ctx, uint8_t* base, uint32_t gset, uint32_t handle) {
+  if (!gset || !handle || base[gset] != pd::sniper::kWeapon) return;
+  const float pitch = pd::sniper::g_rules.pitch;
+  uint32_t bits;
+  std::memcpy(&bits, &pitch, 4);
+  PPCContext call = ctx;
+  call.r3.u64 = handle;
+  call.r4.u64 = 16;
+  call.r5.u64 = bits;
+  sub_8224E368(call, base);
+}
+
 // ---- TEMP_SNIPE: sniper probe P1 (docs/research/custom-weapons.md "Sniper") -----------
 // Test switches for the custom sniper's research, all off by default:
 //   pd_sniper_test_scoped: the local player is held in aim mode (player+296), as a
@@ -5584,6 +5696,8 @@ REXCVAR_DEFINE_BOOL(pd_sniper_test_scoped, false, "PerfectDark", "TEMP_SNIPE: ho
 REXCVAR_DEFINE_DOUBLE(pd_sniper_test_zoom, 0.0, "PerfectDark", "TEMP_SNIPE: force the sniper's zoom fov (0 = off)");
 REXCVAR_DEFINE_BOOL(pd_sniper_test_ir, false, "PerfectDark", "TEMP_SNIPE: keep the IR scanner on");
 REXCVAR_DEFINE_DOUBLE(pd_sniper_test_pitch, 0.0, "PerfectDark", "TEMP_SNIPE: the sniper shot's pitch (0 = off)");
+REXCVAR_DEFINE_DOUBLE(pd_sniper_test_shield, 0.0, "PerfectDark",
+                      "TEMP_SNIPE: give the local player this shield (chr+0x180) each time the value changes");
 
 namespace snipe_probe {
 constexpr uint32_t kAimMode = 296;       // player: insightaimmode
@@ -5591,8 +5705,10 @@ constexpr uint32_t kDevices = 196;       // player: devicesactive
 constexpr uint32_t kHealth = 228;        // player: f32 bondhealth
 constexpr uint32_t kZoomFovs = 5916;     // player: f32 gunzoomfovs[3] (0 = the sniper)
 constexpr uint32_t kZoomInFovY = 6256;   // player: f32 zoominfovy (the view's fov)
+constexpr uint32_t kChrShield = 0x180;  // chr: f32 cshield
 float last_health = -1.0f;
 float last_fov = -1.0f;
+double shield_given = 0.0;
 }  // namespace snipe_probe
 
 // The input step, after the Horizon Scanner's "always aiming" (0x820F34A0; r27 = g_Vars):
@@ -5613,7 +5729,7 @@ void PdSnipeLogDamage(const uint8_t* base, uint32_t chr, uint32_t gset, uint32_t
 
 // The shot sound just played (r3 = its handle, `gset` = the gun's gset), at the local
 // shot's sound (0x821799AC) or a remote player's (0x821203B0): logged, and pitched.
-void PdSnipeShotSound(PPCContext& ctx, uint8_t* base, uint32_t gset, uint32_t handle, bool remote) {
+void PdSnipeProbeSound(PPCContext& ctx, uint8_t* base, uint32_t gset, uint32_t handle, bool remote) {
   if (!gset || base[gset] != 21) return;
   const double pitch = REXCVAR_GET(pd_sniper_test_pitch);
   REXLOG_INFO("[snipe] TEMP shot sound: {} handle {:08X} pitch {:.2f}", remote ? "remote" : "local", handle, pitch);
@@ -5642,9 +5758,18 @@ void PdSnipeProbeFrame(uint8_t* base) {
   if (REXCVAR_GET(pd_sniper_test_ir)) {
     pl::StoreU32(base, me + snipe_probe::kDevices, pl::LoadU32(base, me + snipe_probe::kDevices) | 0x08);
   }
+  const double shield = REXCVAR_GET(pd_sniper_test_shield);
+  if (shield != snipe_probe::shield_given) {
+    snipe_probe::shield_given = shield;
+    const uint32_t chr = pl::LoadU32(base, pl::PropOf(base, me) + 4);  // prop->chr
+    if (chr) pl::StoreF32(base, chr + snipe_probe::kChrShield, float(shield));
+    REXLOG_INFO("[snipe] TEMP shield set to {:.2f}", shield);
+  }
   const float health = pl::LoadF32(base, me + snipe_probe::kHealth);
   if (health != snipe_probe::last_health) {
-    REXLOG_INFO("[snipe] TEMP health {:.3f} -> {:.3f}", snipe_probe::last_health, health);
+    const uint32_t chr = pl::LoadU32(base, pl::PropOf(base, me) + 4);
+    REXLOG_INFO("[snipe] TEMP health {:.3f} -> {:.3f} (shield {:.2f})", snipe_probe::last_health, health,
+                chr ? pl::LoadF32(base, chr + snipe_probe::kChrShield) : -1.0f);
     snipe_probe::last_health = health;
   }
   const float fov = pl::LoadF32(base, me + snipe_probe::kZoomInFovY);
@@ -5665,6 +5790,7 @@ void PdNoteGameFrame(uint8_t* base) {
   PdSlowFrame(base);
   PdChamFrame(base);
   PdSwapFrame(base);
+  PdSnipeFrame(base);
   PdSnipeProbeFrame(base);  // TEMP_SNIPE
   PdTuningFrame(base);
   PdFileOverrideNetFrame();

@@ -1201,13 +1201,14 @@ address = 0x821FBC74
 name = "PdHookRicoStreamRange"
 registers = ["f27"]
 
-# chr_damage sub_82128200's entry (r3 chr, f1 damage, r6 gset, r7 attacker prop): a custom
-# weapon's hit is scaled by its power (pd_weapon_tuning.h); a hit on a simulant notes who
-# made it (pd_sims.h, retaliation).
+# chr_damage sub_82128200's entry (r3 chr, f1 damage, r6 gset, r7 attacker prop, r8 hit part,
+# r9 damage the shield first): a sniper hit gets its damage by hit part (pd_sniper.h); a
+# custom weapon's hit is scaled by its power (pd_weapon_tuning.h); a hit on a simulant notes
+# who made it (pd_sims.h, retaliation).
 [[midasm_hook]]
 address = 0x82128200
 name = "PdHookCustomPower"
-registers = ["r3", "r6", "r7", "r8", "f1"]
+registers = ["r3", "r6", "r7", "r8", "r9", "f1"]
 
 # ---- The Slow Gun (src/pd_slow.h) -------------------------------------------------------
 # chr_damage sub_82128200 just before it sends a player hit (`bl sub_822ABD68`; r10 =
@@ -1490,17 +1491,41 @@ address = 0x8223AFC8
 name = "PdHookMapSky"
 registers = ["r3"]
 
-# ---- TEMP_SNIPE: sniper probe P1 (src/main.cpp) ------------------------------------------
-# bmove_process_input sub_820F2988 after the Horizon Scanner's "always aiming"
-# (loc_820F34A0; r27 = g_Vars): a test switch holds the local player in aim mode.
+# ---- The sniper (src/pd_sniper.h) -------------------------------------------------------
+# The zoom's weapon checks (`cmpwi r3,21`, the sniper's zoom fov is gunzoomfovs[0]):
+# gset_get_gun_zoom_fov sub_82185DD0, gset_zoom_out sub_82185E98, gset_zoom_in sub_82185F88.
+# r3 is not read after them: the sniper (0x42) answers as weapon 21.
 [[midasm_hook]]
-address = 0x820F34A0
-name = "PdHookSnipeTestAim"
-registers = ["r27"]
+address = 0x82185DE4
+name = "PdHookCustomAsBase"
+registers = ["r3"]
+
+[[midasm_hook]]
+address = 0x82185EBC
+name = "PdHookCustomAsBase"
+registers = ["r3"]
+
+[[midasm_hook]]
+address = 0x82185FAC
+name = "PdHookCustomAsBase"
+registers = ["r3"]
+
+# The shot's spread as the shot is built: online sub_8217C1E0 after its multipliers
+# (loc_8217C358, f30, r28 = the player), offline bgun_calculate_player_shot_spread
+# sub_8217BF88 (0x8217C064, f31, r30 = the player): the sniper fired from the hip spreads.
+[[midasm_hook]]
+address = 0x8217C358
+name = "PdHookSnipeSpreadNet"
+registers = ["r28", "f30"]
+
+[[midasm_hook]]
+address = 0x8217C064
+name = "PdHookSnipeSpreadLocal"
+registers = ["r30", "f31"]
 
 # Just after a shot's sound started (r3 = its handle, r31 = the gset), where the game
-# pitches the Mauler's: the local shot (sub_82179620 loc_821799AC) and a remote
-# player's (sub_82120120 loc_821203B0).
+# pitches the Mauler's: the sniper's shot is pitched. Every player's shot plays through
+# sub_82179620 (loc_821799AC); sub_82120120 (loc_821203B0) is the same for other chrs.
 [[midasm_hook]]
 address = 0x821799AC
 name = "PdHookSnipeShotSound"
@@ -1510,3 +1535,21 @@ registers = ["r3", "r31"]
 address = 0x821203B0
 name = "PdHookSnipeRemoteShotSound"
 registers = ["r3", "r31"]
+
+# The player-hit function sub_821274A0 (the victim's PC replaying a hit) at its shield check
+# (0x821276EC; r28 = the chr, f29 = the hit's shield damage, f30 = the health it takes): a
+# sniper's killing head shot (marked at the entry, main.cpp PdSnipeHitEntry) jumps past the
+# shield to the health part (0x82127730).
+[[midasm_hook]]
+address = 0x821276EC
+name = "PdHookSnipePierceShield"
+registers = ["r28", "f29", "f30"]
+jump_address_on_true = 0x82127730
+
+# ---- TEMP_SNIPE: sniper probe P1 (src/main.cpp) ------------------------------------------
+# bmove_process_input sub_820F2988 after the Horizon Scanner's "always aiming"
+# (loc_820F34A0; r27 = g_Vars): a test switch holds the local player in aim mode.
+[[midasm_hook]]
+address = 0x820F34A0
+name = "PdHookSnipeTestAim"
+registers = ["r27"]

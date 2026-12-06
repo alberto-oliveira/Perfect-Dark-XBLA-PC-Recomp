@@ -132,6 +132,11 @@ inline constexpr Weapon kList[] = {
     // ring and two prongs; first person 0x287 (mesh 0x288, the detonator in it too), thrown,
     // stuck and pickup 0x289 (mesh 0x28A) as model 0x111.
     {0x50, 34, 0x4CE2, "Swap Mine", kFuncMineDetonate, 34, 0x393, 34, 0x287, 0x287, 0x111, 0x289},
+    // The sniper (pd_sniper.h), working name "Longshot": the vanilla Sniper Rifle (weapon 21:
+    // its model, scope, zoom and ammo) with a slow, loud, strong shot that has to be aimed;
+    // secondary: the same shot with the Thermal Imager (pd::sniper::InstallFunctions).
+    // Number and name: solo item 0x42's (text 0x4CE1).
+    {0x42, 21, 0x4CE1, "Longshot", 0, 0, 0, 21},
 };
 constexpr int kCount = int(sizeof(kList) / sizeof(kList[0]));
 

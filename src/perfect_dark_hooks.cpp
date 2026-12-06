@@ -75,7 +75,11 @@ double PdRicoStreamRange(const uint8_t* base, double range);
 double PdCustomPower(const uint8_t* base, uint32_t gset, double damage);
 void PdSnipeTestAim(uint8_t* base, uint32_t gvars);  // TEMP_SNIPE
 void PdSnipeLogDamage(const uint8_t* base, uint32_t chr, uint32_t gset, uint32_t hitpart, double damage);  // TEMP_SNIPE
-void PdSnipeShotSound(PPCContext& ctx, uint8_t* base, uint32_t gset, uint32_t handle, bool remote);  // TEMP_SNIPE
+void PdSnipeProbeSound(PPCContext& ctx, uint8_t* base, uint32_t gset, uint32_t handle, bool remote);  // TEMP_SNIPE
+double PdSnipeDamage(const uint8_t* base, uint32_t gset, uint32_t hitpart, uint32_t* damage_shield, double damage);
+double PdSnipeShotSpread(const uint8_t* base, uint32_t player, double spread);
+bool PdSnipePierceShield(const uint8_t* base, uint32_t chr, double damage, double health_amount);
+void PdSnipeShotSound(PPCContext& ctx, uint8_t* base, uint32_t gset, uint32_t handle);
 void PdSlowHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4);
 void PdSlowHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4);
 bool PdSwapPress(uint8_t* base, uint32_t player);
@@ -842,8 +846,14 @@ void PdHookRicoRenderBeams(PPCRegister& r3) { r3.u64 = PdRicoRenderBeams(HookCon
 // simulant notes who made it (PdSimsNoteDamage, for retaliation). The registers come as
 // arguments: HookContext() is the OUTER hook's context when our own code calls chr_damage
 // (a Carom bounce, the poison).
-void PdHookCustomPower(PPCRegister& r3, PPCRegister& r6, PPCRegister& r7, PPCRegister& r8, PPCRegister& f1) {
+// A sniper shot first gets the damage for the part it hit (r8 = the hit part; r9 = "the
+// shield takes it first", cleared for a killing head shot: main.cpp PdSnipeDamage).
+void PdHookCustomPower(PPCRegister& r3, PPCRegister& r6, PPCRegister& r7, PPCRegister& r8, PPCRegister& r9,
+                       PPCRegister& f1) {
   PdSnipeLogDamage(HookBase(), r3.u32, r6.u32, r8.u32, f1.f64);  // TEMP_SNIPE
+  uint32_t damage_shield = r9.u32;
+  f1.f64 = PdSnipeDamage(HookBase(), r6.u32, r8.u32, &damage_shield, f1.f64);
+  r9.u64 = damage_shield;
   f1.f64 = PdCustomPower(HookBase(), r6.u32, f1.f64);
   PdSimsNoteDamage(HookBase(), r3.u32, r7.u32);
 }
@@ -1021,18 +1031,40 @@ void PdHookChamCloakAlpha(PPCRegister& r3) {
   r3.u64 = uint32_t(pd::cham::CloakAlpha(HookBase(), cham_alpha_chr, int32_t(r3.u32)));
 }
 
+// ---- The sniper (pd_sniper.h) ----------------------------------------------------------
+
+// A shot's spread as the shot is built: online sub_8217C1E0 at 0x8217C358 (f30, r28 = the
+// player), offline bgun_calculate_player_shot_spread at 0x8217C064 (f31, r30 = the player).
+// A sniper fired from the hip gets the hip spread.
+void PdHookSnipeSpreadNet(PPCRegister& r28, PPCRegister& f30) {
+  f30.f64 = PdSnipeShotSpread(HookBase(), r28.u32, f30.f64);
+}
+void PdHookSnipeSpreadLocal(PPCRegister& r30, PPCRegister& f31) {
+  f31.f64 = PdSnipeShotSpread(HookBase(), r30.u32, f31.f64);
+}
+
+// The player-hit function (the victim's PC replaying a hit) at its shield check
+// (0x821276EC; r28 = the chr, f29 = the hit's shield damage, f30 = the health it takes): a
+// sniper's killing head shot jumps past the shield (0x82127730).
+bool PdHookSnipePierceShield(PPCRegister& r28, PPCRegister& f29, PPCRegister& f30) {
+  return PdSnipePierceShield(HookBase(), r28.u32, f29.f64, f30.f64);
+}
+
 // ---- TEMP_SNIPE: sniper probe P1 (main.cpp) ---------------------------------------------
 
 // The input step after the Horizon Scanner's "always aiming" (0x820F34A0; r27 = g_Vars).
 void PdHookSnipeTestAim(PPCRegister& r27) { PdSnipeTestAim(HookBase(), r27.u32); }
 
+
 // Just after a shot's sound started (r3 = its handle, r31 = the gset): the local player's
 // shot (sub_82179620, 0x821799AC) and another player's (sub_82120120, 0x821203B0).
 void PdHookSnipeShotSound(PPCRegister& r3, PPCRegister& r31) {
-  PdSnipeShotSound(HookContext(), HookBase(), r31.u32, r3.u32, false);
+  PdSnipeProbeSound(HookContext(), HookBase(), r31.u32, r3.u32, false);  // TEMP_SNIPE
+  PdSnipeShotSound(HookContext(), HookBase(), r31.u32, r3.u32);
 }
 void PdHookSnipeRemoteShotSound(PPCRegister& r3, PPCRegister& r31) {
-  PdSnipeShotSound(HookContext(), HookBase(), r31.u32, r3.u32, true);
+  PdSnipeProbeSound(HookContext(), HookBase(), r31.u32, r3.u32, true);  // TEMP_SNIPE
+  PdSnipeShotSound(HookContext(), HookBase(), r31.u32, r3.u32);
 }
 
 // ---- Test tools (pd_player.h) ------------------------------------------------------

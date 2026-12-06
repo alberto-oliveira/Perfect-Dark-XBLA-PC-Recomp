@@ -1,0 +1,239 @@
+// Perfect Dark XBLA PC Recomp - the custom sniper rifle (working name "Longshot").
+//
+// A sniper that has to be aimed and hits hard:
+//   - The shot: slow (one every 1.25 s), loud (the DY357 Magnum's sound, pitched down) and
+//     strong: a head shot kills (through a shield, too), a body shot (torso, pelvis) takes
+//     ~70% of the health, an arm or leg ~45%.
+//   - Hip fire: allowed, but the shot flies off in a wide cone (wider than the Shotgun's);
+//     scoped (aiming) it goes where the crosshair is.
+//   - Secondary, "Thermal Imager": the same shot, with the IR scanner's view (later step).
+//
+// A custom weapon (pd_custom_weapons.h) made from the vanilla Sniper Rifle (weapon 21: its
+// model, scope, zoom and ammo). The game glue (settings, hooks, the per-frame work) is in
+// main.cpp and perfect_dark_hooks.cpp; the hook sites in perfect_dark_config.toml,
+// "Sniper". Research notes: docs/research/custom-weapons.md, "Sniper".
+//
+// How each part works, with the game code it uses (N64 decomp names, XBLA addresses):
+//
+// Damage. chr_damage (sub_82128200) multiplies a hit by its hit part: the head (part 8) x4,
+// the torso (15) x2 (200 and 201 are the torso at x0.5 and x0.25 first), anything else x1;
+// a player then loses damage x 0.125 of a full health of 1.0 (probe P1: 1.2 at the head
+// took 0.6). So for each part the shot's damage is set at chr_damage's entry (Damage
+// below) to the share of the health the rules give that part. A head shot sets a damage
+// far over a full health, and clears chr_damage's "damage the shield first" argument (r9)
+// so a shield does not save the victim. chr_damage runs on the shooter's PC only (the
+// victim's PC replays the hit), so all of this is decided there.
+//
+// Hip spread. A shot's direction is the crosshair's plus a random offset scaled by the
+// shot's spread (funcdef +0x20; the sniper's is 0). Online the shot is built by
+// sub_8217C1E0, whose final spread is f30 at 0x8217C358 (r28 = the player); offline by
+// bgun_calculate_player_shot_spread (sub_8217BF88), f31 at 0x8217C064 (r30 = the player).
+// For a sniper held by a player who is not aiming (player+296 insightaimmode == 0) both
+// get the rules' hip spread instead. Online the offset is 0.01 x spread x a random value
+// from -0.5 to 0.5 per axis: the Shotgun's 30 is up to about 8 degrees each way.
+//
+// Sound. The shot's sound is the funcdef's (+0x3A): the Magnum's 0x8066 instead of the
+// sniper's quiet 0x8058, and the Magnum's noise settings (+0x08: how far guards and
+// simulants hear it). Right after the sound starts (sub_82179620 at 0x821799AC, r3 = the
+// sound's handle, r31 = the gset) the game pitches the Mauler's charged shot with
+// sub_8224E368(handle, 16, pitch); the sniper's shot gets the rules' pitch the same way.
+// Every PC plays every player's shot through that path (probe P1), so all hear it pitched.
+//
+// Header-only, C++17.
+#pragma once
+
+#include <algorithm>
+#include <cstdint>
+#include <cstring>
+
+#include "pd_player.h"
+
+namespace pd::sniper {
+
+namespace pl = pd::player;
+
+constexpr uint8_t kWeapon = 0x42;   // the custom weapon's number (pd_custom_weapons.h)
+constexpr uint8_t kSniper = 21;     // its base: the vanilla Sniper Rifle
+constexpr uint8_t kMagnum = 8;      // whose sound and noise its shot uses
+constexpr uint16_t kTextThermal = 0x4C8A;  // its secondary's name: L_GUN_138 "Thermal Imager" (solo only)
+inline const char* const kThermalName = "Thermal Imager";
+
+// ---- Player fields (XBLA) ----------------------------------------------------------------
+constexpr uint32_t kPlayerAimMode = 296;    // u32 insightaimmode: 1 while aiming (scoped)
+constexpr uint32_t kPlayerHealth = 228;     // f32 bondhealth: 1.0 = full
+
+inline bool Holds(const uint8_t* base, uint32_t player) { return player && base[player + pl::kWeapon] == kWeapon; }
+inline bool Aiming(const uint8_t* base, uint32_t player) { return pl::LoadU32(base, player + kPlayerAimMode) != 0; }
+
+// ---- Its two functions --------------------------------------------------------------------
+//
+// Its weapon definition is a copy of the sniper's (pd::custom::Install). The sniper's shot
+// (invfunc_sniperrifle_singleshot: recoil unk24/unk25 6/10 frames, recovery 16, damage 1.2,
+// spread 0) becomes its primary with:
+//   - unk27 = -1 (every shot waits the recoil + the recovery: pd_chameleon.h explains) and
+//     a recovery of 59 frames: one shot every 75 frames, 1.25 s (fire rate 100%);
+//   - the Magnum's sound (+0x3A) and noise settings (+0x08), and a muzzle flash (the
+//     NOMUZZLEFLASH flag, 0x2000 in +0x10, cleared).
+// Its secondary is a copy of that shot named "Thermal Imager": the trigger fires the same
+// shot in both functions; the function itself switches the view (later step). It replaces
+// the sniper's Crouch (a special function, which only works for weapon 21 anyway).
+// Struct funcdef_shoot: +0x04 u16 name, +0x08 noise settings, +0x10 flags, +0x18 s8
+// recoverytime60, +0x1C f32 damage, +0x20 f32 spread, +0x24..+0x27 s8 unk24..unk27,
+// +0x3A u16 shoot sound, +0x3C u8 penetration.
+constexpr uint32_t kDefPrimary = 0x14;
+constexpr uint32_t kDefSecondary = 0x18;
+constexpr uint32_t kFuncSize = 0x40;
+constexpr uint32_t kFuncName = 0x04;
+constexpr uint32_t kFuncNoise = 0x08;
+constexpr uint32_t kFuncFlags = 0x10;
+constexpr uint32_t kFuncRecovery = 0x18;
+constexpr uint32_t kFuncUnk27 = 0x27;
+constexpr uint32_t kFuncSound = 0x3A;
+constexpr uint32_t kFuncFlagNoMuzzleFlash = 0x2000;
+constexpr int8_t kRecovery60 = 59;
+constexpr int32_t kClip = 5;  // its clip as made (the sniper's is 8)
+
+inline uint32_t g_primary = 0;    // its two functions' definitions
+inline uint32_t g_secondary = 0;
+
+template <typename Alloc>
+inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, Alloc alloc) {
+  const uint32_t def = pl::LoadU32(base, weapons_table + kWeapon * 4);
+  const uint32_t magnum = pl::LoadU32(base, weapons_table + kMagnum * 4);
+  if (!def || !magnum) return;
+  const uint32_t shot = pl::LoadU32(base, def + kDefPrimary);         // the sniper's shot
+  const uint32_t magnum_shot = pl::LoadU32(base, magnum + kDefPrimary);
+  if (!shot || !magnum_shot) return;
+  const uint32_t primary = alloc(kFuncSize);
+  const uint32_t secondary = alloc(kFuncSize);
+  if (!primary || !secondary) return;
+  std::memcpy(base + primary, base + shot, kFuncSize);
+  base[primary + kFuncUnk27] = uint8_t(int8_t(-1));  // every shot waits its recovery
+  base[primary + kFuncRecovery] = uint8_t(kRecovery60);
+  std::memcpy(base + primary + kFuncSound, base + magnum_shot + kFuncSound, 2);  // the Magnum's bang
+  pl::StoreU32(base, primary + kFuncNoise, pl::LoadU32(base, magnum_shot + kFuncNoise));
+  pl::StoreU32(base, primary + kFuncFlags, pl::LoadU32(base, primary + kFuncFlags) & ~kFuncFlagNoMuzzleFlash);
+  // The secondary: the same shot under the Thermal Imager's name.
+  std::memcpy(base + secondary, base + primary, kFuncSize);
+  base[secondary + kFuncName] = uint8_t(kTextThermal >> 8);
+  base[secondary + kFuncName + 1] = uint8_t(kTextThermal);
+  pl::StoreU32(base, def + kDefPrimary, primary);
+  pl::StoreU32(base, def + kDefSecondary, secondary);
+  g_primary = primary;
+  g_secondary = secondary;
+}
+
+// ---- The rules (the host's, online: a later step) ---------------------------------------
+struct Rules {
+  bool head_kill = true;       // a head shot kills, through a shield too
+  int32_t body_pct = 70;       // a torso hit's share of a full health, %
+  int32_t limb_pct = 45;       // an arm or leg hit's share, %
+  int32_t hip_spread = 45;     // the spread when not aiming (the Shotgun's is 30)
+  float pitch = 0.85f;         // the shot sound's pitch (1 = the Magnum's own)
+  int32_t power = 100;         // its shots' damage, % (pd_weapon_tuning.h)
+  int32_t fire_rate = 100;     // how soon it fires again, % (100: one shot every 1.25 s)
+  int32_t clip = kClip;        // its clip
+};
+inline Rules g_rules;
+
+// ---- Damage -------------------------------------------------------------------------------
+// Hit parts (N64 HITPART_*) and chr_damage's multiplier for each.
+constexpr uint32_t kHitPelvis = 7;
+constexpr uint32_t kHitHead = 8;
+constexpr uint32_t kHitTorso = 15;
+constexpr uint32_t kHitGeneral = 200;      // torso x0.5
+constexpr uint32_t kHitGeneralHalf = 201;  // torso x0.25
+constexpr uint32_t kHitGun = 100;          // the gun in the hand: no damage
+constexpr uint32_t kHitHat = 110;          // no damage
+constexpr double kHealthPerDamage = 0.125;  // a player loses damage x 0.125 of a full health (1.0)
+constexpr double kKillDamage = 100.0;       // far beyond a full health at any multiplier
+
+inline double PartMultiplier(uint32_t hitpart) {
+  switch (hitpart) {
+    case kHitHead: return 4.0;
+    case kHitTorso: return 2.0;
+    case kHitGeneral: return 1.0;      // 0.5 x torso
+    case kHitGeneralHalf: return 0.5;  // 0.25 x torso
+    case kHitGun:
+    case kHitHat: return 0.0;
+    default: return 1.0;  // arms and legs
+  }
+}
+
+// The damage a sniper shot should give chr_damage for hit part `hitpart`, before the
+// power setting. `*damage_shield` is chr_damage's "the shield takes it first" argument:
+// cleared for a killing head shot. Returns `damage` unchanged for the parts that take none.
+inline double Damage(const Rules& r, uint32_t hitpart, double damage, uint32_t* damage_shield) {
+  const double mult = PartMultiplier(hitpart);
+  if (mult <= 0.0) return damage;
+  if (hitpart == kHitHead && r.head_kill) {
+    *damage_shield = 0;
+    return kKillDamage;
+  }
+  // The body: the head (when it does not kill), the torso and the pelvis; the rest (1-6
+  // the legs, 9-14 the arms) are limbs.
+  const bool body = hitpart == kHitHead || hitpart == kHitTorso || hitpart == kHitPelvis ||
+                    hitpart == kHitGeneral || hitpart == kHitGeneralHalf;
+  const double share = double(std::clamp(body ? r.body_pct : r.limb_pct, 0, 1000)) / 100.0;
+  return share / (mult * kHealthPerDamage);
+}
+
+// ---- The victim's PC: a marked hit ------------------------------------------------------
+//
+// The shooter's PC decides the damage, but the victim's PC applies it: chr_damage sends the
+// hit (sub_822ABD68 at 0x8212A598) and the victim's PC replays it in the player-hit
+// function sub_821274A0. The message carries two 8-bit numbers: the damage for the shield
+// (f1, (byte + 1) / 32, at most 8) and the health it takes (f2, (byte + 1) / 256, at most
+// 1.0: a full health). At its shield check (0x821276EC) the replay spends the WHOLE hit on
+// the victim's own shield if it has any (test snipe-r1: a head shot "through the shield"
+// only took the client's shield); the shooter's "damage the shield first" (r9) only changes
+// the damage it sends. So the victim's PC must know the hit is a sniper's:
+//   - the shooter's PC sends every sniper hit marked: disarm flag 1 with blur code 0 (main.cpp
+//     PdSnipeHitSend). That pair is also the Unarmed punch's disarm, but a punch never comes
+//     from a player holding the sniper: the victim's PC tells them apart by the attacker's
+//     weapon (HeldRecently: holding it now, or in the last 3 s, as the hit may arrive just
+//     after a weapon switch). The Swap Mine's mark is the same pair; its attacker holds the
+//     Swap Mine instead.
+//   - at the replay's entry the mark is noted (g_marked) and the disarm cleared, before the
+//     game disarms anyone;
+//   - at the shield check a marked hit that takes a full health (only a killing head shot,
+//     unless the body share is set to 100% or more) jumps past the shield (to 0x82127730),
+//     so the victim loses the health and dies.
+struct Marked {
+  bool on = false;
+  int attacker = -1;  // this PC's number of the shooter (players 0-7, simulants 8 and up)
+};
+inline Marked g_marked;
+
+// When each player was last seen holding the sniper (level frame + 1; 0 = never this match).
+inline uint32_t g_held_frame[8] = {};
+constexpr uint32_t kHeldGraceFrames = 180;  // 3 s
+
+inline bool HeldRecently(const uint8_t* base, int n, uint32_t frame) {
+  if (n < 0 || n > 7) return false;  // simulants: a later step
+  if (Holds(base, pl::Player(base, n))) return true;
+  return g_held_frame[n] != 0 && frame + 1 - g_held_frame[n] <= kHeldGraceFrames;
+}
+
+// Once a frame: who holds it now.
+inline void NoteHolders(const uint8_t* base, uint32_t frame) {
+  for (int n = 0; n < 8; ++n) {
+    if (Holds(base, pl::Player(base, n))) g_held_frame[n] = frame + 1;
+  }
+}
+
+constexpr double kFullHealthAmount = 0.999;  // a hit's health amount this big takes a full health
+
+// At the replay's shield check: true = skip the shield (a marked hit that kills).
+inline bool PierceShield(double health_amount) {
+  return g_marked.on && g_rules.head_kill && health_amount >= kFullHealthAmount;
+}
+
+// ---- Hip spread ---------------------------------------------------------------------------
+// The spread for a shot of `player` whose spread so far is `spread`.
+inline double ShotSpread(const uint8_t* base, uint32_t player, double spread) {
+  if (!Holds(base, player) || Aiming(base, player)) return spread;
+  return double(std::clamp(g_rules.hip_spread, 0, 500));
+}
+
+}  // namespace pd::sniper

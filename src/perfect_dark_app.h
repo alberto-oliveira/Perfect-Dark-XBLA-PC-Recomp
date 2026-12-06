@@ -58,6 +58,7 @@
 #include "pd_slow.h"           // the Slow Gun: a slowed player aims slower
 #include "pd_chameleon.h"      // the Chameleon: its Sonar Pulse markers
 #include "pd_swap.h"           // the Swap Mine: its charge and markers
+#include "pd_sniper.h"         // the sniper: its secondary's name
 #include "pd_stages.h"         // pd_solo_stages: the solo mission stages as arenas
 #include "pd_custom_maps.h"    // custom maps: new stages in free test slots
 #include "pd_weapon_settings.h"  // the custom weapons' settings, commented, in perfect_dark.toml
@@ -5334,6 +5335,11 @@ class PerfectDarkApp : public rex::ReXApp {
     const bool thrown = OverrideText(mem, pd::swap::kTextThrow, throw_text.c_str());
     REXLOG_INFO("[custom] Swap Mine primary: text 0x{:04X} = \"{}\"{}", pd::swap::kTextThrow, pd::swap::kThrowName,
                 thrown ? "" : " FAILED (text id not loaded)");
+    // The sniper's secondary (pd_sniper.h): the IR scanner's function text, solo-only.
+    const std::string thermal_text = std::string(pd::sniper::kThermalName) + "\n";
+    const bool thermal = OverrideText(mem, pd::sniper::kTextThermal, thermal_text.c_str());
+    REXLOG_INFO("[custom] sniper secondary: text 0x{:04X} = \"{}\"{}", pd::sniper::kTextThermal,
+                pd::sniper::kThermalName, thermal ? "" : " FAILED (text id not loaded)");
   }
 
   static void OverrideLobbyLabels(rex::memory::Memory* mem) {
