@@ -1119,6 +1119,155 @@ any model with new parts:
 The Callisto's third-person model points along -x (its rounded shell is the front, the
 long dotted tail the back), as the other guns do.
 
+## Sniper (branch sniper, 2026-12-06)
+
+A better Sniper Rifle (weapon 0x42, working name Longshot, base the vanilla sniper 21):
+slow and strong, Magnum sound pitched down, pierces glass and one player, huge spread
+from the hip, discrete zoom 10x/30x/50x, secondary "Thermal Imager" (the IR scanner),
+hit punch for the victim, a partial camo while scoped (double damage taken).
+
+### Static research (XBLA addresses)
+
+- **Sniper data:** weapondef 0x825D1A30. Primary 0x825D19C8 (recovery 16, damage 1.2,
+  spread 0, sound +0x3A = 0x8058, penetration +0x3C = 1, NOMUZZLEFLASH); secondary
+  0x825D1A08 = the Crouch special (HANDATTACKTYPE_CROUCH); aimsettings 0x825D19A8 (flags
+  +0x1C = 5: MANUALZOOM | ACCURATESINGLESHOT). Magnum def 0x825CF0B0 (sound 0x8066).
+- **Zoom:** `gunzoomfovs[3]` at player+5916 (0 = sniper, 1 = Farsight, 2 = Horizon
+  Scanner; starts at 15), `zoominfovy` (the view's fov) at player+6256.
+  `gset_get_gun_zoom_fov` sub_82185DD0, `gset_zoom_out` sub_82185E98, `gset_zoom_in`
+  sub_82185F88 (clamp 2..60), called in `bmove_process_input` sub_820F2988 at 0x820F4248
+  (out) / 0x820F425C (in); the final fov goes to `player_tween_fov_y` at 0x820F4450.
+  Zoom = 60 / fov: 10x/30x/50x = fov 6/2/1.2.
+- **Aim mode:** `insightaimmode` = player+296 (hold mode stores it at 0x820F33DC, toggle at
+  0x820F3450, the Horizon Scanner forces it at 0x820F349C). Shot spread: final f31 at
+  0x8217C064 in `bgun_calculate_player_shot_spread` sub_8217BF88.
+- **Hit parts:** chr_damage (r8) multiplies head = **8** by 4 and torso = **15** by 2
+  (200/201 count as torso, 100/110 do nothing); the earlier note that 15 is the head was
+  wrong. chr_test_hit sub_82113B98, hit_create sub_821F8078, chr_hit sub_8210BB58.
+- **Glass:** shot_calculate_hits lets shots through breakable glass already (it does not
+  slow the bullet); obj_attachment_test_hit sub_8220B618 (bulletproof / slows-bullet),
+  obj_hit sub_822222B0, obj_damage sub_82220930 (glass branch 0x82220CBC), glass_destroy
+  sub_8220B388; hit loop 0x821FC030..0x821FC194 (hits[] at r1+364, 104 B; penetration
+  360(r1)).
+- **Shot sound:** getter sub_82186628 (funcdef +0x3A); played at 0x82179998 (snd_start
+  sub_82242028, handle in r3); the Mauler's pitch right after: sub_8224E368(handle, 16,
+  f32 pitch bits), loc_821799AC (r31 = the gset). Same pattern in sub_82120120
+  (0x821203B0).
+- **IR scanner:** device bit 0x08 in player+196 (devicesinhibit +7292). Lens in the HUD
+  render sub_820FC6E0 (IR branch 0x820FC928), players red in chr_render sub_821130D8
+  (0x82113500), cloak skipped under IR (0x8211331C). Function name text: L_GUN_138
+  0x4C8A "Thermal Imager" (solo only).
+
+### Probe P1 (TEMP_SNIPE, scenario snipe-probe, 2 copies; logs host 616, client 567)
+
+- Hit parts verified: a scoped shot at the client's eyes = hit part 8, 40 units lower = 15.
+- Health is a float at player+228 (full = 1.0); a hit takes damage x part multiplier x
+  0.125: head 1.0 -> 0.402 (1.2 x 4 x 0.125), chest 0.402 -> 0.105 (1.2 x 2 x 0.125).
+- Writing gunzoomfovs[0] = 6 / 2 / 1.2 while aiming tweens the view to that fov (about 2
+  degrees a frame); 1.2 (below the game's own clamp) draws fine and the HUD reads 50.00X.
+- The other player's shot sounds on the client went through the LOCAL path too
+  (0x821799AC): one hook pitches every PC's copy of the shot. sub_8224E368 with pitch 0.7
+  ran without trouble (the sound itself is for the ear).
+- IR (device 0x08 kept on by a test switch) draws on Plume: binocular lens, red scanlines,
+  the client solid red.
+- Marker for the victim's PC: (disarm 1, blur 0) as the Swap Mine's, told apart from an
+  Unarmed punch by the attacker holding the sniper (a sniper holder cannot punch).
+
+### Implementation notes (steps 2-9, 2026-12-06)
+
+All code is in `src/pd_sniper.h` (header comments per mechanism), wired from `src/main.cpp`
+(`PdSnipe*`) and `src/perfect_dark_hooks.cpp`; one scenario per step in `tools/test-scripts/snipe-*`.
+
+- **Weapon (R1):** registry entry 0x42 (base and look 21). The primary is a copy of the
+  rifle's shot: unk27 = -1 and recovery 59 (one shot every 75 frames), the Magnum's sound
+  and noise, a muzzle flash, penetration 2. The secondary is the same shot named "Thermal
+  Imager" (it replaces the Crouch special).
+- **Damage (R1):** at chr_damage's entry on the shooter's PC: head (part 8) kills, body
+  (torso 15, pelvis 7, 200/201; the head too when head_kill is off) takes body_pct of a full
+  health, limbs limb_pct.
+  A head kill through a shield needs the victim's PC too: its replay sub_821274A0 spends the
+  whole hit on its own shield at 0x821276EC, so a marked hit (disarm 1 + blur 0 from a
+  sniper holder, the Swap Mine's pair) with a full health amount jumps to 0x82127730.
+- **Hip spread (R1):** networked shots are built by sub_8217C1E0 (spread f30 at 0x8217C358);
+  offline 0x8217C064 (f31). A holder who is not aiming gets hip_spread.
+- **Sound (R1):** pitched at 0x821799AC (every player's shot on every PC) and 0x821203B0.
+- **Zoom (R2):** the zoom input is the **left stick Y while aiming**: the pad reader
+  sub_8225D9F8 turns stick Y > 10000 into pad bit 0x00800000 (zoom in) and < -10000 into
+  0x00400000 (out); bmove_process_input reads them at 0x820F3B58 into the movedata's zoom
+  speeds 244(r1) / 240(r1). A hook at 0x820F4238 jumps past the continuous zoom (to
+  0x820F4260) and steps one level per push. The gset zoom functions take 0x42 as the rifle
+  (AsBase at 0x82185DE4 / 0x82185EBC / 0x82185FAC).
+- **Glass (R3):** obj_damage gets the weapon as 0x42 in r6 (r30 later). At its glass check
+  0x82220CF0 (pane damage s16 obj+76, its most obj+78) the damage is raised to the most:
+  every pane the shot crosses breaks; the game sends each break to the other PCs.
+  Penetration 2 gives collateral (one shot hit two players in line). Bulletproof glass is
+  not handled (no arena with it). **A pane on a map with no portals crashes the game when
+  it breaks** (its tick calls the portal function, sub_820E8BD0, for portal 0): test maps
+  need two rooms and a connection.
+- **Hit punch (R4):** at the replay's shield check (0x821276EC) on the victim's PC: the push
+  vector at 88/96(r1) is added (knockback - 1) more times x the game's 0.75 (f32 at
+  0x82002214) to player+388 / +396; blur on chr+728; a view kick through the app's look
+  path; a red ImGui flash (not in F12 screenshots). The game's own damage display timer is
+  player+252 (sub_820F8058, a per-damage-type table at 0x825C3CC0, 28 B a row).
+- **Thermal (R5):** IR device bit 0x08 every frame while the sniper is held with the second
+  function. **The selected function is a bit in the player config's gunfuncs (cfg+199,
+  bit = weapon - 1, under the custom weapon's FuncBitWeapon)**; player+5547 is a flags byte,
+  not the function.
+- **Camo (R6):** the Chameleon's three RCP120 cloak hooks (0x8217CF08, 0x8217CF2C,
+  0x8210904C) also serve the sniper while it is scoped with the first function. **The gun
+  tick at 0x8217CF08 runs for every player on a PC**, so the camo flag is set per tick and
+  only the local player can want it. The cloak alpha (0x82109394) of a sniper holder is
+  raised to (100 - camo_pct)% + the shimmer; a hit on a cloaked holder does camo_damage
+  times the damage (chr_damage's entry, shooter's PC). Like any cloak it hides the player
+  from the radar and its name tag.
+- **Crouch while scoped:** bmove_process_input reads the crouch keys while aiming only for
+  weapons 21 and 22 (`cmpwi r3,21` at 0x820F3BC0, loc_820F3BB0); a PdHookCustomAsBase there
+  lets the sniper crouch. Each press goes one height down (stand, duck, squat).
+- **Thermal colours:** the IR scanner tints chrs (255, 0, 0, 128) in chr_render
+  (stored at 96..108(r1), branch at 0x8211352C) and the first-person hands 0xFF000080
+  (sub_821761F8, r28 at 0x82176768). Its lens sub_8215A388 (N64 bview_draw_ir_lens) redraws
+  each row in up to three spans of a 640-wide space, multiplied by a colour (r4 at the
+  sub_822501E8 calls): a flickering (v, 0, 0) at 0x8215A6CC, and 0xEE0000FF at 0x8215A778
+  for a band [320, 320 + w(row)]. Under Thermal the tints become orange and both lens colours
+  let green and blue through in one ratio (a multiply can't keep the rooms red and the bodies
+  orange: the rooms carry green), so the picture is a heat palette: dim amber rooms, solid
+  orange bodies.
+- **Heat sources (Thermal):** placed mines, Laptop sentries, thrown Dragons and landed Detonator bolts are drawn
+  in the bodies' solid heat orange (render colour 0xFFAA3CFF). Where: obj_render sub_82219F50 builds the object's
+  colour, calls scenario_highlight_prop (0x8221A450), THEN rewrites it for the vision modes (visionmode player+16
+  == 1 uses epcol player+632..634; under IR, objects with obj+64 bit 0x01000000 or obj+16 bit 0x40000000 get
+  (0,0,0,70)) and packs it into the render data (184(r1) = renderdata+0x38, 0x8221A67C): a colour set in the
+  highlight hook is lost under IR. The model draw sub_82219A70(prop, renderdata, xlupass) calls model_render at
+  0x82219E0C (r25 prop, r27 renderdata) and then itself for each child (prop+28, next +32) with the SAME render
+  data: the hook goes around that call (set, then restore at 0x82219E10). A thrown Dragon (self destruct):
+  weapon 15, gunfunc obj+95 = 1, timer240 counts down from ~900 to 0 and stays 0 (armed); armed, it killed a
+  player 200 units away. The first version drew screen-space points instead (5925ccb). Props: the active list
+  g_Vars+1376 and the paused list g_Vars+1400 (both linked by prop+32; +1384 is the FREE
+  list), and each prop's children (first at prop+28, then +32): a mine that lands against a
+  crate becomes the crate's child. Held guns are children of their chr/player prop. A
+  deployed sentry is an object prop (type 1) of object type 13 (OBJTYPE_AUTOGUN); `hidden`
+  0x90 while it flies, 0x00020010 once stuck. A placed mine: weapon prop (type 4), its
+  timer240 (obj+98) counting; a dropped mine (a pickup) has timer -1 and `hidden` 0x00100000
+  (owner in bits 28-31).
+  A Detonator bolt: weapon prop, weapon 86 (the bolt object), in pd::crossbow::g_detonator_bolts
+  (every PC tags each Detonator shot, its own or replayed), timer240 -1 while flying, 0 once
+  landed. A bolt in the floor turned up as another prop's child; one stuck in a player hangs
+  from the player prop, so chr/player children are searched for bolts only.
+- **Heat trails (step 11):** every PC records each other chr's feet (chr+0xB8 ground, prop
+  x/z) every 10 level frames, alternating left/right, for trail_seconds. While Thermal is on
+  they are drawn as ImGui dots, projected with the view's real fov (zoominfovy, player+6256;
+  cham::MarkerAt takes a fov now). Each on-screen footprint gets a line test from the camera
+  (sub_820E4E88, walls and doors) every 6 frames, so walls hide them.
+- **Rules and simulants (R7):** host blob "SNIP" (version 2 since the heat trails, 20 u16s). Simulants fire it as
+  the rifle (BotAs 21, primary only); their hits are marked too (HeldRecently knows
+  simulants, or a simulant's hit would arrive as a real disarm). botact_get_shoot_interval60
+  sub_820CD540 gives a simulant only the shot's recoil (unk24 + unk25) between shots: a hook
+  at 0x820CD5A8 adds the sniper's recovery.
+- **Model:** `tools/models/make_sniper.py` (files 0x28B-0x28E, slots 0xD11/0xD12, model
+  0x19F). The rifle's high-detail first-person file 0x38C links mesh 0xA32 (low detail
+  0x4CD -> 0xA31); its third-person model is 268 (0x10C) = file 0x35F -> mesh 0x85E
+  (third-person file = model number + 0x253). Both atlases share one layout (1024 px).
+
 ## Test tools added (branch weapon-research)
 
 The pipe commands `give`, `equip`, `look`, `face <player|gamertag> [verta]`,

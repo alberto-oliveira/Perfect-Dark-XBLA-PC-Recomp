@@ -1,0 +1,60 @@
+# Scenario "snipe-r1" (2 copies): the sniper's damage and hip spread. The host fires the
+# sniper (0x42) at the client down stage 67's corridor (~680 units), scoped
+# (pd_sniper_test_scoped): (1) at the head while the client has a shield: a kill through
+# the shield; after the client's respawn (2) at a leg: ~45% of its health, (3) at the
+# chest: the rest (a kill); after another respawn (4) three shots at the chest from the
+# hip: the spread should make most of them miss. Read: "[sniper] hit part" lines on the
+# host, "[snipe] TEMP health" lines on the client, the kill messages. Runs after
+# lobby-host.txt.
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+give 0x42
+equip 0x42
+waitsignal placed1 1 60
+tp -423 -600 603
+look 90 0
+cvar pd_sniper_test_scoped true
+wait 1500
+aimat Zqclient 0
+wait 500
+log snipe-r1: (1) head shot through the shield
+trig 0 255 100
+wait 2000
+signal shot1
+waitsignal placed2 1 90
+aimat Zqclient -65
+wait 500
+log snipe-r1: (2) leg shot
+trig 0 255 100
+wait 2000
+aimat Zqclient -40
+wait 500
+log snipe-r1: (3) chest shot
+trig 0 255 100
+wait 2000
+signal shot3
+waitsignal placed3 1 90
+cvar pd_sniper_test_scoped false
+wait 1500
+aimat Zqclient -40
+wait 500
+log snipe-r1: (4) three chest shots from the hip
+trig 0 255 100
+wait 1600
+aimat Zqclient -40
+wait 200
+trig 0 255 100
+wait 1600
+aimat Zqclient -40
+wait 200
+trig 0 255 100
+wait 2000
+shot r1-hip
+signal done
+wait 2000
+log snipe-r1: END

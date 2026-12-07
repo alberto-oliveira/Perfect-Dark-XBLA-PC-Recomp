@@ -1,0 +1,84 @@
+# Scenario "snipe-heat" (2 copies): Thermal's heat sources (placed mines, Laptop sentries,
+# thrown Dragons, landed Detonator bolts), drawn in the bodies' heat orange.
+# Weapon slots: Proximity Mines (MP table index 31 = 0x1F), so mine pickups lie around too
+# (they must not glow). From stage 67's corridor the host deploys a Laptop Gun sentry (14)
+# down the corridor, throws a remote mine (34) in front of itself and shoots a Detonator
+# Crossbow (0x51) bolt into the floor further on, throws a Dragon in its self-destruct
+# function, then turns Thermal on looking down the corridor: all four are heat sources,
+# seen in orange. Then it moves behind a wall: hidden. The client waits behind that wall,
+# out of the sentry's sight. Read the "[snipe] TEMP prop" lines (heat 1 for each source)
+# and the heat-on screenshot. Runs after lobby-host.txt.
+
+cvar pd_mp_weapons 31,31,31,31,31,31,31,31,31,31
+pokeb 826418B0 1F
+pokeb 826418B1 1F
+pokeb 826418B2 1F
+pokeb 826418B3 1F
+pokeb 826418B4 1F
+pokeb 826418B5 1F
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+cvar pd_sniper_test_trails true
+cvar pd_sniper_test_props true
+waitsignal hidden 1 60
+tp -423 -600 603
+look 90 -10
+give 14
+equip 14
+wait 2500
+log snipe-heat: (1) deploy a Laptop sentry
+btn rb                       # the second function: deploy as a sentry gun
+wait 1500
+trig 0 255 150
+wait 2500
+look 90 -30
+give 34
+equip 34
+wait 2500
+log snipe-heat: (2) throw a remote mine
+trig 0 255 150
+wait 2000
+give 0x51
+equip 0x51
+look 90 -20
+wait 2500
+log snipe-heat: (2b) shoot a Detonator bolt into the floor
+trig 0 255 150
+wait 2000
+give 15
+equip 15
+look 90 8                    # a long throw: it lands far down the corridor (armed, it
+wait 2500                    # killed the host from 200 units)
+log snipe-heat: (2c) throw a Dragon (self destruct)
+btn rb                       # the second function: self destruct (thrown as a proximity mine)
+wait 1500
+trig 0 255 150
+wait 2000
+give 0x42
+equip 0x42
+look 90 -12
+wait 2000
+log snipe-heat: (3) Thermal on, facing them
+cvar pd_sniper_test_func 1
+wait 3000
+shot heat-on
+look 90 -30
+wait 1500
+shot heat-low
+log snipe-heat: (4) behind a wall
+tp -423 -600 -100
+look 90 0
+wait 3000
+log snipe-heat: (5) Thermal off
+cvar pd_sniper_test_func 0
+wait 2000
+cvar pd_sniper_test_func -1
+cvar pd_sniper_test_props false
+cvar pd_sniper_test_trails false
+signal done
+wait 1000
+log snipe-heat: END

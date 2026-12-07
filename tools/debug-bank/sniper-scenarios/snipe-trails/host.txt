@@ -1,0 +1,47 @@
+# Scenario "snipe-trails" (2 copies): the sniper's heat trails. The host holds the sniper
+# with Thermal (pd_sniper_test_func 1) and logs the trails' counts once a second
+# (pd_sniper_test_trails: footprints, how many the last line test saw, dots drawn, line
+# tests and hidden ones). (1) The client walks toward the host down stage 67's corridor:
+# footprints appear and are drawn, also scoped (the dots follow the zoomed view). (2) The host moves where walls stand between it and the
+# trail: the footprints are hidden. (3) Thermal off: no dots. ImGui dots are not in F12
+# screenshots, so the dots are read from the log. Runs after lobby-host.txt.
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+give 0x42
+equip 0x42
+cvar pd_sniper_test_trails true
+waitsignal placed 1 60
+tp -423 -600 603
+look 90 0
+cvar pd_sniper_test_func 1
+wait 1000
+log snipe-trails: (1) the client walks
+signal walk
+waitsignal walked 1 60
+wait 1500
+shot trails-seen
+log snipe-trails: (1b) scoped (10x: fov 6), looking down at the trail
+look 90 -18
+cvar pd_sniper_test_scoped true
+wait 1500
+cvar pd_sniper_test_scoped false
+look 90 0
+wait 500
+log snipe-trails: (2) host behind a wall
+tp -423 -600 -100
+look 90 0
+wait 2000
+shot trails-wall
+log snipe-trails: (3) Thermal off
+cvar pd_sniper_test_func 0
+wait 2000
+cvar pd_sniper_test_func -1
+cvar pd_sniper_test_trails false
+signal done
+wait 1000
+log snipe-trails: END

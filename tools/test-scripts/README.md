@@ -41,7 +41,7 @@ Blank lines are skipped, and `#` starts a comment, either on its own line or aft
 
 | Command | |
 |---|---|
-| `btn <a\|b\|x\|y\|start\|back\|up\|down\|left\|right\|lb\|rb> [ms]` | press a button |
+| `btn <a\|b\|x\|y\|start\|back\|up\|down\|left\|right\|lb\|rb\|ls\|rs> [ms]` | press a button (ls / rs = a stick press) |
 | `stick <lx> <ly> <ms>` / `rstick <x> <y> <ms>` | hold a stick (raw values, -32768..32767) |
 | `trig <left> <right> <ms>` | hold the triggers (0..255) |
 | `wait <ms>` | pause the script |
@@ -85,6 +85,7 @@ join order (the local player is always 0), so scripts are safer with names.
 | `equip <weapon>` | switch to a weapon the player has |
 | `look <theta> <verta>` | set the view angles (degrees; verta up from the horizon) |
 | `face <player> [verta] [turn]` | aim at that player's chest (or in its direction, at that vertical angle), then turn `turn` degrees (its sign picks the side) |
+| `aimat <player> <dy>` | turn to a player's eyes, `dy` units above or below them (0 head, -40 chest, -65 pelvis) |
 | `tp <x> <y> <z> [theta]` | move there (onto the floor below that point), facing theta |
 | `tp near <player> <distance>` | move to `distance` units in front of that player, facing them |
 | `pos [tag]` | log every player's position, room, view, weapon and knockback speed |
@@ -162,6 +163,18 @@ current menu, and the selected option of an open dropdown.
   - `swap-rules` (2 copies): the host sets every `pd_swap_*` setting away from its
     default; the client logs the host's values.
   - `swap-shoot` (2 copies): the client shoots the host's mine (gone on both PCs).
+- The sniper (0x42, `src/pd_sniper.h`):
+  - `snipe-handson` (2 copies, `-ExtraArgs pd_file_override`, make_sniper.py's files
+    installed, the Sniper Range exported): no simulants; both players get the sniper and a
+    Falcon 2 on the Sniper Range, with sniper pickups in every slot, then play by hand.
+  - `snipe-rules` (2 copies): the host sets every `pd_sniper_*` setting away from its
+    default; the client logs the host's values.
+  - The development scenarios (snipe-probe, -r1, -zoom, -glass, -punch, -thermal, -camo,
+    -bots, -skin, -trails, -heat, -crouch) used the removed test switches; they are in
+    `tools/debug-bank/sniper-scenarios/`.
+- The Sniper Range (`tools/maps/maps/range.py`, exported to
+  `game/DataFiles/custom_maps/zz_range` so it comes after the Atrium and Spires: row 29,
+  stage 63): a 30 m hall of two rooms with three glass panes across it.
 
 - Custom maps (the Atrium is the Arena list's first custom map: row 27, stage 0x3A):
   - `atrium-handson` (2+ copies): start a match on the Atrium, then play by hand.

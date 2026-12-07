@@ -20,6 +20,7 @@
 #include "pd_ricochet.h"        // the Ricochet Laser
 #include "pd_slow.h"            // the Slow Gun
 #include "pd_chameleon.h"       // the Chameleon
+#include "pd_sniper.h"          // the sniper's camo (it shares the Chameleon's cloak hooks)
 #include "pd_swap.h"            // the Swap Mine
 #include "pd_file_override.h"   // custom gun models: loose files over packed ones
 #include "pd_chr.h"             // simulants
@@ -73,6 +74,13 @@ void PdRicoShot(PPCContext& ctx, uint8_t* base);
 uint32_t PdRicoRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 double PdRicoStreamRange(const uint8_t* base, double range);
 double PdCustomPower(const uint8_t* base, uint32_t gset, double damage);
+double PdSnipeDamage(const uint8_t* base, uint32_t gset, uint32_t hitpart, uint32_t* damage_shield, double damage);
+double PdSnipeShotSpread(const uint8_t* base, uint32_t player, double spread);
+bool PdSnipePierceShield(uint8_t* base, uint32_t sp, uint32_t chr, double damage, double health_amount);
+bool PdSnipeZoom(uint8_t* base, uint32_t sp, uint32_t gvars);
+void PdSnipeGlass(uint8_t* base, uint32_t obj, uint32_t weapon, uint32_t playernum);
+double PdSnipeCamoDamage(const uint8_t* base, uint32_t chr, double damage);
+void PdSnipeShotSound(PPCContext& ctx, uint8_t* base, uint32_t gset, uint32_t handle);
 void PdSlowHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4);
 void PdSlowHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4);
 bool PdSwapPress(uint8_t* base, uint32_t player);
@@ -692,11 +700,18 @@ void PdHookCustomHeldGunBefore(PPCRegister& r3, PPCRegister& r31) {
   const uint32_t obj = pd::custom::LoadU32(base, prop + 4);
   if (!obj) return;
   const uint32_t at = r3.u32 + 0x38;
-  uint32_t tint, strength;
-  if (!ObjectOverlay(base, obj, tint, strength)) return;
+  uint32_t rgba;
+  if (pd::sniper::ShowsHeat(base, prop, true)) {
+    // A Detonator bolt stuck in a player, under Thermal: solid heat orange, as the body.
+    rgba = pd::sniper::HeatRgba();
+  } else {
+    uint32_t tint, strength;
+    if (!ObjectOverlay(base, obj, tint, strength)) return;
+    rgba = pd::custom::TintRgba(pd::custom::LoadU32(base, at), tint, strength);
+  }
   held_colour_saved = pd::custom::LoadU32(base, at);
   held_colour_changed = true;
-  pd::custom::StoreU32(base, at, pd::custom::TintRgba(held_colour_saved, tint, strength));
+  pd::custom::StoreU32(base, at, rgba);
 }
 void PdHookCustomHeldGunAfter(PPCRegister& r30) {
   if (!held_colour_changed) return;
@@ -839,7 +854,14 @@ void PdHookRicoRenderBeams(PPCRegister& r3) { r3.u64 = PdRicoRenderBeams(HookCon
 // simulant notes who made it (PdSimsNoteDamage, for retaliation). The registers come as
 // arguments: HookContext() is the OUTER hook's context when our own code calls chr_damage
 // (a Carom bounce, the poison).
-void PdHookCustomPower(PPCRegister& r3, PPCRegister& r6, PPCRegister& r7, PPCRegister& f1) {
+// A sniper shot first gets the damage for the part it hit (r8 = the hit part; r9 = "the
+// shield takes it first", cleared for a killing head shot: main.cpp PdSnipeDamage).
+void PdHookCustomPower(PPCRegister& r3, PPCRegister& r6, PPCRegister& r7, PPCRegister& r8, PPCRegister& r9,
+                       PPCRegister& f1) {
+  uint32_t damage_shield = r9.u32;
+  f1.f64 = PdSnipeDamage(HookBase(), r6.u32, r8.u32, &damage_shield, f1.f64);
+  r9.u64 = damage_shield;
+  f1.f64 = PdSnipeCamoDamage(HookBase(), r3.u32, f1.f64);  // a sniper in camo takes more
   f1.f64 = PdCustomPower(HookBase(), r6.u32, f1.f64);
   PdSimsNoteDamage(HookBase(), r3.u32, r7.u32);
 }
@@ -958,10 +980,22 @@ void PdHookChamXrayRange(PPCRegister& f1, PPCRegister& r29) {
 
 // bgun_tick_gameplay2 before its RCP120 cloak part (0x8217CF08; r31 = the player): a
 // Chameleon holder's cloak device is turned on, every frame.
+// The sniper's camo (pd_sniper.h "Camo") turns it on the same way while its holder is scoped
+// with the first function.
 void PdHookChamCloak(PPCRegister& r31) {
   namespace cham = pd::cham;
+  namespace sniper = pd::sniper;
   uint8_t* base = HookBase();
-  if (!cham::Holds(base, r31.u32)) return;
+  // The gun tick runs for every player on this PC; only this PC's own player (number 0)
+  // can want the camo (the others' cloaks come from their own PCs).
+  const bool local = cham::IsLocalPlayer(base, r31.u32);
+  const bool camo = sniper::WantsCamo(base, r31.u32, local ? 0 : -1);
+  if (local && camo != sniper::g_local_camo) {
+    REXLOG_INFO("[sniper] camo {}", camo ? "on" : "off");
+    sniper::g_local_camo = camo;
+  }
+  sniper::g_camo = camo;  // for the RCP120 check just after, in the same tick
+  if (!cham::Holds(base, r31.u32) && !camo) return;
   const uint32_t at = r31.u32 + cham::kPlayerDevices;
   pd::player::StoreU32(base, at, pd::player::LoadU32(base, at) | cham::kDeviceCloakRcp120);
 }
@@ -969,12 +1003,16 @@ void PdHookChamCloak(PPCRegister& r31) {
 // ... its "is it the RCP120" check (`cmplwi r11,13` at 0x8217CF2C; r11 = the weapon): a
 // Chameleon jumps past the cloak's ammo cost and the "not the RCP120: cloak off" (to
 // 0x8217D0D4). Any other weapon gets there as before (so a weapon change ends the cloak).
-bool PdHookChamKeepCloak(PPCRegister& r11) { return r11.u32 == pd::cham::kWeapon; }
+// A sniper in camo jumps too; without the camo the game turns its device off.
+bool PdHookChamKeepCloak(PPCRegister& r11) {
+  return r11.u32 == pd::cham::kWeapon || (r11.u32 == pd::sniper::kWeapon && pd::sniper::g_camo);
+}
 
 // The chr tick's cloak (sub_82108BD0, `cmplwi r9,13` at 0x8210904C; r9 = the player's
 // weapon, not used after): a Chameleon answers as the RCP120, so its device cloaks it.
+// The sniper too (its device is only on in camo).
 void PdHookChamAsRcp(PPCRegister& r9) {
-  if (r9.u32 == pd::cham::kWeapon) r9.u64 = pd::cham::kRcp120;
+  if (r9.u32 == pd::cham::kWeapon || r9.u32 == pd::sniper::kWeapon) r9.u64 = pd::cham::kRcp120;
 }
 
 // chr_uncloak_temporarily (sub_82108B90) as it sets the reveal (`sth r11,730(r31)` at
@@ -1014,7 +1052,105 @@ uint32_t cham_alpha_chr = 0;
 }
 void PdHookChamCloakAlphaEntry(PPCRegister& r3) { cham_alpha_chr = r3.u32; }
 void PdHookChamCloakAlpha(PPCRegister& r3) {
-  r3.u64 = uint32_t(pd::cham::CloakAlpha(HookBase(), cham_alpha_chr, int32_t(r3.u32)));
+  uint8_t* base = HookBase();
+  int32_t alpha = pd::cham::CloakAlpha(base, cham_alpha_chr, int32_t(r3.u32));
+  alpha = pd::sniper::CamoAlpha(base, pd::sniper::g_rules, cham_alpha_chr, alpha);  // the sniper's camo
+  r3.u64 = uint32_t(alpha);
+}
+
+// ---- The sniper (pd_sniper.h) ----------------------------------------------------------
+
+// A shot's spread as the shot is built: online sub_8217C1E0 at 0x8217C358 (f30, r28 = the
+// player), offline bgun_calculate_player_shot_spread at 0x8217C064 (f31, r30 = the player).
+// A sniper fired from the hip gets the hip spread.
+void PdHookSnipeSpreadNet(PPCRegister& r28, PPCRegister& f30) {
+  f30.f64 = PdSnipeShotSpread(HookBase(), r28.u32, f30.f64);
+}
+void PdHookSnipeSpreadLocal(PPCRegister& r30, PPCRegister& f31) {
+  f31.f64 = PdSnipeShotSpread(HookBase(), r30.u32, f31.f64);
+}
+
+// The input step before its zoom calls (0x820F4238; r1 = its stack, r27 = g_Vars): the
+// sniper's zoom goes in steps; true = jump past the game's continuous zoom (0x820F4260).
+bool PdHookSnipeZoom(PPCRegister& r1, PPCRegister& r27) { return PdSnipeZoom(HookBase(), r1.u32, r27.u32); }
+
+// The player-hit function (the victim's PC replaying a hit) at its shield check
+// (0x821276EC; r28 = the chr, f29 = the hit's shield damage, f30 = the health it takes): a
+// sniper's killing head shot jumps past the shield (0x82127730).
+bool PdHookSnipePierceShield(PPCRegister& r1, PPCRegister& r28, PPCRegister& f29, PPCRegister& f30) {
+  return PdSnipePierceShield(HookBase(), r1.u32, r28.u32, f29.f64, f30.f64);
+}
+
+// obj_damage's glass check (0x82220CF0; r31 = the object, r30 = the weapon, r27 = the
+// player): a sniper shot breaks every pane it goes through.
+void PdHookSnipeGlass(PPCRegister& r31, PPCRegister& r30, PPCRegister& r27) {
+  PdSnipeGlass(HookBase(), r31.u32, r30.u32, r27.u32);
+}
+
+// chr_render on its IR path (0x8211352C, the branch after the IR colour; r1 = its stack with
+// the chr's tint r, g, b, a as u32s at 96..108): while this PC's player has the sniper's
+// Thermal on, the IR scanner's red becomes a solid orange, the heat trails' (pd_sniper.h).
+void PdHookSnipeIrColour(PPCRegister& r1) {
+  if (!pd::sniper::g_thermal) return;  // the IR scanner itself stays red
+  uint8_t* base = HookBase();
+  pd::player::StoreU32(base, r1.u32 + 96, pd::sniper::kHeatRgb[0]);
+  pd::player::StoreU32(base, r1.u32 + 100, pd::sniper::kHeatRgb[1]);
+  pd::player::StoreU32(base, r1.u32 + 104, pd::sniper::kHeatRgb[2]);
+  pd::player::StoreU32(base, r1.u32 + 108, 255);  // a solid tint (the game's is 128, half)
+}
+
+// The first-person hands' render (sub_821761F8 at 0x82176768; r28 = their tint, RGBA): under
+// the IR scanner it is 0xFF000080, red at half strength; under Thermal the heat orange.
+void PdHookSnipeHandColour(PPCRegister& r28) {
+  if (pd::sniper::g_thermal && r28.u32 == 0xFF000080u) {
+    r28.u64 = (pd::sniper::kHeatRgb[0] << 24) | (pd::sniper::kHeatRgb[1] << 16) | (pd::sniper::kHeatRgb[2] << 8) | 0x80u;
+  }
+}
+
+// An object's model draw sub_82219A70 around its model_render call (0x82219E0C; r25 = the
+// prop, r27 = the render data, its colour at +0x38 as RGBA): a heat source seen through
+// Thermal gets the bodies' solid heat orange over its whole model, as chr_render's IR path
+// gives a body (pd_sniper.h "Heat sources"). The function then draws the prop's children
+// (a mine stuck to a crate) with the same render data, so the colour is put back right
+// after the draw (0x82219E10).
+namespace {
+uint32_t heat_colour_saved = 0;
+bool heat_colour_changed = false;
+}
+void PdHookSnipeObjectHeatBefore(PPCRegister& r25, PPCRegister& r27) {
+  uint8_t* base = HookBase();
+  if (!r25.u32 || !pd::sniper::ShowsHeat(base, r25.u32, false)) return;
+  heat_colour_saved = pd::player::LoadU32(base, r27.u32 + 0x38);
+  heat_colour_changed = true;
+  pd::player::StoreU32(base, r27.u32 + 0x38, pd::sniper::HeatRgba());
+}
+void PdHookSnipeObjectHeatAfter(PPCRegister& r27) {
+  if (!heat_colour_changed) return;
+  heat_colour_changed = false;
+  pd::player::StoreU32(HookBase(), r27.u32 + 0x38, heat_colour_saved);
+}
+
+// The IR lens draw sub_8215A388 at its two colour calls (0x8215A6CC and 0x8215A778, r4 =
+// the RGBA colour it multiplies the rows of the picture by): under Thermal the lens lets
+// green and blue through (pd_sniper.h LensColour): a heat palette with orange bodies.
+void PdHookSnipeLensColour(PPCRegister& r4) {
+  if (pd::sniper::g_thermal) r4.u64 = pd::sniper::LensColour(r4.u32);
+}
+
+// botact_get_shoot_interval60 (0x820CD5A8; r3 = the frames between a simulant's shots so
+// far, r30 = the weapon): the sniper's adds its recovery, as a player waits.
+void PdHookSnipeBotInterval(PPCRegister& r3, PPCRegister& r30) {
+  if (r30.u32 != pd::sniper::kWeapon) return;
+  r3.u64 = uint32_t(pd::sniper::BotShotInterval(HookBase(), int32_t(r3.u32)));
+}
+
+// Just after a shot's sound started (r3 = its handle, r31 = the gset): the local player's
+// shot (sub_82179620, 0x821799AC) and another player's (sub_82120120, 0x821203B0).
+void PdHookSnipeShotSound(PPCRegister& r3, PPCRegister& r31) {
+  PdSnipeShotSound(HookContext(), HookBase(), r31.u32, r3.u32);
+}
+void PdHookSnipeRemoteShotSound(PPCRegister& r3, PPCRegister& r31) {
+  PdSnipeShotSound(HookContext(), HookBase(), r31.u32, r3.u32);
 }
 
 // ---- Test tools (pd_player.h) ------------------------------------------------------

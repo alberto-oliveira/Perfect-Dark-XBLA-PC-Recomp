@@ -1,0 +1,47 @@
+# Scenario "snipe-zoom" (2 copies): the sniper's zoom in steps. The host holds the sniper
+# (0x42) scoped (pd_sniper_test_scoped) down stage 67's corridor towards the client and
+# pushes the left stick up and down (the game's zoom input while aiming), with a
+# screenshot after each. Read: "[snipe] TEMP zoom buttons" (in / out per push),
+# "[sniper] zoom level", "[snipe] TEMP view fov". Runs after lobby-host.txt.
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+give 0x42
+equip 0x42
+waitsignal placed 1 60
+tp -423 -600 603
+look 90 0
+cvar pd_sniper_test_scoped true
+wait 2000
+aimat Zqclient -20
+wait 500
+shot zoom-start
+log snipe-zoom: stick up (zoom in)
+stick 0 30000 300
+wait 1200
+shot zoom-in1
+log snipe-zoom: stick up again
+stick 0 30000 300
+wait 1200
+shot zoom-in2
+log snipe-zoom: stick up a third time (stays at the top level)
+stick 0 30000 300
+wait 1200
+log snipe-zoom: stick down (zoom out)
+stick 0 -30000 300
+wait 1200
+shot zoom-out1
+log snipe-zoom: stick down twice
+stick 0 -30000 300
+wait 800
+stick 0 -30000 300
+wait 1200
+shot zoom-out2
+cvar pd_sniper_test_scoped false
+signal done
+wait 2000
+log snipe-zoom: END

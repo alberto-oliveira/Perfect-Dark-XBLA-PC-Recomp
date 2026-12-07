@@ -1,0 +1,46 @@
+# Scenario "snipe-skin" (the sniper's own model): 2 copies, -ExtraArgs pd_file_override, with
+# make_sniper.py's files in game\DataFiles\override. Every weapon slot is the sniper (MP table
+# index 52), so its pickups lie around. The host shows it in first person (idle, firing with
+# its flash at the longer barrel's end, scoped), then stands side-on to the client, who
+# takes screenshots of the held gun in third person. Runs after lobby-host.txt.
+
+cvar pd_mp_weapons 52,52,52,52,52,52,52,52,52,52
+cvar pd_sniper_zoom1 3           # the client's close look at the muzzle (the host's rules)
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 4000
+look 90 -20
+wait 300
+shot skin-around-90          # pickups, if any are in view
+look 270 -20
+wait 300
+shot skin-around-270
+give 0x42
+equip 0x42
+tp -423 -600 603
+look 90 0
+wait 2500
+shot skin-host-idle
+look 90 -25
+wait 300
+trig 0 255 100
+wait 30
+shot skin-host-fire
+wait 1500
+look 90 0
+cvar pd_sniper_test_scoped true
+wait 1500
+shot skin-host-scoped
+cvar pd_sniper_test_scoped false
+wait 1000
+look 0 0                     # side-on to the client, who stands to the west
+wait 500
+signal host-side
+waitsignal seen 1 60
+signal done
+wait 2000
+cvar pd_sniper_zoom1 10
+log snipe-skin: END

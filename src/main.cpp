@@ -12,6 +12,7 @@
 #include "pd_slow.h"            // the Slow Gun
 #include "pd_chameleon.h"       // the Chameleon
 #include "pd_swap.h"            // the Swap Mine
+#include "pd_sniper.h"          // the sniper
 #include "pd_weapon_tuning.h"   // the custom weapons' power, fire rate and clip
 #include "pd_player.h"  // the local player, for test scripts
 #include "pd_chr.h"     // simulants
@@ -2425,8 +2426,11 @@ constexpr uint8_t kPropTypePlayer = 6;                       // prop->type (N64 
 // PC: this PC's player's, or, for a simulant's shot, the host.
 bool PdSwapHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4);
 bool PdSwapHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4);
+bool PdSnipeHitSend(const uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code);
+bool PdSnipeHitEntry(const uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4);
 void PdSlowHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4) {
   namespace slow = pd::slow;
+  if (PdSnipeHitSend(base, gset, disarm, blur_code)) return;  // the sniper's marked hit (pd_sniper.h)
   if (PdSwapHitSend(base, gset, disarm, blur_code, r3, r4)) return;  // the Swap Mine's marked hit (pd_swap.h)
   namespace ch = pd::chr;
   const uint8_t weapon = base[gset + slow::kGsetWeapon];
@@ -2476,6 +2480,7 @@ void PdSimsNoteHitByNumber(const uint8_t* base, uint32_t attacker, uint32_t vict
 void PdSlowHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4) {
   namespace slow = pd::slow;
   PdSimsNoteHitByNumber(base, r3, r4);  // a hit on a simulant: who did it (pd_sims.h, retaliate)
+  if (PdSnipeHitEntry(base, sp, disarm, r3, r4)) return;  // the sniper's marked hit (pd_sniper.h)
   if (PdSwapHitEntry(base, sp, disarm, r3, r4)) return;  // the Swap Mine's marked hit (pd_swap.h)
   const uint32_t blur_code = base[sp + 87];
   if (*disarm == 0 && blur_code == 0) return;
@@ -4901,6 +4906,8 @@ void PdCustomInstall(uint8_t* base) {
   pd::cham::InstallFunctions(base, pd::custom::kWeapons, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
   // The Swap Mine's sticky Throw and its Teleport (Detonate renamed).
   pd::swap::InstallFunctions(base, pd::custom::kWeapons, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
+  // The sniper's slow, loud shot and its Thermal Imager (the same shot, another name).
+  pd::sniper::InstallFunctions(base, pd::custom::kWeapons, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
   // Power, fire rate and clip (pd_weapon_tuning.h): every custom weapon's own primary
   // (Chronos's charge shot too) and its own ammo definition, copied from its base
   // weapon's where it still shares them, so changing them leaves the base weapon alone.
@@ -4910,6 +4917,7 @@ void PdCustomInstall(uint8_t* base) {
     pd::tuning::OwnAmmo(base, w.number, alloc);
   }
   pd::tuning::OwnFunction(base, pd::slow::kWeaponSlow, 1, alloc);
+  pd::tuning::OwnFunction(base, pd::sniper::kWeapon, 1, alloc);  // the sniper's Thermal Imager shot
   // The Swap Mine's ammo (now its own copy): a type of its own (pd_swap.h InstallAmmo).
   const int swap_index = pd::custom::IndexOf(pd::swap::kWeapon);
   pd::swap::InstallAmmo(base, pd::custom::kWeapons,
@@ -4945,6 +4953,7 @@ void PdTuningFrame(uint8_t* base) {
   set(pd::slow::kWeaponSlow, pd::slow::g_rules.power, pd::slow::g_rules.fire_rate, pd::slow::g_rules.clip);
   set(pd::cham::kWeapon, pd::cham::g_rules.power, pd::cham::g_rules.fire_rate, pd::cham::g_rules.clip);
   set(pd::swap::kWeapon, 100, 100, 0);  // the Swap Mine: as made (a throw has nothing to tune)
+  set(pd::sniper::kWeapon, pd::sniper::g_rules.power, pd::sniper::g_rules.fire_rate, pd::sniper::g_rules.clip);
   if (pd::custom::g_installed) tuning::Apply(base);
 }
 
@@ -5417,6 +5426,60 @@ uint32_t PdMapSky(PPCContext& ctx, uint8_t* base, uint32_t skybox) {
   return call.r3.u32;
 }
 
+// The sniper's heat trails (pd_sniper.h "Heat trails"), once a level frame for this PC's
+// player: new footprints; with Thermal on, the line tests from the camera to the footprints
+// on the screen (every kTrailLosFrames frames, at most kMaxTests a pass), then the dots for
+// the UI thread.
+void PdSnipeTrailTick(PPCContext& ctx, uint8_t* base) {
+  namespace sniper = pd::sniper;
+  namespace pl = pd::player;
+  const uint32_t me = pl::Player(base, 0);
+  if (!me || pl::LoadU32(base, pd::cham::kGVarsMpRunning) == 0) {
+    sniper::BuildTrailDots(base, sniper::g_rules, 0, 0, false);  // no dots left over in the menus
+    return;
+  }
+  const sniper::Rules& r = sniper::g_rules;
+  const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
+  sniper::RecordTrails(base, r, frame, pl::PropOf(base, me));
+  const bool thermal = sniper::g_thermal;
+  int tested = 0;
+  static uint32_t last_los = 0;
+  if (thermal && r.trail_los && (frame < last_los || frame - last_los >= sniper::kTrailLosFrames)) {
+    last_los = frame;
+    constexpr int kMaxTests = 240;  // 16 chrs x 15 footprints on the screen
+    const RicoScratch s(ctx);
+    const pl::Vec cam = pl::LoadVec(base, me + pl::kCamPos);
+    // The camera's rooms, once for the pass (the line test starts from them); kept here
+    // and written back before each test, as the test may write over its room list.
+    const uint32_t list = RicoSafeRooms(base, s, RicoRoomsAt(ctx, base, s, {cam.x, cam.y, cam.z}));
+    int16_t rooms[RicoScratch::kMaxSafeRooms + 1];
+    for (int i = 0; i <= RicoScratch::kMaxSafeRooms; ++i) rooms[i] = pl::LoadS16(base, list + uint32_t(i) * 2);
+    const bool in_room = rooms[0] >= 0;
+    const float fov = sniper::ViewFovY(base, me);
+    // Tests the line from the camera to `to`; false (and the answer left alone) when the
+    // point is off the screen or this pass has no tests left.
+    const auto test = [&](const pl::Vec& to, bool* visible) {
+      sniper::TrailDot d;
+      if (!sniper::FootprintOnScreen(base, to, fov, &d)) return;  // off the screen: not drawn anyway
+      if (!in_room || tested >= kMaxTests) return;                 // keeps its last answer
+      ++tested;
+      for (int i = 0; i <= RicoScratch::kMaxSafeRooms; ++i) pl::StoreS16(base, list + uint32_t(i) * 2, rooms[i]);
+      RicoStoreVec(base, s.from, {cam.x, cam.y, cam.z});
+      RicoStoreVec(base, s.to, {to.x, to.y + 10.0f, to.z});  // a little over the floor
+      PPCContext call = ctx;
+      call.r1.u64 = s.Stack();
+      call.r3.u64 = s.from;
+      call.r4.u64 = list;
+      call.r5.u64 = s.to;
+      call.r6.u64 = kSwapCdWalls;  // walls and doors (not glass, crates or players)
+      sub_820E4E88(call, base);    // cd_test_los_oobok_findclosest_autoflags: 0 = it hit something
+      *visible = call.r3.s32 != 0;
+    };
+    sniper::ForEachFootprint([&](sniper::Footprint& p) { test(p.pos, &p.visible); });
+  }
+  sniper::BuildTrailDots(base, r, frame, me, thermal);
+}
+
 void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   namespace pl = pd::player;
   const uint32_t player = pl::Player(base, 0);
@@ -5426,6 +5489,7 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   PdSlowBotsTick(ctx, base);    // Chronos on simulants (host)
   PdSimsBotsTick(ctx, base);    // simulant behaviours (host)
   PdSwapPlayerTick(ctx, base);  // the Swap Mine: teleports, blasts, swaps
+  PdSnipeTrailTick(ctx, base);  // the sniper's heat trails (Thermal)
   PdMapMechanicsTick(ctx, base);  // custom maps: teleporters, jump pads, zones
 
   if (pl::g_track_frames > 0) {
@@ -5474,10 +5538,15 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
       }
       pl::Vec target = pl::LoadVec(base, other + pl::kPropPos);
       // A player's prop is at eye height: aim at the chest. A simulant's is at its chest already.
-      if (r.number < pl::kBotTarget) target.y -= 40.0f;
+      // aimat <player> <dy> (r.c == 2): at its eyes + dy instead.
+      if (r.c == 2.0f) {
+        target.y += r.b;
+      } else if (r.number < pl::kBotTarget) {
+        target.y -= 40.0f;
+      }
       float theta, verta;
       pl::AnglesTowards(pl::LoadVec(base, pl::PropOf(base, player) + pl::kPropPos), target, &theta, &verta);
-      if (r.c != 0.0f) verta = r.b;  // face <player> <verta>: that player's direction, this vertical angle
+      if (r.c == 1.0f) verta = r.b;  // face <player> <verta>: that player's direction, this vertical angle
       theta = std::fmod(theta + r.d + 360.0f, 360.0f);  // face <player> <verta> <turn>: turned away from it
       TestSetLook(base, player, theta, verta);
       REXLOG_INFO("[test] face player {}: theta {:.1f} verta {:.1f}", r.number, theta, verta);
@@ -5567,6 +5636,228 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
 }
 // ---- end of the test tools ---------------------------------------------------------------
 
+// ---- The sniper (pd_sniper.h) ---------------------------------------------------------------
+REXCVAR_DEFINE_BOOL(pd_sniper_head_kill, true, "PerfectDark", "Sniper: a head shot kills (through a shield too)");
+REXCVAR_DEFINE_INT32(pd_sniper_body_pct, 70, "PerfectDark", "Sniper: a body hit's share of a full health, %");
+REXCVAR_DEFINE_INT32(pd_sniper_limb_pct, 45, "PerfectDark", "Sniper: an arm or leg hit's share of a full health, %");
+REXCVAR_DEFINE_INT32(pd_sniper_hip_spread, 45, "PerfectDark",
+                     "Sniper: the shot's spread when not aiming (the Shotgun's is 30; 0 = none)");
+REXCVAR_DEFINE_DOUBLE(pd_sniper_pitch, 0.85, "PerfectDark", "Sniper: the shot sound's pitch (1 = the Magnum's own)");
+REXCVAR_DEFINE_INT32(pd_sniper_power, 100, "PerfectDark", "Sniper: its shots' damage, %");
+REXCVAR_DEFINE_INT32(pd_sniper_fire_rate, 100, "PerfectDark", "Sniper: its fire rate, % (100: one shot every 1.25 s)");
+REXCVAR_DEFINE_INT32(pd_sniper_clip, 5, "PerfectDark", "Sniper: its clip (rounds)");
+REXCVAR_DEFINE_INT32(pd_sniper_zoom1, 10, "PerfectDark", "Sniper: its first zoom level (x)");
+REXCVAR_DEFINE_INT32(pd_sniper_zoom2, 30, "PerfectDark", "Sniper: its second zoom level (x)");
+REXCVAR_DEFINE_INT32(pd_sniper_zoom3, 50, "PerfectDark", "Sniper: its third zoom level (x)");
+REXCVAR_DEFINE_DOUBLE(pd_sniper_knockback, 3.0, "PerfectDark", "Sniper: a hit's push, x the game's own");
+REXCVAR_DEFINE_INT32(pd_sniper_flash_ms, 350, "PerfectDark", "Sniper: the victim's red flash, ms");
+REXCVAR_DEFINE_INT32(pd_sniper_blur, 1500, "PerfectDark", "Sniper: the victim's blur (the game draws up to 5000)");
+REXCVAR_DEFINE_DOUBLE(pd_sniper_flinch, 4.0, "PerfectDark", "Sniper: the victim's view kick, degrees");
+REXCVAR_DEFINE_INT32(pd_sniper_camo_pct, 30, "PerfectDark", "Sniper: Camo, how hidden a scoped holder is (%)");
+REXCVAR_DEFINE_DOUBLE(pd_sniper_camo_damage, 2.0, "PerfectDark", "Sniper: Camo, the damage a cloaked holder takes (x)");
+REXCVAR_DEFINE_INT32(pd_sniper_trail_seconds, 6, "PerfectDark", "Sniper: Thermal, how long a heat trail's footprint glows (s, 0 = off)");
+REXCVAR_DEFINE_BOOL(pd_sniper_trail_los, true, "PerfectDark", "Sniper: Thermal, walls hide the heat trails behind them");
+REXCVAR_DEFINE_BOOL(pd_sniper_heat_sources, true, "PerfectDark", "Sniper: Thermal, placed mines, sentries, thrown Dragons and Detonator bolts glow");
+
+// This PC's own sniper rules, from its settings (the host's reach the others in a later step).
+pd::sniper::Rules PdSnipeOwnRules() {
+  pd::sniper::Rules r;
+  r.head_kill = REXCVAR_GET(pd_sniper_head_kill);
+  r.body_pct = std::clamp(REXCVAR_GET(pd_sniper_body_pct), 0, 1000);
+  r.limb_pct = std::clamp(REXCVAR_GET(pd_sniper_limb_pct), 0, 1000);
+  r.hip_spread = std::clamp(REXCVAR_GET(pd_sniper_hip_spread), 0, 500);
+  r.pitch = float(std::clamp(REXCVAR_GET(pd_sniper_pitch), 0.25, 4.0));
+  r.power = std::clamp(REXCVAR_GET(pd_sniper_power), 0, 1000);
+  r.fire_rate = std::clamp(REXCVAR_GET(pd_sniper_fire_rate), 10, 1000);
+  r.clip = std::clamp(REXCVAR_GET(pd_sniper_clip), 1, 255);
+  r.zoom[0] = std::clamp(REXCVAR_GET(pd_sniper_zoom1), 1, 200);
+  r.zoom[1] = std::clamp(REXCVAR_GET(pd_sniper_zoom2), 1, 200);
+  r.zoom[2] = std::clamp(REXCVAR_GET(pd_sniper_zoom3), 1, 200);
+  r.knockback = float(std::clamp(REXCVAR_GET(pd_sniper_knockback), 0.0, 20.0));
+  r.flash_ms = std::clamp(REXCVAR_GET(pd_sniper_flash_ms), 0, 3000);
+  r.blur = std::clamp(REXCVAR_GET(pd_sniper_blur), 0, 5000);
+  r.flinch = float(std::clamp(REXCVAR_GET(pd_sniper_flinch), 0.0, 45.0));
+  r.camo_pct = std::clamp(REXCVAR_GET(pd_sniper_camo_pct), 0, 100);
+  r.camo_damage = float(std::clamp(REXCVAR_GET(pd_sniper_camo_damage), 0.0, 20.0));
+  r.trail_seconds = std::clamp(REXCVAR_GET(pd_sniper_trail_seconds), 0, 60);
+  r.trail_los = REXCVAR_GET(pd_sniper_trail_los);
+  r.heat_sources = REXCVAR_GET(pd_sniper_heat_sources);
+  return r;
+}
+
+// The rules in use: this PC's own offline or when hosting (sent to the joined PCs as the
+// "SNIP" host blob); on a joined PC the host's (the defaults until they are heard). As the
+// other custom weapons' (PdSwapRulesFrame).
+bool snipe_hosting = false;
+pd::sniper::Rules snipe_sent;
+uint32_t snipe_poll_frames = 0;
+void PdSnipeRulesFrame() {
+  namespace netplay = rex::kernel::xam::netplay;
+  namespace sniper = pd::sniper;
+  const sniper::Rules own = PdSnipeOwnRules();
+  if (netplay::IsHostingSession()) {
+    if (!snipe_hosting || !sniper::SameRules(own, snipe_sent)) {
+      const std::vector<uint8_t> blob = sniper::EncodeBlob(own);
+      netplay::SetHostBlob(sniper::kBlobKey, blob.data(), blob.size());
+      REXLOG_INFO("[sniper] hosting: rules sent to the joined PCs: {}", sniper::Describe(own));
+      snipe_hosting = true;
+      snipe_sent = own;
+    }
+    sniper::g_rules = own;
+    return;
+  }
+  snipe_hosting = false;
+  if (!netplay::IsJoinedSession()) {
+    sniper::g_rules = own;
+    return;
+  }
+  if (++snipe_poll_frames % 30 != 0) return;
+  netplay::HostBlob blob;
+  sniper::Rules host;  // the defaults until the host's are heard
+  const bool heard = netplay::LatestHostBlob(sniper::kBlobKey, &blob) && sniper::DecodeBlob(blob.data, &host);
+  if (!sniper::SameRules(host, sniper::g_rules)) {
+    REXLOG_INFO("[sniper] joined: {}: {}", heard ? "the host's rules" : "default rules (nothing heard)",
+                sniper::Describe(host));
+  }
+  sniper::g_rules = host;
+}
+
+// Once a frame (game thread): the rules, and who holds the sniper.
+void PdSnipeFrame(uint8_t* base) {
+  namespace sniper = pd::sniper;
+  namespace pl = pd::player;
+  PdSnipeRulesFrame();
+  if (pl::LoadU32(base, pd::cham::kGVarsMpRunning) == 0) {
+    std::fill(std::begin(sniper::g_held_frame), std::end(sniper::g_held_frame), 0u);
+    std::fill(std::begin(sniper::g_bot_held_frame), std::end(sniper::g_bot_held_frame), 0u);
+    sniper::g_thermal = false;  // a new match starts with its own devices
+    return;
+  }
+  sniper::NoteHolders(base, pl::LoadU32(base, pl::kLevelFrames));
+  // The local player's zoom: back to the first level in a new life; while it holds the
+  // sniper, the level's fov is the sniper's zoom fov (the view, the sight and the HUD read it).
+  const uint32_t me = pl::Player(base, 0);
+  if (!me) return;
+  if (pl::LoadU32(base, me + sniper::kPlayerIsDead) != 0) sniper::g_zoom = {};
+  if (sniper::Holds(base, me)) pl::StoreF32(base, me + sniper::kPlayerZoomFov, sniper::ZoomFov(sniper::g_rules, sniper::g_zoom.level));
+  // Thermal: the IR scanner while the second function is selected (pd_sniper.h "Thermal").
+  const bool alive = pl::LoadU32(base, me + sniper::kPlayerIsDead) == 0;
+  const bool thermal = alive && sniper::Holds(base, me) && sniper::SecondarySelected(base, 0);
+  if (sniper::SetThermal(base, me, thermal)) {
+    REXLOG_INFO("[sniper] thermal {} (devices {:08X})", thermal ? "on" : "off", pl::LoadU32(base, me + sniper::kPlayerDevices));
+  }
+}
+
+// The input step before its zoom calls (0x820F4238; sp = r1, gvars = r27): for the sniper the
+// zoom pushes (left stick up / down while aiming) step its zoom level (pd_sniper.h "Zoom"); true = jump past the game's
+// continuous zoom (to 0x820F4260).
+bool PdSnipeZoom(uint8_t* base, uint32_t sp, uint32_t gvars) {
+  namespace sniper = pd::sniper;
+  namespace pl = pd::player;
+  const uint32_t player = pl::LoadU32(base, gvars + 1188);  // the current player
+  if (!sniper::Holds(base, player)) return false;
+  const bool zoom_out = pl::LoadF32(base, sp + 240) > 0.0f;  // movedata zoomoutfovpersec
+  const bool zoom_in = pl::LoadF32(base, sp + 244) > 0.0f;   // movedata zoominfovpersec
+  if (sniper::StepZoom(zoom_in, zoom_out)) {
+    REXLOG_INFO("[sniper] zoom level {} ({}x)", sniper::g_zoom.level + 1, sniper::g_rules.zoom[sniper::g_zoom.level]);
+    pl::StoreF32(base, player + sniper::kPlayerZoomFov, sniper::ZoomFov(sniper::g_rules, sniper::g_zoom.level));
+  }
+  return true;
+}
+
+// chr_damage just before it sends a player hit (via PdSlowHitSend): a sniper hit is sent
+// marked, disarm 1 with blur code 0 (pd_sniper.h, "a marked hit"). Returns true if it was.
+bool PdSnipeHitSend(const uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code) {
+  if (!gset || base[gset] != pd::sniper::kWeapon) return false;
+  *disarm = 1;
+  *blur_code = 0;
+  return true;
+}
+
+// The player-hit function's entry on the victim's PC (via PdSlowHitEntry): a marked hit from
+// a sniper holder is noted for the rest of the replay, and its disarm cleared. Returns true
+// if it was one. r3/r4 = the attacker's and the victim's numbers on this PC.
+bool PdSnipeHitEntry(const uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4) {
+  namespace sniper = pd::sniper;
+  namespace pl = pd::player;
+  sniper::g_marked = {};
+  if (*disarm != 1 || base[sp + 87] != 0) return false;
+  const int attacker = int(r3);
+  if (pd::swap::Holds(base, attacker) || pd::swap::BotHolds(base, attacker)) return false;  // the Swap Mine's mark
+  if (!sniper::HeldRecently(base, attacker, pl::LoadU32(base, pl::kLevelFrames))) return false;
+  *disarm = 0;
+  if (r4 == 0) sniper::g_marked = {true, attacker};  // this PC's player was hit
+  REXLOG_INFO("[sniper] marked hit from player {} on player {}", attacker, r4);
+  return true;
+}
+
+// The player-hit function at its shield check (0x821276EC; sp = its stack, f30 = the health
+// the hit takes): a sniper's marked hit punches this PC's player (pd_sniper.h "Hit punch");
+// true = jump past the shield (a sniper's killing head shot).
+bool PdSnipePierceShield(uint8_t* base, uint32_t sp, uint32_t chr, double damage, double health_amount) {
+  namespace sniper = pd::sniper;
+  namespace pl = pd::player;
+  if (sniper::g_marked.on) {
+    const uint32_t player = pl::Player(base, 0);
+    const sniper::Flinch f =
+        sniper::Punch(base, sniper::g_rules, player, chr, sp, pl::LoadU32(base, pl::kLevelFrames));
+    PerfectDarkApp::AddLookTurn(f.theta, f.verta);
+  }
+  const bool pierce = sniper::PierceShield(health_amount);
+  if (pierce) REXLOG_INFO("[sniper] head shot: past the shield");
+  return pierce;
+}
+
+// chr_damage's entry (the shooter's PC; chr = the victim): a sniper holder in camo takes
+// camo_damage times the damage (pd_sniper.h "Camo").
+double PdSnipeCamoDamage(const uint8_t* base, uint32_t chr, double damage) {
+  const double d = pd::sniper::CamoDamage(base, pd::sniper::g_rules, chr, damage);
+  if (d != damage) REXLOG_INFO("[sniper] camo: damage {:.2f} -> {:.2f}", damage, d);
+  return d;
+}
+
+// obj_damage's glass check (0x82220CF0): a glass pane breaks once its damage (obj+76, s16)
+// reaches its most (obj+78). A sniper shot raises the damage to the most, so every pane
+// it goes through breaks with one shot (pd_sniper.h "Glass").
+void PdSnipeGlass(uint8_t* base, uint32_t obj, uint32_t weapon, uint32_t playernum) {
+  namespace pl = pd::player;
+  const int16_t damage = pl::LoadS16(base, obj + 76);
+  const int16_t most = pl::LoadS16(base, obj + 78);
+  const uint32_t player = playernum < 8 ? pl::Player(base, int(playernum)) : 0;
+  if (!pd::sniper::BreaksGlass(weapon, pd::sniper::Holds(base, player))) return;
+  if (damage < most) pl::StoreS16(base, obj + 76, most);
+}
+
+// chr_damage's entry, before the power setting: a sniper shot's damage for the part it hit
+// (pd_sniper.h Damage); a killing head shot also clears `*damage_shield` (r9).
+double PdSnipeDamage(const uint8_t* base, uint32_t gset, uint32_t hitpart, uint32_t* damage_shield, double damage) {
+  if (!gset || base[gset] != pd::sniper::kWeapon) return damage;
+  const double d = pd::sniper::Damage(pd::sniper::g_rules, hitpart, damage, damage_shield);
+  REXLOG_INFO("[sniper] hit part {}: damage {:.2f} -> {:.2f}{}", int32_t(hitpart), damage, d,
+              *damage_shield ? "" : " (through the shield)");
+  return d;
+}
+
+// A shot's spread, as the shot is built (r28/r30 = the player, the spread in f30/f31).
+double PdSnipeShotSpread(const uint8_t* base, uint32_t player, double spread) {
+  return pd::sniper::ShotSpread(base, player, spread);
+}
+
+// Just after a shot's sound started (r3 = its handle, `gset` = the gun's): a sniper shot is
+// pitched as the game pitches the Mauler's charged shot, sub_8224E368(handle, 16, pitch).
+void PdSnipeShotSound(PPCContext& ctx, uint8_t* base, uint32_t gset, uint32_t handle) {
+  if (!gset || !handle || base[gset] != pd::sniper::kWeapon) return;
+  const float pitch = pd::sniper::g_rules.pitch;
+  uint32_t bits;
+  std::memcpy(&bits, &pitch, 4);
+  PPCContext call = ctx;
+  call.r3.u64 = handle;
+  call.r4.u64 = 16;
+  call.r5.u64 = bits;
+  sub_8224E368(call, base);
+}
+
+
 
 void PdNoteGameFrame(uint8_t* base) {
   PdCustomInstall(base);
@@ -5575,6 +5866,7 @@ void PdNoteGameFrame(uint8_t* base) {
   PdSlowFrame(base);
   PdChamFrame(base);
   PdSwapFrame(base);
+  PdSnipeFrame(base);
   PdTuningFrame(base);
   PdFileOverrideNetFrame();
   PdCustomMapsNetFrame();

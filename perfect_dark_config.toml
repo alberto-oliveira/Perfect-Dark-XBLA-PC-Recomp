@@ -1201,13 +1201,14 @@ address = 0x821FBC74
 name = "PdHookRicoStreamRange"
 registers = ["f27"]
 
-# chr_damage sub_82128200's entry (r3 chr, f1 damage, r6 gset, r7 attacker prop): a custom
-# weapon's hit is scaled by its power (pd_weapon_tuning.h); a hit on a simulant notes who
-# made it (pd_sims.h, retaliation).
+# chr_damage sub_82128200's entry (r3 chr, f1 damage, r6 gset, r7 attacker prop, r8 hit part,
+# r9 damage the shield first): a sniper hit gets its damage by hit part (pd_sniper.h); a
+# custom weapon's hit is scaled by its power (pd_weapon_tuning.h); a hit on a simulant notes
+# who made it (pd_sims.h, retaliation).
 [[midasm_hook]]
 address = 0x82128200
 name = "PdHookCustomPower"
-registers = ["r3", "r6", "r7", "f1"]
+registers = ["r3", "r6", "r7", "r8", "r9", "f1"]
 
 # ---- The Slow Gun (src/pd_slow.h) -------------------------------------------------------
 # chr_damage sub_82128200 just before it sends a player hit (`bl sub_822ABD68`; r10 =
@@ -1489,3 +1490,141 @@ registers = ["f13", "r11"]
 address = 0x8223AFC8
 name = "PdHookMapSky"
 registers = ["r3"]
+
+# ---- The sniper (src/pd_sniper.h) -------------------------------------------------------
+# The zoom's weapon checks (`cmpwi r3,21`, the sniper's zoom fov is gunzoomfovs[0]):
+# gset_get_gun_zoom_fov sub_82185DD0, gset_zoom_out sub_82185E98, gset_zoom_in sub_82185F88.
+# r3 is not read after them: the sniper (0x42) answers as weapon 21.
+[[midasm_hook]]
+address = 0x82185DE4
+name = "PdHookCustomAsBase"
+registers = ["r3"]
+
+[[midasm_hook]]
+address = 0x82185EBC
+name = "PdHookCustomAsBase"
+registers = ["r3"]
+
+[[midasm_hook]]
+address = 0x82185FAC
+name = "PdHookCustomAsBase"
+registers = ["r3"]
+
+# Crouching while aiming: bmove_process_input (loc_820F3BB0) reads the crouch keys only
+# when the player isn't aiming or holds the Sniper Rifle (21) or the Farsight (22). The
+# held weapon (r3) is compared at 0x820F3BC0: a custom weapon is compared as its base, so
+# the sniper (base 21) crouches with Ctrl / the left stick press like the vanilla one.
+[[midasm_hook]]
+address = 0x820F3BC0
+name = "PdHookCustomAsBase"
+registers = ["r3"]
+
+# bmove_process_input sub_820F2988 before its zoom calls (0x820F4238; r1 = its stack with
+# the movedata's zoom-out / zoom-in speeds at 240 / 244, r27 = g_Vars): the sniper's zoom
+# steps a level per press and jumps past gset_zoom_out / gset_zoom_in (to 0x820F4260).
+[[midasm_hook]]
+address = 0x820F4238
+name = "PdHookSnipeZoom"
+registers = ["r1", "r27"]
+jump_address_on_true = 0x820F4260
+
+# The shot's spread as the shot is built: online sub_8217C1E0 after its multipliers
+# (loc_8217C358, f30, r28 = the player), offline bgun_calculate_player_shot_spread
+# sub_8217BF88 (0x8217C064, f31, r30 = the player): the sniper fired from the hip spreads.
+[[midasm_hook]]
+address = 0x8217C358
+name = "PdHookSnipeSpreadNet"
+registers = ["r28", "f30"]
+
+[[midasm_hook]]
+address = 0x8217C064
+name = "PdHookSnipeSpreadLocal"
+registers = ["r30", "f31"]
+
+# Just after a shot's sound started (r3 = its handle, r31 = the gset), where the game
+# pitches the Mauler's: the sniper's shot is pitched. Every player's shot plays through
+# sub_82179620 (loc_821799AC); sub_82120120 (loc_821203B0) is the same for other chrs.
+[[midasm_hook]]
+address = 0x821799AC
+name = "PdHookSnipeShotSound"
+registers = ["r3", "r31"]
+
+[[midasm_hook]]
+address = 0x821203B0
+name = "PdHookSnipeRemoteShotSound"
+registers = ["r3", "r31"]
+
+# The player-hit function sub_821274A0 (the victim's PC replaying a hit) at its shield check
+# (0x821276EC; r1 = its stack, r28 = the chr, f29 = the hit's shield damage, f30 = the health
+# it takes): a sniper's marked hit (marked at the entry, main.cpp PdSnipeHitEntry) punches the
+# player (push, blur, view kick, red flash); a killing head shot jumps past the shield to the
+# health part (0x82127730).
+[[midasm_hook]]
+address = 0x821276EC
+name = "PdHookSnipePierceShield"
+registers = ["r1", "r28", "f29", "f30"]
+jump_address_on_true = 0x82127730
+
+# chr_render sub_821130D8 on its IR path: with the IR scanner on (device 0x08 in player+196,
+# checked at 0x82113500) a chr is drawn in a solid tint (255, 0, 0, 128) stored at
+# 96..108(r1); the hook on the branch after it (0x8211352C) turns it orange while the
+# sniper's Thermal is on.
+# The IR lens (sub_8215A388, N64 bview_draw_ir_lens) draws the picture again row by row,
+# each row multiplied by a colour: a flickering red (v, 0, 0) set at 0x8215A6CC and a
+# fixed 0xEE0000FF at 0x8215A778 (r4 = RGBA before each call to sub_822501E8). Under the
+# sniper's Thermal both let green and blue through (pd_sniper.h, "Orange bodies").
+# The first-person hands under the IR scanner (sub_821761F8: r28 = 0xFF000080, red at
+# half strength, set at 0x82176760 and stored at 0x82176770): orange under Thermal.
+[[midasm_hook]]
+address = 0x82176768
+name = "PdHookSnipeHandColour"
+registers = ["r28"]
+
+# An object's model draw, sub_82219A70(prop, render data, xlu pass), which obj_render calls
+# after the vision modes' own colour changes and which calls itself for the prop's children
+# (a mine stuck to a crate) with the same render data: around its model_render call
+# (`bl 0x82194778` at 0x82219E0C; r25 = the prop, r27 = the render data, colour at +0x38),
+# a heat source seen through the sniper's Thermal is drawn in the bodies' heat orange; the
+# colour is put back after it (0x82219E10) for the next child.
+[[midasm_hook]]
+address = 0x82219E0C
+name = "PdHookSnipeObjectHeatBefore"
+registers = ["r25", "r27"]
+
+[[midasm_hook]]
+address = 0x82219E10
+name = "PdHookSnipeObjectHeatAfter"
+registers = ["r27"]
+
+[[midasm_hook]]
+address = 0x8215A6CC
+name = "PdHookSnipeLensColour"
+registers = ["r4"]
+
+[[midasm_hook]]
+address = 0x8215A778
+name = "PdHookSnipeLensColour"
+registers = ["r4"]
+
+[[midasm_hook]]
+address = 0x8211352C
+name = "PdHookSnipeIrColour"
+registers = ["r1"]
+
+# botact_get_shoot_interval60 sub_820CD540 (r3 = the weapon, kept in r30) just after it
+# summed a shot function's unk24 + unk25 into r3 (0x820CD5A8): a simulant waits only that
+# between shots (16 frames for the rifle), so the sniper's recovery is added for it.
+[[midasm_hook]]
+address = 0x820CD5A8
+name = "PdHookSnipeBotInterval"
+registers = ["r3", "r30"]
+
+# obj_damage sub_82220930 at its glass check (0x82220CF0; r31 = the object, r30 = the
+# weapon, r27 = the player who did it): a glass pane breaks here once its damage (+76)
+# reaches its most (+78). For the sniper the damage is raised to the most first, so every
+# pane a shot goes through breaks (and the break is sent to the other PCs as usual).
+[[midasm_hook]]
+address = 0x82220CF0
+name = "PdHookSnipeGlass"
+registers = ["r31", "r30", "r27"]
+

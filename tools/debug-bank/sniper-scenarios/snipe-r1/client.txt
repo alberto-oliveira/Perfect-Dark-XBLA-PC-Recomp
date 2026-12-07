@@ -1,0 +1,36 @@
+# Scenario "snipe-r1", client: the target at the corridor's end; after each kill it
+# respawns (Start respawns a dead player; B closes the pause menu should it be alive) and
+# goes back there. Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 5000
+tp -1100 -600 602
+look 270 0
+cvar pd_sniper_test_shield 1
+wait 500
+signal placed1
+waitsignal shot1 1 60
+wait 12000                   # the death runs its course (8 s was too early)
+btn start 300                # respawn
+wait 2500
+btn b 300                    # (closes the pause menu, should it be alive)
+wait 2000
+tp -1100 -600 602
+look 270 0
+wait 500
+pos client-2
+signal placed2
+waitsignal shot3 1 60
+wait 12000                   # the death runs its course (8 s was too early)
+btn start 300                # respawn
+wait 2500
+btn b 300                    # (closes the pause menu, should it be alive)
+wait 2000
+tp -1100 -600 602
+look 270 0
+wait 500
+signal placed3
+waitsignal done 1 120
+log snipe-r1: END

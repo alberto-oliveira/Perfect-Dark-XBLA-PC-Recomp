@@ -1,0 +1,51 @@
+# Scenario "snipe-bots" (the sniper and simulants): 2 copies + 2 simulants (Hard). Every
+# weapon slot is the sniper (MP table index 52 = 0x34), so the simulants fetch it and
+# shoot the players with it. 60 s of play. Read: on the host "[sniper] hit part" lines
+# from the simulants' shots, on both PCs "[sniper] marked hit from player 8/9" (a
+# simulant's mark is recognised: no real disarm), `bots` lines (their weapon 66 = 0x42),
+# and no crash. Runs after lobby-host.txt.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant (Hard)
+waitmenu 5065
+choose 825DE11C 3
+waitmenu 825DE27C
+pick 5054                 # Add Simulant (Hard)
+waitmenu 5065
+choose 825DE11C 3
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+
+cvar pd_mp_weapons 52,52,52,52,52,52,52,52,52,52
+pokeb 826418B0 34
+pokeb 826418B1 34
+pokeb 826418B2 34
+pokeb 826418B3 34
+pokeb 826418B4 34
+pokeb 826418B5 34
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Ready / Start
+waitmenu none 60
+wait 15000
+bots t15
+wait 15000
+bots t30
+wait 15000
+bots t45
+wait 15000
+bots t60
+pos end
+signal done
+wait 2000
+log snipe-bots: END

@@ -1,7 +1,7 @@
 // Perfect Dark XBLA PC Recomp - the custom weapons' settings, written into perfect_dark.toml.
 //
 // Every setting of the custom weapons (the Detonator Crossbow, the Carom LX, Chronos, the
-// Chameleon), each with a comment saying what it does and its default, so they can be
+// Chameleon, the Swap Mine, the sniper), each with a comment saying what it does and its default, so they can be
 // changed by hand in one place. The block looks like:
 //
 //   # ==== Custom weapons ==== ...
@@ -166,6 +166,33 @@ inline const std::vector<Section>& Sections() {
             "true = a teleport keeps the mine's height: you can land in mid-air and fall (false = onto the floor under it).",
             true},
            {"pd_swap_shootable", "true = other players can shoot your mines to destroy them.", true},
+       }},
+      {"Sniper",
+       {
+           {"pd_sniper_head_kill", "true = a head shot kills, through a shield too.", true},
+           {"pd_sniper_body_pct", "A body hit (chest, belly, pelvis) takes this % of a full health.", true},
+           {"pd_sniper_limb_pct", "An arm or leg hit takes this % of a full health.", true},
+           {"pd_sniper_hip_spread", "The spread when firing without aiming (the Shotgun's is 30).", true},
+           {"pd_sniper_pitch", "The shot sound's pitch (1 = the Magnum's own; lower = deeper).", true},
+           {"pd_sniper_zoom1", "The first zoom level, x (the stick steps through the three while aiming).", true},
+           {"pd_sniper_zoom2", "The second zoom level, x.", true},
+           {"pd_sniper_zoom3", "The third zoom level, x.", true},
+           {"pd_sniper_power", "Its shots' damage, % (on top of the hit shares above).", true},
+           {"pd_sniper_fire_rate", "How soon it fires again, % (100 = one shot every 1.25 s; 200 = twice as often).",
+            true},
+           {"pd_sniper_clip", "Its clip, rounds.", true},
+           {"pd_sniper_knockback", "How hard a hit pushes the victim, x the game's own push.", true},
+           {"pd_sniper_flash_ms", "The victim's red flash, milliseconds (0 = none).", true},
+           {"pd_sniper_blur", "The victim's blur: 0-5000.", true},
+           {"pd_sniper_flinch", "The victim's view kick, degrees.", true},
+           {"pd_sniper_camo_pct", "Camo (scoped, first function): how hidden you are, % (0 = off).", true},
+           {"pd_sniper_camo_damage", "Camo: the damage you take while in it, x.", true},
+           {"pd_sniper_trail_seconds",
+            "Thermal: how long the others' footprints glow, seconds (0 = no heat trails).", true},
+           {"pd_sniper_trail_los", "Thermal: true = walls hide the footprints behind them (false = seen through).",
+            true},
+           {"pd_sniper_heat_sources", "Thermal: true = placed mines, Laptop sentries, thrown Dragons and Detonator bolts show in the bodies' heat orange.",
+            true},
        }},
       // Not a weapon, but host settings of the same kind (src/pd_sims.h).
       {"Simulant behaviours",
