@@ -44,6 +44,7 @@ This file describes the workflow for perfect dark modding using Claude Code. Som
 
 - `F:\Workspace\git\pd`: the main clone. `F:\Workspace\git\pd-wt`: the git worktree.
 - `F:\Workspace\pd-clients\`: the test clients, `pd-client` and `pd-client-2` for the clone, `pd-wt-client` and `pd-wt-client-2` for the worktree. Each client's `assets` is a junction to its checkout's `game` folder.
+- `F:\Workspace\pd-models\`: the gun models exported for Blender (`.glb`, `.json`, `images`).
 - `F:\share\`: what goes to friends: the friends release ZIPs (`tools\Make Friends Release.bat` copies each new one there) and the installed copies used to test them.
 
 ## Custom maps mod (2026-11-30)
