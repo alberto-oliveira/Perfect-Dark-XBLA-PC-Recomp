@@ -19,6 +19,8 @@ cvar pd_sniper_blur 1000
 cvar pd_sniper_flinch 6
 cvar pd_sniper_camo_pct 40
 cvar pd_sniper_camo_damage 1.5
+cvar pd_sniper_trail_seconds 4
+cvar pd_sniper_trail_los false
 
 waitplayers {players} 120
 waitsignal ready {clients} 120
