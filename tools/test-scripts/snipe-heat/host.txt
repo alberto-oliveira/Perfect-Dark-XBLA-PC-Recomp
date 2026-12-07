@@ -1,8 +1,10 @@
-# Scenario "snipe-heat" (2 copies): Thermal's heat sources (placed mines, Laptop sentries).
+# Scenario "snipe-heat" (2 copies): Thermal's heat sources (placed mines, Laptop sentries,
+# landed Detonator bolts).
 # Weapon slots: Proximity Mines (MP table index 31 = 0x1F), so mine pickups lie around too
 # (they must not glow). From stage 67's corridor the host deploys a Laptop Gun sentry (14)
-# down the corridor and throws a remote mine (34) in front of itself, then turns Thermal on
-# looking down the corridor: both are heat sources, seen. Then it moves behind a wall:
+# down the corridor, throws a remote mine (34) in front of itself and shoots a Detonator
+# Crossbow (0x51) bolt into the floor further on, then turns Thermal on
+# looking down the corridor: all three are heat sources, seen. Then it moves behind a wall:
 # hidden. The client waits behind that wall, out of the sentry's sight. Read the
 # "[snipe] TEMP trails" lines (heat sources, last seen, dots drawn). Runs after lobby-host.txt.
 
@@ -37,6 +39,13 @@ give 34
 equip 34
 wait 2500
 log snipe-heat: (2) throw a remote mine
+trig 0 255 150
+wait 2000
+give 0x51
+equip 0x51
+look 90 -20
+wait 2500
+log snipe-heat: (2b) shoot a Detonator bolt into the floor
 trig 0 255 150
 wait 2000
 give 0x42

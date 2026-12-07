@@ -1232,7 +1232,7 @@ All code is in `src/pd_sniper.h` (header comments per mechanism), wired from `sr
   let green and blue through in one ratio (a multiply can't keep the rooms red and the bodies
   orange: the rooms carry green), so the picture is a heat palette: dim amber rooms, solid
   orange bodies.
-- **Heat sources (Thermal):** placed mines and Laptop sentries glow. Props: the active list
+- **Heat sources (Thermal):** placed mines, Laptop sentries and landed Detonator bolts glow. Props: the active list
   g_Vars+1376 and the paused list g_Vars+1400 (both linked by prop+32; +1384 is the FREE
   list), and each prop's children (first at prop+28, then +32): a mine that lands against a
   crate becomes the crate's child. Held guns are children of their chr/player prop. A
@@ -1240,6 +1240,10 @@ All code is in `src/pd_sniper.h` (header comments per mechanism), wired from `sr
   0x90 while it flies, 0x00020010 once stuck. A placed mine: weapon prop (type 4), its
   timer240 (obj+98) counting; a dropped mine (a pickup) has timer -1 and `hidden` 0x00100000
   (owner in bits 28-31).
+  A Detonator bolt: weapon prop, weapon 86 (the bolt object), in pd::crossbow::g_detonator_bolts
+  (every PC tags each Detonator shot, its own or replayed), timer240 -1 while flying, 0 once
+  landed. A bolt in the floor turned up as another prop's child; one stuck in a player hangs
+  from the player prop, so chr/player children are searched for bolts only.
 - **Heat trails (step 11):** every PC records each other chr's feet (chr+0xB8 ground, prop
   x/z) every 10 level frames, alternating left/right, for trail_seconds. While Thermal is on
   they are drawn as ImGui dots, projected with the view's real fov (zoominfovy, player+6256;

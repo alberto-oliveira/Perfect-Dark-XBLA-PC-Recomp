@@ -173,7 +173,7 @@ current menu, and the selected option of an open dropdown.
   - Development: `snipe-probe`, `snipe-r1` (damage, hip spread), `snipe-zoom` (left stick
     pushes while aiming), `snipe-glass` (3 copies, its own test map `range.py`: three panes
     with one shot, collateral), `snipe-punch`, `snipe-thermal`, `snipe-camo`, `snipe-bots`
-    (+2 simulants), `snipe-skin`, `snipe-trails` (heat trails: footprints seen, hidden behind a wall, at 10x), `snipe-heat` (heat sources: a Laptop sentry and a remote mine seen, then hidden behind a wall), `snipe-crouch` (Ctrl / left stick press while
+    (+2 simulants), `snipe-skin`, `snipe-trails` (heat trails: footprints seen, hidden behind a wall, at 10x), `snipe-heat` (heat sources: a Laptop sentry, a remote mine and a Detonator bolt seen, then hidden behind a wall), `snipe-crouch` (Ctrl / left stick press while
     scoped: stand, duck, squat).
 - The Sniper Range (`tools/test-scripts/snipe-glass/range.py`, exported to
   `game/DataFiles/custom_maps/zz_range` so it comes after the Atrium and Spires: row 29,

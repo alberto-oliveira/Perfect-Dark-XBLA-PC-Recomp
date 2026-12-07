@@ -68,6 +68,7 @@
 #include <vector>
 
 #include "pd_chameleon.h"       // MarkerAt: a world point on the screen
+#include "pd_crossbow.h"        // the Detonator Crossbow's bolts (heat sources)
 #include "pd_chr.h"             // simulants (their held weapon)
 #include "pd_custom_weapons.h"  // its function bit (FuncBitWeapon)
 #include "pd_player.h"
@@ -174,7 +175,7 @@ struct Rules {
   float camo_damage = 2.0f;    // Camo: the damage a cloaked holder takes, x
   int32_t trail_seconds = 6;   // Thermal: how long a footprint glows, s (0 = no heat trails)
   bool trail_los = true;       // Thermal: footprints behind walls are hidden (false = seen through)
-  bool heat_sources = true;    // Thermal: placed mines and Laptop sentries glow (Heat sources)
+  bool heat_sources = true;    // Thermal: placed mines, Laptop sentries and Detonator bolts glow
 };
 inline Rules g_rules;
 
@@ -667,7 +668,7 @@ struct TrailDot {
   float x = 0, y = 0;    // as cham::Marker: the direction's tangents over the view's
   float radius = 0;      // the dot's radius, in the same units
   float heat = 0;        // 1 = just made .. 0 = about to go
-  bool source = false;   // a heat source (a placed mine, a sentry), not a footprint
+  bool source = false;   // a heat source (a mine, a sentry, a bolt), not a footprint
 };
 inline std::mutex g_trail_mutex;
 inline std::vector<TrailDot> g_trail_dots;  // under g_trail_mutex
@@ -749,7 +750,8 @@ inline bool FootprintOnScreen(const uint8_t* base, const pl::Vec& p, float fov_y
 }
 
 // ---- Heat sources (Thermal) ----------------------------------------------------------------
-// While Thermal is on, placed mines and deployed Laptop Gun sentries show as bright, pulsing
+// While Thermal is on, placed mines, deployed Laptop Gun sentries and landed Detonator bolts
+// show as bright, pulsing
 // points (a hot core in an orange glow), hidden behind walls like the footprints when the
 // rules hide those. They are found in the game's two prop lists (next at prop+32): the
 // active props (g_Vars+1376) and the paused ones (g_Vars+1400), and in their props' children
@@ -759,7 +761,12 @@ inline bool FootprintOnScreen(const uint8_t* base, const pl::Vec& p, float fov_y
 //     (33), Remote (34) or Swap Mine (0x50), placed: its timer (obj+98, s16) is counting
 //     (-1 = a mine dropped as a pickup, or one in a weapon slot);
 //   - a sentry: an object prop (type 1) of object type 13 (OBJTYPE_AUTOGUN, obj+3), which
-//     is what the Laptop Gun's "deploy as sentry gun" throws.
+//     is what the Laptop Gun's "deploy as sentry gun" throws;
+//   - a Detonator bolt: a weapon prop whose object is a crossbow bolt (weapon 86) that the
+//     Detonator Crossbow fired (pd::crossbow::g_detonator_bolts, filled on every PC as each
+//     shot is made or replayed), landed: its timer is 0 or more (-1 while it flies). A bolt
+//     stuck in a player hangs from the player's prop, so a chr's or a player's children are
+//     looked at for bolts only.
 // Being deleted (`hidden`, obj+64, bits 28-31 = 4) leaves it out.
 constexpr uint32_t kActivePropsHead = pl::kGVars + 1376;
 constexpr uint32_t kPausedPropsHead = pl::kGVars + 1400;
@@ -781,10 +788,17 @@ struct HeatSource {
 };
 inline std::vector<HeatSource> g_sources;
 
-inline bool IsHeatSource(const uint8_t* base, uint32_t prop) {
+// `bolts_only`: prop is a chr's or a player's child, where only a bolt counts (the other
+// children are the guns in their hands).
+inline bool IsHeatSource(const uint8_t* base, uint32_t prop, bool bolts_only = false) {
   const uint32_t obj = pl::LoadU32(base, prop + 4);
   if (!obj) return false;
   if ((pl::LoadU32(base, obj + kObjHidden) >> 28) == 4) return false;  // being deleted
+  if (base[prop] == kPropTypeWeapon && base[obj + kObjWeaponNum] == pd::crossbow::kWeaponBolt) {
+    return pd::crossbow::g_detonator_bolts.count(obj) &&
+           pl::LoadS16(base, obj + kObjTimer240) >= 0;  // landed, not flying
+  }
+  if (bolts_only) return false;
   if (base[prop] == kPropTypeObj) return base[obj + kObjType] == kObjTypeAutogun;  // a sentry
   if (base[prop] != kPropTypeWeapon) return false;
   switch (base[obj + kObjWeaponNum]) {
@@ -798,13 +812,16 @@ inline bool IsHeatSource(const uint8_t* base, uint32_t prop) {
 constexpr uint32_t kPropChild = 28;
 
 // The props in the list starting at `prop`, and their children (to `depth` levels), into `found`.
-inline void FindHeatSourcesIn(const uint8_t* base, uint32_t prop, int depth, std::vector<HeatSource>* found) {
+// `bolts_only`: these are a chr's or a player's children (see IsHeatSource).
+inline void FindHeatSourcesIn(const uint8_t* base, uint32_t prop, int depth, std::vector<HeatSource>* found,
+                              bool bolts_only = false) {
   for (int n = 0; prop && n < 4000; ++n, prop = pl::LoadU32(base, prop + kPropNext)) {
-    // Not into a chr's or a player's children: those are the guns in their hands.
-    if (depth > 0 && base[prop] != 3 && base[prop] != 6) {
-      FindHeatSourcesIn(base, pl::LoadU32(base, prop + kPropChild), depth - 1, found);
+    if (depth > 0) {
+      // A chr's (3) or a player's (6) children: the guns in their hands, and bolts stuck in them.
+      const bool holder = base[prop] == 3 || base[prop] == 6;
+      FindHeatSourcesIn(base, pl::LoadU32(base, prop + kPropChild), depth - 1, found, holder);
     }
-    if (!IsHeatSource(base, prop)) continue;
+    if (!IsHeatSource(base, prop, bolts_only)) continue;
     bool known = false;  // the active list may run on into the paused one
     for (const HeatSource& h : *found) known = known || h.prop == prop;
     if (known) continue;
