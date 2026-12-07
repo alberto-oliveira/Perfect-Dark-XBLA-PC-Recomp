@@ -11,6 +11,8 @@
 #       modpack\                  friends release: the custom gun models
 #                                 (game\DataFiles\override), read by the game
 #                                 from here (src/main.cpp PdFileOverrideStartup)
+#         custom_maps\<name>\     and the custom maps (game\DataFiles\custom_maps)
+#       What goes in modpack is listed in packaging\modpack.txt.
 #
 # The first time the launcher runs it imports the game data from the player's
 # own Xbox 360 package into resources\assets; saves and settings go to
@@ -30,7 +32,7 @@ param(
     [string]$Version,
     # Folder holding the Visual C++ runtime DLLs to ship; found automatically.
     [string]$VcRedistDir,
-    # Leaves the custom gun models (resources\modpack) out of the release.
+    # Leaves the mod pack (resources\modpack: custom gun models and maps) out of the release.
     [switch]$NoModPack
 )
 
@@ -59,6 +61,12 @@ $stageRoot = Join-Path $releaseRoot "staging\$releaseName"
 # Not the upstream name (Perfect-Dark-XBLA-PC-Recomp-v...), so the two are never mixed up.
 $zipPath = Join-Path $releaseRoot "Perfect-Dark-Mods-v$Version.zip"
 $modPackSource = Join-Path $projectRoot "game\DataFiles\override"
+$mapsSource = Join-Path $projectRoot "game\DataFiles\custom_maps"
+# The list of gun files and maps to ship (see the file's own comments).
+$modPackList = Join-Path $packagingRoot "modpack.txt"
+# The files of one custom map that the game reads (pd_custom_maps.h); the exporter's
+# preview.png and report.txt are for the map's author only.
+$mapFiles = @("map.txt", "bg.bin", "tiles.bin", "pads.bin", "setup.bin")
 $launcherBuilt = Join-Path $projectRoot "out\launcher\$exeName"
 
 # Plume (the default renderer) translates the game's shaders with DXC
@@ -83,8 +91,32 @@ if ($newestSource.LastWriteTimeUtc -gt $exeTime) {
     throw "perfect_dark.exe is older than src\$($newestSource.Name). Rebuild before packaging."
 }
 
-if (-not $NoModPack -and -not (Test-Path -Path (Join-Path $modPackSource "file_*.bin"))) {
-    throw "No mod pack files in $modPackSource (make them with tools\models\make_*.py --install), or pass -NoModPack."
+# The mod pack list: "gun <file>" and "map <name>" lines. Every listed item must exist,
+# so a weapon or map whose files were never made stops the release here.
+$modPackGuns = @()
+$modPackMaps = @()
+if (-not $NoModPack) {
+    foreach ($line in [System.IO.File]::ReadAllLines($modPackList)) {
+        $line = ($line -replace '#.*$', '').Trim()
+        if (-not $line) { continue }
+        $kind, $name = $line -split '\s+', 2
+        if ($kind -eq "gun" -and $name -match '^(file|tex)_[0-9A-Fa-f]{4}\.(bin|hdr)$') {
+            if (-not (Test-Path -LiteralPath (Join-Path $modPackSource $name) -PathType Leaf)) {
+                throw "Mod pack file $name is missing from $modPackSource (make it with tools\models\make_*.py --install)."
+            }
+            $modPackGuns += $name
+        } elseif ($kind -eq "map" -and $name -match '^[A-Za-z0-9_-]+$') {
+            foreach ($file in $mapFiles) {
+                if (-not (Test-Path -LiteralPath (Join-Path (Join-Path $mapsSource $name) $file) -PathType Leaf)) {
+                    throw "Custom map $name has no $file in $mapsSource (export it with tools\maps\export.py)."
+                }
+            }
+            $modPackMaps += $name
+        } else {
+            throw "packaging\modpack.txt: can't read the line '$line'."
+        }
+    }
+    if ($modPackGuns.Count -eq 0) { throw "packaging\modpack.txt lists no gun files; pass -NoModPack to leave the mod pack out." }
 }
 
 if (-not $VcRedistDir) {
@@ -202,14 +234,19 @@ foreach ($file in $vcRuntimeFiles) { Copy-Item -LiteralPath (Join-Path $VcRedist
 [System.IO.File]::WriteAllText((Join-Path $runtimeStage "version.txt"),
     "Perfect Dark XBLA PC Recomp v$Version`r`n", (New-Object System.Text.UTF8Encoding($false)))
 
-# resources\modpack: the custom gun models, just the override files (file_XXXX.bin
-# models, tex_XXXX.bin/.hdr texture slots), nothing else from that folder.
+# resources\modpack: what packaging\modpack.txt lists, nothing else. The custom gun
+# models' override files (file_XXXX.bin models, tex_XXXX.bin/.hdr texture slots) go in
+# the folder itself; each custom map gets its own folder under custom_maps.
 $modPackStage = Join-Path $stageRoot "resources\modpack"
+$mapsStage = Join-Path $modPackStage "custom_maps"
 if (-not $NoModPack) {
     New-Item -ItemType Directory -Path $modPackStage -Force | Out-Null
-    Get-ChildItem -LiteralPath $modPackSource -File |
-        Where-Object { $_.Name -match '^(file|tex)_[0-9A-Fa-f]{4}\.(bin|hdr)$' } |
-        ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $modPackStage }
+    foreach ($name in $modPackGuns) { Copy-Item -LiteralPath (Join-Path $modPackSource $name) -Destination $modPackStage }
+    foreach ($map in $modPackMaps) {
+        $mapStage = Join-Path $mapsStage $map
+        New-Item -ItemType Directory -Path $mapStage -Force | Out-Null
+        foreach ($file in $mapFiles) { Copy-Item -LiteralPath (Join-Path (Join-Path $mapsSource $map) $file) -Destination $mapStage }
+    }
 }
 
 # --- 4. Audit: nothing from the game package, no debug output, no user state -
@@ -240,6 +277,9 @@ foreach ($item in $staged) {
         # makes sure none of them is a plain copy of an original game file.
         # (Name first: folders have no DirectoryName, which strict mode refuses.)
         if ($item.Name -match '^(file|tex)_[0-9A-Fa-f]{4}\.bin$' -and $item.DirectoryName -eq $modPackStage) { continue }
+        # A custom map's four files, in its own folder under modpack\custom_maps.
+        if ($item.Name -match '^(bg|tiles|pads|setup)\.bin$' -and -not $item.PSIsContainer -and
+            (Split-Path -Parent $item.DirectoryName) -eq $mapsStage) { continue }
         if ($item.Name -like $pattern) { throw "Forbidden file type entered the release: $($item.FullName)" }
     }
     if (-not $item.PSIsContainer -and $item.Length -gt 64MB) {
@@ -267,10 +307,13 @@ if (Test-Path -LiteralPath $assetsRoot) {
     foreach ($file in $stagedFiles) {
         $stagedHashes[(Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash] = $file.FullName
     }
-    # Not the override folder itself: the mod pack comes from there (it is not game data).
-    $overridePrefix = (Join-Path $assetsRoot "DataFiles\override") + "\"
+    # Not the mod pack's own folders: the gun models and the maps come from there (they are
+    # not game data). custom_maps_off holds maps switched off while testing.
+    $modPackPrefixes = @("override", "custom_maps", "custom_maps_off") |
+        ForEach-Object { (Join-Path $assetsRoot "DataFiles\$_") + "\" }
     foreach ($asset in @(Get-ChildItem -LiteralPath $assetsRoot -File -Recurse |
-            Where-Object { -not $_.FullName.StartsWith($overridePrefix, [System.StringComparison]::OrdinalIgnoreCase) })) {
+            Where-Object { $path = $_.FullName
+                -not @($modPackPrefixes | Where-Object { $path.StartsWith($_, [System.StringComparison]::OrdinalIgnoreCase) }) })) {
         if (-not $stagedSizes.ContainsKey($asset.Length)) { continue }
         $assetComparisons++
         $hash = (Get-FileHash -LiteralPath $asset.FullName -Algorithm SHA256).Hash
@@ -315,7 +358,7 @@ Write-Host "ZIP:      $zipPath"
 Write-Host "Root:     $(@(Get-ChildItem -LiteralPath $stageRoot | ForEach-Object Name) -join ', ')"
 Write-Host "Runtime:  $(@(Get-ChildItem -LiteralPath $runtimeStage -File -Recurse).Count) files in resources\runtime"
 if (-not $NoModPack) {
-    Write-Host "Mod pack: $(@(Get-ChildItem -LiteralPath $modPackStage -File).Count) files in resources\modpack (PRIVATE: never upload this ZIP)"
+    Write-Host "Mod pack: $($modPackGuns.Count) gun model files and $($modPackMaps.Count) custom maps ($($modPackMaps -join ', ')) in resources\modpack (PRIVATE: never upload this ZIP)"
 }
 Write-Host "GPU ABI:  $gpuPluginAbi"
 Write-Host "VC++ CRT: $VcRedistDir"

@@ -1,7 +1,7 @@
 # Friends release
 
 How to share the modded game with friends: a private ZIP of the portable release, with the mods,
-the custom gun models and the mod settings built in.
+the custom gun models, the custom maps and the mod settings built in.
 
 ## Why it is private
 
@@ -14,16 +14,21 @@ the custom gun models and the mod settings built in.
 
 ## Making a new build
 
-1. Bump `VERSION` (`0.9.1-mods.1` -> `0.9.1-mods.2`). The version shows in the launcher and in
+1. Bump `VERSION` (`0.9.1-mods.2` -> `0.9.1-mods.3`). The version shows in the launcher and in
    the game's Settings, so everyone can check they run the same build. Netplay doesn't compare
    versions; it only compares the override files, and only to write a warning in the log.
 2. If a custom gun model changed, run its `tools\models\make_*.py --install` again so
-   `game\DataFiles\override` is up to date.
+   `game\DataFiles\override` is up to date. If a custom map changed, export it again with
+   `tools\maps\export.py` into `game\DataFiles\custom_maps\<name>` (tools/maps/README.md).
+   A new weapon or map also needs its lines in `packaging\modpack.txt`: only what that list
+   names is shipped, so files of weapons still in development (like the Remote Turret's) and
+   test maps (like the Sniper Range) stay out.
 3. Run `tools\Make Friends Release.bat`. It builds the game, then runs `tools\Make-Release.ps1`,
    which:
    - builds the launcher (`packaging\Build-Launcher.ps1`; LLVM in `C:\Program Files\LLVM` or
      `F:\Workspace\LLVM`)
-   - stages the game, the Visual C++ runtime DLLs and the mod pack
+   - stages the game, the Visual C++ runtime DLLs and the mod pack (`packaging\modpack.txt`:
+     gun files into `resources\modpack`, each map into `resources\modpack\custom_maps\<name>`)
    - audits the folder: no game files, no logs, saves or scripts, no personal paths
    - writes `out\release\Perfect-Dark-Mods-v<VERSION>.zip`
 4. Send the ZIP and tell your friends to read `README.txt`. Its section "THIS IS A MODDED
@@ -34,7 +39,7 @@ the custom gun models and the mod settings built in.
 | Part | Where | What |
 |---|---|---|
 | Updates off | `src/pd_update.h` (`kUpdatesEnabled`) | Check for Updates only says updates are off, and the launcher's `--update` refuses. The upstream updater would replace the mods with the original port. |
-| Mod pack folder | `src/main.cpp` (`PdFileOverrideStartup`) | In the release layout the game reads the override files from `resources\modpack`. Each import replaces `resources\assets` as a whole, so they can't live in there. A dev build still uses `assets\DataFiles\override`. |
+| Mod pack folder | `src/main.cpp` (`PdFileOverrideStartup`) | In the release layout the game reads the override files from `resources\modpack` and the custom maps from `resources\modpack\custom_maps`. Each import replaces `resources\assets` as a whole, so they can't live in there. A dev build still uses `assets\DataFiles\override` and `assets\DataFiles\custom_maps`. |
 | Default settings | `packaging/perfect_dark.toml` | Built into the launcher and written on first start: `pd_file_override = true`, `pd_n64_poison = true`, and the weapon settings that differ from their defaults. On its first start the game adds the full custom-weapons block. |
 | Mod options | `packaging/launcher/` (`Mods`, `CurrentMods`/`ApplyMods` in `core.cpp`, the MODS page in `setup_window.cpp`) | The setup window's EXTRAS / MODS switch. The MODS page has six checkboxes: `net_private_match`, `pd_file_override`, `pd_n64_poison`, `pd_mp_weapon_shuffle`, `pd_solo_in_random`, and `pd_legal_screen_ticks` (0 or 180). Its last row is the host weapon tuning pill: Yours or Defaults, or Custom when the values were edited by hand. It starts from the toml, or from the built-in default on a first setup. Only the rows the player changes are written, when they press Play. To add an option, add a `Mods` field, a `kModKeys` row and a `kModDefs` row; the page has room for 6 checkboxes. |
 | ZIP name | `tools/Make-Release.ps1` | `Perfect-Dark-Mods-v<VERSION>.zip`, so it can't be mistaken for an upstream release. |
@@ -53,7 +58,11 @@ your friends what to change in `resources\userdata\perfect_dark.toml`.
 
 If a later mod pack drops a file, the old file stays in a friend's `resources\modpack` after
 extracting over the old folder. In that case tell them to delete `resources\modpack` before
-extracting.
+extracting. `0.9.1-mods.3` is such a build: `mods.2` also shipped the Remote Turret's files.
+
+Online, every PC needs the same custom maps (they take stage slots in folder order). When you
+host from your dev build, its test maps (the Sniper Range in `custom_maps\zz_range`) are in
+the Arena list too: don't pick them with friends, who don't have them.
 
 ## Playing online
 
