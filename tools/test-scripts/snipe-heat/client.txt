@@ -1,0 +1,11 @@
+# Scenario "snipe-heat", client: waits behind the corridor's wall, out of the host's
+# sentry's sight. Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 5000
+tp -500 -600 -250
+signal hidden
+waitsignal done 1 120
+log snipe-heat: END

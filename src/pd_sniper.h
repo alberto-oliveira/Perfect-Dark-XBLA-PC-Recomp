@@ -174,12 +174,14 @@ struct Rules {
   float camo_damage = 2.0f;    // Camo: the damage a cloaked holder takes, x
   int32_t trail_seconds = 6;   // Thermal: how long a footprint glows, s (0 = no heat trails)
   bool trail_los = true;       // Thermal: footprints behind walls are hidden (false = seen through)
+  bool heat_sources = true;    // Thermal: placed mines and Laptop sentries glow (Heat sources)
 };
 inline Rules g_rules;
 
 // The host blob (as the other custom weapons'): online every PC uses the host's rules, sent
 // as [version] then u16s (big-endian) in this order; fractions are x100 (pitch, camo
-// damage) or x10 (knockback, flinch). Version 2 added the heat trails.
+// damage) or x10 (knockback, flinch). Version 2 added the heat trails (and the heat sources,
+// in the last value).
 constexpr uint32_t kBlobKey = 0x534E4950;  // "SNIP"
 constexpr uint8_t kBlobVersion = 2;
 constexpr int kBlobValues = 20;
@@ -204,7 +206,7 @@ inline void RulesValues(const Rules& r, int32_t* v) {
                                        int32_t(r.camo_damage * 100.0f + 0.5f),
                                        r.trail_seconds,
                                        r.trail_los ? 1 : 0,
-                                       0};  // spare
+                                       r.heat_sources ? 1 : 0};
   std::memcpy(v, values, sizeof(values));
 }
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
@@ -240,6 +242,7 @@ inline bool DecodeBlob(const std::vector<uint8_t>& blob, Rules* r) {
   r->camo_damage = float(at(16)) / 100.0f;
   r->trail_seconds = at(17);
   r->trail_los = at(18) != 0;
+  r->heat_sources = at(19) != 0;
   return true;
 }
 inline bool SameRules(const Rules& a, const Rules& b) { return EncodeBlob(a) == EncodeBlob(b); }
@@ -250,10 +253,10 @@ inline std::string Describe(const Rules& r) {
   std::snprintf(text, sizeof(text),
                 "head kill %d, body %d%%, limb %d%%, hip spread %d, pitch %.2f, zoom %d/%d/%dx, power %d%%, fire rate "
                 "%d%%, clip %d, knockback x%.1f, flash %d ms, blur %d, flinch %.1f, camo %d%% (damage x%.2f), "
-                "trails %d s (walls hide them %d)",
+                "trails %d s (walls hide them %d), heat sources %d",
                 r.head_kill ? 1 : 0, r.body_pct, r.limb_pct, r.hip_spread, r.pitch, r.zoom[0], r.zoom[1], r.zoom[2],
                 r.power, r.fire_rate, r.clip, r.knockback, r.flash_ms, r.blur, r.flinch, r.camo_pct, r.camo_damage,
-                r.trail_seconds, r.trail_los ? 1 : 0);
+                r.trail_seconds, r.trail_los ? 1 : 0, r.heat_sources ? 1 : 0);
   return text;
 }
 
@@ -664,6 +667,7 @@ struct TrailDot {
   float x = 0, y = 0;    // as cham::Marker: the direction's tangents over the view's
   float radius = 0;      // the dot's radius, in the same units
   float heat = 0;        // 1 = just made .. 0 = about to go
+  bool source = false;   // a heat source (a placed mine, a sentry), not a footprint
 };
 inline std::mutex g_trail_mutex;
 inline std::vector<TrailDot> g_trail_dots;  // under g_trail_mutex
@@ -732,15 +736,97 @@ inline float ViewFovY(const uint8_t* base, uint32_t me) {
 // Where footprint `p` is on the screen, as a dot; false if it is behind the camera or well
 // off the picture (|y| > 1.2: over the top or under the bottom; x up to 3, wider than any
 // screen's width/height).
-inline bool FootprintOnScreen(const uint8_t* base, const pl::Vec& p, float fov_y, TrailDot* out) {
+inline bool FootprintOnScreen(const uint8_t* base, const pl::Vec& p, float fov_y, TrailDot* out,
+                              float world_radius = kTrailDotRadius) {
   cham::Marker m;
   if (!cham::MarkerAt(base, p, &m, fov_y) || m.behind) return false;
   if (std::fabs(m.y) > 1.2f || std::fabs(m.x) > 3.0f) return false;
   const float t = std::tan(fov_y * 0.5f * 3.14159265f / 180.0f);
   out->x = m.x;
   out->y = m.y;
-  out->radius = kTrailDotRadius / std::max(m.metres * 100.0f, 1.0f) / t;
+  out->radius = world_radius / std::max(m.metres * 100.0f, 1.0f) / t;
   return true;
+}
+
+// ---- Heat sources (Thermal) ----------------------------------------------------------------
+// While Thermal is on, placed mines and deployed Laptop Gun sentries show as bright, pulsing
+// points (a hot core in an orange glow), hidden behind walls like the footprints when the
+// rules hide those. They are found in the game's two prop lists (next at prop+32): the
+// active props (g_Vars+1376) and the paused ones (g_Vars+1400), and in their props' children
+// (a mine stuck to a crate or a door hangs from it: the first child at prop+28, the next
+// ones through prop+32 again; not a chr's or a player's: the guns in their hands):
+//   - a mine: a weapon prop (type 4) whose object (prop+4) holds a Timed (32), Proximity
+//     (33), Remote (34) or Swap Mine (0x50), placed: its timer (obj+98, s16) is counting
+//     (-1 = a mine dropped as a pickup, or one in a weapon slot);
+//   - a sentry: an object prop (type 1) of object type 13 (OBJTYPE_AUTOGUN, obj+3), which
+//     is what the Laptop Gun's "deploy as sentry gun" throws.
+// Being deleted (`hidden`, obj+64, bits 28-31 = 4) leaves it out.
+constexpr uint32_t kActivePropsHead = pl::kGVars + 1376;
+constexpr uint32_t kPausedPropsHead = pl::kGVars + 1400;
+constexpr uint32_t kPropNext = 32;
+constexpr uint8_t kPropTypeObj = 1;
+constexpr uint8_t kPropTypeWeapon = 4;
+constexpr uint32_t kObjType = 3;
+constexpr uint8_t kObjTypeAutogun = 13;
+constexpr uint32_t kObjHidden = 64;
+constexpr uint32_t kObjWeaponNum = 92;
+constexpr uint32_t kObjTimer240 = 98;
+constexpr float kSourceRadius = 12.0f;   // a heat source's size in the world (a footprint: 7)
+constexpr float kSourceLift = 6.0f;      // its point is this far over the prop's position
+
+struct HeatSource {
+  uint32_t prop = 0;
+  pl::Vec pos;
+  bool visible = true;  // the last line test's answer
+};
+inline std::vector<HeatSource> g_sources;
+
+inline bool IsHeatSource(const uint8_t* base, uint32_t prop) {
+  const uint32_t obj = pl::LoadU32(base, prop + 4);
+  if (!obj) return false;
+  if ((pl::LoadU32(base, obj + kObjHidden) >> 28) == 4) return false;  // being deleted
+  if (base[prop] == kPropTypeObj) return base[obj + kObjType] == kObjTypeAutogun;  // a sentry
+  if (base[prop] != kPropTypeWeapon) return false;
+  switch (base[obj + kObjWeaponNum]) {
+    case 32: case 33: case 34: case 0x50:
+      return pl::LoadS16(base, obj + kObjTimer240) >= 0;  // placed, not a pickup
+    default:
+      return false;
+  }
+}
+
+constexpr uint32_t kPropChild = 28;
+
+// The props in the list starting at `prop`, and their children (to `depth` levels), into `found`.
+inline void FindHeatSourcesIn(const uint8_t* base, uint32_t prop, int depth, std::vector<HeatSource>* found) {
+  for (int n = 0; prop && n < 4000; ++n, prop = pl::LoadU32(base, prop + kPropNext)) {
+    // Not into a chr's or a player's children: those are the guns in their hands.
+    if (depth > 0 && base[prop] != 3 && base[prop] != 6) {
+      FindHeatSourcesIn(base, pl::LoadU32(base, prop + kPropChild), depth - 1, found);
+    }
+    if (!IsHeatSource(base, prop)) continue;
+    bool known = false;  // the active list may run on into the paused one
+    for (const HeatSource& h : *found) known = known || h.prop == prop;
+    if (known) continue;
+    HeatSource h;
+    h.prop = prop;
+    h.pos = pl::LoadVec(base, prop + pl::kPropPos);
+    h.pos.y += kSourceLift;
+    for (const HeatSource& old : g_sources) {
+      if (old.prop == prop) h.visible = old.visible;  // the last line test's answer
+    }
+    found->push_back(h);
+  }
+}
+
+// Once a level frame (the game thread): this frame's heat sources.
+inline void FindHeatSources(const uint8_t* base, const Rules& r) {
+  std::vector<HeatSource> found;
+  if (r.heat_sources) {
+    FindHeatSourcesIn(base, pl::LoadU32(base, kActivePropsHead), 2, &found);
+    FindHeatSourcesIn(base, pl::LoadU32(base, kPausedPropsHead), 2, &found);
+  }
+  g_sources.swap(found);
 }
 
 // Once a level frame (the game thread): the dots the UI thread draws, while `thermal` is
@@ -758,6 +844,17 @@ inline size_t BuildTrailDots(const uint8_t* base, const Rules& r, uint32_t frame
       d.heat = 1.0f - float(frame - p.frame) / float(keep);
       dots.push_back(d);
     });
+  }
+  if (thermal && me) {
+    const float fov = ViewFovY(base, me);
+    for (const HeatSource& h : g_sources) {
+      if (r.trail_los && !h.visible) continue;
+      TrailDot d;
+      if (!FootprintOnScreen(base, h.pos, fov, &d, kSourceRadius)) continue;
+      d.heat = 1.0f;
+      d.source = true;
+      dots.push_back(d);
+    }
   }
   const size_t n = dots.size();
   std::lock_guard<std::mutex> lock(g_trail_mutex);

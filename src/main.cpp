@@ -5431,6 +5431,7 @@ uint32_t PdMapSky(PPCContext& ctx, uint8_t* base, uint32_t skybox) {
 // on the screen (every kTrailLosFrames frames, at most kMaxTests a pass), then the dots for
 // the UI thread.
 REXCVAR_DEFINE_BOOL(pd_sniper_test_trails, false, "PerfectDark", "TEMP_SNIPE: log the heat trails' counts");
+REXCVAR_DEFINE_BOOL(pd_sniper_test_props, false, "PerfectDark", "TEMP_SNIPE: log the object and weapon props");
 void PdSnipeTrailTick(PPCContext& ctx, uint8_t* base) {
   namespace sniper = pd::sniper;
   namespace pl = pd::player;
@@ -5442,6 +5443,7 @@ void PdSnipeTrailTick(PPCContext& ctx, uint8_t* base) {
   const sniper::Rules& r = sniper::g_rules;
   const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
   sniper::RecordTrails(base, r, frame, pl::PropOf(base, me));
+  sniper::FindHeatSources(base, r);
   const bool thermal = sniper::g_thermal;
   int tested = 0, hidden = 0;
   static uint32_t last_los = 0;
@@ -5457,14 +5459,16 @@ void PdSnipeTrailTick(PPCContext& ctx, uint8_t* base) {
     for (int i = 0; i <= RicoScratch::kMaxSafeRooms; ++i) rooms[i] = pl::LoadS16(base, list + uint32_t(i) * 2);
     const bool in_room = rooms[0] >= 0;
     const float fov = sniper::ViewFovY(base, me);
-    sniper::ForEachFootprint([&](sniper::Footprint& p) {
+    // Tests the line from the camera to `to`; false (and the answer left alone) when the
+    // point is off the screen or this pass has no tests left.
+    const auto test = [&](const pl::Vec& to, bool* visible) {
       sniper::TrailDot d;
-      if (!sniper::FootprintOnScreen(base, p.pos, fov, &d)) return;  // off the screen: not drawn anyway
-      if (!in_room || tested >= kMaxTests) return;                    // keeps its last answer
+      if (!sniper::FootprintOnScreen(base, to, fov, &d)) return;  // off the screen: not drawn anyway
+      if (!in_room || tested >= kMaxTests) return;                 // keeps its last answer
       ++tested;
       for (int i = 0; i <= RicoScratch::kMaxSafeRooms; ++i) pl::StoreS16(base, list + uint32_t(i) * 2, rooms[i]);
       RicoStoreVec(base, s.from, {cam.x, cam.y, cam.z});
-      RicoStoreVec(base, s.to, {p.pos.x, p.pos.y + 10.0f, p.pos.z});  // a little over the floor
+      RicoStoreVec(base, s.to, {to.x, to.y + 10.0f, to.z});  // a little over the floor
       PPCContext call = ctx;
       call.r1.u64 = s.Stack();
       call.r3.u64 = s.from;
@@ -5472,11 +5476,33 @@ void PdSnipeTrailTick(PPCContext& ctx, uint8_t* base) {
       call.r5.u64 = s.to;
       call.r6.u64 = kSwapCdWalls;  // walls and doors (not glass, crates or players)
       sub_820E4E88(call, base);    // cd_test_los_oobok_findclosest_autoflags: 0 = it hit something
-      p.visible = call.r3.s32 != 0;
-      if (!p.visible) ++hidden;
-    });
+      *visible = call.r3.s32 != 0;
+      if (!*visible) ++hidden;
+    };
+    for (sniper::HeatSource& h : sniper::g_sources) test(h.pos, &h.visible);  // the few sources first
+    sniper::ForEachFootprint([&](sniper::Footprint& p) { test(p.pos, &p.visible); });
   }
   const size_t dots = sniper::BuildTrailDots(base, r, frame, me, thermal);
+  // TEMP_SNIPE: the object and weapon props (not glass or crates) with their fields, every 0.5 s.
+  if (REXCVAR_GET(pd_sniper_test_props) && frame % 30 == 0) {
+    for (const uint32_t head : {pl::kGVars + 1376, pl::kGVars + 1400})  // active, paused
+    for (uint32_t prop = pl::LoadU32(base, head), n = 0; prop && n < 4000;
+         ++n, prop = pl::LoadU32(base, prop + 32)) {
+      const uint8_t type = base[prop];
+      const uint32_t obj = pl::LoadU32(base, prop + 4);
+      for (uint32_t c = pl::LoadU32(base, prop + 28), k = 0; c && k < 50; ++k, c = pl::LoadU32(base, c + 32)) {
+        const uint32_t cobj = pl::LoadU32(base, c + 4);
+        REXLOG_INFO("[snipe] TEMP child {:08X} of {:08X}: type {} objtype {} weapon {}", c, prop, base[c],
+                    cobj ? base[cobj + 3] : 0, cobj ? base[cobj + 92] : 0);
+      }
+      if ((type != 1 && type != 4) || !obj || base[obj + 3] == 47 || base[obj + 3] == 20) continue;  // not glass, crates
+      const pl::Vec p = pl::LoadVec(base, prop + pl::kPropPos);
+      REXLOG_INFO("[snipe] TEMP prop {:08X} (list +{}): type {} objtype {} weapon {} flags {:08X} flags2 {:08X} flags3 {:08X} "
+                  "hidden {:08X} timer {} pos ({:.0f}, {:.0f}, {:.0f})",
+                  prop, head - pl::kGVars, type, base[obj + 3], base[obj + 92], pl::LoadU32(base, obj + 8), pl::LoadU32(base, obj + 12),
+                  pl::LoadU32(base, obj + 16), pl::LoadU32(base, obj + 64), pl::LoadS16(base, obj + 98), p.x, p.y, p.z);
+    }
+  }
   // TEMP_SNIPE: the trails' counts once a second.
   static int tested_s = 0, hidden_s = 0;
   tested_s += tested;
@@ -5487,9 +5513,12 @@ void PdSnipeTrailTick(PPCContext& ctx, uint8_t* base) {
       ++prints;
       if (p.visible) ++visible;
     });
-    REXLOG_INFO("[snipe] TEMP trails: thermal {} fov {:.1f}; {} footprints ({} last seen), {} dots drawn; "
-                "last second {} line tests, {} hidden",
-                thermal, sniper::ViewFovY(base, me), prints, visible, dots, tested_s, hidden_s);
+    size_t sources_seen = 0;
+    for (const sniper::HeatSource& h : sniper::g_sources) sources_seen += h.visible ? 1 : 0;
+    REXLOG_INFO("[snipe] TEMP trails: thermal {} fov {:.1f}; {} footprints ({} last seen), {} heat sources ({} last "
+                "seen), {} dots drawn; last second {} line tests, {} hidden",
+                thermal, sniper::ViewFovY(base, me), prints, visible, sniper::g_sources.size(), sources_seen, dots,
+                tested_s, hidden_s);
     tested_s = hidden_s = 0;
   }
 }
@@ -5671,6 +5700,7 @@ REXCVAR_DEFINE_INT32(pd_sniper_camo_pct, 30, "PerfectDark", "Sniper: Camo, how h
 REXCVAR_DEFINE_DOUBLE(pd_sniper_camo_damage, 2.0, "PerfectDark", "Sniper: Camo, the damage a cloaked holder takes (x)");
 REXCVAR_DEFINE_INT32(pd_sniper_trail_seconds, 6, "PerfectDark", "Sniper: Thermal, how long a heat trail's footprint glows (s, 0 = off)");
 REXCVAR_DEFINE_BOOL(pd_sniper_trail_los, true, "PerfectDark", "Sniper: Thermal, walls hide the heat trails behind them");
+REXCVAR_DEFINE_BOOL(pd_sniper_heat_sources, true, "PerfectDark", "Sniper: Thermal, placed mines and Laptop sentries glow");
 
 // This PC's own sniper rules, from its settings (the host's reach the others in a later step).
 pd::sniper::Rules PdSnipeOwnRules() {
@@ -5694,6 +5724,7 @@ pd::sniper::Rules PdSnipeOwnRules() {
   r.camo_damage = float(std::clamp(REXCVAR_GET(pd_sniper_camo_damage), 0.0, 20.0));
   r.trail_seconds = std::clamp(REXCVAR_GET(pd_sniper_trail_seconds), 0, 60);
   r.trail_los = REXCVAR_GET(pd_sniper_trail_los);
+  r.heat_sources = REXCVAR_GET(pd_sniper_heat_sources);
   return r;
 }
 

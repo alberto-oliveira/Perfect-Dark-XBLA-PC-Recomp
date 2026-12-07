@@ -6702,10 +6702,11 @@ class PerfectDarkApp : public rex::ReXApp {
     draw->AddRectFilledMultiColor(ImVec2(cx, min.y), max, middle, edge, edge, middle);
   }
 
-  // The sniper's heat trails (pd_sniper.h "Heat trails"): while Thermal is on, every
+  // The sniper's heat trails and heat sources (pd_sniper.h): while Thermal is on, every
   // footprint the game thread found on the screen (and, with the rules' trail_los, not
   // behind a wall) is a glowing dot: a soft orange halo with a hot core, yellow-white when
-  // new, fading to a dim red as it gets older. The dots are the direction's tangents over
+  // new, fading to a dim red as it gets older; a heat source (a placed mine, a sentry) is a
+  // white-hot point in a pulsing orange glow. The dots are the direction's tangents over
   // the view's (as the Chameleon's markers), so here only the picture's size is needed.
   static void DrawSniperTrails() {
     std::vector<pd::sniper::TrailDot> dots;
@@ -6721,9 +6722,18 @@ class PerfectDarkApp : public rex::ReXApp {
     const float cx = pic.x + pic.w * 0.5f, cy = pic.y + half_h;
     ImDrawList* draw = ImGui::GetForegroundDrawList();
     draw->PushClipRect(ImVec2(pic.x, pic.y), ImVec2(pic.x + pic.w, pic.y + pic.h), true);
+    // Heat sources pulse (about once a second), so they read as live things, not footprints.
+    const float pulse = 0.75f + 0.25f * std::sin(float(ImGui::GetTime()) * 6.0f);
     for (const pd::sniper::TrailDot& d : dots) {
       const float heat = std::clamp(d.heat, 0.0f, 1.0f);
       const ImVec2 at(cx + d.x * half_h, cy - d.y * half_h);
+      if (d.source) {  // a placed mine or a sentry: a white-hot core in a wide orange glow
+        const float r = std::clamp(d.radius * half_h, 4.0f * scale, 24.0f * scale);
+        draw->AddCircleFilled(at, r * 2.6f * pulse, IM_COL32(255, 110, 20, int(70 * pulse)), 24);
+        draw->AddCircleFilled(at, r * 1.5f, IM_COL32(255, 170, 50, int(170 * pulse)), 20);
+        draw->AddCircleFilled(at, r * 0.7f, IM_COL32(255, 245, 200, 245), 16);
+        continue;
+      }
       // Far footprints still show as a few pixels; near ones don't fill the screen.
       const float r = std::clamp(d.radius * half_h, 2.0f * scale, 18.0f * scale);
       const int halo = int(110.0f * heat);
