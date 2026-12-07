@@ -702,6 +702,23 @@ int16_t PdN64PoisonRespawnCap() {
   return int16_t(std::clamp(REXCVAR_GET(pd_n64_poison_kills), 0, 4) * 720 + 719);
 }
 
+// Remembered gun functions (pd_keep_gun_function). Which function (1st or 2nd) a
+// player last chose for each weapon is one bit per weapon in the player's config
+// (gunfuncs, 6 bytes at config +199). The N64 only cleared those bits when a new
+// profile was made; 4J also clears them on every death (the respawn and the gun
+// reset), and the held weapon's bit when a weapon leaves the inventory. With this
+// on, the game skips those clears in a match: the start of a match still clears
+// them (lv_init), so every match begins on the 1st functions. Every PC runs the
+// clears for every player, so keep the setting the same on every PC (it is on by
+// default).
+REXCVAR_DEFINE_BOOL(pd_keep_gun_function, true, "PerfectDark",
+                    "Each weapon keeps the function (1st or 2nd) you last chose for it after "
+                    "you die or lose the weapon, as on the N64 (multiplayer only)");
+
+bool PdKeepGunFunction(const uint8_t* base) {
+  return REXCVAR_GET(pd_keep_gun_function) && GuestU32(base, kGVarsMpRunning) != 0;
+}
+
 // More multiplayer weapons and shuffled weapon spawns (pd_weapons.h). The host's
 // settings decide; a joined PC uses what the host sends, whatever its own say.
 REXCVAR_DEFINE_STRING(pd_mp_weapons, "", "PerfectDark",

@@ -374,6 +374,40 @@ name = "PdHookPoisonTickLocalOnly"
 registers = ["r31"]
 jump_address_on_true = 0x82109610
 
+# Remembered gun functions (pd_keep_gun_function): the player config's gunfuncs bits
+# (+199, one per weapon) are not cleared on death or when a weapon leaves the
+# inventory, as on the N64. bondstartnewlife (the respawn): past its 6-byte zeroing
+# loop (loc_820FDAF8); r11 and ctr, which only the loop uses, are reloaded after it.
+[[midasm_hook]]
+address = 0x820FDAF4
+name = "PdHookKeepGunFuncRespawn"
+jump_address_on_true = 0x820FDB00
+
+# sub_82172B00, the gun reset run on death: past its 6-byte zeroing loop
+# (loc_82172C00) to the function's own exit.
+[[midasm_hook]]
+address = 0x82172BFC
+name = "PdHookKeepGunFuncDeath"
+jump_address_on_true = 0x82172C08
+
+# inv_remove_item (sub_82106FE8): past the store that clears the held weapon's bit
+# (`stbx r8,r10,r9`) to where both of its paths meet (r11 is still the player).
+[[midasm_hook]]
+address = 0x82107064
+name = "PdHookKeepGunFuncRemove"
+jump_address_on_true = 0x8210707C
+
+# The gun sync of a remote player (sub_821807A0) applies the received "2nd function"
+# flag to the weapon this PC's copy of that player holds, which lags behind a switch
+# (a respawn): the flag then lands on the wrong weapon's bit. Right after the held
+# weapon is read (`lbz r9,5544(r11)`), r9 becomes the weapon that was sent with the
+# flag (the word at 84(r1), flag already masked off).
+[[midasm_hook]]
+address = 0x82180B68
+name = "PdHookGunFuncSyncWeapon"
+registers = ["r1", "r9"]
+after_instruction = true
+
 # Solo stages as arenas (pd_solo_stages, pd_stages.h). setup_load_files right after
 # the setup file's load (`bl file_load_to_new` at 0x821FF7C4; r3 = the buffer): a
 # solo stage's empty multiplayer setup is replaced with one the mod builds.

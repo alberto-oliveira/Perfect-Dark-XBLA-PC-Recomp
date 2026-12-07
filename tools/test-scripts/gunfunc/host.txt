@@ -1,0 +1,41 @@
+# Scenario "gunfunc" (remembered gun functions, pd_keep_gun_function): 2 copies.
+# Runs after lobby-host.txt. The host picks the Falcon 2's 2nd function, the client
+# shoots it dead, the host respawns: is the 2nd function still chosen?
+# The choice is one bit per weapon in the player config (+199, 6 bytes; bit =
+# weapon - 1): the Falcon 2 (weapon 2) is bit 1, so byte 0 = 02 when 2nd is chosen.
+# The host peeks its own config (cfg 0: 0x82641A17), the client its copy of the
+# host's (cfg 1: 0x82641AEF). Expected with the mod: 02 after the respawn, on both
+# PCs; [gunfunc] lines in the host's log for the clears that were skipped. Without
+# it (-ExtraArgs no-pd_keep_gun_function): 00 after the respawn.
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+give 2                       # Falcon 2
+equip 2
+wait 2500
+peek 82641A17 6 host-start   # expect 00
+btn rb                       # 2nd function (pistol whip)
+wait 1500
+peek 82641A17 6 host-2nd     # expect 02
+signal toggled
+waitsignal killed 1 90       # the client has emptied its shotgun at us
+wait 4000
+btn a                        # respawn (any button, once the death screen allows it)
+wait 1500
+btn a
+wait 1500
+trig 0 255 200
+wait 3000
+pos host-respawned
+peek 82641A17 6 host-respawned   # expect 02 (kept)
+give 2                       # the Falcon 2 again, as from a pickup
+equip 2
+wait 2500
+peek 82641A17 6 host-falcon-again   # expect 02
+shot gunfunc-host
+signal host-done
+log gunfunc: END
