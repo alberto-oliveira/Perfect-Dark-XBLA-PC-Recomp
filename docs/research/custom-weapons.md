@@ -1223,6 +1223,15 @@ All code is in `src/pd_sniper.h` (header comments per mechanism), wired from `sr
 - **Crouch while scoped:** bmove_process_input reads the crouch keys while aiming only for
   weapons 21 and 22 (`cmpwi r3,21` at 0x820F3BC0, loc_820F3BB0); a PdHookCustomAsBase there
   lets the sniper crouch. Each press goes one height down (stand, duck, squat).
+- **Thermal colours:** the IR scanner tints chrs (255, 0, 0, 128) in chr_render
+  (stored at 96..108(r1), branch at 0x8211352C) and the first-person hands 0xFF000080
+  (sub_821761F8, r28 at 0x82176768). Its lens sub_8215A388 (N64 bview_draw_ir_lens) redraws
+  each row in up to three spans of a 640-wide space, multiplied by a colour (r4 at the
+  sub_822501E8 calls): a flickering (v, 0, 0) at 0x8215A6CC, and 0xEE0000FF at 0x8215A778
+  for a band [320, 320 + w(row)]. Under Thermal the tints become orange and both lens colours
+  let green and blue through in one ratio (a multiply can't keep the rooms red and the bodies
+  orange: the rooms carry green), so the picture is a heat palette: dim amber rooms, solid
+  orange bodies.
 - **Heat trails (step 11):** every PC records each other chr's feet (chr+0xB8 ground, prop
   x/z) every 10 level frames, alternating left/right, for trail_seconds. While Thermal is on
   they are drawn as ImGui dots, projected with the view's real fov (zoominfovy, player+6256;

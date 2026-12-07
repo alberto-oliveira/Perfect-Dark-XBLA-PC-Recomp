@@ -487,6 +487,31 @@ inline bool SecondarySelected(const uint8_t* base, int n) {
 
 inline bool g_thermal = false;  // the IR bit is ours
 
+// Orange bodies under Thermal. The IR scanner draws a chr in a tint (255, 0, 0, at half
+// strength: chr_render at 0x82113500) and the rooms fully lit, then its lens (sub_8215A388,
+// N64 bview_draw_ir_lens) draws the picture again row by row in up to three spans (in a
+// 640-wide space), each multiplied by a colour: a flickering red (v, 0, 0) set at
+// 0x8215A6CC for most of the row, and a fixed 0xEE0000FF (0x8215A778) for a band right of
+// the centre. Only red is left: everything comes out in shades of red. Under the sniper's
+// Thermal:
+//   - chr_render's tint becomes kHeatRgb at full strength (PdHookSnipeIrColour): a solid
+//     silhouette;
+//   - both lens colours let green and blue through in kLensRgb's proportions (LensColour),
+//     the same in every span so a body looks the same wherever it is on the screen. A
+//     multiply can't keep the rooms red and make the bodies orange at once (the rooms carry
+//     green too), so the whole picture takes a heat palette instead: dim amber-brown rooms,
+//     bright orange bodies, like the heat trails.
+constexpr uint32_t kHeatRgb[3] = {255, 170, 60};
+constexpr uint32_t kLensRgb[3] = {255, 205, 95};
+
+// The lens colour (RGBA, red in the top byte) with the red's strength kept and green and
+// blue added in kLensRgb's proportions.
+inline uint32_t LensColour(uint32_t rgba) {
+  const uint32_t v = rgba >> 24;
+  const uint32_t g = v * kLensRgb[1] / kLensRgb[0], b = v * kLensRgb[2] / kLensRgb[0];
+  return (v << 24) | (g << 16) | (b << 8) | (rgba & 0xFF);
+}
+
 // Once a frame for this PC's player: Thermal on or off. `want` = alive, holding the sniper,
 // function 1. Returns true when it changed.
 inline bool SetThermal(uint8_t* base, uint32_t player, bool want) {

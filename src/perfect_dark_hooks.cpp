@@ -1091,6 +1091,43 @@ void PdHookSnipeGlass(PPCRegister& r31, PPCRegister& r30, PPCRegister& r27) {
   PdSnipeGlass(HookBase(), r31.u32, r30.u32, r27.u32);
 }
 
+// chr_render on its IR path (0x8211352C, the branch after the IR colour; r1 = its stack with
+// the chr's tint r, g, b, a as u32s at 96..108): while this PC's player has the sniper's
+// Thermal on, the IR scanner's red becomes a solid orange, the heat trails' (pd_sniper.h).
+void PdHookSnipeIrColour(PPCRegister& r1) {
+  if (!pd::sniper::g_thermal) return;  // the IR scanner itself stays red
+  uint8_t* base = HookBase();
+  pd::player::StoreU32(base, r1.u32 + 96, pd::sniper::kHeatRgb[0]);
+  pd::player::StoreU32(base, r1.u32 + 100, pd::sniper::kHeatRgb[1]);
+  pd::player::StoreU32(base, r1.u32 + 104, pd::sniper::kHeatRgb[2]);
+  pd::player::StoreU32(base, r1.u32 + 108, 255);  // a solid tint (the game's is 128, half)
+}
+
+// The first-person hands' render (sub_821761F8 at 0x82176768; r28 = their tint, RGBA): under
+// the IR scanner it is 0xFF000080, red at half strength; under Thermal the heat orange.
+void PdHookSnipeHandColour(PPCRegister& r28) {
+  if (pd::sniper::g_thermal && r28.u32 == 0xFF000080u) {
+    r28.u64 = (pd::sniper::kHeatRgb[0] << 24) | (pd::sniper::kHeatRgb[1] << 16) | (pd::sniper::kHeatRgb[2] << 8) | 0x80u;
+  }
+}
+
+// The IR lens draw sub_8215A388 at its two colour calls (0x8215A6CC and 0x8215A778, r4 =
+// the RGBA colour it multiplies the rows of the picture by): under Thermal the lens lets
+// green and blue through (pd_sniper.h LensColour): a heat palette with orange bodies.
+// TEMP_SNIPE: the lens's draw calls (sub_82155E80): their spans, a few rows a second.
+void PdHookSnipeTestLensSpan(PPCRegister& r4, PPCRegister& r5, PPCRegister& r7, PPCRegister& r9,
+                             PPCRegister& r10, PPCRegister& r31) {
+  if (!pd::sniper::g_thermal) return;
+  static int n = 0;
+  if (++n % 4000 > 6) return;
+  REXLOG_INFO("[snipe] TEMP lens span: r4 {} r5 {} r7 {} r9 {} r10 {} (row {})", r4.s32, r5.s32, r7.s32, r9.s32, r10.s32,
+              r31.s32);
+}
+
+void PdHookSnipeLensColour(PPCRegister& r4) {
+  if (pd::sniper::g_thermal) r4.u64 = pd::sniper::LensColour(r4.u32);
+}
+
 // botact_get_shoot_interval60 (0x820CD5A8; r3 = the frames between a simulant's shots so
 // far, r30 = the weapon): the sniper's adds its recovery, as a player waits.
 void PdHookSnipeBotInterval(PPCRegister& r3, PPCRegister& r30) {

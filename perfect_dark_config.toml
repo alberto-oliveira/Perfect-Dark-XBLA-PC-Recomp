@@ -1565,6 +1565,52 @@ name = "PdHookSnipePierceShield"
 registers = ["r1", "r28", "f29", "f30"]
 jump_address_on_true = 0x82127730
 
+# chr_render sub_821130D8 on its IR path: with the IR scanner on (device 0x08 in player+196,
+# checked at 0x82113500) a chr is drawn in a solid tint (255, 0, 0, 128) stored at
+# 96..108(r1); the hook on the branch after it (0x8211352C) turns it orange while the
+# sniper's Thermal is on.
+# The IR lens (sub_8215A388, N64 bview_draw_ir_lens) draws the picture again row by row,
+# each row multiplied by a colour: a flickering red (v, 0, 0) set at 0x8215A6CC and a
+# fixed 0xEE0000FF at 0x8215A778 (r4 = RGBA before each call to sub_822501E8). Under the
+# sniper's Thermal both let green and blue through (pd_sniper.h, "Orange bodies").
+# The first-person hands under the IR scanner (sub_821761F8: r28 = 0xFF000080, red at
+# half strength, set at 0x82176760 and stored at 0x82176770): orange under Thermal.
+[[midasm_hook]]
+address = 0x82176768
+name = "PdHookSnipeHandColour"
+registers = ["r28"]
+
+# TEMP_SNIPE: the lens's three draws per row (sub_82155E80).
+[[midasm_hook]]
+address = 0x8215A748
+name = "PdHookSnipeTestLensSpan"
+registers = ["r4", "r5", "r7", "r9", "r10", "r31"]
+
+[[midasm_hook]]
+address = 0x8215A768
+name = "PdHookSnipeTestLensSpan"
+registers = ["r4", "r5", "r7", "r9", "r10", "r31"]
+
+[[midasm_hook]]
+address = 0x8215A7A4
+name = "PdHookSnipeTestLensSpan"
+registers = ["r4", "r5", "r7", "r9", "r10", "r31"]
+
+[[midasm_hook]]
+address = 0x8215A6CC
+name = "PdHookSnipeLensColour"
+registers = ["r4"]
+
+[[midasm_hook]]
+address = 0x8215A778
+name = "PdHookSnipeLensColour"
+registers = ["r4"]
+
+[[midasm_hook]]
+address = 0x8211352C
+name = "PdHookSnipeIrColour"
+registers = ["r1"]
+
 # botact_get_shoot_interval60 sub_820CD540 (r3 = the weapon, kept in r30) just after it
 # summed a shot function's unk24 + unk25 into r3 (0x820CD5A8): a simulant waits only that
 # between shots (16 frames for the rifle), so the sniper's recovery is added for it.
