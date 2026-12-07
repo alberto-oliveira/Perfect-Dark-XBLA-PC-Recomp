@@ -40,6 +40,13 @@ This file describes the workflow for perfect dark modding using Claude Code. Som
 - `dev` is the integration branch: mod branches start from `dev`, and their PRs go to `dev`.
 - `main` only receives `dev` when I decide to; Claude doesn't open PRs to `main`.
 
+## Folder layout (2026-12-07)
+
+- `F:\Workspace\git\pd`: the main clone. `F:\Workspace\git\pd-wt`: the git worktree.
+- `F:\Workspace\pd-clients\`: the test clients, `pd-client` and `pd-client-2` for the clone, `pd-wt-client` and `pd-wt-client-2` for the worktree. Each client's `assets` is a junction to its checkout's `game` folder.
+- `F:\Workspace\pd-models\`: the gun models exported for Blender (`.glb`, `.json`, `images`).
+- `F:\share\`: what goes to friends: the friends release ZIPs (`tools\Make Friends Release.bat` copies each new one there) and the installed copies used to test them.
+
 ## Custom maps mod (2026-11-30)
 
 - Plan: `docs/plans/custom-maps.md`, branch `custom-maps`. Claude creates the branch from `dev` itself.
@@ -50,19 +57,19 @@ This file describes the workflow for perfect dark modding using Claude Code. Som
 
 ## Spires map mod (2026-12-03)
 
-- Plan: `docs/plans/spires.md`, branch `spires`, worked on in the main clone `F:\Workspace\git\pd` (test clients `F:\pd-client`, `F:\pd-client-2`).
+- Plan: `docs/plans/spires.md`, branch `spires`, worked on in the main clone `F:\Workspace\git\pd` (test clients `F:\Workspace\pd-clients\pd-client`, `F:\Workspace\pd-clients\pd-client-2`).
 - Same testing rules as the custom maps mod: Claude runs test copies and scripted scenarios without asking, closes them with `Stop-Process -Name perfect_dark -Force`, commits each step once its scripted test passes, and goes through the steps without waiting for me. My hands-on tests come at the end, before cleanup and the PR.
 - Copies from the `pd-wt` worktree (swap gun) share addresses with this clone's: before a run, Claude checks that no `perfect_dark` process is running.
 
 ## Swap gun mod (2026-12-03)
 
 - Plan: `C:\Users\Alberto\.claude\plans\hi-claude-we-are-atomic-feather-of-8ea0b653-23eb-4668-bc34-aeb3a34329c5.md`, branch `swap-gun`, worked on in the git worktree `F:\Workspace\git\pd-wt` (the main checkout keeps other work).
-- Test copies for the worktree: host `pd-wt\out\build\win-amd64-release`, clients `F:\pd-wt-client` and `F:\pd-wt-client-2`, given with `-Clients F:\pd-wt-client,F:\pd-wt-client-2`. They use the same addresses as the main checkout's copies, so the two never run at the same time: Claude checks that no `perfect_dark` process is running before starting copies.
+- Test copies for the worktree: host `pd-wt\out\build\win-amd64-release`, clients `F:\Workspace\pd-clients\pd-wt-client` and `F:\Workspace\pd-clients\pd-wt-client-2`, given with `-Clients F:\Workspace\pd-clients\pd-wt-client,F:\Workspace\pd-clients\pd-wt-client-2`. They use the same addresses as the main checkout's copies, so the two never run at the same time: Claude checks that no `perfect_dark` process is running before starting copies.
 - As for the custom maps: Claude runs test copies and scripted scenarios without asking, commits each step once its scripted test passes, goes through the steps without waiting, and leaves my hands-on tests to the end.
 
 ## Sniper mod (2026-12-06)
 
-- Plan: `C:\Users\Alberto\.claude\plans\hi-claude-we-are-breezy-flame-of-5f52a10f-e9cf-499d-95be-dcf4c6cc0335.md`, branch `sniper`, worked on in the main clone `F:\Workspace\git\pd` (test clients `F:\pd-client`, `F:\pd-client-2`).
+- Plan: `C:\Users\Alberto\.claude\plans\hi-claude-we-are-breezy-flame-of-5f52a10f-e9cf-499d-95be-dcf4c6cc0335.md`, branch `sniper`, worked on in the main clone `F:\Workspace\git\pd` (test clients `F:\Workspace\pd-clients\pd-client`, `F:\Workspace\pd-clients\pd-client-2`).
 - Same testing rules as the custom maps mod: Claude runs test copies and scripted scenarios without asking, closes them with `Stop-Process -Name perfect_dark -Force`, commits each step once its scripted test passes, and goes through the steps without waiting for me. My hands-on tests come at the end.
 - Heat trails (Thermal extra) are built only if I decide so after the first hands-on.
 - Before a run, Claude checks that no `perfect_dark` process is running (the `pd-wt` worktree shares the addresses).

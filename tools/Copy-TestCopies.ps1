@@ -4,22 +4,22 @@
 
 .DESCRIPTION
   Copies only what the game needs to run (the same files tools\Make-Release.ps1
-  ships) from out\build\win-amd64-release to F:\pd-client and F:\pd-client-2 (or
+  ships) from out\build\win-amd64-release to F:\Workspace\pd-clients\pd-client and F:\Workspace\pd-clients\pd-client-2 (or
   the folders given), plus the native_shaders cache so the copies start quickly.
   Build leftovers, userdata (saves, profiles), logs and each copy's own
   perfect_dark.toml are never copied. Nothing in a target folder is deleted. A
   copy that has no assets junction yet gets one pointing to the repo's game folder.
 
 .PARAMETER Targets
-  Folders to copy to. Default: F:\pd-client, F:\pd-client-2.
+  Folders to copy to. Default: F:\Workspace\pd-clients\pd-client, F:\Workspace\pd-clients\pd-client-2.
 
 .EXAMPLE
   .\tools\Copy-TestCopies.ps1
 .EXAMPLE
-  .\tools\Copy-TestCopies.ps1 -Targets F:\pd-client
+  .\tools\Copy-TestCopies.ps1 -Targets F:\Workspace\pd-clients\pd-client
 #>
 param(
-    [string[]]$Targets = @('F:\pd-client', 'F:\pd-client-2')
+    [string[]]$Targets = @('F:\Workspace\pd-clients\pd-client', 'F:\Workspace\pd-clients\pd-client-2')
 )
 
 $ErrorActionPreference = 'Stop'
