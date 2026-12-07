@@ -187,6 +187,10 @@ inline const std::vector<Section>& Sections() {
            {"pd_sniper_flinch", "The victim's view kick, degrees.", true},
            {"pd_sniper_camo_pct", "Camo (scoped, first function): how hidden you are, % (0 = off).", true},
            {"pd_sniper_camo_damage", "Camo: the damage you take while in it, x.", true},
+           {"pd_sniper_trail_seconds",
+            "Thermal: how long the others' footprints glow, seconds (0 = no heat trails).", true},
+           {"pd_sniper_trail_los", "Thermal: true = walls hide the footprints behind them (false = seen through).",
+            true},
        }},
       // Not a weapon, but host settings of the same kind (src/pd_sims.h).
       {"Simulant behaviours",

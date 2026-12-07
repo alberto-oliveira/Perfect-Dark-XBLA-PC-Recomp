@@ -389,8 +389,9 @@ constexpr float kFovY = 60.0f;  // the game's vertical field of view without zoo
 
 // Where point `p` (world) is on this PC's screen, from the camera's copy of the view
 // (player+7128 pos, +7140 look, +7152 up), as a Marker. False if there is no local player.
+// `fov_y`: the view's vertical field of view (the sniper's heat trails pass the zoomed one).
 // Shared with the Swap Mine's markers on its mines (pd_swap.h).
-inline bool MarkerAt(const uint8_t* base, const pl::Vec& p, Marker* out) {
+inline bool MarkerAt(const uint8_t* base, const pl::Vec& p, Marker* out, float fov_y = kFovY) {
   const uint32_t me = pl::Player(base, 0);
   if (!me) return false;
   const pl::Vec cam = pl::LoadVec(base, me + pl::kCamPos);
@@ -405,7 +406,7 @@ inline bool MarkerAt(const uint8_t* base, const pl::Vec& p, Marker* out) {
   look = norm(look);
   up = norm(up);
   right = norm(right);
-  const float t = std::tan(kFovY * 0.5f * 3.14159265f / 180.0f);
+  const float t = std::tan(fov_y * 0.5f * 3.14159265f / 180.0f);
   const pl::Vec d{p.x - cam.x, p.y - cam.y, p.z - cam.z};
   const float z = d.x * look.x + d.y * look.y + d.z * look.z;
   Marker m;

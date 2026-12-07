@@ -1220,7 +1220,15 @@ All code is in `src/pd_sniper.h` (header comments per mechanism), wired from `sr
   raised to (100 - camo_pct)% + the shimmer; a hit on a cloaked holder does camo_damage
   times the damage (chr_damage's entry, shooter's PC). Like any cloak it hides the player
   from the radar and its name tag.
-- **Rules and simulants (R7):** host blob "SNIP" (version 1, 20 u16s). Simulants fire it as
+- **Crouch while scoped:** bmove_process_input reads the crouch keys while aiming only for
+  weapons 21 and 22 (`cmpwi r3,21` at 0x820F3BC0, loc_820F3BB0); a PdHookCustomAsBase there
+  lets the sniper crouch. Each press goes one height down (stand, duck, squat).
+- **Heat trails (step 11):** every PC records each other chr's feet (chr+0xB8 ground, prop
+  x/z) every 10 level frames, alternating left/right, for trail_seconds. While Thermal is on
+  they are drawn as ImGui dots, projected with the view's real fov (zoominfovy, player+6256;
+  cham::MarkerAt takes a fov now). Each on-screen footprint gets a line test from the camera
+  (sub_820E4E88, walls and doors) every 6 frames, so walls hide them.
+- **Rules and simulants (R7):** host blob "SNIP" (version 2 since the heat trails, 20 u16s). Simulants fire it as
   the rifle (BotAs 21, primary only); their hits are marked too (HeldRecently knows
   simulants, or a simulant's hit would arrive as a real disarm). botact_get_shoot_interval60
   sub_820CD540 gives a simulant only the shot's recoil (unk24 + unk25) between shots: a hook

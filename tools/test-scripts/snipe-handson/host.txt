@@ -11,7 +11,8 @@
 # hit takes 70% of a full health, an arm or leg 45%. The victim is pushed back (x3), blurred,
 # flashes red and its view kicks up. A shot breaks every glass pane it crosses and goes
 # through one player into a second. Second function "Thermal Imager": the IR view (players
-# red, cloaked ones too). Scoped with the first function you are 30% cloaked (Camo), but
+# red, cloaked ones too) and heat trails: the others' footprints glow for 6 s, hidden
+# behind walls. Scoped with the first function you are 30% cloaked (Camo), but
 # take double damage.
 
 cvar pd_mp_weapons 52,52,52,52,52,52,52,52,52,52

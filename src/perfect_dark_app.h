@@ -6702,6 +6702,38 @@ class PerfectDarkApp : public rex::ReXApp {
     draw->AddRectFilledMultiColor(ImVec2(cx, min.y), max, middle, edge, edge, middle);
   }
 
+  // The sniper's heat trails (pd_sniper.h "Heat trails"): while Thermal is on, every
+  // footprint the game thread found on the screen (and, with the rules' trail_los, not
+  // behind a wall) is a glowing dot: a soft orange halo with a hot core, yellow-white when
+  // new, fading to a dim red as it gets older. The dots are the direction's tangents over
+  // the view's (as the Chameleon's markers), so here only the picture's size is needed.
+  static void DrawSniperTrails() {
+    std::vector<pd::sniper::TrailDot> dots;
+    {
+      std::lock_guard<std::mutex> lock(pd::sniper::g_trail_mutex);
+      dots = pd::sniper::g_trail_dots;
+    }
+    if (dots.empty()) return;
+    ImGuiIO& io = ImGui::GetIO();
+    const PictureRect pic = PicturePixels(io);
+    const float scale = pic.h / 720.0f;
+    const float half_h = pic.h * 0.5f;
+    const float cx = pic.x + pic.w * 0.5f, cy = pic.y + half_h;
+    ImDrawList* draw = ImGui::GetForegroundDrawList();
+    draw->PushClipRect(ImVec2(pic.x, pic.y), ImVec2(pic.x + pic.w, pic.y + pic.h), true);
+    for (const pd::sniper::TrailDot& d : dots) {
+      const float heat = std::clamp(d.heat, 0.0f, 1.0f);
+      const ImVec2 at(cx + d.x * half_h, cy - d.y * half_h);
+      // Far footprints still show as a few pixels; near ones don't fill the screen.
+      const float r = std::clamp(d.radius * half_h, 2.0f * scale, 18.0f * scale);
+      const int halo = int(110.0f * heat);
+      const int core = int(40.0f + 200.0f * heat);
+      draw->AddCircleFilled(at, r * 1.8f, IM_COL32(255, 70, 10, halo / 2), 16);
+      draw->AddCircleFilled(at, r, IM_COL32(255, int(60 + 120 * heat), int(20 + 60 * heat), core), 16);
+    }
+    draw->PopClipRect();
+  }
+
   // Chronos's stolen time (pd_slow.h): while this PC's player is hasted after a hit, a small
   // green "HASTE n" box a little under where the slow's countdown sits.
   static void DrawChronosHaste() {
@@ -10181,6 +10213,7 @@ inline void PerfectDarkInputTracker::OnDraw(ImGuiIO& /*io*/) {
   PerfectDarkApp::TickNetHandicaps();
   PerfectDarkApp::DrawPrivateMatchNotice();
   PerfectDarkApp::DrawChronosCountdown();
+  PerfectDarkApp::DrawSniperTrails();
   PerfectDarkApp::DrawSniperFlash();
   PerfectDarkApp::DrawChameleonSonar();
   PerfectDarkApp::TickGiveUpKey(app_ && app_->HasWindowFocus());

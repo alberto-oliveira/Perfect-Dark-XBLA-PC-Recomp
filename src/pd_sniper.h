@@ -7,7 +7,8 @@
 //   - Hip fire: allowed, but the shot flies off in a wide cone (wider than the Shotgun's);
 //     scoped (aiming) it goes where the crosshair is.
 //   - Zoom: in steps, 10x / 30x / 50x, instead of the sniper's slow continuous zoom.
-//   - Secondary, "Thermal Imager": the same shot, with the IR scanner's view (later step).
+//   - Secondary, "Thermal Imager": the same shot, with the IR scanner's view, and the
+//     other players' and simulants' heat trails (glowing footprints, Heat trails below).
 //
 // A custom weapon (pd_custom_weapons.h) made from the vanilla Sniper Rifle (weapon 21: its
 // model, scope, zoom and ammo). The game glue (settings, hooks, the per-frame work) is in
@@ -61,9 +62,12 @@
 #include <chrono>
 #include <cstdint>
 #include <cstring>
+#include <deque>
+#include <mutex>
 #include <string>
 #include <vector>
 
+#include "pd_chameleon.h"       // MarkerAt: a world point on the screen
 #include "pd_chr.h"             // simulants (their held weapon)
 #include "pd_custom_weapons.h"  // its function bit (FuncBitWeapon)
 #include "pd_player.h"
@@ -168,14 +172,16 @@ struct Rules {
   float flinch = 4.0f;         // the victim's view kick, degrees up (and up to half that sideways)
   int32_t camo_pct = 30;       // Camo: how hidden a scoped holder is, % (30: 70% visible)
   float camo_damage = 2.0f;    // Camo: the damage a cloaked holder takes, x
+  int32_t trail_seconds = 6;   // Thermal: how long a footprint glows, s (0 = no heat trails)
+  bool trail_los = true;       // Thermal: footprints behind walls are hidden (false = seen through)
 };
 inline Rules g_rules;
 
 // The host blob (as the other custom weapons'): online every PC uses the host's rules, sent
 // as [version] then u16s (big-endian) in this order; fractions are x100 (pitch, camo
-// damage) or x10 (knockback, flinch).
+// damage) or x10 (knockback, flinch). Version 2 added the heat trails.
 constexpr uint32_t kBlobKey = 0x534E4950;  // "SNIP"
-constexpr uint8_t kBlobVersion = 1;
+constexpr uint8_t kBlobVersion = 2;
 constexpr int kBlobValues = 20;
 
 inline void RulesValues(const Rules& r, int32_t* v) {
@@ -196,7 +202,9 @@ inline void RulesValues(const Rules& r, int32_t* v) {
                                        int32_t(r.flinch * 10.0f + 0.5f),
                                        r.camo_pct,
                                        int32_t(r.camo_damage * 100.0f + 0.5f),
-                                       0, 0, 0};  // spare (heat trails, if they come)
+                                       r.trail_seconds,
+                                       r.trail_los ? 1 : 0,
+                                       0};  // spare
   std::memcpy(v, values, sizeof(values));
 }
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
@@ -230,18 +238,22 @@ inline bool DecodeBlob(const std::vector<uint8_t>& blob, Rules* r) {
   r->flinch = float(at(14)) / 10.0f;
   r->camo_pct = at(15);
   r->camo_damage = float(at(16)) / 100.0f;
+  r->trail_seconds = at(17);
+  r->trail_los = at(18) != 0;
   return true;
 }
 inline bool SameRules(const Rules& a, const Rules& b) { return EncodeBlob(a) == EncodeBlob(b); }
 
 // The rules as one line, for the logs.
 inline std::string Describe(const Rules& r) {
-  char text[400];
+  char text[480];
   std::snprintf(text, sizeof(text),
                 "head kill %d, body %d%%, limb %d%%, hip spread %d, pitch %.2f, zoom %d/%d/%dx, power %d%%, fire rate "
-                "%d%%, clip %d, knockback x%.1f, flash %d ms, blur %d, flinch %.1f, camo %d%% (damage x%.2f)",
+                "%d%%, clip %d, knockback x%.1f, flash %d ms, blur %d, flinch %.1f, camo %d%% (damage x%.2f), "
+                "trails %d s (walls hide them %d)",
                 r.head_kill ? 1 : 0, r.body_pct, r.limb_pct, r.hip_spread, r.pitch, r.zoom[0], r.zoom[1], r.zoom[2],
-                r.power, r.fire_rate, r.clip, r.knockback, r.flash_ms, r.blur, r.flinch, r.camo_pct, r.camo_damage);
+                r.power, r.fire_rate, r.clip, r.knockback, r.flash_ms, r.blur, r.flinch, r.camo_pct, r.camo_damage,
+                r.trail_seconds, r.trail_los ? 1 : 0);
   return text;
 }
 
@@ -577,6 +589,155 @@ inline bool BreaksGlass(uint32_t weapon, bool shooter_holds) {
 inline double ShotSpread(const uint8_t* base, uint32_t player, double spread) {
   if (!Holds(base, player) || Aiming(base, player)) return spread;
   return double(std::clamp(g_rules.hip_spread, 0, 500));
+}
+
+// ---- Heat trails (Thermal) ----------------------------------------------------------------
+// While Thermal is on, the other players and the simulants leave glowing footprints that fade
+// over the rules' trail_seconds. How:
+//   - Recording (RecordTrails, every PC, all the time, so turning Thermal on shows the last
+//     seconds too): every kTrailStepFrames level frames, each chr that walked at least
+//     kTrailMinStep since its last footprint gets a new one at its feet (chr+0xB8 ground,
+//     its prop's x/z), alternately a little left and right of the walk's line, like steps.
+//     Positions are already synced between the PCs, so no messages are needed. A jump longer
+//     than kTrailJump (a respawn, a teleport) starts the trail over.
+//   - Line of sight (main.cpp PdSnipeTrailTick): with trail_los, a footprint is drawn only if
+//     no wall or door is between the camera and it, tested with the game's own line test
+//     (cd_test_los, as the Swap Mine's checks). It is too slow for every dot every frame, so
+//     each on-screen footprint is tested every kTrailLosFrames frames and keeps its answer.
+//     Without it, Thermal would show players through walls.
+//   - Drawing (BuildTrailDots on the game thread, perfect_dark_app.h DrawSniperTrails on the
+//     UI thread): each footprint becomes a dot on the picture, through cham::MarkerAt with
+//     the view's real vertical fov (zoominfovy, player+6256: 60 unscoped, 6 / 2 / 1.2 at the
+//     zoom levels), sized by its distance and brighter the newer it is.
+constexpr uint32_t kTrailStepFrames = 10;     // a footprint every 10 level frames (6 a second)
+constexpr uint32_t kTrailLosFrames = 6;       // the line tests are redone every 6 frames
+constexpr float kTrailMinStep = 15.0f;        // moved less (standing still): no new footprint
+constexpr float kTrailJump = 500.0f;          // moved more in one step: a respawn or teleport
+constexpr float kTrailSide = 9.0f;            // left / right footprints: this far from the line
+constexpr float kTrailDotRadius = 7.0f;       // a footprint's size in the world (100 = 1 m)
+constexpr float kTrailLift = 3.0f;            // drawn this far over the floor
+constexpr size_t kTrailMax = 400;             // footprints kept per chr at most
+constexpr uint32_t kPlayerFovY = 6256;        // f32 zoominfovy: the view's vertical fov now
+
+struct Footprint {
+  pl::Vec pos;
+  uint32_t frame = 0;    // the level frame it was made in
+  bool visible = true;   // the last line test's answer: nothing between the camera and it
+};
+struct Trail {
+  uint32_t chr = 0;      // whose trail this is (0: no chr in this slot)
+  bool has_last = false;
+  pl::Vec last{};        // where the chr's feet were at its last footprint
+  bool left = false;     // the side of the next footprint
+  std::deque<Footprint> prints;  // oldest first
+};
+inline Trail g_trails[pd::chr::kMaxMpChrs];  // by the chr's slot in g_MpAllChrPtrs
+inline uint32_t g_trail_last_step = 0;
+
+// A footprint as the UI thread draws it.
+struct TrailDot {
+  float x = 0, y = 0;    // as cham::Marker: the direction's tangents over the view's
+  float radius = 0;      // the dot's radius, in the same units
+  float heat = 0;        // 1 = just made .. 0 = about to go
+};
+inline std::mutex g_trail_mutex;
+inline std::vector<TrailDot> g_trail_dots;  // under g_trail_mutex
+
+inline uint32_t TrailFrames(const Rules& r) { return uint32_t(std::clamp(r.trail_seconds, 0, 60)) * 60u; }
+
+// Once a level frame (the game thread): new footprints, and the ones too old dropped.
+// `me_prop`: this PC's player's prop, which leaves no trail for itself.
+inline void RecordTrails(const uint8_t* base, const Rules& r, uint32_t frame, uint32_t me_prop) {
+  const uint32_t keep = TrailFrames(r);
+  const bool step = frame < g_trail_last_step || frame - g_trail_last_step >= kTrailStepFrames;
+  if (step) g_trail_last_step = frame;
+  const int count = pd::chr::ChrCount(base);
+  for (int i = 0; i < pd::chr::kMaxMpChrs; ++i) {
+    Trail& t = g_trails[i];
+    const uint32_t chr = i < count ? pl::LoadU32(base, pd::chr::kMpAllChrPtrs + uint32_t(i) * 4) : 0;
+    if (chr != t.chr) {  // another chr in this slot (a new match): a new trail
+      t = Trail{};
+      t.chr = chr;
+    }
+    // Drop the old footprints (a frame count that went back means a new level: all of them).
+    while (!t.prints.empty() &&
+           (frame < t.prints.front().frame || frame - t.prints.front().frame >= keep || t.prints.size() > kTrailMax)) {
+      t.prints.pop_front();
+    }
+    if (!chr || keep == 0 || !step) continue;
+    const uint32_t prop = pd::chr::PropOfChr(base, chr);
+    if (!prop || prop == me_prop || pd::chr::IsDown(base, chr)) continue;  // a dead chr's prints just fade
+    pl::Vec feet, head;
+    pd::chr::BotBody(base, chr, &feet, &head);
+    if (!t.has_last) {
+      t.has_last = true;
+      t.last = feet;
+      continue;
+    }
+    const float dx = feet.x - t.last.x, dz = feet.z - t.last.z;
+    const float moved = std::sqrt(dx * dx + dz * dz);
+    if (moved > kTrailJump) {  // a respawn or a teleport: the old trail no longer leads here
+      t.prints.clear();
+      t.last = feet;
+      continue;
+    }
+    if (moved < kTrailMinStep) continue;  // keep `last`, so a slow walk still adds up
+    // Sideways from the walk's line: (-dz, dx) is the line turned 90 degrees.
+    const float side = (t.left ? kTrailSide : -kTrailSide) / moved;
+    t.prints.push_back({{feet.x - dz * side, feet.y + kTrailLift, feet.z + dx * side}, frame, true});
+    t.left = !t.left;
+    t.last = feet;
+  }
+}
+
+// Every footprint, for the line tests (main.cpp): f(Footprint&).
+template <typename F>
+inline void ForEachFootprint(F&& f) {
+  for (Trail& t : g_trails) {
+    for (Footprint& p : t.prints) f(p);
+  }
+}
+
+// The view's vertical fov now (player+6256), with the unzoomed 60 for a value out of range.
+inline float ViewFovY(const uint8_t* base, uint32_t me) {
+  const float fov = pl::LoadF32(base, me + kPlayerFovY);
+  return (fov > 0.1f && fov < 170.0f) ? fov : cham::kFovY;
+}
+
+// Where footprint `p` is on the screen, as a dot; false if it is behind the camera or well
+// off the picture (|y| > 1.2: over the top or under the bottom; x up to 3, wider than any
+// screen's width/height).
+inline bool FootprintOnScreen(const uint8_t* base, const pl::Vec& p, float fov_y, TrailDot* out) {
+  cham::Marker m;
+  if (!cham::MarkerAt(base, p, &m, fov_y) || m.behind) return false;
+  if (std::fabs(m.y) > 1.2f || std::fabs(m.x) > 3.0f) return false;
+  const float t = std::tan(fov_y * 0.5f * 3.14159265f / 180.0f);
+  out->x = m.x;
+  out->y = m.y;
+  out->radius = kTrailDotRadius / std::max(m.metres * 100.0f, 1.0f) / t;
+  return true;
+}
+
+// Once a level frame (the game thread): the dots the UI thread draws, while `thermal` is
+// on (none otherwise). Footprints the last line test found hidden are left out when the
+// rules hide them. Returns how many dots there are.
+inline size_t BuildTrailDots(const uint8_t* base, const Rules& r, uint32_t frame, uint32_t me, bool thermal) {
+  std::vector<TrailDot> dots;
+  const uint32_t keep = TrailFrames(r);
+  if (thermal && me && keep > 0) {
+    const float fov = ViewFovY(base, me);
+    ForEachFootprint([&](const Footprint& p) {
+      if (r.trail_los && !p.visible) return;
+      TrailDot d;
+      if (!FootprintOnScreen(base, p.pos, fov, &d)) return;
+      d.heat = 1.0f - float(frame - p.frame) / float(keep);
+      dots.push_back(d);
+    });
+  }
+  const size_t n = dots.size();
+  std::lock_guard<std::mutex> lock(g_trail_mutex);
+  g_trail_dots.swap(dots);
+  return n;
 }
 
 }  // namespace pd::sniper
