@@ -1580,22 +1580,6 @@ address = 0x82176768
 name = "PdHookSnipeHandColour"
 registers = ["r28"]
 
-# TEMP_SNIPE: the lens's three draws per row (sub_82155E80).
-[[midasm_hook]]
-address = 0x8215A748
-name = "PdHookSnipeTestLensSpan"
-registers = ["r4", "r5", "r7", "r9", "r10", "r31"]
-
-[[midasm_hook]]
-address = 0x8215A768
-name = "PdHookSnipeTestLensSpan"
-registers = ["r4", "r5", "r7", "r9", "r10", "r31"]
-
-[[midasm_hook]]
-address = 0x8215A7A4
-name = "PdHookSnipeTestLensSpan"
-registers = ["r4", "r5", "r7", "r9", "r10", "r31"]
-
 # An object's model draw, sub_82219A70(prop, render data, xlu pass), which obj_render calls
 # after the vision modes' own colour changes and which calls itself for the prop's children
 # (a mine stuck to a crate) with the same render data: around its model_render call
@@ -1644,16 +1628,3 @@ address = 0x82220CF0
 name = "PdHookSnipeGlass"
 registers = ["r31", "r30", "r27"]
 
-# ---- TEMP_SNIPE: sniper probe P1 (src/main.cpp) ------------------------------------------
-# bmove_process_input sub_820F2988 after the Horizon Scanner's "always aiming"
-# (loc_820F34A0; r27 = g_Vars): a test switch holds the local player in aim mode.
-[[midasm_hook]]
-address = 0x820F34A0
-name = "PdHookSnipeTestAim"
-registers = ["r27"]
-
-# glass_destroy sub_8220B388's entry (r3 = the pane): a log of every pane that breaks.
-[[midasm_hook]]
-address = 0x8220B388
-name = "PdHookSnipeTestGlassDestroy"
-registers = ["r3"]

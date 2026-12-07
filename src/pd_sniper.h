@@ -807,15 +807,7 @@ inline bool IsHeatSource(const uint8_t* base, uint32_t prop, bool attached = fal
 
 // For the object colour hooks: true when this PC's player looks through Thermal and the
 // rules let `prop` glow; its colour is then kHeatRgb at full strength.
-inline bool g_test_heat = false;  // TEMP_SNIPE: log the heat sources' draws (pd_sniper_test_props)
 inline bool ShowsHeat(const uint8_t* base, uint32_t prop, bool attached) {
-  if (g_test_heat && IsHeatSource(base, prop, attached)) {  // TEMP_SNIPE: now and then
-    static uint32_t n = 0;
-    if (++n % 61 == 1) {  // 61: not a multiple of the draws in a frame, so every source shows up
-      REXLOG_INFO("[snipe] TEMP heat draw: prop {:08X} weapon {} attached {} thermal {} rule {}", prop,
-                  base[pl::LoadU32(base, prop + 4) + kObjWeaponNum], attached, g_thermal, g_rules.heat_sources);
-    }
-  }
   return g_thermal && g_rules.heat_sources && IsHeatSource(base, prop, attached);
 }
 

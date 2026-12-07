@@ -1,4 +1,4 @@
-"""Sniper Range: the sniper mod's glass test map (snipe-glass, step 4).
+"""Sniper Range: the sniper mod's test map (glass panes; snipe-handson plays on it).
 
 One hall (two rooms open to each other), 30 m long (x) and 6 m wide, with three panes of breakable window
 glass across it at x = -700, -300 and 400, wall to wall and floor to ceiling.
@@ -6,7 +6,7 @@ A shot down the hall's length has to go through all three.
 
 Export (the folder name starts with zz_ so it takes the last free stage slot
 and the Atrium and Spires keep theirs):
-  python -I tools/maps/export.py tools/test-scripts/snipe-glass/range.py game/DataFiles/custom_maps/zz_range
+  python -I tools/maps/export.py tools/maps/maps/range.py game/DataFiles/custom_maps/zz_range
 """
 from pdmap.geom import Map
 

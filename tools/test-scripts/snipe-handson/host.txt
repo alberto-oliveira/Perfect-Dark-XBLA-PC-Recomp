@@ -1,7 +1,7 @@
 # Scenario "snipe-handson" (the sniper: the user's check by hand): 2 copies (no simulants),
 # left in the match, started with -ExtraArgs pd_file_override (make_sniper.py's files in
 # game\DataFiles\override). Runs after lobby-host.txt. The arena is the Sniper Range (the
-# glass test map, tools/test-scripts/snipe-glass/range.py, exported to
+# glass test map, tools/maps/maps/range.py, exported to
 # game\DataFiles\custom_maps\zz_range): a 30 m hall with three glass panes across it. Both
 # players get the sniper (0x42) and a Falcon 2; every weapon slot is the sniper (table
 # index 52 = 0x34), so its pickups lie around.

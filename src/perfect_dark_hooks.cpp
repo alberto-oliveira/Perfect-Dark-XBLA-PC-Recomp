@@ -74,16 +74,12 @@ void PdRicoShot(PPCContext& ctx, uint8_t* base);
 uint32_t PdRicoRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 double PdRicoStreamRange(const uint8_t* base, double range);
 double PdCustomPower(const uint8_t* base, uint32_t gset, double damage);
-void PdSnipeTestAim(uint8_t* base, uint32_t gvars);  // TEMP_SNIPE
-void PdSnipeLogDamage(const uint8_t* base, uint32_t chr, uint32_t gset, uint32_t hitpart, double damage);  // TEMP_SNIPE
-void PdSnipeProbeSound(PPCContext& ctx, uint8_t* base, uint32_t gset, uint32_t handle, bool remote);  // TEMP_SNIPE
 double PdSnipeDamage(const uint8_t* base, uint32_t gset, uint32_t hitpart, uint32_t* damage_shield, double damage);
 double PdSnipeShotSpread(const uint8_t* base, uint32_t player, double spread);
 bool PdSnipePierceShield(uint8_t* base, uint32_t sp, uint32_t chr, double damage, double health_amount);
 bool PdSnipeZoom(uint8_t* base, uint32_t sp, uint32_t gvars);
 void PdSnipeGlass(uint8_t* base, uint32_t obj, uint32_t weapon, uint32_t playernum);
 double PdSnipeCamoDamage(const uint8_t* base, uint32_t chr, double damage);
-void PdSnipeTestGlassDestroy(const uint8_t* base, uint32_t obj);
 void PdSnipeShotSound(PPCContext& ctx, uint8_t* base, uint32_t gset, uint32_t handle);
 void PdSlowHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4);
 void PdSlowHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4);
@@ -862,7 +858,6 @@ void PdHookRicoRenderBeams(PPCRegister& r3) { r3.u64 = PdRicoRenderBeams(HookCon
 // shield takes it first", cleared for a killing head shot: main.cpp PdSnipeDamage).
 void PdHookCustomPower(PPCRegister& r3, PPCRegister& r6, PPCRegister& r7, PPCRegister& r8, PPCRegister& r9,
                        PPCRegister& f1) {
-  PdSnipeLogDamage(HookBase(), r3.u32, r6.u32, r8.u32, f1.f64);  // TEMP_SNIPE
   uint32_t damage_shield = r9.u32;
   f1.f64 = PdSnipeDamage(HookBase(), r6.u32, r8.u32, &damage_shield, f1.f64);
   r9.u64 = damage_shield;
@@ -1060,12 +1055,6 @@ void PdHookChamCloakAlpha(PPCRegister& r3) {
   uint8_t* base = HookBase();
   int32_t alpha = pd::cham::CloakAlpha(base, cham_alpha_chr, int32_t(r3.u32));
   alpha = pd::sniper::CamoAlpha(base, pd::sniper::g_rules, cham_alpha_chr, alpha);  // the sniper's camo
-  // TEMP_SNIPE: now and then, a cloaked sniper holder's alpha.
-  static uint32_t calls = 0;
-  if (pd::sniper::Cloaked(base, cham_alpha_chr) && (++calls % 240) == 0) {
-    REXLOG_INFO("[snipe] TEMP camo alpha: chr {:08X} game {} -> {} (fade {:02X})", cham_alpha_chr, int32_t(r3.u32), alpha,
-                base[cham_alpha_chr + pd::sniper::kChrCloakFade]);
-  }
   r3.u64 = uint32_t(alpha);
 }
 
@@ -1118,19 +1107,6 @@ void PdHookSnipeHandColour(PPCRegister& r28) {
   }
 }
 
-// The IR lens draw sub_8215A388 at its two colour calls (0x8215A6CC and 0x8215A778, r4 =
-// the RGBA colour it multiplies the rows of the picture by): under Thermal the lens lets
-// green and blue through (pd_sniper.h LensColour): a heat palette with orange bodies.
-// TEMP_SNIPE: the lens's draw calls (sub_82155E80): their spans, a few rows a second.
-void PdHookSnipeTestLensSpan(PPCRegister& r4, PPCRegister& r5, PPCRegister& r7, PPCRegister& r9,
-                             PPCRegister& r10, PPCRegister& r31) {
-  if (!pd::sniper::g_thermal) return;
-  static int n = 0;
-  if (++n % 4000 > 6) return;
-  REXLOG_INFO("[snipe] TEMP lens span: r4 {} r5 {} r7 {} r9 {} r10 {} (row {})", r4.s32, r5.s32, r7.s32, r9.s32, r10.s32,
-              r31.s32);
-}
-
 // An object's model draw sub_82219A70 around its model_render call (0x82219E0C; r25 = the
 // prop, r27 = the render data, its colour at +0x38 as RGBA): a heat source seen through
 // Thermal gets the bodies' solid heat orange over its whole model, as chr_render's IR path
@@ -1154,6 +1130,9 @@ void PdHookSnipeObjectHeatAfter(PPCRegister& r27) {
   pd::player::StoreU32(HookBase(), r27.u32 + 0x38, heat_colour_saved);
 }
 
+// The IR lens draw sub_8215A388 at its two colour calls (0x8215A6CC and 0x8215A778, r4 =
+// the RGBA colour it multiplies the rows of the picture by): under Thermal the lens lets
+// green and blue through (pd_sniper.h LensColour): a heat palette with orange bodies.
 void PdHookSnipeLensColour(PPCRegister& r4) {
   if (pd::sniper::g_thermal) r4.u64 = pd::sniper::LensColour(r4.u32);
 }
@@ -1165,23 +1144,12 @@ void PdHookSnipeBotInterval(PPCRegister& r3, PPCRegister& r30) {
   r3.u64 = uint32_t(pd::sniper::BotShotInterval(HookBase(), int32_t(r3.u32)));
 }
 
-// TEMP_SNIPE: glass_destroy's entry (r3 = the pane).
-void PdHookSnipeTestGlassDestroy(PPCRegister& r3) { PdSnipeTestGlassDestroy(HookBase(), r3.u32); }
-
-// ---- TEMP_SNIPE: sniper probe P1 (main.cpp) ---------------------------------------------
-
-// The input step after the Horizon Scanner's "always aiming" (0x820F34A0; r27 = g_Vars).
-void PdHookSnipeTestAim(PPCRegister& r27) { PdSnipeTestAim(HookBase(), r27.u32); }
-
-
 // Just after a shot's sound started (r3 = its handle, r31 = the gset): the local player's
 // shot (sub_82179620, 0x821799AC) and another player's (sub_82120120, 0x821203B0).
 void PdHookSnipeShotSound(PPCRegister& r3, PPCRegister& r31) {
-  PdSnipeProbeSound(HookContext(), HookBase(), r31.u32, r3.u32, false);  // TEMP_SNIPE
   PdSnipeShotSound(HookContext(), HookBase(), r31.u32, r3.u32);
 }
 void PdHookSnipeRemoteShotSound(PPCRegister& r3, PPCRegister& r31) {
-  PdSnipeProbeSound(HookContext(), HookBase(), r31.u32, r3.u32, true);  // TEMP_SNIPE
   PdSnipeShotSound(HookContext(), HookBase(), r31.u32, r3.u32);
 }
 
