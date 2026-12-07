@@ -18,8 +18,9 @@
 #        - the barrel is made longer: the vertices in front of the handguard (first person: body
 #          bone 33, z > 38; third person: x < -500, the gun along -x) move --barrel times as far
 #          from there;
-#        - a muzzle brake, a new part: a graphite block around the barrel's new end, with an
-#          amber port on each side;
+#        - a muzzle brake, a new part turned around the barrel's new end (BRAKE_PROFILE): a
+#          collar with an amber band, two vents between baffles, a chamfered front and a bore,
+#          in the barrel's own texture darkened to graphite;
 #        - the scope is made wider: its vertices move --scope times as far from its axis;
 #        - every sub-mesh takes the new atlas's slot, and its reflection is lowered to --shine
 #          (white washes out to silver under a strong one, as the Chameleon's scales did).
@@ -125,24 +126,6 @@ def spot_uv(spot):
 
 # ---- 3. The meshes ------------------------------------------------------------------------
 
-def add_box(bld, lo, hi, uv):
-    """A closed box lo..hi (axis-aligned), its faces outward."""
-    c = [(lo[k] + hi[k]) / 2 for k in range(3)]
-    for axis in range(3):
-        for side in (lo[axis], hi[axis]):
-            n = [0.0, 0.0, 0.0]
-            n[axis] = 1.0 if side == hi[axis] else -1.0
-            a, b = [k for k in range(3) if k != axis]
-            quad = []
-            for ua, ub in ((lo[a], lo[b]), (hi[a], lo[b]), (hi[a], hi[b]), (lo[a], hi[b])):
-                p = [0.0, 0.0, 0.0]
-                p[axis], p[a], p[b] = side, ua, ub
-                quad.append(bld.vert(p, n, uv))
-            bld.tri(quad[0], quad[1], quad[2], n)
-            bld.tri(quad[0], quad[2], quad[3], n)
-    return c
-
-
 def add_parts(mesh, bld, slot, label):
     """The new parts' triangles go in one new sub-mesh, last in group 0 (the body); the
     sub-meshes of the groups after it move up by one."""
@@ -163,27 +146,79 @@ def add_parts(mesh, bld, slot, label):
     print(f'{label}: +{len(bld.verts)} vertices / {len(bld.tris)} triangles (muzzle brake)')
 
 
-def brake(bld, axis, end, centre, half, length, graphite_uv, amber_uv, side_axis):
-    """A muzzle brake along `axis` (+1 or -1 times the axis index + 1 in `axis`), ending just
-    past `end`: a graphite block around the barrel and an amber port on each side."""
+# The muzzle brake is turned like on a lathe: a profile of (position along the barrel, radius)
+# points, each in barrel radii from the barrel's end, swept around the barrel's axis in
+# BRAKE_SIDES steps. Each piece between two points has a look:
+#   'body'  - the barrel's own texture (a strip of the atlas the barrel wraps around itself,
+#             BARREL_U along it and BARREL_V around), darkened to graphite by the vertex colour
+#             (the game multiplies the texture by it: the meshes' own vertices carry baked
+#             greys), so it keeps the metal's detail instead of a flat colour;
+#   'slot'  - a vent between two baffles, the graphite spot, darker still;
+#   'amber' - the amber spot: a thin band at the back, like the lens.
+BRAKE_SIDES = 16                 # the barrel's own count of sides
+BARREL_U, BARREL_V = (0.70, 0.86), (0.519, 0.686)
+BRAKE_PROFILE = [                # from the back (the barrel's surface) round to the bore
+    (-2.40, 1.00, 'amber'), (-2.40, 1.18, 'amber'), (-2.25, 1.18, 'body'),     # amber band
+    (-2.25, 1.30, 'body'), (-1.55, 1.30, 'body'),                              # collar
+    (-1.55, 1.02, 'slot'), (-1.30, 1.02, 'slot'), (-1.30, 1.30, 'body'),       # vent 1
+    (-0.85, 1.30, 'body'),                                                     # baffle
+    (-0.85, 1.02, 'slot'), (-0.60, 1.02, 'slot'), (-0.60, 1.30, 'body'),       # vent 2
+    (0.25, 1.30, 'body'), (0.45, 1.12, 'body'),                                # front, chamfered
+    (0.45, 0.50, 'slot'), (0.00, 0.50, 'slot'), (0.00, 0.00, 'slot'),          # the bore
+]
+TINT = {'body': (255, 92, 96, 106), 'slot': (255, 70, 70, 74), 'amber': (255, 232, 232, 232)}
+
+
+def brake(bld, axis, end, centre, r, graphite_uv, amber_uv):
+    """The muzzle brake around a barrel along `axis` (1-based axis index, negative = the barrel
+    points along minus), of radius `r`, whose end is at `end` on that axis; `centre` = the
+    barrel's axis on the two other coordinates, in order."""
     k, sign = abs(axis) - 1, (1 if axis > 0 else -1)
-    lo, hi = [0.0] * 3, [0.0] * 3
     others = [a for a in range(3) if a != k]
-    for a, c in zip(others, centre):
-        lo[a], hi[a] = c - half, c + half
-    lo[k], hi[k] = sorted((end - sign * length, end + sign * length * 0.15))
-    add_box(bld, lo, hi, graphite_uv)
-    # the ports: thin amber slabs standing out of the block's two sides (along side_axis)
-    for s in (-1, 1):
-        plo, phi = list(lo), list(hi)
-        a = side_axis
-        face = hi[a] if s > 0 else lo[a]
-        plo[a], phi[a] = sorted((face, face + s * half * 0.18))
-        span = hi[k] - lo[k]
-        plo[k], phi[k] = lo[k] + span * 0.25, lo[k] + span * 0.75
-        other = [o for o in others if o != a][0]
-        plo[other], phi[other] = lo[other] + half * 0.5, hi[other] - half * 0.5
-        add_box(bld, plo, phi, amber_uv)
+    flat = {'slot': graphite_uv, 'amber': amber_uv}
+
+    def point(t, rad, angle):
+        p = [0.0, 0.0, 0.0]
+        p[k] = end + sign * t * r
+        p[others[0]] = centre[0] + rad * r * math.cos(angle)
+        p[others[1]] = centre[1] + rad * r * math.sin(angle)
+        return p
+
+    for (t0, r0, look), (t1, r1, _) in zip(BRAKE_PROFILE, BRAKE_PROFILE[1:]):
+        if (t0, r0) == (t1, r1):
+            continue
+        # The piece's outward normal in (along, out) terms: the profile turned 90 degrees.
+        # Going round the outside back to front, then in at the front and back into the bore,
+        # (-dr, dt) always points away from the metal.
+        dt, dr = t1 - t0, r1 - r0
+        n_along, n_out = -dr, dt
+        for i in range(BRAKE_SIDES):
+            a0, a1 = (2 * math.pi * j / BRAKE_SIDES for j in (i, i + 1))
+            quad = []
+            for (t, rad, f), angle in (((t0, r0, 0), a0), ((t1, r1, 1), a0), ((t1, r1, 1), a1), ((t0, r0, 0), a1)):
+                n = [0.0, 0.0, 0.0]
+                n[k] = sign * n_along
+                n[others[0]] = n_out * math.cos(angle)
+                n[others[1]] = n_out * math.sin(angle)
+                if look == 'body':
+                    uv = (BARREL_U[0] + (BARREL_U[1] - BARREL_U[0]) * f,
+                          BARREL_V[0] + (BARREL_V[1] - BARREL_V[0]) * angle / (2 * math.pi))
+                else:
+                    uv = flat[look]
+                quad.append(bld.vert(point(t, rad, angle), n, uv))
+                bld.verts[-1]['argb'] = TINT[look]
+            mid = (a0 + a1) / 2
+            out = [0.0, 0.0, 0.0]
+            out[k] = sign * n_along
+            out[others[0]] = n_out * math.cos(mid)
+            out[others[1]] = n_out * math.sin(mid)
+            bld.tri(quad[0], quad[1], quad[2], out)
+            bld.tri(quad[0], quad[2], quad[3], out)
+
+
+def tip_radius(points, along, centre, others):
+    """The barrel's radius at its end: the farthest of the points from the axis."""
+    return max(math.hypot(p[others[0]] - centre[0], p[others[1]] - centre[1]) for p in points)
 
 
 def edit_fp(mesh, barrel, scope, shine, spots):
@@ -204,12 +239,13 @@ def edit_fp(mesh, barrel, scope, shine, spots):
     # the barrel's new end and its cross-section (from the barrel's own vertices)
     tip = [v['pos'] for v in mesh['verts'] if v['bones'][0] == FP_BODY_BONE and v['pos'][2] > FP_BARREL_CUT]
     end = max(p[2] for p in tip)
-    cx = (min(p[0] for p in tip) + max(p[0] for p in tip)) / 2
-    cy = (min(p[1] for p in tip) + max(p[1] for p in tip)) / 2
-    r = max(max(p[0] for p in tip) - cx, max(p[1] for p in tip) - cy)
+    last = [p for p in tip if p[2] > end - 5.0]  # past the tip's cone, to the silencer's full width
+    cx = (min(p[0] for p in last) + max(p[0] for p in last)) / 2
+    cy = (min(p[1] for p in last) + max(p[1] for p in last)) / 2
+    r = tip_radius(last, 2, (cx, cy), (0, 1))
     bld = Builder(mesh['skinned'])  # rigid on bone 33 (make_swapmine's MINE_BONE is 33 too)
-    brake(bld, 3, end, (cx, cy), r * 1.15, r * 2.2, *(spot_uv(s) for s in spots), side_axis=0)
-    print(f'first person: {longer} barrel vertices x{barrel} (end z {end:.1f}), {wider} scope vertices x{scope}')
+    brake(bld, 3, end, (cx, cy), r, *(spot_uv(s) for s in spots))
+    print(f'first person: barrel radius {r:.2f}; {longer} barrel vertices x{barrel} (end z {end:.1f}), {wider} scope vertices x{scope}')
     add_parts(mesh, bld, SLOT_FP, 'first person')
     return end
 
@@ -233,12 +269,13 @@ def edit_tp(mesh, barrel, scope, shine, spots):
     for s in mesh['subs']: s['env'] = min(s['env'], shine)
     tip = [v['pos'] for v in mesh['verts'] if v['pos'][0] < TP_BARREL_CUT]
     end = min(p[0] for p in tip)
-    cy = (min(p[1] for p in tip) + max(p[1] for p in tip)) / 2
-    cz = (min(p[2] for p in tip) + max(p[2] for p in tip)) / 2
-    r = max(max(p[1] for p in tip) - cy, max(p[2] for p in tip) - cz)
+    last = [p for p in tip if p[0] < end + 40.0]  # past the tip's cone, to the silencer's full width
+    cy = (min(p[1] for p in last) + max(p[1] for p in last)) / 2
+    cz = (min(p[2] for p in last) + max(p[2] for p in last)) / 2
+    r = tip_radius(last, 0, (cy, cz), (1, 2))
     bld = Builder(False)
-    brake(bld, -1, end, (cy, cz), r * 1.15, r * 2.2, *(spot_uv(s) for s in spots), side_axis=1)
-    print(f'third person: {longer} barrel vertices x{barrel} (end x {end:.1f}), {len(scope_verts)} scope '
+    brake(bld, -1, end, (cy, cz), r, *(spot_uv(s) for s in spots))
+    print(f'third person: barrel radius {r:.2f}; {longer} barrel vertices x{barrel} (end x {end:.1f}), {len(scope_verts)} scope '
           f'vertices x{scope} around (y {ay:.1f}, z {az:.1f})')
     add_parts(mesh, bld, SLOT_TP, 'third person')
 

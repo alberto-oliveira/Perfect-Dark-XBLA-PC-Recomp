@@ -5,6 +5,7 @@
 # takes screenshots of the held gun in third person. Runs after lobby-host.txt.
 
 cvar pd_mp_weapons 52,52,52,52,52,52,52,52,52,52
+cvar pd_sniper_zoom1 3           # the client's close look at the muzzle (the host's rules)
 waitplayers {players} 120
 waitsignal ready {clients} 120
 wait 1000
@@ -41,4 +42,5 @@ signal host-side
 waitsignal seen 1 60
 signal done
 wait 2000
+cvar pd_sniper_zoom1 10
 log snipe-skin: END
