@@ -12,11 +12,12 @@ THIS IS A MODDED BUILD
 
 This copy was made by a friend and sent to you privately. It adds mods to the
 port: new custom weapons with their own models (the Detonator Crossbow, the
-Carom LX, Chronos, the Chameleon and the Swap Mine), handicaps, smarter
-simulants (they sidestep, retreat, fight back and can lose track of you),
-solo missions as multiplayer arenas and more. The custom gun models are in
-resources\modpack; they are made from the game's own models, so please do
-not upload or pass on this
+Carom LX, Chronos, the Chameleon, the Swap Mine and the Longshot sniper
+rifle), two new arenas (the Atrium and Spires, in the Arena list's "Custom
+Maps" group), handicaps, smarter simulants (they sidestep, retreat, fight
+back and can lose track of you), solo missions as multiplayer arenas and
+more. The custom gun models and maps are in resources\modpack; the models
+are made from the game's own, so please do not upload or pass on this
 ZIP. Everyone in a match needs the same version (shown in the setup window
 and in the game's Settings).
 

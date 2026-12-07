@@ -1,0 +1,71 @@
+# What the friends release ships in resources\modpack (tools/Make-Release.ps1 reads this).
+# One item per line; '#' starts a comment.
+#
+#   gun <file>   a custom gun model file from game\DataFiles\override, copied to
+#                resources\modpack\<file>. Make them with tools\models\make_*.py --install.
+#   map <name>   a custom map folder from game\DataFiles\custom_maps\<name>, copied to
+#                resources\modpack\custom_maps\<name> (map.txt and its four .bin files).
+#                Export them with tools\maps\export.py (tools/maps/README.md).
+#
+# A listed file that is missing stops the release, and anything not listed stays out
+# (the override folder can also hold files of weapons still in development).
+
+# Carom LX (make_carom.py, with Blender for the longer front)
+gun file_0277.bin
+gun file_0278.bin
+gun file_0279.bin
+gun file_027A.bin
+gun tex_0D02.bin
+gun tex_0D02.hdr
+gun tex_0D03.bin
+gun tex_0D03.hdr
+gun tex_0D04.bin
+gun tex_0D04.hdr
+
+# Chronos (make_slowgun.py)
+gun file_027F.bin
+gun file_0280.bin
+gun file_0281.bin
+gun file_0282.bin
+gun tex_0D07.bin
+gun tex_0D07.hdr
+gun tex_0D08.bin
+gun tex_0D08.hdr
+gun tex_0D09.bin
+gun tex_0D09.hdr
+gun tex_0D0A.bin
+gun tex_0D0A.hdr
+
+# Chameleon (make_chameleon.py)
+gun file_0283.bin
+gun file_0284.bin
+gun file_0285.bin
+gun file_0286.bin
+gun tex_0D0B.bin
+gun tex_0D0B.hdr
+gun tex_0D0C.bin
+gun tex_0D0C.hdr
+
+# Swap Mine (make_swapmine.py)
+gun file_0287.bin
+gun file_0288.bin
+gun file_0289.bin
+gun file_028A.bin
+gun tex_0D0D.bin
+gun tex_0D0D.hdr
+gun tex_0D0F.bin
+gun tex_0D0F.hdr
+
+# Longshot (make_sniper.py)
+gun file_028B.bin
+gun file_028C.bin
+gun file_028D.bin
+gun file_028E.bin
+gun tex_0D11.bin
+gun tex_0D11.hdr
+gun tex_0D12.bin
+gun tex_0D12.hdr
+
+# Custom maps: they take free stage slots in folder order, so keep this order.
+map atrium
+map spires
