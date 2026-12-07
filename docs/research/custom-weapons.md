@@ -1232,7 +1232,16 @@ All code is in `src/pd_sniper.h` (header comments per mechanism), wired from `sr
   let green and blue through in one ratio (a multiply can't keep the rooms red and the bodies
   orange: the rooms carry green), so the picture is a heat palette: dim amber rooms, solid
   orange bodies.
-- **Heat sources (Thermal):** placed mines, Laptop sentries and landed Detonator bolts glow. Props: the active list
+- **Heat sources (Thermal):** placed mines, Laptop sentries, thrown Dragons and landed Detonator bolts are drawn
+  in the bodies' solid heat orange (render colour 0xFFAA3CFF). Where: obj_render sub_82219F50 builds the object's
+  colour, calls scenario_highlight_prop (0x8221A450), THEN rewrites it for the vision modes (visionmode player+16
+  == 1 uses epcol player+632..634; under IR, objects with obj+64 bit 0x01000000 or obj+16 bit 0x40000000 get
+  (0,0,0,70)) and packs it into the render data (184(r1) = renderdata+0x38, 0x8221A67C): a colour set in the
+  highlight hook is lost under IR. The model draw sub_82219A70(prop, renderdata, xlupass) calls model_render at
+  0x82219E0C (r25 prop, r27 renderdata) and then itself for each child (prop+28, next +32) with the SAME render
+  data: the hook goes around that call (set, then restore at 0x82219E10). A thrown Dragon (self destruct):
+  weapon 15, gunfunc obj+95 = 1, timer240 counts down from ~900 to 0 and stays 0 (armed); armed, it killed a
+  player 200 units away. The first version drew screen-space points instead (5925ccb). Props: the active list
   g_Vars+1376 and the paused list g_Vars+1400 (both linked by prop+32; +1384 is the FREE
   list), and each prop's children (first at prop+28, then +32): a mine that lands against a
   crate becomes the crate's child. Held guns are children of their chr/player prop. A

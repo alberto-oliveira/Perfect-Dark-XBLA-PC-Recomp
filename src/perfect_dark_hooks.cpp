@@ -704,11 +704,18 @@ void PdHookCustomHeldGunBefore(PPCRegister& r3, PPCRegister& r31) {
   const uint32_t obj = pd::custom::LoadU32(base, prop + 4);
   if (!obj) return;
   const uint32_t at = r3.u32 + 0x38;
-  uint32_t tint, strength;
-  if (!ObjectOverlay(base, obj, tint, strength)) return;
+  uint32_t rgba;
+  if (pd::sniper::ShowsHeat(base, prop, true)) {
+    // A Detonator bolt stuck in a player, under Thermal: solid heat orange, as the body.
+    rgba = pd::sniper::HeatRgba();
+  } else {
+    uint32_t tint, strength;
+    if (!ObjectOverlay(base, obj, tint, strength)) return;
+    rgba = pd::custom::TintRgba(pd::custom::LoadU32(base, at), tint, strength);
+  }
   held_colour_saved = pd::custom::LoadU32(base, at);
   held_colour_changed = true;
-  pd::custom::StoreU32(base, at, pd::custom::TintRgba(held_colour_saved, tint, strength));
+  pd::custom::StoreU32(base, at, rgba);
 }
 void PdHookCustomHeldGunAfter(PPCRegister& r30) {
   if (!held_colour_changed) return;
@@ -1122,6 +1129,29 @@ void PdHookSnipeTestLensSpan(PPCRegister& r4, PPCRegister& r5, PPCRegister& r7, 
   if (++n % 4000 > 6) return;
   REXLOG_INFO("[snipe] TEMP lens span: r4 {} r5 {} r7 {} r9 {} r10 {} (row {})", r4.s32, r5.s32, r7.s32, r9.s32, r10.s32,
               r31.s32);
+}
+
+// An object's model draw sub_82219A70 around its model_render call (0x82219E0C; r25 = the
+// prop, r27 = the render data, its colour at +0x38 as RGBA): a heat source seen through
+// Thermal gets the bodies' solid heat orange over its whole model, as chr_render's IR path
+// gives a body (pd_sniper.h "Heat sources"). The function then draws the prop's children
+// (a mine stuck to a crate) with the same render data, so the colour is put back right
+// after the draw (0x82219E10).
+namespace {
+uint32_t heat_colour_saved = 0;
+bool heat_colour_changed = false;
+}
+void PdHookSnipeObjectHeatBefore(PPCRegister& r25, PPCRegister& r27) {
+  uint8_t* base = HookBase();
+  if (!r25.u32 || !pd::sniper::ShowsHeat(base, r25.u32, false)) return;
+  heat_colour_saved = pd::player::LoadU32(base, r27.u32 + 0x38);
+  heat_colour_changed = true;
+  pd::player::StoreU32(base, r27.u32 + 0x38, pd::sniper::HeatRgba());
+}
+void PdHookSnipeObjectHeatAfter(PPCRegister& r27) {
+  if (!heat_colour_changed) return;
+  heat_colour_changed = false;
+  pd::player::StoreU32(HookBase(), r27.u32 + 0x38, heat_colour_saved);
 }
 
 void PdHookSnipeLensColour(PPCRegister& r4) {

@@ -1596,6 +1596,22 @@ address = 0x8215A7A4
 name = "PdHookSnipeTestLensSpan"
 registers = ["r4", "r5", "r7", "r9", "r10", "r31"]
 
+# An object's model draw, sub_82219A70(prop, render data, xlu pass), which obj_render calls
+# after the vision modes' own colour changes and which calls itself for the prop's children
+# (a mine stuck to a crate) with the same render data: around its model_render call
+# (`bl 0x82194778` at 0x82219E0C; r25 = the prop, r27 = the render data, colour at +0x38),
+# a heat source seen through the sniper's Thermal is drawn in the bodies' heat orange; the
+# colour is put back after it (0x82219E10) for the next child.
+[[midasm_hook]]
+address = 0x82219E0C
+name = "PdHookSnipeObjectHeatBefore"
+registers = ["r25", "r27"]
+
+[[midasm_hook]]
+address = 0x82219E10
+name = "PdHookSnipeObjectHeatAfter"
+registers = ["r27"]
+
 [[midasm_hook]]
 address = 0x8215A6CC
 name = "PdHookSnipeLensColour"

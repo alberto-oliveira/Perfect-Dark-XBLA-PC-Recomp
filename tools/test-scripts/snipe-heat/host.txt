@@ -1,12 +1,13 @@
 # Scenario "snipe-heat" (2 copies): Thermal's heat sources (placed mines, Laptop sentries,
-# landed Detonator bolts).
+# thrown Dragons, landed Detonator bolts), drawn in the bodies' heat orange.
 # Weapon slots: Proximity Mines (MP table index 31 = 0x1F), so mine pickups lie around too
 # (they must not glow). From stage 67's corridor the host deploys a Laptop Gun sentry (14)
 # down the corridor, throws a remote mine (34) in front of itself and shoots a Detonator
-# Crossbow (0x51) bolt into the floor further on, then turns Thermal on
-# looking down the corridor: all three are heat sources, seen. Then it moves behind a wall:
-# hidden. The client waits behind that wall, out of the sentry's sight. Read the
-# "[snipe] TEMP trails" lines (heat sources, last seen, dots drawn). Runs after lobby-host.txt.
+# Crossbow (0x51) bolt into the floor further on, throws a Dragon in its self-destruct
+# function, then turns Thermal on looking down the corridor: all four are heat sources,
+# seen in orange. Then it moves behind a wall: hidden. The client waits behind that wall,
+# out of the sentry's sight. Read the "[snipe] TEMP prop" lines (heat 1 for each source)
+# and the heat-on screenshot. Runs after lobby-host.txt.
 
 cvar pd_mp_weapons 31,31,31,31,31,31,31,31,31,31
 pokeb 826418B0 1F
@@ -48,14 +49,26 @@ wait 2500
 log snipe-heat: (2b) shoot a Detonator bolt into the floor
 trig 0 255 150
 wait 2000
+give 15
+equip 15
+look 90 8                    # a long throw: it lands far down the corridor (armed, it
+wait 2500                    # killed the host from 200 units)
+log snipe-heat: (2c) throw a Dragon (self destruct)
+btn rb                       # the second function: self destruct (thrown as a proximity mine)
+wait 1500
+trig 0 255 150
+wait 2000
 give 0x42
 equip 0x42
-look 90 -15
+look 90 -12
 wait 2000
 log snipe-heat: (3) Thermal on, facing them
 cvar pd_sniper_test_func 1
 wait 3000
 shot heat-on
+look 90 -30
+wait 1500
+shot heat-low
 log snipe-heat: (4) behind a wall
 tp -423 -600 -100
 look 90 0

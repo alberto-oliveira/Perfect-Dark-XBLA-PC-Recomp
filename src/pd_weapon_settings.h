@@ -191,7 +191,7 @@ inline const std::vector<Section>& Sections() {
             "Thermal: how long the others' footprints glow, seconds (0 = no heat trails).", true},
            {"pd_sniper_trail_los", "Thermal: true = walls hide the footprints behind them (false = seen through).",
             true},
-           {"pd_sniper_heat_sources", "Thermal: true = placed mines and Laptop sentries glow (hidden by walls too).",
+           {"pd_sniper_heat_sources", "Thermal: true = placed mines, Laptop sentries, thrown Dragons and Detonator bolts show in the bodies' heat orange.",
             true},
        }},
       // Not a weapon, but host settings of the same kind (src/pd_sims.h).

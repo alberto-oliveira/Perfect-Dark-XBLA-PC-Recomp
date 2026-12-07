@@ -508,6 +508,9 @@ inline bool g_thermal = false;  // the IR bit is ours
 constexpr uint32_t kHeatRgb[3] = {255, 170, 60};
 constexpr uint32_t kLensRgb[3] = {255, 205, 95};
 
+// kHeatRgb at full strength as one RGBA word (a model's render colour).
+constexpr uint32_t HeatRgba() { return (kHeatRgb[0] << 24) | (kHeatRgb[1] << 16) | (kHeatRgb[2] << 8) | 0xFFu; }
+
 // The lens colour (RGBA, red in the top byte) with the red's strength kept and green and
 // blue added in kLensRgb's proportions.
 inline uint32_t LensColour(uint32_t rgba) {
@@ -668,7 +671,6 @@ struct TrailDot {
   float x = 0, y = 0;    // as cham::Marker: the direction's tangents over the view's
   float radius = 0;      // the dot's radius, in the same units
   float heat = 0;        // 1 = just made .. 0 = about to go
-  bool source = false;   // a heat source (a mine, a sentry, a bolt), not a footprint
 };
 inline std::mutex g_trail_mutex;
 inline std::vector<TrailDot> g_trail_dots;  // under g_trail_mutex
@@ -750,100 +752,71 @@ inline bool FootprintOnScreen(const uint8_t* base, const pl::Vec& p, float fov_y
 }
 
 // ---- Heat sources (Thermal) ----------------------------------------------------------------
-// While Thermal is on, placed mines, deployed Laptop Gun sentries and landed Detonator bolts
-// show as bright, pulsing
-// points (a hot core in an orange glow), hidden behind walls like the footprints when the
-// rules hide those. They are found in the game's two prop lists (next at prop+32): the
-// active props (g_Vars+1376) and the paused ones (g_Vars+1400), and in their props' children
-// (a mine stuck to a crate or a door hangs from it: the first child at prop+28, the next
-// ones through prop+32 again; not a chr's or a player's: the guns in their hands):
+// While Thermal is on, placed mines, deployed Laptop Gun sentries, thrown Dragons and landed
+// Detonator bolts are drawn in the bodies' solid heat orange: the whole model, as chr_render
+// does for a body (PdHookSnipeIrColour). The object hooks that colour them are the custom
+// object model draw's (PdHookSnipeObjectHeatBefore: after the IR scanner's own object
+// colours, and for a prop's children too: a mine stuck to a crate), and
+// chr_render_attached_object's for a prop stuck to a player (a bolt; the custom weapons'
+// hook). Both in perfect_dark_hooks.cpp. Walls hide
+// them as they hide any model. What counts (IsHeatSource):
 //   - a mine: a weapon prop (type 4) whose object (prop+4) holds a Timed (32), Proximity
 //     (33), Remote (34) or Swap Mine (0x50), placed: its timer (obj+98, s16) is counting
 //     (-1 = a mine dropped as a pickup, or one in a weapon slot);
+//   - a thrown Dragon: weapon 15 thrown with its second function (self destruct: it becomes
+//     a proximity mine), its gunfunc (obj+95) 1 and its timer counting;
 //   - a sentry: an object prop (type 1) of object type 13 (OBJTYPE_AUTOGUN, obj+3), which
 //     is what the Laptop Gun's "deploy as sentry gun" throws;
 //   - a Detonator bolt: a weapon prop whose object is a crossbow bolt (weapon 86) that the
 //     Detonator Crossbow fired (pd::crossbow::g_detonator_bolts, filled on every PC as each
 //     shot is made or replayed), landed: its timer is 0 or more (-1 while it flies). A bolt
-//     stuck in a player hangs from the player's prop, so a chr's or a player's children are
-//     looked at for bolts only.
+//     stuck in a player is attached to the player, so attached props count as bolts only
+//     (the other attached props are the guns in the players' hands).
 // Being deleted (`hidden`, obj+64, bits 28-31 = 4) leaves it out.
-constexpr uint32_t kActivePropsHead = pl::kGVars + 1376;
-constexpr uint32_t kPausedPropsHead = pl::kGVars + 1400;
-constexpr uint32_t kPropNext = 32;
 constexpr uint8_t kPropTypeObj = 1;
 constexpr uint8_t kPropTypeWeapon = 4;
 constexpr uint32_t kObjType = 3;
 constexpr uint8_t kObjTypeAutogun = 13;
 constexpr uint32_t kObjHidden = 64;
 constexpr uint32_t kObjWeaponNum = 92;
+constexpr uint32_t kObjGunFunc = 95;
 constexpr uint32_t kObjTimer240 = 98;
-constexpr float kSourceRadius = 12.0f;   // a heat source's size in the world (a footprint: 7)
-constexpr float kSourceLift = 6.0f;      // its point is this far over the prop's position
+constexpr uint8_t kWeaponDragon = 15;
 
-struct HeatSource {
-  uint32_t prop = 0;
-  pl::Vec pos;
-  bool visible = true;  // the last line test's answer
-};
-inline std::vector<HeatSource> g_sources;
-
-// `bolts_only`: prop is a chr's or a player's child, where only a bolt counts (the other
-// children are the guns in their hands).
-inline bool IsHeatSource(const uint8_t* base, uint32_t prop, bool bolts_only = false) {
+// `attached`: the prop hangs from a chr or a player, where only a bolt counts.
+inline bool IsHeatSource(const uint8_t* base, uint32_t prop, bool attached = false) {
   const uint32_t obj = pl::LoadU32(base, prop + 4);
   if (!obj) return false;
   if ((pl::LoadU32(base, obj + kObjHidden) >> 28) == 4) return false;  // being deleted
+  const bool counting = pl::LoadS16(base, obj + kObjTimer240) >= 0;   // placed or landed
   if (base[prop] == kPropTypeWeapon && base[obj + kObjWeaponNum] == pd::crossbow::kWeaponBolt) {
-    return pd::crossbow::g_detonator_bolts.count(obj) &&
-           pl::LoadS16(base, obj + kObjTimer240) >= 0;  // landed, not flying
+    return counting && pd::crossbow::g_detonator_bolts.count(obj);
   }
-  if (bolts_only) return false;
+  if (attached) return false;
   if (base[prop] == kPropTypeObj) return base[obj + kObjType] == kObjTypeAutogun;  // a sentry
   if (base[prop] != kPropTypeWeapon) return false;
   switch (base[obj + kObjWeaponNum]) {
     case 32: case 33: case 34: case 0x50:
-      return pl::LoadS16(base, obj + kObjTimer240) >= 0;  // placed, not a pickup
+      return counting;
+    case kWeaponDragon:
+      return counting && base[obj + kObjGunFunc] == 1;
     default:
       return false;
   }
 }
 
-constexpr uint32_t kPropChild = 28;
-
-// The props in the list starting at `prop`, and their children (to `depth` levels), into `found`.
-// `bolts_only`: these are a chr's or a player's children (see IsHeatSource).
-inline void FindHeatSourcesIn(const uint8_t* base, uint32_t prop, int depth, std::vector<HeatSource>* found,
-                              bool bolts_only = false) {
-  for (int n = 0; prop && n < 4000; ++n, prop = pl::LoadU32(base, prop + kPropNext)) {
-    if (depth > 0) {
-      // A chr's (3) or a player's (6) children: the guns in their hands, and bolts stuck in them.
-      const bool holder = base[prop] == 3 || base[prop] == 6;
-      FindHeatSourcesIn(base, pl::LoadU32(base, prop + kPropChild), depth - 1, found, holder);
+// For the object colour hooks: true when this PC's player looks through Thermal and the
+// rules let `prop` glow; its colour is then kHeatRgb at full strength.
+inline bool g_test_heat = false;  // TEMP_SNIPE: log the heat sources' draws (pd_sniper_test_props)
+inline bool ShowsHeat(const uint8_t* base, uint32_t prop, bool attached) {
+  if (g_test_heat && IsHeatSource(base, prop, attached)) {  // TEMP_SNIPE: now and then
+    static uint32_t n = 0;
+    if (++n % 61 == 1) {  // 61: not a multiple of the draws in a frame, so every source shows up
+      REXLOG_INFO("[snipe] TEMP heat draw: prop {:08X} weapon {} attached {} thermal {} rule {}", prop,
+                  base[pl::LoadU32(base, prop + 4) + kObjWeaponNum], attached, g_thermal, g_rules.heat_sources);
     }
-    if (!IsHeatSource(base, prop, bolts_only)) continue;
-    bool known = false;  // the active list may run on into the paused one
-    for (const HeatSource& h : *found) known = known || h.prop == prop;
-    if (known) continue;
-    HeatSource h;
-    h.prop = prop;
-    h.pos = pl::LoadVec(base, prop + pl::kPropPos);
-    h.pos.y += kSourceLift;
-    for (const HeatSource& old : g_sources) {
-      if (old.prop == prop) h.visible = old.visible;  // the last line test's answer
-    }
-    found->push_back(h);
   }
-}
-
-// Once a level frame (the game thread): this frame's heat sources.
-inline void FindHeatSources(const uint8_t* base, const Rules& r) {
-  std::vector<HeatSource> found;
-  if (r.heat_sources) {
-    FindHeatSourcesIn(base, pl::LoadU32(base, kActivePropsHead), 2, &found);
-    FindHeatSourcesIn(base, pl::LoadU32(base, kPausedPropsHead), 2, &found);
-  }
-  g_sources.swap(found);
+  return g_thermal && g_rules.heat_sources && IsHeatSource(base, prop, attached);
 }
 
 // Once a level frame (the game thread): the dots the UI thread draws, while `thermal` is
@@ -861,17 +834,6 @@ inline size_t BuildTrailDots(const uint8_t* base, const Rules& r, uint32_t frame
       d.heat = 1.0f - float(frame - p.frame) / float(keep);
       dots.push_back(d);
     });
-  }
-  if (thermal && me) {
-    const float fov = ViewFovY(base, me);
-    for (const HeatSource& h : g_sources) {
-      if (r.trail_los && !h.visible) continue;
-      TrailDot d;
-      if (!FootprintOnScreen(base, h.pos, fov, &d, kSourceRadius)) continue;
-      d.heat = 1.0f;
-      d.source = true;
-      dots.push_back(d);
-    }
   }
   const size_t n = dots.size();
   std::lock_guard<std::mutex> lock(g_trail_mutex);
