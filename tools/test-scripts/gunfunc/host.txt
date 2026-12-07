@@ -5,8 +5,7 @@
 # weapon - 1): the Falcon 2 (weapon 2) is bit 1, so byte 0 = 02 when 2nd is chosen.
 # The host peeks its own config (cfg 0: 0x82641A17), the client its copy of the
 # host's (cfg 1: 0x82641AEF). Expected with the mod: 02 after the respawn, on both
-# PCs; [gunfunc] lines in the host's log for the clears that were skipped. Without
-# it (-ExtraArgs no-pd_keep_gun_function): 00 after the respawn.
+# PCs. Without it (-ExtraArgs no-pd_keep_gun_function): 00 after the respawn.
 
 waitplayers {players} 120
 waitsignal ready {clients} 120

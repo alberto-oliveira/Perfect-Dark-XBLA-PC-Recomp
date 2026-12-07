@@ -25,8 +25,7 @@ themselves (sub_820F2988, sub_8217D148, sub_821807A0).
 
 - `perfect_dark_config.toml`: three midasm hooks, each with `jump_address_on_true` past
   the clearing store(s).
-- `src/perfect_dark_hooks.cpp`: `PdHookKeepGunFuncRespawn/Death/Remove` -> `KeepGunFunc`,
-  with a `TEMP_GUNFUNC` log line (site, player, the 6 bytes kept).
+- `src/perfect_dark_hooks.cpp`: `PdHookKeepGunFunc` (all three sites).
 - Found in the first `gunfunc` run: a remote player's gun sync (sub_821807A0) sends
   `held weapon | 0x80 (2nd function)` (word at 84(r1)), but the receiver applies the flag
   to the weapon ITS copy of the player holds, which lags a switch by ~15 frames. With the
@@ -46,4 +45,5 @@ themselves (sub_820F2988, sub_8217D148, sub_821807A0).
 
 ## Cleanup
 
-Remove the `TEMP_GUNFUNC` log (into `tools/debug-bank/`), then the PR to `dev`.
+Done: the `TEMP_GUNFUNC` logs are in `tools/debug-bank/keep-gun-function.cpp`; the three
+sites share one hook, `PdHookKeepGunFunc`.

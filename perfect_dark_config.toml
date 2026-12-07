@@ -380,21 +380,21 @@ jump_address_on_true = 0x82109610
 # loop (loc_820FDAF8); r11 and ctr, which only the loop uses, are reloaded after it.
 [[midasm_hook]]
 address = 0x820FDAF4
-name = "PdHookKeepGunFuncRespawn"
+name = "PdHookKeepGunFunc"
 jump_address_on_true = 0x820FDB00
 
 # sub_82172B00, the gun reset run on death: past its 6-byte zeroing loop
 # (loc_82172C00) to the function's own exit.
 [[midasm_hook]]
 address = 0x82172BFC
-name = "PdHookKeepGunFuncDeath"
+name = "PdHookKeepGunFunc"
 jump_address_on_true = 0x82172C08
 
 # inv_remove_item (sub_82106FE8): past the store that clears the held weapon's bit
 # (`stbx r8,r10,r9`) to where both of its paths meet (r11 is still the player).
 [[midasm_hook]]
 address = 0x82107064
-name = "PdHookKeepGunFuncRemove"
+name = "PdHookKeepGunFunc"
 jump_address_on_true = 0x8210707C
 
 # The gun sync of a remote player (sub_821807A0) applies the received "2nd function"
