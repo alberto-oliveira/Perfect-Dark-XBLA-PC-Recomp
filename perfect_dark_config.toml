@@ -1510,6 +1510,15 @@ address = 0x82185FAC
 name = "PdHookCustomAsBase"
 registers = ["r3"]
 
+# Crouching while aiming: bmove_process_input (loc_820F3BB0) reads the crouch keys only
+# when the player isn't aiming or holds the Sniper Rifle (21) or the Farsight (22). The
+# held weapon (r3) is compared at 0x820F3BC0: a custom weapon is compared as its base, so
+# the sniper (base 21) crouches with Ctrl / the left stick press like the vanilla one.
+[[midasm_hook]]
+address = 0x820F3BC0
+name = "PdHookCustomAsBase"
+registers = ["r3"]
+
 # bmove_process_input sub_820F2988 before its zoom calls (0x820F4238; r1 = its stack with
 # the movedata's zoom-out / zoom-in speeds at 240 / 244, r27 = g_Vars): the sniper's zoom
 # steps a level per press and jumps past gset_zoom_out / gset_zoom_in (to 0x820F4260).

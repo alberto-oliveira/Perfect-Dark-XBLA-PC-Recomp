@@ -173,7 +173,8 @@ current menu, and the selected option of an open dropdown.
   - Development: `snipe-probe`, `snipe-r1` (damage, hip spread), `snipe-zoom` (left stick
     pushes while aiming), `snipe-glass` (3 copies, its own test map `range.py`: three panes
     with one shot, collateral), `snipe-punch`, `snipe-thermal`, `snipe-camo`, `snipe-bots`
-    (+2 simulants), `snipe-skin`.
+    (+2 simulants), `snipe-skin`, `snipe-crouch` (Ctrl / left stick press while
+    scoped: stand, duck, squat).
 - The Sniper Range (`tools/test-scripts/snipe-glass/range.py`, exported to
   `game/DataFiles/custom_maps/zz_range` so it comes after the Atrium and Spires: row 29,
   stage 63): a 30 m hall of two rooms with three glass panes across it.
