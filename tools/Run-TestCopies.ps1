@@ -4,7 +4,7 @@
 
 .DESCRIPTION
   Starts perfect_dark.exe from out\build\win-amd64-release (the host), then from
-  F:\pd-client and, with -Copies 3, F:\pd-client-2. -Monitors gives each copy's
+  F:\Workspace\pd-clients\pd-client and, with -Copies 3, F:\Workspace\pd-clients\pd-client-2. -Monitors gives each copy's
   monitor in that order (1 = primary, 2 = second monitor, ...; 0 = Windows decides).
 
   -Monitors takes a list such as 1,2,2 or "1 2 2"; it is split here, because a
@@ -81,7 +81,7 @@ $Folders = @(($Folders -join ',') -split ',' | Where-Object { $_ -ne '' })
 $ExtraArgs = @(($ExtraArgs -join ' ') -split '[,\s]+' | Where-Object { $_ -ne '' } |
     ForEach-Object { if ($_.StartsWith('-')) { $_ } else { "--$_" } })
 if ($Folders.Count -eq 0) {
-    $Folders = @((Join-Path $repo 'out\build\win-amd64-release'), 'F:\pd-client', 'F:\pd-client-2')
+    $Folders = @((Join-Path $repo 'out\build\win-amd64-release'), 'F:\Workspace\pd-clients\pd-client', 'F:\Workspace\pd-clients\pd-client-2')
 }
 
 # "1,2,2", "1 2 2" or 1,2,2 -> 1, 2, 2

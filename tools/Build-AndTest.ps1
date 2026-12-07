@@ -29,10 +29,10 @@
   Stop after the copy: don't start the game.
 
 .PARAMETER Clients
-  The client copies' folders (default F:\pd-client, F:\pd-client-2). The build is
+  The client copies' folders (default F:\Workspace\pd-clients\pd-client, F:\Workspace\pd-clients\pd-client-2). The build is
   copied there, and the copies run from this checkout's build plus these folders.
   A second checkout (a git worktree) uses its own clients so the two don't
-  overwrite each other's copies, e.g. -Clients F:\pd-wt-client,F:\pd-wt-client-2.
+  overwrite each other's copies, e.g. -Clients F:\Workspace\pd-clients\pd-wt-client,F:\Workspace\pd-clients\pd-wt-client-2.
 
 .EXAMPLE
   .\tools\Build-AndTest.ps1 -Copies 3 -Monitors 1,2,2 -Mute
