@@ -31,6 +31,10 @@ the custom gun models, the custom maps and the mod settings built in.
      gun files into `resources\modpack`, each map into `resources\modpack\custom_maps\<name>`)
    - audits the folder: no game files, no logs, saves or scripts, no personal paths
    - writes `out\release\Perfect-Dark-Mods-v<VERSION>.zip`
+
+   Then it copies the ZIP to `F:\share` (`-ShareDir` picks another folder; `-ShareDir ''`
+   skips it). `F:\share` also keeps the installed copies used to test a release, one folder
+   per version (`F:\share\Perfect-Dark-mods-v<VERSION>\Perfect Dark`).
 4. Send the ZIP and tell your friends to read `README.txt`. Its section "THIS IS A MODDED
    BUILD" explains everything.
 
