@@ -59,6 +59,7 @@
 #include "pd_chameleon.h"      // the Chameleon: its Sonar Pulse markers
 #include "pd_swap.h"           // the Swap Mine: its charge and markers
 #include "pd_sniper.h"         // the sniper: its secondary's name
+#include "pd_aim_sens.h"       // aim sensitivity: slower mouse turn while aiming / zoomed
 #include "pd_stages.h"         // pd_solo_stages: the solo mission stages as arenas
 #include "pd_custom_maps.h"    // custom maps: new stages in free test slots
 #include "pd_weapon_settings.h"  // the custom weapons' settings, commented, in perfect_dark.toml
@@ -81,6 +82,7 @@
 // probe and the look-timing log. Off by default so a player pressing F-keys
 // cannot trigger memory scans or image dumps. Defined in main.cpp.
 REXCVAR_DECLARE(bool, pd_dev_hotkeys);
+REXCVAR_DECLARE(bool, pd_test_pipe);
 // A crash writes a [crash] line and a small dump into logs\ (main.cpp).
 void PdInstallCrashReport();
 // Keeps the game on a hybrid CPU's performance cores (main.cpp, HANDOVER 4ba).
@@ -4528,7 +4530,21 @@ class PerfectDarkApp : public rex::ReXApp {
     float sens = sens_str.empty() ? 1.0f : float(atof(sens_str.c_str()));
     if (!(sens > 0.0f)) sens = 1.0f;
     // A player slowed by the Slow Gun turns slower (pd_slow.h; 1 otherwise).
-    const float step = kMouseLookDegreesPerCount * sens * pd::slow::g_aim_factor.load();
+    // Aiming and zoomed views turn slower too (pd_aim_sens.h: Aim Sensitivity, zoom
+    // matching; 1 when neither applies).
+    const pd::aimsens::Parts aim = pd::aimsens::Compute(mem->virtual_membase());
+    const float step = kMouseLookDegreesPerCount * sens * pd::slow::g_aim_factor.load() * aim.factor;
+    // TEMP_AIMSENS: what the aim factor was made of, at most twice a second while the
+    // mouse moves (dev hotkeys or the test pipe on).
+    if (REXCVAR_GET(pd_dev_hotkeys) || REXCVAR_GET(pd_test_pipe)) {
+      static auto last_log = std::chrono::steady_clock::time_point{};
+      const auto now = std::chrono::steady_clock::now();
+      if (now - last_log > std::chrono::milliseconds(500)) {
+        last_log = now;
+        REXLOG_INFO("[aimsens] aiming {} fovy {:.2f} aim {:.2f} zoom {:.4f} factor {:.4f} step {:.5f} deg/count",
+                    aim.aiming, aim.fovy, aim.aim, aim.zoom, aim.factor, step);
+      }
+    }
 
     // In a networked match the turn is sent with this PC's input and applied
     // by every PC (NetLookSend). A direct write here would change only this
@@ -6267,6 +6283,10 @@ class PerfectDarkApp : public rex::ReXApp {
       request.number = int(std::strtol(arg(0).c_str(), nullptr, 0));  // 27 or 0x1B
     } else if (c.verb == "look") {  // look <theta> <verta> (degrees)
       request.action = pd::player::Action::kLook;
+      request.a = num(0);
+      request.b = num(1);
+    } else if (c.verb == "mouse") {  // mouse <dx> <dy>: mouse movement in counts (right, down)
+      request.action = pd::player::Action::kMouse;
       request.a = num(0);
       request.b = num(1);
     } else if (c.verb == "face") {  // face <player number> [verta] [turn]: aim at that player's chest (or at
