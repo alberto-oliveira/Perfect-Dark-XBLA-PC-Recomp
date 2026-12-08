@@ -56,7 +56,9 @@ ZoomFactor = tan(fovy/2) / tan(30°)      (1 unzoomed, ~0.09 at 6°, ~0.018 at 1
 
 Settings (defined in `src/main.cpp` beside the other `pd_*` cvars, declared in perfect_dark_app.h):
 - `pd_aim_sensitivity` int, percent of Mouse Sensitivity, default 100, range 10-300.
-  Menu presets: 25 / 50 / 75 / 100 / 125 / 150 %; a toml value off the presets shows the nearest.
+  Menu presets: 10 % to 150 % in steps of 10 (first 25 / 50 / ... / 150; made finer at the
+  user's request, along with Mouse Sensitivity: 0.1 to 3.0 in steps of 0.1, was 0.5 / 1.0 /
+  1.5 / 2.0 / 3.0); a toml value off the presets shows the nearest.
 - `pd_aim_zoom_match` bool, default true (toml only).
 
 ## Files
@@ -130,7 +132,7 @@ step; no crash.
 
 **Hands-on by the user (at the end)**, 2 copies, `"tools\Build and Test.bat" -Copies 2 -Monitors 2,3 -MuteAll -Scenario aim-sens-handson`
 (runs up to match start with a Longshot, Falcon 2 and Farsight given):
-- Settings > Keyboard & Mouse: the Aim Sensitivity row shows, cycles 25-150 %, survives a restart
+- Settings > Keyboard & Mouse: the Aim Sensitivity row shows, cycles 10-150 %, survives a restart
   (toml), Mouse Sensitivity and the bind rows still work.
 - Feel: aiming with the Falcon 2 / Longshot at each zoom / Farsight; releasing aim gives no jump;
   normal look unchanged; gamepad stick unchanged.
