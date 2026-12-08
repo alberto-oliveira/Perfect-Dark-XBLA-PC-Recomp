@@ -1,0 +1,66 @@
+# Scenario "invfull" (simulant inventory fix): 2 copies + 4 simulants (Normal) on Felicity,
+# the host's saved weapon setup, nobody playing. The simulants roam, pick weapons up and
+# fight for 4 minutes; the host logs them (`bots`) every 20 s.
+# Start with -ExtraArgs pd_temp_bot_maxitems=1 (TEMP_INVFULL: one inventory slot each, so
+# a simulant's 2nd different weapon finds it full):
+#   with the guard: "[sims] inventory full" lines, and "invfull: done" at the end;
+#   adding pd_temp_inv_guard_off: the host crashes (the [crash] lines of the session).
+# Runs after lobby-host.txt.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant (Normal) x4
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+log invfull: in the match
+wait 20000
+bots t20
+wait 20000
+bots t40
+wait 20000
+bots t60
+wait 20000
+bots t80
+wait 20000
+bots t100
+wait 20000
+bots t120
+wait 20000
+bots t140
+wait 20000
+bots t160
+wait 20000
+bots t180
+wait 20000
+bots t200
+wait 20000
+bots t220
+wait 20000
+bots t240
+log invfull: done

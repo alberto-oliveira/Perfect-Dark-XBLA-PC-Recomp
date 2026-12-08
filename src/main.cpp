@@ -3675,6 +3675,21 @@ void PdSimsMove(PPCContext& ctx, uint8_t* base, bool owner, uint32_t chr, uint32
   if (new_frame) s.last_pos = at;
 }
 
+// ---- A simulant's full inventory ---------------------------------------------------------
+//
+// A simulant's inventory has 10 slots (botinv_init). The game's botinv_give_single_weapon
+// says "given" even when no slot is free, and botinv_give_prop then writes the pickup pad
+// into the item it can't find (NULL): the host crashes. The original game's 6 weapon
+// slots never fill 10; our 16 can. With the guard the store is skipped: the simulant just
+// doesn't keep that weapon. Called from botinv_give_prop (PdHookBotPickupNoSlot);
+// returns true to skip the store.
+bool PdBotPickupNoSlot(const uint8_t* base, uint32_t chr, uint32_t weapon, uint32_t item) {
+  if (item != 0) return false;  // the weapon got a slot: as the game
+  REXLOG_INFO("[sims] inventory full: simulant {} could not keep weapon 0x{:02X}",
+              pd::chr::BotNumber(base, chr), weapon);
+  return true;
+}
+
 // botinv_score_weapon sub_820CB318 as it stores its "use" score (`score` = *r24; r25 =
 // the weapon, r26 = the chr; both of its exits, 0x820CBBA4 and 0x820CBBB8): the score is
 // changed by the distance to the simulant's target (pd_sims.h RangeFactor). botinv_tick

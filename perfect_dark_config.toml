@@ -965,6 +965,18 @@ address = 0x820C9A2C
 name = "PdHookSimsMove"
 registers = ["r28", "r30", "r31"]
 
+# A simulant's full inventory (main.cpp PdBotPickupNoSlot). botinv_give_prop sub_820CB188,
+# after a weapon pickup: botinv_give_single_weapon said yes but the inventory (10 slots)
+# had no free slot, so botinv_get_item returned NULL in r3, and the next instruction but
+# one (`sth r11,6(r3)`) would write to NULL + 6 and crash the host. Before 0x820CB1F0:
+# r3 = the item, r29 = the chr, r30 = the weapon; a NULL item jumps to 0x820CB1F8 (the
+# function's own `return result`), skipping the store.
+[[midasm_hook]]
+address = 0x820CB1F0
+name = "PdHookBotPickupNoSlot"
+registers = ["r3", "r29", "r30"]
+jump_address_on_true = 0x820CB1F8
+
 # ---- Waypoints: rooms with more than 255 (pd_waypoints.h) ---------------------------
 
 # A room's waypoint count is a u8 (struct room +9) and wraps past 255 (Spires' atria

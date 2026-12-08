@@ -97,6 +97,7 @@ void PdBotShot(PPCContext& ctx, uint8_t* base, uint32_t sp, uint32_t chr);
 void PdSlowBotClockDone(uint8_t* base);
 void PdSimsMove(PPCContext& ctx, uint8_t* base, bool owner, uint32_t chr, uint32_t aibot);
 void PdSimsScoreWeapon(const uint8_t* base, uint32_t chr, uint32_t weapon, uint32_t* score);
+bool PdBotPickupNoSlot(const uint8_t* base, uint32_t chr, uint32_t weapon, uint32_t item);
 void PdSimsNoteDamage(const uint8_t* base, uint32_t victim, uint32_t attacker_prop);
 
 namespace {
@@ -1199,6 +1200,13 @@ void PdHookSlowBotClockDone() { PdSlowBotClockDone(HookBase()); }
 // owner path, r31 = the chr, r28 = the aibot): a simulant's sidestep (main.cpp PdSimsMove).
 void PdHookSimsMove(PPCRegister& r28, PPCRegister& r30, PPCRegister& r31) {
   PdSimsMove(HookContext(), HookBase(), r30.u32 != 0, r31.u32, r28.u32);
+}
+
+// botinv_give_prop (sub_820CB188) after a weapon pickup, before 0x820CB1F0 (r3 = the
+// inventory item, NULL when the inventory was full; r29 = the chr, r30 = the weapon):
+// true skips the store into the item (main.cpp PdBotPickupNoSlot).
+bool PdHookBotPickupNoSlot(PPCRegister& r3, PPCRegister& r29, PPCRegister& r30) {
+  return PdBotPickupNoSlot(HookBase(), r29.u32, r30.u32, r3.u32);
 }
 
 // ---- Rooms with more than 255 bot waypoints (pd_waypoints.h) ----
