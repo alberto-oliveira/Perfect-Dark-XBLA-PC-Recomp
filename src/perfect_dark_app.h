@@ -82,7 +82,6 @@
 // probe and the look-timing log. Off by default so a player pressing F-keys
 // cannot trigger memory scans or image dumps. Defined in main.cpp.
 REXCVAR_DECLARE(bool, pd_dev_hotkeys);
-REXCVAR_DECLARE(bool, pd_test_pipe);
 // A crash writes a [crash] line and a small dump into logs\ (main.cpp).
 void PdInstallCrashReport();
 // Keeps the game on a hybrid CPU's performance cores (main.cpp, HANDOVER 4ba).
@@ -4575,18 +4574,6 @@ class PerfectDarkApp : public rex::ReXApp {
     // matching; 1 when neither applies).
     const pd::aimsens::Parts aim = pd::aimsens::Compute(mem->virtual_membase());
     const float step = kMouseLookDegreesPerCount * sens * pd::slow::g_aim_factor.load() * aim.factor;
-    // TEMP_AIMSENS: what the aim factor was made of, at most twice a second while the
-    // mouse moves (dev hotkeys or the test pipe on).
-    if (REXCVAR_GET(pd_dev_hotkeys) || REXCVAR_GET(pd_test_pipe)) {
-      static auto last_log = std::chrono::steady_clock::time_point{};
-      const auto now = std::chrono::steady_clock::now();
-      if (now - last_log > std::chrono::milliseconds(500)) {
-        last_log = now;
-        REXLOG_INFO("[aimsens] aiming {} fovy {:.2f} aim {:.2f} zoom {:.4f} factor {:.4f} step {:.5f} deg/count",
-                    aim.aiming, aim.fovy, aim.aim, aim.zoom, aim.factor, step);
-      }
-    }
-
     // In a networked match the turn is sent with this PC's input and applied
     // by every PC (NetLookSend). A direct write here would change only this
     // PC's game, so never do one while a session exists - also in the moments
