@@ -1,0 +1,23 @@
+# Scenario "gunfunc", client: kills the host once it has picked the Falcon 2's 2nd
+# function, and peeks its copy of the host's choice (cfg 1: 0x82641AEF). Runs after
+# lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 5000
+give 19                      # Shotgun
+equip 19
+wait 2500
+waitsignal toggled 1 60
+wait 1500
+peek 82641AEF 6 client-sees-host-2nd   # expect 02
+tp near Zqhost 120
+aimat Zqhost -40
+trig 0 255 6000
+wait 6500
+pos client-after-fire
+signal killed
+waitsignal host-done 1 90
+peek 82641AEF 6 client-sees-host-end   # expect 02 (kept)
+log gunfunc: END

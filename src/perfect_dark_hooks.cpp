@@ -30,6 +30,7 @@
 bool PdSkipArcadeLogo();
 bool PdN64Poison(const uint8_t* base);
 int16_t PdN64PoisonRespawnCap();
+bool PdKeepGunFunction(const uint8_t* base);
 int32_t PdLegalScreenTicks();
 bool PdSmoothGameClock();
 uint32_t PdOsCountStep(uint32_t real_step);
@@ -440,6 +441,34 @@ bool PdHookKeepPoisonOnRespawn(PPCRegister& r11) {
   }
   chr[767] = 0;  // blurnumtimesdied: the blur fades (deaths + 1) times faster
   return true;
+}
+
+// Remembered gun functions (pd_keep_gun_function, main.cpp). Each player config
+// (0x82641950, 216 bytes each) holds gunfuncs at +199: 6 bytes, one bit per weapon,
+// bit (weapon - 1), set = the 2nd function. Three places clear them that the N64
+// did not have; the hook is placed just before each one's clearing store(s) and,
+// when it returns true, the config's jump goes past them:
+//   - bondstartnewlife (sub_820FDA68), the respawn: its 6-byte zeroing loop;
+//   - sub_82172B00, the gun reset that the death (sub_820FD1F0, "KILL DA MENU!")
+//     and the dead player's tick (sub_820FF678) call: its 6-byte zeroing loop;
+//   - inv_remove_item (sub_82106FE8): the store that clears the HELD weapon's bit
+//     whenever any weapon leaves the inventory.
+// The clear at the start of a match (lv_init's sub_821810C8) is left alone.
+bool PdHookKeepGunFunc() { return PdKeepGunFunction(HookBase()); }
+
+// The gun sync of a remote player (sub_821807A0), right after it reads the weapon
+// this PC's copy of the player holds into r9. The sender packed its held weapon
+// with the 2nd-function flag (0x80) into the word at 84(r1); the receiver has
+// masked the flag off already. The game sets or clears the flag's bit for r9's
+// weapon, so r9 becomes the SENT weapon: after a respawn or a switch, this PC's
+// copy still holds the old weapon for a few frames, and the new weapon's choice
+// would otherwise land on the old one's bit (seen in the gunfunc test: the host's
+// Falcon 2 choice set Unarmed's bit on the client).
+void PdHookGunFuncSyncWeapon(PPCRegister& r1, PPCRegister& r9) {
+  uint8_t* base = HookBase();
+  if (!PdKeepGunFunction(base)) return;
+  const uint8_t sent = base[r1.u32 + 84 + 3];  // the word's low byte (big-endian)
+  r9.u64 = sent;
 }
 
 // The player index whose chr this is (g_Vars.players[i]->prop == chr->prop), or -1.

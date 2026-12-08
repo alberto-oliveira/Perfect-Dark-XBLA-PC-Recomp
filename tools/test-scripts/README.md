@@ -175,6 +175,12 @@ current menu, and the selected option of an open dropdown.
 - The Sniper Range (`tools/maps/maps/range.py`, exported to
   `game/DataFiles/custom_maps/zz_range` so it comes after the Atrium and Spires: row 29,
   stage 63): a 30 m hall of two rooms with three glass panes across it.
+- Remembered gun functions (`pd_keep_gun_function`):
+  - `gunfunc` (2 copies): the host picks the Falcon 2's 2nd function, the client shoots
+    it dead; after the respawn both PCs' copy of the host's choice must still be 2nd
+    (peeks `02`). With `-ExtraArgs no-pd_keep_gun_function` it goes back to `00`.
+  - `gunfunc-handson` (2 copies): both players get a Falcon 2, CMP150, Shotgun and Laser
+    on Felicity, then play by hand.
 
 - Custom maps (the Atrium is the Arena list's first custom map: row 27, stage 0x3A):
   - `atrium-handson` (2+ copies): start a match on the Atrium, then play by hand.
