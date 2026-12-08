@@ -14,6 +14,9 @@ the custom gun models, the custom maps and the mod settings built in.
 
 ## Making a new build
 
+A command-by-command checklist of these steps, written for an assistant to follow, is in
+[friends-release-runbook.md](friends-release-runbook.md).
+
 1. Bump `VERSION` (`0.9.1-mods.2` -> `0.9.1-mods.3`). The version shows in the launcher and in
    the game's Settings, so everyone can check they run the same build. Netplay doesn't compare
    versions; it only compares the override files, and only to write a warning in the log.
