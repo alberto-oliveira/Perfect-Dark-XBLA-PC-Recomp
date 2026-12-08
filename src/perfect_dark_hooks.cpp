@@ -97,6 +97,8 @@ void PdBotShot(PPCContext& ctx, uint8_t* base, uint32_t sp, uint32_t chr);
 void PdSlowBotClockDone(uint8_t* base);
 void PdSimsMove(PPCContext& ctx, uint8_t* base, bool owner, uint32_t chr, uint32_t aibot);
 void PdSimsScoreWeapon(const uint8_t* base, uint32_t chr, uint32_t weapon, uint32_t* score);
+bool PdBotPickupNoSlot(const uint8_t* base, uint32_t chr, uint32_t weapon, uint32_t item);
+int32_t PdTempBotMaxItems(int32_t game_value);  // TEMP_INVFULL
 void PdSimsNoteDamage(const uint8_t* base, uint32_t victim, uint32_t attacker_prop);
 
 namespace {
@@ -1200,6 +1202,16 @@ void PdHookSlowBotClockDone() { PdSlowBotClockDone(HookBase()); }
 void PdHookSimsMove(PPCRegister& r28, PPCRegister& r30, PPCRegister& r31) {
   PdSimsMove(HookContext(), HookBase(), r30.u32 != 0, r31.u32, r28.u32);
 }
+
+// botinv_give_prop (sub_820CB188) after a weapon pickup, before 0x820CB1F0 (r3 = the
+// inventory item, NULL when the inventory was full; r29 = the chr, r30 = the weapon):
+// true skips the store into the item (main.cpp PdBotPickupNoSlot).
+bool PdHookBotPickupNoSlot(PPCRegister& r3, PPCRegister& r29, PPCRegister& r30) {
+  return PdBotPickupNoSlot(HookBase(), r29.u32, r30.u32, r3.u32);
+}
+
+// TEMP_INVFULL: before bot setup's `bl botinv_init` (0x820CA5B4, r4 = the slots, 10).
+void PdHookTempBotMaxItems(PPCRegister& r4) { r4.u64 = uint32_t(PdTempBotMaxItems(r4.s32)); }
 
 // ---- Rooms with more than 255 bot waypoints (pd_waypoints.h) ----
 // setup_load_waypoints (sub_821F06A0): before it resets the rooms' counts

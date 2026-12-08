@@ -181,6 +181,12 @@ current menu, and the selected option of an open dropdown.
     (peeks `02`). With `-ExtraArgs no-pd_keep_gun_function` it goes back to `00`.
   - `gunfunc-handson` (2 copies): both players get a Falcon 2, CMP150, Shotgun and Laser
     on Felicity, then play by hand.
+- A simulant's full inventory (the guard in main.cpp `PdBotPickupNoSlot`):
+  - `invfull` (2 copies + 4 simulants, `-ExtraArgs pd_temp_bot_maxitems=1`): nobody plays
+    for 4 minutes while the simulants collect weapons; the host logs `[sims] inventory
+    full` lines and ends with `invfull: done`. Adding `pd_temp_inv_guard_off` brings the
+    host's crash back.
+  - `invfull-handson` (2 copies + 4 simulants): the game's 10 slots, then play by hand.
 
 - Custom maps (the Atrium is the Arena list's first custom map: row 27, stage 0x3A):
   - `atrium-handson` (2+ copies): start a match on the Atrium, then play by hand.
