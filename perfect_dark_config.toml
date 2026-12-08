@@ -977,13 +977,6 @@ name = "PdHookBotPickupNoSlot"
 registers = ["r3", "r29", "r30"]
 jump_address_on_true = 0x820CB1F8
 
-# TEMP_INVFULL: a simulant's inventory size (pd_temp_bot_maxitems), before bot setup's
-# `bl botinv_init` (sub_820CC868) at 0x820CA5B4, r4 = the number of slots (10).
-[[midasm_hook]]
-address = 0x820CA5B4
-name = "PdHookTempBotMaxItems"
-registers = ["r4"]
-
 # ---- Waypoints: rooms with more than 255 (pd_waypoints.h) ---------------------------
 
 # A room's waypoint count is a u8 (struct room +9) and wraps past 255 (Spires' atria

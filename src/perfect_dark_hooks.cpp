@@ -98,7 +98,6 @@ void PdSlowBotClockDone(uint8_t* base);
 void PdSimsMove(PPCContext& ctx, uint8_t* base, bool owner, uint32_t chr, uint32_t aibot);
 void PdSimsScoreWeapon(const uint8_t* base, uint32_t chr, uint32_t weapon, uint32_t* score);
 bool PdBotPickupNoSlot(const uint8_t* base, uint32_t chr, uint32_t weapon, uint32_t item);
-int32_t PdTempBotMaxItems(int32_t game_value);  // TEMP_INVFULL
 void PdSimsNoteDamage(const uint8_t* base, uint32_t victim, uint32_t attacker_prop);
 
 namespace {
@@ -1209,9 +1208,6 @@ void PdHookSimsMove(PPCRegister& r28, PPCRegister& r30, PPCRegister& r31) {
 bool PdHookBotPickupNoSlot(PPCRegister& r3, PPCRegister& r29, PPCRegister& r30) {
   return PdBotPickupNoSlot(HookBase(), r29.u32, r30.u32, r3.u32);
 }
-
-// TEMP_INVFULL: before bot setup's `bl botinv_init` (0x820CA5B4, r4 = the slots, 10).
-void PdHookTempBotMaxItems(PPCRegister& r4) { r4.u64 = uint32_t(PdTempBotMaxItems(r4.s32)); }
 
 // ---- Rooms with more than 255 bot waypoints (pd_waypoints.h) ----
 // setup_load_waypoints (sub_821F06A0): before it resets the rooms' counts

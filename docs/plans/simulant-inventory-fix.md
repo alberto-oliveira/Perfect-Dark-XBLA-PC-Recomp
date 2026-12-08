@@ -54,6 +54,8 @@ many weapons (`invfull-handson`: 2 copies + 4 simulants, play by hand).
 
 ## Steps
 
-1. Guard + TEMP_INVFULL + the `invfull` scenarios; runs A and B; commit.
-2. The user's hands-on test.
-3. Cleanup: TEMP_INVFULL into the debug bank; PR to `dev`.
+1. Guard + TEMP_INVFULL + the `invfull` scenarios; runs A and B; commit. DONE (8a93ef9):
+   run A crashed the host as in the session, run B ran 4 minutes with 34 guarded pickups.
+2. The user's hands-on test. DONE: a 33-minute match with 4 simulants, no crash.
+3. Cleanup: TEMP_INVFULL and the `invfull` scenario into the debug bank
+   (`tools/debug-bank/simulant-inventory-fix.cpp`); PR to `dev`.

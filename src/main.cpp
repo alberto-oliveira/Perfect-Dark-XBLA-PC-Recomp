@@ -3683,22 +3683,8 @@ void PdSimsMove(PPCContext& ctx, uint8_t* base, bool owner, uint32_t chr, uint32
 // slots never fill 10; our 16 can. With the guard the store is skipped: the simulant just
 // doesn't keep that weapon. Called from botinv_give_prop (PdHookBotPickupNoSlot);
 // returns true to skip the store.
-
-// TEMP_INVFULL: a smaller inventory (fills sooner) and the guard switched off, to show the
-// crash and the fix in a scripted match.
-REXCVAR_DEFINE_INT32(pd_temp_bot_maxitems, 0, "PerfectDark",
-                     "TEMP_INVFULL: each simulant's inventory slots (0 = the game's 10)");
-REXCVAR_DEFINE_BOOL(pd_temp_inv_guard_off, false, "PerfectDark",
-                    "TEMP_INVFULL: no guard for a simulant's full inventory (the host crashes)");
-
-int32_t PdTempBotMaxItems(int32_t game_value) {  // TEMP_INVFULL
-  const int32_t wanted = REXCVAR_GET(pd_temp_bot_maxitems);
-  return wanted > 0 ? wanted : game_value;
-}
-
 bool PdBotPickupNoSlot(const uint8_t* base, uint32_t chr, uint32_t weapon, uint32_t item) {
-  if (item != 0) return false;                         // the weapon got a slot: as the game
-  if (REXCVAR_GET(pd_temp_inv_guard_off)) return false;  // TEMP_INVFULL
+  if (item != 0) return false;  // the weapon got a slot: as the game
   REXLOG_INFO("[sims] inventory full: simulant {} could not keep weapon 0x{:02X}",
               pd::chr::BotNumber(base, chr), weapon);
   return true;
