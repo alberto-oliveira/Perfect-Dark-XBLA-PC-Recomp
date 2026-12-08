@@ -3668,6 +3668,52 @@ class PerfectDarkApp : public rex::ReXApp {
     ctx.r3.u64 = ret;
   }
 
+  // Keyboard & Mouse > Aim Sensitivity (pd_aim_sens.h): the mouse turn while aiming, in
+  // percent of Mouse Sensitivity. Its label and option strings are in a block of guest
+  // heap (aim_sens_strings_: the label in the first 32 bytes, then one 16-byte slot per
+  // choice), written with the other menu strings in PatchVideoOptionsMenu.
+  static inline uint32_t aim_sens_strings_ = 0;
+
+  static void PdLabelAimSens(PPCContext& ctx, uint8_t*) { ctx.r3.u64 = aim_sens_strings_; }
+
+  // Same op protocol as PdMouseSensHandler: 1 how many choices, 3 the text of choice
+  // [data], 6 choice [data] was picked, 7 which choice is current.
+  static void PdAimSensHandler(PPCContext& ctx, uint8_t*) {
+    PerfectDarkApp* app = current_instance_;
+    auto* mem = (app && app->runtime()) ? app->runtime()->memory() : nullptr;
+    const uint32_t op = ctx.r3.u32;
+    const uint32_t data = ctx.r5.u32;
+    const uint32_t count = uint32_t(pd::aimsens::kPresetCount);
+    uint32_t ret = 0;
+    switch (op) {
+      case 1:
+        if (mem) WriteGuestU32(mem, data, count);
+        break;
+      case 3: {
+        uint32_t i = mem ? ReadGuestU32(mem, data) : 0;
+        if (i >= count) i = 0;
+        ret = aim_sens_strings_ + 32 + i * 16;
+        break;
+      }
+      case 6: {
+        uint32_t i = mem ? ReadGuestU32(mem, data) : 0;
+        if (i >= count) i = 0;
+        if (rex::cvar::SetFlagByName("pd_aim_sensitivity", std::to_string(pd::aimsens::kPresets[i]))) {
+          SavePcSettings();
+        }
+        REXLOG_INFO("[aimsens] Aim Sensitivity {}%", pd::aimsens::kPresets[i]);
+        break;
+      }
+      case 7:
+        // A value typed into the toml shows as the nearest choice.
+        if (mem) WriteGuestU32(mem, data, uint32_t(pd::aimsens::NearestPreset(REXCVAR_GET(pd_aim_sensitivity))));
+        break;
+      default:
+        break;
+    }
+    ctx.r3.u64 = ret;
+  }
+
   static bool GetPcInvertLook() {
     std::string value = rex::cvar::GetFlagByName("mnk_invert_y");
     return value == "true" || value == "1";
@@ -7980,6 +8026,14 @@ class PerfectDarkApp : public rex::ReXApp {
       for (const StrDef& d : kStrings) {
         WriteGuestBytes(mem, d.addr, d.text, strlen(d.text) + 1);
       }
+      if (!aim_sens_strings_) aim_sens_strings_ = mem->SystemHeapAlloc(32 + pd::aimsens::kPresetCount * 16);
+      if (aim_sens_strings_) {
+        WriteGuestBytes(mem, aim_sens_strings_, "Aim Sensitivity\n", 17);
+        for (int i = 0; i < pd::aimsens::kPresetCount; ++i) {
+          const std::string text = std::to_string(pd::aimsens::kPresets[i]) + "%\n";  // "25%\n"
+          WriteGuestBytes(mem, aim_sens_strings_ + 32 + uint32_t(i) * 16, text.c_str(), text.size() + 1);
+        }
+      }
       if (!color_strings_) color_strings_ = mem->SystemHeapAlloc(64 + kColorLevels * 16);
       if (color_strings_) {
         WriteGuestBytes(mem, color_strings_, "Vivid Colours\n", 15);
@@ -8394,17 +8448,20 @@ class PerfectDarkApp : public rex::ReXApp {
       uint32_t lbl_invert = fd->AllocateThunk(&PdLabelInvertLook, 0);
       uint32_t h_sens = fd->AllocateThunk(&PdMouseSensHandler, 0);
       uint32_t h_invert = fd->AllocateThunk(&PdInvertLookMenuHandler, 0);
+      uint32_t lbl_aim = fd->AllocateThunk(&PdLabelAimSens, 0);
+      uint32_t h_aim = fd->AllocateThunk(&PdAimSensHandler, 0);
       (void)lbl_gamepad;
       (void)lbl_pc;
-      if (!lbl_sens || !lbl_invert || !h_sens || !h_invert) {
+      if (!lbl_sens || !lbl_invert || !h_sens || !h_invert || !lbl_aim || !h_aim) {
         REXLOG_INFO("[menu_patch] FAILED to allocate PC Controls thunks");
         return;
       }
 
-      // Build the PC Controls item array: two spinner rows + terminator.
+      // Build the PC Controls item array: three spinner rows (Mouse Sensitivity, Aim
+      // Sensitivity, Invert Look), the binding rows, terminator.
       uint32_t pc_items = scratch;
       struct SpinRow { uint32_t label; uint32_t handler; };
-      std::vector<SpinRow> pc_rows = {{lbl_sens, h_sens}, {lbl_invert, h_invert}};
+      std::vector<SpinRow> pc_rows = {{lbl_sens, h_sens}, {lbl_aim, h_aim}, {lbl_invert, h_invert}};
 
       // One row per binding, so the keyboard layout is visible in the game's own
       // menu rather than only in the config file.
