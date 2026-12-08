@@ -182,8 +182,9 @@ CHANGING KEYS
 
 AIM SENSITIVITY
   While you hold Aim (right mouse button) the mouse turns at Aim Sensitivity,
-  a percentage of Mouse Sensitivity (25% to 150%; 50% = half as fast, for
-  fine shots). Settings > Keyboard & Mouse > Aim Sensitivity.
+  a percentage of Mouse Sensitivity (10% to 150% in steps of 10%; 50% = half
+  as fast, for fine shots). Settings > Keyboard & Mouse > Aim Sensitivity.
+  Mouse Sensitivity itself goes from 0.1 to 3.0 in steps of 0.1.
 
   Zoomed views (the Longshot's scope, the Farsight, the small zoom some guns
   have while aiming) also turn slower by as much as they are zoomed, so the

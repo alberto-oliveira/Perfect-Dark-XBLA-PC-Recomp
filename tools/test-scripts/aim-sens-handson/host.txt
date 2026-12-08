@@ -2,7 +2,7 @@
 # the match with the host's saved Game Setup. Runs after lobby-host.txt. Both players get
 # the Falcon 2, the Falcon 2 (scope), the Longshot (0x42) and the Farsight (22).
 # Aim (right mouse button) to turn at Aim Sensitivity; the Longshot's zoom steps with the
-# move keys while aiming. Settings > Keyboard & Mouse > Aim Sensitivity changes it (25-150%).
+# move keys while aiming. Settings > Keyboard & Mouse > Aim Sensitivity changes it (10-150%, steps of 10).
 
 waitplayers {players} 120
 waitsignal ready {clients} 120

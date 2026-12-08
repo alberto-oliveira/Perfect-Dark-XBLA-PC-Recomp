@@ -38,9 +38,10 @@ REXCVAR_DECLARE(bool, pd_aim_zoom_match);
 namespace pd::aimsens {
 
 // The choices the menu row (Settings > Keyboard & Mouse > Aim Sensitivity) offers, in
-// percent of Mouse Sensitivity. A value typed into perfect_dark.toml may be anything in the
-// setting's range; the row then shows the nearest choice.
-constexpr int kPresets[] = {25, 50, 75, 100, 125, 150};
+// percent of Mouse Sensitivity: 10% to 150% in steps of 10. A value typed into
+// perfect_dark.toml may be anything in the setting's range; the row then shows the nearest
+// choice.
+constexpr int kPresets[] = {10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150};
 constexpr int kPresetCount = int(sizeof(kPresets) / sizeof(kPresets[0]));
 
 // The preset nearest to `percent` (its index in kPresets).

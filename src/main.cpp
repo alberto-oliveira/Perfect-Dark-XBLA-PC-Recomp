@@ -718,7 +718,7 @@ REXCVAR_DEFINE_BOOL(pd_keep_gun_function, true, "PerfectDark",
 // Aim sensitivity (pd_aim_sens.h): how fast the mouse turns while aiming, and zoom matching.
 REXCVAR_DEFINE_INT32(pd_aim_sensitivity, 100, "PerfectDark",
                      "Mouse turn speed while aiming (Aim button held), in percent of Mouse Sensitivity "
-                     "(10-300; the menu offers 25-150)")
+                     "(10-300; the menu offers 10-150 in steps of 10)")
     .range(10, 300);
 REXCVAR_DEFINE_BOOL(pd_aim_zoom_match, true, "PerfectDark",
                     "A zoomed view (scopes, the Farsight) turns slower by as much as it is zoomed, so the "

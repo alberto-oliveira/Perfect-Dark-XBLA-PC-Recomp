@@ -2804,7 +2804,8 @@ class PerfectDarkApp : public rex::ReXApp {
   static constexpr uint32_t kLblPcControls = 0x826750E0;
   static constexpr uint32_t kLblMouseSens = 0x82675100;
   static constexpr uint32_t kLblInvertLook = 0x82675120;
-  static constexpr uint32_t kSensOptionStrings = 0x82675140;  // 5 x 16
+  // 0x82675140..0x826751BF held the five old Mouse Sensitivity choices: free now (the
+  // choices are in mouse_sens_strings_).
   // Render Scale row: its label, the three values (1x 2x 3x) as shown for the
   // scale this run renders at, and the same marked "(requires restart)" for
   // the others (32-byte slots, after "Press ANY KEY To Play" at 0x826752D0).
@@ -2877,28 +2878,22 @@ class PerfectDarkApp : public rex::ReXApp {
     ctx.r3.u64 = ret;
   }
 
-  // TEMP_MENU_SCAN: PC Controls rows. mnk_sensitivity is a double cvar in the
-  // SDK's MnK driver; we expose five presets rather than a free slider because
-  // the native menu only does discrete option lists.
-  static const double* SensValues() {
-    static const double kV[5] = {0.5, 1.0, 1.5, 2.0, 3.0};
-    return kV;
-  }
+  // PC Controls > Mouse Sensitivity. mnk_sensitivity is a double cvar in the SDK's
+  // MnK driver; the native menu only does discrete option lists, so the row is a
+  // dropdown of 0.1 to 3.0 in steps of 0.1 (choice i = (i + 1) / 10). Its strings
+  // ("0.1\n" ...) are in a block of guest heap, mouse_sens_strings_ (16 bytes each),
+  // written with the other menu strings in PatchVideoOptionsMenu.
+  static constexpr int kSensChoices = 30;
+  static inline uint32_t mouse_sens_strings_ = 0;
 
+  static double SensValue(int i) { return double(i + 1) / 10.0; }
+
+  // The choice nearest the setting (a value typed into the toml, like 1.25, rounds).
   static int32_t GetMouseSensIndex() {
     std::string v = rex::cvar::GetFlagByName("mnk_sensitivity");
-    double d = v.empty() ? 1.0 : atof(v.c_str());
-    const double* vals = SensValues();
-    int32_t best = 1;
-    double best_err = 1e9;
-    for (int32_t i = 0; i < 5; ++i) {
-      double err = d > vals[i] ? d - vals[i] : vals[i] - d;
-      if (err < best_err) {
-        best_err = err;
-        best = i;
-      }
-    }
-    return best;
+    const double d = v.empty() ? 1.0 : atof(v.c_str());
+    const int i = int(std::lround(d * 10.0)) - 1;
+    return std::clamp(i, 0, kSensChoices - 1);
   }
 
   // Combat Simulator > Match Type lists Local Multiplayer, Xbox LIVE Private
@@ -3641,19 +3636,19 @@ class PerfectDarkApp : public rex::ReXApp {
     uint32_t ret = 0;
     switch (op) {
       case 1:
-        if (mem) WriteGuestU32(mem, data, 5);
+        if (mem) WriteGuestU32(mem, data, uint32_t(kSensChoices));
         break;
       case 3: {
         uint32_t i = mem ? ReadGuestU32(mem, data) : 0;
-        if (i > 4) i = 0;
-        ret = kSensOptionStrings + i * 16;
+        if (i >= uint32_t(kSensChoices)) i = 0;
+        ret = mouse_sens_strings_ + i * 16;
         break;
       }
       case 6: {
         uint32_t i = mem ? ReadGuestU32(mem, data) : 0;
-        if (i > 4) i = 0;
+        if (i >= uint32_t(kSensChoices)) i = 0;
         char buf[32];
-        snprintf(buf, sizeof(buf), "%.2f", SensValues()[i]);
+        snprintf(buf, sizeof(buf), "%.2f", SensValue(int(i)));
         if (rex::cvar::SetFlagByName("mnk_sensitivity", buf)) {
           SavePcSettings();
         }
@@ -8017,14 +8012,17 @@ class PerfectDarkApp : public rex::ReXApp {
           {kLblPcControls, "PC Controls\n"},
           {kLblMouseSens, "Mouse Sensitivity\n"},
           {kLblInvertLook, "Invert Look\n"},
-          {kSensOptionStrings + 0 * 16, "0.5\n"},
-          {kSensOptionStrings + 1 * 16, "1.0\n"},
-          {kSensOptionStrings + 2 * 16, "1.5\n"},
-          {kSensOptionStrings + 3 * 16, "2.0\n"},
-          {kSensOptionStrings + 4 * 16, "3.0\n"},
       };
       for (const StrDef& d : kStrings) {
         WriteGuestBytes(mem, d.addr, d.text, strlen(d.text) + 1);
+      }
+      if (!mouse_sens_strings_) mouse_sens_strings_ = mem->SystemHeapAlloc(kSensChoices * 16);
+      if (mouse_sens_strings_) {
+        for (int i = 0; i < kSensChoices; ++i) {
+          char text[16];
+          snprintf(text, sizeof(text), "%.1f\n", SensValue(i));  // "0.1\n" ... "3.0\n"
+          WriteGuestBytes(mem, mouse_sens_strings_ + uint32_t(i) * 16, text, strlen(text) + 1);
+        }
       }
       if (!aim_sens_strings_) aim_sens_strings_ = mem->SystemHeapAlloc(32 + pd::aimsens::kPresetCount * 16);
       if (aim_sens_strings_) {
