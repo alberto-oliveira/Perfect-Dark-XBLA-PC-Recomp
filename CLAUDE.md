@@ -80,6 +80,13 @@ This file describes the workflow for perfect dark modding using Claude Code. Som
 - Claude tests everything itself: it builds, runs test copies and scripted scenarios without asking, closes them with `Stop-Process -Name perfect_dark -Force`, commits each step once its scripted test passes, and goes through the steps without waiting for me. All my hands-on tests come at the end, before cleanup and the PR.
 - Before a run, Claude checks that no `perfect_dark` process is running (the `pd-wt` worktree shares the addresses).
 
+## Character customization mod (2026-12-10)
+
+- Plan: `docs/plans/character-custom.md` (research: `docs/research/character-customization.md`), branch `character-custom`, worked on in the main clone `F:\Workspace\git\pd` (test clients `F:\Workspace\pd-clients\pd-client`, `F:\Workspace\pd-clients\pd-client-2`).
+- Same testing rules as the aim sensitivity mod: Claude builds, runs test copies and scripted scenarios without asking, closes them with `Stop-Process -Name perfect_dark -Force`, commits each step once its scripted test passes, and goes through the steps without waiting for me. All my hands-on tests come at the end, before cleanup and the PR.
+- Before a run, Claude checks that no `perfect_dark` process is running (the `pd-wt` worktree shares the addresses).
+- Photo faces are of real people: photos and face files stay out of git and ship only in the private friends ZIP.
+
 ## Ragdoll mod (2026-12-11)
 
 - Plan: `docs/plans/ragdoll.md`, branch `ragdoll`, worked on in the git worktree `F:\Workspace\git\pd-wt` (host `pd-wt\out\build\win-amd64-release`, clients given with `-Clients F:\Workspace\pd-clients\pd-wt-client,F:\Workspace\pd-clients\pd-wt-client-2`).
