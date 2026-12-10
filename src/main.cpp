@@ -715,6 +715,15 @@ REXCVAR_DEFINE_BOOL(pd_keep_gun_function, true, "PerfectDark",
                     "Each weapon keeps the function (1st or 2nd) you last chose for it after "
                     "you die or lose the weapon, as on the N64 (multiplayer only)");
 
+// Aim sensitivity (pd_aim_sens.h): how fast the mouse turns while aiming, and zoom matching.
+REXCVAR_DEFINE_INT32(pd_aim_sensitivity, 100, "PerfectDark",
+                     "Mouse turn speed while aiming (Aim button held), in percent of Mouse Sensitivity "
+                     "(10-300; the menu offers 10-150 in steps of 10)")
+    .range(10, 300);
+REXCVAR_DEFINE_BOOL(pd_aim_zoom_match, true, "PerfectDark",
+                    "A zoomed view (scopes, the Farsight) turns slower by as much as it is zoomed, so the "
+                    "mouse moves the picture by the same amount at every zoom");
+
 bool PdKeepGunFunction(const uint8_t* base) {
   return REXCVAR_GET(pd_keep_gun_function) && GuestU32(base, kGVarsMpRunning) != 0;
 }
@@ -5562,6 +5571,17 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
       TestSetLook(base, player, r.a, r.b);
       REXLOG_INFO("[test] look {:.1f} {:.1f}", r.a, r.b);
       break;
+    case pl::Action::kMouse: {
+      // The same call the mouse driver makes once per input poll (on this thread too), so
+      // the movement takes the real path: sensitivity, aim factor, and in a network
+      // session the banked turn that the player's input step applies on its next run.
+      const pd::aimsens::Parts aim = pd::aimsens::Compute(base);
+      REXLOG_INFO("[test] mouse {} {}: theta {:.3f} verta {:.3f} aiming {} fovy {:.2f} aim factor {:.4f}", int(r.a),
+                  int(r.b), pl::LoadF32(base, player + pl::kTheta), pl::LoadF32(base, player + pl::kTheta + 0x10),
+                  aim.aiming, aim.fovy, aim.factor);
+      PerfectDarkApp::OnMouseLookDelta(int32_t(r.a), int32_t(r.b));
+      break;
+    }
     case pl::Action::kFace: {
       const uint32_t other = TestTargetProp(base, r.number);
       if (!other) {

@@ -59,6 +59,7 @@
 #include "pd_chameleon.h"      // the Chameleon: its Sonar Pulse markers
 #include "pd_swap.h"           // the Swap Mine: its charge and markers
 #include "pd_sniper.h"         // the sniper: its secondary's name
+#include "pd_aim_sens.h"       // aim sensitivity: slower mouse turn while aiming / zoomed
 #include "pd_stages.h"         // pd_solo_stages: the solo mission stages as arenas
 #include "pd_custom_maps.h"    // custom maps: new stages in free test slots
 #include "pd_weapon_settings.h"  // the custom weapons' settings, commented, in perfect_dark.toml
@@ -2802,7 +2803,8 @@ class PerfectDarkApp : public rex::ReXApp {
   static constexpr uint32_t kLblPcControls = 0x826750E0;
   static constexpr uint32_t kLblMouseSens = 0x82675100;
   static constexpr uint32_t kLblInvertLook = 0x82675120;
-  static constexpr uint32_t kSensOptionStrings = 0x82675140;  // 5 x 16
+  // 0x82675140..0x826751BF held the five old Mouse Sensitivity choices: free now (the
+  // choices are in mouse_sens_strings_).
   // Render Scale row: its label, the three values (1x 2x 3x) as shown for the
   // scale this run renders at, and the same marked "(requires restart)" for
   // the others (32-byte slots, after "Press ANY KEY To Play" at 0x826752D0).
@@ -2875,28 +2877,22 @@ class PerfectDarkApp : public rex::ReXApp {
     ctx.r3.u64 = ret;
   }
 
-  // TEMP_MENU_SCAN: PC Controls rows. mnk_sensitivity is a double cvar in the
-  // SDK's MnK driver; we expose five presets rather than a free slider because
-  // the native menu only does discrete option lists.
-  static const double* SensValues() {
-    static const double kV[5] = {0.5, 1.0, 1.5, 2.0, 3.0};
-    return kV;
-  }
+  // PC Controls > Mouse Sensitivity. mnk_sensitivity is a double cvar in the SDK's
+  // MnK driver; the native menu only does discrete option lists, so the row is a
+  // dropdown of 0.1 to 3.0 in steps of 0.1 (choice i = (i + 1) / 10). Its strings
+  // ("0.1\n" ...) are in a block of guest heap, mouse_sens_strings_ (16 bytes each),
+  // written with the other menu strings in PatchVideoOptionsMenu.
+  static constexpr int kSensChoices = 30;
+  static inline uint32_t mouse_sens_strings_ = 0;
 
+  static double SensValue(int i) { return double(i + 1) / 10.0; }
+
+  // The choice nearest the setting (a value typed into the toml, like 1.25, rounds).
   static int32_t GetMouseSensIndex() {
     std::string v = rex::cvar::GetFlagByName("mnk_sensitivity");
-    double d = v.empty() ? 1.0 : atof(v.c_str());
-    const double* vals = SensValues();
-    int32_t best = 1;
-    double best_err = 1e9;
-    for (int32_t i = 0; i < 5; ++i) {
-      double err = d > vals[i] ? d - vals[i] : vals[i] - d;
-      if (err < best_err) {
-        best_err = err;
-        best = i;
-      }
-    }
-    return best;
+    const double d = v.empty() ? 1.0 : atof(v.c_str());
+    const int i = int(std::lround(d * 10.0)) - 1;
+    return std::clamp(i, 0, kSensChoices - 1);
   }
 
   // Combat Simulator > Match Type lists Local Multiplayer, Xbox LIVE Private
@@ -3639,19 +3635,19 @@ class PerfectDarkApp : public rex::ReXApp {
     uint32_t ret = 0;
     switch (op) {
       case 1:
-        if (mem) WriteGuestU32(mem, data, 5);
+        if (mem) WriteGuestU32(mem, data, uint32_t(kSensChoices));
         break;
       case 3: {
         uint32_t i = mem ? ReadGuestU32(mem, data) : 0;
-        if (i > 4) i = 0;
-        ret = kSensOptionStrings + i * 16;
+        if (i >= uint32_t(kSensChoices)) i = 0;
+        ret = mouse_sens_strings_ + i * 16;
         break;
       }
       case 6: {
         uint32_t i = mem ? ReadGuestU32(mem, data) : 0;
-        if (i > 4) i = 0;
+        if (i >= uint32_t(kSensChoices)) i = 0;
         char buf[32];
-        snprintf(buf, sizeof(buf), "%.2f", SensValues()[i]);
+        snprintf(buf, sizeof(buf), "%.2f", SensValue(int(i)));
         if (rex::cvar::SetFlagByName("mnk_sensitivity", buf)) {
           SavePcSettings();
         }
@@ -3659,6 +3655,52 @@ class PerfectDarkApp : public rex::ReXApp {
       }
       case 7:
         if (mem) WriteGuestU32(mem, data, static_cast<uint32_t>(GetMouseSensIndex()));
+        break;
+      default:
+        break;
+    }
+    ctx.r3.u64 = ret;
+  }
+
+  // Keyboard & Mouse > Aim Sensitivity (pd_aim_sens.h): the mouse turn while aiming, in
+  // percent of Mouse Sensitivity. Its label and option strings are in a block of guest
+  // heap (aim_sens_strings_: the label in the first 32 bytes, then one 16-byte slot per
+  // choice), written with the other menu strings in PatchVideoOptionsMenu.
+  static inline uint32_t aim_sens_strings_ = 0;
+
+  static void PdLabelAimSens(PPCContext& ctx, uint8_t*) { ctx.r3.u64 = aim_sens_strings_; }
+
+  // Same op protocol as PdMouseSensHandler: 1 how many choices, 3 the text of choice
+  // [data], 6 choice [data] was picked, 7 which choice is current.
+  static void PdAimSensHandler(PPCContext& ctx, uint8_t*) {
+    PerfectDarkApp* app = current_instance_;
+    auto* mem = (app && app->runtime()) ? app->runtime()->memory() : nullptr;
+    const uint32_t op = ctx.r3.u32;
+    const uint32_t data = ctx.r5.u32;
+    const uint32_t count = uint32_t(pd::aimsens::kPresetCount);
+    uint32_t ret = 0;
+    switch (op) {
+      case 1:
+        if (mem) WriteGuestU32(mem, data, count);
+        break;
+      case 3: {
+        uint32_t i = mem ? ReadGuestU32(mem, data) : 0;
+        if (i >= count) i = 0;
+        ret = aim_sens_strings_ + 32 + i * 16;
+        break;
+      }
+      case 6: {
+        uint32_t i = mem ? ReadGuestU32(mem, data) : 0;
+        if (i >= count) i = 0;
+        if (rex::cvar::SetFlagByName("pd_aim_sensitivity", std::to_string(pd::aimsens::kPresets[i]))) {
+          SavePcSettings();
+        }
+        REXLOG_INFO("[aimsens] Aim Sensitivity {}%", pd::aimsens::kPresets[i]);
+        break;
+      }
+      case 7:
+        // A value typed into the toml shows as the nearest choice.
+        if (mem) WriteGuestU32(mem, data, uint32_t(pd::aimsens::NearestPreset(REXCVAR_GET(pd_aim_sensitivity))));
         break;
       default:
         break;
@@ -4528,8 +4570,10 @@ class PerfectDarkApp : public rex::ReXApp {
     float sens = sens_str.empty() ? 1.0f : float(atof(sens_str.c_str()));
     if (!(sens > 0.0f)) sens = 1.0f;
     // A player slowed by the Slow Gun turns slower (pd_slow.h; 1 otherwise).
-    const float step = kMouseLookDegreesPerCount * sens * pd::slow::g_aim_factor.load();
-
+    // Aiming and zoomed views turn slower too (pd_aim_sens.h: Aim Sensitivity, zoom
+    // matching; 1 when neither applies).
+    const pd::aimsens::Parts aim = pd::aimsens::Compute(mem->virtual_membase());
+    const float step = kMouseLookDegreesPerCount * sens * pd::slow::g_aim_factor.load() * aim.factor;
     // In a networked match the turn is sent with this PC's input and applied
     // by every PC (NetLookSend). A direct write here would change only this
     // PC's game, so never do one while a session exists - also in the moments
@@ -6269,6 +6313,10 @@ class PerfectDarkApp : public rex::ReXApp {
       request.action = pd::player::Action::kLook;
       request.a = num(0);
       request.b = num(1);
+    } else if (c.verb == "mouse") {  // mouse <dx> <dy>: mouse movement in counts (right, down)
+      request.action = pd::player::Action::kMouse;
+      request.a = num(0);
+      request.b = num(1);
     } else if (c.verb == "face") {  // face <player number> [verta] [turn]: aim at that player's chest (or at
                                     // verta), then turn by `turn` degrees (positive = left)
       request.action = pd::player::Action::kFace;
@@ -7951,14 +7999,25 @@ class PerfectDarkApp : public rex::ReXApp {
           {kLblPcControls, "PC Controls\n"},
           {kLblMouseSens, "Mouse Sensitivity\n"},
           {kLblInvertLook, "Invert Look\n"},
-          {kSensOptionStrings + 0 * 16, "0.5\n"},
-          {kSensOptionStrings + 1 * 16, "1.0\n"},
-          {kSensOptionStrings + 2 * 16, "1.5\n"},
-          {kSensOptionStrings + 3 * 16, "2.0\n"},
-          {kSensOptionStrings + 4 * 16, "3.0\n"},
       };
       for (const StrDef& d : kStrings) {
         WriteGuestBytes(mem, d.addr, d.text, strlen(d.text) + 1);
+      }
+      if (!mouse_sens_strings_) mouse_sens_strings_ = mem->SystemHeapAlloc(kSensChoices * 16);
+      if (mouse_sens_strings_) {
+        for (int i = 0; i < kSensChoices; ++i) {
+          char text[16];
+          snprintf(text, sizeof(text), "%.1f\n", SensValue(i));  // "0.1\n" ... "3.0\n"
+          WriteGuestBytes(mem, mouse_sens_strings_ + uint32_t(i) * 16, text, strlen(text) + 1);
+        }
+      }
+      if (!aim_sens_strings_) aim_sens_strings_ = mem->SystemHeapAlloc(32 + pd::aimsens::kPresetCount * 16);
+      if (aim_sens_strings_) {
+        WriteGuestBytes(mem, aim_sens_strings_, "Aim Sensitivity\n", 17);
+        for (int i = 0; i < pd::aimsens::kPresetCount; ++i) {
+          const std::string text = std::to_string(pd::aimsens::kPresets[i]) + "%\n";  // "25%\n"
+          WriteGuestBytes(mem, aim_sens_strings_ + 32 + uint32_t(i) * 16, text.c_str(), text.size() + 1);
+        }
       }
       if (!color_strings_) color_strings_ = mem->SystemHeapAlloc(64 + kColorLevels * 16);
       if (color_strings_) {
@@ -8374,17 +8433,20 @@ class PerfectDarkApp : public rex::ReXApp {
       uint32_t lbl_invert = fd->AllocateThunk(&PdLabelInvertLook, 0);
       uint32_t h_sens = fd->AllocateThunk(&PdMouseSensHandler, 0);
       uint32_t h_invert = fd->AllocateThunk(&PdInvertLookMenuHandler, 0);
+      uint32_t lbl_aim = fd->AllocateThunk(&PdLabelAimSens, 0);
+      uint32_t h_aim = fd->AllocateThunk(&PdAimSensHandler, 0);
       (void)lbl_gamepad;
       (void)lbl_pc;
-      if (!lbl_sens || !lbl_invert || !h_sens || !h_invert) {
+      if (!lbl_sens || !lbl_invert || !h_sens || !h_invert || !lbl_aim || !h_aim) {
         REXLOG_INFO("[menu_patch] FAILED to allocate PC Controls thunks");
         return;
       }
 
-      // Build the PC Controls item array: two spinner rows + terminator.
+      // Build the PC Controls item array: three spinner rows (Mouse Sensitivity, Aim
+      // Sensitivity, Invert Look), the binding rows, terminator.
       uint32_t pc_items = scratch;
       struct SpinRow { uint32_t label; uint32_t handler; };
-      std::vector<SpinRow> pc_rows = {{lbl_sens, h_sens}, {lbl_invert, h_invert}};
+      std::vector<SpinRow> pc_rows = {{lbl_sens, h_sens}, {lbl_aim, h_aim}, {lbl_invert, h_invert}};
 
       // One row per binding, so the keyboard layout is visible in the game's own
       // menu rather than only in the config file.

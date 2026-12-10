@@ -1,0 +1,84 @@
+# Scenario "aim-sens", the client: the same measurements as the host (see host.txt).
+# Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 5000
+# Each measurement: face north (look 0 0), log the view (mouse 0 0 moves nothing but logs
+# theta, aiming, fovy and the aim factor), move the mouse 100 counts right, then log the view
+# again. The turn = the second theta minus the first = 100 x 0.08 x mnk_sensitivity x the factor.
+cvar pd_aim_sensitivity 50
+give 2                       # Falcon 2: no zoom
+give 0x42                    # the Longshot: zoom 10x / 30x / 50x
+equip 2
+wait 2500
+
+# 1. Not aiming: factor 1.
+look 0 0
+mouse 0 0
+mouse 100 0
+wait 400
+mouse 0 0
+log aim-sens: 1 unaimed done
+
+# 2. Aiming the Falcon 2: factor 0.5 (x its zoom, if any).
+trig 255 0 3000
+wait 1000
+look 0 0
+mouse 0 0
+mouse 100 0
+wait 400
+mouse 0 0
+shot aimsens-falcon-aimed{copy}
+log aim-sens: 2 falcon aimed done
+wait 2500                    # aim released
+
+# 3. Released: factor 1 again.
+look 0 0
+mouse 0 0
+mouse 100 0
+wait 400
+mouse 0 0
+log aim-sens: 3 released done
+
+# 4. The Longshot at each zoom: 0.5 x tan(fovy/2) / tan(30).
+equip 0x42
+wait 2500
+trig 255 0 12000
+wait 1200
+look 0 0
+mouse 0 0
+mouse 100 0
+wait 400
+mouse 0 0
+shot aimsens-zoom1{copy}
+stick 0 32767 150            # zoom in a step
+wait 1200
+look 0 0
+mouse 0 0
+mouse 100 0
+wait 400
+mouse 0 0
+shot aimsens-zoom2{copy}
+stick 0 32767 150
+wait 1200
+look 0 0
+mouse 0 0
+mouse 100 0
+wait 400
+mouse 0 0
+shot aimsens-zoom3{copy}
+log aim-sens: 4 longshot zooms done
+
+# 5. Zoom matching off, still at the top zoom: factor 0.5.
+cvar pd_aim_zoom_match false
+look 0 0
+mouse 0 0
+mouse 100 0
+wait 400
+mouse 0 0
+log aim-sens: 5 zoom match off done
+cvar pd_aim_zoom_match true
+wait 5000
+log aim-sens: END

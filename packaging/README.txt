@@ -152,6 +152,7 @@ KEYBOARD AND MOUSE
   Objectives            Tab
   Pause                 Esc
   Mouse sensitivity     1.5, invert look off
+  Aim sensitivity       100% (of the mouse sensitivity, while aiming)
   In menus              Point with the mouse to highlight, left button selects,
                         right button goes back, wheel moves a row at a time.
                         W / S and E still work.
@@ -175,8 +176,22 @@ CHANGING KEYS
   says "Press a key...", press the key, mouse button (the side buttons too:
   Mouse 4 and Mouse 5) or mouse wheel you want.
   Esc cancels. If the key already belongs to another action, the two swap.
-  Changes apply at once and are saved. Mouse Sensitivity and Invert Look are
-  on the same page. Esc, F4, F7 and F9 are reserved and cannot be bound.
+  Changes apply at once and are saved. Mouse Sensitivity, Aim Sensitivity and
+  Invert Look are on the same page. Esc, F4, F7 and F9 are reserved and cannot
+  be bound.
+
+AIM SENSITIVITY
+  While you hold Aim (right mouse button) the mouse turns at Aim Sensitivity,
+  a percentage of Mouse Sensitivity (10% to 150% in steps of 10%; 50% = half
+  as fast, for fine shots). Settings > Keyboard & Mouse > Aim Sensitivity.
+  Mouse Sensitivity itself goes from 0.1 to 3.0 in steps of 0.1.
+
+  Zoomed views (the Longshot's scope, the Farsight, the small zoom some guns
+  have while aiming) also turn slower by as much as they are zoomed, so the
+  mouse moves the picture about as far at every zoom. To turn that off, set
+  pd_aim_zoom_match = false in resources\userdata\perfect_dark.toml.
+  pd_aim_sensitivity there takes any value from 10 to 300 (percent).
+  Only the mouse is affected, not a controller's stick.
 
   Stuck somewhere (a Swap Mine teleport gone wrong)? Hold K for 1.5 s in a
   match to give up: your player dies as from a fall. Another key: set

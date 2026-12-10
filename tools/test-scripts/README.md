@@ -84,6 +84,7 @@ join order (the local player is always 0), so scripts are safer with names.
 | `give <weapon>` | give a weapon (number, e.g. `29` or `0x1D`) and fill every ammo type |
 | `equip <weapon>` | switch to a weapon the player has |
 | `look <theta> <verta>` | set the view angles (degrees; verta up from the horizon) |
+| `mouse <dx> <dy>` | move the mouse by that many counts (right, down), through the port's mouse look (sensitivity, aim sensitivity, zoom matching); logs theta/verta before the move, aiming, fovy and the aim factor (`mouse 0 0`: log only) |
 | `face <player> [verta] [turn]` | aim at that player's chest (or in its direction, at that vertical angle), then turn `turn` degrees (its sign picks the side) |
 | `aimat <player> <dy>` | turn to a player's eyes, `dy` units above or below them (0 head, -40 chest, -65 pelvis) |
 | `tp <x> <y> <z> [theta]` | move there (onto the floor below that point), facing theta |
@@ -172,6 +173,13 @@ current menu, and the selected option of an open dropdown.
   - The development scenarios (snipe-probe, -r1, -zoom, -glass, -punch, -thermal, -camo,
     -bots, -skin, -trails, -heat, -crouch) used the removed test switches; they are in
     `tools/debug-bank/sniper-scenarios/`.
+- Aim sensitivity (`src/pd_aim_sens.h`):
+  - `aim-sens` (2 copies): each copy measures its own mouse turn (`mouse 100 0`) with
+    `pd_aim_sensitivity 50`: not aiming (12° at sensitivity 1.5), aiming the Falcon 2 (6°),
+    released (12°), aiming the Longshot at its three zooms (0.545° / 0.181° / 0.109°) and
+    with `pd_aim_zoom_match false` (6°). Read the `[test] mouse` lines.
+  - `aim-sens-handson` (2 copies, `-ExtraArgs pd_file_override`): both players get the
+    Falcon 2, the Longshot and the Farsight, then play by hand.
 - The Sniper Range (`tools/maps/maps/range.py`, exported to
   `game/DataFiles/custom_maps/zz_range` so it comes after the Atrium and Spires: row 29,
   stage 63): a 30 m hall of two rooms with three glass panes across it.
