@@ -63,6 +63,7 @@
 #include "pd_stages.h"         // pd_solo_stages: the solo mission stages as arenas
 #include "pd_custom_maps.h"    // custom maps: new stages in free test slots
 #include "pd_characters.h"     // character customization: heads, bodies, simulant configs
+#include "pd_sim_profiles.h"   // character customization: simulant names (and later profiles)
 #include "pd_weapon_settings.h"  // the custom weapons' settings, commented, in perfect_dark.toml
 #include "pd_mod_menu.h"       // the mod menu: those settings changed in game (PdModMenuDialog)
 #include <rex/input/sdl/sdl_input_driver.h>
@@ -414,7 +415,8 @@ inline void DrawChevron(ImDrawList* draw_list, ImVec2 center, float size, bool p
 // menu underneath does not also act on what is being typed.
 class PdNameEntryDialog : public rex::ui::ImGuiDialog {
  public:
-  // kind 0: player name. kind 1: Direct Connect host address.
+  // kind 0: player name. kind 1: Direct Connect host address. kind 2: a simulant's
+  // name (Edit Simulant > Name; empty = the game's own).
   PdNameEntryDialog(rex::ui::ImGuiDrawer* imgui_drawer, PerfectDarkApp* app, std::string initial,
                     int kind = 0)
       : rex::ui::ImGuiDialog(imgui_drawer), app_(app), text_(std::move(initial)), kind_(kind) {}
@@ -943,18 +945,29 @@ class PerfectDarkApp : public rex::ReXApp {
   // dialog is created on the next UI frame (TickNameEntry).
   static void RequestNameEntry() { name_entry_wanted_ = true; }
   static void RequestAddressEntry() { address_entry_wanted_ = true; }
+  // Edit Simulant > Name: the simulant in slot `slot` (pd_sim_profiles.h).
+  static void RequestSimNameEntry(int slot) {
+    sim_name_slot_ = slot;
+    sim_name_wanted_ = true;
+  }
 
   static void TickNameEntry() {
     PerfectDarkApp* app = current_instance_;
     if (!app || !app->imgui_drawer_) return;
     const bool address = address_entry_wanted_.exchange(false);
     const bool name = name_entry_wanted_.exchange(false);
-    if ((!address && !name) || name_entry_open_) return;
+    const bool sim = sim_name_wanted_.exchange(false);
+    if ((!address && !name && !sim) || name_entry_open_) return;
     name_entry_open_ = true;
     // The name is typed, so the game must not see the keys: mnk_mode off for
     // the duration, exactly as key rebinding does it.
     name_entry_prev_mnk_ = rex::cvar::GetFlagByName("mnk_mode");
     rex::cvar::SetFlagByName("mnk_mode", "false");
+    if (sim) {
+      app->imgui_drawer_->AddDialog(new PdNameEntryDialog(
+          app->imgui_drawer_, app, pd::sim_profiles::LocalName(sim_name_slot_), 2));
+      return;
+    }
     app->imgui_drawer_->AddDialog(address ? new PdNameEntryDialog(app->imgui_drawer_, app,
                                                                    last_direct_address_, 1)
                                           : new PdNameEntryDialog(app->imgui_drawer_, app,
@@ -970,7 +983,9 @@ class PerfectDarkApp : public rex::ReXApp {
       rex::cvar::SetFlagByName("mnk_mode", name_entry_prev_mnk_);
       name_entry_prev_mnk_.clear();
     }
-    if (saved && kind == 1) {
+    if (saved && kind == 2) {
+      SetSimName(sim_name_slot_, text);
+    } else if (saved && kind == 1) {
       // Direct Connect: ask that one host; the Multiplayer rows join it once
       // it answers (see PdMultiplayerRowImpl).
       namespace netplay = rex::kernel::xam::netplay;
@@ -3465,6 +3480,8 @@ class PerfectDarkApp : public rex::ReXApp {
   static inline uint32_t match_type_scratch_ = 0;  // one guest word, see PdMatchTypeHandler
   static inline uint32_t online_strings_ = 0;
   static inline std::atomic<bool> name_entry_wanted_{false};
+  static inline std::atomic<bool> sim_name_wanted_{false};
+  static inline std::atomic<int> sim_name_slot_{-1};
   static inline bool name_entry_open_ = false;
   static inline std::string name_entry_prev_mnk_;
   static inline std::atomic<bool> online_warmed_{false};
@@ -5272,6 +5289,7 @@ class PerfectDarkApp : public rex::ReXApp {
     PatchHandicapRow(kLobbySettingsLocalDef, kLobbySettingsLocalItems);
     PatchHandicapRow(kLobbySettingsNetDef, kLobbySettingsNetItems, BuildNetHandicapDialog());
     PatchGamerCardPrompt();
+    PatchEditSimulantMenu();
     menu_patched_ = true;
     REXLOG_INFO("[menu_patch] text bank found after {} check(s); installing PC menu rows",
                 checks);
@@ -6647,6 +6665,10 @@ class PerfectDarkApp : public rex::ReXApp {
         DumpGuestMemory(std::atoi(arg(0).c_str()));
         REXLOG_INFO("[test] memdump took {:.0f} ms",
                     std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+      } else if (c.verb == "simname") {  // simname <slot> [name...]: as if typed in Edit Simulant > Name
+        std::string name;
+        for (int i = 1; !arg(i).empty(); ++i) name += (i > 1 ? " " : "") + arg(i);
+        SetSimName(std::atoi(arg(0).c_str()), name);
       } else if (c.verb == "simdump") {  // simdump [tag]: every player and simulant config (name, head, body)
         const uint8_t* base = mem->virtual_membase();
         REXLOG_INFO("[test] simdump {} slots {:04X} edited sim {}", arg(0), pd::characters::SlotMask(base),
@@ -7909,6 +7931,142 @@ class PerfectDarkApp : public rex::ReXApp {
       session_handicaps_.clear();
     }
     ctx.r3.u64 = 0;
+  }
+
+  // ---- Character customization: Edit Simulant rows (pd_sim_profiles.h) -----------
+  // Edit Simulant (dialog 0x825DE260) lists Difficulty, Change Type, Character, a
+  // separator and Remove Simulant. This mod's rows go after Character: Name... (a
+  // simulant's own name, typed in PdNameEntryDialog). The rows are the game's own,
+  // copied whole; only the list they sit in is new, as for Player Setup.
+  static constexpr uint32_t kEditSimDef = 0x825DE260;
+  static constexpr uint32_t kEditSimItems = 0x825DE1E8;
+  static constexpr int kEditSimKeep = 3;       // Difficulty, Change Type, Character
+  static constexpr int kEditSimSeparator = 3;  // then the separator,
+  static constexpr int kEditSimRemove = 4;     // Remove Simulant
+  static constexpr int kEditSimEnd = 5;        // and the end marker
+  static inline uint32_t sim_name_label_ = 0;  // guest text for the Name row (32 bytes)
+
+  // The Name row's text: "Name..." or "Name: <the custom name>", for the simulant
+  // the dialog is editing.
+  static void PdSimNameLabel(PPCContext& ctx, uint8_t* base) {
+    PerfectDarkApp* app = current_instance_;
+    auto* mem = (app && app->runtime()) ? app->runtime()->memory() : nullptr;
+    if (!mem || !sim_name_label_) {
+      ctx.r3.u64 = 0;
+      return;
+    }
+    const std::string name = pd::sim_profiles::LocalName(pd::characters::EditedBot(base));
+    WriteMenuText(mem, sim_name_label_, name.empty() ? std::string("Name...") : "Name: " + name, 32);
+    ctx.r3.u64 = sim_name_label_;
+  }
+
+  // A selectable row: op 6 = pressed. The typing happens in PdNameEntryDialog,
+  // opened on the UI thread (TickNameEntry); OnNameEntryClosed calls SetSimName.
+  static void PdSimNameRow(PPCContext& ctx, uint8_t* base) {
+    if (ctx.r3.u32 == 6) {
+      const int n = pd::characters::EditedBot(base);
+      if (n >= 0) RequestSimNameEntry(n);
+    }
+    ctx.r3.u64 = 0;
+  }
+
+  // A typed (or scripted) simulant name: kept, then written over the game's at once.
+  // The game makes its names again whenever the simulants change; the hook at the
+  // end of that (PdHookSimNames) puts the custom ones back each time.
+  static void SetSimName(int n, const std::string& text) {
+    PerfectDarkApp* app = current_instance_;
+    auto* mem = (app && app->runtime()) ? app->runtime()->memory() : nullptr;
+    if (n < 0 || n >= pd::sim_profiles::kSlots || !mem) return;
+    pd::sim_profiles::SetLocalName(n, text);
+    pd::sim_profiles::ApplyNames(mem->virtual_membase());
+    REXLOG_INFO("[simnames] simulant {} is now \"{}\"", n, pd::sim_profiles::LocalName(n));
+  }
+
+  static void PatchEditSimulantMenu() {
+    PerfectDarkApp* app = current_instance_;
+    if (!app || !app->runtime() || !app->runtime()->memory()) return;
+    auto* mem = app->runtime()->memory();
+    auto* fd = app->runtime()->function_dispatcher();
+    if (!fd) return;
+    const auto row = [](int i) { return kEditSimItems + uint32_t(i) * 20; };
+    if (ReadGuestU32(mem, kEditSimDef + 8) != kEditSimItems || ReadGuestU32(mem, row(0) + 8) != 0x505F ||
+        ReadGuestU32(mem, row(2) + 8) != 0x5061 || ReadGuestU32(mem, row(kEditSimSeparator)) >> 24 != 0x0B ||
+        ReadGuestU32(mem, row(kEditSimRemove) + 8) != 0x5062 || ReadGuestU32(mem, row(kEditSimEnd)) >> 24 != 0x1D) {
+      REXLOG_INFO("[menu_patch] Edit Simulant is not as expected (items {:08X}); its rows are not added",
+                  ReadGuestU32(mem, kEditSimDef + 8));
+      return;
+    }
+    constexpr int kNewRows = 1;
+    const uint32_t items = mem->SystemHeapAlloc(uint32_t(kEditSimEnd + 1 + kNewRows) * 20);
+    sim_name_label_ = mem->SystemHeapAlloc(32);
+    const uint32_t name_label = fd->AllocateThunk(&PdSimNameLabel, 0);
+    const uint32_t name_handler = fd->AllocateThunk(&PdSimNameRow, 0);
+    if (!items || !sim_name_label_ || !name_label || !name_handler) {
+      REXLOG_INFO("[menu_patch] Edit Simulant: out of guest memory or thunks; its rows are not added");
+      return;
+    }
+    uint32_t out = items;
+    for (int i = 0; i < kEditSimKeep; ++i, out += 20) CopyMenuItem(mem, row(i), out);
+    // Name...: a selectable like Change Type (type 4, no flags), with our label
+    // and handler.
+    CopyMenuItem(mem, row(1), out);
+    WriteGuestU32(mem, out + 8, name_label);
+    WriteGuestU32(mem, out + 12, 0);
+    WriteGuestU32(mem, out + 16, name_handler);
+    out += 20;
+    CopyMenuItem(mem, row(kEditSimSeparator), out);
+    out += 20;
+    CopyMenuItem(mem, row(kEditSimRemove), out);
+    out += 20;
+    WriteMenuEnd(mem, out);
+    WriteGuestU32(mem, kEditSimDef + 8, items);
+    REXLOG_INFO("[menu_patch] Edit Simulant rows added: items 0x{:08X}", items);
+  }
+
+  // The simulants' names online (pd_sim_profiles.h): the host sends its custom names
+  // whenever they change; a joined PC writes the host's over its own as they arrive.
+  // Twice a second, like the handicaps.
+  static void TickSimNames() {
+    namespace netplay = rex::kernel::xam::netplay;
+    namespace sp = pd::sim_profiles;
+    static int frames = 0;
+    if (++frames % 30 != 0) return;
+    PerfectDarkApp* app = current_instance_;
+    auto* mem = (app && app->runtime()) ? app->runtime()->memory() : nullptr;
+    if (!mem) return;
+    static uint32_t heard_seq = 0;
+    static bool was_hosting = false;
+    static std::vector<uint8_t> sent;
+    const bool joined = netplay::IsJoinedSession();
+    sp::g_joined = joined;
+    if (joined) {
+      was_hosting = false;
+      netplay::HostBlob blob;
+      if (netplay::LatestHostBlob(sp::kBlobKey, &blob) && blob.seq != heard_seq) {
+        heard_seq = blob.seq;
+        if (sp::DecodeBlob(blob.data)) {
+          sp::ApplyNames(mem->virtual_membase());
+          REXLOG_INFO("[simnames] the host's names #{} ({} bytes)", blob.seq, blob.data.size());
+        } else {
+          REXLOG_WARN("[simnames] the host's names #{} are from another version", blob.seq);
+        }
+      }
+      return;
+    }
+    if (heard_seq) {
+      heard_seq = 0;
+      sp::ForgetHostNames();
+    }
+    const bool hosting = netplay::IsHostingSession();
+    if (hosting) {
+      const std::vector<uint8_t> blob = sp::EncodeBlob();
+      if (!was_hosting || blob != sent) {
+        netplay::SetHostBlob(sp::kBlobKey, blob.data(), blob.size());
+        sent = blob;
+        REXLOG_INFO("[simnames] sent the names ({} bytes)", blob.size());
+      }
+    }
+    was_hosting = hosting;
   }
 
   // Builds the online Handicaps dialog; returns its address, or 0 (the online
@@ -10375,6 +10533,7 @@ inline void PerfectDarkInputTracker::OnDraw(ImGuiIO& /*io*/) {
   PerfectDarkApp::DrawMenuCursor();
   PerfectDarkApp::TickMatchDetails();
   PerfectDarkApp::TickNetHandicaps();
+  PerfectDarkApp::TickSimNames();
   PerfectDarkApp::DrawPrivateMatchNotice();
   PerfectDarkApp::DrawChronosCountdown();
   PerfectDarkApp::DrawSniperTrails();
@@ -10932,7 +11091,8 @@ inline void PdNameEntryDialog::OnDraw(ImGuiIO& io) {
   if (focused && now_ms - opened_at_ms_ >= 250) {
     for (int i = 0; i < io.InputQueueCharacters.Size; ++i) {
       const ImWchar c = io.InputQueueCharacters[i];
-      if (c >= 0x20 && c < 0x7f && text_.size() < (kind_ == 1 ? kMaxAddress : kMaxName)) {
+      const size_t max = kind_ == 1 ? kMaxAddress : kind_ == 2 ? pd::sim_profiles::kMaxName : kMaxName;
+      if (c >= 0x20 && c < 0x7f && text_.size() < max) {
         text_.push_back(static_cast<char>(c));
       }
     }
@@ -10972,7 +11132,8 @@ inline void PdNameEntryDialog::OnDraw(ImGuiIO& io) {
 
     const float heading_size = ImGui::GetFontSize() * 1.3f;
     draw_list->AddText(nullptr, heading_size, ImVec2(window_pos.x + kSideMargin, window_pos.y + 18),
-                       kTextSelected, kind_ == 1 ? "DIRECT CONNECT - HOST ADDRESS" : "PLAYER NAME");
+                       kTextSelected,
+                       kind_ == 1 ? "DIRECT CONNECT - HOST ADDRESS" : kind_ == 2 ? "SIMULANT NAME" : "PLAYER NAME");
     const float accent_y = window_pos.y + 18.0f + heading_size + 6.0f;
     draw_list->AddLine(ImVec2(window_pos.x + kSideMargin, accent_y),
                        ImVec2(window_end.x - kSideMargin, accent_y), kAccentCyan, 2.0f);
@@ -10995,10 +11156,12 @@ inline void PdNameEntryDialog::OnDraw(ImGuiIO& io) {
 
     draw_list->AddText(nullptr, ImGui::GetFontSize() * 0.95f,
                        ImVec2(window_pos.x + kSideMargin, box_max.y + 14.0f), kTextDim,
-                       kind_ == 1 ? "Enter connects    Esc cancels" : "Enter saves    Esc cancels");
+                       kind_ == 1   ? "Enter connects    Esc cancels"
+                       : kind_ == 2 ? "Enter saves (empty: the game's name)    Esc cancels"
+                                    : "Enter saves    Esc cancels");
 
     if (confirm || cancel) {
-      saved_ = confirm && !text_.empty();
+      saved_ = confirm && (!text_.empty() || kind_ == 2);  // an empty simulant name = the game's
       ImGui::CloseCurrentPopup();
       Close();
     }

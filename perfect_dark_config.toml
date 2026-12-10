@@ -209,6 +209,13 @@ name = "PdHookMixHeads"
 registers = ["r3"]
 return_on_true = true
 
+# Character customization: simulant names. At the end of mp_generate_bot_names
+# (sub_821CEEF0, its only exit), the names typed in Edit Simulant > Name (or sent by
+# the host) are written over the generated ones (src/pd_sim_profiles.h).
+[[midasm_hook]]
+address = 0x821CF100
+name = "PdHookSimNames"
+
 # ---- Graphics -----------------------------------------------------------------------
 
 # Aspect Ratio 4:3 (pd_aspect_ratio): optionsGetScreenRatio (sub_821DC2E0) answers

@@ -1,0 +1,57 @@
+# Scenario "sims-names" (character customization, step 2: simulant names). 2 copies.
+# The host adds two simulants and names them (simname = what Edit Simulant > Name
+# stores when the typing box closes); changing a difficulty, which makes the game's
+# names again, must keep them; clearing a name gives the game's back. The client
+# logs the names in the lobby (once the host's names have arrived) and at the match
+# start: they must match the host's. Runs after lobby-host.txt.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant (Normal)
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054                 # Add Simulant (Hard)
+waitmenu 5065
+choose 825DE11C 3
+waitmenu 825DE27C
+simdump added
+simname 0 Alberto
+simname 1 Big Sim Two
+simdump named
+# Edit Simulant for the first simulant: the Name row shows its name.
+pick 825DE2C0
+waitmenu 825DE260
+wait 500
+shot sims-names-edit
+# Difficulty -> Perfect: the game makes every name again; ours must stay.
+choose 505F 4
+wait 500
+simdump difficulty
+btn b
+waitmenu 825DE27C
+shot sims-names-list
+# Clear the second name: the game's own comes back; then a new one.
+simname 1
+simdump cleared
+simname 1 Zed
+simdump renamed
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+signal named
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 3000
+simdump match
+signal host-dumped
+waitsignal client-dumped {clients} 60
+log sims-names: done

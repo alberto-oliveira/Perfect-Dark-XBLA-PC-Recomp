@@ -26,6 +26,7 @@
 #include "pd_chr.h"             // simulants
 #include "pd_waypoints.h"       // rooms with more than 255 bot waypoints
 #include "pd_ragdoll.h"         // ragdolls
+#include "pd_sim_profiles.h"    // character customization: simulant names
 
 // main.cpp
 bool PdSkipArcadeLogo();
@@ -281,6 +282,11 @@ bool PdHookMixHeads(PPCRegister& r3) {
   if (!PdMixHeads()) return false;
   r3.u64 = 1;
   return true;
+}
+// Simulant names (pd_sim_profiles.h): the end of mp_generate_bot_names; the custom
+// names go over the ones the game has just made.
+void PdHookSimNames() {
+  pd::sim_profiles::ApplyNames(HookBase());
 }
 bool PdHookAllCheats(PPCRegister& r3) {
   if (!PdExtraAllCheats()) return false;
