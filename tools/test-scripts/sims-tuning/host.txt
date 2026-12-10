@@ -1,0 +1,54 @@
+# Scenario "sims-tuning" (character customization, step 5: tuning and favourite weapon).
+# 2 copies + 2 Normal simulants. Simulant 0: Aim Error 200%, Reaction Time 200%, Run
+# Speed 50%, favourite Falcon 2; simulant 1: Aim Error 50%, Reaction Time 50%, Run Speed
+# 150%, favourite Shotgun (simprofile = the Behaviours dialog's rows). In the match the
+# TEMP_CHARCUST lines must show slot 0's row doubled (Normal: shot delay 30 -> 60, zero
+# time 180 -> 360) and its run speed halved, slot 1's halved / x1.5, and a favourite's
+# score x1.5 once it is weighed. Runs after lobby-host.txt.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant (Normal)
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054                 # Add Simulant (Normal)
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+# Options: 0 = 50% .. 5 = 100% .. 15 = 200%; favourite: 1 = Falcon 2, 16 = Shotgun.
+simprofile 0 aim 15
+simprofile 0 reaction 15
+simprofile 0 speed 0
+simprofile 0 favourite 1
+simprofile 1 aim 0
+simprofile 1 reaction 0
+simprofile 1 speed 10
+simprofile 1 favourite 16
+simdump tuned
+pick 825DE2C0
+waitmenu 825DE260
+pickrow 5                 # Behaviours...
+wait 800
+shot sims-tuning-dialog
+btn b
+waitmenu 825DE260
+btn b
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 15000
+bots t1
+simdump match
+log sims-tuning: done

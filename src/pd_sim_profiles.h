@@ -49,9 +49,22 @@ inline const char* BehaviourName(int b) {
   return b >= 0 && b < kBehaviourCount ? kNames[b] : "?";
 }
 
+// Tuning (step 5): percentages of what the simulant's difficulty gives it (100 = as the
+// game has it), in steps of 10.
+//   aim:      its aiming error (how far off it shoots, how long it takes to zero in)
+//   reaction: the delay between seeing a target and shooting
+//   speed:    its run speed
+enum Tuning : int { kAim, kReaction, kSpeed, kTuningCount };
+constexpr int kTuningMin = 50, kTuningMax = 200, kTuningStep = 10;
+// A favourite weapon's score is multiplied by this (main.cpp PdSimsScoreWeapon): enough
+// to beat most others at a fair distance, not enough to keep a pistol against a rocket.
+constexpr float kFavouriteFactor = 1.5f;
+
 struct Profile {
   std::string name;                 // empty = the game's own name
   uint8_t switches = kAllBehaviours;  // bit b = Behaviour b allowed
+  int tuning[kTuningCount] = {100, 100, 100};
+  int favourite = 0;  // a weapon number (N64 numbering, custom ones included), 0 = none
 };
 
 inline std::mutex g_mutex;
@@ -92,12 +105,36 @@ inline void RandomizeSwitches(int slot) {
   g_local[slot].switches = uint8_t(std::uniform_int_distribution<int>(0, kAllBehaviours)(Rng()));
 }
 
-// For simdump: what this mod adds to simulant n ("switches 1F").
+inline int TuningOf(int slot, Tuning t) {
+  if (slot < 0 || slot >= kSlots) return 100;
+  std::lock_guard<std::mutex> lock(g_mutex);
+  return g_local[slot].tuning[t];
+}
+inline void SetTuning(int slot, Tuning t, int percent) {
+  if (slot < 0 || slot >= kSlots) return;
+  std::lock_guard<std::mutex> lock(g_mutex);
+  g_local[slot].tuning[t] = std::clamp(percent, kTuningMin, kTuningMax);
+}
+inline int FavouriteOf(int slot) {
+  if (slot < 0 || slot >= kSlots) return 0;
+  std::lock_guard<std::mutex> lock(g_mutex);
+  return g_local[slot].favourite;
+}
+inline void SetFavourite(int slot, int weapon) {
+  if (slot < 0 || slot >= kSlots) return;
+  std::lock_guard<std::mutex> lock(g_mutex);
+  g_local[slot].favourite = weapon;
+}
+
+// For simdump: what this mod adds to simulant n ("switches 1F aim 100 react 100 speed
+// 100 fav 0").
 inline std::string Describe(int slot) {
   if (slot < 0 || slot >= kSlots) return {};
   std::lock_guard<std::mutex> lock(g_mutex);
-  char text[32];
-  std::snprintf(text, sizeof(text), "switches %02X", g_local[slot].switches);
+  const Profile& p = g_local[slot];
+  char text[96];
+  std::snprintf(text, sizeof(text), "switches %02X aim %d react %d speed %d fav %d", p.switches, p.tuning[kAim],
+                p.tuning[kReaction], p.tuning[kSpeed], p.favourite);
   return text;
 }
 

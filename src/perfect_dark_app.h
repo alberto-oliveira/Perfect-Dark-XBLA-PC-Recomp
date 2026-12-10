@@ -7990,6 +7990,45 @@ class PerfectDarkApp : public rex::ReXApp {
                        [b](int slot) { return sp::Allows(slot, sp::Behaviour(b)) ? 1 : 0; },
                        [b](int slot, int v) { sp::SetSwitch(slot, sp::Behaviour(b), v != 0); }, key});
       }
+      // Tuning: 50% to 200% of what its difficulty gives it.
+      std::vector<std::string> percents;
+      for (int p = sp::kTuningMin; p <= sp::kTuningMax; p += sp::kTuningStep) percents.push_back(std::to_string(p) + "%");
+      const struct { const char* label; sp::Tuning t; const char* key; } kTunings[] = {
+          {"Aim Error", sp::kAim, "aim"}, {"Reaction Time", sp::kReaction, "reaction"}, {"Run Speed", sp::kSpeed, "speed"}};
+      for (const auto& t : kTunings) {
+        const sp::Tuning which = t.t;
+        out.push_back({t.label, percents,
+                       [which](int slot) { return (sp::TuningOf(slot, which) - sp::kTuningMin) / sp::kTuningStep; },
+                       [which](int slot, int v) { sp::SetTuning(slot, which, sp::kTuningMin + v * sp::kTuningStep); },
+                       t.key});
+      }
+      // Favourite weapon: none, the game's weapons, then this mod's (weapon numbers).
+      static const std::vector<std::pair<int, std::string>> kWeapons = [] {
+        std::vector<std::pair<int, std::string>> w = {
+            {0, "None"},          {2, "Falcon 2"},       {5, "MagSec 4"},     {6, "Mauler"},      {7, "Phoenix"},
+            {8, "DY357 Magnum"},  {9, "DY357-LX"},       {10, "CMP150"},      {11, "Cyclone"},    {12, "Callisto NTG"},
+            {13, "RC-P120"},      {14, "Laptop Gun"},    {15, "Dragon"},      {16, "K7 Avenger"}, {17, "AR34"},
+            {18, "SuperDragon"},  {19, "Shotgun"},       {20, "Reaper"},      {21, "Sniper Rifle"},
+            {22, "Farsight"},     {23, "Devastator"},    {24, "Rocket Launcher"}, {25, "Slayer"},
+            {26, "Combat Knife"}, {27, "Crossbow"},      {28, "Tranquilizer"}, {29, "Laser"},      {30, "Grenade"},
+            {31, "N-Bomb"},       {32, "Timed Mine"},    {33, "Proximity Mine"}, {34, "Remote Mine"}};
+        for (const auto& c : pd::custom::kList) w.push_back({int(c.number), c.name});
+        return w;
+      }();
+      std::vector<std::string> names;
+      for (const auto& w : kWeapons) names.push_back(w.second);
+      out.push_back({"Favourite Weapon", names,
+                     [](int slot) {
+                       const int fav = sp::FavouriteOf(slot);
+                       for (size_t i = 0; i < kWeapons.size(); ++i) {
+                         if (kWeapons[i].first == fav) return int(i);
+                       }
+                       return 0;
+                     },
+                     [](int slot, int v) {
+                       sp::SetFavourite(slot, kWeapons[size_t(std::clamp(v, 0, int(kWeapons.size()) - 1))].first);
+                     },
+                     "favourite"});
       return out;
     }();
     return rows;

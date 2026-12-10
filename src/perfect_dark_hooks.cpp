@@ -104,6 +104,9 @@ void PdSimsMove(PPCContext& ctx, uint8_t* base, bool owner, uint32_t chr, uint32
 void PdSimsScoreWeapon(const uint8_t* base, uint32_t chr, uint32_t weapon, uint32_t* score);
 bool PdBotPickupNoSlot(const uint8_t* base, uint32_t chr, uint32_t weapon, uint32_t item);
 void PdSimsNoteDamage(const uint8_t* base, uint32_t victim, uint32_t attacker_prop);
+void PdSimTune(uint8_t* base, uint32_t chr, bool aim);
+void PdSimUntune(uint8_t* base, bool aim);
+double PdSimRunSpeed(const uint8_t* base, uint32_t chr, double speed);
 
 namespace {
 // The calling guest thread's full context and guest memory, for a hook that needs
@@ -290,6 +293,25 @@ bool PdHookMixHeads(PPCRegister& r3) {
 void PdHookSimNames() {
   pd::sim_profiles::ApplyNames(HookBase());
 }
+// A simulant's tuning (main.cpp PdSimTune): its difficulty row scaled around the calls
+// to bot_update_zero_angle (aim) and bot_tick_unpaused (shot delay), put back after.
+void PdHookSimTuneAim(PPCRegister& r3) {
+  PdSimTune(HookBase(), r3.u32, true);
+}
+void PdHookSimTuneReaction(PPCRegister& r3) {
+  PdSimTune(HookBase(), r3.u32, false);
+}
+void PdHookSimUntuneAim() {
+  PdSimUntune(HookBase(), true);
+}
+void PdHookSimUntuneReaction() {
+  PdSimUntune(HookBase(), false);
+}
+// bot_calculate_max_speed's result (f1) for the chr in r31, scaled by its Run Speed.
+void PdHookSimRunSpeed(PPCRegister& f1, PPCRegister& r31) {
+  f1.f64 = PdSimRunSpeed(HookBase(), r31.u32, f1.f64);
+}
+
 // A new simulant (the end of mp_create_bot_from_profile sub_821CE8E0, r29 = its slot
 // x 116): with pd_sims_random_look on, a random body and head instead of the game's.
 // With pd_sims_random_behaviours on, random behaviour switches too.

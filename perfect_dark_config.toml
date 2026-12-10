@@ -223,6 +223,40 @@ address = 0x821CEB80
 name = "PdHookSimCreated"
 registers = ["r29"]
 
+# Character customization: a simulant's tuning (main.cpp PdSimTune). Its difficulty
+# row is scaled just before bot_update_zero_angle (aim) and bot_tick_unpaused (shot
+# delay) and put back just after; r3 = the simulant's chr at both calls. The aim call
+# happens inside bot_tick_unpaused, so each kind has its own put-back hook.
+[[midasm_hook]]
+address = 0x820C49B8
+name = "PdHookSimTuneAim"
+registers = ["r3"]
+
+[[midasm_hook]]
+address = 0x820C49BC
+name = "PdHookSimUntuneAim"
+
+[[midasm_hook]]
+address = 0x820C926C
+name = "PdHookSimTuneReaction"
+registers = ["r3"]
+
+# Also reached by the branch that skips the call: putting back is a no-op then.
+[[midasm_hook]]
+address = 0x820C9270
+name = "PdHookSimUntuneReaction"
+
+# Run speed: after both calls to bot_calculate_max_speed (f1 = its result, r31 = chr).
+[[midasm_hook]]
+address = 0x820C9B08
+name = "PdHookSimRunSpeed"
+registers = ["f1", "r31"]
+
+[[midasm_hook]]
+address = 0x82117454
+name = "PdHookSimRunSpeed"
+registers = ["f1", "r31"]
+
 # ---- Graphics -----------------------------------------------------------------------
 
 # Aspect Ratio 4:3 (pd_aspect_ratio): optionsGetScreenRatio (sub_821DC2E0) answers
