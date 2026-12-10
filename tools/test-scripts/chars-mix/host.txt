@@ -1,0 +1,66 @@
+# Scenario "chars-mix" (character customization, step 1: head and body mixing).
+# 2 copies. The host adds a simulant and steps its head carousel, then changes its
+# body (with pd_mix_heads on, heads of every group are offered and the body change
+# keeps the head); the client does the same for its own player (client.txt). At the
+# match start both PCs log every config (simdump): the heads and bodies must match.
+# Runs after lobby-host.txt.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant (Normal)
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+simdump added
+pick 825DE2C0             # the first simulant's row -> Edit Simulant
+waitmenu 825DE260
+pick 5061                 # Character -> head and body carousels
+waitmenu 825DE1CC
+simdump sim-start
+# The head carousel has the focus: 12 heads to the right.
+btn right
+btn right
+btn right
+btn right
+btn right
+btn right
+btn right
+btn right
+btn right
+btn right
+btn right
+btn right
+wait 500
+simdump sim-heads
+shot chars-mix-sim-head
+# The body carousel: 3 bodies to the right; the head must stay.
+btn down
+btn right
+btn right
+btn right
+wait 500
+simdump sim-body
+shot chars-mix-sim-body
+btn b
+waitmenu 825DE260
+btn b
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 3000
+simdump match
+shot chars-mix-host-match
+signal host-dumped
+waitsignal client-dumped {clients} 60
+log chars-mix: done

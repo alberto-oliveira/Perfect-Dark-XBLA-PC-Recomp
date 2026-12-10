@@ -241,6 +241,14 @@ bool PdExtraAllMultiplayer() {
   return REXCVAR_GET(pd_unlock_all_multiplayer);
 }
 
+// Character customization (pd_characters.h): any head on any body, as on the N64.
+REXCVAR_DEFINE_BOOL(pd_mix_heads, true, "PerfectDark",
+                    "Characters: any head can be picked with any body (players and simulants), as on the N64");
+
+bool PdMixHeads() {
+  return REXCVAR_GET(pd_mix_heads);
+}
+
 bool PdDefaultAutoAim() {
   return REXCVAR_GET(pd_default_auto_aim);
 }

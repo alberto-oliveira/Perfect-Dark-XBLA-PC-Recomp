@@ -201,6 +201,14 @@ name = "PdHookAllCheats"
 registers = ["r3"]
 return_on_true = true
 
+# Character customization: any head with any body (pd_mix_heads). The XBLA's
+# head/body "character group" check sub_821D6CC0 returns 1 (src/pd_characters.h).
+[[midasm_hook]]
+address = 0x821D6CC0
+name = "PdHookMixHeads"
+registers = ["r3"]
+return_on_true = true
+
 # ---- Graphics -----------------------------------------------------------------------
 
 # Aspect Ratio 4:3 (pd_aspect_ratio): optionsGetScreenRatio (sub_821DC2E0) answers

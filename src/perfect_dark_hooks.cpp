@@ -44,6 +44,7 @@ bool PdMenuSkipScanWanted(uint32_t dialog);
 void PdMenuSkipNote(uint32_t item, uint32_t skipped);
 bool PdExtraAllCheats();
 bool PdExtraAllMultiplayer();
+bool PdMixHeads();
 bool PdDefaultAutoAim();
 uint32_t PdRoomBrightnessFloor(uint32_t brightness);
 bool PdAspect43();
@@ -272,6 +273,13 @@ bool PdHookAllMultiplayer(PPCRegister& r3) {
 // (on every PC, so a friend whose save lacks the unlock keeps all 8 too); the game's
 // own 12-character cap (8227F9FC) still applies.
 bool PdHookKeepEightSims() {
+  return true;
+}
+// Head and body mixing (pd_characters.h): the XBLA's "same character group" check
+// sub_821D6CC0(mpheadnum, mpbodynum) answers 1, "they go together", for every pair.
+bool PdHookMixHeads(PPCRegister& r3) {
+  if (!PdMixHeads()) return false;
+  r3.u64 = 1;
   return true;
 }
 bool PdHookAllCheats(PPCRegister& r3) {

@@ -62,6 +62,7 @@
 #include "pd_aim_sens.h"       // aim sensitivity: slower mouse turn while aiming / zoomed
 #include "pd_stages.h"         // pd_solo_stages: the solo mission stages as arenas
 #include "pd_custom_maps.h"    // custom maps: new stages in free test slots
+#include "pd_characters.h"     // character customization: heads, bodies, simulant configs
 #include "pd_weapon_settings.h"  // the custom weapons' settings, commented, in perfect_dark.toml
 #include "pd_mod_menu.h"       // the mod menu: those settings changed in game (PdModMenuDialog)
 #include <rex/input/sdl/sdl_input_driver.h>
@@ -6646,6 +6647,12 @@ class PerfectDarkApp : public rex::ReXApp {
         DumpGuestMemory(std::atoi(arg(0).c_str()));
         REXLOG_INFO("[test] memdump took {:.0f} ms",
                     std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+      } else if (c.verb == "simdump") {  // simdump [tag]: every player and simulant config (name, head, body)
+        const uint8_t* base = mem->virtual_membase();
+        REXLOG_INFO("[test] simdump {} slots {:04X} edited sim {}", arg(0), pd::characters::SlotMask(base),
+                    pd::characters::EditedBot(base));
+        for (int i = 0; i < 8; ++i) REXLOG_INFO("[test] simdump {} {}", arg(0), pd::characters::DescribePlayerConfig(base, i));
+        for (int n = 0; n < 8; ++n) REXLOG_INFO("[test] simdump {} {}", arg(0), pd::characters::DescribeBotConfig(base, n));
       } else if (c.verb == "peek" || c.verb == "peekp") {  // peek <addr> <bytes> <tag>: guest words
         // to the log, hex; peekp <pointer> <bytes> <tag> starts where the pointer points
         uint32_t addr = uint32_t(std::strtoul(arg(0).c_str(), nullptr, 16));
