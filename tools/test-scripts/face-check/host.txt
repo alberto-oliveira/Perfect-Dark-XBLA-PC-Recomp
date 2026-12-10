@@ -1,0 +1,67 @@
+# Scenario "face-check" (character customization, step 8b: photo faces).
+# 2 copies + 1 simulant, start with -ExtraArgs pd_file_override and face 0 installed
+# (tools/faces/face_files.py 0 ... --install game\DataFiles\override). The host's head
+# and the simulant's are set to 74 = face 0. Checks: the Character dialogs of both draw
+# the face (screenshots; the game's code crashed there), the menus keep head 74, the
+# [faces] lines (both PCs fill slot 0 from file 0x2A0), and the client sees the host
+# with the face in the match (screenshot). Runs after lobby-host.txt.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant (Normal)
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pokeb 82641507 4A         # simulant 0 (config 0x826414F8) +15 = head 74 = face 0
+pick 5055                 # simulant 0 -> Edit Simulant
+waitmenu 825DE260
+pick 5061                 # Character
+waitmenu 825DE1CC
+wait 1500
+shot face-check-sim-menu
+btn b
+waitmenu 825DE260
+btn b
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+pick 825FA26C             # Player Setup
+waitmenu 825DEAA4
+pokeb 8264195F 0          # the host's head 0 (the profile may have kept a face)
+pick 501F                 # Character (opens on the body carousel)
+waitmenu 825DDDF0
+btn up                    # the head carousel
+wait 500
+btn left                  # head 0 -> the last entry: head 74 = face 0
+wait 1500
+shot face-check-player-menu
+simdump picked
+btn b
+waitmenu 825DEAA4
+wait 500
+simdump closed
+btn b
+waitmenu 825FA134
+wait 500
+simdump lobby
+signal poked
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 3000
+simdump match
+tp 3208 -587 1136 90      # Felicity: a room the client can see the host in
+wait 500
+signal host-ready
+waitsignal client-shot {clients} 60
+wait 1000
+bots end
+log face-check: done

@@ -107,6 +107,14 @@ Then any of the 75 heads could be picked for any body. Simulants have the same d
 - **Own mesh and texture:** a copy of the donor's N64 head file (the head's display-list node, type 0x18, links the XBLA mesh at node +2) linked to a copy of its mesh, whose face sub-mesh draws a taken-over texture slot (`tools/faces/face_files.py`: files 0x2A0 + 2i / 0x2A1 + 2i, slot 0xD20 + i), loaded with the game's model loader (sub_82196A58) into the slot: drawn with its own texture (checker test seen from the client), the donor head unchanged.
 - **Menu:** the Character dialog's preview crashes with a head past 74 (lr 0x820E84D0, r30 = 0x4A): it has its own Perfect Head branch (the N64 drew a Beau head with the camera textures). To be hooked in step 8b.
 
+### Perfect Heads built (step 8b, 2026-12-10)
+
+- `src/pd_perfect_heads.h` reads `faces.toml` (override folder): face i = head 74 + i, drawn from file 0x2A0 + 2i when the override has it, else from its donor's N64 head file. The getter (sub_821D0B10) fills an empty slot itself (sub_82196A58 + sub_821957D0).
+- **Head carousel:** the count (sub_821CD950) is 74 + the faces; the preview (sub_821D6D38 at 0x821D6E7C) shows the face's file instead of the camera branch (sub_820E84C0); "can be chosen" (0x821D6F24) is always true for a face.
+- **Menu 3D character** (sub_821C2C18): a face goes on as its donor (0x821C2EC8), with the face's own file (0x821C2F50).
+- **Profile reload:** leaving Player Setup saves the config to the gamer profile and reads it back (sub_821D9F88 -> sub_821CF4C8). The reader sends a head >= 74 into the camera code (0x821CF58C), which sets it to 0 when no camera file is named; a face's head jumps over that (to 0x821CF68C). The saved head is 7 bits, so faces up to head 127 fit.
+- **Online:** the replicated head variable's range is already 0..255; the face's head number travels as is (the client saw the host's face in the match).
+
 ## 4. Per-simulant behaviour switches
 
 ### What exists

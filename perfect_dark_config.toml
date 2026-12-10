@@ -401,25 +401,69 @@ registers = ["r10", "r11"]
 jump_address_on_true = 0x82128CE8
 # Turtle shield (chr_damage)
 
-# Character customization: Perfect Heads for simulants (perfect_dark_hooks.cpp
-# PdHookSimPerfectHead). Simulant spawn, just after its g_MpHeads lookup.
+# Character customization: photo faces as Perfect Heads (pd_perfect_heads.h; the hook
+# bodies in perfect_dark_hooks.cpp say what each one does).
+# mp_get_phead_modeldef's entry: fill the slot.
+[[midasm_hook]]
+address = 0x821D0B10
+name = "PdHookPheadGet"
+registers = ["r3"]
+
+# Player spawn, after it asked for the slot: keep the donor's head number.
+[[midasm_hook]]
+address = 0x820F6B5C
+name = "PdHookPlayerPerfectHead"
+registers = ["r1", "r29"]
+
+# Simulant spawn: after its g_MpHeads lookup, and after it stores the head in the chr.
 [[midasm_hook]]
 address = 0x820CA080
 name = "PdHookSimPerfectHead"
 registers = ["r3", "r25"]
 
-# ... and the head number it keeps in the chr (chr +6), just after the spawn stores it.
 [[midasm_hook]]
 address = 0x820CA170
 name = "PdHookSimPerfectHeadChr"
 registers = ["r29", "r25"]
 
-# TEMP_PHEAD (character customization step 8a probe): mp_get_phead_modeldef's entry,
-# which fills the Perfect Head slot 0 with a donor head (perfect_dark_hooks.cpp).
+# Leaving Player Setup reloads the player's config from the gamer profile (sub_821CF4C8),
+# which sets a head past the game's 74 to 0 unless the cut camera data names a file.
+# A face's head (74 + the faces in faces.toml) is kept as it is.
 [[midasm_hook]]
-address = 0x821D0B10
-name = "PdHookPheadGet"
+address = 0x821CF58C
+name = "PdHookProfileFaceHead"
+registers = ["r10"]
+jump_address_on_true = 0x821CF68C
+
+# The head carousel: its count (sub_821CD950's blr), a face's preview, "can be chosen".
+[[midasm_hook]]
+address = 0x821CD968
+name = "PdHookHeadCount"
 registers = ["r3"]
+
+[[midasm_hook]]
+address = 0x821D6E7C
+name = "PdHookFacePreview"
+registers = ["r29", "r30", "r31"]
+jump_address_on_true = 0x821D6EE4
+
+[[midasm_hook]]
+address = 0x821D6F24
+name = "PdHookFaceAllowed"
+registers = ["r31"]
+jump_address_on_true = 0x821D6F7C
+
+# The menus' 3D character: a face head goes on as its donor, drawn from its own file.
+[[midasm_hook]]
+address = 0x821C2EC8
+name = "PdHookMenuFaceHead"
+registers = ["r29", "r30"]
+jump_address_on_true = 0x821C2EEC
+
+[[midasm_hook]]
+address = 0x821C2F50
+name = "PdHookMenuFaceFile"
+registers = ["r27", "r29"]
 
 # ---- Graphics -----------------------------------------------------------------------
 

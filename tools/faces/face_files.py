@@ -17,7 +17,7 @@
 # Usage:
 #   python -I tools/faces/face_files.py <slot 0-17> (<face.png> | --checker) --donor <head>
 #          --unpack C:\pd-unpack --raw game\DataFiles\Textures.raw -o <dir>
-#          [--install <override folder> ...]
+#          [--name <name>] [--install <override folder> ...]
 # <face.png> is at the donor texture's size (make_face.py writes it); --checker draws a
 # test pattern instead. --donor is a head number with an entry in tools/faces/donors.json.
 import argparse
@@ -26,6 +26,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tomllib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODELS = os.path.join(os.path.dirname(HERE), 'models')
@@ -47,6 +48,23 @@ def donors():
     return {int(k): v for k, v in json.load(open(os.path.join(HERE, 'donors.json')))['heads'].items()}
 
 
+def update_faces_toml(folder, slot, name, donor):
+    """faces.toml in `folder`: face `slot` named `name`, made from head `donor`. The list is
+    in slot order (face i = head 74 + i); a slot not made yet before this one gets a
+    placeholder entry (the game then shows that slot's donor, the default head)."""
+    path = os.path.join(folder, 'faces.toml')
+    faces = tomllib.load(open(path, 'rb')).get('face', []) if os.path.exists(path) else []
+    while len(faces) <= slot: faces.append({'name': f'Face {len(faces) + 1}', 'donor': 63})
+    faces[slot] = {'name': name, 'donor': donor}
+    lines = ["# Photo faces (tools/faces/README.md): face i is head 74 + i, after the game's heads.",
+             '# Every PC in a match needs the same list and the same face files.']
+    for f in faces:
+        text = str(f['name']).replace(chr(92), '').replace('"', "'")  # no backslashes or quotes
+        lines += ['', '[[face]]', f'name = "{text}"', f'donor = {int(f["donor"])}']
+    with open(path, 'w', encoding='utf-8', newline='\n') as out:
+        out.write('\n'.join(lines) + '\n')
+
+
 def main():
     ap = argparse.ArgumentParser(description='The game files of one photo face.')
     ap.add_argument('slot', type=int)
@@ -56,6 +74,7 @@ def main():
     ap.add_argument('--unpack', required=True, help='pdunpack output (files\\file_XXXX.bin)')
     ap.add_argument('--raw', required=True, help="the game's DataFiles\\Textures.raw")
     ap.add_argument('-o', '--out', required=True)
+    ap.add_argument('--name', help='the name faces.toml gives the face (default: "Face <slot + 1>")')
     ap.add_argument('--install', action='append', default=[])
     a = ap.parse_args()
     if not 0 <= a.slot < SLOTS: sys.exit(f'the slot must be 0-{SLOTS - 1}')
@@ -91,10 +110,13 @@ def main():
 
     names = [f'file_{new_n64:04X}.bin', f'file_{new_mesh:04X}.bin', f'tex_{tex_slot:04X}.bin',
              f'tex_{tex_slot:04X}.hdr']
+    label = a.name or f'Face {a.slot + 1}'
+    update_faces_toml(a.out, a.slot, label, a.donor)
     for folder in a.install:
         os.makedirs(folder, exist_ok=True)
         for name in names:
             shutil.copy(os.path.join(a.out, name), os.path.join(folder, name))
+        update_faces_toml(folder, a.slot, label, a.donor)
         print('installed in', folder)
 
 
