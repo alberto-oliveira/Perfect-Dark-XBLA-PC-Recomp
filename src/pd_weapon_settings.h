@@ -245,6 +245,8 @@ inline const std::vector<Section>& Sections() {
            {"pd_mix_heads", "true = any head can be picked with any body, for players and simulants (as on the N64).",
             false},
            {"pd_sims_random_look", "true = a new simulant gets a random body and head instead of the game's.", true},
+           {"pd_sims_random_behaviours",
+            "true = a new simulant gets random behaviour switches (Edit Simulant > Behaviours).", true},
        }},
   };
   return sections;

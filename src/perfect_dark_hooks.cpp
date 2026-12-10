@@ -47,6 +47,7 @@ bool PdExtraAllCheats();
 bool PdExtraAllMultiplayer();
 bool PdMixHeads();
 bool PdSimsRandomLook();
+bool PdSimsRandomBehaviours();
 bool PdDefaultAutoAim();
 uint32_t PdRoomBrightnessFloor(uint32_t brightness);
 bool PdAspect43();
@@ -291,10 +292,11 @@ void PdHookSimNames() {
 }
 // A new simulant (the end of mp_create_bot_from_profile sub_821CE8E0, r29 = its slot
 // x 116): with pd_sims_random_look on, a random body and head instead of the game's.
+// With pd_sims_random_behaviours on, random behaviour switches too.
 void PdHookSimCreated(PPCRegister& r29) {
-  if (!PdSimsRandomLook()) return;
   const int n = int(r29.u32 / pd::characters::kBotConfigSize);
-  pd::characters::RandomizeLook(HookBase(), n, PdMixHeads(), PdExtraAllMultiplayer());
+  if (PdSimsRandomLook()) pd::characters::RandomizeLook(HookBase(), n, PdMixHeads(), PdExtraAllMultiplayer());
+  if (PdSimsRandomBehaviours()) pd::sim_profiles::RandomizeSwitches(n);
 }
 bool PdHookAllCheats(PPCRegister& r3) {
   if (!PdExtraAllCheats()) return false;

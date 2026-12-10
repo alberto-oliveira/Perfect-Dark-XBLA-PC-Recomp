@@ -23,7 +23,9 @@
 #include <atomic>
 #include <cstdint>
 #include <cstring>
+#include <cstdio>
 #include <mutex>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -36,8 +38,20 @@ namespace chars = pd::characters;
 constexpr int kSlots = 8;
 constexpr size_t kMaxName = 14;  // the config holds 15 bytes: 14 characters and "\n"
 
+// Behaviour switches (step 4): one bit per behaviour of pd_sims.h. A behaviour runs
+// for a simulant when its global pd_sims_* setting is on AND the simulant's bit is.
+// Host only: the host runs every simulant's brain, so nothing here is sent.
+enum Behaviour : int { kRetaliate, kSidestep, kRetreat, kLoseTrack, kWeaponsByRange, kBehaviourCount };
+constexpr uint8_t kAllBehaviours = (1 << kBehaviourCount) - 1;
+inline const char* BehaviourName(int b) {
+  static const char* const kNames[kBehaviourCount] = {"Retaliate", "Sidestep", "Retreat", "Lose Track",
+                                                       "Weapons by Range"};
+  return b >= 0 && b < kBehaviourCount ? kNames[b] : "?";
+}
+
 struct Profile {
-  std::string name;  // empty = the game's own name
+  std::string name;                 // empty = the game's own name
+  uint8_t switches = kAllBehaviours;  // bit b = Behaviour b allowed
 };
 
 inline std::mutex g_mutex;
@@ -45,6 +59,47 @@ inline Profile g_local[kSlots];      // this PC's own edits (the host's, or offl
 inline std::string g_from_host[kSlots];  // joined PC: the names the host sent
 inline std::atomic<bool> g_joined{false};  // set by the UI tick: use g_from_host
 inline std::string g_generated[kSlots];    // the game's own names, as last made
+
+// The slot of a simulant config (aibot +4 points at it), -1 if it is not one.
+inline int SlotOfConfig(uint32_t config) {
+  if (config < chars::kBotConfigs) return -1;
+  const uint32_t off = config - chars::kBotConfigs;
+  return off % chars::kBotConfigSize == 0 && off / chars::kBotConfigSize < uint32_t(kSlots)
+             ? int(off / chars::kBotConfigSize)
+             : -1;
+}
+
+inline std::mt19937& Rng() {
+  static std::mt19937 rng{std::random_device{}()};
+  return rng;
+}
+
+inline bool Allows(int slot, Behaviour b) {
+  if (slot < 0 || slot >= kSlots) return true;
+  std::lock_guard<std::mutex> lock(g_mutex);
+  return (g_local[slot].switches >> b) & 1;
+}
+inline void SetSwitch(int slot, Behaviour b, bool on) {
+  if (slot < 0 || slot >= kSlots) return;
+  std::lock_guard<std::mutex> lock(g_mutex);
+  uint8_t& sw = g_local[slot].switches;
+  sw = on ? uint8_t(sw | (1 << b)) : uint8_t(sw & ~(1 << b));
+}
+// Randomize: each behaviour on or off, as a coin toss.
+inline void RandomizeSwitches(int slot) {
+  if (slot < 0 || slot >= kSlots) return;
+  std::lock_guard<std::mutex> lock(g_mutex);
+  g_local[slot].switches = uint8_t(std::uniform_int_distribution<int>(0, kAllBehaviours)(Rng()));
+}
+
+// For simdump: what this mod adds to simulant n ("switches 1F").
+inline std::string Describe(int slot) {
+  if (slot < 0 || slot >= kSlots) return {};
+  std::lock_guard<std::mutex> lock(g_mutex);
+  char text[32];
+  std::snprintf(text, sizeof(text), "switches %02X", g_local[slot].switches);
+  return text;
+}
 
 // A name as the game can show it: printable ASCII only, at most 14 characters.
 inline std::string CleanName(const std::string& text) {

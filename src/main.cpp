@@ -22,6 +22,7 @@
 #include "pd_sims.h"            // simulant behaviours
 #include "pd_ragdoll.h"         // ragdolls
 #include "pd_mod_menu.h"        // the mod menu: the settings changed in game
+#include "pd_sim_profiles.h"    // character customization: per-simulant switches
 
 #include <rex/chrono/clock.h>
 #include <rex/diag_timing.h>
@@ -254,6 +255,13 @@ REXCVAR_DEFINE_BOOL(pd_sims_random_look, false, "PerfectDark",
 
 bool PdSimsRandomLook() {
   return REXCVAR_GET(pd_sims_random_look);
+}
+
+REXCVAR_DEFINE_BOOL(pd_sims_random_behaviours, false, "PerfectDark",
+                    "Simulants: a new simulant gets random behaviour switches (Edit Simulant > Behaviours) [host]");
+
+bool PdSimsRandomBehaviours() {
+  return REXCVAR_GET(pd_sims_random_behaviours);
 }
 
 bool PdDefaultAutoAim() {
@@ -3243,6 +3251,30 @@ void SimsReadRules() {
   r.log = REXCVAR_GET(pd_sims_log);
 }
 
+// A behaviour for one simulant: its global pd_sims_* setting AND the simulant's own
+// switch (Edit Simulant > Behaviours, pd_sim_profiles.h). `aibot` +4 is its config,
+// which gives the slot the switches are kept by.
+bool SimAllows(const uint8_t* base, uint32_t aibot, pd::sim_profiles::Behaviour b, bool global) {
+  namespace sp = pd::sim_profiles;
+  const int slot = sp::SlotOfConfig(pd::player::LoadU32(base, aibot + pd::sims::kAibotConfig));
+  const bool own = sp::Allows(slot, b);
+  // TEMP_CHARCUST: each change of a simulant's answer, so a test sees the switches
+  // reach the behaviours (moved to the debug bank in the cleanup).
+  static int8_t last[sp::kSlots][sp::kBehaviourCount];
+  static bool primed = false;
+  if (!primed) {
+    std::memset(last, -1, sizeof(last));
+    primed = true;
+  }
+  const int8_t now = int8_t((global ? 2 : 0) | (own ? 1 : 0));
+  if (slot >= 0 && last[slot][b] != now) {
+    last[slot][b] = now;
+    REXLOG_INFO("[charcust] sim slot {} {}: {} (setting {}, own {})", slot, sp::BehaviourName(b),
+                global && own ? "on" : "off", global ? "on" : "off", own ? "on" : "off");
+  }
+  return global && own;
+}
+
 // ---- Game functions the behaviours call --------------------------------------------
 // Each call gets a copy of the hook's context, with its stack moved below `scratch`
 // (the argument space under the game's stack), as Chronos's rewind does.
@@ -3450,6 +3482,11 @@ void PdSimsBotsTick(PPCContext& ctx, uint8_t* base) {
 
     const uint32_t aprop = ch::PropOfChr(base, chr);
     const uint8_t type = sims::Personality(base, aibot);
+    // This simulant's behaviours: the settings, and its own switches.
+    namespace sp = pd::sim_profiles;
+    const bool retreat_on = SimAllows(base, aibot, sp::kRetreat, rules.retreat);
+    const bool retaliate_on = SimAllows(base, aibot, sp::kRetaliate, rules.retaliate);
+    const bool lose_track_on = SimAllows(base, aibot, sp::kLoseTrack, rules.lose_track);
 
     // Retreat: running away, or starting to.
     if (s.retreat_left60 > 0.0f) {
@@ -3472,7 +3509,7 @@ void PdSimsBotsTick(PPCContext& ctx, uint8_t* base) {
     const uint32_t target = SimsTargetChr(ctx, base, scratch, chr);
     // "In combat" = it has a target and sees it (an unarmed simulant fights from its
     // GETITEM task as well, so the task is not checked).
-    if (rules.retreat && !s.retreat_used && type != sims::kTypeKaze && target &&
+    if (retreat_on && !s.retreat_used && type != sims::kTypeKaze && target &&
         pl::LoadU32(base, aibot + sims::kAibotTargetInSight) != 0 && sims::HealthLeft(base, chr) < rules.retreat_health) {
       SimsRunFrom(ctx, base, scratch, chr, pl::LoadVec(base, ch::PropOfChr(base, target) + pl::kPropPos));
       action = sims::kMaRunAway;  // the game leaves this task alone: we end it
@@ -3485,7 +3522,7 @@ void PdSimsBotsTick(PPCContext& ctx, uint8_t* base) {
     }
 
     // Retaliate: hit (in the last second) by an enemy it is not fighting.
-    if (rules.retaliate && s.since_hit60 < 60.0f && s.retaliate_cooldown60 <= 0.0f && type != sims::kTypePeace) {
+    if (retaliate_on && s.since_hit60 < 60.0f && s.retaliate_cooldown60 <= 0.0f && type != sims::kTypePeace) {
       const uint32_t attacker = sims::ChrAtIndex(base, s.attacker);
       const int32_t feud = int32_t(pl::LoadU32(base, aibot + sims::kAibotFeud));
       const bool attacking_it = action == sims::kMaAttack &&
@@ -3514,7 +3551,7 @@ void PdSimsBotsTick(PPCContext& ctx, uint8_t* base) {
     }
 
     // Lose track.
-    if (!rules.lose_track) {
+    if (!lose_track_on) {
       if (s.track_phase != 0 && (action == sims::kMaRunAway || action == sims::kMaGotoPos)) action = sims::kMaMainLoop;
       s.track_phase = 0;
       continue;
@@ -3645,7 +3682,8 @@ void PdSimsMove(PPCContext& ctx, uint8_t* base, bool owner, uint32_t chr, uint32
   const uint8_t action = base[chr + sims::kChrMyAction];
   const bool want =
       !ch::IsDown(base, chr) &&
-      rules.sidestep && sims::Difficulty(base, aibot) >= rules.sidestep_min_difficulty &&
+      SimAllows(base, aibot, pd::sim_profiles::kSidestep, rules.sidestep) &&
+      sims::Difficulty(base, aibot) >= rules.sidestep_min_difficulty &&
       (action == sims::kMaAttack || action == sims::kMaFollow || action == sims::kMaDefend) &&
       int8_t(base[aibot + sims::kAibotDistMode]) == sims::kDistOk &&
       int8_t(base[chr + sims::kChrActionType]) == sims::kActStand &&
@@ -3731,7 +3769,9 @@ void PdSimsScoreWeapon(const uint8_t* base, uint32_t chr, uint32_t weapon, uint3
   namespace sims = pd::sims;
   namespace ch = pd::chr;
   namespace pl = pd::player;
-  if (!sims::g_rules.weapons || !ch::RunsSimulants(base) || !ch::AibotOf(base, chr)) return;
+  if (!ch::RunsSimulants(base)) return;
+  const uint32_t aibot = ch::AibotOf(base, chr);
+  if (!aibot || !SimAllows(base, aibot, pd::sim_profiles::kWeaponsByRange, sims::g_rules.weapons)) return;
   const sims::Range range = sims::RangeOf(weapon);
   if (range == sims::Range::kAny) return;
   const int16_t target = pl::LoadS16(base, chr + sims::kChrTarget);

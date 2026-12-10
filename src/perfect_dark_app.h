@@ -5,6 +5,8 @@
 #pragma once
 
 
+#include <cctype>
+#include <functional>
 #include <windows.h>
 #include <xinput.h>
 
@@ -6673,12 +6675,29 @@ class PerfectDarkApp : public rex::ReXApp {
         SetSimName(std::atoi(arg(0).c_str()), name);
       } else if (c.verb == "simlook") {  // simlook <slot>: as Edit Simulant > Randomize Look
         RandomizeSimLook(mem->virtual_membase(), std::atoi(arg(0).c_str()));
+      } else if (c.verb == "simprofile") {  // simprofile <slot> <key> <option>: a Behaviours row; "random" = Randomize
+        const int slot = std::atoi(arg(0).c_str());
+        if (arg(1) == "random") {
+          RandomizeSimBehaviours(slot);
+        } else {
+          bool found = false;
+          for (const SimOptionRow& r : SimOptionRows()) {
+            if (r.key != arg(1)) continue;
+            r.set(slot, std::atoi(arg(2).c_str()));
+            found = true;
+          }
+          REXLOG_INFO("[test] simprofile {} {} {}: {}", slot, arg(1), arg(2),
+                      found ? pd::sim_profiles::Describe(slot) : std::string("no such row"));
+        }
       } else if (c.verb == "simdump") {  // simdump [tag]: every player and simulant config (name, head, body)
         const uint8_t* base = mem->virtual_membase();
         REXLOG_INFO("[test] simdump {} slots {:04X} edited sim {}", arg(0), pd::characters::SlotMask(base),
                     pd::characters::EditedBot(base));
         for (int i = 0; i < 8; ++i) REXLOG_INFO("[test] simdump {} {}", arg(0), pd::characters::DescribePlayerConfig(base, i));
-        for (int n = 0; n < 8; ++n) REXLOG_INFO("[test] simdump {} {}", arg(0), pd::characters::DescribeBotConfig(base, n));
+        for (int n = 0; n < 8; ++n) {
+          REXLOG_INFO("[test] simdump {} {} {}", arg(0), pd::characters::DescribeBotConfig(base, n),
+                      pd::sim_profiles::Describe(n));
+        }
       } else if (c.verb == "peek" || c.verb == "peekp") {  // peek <addr> <bytes> <tag>: guest words
         // to the log, hex; peekp <pointer> <bytes> <tag> starts where the pointer points
         uint32_t addr = uint32_t(std::strtoul(arg(0).c_str(), nullptr, 16));
@@ -7937,6 +7956,168 @@ class PerfectDarkApp : public rex::ReXApp {
     ctx.r3.u64 = 0;
   }
 
+  // ---- Character customization: the Behaviours dialog (pd_sim_profiles.h) -------
+  // Edit Simulant > Behaviours... opens a dialog of option rows, one per thing this mod
+  // lets a simulant have on its own (its behaviour switches; later steps add more),
+  // then Randomize. Each row is described once in SimOptionRows(): its label, its
+  // options and how to read and write the value for a simulant slot; the menu side is
+  // the same for all of them (SimRowOp), reached through one label and one handler
+  // thunk per row (PdSimRowLabel<I> / PdSimRowHandler<I>).
+  struct SimOptionRow {
+    std::string label;
+    std::vector<std::string> options;
+    std::function<int(int)> get;        // slot -> the option shown
+    std::function<void(int, int)> set;  // slot, the option picked
+    std::string key;                    // for the simprofile test command
+  };
+  static constexpr int kSimRowsMax = 24;
+  static inline uint32_t sim_row_label_[kSimRowsMax] = {};
+  static inline std::vector<uint32_t> sim_row_option_text_[kSimRowsMax];
+  static inline uint32_t sim_behaviours_title_ = 0;
+  static inline uint32_t sim_randomize_label_ = 0;
+  static inline uint32_t sim_behaviours_label_ = 0;
+
+  static const std::vector<SimOptionRow>& SimOptionRows() {
+    namespace sp = pd::sim_profiles;
+    static const std::vector<SimOptionRow> rows = [] {
+      std::vector<SimOptionRow> out;
+      for (int b = 0; b < sp::kBehaviourCount; ++b) {
+        std::string key;
+        for (const char c : std::string(sp::BehaviourName(b))) {
+          if (c != ' ') key += char(std::tolower(static_cast<unsigned char>(c)));
+        }
+        out.push_back({sp::BehaviourName(b), {"Off", "On"},
+                       [b](int slot) { return sp::Allows(slot, sp::Behaviour(b)) ? 1 : 0; },
+                       [b](int slot, int v) { sp::SetSwitch(slot, sp::Behaviour(b), v != 0); }, key});
+      }
+      return out;
+    }();
+    return rows;
+  }
+
+  // Randomize (the dialog's last row, and pd_sims_random_behaviours for new simulants).
+  static void RandomizeSimBehaviours(int slot) {
+    pd::sim_profiles::RandomizeSwitches(slot);
+    REXLOG_INFO("[charcust] simulant {} randomized: {}", slot, pd::sim_profiles::Describe(slot));
+  }
+
+  // The op protocol of the game's dropdown rows: 1 how many options, 3 the text of
+  // option [data], 6 option [data] picked, 7 which option is current.
+  static void SimRowOp(PPCContext& ctx, uint8_t* base, int row) {
+    PerfectDarkApp* app = current_instance_;
+    auto* mem = (app && app->runtime()) ? app->runtime()->memory() : nullptr;
+    const auto& rows = SimOptionRows();
+    const uint32_t op = ctx.r3.u32;
+    const uint32_t data = ctx.r5.u32;
+    ctx.r3.u64 = 0;
+    if (!mem || row >= int(rows.size())) return;
+    const SimOptionRow& r = rows[size_t(row)];
+    const int slot = pd::characters::EditedBot(base);
+    const uint32_t count = uint32_t(r.options.size());
+    switch (op) {
+      case 1:
+        WriteGuestU32(mem, data, count);
+        break;
+      case 3: {
+        const uint32_t i = std::min(ReadGuestU32(mem, data), count - 1);
+        ctx.r3.u64 = sim_row_option_text_[row][i];
+        break;
+      }
+      case 6: {
+        const uint32_t i = std::min(ReadGuestU32(mem, data), count - 1);
+        r.set(slot, int(i));
+        REXLOG_INFO("[charcust] simulant {} {} = {}", slot, r.label, r.options[i]);
+        break;
+      }
+      case 7:
+        WriteGuestU32(mem, data, uint32_t(std::clamp(r.get(slot), 0, int(count) - 1)));
+        break;
+      default:
+        break;
+    }
+  }
+  template <int I>
+  static void PdSimRowLabel(PPCContext& ctx, uint8_t*) {
+    ctx.r3.u64 = sim_row_label_[I];
+  }
+  template <int I>
+  static void PdSimRowHandler(PPCContext& ctx, uint8_t* base) {
+    SimRowOp(ctx, base, I);
+  }
+  template <size_t... I>
+  static void FillSimRowThunks(std::index_sequence<I...>, PPCFunc** labels, PPCFunc** handlers) {
+    ((labels[I] = &PdSimRowLabel<int(I)>, handlers[I] = &PdSimRowHandler<int(I)>), ...);
+  }
+  static void PdSimBehavioursTitle(PPCContext& ctx, uint8_t*) { ctx.r3.u64 = sim_behaviours_title_; }
+  static void PdSimRandomizeLabel(PPCContext& ctx, uint8_t*) { ctx.r3.u64 = sim_randomize_label_; }
+  static void PdSimBehavioursLabel(PPCContext& ctx, uint8_t*) { ctx.r3.u64 = sim_behaviours_label_; }
+  static void PdSimRandomizeRow(PPCContext& ctx, uint8_t* base) {
+    if (ctx.r3.u32 == 6) RandomizeSimBehaviours(pd::characters::EditedBot(base));
+    ctx.r3.u64 = 0;
+  }
+
+  // Builds the Behaviours dialog; returns its address, or 0. `selectable` and
+  // `separator` are rows of Edit Simulant to copy (Change Type, the separator).
+  static uint32_t BuildSimBehavioursDialog(uint32_t selectable, uint32_t separator) {
+    PerfectDarkApp* app = current_instance_;
+    auto* mem = app->runtime()->memory();
+    auto* fd = app->runtime()->function_dispatcher();
+    const auto& rows = SimOptionRows();
+    const int n = std::min(int(rows.size()), kSimRowsMax);
+    // The strings: each row's label (32 bytes), then its options (24 bytes each).
+    uint32_t bytes = 3 * 32;
+    for (int i = 0; i < n; ++i) bytes += 32 + uint32_t(rows[size_t(i)].options.size()) * 24;
+    const uint32_t text = mem->SystemHeapAlloc(bytes);
+    const uint32_t items = mem->SystemHeapAlloc(uint32_t(n + 3) * 20);
+    const uint32_t def = mem->SystemHeapAlloc(28);
+    if (!text || !items || !def) return 0;
+    uint32_t at = text;
+    sim_behaviours_title_ = at;
+    WriteMenuText(mem, at, "Behaviours", 32);
+    sim_randomize_label_ = at += 32;
+    WriteMenuText(mem, at, "Randomize", 32);
+    sim_behaviours_label_ = at += 32;
+    WriteMenuText(mem, at, "Behaviours...", 32);
+    at += 32;
+    PPCFunc* labels[kSimRowsMax] = {};
+    PPCFunc* handlers[kSimRowsMax] = {};
+    FillSimRowThunks(std::make_index_sequence<kSimRowsMax>{}, labels, handlers);
+    uint32_t out = items;
+    for (int i = 0; i < n; ++i, out += 20) {
+      const SimOptionRow& r = rows[size_t(i)];
+      sim_row_label_[i] = at;
+      WriteMenuText(mem, at, r.label, 32);
+      at += 32;
+      sim_row_option_text_[i].clear();
+      for (const std::string& option : r.options) {
+        sim_row_option_text_[i].push_back(at);
+        WriteMenuText(mem, at, option, 24);
+        at += 24;
+      }
+      // A dropdown row (type 0x0C), like the Online page's.
+      WriteGuestU32(mem, out + 0, 0x0C000000);
+      WriteGuestU32(mem, out + 4, 0);
+      WriteGuestU32(mem, out + 8, fd->AllocateThunk(labels[i], 0));
+      WriteGuestU32(mem, out + 12, 0);
+      WriteGuestU32(mem, out + 16, fd->AllocateThunk(handlers[i], 0));
+    }
+    CopyMenuItem(mem, separator, out);
+    out += 20;
+    CopyMenuItem(mem, selectable, out);  // Randomize
+    WriteGuestU32(mem, out + 8, fd->AllocateThunk(&PdSimRandomizeLabel, 0));
+    WriteGuestU32(mem, out + 12, 0);
+    WriteGuestU32(mem, out + 16, fd->AllocateThunk(&PdSimRandomizeRow, 0));
+    out += 20;
+    WriteMenuEnd(mem, out);
+    // The dialog: title from a function (as Edit Simulant's own), no handler.
+    WriteGuestU32(mem, def + 0, 0x01000000);
+    WriteGuestU32(mem, def + 4, fd->AllocateThunk(&PdSimBehavioursTitle, 0));
+    WriteGuestU32(mem, def + 8, items);
+    for (uint32_t w = 12; w < 28; w += 4) WriteGuestU32(mem, def + w, 0);
+    REXLOG_INFO("[menu_patch] Behaviours dialog: def 0x{:08X}, {} rows", def, n);
+    return def;
+  }
+
   // ---- Character customization: Edit Simulant rows (pd_sim_profiles.h) -----------
   // Edit Simulant (dialog 0x825DE260) lists Difficulty, Change Type, Character, a
   // separator and Remove Simulant. This mod's rows go after Character: Name... (a
@@ -8014,7 +8195,12 @@ class PerfectDarkApp : public rex::ReXApp {
                   ReadGuestU32(mem, kEditSimDef + 8));
       return;
     }
-    constexpr int kNewRows = 2;
+    constexpr int kNewRows = 3;
+    const uint32_t behaviours = BuildSimBehavioursDialog(row(1), row(kEditSimSeparator));
+    if (!behaviours) {
+      REXLOG_INFO("[menu_patch] Edit Simulant: the Behaviours dialog could not be built; its rows are not added");
+      return;
+    }
     const uint32_t items = mem->SystemHeapAlloc(uint32_t(kEditSimEnd + 1 + kNewRows) * 20);
     sim_name_label_ = mem->SystemHeapAlloc(32);
     sim_look_label_ = mem->SystemHeapAlloc(32);
@@ -8042,6 +8228,11 @@ class PerfectDarkApp : public rex::ReXApp {
     WriteGuestU32(mem, out + 8, look_label);
     WriteGuestU32(mem, out + 12, 0);
     WriteGuestU32(mem, out + 16, look_handler);
+    out += 20;
+    // Behaviours...: like Character (a row that opens a dialog), opening ours.
+    CopyMenuItem(mem, row(2), out);
+    WriteGuestU32(mem, out + 8, fd->AllocateThunk(&PdSimBehavioursLabel, 0));
+    WriteGuestU32(mem, out + 16, behaviours);
     out += 20;
     CopyMenuItem(mem, row(kEditSimSeparator), out);
     out += 20;

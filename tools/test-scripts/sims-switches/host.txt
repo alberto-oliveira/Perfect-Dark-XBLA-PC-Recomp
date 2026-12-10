@@ -1,0 +1,58 @@
+# Scenario "sims-switches" (character customization, step 4: per-simulant behaviour
+# switches). 2 copies + 3 simulants. Simulant 0: Sidestep off; simulant 1: Retaliate
+# off (simprofile = what the Behaviours dialog's rows set); simulant 2 is added with
+# pd_sims_random_behaviours on. In the match, with every pd_sims_* setting on, the
+# TEMP_CHARCUST lines "[charcust] sim slot N <behaviour>: on|off (setting .., own ..)"
+# must show slot 0 Sidestep off, slot 1 Retaliate off, the rest on (slot 2: as its
+# random switches). Runs after lobby-host.txt.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant (Normal)
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054                 # Add Simulant (Hard)
+waitmenu 5065
+choose 825DE11C 3
+waitmenu 825DE27C
+simprofile 0 sidestep 0
+simprofile 1 retaliate 0
+cvar pd_sims_random_behaviours true
+pick 5054                 # Add Simulant (Normal): random switches
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+simdump switches
+# The dialog itself, for the first simulant: Edit Simulant > Behaviours...
+pick 825DE2C0
+waitmenu 825DE260
+pickrow 5                 # Behaviours...
+wait 800
+shot sims-switches-dialog
+btn b
+waitmenu 825DE260
+shot sims-switches-edit
+btn b
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+cvar pd_sims_retaliate true
+cvar pd_sims_sidestep true
+cvar pd_sims_retreat true
+cvar pd_sims_lose_track true
+cvar pd_sims_weapons true
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 10000
+simdump match
+log sims-switches: done
