@@ -18,7 +18,9 @@
 #pragma once
 
 #include <cstdint>
+#include <random>
 #include <string>
+#include <vector>
 
 #include "pd_chr.h"
 #include "pd_player.h"
@@ -81,6 +83,91 @@ inline std::string ConfigName(const uint8_t* base, uint32_t config) {
     name += c;
   }
   return name;
+}
+
+// ---- The head and body tables ------------------------------------------------------
+// g_MpHeads: 4-byte entries {s16 head, u8 feature that unlocks it, pad}, 73 offered.
+// g_MpBodies: 8-byte entries {s16 body, s16 name text, s16 default head, u8 feature, pad},
+// 61 offered. g_HeadsAndBodies: 20-byte entries, one per head or body model; the XBLA's
+// "character group" is 4 bits of its first u16 ((u16 >> 9) & 0xF).
+constexpr uint32_t kMpHeads = 0x825DCC08;
+constexpr int kMpHeadCount = 73;
+constexpr uint32_t kMpBodies = 0x825DCE78;
+constexpr int kMpBodyCount = 61;
+constexpr uint32_t kHeadsAndBodies = 0x825F53B0;
+// challenge_is_feature_unlocked (sub_8219C168): feature 0 is always there, else bit 0 of
+// the byte at 0x826382A0 + feature.
+constexpr uint32_t kFeatureUnlocked = 0x826382A0;
+
+inline uint16_t LoadU16(const uint8_t* base, uint32_t address) {
+  return uint16_t(base[address] << 8 | base[address + 1]);
+}
+inline int GroupOfModel(const uint8_t* base, uint16_t model) {
+  return (LoadU16(base, kHeadsAndBodies + uint32_t(model) * 20) >> 9) & 0xF;
+}
+inline int HeadGroup(const uint8_t* base, int mphead) {
+  return GroupOfModel(base, LoadU16(base, kMpHeads + uint32_t(mphead) * 4));
+}
+inline int BodyGroup(const uint8_t* base, int mpbody) {
+  return GroupOfModel(base, LoadU16(base, kMpBodies + uint32_t(mpbody) * 8));
+}
+inline bool FeatureUnlocked(const uint8_t* base, uint8_t feature, bool all_unlocked) {
+  return feature == 0 || all_unlocked || (base[kFeatureUnlocked + feature] & 1);
+}
+inline bool HeadUnlocked(const uint8_t* base, int mphead, bool all_unlocked) {
+  return FeatureUnlocked(base, base[kMpHeads + uint32_t(mphead) * 4 + 2], all_unlocked);
+}
+inline bool BodyUnlocked(const uint8_t* base, int mpbody, bool all_unlocked) {
+  return FeatureUnlocked(base, base[kMpBodies + uint32_t(mpbody) * 8 + 6], all_unlocked);
+}
+
+// ---- A random look ---------------------------------------------------------------------
+// An unlocked body, then an unlocked head nobody else in the match wears (the game's
+// own mp_create_bot_from_profile also avoids heads in use): any head when mixing is
+// on, else one of the body's group. Written into simulant n's config.
+inline std::mt19937& Rng() {
+  static std::mt19937 rng{std::random_device{}()};
+  return rng;
+}
+
+inline bool RandomizeLook(uint8_t* base, int n, bool mix, bool all_unlocked) {
+  if (n < 0 || n >= 8) return false;
+  std::vector<int> bodies;
+  for (int b = 0; b < kMpBodyCount; ++b) {
+    if (BodyUnlocked(base, b, all_unlocked)) bodies.push_back(b);
+  }
+  if (bodies.empty()) return false;
+  const int body = bodies[std::uniform_int_distribution<size_t>(0, bodies.size() - 1)(Rng())];
+
+  // The heads the other characters in the setup wear.
+  std::vector<bool> used(kMpHeadCount, false);
+  const uint16_t slots = SlotMask(base);
+  for (int i = 0; i < 4; ++i) {
+    if ((slots >> i) & 1) {
+      const int h = base[PlayerConfig(i) + kConfigHead];
+      if (h < kMpHeadCount) used[h] = true;
+    }
+  }
+  for (int m = 0; m < 8; ++m) {
+    if (m != n && BotInUse(base, m)) {
+      const int h = base[BotConfig(m) + kConfigHead];
+      if (h < kMpHeadCount) used[h] = true;
+    }
+  }
+  std::vector<int> heads, any_heads;
+  for (int h = 0; h < kMpHeadCount; ++h) {
+    if (!HeadUnlocked(base, h, all_unlocked)) continue;
+    if (!mix && HeadGroup(base, h) != BodyGroup(base, body)) continue;
+    any_heads.push_back(h);
+    if (!used[h]) heads.push_back(h);
+  }
+  if (heads.empty()) heads = any_heads;  // every fitting head is taken: share one
+  if (heads.empty()) return false;
+  const int head = heads[std::uniform_int_distribution<size_t>(0, heads.size() - 1)(Rng())];
+
+  base[BotConfig(n) + kConfigHead] = uint8_t(head);
+  base[BotConfig(n) + kConfigBody] = uint8_t(body);
+  return true;
 }
 
 // One line per character, for the simdump test command and the F3 log:

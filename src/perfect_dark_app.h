@@ -85,6 +85,8 @@
 // probe and the look-timing log. Off by default so a player pressing F-keys
 // cannot trigger memory scans or image dumps. Defined in main.cpp.
 REXCVAR_DECLARE(bool, pd_dev_hotkeys);
+REXCVAR_DECLARE(bool, pd_mix_heads);           // pd_characters.h
+REXCVAR_DECLARE(bool, pd_unlock_all_multiplayer);
 // A crash writes a [crash] line and a small dump into logs\ (main.cpp).
 void PdInstallCrashReport();
 // Keeps the game on a hybrid CPU's performance cores (main.cpp, HANDOVER 4ba).
@@ -6669,6 +6671,8 @@ class PerfectDarkApp : public rex::ReXApp {
         std::string name;
         for (int i = 1; !arg(i).empty(); ++i) name += (i > 1 ? " " : "") + arg(i);
         SetSimName(std::atoi(arg(0).c_str()), name);
+      } else if (c.verb == "simlook") {  // simlook <slot>: as Edit Simulant > Randomize Look
+        RandomizeSimLook(mem->virtual_membase(), std::atoi(arg(0).c_str()));
       } else if (c.verb == "simdump") {  // simdump [tag]: every player and simulant config (name, head, body)
         const uint8_t* base = mem->virtual_membase();
         REXLOG_INFO("[test] simdump {} slots {:04X} edited sim {}", arg(0), pd::characters::SlotMask(base),
@@ -7945,6 +7949,7 @@ class PerfectDarkApp : public rex::ReXApp {
   static constexpr int kEditSimRemove = 4;     // Remove Simulant
   static constexpr int kEditSimEnd = 5;        // and the end marker
   static inline uint32_t sim_name_label_ = 0;  // guest text for the Name row (32 bytes)
+  static inline uint32_t sim_look_label_ = 0;  // "Randomize Look"
 
   // The Name row's text: "Name..." or "Name: <the custom name>", for the simulant
   // the dialog is editing.
@@ -7968,6 +7973,19 @@ class PerfectDarkApp : public rex::ReXApp {
       if (n >= 0) RequestSimNameEntry(n);
     }
     ctx.r3.u64 = 0;
+  }
+
+  static void PdSimLookLabel(PPCContext& ctx, uint8_t*) { ctx.r3.u64 = sim_look_label_; }
+
+  // Randomize Look (op 6 = pressed): a new body and head for the simulant being edited.
+  static void PdSimLookRow(PPCContext& ctx, uint8_t* base) {
+    if (ctx.r3.u32 == 6) RandomizeSimLook(base, pd::characters::EditedBot(base));
+    ctx.r3.u64 = 0;
+  }
+  static void RandomizeSimLook(uint8_t* base, int n) {
+    if (pd::characters::RandomizeLook(base, n, REXCVAR_GET(pd_mix_heads), REXCVAR_GET(pd_unlock_all_multiplayer))) {
+      REXLOG_INFO("[simlook] simulant {}: {}", n, pd::characters::DescribeBotConfig(base, n));
+    }
   }
 
   // A typed (or scripted) simulant name: kept, then written over the game's at once.
@@ -7996,12 +8014,16 @@ class PerfectDarkApp : public rex::ReXApp {
                   ReadGuestU32(mem, kEditSimDef + 8));
       return;
     }
-    constexpr int kNewRows = 1;
+    constexpr int kNewRows = 2;
     const uint32_t items = mem->SystemHeapAlloc(uint32_t(kEditSimEnd + 1 + kNewRows) * 20);
     sim_name_label_ = mem->SystemHeapAlloc(32);
+    sim_look_label_ = mem->SystemHeapAlloc(32);
     const uint32_t name_label = fd->AllocateThunk(&PdSimNameLabel, 0);
     const uint32_t name_handler = fd->AllocateThunk(&PdSimNameRow, 0);
-    if (!items || !sim_name_label_ || !name_label || !name_handler) {
+    const uint32_t look_label = fd->AllocateThunk(&PdSimLookLabel, 0);
+    const uint32_t look_handler = fd->AllocateThunk(&PdSimLookRow, 0);
+    if (!items || !sim_name_label_ || !sim_look_label_ || !name_label || !name_handler || !look_label ||
+        !look_handler) {
       REXLOG_INFO("[menu_patch] Edit Simulant: out of guest memory or thunks; its rows are not added");
       return;
     }
@@ -8013,6 +8035,13 @@ class PerfectDarkApp : public rex::ReXApp {
     WriteGuestU32(mem, out + 8, name_label);
     WriteGuestU32(mem, out + 12, 0);
     WriteGuestU32(mem, out + 16, name_handler);
+    out += 20;
+    // Randomize Look: the same kind of row.
+    WriteMenuText(mem, sim_look_label_, "Randomize Look", 32);
+    CopyMenuItem(mem, row(1), out);
+    WriteGuestU32(mem, out + 8, look_label);
+    WriteGuestU32(mem, out + 12, 0);
+    WriteGuestU32(mem, out + 16, look_handler);
     out += 20;
     CopyMenuItem(mem, row(kEditSimSeparator), out);
     out += 20;

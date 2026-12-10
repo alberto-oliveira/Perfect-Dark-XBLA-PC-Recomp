@@ -216,6 +216,13 @@ return_on_true = true
 address = 0x821CF100
 name = "PdHookSimNames"
 
+# Character customization: a new simulant's random look (pd_sims_random_look), at the
+# end of mp_create_bot_from_profile (sub_821CE8E0, its only exit; r29 = slot x 116).
+[[midasm_hook]]
+address = 0x821CEB80
+name = "PdHookSimCreated"
+registers = ["r29"]
+
 # ---- Graphics -----------------------------------------------------------------------
 
 # Aspect Ratio 4:3 (pd_aspect_ratio): optionsGetScreenRatio (sub_821DC2E0) answers

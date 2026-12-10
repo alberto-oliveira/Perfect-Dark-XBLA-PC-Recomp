@@ -94,6 +94,7 @@ join order (the local player is always 0), so scripts are safer with names.
 | `bots [tag]` | log every simulant: position, weapon and function, clip, damage taken, blur, cloak |
 | `simdump [tag]` | log the slot mask, the simulant Edit Simulant is editing, and every player and simulant config: name, head, body (and a simulant's personality and difficulty); works in the menus and in a match |
 | `simname <slot> [name...]` | a simulant's name, as Edit Simulant > Name stores it when the typing box closes (no name = the game's own again) |
+| `simlook <slot>` | a random body and head for that simulant, as Edit Simulant > Randomize Look |
 | `track <frames>` / `track off` | log the local player like `pos` every N level frames |
 | `waitpos <x\|y\|z> <'>'\|'<'> <value> [sec]` | wait until the local player's position passes a value (`waitpos y > 2100 40`: up a lift) |
 | `until <x\|y\|z> <'>'\|'<'> <value> <times>` ... `end` | repeat the lines up to `end`, at most `times` rounds, until the local player's position passes the value (checked before each round; e.g. step at a lift's doors until inside) |
@@ -221,7 +222,9 @@ current menu, and the selected option of an open dropdown.
   - `sims-names` (2 copies): the host names two simulants (`simname`), changes one's
     difficulty (the game makes its names again: ours stay), clears a name (the game's
     comes back) and renames it; the client's `simdump lobby` and `simdump match` must
-    show the host's names.
+    show the host's names. Then random looks: `simlook`, the Randomize Look row, and a
+    simulant added with `pd_sims_random_look` on (not its profile's body); the client's
+    match dump must show the same heads and bodies.
 
 - Custom maps (the Atrium is the Arena list's first custom map: row 27, stage 0x3A):
   - `atrium-handson` (2+ copies): start a match on the Atrium, then play by hand.

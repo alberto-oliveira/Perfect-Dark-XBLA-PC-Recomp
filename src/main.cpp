@@ -249,6 +249,13 @@ bool PdMixHeads() {
   return REXCVAR_GET(pd_mix_heads);
 }
 
+REXCVAR_DEFINE_BOOL(pd_sims_random_look, false, "PerfectDark",
+                    "Characters: a new simulant gets a random body and head (any head with pd_mix_heads) [host]");
+
+bool PdSimsRandomLook() {
+  return REXCVAR_GET(pd_sims_random_look);
+}
+
 bool PdDefaultAutoAim() {
   return REXCVAR_GET(pd_default_auto_aim);
 }

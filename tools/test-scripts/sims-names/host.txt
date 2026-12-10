@@ -1,9 +1,13 @@
-# Scenario "sims-names" (character customization, step 2: simulant names). 2 copies.
+# Scenario "sims-names" (character customization, steps 2-3: simulant names and random
+# looks). 2 copies.
 # The host adds two simulants and names them (simname = what Edit Simulant > Name
 # stores when the typing box closes); changing a difficulty, which makes the game's
 # names again, must keep them; clearing a name gives the game's back. The client
 # logs the names in the lobby (once the host's names have arrived) and at the match
-# start: they must match the host's. Runs after lobby-host.txt.
+# start: they must match the host's. Random looks: simlook (= Edit Simulant >
+# Randomize Look), the row itself, and a third simulant added with
+# pd_sims_random_look on; the client's match dump must show the same heads and bodies.
+# Runs after lobby-host.txt.
 
 pick 825FA258             # Game Settings
 waitmenu 825F9FA4
@@ -23,11 +27,16 @@ simdump added
 simname 0 Alberto
 simname 1 Big Sim Two
 simdump named
+simlook 1
+simdump look
 # Edit Simulant for the first simulant: the Name row shows its name.
 pick 825DE2C0
 waitmenu 825DE260
 wait 500
 shot sims-names-edit
+pickrow 4                 # Randomize Look
+wait 500
+simdump menu-look
 # Difficulty -> Perfect: the game makes every name again; ours must stay.
 choose 505F 4
 wait 500
@@ -40,6 +49,12 @@ simname 1
 simdump cleared
 simname 1 Zed
 simdump renamed
+cvar pd_sims_random_look true
+pick 5054                 # Add Simulant (Easy): a random look
+waitmenu 5065
+choose 825DE11C 1
+waitmenu 825DE27C
+simdump random-new
 btn b
 waitmenu 825FAF74
 pick 58BD                 # Finished Setup
