@@ -16,7 +16,7 @@ waitmenu 5065
 choose 825DE11C 2
 waitmenu 825DE27C
 simdump added
-pick 825DE2C0             # the first simulant's row -> Edit Simulant
+pick 5055                 # the first simulant's row -> Edit Simulant
 waitmenu 825DE260
 pick 5061                 # Character -> head and body carousels
 waitmenu 825DE1CC

@@ -30,7 +30,7 @@ simdump named
 simlook 1
 simdump look
 # Edit Simulant for the first simulant: the Name row shows its name.
-pick 825DE2C0
+pick 5055    
 waitmenu 825DE260
 wait 500
 shot sims-names-edit

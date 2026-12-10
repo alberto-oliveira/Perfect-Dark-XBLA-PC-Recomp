@@ -30,7 +30,7 @@ simprofile 1 reaction 0
 simprofile 1 speed 10
 simprofile 1 favourite 16
 simdump tuned
-pick 825DE2C0
+pick 5055    
 waitmenu 825DE260
 pickrow 5                 # Behaviours...
 wait 800

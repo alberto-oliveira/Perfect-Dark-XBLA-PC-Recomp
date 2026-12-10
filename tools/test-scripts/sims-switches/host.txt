@@ -29,7 +29,7 @@ choose 825DE11C 2
 waitmenu 825DE27C
 simdump switches
 # The dialog itself, for the first simulant: Edit Simulant > Behaviours...
-pick 825DE2C0
+pick 5055    
 waitmenu 825DE260
 pickrow 5                 # Behaviours...
 wait 800

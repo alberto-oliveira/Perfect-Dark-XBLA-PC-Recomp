@@ -242,6 +242,19 @@ inline std::string CleanName(const std::string& text) {
   return out.substr(start);
 }
 
+// The whole profile of slot `slot`, and setting it (the roster, pd_sim_roster.h).
+inline Profile GetProfile(int slot) {
+  if (slot < 0 || slot >= kSlots) return {};
+  std::lock_guard<std::mutex> lock(g_mutex);
+  return g_local[slot];
+}
+inline void SetProfile(int slot, const Profile& profile) {
+  if (slot < 0 || slot >= kSlots) return;
+  std::lock_guard<std::mutex> lock(g_mutex);
+  g_local[slot] = profile;
+  g_local[slot].name = CleanName(profile.name);
+}
+
 inline void SetLocalName(int n, const std::string& name) {
   if (n < 0 || n >= kSlots) return;
   std::lock_guard<std::mutex> lock(g_mutex);

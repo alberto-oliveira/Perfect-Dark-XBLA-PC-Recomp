@@ -1,0 +1,78 @@
+# Scenario "sims-roster" (character customization, step 7: saved simulants and squads).
+# 2 copies. The roster goes to test-roster.toml (cleared first). Simulant 0 is made
+# "Ripley" (Judge, Turtle, Aim Error 200%, favourite Falcon 2, a random look), saved,
+# removed and added back from the roster: its simdump lines must match. Then three
+# simulants are saved as the squad "Aliens", all removed, and the squad added back.
+# Then the Add Saved Simulant... list is opened through the menu and its first entry
+# (Ripley) chosen, for a fourth simulant. The client's match simdump must show the
+# names. Runs after lobby-host.txt.
+
+cvar pd_sims_roster test-roster.toml
+roster clear
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant (Normal)
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+simname 0 Ripley
+simname 1 Hicks
+simname 2 Vasquez
+simprofile 0 targeting 4
+simprofile 0 speedtrait 3
+simprofile 0 aim 15
+simprofile 0 favourite 1
+simlook 0
+simdump original
+roster save 0
+roster list
+shot sims-roster-simulants
+roster remove 0
+wait 1000
+simdump removed
+roster add Ripley
+wait 1000
+simdump readded
+roster squadsave Aliens
+roster list
+roster remove 0
+roster remove 1
+roster remove 2
+wait 1000
+simdump empty
+roster squad Aliens
+wait 1000
+simdump squad
+pickrow 1                 # Add Saved Simulant...
+wait 1000
+shot sims-roster-list
+btn a                     # its first entry: Ripley
+waitmenu 825DE27C
+wait 500
+simdump fourth
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 3000
+simdump match
+signal host-dumped
+waitsignal client-dumped {clients} 60
+log sims-roster: done

@@ -96,6 +96,7 @@ join order (the local player is always 0), so scripts are safer with names.
 | `simname <slot> [name...]` | a simulant's name, as Edit Simulant > Name stores it when the typing box closes (no name = the game's own again) |
 | `simlook <slot>` | a random body and head for that simulant, as Edit Simulant > Randomize Look |
 | `simprofile <slot> <row> <option>` | a row of Edit Simulant > Behaviours: `<row>` is its name in lower case without spaces (`retaliate`, `sidestep`, `retreat`, `losetrack`, `weaponsbyrange`, `targeting`, `speedtrait`, `weapons`, `nerve`, `aim`, `reaction`, `speed`, `favourite`), `<option>` its index as listed (0 = Off; a trait: 0 = As Personality, then the group's list; the percentages: 0 = 50% .. 5 = 100% .. 15 = 200%); `simprofile <slot> random` = Randomize |
+| `roster <save <slot>\|add <name>\|remove <slot>\|squadsave <name>\|squad <name>\|list\|clear>` | the roster (`pd_sims_roster`, beside the exe): save a simulant (Edit Simulant > Save to Roster), add a saved one or a squad (Add Saved Simulant... / Add Squad...), remove a simulant, save every simulant as a squad (Save Squad), log the file, delete the file. `add`, `remove` and `squad` call the game, so they run while the Simulants dialog is open (follow them with a `wait`) |
 | `track <frames>` / `track off` | log the local player like `pos` every N level frames |
 | `waitpos <x\|y\|z> <'>'\|'<'> <value> [sec]` | wait until the local player's position passes a value (`waitpos y > 2100 40`: up a lift) |
 | `until <x\|y\|z> <'>'\|'<'> <value> <times>` ... `end` | repeat the lines up to `end`, at most `times` rounds, until the local player's position passes the value (checked before each round; e.g. step at a lift's doors until inside) |
@@ -240,6 +241,12 @@ current menu, and the selected option of an open dropdown.
     `[charcust] sim slot N trait group G: type T -> V` lines must show slot 0's groups
     seeing 8 / 11 / 5 (and 11 for the shield check, group -1), slot 1's nerve 4 and its
     other groups 0. Screenshot of the Behaviours dialog.
+  - `sims-roster` (2 copies, roster file `test-roster.toml`): simulant 0 ("Ripley", with
+    traits, tuning, a favourite and a random look) is saved, removed and added back
+    (its `simdump` lines must match), three simulants are saved as the squad "Aliens",
+    removed and added back, then the Add Saved Simulant... list is opened and its first
+    entry chosen (the list closes; a fourth simulant). The client's match dump shows
+    the same names, heads and bodies.
 
 - Custom maps (the Atrium is the Arena list's first custom map: row 27, stage 0x3A):
   - `atrium-handson` (2+ copies): start a match on the Atrium, then play by hand.

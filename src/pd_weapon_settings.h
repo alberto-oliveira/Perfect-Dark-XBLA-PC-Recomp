@@ -246,7 +246,9 @@ inline const std::vector<Section>& Sections() {
             false},
            {"pd_sims_random_look", "true = a new simulant gets a random body and head instead of the game's.", true},
            {"pd_sims_random_behaviours",
-            "true = a new simulant gets random behaviour switches (Edit Simulant > Behaviours).", true},
+            "true = a new simulant gets random behaviour switches and traits (Edit Simulant > Behaviours).", true},
+           {"pd_sims_roster",
+            "The file of saved simulants and squads (Game Setup > Simulants), beside the game's exe.", true},
        }},
   };
   return sections;

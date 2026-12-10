@@ -259,7 +259,10 @@ bool PdSimsRandomLook() {
 }
 
 REXCVAR_DEFINE_BOOL(pd_sims_random_behaviours, false, "PerfectDark",
-                    "Simulants: a new simulant gets random behaviour switches (Edit Simulant > Behaviours) [host]");
+                    "Simulants: a new simulant gets random behaviour switches and traits (Edit Simulant > Behaviours) [host]");
+
+REXCVAR_DEFINE_STRING(pd_sims_roster, "simulants.toml", "PerfectDark",
+                      "Simulants: the file of saved simulants and squads, beside the exe (pd_sim_roster.h) [host]");
 
 bool PdSimsRandomBehaviours() {
   return REXCVAR_GET(pd_sims_random_behaviours);

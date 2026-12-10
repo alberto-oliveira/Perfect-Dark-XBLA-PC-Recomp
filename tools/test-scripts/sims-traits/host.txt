@@ -28,7 +28,7 @@ simprofile 0 speedtrait 3
 simprofile 0 weapons 4
 simprofile 1 nerve 2
 simdump traits
-pick 825DE2C0
+pick 5055    
 waitmenu 825DE260
 pickrow 5                 # Behaviours...
 wait 800
