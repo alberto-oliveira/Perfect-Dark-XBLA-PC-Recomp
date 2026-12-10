@@ -38,7 +38,7 @@ pick 501F                 # Character (opens on the body carousel)
 waitmenu 825DDDF0
 btn up                    # the head carousel
 wait 500
-btn left                  # head 0 -> the last entry: head 74 = face 0
+btn left                  # head 0 -> the last entry: the last face (74 + faces - 1)
 wait 1500
 shot face-check-player-menu
 simdump picked

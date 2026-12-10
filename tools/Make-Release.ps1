@@ -12,6 +12,7 @@
 #                                 (game\DataFiles\override), read by the game
 #                                 from here (src/main.cpp PdFileOverrideStartup)
 #         custom_maps\<name>\     and the custom maps (game\DataFiles\custom_maps)
+#         file/tex + faces.toml   and the photo faces (tools\faces, faces.toml)
 #       What goes in modpack is listed in packaging\modpack.txt.
 #
 # The first time the launcher runs it imports the game data from the player's
@@ -91,10 +92,11 @@ if ($newestSource.LastWriteTimeUtc -gt $exeTime) {
     throw "perfect_dark.exe is older than src\$($newestSource.Name). Rebuild before packaging."
 }
 
-# The mod pack list: "gun <file>" and "map <name>" lines. Every listed item must exist,
-# so a weapon or map whose files were never made stops the release here.
+# The mod pack list: "gun <file>", "map <name>" and "face <slot>" lines. Every listed
+# item must exist, so a weapon, map or face whose files were never made stops the release here.
 $modPackGuns = @()
 $modPackMaps = @()
+$modPackFaces = @()  # the files of the listed photo faces (faces.toml goes with them)
 if (-not $NoModPack) {
     foreach ($line in [System.IO.File]::ReadAllLines($modPackList)) {
         $line = ($line -replace '#.*$', '').Trim()
@@ -112,11 +114,26 @@ if (-not $NoModPack) {
                 }
             }
             $modPackMaps += $name
+        } elseif ($kind -eq "face" -and $name -match '^\d+$' -and [int]$name -lt 18) {
+            # Face slot i (tools/faces/face_files.py): N64 head file 0x2A0 + 2i, its mesh
+            # 0x2A1 + 2i and texture slot 0xD20 + i.
+            $slot = [int]$name
+            $faceFiles = @(("file_{0:X4}.bin" -f (0x2A0 + 2 * $slot)), ("file_{0:X4}.bin" -f (0x2A1 + 2 * $slot)),
+                ("tex_{0:X4}.bin" -f (0xD20 + $slot)), ("tex_{0:X4}.hdr" -f (0xD20 + $slot)))
+            foreach ($file in $faceFiles) {
+                if (-not (Test-Path -LiteralPath (Join-Path $modPackSource $file) -PathType Leaf)) {
+                    throw "Face $slot has no $file in $modPackSource (make it with tools\faces\make_face.py --install)."
+                }
+            }
+            $modPackFaces += $faceFiles
         } else {
             throw "packaging\modpack.txt: can't read the line '$line'."
         }
     }
     if ($modPackGuns.Count -eq 0) { throw "packaging\modpack.txt lists no gun files; pass -NoModPack to leave the mod pack out." }
+    if ($modPackFaces.Count -gt 0 -and -not (Test-Path -LiteralPath (Join-Path $modPackSource "faces.toml") -PathType Leaf)) {
+        throw "packaging\modpack.txt lists faces, but $modPackSource has no faces.toml."
+    }
 }
 
 if (-not $VcRedistDir) {
@@ -242,6 +259,9 @@ $mapsStage = Join-Path $modPackStage "custom_maps"
 if (-not $NoModPack) {
     New-Item -ItemType Directory -Path $modPackStage -Force | Out-Null
     foreach ($name in $modPackGuns) { Copy-Item -LiteralPath (Join-Path $modPackSource $name) -Destination $modPackStage }
+    # The photo faces: their files and the list that names them (face i = head 74 + i).
+    foreach ($name in $modPackFaces) { Copy-Item -LiteralPath (Join-Path $modPackSource $name) -Destination $modPackStage }
+    if ($modPackFaces.Count -gt 0) { Copy-Item -LiteralPath (Join-Path $modPackSource "faces.toml") -Destination $modPackStage }
     foreach ($map in $modPackMaps) {
         $mapStage = Join-Path $mapsStage $map
         New-Item -ItemType Directory -Path $mapStage -Force | Out-Null
@@ -358,7 +378,7 @@ Write-Host "ZIP:      $zipPath"
 Write-Host "Root:     $(@(Get-ChildItem -LiteralPath $stageRoot | ForEach-Object Name) -join ', ')"
 Write-Host "Runtime:  $(@(Get-ChildItem -LiteralPath $runtimeStage -File -Recurse).Count) files in resources\runtime"
 if (-not $NoModPack) {
-    Write-Host "Mod pack: $($modPackGuns.Count) gun model files and $($modPackMaps.Count) custom maps ($($modPackMaps -join ', ')) in resources\modpack (PRIVATE: never upload this ZIP)"
+    Write-Host "Mod pack: $($modPackGuns.Count) gun model files, $($modPackMaps.Count) custom maps ($($modPackMaps -join ', ')) and $($modPackFaces.Count / 4) photo faces in resources\modpack (PRIVATE: never upload this ZIP)"
 }
 Write-Host "GPU ABI:  $gpuPluginAbi"
 Write-Host "VC++ CRT: $VcRedistDir"

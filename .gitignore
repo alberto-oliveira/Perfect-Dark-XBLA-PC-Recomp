@@ -55,3 +55,13 @@ desktop.ini
 .DS_Store
 
 *.code-workspace
+# --- Photo faces (tools/faces/README.md) -----------------------------------
+# Faces are of real people: photos, face textures and the private list of who is
+# in which slot stay out of git and ship only in the private friends ZIP.
+/tools/faces/photos/
+/tools/faces/out/
+/tools/faces/faces.json
+/tools/faces/*.jpg
+/tools/faces/*.jpeg
+/tools/faces/*.png
+/tools/faces/*.webp
