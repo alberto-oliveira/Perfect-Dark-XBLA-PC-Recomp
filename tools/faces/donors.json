@@ -1,0 +1,6 @@
+{
+  "_about": "Donor heads for photo faces (tools/faces/face_files.py, make_face.py). Per head number (an index into g_HeadsAndBodies): its N64 head file, the XBLA mesh that file links, the face texture that mesh draws, and the 5 landmarks on that texture (pixels: left eye, right eye, nose tip, left and right mouth corner; make_face.py donor writes them).",
+  "heads": {
+    "63": {"name": "generic male (dev head)", "n64": "7C5", "mesh": "988", "face_texture": "138F", "points": null}
+  }
+}

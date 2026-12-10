@@ -1,0 +1,102 @@
+# The game files of one photo face (character customization, docs/plans/character-custom.md).
+#
+# A photo face is an extra head, a "Perfect Head" (the N64's cut Game Boy Camera heads,
+# revived by src/pd_perfect_heads.h): a copy of a donor head whose face texture is the
+# photo. Face slot i (0-17) is made of three loose files in the override folder:
+#
+#   file_<0x2A0 + 2i>.bin  a copy of the donor's N64 head file, its display-list nodes
+#                          linked to the mesh below instead of the donor's mesh
+#   file_<0x2A1 + 2i>.bin  a copy of the donor's XBLA mesh, its face sub-mesh drawing
+#                          texture slot 0xD20 + i instead of the donor's face texture
+#   tex_<0xD20 + i>.bin/.hdr  the face texture (texture slot 0xD20 + i taken over with the
+#                          donor face texture's size and format; mips made)
+#
+# The ids are empty archive ids and texture slots no match loads (docs/research/
+# gun-models.md, "Slot choice"); the custom weapons use 0x271-0x28E and 0xD01-0xD12.
+#
+# Usage:
+#   python -I tools/faces/face_files.py <slot 0-17> (<face.png> | --checker) --donor <head>
+#          --unpack C:\pd-unpack --raw game\DataFiles\Textures.raw -o <dir>
+#          [--install <override folder> ...]
+# <face.png> is at the donor texture's size (make_face.py writes it); --checker draws a
+# test pattern instead. --donor is a head number with an entry in tools/faces/donors.json.
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+MODELS = os.path.join(os.path.dirname(HERE), 'models')
+sys.path.insert(0, MODELS)
+from glb2xbla import relink_n64  # noqa: E402
+from xbla_format import read_mesh, write_mesh  # noqa: E402
+
+FIRST_FILE = 0x2A0
+FIRST_SLOT = 0xD20
+SLOTS = 18
+
+
+def ids(slot):
+    """(N64 head file, mesh file, texture slot) of face slot `slot`."""
+    return FIRST_FILE + 2 * slot, FIRST_FILE + 2 * slot + 1, FIRST_SLOT + slot
+
+
+def donors():
+    return {int(k): v for k, v in json.load(open(os.path.join(HERE, 'donors.json')))['heads'].items()}
+
+
+def main():
+    ap = argparse.ArgumentParser(description='The game files of one photo face.')
+    ap.add_argument('slot', type=int)
+    ap.add_argument('image', nargs='?', help='the face texture (PNG at the donor texture size)')
+    ap.add_argument('--checker', action='store_true', help='a test pattern instead of an image')
+    ap.add_argument('--donor', type=int, required=True, help='the donor head number (donors.json)')
+    ap.add_argument('--unpack', required=True, help='pdunpack output (files\\file_XXXX.bin)')
+    ap.add_argument('--raw', required=True, help="the game's DataFiles\\Textures.raw")
+    ap.add_argument('-o', '--out', required=True)
+    ap.add_argument('--install', action='append', default=[])
+    a = ap.parse_args()
+    if not 0 <= a.slot < SLOTS: sys.exit(f'the slot must be 0-{SLOTS - 1}')
+    d = donors().get(a.donor)
+    if not d: sys.exit(f'head {a.donor} has no entry in donors.json')
+    n64, mesh_id, face_tex = int(d['n64'], 16), int(d['mesh'], 16), int(d['face_texture'], 16)
+    new_n64, new_mesh, tex_slot = ids(a.slot)
+    os.makedirs(a.out, exist_ok=True)
+    f = lambda n: os.path.join(a.unpack, 'files', f'file_{n:04X}.bin')
+
+    # The mesh: the face sub-mesh (the one drawing the donor's face texture) draws the slot.
+    mesh = read_mesh(open(f(mesh_id), 'rb').read())
+    retextured = 0
+    for s in mesh['subs']:
+        if s['texture'] & 0x7FFF == face_tex:
+            s['texture'] = (s['texture'] & 0x8000) | tex_slot
+            retextured += 1
+    if not retextured: sys.exit(f'mesh 0x{mesh_id:04X} has no sub-mesh with texture 0x{face_tex:04X}')
+    open(os.path.join(a.out, f'file_{new_mesh:04X}.bin'), 'wb').write(write_mesh(mesh))
+
+    # The N64 head file, linked to the new mesh.
+    data, changed = relink_n64(open(f(n64), 'rb').read(), new_mesh, mesh_id, node_types=(0x18,))  # head DL nodes
+    if not changed: sys.exit(f'file 0x{n64:04X} has no link to mesh 0x{mesh_id:04X}')
+    open(os.path.join(a.out, f'file_{new_n64:04X}.bin'), 'wb').write(data)
+
+    # The texture slot, with the donor face texture's size and format.
+    if not a.checker and not a.image: sys.exit('give the face image, or --checker')
+    image = ['--checker'] if a.checker else [a.image]
+    subprocess.check_call([sys.executable, '-I', os.path.join(MODELS, 'texpack.py'), a.raw, f'{tex_slot:X}', *image,
+                           '--slot', f'{face_tex:X}', '-o', os.path.join(a.out, f'tex_{tex_slot:04X}.bin')])
+    print(f'face slot {a.slot} (donor head {a.donor}): N64 file 0x{new_n64:04X} ({changed} links), '
+          f'mesh 0x{new_mesh:04X} ({retextured} sub-mesh retextured), texture slot 0x{tex_slot:04X}')
+
+    names = [f'file_{new_n64:04X}.bin', f'file_{new_mesh:04X}.bin', f'tex_{tex_slot:04X}.bin',
+             f'tex_{tex_slot:04X}.hdr']
+    for folder in a.install:
+        os.makedirs(folder, exist_ok=True)
+        for name in names:
+            shutil.copy(os.path.join(a.out, name), os.path.join(folder, name))
+        print('installed in', folder)
+
+
+if __name__ == '__main__':
+    main()

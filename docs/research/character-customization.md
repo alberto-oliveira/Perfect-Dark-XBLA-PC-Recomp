@@ -99,6 +99,14 @@ Then any of the 75 heads could be picked for any body. Simulants have the same d
 - **Limits:** the head shape is the donor's (pick a donor of similar build, gender, hair); lighting in the photo is baked in; DXT1 blurs fine detail. A per-person mesh (Blender / photogrammetry) is possible later with the gun-model tools (`glb2xbla.py`), but is a bigger project.
 - **Online:** each PC loads its own override folder, and only the head number is sent, so every PC needs the same face files. They ship in the friends release ZIP (they are photos of real people: keep that ZIP private).
 
+### Perfect Head probe (step 8a, 2026-12-10): GO
+
+- **Players:** player spawn (sub_820F69C8) turns a head number past the game's 74 (mp_get_num_heads2, sub_821CD970, a constant) into `g_PheadModeldefs[n - 74]` (getter sub_821D0B10 called at 0x820F6B58). On both PCs the host spawned with the slot's head (TEMP_PHEAD fills slot 0 when the getter is first asked). The slots are cleared by sub_821D0AE8, called from sub_821016C0.
+- **Simulants:** simulant spawn (sub_820CA048) has no Perfect Head case: it looks the head up in g_MpHeads (sub_821CD978 at 0x820CA07C) and reads past the table. A hook after that lookup (0x820CA080, r3 = head, r25 = slot x 116) gives -1 - slot, which chr model setup (sub_82144DB8, getter call at 0x82144ED8) takes as a Perfect Head. The spawn then stores the head number in the chr (`stb r30,6(r29)` at 0x820CA16C): -1 crashed later simulant code, so a hook at 0x820CA170 stores the donor's head number there instead.
+- **rwdata:** the game's head path runs sub_821957D0 (the modeldef's rwdata size, +20) on a head before adding it to the body's; the Perfect Head path skips it (the camera code did it). A slot's modeldef needs it, or the model's rwdata is too small (crashes in simulant code).
+- **Own mesh and texture:** a copy of the donor's N64 head file (the head's display-list node, type 0x18, links the XBLA mesh at node +2) linked to a copy of its mesh, whose face sub-mesh draws a taken-over texture slot (`tools/faces/face_files.py`: files 0x2A0 + 2i / 0x2A1 + 2i, slot 0xD20 + i), loaded with the game's model loader (sub_82196A58) into the slot: drawn with its own texture (checker test seen from the client), the donor head unchanged.
+- **Menu:** the Character dialog's preview crashes with a head past 74 (lr 0x820E84D0, r30 = 0x4A): it has its own Perfect Head branch (the N64 drew a Beau head with the camera textures). To be hooked in step 8b.
+
 ## 4. Per-simulant behaviour switches
 
 ### What exists

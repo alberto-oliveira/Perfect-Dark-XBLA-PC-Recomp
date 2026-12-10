@@ -401,6 +401,26 @@ registers = ["r10", "r11"]
 jump_address_on_true = 0x82128CE8
 # Turtle shield (chr_damage)
 
+# Character customization: Perfect Heads for simulants (perfect_dark_hooks.cpp
+# PdHookSimPerfectHead). Simulant spawn, just after its g_MpHeads lookup.
+[[midasm_hook]]
+address = 0x820CA080
+name = "PdHookSimPerfectHead"
+registers = ["r3", "r25"]
+
+# ... and the head number it keeps in the chr (chr +6), just after the spawn stores it.
+[[midasm_hook]]
+address = 0x820CA170
+name = "PdHookSimPerfectHeadChr"
+registers = ["r29", "r25"]
+
+# TEMP_PHEAD (character customization step 8a probe): mp_get_phead_modeldef's entry,
+# which fills the Perfect Head slot 0 with a donor head (perfect_dark_hooks.cpp).
+[[midasm_hook]]
+address = 0x821D0B10
+name = "PdHookPheadGet"
+registers = ["r3"]
+
 # ---- Graphics -----------------------------------------------------------------------
 
 # Aspect Ratio 4:3 (pd_aspect_ratio): optionsGetScreenRatio (sub_821DC2E0) answers

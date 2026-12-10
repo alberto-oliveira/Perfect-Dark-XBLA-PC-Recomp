@@ -342,6 +342,73 @@ bool PdHookTraitTurtleShieldSame(PPCRegister& r) {
   return true;
 }
 
+// TEMP_PHEAD (step 8a probe, moved to the debug bank in the cleanup): the N64's cut
+// "Perfect Head" slots. g_PheadModeldefs (0x82641908, 18 slots) is cleared at stage
+// start (sub_821D0AE8) and read by mp_get_phead_modeldef (sub_821D0B10, r3 = slot),
+// which player spawn calls for a head number past the game's 74 and chr spawn for a
+// negative one. Nothing fills it, so this fills slot 0 when it is asked for: a copy
+// of the generic male head (file 0x7C5, head 63) loaded with the loader spawn uses
+// (sub_82196A58, r3 = file).
+void PdHookPheadGet(PPCRegister& r3) {
+  constexpr uint32_t kPheadModeldefs = 0x82641908;
+  constexpr uint32_t kDonorFile = 0x7C5;
+  uint8_t* base = HookBase();
+  const uint32_t slot = r3.u32;
+  uint32_t def = slot < 18 ? LoadU32(base, kPheadModeldefs + slot * 4) : 0;
+  if (slot == 0 && def == 0) {
+    // The face's own copy of the head (tools/faces/face_files.py) when the override
+    // folder has it, else the donor head itself.
+    constexpr uint32_t kFaceFile = 0x2A0;
+    const uint32_t file = pd::fileoverride::FindFile(pd::fileoverride::Get(), kFaceFile) ? kFaceFile : kDonorFile;
+    PPCContext c = HookContext();
+    c.r3.u64 = file;
+    sub_82196A58(c, base);
+    def = c.r3.u32;
+    // Its rwdata size (+20), as the game's own head path computes it before adding
+    // it to the body's (sub_821957D0); the Perfect Head path expects it done.
+    c = HookContext();
+    c.r3.u64 = def;
+    sub_821957D0(c, base);
+    const uint32_t be = __builtin_bswap32(def);
+    std::memcpy(base + kPheadModeldefs, &be, 4);
+    REXLOG_INFO("[phead] slot 0 filled: file 0x{:X} -> modeldef 0x{:08X}", file, def);
+  }
+  static int logged = 0;
+  if (logged < 40) {
+    ++logged;
+    REXLOG_INFO("[phead] get slot {} -> 0x{:08X} (lr {:08X})", slot, def, uint32_t(HookContext().lr));
+  }
+}
+
+// Perfect Heads for simulants: simulant spawn (sub_820CA048) turns its head number
+// (config +15) into a head with g_MpHeads (sub_821CD978) and has no Perfect Head
+// case (the N64's bots had none either). Just after that lookup (r3 = the head,
+// r25 = the simulant's slot x 116), a number past the game's 74 heads becomes
+// -1 - its slot, which chr spawn (sub_82145448) already takes to mean "Perfect Head
+// slot", as player spawn does for players.
+void PdHookSimPerfectHead(PPCRegister& r3, PPCRegister& r25) {
+  constexpr uint32_t kGameHeads = 74;  // mp_get_num_heads2 (sub_821CD970)
+  const uint8_t mphead = HookBase()[pd::characters::kBotConfigs + r25.u32 + pd::characters::kConfigHead];
+  if (mphead < kGameHeads) return;
+  r3.s64 = -1 - int64_t(mphead - kGameHeads);
+  REXLOG_INFO("[phead] simulant {} head {} -> perfect head slot {}", r25.u32 / pd::characters::kBotConfigSize,
+              mphead, mphead - kGameHeads);  // TEMP_PHEAD
+}
+
+// ... and a little later the spawn keeps that head number in the chr (chr +6, a
+// signed byte: "stb r30,6(r29)" at 0x820CA16C), where other simulant code looks it up
+// in g_HeadsAndBodies: -1 would read outside it (a crash when the simulant met a
+// player). Just after that store (r29 = the chr), a Perfect Head simulant gets its
+// face's donor head number instead, a real head with the same shape.
+void PdHookSimPerfectHeadChr(PPCRegister& r29, PPCRegister& r25) {
+  constexpr uint32_t kGameHeads = 74;
+  constexpr uint8_t kProbeDonorHead = 63;  // TEMP_PHEAD: the generic male head (file 0x7C5)
+  uint8_t* base = HookBase();
+  const uint8_t mphead = base[pd::characters::kBotConfigs + r25.u32 + pd::characters::kConfigHead];
+  if (mphead < kGameHeads) return;
+  base[r29.u32 + 6] = kProbeDonorHead;
+}
+
 // A new simulant (the end of mp_create_bot_from_profile sub_821CE8E0, r29 = its slot
 // x 116): with pd_sims_random_look on, a random body and head instead of the game's.
 // With pd_sims_random_behaviours on, random behaviour switches and traits too.

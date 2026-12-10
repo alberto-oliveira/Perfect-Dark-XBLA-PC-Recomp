@@ -202,8 +202,10 @@ def make_mesh(per_group, template_mesh, unskinned):
     return mesh
 
 
-def relink_n64(data, mesh_id, old_mesh_id):
-    """A copy of the N64 model file whose GUNDL links to old_mesh_id point at mesh_id."""
+def relink_n64(data, mesh_id, old_mesh_id, node_types=None):
+    """A copy of the N64 model file whose GUNDL links to old_mesh_id point at mesh_id.
+    node_types: the node types to relink (default GUNDL; a head's display lists are 0x18)."""
+    node_types = node_types or (NODE_GUNDL,)
     out = bytearray(data)
     base = 0x05000000
     u32 = lambda o: struct.unpack('>I', out[o:o + 4])[0]
@@ -213,7 +215,7 @@ def relink_n64(data, mesh_id, old_mesh_id):
         while p and p not in seen and 0 <= p - base < len(out):
             seen.add(p); o = p - base
             typ, link = struct.unpack('>HH', out[o:o + 4])
-            if typ & 0xFF == NODE_GUNDL and link not in (0, 0xFFFF) and link & 0xFFF == old_mesh_id:
+            if typ & 0xFF in node_types and link not in (0, 0xFFFF) and link & 0xFFF == old_mesh_id:
                 struct.pack_into('>H', out, o + 2, (link & 0xF000) | mesh_id); changed += 1
             child = u32(o + 0x14)
             if child: stack.append(child)

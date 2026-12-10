@@ -1,0 +1,52 @@
+# Scenario "phead-probe" (character customization, step 8a: TEMP_PHEAD go/no-go).
+# 2 copies + 1 simulant. The host's head and the simulant's are set to 74 (the game
+# has 74 heads, so 74 = Perfect Head slot 0, which the TEMP_PHEAD hook fills with a
+# copy of the generic male head 63). Checks: the [phead] lines (who asks for the slot,
+# what it gets), the Character dialog with that head (screenshot), the host and the
+# simulant in the match from both PCs (screenshots), and no crash. Runs after
+# lobby-host.txt.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant (Normal)
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+pokeb 8264195F 4A         # player 0 (config 0x82641950) +15 = head 74
+pokeb 82641507 4A         # simulant 0 (config 0x826414F8) +15 = head 74
+wait 1000
+simdump poked
+# (The Character dialog crashes with head 74: its preview is checked separately.)
+simdump after-menu
+pokeb 8264195F 4A
+pokeb 82641507 4A
+wait 1000
+simdump lobby
+signal poked
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 3000
+simdump match
+bots spawn
+tp 3208 -587 1136 90      # Felicity: a room the client can see the host in
+wait 500
+pos spawn
+signal host-ready
+waitsignal client-shot {clients} 60
+tp near bot0 150
+wait 800
+shot phead-host-sees-sim
+wait 2000
+bots end
+log phead-probe: done
