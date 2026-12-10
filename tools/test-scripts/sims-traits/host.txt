@@ -1,0 +1,53 @@
+# Scenario "sims-traits" (character customization, step 6: traits).
+# 2 copies + 2 Normal simulants (General personality). Simulant 0: Targeting Judge,
+# Speed Turtle, Weapons Fist; simulant 1: Nerve Kaze, the rest as its personality
+# (simprofile = the Behaviours dialog's rows). In the match the TEMP_CHARCUST
+# "trait group" lines must show slot 0's checks seeing 8 (targeting), 11 (speed and
+# the shield check) and 5 (weapons), slot 1's nerve checks 4 and its others 0; slot 0
+# stays unarmed (Fist) and runs slowly (Turtle). Runs after lobby-host.txt.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant (Normal)
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054                 # Add Simulant (Normal)
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+# Options: 0 = As Personality, then the group's list (pd_sim_profiles.h TraitChoices):
+# targeting 1 Normal 2 Peace 3 Prey 4 Judge 5 Feud 6 Venge; speedtrait 1 Normal
+# 2 Speed 3 Turtle; weapons 1 Normal 2 Shield 3 Rocket 4 Fist; nerve 1 Normal 2 Kaze 3 Coward.
+simprofile 0 targeting 4
+simprofile 0 speedtrait 3
+simprofile 0 weapons 4
+simprofile 1 nerve 2
+simdump traits
+pick 825DE2C0
+waitmenu 825DE260
+pickrow 5                 # Behaviours...
+wait 800
+shot sims-traits-dialog
+btn b
+waitmenu 825DE260
+btn b
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 20000
+shot sims-traits-match
+bots t1
+simdump match
+log sims-traits: done

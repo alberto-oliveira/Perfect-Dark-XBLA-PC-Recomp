@@ -60,11 +60,57 @@ constexpr int kTuningMin = 50, kTuningMax = 200, kTuningStep = 10;
 // to beat most others at a fair distance, not enough to keep a pistol against a rocket.
 constexpr float kFavouriteFactor = 1.5f;
 
+// Traits (step 6). The game's 13 personalities (config +111, the N64 BOTTYPE_*) are
+// each one change to the General simulant, tested with short "type == N" checks in
+// the simulant code. Grouped by what they change, a simulant can have one of each:
+//   targeting: Peace (1), Prey (6), Judge (8), Feud (9), Venge (12)
+//   speed:     Speed (10), Turtle (11)
+//   weapons:   Shield (2), Rocket (3), Fist (5)
+//   nerve:     Kaze (4), Coward (7)
+// A trait holds the personality number it stands for (0 = none), or -1: "as its
+// personality" (a PreySim has Targeting Prey and nothing else), which is what every
+// simulant starts with and goes back to when its personality is changed.
+// The checks themselves read the personality through hooks (main.cpp PdTraitSite):
+// each answers with the simulant's trait of the group that check belongs to.
+enum Trait : int { kTargeting, kSpeedTrait, kWeaponsTrait, kNerve, kTraitCount };
+constexpr int kAsType = -1;
+constexpr uint8_t kTypeGeneral = 0, kTypePeace = 1, kTypeShield = 2, kTypeRocket = 3, kTypeKaze = 4, kTypeFist = 5,
+                  kTypePrey = 6, kTypeCoward = 7, kTypeJudge = 8, kTypeFeud = 9, kTypeSpeed = 10, kTypeTurtle = 11,
+                  kTypeVenge = 12;
+
+// The group a personality belongs to, -1 for General (or an unknown number).
+inline int GroupOfType(uint8_t type) {
+  switch (type) {
+    case kTypePeace: case kTypePrey: case kTypeJudge: case kTypeFeud: case kTypeVenge: return kTargeting;
+    case kTypeSpeed: case kTypeTurtle: return kSpeedTrait;
+    case kTypeShield: case kTypeRocket: case kTypeFist: return kWeaponsTrait;
+    case kTypeKaze: case kTypeCoward: return kNerve;
+    default: return -1;
+  }
+}
+// Each group's choices, as the Behaviours dialog lists them: {personality, name}.
+struct TraitChoice {
+  uint8_t type;
+  const char* name;
+};
+inline const std::vector<TraitChoice>& TraitChoices(int group) {
+  static const std::vector<TraitChoice> kChoices[kTraitCount] = {
+      {{0, "Normal"}, {kTypePeace, "Peace"}, {kTypePrey, "Prey"}, {kTypeJudge, "Judge"}, {kTypeFeud, "Feud"},
+       {kTypeVenge, "Venge"}},
+      {{0, "Normal"}, {kTypeSpeed, "Speed"}, {kTypeTurtle, "Turtle"}},
+      {{0, "Normal"}, {kTypeShield, "Shield"}, {kTypeRocket, "Rocket"}, {kTypeFist, "Fist"}},
+      {{0, "Normal"}, {kTypeKaze, "Kaze"}, {kTypeCoward, "Coward"}},
+  };
+  return kChoices[group];
+}
+
 struct Profile {
   std::string name;                 // empty = the game's own name
   uint8_t switches = kAllBehaviours;  // bit b = Behaviour b allowed
   int tuning[kTuningCount] = {100, 100, 100};
   int favourite = 0;  // a weapon number (N64 numbering, custom ones included), 0 = none
+  int traits[kTraitCount] = {kAsType, kAsType, kAsType, kAsType};
+  int traits_type = -1;  // the personality the traits were set under (-1 = none yet)
 };
 
 inline std::mutex g_mutex;
@@ -126,15 +172,60 @@ inline void SetFavourite(int slot, int weapon) {
   g_local[slot].favourite = weapon;
 }
 
+// The personality number a check of `group` sees for simulant `slot` whose own
+// personality is `type`. Changing the personality (Change Type) drops the traits set
+// under the old one.
+inline uint8_t TraitTypeLocked(int slot, int group, uint8_t type) {
+  Profile& p = g_local[slot];
+  if (p.traits_type != int(type)) {
+    if (p.traits_type >= 0) {
+      for (int& t : p.traits) t = kAsType;
+    }
+    p.traits_type = type;
+  }
+  const int t = p.traits[group];
+  if (t != kAsType) return uint8_t(t);
+  return GroupOfType(type) == group ? type : kTypeGeneral;
+}
+inline uint8_t TraitType(int slot, int group, uint8_t type) {
+  if (slot < 0 || slot >= kSlots || group < 0 || group >= kTraitCount) return type;
+  std::lock_guard<std::mutex> lock(g_mutex);
+  return TraitTypeLocked(slot, group, type);
+}
+// The trait as set (kAsType = as its personality), for the dialog.
+inline int TraitOf(int slot, int group, uint8_t type) {
+  if (slot < 0 || slot >= kSlots || group < 0 || group >= kTraitCount) return kAsType;
+  std::lock_guard<std::mutex> lock(g_mutex);
+  TraitTypeLocked(slot, group, type);
+  return g_local[slot].traits[group];
+}
+inline void SetTrait(int slot, int group, uint8_t type, int value) {
+  if (slot < 0 || slot >= kSlots || group < 0 || group >= kTraitCount) return;
+  std::lock_guard<std::mutex> lock(g_mutex);
+  TraitTypeLocked(slot, group, type);  // the personality change check first
+  g_local[slot].traits[group] = value;
+}
+// Randomize: a random choice in each group.
+inline void RandomizeTraits(int slot, uint8_t type) {
+  if (slot < 0 || slot >= kSlots) return;
+  std::lock_guard<std::mutex> lock(g_mutex);
+  TraitTypeLocked(slot, 0, type);
+  for (int g = 0; g < kTraitCount; ++g) {
+    const auto& choices = TraitChoices(g);
+    g_local[slot].traits[g] = choices[std::uniform_int_distribution<size_t>(0, choices.size() - 1)(Rng())].type;
+  }
+}
+
 // For simdump: what this mod adds to simulant n ("switches 1F aim 100 react 100 speed
 // 100 fav 0").
 inline std::string Describe(int slot) {
   if (slot < 0 || slot >= kSlots) return {};
   std::lock_guard<std::mutex> lock(g_mutex);
   const Profile& p = g_local[slot];
-  char text[96];
-  std::snprintf(text, sizeof(text), "switches %02X aim %d react %d speed %d fav %d", p.switches, p.tuning[kAim],
-                p.tuning[kReaction], p.tuning[kSpeed], p.favourite);
+  char text[128];
+  std::snprintf(text, sizeof(text), "switches %02X aim %d react %d speed %d fav %d traits %d/%d/%d/%d", p.switches,
+                p.tuning[kAim], p.tuning[kReaction], p.tuning[kSpeed], p.favourite, p.traits[0], p.traits[1],
+                p.traits[2], p.traits[3]);
   return text;
 }
 

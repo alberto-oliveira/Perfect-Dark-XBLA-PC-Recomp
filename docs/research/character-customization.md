@@ -113,6 +113,37 @@ Then any of the 75 heads could be picked for any body. Simulants have the same d
 - Optional, larger: split the vanilla personalities into traits that can mix (targeting: normal/prey/judge/feud/venge/peace; speed: normal/speed/turtle; weapons: normal/rocket/fist/shield; nerve: normal/kaze/coward). Each personality read would need a hook that answers for the trait in question. Medium-large; do it only if the simple switches feel too thin.
 - Per-simulant tuning sliders are cheap once the dialog exists: aim error, reaction time (the shoot delay from `g_BotDifficulties` 0x825C07B8), run speed.
 
+### Traits: every personality check (audit 2026-12-10, built in step 6)
+
+Every `lbz rD,111(rA)` of a simulant config in the simulant code (the `sub_823Dxxxx`
+reads of +111 are other structures). Each is replaced by a hook (`PdHookTrait*`,
+`jump_address_on_true` = the next instruction) that puts in rD the simulant's trait of
+that check's group (main.cpp `PdTraitSite`). Personalities: 1 Peace, 2 Shield,
+3 Rocket, 4 Kaze, 5 Fist, 6 Prey, 7 Coward, 8 Judge, 9 Feud, 10 Speed, 11 Turtle, 12 Venge.
+
+| Site | Function | Load | Compared with | Group |
+|---|---|---|---|---|
+| 820C2830 | sub_820C2590 (bot_tick_unpaused) | r11,111(r11) | 11, 2 (shield) | Turtle (speed) or Shield (weapons) |
+| 820C3A90 | sub_820C3A08 (bot_calculate_max_speed) | r10,111(r11) | 11, 10 | speed |
+| 820C4554 | sub_820C4538 | r9,111(r10) | 1 | targeting (Peace) |
+| 820C45F4 | sub_820C45D8 | r10,111(r11) | 7 | nerve (Coward) |
+| 820C4AD0 | sub_820C46C0 | r8,111(r9) | 1 | targeting |
+| 820C4BB0 | sub_820C46C0 | r9,111(r10) | 1 | targeting |
+| 820C5A68 | sub_820C54A0 | r9,111(r10) | 2 | weapons (Shield) |
+| 820C6698 | sub_820C6268 | r10,111(r11) | 4 | nerve (Kaze) |
+| 820C6B54 | sub_820C6268 | r10,111(r11) | 4 | nerve (Kaze) |
+| 820C761C | sub_820C6268 | r11,111(r11) | 12, 9, 8, 6 | targeting (Venge, Feud, Judge, Prey) |
+| 820CA608 | sub_820CA5E8 | r9,111(r11) | 4 | nerve (Kaze) |
+| 820CB3EC | sub_820CB318 (botinv) | r11,111(r9) | 3, 2 | weapons |
+| 820CB5C0 | sub_820CB318 | r10,111(r11) | 3 | weapons (Rocket) |
+| 820CB6EC | sub_820CB318 | r9,111(r10) | 3 | weapons |
+| 820CB72C | sub_820CB318 | r9,111(r11) | 3 | weapons |
+| 820CBC04 | sub_820CBBF8 | r9,111(r10) | 5 | weapons (Fist) |
+| 820CC60C | sub_820CC318 (botinv) | r10,111(r11) | 1 | targeting (Peace) |
+| 820CC808 | sub_820CC318 | r10,111(r11) | 3 | weapons |
+| 82128B70 | sub_82128200 (chr_damage) | r10,111(r11) | 11 | speed (Turtle's shield) |
+| 82128CE4 | sub_82128200 (chr_damage) | r10,111(r11) | 11 | speed (Turtle's shield) |
+
 ## 5. Other ideas
 
 - **Per-simulant handicap** (health/damage), reusing the handicap mod's code paths.

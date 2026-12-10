@@ -95,7 +95,7 @@ join order (the local player is always 0), so scripts are safer with names.
 | `simdump [tag]` | log the slot mask, the simulant Edit Simulant is editing, and every player and simulant config: name, head, body (and a simulant's personality and difficulty); works in the menus and in a match |
 | `simname <slot> [name...]` | a simulant's name, as Edit Simulant > Name stores it when the typing box closes (no name = the game's own again) |
 | `simlook <slot>` | a random body and head for that simulant, as Edit Simulant > Randomize Look |
-| `simprofile <slot> <row> <option>` | a row of Edit Simulant > Behaviours: `<row>` is its name in lower case without spaces (`retaliate`, `sidestep`, `retreat`, `losetrack`, `weaponsbyrange`, `aim`, `reaction`, `speed`, `favourite`), `<option>` its index as listed (0 = Off; the percentages: 0 = 50% .. 5 = 100% .. 15 = 200%); `simprofile <slot> random` = Randomize |
+| `simprofile <slot> <row> <option>` | a row of Edit Simulant > Behaviours: `<row>` is its name in lower case without spaces (`retaliate`, `sidestep`, `retreat`, `losetrack`, `weaponsbyrange`, `targeting`, `speedtrait`, `weapons`, `nerve`, `aim`, `reaction`, `speed`, `favourite`), `<option>` its index as listed (0 = Off; a trait: 0 = As Personality, then the group's list; the percentages: 0 = 50% .. 5 = 100% .. 15 = 200%); `simprofile <slot> random` = Randomize |
 | `track <frames>` / `track off` | log the local player like `pos` every N level frames |
 | `waitpos <x\|y\|z> <'>'\|'<'> <value> [sec]` | wait until the local player's position passes a value (`waitpos y > 2100 40`: up a lift) |
 | `until <x\|y\|z> <'>'\|'<'> <value> <times>` ... `end` | repeat the lines up to `end`, at most `times` rounds, until the local player's position passes the value (checked before each round; e.g. step at a lift's doors until inside) |
@@ -235,6 +235,11 @@ current menu, and the selected option of an open dropdown.
     at 200/200/50% and 50/50/150%, favourites Falcon 2 and Shotgun; the TEMP_CHARCUST
     lines show each one's scaled difficulty row (shot delay 30 -> 60 / 15, zero time
     180 -> 360 / 90), run speed (7.62 -> 3.81 / 11.43) and a favourite's score x1.5.
+  - `sims-traits` (2 copies + 2 Normal simulants): simulant 0 gets Targeting Judge,
+    Speed Turtle, Weapons Fist, simulant 1 Nerve Kaze; the TEMP_CHARCUST
+    `[charcust] sim slot N trait group G: type T -> V` lines must show slot 0's groups
+    seeing 8 / 11 / 5 (and 11 for the shield check, group -1), slot 1's nerve 4 and its
+    other groups 0. Screenshot of the Behaviours dialog.
 
 - Custom maps (the Atrium is the Arena list's first custom map: row 27, stage 0x3A):
   - `atrium-handson` (2+ copies): start a match on the Atrium, then play by hand.

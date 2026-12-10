@@ -257,6 +257,150 @@ address = 0x82117454
 name = "PdHookSimRunSpeed"
 registers = ["f1", "r31"]
 
+# Character customization: traits (main.cpp PdTraitSite). Each hook replaces one
+# "lbz rD,111(rA)", a simulant code check of the personality (config +111), with what
+# the simulant's trait of that check's group says; it then jumps to the next instruction.
+# Audit of every site: docs/research/character-customization.md (Traits).
+[[midasm_hook]]
+address = 0x820C2830
+name = "PdHookTraitTurtleShieldSame"
+registers = ["r11"]
+jump_address_on_true = 0x820C2834
+# bot_tick_unpaused: Turtle or Shield carries a shield
+
+[[midasm_hook]]
+address = 0x820C3A90
+name = "PdHookTraitSpeed"
+registers = ["r10", "r11"]
+jump_address_on_true = 0x820C3A94
+# bot_calculate_max_speed: Turtle slow, Speed fast
+
+[[midasm_hook]]
+address = 0x820C4554
+name = "PdHookTraitTargeting"
+registers = ["r9", "r10"]
+jump_address_on_true = 0x820C4558
+# Peace
+
+[[midasm_hook]]
+address = 0x820C45F4
+name = "PdHookTraitNerve"
+registers = ["r10", "r11"]
+jump_address_on_true = 0x820C45F8
+# Coward
+
+[[midasm_hook]]
+address = 0x820C4AD0
+name = "PdHookTraitTargeting"
+registers = ["r8", "r9"]
+jump_address_on_true = 0x820C4AD4
+# Peace
+
+[[midasm_hook]]
+address = 0x820C4BB0
+name = "PdHookTraitTargeting"
+registers = ["r9", "r10"]
+jump_address_on_true = 0x820C4BB4
+# Peace
+
+[[midasm_hook]]
+address = 0x820C5A68
+name = "PdHookTraitWeapons"
+registers = ["r9", "r10"]
+jump_address_on_true = 0x820C5A6C
+# Shield
+
+[[midasm_hook]]
+address = 0x820C6698
+name = "PdHookTraitNerve"
+registers = ["r10", "r11"]
+jump_address_on_true = 0x820C669C
+# Kaze
+
+[[midasm_hook]]
+address = 0x820C6B54
+name = "PdHookTraitNerve"
+registers = ["r10", "r11"]
+jump_address_on_true = 0x820C6B58
+# Kaze
+
+[[midasm_hook]]
+address = 0x820C761C
+name = "PdHookTraitTargetingSame"
+registers = ["r11"]
+jump_address_on_true = 0x820C7620
+# Venge / Feud / Judge / Prey target choice
+
+[[midasm_hook]]
+address = 0x820CA608
+name = "PdHookTraitNerve"
+registers = ["r9", "r11"]
+jump_address_on_true = 0x820CA60C
+# Kaze
+
+[[midasm_hook]]
+address = 0x820CB3EC
+name = "PdHookTraitWeapons"
+registers = ["r11", "r9"]
+jump_address_on_true = 0x820CB3F0
+# Rocket / Shield (botinv weapon scores)
+
+[[midasm_hook]]
+address = 0x820CB5C0
+name = "PdHookTraitWeapons"
+registers = ["r10", "r11"]
+jump_address_on_true = 0x820CB5C4
+# Rocket
+
+[[midasm_hook]]
+address = 0x820CB6EC
+name = "PdHookTraitWeapons"
+registers = ["r9", "r10"]
+jump_address_on_true = 0x820CB6F0
+# Rocket
+
+[[midasm_hook]]
+address = 0x820CB72C
+name = "PdHookTraitWeapons"
+registers = ["r9", "r11"]
+jump_address_on_true = 0x820CB730
+# Rocket
+
+[[midasm_hook]]
+address = 0x820CBC04
+name = "PdHookTraitWeapons"
+registers = ["r9", "r10"]
+jump_address_on_true = 0x820CBC08
+# Fist
+
+[[midasm_hook]]
+address = 0x820CC60C
+name = "PdHookTraitTargeting"
+registers = ["r10", "r11"]
+jump_address_on_true = 0x820CC610
+# Peace (botinv)
+
+[[midasm_hook]]
+address = 0x820CC808
+name = "PdHookTraitWeapons"
+registers = ["r10", "r11"]
+jump_address_on_true = 0x820CC80C
+# Rocket
+
+[[midasm_hook]]
+address = 0x82128B70
+name = "PdHookTraitSpeed"
+registers = ["r10", "r11"]
+jump_address_on_true = 0x82128B74
+# Turtle shield (chr_damage)
+
+[[midasm_hook]]
+address = 0x82128CE4
+name = "PdHookTraitSpeed"
+registers = ["r10", "r11"]
+jump_address_on_true = 0x82128CE8
+# Turtle shield (chr_damage)
+
 # ---- Graphics -----------------------------------------------------------------------
 
 # Aspect Ratio 4:3 (pd_aspect_ratio): optionsGetScreenRatio (sub_821DC2E0) answers

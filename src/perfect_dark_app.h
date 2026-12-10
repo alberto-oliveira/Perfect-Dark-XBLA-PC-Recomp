@@ -7990,6 +7990,31 @@ class PerfectDarkApp : public rex::ReXApp {
                        [b](int slot) { return sp::Allows(slot, sp::Behaviour(b)) ? 1 : 0; },
                        [b](int slot, int v) { sp::SetSwitch(slot, sp::Behaviour(b), v != 0); }, key});
       }
+      // Traits: one choice per group, "As Personality" first (what Change Type gives it).
+      const struct { const char* label; sp::Trait g; const char* key; } kTraits[] = {
+          {"Targeting", sp::kTargeting, "targeting"}, {"Speed", sp::kSpeedTrait, "speedtrait"},
+          {"Weapons", sp::kWeaponsTrait, "weapons"}, {"Nerve", sp::kNerve, "nerve"}};
+      for (const auto& t : kTraits) {
+        const int g = t.g;
+        std::vector<std::string> names = {"As Personality"};
+        for (const auto& c : sp::TraitChoices(g)) names.push_back(c.name);
+        out.push_back({t.label, names,
+                       [g](int slot) {
+                         const int v = sp::TraitOf(slot, g, SimType(slot));
+                         if (v == sp::kAsType) return 0;
+                         const auto& choices = sp::TraitChoices(g);
+                         for (size_t i = 0; i < choices.size(); ++i) {
+                           if (choices[i].type == v) return int(i) + 1;
+                         }
+                         return 0;
+                       },
+                       [g](int slot, int v) {
+                         const auto& choices = sp::TraitChoices(g);
+                         const int value = v <= 0 || v > int(choices.size()) ? sp::kAsType : choices[size_t(v - 1)].type;
+                         sp::SetTrait(slot, g, SimType(slot), value);
+                       },
+                       t.key});
+      }
       // Tuning: 50% to 200% of what its difficulty gives it.
       std::vector<std::string> percents;
       for (int p = sp::kTuningMin; p <= sp::kTuningMax; p += sp::kTuningStep) percents.push_back(std::to_string(p) + "%");
@@ -8034,9 +8059,18 @@ class PerfectDarkApp : public rex::ReXApp {
     return rows;
   }
 
+  // Simulant `slot`'s personality (config +111), for the trait rows.
+  static uint8_t SimType(int slot) {
+    PerfectDarkApp* app = current_instance_;
+    auto* mem = (app && app->runtime()) ? app->runtime()->memory() : nullptr;
+    if (!mem || slot < 0 || slot >= pd::sim_profiles::kSlots) return 0;
+    return mem->virtual_membase()[pd::characters::BotConfig(slot) + pd::characters::kBotConfigType];
+  }
+
   // Randomize (the dialog's last row, and pd_sims_random_behaviours for new simulants).
   static void RandomizeSimBehaviours(int slot) {
     pd::sim_profiles::RandomizeSwitches(slot);
+    pd::sim_profiles::RandomizeTraits(slot, SimType(slot));
     REXLOG_INFO("[charcust] simulant {} randomized: {}", slot, pd::sim_profiles::Describe(slot));
   }
 

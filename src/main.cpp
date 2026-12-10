@@ -3915,6 +3915,41 @@ double PdSimRunSpeed(const uint8_t* base, uint32_t chr, double speed) {
   return speed * double(pct) / 100.0;
 }
 
+// Traits (pd_sim_profiles.h): the personality (+111 of the config at `config`) one of
+// the simulant code's "type == N" checks sees. `group` is the trait group the check
+// belongs to (the toml lists each site with its group); -1 is the one check that
+// tests Turtle and Shield together (bot_tick_unpaused's shield). A config that is not
+// a simulant's passes its personality through.
+uint8_t PdTraitSite(const uint8_t* base, uint32_t config, int group) {
+  namespace sp = pd::sim_profiles;
+  const uint8_t type = base[config + 111];
+  const int slot = sp::SlotOfConfig(config);
+  if (slot < 0) return type;
+  uint8_t seen;
+  if (group >= 0) {
+    seen = sp::TraitType(slot, group, type);
+  } else if (sp::TraitType(slot, sp::kSpeedTrait, type) == sp::kTypeTurtle) {
+    seen = sp::kTypeTurtle;
+  } else {
+    seen = sp::TraitType(slot, sp::kWeaponsTrait, type) == sp::kTypeShield ? sp::kTypeShield : sp::kTypeGeneral;
+  }
+  // TEMP_CHARCUST: each change of what a group's checks see, so a test sees the traits
+  // reach them (moved to the debug bank in the cleanup).
+  static int logged[sp::kSlots][sp::kTraitCount + 1];
+  static bool primed = false;
+  if (!primed) {
+    for (auto& row : logged)
+      for (int& v : row) v = -1;
+    primed = true;
+  }
+  const int key = (type << 8) | seen;
+  if (logged[slot][group + 1] != key) {
+    logged[slot][group + 1] = key;
+    REXLOG_INFO("[charcust] sim slot {} trait group {}: type {} -> {}", slot, group, type, seen);
+  }
+  return seen;
+}
+
 // Around the gun tick (bgun_tick_gameplay2, called at 0x820FC798; 0x820FC79C after it):
 // the local player's gun runs slower (fire rate, charge, reload).
 void PdSlowGunClock(uint8_t* base) {

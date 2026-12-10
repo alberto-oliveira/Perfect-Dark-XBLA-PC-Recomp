@@ -107,6 +107,7 @@ void PdSimsNoteDamage(const uint8_t* base, uint32_t victim, uint32_t attacker_pr
 void PdSimTune(uint8_t* base, uint32_t chr, bool aim);
 void PdSimUntune(uint8_t* base, bool aim);
 double PdSimRunSpeed(const uint8_t* base, uint32_t chr, double speed);
+uint8_t PdTraitSite(const uint8_t* base, uint32_t config, int group);
 
 namespace {
 // The calling guest thread's full context and guest memory, for a hook that needs
@@ -312,13 +313,46 @@ void PdHookSimRunSpeed(PPCRegister& f1, PPCRegister& r31) {
   f1.f64 = PdSimRunSpeed(HookBase(), r31.u32, f1.f64);
 }
 
+// Traits (main.cpp PdTraitSite): each hook stands in for one "lbz rD,111(rA)", the
+// load of a simulant's personality from its config (rA), and puts in rD what that
+// check should see instead; the toml then jumps over the load. The "Same" versions
+// are for the sites where rD and rA are one register.
+bool PdHookTraitTargeting(PPCRegister& rd, PPCRegister& ra) {
+  rd.u64 = PdTraitSite(HookBase(), ra.u32, pd::sim_profiles::kTargeting);
+  return true;
+}
+bool PdHookTraitTargetingSame(PPCRegister& r) {
+  r.u64 = PdTraitSite(HookBase(), r.u32, pd::sim_profiles::kTargeting);
+  return true;
+}
+bool PdHookTraitSpeed(PPCRegister& rd, PPCRegister& ra) {
+  rd.u64 = PdTraitSite(HookBase(), ra.u32, pd::sim_profiles::kSpeedTrait);
+  return true;
+}
+bool PdHookTraitWeapons(PPCRegister& rd, PPCRegister& ra) {
+  rd.u64 = PdTraitSite(HookBase(), ra.u32, pd::sim_profiles::kWeaponsTrait);
+  return true;
+}
+bool PdHookTraitNerve(PPCRegister& rd, PPCRegister& ra) {
+  rd.u64 = PdTraitSite(HookBase(), ra.u32, pd::sim_profiles::kNerve);
+  return true;
+}
+bool PdHookTraitTurtleShieldSame(PPCRegister& r) {
+  r.u64 = PdTraitSite(HookBase(), r.u32, -1);
+  return true;
+}
+
 // A new simulant (the end of mp_create_bot_from_profile sub_821CE8E0, r29 = its slot
 // x 116): with pd_sims_random_look on, a random body and head instead of the game's.
-// With pd_sims_random_behaviours on, random behaviour switches too.
+// With pd_sims_random_behaviours on, random behaviour switches and traits too.
 void PdHookSimCreated(PPCRegister& r29) {
   const int n = int(r29.u32 / pd::characters::kBotConfigSize);
   if (PdSimsRandomLook()) pd::characters::RandomizeLook(HookBase(), n, PdMixHeads(), PdExtraAllMultiplayer());
-  if (PdSimsRandomBehaviours()) pd::sim_profiles::RandomizeSwitches(n);
+  if (PdSimsRandomBehaviours()) {
+    pd::sim_profiles::RandomizeSwitches(n);
+    pd::sim_profiles::RandomizeTraits(
+        n, HookBase()[pd::characters::BotConfig(n) + pd::characters::kBotConfigType]);
+  }
 }
 bool PdHookAllCheats(PPCRegister& r3) {
   if (!PdExtraAllCheats()) return false;
