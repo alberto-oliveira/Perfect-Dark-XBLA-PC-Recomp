@@ -1,0 +1,20 @@
+# Scenario "ragdoll-statue", client: looks at the simulant the host kills. Runs after
+# lobby-client.txt.
+
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+cvar pd_ragdoll_log true
+cvar pd_ragdoll_freeze true
+waitsignal killed 1 90
+tp near bot0 220
+face bot0 -20
+wait 1500
+shot statue-client-1
+stick 32000 0 700
+face bot0 -20
+wait 200
+shot statue-client-2
+signal client-shots
+wait 8000
+log ragdoll-statue: END

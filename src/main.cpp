@@ -723,6 +723,9 @@ REXCVAR_DEFINE_INT32(pd_ragdoll_probe, 0, "PerfectDark",
 REXCVAR_DEFINE_INT32(pd_ragdoll_probe_mtx, 1, "PerfectDark",
                      "TEMP_RAGDOLL_PROBE: the joint matrix to bend (1 = waist, 0 = neck)");
 REXCVAR_DEFINE_BOOL(pd_ragdoll_log, false, "PerfectDark", "TEMP_RAGDOLL: log the body models and deaths");
+REXCVAR_DEFINE_BOOL(pd_ragdoll_freeze, false, "PerfectDark",
+                    "TEMP_RAGDOLL_FREEZE: a dying body keeps the pose it had when it began to die");
+REXCVAR_DEFINE_BOOL(pd_ragdoll, true, "PerfectDark", "Ragdolls: dying characters fall as limp bodies");
 
 REXCVAR_DEFINE_INT32(pd_aim_sensitivity, 100, "PerfectDark",
                      "Mouse turn speed while aiming (Aim button held), in percent of Mouse Sensitivity "

@@ -234,3 +234,9 @@ Then tuning from the user's feedback.
   
   Step 4 will take the push from the player-hit message (chr_damage's send `sub_822ABD68` / replay `sub_821274A0`: attacker and victim on every PC) or from the death animation's own motion.
 - Players: action 25 at the start of the match; a player's death is checked in step 4.
+
+### Step 2: statue (2026-12-11, scenario `ragdoll-statue`): PASS
+- With `pd_ragdoll_freeze`, both PCs log `start`, then `capture` on the same frame (ACT_DIE), then `end ... up` at the respawn, about 5.4 s later. The captured root is at the prop position on both PCs, within 10 units.
+- The screenshots show the body standing in its first death pose through the whole death animation. From three camera positions (host and client) it stays at the same spot with no drift, and the head stays attached.
+- A simulant drops its gun when it dies, so there is no held gun to follow. The name tag shows over whatever the crosshair aims at, not over the body.
+- Killing a moving simulant from a script takes several short bursts with re-aiming (`tp near bot0 110`, `face bot0`, `trig 0 255 450`, × 4).

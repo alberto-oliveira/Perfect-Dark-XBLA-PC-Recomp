@@ -38,6 +38,8 @@
 REXCVAR_DECLARE(int32_t, pd_ragdoll_probe);      // TEMP_RAGDOLL_PROBE: bend angle in degrees, 0 = off
 REXCVAR_DECLARE(int32_t, pd_ragdoll_probe_mtx);  // TEMP_RAGDOLL_PROBE: which matrix to bend
 REXCVAR_DECLARE(bool, pd_ragdoll_log);           // TEMP_RAGDOLL: research logs
+REXCVAR_DECLARE(bool, pd_ragdoll_freeze);        // TEMP_RAGDOLL_FREEZE: dying bodies keep their first pose
+REXCVAR_DECLARE(bool, pd_ragdoll);               // ragdolls on dying characters
 
 namespace pd::ragdoll {
 
@@ -284,6 +286,96 @@ inline void LogActions(const uint8_t* base) {
   }
 }
 
+// ---- The skeleton of a body model ----------------------------------------------------------------
+// Built once per modeldef from its node tree. Every matrix belongs to a joint: the node
+// that owns it (a POSITION node's extra matrices, e.g. the elbow's 15 and 16, belong to
+// its joint). The ragdoll moves joints; every matrix then follows its joint.
+constexpr int kMaxMatrices = 32;
+constexpr int kHumanSkel = 9;  // skel->skel of every human body (step 1's log)
+
+struct Skeleton {
+  bool ok = false;
+  int nummatrices = 0;
+  int joint_of[kMaxMatrices];   // matrix -> the primary matrix of its joint (the joint's id)
+  int parent_of[kMaxMatrices];  // joint id -> its parent joint's id, -1 for the root
+  std::vector<int> joints;      // the joint ids, parents before children
+  int root = -1;
+};
+
+inline const Skeleton& SkeletonOf(const uint8_t* base, uint32_t modeldef) {
+  static std::unordered_map<uint32_t, Skeleton> cache;
+  auto it = cache.find(modeldef);
+  if (it != cache.end()) return it->second;
+  Skeleton& sk = cache[modeldef];
+  const uint32_t skel = pl::LoadU32(base, modeldef + kDefSkel);
+  sk.nummatrices = pl::LoadS16(base, modeldef + kDefNumMatrices);
+  if (!pd::chr::Plausible(skel) || pl::LoadS16(base, skel) != kHumanSkel || sk.nummatrices <= 0 ||
+      sk.nummatrices > kMaxMatrices)
+    return sk;  // not a human body: it keeps its death animation
+  for (int i = 0; i < kMaxMatrices; ++i) sk.joint_of[i] = sk.parent_of[i] = -1;
+  const std::vector<Node> nodes = WalkNodes(base, modeldef);
+  for (const Node& n : nodes) {
+    const int id = n.mtx[0];
+    if (id < 0 || id >= sk.nummatrices) continue;
+    if (sk.root < 0) sk.root = id;  // the first owner in walk order: the CHRINFO root
+    sk.joints.push_back(id);
+    sk.parent_of[id] = n.parent >= 0 ? nodes[size_t(n.parent)].mtx[0] : -1;
+    for (int m : n.mtx)
+      if (m >= 0 && m < sk.nummatrices) sk.joint_of[m] = id;
+  }
+  for (int m = 0; m < sk.nummatrices; ++m)
+    if (sk.joint_of[m] < 0) sk.joint_of[m] = sk.root;  // (none seen; just in case)
+  sk.ok = sk.root >= 0 && sk.joints.size() >= 10;
+  return sk;
+}
+
+// ---- A ragdoll body ------------------------------------------------------------------------------
+// The pose is kept in WORLD space, so it stays put while the camera moves:
+//   world = camera-space matrix * inverse(rendermtx), and back: camera = world * rendermtx.
+// At capture each matrix c is stored relative to its joint j: local[c] = W[c] * inverse(W[j]).
+// Later, with the joint's new world matrix J[j], the matrix is local[c] * J[j].
+struct Body {
+  uint32_t chr = 0;
+  uint32_t modeldef = 0;
+  bool captured = false;
+  uint32_t started = 0;              // level frame of the death
+  pl::Vec start_pos;                 // the prop position at the death (a jump = respawn)
+  Mtx local[kMaxMatrices];           // matrix relative to its joint (set at capture)
+  Mtx joint[kMaxMatrices];           // each joint's current world matrix (by joint id)
+};
+
+inline std::unordered_map<uint32_t, Body>& Bodies() {
+  static std::unordered_map<uint32_t, Body> bodies;
+  return bodies;
+}
+
+// The first frame a dying body is on screen: keep its animated pose, in world space.
+inline void Capture(const uint8_t* base, Body& b, const Skeleton& sk, uint32_t matrices, const Mtx& render_inv) {
+  Mtx world[kMaxMatrices];
+  for (int m = 0; m < sk.nummatrices; ++m) world[m] = Mul(LoadMtx(base, matrices + uint32_t(m) * 64), render_inv);
+  for (int m = 0; m < sk.nummatrices; ++m) {
+    const int j = sk.joint_of[m];
+    Mtx joint_inv;
+    if (!Inverse(world[j], &joint_inv)) return;  // stays uncaptured; tried again next frame
+    b.local[m] = Mul(world[m], joint_inv);
+  }
+  for (int j : sk.joints) b.joint[j] = world[j];
+  b.captured = true;
+  if (REXCVAR_GET(pd_ragdoll_log)) {
+    REXLOG_INFO("[ragdoll] capture chr {:08X} at frame {} ({} matrices, root at {:.1f} {:.1f} {:.1f})", b.chr,
+                pl::LoadU32(base, pl::kLevelFrames), sk.nummatrices, world[sk.root].m[3][0], world[sk.root].m[3][1],
+                world[sk.root].m[3][2]);
+  }
+}
+
+// Every frame the body is on screen: write its pose over the animation's.
+inline void WritePose(uint8_t* base, const Body& b, const Skeleton& sk, uint32_t matrices, const Mtx& render) {
+  for (int m = 0; m < sk.nummatrices; ++m) {
+    const Mtx world = Mul(b.local[m], b.joint[sk.joint_of[m]]);
+    StoreMtx(base, matrices + uint32_t(m) * 64, Mul(world, render));
+  }
+}
+
 // ---- Entry points -------------------------------------------------------------------------------
 
 // chr_tick right after model_set_matrices_with_anim (0x82112DE4): r1 = its stack (the
@@ -291,7 +383,9 @@ inline void LogActions(const uint8_t* base) {
 inline void OnPose(uint8_t* base, uint32_t r1, uint32_t model, uint32_t chr) {
   const int probe = REXCVAR_GET(pd_ragdoll_probe);
   const bool log = REXCVAR_GET(pd_ragdoll_log);
-  if (!probe && !log) return;
+  auto& bodies = Bodies();
+  auto body = bodies.find(chr);
+  if (!probe && !log && body == bodies.end()) return;  // the usual case: nothing to do
   if (!pd::chr::Plausible(model) || pl::LoadU32(base, model + kModelChr) != chr) return;  // not a chr's body
   const uint32_t modeldef = pl::LoadU32(base, model + kModelDef);
   if (!pd::chr::Plausible(modeldef)) return;
@@ -302,14 +396,70 @@ inline void OnPose(uint8_t* base, uint32_t r1, uint32_t model, uint32_t chr) {
   const uint32_t rendermtx = pl::LoadU32(base, r1 + kRenderMtx);
   if (nummatrices <= 0 || nummatrices > 128 || !AnyGuestPtr(matrices) || !AnyGuestPtr(rendermtx)) return;
 
-  const std::vector<Node> nodes = WalkNodes(base, modeldef);
-  if (log) LogModelOnce(base, chr, model, modeldef, rendermtx, matrices, nummatrices, nodes);
-  if (probe) ProbeBend(base, matrices, nummatrices, nodes, REXCVAR_GET(pd_ragdoll_probe_mtx), float(probe));
+  if (log || probe) {
+    const std::vector<Node> nodes = WalkNodes(base, modeldef);
+    if (log) LogModelOnce(base, chr, model, modeldef, rendermtx, matrices, nummatrices, nodes);
+    if (probe) ProbeBend(base, matrices, nummatrices, nodes, REXCVAR_GET(pd_ragdoll_probe_mtx), float(probe));
+  }
+  if (body == bodies.end()) return;
+
+  Body& b = body->second;
+  const Skeleton& sk = SkeletonOf(base, modeldef);
+  if (!sk.ok || sk.nummatrices != nummatrices) return;
+  if (b.modeldef != modeldef) {  // a different body model than at capture (should not happen)
+    b.modeldef = modeldef;
+    b.captured = false;
+  }
+  const Mtx render = LoadMtx(base, rendermtx);
+  Mtx render_inv;
+  if (!Inverse(render, &render_inv)) return;
+  if (!b.captured) Capture(base, b, sk, matrices, render_inv);
+  if (b.captured) WritePose(base, b, sk, matrices, render);
 }
 
-// Once per game frame (PdTestPlayerTick).
+// Once per game frame (PdTestPlayerTick): starts a body for each character that begins to
+// die (ACT_DIE), ends it when the character is up again, has respawned or is gone.
 inline void Tick(uint8_t* base) {
-  if (REXCVAR_GET(pd_ragdoll_log)) LogActions(base);
+  const bool log = REXCVAR_GET(pd_ragdoll_log);
+  if (log) LogActions(base);
+  auto& bodies = Bodies();
+  const bool on = REXCVAR_GET(pd_ragdoll) && REXCVAR_GET(pd_ragdoll_freeze);  // step 2: statues only
+  const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
+
+  // End the bodies whose character is no longer dying or dead, has jumped (a respawn) or is gone.
+  for (auto it = bodies.begin(); it != bodies.end();) {
+    const uint32_t chr = it->first;
+    const char* why = nullptr;
+    if (!on) why = "off";
+    else if (frame < it->second.started) why = "new level";
+    else if (!pd::chr::IsLiveChr(base, chr)) why = "gone";
+    else if (!pd::chr::IsDown(base, chr)) why = "up";
+    else {
+      const pl::Vec at = pl::LoadVec(base, pd::chr::PropOfChr(base, chr) + pl::kPropPos);
+      const float dx = at.x - it->second.start_pos.x, dz = at.z - it->second.start_pos.z;
+      if (dx * dx + dz * dz > 300.0f * 300.0f) why = "moved";
+    }
+    if (why) {
+      if (log) REXLOG_INFO("[ragdoll] end chr {:08X} at frame {}: {}", chr, frame, why);
+      it = bodies.erase(it);
+    } else {
+      ++it;
+    }
+  }
+  if (!on) return;
+
+  // Start a body for each character that has just begun to die.
+  for (int i = 0; i < pd::chr::ChrCount(base); ++i) {
+    const uint32_t chr = pl::LoadU32(base, pd::chr::kMpAllChrPtrs + uint32_t(i) * 4);
+    if (!pd::chr::IsLiveChr(base, chr) || bodies.count(chr)) continue;
+    if (int8_t(base[chr + pd::chr::kChrActionType]) != 4) continue;  // ACT_DIE
+    Body b;
+    b.chr = chr;
+    b.started = frame;
+    b.start_pos = pl::LoadVec(base, pd::chr::PropOfChr(base, chr) + pl::kPropPos);
+    bodies[chr] = b;
+    if (log) REXLOG_INFO("[ragdoll] start chr {:08X} ({}) at frame {}", chr, i, frame);
+  }
 }
 
 }  // namespace pd::ragdoll
