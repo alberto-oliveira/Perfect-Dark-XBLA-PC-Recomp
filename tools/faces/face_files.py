@@ -36,6 +36,7 @@ from xbla_format import read_mesh, write_mesh  # noqa: E402
 
 FIRST_FILE = 0x2A0
 FIRST_SLOT = 0xD20
+GLASSES_TEXTURE = 0x1306  # the sunglasses most heads wear
 SLOTS = 18
 
 
@@ -76,6 +77,7 @@ def main():
     ap.add_argument('-o', '--out', required=True)
     ap.add_argument('--name', help='the name faces.toml gives the face (default: "Face <slot + 1>")')
     ap.add_argument('--install', action='append', default=[])
+    ap.add_argument('--keep-glasses', action='store_true', help="keep the donor's sunglasses (texture 0x1306)")
     a = ap.parse_args()
     if not 0 <= a.slot < SLOTS: sys.exit(f'the slot must be 0-{SLOTS - 1}')
     d = donors().get(a.donor)
@@ -93,6 +95,17 @@ def main():
             s['texture'] = (s['texture'] & 0x8000) | tex_slot
             retextured += 1
     if not retextured: sys.exit(f'mesh 0x{mesh_id:04X} has no sub-mesh with texture 0x{face_tex:04X}')
+    # Most heads wear sunglasses: a sub-mesh drawing texture 0x1306 over the eyes. Unless
+    # --keep-glasses, it is collapsed to one triangle with all three corners on the same
+    # vertex, which draws nothing; the tables stay as they are (a group the head's display
+    # list links keeps its sub-mesh, and no draw is ever empty).
+    glasses = 0
+    for s in mesh['subs']:
+        if s['texture'] & 0x7FFF == GLASSES_TEXTURE and not a.keep_glasses:
+            i = 3 * s['first']
+            mesh['indices'][i:i + 3] = [mesh['indices'][i]] * 3
+            s['count'] = 1
+            glasses += 1
     open(os.path.join(a.out, f'file_{new_mesh:04X}.bin'), 'wb').write(write_mesh(mesh))
 
     # The N64 head file, linked to the new mesh.
@@ -106,7 +119,8 @@ def main():
     subprocess.check_call([sys.executable, '-I', os.path.join(MODELS, 'texpack.py'), a.raw, f'{tex_slot:X}', *image,
                            '--slot', f'{face_tex:X}', '-o', os.path.join(a.out, f'tex_{tex_slot:04X}.bin')])
     print(f'face slot {a.slot} (donor head {a.donor}): N64 file 0x{new_n64:04X} ({changed} links), '
-          f'mesh 0x{new_mesh:04X} ({retextured} sub-mesh retextured), texture slot 0x{tex_slot:04X}')
+          f'mesh 0x{new_mesh:04X} ({retextured} sub-mesh retextured, {glasses} sunglasses removed), '
+          f'texture slot 0x{tex_slot:04X}')
 
     names = [f'file_{new_n64:04X}.bin', f'file_{new_mesh:04X}.bin', f'tex_{tex_slot:04X}.bin',
              f'tex_{tex_slot:04X}.hdr']
