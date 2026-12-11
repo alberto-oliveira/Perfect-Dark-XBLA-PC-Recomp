@@ -263,3 +263,18 @@ Then tuning from the user's feedback.
   - The client sees the host's body slumped against stairs with its rocket launcher still in hand.
   - A player never sees their own body: the multiplayer death camera is the dead player's own first-person view.
 - **Ground fallback fixed.** A body blown into the air keeps the game's ground (believed down to 1000 units below the feet). Before, it was put at the feet, and such bodies stopped 77 units above the floor.
+
+### Step 5: floors, walls, budget (2026-12-11, scenario `ragdoll-walls`): PASS
+- **Floors.** Each joint has its own floor from `cd_find_ground_at_cyl_ct`, asked from 30 units above it, every 4 frames (in turn) or after moving 8 units.
+- **Walls and doors.** A joint that moves more than 0.75 units in a step is line-tested (`cd_test_los_oobok_findclosest_autoflags`, walls/floors, doors and glass). On a hit it stops 2 units off the surface and loses its speed into it.
+- **Rooms.** The body's rooms are refreshed from the waist every 15 frames (`sub_82108488`).
+- **Budget.** 64 queries a frame for all bodies together.
+- **Results** (2 PCs):
+
+  | Death | Result |
+  |---|---|
+  | Against a wall | The body lies along the wall's base with no joint through it |
+  | On the raised floor (-480) | It sleeps at -474 (floor + 6) instead of hanging where it died, crumpled against the wall there |
+
+- **Cost.** 26-58 µs a frame on average, 200 µs at most, about 10 queries a frame with one body awake.
+- **Not done:** one-way limits for knees and elbows (only minimum distances keep them from folding flat). To be judged in the hands-on.

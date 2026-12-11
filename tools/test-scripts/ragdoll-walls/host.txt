@@ -1,0 +1,68 @@
+# Scenario "ragdoll-walls" (ragdoll mod, step 5: floors and walls), 2 copies + 2
+# simulants. Runs after lobby-host.txt.
+#   1. Wall: the host backs into a wall, stands bot0 there (back to the wall) with
+#      `hurt bot0 here`, steps 150 forward and shoots it: the body is thrown into the wall.
+#   2. Raised floor: the same on the raised spot at -308 -382 -707 (the flat floor of
+#      step 3 left bodies hanging at the height they died at).
+# Pass: no joint goes through the wall in the client's screenshots, every body sleeps
+# with its lowest joint 6 above its joints' floors, and the cost log stays under 500 us.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Ready / Start
+waitmenu none 60
+cvar pd_ragdoll_log true
+wait 4000
+give 19                   # Shotgun
+equip 19
+wait 2500
+stick 0 -32000 2500       # back off until a wall stops us
+pos at-wall
+signal armed
+waitsignal watching 1 60
+hurt bot0 here
+tp near bot0 150
+face bot0
+trig 0 255 400
+wait 300
+face bot0
+trig 0 255 400
+signal wall-killed
+waitsignal client-wall 1 60
+wait 4000                 # bot0 respawns
+tp -308 -382 -707 0
+wait 500
+pos raised
+signal raised
+waitsignal watching-raised 1 60
+hurt bot0 here
+tp near bot0 150
+face bot0
+trig 0 255 400
+wait 300
+face bot0
+trig 0 255 400
+signal raised-killed
+waitsignal client-done 1 60
+wait 2000
+log ragdoll-walls: END

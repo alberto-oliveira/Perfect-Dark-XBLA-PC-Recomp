@@ -23,6 +23,7 @@
 #pragma once
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -34,6 +35,7 @@
 #include <rex/ppc/context.h>  // PPCContext, for calling the game's functions
 #include <rex/logging.h>
 
+#include "generated/default/perfect_dark_init.h"  // the game's functions (collision)
 #include "pd_chr.h"
 #include "pd_player.h"
 
@@ -434,6 +436,12 @@ struct Body {
   pl::Vec prev[kNumJoints];          // position one step ago (Verlet: velocity = p - prev)
   float ground = 0;                  // the floor's height under the body
   bool physics = false;              // set up (the first tick after the capture)
+  // Collision (step 5), by slot: each joint's own floor, and where it was asked.
+  float floor[kNumJoints];
+  pl::Vec floor_at[kNumJoints];
+  bool floor_asked[kNumJoints];
+  int16_t rooms[8];                  // the rooms the body is in, -1 ended (for the queries)
+  uint32_t rooms_frame = 0;
   bool asleep = false;
   int still = 0;                     // steps in a row with hardly any movement
 };
@@ -554,6 +562,17 @@ inline void SetUpPhysics(const uint8_t* base, Body& b) {
   b.ground = b.player ? pl::LoadF32(base, b.player + pl::kGround) : pl::LoadF32(base, b.chr + pd::chr::kChrGround);
   const float feet = std::min(b.p[kFootA].y, b.p[kFootB].y);
   if (!(b.ground > feet - 1000.0f && b.ground < feet + 30.0f)) b.ground = feet - kRadius;
+  for (int j = 0; j < kNumJoints; ++j) {
+    b.floor[j] = b.ground;  // until each joint's own floor is asked (UpdateFloors)
+    b.floor_asked[j] = false;
+  }
+  const uint32_t prop = pd::chr::PropOfChr(base, b.chr);
+  bool ended = false;
+  for (int i = 0; i < 8; ++i) {
+    const int16_t room = (ended || i == 7) ? int16_t(-1) : pl::LoadS16(base, prop + pl::kPropRooms + uint32_t(i) * 2);
+    if (room < 0) ended = true;
+    b.rooms[i] = room;
+  }
 
   // The starting speed: the death animation's, scaled by pd_ragdoll_push. A speed is a
   // difference p - prev, so prev is set back by it.
@@ -590,18 +609,134 @@ inline void SatisfyLinks(Body& b) {
   }
 }
 
-inline void Step(Body& b) {
+// ---- Collision (step 5) -----------------------------------------------------------------------------
+// The game's own collision queries (N64 lib/collision.c), with points and room lists in
+// guest memory below the game's stack (scratch). They cost real time (the sniper found the
+// line test too slow for every dot every frame), so each frame has a budget shared by all
+// bodies, a joint's floor is asked again only every few frames or after it moved, and a
+// joint's path is line-tested only when it moved enough in that step.
+constexpr int kQueryBudget = 64;     // queries per frame for all bodies together
+constexpr int kFloorEvery = 4;       // frames between a joint's floor queries (staggered)
+constexpr float kFloorMove = 8.0f;   // ...or sooner, once it moved this far
+constexpr float kWallMove = 0.75f;   // a step shorter than this is not line-tested
+constexpr int kRoomsEvery = 15;      // frames between room list refreshes
+
+struct Collide {
+  PPCContext& ctx;
+  uint8_t* base;
+  uint32_t scratch;  // 0x400 below the game's stack: points at +0, +16, +32, +48, rooms at +64
+  int queries = 0;   // this frame's
+  bool Spare() const { return queries < kQueryBudget; }
+  PPCContext Call() {
+    PPCContext call = ctx;
+    call.r1.u64 = scratch - 0x200;  // the game's functions get stack below our scratch
+    return call;
+  }
+  void StoreRooms(const int16_t* rooms) {
+    for (int i = 0; i < 8; ++i) pl::StoreS16(base, scratch + 64 + uint32_t(i) * 2, rooms[i]);
+  }
+};
+
+// The rooms around `at`, searched outwards from the body's rooms (sub_82108488, as the
+// simulants' code uses it). The list is kept if the search finds nothing.
+inline void RefreshRooms(Collide& cd, Body& b, const pl::Vec& at) {
+  pl::StoreVec(cd.base, cd.scratch, at);
+  cd.StoreRooms(b.rooms);
+  PPCContext call = cd.Call();
+  call.r3.u64 = 0;
+  call.r4.u64 = cd.scratch;
+  call.r5.u64 = cd.scratch + 64;
+  sub_82108488(call, cd.base);
+  ++cd.queries;
+  if (pl::LoadS16(cd.base, cd.scratch + 64) < 0) return;
+  for (int i = 0; i < 8; ++i) b.rooms[i] = pl::LoadS16(cd.base, cd.scratch + 64 + uint32_t(i) * 2);
+}
+
+// The floor under `at` (cd_find_ground_at_cyl_ct sub_820E7CE8: the highest floor in a
+// small cylinder), asked from a little above, so a joint that sank in still finds it.
+// -100000 when there is none.
+inline float FloorUnder(Collide& cd, const Body& b, const pl::Vec& at) {
+  pl::StoreVec(cd.base, cd.scratch, {at.x, at.y + 30.0f, at.z});
+  cd.StoreRooms(b.rooms);
+  PPCContext call = cd.Call();
+  call.r3.u64 = cd.scratch;
+  call.f1.f64 = 5.0;  // the cylinder's radius
+  call.r5.u64 = cd.scratch + 64;
+  call.r6.u64 = 0;
+  call.r7.u64 = 0;
+  sub_820E7CE8(call, cd.base);
+  ++cd.queries;
+  return float(call.f1.f64);
+}
+
+// Is the way from `from` to `to` blocked by a wall, floor or door? If so, where and the
+// surface's normal (cd_test_los_oobok_findclosest_autoflags sub_820E4E88, then
+// cd_get_obstacle_pos sub_820DDDC0 and cd_get_obstacle_normal sub_820E7070, as the
+// Detonator's scorch marks use them).
+inline bool Blocked(Collide& cd, const Body& b, const pl::Vec& from, const pl::Vec& to, pl::Vec* hit, pl::Vec* normal) {
+  constexpr uint32_t kSurfaces = 0x20 | 0x02 | 0x10;  // CDTYPE_BG (walls, floors), DOORS, PATHBLOCKER (glass)
+  pl::StoreVec(cd.base, cd.scratch, from);
+  pl::StoreVec(cd.base, cd.scratch + 16, to);
+  cd.StoreRooms(b.rooms);
+  PPCContext call = cd.Call();
+  call.r3.u64 = cd.scratch;
+  call.r4.u64 = cd.scratch + 64;
+  call.r5.u64 = cd.scratch + 16;
+  call.r6.u64 = kSurfaces;
+  sub_820E4E88(call, cd.base);
+  ++cd.queries;
+  if (call.r3.s32 != 0) return false;  // 0 = it hit something
+  call.r3.u64 = cd.scratch + 32;
+  call.r4.u64 = 0;
+  call.r5.u64 = 0;
+  sub_820DDDC0(call, cd.base);
+  call.r3.u64 = cd.scratch + 48;
+  sub_820E7070(call, cd.base);
+  *hit = pl::LoadVec(cd.base, cd.scratch + 32);
+  *normal = Normalize(pl::LoadVec(cd.base, cd.scratch + 48));
+  return true;
+}
+
+// Keeps each joint's floor up to date, within the budget.
+inline void UpdateFloors(Collide& cd, Body& b, uint32_t frame) {
+  for (int j = 0; j < kNumJoints && cd.Spare(); ++j) {
+    const pl::Vec d = Sub(b.p[j], b.floor_at[j]);
+    const bool due = !b.floor_asked[j] || (frame + uint32_t(j)) % kFloorEvery == 0 ||
+                     d.x * d.x + d.z * d.z > kFloorMove * kFloorMove || std::fabs(d.y) > kFloorMove;
+    if (!due) continue;
+    const float f = FloorUnder(cd, b, b.p[j]);
+    b.floor_at[j] = b.p[j];
+    b.floor_asked[j] = true;
+    if (f > -99999.0f) b.floor[j] = f;  // none found (outside the rooms): keep the last one
+  }
+}
+
+inline void Step(Collide& cd, Body& b) {
   float moved = 0;
+  pl::Vec before[kNumJoints];
   for (int j = 0; j < kNumJoints; ++j) {
+    before[j] = b.p[j];
     const pl::Vec v = Scale(Sub(b.p[j], b.prev[j]), kDamping);
     b.prev[j] = b.p[j];
     b.p[j] = Add(b.p[j], v);
     b.p[j].y -= kGravity;
   }
+  // Walls and doors: a joint whose step crosses a surface stops on it, and loses its speed
+  // into it (prev is moved so the velocity p - prev keeps only the part along the surface).
+  for (int j = 0; j < kNumJoints && cd.Spare(); ++j) {
+    if (Length(Sub(b.p[j], before[j])) < kWallMove) continue;
+    pl::Vec hit, n;
+    if (!Blocked(cd, b, before[j], b.p[j], &hit, &n)) continue;
+    if (Dot(n, Sub(b.p[j], before[j])) > 0) n = Scale(n, -1.0f);  // face the way it came from
+    const pl::Vec v = Sub(b.p[j], b.prev[j]);
+    const pl::Vec along = Sub(v, Scale(n, Dot(v, n)));
+    b.p[j] = Add(hit, Scale(n, 2.0f));
+    b.prev[j] = Sub(b.p[j], Scale(along, 0.5f));
+  }
   for (int i = 0; i < kIterations; ++i) {
     SatisfyLinks(b);
     for (int j = 0; j < kNumJoints; ++j) {
-      const float floor = b.ground + (j == kNeck ? kNeckRadius : kRadius);
+      const float floor = b.floor[j] + (j == kNeck ? kNeckRadius : kRadius);
       if (b.p[j].y < floor) {
         b.p[j].y = floor;
         // Friction: drag prev towards p horizontally, which takes away sliding speed.
@@ -764,7 +899,7 @@ inline void OnPose(uint8_t* base, uint32_t r1, uint32_t model, uint32_t chr) {
 
 // Once per game frame (TickOnce): starts a body for each character that begins to
 // die (ACT_DIE), ends it when the character is up again, has respawned or is gone.
-inline void Tick(uint8_t* base) {
+inline void Tick(PPCContext& ctx, uint8_t* base) {
   const bool log = REXCVAR_GET(pd_ragdoll_log);
   if (log) LogActions(base);
   auto& bodies = Bodies();
@@ -797,18 +932,52 @@ inline void Tick(uint8_t* base) {
   // Physics: one step per 60th of a second of game time (lvupdate60freal, g_Vars+76).
   const float freal = pl::LoadF32(base, pl::kGVars + 76);
   const int steps = std::clamp(int(freal + 0.5f), 0, 4);
+  Collide cd{ctx, base, ctx.r1.u32 - 0x400};
+  const auto t0 = std::chrono::steady_clock::now();
+  int awake = 0;
   for (auto& [chr, b] : bodies) {
     if (!b.captured || freeze) continue;
     if (!b.physics) SetUpPhysics(base, b);
     if (b.asleep) continue;
-    for (int i = 0; i < steps; ++i) Step(b);
+    ++awake;
+    if (frame - b.rooms_frame >= kRoomsEvery && cd.Spare()) {
+      RefreshRooms(cd, b, b.p[kWaist]);
+      b.rooms_frame = frame;
+    }
+    if (steps > 0) UpdateFloors(cd, b, frame);
+    for (int i = 0; i < steps; ++i) Step(cd, b);
     RebuildJoints(b);
     if (b.asleep && log) {
-      float low = 1e9f;
-      for (int j = 0; j < kNumJoints; ++j) low = std::min(low, b.p[j].y);
+      float low = 1e9f, flo = 1e9f, fhi = -1e9f;
+      for (int j = 0; j < kNumJoints; ++j) {
+        low = std::min(low, b.p[j].y);
+        flo = std::min(flo, b.floor[j]);
+        fhi = std::max(fhi, b.floor[j]);
+      }
       const pl::Vec at = pl::LoadVec(base, pd::chr::PropOfChr(base, chr) + pl::kPropPos);
-      REXLOG_INFO("[ragdoll] asleep chr {:08X} at frame {}: ground {:.1f} lowest joint {:.1f} root {:.1f} {:.1f} {:.1f}, prop {:.1f} {:.1f} {:.1f}",
-                  chr, frame, b.ground, low, b.p[kRoot].x, b.p[kRoot].y, b.p[kRoot].z, at.x, at.y, at.z);
+      REXLOG_INFO("[ragdoll] asleep chr {:08X} at frame {}: ground {:.1f}, joints' floors {:.1f} to {:.1f}, lowest joint "
+                  "{:.1f}, root {:.1f} {:.1f} {:.1f}, prop {:.1f} {:.1f} {:.1f}",
+                  chr, frame, b.ground, flo, fhi, low, b.p[kRoot].x, b.p[kRoot].y, b.p[kRoot].z, at.x, at.y, at.z);
+    }
+  }
+
+  // TEMP_RAGDOLL: the cost, every 2 s while any body is awake.
+  {
+    static double total_us = 0, max_us = 0;
+    static int frames = 0, queries = 0, max_awake = 0;
+    const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count();
+    if (awake > 0) {
+      total_us += us;
+      max_us = std::max(max_us, us);
+      queries += cd.queries;
+      max_awake = std::max(max_awake, awake);
+      if (++frames >= 120) {
+        if (log)
+          REXLOG_INFO("[ragdoll] cost: {:.0f} us a frame on average, {:.0f} at most, {:.1f} queries a frame, up to {} bodies awake",
+                      total_us / frames, max_us, double(queries) / frames, max_awake);
+        total_us = max_us = 0;
+        frames = queries = max_awake = 0;
+      }
     }
   }
 
@@ -831,12 +1000,11 @@ inline void Tick(uint8_t* base) {
 
 // From chr_tick's start, which runs once per character per frame: Tick once per level frame.
 inline void TickOnce(PPCContext& ctx, uint8_t* base) {
-  (void)ctx;  // (the collision calls of step 5 will need it)
   static uint32_t last = 0xFFFFFFFF;
   const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
   if (frame == last) return;
   last = frame;
-  Tick(base);
+  Tick(ctx, base);
 }
 
 }  // namespace pd::ragdoll
