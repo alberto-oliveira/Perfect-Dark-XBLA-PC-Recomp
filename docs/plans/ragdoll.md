@@ -249,3 +249,17 @@ Then tuning from the user's feedback.
   - It ends at the respawn.
 - **Flat-floor limit** (seen in an earlier run). A simulant killed on a raised spot (root at y -323) stays at the floor read at death (-376), while the game's prop falls to -745. Step 5's per-joint ground queries fix this.
 - **Scripted kills.** Shooting a roaming simulant is unreliable: it sprints away, and a teleport can go through walls. The test verb `hurt bot0 here` (main.cpp, TEMP_RAGDOLL) leaves it one hit from death and stands it on the host's spot, facing the host's way. Then `tp near bot0 150`, `face bot0` and `trig` kill it at a known place. The client is the camera.
+
+### Step 4: deaths for everyone, push, lifetime (2026-12-11, scenario `ragdoll-deaths`): PASS
+- **Per-frame work** moved to a hook at chr_tick's start (0x82111FF4, `PdHookRagdollFrame`), run once per level frame. The player input step it used before does not run while this PC's player is dead.
+- **Player deaths.** A player's chr stays in ACT_BONDMULTI (25); its `player->isdead` is at **player+0xE0** in XBLA (the N64's 0xD8 + 8: `player_die_by_shooter` sub_820FD1F0 stores 1 at +224). It is set on every PC, the remote one 3 frames later.
+  - A body starts when isdead is set and ends when it clears (the respawn).
+  - Floor: `player->vv_ground` (+120).
+  - The test verb `giveup on|off` (holds the give-up key) gives a scripted player death.
+- **Starting speed.** The game picks the death animation from the hit, the same on every PC. It plays for a lead-in of 8 on-screen frames, and the ragdoll keeps its joints' speed × `pd_ragdoll_push` (150 %).
+  - Waist speeds seen: gun deaths 3-5 units per 60th, rocket deaths 7-9 (the body lands about 2 m away), give-up death about 0.
+  - The knees always get a 1.5 units-per-step kick forward, so a body that dies standing still folds instead of toppling like a plank.
+- **Results on both PCs.** Simulants (gun, rocket) and the host player (give-up) start, sleep on the floor and end at the respawn; no body is left over.
+  - The client sees the host's body slumped against stairs with its rocket launcher still in hand.
+  - A player never sees their own body: the multiplayer death camera is the dead player's own first-person view.
+- **Ground fallback fixed.** A body blown into the air keeps the game's ground (believed down to 1000 units below the feet). Before, it was put at the feet, and such bodies stopped 77 units above the floor.

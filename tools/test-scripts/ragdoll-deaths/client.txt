@@ -1,0 +1,41 @@
+# Scenario "ragdoll-deaths", client: watches the two simulants die, then watches the host give up.
+# Runs after lobby-client.txt.
+
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+cvar pd_ragdoll_log true
+waitsignal armed 1 90
+tp near bot0 280
+stick -32000 0 600        # out of the host's line of fire
+face bot0 -20
+signal watching
+waitsignal bot0-killed 1 60
+face bot0 -25
+shot deaths-client-bot0-0
+wait 600
+face bot0 -25
+shot deaths-client-bot0-1
+waitsignal bot1-killed 1 60
+face bot1 -25
+shot deaths-client-bot1-0
+wait 800
+face bot1 -25
+shot deaths-client-bot1-1
+signal client-bots
+waitsignal stand 1 60
+tp near Zqhost 200
+face Zqhost -20
+signal watching-host
+waitsignal host-killed 1 60
+face Zqhost -25
+shot deaths-client-host-0
+wait 600
+face Zqhost -25
+shot deaths-client-host-1
+wait 1200
+face Zqhost -25
+shot deaths-client-host-2
+signal client-done
+wait 9000
+log ragdoll-deaths: END

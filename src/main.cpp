@@ -726,6 +726,8 @@ REXCVAR_DEFINE_BOOL(pd_ragdoll_log, false, "PerfectDark", "TEMP_RAGDOLL: log the
 REXCVAR_DEFINE_BOOL(pd_ragdoll_freeze, false, "PerfectDark",
                     "TEMP_RAGDOLL_FREEZE: a dying body keeps the pose it had when it began to die");
 REXCVAR_DEFINE_BOOL(pd_ragdoll, true, "PerfectDark", "Ragdolls: dying characters fall as limp bodies");
+REXCVAR_DEFINE_INT32(pd_ragdoll_push, 150, "PerfectDark",
+                     "Ragdolls: how much of the death animation's speed a body keeps when it goes limp, in %");
 
 REXCVAR_DEFINE_INT32(pd_aim_sensitivity, 100, "PerfectDark",
                      "Mouse turn speed while aiming (Aim button held), in percent of Mouse Sensitivity "
@@ -5543,7 +5545,6 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   PdSwapPlayerTick(ctx, base);  // the Swap Mine: teleports, blasts, swaps
   PdSnipeTrailTick(ctx, base);  // the sniper's heat trails (Thermal)
   PdMapMechanicsTick(ctx, base);  // custom maps: teleporters, jump pads, zones
-  pd::ragdoll::Tick(base);        // ragdolls
 
   if (pl::g_track_frames > 0) {
     const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);

@@ -31,6 +31,7 @@
 #include <vector>
 
 #include <rex/cvar.h>
+#include <rex/ppc/context.h>  // PPCContext, for calling the game's functions
 #include <rex/logging.h>
 
 #include "pd_chr.h"
@@ -41,6 +42,7 @@ REXCVAR_DECLARE(int32_t, pd_ragdoll_probe_mtx);  // TEMP_RAGDOLL_PROBE: which ma
 REXCVAR_DECLARE(bool, pd_ragdoll_log);           // TEMP_RAGDOLL: research logs
 REXCVAR_DECLARE(bool, pd_ragdoll_freeze);        // TEMP_RAGDOLL_FREEZE: dying bodies keep their first pose
 REXCVAR_DECLARE(bool, pd_ragdoll);               // ragdolls on dying characters
+REXCVAR_DECLARE(int32_t, pd_ragdoll_push);       // % of the death animation's speed the body keeps
 
 namespace pd::ragdoll {
 
@@ -231,6 +233,20 @@ inline void ProbeBend(uint8_t* base, uint32_t matrices, int nummatrices, const s
   }
 }
 
+// ---- Players ------------------------------------------------------------------------------------
+// bool player->isdead: a u32 (big-endian, so its low byte is +3). N64 0xD8, but XBLA's player
+// has 8 more bytes before it: player_die_by_shooter (sub_820FD1F0) stores 1 at +224.
+constexpr uint32_t kPlayerIsDead = 0xE0;
+
+// The player whose body `chr` is, 0 for a simulant.
+inline uint32_t PlayerOfChr(const uint8_t* base, uint32_t chr) {
+  for (int n = 0; n < 8; ++n) {
+    const uint32_t player = pl::Player(base, n);
+    if (player && pl::PropOf(base, player) == pd::chr::PropOfChr(base, chr)) return player;
+  }
+  return 0;
+}
+
 // ---- TEMP_RAGDOLL research logs ---------------------------------------------------------------
 // Once per body model: the node tree with each matrix owner, its parent owner and its
 // position in the WORLD (the camera matrix undone), next to the chr's prop position.
@@ -272,16 +288,18 @@ inline void LogActions(const uint8_t* base) {
   for (int i = 0; i < pd::chr::ChrCount(base); ++i) {
     const uint32_t chr = pl::LoadU32(base, pd::chr::kMpAllChrPtrs + uint32_t(i) * 4);
     if (!pd::chr::IsLiveChr(base, chr)) continue;
-    const int action = int8_t(base[chr + pd::chr::kChrActionType]);
+    const uint32_t player = PlayerOfChr(base, chr);
+    const int dead = player ? (base[player + kPlayerIsDead + 3] ? 1 : 0) : 0;
+    const int action = int8_t(base[chr + pd::chr::kChrActionType]) * 8 + dead;  // a change of either is logged
     auto it = last_action.find(chr);
     if (it != last_action.end() && it->second == action) continue;
     last_action[chr] = action;
     const pl::Vec at = pl::LoadVec(base, pd::chr::PropOfChr(base, chr) + pl::kPropPos);
     const pl::Vec push = pl::LoadVec(base, chr + kChrDieExtraSpeed);
     REXLOG_INFO(
-        "[ragdoll] frame {} chr {} ({:08X} {}) action {} lastshooter {} hitpart {} extraspeed {:.2f} {:.2f} {:.2f} at "
+        "[ragdoll] frame {} chr {} ({:08X} {}) action {} isdead {} lastshooter {} hitpart {} extraspeed {:.2f} {:.2f} {:.2f} at "
         "{:.1f} {:.1f} {:.1f}",
-        pl::LoadU32(base, pl::kLevelFrames), i, chr, pd::chr::IsBot(base, chr) ? "bot" : "player", action,
+        pl::LoadU32(base, pl::kLevelFrames), i, chr, pd::chr::IsBot(base, chr) ? "bot" : "player", action / 8, action & 7,
         pl::LoadS16(base, chr + kChrLastShooter), int(base[chr + kChrHitPart]), push.x, push.y, push.z, at.x, at.y,
         at.z);
   }
@@ -391,11 +409,21 @@ inline const Skeleton& SkeletonOf(const uint8_t* base, uint32_t modeldef) {
 //   world = camera-space matrix * inverse(rendermtx), and back: camera = world * rendermtx.
 // At capture each matrix c is stored relative to its joint j: local[c] = W[c] * inverse(W[j]).
 // Later, with the joint's new world matrix J[j], the matrix is local[c] * J[j].
+constexpr int kLeadFrames = 8;  // the death animation's lead-in (about 0.13 s)
+
 struct Body {
   uint32_t chr = 0;
   uint32_t modeldef = 0;
   bool captured = false;
   uint32_t started = 0;              // level frame of the death
+  uint32_t player = 0;               // the player, for a player's body (0 for a simulant)
+  // The lead-in: the death animation plays for kLeadFrames on-screen frames, so the hit's
+  // reaction (picked by the game from the hit, the same on every PC) gives the ragdoll its
+  // starting speed. lead_pos keeps the joints' last animated positions (by joint id).
+  int lead = 0;
+  uint32_t lead_frame = 0;
+  pl::Vec lead_pos[kMaxMatrices];
+  pl::Vec vel[kMaxMatrices];         // speed at capture, units per 60th (by joint id)
   pl::Vec start_pos;                 // the prop position at the death (a jump = respawn)
   Mtx local[kMaxMatrices];           // matrix relative to its joint (set at capture)
   Mtx joint[kMaxMatrices];           // each joint's current world matrix (by joint id)
@@ -426,6 +454,14 @@ inline void Capture(const uint8_t* base, Body& b, const Skeleton& sk, uint32_t m
     b.local[m] = Mul(world[m], joint_inv);
   }
   for (int j : sk.joints) b.joint[j] = b.rest[j] = world[j];
+  const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
+  const float frames = float(std::clamp(int(frame - b.lead_frame), 1, 10));
+  for (int j : sk.joints) {
+    const pl::Vec at = {world[j].m[3][0], world[j].m[3][1], world[j].m[3][2]};
+    b.vel[j] = b.lead > 0 ? pl::Vec{(at.x - b.lead_pos[j].x) / frames, (at.y - b.lead_pos[j].y) / frames,
+                                    (at.z - b.lead_pos[j].z) / frames}
+                          : pl::Vec{};
+  }
   for (int slot = 0; slot < kNumJoints; ++slot) b.id[slot] = sk.id[slot];
   b.captured = true;
   if (REXCVAR_GET(pd_ragdoll_log)) {
@@ -458,6 +494,7 @@ constexpr float kFriction = 0.6f;    // horizontal velocity lost per step on the
 constexpr int kIterations = 4;       // constraint passes per step
 constexpr float kRadius = 6.0f;      // a joint's distance from the skin (keeps limbs above the floor)
 constexpr float kNeckRadius = 14.0f; // the head is round and big
+constexpr float kKneeKick = 1.5f;     // units per step: the knees' kick forward at the start
 constexpr float kSleepMove = 0.05f;  // a step's largest particle move that counts as still
 constexpr int kSleepSteps = 30;      // half a second still: the body sleeps
 
@@ -511,22 +548,30 @@ inline pl::Vec Translation(const Mtx& m) { return {m.m[3][0], m.m[3][1], m.m[3][
 // (for now: away from this PC's player, so the body falls; step 4 brings the real push).
 inline void SetUpPhysics(const uint8_t* base, Body& b) {
   for (int j = 0; j < kNumJoints; ++j) b.p[j] = b.prev[j] = Translation(b.rest[b.id[j]]);
-  b.ground = pl::LoadF32(base, b.chr + pd::chr::kChrGround);
+  // The floor under the body: a simulant's chr+0xB8, a player's vv_ground (player+120).
+  // A body blown into the air has its floor far below its feet, which is fine; only a
+  // value above the feet or absurdly far down is not believed.
+  b.ground = b.player ? pl::LoadF32(base, b.player + pl::kGround) : pl::LoadF32(base, b.chr + pd::chr::kChrGround);
   const float feet = std::min(b.p[kFootA].y, b.p[kFootB].y);
-  if (!(b.ground > feet - 60.0f && b.ground < feet + 30.0f)) b.ground = feet - kRadius;  // implausible: under the feet
+  if (!(b.ground > feet - 1000.0f && b.ground < feet + 30.0f)) b.ground = feet - kRadius;
 
-  const uint32_t me = pl::PropOf(base, pl::Player(base, 0));
-  if (me) {
-    pl::Vec away = Sub(b.p[kWaist], pl::LoadVec(base, me + pl::kPropPos));
-    away.y = 0;
-    away = Normalize(away);
-    // A velocity is a difference p - prev: moving prev back gives the particle speed.
-    for (int j : {kNeck, kShoulderA, kShoulderB, kWaist}) b.prev[j] = Sub(b.p[j], Scale(away, 3.0f));
-  }
+  // The starting speed: the death animation's, scaled by pd_ragdoll_push. A speed is a
+  // difference p - prev, so prev is set back by it.
+  const float push = float(REXCVAR_GET(pd_ragdoll_push)) / 100.0f;
+  for (int j = 0; j < kNumJoints; ++j) b.prev[j] = Sub(b.p[j], Scale(b.vel[b.id[j]], push));
+  // Limp legs: the knees always get a little kick forward (the way the body faces: its
+  // root's local z axis), so a body that died standing still folds instead of balancing
+  // on straight legs and toppling slowly like a plank.
+  const Mtx& root = b.rest[b.id[kRoot]];
+  pl::Vec forward = Normalize({root.m[2][0], 0.0f, root.m[2][2]});
+  for (int j : {kKneeA, kKneeB}) b.prev[j] = Sub(b.prev[j], Scale(forward, kKneeKick));
   b.physics = true;
   if (REXCVAR_GET(pd_ragdoll_log)) {
-    REXLOG_INFO("[ragdoll] physics chr {:08X}: ground {:.1f} (chr+0xB8 {:.1f}), feet {:.1f}, root {:.1f}", b.chr,
-                b.ground, pl::LoadF32(base, b.chr + pd::chr::kChrGround), feet, b.p[kRoot].y);
+    const pl::Vec v = b.vel[b.id[kWaist]];
+    REXLOG_INFO("[ragdoll] physics chr {:08X}: ground {:.1f} (chr+0xB8 {:.1f}), feet {:.1f}, root {:.1f}, waist speed "
+                "{:.2f} {:.2f} {:.2f} (lead-in {} frames)",
+                b.chr, b.ground, pl::LoadF32(base, b.chr + pd::chr::kChrGround), feet, b.p[kRoot].y, v.x, v.y, v.z,
+                b.lead);
   }
 }
 
@@ -698,11 +743,26 @@ inline void OnPose(uint8_t* base, uint32_t r1, uint32_t model, uint32_t chr) {
   const Mtx render = LoadMtx(base, rendermtx);
   Mtx render_inv;
   if (!Inverse(render, &render_inv)) return;
-  if (!b.captured) Capture(base, b, sk, matrices, render_inv);
+  if (!b.captured) {
+    const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
+    if (b.lead < kLeadFrames || frame == b.lead_frame) {
+      // Still in the lead-in: the animation draws; keep where the joints are.
+      if (frame != b.lead_frame) {
+        for (int j : sk.joints) {
+          const Mtx w = Mul(LoadMtx(base, matrices + uint32_t(j) * 64), render_inv);
+          b.lead_pos[j] = {w.m[3][0], w.m[3][1], w.m[3][2]};
+        }
+        b.lead_frame = frame;
+        ++b.lead;
+      }
+      return;
+    }
+    Capture(base, b, sk, matrices, render_inv);
+  }
   if (b.captured) WritePose(base, b, sk, matrices, render);
 }
 
-// Once per game frame (PdTestPlayerTick): starts a body for each character that begins to
+// Once per game frame (TickOnce): starts a body for each character that begins to
 // die (ACT_DIE), ends it when the character is up again, has respawned or is gone.
 inline void Tick(uint8_t* base) {
   const bool log = REXCVAR_GET(pd_ragdoll_log);
@@ -719,7 +779,7 @@ inline void Tick(uint8_t* base) {
     if (!on) why = "off";
     else if (frame < it->second.started) why = "new level";
     else if (!pd::chr::IsLiveChr(base, chr)) why = "gone";
-    else if (!pd::chr::IsDown(base, chr)) why = "up";
+    else if (it->second.player ? !base[it->second.player + kPlayerIsDead + 3] : !pd::chr::IsDown(base, chr)) why = "up";
     else {
       const pl::Vec at = pl::LoadVec(base, pd::chr::PropOfChr(base, chr) + pl::kPropPos);
       const float dx = at.x - it->second.start_pos.x, dz = at.z - it->second.start_pos.z;
@@ -752,18 +812,31 @@ inline void Tick(uint8_t* base) {
     }
   }
 
-  // Start a body for each character that has just begun to die.
+  // Start a body for each character that has just begun to die: a simulant goes to
+  // ACT_DIE; a player keeps ACT_BONDMULTI (25) and its player->isdead is set instead.
   for (int i = 0; i < pd::chr::ChrCount(base); ++i) {
     const uint32_t chr = pl::LoadU32(base, pd::chr::kMpAllChrPtrs + uint32_t(i) * 4);
     if (!pd::chr::IsLiveChr(base, chr) || bodies.count(chr)) continue;
-    if (int8_t(base[chr + pd::chr::kChrActionType]) != 4) continue;  // ACT_DIE
+    const uint32_t player = PlayerOfChr(base, chr);
+    if (player ? !base[player + kPlayerIsDead + 3] : int8_t(base[chr + pd::chr::kChrActionType]) != 4) continue;
     Body b;
     b.chr = chr;
+    b.player = player;
     b.started = frame;
     b.start_pos = pl::LoadVec(base, pd::chr::PropOfChr(base, chr) + pl::kPropPos);
     bodies[chr] = b;
-    if (log) REXLOG_INFO("[ragdoll] start chr {:08X} ({}) at frame {}", chr, i, frame);
+    if (log) REXLOG_INFO("[ragdoll] start chr {:08X} ({}{}) at frame {}", chr, i, player ? ", a player" : "", frame);
   }
+}
+
+// From chr_tick's start, which runs once per character per frame: Tick once per level frame.
+inline void TickOnce(PPCContext& ctx, uint8_t* base) {
+  (void)ctx;  // (the collision calls of step 5 will need it)
+  static uint32_t last = 0xFFFFFFFF;
+  const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
+  if (frame == last) return;
+  last = frame;
+  Tick(base);
 }
 
 }  // namespace pd::ragdoll

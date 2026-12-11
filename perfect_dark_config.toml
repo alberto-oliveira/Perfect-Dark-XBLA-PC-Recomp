@@ -1661,6 +1661,13 @@ address = 0x82112DE4
 name = "PdHookRagdollPose"
 registers = ["r1", "r22", "r29"]
 
+# Ragdolls: chr_tick sub_82111FE0 just after its stack frame is made (0x82111FF4). chr_tick
+# runs for every character every frame, on screen or not, and while this PC's player is
+# dead (the player input step does not), so the ragdolls' once-a-frame work starts here.
+[[midasm_hook]]
+address = 0x82111FF4
+name = "PdHookRagdollFrame"
+
 # botact_get_shoot_interval60 sub_820CD540 (r3 = the weapon, kept in r30) just after it
 # summed a shot function's unk24 + unk25 into r3 (0x820CD5A8): a simulant waits only that
 # between shots (16 frames for the rifle), so the sniper's recovery is added for it.

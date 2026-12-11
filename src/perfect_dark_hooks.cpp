@@ -1143,6 +1143,12 @@ void PdHookRagdollPose(PPCRegister& r1, PPCRegister& r22, PPCRegister& r29) {
   pd::ragdoll::OnPose(HookBase(), r1.u32, r22.u32, r29.u32);
 }
 
+// chr_tick's start (0x82111FF4), for every character every frame: the ragdolls' frame work,
+// once per level frame (pd_ragdoll.h).
+void PdHookRagdollFrame() {
+  pd::ragdoll::TickOnce(HookContext(), HookBase());
+}
+
 // The first-person hands' render (sub_821761F8 at 0x82176768; r28 = their tint, RGBA): under
 // the IR scanner it is 0xFF000080, red at half strength; under Thermal the heat orange.
 void PdHookSnipeHandColour(PPCRegister& r28) {
