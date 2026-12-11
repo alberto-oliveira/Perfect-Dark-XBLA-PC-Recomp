@@ -1344,10 +1344,11 @@ name = "PdHookSwapLocalThrow"
 
 # weapon_get_pickup_ammo_qty sub_8220CB10 at its exit (0x8220CD60; r3 = the rounds a weapon
 # pickup gives, r31 = the weapon object, 0 on its error path): it knows only the game's own
-# ammo types, so a Chronos pickup gives one clip (PdHookSlowPickupAmmo).
+# ammo types, so a Chronos pickup gives one clip and a Swap Mine pickup pd_swap_pickup_mines
+# (PdHookPickupAmount). Only ONE entry per address: a second one replaces the first.
 [[midasm_hook]]
 address = 0x8220CD60
-name = "PdHookSlowPickupAmmo"
+name = "PdHookPickupAmount"
 registers = ["r3", "r31"]
 
 # The gun renderer sub_821761F8 before it blends a charging Mauler's colour (`bl
@@ -1504,12 +1505,7 @@ address = 0x82170CE8
 name = "PdHookSwapMineMade"
 registers = ["r30"]
 
-# weapon_get_pickup_ammo_qty sub_8220CB10 at its exit (0x8220CD60; r3 = the rounds, r31 =
-# the weapon object): a Swap Mine pickup gives pd_swap_pickup_mines.
-[[midasm_hook]]
-address = 0x8220CD60
-name = "PdHookSwapPickupAmount"
-registers = ["r3", "r31"]
+# The Swap Mine's pickup amount: in the Chronos hook at 0x8220CD60 (PdHookPickupAmount).
 
 # bot_check_pickups (sub_820C3400): `cmplwi r11,31` after loading the weapon object's
 # number: a placed Swap Mine is skipped like a thrown remote mine (PdHookSwapBotCollect).
