@@ -1,8 +1,8 @@
 # Make a photo face (character customization, tools/faces/README.md).
 #
 # A face is a donor head whose face texture is replaced with a photo. This tool fits the
-# photo onto the donor texture: you click 5 landmarks (left eye, right eye, nose tip, left
-# and right mouth corner) on the photo, and the photo is warped so they land on the same
+# photo onto the donor texture: you click 5 landmarks (left eye, right eye, the bottom of
+# the nose, left and right mouth corner) on the photo (drag a box to zoom in first), and the photo is warped so they land on the same
 # landmarks of the donor texture, its colours pulled towards the donor's skin, and blended
 # in with a soft oval mask (the donor's hair, ears and neck stay). face_files.py then turns
 # the result into the game files.
@@ -33,59 +33,98 @@ from PIL import Image, ImageFilter, ImageOps
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODELS = os.path.join(os.path.dirname(HERE), 'models')
 DONORS = os.path.join(HERE, 'donors.json')
-LANDMARKS = ['left eye (centre)', 'right eye (centre)', 'nose tip', 'left mouth corner', 'right mouth corner']
+LANDMARKS = ['left eye (centre)', 'right eye (centre)', 'bottom of the nose (between the nostrils)',
+             'left mouth corner', 'right mouth corner']
 
 
 # --- Landmarks -------------------------------------------------------------------------
 
 def click_points(image, title):
     """Shows `image` (a PIL image) and returns the 5 landmarks clicked on it, in image
-    pixels. Left click places the next point, right click takes the last one back, Enter
-    (or closing the window once all 5 are placed) accepts."""
+    pixels. A click places the next point; dragging a box zooms in on it (the image is
+    then shown bigger, for precise clicks), Escape zooms back out; right click takes the
+    last point back; Enter accepts once all 5 are placed."""
     import tkinter as tk
     from PIL import ImageTk
 
-    scale = min(1.0, 900 / image.width, 800 / image.height)  # fit the window on screen
-    shown = image.resize((round(image.width * scale), round(image.height * scale)), Image.LANCZOS)
+    max_w, max_h = 900, 800  # the window's picture area
     root = tk.Tk()
     root.title(title)
     label = tk.Label(root, font=('Segoe UI', 12))
     label.pack()
-    canvas = tk.Canvas(root, width=shown.width, height=shown.height, cursor='crosshair')
+    canvas = tk.Canvas(root, width=max_w, height=max_h, cursor='crosshair', highlightthickness=0)
     canvas.pack()
-    photo = ImageTk.PhotoImage(shown)
-    canvas.create_image(0, 0, anchor='nw', image=photo)
-    points, marks = [], []
+    points = []                                      # in image pixels
+    view = [0.0, 0.0, float(image.width), float(image.height)]  # the shown part: x, y, w, h
+    state = {'scale': 1.0, 'photo': None, 'drag': None, 'box': None}
 
-    def refresh():
+    def to_screen(x, y):
+        return (x - view[0]) * state['scale'], (y - view[1]) * state['scale']
+
+    def to_image(sx, sy):
+        return view[0] + sx / state['scale'], view[1] + sy / state['scale']
+
+    def redraw():
+        x, y, w, h = view
+        scale = min(max_w / w, max_h / h)  # up or down: a small box is shown big
+        state['scale'] = scale
+        part = image.crop((round(x), round(y), round(x + w), round(y + h)))
+        shown = part.resize((max(1, round(w * scale)), max(1, round(h * scale))), Image.LANCZOS)
+        state['photo'] = ImageTk.PhotoImage(shown)  # kept, or Tk drops the picture
+        canvas.config(width=shown.width, height=shown.height)
+        canvas.delete('all')
+        canvas.create_image(0, 0, anchor='nw', image=state['photo'])
+        for i, (px, py) in enumerate(points):
+            sx, sy = to_screen(px, py)
+            canvas.create_oval(sx - 4, sy - 4, sx + 4, sy + 4, outline='red', width=2)
+            canvas.create_text(sx + 9, sy - 9, text=str(i + 1), fill='red', font=('Segoe UI', 11, 'bold'))
         if len(points) < len(LANDMARKS):
-            label.config(text=f'Click: {LANDMARKS[len(points)]}   (right click: undo)')
+            text = f'Click: {LANDMARKS[len(points)]}'
         else:
-            label.config(text='Done: press Enter (right click: undo)')
+            text = 'Done: press Enter'
+        label.config(text=text + '   (drag a box: zoom in, Esc: zoom out, right click: undo)')
 
-    def on_click(e):
-        if len(points) >= len(LANDMARKS): return
-        points.append((e.x / scale, e.y / scale))
-        r = 4
-        marks.append([canvas.create_oval(e.x - r, e.y - r, e.x + r, e.y + r, outline='red', width=2),
-                      canvas.create_text(e.x + 8, e.y - 8, text=str(len(points)), fill='red',
-                                         font=('Segoe UI', 11, 'bold'))])
-        refresh()
+    def on_press(e):
+        state['drag'] = (e.x, e.y)
+
+    def on_motion(e):
+        if not state['drag']: return
+        x0, y0 = state['drag']
+        if state['box']: canvas.delete(state['box'])
+        state['box'] = canvas.create_rectangle(x0, y0, e.x, e.y, outline='yellow', dash=(4, 2))
+
+    def on_release(e):
+        if not state['drag']: return
+        x0, y0 = state['drag']
+        state['drag'] = None
+        if state['box']: canvas.delete(state['box']); state['box'] = None
+        if abs(e.x - x0) > 8 and abs(e.y - y0) > 8:  # a box: zoom in on it
+            ax, ay = to_image(min(x0, e.x), min(y0, e.y))
+            bx, by = to_image(max(x0, e.x), max(y0, e.y))
+            ax, ay = max(0.0, ax), max(0.0, ay)
+            bx, by = min(float(image.width), bx), min(float(image.height), by)
+            if bx - ax >= 4 and by - ay >= 4: view[:] = [ax, ay, bx - ax, by - ay]
+        elif len(points) < len(LANDMARKS):           # a click: the next point
+            points.append(to_image(e.x, e.y))
+        redraw()
 
     def on_undo(_e):
-        if not points: return
-        points.pop()
-        for m in marks.pop(): canvas.delete(m)
-        refresh()
+        if points: points.pop(); redraw()
+
+    def on_zoom_out(_e):
+        view[:] = [0.0, 0.0, float(image.width), float(image.height)]
+        redraw()
 
     def on_done(_e=None):
         if len(points) == len(LANDMARKS): root.destroy()
 
-    canvas.bind('<Button-1>', on_click)
+    canvas.bind('<ButtonPress-1>', on_press)
+    canvas.bind('<B1-Motion>', on_motion)
+    canvas.bind('<ButtonRelease-1>', on_release)
     canvas.bind('<Button-3>', on_undo)
+    root.bind('<Escape>', on_zoom_out)
     root.bind('<Return>', on_done)
-    root.protocol('WM_DELETE_WINDOW', lambda: (on_done(), None) if len(points) == len(LANDMARKS) else root.destroy())
-    refresh()
+    redraw()
     root.mainloop()
     if len(points) != len(LANDMARKS): sys.exit('cancelled: 5 points are needed')
     return points
@@ -270,7 +309,7 @@ def main():
 
     m = sub.add_parser('make', parents=[common], help='make a face texture from a photo')
     m.add_argument('photo')
-    m.add_argument('--donor', type=int, default=63, help='the donor head number (default 63)')
+    m.add_argument('--donor', type=int, default=17, help='the donor head number (donors.json; default 17)')
     m.add_argument('-o', '--out', required=True, help='the face texture PNG to write')
     m.add_argument('--skin', type=float, default=0.6, help="0-1: how far the photo's colours move to the donor's (0.6)")
     m.add_argument('--feather', type=float, default=0.25, help='the mask edge softness, in eye distances (0.25)')

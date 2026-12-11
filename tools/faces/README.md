@@ -26,14 +26,16 @@ packages installed with `pip --user`. You also need the game unpacked with pdunp
 2. Run, with a free slot (0-17) and a name:
 
    ```
-   python tools\faces\make_face.py make photos\alex.jpg --donor 63 -o tools\faces\out\alex.png ^
+   python tools\faces\make_face.py make photos\alex.jpg --donor 17 -o tools\faces\out\alex.png ^
        --unpack F:\Workspace\pd-unpack --raw game\DataFiles\Textures.raw ^
        --slot 1 --name "Alex" --install game\DataFiles\override
    ```
 
-3. A window shows the photo: click, in order, the **left eye** (its centre), the **right
-   eye**, the **nose tip**, the **left mouth corner** and the **right mouth corner** ("left"
-   as seen in the picture). Right click takes the last point back; Enter accepts.
+3. A window shows the photo. Drag a box around the face to zoom in on it (Esc zooms back
+   out; you can zoom at any time). Then click, in order, the **left eye** (its centre), the
+   **right eye**, the **bottom of the nose** (where it meets the upper lip, between the
+   nostrils), the **left mouth corner** and the **right mouth corner** ("left" as seen in
+   the picture). Right click takes the last point back; Enter accepts.
 4. The tool warps the photo so those points land on the donor's, moves its colours toward
    the donor's skin, and blends it in with a soft oval (the donor's hair, ears and neck
    stay). It writes `alex.png` (the texture as the game stores it, upside down) and
@@ -67,8 +69,14 @@ release then ships that slot's four files and `faces.toml`.
 - the 5 landmarks on that texture (`points`, written by `make_face.py donor <head>`, which
   shows the texture upright to click on).
 
-Head 63 (a generic male head) is the only donor so far. Its eyes are separate dark
-geometry, so the photo's eyes don't show; the brows, nose, mouth and skin do. Finding a
+| Donor | What |
+|---|---|
+| 17 (default) | generic male, short dark hair |
+| 72 | generic male, short dark hair, broader face |
+| 63 | generic male; **wears sunglasses** (the photo's eyes don't show) |
+
+Most of the game's heads wear sunglasses: a separate sub-mesh drawing texture 0x1306 over
+the eyes. Good donors don't (their mesh draws only the face texture). Finding a
 new donor's files is described in `docs/research/character-customization.md` ("Photo
 faces").
 

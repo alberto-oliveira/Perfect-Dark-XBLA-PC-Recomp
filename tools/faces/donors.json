@@ -1,31 +1,87 @@
 {
-  "_about": "Donor heads for photo faces (tools/faces/face_files.py, make_face.py). Per head number (an index into g_HeadsAndBodies): its N64 head file, the XBLA mesh that file links, the face texture that mesh draws, and the 5 landmarks on that texture (pixels of the texture shown upright, as make_face.py shows it: left eye, right eye, nose tip, left and right mouth corner; make_face.py donor writes them).",
+  "_about": "Donor heads for photo faces (tools/faces/face_files.py, make_face.py). Per head number (an index into g_HeadsAndBodies): its N64 head file, the XBLA mesh that file links, the face texture that mesh draws, and the 5 landmarks on that texture (pixels of the texture shown upright, as make_face.py shows it: left eye, right eye, bottom of the nose (between the nostrils), left and right mouth corner; make_face.py donor writes them). Heads whose mesh also draws texture 0x1306 wear sunglasses (a separate sub-mesh over the eyes): the photo's eyes don't show on them.",
   "heads": {
+    "17": {
+      "name": "generic male, short dark hair (no glasses)",
+      "n64": "1A9",
+      "mesh": "983",
+      "face_texture": "138A",
+      "points": [
+        [
+          227.0,
+          184.5
+        ],
+        [
+          288.0,
+          184.5
+        ],
+        [
+          256.0,
+          251.0
+        ],
+        [
+          232.5,
+          290.0
+        ],
+        [
+          282.5,
+          290.5
+        ]
+      ]
+    },
+    "72": {
+      "name": "generic male, short dark hair, broad face (no glasses)",
+      "n64": "7C4",
+      "mesh": "96B",
+      "face_texture": "132B",
+      "points": [
+        [
+          220.0,
+          200.75
+        ],
+        [
+          293.75,
+          200.75
+        ],
+        [
+          256.0,
+          265.0
+        ],
+        [
+          225.5,
+          289.5
+        ],
+        [
+          287.5,
+          289.5
+        ]
+      ]
+    },
     "63": {
-      "name": "generic male (dev head)",
+      "name": "generic male (dev head; wears sunglasses)",
       "n64": "7C5",
       "mesh": "988",
       "face_texture": "138F",
       "points": [
         [
-          216.0,
-          186.5
+          218.25,
+          185.0
         ],
         [
-          289.5,
-          186.5
+          288.75,
+          185.0
         ],
         [
-          255.5,
-          247.0
+          256.0,
+          257.5
         ],
         [
-          228.0,
-          294.0
+          227.0,
+          293.75
         ],
         [
-          284.0,
-          294.0
+          282.5,
+          293.75
         ]
       ]
     }
