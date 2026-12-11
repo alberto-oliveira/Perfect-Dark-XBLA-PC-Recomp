@@ -939,12 +939,19 @@ void PdHookSlowAsMauler(PPCRegister& weapon) {
   PdHookCustomAsBase(weapon);
 }
 
-// weapon_get_pickup_ammo_qty (sub_8220CB10) at its exit (r3 = the rounds, r31 = the weapon
-// object, its weapon number at +92): a Chronos pickup gives one clip of its own ammo type,
-// which the game's table of pickup amounts does not know.
-void PdHookSlowPickupAmmo(PPCRegister& r3, PPCRegister& r31) {
-  if (r31.u32 == 0 || HookBase()[r31.u32 + 92] != pd::slow::kWeaponSlow) return;
-  r3.u64 = uint32_t(pd::slow::g_rules.clip);  // a pickup gives one clip
+// weapon_get_pickup_ammo_qty (sub_8220CB10) at its exit (0x8220CD60; r3 = the rounds, r31 =
+// the weapon object, its weapon number at +92, 0 on the error path). The game's table of
+// pickup amounts knows only its own ammo types, so the custom weapons with an ammo type of
+// their own set the amount here. ONE hook for all of them: the codegen keeps a single hook
+// per address (a second toml entry at the same address silently replaces the first).
+//   - Chronos: one clip of its own ammo type.
+//   - Swap Mine: pd_swap_pickup_mines (main.cpp PdSwapPickupAmount).
+void PdHookPickupAmount(PPCRegister& r3, PPCRegister& r31) {
+  if (r31.u32 != 0 && HookBase()[r31.u32 + 92] == pd::slow::kWeaponSlow) {
+    r3.u64 = uint32_t(pd::slow::g_rules.clip);  // a Chronos pickup gives one clip
+    return;
+  }
+  r3.u64 = PdSwapPickupAmount(HookBase(), r31.u32, r3.u32);  // unchanged unless a Swap Mine
 }
 
 // The gun renderer (sub_821761F8) just before it blends a charging Mauler's colour
@@ -1363,11 +1370,6 @@ void PdHookSwapAmmoNames(PPCRegister& r8) {
 // The local throw sub_8217EEA8, after its prologue: this PC's player is throwing now.
 void PdHookSwapLocalThrow() { pd::swap::g_local_throw_frame = pd::player::LoadU32(HookBase(), pd::player::kLevelFrames) + 1; }
 
-// weapon_get_pickup_ammo_qty (sub_8220CB10) at its exit (0x8220CD60; r3 = the rounds, r31 =
-// the weapon object): a Swap Mine pickup's mines (main.cpp PdSwapPickupAmount).
-void PdHookSwapPickupAmount(PPCRegister& r3, PPCRegister& r31) {
-  r3.u64 = PdSwapPickupAmount(HookBase(), r31.u32, r3.u32);
-}
 
 // bot_check_pickups' collectable check (0x820C353C, the weapon number just loaded into r11,
 // r10 = the object): simulants skip thrown mines by weapon number; a placed Swap Mine
