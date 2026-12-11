@@ -36,6 +36,6 @@ Lessons from Spires:
 
 Setup, once:
 ```
-tools\models\pdunpack\pdunpack.exe pack game\DataFiles\PackedSegFile all C:\pd-unpack\files
+tools\models\pdunpack\pdunpack.exe pack game\DataFiles\PackedSegFile all F:\Workspace\pd-unpack\files
 ```
-Then run the scripts with `python -I tools\maps\<script>.py C:\pd-unpack\files`.
+Then run the scripts with `python -I tools\maps\<script>.py F:\Workspace\pd-unpack\files`.

@@ -17,7 +17,7 @@ python -m pip install --user pillow numpy
 
 Run `make_face.py` as `python tools\faces\make_face.py ...`, **without** `-I`: `-I` hides
 packages installed with `pip --user`. You also need the game unpacked with pdunpack
-(`C:\pd-unpack`, with `files\` and `tex\`) and the game's `DataFiles\Textures.raw`.
+(`F:\Workspace\pd-unpack`, with `files\` and `tex\`) and the game's `DataFiles\Textures.raw`.
 
 ## Making a face
 
@@ -27,7 +27,7 @@ packages installed with `pip --user`. You also need the game unpacked with pdunp
 
    ```
    python tools\faces\make_face.py make photos\alex.jpg --donor 63 -o tools\faces\out\alex.png ^
-       --unpack C:\pd-unpack --raw game\DataFiles\Textures.raw ^
+       --unpack F:\Workspace\pd-unpack --raw game\DataFiles\Textures.raw ^
        --slot 1 --name "Alex" --install game\DataFiles\override
    ```
 

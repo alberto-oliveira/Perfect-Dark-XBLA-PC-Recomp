@@ -16,7 +16,7 @@
 #
 # Usage:
 #   python -I tools/faces/face_files.py <slot 0-17> (<face.png> | --checker) --donor <head>
-#          --unpack C:\pd-unpack --raw game\DataFiles\Textures.raw -o <dir>
+#          --unpack F:\Workspace\pd-unpack --raw game\DataFiles\Textures.raw -o <dir>
 #          [--name <name>] [--install <override folder> ...]
 # <face.png> is at the donor texture's size (make_face.py writes it); --checker draws a
 # test pattern instead. --donor is a head number with an entry in tools/faces/donors.json.

@@ -218,7 +218,7 @@ Custom maps load in folder order. `spires` sorts after `atrium`, so it lands on 
 
 ## Verification
 - `python -I tools\maps\export.py tools\maps\maps\spires.py`, then read the report, previews and `metrics.py --map`.
-- `python -I tools\maps\check_vanilla.py C:\pd-unpack\files` must report FAILURES: 0.
+- `python -I tools\maps\check_vanilla.py F:\Workspace\pd-unpack\files` must report FAILURES: 0.
 - `"tools\Build and Test.bat" -Copies 2 -Monitors 2,3 -Mute -Scenario custom-spires` (steps 2–4).
 - Bots: `"tools\Build and Test.bat" -Copies 2 -Monitors 2,3 -Mute -Scenario custom-spires-bots`.
 - Regression: `custom-atrium` and `custom-quit` still pass.

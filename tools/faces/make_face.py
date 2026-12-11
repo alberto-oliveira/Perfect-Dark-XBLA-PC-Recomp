@@ -7,7 +7,7 @@
 # in with a soft oval mask (the donor's hair, ears and neck stay). face_files.py then turns
 # the result into the game files.
 #
-#   python tools/faces/make_face.py donor <head> --unpack C:\pd-unpack --raw game\DataFiles\Textures.raw
+#   python tools/faces/make_face.py donor <head> --unpack F:\Workspace\pd-unpack --raw game\DataFiles\Textures.raw
 #       Click the donor texture's 5 landmarks once per donor head; they go in donors.json.
 #
 #   python tools/faces/make_face.py make <photo> --donor <head> --unpack ... --raw ... -o <face.png>

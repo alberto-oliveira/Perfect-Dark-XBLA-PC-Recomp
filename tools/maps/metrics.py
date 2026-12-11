@@ -223,4 +223,4 @@ if __name__ == "__main__":
     if len(sys.argv) > 2 and sys.argv[1] == "--map":
         main_map(sys.argv[2])
     else:
-        main(sys.argv[1] if len(sys.argv) > 1 else "C:/pd-unpack/files")
+        main(sys.argv[1] if len(sys.argv) > 1 else "F:/Workspace/pd-unpack/files")
