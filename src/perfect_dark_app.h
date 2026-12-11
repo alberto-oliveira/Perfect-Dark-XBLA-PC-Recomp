@@ -65,6 +65,7 @@
 #include "pd_stages.h"         // pd_solo_stages: the solo mission stages as arenas
 #include "pd_custom_maps.h"    // custom maps: new stages in free test slots
 #include "pd_characters.h"     // character customization: heads, bodies, simulant configs
+#include "pd_perfect_heads.h"  // character customization: photo faces (the P pick)
 #include "pd_sim_profiles.h"   // character customization: simulant names and profiles
 #include "pd_sim_roster.h"     // character customization: saved simulants and squads
 #include "pd_weapon_settings.h"  // the custom weapons' settings, commented, in perfect_dark.toml
@@ -6744,6 +6745,8 @@ class PerfectDarkApp : public rex::ReXApp {
           REXLOG_INFO("[test] simprofile {} {} {}: {}", slot, arg(1), arg(2),
                       found ? pd::sim_profiles::Describe(slot) : std::string("no such row"));
         }
+      } else if (c.verb == "facepick") {  // facepick: as P in a Character dialog (face_pick.txt)
+        REXLOG_INFO("[test] facepick: slot {}", PickFace());
       } else if (c.verb == "simdump") {  // simdump [tag]: every player and simulant config (name, head, body)
         const uint8_t* base = mem->virtual_membase();
         REXLOG_INFO("[test] simdump {} slots {:04X} edited sim {}", arg(0), pd::characters::SlotMask(base),
@@ -7113,6 +7116,80 @@ class PerfectDarkApp : public rex::ReXApp {
   static void TickGiveUpKey(bool focused) {
     const int vk = pd::swap::GiveUpVk(REXCVAR_GET(pd_giveup_key));
     pd::swap::g_giveup_down = (focused && vk != 0 && (GetAsyncKeyState(vk) & 0x8000) != 0);
+  }
+
+  // Photo faces: P in a Character dialog (the player's 0x825DDDF0 or a simulant's
+  // 0x825DE1CC) while its head carousel shows a face marks that face as the donor to keep:
+  // pd::perfect_heads::WritePick writes face_pick.txt in the override folder, which
+  // tools/faces/make_face.py keep reads (after "tryon" put several donors in slots).
+  // "PICKED <name>" shows for 3 s.
+  static inline std::string face_pick_text_;
+  static inline std::chrono::steady_clock::time_point face_pick_at_;
+  static void TickFacePick(bool focused) {
+    static bool was_down = false;
+    const bool down = focused && (GetAsyncKeyState('P') & 0x8000) != 0;
+    const bool pressed = down && !was_down;
+    was_down = down;
+    if (pressed) PickFace();
+  }
+
+  // The pick itself (P, or the test pipe's "facepick"): returns the face slot picked, or -1.
+  static int PickFace() {
+    namespace ch = pd::characters;
+    namespace ph = pd::perfect_heads;
+    PerfectDarkApp* app = current_instance_;
+    auto* mem = (app && app->runtime()) ? app->runtime()->memory() : nullptr;
+    if (!mem) return -1;
+    const uint32_t dialog = MenuFindDialog(mem);
+    if (!dialog) return -1;
+    const uint32_t def = ReadGuestU32(mem, dialog);
+    const uint8_t* base = mem->virtual_membase();
+    uint32_t config = 0;
+    if (def == 0x825DDDF0) {  // Player Setup > Character: this PC's player
+      const uint32_t n = ReadGuestU32(mem, ch::kMpPlayerNum);
+      if (n < 4) config = ch::PlayerConfig(int(n));
+    } else if (def == 0x825DE1CC) {  // Edit Simulant > Character: the simulant being edited
+      const int n = ch::EditedBot(base);
+      if (n >= 0) config = ch::BotConfig(n);
+    }
+    if (!config) return -1;
+    int slot = ph::SlotOfHead(base[config + ch::kConfigHead]);
+    if (slot < 0 || slot >= ph::Count()) {
+      face_pick_text_ = "NOT A FACE";
+      slot = -1;
+    } else if (ph::WritePick(slot)) {
+      const ph::Face f = ph::FaceOf(slot);
+      face_pick_text_ = "PICKED  " + f.name;
+      REXLOG_INFO("[faces] picked face {} \"{}\" (donor head {}): face_pick.txt", slot, f.name, f.donor);
+    } else {
+      face_pick_text_ = "COULD NOT SAVE THE PICK";
+      slot = -1;
+    }
+    face_pick_at_ = std::chrono::steady_clock::now();
+    return slot;
+  }
+
+  static void DrawFacePick() {
+    if (face_pick_text_.empty()) return;
+    const float age = std::chrono::duration<float>(std::chrono::steady_clock::now() - face_pick_at_).count();
+    if (age > 3.0f) {
+      face_pick_text_.clear();
+      return;
+    }
+    ImGuiIO& io = ImGui::GetIO();
+    const PictureRect pic = PicturePixels(io);
+    const float scale = pic.h / 720.0f;
+    ImFont* font = ImGui::GetFont();
+    const float size = 22.0f * scale;
+    const char* text = face_pick_text_.c_str();
+    const ImVec2 extent = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text);
+    const ImVec2 pad(14.0f * scale, 6.0f * scale);
+    const ImVec2 min(pic.x + (pic.w - extent.x) * 0.5f - pad.x, pic.y + 160.0f * scale);  // above the dialog
+    const ImVec2 max(min.x + extent.x + pad.x * 2.0f, min.y + extent.y + pad.y * 2.0f);
+    ImDrawList* draw = ImGui::GetForegroundDrawList();
+    draw->AddRectFilled(min, max, IM_COL32(8, 40, 16, 200), 5.0f * scale);
+    draw->AddRect(min, max, IM_COL32(128, 255, 48, 230), 5.0f * scale, 0, 1.5f * scale);
+    draw->AddText(font, size, ImVec2(min.x + pad.x, min.y + pad.y), IM_COL32(210, 255, 200, 255), text);
   }
 
   static void DrawSwap() {
@@ -11201,6 +11278,8 @@ inline void PerfectDarkInputTracker::OnDraw(ImGuiIO& /*io*/) {
   PerfectDarkApp::DrawChameleonSonar();
   PerfectDarkApp::TickGiveUpKey(app_ && app_->HasWindowFocus());
   PerfectDarkApp::DrawSwap();
+  PerfectDarkApp::TickFacePick(app_ && app_->HasWindowFocus());
+  PerfectDarkApp::DrawFacePick();
   PerfectDarkApp::TickControllerPrompts();
   PerfectDarkApp::TickTitlePrompt();
   PerfectDarkApp::TickTextOverrides();

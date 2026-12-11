@@ -1,7 +1,8 @@
 # Scenario "face-view" (photo faces: look at a face by hand). 1 copy, started with
 # -ExtraArgs pd_file_override so the faces load. Opens Player Setup > Character on the
 # head carousel at the first face (head 74), then leaves the dialog to you: left / right
-# go through the faces (and back into the game's heads). Runs after lobby-host.txt.
+# go through the faces (and back into the game's heads); P marks the one on show as the donor
+# to keep (make_face.py keep). Runs after lobby-host.txt.
 
 pick 825FA26C             # Player Setup
 waitmenu 825DEAA4

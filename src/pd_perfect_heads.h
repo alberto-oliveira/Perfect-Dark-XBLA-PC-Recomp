@@ -33,6 +33,7 @@
 //   menu model 0x821C2EC8/2F50      the menu's 3D character draws the face
 //   sub_821D6CC0                    a face goes with any body
 
+#include <cstdio>
 #include <filesystem>
 #include <mutex>
 #include <string>
@@ -58,11 +59,13 @@ struct Face {
 
 inline std::mutex g_mutex;
 inline std::vector<Face> g_faces;
+inline std::filesystem::path g_folder;  // the override folder faces.toml is read from
 
 // Reads faces.toml from the override folder (at startup, with the override files).
 inline void Load(const std::filesystem::path& folder, bool enabled) {
   std::lock_guard<std::mutex> lock(g_mutex);
   g_faces.clear();
+  g_folder = folder;
   if (!enabled) return;
   const auto path = folder / L"faces.toml";
   std::error_code ec;
@@ -94,6 +97,30 @@ inline int Count() {
 inline Face FaceOf(int slot) {
   std::lock_guard<std::mutex> lock(g_mutex);
   return slot >= 0 && slot < int(g_faces.size()) ? g_faces[size_t(slot)] : Face{"", kDefaultDonor};
+}
+
+// The face picked as the donor to keep (P in a Character dialog, app TickFacePick):
+// face_pick.txt in the override folder, read by tools/faces/make_face.py keep. Written
+// over on every pick (the last one counts). Returns false if it could not be written.
+inline bool WritePick(int slot) {
+  const Face f = FaceOf(slot);
+  std::filesystem::path path;
+  {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    path = g_folder / L"face_pick.txt";
+  }
+  std::string name = f.name;
+  for (char& c : name) {
+    if (c == '"' || c == '\\') c = '\'';  // a TOML string without escapes
+  }
+  FILE* file = _wfopen(path.c_str(), L"wb");
+  if (!file) return false;
+  std::fprintf(file,
+               "# The face picked in the game (P in a Character dialog): tools/faces/make_face.py keep\n"
+               "slot = %d\nhead = %u\nname = \"%s\"\ndonor = %u\n",
+               slot, unsigned(kGameHeads + uint32_t(slot)), name.c_str(), unsigned(f.donor));
+  std::fclose(file);
+  return true;
 }
 
 // A head number (a config's +15) that is a face: its slot, else -1.

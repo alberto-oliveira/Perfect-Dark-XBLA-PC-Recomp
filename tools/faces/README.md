@@ -48,9 +48,18 @@ size; JPEG or PNG. Then:
    ```
 
    It installs the best 6 (`--count N`, or `--donors 34,46` to choose) in the slots after
-   your faces, named "Try 1: head 34" and so on. Look at them in the Character dialog, then
-   take them out with the `clear` command it prints (`clear 3-8 --install ...`).
-3. **Make the face** in its slot (0-17), with the donor you chose:
+   your faces, named "Try 1: head 34" and so on. Look at them in the Character dialog (the
+   `face-view` test scenario opens it on the first face). On the one you like, press **P**:
+   "PICKED Try 1: head 34" shows, and `face_pick.txt` in the override folder remembers it.
+   Then make the face on that donor and clear the tries in one go:
+
+   ```
+   python tools\faces\make_face.py keep photos\alex.jpg -o tools\faces\out\alex.png ^
+       --slot 3 --name "Alex" --install game\DataFiles\override
+   ```
+
+   (`clear 3-8 --install ...` takes the tries out without keeping one.)
+3. **Or make the face** in its slot (0-17) with a donor you chose yourself:
 
    ```
    python tools\faces\make_face.py make photos\alex.jpg --donor 34 -o tools\faces\out\alex.png ^

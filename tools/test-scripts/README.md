@@ -94,6 +94,7 @@ join order (the local player is always 0), so scripts are safer with names.
 | `bots [tag]` | log every simulant: position, weapon and function, clip, damage taken, blur, cloak |
 | `simdump [tag]` | log the slot mask, the simulant Edit Simulant is editing, and every player and simulant config: name, head, body (and a simulant's personality and difficulty); works in the menus and in a match |
 | `simname <slot> [name...]` | a simulant's name, as Edit Simulant > Name stores it when the typing box closes (no name = the game's own again) |
+| `facepick` | as P in a Character dialog: marks the face on show as the donor to keep (`face_pick.txt` in the override folder, for `make_face.py keep`) |
 | `simlook <slot>` | a random body and head for that simulant, as Edit Simulant > Randomize Look |
 | `simprofile <slot> <row> <option>` | a row of Edit Simulant > Behaviours: `<row>` is its name in lower case without spaces (`retaliate`, `sidestep`, `retreat`, `losetrack`, `weaponsbyrange`, `targeting`, `speedtrait`, `weapons`, `nerve`, `aim`, `reaction`, `speed`, `favourite`), `<option>` its index as listed (0 = Off; a trait: 0 = As Personality, then the group's list; the percentages: 0 = 50% .. 5 = 100% .. 15 = 200%); `simprofile <slot> random` = Randomize |
 | `roster <save <slot>\|add <name>\|remove <slot>\|squadsave <name>\|squad <name>\|list\|clear>` | the roster (`pd_sims_roster`, beside the exe): save a simulant (Edit Simulant > Save to Roster), add a saved one or a squad (Add Saved Simulant... / Add Squad...), remove a simulant, save every simulant as a squad (Save Squad), log the file, delete the file. `add`, `remove` and `squad` call the game, so they run while the Simulants dialog is open (follow them with a `wait`) |
@@ -255,7 +256,7 @@ current menu, and the selected option of an open dropdown.
     shows it.
   - `face-view` (1 copy, `-ExtraArgs pd_file_override`): opens Player Setup > Character on
     the head carousel at the first face (head 74; screenshot `face-view`), then leaves it
-    to you: left / right go through the faces.
+    to you: left / right go through the faces, P picks the one on show (tools/faces/README.md).
   - `charcust-handson` (2 copies, `-ExtraArgs pd_file_override`): 4 simulants with names,
     random looks, different traits and tuning, one wearing face 0; starts the match with
     the `[sims]` log on. Play by hand.
