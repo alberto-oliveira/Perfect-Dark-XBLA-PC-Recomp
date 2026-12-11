@@ -28,7 +28,7 @@ import sys
 import tempfile
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageFilter, ImageOps
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODELS = os.path.join(os.path.dirname(HERE), 'models')
@@ -238,12 +238,14 @@ def cmd_make(a):
     d = load_donors()['heads'].get(str(a.donor))
     if not d: sys.exit(f'head {a.donor} has no entry in donors.json')
     if not d.get('points'): sys.exit(f'head {a.donor} has no landmarks yet: run "make_face.py donor {a.donor}" first')
-    photo = Image.open(a.photo)
-    photo = photo.convert('RGB')
+    # Phone photos often keep their rotation in EXIF data: apply it, or the photo shows sideways.
+    photo = ImageOps.exif_transpose(Image.open(a.photo)).convert('RGB')
     pts = parse_points(a.points) if a.points else click_points(photo, 'Photo: click the 5 landmarks')
     donor_img = donor_texture(d, a.unpack, a.raw)
     face = make_face(photo, pts, donor_img, d['points'], a.skin, a.feather)
-    face.save(a.out.replace('.png', '_upright.png'))  # to look at; the game gets the flipped one
+    os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
+    stem, _ = os.path.splitext(a.out)
+    face.save(stem + '_upright.png')  # to look at; the game gets the flipped one
     face.transpose(Image.FLIP_TOP_BOTTOM).save(a.out)
     print(f'face texture written: {a.out} (upright preview beside it)')
     print('photo points:', ','.join(f'{x:.0f},{y:.0f}' for x, y in pts))
