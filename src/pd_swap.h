@@ -206,6 +206,12 @@ constexpr int32_t kCarryMost = 10;           // mines a player can carry (a remo
 constexpr uint32_t kHandLoadedAmmo = 544;    // a hand's s32 loadedammo[0] (its clip)
 constexpr uint32_t kPlayerAmmoHeld = 6096;   // the player's s32 ammoheldarr[type] (the reserve)
 constexpr uint32_t kEntryAmmoType = 1;       // the multiplayer table entry: its crates' ammo type
+// The entry's crate quantities (bytes 2 and 4, after the two ammo types). Type 0x1F can't go
+// in a crate, so a Swap Mine slot's crate came out empty: there, but impossible to pick up.
+// With quantity 0 setupCreateProps makes no crate at all, as for the Combat Boost. With the
+// respawn shuffle on, main.cpp PdMakeCrateWithoutAmmo still makes it, empty, so that the
+// slot can turn into a gun later (pd_weapons.h SetCrateAmmo fills it then).
+constexpr uint32_t kEntryAmmoQuantity[2] = {2, 4};
 // The entry's byte 5, bit 0x80 ("give weapon"): set, the slot's spawn points get the weapon
 // itself lying on the floor (sub_821FE370 makes the object only then, 0x821FE530). Guns have
 // it; the remote mine, the grenades and the other mines don't (their slots only fill ammo
@@ -281,8 +287,8 @@ inline void InstallModel(uint8_t* base, uint32_t weapons_table, uint32_t model) 
 }
 
 // Its ammo definition (already its own: pd_weapon_tuning.h OwnAmmo) gets the own type, the
-// type a capacity, and its multiplayer table entry (`entry`, 0 if none) that type for crates
-// (none: crates carry types 1-19 only) and the give-weapon bit, so mines lie on the floor.
+// type a capacity, and its multiplayer table entry (`entry`, 0 if none) that type, no crate
+// (crates carry types 1-19 only) and the give-weapon bit, so mines lie on the floor.
 inline void InstallAmmo(uint8_t* base, uint32_t weapons_table, uint32_t entry) {
   const uint32_t def = pl::LoadU32(base, weapons_table + kWeapon * 4);
   const uint32_t ammo = def ? pl::LoadU32(base, def + kDefAmmo) : 0;
@@ -292,6 +298,7 @@ inline void InstallAmmo(uint8_t* base, uint32_t weapons_table, uint32_t entry) {
   pl::StoreU32(base, kAmmoTypes + kAmmoType * kAmmoTypeSize, uint32_t(std::max(kCarryMost - clip, 0)));
   if (!entry) return;
   base[entry + kEntryAmmoType] = uint8_t(kAmmoType);
+  for (const uint32_t q : kEntryAmmoQuantity) base[entry + q] = 0;  // no crate
   base[entry + kEntryFlags] |= kEntryGiveWeapon;
 }
 
