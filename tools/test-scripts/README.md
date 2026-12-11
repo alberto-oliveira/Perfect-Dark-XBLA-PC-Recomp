@@ -196,6 +196,14 @@ current menu, and the selected option of an open dropdown.
     (`[sims] inventory full` lines in the host's log). The development scenario,
     `invfull`, used the removed test switches; it is in
     `tools/debug-bank/simulant-inventory-fix-scenarios/`.
+- Ragdolls (`src/pd_ragdoll.h`):
+  - `ragdoll-handson` (2 copies + 4 simulants): both players get the Shotgun and the Rocket
+    Launcher, the ragdoll log is on (`[ragdoll]` lines), then play by hand.
+  - `ragdoll-stress` (2 copies + 4 simulants, the lobby keeps no more): the simulants are
+    stacked on the host's spot and killed by rockets; the client runs with
+    `pd_ragdoll_max 2`; then the host turns ragdolls off and kills them again.
+  - The development scenarios `ragdoll-probe`, `-statue`, `-fall`, `-deaths`, `-walls`
+    use the TEMP_RAGDOLL verbs `hurt` and `giveup`.
 
 - Custom maps (the Atrium is the Arena list's first custom map: row 27, stage 0x3A):
   - `atrium-handson` (2+ copies): start a match on the Atrium, then play by hand.

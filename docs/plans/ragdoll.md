@@ -278,3 +278,10 @@ Then tuning from the user's feedback.
 
 - **Cost.** 26-58 µs a frame on average, 200 µs at most, about 10 queries a frame with one body awake.
 - **Not done:** one-way limits for knees and elbows (only minimum distances keep them from folding flat). To be judged in the hands-on.
+
+### Step 6: settings + stress (2026-12-11, scenario `ragdoll-stress`): PASS
+- The settings are `pd_ragdoll`, `pd_ragdoll_push`, `pd_ragdoll_gravity` and `pd_ragdoll_max`, in the section "Ragdolls (each PC its own)" (`host = false`).
+- **Cap.** Beyond `pd_ragdoll_max` moving bodies, the oldest ones (by start frame) are set asleep where they are. The log says "stopped: more than N bodies moving". The client, with the cap at 2, logged 2 stops and never had more than 2 bodies awake.
+- **Off.** With `pd_ragdoll false`, live bodies end with "off" and no new body starts, so deaths play the game's own animation.
+- **Cost** with 4 bodies at once in a pile, killed by rockets: 115 µs a frame on average, 263 µs at most, 33 queries a frame. There was no crash on either PC.
+- **Lobby limit.** The lobby keeps only 4 simulants with 2 players (8 were asked for), so the 8-body check is done by the cap rather than by 8 simulants.
