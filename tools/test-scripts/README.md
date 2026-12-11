@@ -253,6 +253,9 @@ current menu, and the selected option of an open dropdown.
     of the host as the client sees it; `simdump picked/closed/lobby/match` must keep the
     host's face head (leaving Player Setup used to reset it), and the client's match dump
     shows it.
+  - `face-view` (1 copy, `-ExtraArgs pd_file_override`): opens Player Setup > Character on
+    the head carousel at the first face (head 74; screenshot `face-view`), then leaves it
+    to you: left / right go through the faces.
   - `charcust-handson` (2 copies, `-ExtraArgs pd_file_override`): 4 simulants with names,
     random looks, different traits and tuning, one wearing face 0; starts the match with
     the `[sims]` log on. Play by hand.
