@@ -62,13 +62,17 @@ inline Roster g_roster;
 inline std::filesystem::path g_loaded_path;
 inline std::filesystem::file_time_type g_loaded_time{};
 
-// The file: an absolute setting as is, a relative one beside the exe.
+// The file: an absolute setting as is, a relative one beside the exe; in a release
+// (the exe in resources\runtime) in resources\userdata, with the saves, so backing up
+// userdata keeps it.
 inline std::filesystem::path PathOf(const std::string& setting) {
   std::filesystem::path p(setting.empty() ? std::string("simulants.toml") : setting);
   if (p.is_absolute()) return p;
   wchar_t exe[MAX_PATH] = {};
   GetModuleFileNameW(nullptr, exe, MAX_PATH);
-  return std::filesystem::path(exe).parent_path() / p;
+  const auto folder = std::filesystem::path(exe).parent_path();
+  if (_wcsicmp(folder.filename().c_str(), L"runtime") == 0) return folder.parent_path() / L"userdata" / p;
+  return folder / p;
 }
 
 inline int IntOr(const toml::node_view<const toml::node>& v, int fallback) {

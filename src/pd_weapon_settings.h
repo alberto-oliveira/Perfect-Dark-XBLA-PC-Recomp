@@ -248,7 +248,8 @@ inline const std::vector<Section>& Sections() {
            {"pd_sims_random_behaviours",
             "true = a new simulant gets random behaviour switches and traits (Edit Simulant > Behaviours).", true},
            {"pd_sims_roster",
-            "The file of saved simulants and squads (Game Setup > Simulants), beside the game's exe.", true},
+            "The file of saved simulants and squads (Game Setup > Simulants): beside the game's exe (a release: "
+            "resources\\userdata).", true},
        }},
   };
   return sections;

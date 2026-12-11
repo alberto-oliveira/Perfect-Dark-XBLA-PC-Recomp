@@ -16,10 +16,12 @@ Carom LX, Chronos, the Chameleon, the Swap Mine and the Longshot sniper
 rifle), two new arenas (the Atrium and Spires, in the Arena list's "Custom
 Maps" group), handicaps, smarter simulants (they sidestep, retreat, fight
 back and can lose track of you), ragdolls (characters who die fall as limp
-bodies), solo missions as multiplayer arenas and more. The custom gun models and maps are in resources\modpack; the models
-are made from the game's own, so please do not upload or pass on this
-ZIP. Everyone in a match needs the same version (shown in the setup window
-and in the game's Settings).
+bodies), simulants you can name, tune and save, any head on any body, solo
+missions as multiplayer arenas and more. The custom gun models, maps and any
+photo faces are in resources\modpack; the models are made from the game's
+own and the faces are of real people, so please do not upload or pass on
+this ZIP. Everyone in a match needs the same version (shown in the setup
+window and in the game's Settings).
 
   - The mods' options are on the MODS page of the setup window (click MODS
     above the options): online play, the custom gun models, N64 knife
@@ -356,6 +358,47 @@ MULTIPLAYER
     net_player_name    the name other players see (default: your Windows name)
     net_address        the IP address this PC uses (default: automatic)
 
+
+  CHARACTERS AND SIMULANTS (modded build)
+  Any head goes with any body, for you and for simulants, as on the N64. In
+  Player Setup > Character, picking a body still resets the head: pick the
+  body first, then the head.
+
+  Combat Simulator > Game Setup > Simulants:
+    Add Saved Simulant...  adds a simulant you saved, with everything below.
+    Add Squad...           adds a saved group of simulants at once.
+    Save Squad             saves the simulants now in the match as a squad
+                           (you type its name).
+  Select a simulant to edit it. Besides the game's rows:
+    Name...                its name, seen by everyone in the match.
+    Randomize Look         a random body and head.
+    Behaviours...          how it plays:
+      Retaliate, Sidestep, Retreat, Lose Track, Weapons by Range
+                           each on or off for this simulant (the game-wide
+                           switches still count: off there is off for all).
+      Targeting, Speed, Weapons, Nerve
+                           the parts of the game's personalities (PreySim,
+                           TurtleSim, KazeSim...), mixed as you like. "As
+                           Personality" follows its Type; changing the Type
+                           resets them.
+      Aim Error, Reaction Time, Run Speed
+                           50-200% of what its difficulty gives.
+      Favourite Weapon     it prefers that weapon when it has a choice.
+      Randomize            random switches and parts.
+    Save to Roster         saves it for Add Saved Simulant.
+  Simulants run on the host's PC: only the host's settings and saved
+  simulants count. Saved simulants and squads are in simulants.toml in
+  resources\userdata.
+
+  Photo faces: whoever made this copy may have added faces of your group.
+  They are the last heads in every head carousel, after the game's own, and
+  need the "custom gun models" option (MODS page). Everyone in a match needs
+  the same copy, or the others see a plain head instead.
+
+  Optional settings in resources\userdata\perfect_dark.toml:
+    pd_mix_heads               any head with any body (default: true)
+    pd_sims_random_look        new simulants get a random look [host]
+    pd_sims_random_behaviours  new simulants get random behaviours [host]
 
 THIS IS A DEVELOPMENT PREVIEW
 Boot, menus, mission select, briefings and gameplay (movement, mouse look,

@@ -247,6 +247,15 @@ current menu, and the selected option of an open dropdown.
     removed and added back, then the Add Saved Simulant... list is opened and its first
     entry chosen (the list closes; a fourth simulant). The client's match dump shows
     the same names, heads and bodies.
+  - `face-check` (2 copies, `-ExtraArgs pd_file_override`, at least one face installed:
+    tools/faces/README.md): simulant 0 gets head 74 (face 0), the host takes the last
+    face in its head carousel. Screenshots of both Character dialogs (the face drawn) and
+    of the host as the client sees it; `simdump picked/closed/lobby/match` must keep the
+    host's face head (leaving Player Setup used to reset it), and the client's match dump
+    shows it.
+  - `charcust-handson` (2 copies, `-ExtraArgs pd_file_override`): 4 simulants with names,
+    random looks, different traits and tuning, one wearing face 0; starts the match with
+    the `[sims]` log on. Play by hand.
 
 - Custom maps (the Atrium is the Arena list's first custom map: row 27, stage 0x3A):
   - `atrium-handson` (2+ copies): start a match on the Atrium, then play by hand.
