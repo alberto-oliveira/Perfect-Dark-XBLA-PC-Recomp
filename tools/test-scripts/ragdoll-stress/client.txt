@@ -1,0 +1,29 @@
+# Scenario "ragdoll-stress", client: the camera, with at most 2 moving bodies. Runs after
+# lobby-client.txt.
+
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+cvar pd_ragdoll_log true
+cvar pd_ragdoll_max 2
+waitsignal armed 1 90
+tp near Zqhost 250
+stick -32000 0 600
+face Zqhost -20
+signal watching
+waitsignal killed 1 60
+face bot0 -25
+shot stress-client-0
+wait 500
+face bot0 -25
+shot stress-client-1
+wait 500
+face bot0 -25
+shot stress-client-2
+wait 500
+face bot0 -25
+shot stress-client-3
+wait 500
+signal client-shots
+wait 20000
+log ragdoll-stress: END

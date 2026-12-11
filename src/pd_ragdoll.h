@@ -44,6 +44,8 @@ REXCVAR_DECLARE(int32_t, pd_ragdoll_probe_mtx);  // TEMP_RAGDOLL_PROBE: which ma
 REXCVAR_DECLARE(bool, pd_ragdoll_log);           // TEMP_RAGDOLL: research logs
 REXCVAR_DECLARE(bool, pd_ragdoll_freeze);        // TEMP_RAGDOLL_FREEZE: dying bodies keep their first pose
 REXCVAR_DECLARE(bool, pd_ragdoll);               // ragdolls on dying characters
+REXCVAR_DECLARE(int32_t, pd_ragdoll_gravity);    // % of the game's gravity
+REXCVAR_DECLARE(int32_t, pd_ragdoll_max);        // bodies moving at once
 REXCVAR_DECLARE(int32_t, pd_ragdoll_push);       // % of the death animation's speed the body keeps
 
 namespace pd::ragdoll {
@@ -711,7 +713,7 @@ inline void UpdateFloors(Collide& cd, Body& b, uint32_t frame) {
   }
 }
 
-inline void Step(Collide& cd, Body& b) {
+inline void Step(Collide& cd, Body& b, float gravity) {
   float moved = 0;
   pl::Vec before[kNumJoints];
   for (int j = 0; j < kNumJoints; ++j) {
@@ -719,7 +721,7 @@ inline void Step(Collide& cd, Body& b) {
     const pl::Vec v = Scale(Sub(b.p[j], b.prev[j]), kDamping);
     b.prev[j] = b.p[j];
     b.p[j] = Add(b.p[j], v);
-    b.p[j].y -= kGravity;
+    b.p[j].y -= gravity;
   }
   // Walls and doors: a joint whose step crosses a surface stops on it, and loses its speed
   // into it (prev is moved so the velocity p - prev keeps only the part along the surface).
@@ -933,6 +935,22 @@ inline void Tick(PPCContext& ctx, uint8_t* base) {
   const float freal = pl::LoadF32(base, pl::kGVars + 76);
   const int steps = std::clamp(int(freal + 0.5f), 0, 4);
   Collide cd{ctx, base, ctx.r1.u32 - 0x400};
+  const float gravity = kGravity * float(REXCVAR_GET(pd_ragdoll_gravity)) / 100.0f;
+
+  // pd_ragdoll_max: beyond it, the oldest moving bodies stop where they are (asleep).
+  {
+    std::vector<Body*> moving;
+    for (auto& [chr, b] : bodies)
+      if (b.captured && !b.asleep) moving.push_back(&b);
+    const size_t max = size_t(std::max(1, int(REXCVAR_GET(pd_ragdoll_max))));
+    if (moving.size() > max) {
+      std::sort(moving.begin(), moving.end(), [](const Body* x, const Body* y) { return x->started < y->started; });
+      for (size_t i = 0; i + max < moving.size(); ++i) {
+        moving[i]->asleep = true;
+        if (log) REXLOG_INFO("[ragdoll] chr {:08X} stopped: more than {} bodies moving", moving[i]->chr, max);
+      }
+    }
+  }
   const auto t0 = std::chrono::steady_clock::now();
   int awake = 0;
   for (auto& [chr, b] : bodies) {
@@ -945,7 +963,7 @@ inline void Tick(PPCContext& ctx, uint8_t* base) {
       b.rooms_frame = frame;
     }
     if (steps > 0) UpdateFloors(cd, b, frame);
-    for (int i = 0; i < steps; ++i) Step(cd, b);
+    for (int i = 0; i < steps; ++i) Step(cd, b, gravity);
     RebuildJoints(b);
     if (b.asleep && log) {
       float low = 1e9f, flo = 1e9f, fhi = -1e9f;

@@ -1,0 +1,100 @@
+# Scenario "ragdoll-stress" (ragdoll mod, step 6: settings and load), 2 copies + 8
+# simulants. Runs after lobby-host.txt. The host stands every simulant on its own spot
+# (`hurt botN here`) and kills them with rockets: 4 bodies at once, in a pile. The client
+# runs with pd_ragdoll_max 2 (logs "stopped: more than 2"). Then the host turns pd_ragdoll
+# off and does it again: no "start" after that on the host. Pass: no crash, the cost log
+# stays under 500 us a frame on the host, every body ends at its respawn.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Ready / Start
+waitmenu none 60
+cvar pd_ragdoll_log true
+wait 4000
+give 24                   # Rocket Launcher
+equip 24
+wait 2500
+signal armed
+waitsignal watching 1 60
+hurt bot0 here
+hurt bot1 here
+hurt bot2 here
+hurt bot3 here
+hurt bot4 here
+hurt bot5 here
+hurt bot6 here
+hurt bot7 here
+tp near bot0 500
+face bot0
+trig 0 255 150
+wait 800
+face bot0
+trig 0 255 150
+signal killed
+waitsignal client-shots 1 60
+wait 6000                 # all respawn
+bots after-first
+cvar pd_ragdoll false
+log ragdoll-stress: ragdolls off
+hurt bot0 here
+hurt bot1 here
+hurt bot2 here
+hurt bot3 here
+hurt bot4 here
+hurt bot5 here
+hurt bot6 here
+hurt bot7 here
+tp near bot0 500
+face bot0
+trig 0 255 150
+wait 800
+face bot0
+trig 0 255 150
+wait 3000
+shot stress-host-off
+wait 4000
+log ragdoll-stress: END

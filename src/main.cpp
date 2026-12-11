@@ -726,6 +726,8 @@ REXCVAR_DEFINE_BOOL(pd_ragdoll_log, false, "PerfectDark", "TEMP_RAGDOLL: log the
 REXCVAR_DEFINE_BOOL(pd_ragdoll_freeze, false, "PerfectDark",
                     "TEMP_RAGDOLL_FREEZE: a dying body keeps the pose it had when it began to die");
 REXCVAR_DEFINE_BOOL(pd_ragdoll, true, "PerfectDark", "Ragdolls: dying characters fall as limp bodies");
+REXCVAR_DEFINE_INT32(pd_ragdoll_gravity, 100, "PerfectDark", "Ragdolls: gravity on the bodies, % of the game's own");
+REXCVAR_DEFINE_INT32(pd_ragdoll_max, 8, "PerfectDark", "Ragdolls: how many bodies can move at once");
 REXCVAR_DEFINE_INT32(pd_ragdoll_push, 150, "PerfectDark",
                      "Ragdolls: how much of the death animation's speed a body keeps when it goes limp, in %");
 

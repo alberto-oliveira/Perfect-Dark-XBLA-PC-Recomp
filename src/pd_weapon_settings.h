@@ -212,6 +212,17 @@ inline const std::vector<Section>& Sections() {
            {"pd_sims_weapons",
             "true = simulants choose weapons by distance: shotgun close, sniper far, no rockets point-blank.", true},
        }},
+      {"Ragdolls (each PC its own)",
+       {
+           {"pd_ragdoll", "true = dying characters fall as limp bodies; false = the game's death animations.", false},
+           {"pd_ragdoll_push",
+            "How much of the death animation's speed a body keeps when it goes limp, %: higher throws bodies further.",
+            false},
+           {"pd_ragdoll_gravity", "Gravity on the bodies, % of the game's own.", false},
+           {"pd_ragdoll_max",
+            "How many bodies can move at once; beyond it, the oldest one stops where it is (saves time on slow PCs).",
+            false},
+       }},
   };
   return sections;
 }
