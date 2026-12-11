@@ -1,89 +1,1687 @@
 {
-  "_about": "Donor heads for photo faces (tools/faces/face_files.py, make_face.py). Per head number (an index into g_HeadsAndBodies): its N64 head file, the XBLA mesh that file links, the face texture that mesh draws, and the 5 landmarks on that texture (pixels of the texture shown upright, as make_face.py shows it: left eye, right eye, bottom of the nose (between the nostrils), left and right mouth corner; make_face.py donor writes them). Heads whose mesh also draws texture 0x1306 wear sunglasses (a separate sub-mesh over the eyes): the photo's eyes don't show on them.",
-  "heads": {
-    "17": {
-      "name": "generic male, short dark hair (no glasses)",
-      "n64": "1A9",
-      "mesh": "983",
-      "face_texture": "138A",
-      "points": [
-        [
-          227.0,
-          184.5
-        ],
-        [
-          288.0,
-          184.5
-        ],
-        [
-          256.0,
-          251.0
-        ],
-        [
-          232.5,
-          290.0
-        ],
-        [
-          282.5,
-          290.5
-        ]
-      ]
-    },
-    "72": {
-      "name": "generic male, short dark hair, broad face (no glasses)",
-      "n64": "7C4",
-      "mesh": "96B",
-      "face_texture": "132B",
-      "points": [
-        [
-          220.0,
-          200.75
-        ],
-        [
-          293.75,
-          200.75
-        ],
-        [
-          256.0,
-          265.0
-        ],
-        [
-          225.5,
-          289.5
-        ],
-        [
-          287.5,
-          289.5
-        ]
-      ]
-    },
-    "63": {
-      "name": "generic male (dev head; wears sunglasses)",
-      "n64": "7C5",
-      "mesh": "988",
-      "face_texture": "138F",
-      "points": [
-        [
-          218.25,
-          185.0
-        ],
-        [
-          288.75,
-          185.0
-        ],
-        [
-          256.0,
-          257.5
-        ],
-        [
-          227.0,
-          293.75
-        ],
-        [
-          282.5,
-          293.75
-        ]
-      ]
-    }
+ "_about": "Donor heads for photo faces (tools/faces/README.md). Key: the head's index in g_HeadsAndBodies. n64: its N64 head file; mesh: the XBLA mesh that file links; face_texture: the face texture that mesh draws; points: 5 landmarks on that texture, shown upright (left eye, right eye, bottom of the nose, left and right mouth corner), found by make_face.py's face detector (make_face.py donor <head> clicks them by hand). sunglasses: the head wears sunglasses (a sub-mesh drawing texture 0x1306), which face_files.py removes from the face's copy; the face textures have eyes painted underneath.",
+ "heads": {
+  "6": {
+   "name": "dark hair, chubby",
+   "sunglasses": true,
+   "n64": "19E",
+   "mesh": "99A",
+   "face_texture": "13B4",
+   "points": [
+    [
+     211.2,
+     225.7
+    ],
+    [
+     309.7,
+     223.4
+    ],
+    [
+     258.9,
+     298.8
+    ],
+    [
+     217.1,
+     342.6
+    ],
+    [
+     302.3,
+     340.9
+    ]
+   ]
+  },
+  "7": {
+   "name": "long dark hair, full beard",
+   "sunglasses": false,
+   "n64": "19F",
+   "mesh": "961",
+   "face_texture": "1319",
+   "points": [
+    [
+     219.5,
+     196.6
+    ],
+    [
+     291.1,
+     196.9
+    ],
+    [
+     254.2,
+     256.0
+    ],
+    [
+     222.8,
+     284.3
+    ],
+    [
+     287.2,
+     284.6
+    ]
+   ]
+  },
+  "8": {
+   "name": "blond swept hair",
+   "sunglasses": false,
+   "n64": "1A0",
+   "mesh": "98F",
+   "face_texture": "13A1",
+   "points": [
+    [
+     218.2,
+     265.5
+    ],
+    [
+     294.1,
+     264.6
+    ],
+    [
+     257.2,
+     348.7
+    ],
+    [
+     224.6,
+     384.8
+    ],
+    [
+     291.2,
+     382.9
+    ]
+   ]
+  },
+  "9": {
+   "name": "dark hair, swarthy",
+   "sunglasses": false,
+   "n64": "1A1",
+   "mesh": "9A8",
+   "face_texture": "13CF",
+   "points": [
+    [
+     226.1,
+     233.4
+    ],
+    [
+     294.4,
+     232.5
+    ],
+    [
+     259.7,
+     300.2
+    ],
+    [
+     229.7,
+     325.1
+    ],
+    [
+     291.5,
+     324.6
+    ]
+   ]
+  },
+  "11": {
+   "name": "short dark hair, long face",
+   "sunglasses": true,
+   "n64": "1A3",
+   "mesh": "97D",
+   "face_texture": "1375",
+   "points": [
+    [
+     221.6,
+     234.8
+    ],
+    [
+     289.6,
+     234.1
+    ],
+    [
+     257.7,
+     295.7
+    ],
+    [
+     226.3,
+     320.2
+    ],
+    [
+     288.8,
+     319.6
+    ]
+   ]
+  },
+  "14": {
+   "name": "woman, big blonde hair",
+   "sunglasses": false,
+   "n64": "1A6",
+   "mesh": "963",
+   "face_texture": "131B",
+   "points": [
+    [
+     236.3,
+     201.8
+    ],
+    [
+     293.1,
+     202.4
+    ],
+    [
+     267.2,
+     256.5
+    ],
+    [
+     241.2,
+     280.4
+    ],
+    [
+     291.5,
+     278.0
+    ]
+   ]
+  },
+  "17": {
+   "name": "short dark hair",
+   "sunglasses": false,
+   "n64": "1A9",
+   "mesh": "983",
+   "face_texture": "138A",
+   "points": [
+    [
+     223.2,
+     183.2
+    ],
+    [
+     288.8,
+     182.7
+    ],
+    [
+     257.7,
+     253.4
+    ],
+    [
+     230.0,
+     290.8
+    ],
+    [
+     285.5,
+     290.6
+    ]
+   ]
+  },
+  "18": {
+   "name": "short dark hair, stubble",
+   "sunglasses": true,
+   "n64": "1B2",
+   "mesh": "98C",
+   "face_texture": "139E",
+   "points": [
+    [
+     215.8,
+     210.0
+    ],
+    [
+     293.2,
+     208.9
+    ],
+    [
+     256.8,
+     276.3
+    ],
+    [
+     226.4,
+     310.8
+    ],
+    [
+     287.1,
+     310.5
+    ]
+   ]
+  },
+  "19": {
+   "name": "short grey-brown hair",
+   "sunglasses": true,
+   "n64": "1B3",
+   "mesh": "964",
+   "face_texture": "1322",
+   "points": [
+    [
+     216.3,
+     225.8
+    ],
+    [
+     292.3,
+     225.7
+    ],
+    [
+     255.5,
+     302.4
+    ],
+    [
+     223.3,
+     335.2
+    ],
+    [
+     287.2,
+     335.6
+    ]
+   ]
+  },
+  "20": {
+   "name": "short brown hair, round face",
+   "sunglasses": true,
+   "n64": "1BC",
+   "mesh": "99B",
+   "face_texture": "13B5",
+   "points": [
+    [
+     212.4,
+     237.1
+    ],
+    [
+     301.7,
+     237.3
+    ],
+    [
+     255.3,
+     322.6
+    ],
+    [
+     217.1,
+     362.1
+    ],
+    [
+     289.4,
+     364.8
+    ]
+   ]
+  },
+  "22": {
+   "name": "older man, bald with grey sides",
+   "sunglasses": false,
+   "n64": "1BE",
+   "mesh": "96A",
+   "face_texture": "132A",
+   "points": [
+    [
+     215.2,
+     234.6
+    ],
+    [
+     298.9,
+     232.9
+    ],
+    [
+     257.0,
+     296.7
+    ],
+    [
+     217.6,
+     330.0
+    ],
+    [
+     296.3,
+     331.4
+    ]
+   ]
+  },
+  "23": {
+   "name": "short brown hair, stubble",
+   "sunglasses": true,
+   "n64": "1C0",
+   "mesh": "998",
+   "face_texture": "13B2",
+   "points": [
+    [
+     218.5,
+     246.1
+    ],
+    [
+     296.7,
+     246.1
+    ],
+    [
+     260.0,
+     309.3
+    ],
+    [
+     229.3,
+     339.9
+    ],
+    [
+     291.4,
+     340.4
+    ]
+   ]
+  },
+  "24": {
+   "name": "brown hair, sideburns",
+   "sunglasses": true,
+   "n64": "1C2",
+   "mesh": "95D",
+   "face_texture": "130F",
+   "points": [
+    [
+     221.3,
+     206.9
+    ],
+    [
+     287.6,
+     205.5
+    ],
+    [
+     255.0,
+     271.4
+    ],
+    [
+     226.5,
+     300.7
+    ],
+    [
+     282.5,
+     300.7
+    ]
+   ]
+  },
+  "26": {
+   "name": "dark hair, goatee",
+   "sunglasses": true,
+   "n64": "1CD",
+   "mesh": "960",
+   "face_texture": "1318",
+   "points": [
+    [
+     224.6,
+     208.6
+    ],
+    [
+     286.2,
+     207.6
+    ],
+    [
+     257.0,
+     274.1
+    ],
+    [
+     227.0,
+     303.4
+    ],
+    [
+     286.5,
+     301.9
+    ]
+   ]
+  },
+  "27": {
+   "name": "shaggy light brown hair",
+   "sunglasses": true,
+   "n64": "1CE",
+   "mesh": "981",
+   "face_texture": "137B",
+   "points": [
+    [
+     223.1,
+     251.8
+    ],
+    [
+     290.6,
+     250.7
+    ],
+    [
+     257.8,
+     320.3
+    ],
+    [
+     227.5,
+     345.5
+    ],
+    [
+     286.3,
+     344.0
+    ]
+   ]
+  },
+  "28": {
+   "name": "dark hair, heavy face",
+   "sunglasses": true,
+   "n64": "1CF",
+   "mesh": "96E",
+   "face_texture": "1338",
+   "points": [
+    [
+     220.4,
+     184.3
+    ],
+    [
+     292.3,
+     183.4
+    ],
+    [
+     255.3,
+     243.9
+    ],
+    [
+     226.4,
+     272.4
+    ],
+    [
+     289.0,
+     269.9
+    ]
+   ]
+  },
+  "30": {
+   "name": "balding, ginger beard",
+   "sunglasses": true,
+   "n64": "232",
+   "mesh": "992",
+   "face_texture": "13A8",
+   "points": [
+    [
+     216.4,
+     226.2
+    ],
+    [
+     292.5,
+     226.2
+    ],
+    [
+     255.6,
+     292.1
+    ],
+    [
+     223.6,
+     328.6
+    ],
+    [
+     288.8,
+     328.5
+    ]
+   ]
+  },
+  "31": {
+   "name": "short brown hair, thin face",
+   "sunglasses": true,
+   "n64": "238",
+   "mesh": "96F",
+   "face_texture": "133E",
+   "points": [
+    [
+     219.9,
+     216.0
+    ],
+    [
+     289.6,
+     217.1
+    ],
+    [
+     254.7,
+     280.5
+    ],
+    [
+     228.5,
+     309.7
+    ],
+    [
+     284.1,
+     309.5
+    ]
+   ]
+  },
+  "32": {
+   "name": "woman, blonde shoulder-length hair",
+   "sunglasses": false,
+   "n64": "23A",
+   "mesh": "95C",
+   "face_texture": "1307",
+   "points": [
+    [
+     228.0,
+     196.5
+    ],
+    [
+     286.7,
+     195.0
+    ],
+    [
+     261.5,
+     267.8
+    ],
+    [
+     232.6,
+     298.8
+    ],
+    [
+     282.5,
+     295.4
+    ]
+   ]
+  },
+  "33": {
+   "name": "blond hair, young",
+   "sunglasses": true,
+   "n64": "23D",
+   "mesh": "98A",
+   "face_texture": "1391",
+   "points": [
+    [
+     221.3,
+     198.9
+    ],
+    [
+     307.9,
+     200.9
+    ],
+    [
+     262.4,
+     270.7
+    ],
+    [
+     226.4,
+     300.5
+    ],
+    [
+     302.7,
+     299.9
+    ]
+   ]
+  },
+  "34": {
+   "name": "short dark hair, stubble, square jaw",
+   "sunglasses": true,
+   "n64": "243",
+   "mesh": "98D",
+   "face_texture": "139F",
+   "points": [
+    [
+     219.4,
+     198.5
+    ],
+    [
+     293.5,
+     198.9
+    ],
+    [
+     257.4,
+     263.2
+    ],
+    [
+     226.7,
+     294.4
+    ],
+    [
+     290.0,
+     294.1
+    ]
+   ]
+  },
+  "35": {
+   "name": "short red-brown hair",
+   "sunglasses": true,
+   "n64": "245",
+   "mesh": "993",
+   "face_texture": "13A9",
+   "points": [
+    [
+     215.9,
+     221.0
+    ],
+    [
+     290.6,
+     219.7
+    ],
+    [
+     254.9,
+     299.8
+    ],
+    [
+     224.5,
+     336.2
+    ],
+    [
+     288.5,
+     333.6
+    ]
+   ]
+  },
+  "36": {
+   "name": "woman, long black hair",
+   "sunglasses": true,
+   "n64": "247",
+   "mesh": "971",
+   "face_texture": "1340",
+   "points": [
+    [
+     223.1,
+     202.2
+    ],
+    [
+     304.8,
+     202.5
+    ],
+    [
+     264.5,
+     274.7
+    ],
+    [
+     222.6,
+     296.3
+    ],
+    [
+     304.0,
+     295.5
+    ]
+   ]
+  },
+  "37": {
+   "name": "dark hair, chin beard",
+   "sunglasses": true,
+   "n64": "262",
+   "mesh": "95B",
+   "face_texture": "1305",
+   "points": [
+    [
+     226.3,
+     186.4
+    ],
+    [
+     285.5,
+     186.3
+    ],
+    [
+     258.1,
+     244.9
+    ],
+    [
+     232.5,
+     280.2
+    ],
+    [
+     281.1,
+     279.3
+    ]
+   ]
+  },
+  "38": {
+   "name": "brown hair, moustache, sideburns",
+   "sunglasses": true,
+   "n64": "267",
+   "mesh": "95E",
+   "face_texture": "1310",
+   "points": [
+    [
+     219.2,
+     252.5
+    ],
+    [
+     292.3,
+     248.9
+    ],
+    [
+     258.4,
+     320.4
+    ],
+    [
+     230.9,
+     355.5
+    ],
+    [
+     288.3,
+     357.4
+    ]
+   ]
+  },
+  "39": {
+   "name": "curly dark hair, moustache",
+   "sunglasses": true,
+   "n64": "268",
+   "mesh": "9A4",
+   "face_texture": "13CC",
+   "points": [
+    [
+     212.4,
+     239.7
+    ],
+    [
+     296.5,
+     239.4
+    ],
+    [
+     256.1,
+     309.5
+    ],
+    [
+     225.3,
+     344.7
+    ],
+    [
+     291.9,
+     344.9
+    ]
+   ]
+  },
+  "40": {
+   "name": "curly blond hair",
+   "sunglasses": false,
+   "n64": "33A",
+   "mesh": "984",
+   "face_texture": "138B",
+   "points": [
+    [
+     224.1,
+     231.5
+    ],
+    [
+     292.7,
+     231.6
+    ],
+    [
+     259.1,
+     293.0
+    ],
+    [
+     231.3,
+     327.7
+    ],
+    [
+     286.3,
+     327.6
+    ]
+   ]
+  },
+  "42": {
+   "name": "spiky dark hair, goatee",
+   "sunglasses": true,
+   "n64": "345",
+   "mesh": "99F",
+   "face_texture": "13C3",
+   "points": [
+    [
+     227.9,
+     233.6
+    ],
+    [
+     294.1,
+     230.8
+    ],
+    [
+     260.8,
+     298.3
+    ],
+    [
+     232.2,
+     326.4
+    ],
+    [
+     290.1,
+     326.5
+    ]
+   ]
+  },
+  "44": {
+   "name": "woman, dark curly hair",
+   "sunglasses": true,
+   "n64": "4A7",
+   "mesh": "970",
+   "face_texture": "133F",
+   "points": [
+    [
+     221.2,
+     194.6
+    ],
+    [
+     287.2,
+     194.6
+    ],
+    [
+     257.3,
+     264.1
+    ],
+    [
+     230.0,
+     290.1
+    ],
+    [
+     283.3,
+     290.5
+    ]
+   ]
+  },
+  "45": {
+   "name": "buzz cut",
+   "sunglasses": true,
+   "n64": "4A8",
+   "mesh": "99D",
+   "face_texture": "13C0",
+   "points": [
+    [
+     221.3,
+     234.1
+    ],
+    [
+     299.3,
+     235.4
+    ],
+    [
+     261.1,
+     299.3
+    ],
+    [
+     226.7,
+     324.5
+    ],
+    [
+     294.4,
+     321.7
+    ]
+   ]
+  },
+  "46": {
+   "name": "short brown hair, broad face",
+   "sunglasses": true,
+   "n64": "4AC",
+   "mesh": "99C",
+   "face_texture": "13B9",
+   "points": [
+    [
+     221.3,
+     225.6
+    ],
+    [
+     295.6,
+     224.7
+    ],
+    [
+     260.3,
+     294.7
+    ],
+    [
+     224.8,
+     328.0
+    ],
+    [
+     292.8,
+     327.3
+    ]
+   ]
+  },
+  "53": {
+   "name": "brown hair with a fringe",
+   "sunglasses": false,
+   "n64": "50D",
+   "mesh": "980",
+   "face_texture": "1377",
+   "points": [
+    [
+     215.0,
+     235.8
+    ],
+    [
+     298.7,
+     234.0
+    ],
+    [
+     260.5,
+     317.3
+    ],
+    [
+     225.3,
+     360.1
+    ],
+    [
+     293.8,
+     355.3
+    ]
+   ]
+  },
+  "54": {
+   "name": "brown hair, round face",
+   "sunglasses": true,
+   "n64": "50E",
+   "mesh": "98E",
+   "face_texture": "13A0",
+   "points": [
+    [
+     213.9,
+     232.4
+    ],
+    [
+     294.4,
+     232.5
+    ],
+    [
+     256.3,
+     303.1
+    ],
+    [
+     228.6,
+     348.8
+    ],
+    [
+     288.2,
+     345.7
+    ]
+   ]
+  },
+  "55": {
+   "name": "short brown hair, heavy face",
+   "sunglasses": true,
+   "n64": "50F",
+   "mesh": "987",
+   "face_texture": "138E",
+   "points": [
+    [
+     220.5,
+     222.7
+    ],
+    [
+     290.5,
+     221.8
+    ],
+    [
+     254.8,
+     280.2
+    ],
+    [
+     227.7,
+     299.8
+    ],
+    [
+     286.4,
+     296.8
+    ]
+   ]
+  },
+  "56": {
+   "name": "blond hair, sideburns",
+   "sunglasses": true,
+   "n64": "510",
+   "mesh": "9A9",
+   "face_texture": "13D1",
+   "points": [
+    [
+     213.1,
+     238.1
+    ],
+    [
+     301.6,
+     236.7
+    ],
+    [
+     254.9,
+     306.2
+    ],
+    [
+     225.3,
+     346.8
+    ],
+    [
+     286.4,
+     347.8
+    ]
+   ]
+  },
+  "59": {
+   "name": "ginger hair",
+   "sunglasses": true,
+   "n64": "554",
+   "mesh": "9A3",
+   "face_texture": "13CB",
+   "points": [
+    [
+     213.9,
+     239.4
+    ],
+    [
+     298.4,
+     236.9
+    ],
+    [
+     254.8,
+     311.0
+    ],
+    [
+     221.5,
+     345.3
+    ],
+    [
+     291.7,
+     342.3
+    ]
+   ]
+  },
+  "61": {
+   "name": "Black man, afro, goatee",
+   "sunglasses": false,
+   "n64": "55B",
+   "mesh": "996",
+   "face_texture": "13B0",
+   "points": [
+    [
+     219.6,
+     234.8
+    ],
+    [
+     301.1,
+     235.8
+    ],
+    [
+     260.0,
+     294.3
+    ],
+    [
+     228.2,
+     327.0
+    ],
+    [
+     290.7,
+     327.3
+    ]
+   ]
+  },
+  "62": {
+   "name": "woman, short blonde hair",
+   "sunglasses": true,
+   "n64": "561",
+   "mesh": "9AB",
+   "face_texture": "13D3",
+   "points": [
+    [
+     222.3,
+     234.7
+    ],
+    [
+     291.7,
+     234.5
+    ],
+    [
+     257.2,
+     308.2
+    ],
+    [
+     227.8,
+     338.1
+    ],
+    [
+     285.3,
+     338.4
+    ]
+   ]
+  },
+  "63": {
+   "name": "short dark hair (dev head)",
+   "sunglasses": true,
+   "n64": "7C5",
+   "mesh": "988",
+   "face_texture": "138F",
+   "points": [
+    [
+     217.1,
+     185.2
+    ],
+    [
+     290.7,
+     184.7
+    ],
+    [
+     256.4,
+     259.3
+    ],
+    [
+     229.0,
+     293.4
+    ],
+    [
+     282.6,
+     292.5
+    ]
+   ]
+  },
+  "64": {
+   "name": "curly dark hair, full beard",
+   "sunglasses": true,
+   "n64": "7C6",
+   "mesh": "982",
+   "face_texture": "1389",
+   "points": [
+    [
+     226.5,
+     178.3
+    ],
+    [
+     288.0,
+     177.9
+    ],
+    [
+     255.0,
+     236.8
+    ],
+    [
+     231.2,
+     265.7
+    ],
+    [
+     282.4,
+     264.7
+    ]
+   ]
+  },
+  "65": {
+   "name": "short dark hair, thin moustache",
+   "sunglasses": true,
+   "n64": "7BD",
+   "mesh": "9A6",
+   "face_texture": "13CD",
+   "points": [
+    [
+     217.8,
+     262.0
+    ],
+    [
+     295.6,
+     261.7
+    ],
+    [
+     256.9,
+     336.2
+    ],
+    [
+     221.1,
+     368.8
+    ],
+    [
+     288.5,
+     371.1
+    ]
+   ]
+  },
+  "66": {
+   "name": "grey hair, moustache",
+   "sunglasses": true,
+   "n64": "7BE",
+   "mesh": "97E",
+   "face_texture": "1376",
+   "points": [
+    [
+     215.4,
+     191.6
+    ],
+    [
+     295.2,
+     191.0
+    ],
+    [
+     261.0,
+     257.4
+    ],
+    [
+     220.7,
+     293.6
+    ],
+    [
+     292.6,
+     286.4
+    ]
+   ]
+  },
+  "67": {
+   "name": "woman, dark brown hair",
+   "sunglasses": true,
+   "n64": "7BF",
+   "mesh": "994",
+   "face_texture": "13AA",
+   "points": [
+    [
+     202.9,
+     197.0
+    ],
+    [
+     306.0,
+     196.7
+    ],
+    [
+     258.1,
+     267.7
+    ],
+    [
+     213.2,
+     312.8
+    ],
+    [
+     301.2,
+     308.9
+    ]
+   ]
+  },
+  "68": {
+   "name": "short dark hair, smooth face",
+   "sunglasses": true,
+   "n64": "7C0",
+   "mesh": "999",
+   "face_texture": "13B3",
+   "points": [
+    [
+     209.0,
+     204.4
+    ],
+    [
+     305.1,
+     207.6
+    ],
+    [
+     256.0,
+     270.8
+    ],
+    [
+     217.2,
+     307.0
+    ],
+    [
+     295.2,
+     306.2
+    ]
+   ]
+  },
+  "72": {
+   "name": "short dark hair, broad face",
+   "sunglasses": false,
+   "n64": "7C4",
+   "mesh": "96B",
+   "face_texture": "132B",
+   "points": [
+    [
+     219.6,
+     201.2
+    ],
+    [
+     292.7,
+     200.2
+    ],
+    [
+     256.0,
+     265.7
+    ],
+    [
+     226.7,
+     289.7
+    ],
+    [
+     286.6,
+     289.4
+    ]
+   ]
+  },
+  "73": {
+   "name": "curly dark hair, beard",
+   "sunglasses": true,
+   "n64": "7CD",
+   "mesh": "965",
+   "face_texture": "1323",
+   "points": [
+    [
+     225.3,
+     203.8
+    ],
+    [
+     284.7,
+     203.4
+    ],
+    [
+     256.1,
+     252.7
+    ],
+    [
+     229.5,
+     280.9
+    ],
+    [
+     284.1,
+     279.7
+    ]
+   ]
+  },
+  "74": {
+   "name": "East Asian man, short black hair",
+   "sunglasses": true,
+   "n64": "7CE",
+   "mesh": "997",
+   "face_texture": "13B1",
+   "points": [
+    [
+     211.9,
+     246.8
+    ],
+    [
+     296.6,
+     250.4
+    ],
+    [
+     251.9,
+     326.5
+    ],
+    [
+     211.0,
+     361.8
+    ],
+    [
+     296.7,
+     362.0
+    ]
+   ]
+  },
+  "75": {
+   "name": "grey hair",
+   "sunglasses": true,
+   "n64": "7CF",
+   "mesh": "9A0",
+   "face_texture": "13C4",
+   "points": [
+    [
+     217.2,
+     225.4
+    ],
+    [
+     294.8,
+     227.4
+    ],
+    [
+     254.5,
+     298.6
+    ],
+    [
+     223.1,
+     330.2
+    ],
+    [
+     285.4,
+     334.1
+    ]
+   ]
+  },
+  "76": {
+   "name": "curly greying hair",
+   "sunglasses": true,
+   "n64": "7D0",
+   "mesh": "9A1",
+   "face_texture": "13C5",
+   "points": [
+    [
+     220.5,
+     266.6
+    ],
+    [
+     289.7,
+     266.4
+    ],
+    [
+     254.4,
+     331.2
+    ],
+    [
+     227.4,
+     357.0
+    ],
+    [
+     282.9,
+     353.7
+    ]
+   ]
+  },
+  "77": {
+   "name": "dark hair, moustache",
+   "sunglasses": true,
+   "n64": "7D1",
+   "mesh": "97C",
+   "face_texture": "1374",
+   "points": [
+    [
+     221.8,
+     236.0
+    ],
+    [
+     289.6,
+     235.8
+    ],
+    [
+     255.7,
+     308.1
+    ],
+    [
+     225.6,
+     331.2
+    ],
+    [
+     288.4,
+     329.2
+    ]
+   ]
+  },
+  "78": {
+   "name": "dark hair, heavy brows",
+   "sunglasses": true,
+   "n64": "7D2",
+   "mesh": "991",
+   "face_texture": "13A3",
+   "points": [
+    [
+     204.9,
+     208.6
+    ],
+    [
+     311.2,
+     209.9
+    ],
+    [
+     257.0,
+     278.6
+    ],
+    [
+     212.7,
+     315.9
+    ],
+    [
+     302.8,
+     318.1
+    ]
+   ]
+  },
+  "79": {
+   "name": "East Asian man, round face",
+   "sunglasses": true,
+   "n64": "7D3",
+   "mesh": "9AA",
+   "face_texture": "13D2",
+   "points": [
+    [
+     222.2,
+     255.7
+    ],
+    [
+     286.1,
+     255.8
+    ],
+    [
+     255.3,
+     322.9
+    ],
+    [
+     228.1,
+     350.4
+    ],
+    [
+     283.5,
+     349.9
+    ]
+   ]
+  },
+  "80": {
+   "name": "spiky dark hair, goatee beard",
+   "sunglasses": true,
+   "n64": "7D4",
+   "mesh": "962",
+   "face_texture": "131A",
+   "points": [
+    [
+     219.7,
+     206.5
+    ],
+    [
+     291.3,
+     206.3
+    ],
+    [
+     254.8,
+     261.0
+    ],
+    [
+     227.0,
+     290.1
+    ],
+    [
+     284.3,
+     290.3
+    ]
+   ]
+  },
+  "81": {
+   "name": "dark hair, earrings, stubble",
+   "sunglasses": true,
+   "n64": "7D5",
+   "mesh": "9A7",
+   "face_texture": "13CE",
+   "points": [
+    [
+     207.2,
+     222.5
+    ],
+    [
+     302.2,
+     221.1
+    ],
+    [
+     256.9,
+     297.3
+    ],
+    [
+     221.1,
+     340.5
+    ],
+    [
+     293.6,
+     338.3
+    ]
+   ]
+  },
+  "82": {
+   "name": "dark spiky hair",
+   "sunglasses": true,
+   "n64": "7D6",
+   "mesh": "990",
+   "face_texture": "13A2",
+   "points": [
+    [
+     219.7,
+     219.8
+    ],
+    [
+     293.7,
+     218.8
+    ],
+    [
+     258.3,
+     286.6
+    ],
+    [
+     224.2,
+     316.5
+    ],
+    [
+     290.7,
+     314.9
+    ]
+   ]
+  },
+  "83": {
+   "name": "brown hair, parted",
+   "sunglasses": true,
+   "n64": "7D7",
+   "mesh": "9A2",
+   "face_texture": "13C6",
+   "points": [
+    [
+     216.6,
+     234.3
+    ],
+    [
+     297.4,
+     235.4
+    ],
+    [
+     258.1,
+     309.3
+    ],
+    [
+     223.5,
+     351.0
+    ],
+    [
+     294.3,
+     350.9
+    ]
+   ]
+  },
+  "84": {
+   "name": "curly dark hair",
+   "sunglasses": true,
+   "n64": "7D8",
+   "mesh": "985",
+   "face_texture": "138C",
+   "points": [
+    [
+     217.4,
+     268.9
+    ],
+    [
+     291.2,
+     270.0
+    ],
+    [
+     254.9,
+     336.1
+    ],
+    [
+     224.0,
+     362.3
+    ],
+    [
+     287.2,
+     362.9
+    ]
+   ]
+  },
+  "85": {
+   "name": "dark hair, goatee, heavy face",
+   "sunglasses": true,
+   "n64": "7D9",
+   "mesh": "995",
+   "face_texture": "13AF",
+   "points": [
+    [
+     204.6,
+     213.0
+    ],
+    [
+     303.7,
+     210.9
+    ],
+    [
+     255.2,
+     280.9
+    ],
+    [
+     219.9,
+     322.6
+    ],
+    [
+     294.9,
+     320.7
+    ]
+   ]
   }
+ }
 }

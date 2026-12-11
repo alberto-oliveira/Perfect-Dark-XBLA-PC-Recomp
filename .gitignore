@@ -65,3 +65,5 @@ desktop.ini
 /tools/faces/*.jpeg
 /tools/faces/*.png
 /tools/faces/*.webp
+/tools/faces/*.task
+/tools/faces/cache/

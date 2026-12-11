@@ -12,37 +12,65 @@ private friends ZIP (`packaging/modpack.txt`, `face` lines).
 ## Setup (once)
 
 ```
-python -m pip install --user pillow numpy
+python -m pip install --user pillow numpy mediapipe
+curl -L -o tools\faces\face_landmarker.task https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
 ```
 
+`mediapipe` and its model (`face_landmarker.task`, gitignored) are the face detector: it
+places the landmarks for you and ranks the donors. Without it, `make` still works, with the
+points clicked by hand.
+
 Run `make_face.py` as `python tools\faces\make_face.py ...`, **without** `-I`: `-I` hides
-packages installed with `pip --user`. You also need the game unpacked with pdunpack
-(`F:\Workspace\pd-unpack`, with `files\` and `tex\`) and the game's `DataFiles\Textures.raw`.
+packages installed with `pip --user`. It also needs the game unpacked with pdunpack
+(`--unpack`, default `F:\Workspace\pd-unpack`, beside the folder of the clone) and the
+game's `Textures.raw` (`--raw`, default the clone's `game\DataFiles\Textures.raw`).
 
 ## Making a face
 
-1. Pick a photo: the face straight on, eyes open, even light, nothing covering the face.
-   Any size; JPEG or PNG.
-2. Run, with a free slot (0-17) and a name:
+Pick a photo: the face straight on, eyes open, even light, nothing covering the face. Any
+size; JPEG or PNG. Then:
+
+1. **Find a donor.** The donor gives the head's shape, hair, ears and neck, so pick one that
+   looks like the person:
 
    ```
-   python tools\faces\make_face.py make photos\alex.jpg --donor 17 -o tools\faces\out\alex.png ^
-       --unpack F:\Workspace\pd-unpack --raw game\DataFiles\Textures.raw ^
-       --slot 1 --name "Alex" --install game\DataFiles\override
+   python tools\faces\make_face.py suggest photos\alex.jpg
    ```
 
-3. A window shows the photo. Drag a box around the face to zoom in on it (Esc zooms back
-   out; you can zoom at any time). Then click, in order, the **left eye** (its centre), the
-   **right eye**, the **bottom of the nose** (where it meets the upper lip, between the
-   nostrils), the **left mouth corner** and the **right mouth corner** ("left" as seen in
-   the picture). Right click takes the last point back; Enter accepts.
-4. The tool warps the photo so those points land on the donor's, moves its colours toward
-   the donor's skin, and blends it in with a soft oval (the donor's hair, ears and neck
-   stay). It writes `alex.png` (the texture as the game stores it, upside down) and
-   `alex_upright.png` to look at. It prints the points, so `--points x,y,...` can redo it
-   without clicking.
-5. With `--slot`, `face_files.py` makes the slot's game files and `--install` copies them
-   and updates `faces.toml` in the override folder.
+   It ranks the donors by face shape (eyes, brows, nose and lips), skin tone and hair
+   colour, lists the best 8 (`--top N`) and writes `tools\faces\out\alex_suggest.png`: the
+   photo already fitted on each of them. Mind donors with a beard or a goatee: the beard
+   outside the face oval stays.
+2. **Try the best ones in the game** (optional):
+
+   ```
+   python tools\faces\make_face.py tryon photos\alex.jpg --install game\DataFiles\override
+   ```
+
+   It installs the best 6 (`--count N`, or `--donors 34,46` to choose) in the slots after
+   your faces, named "Try 1: head 34" and so on. Look at them in the Character dialog, then
+   take them out with the `clear` command it prints (`clear 3-8 --install ...`).
+3. **Make the face** in its slot (0-17), with the donor you chose:
+
+   ```
+   python tools\faces\make_face.py make photos\alex.jpg --donor 34 -o tools\faces\out\alex.png ^
+       --slot 3 --name "Alex" --install game\DataFiles\override
+   ```
+
+Each command first shows the photo with the 5 landmarks the detector found: the **left
+eye** (its centre), the **right eye**, the **bottom of the nose** (where it meets the upper
+lip, between the nostrils), the **left mouth corner** and the **right mouth corner** ("left"
+as seen in the picture). Drag a point to move it; drag a box elsewhere to zoom in (Esc zooms
+out). Press Enter to accept. `--auto` takes the detector's points without the window. If
+no face is found, click the 5 points in order (right click takes the last one back). The
+tool prints the points, so `--points x,y,...` redoes it the same way.
+
+The tool warps the photo so those points land on the donor's, moves its colours toward the
+donor's skin, and blends it in with a soft oval (the donor's hair, ears and neck stay). It
+writes `alex.png` (the texture as the game stores it, upside down) and `alex_upright.png` to
+look at. With `--slot`, `face_files.py` makes the slot's game files, removes the donor's
+sunglasses if it has them, and `--install` copies the files and updates `faces.toml` in the
+override folder.
 
 Start the game with `pd_file_override` on (a release always reads its mod pack). The faces
 are the last entries of the head carousel.
@@ -62,23 +90,21 @@ release then ships that slot's four files and `faces.toml`.
 
 ## Donors
 
-`donors.json` lists the heads a face can be made from. Each entry has:
+`donors.json` lists the 58 heads a face can be made from, with a short description each.
+Each entry has:
 - the head's N64 head file (`n64`);
 - the XBLA mesh that file links (`mesh`);
 - the face texture that mesh draws (`face_texture`);
-- the 5 landmarks on that texture (`points`, written by `make_face.py donor <head>`, which
-  shows the texture upright to click on).
+- the 5 landmarks on that texture (`points`; found by the face detector, or clicked with
+  `make_face.py donor <head>`, which shows the texture upright);
+- `sunglasses`: 47 of them wear sunglasses, a sub-mesh drawing texture 0x1306 over the
+  eyes. Their face textures have eyes painted underneath, and `face_files.py` removes the
+  sunglasses from the face's copy of the mesh (`--keep-glasses` keeps them).
 
-| Donor | What |
-|---|---|
-| 17 (default) | generic male, short dark hair |
-| 72 | generic male, short dark hair, broader face |
-| 63 | generic male; **wears sunglasses** (the photo's eyes don't show) |
-
-Most of the game's heads wear sunglasses: a separate sub-mesh drawing texture 0x1306 over
-the eyes. Good donors don't (their mesh draws only the face texture). Finding a
-new donor's files is described in `docs/research/character-customization.md` ("Photo
-faces").
+`make` uses donor 17 (short dark hair) unless `--donor` says otherwise. The donor
+textures and the detector's points on them are cached in `tools\faces\cache`
+(gitignored; delete it after changing a donor). Finding a new donor's files is
+described in `docs/research/character-customization.md` ("Photo faces").
 
 ## The files of face slot i
 

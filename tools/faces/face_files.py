@@ -49,14 +49,8 @@ def donors():
     return {int(k): v for k, v in json.load(open(os.path.join(HERE, 'donors.json')))['heads'].items()}
 
 
-def update_faces_toml(folder, slot, name, donor):
-    """faces.toml in `folder`: face `slot` named `name`, made from head `donor`. The list is
-    in slot order (face i = head 74 + i); a slot not made yet before this one gets a
-    placeholder entry (the game then shows that slot's donor, the default head)."""
-    path = os.path.join(folder, 'faces.toml')
-    faces = tomllib.load(open(path, 'rb')).get('face', []) if os.path.exists(path) else []
-    while len(faces) <= slot: faces.append({'name': f'Face {len(faces) + 1}', 'donor': 63})
-    faces[slot] = {'name': name, 'donor': donor}
+def write_faces_toml(path, faces):
+    """faces.toml at `path`: the list of faces ({name, donor}) in slot order."""
     lines = ["# Photo faces (tools/faces/README.md): face i is head 74 + i, after the game's heads.",
              '# Every PC in a match needs the same list and the same face files.']
     for f in faces:
@@ -64,6 +58,17 @@ def update_faces_toml(folder, slot, name, donor):
         lines += ['', '[[face]]', f'name = "{text}"', f'donor = {int(f["donor"])}']
     with open(path, 'w', encoding='utf-8', newline='\n') as out:
         out.write('\n'.join(lines) + '\n')
+
+
+def update_faces_toml(folder, slot, name, donor):
+    """faces.toml in `folder`: face `slot` named `name`, made from head `donor`. The list is
+    in slot order (face i = head 74 + i); a slot not made yet before this one gets a
+    placeholder entry (the game then shows that slot's donor head)."""
+    path = os.path.join(folder, 'faces.toml')
+    faces = tomllib.load(open(path, 'rb')).get('face', []) if os.path.exists(path) else []
+    while len(faces) <= slot: faces.append({'name': f'Face {len(faces) + 1}', 'donor': 17})
+    faces[slot] = {'name': name, 'donor': donor}
+    write_faces_toml(path, faces)
 
 
 def main():
