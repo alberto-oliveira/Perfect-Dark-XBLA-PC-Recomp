@@ -25,6 +25,7 @@
 #include "pd_file_override.h"   // custom gun models: loose files over packed ones
 #include "pd_chr.h"             // simulants
 #include "pd_waypoints.h"       // rooms with more than 255 bot waypoints
+#include "pd_ragdoll.h"         // ragdolls
 
 // main.cpp
 bool PdSkipArcadeLogo();
@@ -1134,6 +1135,12 @@ void PdHookSnipeIrColour(PPCRegister& r1) {
   pd::player::StoreU32(base, r1.u32 + 100, pd::sniper::kHeatRgb[1]);
   pd::player::StoreU32(base, r1.u32 + 104, pd::sniper::kHeatRgb[2]);
   pd::player::StoreU32(base, r1.u32 + 108, 255);  // a solid tint (the game's is 128, half)
+}
+
+// chr_tick right after model_set_matrices_with_anim (0x82112DE4): the character's joint
+// matrices are filled; a ragdoll overwrites them here (pd_ragdoll.h).
+void PdHookRagdollPose(PPCRegister& r1, PPCRegister& r22, PPCRegister& r29) {
+  pd::ragdoll::OnPose(HookBase(), r1.u32, r22.u32, r29.u32);
 }
 
 // The first-person hands' render (sub_821761F8 at 0x82176768; r28 = their tint, RGBA): under

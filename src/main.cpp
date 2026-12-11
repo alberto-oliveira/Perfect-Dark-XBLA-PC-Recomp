@@ -20,6 +20,7 @@
 #include "pd_custom_maps.h"     // custom maps: new stages in free test slots
 #include "pd_map_mechanics.h"   // custom maps: teleporters, jump pads, zones
 #include "pd_sims.h"            // simulant behaviours
+#include "pd_ragdoll.h"         // ragdolls
 
 #include <rex/chrono/clock.h>
 #include <rex/diag_timing.h>
@@ -716,6 +717,13 @@ REXCVAR_DEFINE_BOOL(pd_keep_gun_function, true, "PerfectDark",
                     "you die or lose the weapon, as on the N64 (multiplayer only)");
 
 // Aim sensitivity (pd_aim_sens.h): how fast the mouse turns while aiming, and zoom matching.
+// TEMP_RAGDOLL: research and probe settings for the ragdoll mod (pd_ragdoll.h).
+REXCVAR_DEFINE_INT32(pd_ragdoll_probe, 0, "PerfectDark",
+                     "TEMP_RAGDOLL_PROBE: bend every character at one joint by this many degrees (0 = off)");
+REXCVAR_DEFINE_INT32(pd_ragdoll_probe_mtx, 1, "PerfectDark",
+                     "TEMP_RAGDOLL_PROBE: the joint matrix to bend (1 = waist, 0 = neck)");
+REXCVAR_DEFINE_BOOL(pd_ragdoll_log, false, "PerfectDark", "TEMP_RAGDOLL: log the body models and deaths");
+
 REXCVAR_DEFINE_INT32(pd_aim_sensitivity, 100, "PerfectDark",
                      "Mouse turn speed while aiming (Aim button held), in percent of Mouse Sensitivity "
                      "(10-300; the menu offers 10-150 in steps of 10)")
@@ -5532,6 +5540,7 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   PdSwapPlayerTick(ctx, base);  // the Swap Mine: teleports, blasts, swaps
   PdSnipeTrailTick(ctx, base);  // the sniper's heat trails (Thermal)
   PdMapMechanicsTick(ctx, base);  // custom maps: teleporters, jump pads, zones
+  pd::ragdoll::Tick(base);        // ragdolls
 
   if (pl::g_track_frames > 0) {
     const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);

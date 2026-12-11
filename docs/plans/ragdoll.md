@@ -201,3 +201,36 @@ Then tuning from the user's feedback.
 - Final hands-on by the user, step 7, run from `pd-wt`:
   `"tools\Build and Test.bat" -Copies 2 -Monitors 2,3 -Mute -Clients F:\Workspace\pd-clients\pd-wt-client,F:\Workspace\pd-clients\pd-wt-client-2 -Scenario ragdoll-handson`.
   2 players (host + 1 client) plus simulants. It comes with a summary of the modified files and why.
+
+## Findings
+
+### Step 1: probe (2026-12-11, scenario `ragdoll-probe`): GO
+- **Skinning.** With every chr bent 60° at the waist (matrix 1 and all matrices under it), the remastered body bends and the head and arms follow, on the host and on the client. So the XBLA meshes are skinned from the N64 matrices.
+- **Hook registers at 0x82112DE4:** r22 = model, r29 = chr (model+4 == chr was checked), r1+96 = renderdata.
+  - `renderdata.matrices` has already moved past the model's block, so `model->matrices` (+0x0C) is used instead.
+- **World positions.** `matrix * inverse(rendermtx)` puts the root matrix exactly on the prop position, with the feet about 90 units below it and the neck about 45 above.
+- **Human body map** (every body has skel 9 and 19 matrices):
+
+  | Joint | Matrix |
+  |---|---|
+  | root (CHRINFO, at the prop position) | 4 |
+  | waist | 1 |
+  | neck (HEADSPOT under it; the head's nodes have no matrices of their own) | 0 |
+  | left / right shoulder | 2 / 3 |
+  | elbows | 5 / 7 (extra matrices 15 / 16) |
+  | hands | 6 / 8 |
+  | hips (under the root) | 9 / 12 |
+  | knees | 10 / 13 (extra matrices 17 / 18) |
+  | feet | 11 / 14 |
+
+  Which side is left and which is right is to be checked in step 2.
+- **Death flow** (simulant shot by the host):
+  - ACT_DIE (4) at frame 1749, then ACT_DEAD (5) at 1838, then action 1 at 1913 with a jump in position (the respawn).
+  - The client sees the same 2-3 frames later.
+  - While dead, the prop sinks about 70 units, to the floor.
+- **No push data on the chr in multiplayer:**
+  - `lastshooter` (chr+0xEC) stays -1 and `hitpart` (chr+0x2FD) stays 0;
+  - chr+0x40 is not act_die's extraspeed (it is 16.0 left over from the previous action, and 0 on the client).
+  
+  Step 4 will take the push from the player-hit message (chr_damage's send `sub_822ABD68` / replay `sub_821274A0`: attacker and victim on every PC) or from the death animation's own motion.
+- Players: action 25 at the start of the match; a player's death is checked in step 4.
