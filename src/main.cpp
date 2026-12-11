@@ -5693,6 +5693,20 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
     case pl::Action::kSims:
       for (int n = 0; pd::chr::Bot(base, n); ++n) REXLOG_INFO("[test] sims {}: {}", r.tag, pd::sims::Describe(base, n));
       break;
+    case pl::Action::kHurt: {  // TEMP_RAGDOLL: damage (chr+256) up to just under maxdamage (chr+260)
+      const uint32_t chr = pd::chr::Bot(base, r.number);
+      if (chr) pl::StoreF32(base, chr + pd::chr::kChrDamage, pl::LoadF32(base, chr + 260) - 0.1f);
+      bool moved = false;
+      if (chr && r.tag == "here") {  // and stand it where this player stands (open floor)
+        const uint32_t me = pl::PropOf(base, player);
+        // Facing the way this player looks: "in front of it" (tp near) is then where the
+        // player was looking, open floor.
+        moved = PdSwapMoveBot(ctx, base, chr, pl::LoadVec(base, me + pl::kPropPos), pl::LoadS16(base, me + pl::kPropRooms),
+                              pl::LoadF32(base, player + pl::kTheta));
+      }
+      REXLOG_INFO("[test] hurt bot{}: chr {:08X}{}", r.number, chr, moved ? ", moved here" : "");
+      break;
+    }
     case pl::Action::kNone:
       break;
   }

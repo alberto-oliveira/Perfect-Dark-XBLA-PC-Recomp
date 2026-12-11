@@ -1,0 +1,42 @@
+# Scenario "ragdoll-fall", client: the camera. Stands near the spot where the host brings
+# bot0, out of the line of fire, and screenshots the body as it falls. Runs after
+# lobby-client.txt.
+
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+cvar pd_ragdoll_log true
+waitsignal placed 1 90
+tp near bot0 280
+stick -32000 0 600        # out of the host's line of fire
+face bot0 -20
+signal watching
+wait 300
+face bot0 -25
+shot fall-client-0
+wait 250
+face bot0 -25
+shot fall-client-1
+wait 250
+face bot0 -25
+shot fall-client-2
+wait 250
+face bot0 -25
+shot fall-client-3
+wait 250
+face bot0 -25
+shot fall-client-4
+wait 250
+face bot0 -25
+shot fall-client-5
+wait 250
+wait 1200
+face bot0 -25
+shot fall-client-rest
+tp near bot0 140
+face bot0 -45
+wait 100
+shot fall-client-near
+signal client-shots
+wait 4000
+log ragdoll-fall: END

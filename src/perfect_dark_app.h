@@ -6346,6 +6346,10 @@ class PerfectDarkApp : public rex::ReXApp {
     } else if (c.verb == "bots") {  // bots [tag]: log every simulant (weapon, clip, damage, cloak)
       request.action = pd::player::Action::kBots;
       request.tag = arg(0);
+    } else if (c.verb == "hurt") {  // hurt botN [here] (TEMP_RAGDOLL, host): botN dies at the next hit
+      request.action = pd::player::Action::kHurt;
+      request.number = std::atoi(arg(0).c_str() + (arg(0).rfind("bot", 0) == 0 ? 3 : 0));
+      request.tag = arg(1);  // "here": also move it to this player's spot
     } else if (c.verb == "sims") {  // sims [tag]: log every simulant's behaviour state (pd_sims.h)
       request.action = pd::player::Action::kSims;
       request.tag = arg(0);

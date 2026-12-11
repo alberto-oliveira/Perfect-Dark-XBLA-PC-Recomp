@@ -91,6 +91,7 @@ join order (the local player is always 0), so scripts are safer with names.
 | `tp near <player> <distance>` | move to `distance` units in front of that player, facing them |
 | `pos [tag]` | log every player's position, room, view, weapon and knockback speed |
 | `bots [tag]` | log every simulant: position, weapon and function, clip, damage taken, blur, cloak |
+| `hurt botN [here]` | (TEMP_RAGDOLL, host) leave simulant N one hit from death; with `here`, also stand it on this player's spot, facing this player's way, so `tp near botN` + `face botN` + `trig` kills it at a known place |
 | `track <frames>` / `track off` | log the local player like `pos` every N level frames |
 | `waitpos <x\|y\|z> <'>'\|'<'> <value> [sec]` | wait until the local player's position passes a value (`waitpos y > 2100 40`: up a lift) |
 | `until <x\|y\|z> <'>'\|'<'> <value> <times>` ... `end` | repeat the lines up to `end`, at most `times` rounds, until the local player's position passes the value (checked before each round; e.g. step at a lift's doors until inside) |

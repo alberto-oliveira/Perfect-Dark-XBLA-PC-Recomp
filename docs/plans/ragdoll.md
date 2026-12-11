@@ -240,3 +240,12 @@ Then tuning from the user's feedback.
 - The screenshots show the body standing in its first death pose through the whole death animation. From three camera positions (host and client) it stays at the same spot with no drift, and the head stays attached.
 - A simulant drops its gun when it dies, so there is no held gun to follow. The name tag shows over whatever the crosshair aims at, not over the body.
 - Killing a moving simulant from a script takes several short bursts with re-aiming (`tp near bot0 110`, `face bot0`, `trig 0 255 450`, × 4).
+
+### Step 3: Verlet + flat floor (2026-12-11, scenario `ragdoll-fall`): PASS
+- **Body models.** Joint ids differ between them: elbow 5 hangs under shoulder 2 in one model and under 3 in another. So the physics uses slots: neck, waist and shoulders are fixed by the game (0, 1, 2, 3), the root is the CHRINFO node, and the limbs are found from the tree. The map is logged once per model (`skeleton ... ok slots ...`).
+- **The run** (2 PCs, the kill on the same frame):
+  - The body buckles, then lies face down on the floor, in one piece.
+  - It sleeps about 2 s after the death, with its lowest joints at floor + 6 (chr+0xB8 ground = -763, root -755). The game's own prop ends within 25 units of it.
+  - It ends at the respawn.
+- **Flat-floor limit** (seen in an earlier run). A simulant killed on a raised spot (root at y -323) stays at the floor read at death (-376), while the game's prop falls to -745. Step 5's per-joint ground queries fix this.
+- **Scripted kills.** Shooting a roaming simulant is unreliable: it sprints away, and a teleport can go through walls. The test verb `hurt bot0 here` (main.cpp, TEMP_RAGDOLL) leaves it one hit from death and stands it on the host's spot, facing the host's way. Then `tp near bot0 150`, `face bot0` and `trig` kill it at a known place. The client is the camera.

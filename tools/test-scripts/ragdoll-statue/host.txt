@@ -33,26 +33,23 @@ waitmenu none 60
 cvar pd_ragdoll_log true
 cvar pd_ragdoll_freeze true
 wait 4000
-give 19                   # Shotgun
-equip 19
+give 24                   # Rocket Launcher
+equip 24
 wait 2500
-# Four short bursts from close by, aimed again each time (the simulant keeps moving).
-tp near bot0 110
-face bot0
-trig 0 255 450
-wait 250
-tp near bot0 110
-face bot0
-trig 0 255 450
-wait 250
-tp near bot0 110
-face bot0
-trig 0 255 450
-wait 250
-tp near bot0 110
-face bot0
-trig 0 255 450
-wait 250
+hurt bot0                 # one hit from death (TEMP_RAGDOLL test verb)
+# Rockets at the floor by its feet: the splash kills it even if it keeps running.
+tp near bot0 300
+face bot0 -30
+trig 0 255 150
+wait 700
+tp near bot0 300
+face bot0 -30
+trig 0 255 150
+wait 700
+tp near bot0 300
+face bot0 -30
+trig 0 255 150
+wait 700
 signal killed
 face bot0 -20
 shot statue-host-0

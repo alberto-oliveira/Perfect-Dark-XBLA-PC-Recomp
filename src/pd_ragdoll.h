@@ -22,6 +22,7 @@
 // Header-only, like pd_handicap.h. All of this runs on the game thread.
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -286,6 +287,20 @@ inline void LogActions(const uint8_t* base) {
   }
 }
 
+// The physics knows a human body by these slots. Each body model maps them to its own joint
+// ids (matrix numbers): the neck, waist and shoulders are fixed by the game
+// (chr_handle_joint_positioned: 0 neck, 1 waist, 2 and 3 shoulders), the root is the
+// CHRINFO node, and the limbs are found from the tree (each shoulder's child is its elbow,
+// whose child is the hand; the root's other children are the hips, then knees, then feet).
+// Which side A is depends on the model (step 1: elbow 5 hangs under shoulder 2 in one body
+// model, under 3 in another); the physics doesn't care.
+enum : int {
+  kNeck, kWaist, kShoulderA, kShoulderB, kRoot,
+  kElbowA, kHandA, kElbowB, kHandB,
+  kHipA, kKneeA, kFootA, kHipB, kKneeB, kFootB,
+  kNumJoints,
+};
+
 // ---- The skeleton of a body model ----------------------------------------------------------------
 // Built once per modeldef from its node tree. Every matrix belongs to a joint: the node
 // that owns it (a POSITION node's extra matrices, e.g. the elbow's 15 and 16, belong to
@@ -300,6 +315,7 @@ struct Skeleton {
   int parent_of[kMaxMatrices];  // joint id -> its parent joint's id, -1 for the root
   std::vector<int> joints;      // the joint ids, parents before children
   int root = -1;
+  int id[kNumJoints];           // physics slot -> joint id
 };
 
 inline const Skeleton& SkeletonOf(const uint8_t* base, uint32_t modeldef) {
@@ -325,7 +341,48 @@ inline const Skeleton& SkeletonOf(const uint8_t* base, uint32_t modeldef) {
   }
   for (int m = 0; m < sk.nummatrices; ++m)
     if (sk.joint_of[m] < 0) sk.joint_of[m] = sk.root;  // (none seen; just in case)
-  sk.ok = sk.root >= 0 && sk.joints.size() >= 10;
+  // The physics slots: the fixed joints, then the limbs found from the tree.
+  auto only_child = [&](int j) {  // the one joint whose parent is j, -1 if none or several
+    int found = -1;
+    for (int c : sk.joints)
+      if (sk.parent_of[c] == j) {
+        if (found >= 0) return -1;
+        found = c;
+      }
+    return found;
+  };
+  sk.ok = sk.root >= 0 && sk.nummatrices >= 15;
+  if (!sk.ok) return sk;
+  sk.id[kNeck] = 0;
+  sk.id[kWaist] = 1;
+  sk.id[kShoulderA] = 2;
+  sk.id[kShoulderB] = 3;
+  sk.id[kRoot] = sk.root;
+  sk.id[kElbowA] = only_child(2);
+  sk.id[kHandA] = only_child(sk.id[kElbowA]);
+  sk.id[kElbowB] = only_child(3);
+  sk.id[kHandB] = only_child(sk.id[kElbowB]);
+  std::vector<int> hips;
+  for (int c : sk.joints)
+    if (sk.parent_of[c] == sk.root && c != 1) hips.push_back(c);
+  if (hips.size() != 2 || sk.parent_of[1] != sk.root || sk.parent_of[0] != 1 || sk.parent_of[2] != 1 ||
+      sk.parent_of[3] != 1) {
+    sk.ok = false;
+    return sk;
+  }
+  sk.id[kHipA] = hips[0];
+  sk.id[kKneeA] = only_child(hips[0]);
+  sk.id[kFootA] = only_child(sk.id[kKneeA]);
+  sk.id[kHipB] = hips[1];
+  sk.id[kKneeB] = only_child(hips[1]);
+  sk.id[kFootB] = only_child(sk.id[kKneeB]);
+  for (int slot = 0; slot < kNumJoints; ++slot)
+    if (sk.id[slot] < 0) sk.ok = false;
+  if (REXCVAR_GET(pd_ragdoll_log)) {  // TEMP_RAGDOLL
+    std::string map;
+    for (int slot = 0; slot < kNumJoints; ++slot) map += " " + std::to_string(sk.id[slot]);
+    REXLOG_INFO("[ragdoll] skeleton {:08X}: {} slots{}", modeldef, sk.ok ? "ok" : "NOT ok", map);
+  }
   return sk;
 }
 
@@ -342,6 +399,15 @@ struct Body {
   pl::Vec start_pos;                 // the prop position at the death (a jump = respawn)
   Mtx local[kMaxMatrices];           // matrix relative to its joint (set at capture)
   Mtx joint[kMaxMatrices];           // each joint's current world matrix (by joint id)
+  Mtx rest[kMaxMatrices];            // each joint's world matrix at capture (by joint id)
+  // Physics (step 3), by slot (kNeck ...): each joint is a particle.
+  int id[kNumJoints];                // slot -> joint id (the skeleton's map)
+  pl::Vec p[kNumJoints];             // position now
+  pl::Vec prev[kNumJoints];          // position one step ago (Verlet: velocity = p - prev)
+  float ground = 0;                  // the floor's height under the body
+  bool physics = false;              // set up (the first tick after the capture)
+  bool asleep = false;
+  int still = 0;                     // steps in a row with hardly any movement
 };
 
 inline std::unordered_map<uint32_t, Body>& Bodies() {
@@ -359,7 +425,8 @@ inline void Capture(const uint8_t* base, Body& b, const Skeleton& sk, uint32_t m
     if (!Inverse(world[j], &joint_inv)) return;  // stays uncaptured; tried again next frame
     b.local[m] = Mul(world[m], joint_inv);
   }
-  for (int j : sk.joints) b.joint[j] = world[j];
+  for (int j : sk.joints) b.joint[j] = b.rest[j] = world[j];
+  for (int slot = 0; slot < kNumJoints; ++slot) b.id[slot] = sk.id[slot];
   b.captured = true;
   if (REXCVAR_GET(pd_ragdoll_log)) {
     REXLOG_INFO("[ragdoll] capture chr {:08X} at frame {} ({} matrices, root at {:.1f} {:.1f} {:.1f})", b.chr,
@@ -373,6 +440,224 @@ inline void WritePose(uint8_t* base, const Body& b, const Skeleton& sk, uint32_t
   for (int m = 0; m < sk.nummatrices; ++m) {
     const Mtx world = Mul(b.local[m], b.joint[sk.joint_of[m]]);
     StoreMtx(base, matrices + uint32_t(m) * 64, Mul(world, render));
+  }
+}
+
+// ---- Physics (step 3) ------------------------------------------------------------------------------
+// A Verlet ragdoll: every joint is a particle, and velocity is implicit (position now minus
+// position one step ago). Each step:
+//   1. move every particle by its velocity (a little damped) plus gravity;
+//   2. a few times over, push particles back to the distances they had at capture (the
+//      "constraints": bones, and braces that keep the pelvis and chest rigid);
+//   3. keep particles above the floor, with friction.
+// The joints' rotations are then rebuilt from where the particles are (RebuildJoints).
+//
+constexpr float kGravity = 0.2778f;  // units per step per step: the game's own (player walk tick, 0x82002C7C)
+constexpr float kDamping = 0.99f;    // velocity kept per step (air drag)
+constexpr float kFriction = 0.6f;    // horizontal velocity lost per step on the floor
+constexpr int kIterations = 4;       // constraint passes per step
+constexpr float kRadius = 6.0f;      // a joint's distance from the skin (keeps limbs above the floor)
+constexpr float kNeckRadius = 14.0f; // the head is round and big
+constexpr float kSleepMove = 0.05f;  // a step's largest particle move that counts as still
+constexpr int kSleepSteps = 30;      // half a second still: the body sleeps
+
+// A distance rule between two joints: at least `min` and at most `max` times the length at
+// capture. Bones and braces are min = max = 1 (rigid); limits leave room.
+struct Link {
+  int a, b;
+  float min, max;
+};
+inline const std::vector<Link>& Links() {
+  static const std::vector<Link> links = [] {
+    std::vector<Link> l;
+    auto rigid = [&](std::initializer_list<int> group) {  // every pair in the group
+      std::vector<int> g(group);
+      for (size_t i = 0; i < g.size(); ++i)
+        for (size_t k = i + 1; k < g.size(); ++k) l.push_back({g[i], g[k], 1.0f, 1.0f});
+    };
+    rigid({kRoot, kWaist, kHipA, kHipB});                 // the pelvis
+    rigid({kWaist, kNeck, kShoulderA, kShoulderB});       // the chest
+    for (auto [a, b] : {std::pair{kShoulderA, kElbowA}, {kElbowA, kHandA}, {kShoulderB, kElbowB},
+                        {kElbowB, kHandB}, {kHipA, kKneeA}, {kKneeA, kFootA}, {kHipB, kKneeB}, {kKneeB, kFootB}})
+      l.push_back({a, b, 1.0f, 1.0f});                    // the limb bones
+    // Limits: the spine bends only so far, and arms and legs never fold flat.
+    l.push_back({kNeck, kRoot, 0.75f, 1.02f});
+    l.push_back({kNeck, kHipA, 0.7f, 1.05f});
+    l.push_back({kNeck, kHipB, 0.7f, 1.05f});
+    l.push_back({kShoulderA, kHandA, 0.45f, 1.0f});
+    l.push_back({kShoulderB, kHandB, 0.45f, 1.0f});
+    l.push_back({kHipA, kFootA, 0.55f, 1.0f});
+    l.push_back({kHipB, kFootB, 0.55f, 1.0f});
+    return l;
+  }();
+  return links;
+}
+
+inline pl::Vec Sub(const pl::Vec& a, const pl::Vec& b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+inline pl::Vec Add(const pl::Vec& a, const pl::Vec& b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+inline pl::Vec Scale(const pl::Vec& a, float k) { return {a.x * k, a.y * k, a.z * k}; }
+inline float Dot(const pl::Vec& a, const pl::Vec& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+inline pl::Vec Cross(const pl::Vec& a, const pl::Vec& b) {
+  return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+}
+inline float Length(const pl::Vec& a) { return std::sqrt(Dot(a, a)); }
+inline pl::Vec Normalize(const pl::Vec& a) {
+  const float l = Length(a);
+  return l > 1e-6f ? Scale(a, 1.0f / l) : pl::Vec{0, 1, 0};
+}
+inline pl::Vec Translation(const Mtx& m) { return {m.m[3][0], m.m[3][1], m.m[3][2]}; }
+
+// The first tick after the capture: particles at the captured joints, at rest, then a push
+// (for now: away from this PC's player, so the body falls; step 4 brings the real push).
+inline void SetUpPhysics(const uint8_t* base, Body& b) {
+  for (int j = 0; j < kNumJoints; ++j) b.p[j] = b.prev[j] = Translation(b.rest[b.id[j]]);
+  b.ground = pl::LoadF32(base, b.chr + pd::chr::kChrGround);
+  const float feet = std::min(b.p[kFootA].y, b.p[kFootB].y);
+  if (!(b.ground > feet - 60.0f && b.ground < feet + 30.0f)) b.ground = feet - kRadius;  // implausible: under the feet
+
+  const uint32_t me = pl::PropOf(base, pl::Player(base, 0));
+  if (me) {
+    pl::Vec away = Sub(b.p[kWaist], pl::LoadVec(base, me + pl::kPropPos));
+    away.y = 0;
+    away = Normalize(away);
+    // A velocity is a difference p - prev: moving prev back gives the particle speed.
+    for (int j : {kNeck, kShoulderA, kShoulderB, kWaist}) b.prev[j] = Sub(b.p[j], Scale(away, 3.0f));
+  }
+  b.physics = true;
+  if (REXCVAR_GET(pd_ragdoll_log)) {
+    REXLOG_INFO("[ragdoll] physics chr {:08X}: ground {:.1f} (chr+0xB8 {:.1f}), feet {:.1f}, root {:.1f}", b.chr,
+                b.ground, pl::LoadF32(base, b.chr + pd::chr::kChrGround), feet, b.p[kRoot].y);
+  }
+}
+
+inline void SatisfyLinks(Body& b) {
+  for (const Link& l : Links()) {
+    const float rest = Length(Sub(Translation(b.rest[b.id[l.a]]), Translation(b.rest[b.id[l.b]])));
+    const pl::Vec d = Sub(b.p[l.b], b.p[l.a]);
+    const float len = Length(d);
+    if (len < 1e-4f) continue;
+    const float target = std::clamp(len, rest * l.min, rest * l.max);
+    if (target == len) continue;
+    // Move both ends half the error each, along the line between them.
+    const pl::Vec fix = Scale(d, 0.5f * (len - target) / len);
+    b.p[l.a] = Add(b.p[l.a], fix);
+    b.p[l.b] = Sub(b.p[l.b], fix);
+  }
+}
+
+inline void Step(Body& b) {
+  float moved = 0;
+  for (int j = 0; j < kNumJoints; ++j) {
+    const pl::Vec v = Scale(Sub(b.p[j], b.prev[j]), kDamping);
+    b.prev[j] = b.p[j];
+    b.p[j] = Add(b.p[j], v);
+    b.p[j].y -= kGravity;
+  }
+  for (int i = 0; i < kIterations; ++i) {
+    SatisfyLinks(b);
+    for (int j = 0; j < kNumJoints; ++j) {
+      const float floor = b.ground + (j == kNeck ? kNeckRadius : kRadius);
+      if (b.p[j].y < floor) {
+        b.p[j].y = floor;
+        // Friction: drag prev towards p horizontally, which takes away sliding speed.
+        b.prev[j].x += (b.p[j].x - b.prev[j].x) * kFriction;
+        b.prev[j].z += (b.p[j].z - b.prev[j].z) * kFriction;
+      }
+    }
+  }
+  for (int j = 0; j < kNumJoints; ++j) moved = std::max(moved, Length(Sub(b.p[j], b.prev[j])));
+  b.still = moved < kSleepMove ? b.still + 1 : 0;
+  if (b.still >= kSleepSteps) b.asleep = true;
+}
+
+// ---- Rebuilding the joints' rotations from the particles ---------------------------------------------
+// 3x3 rotations in the row-vector convention (v' = v * R), kept in a Mtx's upper-left corner.
+
+// The rotation that turns unit vector `from` into unit vector `to` by the shortest way.
+inline Mtx Arc(const pl::Vec& from, const pl::Vec& to) {
+  Mtx r{};
+  r.m[3][3] = 1;
+  const pl::Vec k = Cross(from, to);
+  const float s = Length(k), c = Dot(from, to);
+  float col[3][3];  // the column-vector form, built with Rodrigues' formula
+  if (s < 1e-6f) {
+    for (int i = 0; i < 3; ++i)
+      for (int j = 0; j < 3; ++j) col[i][j] = i == j ? 1.0f : 0.0f;
+    // (opposite vectors would need a half turn; a joint never flips in one step)
+  } else {
+    const float kx[3][3] = {{0, -k.z, k.y}, {k.z, 0, -k.x}, {-k.y, k.x, 0}};
+    float kx2[3][3] = {};
+    for (int i = 0; i < 3; ++i)
+      for (int j = 0; j < 3; ++j)
+        for (int t = 0; t < 3; ++t) kx2[i][j] += kx[i][t] * kx[t][j];
+    const float f = (1 - c) / (s * s);
+    for (int i = 0; i < 3; ++i)
+      for (int j = 0; j < 3; ++j) col[i][j] = (i == j ? 1.0f : 0.0f) + kx[i][j] + kx2[i][j] * f;
+  }
+  for (int i = 0; i < 3; ++i)
+    for (int j = 0; j < 3; ++j) r.m[i][j] = col[j][i];  // transposed: row vectors
+  return r;
+}
+
+// An orthonormal frame from a main direction and a sideways one, as the rows of a Mtx.
+inline Mtx Frame(const pl::Vec& main, const pl::Vec& side) {
+  const pl::Vec x = Normalize(main);
+  const pl::Vec z = Normalize(Cross(x, side));
+  const pl::Vec y = Cross(z, x);
+  Mtx f{};
+  f.m[0][0] = x.x; f.m[0][1] = x.y; f.m[0][2] = x.z;
+  f.m[1][0] = y.x; f.m[1][1] = y.y; f.m[1][2] = y.z;
+  f.m[2][0] = z.x; f.m[2][1] = z.y; f.m[2][2] = z.z;
+  f.m[3][3] = 1;
+  return f;
+}
+inline Mtx Transpose3(const Mtx& a) {
+  Mtx t = a;
+  for (int i = 0; i < 3; ++i)
+    for (int j = 0; j < 3; ++j) t.m[i][j] = a.m[j][i];
+  return t;
+}
+
+// Every joint's world matrix from the particles: its rest matrix turned by R (how its bone
+// or frame has turned since the capture), placed at its particle.
+inline void RebuildJoints(Body& b) {
+  Mtx turn[kNumJoints];
+  auto rest_pos = [&](int j) { return Translation(b.rest[b.id[j]]); };
+  // A bone from j to its child c: the shortest turn from the rest direction to today's.
+  auto bone = [&](int j, int c) {
+    turn[j] = Arc(Normalize(Sub(rest_pos(c), rest_pos(j))), Normalize(Sub(b.p[c], b.p[j])));
+  };
+  // A block with a main and a sideways direction: R = transpose(F_rest) * F_now.
+  auto block = [&](int j, int up, int sa, int sb) {
+    const Mtx f0 = Frame(Sub(rest_pos(up), rest_pos(j)), Sub(rest_pos(sb), rest_pos(sa)));
+    const Mtx f1 = Frame(Sub(b.p[up], b.p[j]), Sub(b.p[sb], b.p[sa]));
+    turn[j] = Mul(Transpose3(f0), f1);
+  };
+  block(kRoot, kWaist, kHipA, kHipB);
+  block(kWaist, kNeck, kShoulderA, kShoulderB);
+  turn[kNeck] = turn[kWaist];  // the head rides on the chest
+  bone(kShoulderA, kElbowA);
+  bone(kElbowA, kHandA);
+  turn[kHandA] = turn[kElbowA];  // stiff wrists
+  bone(kShoulderB, kElbowB);
+  bone(kElbowB, kHandB);
+  turn[kHandB] = turn[kElbowB];
+  bone(kHipA, kKneeA);
+  bone(kKneeA, kFootA);
+  turn[kFootA] = turn[kKneeA];  // stiff ankles
+  bone(kHipB, kKneeB);
+  bone(kKneeB, kFootB);
+  turn[kFootB] = turn[kKneeB];
+
+  for (int j = 0; j < kNumJoints; ++j) {
+    Mtx m = b.rest[b.id[j]];
+    m.m[3][0] = m.m[3][1] = m.m[3][2] = 0;
+    m = Mul(m, turn[j]);  // the joint's axes (rows) turned
+    m.m[3][0] = b.p[j].x;
+    m.m[3][1] = b.p[j].y;
+    m.m[3][2] = b.p[j].z;
+    m.m[3][3] = 1;
+    b.joint[b.id[j]] = m;
   }
 }
 
@@ -423,7 +708,8 @@ inline void Tick(uint8_t* base) {
   const bool log = REXCVAR_GET(pd_ragdoll_log);
   if (log) LogActions(base);
   auto& bodies = Bodies();
-  const bool on = REXCVAR_GET(pd_ragdoll) && REXCVAR_GET(pd_ragdoll_freeze);  // step 2: statues only
+  const bool on = REXCVAR_GET(pd_ragdoll);
+  const bool freeze = REXCVAR_GET(pd_ragdoll_freeze);  // TEMP_RAGDOLL_FREEZE: statues, no physics
   const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
 
   // End the bodies whose character is no longer dying or dead, has jumped (a respawn) or is gone.
@@ -447,6 +733,24 @@ inline void Tick(uint8_t* base) {
     }
   }
   if (!on) return;
+
+  // Physics: one step per 60th of a second of game time (lvupdate60freal, g_Vars+76).
+  const float freal = pl::LoadF32(base, pl::kGVars + 76);
+  const int steps = std::clamp(int(freal + 0.5f), 0, 4);
+  for (auto& [chr, b] : bodies) {
+    if (!b.captured || freeze) continue;
+    if (!b.physics) SetUpPhysics(base, b);
+    if (b.asleep) continue;
+    for (int i = 0; i < steps; ++i) Step(b);
+    RebuildJoints(b);
+    if (b.asleep && log) {
+      float low = 1e9f;
+      for (int j = 0; j < kNumJoints; ++j) low = std::min(low, b.p[j].y);
+      const pl::Vec at = pl::LoadVec(base, pd::chr::PropOfChr(base, chr) + pl::kPropPos);
+      REXLOG_INFO("[ragdoll] asleep chr {:08X} at frame {}: ground {:.1f} lowest joint {:.1f} root {:.1f} {:.1f} {:.1f}, prop {:.1f} {:.1f} {:.1f}",
+                  chr, frame, b.ground, low, b.p[kRoot].x, b.p[kRoot].y, b.p[kRoot].z, at.x, at.y, at.z);
+    }
+  }
 
   // Start a body for each character that has just begun to die.
   for (int i = 0; i < pd::chr::ChrCount(base); ++i) {
