@@ -285,3 +285,16 @@ Then tuning from the user's feedback.
 - **Off.** With `pd_ragdoll false`, live bodies end with "off" and no new body starts, so deaths play the game's own animation.
 - **Cost** with 4 bodies at once in a pile, killed by rockets: 115 µs a frame on average, 263 µs at most, 33 queries a frame. There was no crash on either PC.
 - **Lobby limit.** The lobby keeps only 4 simulants with 2 players (8 were asked for), so the 8-body check is done by the cap rather than by 8 simulants.
+
+### Step 7: hands-on round 1 (2026-12-11) and fixes
+The user said it works within the game's limits, and reported four problems:
+- **Hips twist too much.** The chest and the pelvis shared only the waist particle, so the chest could spin freely about the spine (screenshot: the chest turned about 180° from the legs). Fix: four shoulder-to-hip braces (same side 0.75-1.05 of their capture length, crossed 0.8-1.05). Bending is still free; twist is limited to about 30°.
+- **Standing deaths fold into a heap of overlapping limbs.** Fixes:
+  - spacing links with only a minimum: knees apart, feet apart, knees and feet off the neck and waist, hands off the root;
+  - a backward push on the neck and shoulders (`kTopple` 1.0), against the knees' forward kick, so the body topples over its knees;
+  - a knee hinge (`KneeHinge`): a knee behind its hip-foot line is moved forward. "Forward" is the pelvis frame's z, its sign fixed at the start from the root's forward.
+- **The body "blinks" between the death pose and the ragdoll.** A simulant killed while running keeps sliding (its prop moves through the death animation), and past 300 units the old "moved" rule ended the body: the animation showed for a moment, then a new ragdoll started. Fixes:
+  - a respawn is now a jump of more than 200 in a single frame, and only for simulants;
+  - a player's respawn is the end of isdead, because a dead player's prop can also jump.
+- **Clipping into walls.** Not changed: the game's own death animations clip too.
+- **Not handled:** bodies lying through each other. There is no collision between bodies.

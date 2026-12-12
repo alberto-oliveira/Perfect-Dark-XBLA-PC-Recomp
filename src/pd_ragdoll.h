@@ -28,6 +28,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <string>
+#include <tuple>
 #include <unordered_map>
 #include <vector>
 
@@ -428,7 +429,7 @@ struct Body {
   uint32_t lead_frame = 0;
   pl::Vec lead_pos[kMaxMatrices];
   pl::Vec vel[kMaxMatrices];         // speed at capture, units per 60th (by joint id)
-  pl::Vec start_pos;                 // the prop position at the death (a jump = respawn)
+  pl::Vec last_pos;                  // the prop position last frame (a sudden jump = a respawn)
   Mtx local[kMaxMatrices];           // matrix relative to its joint (set at capture)
   Mtx joint[kMaxMatrices];           // each joint's current world matrix (by joint id)
   Mtx rest[kMaxMatrices];            // each joint's world matrix at capture (by joint id)
@@ -446,6 +447,7 @@ struct Body {
   uint32_t rooms_frame = 0;
   bool asleep = false;
   int still = 0;                     // steps in a row with hardly any movement
+  float knee_side = 1.0f;            // +1 or -1: turns the pelvis frame's z into "forward" (KneeHinge)
 };
 
 inline std::unordered_map<uint32_t, Body>& Bodies() {
@@ -505,6 +507,7 @@ constexpr int kIterations = 4;       // constraint passes per step
 constexpr float kRadius = 6.0f;      // a joint's distance from the skin (keeps limbs above the floor)
 constexpr float kNeckRadius = 14.0f; // the head is round and big
 constexpr float kKneeKick = 1.5f;     // units per step: the knees' kick forward at the start
+constexpr float kTopple = 1.0f;       // units per step: the upper body's push backward at the start
 constexpr float kSleepMove = 0.05f;  // a step's largest particle move that counts as still
 constexpr int kSleepSteps = 30;      // half a second still: the body sleeps
 
@@ -535,6 +538,24 @@ inline const std::vector<Link>& Links() {
     l.push_back({kShoulderB, kHandB, 0.45f, 1.0f});
     l.push_back({kHipA, kFootA, 0.55f, 1.0f});
     l.push_back({kHipB, kFootB, 0.55f, 1.0f});
+    // Twist: the chest and the pelvis share only the waist particle, which alone would let
+    // the chest spin freely about the spine. Shoulder-to-hip braces allow bending (the
+    // distances shrink together) but little twist (one side grows while the other shrinks).
+    l.push_back({kShoulderA, kHipA, 0.75f, 1.05f});
+    l.push_back({kShoulderB, kHipB, 0.75f, 1.05f});
+    l.push_back({kShoulderA, kHipB, 0.8f, 1.05f});
+    l.push_back({kShoulderB, kHipA, 0.8f, 1.05f});
+    // Spacing (no max): limbs keep out of each other and of the chest, so a body that drops
+    // where it stood doesn't end in a heap of overlapping limbs.
+    constexpr float kFar = 100.0f;
+    l.push_back({kKneeA, kKneeB, 0.6f, kFar});
+    l.push_back({kFootA, kFootB, 0.5f, kFar});
+    for (int knee : {kKneeA, kKneeB}) l.push_back({knee, kNeck, 0.55f, kFar});
+    for (int foot : {kFootA, kFootB}) {
+      l.push_back({foot, kNeck, 0.5f, kFar});
+      l.push_back({foot, kWaist, 0.5f, kFar});
+    }
+    for (int hand : {kHandA, kHandB}) l.push_back({hand, kRoot, 0.35f, kFar});
     return l;
   }();
   return links;
@@ -553,6 +574,12 @@ inline pl::Vec Normalize(const pl::Vec& a) {
   return l > 1e-6f ? Scale(a, 1.0f / l) : pl::Vec{0, 1, 0};
 }
 inline pl::Vec Translation(const Mtx& m) { return {m.m[3][0], m.m[3][1], m.m[3][2]}; }
+
+// The z axis of the pelvis frame (the way RebuildJoints builds it): up = root to waist,
+// sideways = hip A to hip B.
+inline pl::Vec PelvisZ(const Body& b) {
+  return Normalize(Cross(Normalize(Sub(b.p[kWaist], b.p[kRoot])), Sub(b.p[kHipB], b.p[kHipA])));
+}
 
 // The first tick after the capture: particles at the captured joints, at rest, then a push
 // (for now: away from this PC's player, so the body falls; step 4 brings the real push).
@@ -586,6 +613,12 @@ inline void SetUpPhysics(const uint8_t* base, Body& b) {
   const Mtx& root = b.rest[b.id[kRoot]];
   pl::Vec forward = Normalize({root.m[2][0], 0.0f, root.m[2][2]});
   for (int j : {kKneeA, kKneeB}) b.prev[j] = Sub(b.prev[j], Scale(forward, kKneeKick));
+  // ...and the upper body tips the other way, so the body topples over its folding knees
+  // instead of dropping straight down onto them.
+  for (int j : {kNeck, kShoulderA, kShoulderB}) b.prev[j] = Add(b.prev[j], Scale(forward, kTopple));
+  // The knees' hinge (KneeHinge) needs "forward" from the particles alone: the pelvis
+  // frame's z axis, or its opposite, whichever agrees with the root's forward now.
+  b.knee_side = Dot(PelvisZ(b), forward) >= 0 ? 1.0f : -1.0f;
   b.physics = true;
   if (REXCVAR_GET(pd_ragdoll_log)) {
     const pl::Vec v = b.vel[b.id[kWaist]];
@@ -593,6 +626,20 @@ inline void SetUpPhysics(const uint8_t* base, Body& b) {
                 "{:.2f} {:.2f} {:.2f} (lead-in {} frames)",
                 b.chr, b.ground, pl::LoadF32(base, b.chr + pd::chr::kChrGround), feet, b.p[kRoot].y, v.x, v.y, v.z,
                 b.lead);
+  }
+}
+
+// Knees bend one way only: the knee stays in front of the line from its hip to its foot.
+// A knee behind it is moved forward onto the line, and its hip and foot back a little.
+inline void KneeHinge(Body& b) {
+  const pl::Vec forward = Scale(PelvisZ(b), b.knee_side);
+  for (auto [hip, knee, foot] : {std::tuple{kHipA, kKneeA, kFootA}, {kHipB, kKneeB, kFootB}}) {
+    const pl::Vec mid = Scale(Add(b.p[hip], b.p[foot]), 0.5f);
+    const float behind = -Dot(Sub(b.p[knee], mid), forward);
+    if (behind <= 0) continue;
+    b.p[knee] = Add(b.p[knee], Scale(forward, behind * 0.75f));
+    b.p[hip] = Sub(b.p[hip], Scale(forward, behind * 0.125f));
+    b.p[foot] = Sub(b.p[foot], Scale(forward, behind * 0.125f));
   }
 }
 
@@ -609,6 +656,7 @@ inline void SatisfyLinks(Body& b) {
     b.p[l.a] = Add(b.p[l.a], fix);
     b.p[l.b] = Sub(b.p[l.b], fix);
   }
+  KneeHinge(b);
 }
 
 // ---- Collision (step 5) -----------------------------------------------------------------------------
@@ -917,10 +965,16 @@ inline void Tick(PPCContext& ctx, uint8_t* base) {
     else if (frame < it->second.started) why = "new level";
     else if (!pd::chr::IsLiveChr(base, chr)) why = "gone";
     else if (it->second.player ? !base[it->second.player + kPlayerIsDead + 3] : !pd::chr::IsDown(base, chr)) why = "up";
-    else {
+    else if (!it->second.player) {
+      // A player's respawn clears isdead (above), but a dead player's prop can jump while
+      // the player is still dead, so this test is for simulants only.
+      // A respawn puts the character elsewhere in one frame. (A body's prop may also slide a
+      // long way while the death animation plays, which is not a respawn: so the test is
+      // the move since last frame, not since the death.)
       const pl::Vec at = pl::LoadVec(base, pd::chr::PropOfChr(base, chr) + pl::kPropPos);
-      const float dx = at.x - it->second.start_pos.x, dz = at.z - it->second.start_pos.z;
-      if (dx * dx + dz * dz > 300.0f * 300.0f) why = "moved";
+      const float dx = at.x - it->second.last_pos.x, dz = at.z - it->second.last_pos.z;
+      if (dx * dx + dz * dz > 200.0f * 200.0f) why = "moved";
+      it->second.last_pos = at;
     }
     if (why) {
       if (log) REXLOG_INFO("[ragdoll] end chr {:08X} at frame {}: {}", chr, frame, why);
@@ -1010,7 +1064,7 @@ inline void Tick(PPCContext& ctx, uint8_t* base) {
     b.chr = chr;
     b.player = player;
     b.started = frame;
-    b.start_pos = pl::LoadVec(base, pd::chr::PropOfChr(base, chr) + pl::kPropPos);
+    b.last_pos = pl::LoadVec(base, pd::chr::PropOfChr(base, chr) + pl::kPropPos);
     bodies[chr] = b;
     if (log) REXLOG_INFO("[ragdoll] start chr {:08X} ({}{}) at frame {}", chr, i, player ? ", a player" : "", frame);
   }
