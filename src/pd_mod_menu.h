@@ -277,10 +277,10 @@ inline int KeyVk(const std::string& key) {
 
 // ---- Test pipe input -----------------------------------------------------------------
 
-// "modmenu <up|down|left|right|next|prev|confirm|back>" (perfect_dark_app.h TickTestPipe)
+// "modmenu <up|down|left|right|next|prev|confirm|back|reset|resetsection>" (perfect_dark_app.h TickTestPipe)
 // queues a key press here; the panel takes one a frame, as if it had been pressed. Both
 // run on the UI thread, so no lock.
-enum class Key { Up, Down, Left, Right, Next, Prev, Confirm, Back };
+enum class Key { Up, Down, Left, Right, Next, Prev, Confirm, Back, ResetRow, ResetSection };
 inline std::deque<Key> g_test_keys;
 
 }  // namespace pd::mod_menu

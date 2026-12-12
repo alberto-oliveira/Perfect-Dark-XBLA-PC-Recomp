@@ -77,7 +77,13 @@ So the panel covers the settings in `Sections()`: the weapons and the simulants.
 
 **Test pipe:** a new verb `modmenu <open|up|down|left|right|next|prev|confirm|back>` in `pd_test_script.h` sends input to the real panel. ImGui isn't in the screenshots, so the results are read from the logs.
 
-**Debug hooks (TEMP_MODMENU):** clients log `[modmenu] heard RICO: bounces 3 -> 4` in each `*RulesFrame` client branch. The queue and snapshot logs are also tagged. All of these move to `tools/debug-bank/mod-menu.cpp` at cleanup.
+**Debug hooks:** none needed (2026-12-11). Each weapon's client branch already logs the host's rules when they change (`[rico] joined: the host's rules: 5 bounces ...`, `[slow] joined: ...`), and the `[modmenu]` lines (opened / section / `name old -> new` / refused / saved / closed) are kept as ordinary logs.
+
+**Implementation notes (2026-12-11):**
+- The row kind comes from the cvar's type (bool, number, string with or without `choices`), so `Setting` gets one `Menu` part (label, min/max/step, unit, choices) instead of a separate `Kind` field.
+- The panel turns `mnk_mode` off while it is open (as the name entry does) and puts it back before the save.
+- It closes only once every key is up, so the game never sees Esc or B still held.
+- The panel saves the tomls of the copies. Around a scripted run, back up the three tomls and restore them afterwards: the test copies hold the user's own tuning.
 
 ## Steps (one commit each, branch `mod-menu` from `dev`)
 
