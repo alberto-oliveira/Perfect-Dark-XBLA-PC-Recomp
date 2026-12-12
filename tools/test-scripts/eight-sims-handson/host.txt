@@ -1,0 +1,55 @@
+# Scenario "eight-sims-handson" (8 simulants online: the user's check by hand): 2 or 3
+# copies, pd_unlock_all_multiplayer on all. The host adds 8 simulants (2 Easy, 2 Normal,
+# 2 Hard, 2 Perfect) and starts on its saved arena; left at the match start.
+# Runs after lobby-host.txt.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant (Easy)
+waitmenu 5065
+choose 825DE11C 1
+waitmenu 825DE27C
+pick 5054                 # Add Simulant (Easy)
+waitmenu 5065
+choose 825DE11C 1
+waitmenu 825DE27C
+pick 5054                 # Add Simulant (Normal)
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054                 # Add Simulant (Normal)
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054                 # Add Simulant (Hard)
+waitmenu 5065
+choose 825DE11C 3
+waitmenu 825DE27C
+pick 5054                 # Add Simulant (Hard)
+waitmenu 5065
+choose 825DE11C 3
+waitmenu 825DE27C
+pick 5054                 # Add Simulant (Perfect)
+waitmenu 5065
+choose 825DE11C 4
+waitmenu 825DE27C
+pick 5054                 # Add Simulant (Perfect)
+waitmenu 5065
+choose 825DE11C 4
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 3000
+bots match
+log eight-sims-handson: in the match, hands-on from here

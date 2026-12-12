@@ -1,0 +1,70 @@
+# Scenario "eight-sims" (8 simulants online): 2 copies, pd_unlock_all_multiplayer on
+# both (it shows the Simulants dialog's rows 5-8). The host adds 8 simulants and
+# starts. Neither save needs the N64 "8 simulants" unlock (byte 0x826382E0, bit 0):
+# the client clears its own, like a friend without it. PdHookKeepEightSims must keep
+# all 8 at the match start: the slot masks stay the same from the lobby to the match
+# (u16 at 0x826418AE = the low half of the peek at 826418AC: 0FF1 on the host; u32 at
+# 0x82641478: 0000FF03), the watch logs no write to the u16 mask, and `bots` lists 8
+# simulants on both PCs (the client's are puppets: clip 999).
+# Runs after lobby-host.txt.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant (Normal)
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054                 # Add Simulant (Normal)
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054                 # Add Simulant (Normal)
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054                 # Add Simulant (Normal)
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054                 # Add Simulant (Normal)
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054                 # Add Simulant (Normal)
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054                 # Add Simulant (Normal)
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054                 # Add Simulant (Normal)
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+peek 826418AC 4 mask16-lobby
+peek 82641478 4 mask32-lobby
+peek 826382E0 1 unlock8-host
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+watch 826418AE 826418B0
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 3000
+unwatch
+peek 826418AC 4 mask16-match
+peek 82641478 4 mask32-match
+bots match
+wait 10000
+bots later
+shot eight-sims-host
+log eight-sims: done
