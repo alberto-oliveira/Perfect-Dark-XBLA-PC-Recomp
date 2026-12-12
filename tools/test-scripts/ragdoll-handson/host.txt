@@ -1,6 +1,10 @@
 # Scenario "ragdoll-handson" (ragdoll mod: the user's check by hand): 2 copies + 4
-# simulants, left in the match. Runs after lobby-host.txt. Both players get the Shotgun
-# and the Rocket Launcher; the ragdoll log is on so the deaths can be read afterwards.
+# MeatSims (they hardly fight back), left in the match. Runs after lobby-host.txt.
+# Weapons: the 6 slots and slots 7-16 hold only the Falcon 2, Shotgun, Grenade and Rocket
+# Launcher (table indices 1, 18, 28, 23); both players also get the Shotgun and the
+# Rocket Launcher. The ragdoll log is on so the deaths can be read afterwards.
+
+cvar pd_mp_weapons 1,18,28,23,18,23,1,18,28,23
 
 pick 825FA258             # Game Settings
 waitmenu 825F9FA4
@@ -10,24 +14,32 @@ pick 5019                 # Simulants
 waitmenu 825DE27C
 pick 5054                 # Add Simulant
 waitmenu 5065
-choose 825DE11C 2
+choose 825DE11C 0         # MeatSim
 waitmenu 825DE27C
 pick 5054                 # Add Simulant
 waitmenu 5065
-choose 825DE11C 2
+choose 825DE11C 0         # MeatSim
 waitmenu 825DE27C
 pick 5054                 # Add Simulant
 waitmenu 5065
-choose 825DE11C 2
+choose 825DE11C 0         # MeatSim
 waitmenu 825DE27C
 pick 5054                 # Add Simulant
 waitmenu 5065
-choose 825DE11C 2
+choose 825DE11C 0         # MeatSim
 waitmenu 825DE27C
 btn b
 waitmenu 825FAF74
 pick 58BD                 # Finished Setup
 waitmenu 825FA134
+
+pokeb 826418B0 01        # Falcon 2
+pokeb 826418B1 12        # Shotgun
+pokeb 826418B2 1C        # Grenade
+pokeb 826418B3 17        # Rocket Launcher
+pokeb 826418B4 12        # Shotgun
+pokeb 826418B5 17        # Rocket Launcher
+signal slots
 
 waitplayers {players} 120
 waitsignal ready {clients} 120

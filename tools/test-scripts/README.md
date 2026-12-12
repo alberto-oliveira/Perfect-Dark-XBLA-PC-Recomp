@@ -197,8 +197,9 @@ current menu, and the selected option of an open dropdown.
     `invfull`, used the removed test switches; it is in
     `tools/debug-bank/simulant-inventory-fix-scenarios/`.
 - Ragdolls (`src/pd_ragdoll.h`):
-  - `ragdoll-handson` (2 copies + 4 simulants): both players get the Shotgun and the Rocket
-    Launcher, the ragdoll log is on (`[ragdoll]` lines), then play by hand.
+  - `ragdoll-handson` (2 copies + 4 MeatSims): every weapon slot holds the Falcon 2, Shotgun,
+    Grenade or Rocket Launcher; both players get the Shotgun and the Rocket Launcher, the
+    ragdoll log is on (`[ragdoll]` lines), then play by hand.
   - `ragdoll-stress` (2 copies + 4 simulants, the lobby keeps no more): the simulants are
     stacked on the host's spot and killed by rockets; the client runs with
     `pd_ragdoll_max 2`; then the host turns ragdolls off and kills them again.
