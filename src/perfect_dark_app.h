@@ -63,6 +63,7 @@
 #include "pd_stages.h"         // pd_solo_stages: the solo mission stages as arenas
 #include "pd_custom_maps.h"    // custom maps: new stages in free test slots
 #include "pd_weapon_settings.h"  // the custom weapons' settings, commented, in perfect_dark.toml
+#include "pd_mod_menu.h"       // the mod menu: those settings changed in game (PdModMenuDialog)
 #include <rex/input/sdl/sdl_input_driver.h>
 #include <rex/cvar.h>
 #include <rex/diag_timing.h>
@@ -96,6 +97,7 @@ REXCVAR_DECLARE(double, pd_shine);
 REXCVAR_DECLARE(bool, pd_view_bob);
 REXCVAR_DECLARE(bool, pd_light_capture);
 REXCVAR_DECLARE(std::string, pd_giveup_key);
+REXCVAR_DECLARE(std::string, pd_mod_menu_key);
 REXCVAR_DECLARE(bool, pd_mp_weapon_shuffle);
 REXCVAR_DECLARE(bool, pd_solo_stages);
 REXCVAR_DECLARE(bool, pd_solo_mark_keys);
