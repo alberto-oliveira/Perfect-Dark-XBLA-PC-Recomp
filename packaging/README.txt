@@ -27,6 +27,8 @@ and in the game's Settings).
     skipping the legal screen, ragdolls, and the host's weapon tuning. "Host" options
     only count on the copy that hosts the match. To open the setup window
     again later, hold Shift while opening "Perfect Dark.exe".
+  - In the game, F8 opens MOD SETTINGS: the custom weapons' and simulants'
+    settings, changed during a match (see MOD SETTINGS below).
   - It does not update itself. For a new version, ask whoever sent it to you
     and extract the new ZIP over this folder: your imported game data, saves
     and settings are kept.
@@ -271,6 +273,22 @@ RAGDOLLS
   many bodies can move at once (beyond it, the oldest stop where they are).
   Bodies can still clip a little into walls, and they don't collide with each
   other.
+
+MOD SETTINGS (F8)
+  F8 opens a panel with every setting of the custom weapons, the simulants and
+  the ragdolls, section by section. Changes take effect at once, in the match
+  going on, and are saved when the panel closes.
+  Keys: Up/Down choose a row, Left/Right change it, Q/E change the section,
+  Backspace puts a row back to its default (Shift+Backspace: the whole
+  section), Esc or F8 closes. A controller works too (D-pad, LB/RB, X/Y to
+  reset, B to close), and the mouse (click the arrows, scroll the wheel).
+  The host's settings count for everyone in a match: when the host changes
+  one, every player gets it within a second. When you have joined someone
+  else's match, those rows say "host decides"; the look (colours, beam
+  widths) stays each player's own.
+  A changed clip size takes effect from the next reload. Another key: set
+  pd_mod_menu_key = "F8" in resources\userdata\perfect_dark.toml to F1-F12
+  (not F4, F7, F9 or F12), a letter or a digit ("" turns it off).
 
 LEADERBOARDS
   Leaderboards on the main menu shows your own times and scores: an overall

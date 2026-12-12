@@ -2,7 +2,7 @@
 
 Recovered from `C:\Users\Alberto\.claude\plans\hi-claude-we-are-unified-bachman-of-e1852c25-e8b7-4246-a930-34bb11852994.md` (written 2026-12-08).
 
-**Status on 2026-12-11:** not started. There is no `mod-menu` branch, no memory file and no CLAUDE.md section for it.
+**Status on 2026-12-11:** COMPLETE. Scripted scenario mod-menu passed; the user's hands-on passed ("working perfectly"); PR to dev.
 
 **Where the work happens: the worktree `F:\Workspace\git\pd-wt`.** The main clone stays on `character-custom`, which is waiting for your hands-on test.
 - `pd-wt` is on `dev` (229d549, the ragdoll PR #30 merge, level with `origin/dev`). Step 1 runs `git fetch` and creates `mod-menu` from `dev` there.
