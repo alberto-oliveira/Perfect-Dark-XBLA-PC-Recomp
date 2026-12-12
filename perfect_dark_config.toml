@@ -187,6 +187,14 @@ name = "PdHookAllMultiplayer"
 registers = ["r3"]
 return_on_true = true
 
+# 8 simulants online: skip the "4 players and 4 simulants" trim at the end of
+# challenge_perform_sanity_checks (sub_8219C850: `lis r11` .. `sth r11,22(r10)` keeps
+# only the low byte of g_MpSetup's slot mask); 0x8219CA6C is the function's return.
+[[midasm_hook]]
+address = 0x8219CA5C
+name = "PdHookKeepEightSims"
+jump_address_on_true = 0x8219CA6C
+
 [[midasm_hook]]
 address = 0x8219D1E0
 name = "PdHookAllCheats"

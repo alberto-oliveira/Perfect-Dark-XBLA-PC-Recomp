@@ -97,6 +97,7 @@ join order (the local player is always 0), so scripts are safer with names.
 | `until <x\|y\|z> <'>'\|'<'> <value> <times>` ... `end` | repeat the lines up to `end`, at most `times` rounds, until the local player's position passes the value (checked before each round; e.g. step at a lift's doors until inside) |
 | `lifts [tag]` | log every lift (cabs and platforms): where it is (y = its floor, give or take 15) |
 | `waitlift <x> <z> <'>'\|'<'> <y> [sec]` | wait until the lift nearest (x, z) is above / below height y (e.g. a platform at its bottom stop) |
+| `watch <start> <end>` / `unwatch` | log the guest writes inside that address range (hex, end excluded) and the game function that made each (`sub_X+0x..`, at most 60 lines); `unwatch` stops and lists the writers with their counts |
 | `watchplayer <offset> <bytes>` | `watch` on the local player's struct (page-wide: noisy) |
 
 Weapon numbers (N64 order): 1 Unarmed, 2 Falcon 2, 6 Mauler, 14 Laptop Gun, 19 Shotgun,
@@ -201,6 +202,14 @@ current menu, and the selected option of an open dropdown.
     play by hand. The development scenarios (`ragdoll-probe`, `-statue`, `-fall`, `-deaths`,
     `-walls`, `-stress`) used the removed test verbs `hurt` and `giveup`; they are in
     `tools/debug-bank/ragdoll-scenarios/`.
+- 8 simulants online (`PdHookKeepEightSims`, perfect_dark_hooks.cpp):
+  - `eight-sims` (2 copies, `pd_unlock_all_multiplayer` on both): the host adds 8
+    simulants and starts; the client clears its save's "8 simulants" unlock byte. The
+    slot masks must stay the same from the lobby to the match (`mask16` `....0FF1`,
+    `mask32` `0000FF03`), the watch must log no write to the u16 mask, and `bots` must list
+    8 simulants on both PCs.
+  - `eight-sims-handson` (2 or 3 copies, `pd_unlock_all_multiplayer` on all): 8
+    simulants (2 of each difficulty, Easy to Perfect) on the host's arena, then play by hand.
 
 - Custom maps (the Atrium is the Arena list's first custom map: row 27, stage 0x3A):
   - `atrium-handson` (2+ copies): start a match on the Atrium, then play by hand.

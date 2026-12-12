@@ -264,6 +264,16 @@ bool PdHookAllMultiplayer(PPCRegister& r3) {
   r3.u64 = 1;
   return true;
 }
+// 8 simulants online: at every match start, each PC runs the N64's
+// challenge_perform_sanity_checks (sub_8219C850). Its last part reads the save's
+// "8 simulants" unlock byte (g_MpFeaturesUnlocked[0x40], 0x826382E0) directly, not
+// through the hooked check above, and when it is clear does chrslots &= 0x00FF:
+// simulants 5-8 are removed, even after the host's lobby showed them. Always skipped
+// (on every PC, so a friend whose save lacks the unlock keeps all 8 too); the game's
+// own 12-character cap (8227F9FC) still applies.
+bool PdHookKeepEightSims() {
+  return true;
+}
 bool PdHookAllCheats(PPCRegister& r3) {
   if (!PdExtraAllCheats()) return false;
   r3.u64 = 1;
