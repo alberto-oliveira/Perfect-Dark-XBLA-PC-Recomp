@@ -15,8 +15,8 @@ port: new custom weapons with their own models (the Detonator Crossbow, the
 Carom LX, Chronos, the Chameleon, the Swap Mine and the Longshot sniper
 rifle), two new arenas (the Atrium and Spires, in the Arena list's "Custom
 Maps" group), handicaps, smarter simulants (they sidestep, retreat, fight
-back and can lose track of you), solo missions as multiplayer arenas and
-more. The custom gun models and maps are in resources\modpack; the models
+back and can lose track of you), ragdolls (characters who die fall as limp
+bodies), solo missions as multiplayer arenas and more. The custom gun models and maps are in resources\modpack; the models
 are made from the game's own, so please do not upload or pass on this
 ZIP. Everyone in a match needs the same version (shown in the setup window
 and in the game's Settings).
@@ -24,7 +24,7 @@ and in the game's Settings).
   - The mods' options are on the MODS page of the setup window (click MODS
     above the options): online play, the custom gun models, N64 knife
     poison, shuffled weapon respawns, solo stages in the Random arena,
-    skipping the legal screen, and the host's weapon tuning. "Host" options
+    skipping the legal screen, ragdolls, and the host's weapon tuning. "Host" options
     only count on the copy that hosts the match. To open the setup window
     again later, hold Shift while opening "Perfect Dark.exe".
   - It does not update itself. For a new version, ask whoever sent it to you
@@ -258,6 +258,19 @@ DISPLAY
   in resources\userdata\perfect_dark.toml: frames are then shown exactly
   evenly spaced, at the cost of about half a frame more lag. It is off by
   default.
+
+RAGDOLLS
+  A human character who dies (a simulant or a player) goes limp from where the
+  hit left it and falls as a body: it slumps against walls, rolls down to the
+  floor below, and its head, hat and gun stay with it. Skedar and other
+  creatures keep their usual death animations. Each PC works the bodies out by
+  itself, so a body may lie a little differently on each player's screen; the
+  match itself is not affected.
+  On the MODS page, under "Ragdolls (each PC its own)": ragdolls on or off, the
+  push (how much of the death's speed the body keeps), the gravity, and how
+  many bodies can move at once (beyond it, the oldest stop where they are).
+  Bodies can still clip a little into walls, and they don't collide with each
+  other.
 
 LEADERBOARDS
   Leaderboards on the main menu shows your own times and scores: an overall

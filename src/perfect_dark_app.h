@@ -6911,7 +6911,7 @@ class PerfectDarkApp : public rex::ReXApp {
   // The give-up key (pd_swap.h): held down while the window has focus.
   static void TickGiveUpKey(bool focused) {
     const int vk = pd::swap::GiveUpVk(REXCVAR_GET(pd_giveup_key));
-    pd::swap::g_giveup_down = focused && vk != 0 && (GetAsyncKeyState(vk) & 0x8000) != 0;
+    pd::swap::g_giveup_down = (focused && vk != 0 && (GetAsyncKeyState(vk) & 0x8000) != 0);
   }
 
   static void DrawSwap() {

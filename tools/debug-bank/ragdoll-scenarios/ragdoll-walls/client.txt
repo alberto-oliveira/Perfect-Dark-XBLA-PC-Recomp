@@ -1,0 +1,46 @@
+# Scenario "ragdoll-walls", client: the camera for both kills. Runs after lobby-client.txt.
+
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+cvar pd_ragdoll_log true
+waitsignal armed 1 90
+tp near Zqhost 250
+stick -32000 0 600        # out of the line of fire
+face Zqhost -20
+signal watching
+waitsignal wall-killed 1 60
+face bot0 -25
+shot walls-client-wall-0
+wait 400
+face bot0 -25
+shot walls-client-wall-1
+wait 400
+face bot0 -25
+shot walls-client-wall-2
+wait 400
+face bot0 -25
+shot walls-client-wall-3
+wait 400
+signal client-wall
+waitsignal raised 1 60
+tp near Zqhost 250
+stick -32000 0 600
+face Zqhost -20
+signal watching-raised
+waitsignal raised-killed 1 60
+face bot0 -25
+shot walls-client-raised-0
+wait 400
+face bot0 -25
+shot walls-client-raised-1
+wait 400
+face bot0 -25
+shot walls-client-raised-2
+wait 400
+face bot0 -25
+shot walls-client-raised-3
+wait 400
+signal client-done
+wait 4000
+log ragdoll-walls: END

@@ -1,0 +1,63 @@
+# Scenario "ragdoll-probe" (ragdoll mod, step 1: the go/no-go probe), 2 copies + 2 simulants.
+# Runs after lobby-host.txt. Both PCs log the body models (pd_ragdoll_log) and take
+# screenshots of a simulant with and without TEMP_RAGDOLL_PROBE (every character bent 60
+# degrees at the waist, matrix 1). Pass: the remastered body bends at the waist and the
+# head follows, on both PCs. Then the host shoots the simulant dead, so both logs show the
+# death flow (actions, last shooter, hit part, act_die extraspeed).
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Ready / Start
+waitmenu none 60
+cvar pd_ragdoll_log true
+wait 4000
+tp near bot0 180
+face bot0 -10
+wait 300
+shot probe-host-off
+signal look
+cvar pd_ragdoll_probe 60
+wait 500
+tp near bot0 180
+face bot0 -10
+wait 300
+shot probe-host-bent
+cvar pd_ragdoll_probe_mtx 0
+wait 300
+shot probe-host-neck
+waitsignal client-shots 1 60
+cvar pd_ragdoll_probe 0
+cvar pd_ragdoll_probe_mtx 1
+give 19                   # Shotgun
+equip 19
+wait 2500
+tp near bot0 150
+face bot0
+trig 0 255 2500
+wait 500
+face bot0 -30
+shot probe-host-kill
+wait 3000
+shot probe-host-dead
+bots after-kill
+log ragdoll-probe: END

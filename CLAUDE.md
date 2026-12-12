@@ -80,6 +80,14 @@ This file describes the workflow for perfect dark modding using Claude Code. Som
 - Claude tests everything itself: it builds, runs test copies and scripted scenarios without asking, closes them with `Stop-Process -Name perfect_dark -Force`, commits each step once its scripted test passes, and goes through the steps without waiting for me. All my hands-on tests come at the end, before cleanup and the PR.
 - Before a run, Claude checks that no `perfect_dark` process is running (the `pd-wt` worktree shares the addresses).
 
+## Ragdoll mod (2026-12-11)
+
+- Plan: `docs/plans/ragdoll.md`, branch `ragdoll`, worked on in the git worktree `F:\Workspace\git\pd-wt` (host `pd-wt\out\build\win-amd64-release`, clients given with `-Clients F:\Workspace\pd-clients\pd-wt-client,F:\Workspace\pd-clients\pd-wt-client-2`).
+- Scope: deaths only, floor + wall collision, cosmetic and computed on each PC (no network messages).
+- Same testing rules as the aim sensitivity mod: Claude builds, runs test copies and scripted scenarios without asking, closes them with `Stop-Process -Name perfect_dark -Force`, commits each step once its scripted test passes, and goes through the steps without waiting for me. All my hands-on tests come at the end, before cleanup and the PR.
+- Step 1 is a go/no-go probe (does the remastered body follow the N64 joint matrices?): if it fails, Claude stops and reports.
+- Before a run, Claude checks that no `perfect_dark` process is running (the main clone shares the addresses).
+
 ## Ground-rules
 
 - While this project has been forked from another repository, this project is personal and UNDER NO CIRCUMSTANCES you should do anything that affects the project it has been forked from

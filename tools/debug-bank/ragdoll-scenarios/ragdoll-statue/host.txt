@@ -1,0 +1,71 @@
+# Scenario "ragdoll-statue" (ragdoll mod, step 2: capture and write-back), 2 copies + 2
+# simulants. Runs after lobby-host.txt. With TEMP_RAGDOLL_FREEZE (pd_ragdoll_freeze) a dying
+# body keeps the pose it had on its first ACT_DIE frame, in world space, while the death
+# animation runs underneath. The host shoots bot0 and takes screenshots while the body
+# should be falling, then from another place. Pass: the body stands still in its pose on
+# every screenshot (no drift as the camera moves, head and gun attached) and the log has
+# "capture" then "end ... up" or "moved" at the respawn; the client sees the same.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Ready / Start
+waitmenu none 60
+cvar pd_ragdoll_log true
+cvar pd_ragdoll_freeze true
+wait 4000
+give 24                   # Rocket Launcher
+equip 24
+wait 2500
+hurt bot0                 # one hit from death (TEMP_RAGDOLL test verb)
+# Rockets at the floor by its feet: the splash kills it even if it keeps running.
+tp near bot0 300
+face bot0 -30
+trig 0 255 150
+wait 700
+tp near bot0 300
+face bot0 -30
+trig 0 255 150
+wait 700
+tp near bot0 300
+face bot0 -30
+trig 0 255 150
+wait 700
+signal killed
+face bot0 -20
+shot statue-host-0
+wait 1000
+shot statue-host-1
+wait 1500
+shot statue-host-2
+stick -32000 0 700        # strafe left
+face bot0 -20
+wait 200
+shot statue-host-3
+stick 0 -32000 600        # back off
+face bot0 -20
+wait 200
+shot statue-host-4
+waitsignal client-shots 1 60
+wait 6000
+bots after-respawn
+log ragdoll-statue: END
