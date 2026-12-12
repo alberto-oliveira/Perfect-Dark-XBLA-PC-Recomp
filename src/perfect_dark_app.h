@@ -147,6 +147,9 @@ struct WatchState {
   std::unordered_map<uintptr_t, DWORD> old_protect_by_page;
   std::unordered_map<DWORD, uintptr_t> single_step_page_by_thread;
   std::vector<uint32_t> watched_guest_addrs;
+  // A range watch (watch <start> <end>) only reports writes inside [range_start, range_end):
+  // the rest of the page is noise. 0/0 = report every write on the armed pages.
+  uint32_t range_start = 0, range_end = 0;
   uint8_t* virtual_membase = nullptr;
   bool veh_installed = false;
   PVOID veh_handle = nullptr;
@@ -199,6 +202,8 @@ inline LONG CALLBACK VectoredHandler(EXCEPTION_POINTERS* info) {
           static_cast<uint32_t>(fault_addr - reinterpret_cast<uintptr_t>(st.virtual_membase));
       bool exact = std::find(st.watched_guest_addrs.begin(), st.watched_guest_addrs.end(),
                              guest_addr) != st.watched_guest_addrs.end();
+      const bool outside = st.range_end != 0 &&
+                           (guest_addr < st.range_start || guest_addr >= st.range_end);
       DWORD64 rip = info->ContextRecord->Rip;
       char sym_buf[sizeof(SYMBOL_INFO) + 256] = {};
       PSYMBOL_INFO sym = reinterpret_cast<PSYMBOL_INFO>(sym_buf);
@@ -209,8 +214,9 @@ inline LONG CALLBACK VectoredHandler(EXCEPTION_POINTERS* info) {
       line.SizeOfStruct = sizeof(line);
       DWORD line_disp = 0;
       bool have_line = SymGetLineFromAddr64(GetCurrentProcess(), rip, &line_disp, &line);
-      st.hits_by_symbol[GuestFunctionAt(rip)]++;
-      if (st.hits_logged >= 60) {
+      if (outside) {
+        // another variable on the same page: not reported
+      } else if (st.hits_by_symbol[GuestFunctionAt(rip)]++, st.hits_logged >= 60) {
         // (counted per function above; DisarmMemoryWriteWatch lists them)
       } else if (SymFromAddr(GetCurrentProcess(), rip, &disp, sym)) {
         if (have_line) {
@@ -225,11 +231,11 @@ inline LONG CALLBACK VectoredHandler(EXCEPTION_POINTERS* info) {
                       static_cast<unsigned long long>(disp), static_cast<unsigned long long>(rip));
         }
       } else {
-        REXLOG_INFO("[menu_watch] {}write to guest 0x{:08X} from host rip=0x{:X} (no symbol)",
-                    exact ? "*** EXACT MATCH *** " : "", guest_addr,
+        REXLOG_INFO("[menu_watch] {}write to guest 0x{:08X} from {} (host rip=0x{:X})",
+                    exact ? "*** EXACT MATCH *** " : "", guest_addr, GuestFunctionAt(rip),
                     static_cast<unsigned long long>(rip));
       }
-      st.hits_logged++;
+      if (!outside) st.hits_logged++;
     }
 
     DWORD old_prot = 0;
@@ -258,6 +264,7 @@ inline void ArmMemoryWriteWatch(rex::memory::Memory* mem, const std::vector<uint
   std::lock_guard<std::mutex> lock(st.mutex);
   st.virtual_membase = mem->virtual_membase();
   st.watched_guest_addrs = guest_addrs;
+  st.range_start = st.range_end = 0;  // an address-list watch reports the whole page
   st.hits_logged = 0;
 
   if (!st.sym_initialized) {
@@ -309,6 +316,8 @@ inline void ArmMemoryWriteWatchRange(rex::memory::Memory* mem, uint32_t start, u
   st.virtual_membase = mem->virtual_membase();
   st.watched_guest_addrs.clear();
   st.hits_logged = 0;
+  st.range_start = start;
+  st.range_end = end;
 
   if (!st.sym_initialized) {
     SymSetOptions(SymGetOptions() | SYMOPT_LOAD_LINES | SYMOPT_UNDNAME);
