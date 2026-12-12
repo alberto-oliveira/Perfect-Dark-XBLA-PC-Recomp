@@ -717,14 +717,6 @@ REXCVAR_DEFINE_BOOL(pd_keep_gun_function, true, "PerfectDark",
                     "you die or lose the weapon, as on the N64 (multiplayer only)");
 
 // Aim sensitivity (pd_aim_sens.h): how fast the mouse turns while aiming, and zoom matching.
-// TEMP_RAGDOLL: research and probe settings for the ragdoll mod (pd_ragdoll.h).
-REXCVAR_DEFINE_INT32(pd_ragdoll_probe, 0, "PerfectDark",
-                     "TEMP_RAGDOLL_PROBE: bend every character at one joint by this many degrees (0 = off)");
-REXCVAR_DEFINE_INT32(pd_ragdoll_probe_mtx, 1, "PerfectDark",
-                     "TEMP_RAGDOLL_PROBE: the joint matrix to bend (1 = waist, 0 = neck)");
-REXCVAR_DEFINE_BOOL(pd_ragdoll_log, false, "PerfectDark", "TEMP_RAGDOLL: log the body models and deaths");
-REXCVAR_DEFINE_BOOL(pd_ragdoll_freeze, false, "PerfectDark",
-                    "TEMP_RAGDOLL_FREEZE: a dying body keeps the pose it had when it began to die");
 REXCVAR_DEFINE_BOOL(pd_ragdoll, true, "PerfectDark", "Ragdolls: dying characters fall as limp bodies");
 REXCVAR_DEFINE_INT32(pd_ragdoll_gravity, 100, "PerfectDark", "Ragdolls: gravity on the bodies, % of the game's own");
 REXCVAR_DEFINE_INT32(pd_ragdoll_max, 8, "PerfectDark", "Ragdolls: how many bodies can move at once");
@@ -5696,20 +5688,6 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
     case pl::Action::kSims:
       for (int n = 0; pd::chr::Bot(base, n); ++n) REXLOG_INFO("[test] sims {}: {}", r.tag, pd::sims::Describe(base, n));
       break;
-    case pl::Action::kHurt: {  // TEMP_RAGDOLL: damage (chr+256) up to just under maxdamage (chr+260)
-      const uint32_t chr = pd::chr::Bot(base, r.number);
-      if (chr) pl::StoreF32(base, chr + pd::chr::kChrDamage, pl::LoadF32(base, chr + 260) - 0.1f);
-      bool moved = false;
-      if (chr && r.tag == "here") {  // and stand it where this player stands (open floor)
-        const uint32_t me = pl::PropOf(base, player);
-        // Facing the way this player looks: "in front of it" (tp near) is then where the
-        // player was looking, open floor.
-        moved = PdSwapMoveBot(ctx, base, chr, pl::LoadVec(base, me + pl::kPropPos), pl::LoadS16(base, me + pl::kPropRooms),
-                              pl::LoadF32(base, player + pl::kTheta));
-      }
-      REXLOG_INFO("[test] hurt bot{}: chr {:08X}{}", r.number, chr, moved ? ", moved here" : "");
-      break;
-    }
     case pl::Action::kNone:
       break;
   }

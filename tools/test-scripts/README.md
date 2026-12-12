@@ -91,8 +91,6 @@ join order (the local player is always 0), so scripts are safer with names.
 | `tp near <player> <distance>` | move to `distance` units in front of that player, facing them |
 | `pos [tag]` | log every player's position, room, view, weapon and knockback speed |
 | `bots [tag]` | log every simulant: position, weapon and function, clip, damage taken, blur, cloak |
-| `hurt botN [here]` | (TEMP_RAGDOLL, host) leave simulant N one hit from death; with `here`, also stand it on this player's spot, facing this player's way, so `tp near botN` + `face botN` + `trig` kills it at a known place |
-| `giveup on\|off` | (TEMP_RAGDOLL) hold or let go of the give-up key (`pd_giveup_key`): held 1.5 s, this PC's player dies as from a fall |
 | `track <frames>` / `track off` | log the local player like `pos` every N level frames |
 | `waitpos <x\|y\|z> <'>'\|'<'> <value> [sec]` | wait until the local player's position passes a value (`waitpos y > 2100 40`: up a lift) |
 | `until <x\|y\|z> <'>'\|'<'> <value> <times>` ... `end` | repeat the lines up to `end`, at most `times` rounds, until the local player's position passes the value (checked before each round; e.g. step at a lift's doors until inside) |
@@ -198,13 +196,10 @@ current menu, and the selected option of an open dropdown.
     `tools/debug-bank/simulant-inventory-fix-scenarios/`.
 - Ragdolls (`src/pd_ragdoll.h`):
   - `ragdoll-handson` (2 copies + 4 MeatSims): every weapon slot holds the Falcon 2, Shotgun,
-    Grenade or Rocket Launcher; both players get the Shotgun and the Rocket Launcher, the
-    ragdoll log is on (`[ragdoll]` lines), then play by hand.
-  - `ragdoll-stress` (2 copies + 4 simulants, the lobby keeps no more): the simulants are
-    stacked on the host's spot and killed by rockets; the client runs with
-    `pd_ragdoll_max 2`; then the host turns ragdolls off and kills them again.
-  - The development scenarios `ragdoll-probe`, `-statue`, `-fall`, `-deaths`, `-walls`
-    use the TEMP_RAGDOLL verbs `hurt` and `giveup`.
+    Grenade or Rocket Launcher; both players get the Shotgun and the Rocket Launcher, then
+    play by hand. The development scenarios (`ragdoll-probe`, `-statue`, `-fall`, `-deaths`,
+    `-walls`, `-stress`) used the removed test verbs `hurt` and `giveup`; they are in
+    `tools/debug-bank/ragdoll-scenarios/`.
 
 - Custom maps (the Atrium is the Arena list's first custom map: row 27, stage 0x3A):
   - `atrium-handson` (2+ copies): start a match on the Atrium, then play by hand.

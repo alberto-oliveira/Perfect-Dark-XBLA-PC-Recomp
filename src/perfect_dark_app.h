@@ -6346,10 +6346,6 @@ class PerfectDarkApp : public rex::ReXApp {
     } else if (c.verb == "bots") {  // bots [tag]: log every simulant (weapon, clip, damage, cloak)
       request.action = pd::player::Action::kBots;
       request.tag = arg(0);
-    } else if (c.verb == "hurt") {  // hurt botN [here] (TEMP_RAGDOLL, host): botN dies at the next hit
-      request.action = pd::player::Action::kHurt;
-      request.number = std::atoi(arg(0).c_str() + (arg(0).rfind("bot", 0) == 0 ? 3 : 0));
-      request.tag = arg(1);  // "here": also move it to this player's spot
     } else if (c.verb == "sims") {  // sims [tag]: log every simulant's behaviour state (pd_sims.h)
       request.action = pd::player::Action::kSims;
       request.tag = arg(0);
@@ -6506,9 +6502,6 @@ class PerfectDarkApp : public rex::ReXApp {
         pd::TestInputDriver::Triggers(uint8_t(num(0, 0)), uint8_t(num(1, 0)), num(2, 100));
       } else if (c.verb == "wait") {
         test_next_ = now + std::chrono::milliseconds(num(0, 100));
-      } else if (c.verb == "giveup") {  // giveup on|off (TEMP_RAGDOLL): hold the give-up key
-        pd::swap::g_giveup_test = arg(0) != "off";
-        REXLOG_INFO("[test] giveup {}", pd::swap::g_giveup_test.load() ? "on" : "off");
       } else if (c.verb == "cvar") {
         rex::cvar::SetFlagByName(arg(0), arg(1));
         REXLOG_INFO("[test] cvar {} = {}", arg(0), rex::cvar::GetFlagByName(arg(0)));
@@ -6918,7 +6911,7 @@ class PerfectDarkApp : public rex::ReXApp {
   // The give-up key (pd_swap.h): held down while the window has focus.
   static void TickGiveUpKey(bool focused) {
     const int vk = pd::swap::GiveUpVk(REXCVAR_GET(pd_giveup_key));
-    pd::swap::g_giveup_down = (focused && vk != 0 && (GetAsyncKeyState(vk) & 0x8000) != 0) || pd::swap::g_giveup_test;
+    pd::swap::g_giveup_down = (focused && vk != 0 && (GetAsyncKeyState(vk) & 0x8000) != 0);
   }
 
   static void DrawSwap() {

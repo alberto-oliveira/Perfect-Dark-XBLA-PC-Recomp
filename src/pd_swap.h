@@ -547,7 +547,6 @@ inline float g_hud_blocked_left60 = 0.0f;  // game thread
 // (main.cpp PdSwapGiveUpTick).
 constexpr float kGiveUpSeconds = 1.5f;
 inline std::atomic<bool> g_giveup_down{false};  // app -> game thread: the key is held
-inline std::atomic<bool> g_giveup_test{false};  // TEMP_RAGDOLL: the test pipe holds the key (verb giveup)
 inline std::atomic<float> g_hud_giveup{0.0f};   // game thread -> HUD: seconds left while held (0: not held)
 inline float g_giveup_held60 = 0.0f;            // game thread: how long it has been held (60ths)
 inline bool g_giveup_fired = false;             // game thread: done, until the key is let go

@@ -298,3 +298,12 @@ The user said it works within the game's limits, and reported four problems:
   - a player's respawn is the end of isdead, because a dead player's prop can also jump.
 - **Clipping into walls.** Not changed: the game's own death animations clip too.
 - **Not handled:** bodies lying through each other. There is no collision between bodies.
+
+### Step 7: hands-on round 2 (2026-12-11): PASS
+The user said it looks good. The hands-on scenario now uses 4 MeatSims and four weapons (Falcon 2, Shotgun, Grenade, Rocket Launcher).
+
+### Step 8: cleanup (2026-12-11)
+- The TEMP_RAGDOLL code is in `tools/debug-bank/ragdoll.cpp`: the probe, the freeze, the `[ragdoll]` logs, the cost log, and the test verbs `hurt` and `giveup`.
+- The development scenarios are in `tools/debug-bank/ragdoll-scenarios/`.
+- Both hooks stay, since they are the mod.
+- The friends README has a RAGDOLLS section.
