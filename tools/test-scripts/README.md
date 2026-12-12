@@ -73,6 +73,7 @@ Blank lines are skipped, and `#` starts a comment, either on its own line or aft
 | `shot <name>` | a screenshot to `<copy>/screenshots/<name>.png` |
 | `peek <addr> <bytes> <tag>` / `poke <addr> <value>` / `pokeb <addr> <value>` | read / write guest memory (hex; `poke` a u32, `pokeb` a byte) |
 | `cvar <name> <value>` | change a setting for this run |
+| `modmenu <open\|up\|down\|left\|right\|next\|prev\|confirm\|back\|reset\|resetsection> [count]` | open the mod menu (F8 panel), or press one of its keys `count` times. Its changes are saved to the toml when it closes: back the tomls up around such a run |
 
 **The local player, in a match** (`src/pd_player.h`; each command waits until the
 game has carried it out, at most 10 s). A `<player>` is a gamertag (`Zqhost`,

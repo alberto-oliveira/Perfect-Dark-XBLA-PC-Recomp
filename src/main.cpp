@@ -21,6 +21,7 @@
 #include "pd_map_mechanics.h"   // custom maps: teleporters, jump pads, zones
 #include "pd_sims.h"            // simulant behaviours
 #include "pd_ragdoll.h"         // ragdolls
+#include "pd_mod_menu.h"        // the mod menu: the settings changed in game
 
 #include <rex/chrono/clock.h>
 #include <rex/diag_timing.h>
@@ -5918,7 +5919,24 @@ void PdSnipeShotSound(PPCContext& ctx, uint8_t* base, uint32_t gset, uint32_t ha
 
 
 
+// ---- The mod menu (pd_mod_menu.h) ------------------------------------------------------
+// The panel itself is PdModMenuDialog (perfect_dark_app.h), opened with this key.
+REXCVAR_DEFINE_STRING(pd_mod_menu_key, "F8", "PerfectDark",
+                      "Opens the mod menu (the custom weapons' and simulants' settings, changed in game): "
+                      "F1-F12 (not F4, F7, F9, F12), a letter or a digit; empty turns it off");
+
+// Each frame (game thread): the panel's changes go into the cvars here, where the game reads
+// them, and the file is saved once the panel closes after a change.
+void PdModMenuFrame() {
+  namespace netplay = rex::kernel::xam::netplay;
+  if (pd::mod_menu::Frame(netplay::IsJoinedSession(), netplay::IsHostingSession())) {
+    PerfectDarkApp::SavePcSettings();
+    REXLOG_INFO("[modmenu] settings saved");
+  }
+}
+
 void PdNoteGameFrame(uint8_t* base) {
+  PdModMenuFrame();  // first: this frame's weapon frames below already see the changes
   PdCustomInstall(base);
   PdXbowNetFrame();
   PdRicoFrame();

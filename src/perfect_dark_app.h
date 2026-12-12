@@ -63,6 +63,7 @@
 #include "pd_stages.h"         // pd_solo_stages: the solo mission stages as arenas
 #include "pd_custom_maps.h"    // custom maps: new stages in free test slots
 #include "pd_weapon_settings.h"  // the custom weapons' settings, commented, in perfect_dark.toml
+#include "pd_mod_menu.h"       // the mod menu: those settings changed in game (PdModMenuDialog)
 #include <rex/input/sdl/sdl_input_driver.h>
 #include <rex/cvar.h>
 #include <rex/diag_timing.h>
@@ -96,6 +97,7 @@ REXCVAR_DECLARE(double, pd_shine);
 REXCVAR_DECLARE(bool, pd_view_bob);
 REXCVAR_DECLARE(bool, pd_light_capture);
 REXCVAR_DECLARE(std::string, pd_giveup_key);
+REXCVAR_DECLARE(std::string, pd_mod_menu_key);
 REXCVAR_DECLARE(bool, pd_mp_weapon_shuffle);
 REXCVAR_DECLARE(bool, pd_solo_stages);
 REXCVAR_DECLARE(bool, pd_solo_mark_keys);
@@ -486,6 +488,60 @@ class PerfectDarkSettingsDialog : public rex::ui::ImGuiDialog {
   bool input_primed_ = false;
 };
 
+// The mod menu (pd_mod_menu.h): the custom weapons' and simulants' settings, changed in a
+// match. Opened with pd_mod_menu_key (F8), by everyone; styled like the F9 settings panel.
+//   - The header shows the section ("< Carom LX >"): Q/E, LB/RB or a click change it.
+//   - Each row is "label  < value >": Up/Down choose, Left/Right change (held keys repeat).
+//   - On a joined PC the [host] rows say "host decides" and can't be changed.
+//   - Backspace / X resets the row to its default; Shift+Backspace / Y the whole section.
+//   - Esc, B or the open key closes it; perfect_dark.toml is written then, once.
+// Its changes go through pd::mod_menu's queue to the game thread (see pd_mod_menu.h), and
+// the values it shows come from the game thread's snapshot. While it is open, mnk_mode is
+// off (as for the name entry) so the game doesn't also act on the keys; the match goes on.
+class PdModMenuDialog : public rex::ui::ImGuiDialog {
+ public:
+  PdModMenuDialog(rex::ui::ImGuiDrawer* imgui_drawer, PerfectDarkApp* app);
+
+  void OnDraw(ImGuiIO& io) override;
+
+ protected:
+  void OnClose() override;
+
+ private:
+  enum Action : int { kUp, kDown, kLeft, kRight, kNext, kPrev, kConfirm, kBack, kResetRow, kResetSection, kActionCount };
+
+  void PollInput(bool edges[kActionCount], bool* any_held);
+  std::string ValueOf(int row);   // the value to show: a change not yet in the snapshot, else the snapshot's
+  bool Locked(int row) const;     // a [host] row on a joined PC
+  void Change(int row, int delta);
+  void Reset(int row);
+  void ResetSection();
+  void SetSection(int delta);
+  void MoveSelection(int delta);
+
+  PerfectDarkApp* app_;
+  bool opened_ = false;
+  bool primed_ = false;
+  bool closing_ = false;           // asked to close: done once every key is up
+  std::vector<int> sections_;      // the Sections() that have rows
+  std::vector<std::vector<int>> section_rows_;  // for each of them, its rows (Rows() indices)
+  int section_ = 0;                // index in sections_
+  int selected_ = 0;               // index in section_rows_[section_]
+  int scroll_ = 0;                 // the first row shown
+  pd::mod_menu::Snapshot snap_;
+  // A change pushed but not yet in a snapshot: shown meanwhile, so a fast second press
+  // steps from the new value, not the old one.
+  struct Pending {
+    std::string value;
+    uint64_t version;              // the snapshot version when it was pushed
+  };
+  std::map<int, Pending> pending_;
+  bool dirty_ = false;             // something changed: save on close
+  std::string prev_mnk_;
+  bool was_down_[kActionCount] = {};
+  int64_t repeat_at_ms_[kActionCount] = {};
+};
+
 // Join Online Match heard more than one hosted match: a modal list, styled
 // like the settings panel, to choose whose match to join (or cancel and stay
 // in this PC's own lobby). The modal popup keeps the game from seeing the
@@ -571,6 +627,7 @@ class PerfectDarkInputTracker : public rex::ui::ImGuiDialog {
   PerfectDarkApp* app_;
   bool f9_was_down_ = false;
   bool f12_shot_was_down_ = false;
+  bool mod_menu_key_was_down_ = false;  // pd_mod_menu_key (the mod menu)
   // TEMP_MENU_SCAN: F10 triggers a one-shot guest-memory scan for known
   // Video Options menu strings, to locate the real menu-item table for the
   // native-menu injection work. Remove once that table's address is known.
@@ -853,6 +910,17 @@ class PerfectDarkApp : public rex::ReXApp {
   }
 
   void OnSettingsDialogClosed() { settings_dialog_open_ = false; }
+
+  // The mod menu (PdModMenuDialog): opened by pd_mod_menu_key (TickModMenuKey) or the
+  // test pipe's "modmenu open"; one at a time.
+  void OpenModMenu() {
+    if (imgui_drawer_ && !mod_menu_open_) {
+      mod_menu_open_ = true;
+      imgui_drawer_->AddDialog(new PdModMenuDialog(imgui_drawer_, this));
+    }
+  }
+  void OnModMenuClosed() { mod_menu_open_ = false; }
+  bool ModMenuOpen() const { return mod_menu_open_; }
 
   void OpenSettingsDialog() {
     if (imgui_drawer_ && !settings_dialog_open_) {
@@ -6500,6 +6568,23 @@ class PerfectDarkApp : public rex::ReXApp {
         test_next_ = now + std::chrono::milliseconds(ms);
       } else if (c.verb == "trig") {  // trig <left 0-255> <right 0-255> <ms>: held, no wait
         pd::TestInputDriver::Triggers(uint8_t(num(0, 0)), uint8_t(num(1, 0)), num(2, 100));
+      } else if (c.verb == "modmenu") {
+        // modmenu open | up | down | left | right | next | prev | confirm | back | reset | resetsection [count]:
+        // opens the mod menu, or presses one of its keys (count times, one a frame).
+        using Key = pd::mod_menu::Key;
+        static const std::map<std::string, Key> kKeys = {
+            {"up", Key::Up},     {"down", Key::Down}, {"left", Key::Left},       {"right", Key::Right},
+            {"next", Key::Next}, {"prev", Key::Prev}, {"confirm", Key::Confirm}, {"back", Key::Back},
+            {"reset", Key::ResetRow}, {"resetsection", Key::ResetSection}};
+        const auto it = kKeys.find(arg(0));
+        if (arg(0) == "open") {
+          app->OpenModMenu();
+        } else if (it != kKeys.end() && app->ModMenuOpen()) {
+          for (int i = 0; i < std::max(1, num(1, 1)); ++i) pd::mod_menu::g_test_keys.push_back(it->second);
+        } else {
+          REXLOG_WARN("[test] modmenu {}: {}", arg(0), it == kKeys.end() ? "unknown key" : "the menu is not open");
+        }
+        test_next_ = now + std::chrono::milliseconds(150 + 50 * std::max(1, num(1, 1)));
       } else if (c.verb == "wait") {
         test_next_ = now + std::chrono::milliseconds(num(0, 100));
       } else if (c.verb == "cvar") {
@@ -10246,6 +10331,7 @@ class PerfectDarkApp : public rex::ReXApp {
   inline static PerfectDarkApp* current_instance_ = nullptr;
   rex::ui::ImGuiDrawer* imgui_drawer_ = nullptr;
   bool settings_dialog_open_ = false;
+  bool mod_menu_open_ = false;
   bool match_picker_open_ = false;
 
   // TEMP_MENU_SCAN: addresses found by the last F10 scan, reused by the
@@ -10299,6 +10385,13 @@ inline void PerfectDarkInputTracker::OnDraw(ImGuiIO& /*io*/) {
     const bool f12_shot = (GetAsyncKeyState(VK_F12) & 0x8000) != 0;
     if (f12_shot && !f12_shot_was_down_) PerfectDarkApp::TakeScreenshot();
     f12_shot_was_down_ = f12_shot;
+
+    // pd_mod_menu_key (F8) opens the mod menu, for everyone (not a developer menu). While it
+    // is open the panel itself watches the key, to close.
+    const int mod_menu_vk = pd::mod_menu::KeyVk(REXCVAR_GET(pd_mod_menu_key));
+    const bool mod_menu_key = mod_menu_vk != 0 && (GetAsyncKeyState(mod_menu_vk) & 0x8000) != 0;
+    if (mod_menu_key && !mod_menu_key_was_down_ && !app_->ModMenuOpen()) app_->OpenModMenu();
+    mod_menu_key_was_down_ = mod_menu_key;
 
     // Lighting capture (pd_light_capture): F9 or Insert logs the next frame's
     // draws - under Plume each draw's shaders and constants
@@ -10385,7 +10478,8 @@ inline void PerfectDarkInputTracker::OnDraw(ImGuiIO& /*io*/) {
     f12_was_down_ = f12_down;
 
     // TEMP_LOOK_SCAN: F8 repurposed from the obsolete write-watch arm.
-    bool f8_down = (GetAsyncKeyState(VK_F8) & 0x8000) != 0;
+    // (Not while F8 is the mod menu's key.)
+    bool f8_down = mod_menu_vk != VK_F8 && (GetAsyncKeyState(VK_F8) & 0x8000) != 0;
     if (f8_down && !f8_was_down_) {
       PerfectDarkApp::DebugScanForLookAngles();
     }
@@ -10908,6 +11002,345 @@ inline void PerfectDarkSettingsDialog::OnClose() {
   if (app_) {
     app_->OnSettingsDialogClosed();
   }
+}
+
+// ---- The mod menu (PdModMenuDialog) ------------------------------------------------------
+
+inline PdModMenuDialog::PdModMenuDialog(rex::ui::ImGuiDrawer* imgui_drawer, PerfectDarkApp* app)
+    : rex::ui::ImGuiDialog(imgui_drawer), app_(app) {
+  // Group the rows by section, leaving out sections with no row in this build.
+  const auto& rows = pd::mod_menu::Rows();
+  for (int i = 0; i < int(rows.size()); ++i) {
+    if (sections_.empty() || sections_.back() != rows[i].section) {
+      sections_.push_back(rows[i].section);
+      section_rows_.emplace_back();
+    }
+    section_rows_.back().push_back(i);
+  }
+  // The game must not see the keys while the panel is open (see PdNameEntryDialog).
+  prev_mnk_ = rex::cvar::GetFlagByName("mnk_mode");
+  rex::cvar::SetFlagByName("mnk_mode", "false");
+  pd::mod_menu::g_open = true;  // the game thread publishes snapshots from now on
+  REXLOG_INFO("[modmenu] opened");
+}
+
+// The keys of each action. Keyboard: arrows, Q/E or Page Up/Down for the sections, Enter or
+// Space, Esc or the open key, Backspace (with Shift: the whole section). Pad: D-pad, LB/RB,
+// A, B, X, Y. Up/Down/Left/Right repeat while held (after 0.4 s, every 70 ms). The first
+// poll only records what is held, so the key that opened the panel doesn't act in it.
+inline void PdModMenuDialog::PollInput(bool edges[kActionCount], bool* any_held) {
+  const bool focused = app_ && app_->HasWindowFocus();
+  const int open_vk = pd::mod_menu::KeyVk(REXCVAR_GET(pd_mod_menu_key));
+  auto key = [&](int vk) { return focused && vk != 0 && (GetAsyncKeyState(vk) & 0x8000) != 0; };
+  XINPUT_STATE pad{};
+  const WORD buttons = (focused && XInputGetState(0, &pad) == ERROR_SUCCESS) ? pad.Gamepad.wButtons : 0;
+  const bool shift = key(VK_SHIFT);
+  bool down[kActionCount] = {};
+  down[kUp] = key(VK_UP) || (buttons & XINPUT_GAMEPAD_DPAD_UP);
+  down[kDown] = key(VK_DOWN) || (buttons & XINPUT_GAMEPAD_DPAD_DOWN);
+  down[kLeft] = key(VK_LEFT) || (buttons & XINPUT_GAMEPAD_DPAD_LEFT);
+  down[kRight] = key(VK_RIGHT) || (buttons & XINPUT_GAMEPAD_DPAD_RIGHT);
+  down[kNext] = key('E') || key(VK_NEXT) || (buttons & XINPUT_GAMEPAD_RIGHT_SHOULDER);
+  down[kPrev] = key('Q') || key(VK_PRIOR) || (buttons & XINPUT_GAMEPAD_LEFT_SHOULDER);
+  down[kConfirm] = key(VK_RETURN) || key(VK_SPACE) || (buttons & XINPUT_GAMEPAD_A);
+  down[kBack] = key(VK_ESCAPE) || key(open_vk) || (buttons & XINPUT_GAMEPAD_B);
+  down[kResetRow] = (key(VK_BACK) && !shift) || (buttons & XINPUT_GAMEPAD_X);
+  down[kResetSection] = (key(VK_BACK) && shift) || (buttons & XINPUT_GAMEPAD_Y);
+
+  const int64_t now = PerfectDarkApp::NowMs();
+  *any_held = false;
+  for (int i = 0; i < kActionCount; ++i) {
+    *any_held = *any_held || down[i];
+    edges[i] = primed_ && down[i] && !was_down_[i];
+    const bool repeats = i == kUp || i == kDown || i == kLeft || i == kRight;
+    if (edges[i]) {
+      repeat_at_ms_[i] = now + 400;
+    } else if (primed_ && repeats && down[i] && now >= repeat_at_ms_[i]) {
+      edges[i] = true;
+      repeat_at_ms_[i] = now + 70;
+    }
+    was_down_[i] = down[i];
+  }
+  primed_ = true;
+
+  // The test pipe's "modmenu <key>": one queued press a frame.
+  if (!pd::mod_menu::g_test_keys.empty()) {
+    using Key = pd::mod_menu::Key;
+    static constexpr Action kFor[] = {kUp, kDown, kLeft, kRight, kNext, kPrev, kConfirm, kBack, kResetRow, kResetSection};
+    const Key k = pd::mod_menu::g_test_keys.front();
+    pd::mod_menu::g_test_keys.pop_front();
+    edges[kFor[int(k)]] = true;
+  }
+}
+
+inline std::string PdModMenuDialog::ValueOf(int row) {
+  const auto it = pending_.find(row);
+  if (it != pending_.end()) {
+    if (snap_.version <= it->second.version) return it->second.value;
+    pending_.erase(it);  // the snapshot has it now
+  }
+  return row < int(snap_.values.size()) ? snap_.values[row] : std::string();
+}
+
+inline bool PdModMenuDialog::Locked(int row) const {
+  return snap_.joined && pd::mod_menu::Rows()[row].setting->host;
+}
+
+inline void PdModMenuDialog::Change(int row, int delta) {
+  if (Locked(row) || snap_.values.empty()) return;
+  const pd::mod_menu::Row& r = pd::mod_menu::Rows()[row];
+  const std::string now = ValueOf(row);
+  const std::string next = pd::mod_menu::Step(r, now, delta);
+  if (next == now) return;  // already at the end of its range
+  pending_[row] = {next, pd::mod_menu::PushEdit(r.setting->name, next)};
+  dirty_ = true;
+}
+
+inline void PdModMenuDialog::Reset(int row) {
+  if (Locked(row) || snap_.values.empty()) return;
+  const pd::mod_menu::Row& r = pd::mod_menu::Rows()[row];
+  if (pd::mod_menu::IsDefault(r, ValueOf(row))) return;
+  pending_[row] = {r.flag->default_value, pd::mod_menu::PushEdit(r.setting->name, r.flag->default_value)};
+  dirty_ = true;
+}
+
+inline void PdModMenuDialog::ResetSection() {
+  for (const int row : section_rows_[section_]) Reset(row);
+}
+
+inline void PdModMenuDialog::SetSection(int delta) {
+  const int n = int(sections_.size());
+  section_ = ((section_ + delta) % n + n) % n;
+  selected_ = 0;
+  scroll_ = 0;
+  REXLOG_INFO("[modmenu] section: {}", pd::weapon_settings::Sections()[sections_[section_]].title);
+}
+
+inline void PdModMenuDialog::MoveSelection(int delta) {
+  const int n = int(section_rows_[section_].size());
+  selected_ = ((selected_ + delta) % n + n) % n;
+}
+
+inline void PdModMenuDialog::OnDraw(ImGuiIO& io) {
+  using namespace pd_ui;
+  namespace mm = pd::mod_menu;
+  if (sections_.empty()) {
+    Close();
+    return;
+  }
+  if (!opened_) {
+    ImGui::OpenPopup("##PdModMenu");
+    opened_ = true;
+  }
+  snap_ = mm::ReadSnapshot();
+
+  bool edges[kActionCount];
+  bool any_held = false;
+  PollInput(edges, &any_held);
+  const std::vector<int>& rows = section_rows_[section_];
+  if (!closing_) {
+    if (edges[kUp]) MoveSelection(-1);
+    if (edges[kDown]) MoveSelection(1);
+    if (edges[kLeft]) Change(rows[selected_], -1);
+    if (edges[kRight]) Change(rows[selected_], 1);
+    if (edges[kNext]) SetSection(1);
+    if (edges[kPrev]) SetSection(-1);
+    if (edges[kConfirm] && mm::Rows()[rows[selected_]].kind == mm::Kind::Bool) Change(rows[selected_], 1);
+    if (edges[kResetRow]) Reset(rows[selected_]);
+    if (edges[kResetSection]) ResetSection();
+    if (edges[kBack]) closing_ = true;
+  }
+  // Close only once every key is up, so the game never sees Esc (or B) still held and
+  // opens its own pause menu.
+  if (closing_ && !any_held) {
+    ImGui::CloseCurrentPopup();
+    Close();
+    return;
+  }
+
+  const std::vector<int>& shown_rows = section_rows_[section_];  // SetSection may have changed it
+  constexpr int kVisible = 11;
+  if (selected_ < scroll_) scroll_ = selected_;
+  if (selected_ >= scroll_ + kVisible) scroll_ = selected_ - kVisible + 1;
+
+  ImGuiViewport* viewport = ImGui::GetMainViewport();
+  const ImVec2 center = viewport ? ImVec2(viewport->WorkPos.x + viewport->WorkSize.x * 0.5f,
+                                          viewport->WorkPos.y + viewport->WorkSize.y * 0.5f)
+                                 : ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f);
+  constexpr float kWidth = 640.0f;
+  constexpr float kRowHeight = 30.0f;
+  constexpr float kRowSpacing = 4.0f;
+  constexpr float kSide = 22.0f;
+  constexpr float kTop = 92.0f;              // title, section line, accent line
+  constexpr float kDescHeight = 58.0f;       // the selected row's description
+  constexpr float kFooterHeight = 74.0f;     // buttons, status, keys
+  const float list_height = kVisible * kRowHeight + (kVisible - 1) * kRowSpacing;
+  const float height = kTop + list_height + 10.0f + kDescHeight + kFooterHeight;
+  ImGui::SetNextWindowPos(center, ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+  ImGui::SetNextWindowSize(ImVec2(kWidth, height), ImGuiCond_Always);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 10.0f);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+  ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(0, 0, 0, 255));
+  const bool still_open = ImGui::BeginPopupModal("##PdModMenu", nullptr,
+                                                 ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                                                     ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+  if (still_open) {
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    const ImVec2 win = ImGui::GetWindowPos();
+    const ImVec2 win_end(win.x + kWidth, win.y + height);
+    const float font = ImGui::GetFontSize();
+
+    // The card.
+    draw->AddRectFilledMultiColor(ImVec2(win.x + 8, win.y + 6), ImVec2(win_end.x - 8, win_end.y - 6), kCardTop,
+                                  kCardTop, kCardBottom, kCardBottom);
+    draw->AddRect(ImVec2(win.x + 8, win.y + 6), ImVec2(win_end.x - 8, win_end.y - 6), kCardBorder, 12.0f, 0, 2.0f);
+
+    // Title, then "<  section  >" with its number.
+    draw->AddText(nullptr, font * 1.3f, ImVec2(win.x + kSide, win.y + 16.0f), kTextSelected, "MOD SETTINGS");
+    const float nav_y = win.y + 50.0f;
+    const char* title = pd::weapon_settings::Sections()[sections_[section_]].title;
+    const std::string count = std::to_string(section_ + 1) + "/" + std::to_string(sections_.size());
+    DrawChevron(draw, ImVec2(win.x + kSide + 8.0f, nav_y + font * 0.5f), 7.0f, false, kChevron);
+    DrawChevron(draw, ImVec2(win_end.x - kSide - 8.0f, nav_y + font * 0.5f), 7.0f, true, kChevron);
+    const ImVec2 title_size = ImGui::CalcTextSize(title);
+    draw->AddText(ImVec2(win.x + (kWidth - title_size.x) * 0.5f, nav_y), kTextSelected, title);
+    const ImVec2 count_size = ImGui::CalcTextSize(count.c_str());
+    draw->AddText(ImVec2(win_end.x - kSide - 26.0f - count_size.x, nav_y), kTextDim, count.c_str());
+    ImGui::SetCursorScreenPos(ImVec2(win.x + kSide - 6.0f, nav_y - 6.0f));
+    if (ImGui::InvisibleButton("prev_section", ImVec2(30.0f, font + 12.0f))) SetSection(-1);
+    ImGui::SetCursorScreenPos(ImVec2(win_end.x - kSide - 24.0f, nav_y - 6.0f));
+    if (ImGui::InvisibleButton("next_section", ImVec2(30.0f, font + 12.0f))) SetSection(1);
+    const float accent_y = nav_y + font + 10.0f;
+    draw->AddLine(ImVec2(win.x + kSide, accent_y), ImVec2(win_end.x - kSide, accent_y), kAccentCyan, 2.0f);
+
+    // The rows: "label  < value >". A changed value (not the default) has a cyan dot.
+    const std::vector<int>& list = section_rows_[section_];
+    const float list_top = win.y + kTop;
+    const float row_w = kWidth - kSide * 2.0f;
+    const float value_left = win.x + kSide + row_w * 0.58f;   // the left chevron
+    const float value_right = win.x + kSide + row_w - 18.0f;  // the right chevron
+    if (ImGui::IsWindowHovered() && io.MouseWheel != 0.0f) MoveSelection(io.MouseWheel > 0 ? -1 : 1);
+    for (int i = scroll_; i < int(list.size()) && i < scroll_ + kVisible; ++i) {
+      const int row = list[i];
+      const mm::Row& r = mm::Rows()[row];
+      const bool selected = i == selected_;
+      const bool locked = Locked(row);
+      const ImVec2 pos(win.x + kSide, list_top + (i - scroll_) * (kRowHeight + kRowSpacing));
+      const ImVec2 end(pos.x + row_w, pos.y + kRowHeight);
+      if (selected) {
+        draw->AddRectFilledMultiColor(pos, end, kRowSelectedTop, kRowSelectedTop, kRowSelectedBottom,
+                                      kRowSelectedBottom);
+        draw->AddRect(pos, end, kRowSelectedBorder, 6.0f, 0, 2.0f);
+      } else {
+        draw->AddRectFilled(pos, end, kRowIdle, 6.0f);
+        draw->AddRect(pos, end, kRowIdleBorder, 6.0f, 0, 1.0f);
+      }
+      const float text_y = pos.y + (kRowHeight - font) * 0.5f;
+      const ImU32 label_colour = locked ? kTextDim : (selected ? kTextSelected : kTextNormal);
+      draw->AddText(ImVec2(pos.x + 22.0f, text_y), label_colour, r.setting->menu.label);
+      const std::string value = ValueOf(row);
+      if (!locked && !value.empty() && !mm::IsDefault(r, value)) {
+        draw->AddCircleFilled(ImVec2(pos.x + 11.0f, pos.y + kRowHeight * 0.5f), 3.0f, kAccentCyan);
+      }
+      const std::string shown = locked ? std::string("host decides") : value.empty() ? "..." : mm::Shown(r, value);
+      const ImVec2 shown_size = ImGui::CalcTextSize(shown.c_str());
+      const float mid = (value_left + value_right) * 0.5f;
+      // A colour row shows its colour in a small square before the name.
+      uint32_t rgb = pd::custom::kNoTint;
+      if (r.kind == mm::Kind::Colour && !locked) rgb = pd::custom::ParseTint(value);
+      const float swatch = rgb != pd::custom::kNoTint ? 16.0f : 0.0f;
+      const float text_x = mid - (shown_size.x + swatch) * 0.5f + swatch;
+      if (swatch > 0.0f) {
+        const ImVec2 a(text_x - swatch, pos.y + (kRowHeight - 10.0f) * 0.5f);
+        draw->AddRectFilled(a, ImVec2(a.x + 10.0f, a.y + 10.0f),
+                            IM_COL32((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF, 255), 2.0f);
+      }
+      draw->AddText(ImVec2(text_x, text_y), locked ? kTextDim : (selected ? kTextSelected : kTextNormal),
+                    shown.c_str());
+      if (!locked) {
+        const ImU32 chevron = selected ? kChevron : kChevronDim;
+        DrawChevron(draw, ImVec2(value_left, pos.y + kRowHeight * 0.5f), 6.0f, false, chevron);
+        DrawChevron(draw, ImVec2(value_right, pos.y + kRowHeight * 0.5f), 6.0f, true, chevron);
+      }
+      // The mouse: a chevron changes the value; anywhere else on the row selects it.
+      ImGui::PushID(row);
+      constexpr float kHit = 16.0f;
+      ImGui::SetCursorScreenPos(pos);
+      if (ImGui::InvisibleButton("row", ImVec2(value_left - kHit - pos.x, kRowHeight))) selected_ = i;
+      ImGui::SetCursorScreenPos(ImVec2(value_left - kHit, pos.y));
+      if (ImGui::InvisibleButton("less", ImVec2(kHit * 2.0f, kRowHeight))) {
+        selected_ = i;
+        Change(row, -1);
+      }
+      ImGui::SetCursorScreenPos(ImVec2(value_left + kHit, pos.y));
+      if (ImGui::InvisibleButton("mid", ImVec2(value_right - value_left - kHit * 2.0f, kRowHeight))) selected_ = i;
+      ImGui::SetCursorScreenPos(ImVec2(value_right - kHit, pos.y));
+      if (ImGui::InvisibleButton("more", ImVec2(kHit * 2.0f, kRowHeight))) {
+        selected_ = i;
+        Change(row, 1);
+      }
+      ImGui::PopID();
+    }
+    // More rows above / below the visible ones: small arrows at the list's right edge.
+    if (scroll_ > 0) DrawChevron(draw, ImVec2(win_end.x - 13.0f, list_top + 6.0f), 4.0f, false, kTextDim);
+    if (scroll_ + kVisible < int(list.size())) {
+      DrawChevron(draw, ImVec2(win_end.x - 13.0f, list_top + list_height - 6.0f), 4.0f, true, kTextDim);
+    }
+
+    // The selected row's description (the toml's comment), wrapped.
+    const mm::Row& sel = mm::Rows()[list[selected_]];
+    std::string desc = sel.setting->what;
+    if (sel.setting->host) desc += snap_.joined ? "  [host: the host's value is used]" : "  [host: used by everyone]";
+    const std::string name = sel.setting->name;
+    if (name.size() > 5 && name.compare(name.size() - 5, 5, "_clip") == 0) {
+      desc += " A loaded clip keeps its rounds until the next reload.";
+    }
+    const float desc_y = list_top + list_height + 10.0f;
+    draw->AddText(ImGui::GetFont(), font, ImVec2(win.x + kSide, desc_y), kTextNormal, desc.c_str(), nullptr,
+                  row_w);
+
+    // Footer: Reset row, Reset section, Close; then the role and the keys.
+    const float foot_y = desc_y + kDescHeight;
+    const float button_w = (row_w - 2 * 10.0f) / 3.0f;
+    static const char* kButtons[3] = {"Reset row", "Reset section", "Close"};
+    for (int b = 0; b < 3; ++b) {
+      const ImVec2 bpos(win.x + kSide + b * (button_w + 10.0f), foot_y);
+      const ImVec2 bend(bpos.x + button_w, bpos.y + 26.0f);
+      ImGui::SetCursorScreenPos(bpos);
+      const bool clicked = ImGui::InvisibleButton(kButtons[b], ImVec2(button_w, 26.0f));
+      const bool hovered = ImGui::IsItemHovered();
+      draw->AddRectFilled(bpos, bend, hovered ? kRowSelectedTop : kRowIdle, 6.0f);
+      draw->AddRect(bpos, bend, hovered ? kRowSelectedBorder : kRowIdleBorder, 6.0f, 0, 1.5f);
+      const ImVec2 ts = ImGui::CalcTextSize(kButtons[b]);
+      draw->AddText(ImVec2(bpos.x + (button_w - ts.x) * 0.5f, bpos.y + (26.0f - font) * 0.5f), kTextSelected,
+                    kButtons[b]);
+      if (clicked && b == 0) Reset(list[selected_]);
+      if (clicked && b == 1) ResetSection();
+      if (clicked && b == 2) closing_ = true;
+    }
+    const char* role = snap_.joined    ? "Joined: the [host] settings are the host's; your look settings are yours."
+                       : snap_.hosting ? "Hosting: your changes apply to everyone in the match."
+                                       : "Not online: your changes apply to this PC.";
+    draw->AddText(ImVec2(win.x + kSide, foot_y + 34.0f), kAccentCyan, role);
+    draw->AddText(ImVec2(win.x + kSide, foot_y + 34.0f + font + 4.0f), kTextDim,
+                  "Up/Down row   Left/Right change   Q/E section   Backspace reset (+Shift: section)   Esc close");
+    ImGui::EndPopup();
+  }
+  ImGui::PopStyleColor(1);
+  ImGui::PopStyleVar(3);
+  if (!still_open) Close();
+}
+
+inline void PdModMenuDialog::OnClose() {
+  // mnk_mode goes back before the save (see OnNameEntryClosed): saved while off, the next
+  // run would have no keyboard or mouse.
+  if (!prev_mnk_.empty()) rex::cvar::SetFlagByName("mnk_mode", prev_mnk_);
+  pd::mod_menu::g_open = false;
+  pd::mod_menu::g_test_keys.clear();
+  if (dirty_) pd::mod_menu::RequestSave();  // written by the game thread (PdModMenuFrame)
+  REXLOG_INFO("[modmenu] closed{}", dirty_ ? ", saving the settings" : " (nothing changed)");
+  if (app_) app_->OnModMenuClosed();
 }
 
 inline PerfectDarkMatchPicker::PerfectDarkMatchPicker(rex::ui::ImGuiDrawer* imgui_drawer,

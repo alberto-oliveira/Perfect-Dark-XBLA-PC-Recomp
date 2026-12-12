@@ -88,6 +88,13 @@ This file describes the workflow for perfect dark modding using Claude Code. Som
 - Step 1 is a go/no-go probe (does the remastered body follow the N64 joint matrices?): if it fails, Claude stops and reports.
 - Before a run, Claude checks that no `perfect_dark` process is running (the main clone shares the addresses).
 
+## Mod menu (2026-12-11)
+
+- Plan: `docs/plans/mod-menu.md`, branch `mod-menu`, worked on in the git worktree `F:\Workspace\git\pd-wt` (host `pd-wt\out\build\win-amd64-release`, clients given with `-Clients F:\Workspace\pd-clients\pd-wt-client,F:\Workspace\pd-clients\pd-wt-client-2`).
+- An in-game overlay panel (key `pd_mod_menu_key`, default F8) for the weapon and simulant settings in `pd_weapon_settings.h`: changes apply live, `[host]` rows are read-only on clients, the toml is saved once when the panel closes.
+- Same testing rules as the aim sensitivity mod: Claude builds, runs test copies and scripted scenarios without asking, closes them with `Stop-Process -Name perfect_dark -Force`, commits each step once its scripted test passes, and goes through the steps without waiting for me. All my hands-on tests come at the end, before cleanup and the PR.
+- Before a run, Claude checks that no `perfect_dark` process is running (the main clone shares the addresses).
+
 ## Ground-rules
 
 - While this project has been forked from another repository, this project is personal and UNDER NO CIRCUMSTANCES you should do anything that affects the project it has been forked from
