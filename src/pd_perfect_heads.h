@@ -99,26 +99,42 @@ inline Face FaceOf(int slot) {
   return slot >= 0 && slot < int(g_faces.size()) ? g_faces[size_t(slot)] : Face{"", kDefaultDonor};
 }
 
-// The face picked as the donor to keep (P in a Character dialog, app TickFacePick):
-// face_pick.txt in the override folder, read by tools/faces/make_face.py keep. Written
-// over on every pick (the last one counts). Returns false if it could not be written.
-inline bool WritePick(int slot) {
-  const Face f = FaceOf(slot);
+// The heads a face can be made from: the keys of tools/faces/donors.json (indices into
+// g_HeadsAndBodies). The other heads (masks, aliens, ...) have no landmarks there, so
+// make_face.py cannot use them. Keep in step with donors.json when a donor is added.
+inline bool IsDonor(uint32_t head) {
+  static constexpr uint8_t kDonors[] = {
+      6,  7,  8,  9,  11, 14, 17, 18, 19, 20, 22, 23, 24, 26, 27, 28, 30, 31, 32, 33,
+      34, 35, 36, 37, 38, 39, 40, 42, 44, 45, 46, 53, 54, 55, 56, 59, 61, 62, 63, 64,
+      65, 66, 67, 68, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85};
+  for (uint8_t d : kDonors) {
+    if (d == head) return true;
+  }
+  return false;
+}
+
+// The donor picked for the next face (P on any head in a Character dialog, app
+// FacePickOnGameThread): face_pick.txt in the override folder, read by
+// tools/faces/make_face.py keep. `donor` is the g_HeadsAndBodies index of the head on
+// show (a photo face gives its own donor); `slot` is the face slot that was on show, or
+// -1 for one of the game's heads. Written over on every pick (the last one counts).
+// Returns false if it could not be written.
+inline bool WritePick(uint32_t donor, int slot, const std::string& shown) {
   std::filesystem::path path;
   {
     std::lock_guard<std::mutex> lock(g_mutex);
     path = g_folder / L"face_pick.txt";
   }
-  std::string name = f.name;
+  std::string name = shown;
   for (char& c : name) {
     if (c == '"' || c == '\\') c = '\'';  // a TOML string without escapes
   }
   FILE* file = _wfopen(path.c_str(), L"wb");
   if (!file) return false;
   std::fprintf(file,
-               "# The face picked in the game (P in a Character dialog): tools/faces/make_face.py keep\n"
-               "slot = %d\nhead = %u\nname = \"%s\"\ndonor = %u\n",
-               slot, unsigned(kGameHeads + uint32_t(slot)), name.c_str(), unsigned(f.donor));
+               "# The donor head picked in the game (P in a Character dialog): tools/faces/make_face.py keep\n"
+               "donor = %u\nslot = %d\nname = \"%s\"\n",
+               unsigned(donor), slot, name.c_str());
   std::fclose(file);
   return true;
 }

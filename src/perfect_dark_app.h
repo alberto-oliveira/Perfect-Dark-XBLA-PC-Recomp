@@ -7120,10 +7120,11 @@ class PerfectDarkApp : public rex::ReXApp {
   }
 
   // Photo faces: P in a Character dialog (the player's 0x825DDDF0 or a simulant's
-  // 0x825DE1CC) while its head carousel shows a face marks that face as the donor to keep:
+  // 0x825DE1CC) picks the head on show as the donor for the next face, whichever head it
+  // is: one of the game's heads is the donor itself, a photo face gives its own donor.
   // pd::perfect_heads::WritePick writes face_pick.txt in the override folder, which
-  // tools/faces/make_face.py keep reads (after "tryon" put several donors in slots).
-  // "PICKED <name>" shows for 3 s.
+  // tools/faces/make_face.py keep reads. "DONOR HEAD <n>" shows for 3 s (n is also what
+  // make_face.py make --donor takes), or why that head cannot be a donor.
   //
   // Which player's config to read comes from g_MpPlayerNum, and the game changes that
   // number while it goes through each player's menus. Read from this (drawing) thread it
@@ -7145,7 +7146,7 @@ class PerfectDarkApp : public rex::ReXApp {
   static void RequestFacePick() { face_pick_wanted_ = true; }
 
   // Game thread, at the start of each dialog tick: makes a pick that was asked for, if
-  // this dialog is a Character dialog. Returns the face slot picked, or -1.
+  // this dialog is a Character dialog. Returns the donor head picked, or -1.
   static int FacePickOnGameThread(uint32_t dialog) {
     if (!face_pick_wanted_.load(std::memory_order_relaxed)) return -1;
     namespace ch = pd::characters;
@@ -7167,25 +7168,39 @@ class PerfectDarkApp : public rex::ReXApp {
     }
     face_pick_wanted_ = false;
     if (!config) return -1;
-    const uint32_t head = base[config + ch::kConfigHead];
-    int slot = ph::SlotOfHead(head);
-    std::string text;
-    if (slot < 0 || slot >= ph::Count()) {
-      text = "NOT A FACE";
-      REXLOG_INFO("[faces] pick: head {} is not a face", head);
-      slot = -1;
-    } else if (ph::WritePick(slot)) {
+    // The config's head is a carousel number (an index into g_MpHeads, then the faces);
+    // the donor is a g_HeadsAndBodies index, which g_MpHeads' entry gives.
+    const uint32_t mphead = base[config + ch::kConfigHead];
+    const int slot = ph::SlotOfHead(mphead);
+    uint32_t donor = 0;
+    std::string shown;
+    if (slot >= 0) {  // a photo face: its donor
       const ph::Face f = ph::FaceOf(slot);
-      text = "PICKED  " + f.name;
-      REXLOG_INFO("[faces] picked face {} \"{}\" (donor head {}): face_pick.txt", slot, f.name, f.donor);
+      donor = f.donor;
+      shown = f.name;
+    } else if (mphead < ph::kGameHeads) {  // one of the game's heads: itself
+      donor = ch::LoadU16(base, ch::kMpHeads + mphead * 4);
+      shown = "head " + std::to_string(donor);
+    } else {
+      return -1;
+    }
+    std::string text;
+    int result = -1;
+    if (!ph::IsDonor(donor)) {
+      text = "HEAD " + std::to_string(donor) + ": NOT A DONOR";
+      REXLOG_INFO("[faces] pick: head {} (carousel {}) is not in donors.json", donor, mphead);
+    } else if (ph::WritePick(donor, slot, shown)) {
+      text = "DONOR HEAD " + std::to_string(donor);
+      if (slot >= 0) text += "  (" + shown + ")";
+      REXLOG_INFO("[faces] picked donor head {} (carousel {}, \"{}\"): face_pick.txt", donor, mphead, shown);
+      result = int(donor);
     } else {
       text = "COULD NOT SAVE THE PICK";
-      slot = -1;
     }
     std::lock_guard<std::mutex> lock(face_pick_mutex_);
     face_pick_text_ = text;
     face_pick_at_ = std::chrono::steady_clock::now();
-    return slot;
+    return result;
   }
 
   static void DrawFacePick() {

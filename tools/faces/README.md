@@ -41,24 +41,33 @@ size; JPEG or PNG. Then:
    colour, lists the best 8 (`--top N`) and writes `tools\faces\out\alex_suggest.png`: the
    photo already fitted on each of them. Mind donors with a beard or a goatee: the beard
    outside the face oval stays.
-2. **Try the best ones in the game** (optional):
+2. **Pick the donor in the game.** In a Character dialog (Player Setup > Character, or
+   Edit Simulant > Character; the `face-view` test scenario opens the first one), go through
+   the head carousel and press **P** on the head you want as the donor. Any head works:
+   one of the game's heads is the donor itself, a photo face (or a try, below) gives its
+   own donor. "DONOR HEAD 34" shows, and `face_pick.txt` in the override folder remembers
+   it; the last pick counts. 58 of the game's 74 heads can be donors (`donors.json`): on
+   the others (Joanna and the other story characters, masks) P shows "NOT A DONOR".
+
+   To compare the photo itself on a few donors first (optional):
 
    ```
    python tools\faces\make_face.py tryon photos\alex.jpg --install game\DataFiles\override
    ```
 
    It installs the best 6 (`--count N`, or `--donors 34,46` to choose) in the slots after
-   your faces, named "Try 1: head 34" and so on. Look at them in the Character dialog (the
-   `face-view` test scenario opens it on the first face). On the one you like, press **P**:
-   "PICKED Try 1: head 34" shows, and `face_pick.txt` in the override folder remembers it.
-   Then make the face on that donor and clear the tries in one go:
+   your faces, named "Try 1: head 34" and so on; press P on the one you like.
+
+   Then make the face on the picked donor (and clear the tries) in one go:
 
    ```
-   python tools\faces\make_face.py keep photos\alex.jpg -o tools\faces\out\alex.png ^
-       --slot 3 --name "Alex" --install game\DataFiles\override
+   python tools\faces\make_face.py keep photos\alex.jpg
    ```
 
-   (`clear 3-8 --install ...` takes the tries out without keeping one.)
+   It takes the first "Try" slot, or the slot after your faces, names the face after the
+   photo ("alex") and installs it in `game\DataFiles\override`; `--slot N`, `--name
+   "Alex"`, `-o <png>` and `--install <folder>` choose otherwise. (`clear 3-8 --install
+   ...` takes the tries out without keeping one.)
 3. **Or make the face** in its slot (0-17) with a donor you chose yourself:
 
    ```

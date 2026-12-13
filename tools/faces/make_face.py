@@ -15,9 +15,10 @@
 #   python tools/faces/make_face.py make <photo> --donor <head> -o <face.png>
 #          [--slot N --name "Name" --install <override> ...] [--skin 0.6] [--feather 0.25]
 #       Write the face texture (and with --slot, its game files via face_files.py).
-#   python tools/faces/make_face.py keep <photo> --slot N --name "Name" -o <face.png> --install <override>
-#       Make the face on the donor picked in the game (P on a face in a Character dialog writes
-#       face_pick.txt in the override folder), then clear the "Try" slots.
+#   python tools/faces/make_face.py keep <photo> [--slot N --name "Name" -o <face.png> --install <override>]
+#       Make a new face on the donor picked in the game (P on any head in a Character dialog
+#       writes face_pick.txt in the override folder), then clear the "Try" slots. Defaults:
+#       the first "Try" slot or the next free one, the photo's name, the clone's override.
 #   python tools/faces/make_face.py clear <slot or range> --install <override>
 #       Take face slots out of an override folder (the tries).
 #   python tools/faces/make_face.py donor <head>
@@ -585,14 +586,28 @@ def cmd_clear(a):
 
 
 def cmd_keep(a):
-    """The face picked in the game (P in a Character dialog writes face_pick.txt in the
-    override folder): made in its real slot on the picked donor, then the tries cleared."""
+    """The donor picked in the game (P on any head in a Character dialog writes
+    face_pick.txt in the override folder): the new face made on it, then the tries
+    cleared. Without --slot the face takes the first "Try" slot, or the slot after the
+    faces listed; without --name it is named after the photo."""
     import tomllib
     path = os.path.join(a.install[0], 'face_pick.txt')
-    if not os.path.exists(path): sys.exit(f'no pick yet: press P on a face in the Character dialog ({path})')
+    if not os.path.exists(path):
+        sys.exit(f'no pick yet: press P on a head in the Character dialog ({path})')
     pick = tomllib.load(open(path, 'rb'))
     donor = int(pick['donor'])
-    print(f'picked: face {pick["slot"]} "{pick["name"]}" -> donor head {donor}')
+    if str(donor) not in load_donors()['heads']: sys.exit(f'head {donor} has no entry in donors.json')
+    print(f'picked: donor head {donor} ("{pick.get("name", "")}")')
+    stem = os.path.splitext(os.path.basename(a.photo))[0]
+    faces_toml = os.path.join(a.install[0], 'faces.toml')
+    faces = tomllib.load(open(faces_toml, 'rb')).get('face', []) if os.path.exists(faces_toml) else []
+    if a.slot is None:
+        tries = [i for i, f in enumerate(faces) if str(f.get('name', '')).startswith('Try ')]
+        a.slot = tries[0] if tries else len(faces)
+        if a.slot >= 18: sys.exit('all 18 face slots are taken: give --slot N to replace one')
+    if a.name is None: a.name = stem
+    if a.out is None: a.out = os.path.join(HERE, 'out', stem + '.png')
+    print(f'face slot {a.slot} (head {74 + a.slot}), name "{a.name}", texture {a.out}')
     a.donor = donor
     cmd_make(a)
     os.remove(path)
@@ -652,16 +667,18 @@ def main():
     k = sub.add_parser('keep', parents=[common, fit, files],
                        help='make the face on the donor picked in the game (P), then clear the tries')
     k.add_argument('photo')
-    k.add_argument('-o', '--out', required=True, help='the face texture PNG to write')
-    k.add_argument('--slot', type=int, required=True, help="the face's real slot")
-    k.add_argument('--name', help='the face name in faces.toml')
+    k.add_argument('-o', '--out', help='the face texture PNG to write (default: tools\\faces\\out\\<photo>.png)')
+    k.add_argument('--slot', type=int,
+                   help='the face slot (default: the first "Try" slot, else the one after the faces listed)')
+    k.add_argument('--name', help='the face name in faces.toml (default: the photo file name)')
     k.add_argument('--keep-tries', action='store_true', help='leave the "Try" slots installed')
 
     c = sub.add_parser('clear', help='take face slots out of override folders (files and faces.toml)')
     c.add_argument('slots', help='a slot or a range, e.g. 12-17')
     c.add_argument('--install', action='append', default=[], required=True, help='the override folder')
     a = ap.parse_args()
-    if a.cmd == 'keep' and not a.install: sys.exit('keep needs --install <override folder> (where face_pick.txt is)')
+    if a.cmd == 'keep' and not a.install:  # the clone's own override folder (the test copies' assets)
+        a.install = [os.path.join(repo, 'game', 'DataFiles', 'override')]
     {'donor': cmd_donor, 'make': cmd_make, 'suggest': cmd_suggest, 'tryon': cmd_tryon, 'keep': cmd_keep,
      'clear': cmd_clear}[a.cmd](a)
 

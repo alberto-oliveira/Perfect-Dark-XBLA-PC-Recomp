@@ -1,9 +1,11 @@
-# Scenario "face-pick" (photo faces: P picks the face on show). 1 copy, started with
-# -ExtraArgs pd_file_override, at least 3 faces in faces.toml. Opens Player Setup >
-# Character on the first face, then "facepick" (the same request P makes) on faces 0, 1
-# and 2 and on a vanilla head. Expect in the log: "[faces] picked face 0", 1, 2, then
-# "[faces] pick: head 73 is not a face". The last pick (face 2) stays in face_pick.txt in
-# the override folder: delete it, or pick again by hand.
+# Scenario "face-pick" (photo faces: P picks the head on show as the next face's donor).
+# 1 copy, started with -ExtraArgs pd_file_override, at least 3 faces in faces.toml. Opens
+# Player Setup > Character on the first face, then "facepick" (the same request P makes)
+# on faces 0, 1 and 2 (their donors), on carousel head 73 (game head 151: not a donor) and
+# on carousel head 6 (game head 7, a donor). Expect in the log "[faces] picked donor head
+# <n>" for each, except "head 151 (carousel 73) is not in donors.json"; the mpheads peek is
+# g_MpHeads (u16 game head, u8 unlock feature, pad). The last pick stays in face_pick.txt
+# (head 7) in the override folder: delete it, or pick again by hand.
 # Runs after lobby-host.txt.
 
 pick 825FA26C             # Player Setup
@@ -32,5 +34,10 @@ btn left                  # back to head 73
 wait 1000
 facepick
 wait 500
+pokeb 8264195F 6          # carousel head 6 = game head 7 (written to the config: the pick reads it)
+wait 500
+facepick
+wait 500
+peek 825DCC08 296 mpheads
 simdump face-pick
 log face-pick: done
