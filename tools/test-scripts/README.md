@@ -257,8 +257,8 @@ current menu, and the selected option of an open dropdown.
   - `face-view` (1 copy, `-ExtraArgs pd_file_override`): opens Player Setup > Character on
     the head carousel at the first face (head 74; screenshot `face-view`), then leaves it
     to you: left / right go through the heads, P picks the one on show as a donor (tools/faces/README.md).
-  - `face-pick` (1 copy, `-ExtraArgs pd_file_override`, 3+ faces): `facepick` on faces 0, 1,
-    2 (`[faces] picked donor head <their donors>`), carousel head 73 (game head 151: `not in
+  - `face-pick` (1 copy, `-ExtraArgs pd_file_override`, 1+ face): `facepick` on face 0
+    (`[faces] picked donor head <its donor>`), carousel head 73 (game head 151: `not in
     donors.json`) and carousel head 6 (game head 7). Leaves head 7 in `face_pick.txt`.
   - `charcust-handson` (2 copies, `-ExtraArgs pd_file_override`): 4 simulants with names,
     random looks, different traits and tuning, one wearing face 0; starts the match with
