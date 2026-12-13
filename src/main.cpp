@@ -6281,6 +6281,11 @@ void PdNetFrameWaitBackoff() {
 // Menu rows the game skips (greyed out or hidden): called from the dialog tick in
 // generated/default (perfect_dark_recomp.8.cpp sub_821C7198). See
 // PerfectDarkApp::MenuItemSkipped.
+// Photo faces: a pick asked for with P is made here, on the game thread (app FacePickOnGameThread).
+void PdFacePickOnGameThread(uint32_t dialog) {
+  PerfectDarkApp::FacePickOnGameThread(dialog);
+}
+
 bool PdMenuSkipScanWanted(uint32_t dialog) {
   return PerfectDarkApp::MenuSkipScanWanted(dialog);
 }

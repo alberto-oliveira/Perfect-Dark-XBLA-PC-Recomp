@@ -43,6 +43,7 @@ void PdGpuWaitBackoff();
 bool PdIdleSleep();
 void PdNetFrameWaitBackoff();
 bool PdMenuSkipScanWanted(uint32_t dialog);
+void PdFacePickOnGameThread(uint32_t dialog);
 void PdMenuSkipNote(uint32_t item, uint32_t skipped);
 bool PdExtraAllCheats();
 bool PdExtraAllMultiplayer();
@@ -249,8 +250,10 @@ void PdHookNoStorageLegend() {}
 // The dialog tick's start: report which of the dialog's rows the game would skip
 // (greyed out or hidden - sub_821C1F38, the test its own focus move uses), so the
 // mouse never puts the highlight on one. Rows are the dialog's item array, 20 bytes each.
+// Also where a photo face pick (P) is made: g_MpPlayerNum is the dialog's player here.
 void PdHookMenuSkipScan(PPCRegister& r3) {
   const uint32_t dialog = r3.u32;
+  PdFacePickOnGameThread(dialog);
   if (!dialog || !PdMenuSkipScanWanted(dialog)) return;
   uint8_t* base = HookBase();
   const uint32_t def = LoadU32(base, dialog + 0);

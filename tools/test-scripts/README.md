@@ -257,6 +257,9 @@ current menu, and the selected option of an open dropdown.
   - `face-view` (1 copy, `-ExtraArgs pd_file_override`): opens Player Setup > Character on
     the head carousel at the first face (head 74; screenshot `face-view`), then leaves it
     to you: left / right go through the faces, P picks the one on show (tools/faces/README.md).
+  - `face-pick` (1 copy, `-ExtraArgs pd_file_override`, 3+ faces): `facepick` on faces 0, 1,
+    2 and on head 73; the log must show `[faces] picked face 0`, 1, 2, then `head 73 is not
+    a face`. Leaves face 2 in `face_pick.txt`.
   - `charcust-handson` (2 copies, `-ExtraArgs pd_file_override`): 4 simulants with names,
     random looks, different traits and tuning, one wearing face 0; starts the match with
     the `[sims]` log on. Play by hand.
