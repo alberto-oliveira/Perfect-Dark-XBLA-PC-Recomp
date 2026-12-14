@@ -14,6 +14,7 @@
 #   --strength     how far the head moves toward the measured shape (1 = all the way)
 #   --shade        0-1: how much of the photo's broad light and shadow is replaced by the
 #                  donor's (0 = the photo's own)
+#   --bald         paints the donor's hair over with skin (pick a donor with short hair)
 #   --preview      also renders the new head (front, three-quarter, side) next to the texture
 #
 # Steps (each one is a function below):
@@ -271,7 +272,7 @@ def surface_map(P2, UV, tri, size):
 
 
 def paint(a, donor_img, pos, nrm, to_photo_frame, frame_normal, mid, cams, photos, texture_views,
-          landmark_uv, landmark_residual, oval_uv, eye_uv):
+          landmark_uv, landmark_residual, oval_uv, eye_uv, skin_uv):
     """The face texture (upright, donor size): each texel looked up in the photos.
 
     to_photo_frame maps donor-space points into the reconstruction's frame (the front photo's
@@ -342,8 +343,70 @@ def paint(a, donor_img, pos, nrm, to_photo_frame, frame_normal, mid, cams, photo
         def lum(x): return x @ np.array([0.299, 0.587, 0.114])
         def blur(x, r): return np.asarray(Image.fromarray(np.clip(x, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(r)), float)
         face = face * ((blur(lum(base), 0.35 * e) + 1) / (blur(lum(face), 0.35 * e) + 1))[..., None] ** a.shade
+    if a.bald:
+        base = bald(base, mask, skin_uv, e)
     out = base * (1 - mask[..., None]) + face * mask[..., None]
     return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
+
+
+# Plain skin on the donor's face (forehead and cheeks, in mediapipe's numbering): what --bald
+# measures skin on (the whole face would include brows, eyes and lips).
+SKIN_POINTS = [151, 9, 108, 337, 50, 280, 205, 425, 117, 346]
+
+
+def bald(base, mask, skin_uv, eye_distance):
+    """The donor texture with its hair painted over with skin (--bald).
+
+    Hair = texels outside the face whose colour is far from the donor's skin (in CIELAB,
+    the distance the eye sees), measured on small patches of plain skin (forehead and
+    cheeks: skin_uv). Ears and the neck are skin-coloured, so they stay. The hair is filled from the skin around it: a
+    blur of the kept texels divided by a blur of the "kept" mask (each pass wider), so the
+    fill takes the colour of the nearest skin, plus a little grain so it is not flat."""
+    lab = mf.to_lab(base)
+    H, W = base.shape[:2]
+    yy, xx = np.mgrid[0:H, 0:W]
+    patches = np.zeros((H, W), bool)
+    for u, v in skin_uv:
+        patches |= (xx - u) ** 2 + (yy - v) ** 2 < (0.2 * eye_distance) ** 2
+    skin = lab[patches]
+    # Hair is grey/white (much less colourful than skin: its chroma, the length of a*, b, is
+    # low), or darker than skin AND less colourful (brown hair, its shadows). The ears'
+    # folds are darker too, but still as warm as skin, so they stay.
+    chroma = np.hypot(lab[..., 1], lab[..., 2])
+    skin_l, skin_c = np.median(skin[:, 0]), np.median(np.hypot(skin[:, 1], skin[:, 2]))
+    grey = chroma < 0.55 * skin_c
+    dark = (lab[..., 0] < skin_l - 12) & (chroma < 0.85 * skin_c)
+    hair = (grey | dark) & (mask < 0.9)
+    hair = np.asarray(Image.fromarray((hair * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(5)), float) / 255 > 0.5
+    keep = (~hair).astype(float)
+
+    def blur(x, r):
+        """Gaussian blur of each channel (radius r = sigma, texels), by FFT on a zero-padded
+        copy (the zeros only matter where the kept mask is blurred alongside)."""
+        h, w = x.shape[:2]
+        pad = int(3 * r)
+        H, W = h + 2 * pad, w + 2 * pad
+        fy, fx = np.fft.fftfreq(H)[:, None], np.fft.rfftfreq(W)[None, :]
+        kernel = np.exp(-2 * (np.pi * r) ** 2 * (fx ** 2 + fy ** 2))
+        out = np.empty_like(x, dtype=float)
+        for i in range(x.shape[-1]):
+            padded = np.zeros((H, W)); padded[pad:pad + h, pad:pad + w] = x[..., i]
+            out[..., i] = np.fft.irfft2(np.fft.rfft2(padded) * kernel, s=(H, W))[pad:pad + h, pad:pad + w]
+        return out
+
+    filled = base.copy()
+    for r in (4, 8, 16, 32, 64):  # small blurs first: the nearest skin wins
+        num = blur(np.concatenate([base * keep[..., None], keep[..., None]], -1), r)
+        est = num[..., :3] / (num[..., 3:] + 1e-6)
+        todo = hair & (num[..., 3] > 0.02) & (filled == base).all(-1)
+        filled[todo] = est[todo]
+    # A little grain, so the filled skin is not flat (the donor's own detail there is hair).
+    grain = blur(np.random.default_rng(0).normal(0, 1, base.shape[:2] + (1,)), 0.7)[..., 0]
+    filled[hair] += 6 * grain[hair][:, None]
+    soft = blur(hair[..., None].astype(float), 2)[..., 0][..., None]
+    print(f'bald: {int(hair.sum())} hair texels painted over')
+    if os.environ.get('PD_BALD_MASK'): Image.fromarray((hair * 255).astype(np.uint8)).save(os.environ['PD_BALD_MASK'])
+    return base * (1 - soft) + filled * soft
 
 
 # --- Putting it together -----------------------------------------------------------------------
@@ -361,6 +424,7 @@ def main():
     ap.add_argument('--skin', type=float, default=0.6, help="0-1: how far the photos' colours move to the donor's (0.6)")
     ap.add_argument('-o', '--out', help='the work folder (default: tools\\faces\\out\\<name>_head)')
     ap.add_argument('--install', action='append', default=[], help="an override folder (default: the clone's game\\DataFiles\\override)")
+    ap.add_argument('--bald', action='store_true', help="paint the donor's hair over with skin (for a bald person)")
     ap.add_argument('--preview', action='store_true', help='render the new head (Blender) into the work folder')
     ap.add_argument('--blender', help='blender.exe (default: on the PATH, else ' + BLENDER_FALLBACK + ')')
     ap.add_argument('--unpack', default=os.path.join(os.path.dirname(os.path.dirname(REPO)), 'pd-unpack'))
@@ -368,7 +432,7 @@ def main():
     a = ap.parse_args()
     if not a.profile and not a.side: sys.exit('give at least one turned photo (--profile or --side): one photo has no depth')
     name = a.name or os.path.splitext(os.path.basename(a.front))[0]
-    work = a.out or os.path.join(HERE, 'out', f'{os.path.splitext(os.path.basename(a.front))[0]}_head')
+    work = os.path.abspath(a.out or os.path.join(HERE, 'out', f'{os.path.splitext(os.path.basename(a.front))[0]}_head'))
     os.makedirs(work, exist_ok=True)
     if not a.install: a.install = [os.path.join(REPO, 'game', 'DataFiles', 'override')]
 
@@ -439,7 +503,7 @@ def main():
     profile_views = list(range(1, 1 + len(a.profile)))
     texture = paint(a, donor_img, pos, nrm, to_frame, frame_normal, mid, cams, photos, profile_views,
                     Duv[ok] * np.array([W, H]), residual, Duv[OVAL] * np.array([W, H]),
-                    Duv[[468, 473]] * np.array([W, H]))
+                    Duv[[468, 473]] * np.array([W, H]), Duv[SKIN_POINTS] * np.array([W, H]))
     texture.save(os.path.join(work, 'face_upright.png'))
     stored = os.path.join(work, 'face.png')
     texture.transpose(Image.FLIP_TOP_BOTTOM).save(stored)       # the game stores textures upside down
