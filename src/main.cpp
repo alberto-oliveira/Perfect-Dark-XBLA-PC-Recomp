@@ -3265,20 +3265,6 @@ bool SimAllows(const uint8_t* base, uint32_t aibot, pd::sim_profiles::Behaviour 
   namespace sp = pd::sim_profiles;
   const int slot = sp::SlotOfConfig(pd::player::LoadU32(base, aibot + pd::sims::kAibotConfig));
   const bool own = sp::Allows(slot, b);
-  // TEMP_CHARCUST: each change of a simulant's answer, so a test sees the switches
-  // reach the behaviours (moved to the debug bank in the cleanup).
-  static int8_t last[sp::kSlots][sp::kBehaviourCount];
-  static bool primed = false;
-  if (!primed) {
-    std::memset(last, -1, sizeof(last));
-    primed = true;
-  }
-  const int8_t now = int8_t((global ? 2 : 0) | (own ? 1 : 0));
-  if (slot >= 0 && last[slot][b] != now) {
-    last[slot][b] = now;
-    REXLOG_INFO("[charcust] sim slot {} {}: {} (setting {}, own {})", slot, sp::BehaviourName(b),
-                global && own ? "on" : "off", global ? "on" : "off", own ? "on" : "off");
-  }
   return global && own;
 }
 
@@ -3800,12 +3786,6 @@ void PdSimsScoreWeapon(const uint8_t* base, uint32_t chr, uint32_t weapon, uint3
   if (factor == 1.0f) return;
   const int was = int32_t(*score);
   *score = uint32_t(std::max(0, int(float(was) * factor + 0.5f)));
-  // TEMP_CHARCUST: the favourite's bonus, once per simulant and weapon.
-  static uint32_t logged[sp::kSlots] = {};
-  if (favourite != 0 && uint32_t(favourite) == weapon && slot >= 0 && logged[slot] != weapon) {
-    logged[slot] = weapon;
-    REXLOG_INFO("[charcust] sim slot {} favourite weapon {}: score {} -> {}", slot, weapon, was, *score);
-  }
 }
 
 // ---- Character customization: a simulant's tuning (pd_sim_profiles.h) -------------
@@ -3876,18 +3856,6 @@ void PdSimTune(uint8_t* base, uint32_t chr, bool aim) {
     base[row] = uint8_t(std::min<uint32_t>(uint32_t(float(save.shoot_delay) * f + 0.5f), 255));
   }
   save.active = true;
-  // TEMP_CHARCUST: what a tuned simulant reads, once per slot and kind.
-  static int logged[sp::kSlots][2] = {};
-  if (logged[slot][aim] != pct) {
-    logged[slot][aim] = pct;
-    if (aim) {
-      REXLOG_INFO("[charcust] sim slot {} aim {}%: zero speed {:.4f}-{:.4f} time {} (game {:.4f}-{:.4f} {})", slot, pct,
-                  pl::LoadF32(base, row + 4), pl::LoadF32(base, row + 8), base[row + 12] << 8 | base[row + 13],
-                  std::bit_cast<float>(save.min_zero), std::bit_cast<float>(save.max_zero), save.zero_time);
-    } else {
-      REXLOG_INFO("[charcust] sim slot {} reaction {}%: shot delay {} (game {})", slot, pct, base[row], save.shoot_delay);
-    }
-  }
 }
 
 void PdSimUntune(uint8_t* base, bool aim) {
@@ -3913,11 +3881,6 @@ double PdSimRunSpeed(const uint8_t* base, uint32_t chr, double speed) {
   if (!pd::chr::RunsSimulants(base) || !SimTuneRow(base, chr, &slot, &row)) return speed;
   const int pct = sp::TuningOf(slot, sp::kSpeed);
   if (pct == 100) return speed;
-  static int logged[sp::kSlots] = {};
-  if (logged[slot] != pct) {  // TEMP_CHARCUST
-    logged[slot] = pct;
-    REXLOG_INFO("[charcust] sim slot {} run speed {}%: {:.2f} -> {:.2f}", slot, pct, speed, speed * pct / 100.0);
-  }
   return speed * double(pct) / 100.0;
 }
 
@@ -3938,20 +3901,6 @@ uint8_t PdTraitSite(const uint8_t* base, uint32_t config, int group) {
     seen = sp::kTypeTurtle;
   } else {
     seen = sp::TraitType(slot, sp::kWeaponsTrait, type) == sp::kTypeShield ? sp::kTypeShield : sp::kTypeGeneral;
-  }
-  // TEMP_CHARCUST: each change of what a group's checks see, so a test sees the traits
-  // reach them (moved to the debug bank in the cleanup).
-  static int logged[sp::kSlots][sp::kTraitCount + 1];
-  static bool primed = false;
-  if (!primed) {
-    for (auto& row : logged)
-      for (int& v : row) v = -1;
-    primed = true;
-  }
-  const int key = (type << 8) | seen;
-  if (logged[slot][group + 1] != key) {
-    logged[slot][group + 1] = key;
-    REXLOG_INFO("[charcust] sim slot {} trait group {}: type {} -> {}", slot, group, type, seen);
   }
   return seen;
 }

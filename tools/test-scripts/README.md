@@ -228,20 +228,8 @@ current menu, and the selected option of an open dropdown.
     show the host's names. Then random looks: `simlook`, the Randomize Look row, and a
     simulant added with `pd_sims_random_look` on (not its profile's body); the client's
     match dump must show the same heads and bodies.
-  - `sims-switches` (2 copies + 3 simulants): simulant 0 gets Sidestep off, simulant 1
-    Retaliate off (`simprofile`), simulant 2 is added with `pd_sims_random_behaviours`;
-    in the match the TEMP_CHARCUST `[charcust] sim slot N <behaviour>: on|off` lines must
-    follow the switches (`simdump` prints them as a hex mask). Screenshot of the
-    Behaviours dialog.
-  - `sims-tuning` (2 copies + 2 Normal simulants): Aim Error / Reaction Time / Run Speed
-    at 200/200/50% and 50/50/150%, favourites Falcon 2 and Shotgun; the TEMP_CHARCUST
-    lines show each one's scaled difficulty row (shot delay 30 -> 60 / 15, zero time
-    180 -> 360 / 90), run speed (7.62 -> 3.81 / 11.43) and a favourite's score x1.5.
-  - `sims-traits` (2 copies + 2 Normal simulants): simulant 0 gets Targeting Judge,
-    Speed Turtle, Weapons Fist, simulant 1 Nerve Kaze; the TEMP_CHARCUST
-    `[charcust] sim slot N trait group G: type T -> V` lines must show slot 0's groups
-    seeing 8 / 11 / 5 (and 11 for the shield check, group -1), slot 1's nerve 4 and its
-    other groups 0. Screenshot of the Behaviours dialog.
+  - `sims-switches`, `sims-tuning`, `sims-traits` read the mod's debug log lines, so they
+    moved to `tools/debug-bank/character-custom-scenarios/` with that code at the cleanup.
   - `sims-roster` (2 copies, roster file `test-roster.toml`): simulant 0 ("Ripley", with
     traits, tuning, a favourite and a random look) is saved, removed and added back
     (its `simdump` lines must match), three simulants are saved as the squad "Aliens",
