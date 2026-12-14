@@ -97,6 +97,46 @@ Options: `--skin 0-1` (0.6) is how far the photo's colours move toward the donor
 lower keeps the photo's own tone, but shows a seam at the edge. `--feather` (0.25) is how
 soft the oval's edge is.
 
+## A head of its own shape (make_head.py)
+
+`make_face.py` puts the photo on the donor's head as it is, so a face that differs from the
+donor (a longer nose, a longer face) never quite fits: the nose and nostrils land beside the
+head's own. With a few more photos, `make_head.py` also **reshapes the head** to the person
+and paints it from all the photos:
+
+```
+python tools\faces\make_head.py photos\alex_front.jpg --profile photos\alex_side.jpg ^
+    --side photos\alex_34.jpg --donor 84 --slot 1 --name "Alex" --preview
+```
+
+- the first photo is **straight on**: most of the texture comes from it;
+- `--profile`: a **side view** (45-90 degrees): the depth of the face (nose, chin, brow) and
+  the sides of the head (cheeks, sideburns), mirrored for the other side;
+- `--side`: more turned views (a three-quarter one): depth only. Use it for a small or
+  blurry photo.
+
+Photos: even light (no lamp straight above), the camera at eye height and 1.5-2 m away
+(zoomed in: a phone held close makes the nose look bigger), a neutral face, the same
+hair and light in all of them. Pick the donor first (P in the Character dialog): its hair,
+ears and neck stay.
+
+What it does: the face detector finds 478 points on each photo; seen from several angles
+they give the face in 3D. The donor's same points come from a front render of the donor
+(Blender), traced back onto its mesh. The mesh is bent so the donor's points move to the
+person's (the neck rim stays, so the head still meets the body), and every texel of the
+face is looked up in the photos like a projector, each photo counting by how squarely it
+sees that spot. `face_files.py --shape` then makes the slot's files with the new shape.
+
+Options: `--strength` (1.0) is how far the head moves toward the measured shape (0.5 = half
+way); `--shade 0-1` (0) replaces the photo's broad light and shadow with the donor's (for a
+photo with hard light); `--skin` as in `make_face.py`. `--preview` renders the new head
+(front, three-quarter, side, and the texture) into the work folder,
+`tools\faces\out\<front photo>_head\preview.png`, so it can be checked before the game.
+The scenario `face-model` shows the last face in a match from both sides.
+
+Needs Blender as well (on the PATH, or `--blender <blender.exe>`); the donor's front render
+points are cached in `tools\faces\cache\front_<head>.json`.
+
 ## Sharing faces
 
 `faces.toml` lists the faces in slot order (`name`, `donor`). **Every PC in a match needs

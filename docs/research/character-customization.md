@@ -138,6 +138,24 @@ vertices and their weights (they meet the body), and stay near the donor's size:
 still use the N64 head file. Not tried: a new texture layout (UVs) or size, and a mesh
 made from scratch instead of edited.
 
+### Heads of their own shape (make_head.py, 2026-12-13)
+
+Built on the Blender probe: a face slot's mesh reshaped from photos (tools/faces/README.md).
+Findings on the way:
+- The face detector on the donor's unwrapped texture is off by about 0.2 units around the
+  nose and mouth; on a front render of the donor (Blender, orthographic, flat light) it is
+  right, and each render pixel traces back to the front-most triangle (3D point + UV).
+- The game's head meshes wind their triangles clockwise: the cross product of a triangle's
+  edges points into the head.
+- Texture UV v runs with the UPRIGHT image (the stored texture flipped).
+- Fitting the photo to the texture in 2D (thin-plate through the points) leaves the
+  nostrils beside the nose once the head is reshaped; projecting the photo onto the
+  reshaped mesh (plus a small thin-plate correction at the points) puts them on it.
+- From the front photo alone, the sides of the head get stretched photo (a smear on the
+  cheek); a profile photo, mirrored for the far side, gives them properly (and sideburns).
+- Several photos give 3D points (scaled orthographic cameras, alternating least squares,
+  symmetric): 3-7 photo pixels of error on press photos.
+
 ## 4. Per-simulant behaviour switches
 
 ### What exists

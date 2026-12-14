@@ -17,9 +17,11 @@
 # Usage:
 #   python -I tools/faces/face_files.py <slot 0-17> (<face.png> | --checker) --donor <head>
 #          --unpack F:\Workspace\pd-unpack --raw game\DataFiles\Textures.raw -o <dir>
-#          [--name <name>] [--install <override folder> ...]
+#          [--name <name>] [--install <override folder> ...] [--shape <mesh.bin>]
 # <face.png> is at the donor texture's size (make_face.py writes it); --checker draws a
 # test pattern instead. --donor is a head number with an entry in tools/faces/donors.json.
+# --shape: a reshaped copy of the donor's mesh (make_head.py writes it): its vertex positions
+# and normals replace the copy's, so the face slot gets a head of its own shape.
 import argparse
 import json
 import os
@@ -83,6 +85,7 @@ def main():
     ap.add_argument('--name', help='the name faces.toml gives the face (default: "Face <slot + 1>")')
     ap.add_argument('--install', action='append', default=[])
     ap.add_argument('--keep-glasses', action='store_true', help="keep the donor's sunglasses (texture 0x1306)")
+    ap.add_argument('--shape', help="a reshaped copy of the donor's mesh: its vertex positions and normals are used")
     a = ap.parse_args()
     if not 0 <= a.slot < SLOTS: sys.exit(f'the slot must be 0-{SLOTS - 1}')
     d = donors().get(a.donor)
@@ -111,6 +114,12 @@ def main():
             mesh['indices'][i:i + 3] = [mesh['indices'][i]] * 3
             s['count'] = 1
             glasses += 1
+    if a.shape:
+        shape = read_mesh(open(a.shape, 'rb').read())
+        if len(shape['verts']) != len(mesh['verts']):
+            sys.exit(f"{a.shape} has {len(shape['verts'])} vertices, the donor's mesh {len(mesh['verts'])}")
+        for v, w in zip(mesh['verts'], shape['verts']):
+            v['pos'], v['normal'] = w['pos'], w['normal']
     open(os.path.join(a.out, f'file_{new_mesh:04X}.bin'), 'wb').write(write_mesh(mesh))
 
     # The N64 head file, linked to the new mesh.
@@ -125,7 +134,7 @@ def main():
                            '--slot', f'{face_tex:X}', '-o', os.path.join(a.out, f'tex_{tex_slot:04X}.bin')])
     print(f'face slot {a.slot} (donor head {a.donor}): N64 file 0x{new_n64:04X} ({changed} links), '
           f'mesh 0x{new_mesh:04X} ({retextured} sub-mesh retextured, {glasses} sunglasses removed), '
-          f'texture slot 0x{tex_slot:04X}')
+          f'texture slot 0x{tex_slot:04X}' + (f', shape from {os.path.basename(a.shape)}' if a.shape else ''))
 
     names = [f'file_{new_n64:04X}.bin', f'file_{new_mesh:04X}.bin', f'tex_{tex_slot:04X}.bin',
              f'tex_{tex_slot:04X}.hdr']
