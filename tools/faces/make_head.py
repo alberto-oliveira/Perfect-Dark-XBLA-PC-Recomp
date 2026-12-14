@@ -144,7 +144,7 @@ def barycentric(pts, A, B, C):
 
 
 def blender_exe(a):
-    exe = a.blender or shutil.which('blender') or (BLENDER_FALLBACK if os.path.exists(BLENDER_FALLBACK) else None)
+    exe = getattr(a, 'blender', None) or shutil.which('blender') or (BLENDER_FALLBACK if os.path.exists(BLENDER_FALLBACK) else None)
     if not exe: sys.exit('Blender not found: give --blender <blender.exe>')
     return exe
 
@@ -158,6 +158,52 @@ def head_glb(mesh, texture_upright, texture_id, work, name):
     subprocess.check_call([sys.executable, '-I', os.path.join(MODELS, 'xblamesh.py'), 'glb', mesh_path, '-o', glb,
                            '--textures', tex_dir], stdout=subprocess.DEVNULL)
     return glb
+
+
+def load_donor_mesh(d, unpack):
+    """A donor's mesh (its donors.json entry d) with the sunglasses collapsed, as
+    face_files.py does. Returns (mesh, all triangles, the face sub-mesh's triangles, the
+    face texture number)."""
+    face_tex = int(d['face_texture'], 16)
+    mesh = read_mesh(open(os.path.join(unpack, 'files', f"file_{int(d['mesh'], 16):04X}.bin"), 'rb').read())
+    tri_all = np.array(mesh['indices']).reshape(-1, 3)
+    for s in mesh['subs']:
+        if s['texture'] & 0x7FFF == GLASSES_TEXTURE:
+            tri_all[s['first']:s['first'] + s['count']] = tri_all[s['first'], 0]
+    mesh['indices'] = tri_all.ravel().tolist()
+    face_sub = next(s for s in mesh['subs'] if s['texture'] & 0x7FFF == face_tex)
+    return mesh, tri_all, tri_all[face_sub['first']:face_sub['first'] + face_sub['count']], face_tex
+
+
+def texture_points(a, head, d, donor_img):
+    """The detector's 478 points on a donor's face texture (pixels of the upright texture),
+    found on a front render of the head and traced back onto the mesh (much more exact than
+    the detector on the unwrapped texture, whose sides are stretched). Returns (points,
+    found: a point is missing where it falls outside the face sub-mesh)."""
+    mesh, _, tri, face_tex = load_donor_mesh(d, a.unpack)
+    P = np.array([v['pos'] for v in mesh['verts']], float)
+    UV = np.array([v['uv'] for v in mesh['verts']], float)
+    pix, camera = donor_points(a, head, mesh, donor_img, face_tex, tempfile.mkdtemp(prefix='pdhead_'))
+    _, uv, found = on_mesh(pix, camera, P, UV, tri)
+    return uv * np.array(donor_img.size), found
+
+
+def preview_sheet(a, mesh, texture, face_tex, work, extra=None):
+    """Renders a head (Blender: front, three-quarter, side, back, top) wearing the face
+    texture (upright), next to the texture: <work>\preview.png. extra: one more image for
+    the sheet's last cell (instead of the texture)."""
+    glb = head_glb(mesh, texture, face_tex, work, 'preview')
+    prefix = os.path.join(work, 'preview')
+    subprocess.check_call([blender_exe(a), '--background', '--factory-startup', '--python',
+                           os.path.join(HERE, 'blender_head.py'), '--', 'preview', glb, prefix],
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    # Two rows: front, three-quarter, side; back, top, the texture.
+    views = [Image.open(f'{prefix}_{v}.png').convert('RGB') for v in ('front', 'three', 'side', 'back', 'top')]
+    views.append((extra or texture).resize((400, 400)))
+    sheet = Image.new('RGB', (400 * 3, 400 * 2), 'black')
+    for i, im in enumerate(views): sheet.paste(im, (400 * (i % 3), 400 * (i // 3)))
+    sheet.save(prefix + '.png')
+    return prefix + '.png'
 
 
 def donor_points(a, head, mesh, texture_upright, face_tex, work):
@@ -495,18 +541,10 @@ def main():
     os.makedirs(work, exist_ok=True)
     if not a.install: a.install = [os.path.join(REPO, 'game', 'DataFiles', 'override')]
 
-    # The donor: its mesh (sunglasses collapsed, as face_files.py does) and face texture.
+    # The donor: its mesh and face texture.
     d = mf.load_donors()['heads'].get(str(a.donor))
     if not d: sys.exit(f'head {a.donor} has no entry in donors.json')
-    face_tex = int(d['face_texture'], 16)
-    mesh = read_mesh(open(os.path.join(a.unpack, 'files', f"file_{int(d['mesh'], 16):04X}.bin"), 'rb').read())
-    tri_all = np.array(mesh['indices']).reshape(-1, 3)
-    for s in mesh['subs']:
-        if s['texture'] & 0x7FFF == GLASSES_TEXTURE:
-            tri_all[s['first']:s['first'] + s['count']] = tri_all[s['first'], 0]
-    mesh['indices'] = tri_all.ravel().tolist()
-    face_sub = next(s for s in mesh['subs'] if s['texture'] & 0x7FFF == face_tex)
-    tri = tri_all[face_sub['first']:face_sub['first'] + face_sub['count']]
+    mesh, tri_all, tri, face_tex = load_donor_mesh(d, a.unpack)
     P = np.array([v['pos'] for v in mesh['verts']], float)
     UV = np.array([v['uv'] for v in mesh['verts']], float)
     N = np.array([v['normal'] for v in mesh['verts']], float)
@@ -603,18 +641,7 @@ def main():
     subprocess.check_call(cmd)
 
     if a.preview:
-        glb = head_glb(shaped, texture, face_tex, work, 'preview')
-        prefix = os.path.join(work, 'preview')
-        subprocess.check_call([blender_exe(a), '--background', '--factory-startup', '--python',
-                               os.path.join(HERE, 'blender_head.py'), '--', 'preview', glb, prefix],
-                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        # Two rows: front, three-quarter, side; back, top, the texture.
-        views = [Image.open(f'{prefix}_{v}.png').convert('RGB') for v in ('front', 'three', 'side', 'back', 'top')]
-        views.append(texture.resize((400, 400)))
-        sheet = Image.new('RGB', (400 * 3, 400 * 2), 'black')
-        for i, im in enumerate(views): sheet.paste(im, (400 * (i % 3), 400 * (i // 3)))
-        sheet.save(prefix + '.png')
-        print('preview:', prefix + '.png')
+        print('preview:', preview_sheet(a, shaped, texture, face_tex, work))
 
 
 if __name__ == '__main__':

@@ -18,7 +18,9 @@ curl -L -o tools\faces\face_landmarker.task https://storage.googleapis.com/media
 
 `mediapipe` and its model (`face_landmarker.task`, gitignored) are the face detector: it
 places the landmarks for you and ranks the donors. Without it, `make` still works, with the
-points clicked by hand.
+points clicked by hand (and the 5-point warp). The dense warp and the previews also need
+Blender (on the PATH, `--blender <blender.exe>`, or the default
+`F:\Apps\Blender Foundation\Blender 5.2\blender.exe`).
 
 Run `make_face.py` as `python tools\faces\make_face.py ...`, **without** `-I`: `-I` hides
 packages installed with `pip --user`. It also needs the game unpacked with pdunpack
@@ -83,8 +85,16 @@ out). Press Enter to accept. `--auto` takes the detector's points without the wi
 no face is found, click the 5 points in order (right click takes the last one back). The
 tool prints the points, so `--points x,y,...` redoes it the same way.
 
-The tool warps the photo so those points land on the donor's, moves its colours toward the
-donor's skin, and blends it in with a soft oval (the donor's hair, ears and neck stay). It
+The tool warps the photo onto the donor's face, moves its colours toward the donor's skin,
+and blends it in along the face's outline, with a soft edge (the donor's hair, ears and neck
+stay). `make` and `keep` use the **dense warp**: about 150 of the detector's 478 points
+(eyes, brows, nose, lips and the face outline) land on the same points of the donor, so the
+nostrils, the lips and the jaw fall where the head's own are. The donor's points come from a
+front render of the donor head (Blender, cached in `tools\faces\cache\front_<head>.json`),
+and a landmark you drag in the window moves the dense points around it. The tool prints how
+much of the face the warp folds over (it should be 0%). `--warp five` uses only the 5
+landmarks, as `suggest` and `tryon` do (quicker, no Blender); `--preview` renders the donor
+head wearing the face (`<texture>_preview\preview.png`). It
 writes `alex.png` (the texture as the game stores it, upside down) and `alex_upright.png` to
 look at. With `--slot`, `face_files.py` makes the slot's game files, removes the donor's
 sunglasses if it has them, and `--install` copies the files and updates `faces.toml` in the
@@ -95,7 +105,7 @@ are the last entries of the head carousel.
 
 Options: `--skin 0-1` (0.6) is how far the photo's colours move toward the donor's skin:
 lower keeps the photo's own tone, but shows a seam at the edge. `--feather` (0.25) is how
-soft the oval's edge is.
+soft the mask's edge is.
 
 ## A head of its own shape (make_head.py)
 
