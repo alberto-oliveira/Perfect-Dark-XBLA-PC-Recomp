@@ -129,14 +129,18 @@ sees that spot. `face_files.py --shape` then makes the slot's files with the new
 
 Options: `--bald` is for a bald, clean-shaven person: the photos also paint the scalp and
 the sides of the face back to the ears (the donor's sideburns and stubble go; the ears keep
-the donor's texture), and what is left of the donor's hair (texels that are grey, darker and
+the donor's texture), everything above the brows that the photos do not see (the crown, the back of the head) is
+filled from the scalp around it, and what is left of the donor's hair (texels that are grey, darker and
 less colourful, or yellower than the donor's skin) is filled with the skin around it. Pick
 a donor with short or little hair (22, 45, 56; the donor's glasses are never drawn);
 `--strength` (1.0) is how far the head moves toward the measured shape (0.5 = half
-way); `--shade 0-1` (0) replaces the photo's broad light and shadow with the donor's (for a
+way); `--pitch <degrees>` turns the face up a little (< 0: down) when it looks down in the
+game (the tool prints the face's measured pitch beside the donor's); `--shade 0-1` (0) replaces the photo's broad light and shadow with the donor's (for a
 photo with hard light); `--skin` as in `make_face.py`. `--preview` renders the new head
 (front, three-quarter, side, and the texture) into the work folder,
-`tools\faces\out\<front photo>_head\preview.png`, so it can be checked before the game.
+`tools\faces\out\<front photo>_head\preview.png` (front, three-quarter, side, back, top
+and the texture), so it can be checked before the game. `PD_HEAD_DEBUG=<folder>` writes the
+masks that decide where each texel comes from (photos, filled, covered).
 The scenario `face-model` shows the last face in a match from both sides.
 
 Needs Blender as well (on the PATH, or `--blender <blender.exe>`); the donor's front render

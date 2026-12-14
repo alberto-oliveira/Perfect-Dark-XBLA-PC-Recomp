@@ -11,11 +11,12 @@
 #                  head (cheeks, sideburns), mirrored for the other side
 #   --side         more turned photos (a three-quarter view): depth only (use it for a
 #                  small or blurry photo)
+#   --pitch        turns the face up by a few degrees (< 0: down), if it looks down or up
 #   --strength     how far the head moves toward the measured shape (1 = all the way)
 #   --shade        0-1: how much of the photo's broad light and shadow is replaced by the
 #                  donor's (0 = the photo's own)
 #   --bald         paints the donor's hair over with skin (pick a donor with short hair)
-#   --preview      also renders the new head (front, three-quarter, side) next to the texture
+#   --preview      also renders the new head (front, three-quarter, side, back, top) and the texture
 #
 # Steps (each one is a function below):
 #  1. The face detector (mediapipe) finds 478 points on every photo.
@@ -282,7 +283,7 @@ def paint(a, donor_img, pos, nrm, to_photo_frame, frame_normal, mid, cams, photo
     smudge the face). Profile photos are also used mirrored, for the far side. The front
     photo's lookups get a correction that puts the 478 points exactly on the photo's own
     (the reshaped head only nearly matches them). With --bald the photos also cover the
-    scalp (above scalp_y, the brows' height plus a margin: above the ears) and the sides of
+    scalp (above scalp_y, the brows' top; the rest of the scalp is filled) and the sides of
     the face up to the ears (a clean-shaven, bald person: the donor's sideburns and stubble
     go); the ears (ears: their 3D centres and radius) keep the donor's texture, as their
     shape is the donor's."""
@@ -367,10 +368,30 @@ def paint(a, donor_img, pos, nrm, to_photo_frame, frame_normal, mid, cams, photo
         def lum(x): return x @ np.array([0.299, 0.587, 0.114])
         def blur(x, r): return np.asarray(Image.fromarray(np.clip(x, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(r)), float)
         face = face * ((blur(lum(base), 0.35 * e) + 1) / (blur(lum(face), 0.35 * e) + 1))[..., None] ** a.shade
-    hair = hair_mask(base, mask, skin_uv, e) if a.bald else None
+    hair = None
+    if a.bald:
+        hair = hair_mask(base, mask, skin_uv, e)
+        # Above the ears everything is scalp: what the photos do not paint is filled whatever
+        # its colour (the donor's crown can be skin-coloured, e.g. a thin whorl).
+        crown = (scalp > 0.5) & (not_ear >= 1) & have & (mask < 0.9)
+        hair |= crown
+        print(f'bald: {int(crown.sum())} crown texels filled')
+        # The texels no triangle uses are filled too, and never used as a source: the donor's
+        # hair there (a whorl at the crown's UV edge) would bleed into the fill, and texture
+        # filtering reads them at the edges.
+        hair |= ~have
     out = base * (1 - mask[..., None]) + face * mask[..., None]
+    debug = os.environ.get('PD_HEAD_DEBUG')
+    if debug:
+        # PD_HEAD_DEBUG=<folder>: the masks as images (white = 1), to see where each part of the
+        # texture comes from: mask = the photos' share, seen = how well some photo sees the spot,
+        # hair = what --bald fills, have = covered by the face sub-mesh.
+        os.makedirs(debug, exist_ok=True)
+        for k, m in (('mask', mask), ('seen', seen_well), ('have', have), ('hair', hair if hair is not None else 0 * mask)):
+            Image.fromarray((np.clip(m * 1.0, 0, 1) * 255).astype(np.uint8)).save(os.path.join(debug, k + '.png'))
     if hair is not None:
-        out = fill(out, hair)
+        # The ears are not a source: their red would bleed into the scalp filled behind them.
+        out = fill(out, hair, sources=~hair & (not_ear >= 1))
     return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
 
 
@@ -408,7 +429,6 @@ def hair_mask(base, mask, skin_uv, eye_distance):
     img = img.filter(ImageFilter.MedianFilter(5)).filter(ImageFilter.MaxFilter(5))  # no specks, then a margin
     hair = np.asarray(img, float) > 127
     print(f'bald: {int(hair.sum())} hair texels painted over')
-    if os.environ.get('PD_BALD_MASK'): Image.fromarray((hair * 255).astype(np.uint8)).save(os.environ['PD_BALD_MASK'])
     return hair
 
 
@@ -427,12 +447,13 @@ def blur_channels(x, r):
     return out
 
 
-def fill(img, hole):
-    """img with the texels in `hole` painted from the colours around them: a blur of the
-    kept texels divided by a blur of the "kept" mask, small blurs first so the nearest
-    colours win (on a bald head: the scalp the photos painted, the skin of the face, ears
+def fill(img, hole, sources=None):
+    """img with the texels in `hole` painted from the colours around them (`sources`: the
+    texels to take colours from, default all outside the hole): a blur of the source
+    texels divided by a blur of the source mask, small blurs first so the nearest
+    colours win (on a bald head: the scalp the photos painted, the skin of the face
     and neck), plus a little grain so it is not flat."""
-    keep = (~hole).astype(float)
+    keep = (~hole if sources is None else sources).astype(float)
     filled = img.copy()
     done = ~hole
     for r in (4, 8, 16, 32, 64):
@@ -456,6 +477,7 @@ def main():
     ap.add_argument('--donor', type=int, required=True, help='the donor head (donors.json; P in the game picks one)')
     ap.add_argument('--slot', type=int, required=True, help='the face slot (0-17)')
     ap.add_argument('--name', help='the face name (default: the front photo file name)')
+    ap.add_argument('--pitch', type=float, default=0.0, help='turn the face up by this many degrees (< 0: down)')
     ap.add_argument('--strength', type=float, default=1.0, help='how far the head moves toward the measured shape (1.0)')
     ap.add_argument('--shade', type=float, default=0.0, help="0-1: the donor's light and shadow instead of the photo's (0)")
     ap.add_argument('--skin', type=float, default=0.6, help="0-1: how far the photos' colours move to the donor's (0.6)")
@@ -514,6 +536,20 @@ def main():
     U, S, Vt = np.linalg.svd((J[ok] - jc).T @ (D[ok] - dc))
     R = (U @ Vt).T
     scale = S.sum() / ((J[ok] - jc) ** 2).sum()
+
+    def pitch_of(Q):
+        # How far the face is turned down, in degrees: the forehead (point 10) ahead of the
+        # chin (152), measured from upright.
+        d = Q[10] - Q[152]
+        return np.degrees(np.arctan2(d[2], d[1]))
+    print(f'face pitch: {pitch_of((J - jc) @ R.T):+.1f} degrees, the donor {pitch_of(D):+.1f} (+ = turned down)')
+    if a.pitch:
+        # --pitch turns the person's face up (or down, < 0) around its middle before it is fitted:
+        # a turn about the x axis that moves the forehead back and the chin forward. Put into R,
+        # it turns the shape and the photos' projection together.
+        t = np.radians(a.pitch)
+        R = np.array([[1, 0, 0], [0, np.cos(t), np.sin(t)], [0, -np.sin(t), np.cos(t)]]) @ R
+        print(f'face pitch after --pitch {a.pitch:+g}: {pitch_of((J - jc) @ R.T):+.1f} degrees')
     Jd = (J - jc) @ R.T * scale + dc
     to_frame = lambda Q: (((Q - dc) / scale) @ R + jc) * np.array([1, -1, -1])
     frame_normal = lambda n: (n @ R) * np.array([1, -1, -1])
@@ -534,10 +570,11 @@ def main():
     # 5. The texture.
     pos, nrm = surface_map(P2, UV, tri, (W, H))
     moved = D + field(D)                                         # the points on the new head
-    # With --bald, the photos paint the scalp above this height: the brows' top plus half an
-    # eye distance (the ears end about there).
+    # With --bald, the scalp starts at the brows' top: the photos paint it where they see it,
+    # and the rest of it is filled (it meets the face oval, so none of the donor's hairline is
+    # left between the two).
     eye_3d = float(np.linalg.norm(moved[468] - moved[473]))
-    scalp_y = float(moved[[105, 334], 1].mean()) + 0.5 * eye_3d
+    scalp_y = float(moved[[105, 334], 1].mean())
     # The ears: on each side, the vertices that stick out furthest sideways between the nose's
     # bottom and the brows (the ears span about that height).
     band = (P2[:, 1] > moved[2, 1]) & (P2[:, 1] < moved[[105, 334], 1].mean())
@@ -571,10 +608,11 @@ def main():
         subprocess.check_call([blender_exe(a), '--background', '--factory-startup', '--python',
                                os.path.join(HERE, 'blender_head.py'), '--', 'preview', glb, prefix],
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        views = [Image.open(f'{prefix}_{v}.png').convert('RGB') for v in ('front', 'three', 'side')]
-        sheet = Image.new('RGB', (400 * 4, 400), 'black')
-        for i, im in enumerate(views): sheet.paste(im, (400 * i, 0))
-        sheet.paste(texture.resize((400, 400)), (1200, 0))
+        # Two rows: front, three-quarter, side; back, top, the texture.
+        views = [Image.open(f'{prefix}_{v}.png').convert('RGB') for v in ('front', 'three', 'side', 'back', 'top')]
+        views.append(texture.resize((400, 400)))
+        sheet = Image.new('RGB', (400 * 3, 400 * 2), 'black')
+        for i, im in enumerate(views): sheet.paste(im, (400 * (i % 3), 400 * (i // 3)))
         sheet.save(prefix + '.png')
         print('preview:', prefix + '.png')
 
