@@ -19,7 +19,7 @@ Tools for getting gun models and textures out of the game's data files, and chan
 | `xbla_format.py` | Reads and writes XBLA mesh files (used by the tools below). |
 | `glb2xbla.py <gun.glb> --template-n64 <file> --template-mesh <file> --mesh-id <hex> --file-id <hex> -o <dir>` | A Blender export -> an XBLA mesh file plus a copy of the template N64 model file linked to it. |
 | `recolour.py <in.png> <out.png> --skin\|--flash` | Recolours a texture by hue (metal near-white, green details blue; or a green flash red). |
-| `blender/roundtrip.py` | Run by Blender (`blender --background --factory-startup --python roundtrip.py -- in.glb out.glb [--stretch AXIS SIGN CUT FACTOR]`): imports, optionally stretches, exports glTF for `glb2xbla.py`. |
+| `blender/roundtrip.py` | Run by Blender (`blender --background --factory-startup --python roundtrip.py -- in.glb out.glb [--stretch AXIS SIGN CUT FACTOR] [--pull X Y Z DX DY DZ RADIUS]`): imports, optionally stretches (everything past a cut) or pulls (the vertices around a point, with a soft falloff), exports glTF for `glb2xbla.py`. |
 | `make_carom.py <dir> --install <override> [--blender <exe>]` | The Carom LX's own model (white and blue Mauler, red flash in both views, longer front with Blender). |
 | `make_swapmine.py <dir> --install <override> [--install ...]` | The Swap Mine's own model, the "swap puck" (the remote mine repainted cyan/magenta, a ring and two prongs added; first person with its detonator, and the thrown/pickup model). |
 
@@ -37,13 +37,13 @@ Example (everything takes a few seconds):
 
 ```
 tools\models\pdunpack\build.bat
-mkdir C:\pd-unpack\files C:\pd-unpack\tex
-tools\models\pdunpack\pdunpack.exe pack game\DataFiles\PackedSegFile all C:\pd-unpack\files
-tools\models\pdunpack\pdunpack.exe tex game\DataFiles\Textures.raw all C:\pd-unpack\tex
-python -I tools\models\gunindex.py tools\re\out\image.bin C:\pd-unpack\files -o C:\pd-unpack\models.json
-python -I tools\re\modeldump.py C:\pd-unpack\files\file_0377.bin 05000000
-python -I tools\models\textures.py game\DataFiles\Textures.raw C:\pd-unpack\tex C:\pd-unpack\png all
-python -I tools\models\model2gltf.py C:\pd-unpack\files\file_0377.bin -o C:\pd-unpack\falcon2.glb --textures C:\pd-unpack\png
+mkdir F:\Workspace\pd-unpack\files F:\Workspace\pd-unpack\tex
+tools\models\pdunpack\pdunpack.exe pack game\DataFiles\PackedSegFile all F:\Workspace\pd-unpack\files
+tools\models\pdunpack\pdunpack.exe tex game\DataFiles\Textures.raw all F:\Workspace\pd-unpack\tex
+python -I tools\models\gunindex.py tools\re\out\image.bin F:\Workspace\pd-unpack\files -o F:\Workspace\pd-unpack\models.json
+python -I tools\re\modeldump.py F:\Workspace\pd-unpack\files\file_0377.bin 05000000
+python -I tools\models\textures.py game\DataFiles\Textures.raw F:\Workspace\pd-unpack\tex F:\Workspace\pd-unpack\png all
+python -I tools\models\model2gltf.py F:\Workspace\pd-unpack\files\file_0377.bin -o F:\Workspace\pd-unpack\falcon2.glb --textures F:\Workspace\pd-unpack\png
 ```
 
 Keep the extracted files outside the repository: they are the game's data.

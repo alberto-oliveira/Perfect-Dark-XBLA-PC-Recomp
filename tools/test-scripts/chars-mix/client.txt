@@ -1,0 +1,47 @@
+# Scenario "chars-mix", client: its own player's head and body through Player Setup >
+# Character, then ready. Unlike the simulant's dialog, the player's opens with the BODY
+# carousel focused: 12 bodies to the right (the game resets the head to the body's
+# own, as on the N64), then down to the head carousel and 3 heads to the right.
+# Seen 2026-12-10: head 7 (Mr Blonde's group) on body 12 (a Maian).
+# Runs after lobby-client.txt.
+
+pick 825FA26C             # Player Setup
+waitmenu 825DEAA4
+pick 501F                 # Character -> head and body carousels
+waitmenu 825DDDF0
+simdump player-start
+btn right
+btn right
+btn right
+btn right
+btn right
+btn right
+btn right
+btn right
+btn right
+btn right
+btn right
+btn right
+wait 500
+simdump player-heads
+shot chars-mix-player-head
+btn down
+btn right
+btn right
+btn right
+wait 500
+simdump player-body
+shot chars-mix-player-body
+btn b
+waitmenu 825DEAA4
+btn b
+waitmenu 825FA134
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal host-dumped 1 60
+wait 1000
+simdump match
+shot chars-mix-client-match
+signal client-dumped-{copy}
+log chars-mix: client done

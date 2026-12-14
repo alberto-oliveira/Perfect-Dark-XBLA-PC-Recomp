@@ -1,6 +1,6 @@
 """Contact sheets of the textures vanilla rooms use, for choosing map textures.
 
-  python -I tools/maps/texture_sheet.py C:/pd-unpack/png out_dir [bg file ids, hex, comma separated]
+  python -I tools/maps/texture_sheet.py F:/Workspace/pd-unpack/png out_dir [bg file ids, hex, comma separated]
 
 Writes sheet_N.png files: each texture with its number (hex) under it,
 ordered by how often vanilla rooms use it. Only standard opaque textures.

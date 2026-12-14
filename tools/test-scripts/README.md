@@ -92,6 +92,12 @@ join order (the local player is always 0), so scripts are safer with names.
 | `tp near <player> <distance>` | move to `distance` units in front of that player, facing them |
 | `pos [tag]` | log every player's position, room, view, weapon and knockback speed |
 | `bots [tag]` | log every simulant: position, weapon and function, clip, damage taken, blur, cloak |
+| `simdump [tag]` | log the slot mask, the simulant Edit Simulant is editing, and every player and simulant config: name, head, body (and a simulant's personality and difficulty); works in the menus and in a match |
+| `simname <slot> [name...]` | a simulant's name, as Edit Simulant > Name stores it when the typing box closes (no name = the game's own again) |
+| `facepick` | as P in a Character dialog: picks the head on show (a game head, or a photo face's donor) as the next face's donor (`face_pick.txt` in the override folder, for `make_face.py keep`) |
+| `simlook <slot>` | a random body and head for that simulant, as Edit Simulant > Randomize Look |
+| `simprofile <slot> <row> <option>` | a row of Edit Simulant > Behaviours: `<row>` is its name in lower case without spaces (`retaliate`, `sidestep`, `retreat`, `losetrack`, `weaponsbyrange`, `targeting`, `speedtrait`, `weapons`, `nerve`, `aim`, `reaction`, `speed`, `favourite`), `<option>` its index as listed (0 = Off; a trait: 0 = As Personality, then the group's list; the percentages: 0 = 50% .. 5 = 100% .. 15 = 200%); `simprofile <slot> random` = Randomize |
+| `roster <save <slot>\|add <name>\|remove <slot>\|squadsave <name>\|squad <name>\|list\|clear>` | the roster (`pd_sims_roster`, beside the exe): save a simulant (Edit Simulant > Save to Roster), add a saved one or a squad (Add Saved Simulant... / Add Squad...), remove a simulant, save every simulant as a squad (Save Squad), log the file, delete the file. `add`, `remove` and `squad` call the game, so they run while the Simulants dialog is open (follow them with a `wait`) |
 | `track <frames>` / `track off` | log the local player like `pos` every N level frames |
 | `waitpos <x\|y\|z> <'>'\|'<'> <value> [sec]` | wait until the local player's position passes a value (`waitpos y > 2100 40`: up a lift) |
 | `until <x\|y\|z> <'>'\|'<'> <value> <times>` ... `end` | repeat the lines up to `end`, at most `times` rounds, until the local player's position passes the value (checked before each round; e.g. step at a lift's doors until inside) |
@@ -210,6 +216,44 @@ current menu, and the selected option of an open dropdown.
     8 simulants on both PCs.
   - `eight-sims-handson` (2 or 3 copies, `pd_unlock_all_multiplayer` on all): 8
     simulants (2 of each difficulty, Easy to Perfect) on the host's arena, then play by hand.
+- Character customization (`src/pd_characters.h`, docs/plans/character-custom.md):
+  - `chars-mix` (2 copies): the host adds a simulant and steps its head carousel (12
+    heads) and body carousel (3 bodies); the client does the same for its own player
+    through Player Setup > Character (that dialog opens on the body carousel). With
+    `pd_mix_heads` on the heads step one by one through every group and a body change
+    keeps the head; at the match start both PCs' `simdump match` lines must agree.
+  - `sims-names` (2 copies): the host names two simulants (`simname`), changes one's
+    difficulty (the game makes its names again: ours stay), clears a name (the game's
+    comes back) and renames it; the client's `simdump lobby` and `simdump match` must
+    show the host's names. Then random looks: `simlook`, the Randomize Look row, and a
+    simulant added with `pd_sims_random_look` on (not its profile's body); the client's
+    match dump must show the same heads and bodies.
+  - `sims-switches`, `sims-tuning`, `sims-traits` read the mod's debug log lines, so they
+    moved to `tools/debug-bank/character-custom-scenarios/` with that code at the cleanup.
+  - `sims-roster` (2 copies, roster file `test-roster.toml`): simulant 0 ("Ripley", with
+    traits, tuning, a favourite and a random look) is saved, removed and added back
+    (its `simdump` lines must match), three simulants are saved as the squad "Aliens",
+    removed and added back, then the Add Saved Simulant... list is opened and its first
+    entry chosen (the list closes; a fourth simulant). The client's match dump shows
+    the same names, heads and bodies.
+  - `face-check` (2 copies, `-ExtraArgs pd_file_override`, at least one face installed:
+    tools/faces/README.md): simulant 0 gets head 74 (face 0), the host takes the last
+    face in its head carousel. Screenshots of both Character dialogs (the face drawn) and
+    of the host as the client sees it; `simdump picked/closed/lobby/match` must keep the
+    host's face head (leaving Player Setup used to reset it), and the client's match dump
+    shows it.
+  - `face-view` (1 copy, `-ExtraArgs pd_file_override`): opens Player Setup > Character on
+    the head carousel at the first face (head 74; screenshot `face-view`), then leaves it
+    to you: left / right go through the heads, P picks the one on show as a donor (tools/faces/README.md).
+  - `face-pick` (1 copy, `-ExtraArgs pd_file_override`, 1+ face): `facepick` on face 0
+    (`[faces] picked donor head <its donor>`), carousel head 73 (game head 151: `not in
+    donors.json`) and carousel head 6 (game head 7). Leaves head 7 in `face_pick.txt`.
+  - `face-model` (2 copies, `-ExtraArgs pd_file_override`): as `face-check`, plus the
+    client's shots of the host from both sides (`face-model-side-a/b`), for a face whose
+    head mesh was edited in Blender (the host wears the last face).
+  - `charcust-handson` (2 copies, `-ExtraArgs pd_file_override`): 4 simulants with names,
+    random looks, different traits and tuning, one wearing face 0; starts the match with
+    the `[sims]` log on. Play by hand.
 
 - Custom maps (the Atrium is the Arena list's first custom map: row 27, stage 0x3A):
   - `atrium-handson` (2+ copies): start a match on the Atrium, then play by hand.

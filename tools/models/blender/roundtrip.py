@@ -2,13 +2,16 @@
 # export glTF again for glb2xbla.py.
 #
 #   blender --background --factory-startup --python roundtrip.py -- <in.glb> <out.glb>
-#           [--stretch AXIS SIGN CUT FACTOR]
+#           [--stretch AXIS SIGN CUT FACTOR] [--pull X Y Z DX DY DZ RADIUS]
 #
 # --stretch: every mesh vertex past CUT along the glTF axis AXIS (x, y or z) in direction
 #   SIGN (+1 or -1) moves FACTOR times as far past it: e.g. "z +1 9 1.3" makes everything
 #   in front of z = 9 30% longer, with UVs untouched (the texture stretches with it). It is
 #   done in glTF space (Blender's import turns glTF Y-up into its Z-up: glTF (x, y, z) =
 #   Blender (x, -z, y)... see to_gltf/from_gltf below).
+# --pull: every mesh vertex near the glTF point (X, Y, Z) moves by (DX, DY, DZ), fully at
+#   the point and less with distance (a bell curve: about 37% at RADIUS, nothing past
+#   3 x RADIUS), UVs untouched. E.g. a head's nose tip pulled forward makes a long nose.
 import sys
 
 import bpy
@@ -43,6 +46,27 @@ def stretch(axis, sign, cut, factor):
     print(f'[roundtrip] stretch: {moved} vertices past {axis} {cut:+} moved, factor {factor}')
 
 
+def pull(centre, offset, radius):
+    from mathutils import Vector
+    moved = 0
+    for obj in bpy.data.objects:
+        if obj.type != 'MESH':
+            continue
+        world = obj.matrix_world
+        inverse = world.inverted()
+        for vert in obj.data.vertices:
+            g = to_gltf(world @ vert.co)
+            d2 = sum((g[k] - centre[k]) ** 2 for k in range(3))
+            if d2 > (3 * radius) ** 2:
+                continue
+            w = __import__('math').exp(-d2 / radius ** 2)
+            g = [g[k] + offset[k] * w for k in range(3)]
+            vert.co = inverse @ Vector(from_gltf(g))
+            moved += 1
+        obj.data.update()
+    print(f'[roundtrip] pull: {moved} vertices near {centre} moved by up to {offset}')
+
+
 def export(path):
     # The exporter's option names change between Blender versions: try the newer first.
     base = dict(filepath=path, export_format='GLB', export_skins=True, export_materials='EXPORT',
@@ -74,6 +98,10 @@ def main():
     if '--stretch' in a:
         i = a.index('--stretch')
         stretch(a[i + 1], float(a[i + 2]), float(a[i + 3]), float(a[i + 4]))
+    if '--pull' in a:
+        i = a.index('--pull')
+        v = [float(x) for x in a[i + 1:i + 8]]
+        pull(v[0:3], v[3:6], v[6])
     export(dst)
 
 

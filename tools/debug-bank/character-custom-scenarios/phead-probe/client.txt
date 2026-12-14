@@ -1,0 +1,19 @@
+# Scenario "phead-probe", client: the host's Perfect Head seen from this PC.
+# Runs after lobby-client.txt.
+
+waitsignal poked 1 120
+wait 1000
+simdump lobby
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 3000
+simdump match
+waitsignal host-ready 1 60
+pos before
+tp 3058 -587 1136 270       # 150 units in front of the host, facing it
+wait 1500
+pos after
+shot phead-client-sees-host
+signal client-shot-{copy}
+log phead-probe: client done

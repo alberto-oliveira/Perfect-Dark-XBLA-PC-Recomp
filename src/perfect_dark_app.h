@@ -5,6 +5,8 @@
 #pragma once
 
 
+#include <cctype>
+#include <functional>
 #include <windows.h>
 #include <xinput.h>
 
@@ -62,6 +64,10 @@
 #include "pd_aim_sens.h"       // aim sensitivity: slower mouse turn while aiming / zoomed
 #include "pd_stages.h"         // pd_solo_stages: the solo mission stages as arenas
 #include "pd_custom_maps.h"    // custom maps: new stages in free test slots
+#include "pd_characters.h"     // character customization: heads, bodies, simulant configs
+#include "pd_perfect_heads.h"  // character customization: photo faces (the P pick)
+#include "pd_sim_profiles.h"   // character customization: simulant names and profiles
+#include "pd_sim_roster.h"     // character customization: saved simulants and squads
 #include "pd_weapon_settings.h"  // the custom weapons' settings, commented, in perfect_dark.toml
 #include "pd_mod_menu.h"       // the mod menu: those settings changed in game (PdModMenuDialog)
 #include <rex/input/sdl/sdl_input_driver.h>
@@ -83,6 +89,9 @@
 // probe and the look-timing log. Off by default so a player pressing F-keys
 // cannot trigger memory scans or image dumps. Defined in main.cpp.
 REXCVAR_DECLARE(bool, pd_dev_hotkeys);
+REXCVAR_DECLARE(bool, pd_mix_heads);           // pd_characters.h
+REXCVAR_DECLARE(std::string, pd_sims_roster);  // pd_sim_roster.h
+REXCVAR_DECLARE(bool, pd_unlock_all_multiplayer);
 // A crash writes a [crash] line and a small dump into logs\ (main.cpp).
 void PdInstallCrashReport();
 // Keeps the game on a hybrid CPU's performance cores (main.cpp, HANDOVER 4ba).
@@ -413,7 +422,8 @@ inline void DrawChevron(ImDrawList* draw_list, ImVec2 center, float size, bool p
 // menu underneath does not also act on what is being typed.
 class PdNameEntryDialog : public rex::ui::ImGuiDialog {
  public:
-  // kind 0: player name. kind 1: Direct Connect host address.
+  // kind 0: player name. kind 1: Direct Connect host address. kind 2: a simulant's
+  // name (Edit Simulant > Name; empty = the game's own).
   PdNameEntryDialog(rex::ui::ImGuiDrawer* imgui_drawer, PerfectDarkApp* app, std::string initial,
                     int kind = 0)
       : rex::ui::ImGuiDialog(imgui_drawer), app_(app), text_(std::move(initial)), kind_(kind) {}
@@ -942,18 +952,34 @@ class PerfectDarkApp : public rex::ReXApp {
   // dialog is created on the next UI frame (TickNameEntry).
   static void RequestNameEntry() { name_entry_wanted_ = true; }
   static void RequestAddressEntry() { address_entry_wanted_ = true; }
+  // Edit Simulant > Name: the simulant in slot `slot` (pd_sim_profiles.h).
+  static void RequestSimNameEntry(int slot) {
+    sim_name_slot_ = slot;
+    sim_name_wanted_ = true;
+  }
 
   static void TickNameEntry() {
     PerfectDarkApp* app = current_instance_;
     if (!app || !app->imgui_drawer_) return;
     const bool address = address_entry_wanted_.exchange(false);
     const bool name = name_entry_wanted_.exchange(false);
-    if ((!address && !name) || name_entry_open_) return;
+    const bool sim = sim_name_wanted_.exchange(false);
+    const bool squad = squad_name_wanted_.exchange(false);
+    if ((!address && !name && !sim && !squad) || name_entry_open_) return;
     name_entry_open_ = true;
     // The name is typed, so the game must not see the keys: mnk_mode off for
     // the duration, exactly as key rebinding does it.
     name_entry_prev_mnk_ = rex::cvar::GetFlagByName("mnk_mode");
     rex::cvar::SetFlagByName("mnk_mode", "false");
+    if (sim) {
+      app->imgui_drawer_->AddDialog(new PdNameEntryDialog(
+          app->imgui_drawer_, app, pd::sim_profiles::LocalName(sim_name_slot_), 2));
+      return;
+    }
+    if (squad) {
+      app->imgui_drawer_->AddDialog(new PdNameEntryDialog(app->imgui_drawer_, app, "", 3));
+      return;
+    }
     app->imgui_drawer_->AddDialog(address ? new PdNameEntryDialog(app->imgui_drawer_, app,
                                                                    last_direct_address_, 1)
                                           : new PdNameEntryDialog(app->imgui_drawer_, app,
@@ -969,7 +995,11 @@ class PerfectDarkApp : public rex::ReXApp {
       rex::cvar::SetFlagByName("mnk_mode", name_entry_prev_mnk_);
       name_entry_prev_mnk_.clear();
     }
-    if (saved && kind == 1) {
+    if (saved && kind == 2) {
+      SetSimName(sim_name_slot_, text);
+    } else if (saved && kind == 3) {
+      SaveSquadFromSlots(text);
+    } else if (saved && kind == 1) {
       // Direct Connect: ask that one host; the Multiplayer rows join it once
       // it answers (see PdMultiplayerRowImpl).
       namespace netplay = rex::kernel::xam::netplay;
@@ -3464,6 +3494,9 @@ class PerfectDarkApp : public rex::ReXApp {
   static inline uint32_t match_type_scratch_ = 0;  // one guest word, see PdMatchTypeHandler
   static inline uint32_t online_strings_ = 0;
   static inline std::atomic<bool> name_entry_wanted_{false};
+  static inline std::atomic<bool> sim_name_wanted_{false};
+  static inline std::atomic<int> sim_name_slot_{-1};
+  static inline std::atomic<bool> squad_name_wanted_{false};
   static inline bool name_entry_open_ = false;
   static inline std::string name_entry_prev_mnk_;
   static inline std::atomic<bool> online_warmed_{false};
@@ -5271,6 +5304,8 @@ class PerfectDarkApp : public rex::ReXApp {
     PatchHandicapRow(kLobbySettingsLocalDef, kLobbySettingsLocalItems);
     PatchHandicapRow(kLobbySettingsNetDef, kLobbySettingsNetItems, BuildNetHandicapDialog());
     PatchGamerCardPrompt();
+    PatchSimulantsMenu();
+    PatchEditSimulantMenu();
     menu_patched_ = true;
     REXLOG_INFO("[menu_patch] text bank found after {} check(s); installing PC menu rows",
                 checks);
@@ -6646,6 +6681,82 @@ class PerfectDarkApp : public rex::ReXApp {
         DumpGuestMemory(std::atoi(arg(0).c_str()));
         REXLOG_INFO("[test] memdump took {:.0f} ms",
                     std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+      } else if (c.verb == "simname") {  // simname <slot> [name...]: as if typed in Edit Simulant > Name
+        std::string name;
+        for (int i = 1; !arg(i).empty(); ++i) name += (i > 1 ? " " : "") + arg(i);
+        SetSimName(std::atoi(arg(0).c_str()), name);
+      } else if (c.verb == "roster") {
+        // roster save <slot> | add <name> | remove <slot> | squadsave <name> | squad <name>
+        // | list | clear: the roster rows (pd_sim_roster.h). add / remove / squad call
+        // the game, so they run from the Simulants dialog (it must be open).
+        const std::string what = arg(0);
+        std::string rest;
+        for (int i = 1; !arg(i).empty(); ++i) rest += (i > 1 ? " " : "") + arg(i);
+        const std::string setting = REXCVAR_GET(pd_sims_roster);
+        if (what == "save") {
+          SaveSimToRoster(mem->virtual_membase(), std::atoi(rest.c_str()));
+        } else if (what == "squadsave") {
+          SaveSquadFromSlots(rest);
+        } else if (what == "add") {
+          QueueRosterAction([rest, setting](PPCContext& ctx, uint8_t* base) {
+            for (const auto& s : pd::sim_roster::Load(setting).simulants) {
+              if (s.name == rest) AddSavedSim(ctx, base, s);
+            }
+          });
+        } else if (what == "squad") {
+          QueueRosterAction([rest, setting](PPCContext& ctx, uint8_t* base) {
+            for (const auto& s : pd::sim_roster::SquadMembers(setting, rest)) {
+              if (AddSavedSim(ctx, base, s) < 0) break;
+            }
+          });
+        } else if (what == "remove") {
+          const int n = std::atoi(rest.c_str());
+          QueueRosterAction([n](PPCContext& ctx, uint8_t* base) {
+            PPCContext c = ctx;
+            c.r3.u64 = uint64_t(n);
+            sub_821D14B8(c, base);  // the game's remove-simulant (Remove All calls it for 0-7)
+            REXLOG_INFO("[roster] simulant {} removed", n);
+          });
+        } else if (what == "clear") {
+          std::error_code ec;
+          std::filesystem::remove(pd::sim_roster::PathOf(setting), ec);
+          REXLOG_INFO("[test] roster clear: {}", pd::sim_roster::PathOf(setting).string());
+        } else {  // list
+          const auto r = pd::sim_roster::Load(setting);
+          for (const auto& s : r.simulants) {
+            REXLOG_INFO("[test] roster sim \"{}\" head {} body {} diff {} type {}", s.name, s.head, s.body,
+                        s.difficulty, s.personality);
+          }
+          for (const auto& q : r.squads) REXLOG_INFO("[test] roster squad \"{}\": {} members", q.name, q.members.size());
+        }
+      } else if (c.verb == "simlook") {  // simlook <slot>: as Edit Simulant > Randomize Look
+        RandomizeSimLook(mem->virtual_membase(), std::atoi(arg(0).c_str()));
+      } else if (c.verb == "simprofile") {  // simprofile <slot> <key> <option>: a Behaviours row; "random" = Randomize
+        const int slot = std::atoi(arg(0).c_str());
+        if (arg(1) == "random") {
+          RandomizeSimBehaviours(slot);
+        } else {
+          bool found = false;
+          for (const SimOptionRow& r : SimOptionRows()) {
+            if (r.key != arg(1)) continue;
+            r.set(slot, std::atoi(arg(2).c_str()));
+            found = true;
+          }
+          REXLOG_INFO("[test] simprofile {} {} {}: {}", slot, arg(1), arg(2),
+                      found ? pd::sim_profiles::Describe(slot) : std::string("no such row"));
+        }
+      } else if (c.verb == "facepick") {  // facepick: as P in a Character dialog (face_pick.txt)
+        RequestFacePick();  // made on the game thread: the "[faces] pick" line follows
+        REXLOG_INFO("[test] facepick: asked");
+      } else if (c.verb == "simdump") {  // simdump [tag]: every player and simulant config (name, head, body)
+        const uint8_t* base = mem->virtual_membase();
+        REXLOG_INFO("[test] simdump {} slots {:04X} edited sim {}", arg(0), pd::characters::SlotMask(base),
+                    pd::characters::EditedBot(base));
+        for (int i = 0; i < 8; ++i) REXLOG_INFO("[test] simdump {} {}", arg(0), pd::characters::DescribePlayerConfig(base, i));
+        for (int n = 0; n < 8; ++n) {
+          REXLOG_INFO("[test] simdump {} {} {}", arg(0), pd::characters::DescribeBotConfig(base, n),
+                      pd::sim_profiles::Describe(n));
+        }
       } else if (c.verb == "peek" || c.verb == "peekp") {  // peek <addr> <bytes> <tag>: guest words
         // to the log, hex; peekp <pointer> <bytes> <tag> starts where the pointer points
         uint32_t addr = uint32_t(std::strtoul(arg(0).c_str(), nullptr, 16));
@@ -7006,6 +7117,118 @@ class PerfectDarkApp : public rex::ReXApp {
   static void TickGiveUpKey(bool focused) {
     const int vk = pd::swap::GiveUpVk(REXCVAR_GET(pd_giveup_key));
     pd::swap::g_giveup_down = (focused && vk != 0 && (GetAsyncKeyState(vk) & 0x8000) != 0);
+  }
+
+  // Photo faces: P in a Character dialog (the player's 0x825DDDF0 or a simulant's
+  // 0x825DE1CC) picks the head on show as the donor for the next face, whichever head it
+  // is: one of the game's heads is the donor itself, a photo face gives its own donor.
+  // pd::perfect_heads::WritePick writes face_pick.txt in the override folder, which
+  // tools/faces/make_face.py keep reads. "DONOR HEAD <n>" shows for 3 s (n is also what
+  // make_face.py make --donor takes), or why that head cannot be a donor.
+  //
+  // Which player's config to read comes from g_MpPlayerNum, and the game changes that
+  // number while it goes through each player's menus. Read from this (drawing) thread it
+  // could name another player, whose head is no face ("NOT A FACE"). So P only asks for
+  // a pick, and the game thread makes it in the dialog tick (FacePickOnGameThread, from
+  // PdHookMenuSkipScan), where g_MpPlayerNum is the ticked dialog's player.
+  static inline std::mutex face_pick_mutex_;  // the text is written on the game thread
+  static inline std::string face_pick_text_;
+  static inline std::chrono::steady_clock::time_point face_pick_at_;
+  static inline std::atomic<bool> face_pick_wanted_{false};
+  static void TickFacePick(bool focused) {
+    static bool was_down = false;
+    const bool down = focused && (GetAsyncKeyState('P') & 0x8000) != 0;
+    const bool pressed = down && !was_down;
+    was_down = down;
+    if (pressed) RequestFacePick();
+  }
+  // P, or the test pipe's "facepick": the next tick of a Character dialog makes the pick.
+  static void RequestFacePick() { face_pick_wanted_ = true; }
+
+  // Game thread, at the start of each dialog tick: makes a pick that was asked for, if
+  // this dialog is a Character dialog. Returns the donor head picked, or -1.
+  static int FacePickOnGameThread(uint32_t dialog) {
+    if (!face_pick_wanted_.load(std::memory_order_relaxed)) return -1;
+    namespace ch = pd::characters;
+    namespace ph = pd::perfect_heads;
+    PerfectDarkApp* app = current_instance_;
+    auto* mem = (app && app->runtime()) ? app->runtime()->memory() : nullptr;
+    if (!mem || !dialog) return -1;
+    const uint32_t def = ReadGuestU32(mem, dialog);
+    const uint8_t* base = mem->virtual_membase();
+    uint32_t config = 0;
+    if (def == 0x825DDDF0) {  // Player Setup > Character: the dialog's player
+      const uint32_t n = ReadGuestU32(mem, ch::kMpPlayerNum);
+      if (n < 4) config = ch::PlayerConfig(int(n));
+    } else if (def == 0x825DE1CC) {  // Edit Simulant > Character: the simulant being edited
+      const int n = ch::EditedBot(base);
+      if (n >= 0) config = ch::BotConfig(n);
+    } else {
+      return -1;  // another dialog's tick: keep the request for the Character dialog
+    }
+    face_pick_wanted_ = false;
+    if (!config) return -1;
+    // The config's head is a carousel number (an index into g_MpHeads, then the faces);
+    // the donor is a g_HeadsAndBodies index, which g_MpHeads' entry gives.
+    const uint32_t mphead = base[config + ch::kConfigHead];
+    const int slot = ph::SlotOfHead(mphead);
+    uint32_t donor = 0;
+    std::string shown;
+    if (slot >= 0) {  // a photo face: its donor
+      const ph::Face f = ph::FaceOf(slot);
+      donor = f.donor;
+      shown = f.name;
+    } else if (mphead < ph::kGameHeads) {  // one of the game's heads: itself
+      donor = ch::LoadU16(base, ch::kMpHeads + mphead * 4);
+      shown = "head " + std::to_string(donor);
+    } else {
+      return -1;
+    }
+    std::string text;
+    int result = -1;
+    if (!ph::IsDonor(donor)) {
+      text = "HEAD " + std::to_string(donor) + ": NOT A DONOR";
+      REXLOG_INFO("[faces] pick: head {} (carousel {}) is not in donors.json", donor, mphead);
+    } else if (ph::WritePick(donor, slot, shown)) {
+      text = "DONOR HEAD " + std::to_string(donor);
+      if (slot >= 0) text += "  (" + shown + ")";
+      REXLOG_INFO("[faces] picked donor head {} (carousel {}, \"{}\"): face_pick.txt", donor, mphead, shown);
+      result = int(donor);
+    } else {
+      text = "COULD NOT SAVE THE PICK";
+    }
+    std::lock_guard<std::mutex> lock(face_pick_mutex_);
+    face_pick_text_ = text;
+    face_pick_at_ = std::chrono::steady_clock::now();
+    return result;
+  }
+
+  static void DrawFacePick() {
+    std::string shown;
+    {
+      std::lock_guard<std::mutex> lock(face_pick_mutex_);
+      if (face_pick_text_.empty()) return;
+      const float age = std::chrono::duration<float>(std::chrono::steady_clock::now() - face_pick_at_).count();
+      if (age > 3.0f) {
+        face_pick_text_.clear();
+        return;
+      }
+      shown = face_pick_text_;
+    }
+    ImGuiIO& io = ImGui::GetIO();
+    const PictureRect pic = PicturePixels(io);
+    const float scale = pic.h / 720.0f;
+    ImFont* font = ImGui::GetFont();
+    const float size = 22.0f * scale;
+    const char* text = shown.c_str();
+    const ImVec2 extent = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text);
+    const ImVec2 pad(14.0f * scale, 6.0f * scale);
+    const ImVec2 min(pic.x + (pic.w - extent.x) * 0.5f - pad.x, pic.y + 160.0f * scale);  // above the dialog
+    const ImVec2 max(min.x + extent.x + pad.x * 2.0f, min.y + extent.y + pad.y * 2.0f);
+    ImDrawList* draw = ImGui::GetForegroundDrawList();
+    draw->AddRectFilled(min, max, IM_COL32(8, 40, 16, 200), 5.0f * scale);
+    draw->AddRect(min, max, IM_COL32(128, 255, 48, 230), 5.0f * scale, 0, 1.5f * scale);
+    draw->AddText(font, size, ImVec2(min.x + pad.x, min.y + pad.y), IM_COL32(210, 255, 200, 255), text);
   }
 
   static void DrawSwap() {
@@ -7902,6 +8125,724 @@ class PerfectDarkApp : public rex::ReXApp {
       session_handicaps_.clear();
     }
     ctx.r3.u64 = 0;
+  }
+
+  // ---- Character customization: the Behaviours dialog (pd_sim_profiles.h) -------
+  // Edit Simulant > Behaviours... opens a dialog of option rows, one per thing this mod
+  // lets a simulant have on its own (its behaviour switches; later steps add more),
+  // then Randomize. Each row is described once in SimOptionRows(): its label, its
+  // options and how to read and write the value for a simulant slot; the menu side is
+  // the same for all of them (SimRowOp), reached through one label and one handler
+  // thunk per row (PdSimRowLabel<I> / PdSimRowHandler<I>).
+  struct SimOptionRow {
+    std::string label;
+    std::vector<std::string> options;
+    std::function<int(int)> get;        // slot -> the option shown
+    std::function<void(int, int)> set;  // slot, the option picked
+    std::string key;                    // for the simprofile test command
+  };
+  static constexpr int kSimRowsMax = 24;
+  static inline uint32_t sim_row_label_[kSimRowsMax] = {};
+  static inline std::vector<uint32_t> sim_row_option_text_[kSimRowsMax];
+  static inline uint32_t sim_behaviours_title_ = 0;
+  static inline uint32_t sim_randomize_label_ = 0;
+  static inline uint32_t sim_behaviours_label_ = 0;
+
+  static const std::vector<SimOptionRow>& SimOptionRows() {
+    namespace sp = pd::sim_profiles;
+    static const std::vector<SimOptionRow> rows = [] {
+      std::vector<SimOptionRow> out;
+      for (int b = 0; b < sp::kBehaviourCount; ++b) {
+        std::string key;
+        for (const char c : std::string(sp::BehaviourName(b))) {
+          if (c != ' ') key += char(std::tolower(static_cast<unsigned char>(c)));
+        }
+        out.push_back({sp::BehaviourName(b), {"Off", "On"},
+                       [b](int slot) { return sp::Allows(slot, sp::Behaviour(b)) ? 1 : 0; },
+                       [b](int slot, int v) { sp::SetSwitch(slot, sp::Behaviour(b), v != 0); }, key});
+      }
+      // Traits: one choice per group, "As Personality" first (what Change Type gives it).
+      const struct { const char* label; sp::Trait g; const char* key; } kTraits[] = {
+          {"Targeting", sp::kTargeting, "targeting"}, {"Speed", sp::kSpeedTrait, "speedtrait"},
+          {"Weapons", sp::kWeaponsTrait, "weapons"}, {"Nerve", sp::kNerve, "nerve"}};
+      for (const auto& t : kTraits) {
+        const int g = t.g;
+        std::vector<std::string> names = {"As Personality"};
+        for (const auto& c : sp::TraitChoices(g)) names.push_back(c.name);
+        out.push_back({t.label, names,
+                       [g](int slot) {
+                         const int v = sp::TraitOf(slot, g, SimType(slot));
+                         if (v == sp::kAsType) return 0;
+                         const auto& choices = sp::TraitChoices(g);
+                         for (size_t i = 0; i < choices.size(); ++i) {
+                           if (choices[i].type == v) return int(i) + 1;
+                         }
+                         return 0;
+                       },
+                       [g](int slot, int v) {
+                         const auto& choices = sp::TraitChoices(g);
+                         const int value = v <= 0 || v > int(choices.size()) ? sp::kAsType : choices[size_t(v - 1)].type;
+                         sp::SetTrait(slot, g, SimType(slot), value);
+                       },
+                       t.key});
+      }
+      // Tuning: 50% to 200% of what its difficulty gives it.
+      std::vector<std::string> percents;
+      for (int p = sp::kTuningMin; p <= sp::kTuningMax; p += sp::kTuningStep) percents.push_back(std::to_string(p) + "%");
+      const struct { const char* label; sp::Tuning t; const char* key; } kTunings[] = {
+          {"Aim Error", sp::kAim, "aim"}, {"Reaction Time", sp::kReaction, "reaction"}, {"Run Speed", sp::kSpeed, "speed"}};
+      for (const auto& t : kTunings) {
+        const sp::Tuning which = t.t;
+        out.push_back({t.label, percents,
+                       [which](int slot) { return (sp::TuningOf(slot, which) - sp::kTuningMin) / sp::kTuningStep; },
+                       [which](int slot, int v) { sp::SetTuning(slot, which, sp::kTuningMin + v * sp::kTuningStep); },
+                       t.key});
+      }
+      // Favourite weapon: none, the game's weapons, then this mod's (weapon numbers).
+      static const std::vector<std::pair<int, std::string>> kWeapons = [] {
+        std::vector<std::pair<int, std::string>> w = {
+            {0, "None"},          {2, "Falcon 2"},       {5, "MagSec 4"},     {6, "Mauler"},      {7, "Phoenix"},
+            {8, "DY357 Magnum"},  {9, "DY357-LX"},       {10, "CMP150"},      {11, "Cyclone"},    {12, "Callisto NTG"},
+            {13, "RC-P120"},      {14, "Laptop Gun"},    {15, "Dragon"},      {16, "K7 Avenger"}, {17, "AR34"},
+            {18, "SuperDragon"},  {19, "Shotgun"},       {20, "Reaper"},      {21, "Sniper Rifle"},
+            {22, "Farsight"},     {23, "Devastator"},    {24, "Rocket Launcher"}, {25, "Slayer"},
+            {26, "Combat Knife"}, {27, "Crossbow"},      {28, "Tranquilizer"}, {29, "Laser"},      {30, "Grenade"},
+            {31, "N-Bomb"},       {32, "Timed Mine"},    {33, "Proximity Mine"}, {34, "Remote Mine"}};
+        for (const auto& c : pd::custom::kList) w.push_back({int(c.number), c.name});
+        return w;
+      }();
+      std::vector<std::string> names;
+      for (const auto& w : kWeapons) names.push_back(w.second);
+      out.push_back({"Favourite Weapon", names,
+                     [](int slot) {
+                       const int fav = sp::FavouriteOf(slot);
+                       for (size_t i = 0; i < kWeapons.size(); ++i) {
+                         if (kWeapons[i].first == fav) return int(i);
+                       }
+                       return 0;
+                     },
+                     [](int slot, int v) {
+                       sp::SetFavourite(slot, kWeapons[size_t(std::clamp(v, 0, int(kWeapons.size()) - 1))].first);
+                     },
+                     "favourite"});
+      return out;
+    }();
+    return rows;
+  }
+
+  // Simulant `slot`'s personality (config +111), for the trait rows.
+  static uint8_t SimType(int slot) {
+    PerfectDarkApp* app = current_instance_;
+    auto* mem = (app && app->runtime()) ? app->runtime()->memory() : nullptr;
+    if (!mem || slot < 0 || slot >= pd::sim_profiles::kSlots) return 0;
+    return mem->virtual_membase()[pd::characters::BotConfig(slot) + pd::characters::kBotConfigType];
+  }
+
+  // Randomize (the dialog's last row, and pd_sims_random_behaviours for new simulants).
+  static void RandomizeSimBehaviours(int slot) {
+    pd::sim_profiles::RandomizeSwitches(slot);
+    pd::sim_profiles::RandomizeTraits(slot, SimType(slot));
+    REXLOG_INFO("[charcust] simulant {} randomized: {}", slot, pd::sim_profiles::Describe(slot));
+  }
+
+  // The op protocol of the game's dropdown rows: 1 how many options, 3 the text of
+  // option [data], 6 option [data] picked, 7 which option is current.
+  static void SimRowOp(PPCContext& ctx, uint8_t* base, int row) {
+    PerfectDarkApp* app = current_instance_;
+    auto* mem = (app && app->runtime()) ? app->runtime()->memory() : nullptr;
+    const auto& rows = SimOptionRows();
+    const uint32_t op = ctx.r3.u32;
+    const uint32_t data = ctx.r5.u32;
+    ctx.r3.u64 = 0;
+    if (!mem || row >= int(rows.size())) return;
+    const SimOptionRow& r = rows[size_t(row)];
+    const int slot = pd::characters::EditedBot(base);
+    const uint32_t count = uint32_t(r.options.size());
+    switch (op) {
+      case 1:
+        WriteGuestU32(mem, data, count);
+        break;
+      case 3: {
+        const uint32_t i = std::min(ReadGuestU32(mem, data), count - 1);
+        ctx.r3.u64 = sim_row_option_text_[row][i];
+        break;
+      }
+      case 6: {
+        const uint32_t i = std::min(ReadGuestU32(mem, data), count - 1);
+        r.set(slot, int(i));
+        REXLOG_INFO("[charcust] simulant {} {} = {}", slot, r.label, r.options[i]);
+        break;
+      }
+      case 7:
+        WriteGuestU32(mem, data, uint32_t(std::clamp(r.get(slot), 0, int(count) - 1)));
+        break;
+      default:
+        break;
+    }
+  }
+  template <int I>
+  static void PdSimRowLabel(PPCContext& ctx, uint8_t*) {
+    ctx.r3.u64 = sim_row_label_[I];
+  }
+  template <int I>
+  static void PdSimRowHandler(PPCContext& ctx, uint8_t* base) {
+    SimRowOp(ctx, base, I);
+  }
+  template <size_t... I>
+  static void FillSimRowThunks(std::index_sequence<I...>, PPCFunc** labels, PPCFunc** handlers) {
+    ((labels[I] = &PdSimRowLabel<int(I)>, handlers[I] = &PdSimRowHandler<int(I)>), ...);
+  }
+  static void PdSimBehavioursTitle(PPCContext& ctx, uint8_t*) { ctx.r3.u64 = sim_behaviours_title_; }
+  static void PdSimRandomizeLabel(PPCContext& ctx, uint8_t*) { ctx.r3.u64 = sim_randomize_label_; }
+  static void PdSimBehavioursLabel(PPCContext& ctx, uint8_t*) { ctx.r3.u64 = sim_behaviours_label_; }
+  static void PdSimRandomizeRow(PPCContext& ctx, uint8_t* base) {
+    if (ctx.r3.u32 == 6) RandomizeSimBehaviours(pd::characters::EditedBot(base));
+    ctx.r3.u64 = 0;
+  }
+
+  // Builds the Behaviours dialog; returns its address, or 0. `selectable` and
+  // `separator` are rows of Edit Simulant to copy (Change Type, the separator).
+  static uint32_t BuildSimBehavioursDialog(uint32_t selectable, uint32_t separator) {
+    PerfectDarkApp* app = current_instance_;
+    auto* mem = app->runtime()->memory();
+    auto* fd = app->runtime()->function_dispatcher();
+    const auto& rows = SimOptionRows();
+    const int n = std::min(int(rows.size()), kSimRowsMax);
+    // The strings: each row's label (32 bytes), then its options (24 bytes each).
+    uint32_t bytes = 3 * 32;
+    for (int i = 0; i < n; ++i) bytes += 32 + uint32_t(rows[size_t(i)].options.size()) * 24;
+    const uint32_t text = mem->SystemHeapAlloc(bytes);
+    const uint32_t items = mem->SystemHeapAlloc(uint32_t(n + 3) * 20);
+    const uint32_t def = mem->SystemHeapAlloc(28);
+    if (!text || !items || !def) return 0;
+    uint32_t at = text;
+    sim_behaviours_title_ = at;
+    WriteMenuText(mem, at, "Behaviours", 32);
+    sim_randomize_label_ = at += 32;
+    WriteMenuText(mem, at, "Randomize", 32);
+    sim_behaviours_label_ = at += 32;
+    WriteMenuText(mem, at, "Behaviours...", 32);
+    at += 32;
+    PPCFunc* labels[kSimRowsMax] = {};
+    PPCFunc* handlers[kSimRowsMax] = {};
+    FillSimRowThunks(std::make_index_sequence<kSimRowsMax>{}, labels, handlers);
+    uint32_t out = items;
+    for (int i = 0; i < n; ++i, out += 20) {
+      const SimOptionRow& r = rows[size_t(i)];
+      sim_row_label_[i] = at;
+      WriteMenuText(mem, at, r.label, 32);
+      at += 32;
+      sim_row_option_text_[i].clear();
+      for (const std::string& option : r.options) {
+        sim_row_option_text_[i].push_back(at);
+        WriteMenuText(mem, at, option, 24);
+        at += 24;
+      }
+      // A dropdown row (type 0x0C), like the Online page's.
+      WriteGuestU32(mem, out + 0, 0x0C000000);
+      WriteGuestU32(mem, out + 4, 0);
+      WriteGuestU32(mem, out + 8, fd->AllocateThunk(labels[i], 0));
+      WriteGuestU32(mem, out + 12, 0);
+      WriteGuestU32(mem, out + 16, fd->AllocateThunk(handlers[i], 0));
+    }
+    CopyMenuItem(mem, separator, out);
+    out += 20;
+    CopyMenuItem(mem, selectable, out);  // Randomize
+    WriteGuestU32(mem, out + 8, fd->AllocateThunk(&PdSimRandomizeLabel, 0));
+    WriteGuestU32(mem, out + 12, 0);
+    WriteGuestU32(mem, out + 16, fd->AllocateThunk(&PdSimRandomizeRow, 0));
+    out += 20;
+    WriteMenuEnd(mem, out);
+    // The dialog: title from a function (as Edit Simulant's own), no handler.
+    WriteGuestU32(mem, def + 0, 0x01000000);
+    WriteGuestU32(mem, def + 4, fd->AllocateThunk(&PdSimBehavioursTitle, 0));
+    WriteGuestU32(mem, def + 8, items);
+    for (uint32_t w = 12; w < 28; w += 4) WriteGuestU32(mem, def + w, 0);
+    REXLOG_INFO("[menu_patch] Behaviours dialog: def 0x{:08X}, {} rows", def, n);
+    return def;
+  }
+
+  // ---- Character customization: Edit Simulant rows (pd_sim_profiles.h) -----------
+  // Edit Simulant (dialog 0x825DE260) lists Difficulty, Change Type, Character, a
+  // separator and Remove Simulant. This mod's rows go after Character: Name... (a
+  // simulant's own name, typed in PdNameEntryDialog). The rows are the game's own,
+  // copied whole; only the list they sit in is new, as for Player Setup.
+  static constexpr uint32_t kEditSimDef = 0x825DE260;
+  static constexpr uint32_t kEditSimItems = 0x825DE1E8;
+  static constexpr int kEditSimKeep = 3;       // Difficulty, Change Type, Character
+  static constexpr int kEditSimSeparator = 3;  // then the separator,
+  static constexpr int kEditSimRemove = 4;     // Remove Simulant
+  static constexpr int kEditSimEnd = 5;        // and the end marker
+  static inline uint32_t sim_name_label_ = 0;  // guest text for the Name row (32 bytes)
+  static inline uint32_t sim_look_label_ = 0;  // "Randomize Look"
+
+  // The Name row's text: "Name..." or "Name: <the custom name>", for the simulant
+  // the dialog is editing.
+  static void PdSimNameLabel(PPCContext& ctx, uint8_t* base) {
+    PerfectDarkApp* app = current_instance_;
+    auto* mem = (app && app->runtime()) ? app->runtime()->memory() : nullptr;
+    if (!mem || !sim_name_label_) {
+      ctx.r3.u64 = 0;
+      return;
+    }
+    const std::string name = pd::sim_profiles::LocalName(pd::characters::EditedBot(base));
+    WriteMenuText(mem, sim_name_label_, name.empty() ? std::string("Name...") : "Name: " + name, 32);
+    ctx.r3.u64 = sim_name_label_;
+  }
+
+  // A selectable row: op 6 = pressed. The typing happens in PdNameEntryDialog,
+  // opened on the UI thread (TickNameEntry); OnNameEntryClosed calls SetSimName.
+  static void PdSimNameRow(PPCContext& ctx, uint8_t* base) {
+    if (ctx.r3.u32 == 6) {
+      const int n = pd::characters::EditedBot(base);
+      if (n >= 0) RequestSimNameEntry(n);
+    }
+    ctx.r3.u64 = 0;
+  }
+
+  static void PdSimLookLabel(PPCContext& ctx, uint8_t*) { ctx.r3.u64 = sim_look_label_; }
+
+  // Randomize Look (op 6 = pressed): a new body and head for the simulant being edited.
+  static void PdSimLookRow(PPCContext& ctx, uint8_t* base) {
+    if (ctx.r3.u32 == 6) RandomizeSimLook(base, pd::characters::EditedBot(base));
+    ctx.r3.u64 = 0;
+  }
+  static void RandomizeSimLook(uint8_t* base, int n) {
+    if (pd::characters::RandomizeLook(base, n, REXCVAR_GET(pd_mix_heads), REXCVAR_GET(pd_unlock_all_multiplayer))) {
+      REXLOG_INFO("[simlook] simulant {}: {}", n, pd::characters::DescribeBotConfig(base, n));
+    }
+  }
+
+  // A typed (or scripted) simulant name: kept, then written over the game's at once.
+  // The game makes its names again whenever the simulants change; the hook at the
+  // end of that (PdHookSimNames) puts the custom ones back each time.
+  static void SetSimName(int n, const std::string& text) {
+    PerfectDarkApp* app = current_instance_;
+    auto* mem = (app && app->runtime()) ? app->runtime()->memory() : nullptr;
+    if (n < 0 || n >= pd::sim_profiles::kSlots || !mem) return;
+    pd::sim_profiles::SetLocalName(n, text);
+    pd::sim_profiles::ApplyNames(mem->virtual_membase());
+    REXLOG_INFO("[simnames] simulant {} is now \"{}\"", n, pd::sim_profiles::LocalName(n));
+  }
+
+  // ---- Character customization: the roster (pd_sim_roster.h) ---------------------
+  // Edit Simulant > Save to Roster saves the simulant being edited; Game Setup >
+  // Simulants gets Add Saved Simulant... and Add Squad... (each a list dialog like the
+  // game's own Add Simulant list) and Save Squad (all the simulants, under a typed name).
+
+  // Simulant n as a roster entry: its name (the custom one, else the game's), look,
+  // difficulty, personality and everything Behaviours holds.
+  static pd::sim_roster::Saved SavedFromSlot(const uint8_t* base, int n) {
+    namespace ch = pd::characters;
+    namespace sp = pd::sim_profiles;
+    pd::sim_roster::Saved s;
+    const uint32_t config = ch::BotConfig(n);
+    s.profile = sp::GetProfile(n);
+    s.name = s.profile.name.empty() ? sp::CleanName(ch::ConfigName(base, config)) : s.profile.name;
+    s.profile.name = s.name;
+    s.head = base[config + ch::kConfigHead];
+    s.body = base[config + ch::kConfigBody];
+    s.difficulty = base[config + ch::kBotConfigDifficulty];
+    s.personality = base[config + ch::kBotConfigType];
+    for (int g = 0; g < sp::kTraitCount; ++g) s.profile.traits[g] = sp::TraitOf(n, g, uint8_t(s.personality));
+    s.profile.traits_type = s.personality;
+    return s;
+  }
+
+  static void SaveSimToRoster(const uint8_t* base, int n) {
+    if (n < 0 || n >= pd::sim_profiles::kSlots || !pd::characters::BotInUse(base, n)) return;
+    const pd::sim_roster::Saved s = SavedFromSlot(base, n);
+    const bool ok = pd::sim_roster::SaveSimulant(REXCVAR_GET(pd_sims_roster), s);
+    REXLOG_INFO("[roster] simulant {} saved as \"{}\"{}", n, s.name, ok ? "" : " - the file could not be written");
+    if (ok) rex::kernel::xam::netplay::ShowNotice("Saved " + s.name + " to the roster");
+  }
+
+  // Save Squad: every simulant in the match setup, under the name typed.
+  static void SaveSquadFromSlots(const std::string& name) {
+    PerfectDarkApp* app = current_instance_;
+    auto* mem = (app && app->runtime()) ? app->runtime()->memory() : nullptr;
+    if (!mem) return;
+    const uint8_t* base = mem->virtual_membase();
+    std::vector<pd::sim_roster::Saved> members;
+    for (int n = 0; n < pd::sim_profiles::kSlots; ++n) {
+      if (pd::characters::BotInUse(base, n)) members.push_back(SavedFromSlot(base, n));
+    }
+    const bool ok = pd::sim_roster::SaveSquad(REXCVAR_GET(pd_sims_roster), name, members);
+    REXLOG_INFO("[roster] squad \"{}\" saved with {} simulants{}", name, members.size(),
+                ok ? "" : " - not saved (no name, no simulants, or the file could not be written)");
+    if (ok) rex::kernel::xam::netplay::ShowNotice("Saved squad " + pd::sim_profiles::CleanName(name));
+  }
+
+  // Adds a saved simulant the way the game's Add Simulant list does (sub_821D7AB0):
+  // room for one more (sub_821CEC70), a free slot (sub_821CEBD0),
+  // mp_create_bot_from_profile (sub_821CE8E0), then mp_generate_bot_names
+  // (sub_821CEEF0, whose end puts the custom names in). Between the last two, the
+  // saved fields go over what the game's profile gave it. Runs on the guest thread:
+  // `ctx` is a menu handler's, and each call gets its own copy of it, so the stack
+  // below the handler's is used and its registers are left alone.
+  static int AddSavedSim(PPCContext& ctx, uint8_t* base, const pd::sim_roster::Saved& s) {
+    namespace ch = pd::characters;
+    namespace sp = pd::sim_profiles;
+    PPCContext c = ctx;
+    sub_821CEC70(c, base);
+    if (c.r3.u32 == 0) return -1;  // the match setup is full
+    c = ctx;
+    sub_821CEBD0(c, base);
+    const int n = int(c.r3.u32);
+    if (n < 0 || n >= sp::kSlots || ch::BotInUse(base, n)) return -1;
+    // The game's profiles (g_BotProfiles 0x825DCDE8, 18 x 8 bytes: personality,
+    // difficulty, ...): the one with the same personality and difficulty if there is
+    // one, else one with the same difficulty, so what the game sets from it agrees.
+    constexpr uint32_t kBotProfiles = 0x825DCDE8;
+    constexpr int kBotProfileCount = 18;
+    int profile = 0;
+    for (int pass = 0; pass < 2 && profile == 0; ++pass) {
+      for (int i = 0; i < kBotProfileCount; ++i) {
+        const uint8_t* e = base + kBotProfiles + uint32_t(i) * 8;
+        if (e[1] == s.difficulty && (pass == 1 || e[0] == s.personality)) {
+          profile = i;
+          break;
+        }
+      }
+    }
+    c = ctx;
+    c.r3.u64 = uint64_t(n);
+    c.r4.u64 = uint64_t(profile);
+    sub_821CE8E0(c, base);
+    const uint32_t config = ch::BotConfig(n);
+    base[config + ch::kConfigHead] = uint8_t(s.head);
+    base[config + ch::kConfigBody] = uint8_t(s.body);
+    base[config + ch::kBotConfigType] = uint8_t(s.personality);
+    base[config + ch::kBotConfigDifficulty] = uint8_t(s.difficulty);
+    sp::Profile p = s.profile;
+    p.name = s.name;
+    p.traits_type = s.personality;
+    sp::SetProfile(n, p);
+    c = ctx;
+    sub_821CEEF0(c, base);
+    REXLOG_INFO("[roster] added \"{}\" as simulant {} (profile {}): {}", s.name, n, profile, sp::Describe(n));
+    return n;
+  }
+
+  // Test-pipe roster actions that call the game: run by the next call of a Simulants
+  // row's label (the game draws it every frame), on the guest thread.
+  static inline std::mutex roster_queue_mutex_;
+  static inline std::vector<std::function<void(PPCContext&, uint8_t*)>> roster_queue_;
+  static void QueueRosterAction(std::function<void(PPCContext&, uint8_t*)> f) {
+    std::lock_guard<std::mutex> lock(roster_queue_mutex_);
+    roster_queue_.push_back(std::move(f));
+  }
+  static void RunRosterQueue(PPCContext& ctx, uint8_t* base) {
+    std::vector<std::function<void(PPCContext&, uint8_t*)>> run;
+    {
+      std::lock_guard<std::mutex> lock(roster_queue_mutex_);
+      run.swap(roster_queue_);
+    }
+    for (auto& f : run) f(ctx, base);
+  }
+
+  // The two list dialogs: 0 = saved simulants, 1 = squads. Each list's names are kept
+  // in guest text, rewritten whenever the game asks for the count (op 1).
+  static constexpr int kRosterListMax = 64;
+  static inline uint32_t roster_text_[2] = {};        // kRosterListMax x 32 bytes each
+  static inline uint32_t roster_group_text_[2] = {};  // the list's heading
+  static inline uint32_t roster_title_text_[2] = {};
+  static inline uint32_t roster_row_text_[4] = {};    // Add Saved Simulant..., Add Squad..., Save Squad, Save to Roster
+  static inline std::vector<std::string> roster_names_[2];
+
+  // A list handler (the protocol is the Arena list's, see PdArenaListHandler):
+  // 1 count, 2 groups, 3 entry text, 4 group text, 5 group start, 6 chosen,
+  // 7 current, 27 how many can be chosen.
+  static void RosterListOp(PPCContext& ctx, uint8_t* base, int which) {
+    PerfectDarkApp* app = current_instance_;
+    auto* mem = (app && app->runtime()) ? app->runtime()->memory() : nullptr;
+    const uint32_t op = ctx.r3.u32;
+    const uint32_t data = ctx.r5.u32;
+    ctx.r3.u64 = 0;
+    if (!mem || !roster_text_[which]) return;
+    std::vector<std::string>& names = roster_names_[which];
+    if (op == 1) {
+      const pd::sim_roster::Roster r = pd::sim_roster::Load(REXCVAR_GET(pd_sims_roster));
+      names.clear();
+      if (which == 0) {
+        for (const auto& s : r.simulants) names.push_back(s.name);
+      } else {
+        for (const auto& q : r.squads) names.push_back(q.name + " (" + std::to_string(q.members.size()) + ")");
+      }
+      if (names.size() > size_t(kRosterListMax)) names.resize(kRosterListMax);
+      for (size_t i = 0; i < names.size(); ++i) WriteMenuText(mem, roster_text_[which] + uint32_t(i) * 32, names[i], 32);
+      if (names.empty()) WriteMenuText(mem, roster_text_[which], "(none saved)", 32);
+    }
+    const uint32_t count = uint32_t(std::max<size_t>(names.size(), 1));
+    switch (op) {
+      case 1:
+      case 27:
+        WriteGuestU32(mem, data, count);
+        break;
+      case 2:
+        WriteGuestU32(mem, data, 1);
+        break;
+      case 3:
+        ctx.r3.u64 = roster_text_[which] + std::min(ReadGuestU32(mem, data), count - 1) * 32;
+        break;
+      case 4:
+        ctx.r3.u64 = roster_group_text_[which];
+        break;
+      case 5:
+        WriteGuestU32(mem, data + 8, 0);
+        break;
+      case 6: {
+        const uint32_t i = ReadGuestU32(mem, data);
+        if (i >= names.size()) break;
+        const pd::sim_roster::Roster r = pd::sim_roster::Load(REXCVAR_GET(pd_sims_roster));
+        if (which == 0 && i < r.simulants.size()) {
+          AddSavedSim(ctx, base, r.simulants[i]);
+        } else if (which == 1 && i < r.squads.size()) {
+          for (const auto& s : pd::sim_roster::SquadMembers(REXCVAR_GET(pd_sims_roster), r.squads[i].name)) {
+            if (AddSavedSim(ctx, base, s) < 0) break;  // full
+          }
+        }
+        ctx.r3.u64 = 0;
+        break;
+      }
+      case 7:
+        WriteGuestU32(mem, data, 0);
+        break;
+      default:
+        break;
+    }
+  }
+  static void PdRosterSimsList(PPCContext& ctx, uint8_t* base) { RosterListOp(ctx, base, 0); }
+  static void PdRosterSquadsList(PPCContext& ctx, uint8_t* base) { RosterListOp(ctx, base, 1); }
+  static void PdRosterSimsTitle(PPCContext& ctx, uint8_t*) { ctx.r3.u64 = roster_title_text_[0]; }
+  static void PdRosterSquadsTitle(PPCContext& ctx, uint8_t*) { ctx.r3.u64 = roster_title_text_[1]; }
+  // The Simulants rows' labels; Add Saved Simulant...'s also runs the queued actions.
+  static void PdRosterAddLabel(PPCContext& ctx, uint8_t* base) {
+    RunRosterQueue(ctx, base);
+    ctx.r3.u64 = roster_row_text_[0];
+  }
+  static void PdRosterSquadLabel(PPCContext& ctx, uint8_t*) { ctx.r3.u64 = roster_row_text_[1]; }
+  static void PdRosterSaveSquadLabel(PPCContext& ctx, uint8_t*) { ctx.r3.u64 = roster_row_text_[2]; }
+  static void PdRosterSaveLabel(PPCContext& ctx, uint8_t*) { ctx.r3.u64 = roster_row_text_[3]; }
+  // Save Squad (op 6 = pressed): the name is typed in PdNameEntryDialog (kind 3).
+  static void PdRosterSaveSquadRow(PPCContext& ctx, uint8_t*) {
+    if (ctx.r3.u32 == 6) squad_name_wanted_ = true;
+    ctx.r3.u64 = 0;
+  }
+  // Edit Simulant > Save to Roster (op 6 = pressed).
+  static void PdRosterSaveRow(PPCContext& ctx, uint8_t* base) {
+    if (ctx.r3.u32 == 6) SaveSimToRoster(base, pd::characters::EditedBot(base));
+    ctx.r3.u64 = 0;
+  }
+
+  // A list dialog for the roster: the game's Add Simulant list item (0x825DE11C: a
+  // list, closes the dialog when an entry is chosen) with our handler.
+  static uint32_t BuildRosterListDialog(int which) {
+    PerfectDarkApp* app = current_instance_;
+    auto* mem = app->runtime()->memory();
+    auto* fd = app->runtime()->function_dispatcher();
+    constexpr uint32_t kAddSimList = 0x825DE11C;
+    if (ReadGuestU32(mem, kAddSimList) >> 24 != 0x02 || ReadGuestU32(mem, kAddSimList + 16) != 0x821D7AB0) return 0;
+    const uint32_t items = mem->SystemHeapAlloc(2 * 20);
+    const uint32_t def = mem->SystemHeapAlloc(28);
+    roster_text_[which] = mem->SystemHeapAlloc(kRosterListMax * 32);
+    roster_group_text_[which] = mem->SystemHeapAlloc(32);
+    roster_title_text_[which] = mem->SystemHeapAlloc(32);
+    if (!items || !def || !roster_text_[which] || !roster_group_text_[which] || !roster_title_text_[which]) return 0;
+    WriteMenuText(mem, roster_group_text_[which], which == 0 ? "Saved Simulants" : "Squads", 32);
+    WriteMenuText(mem, roster_title_text_[which], which == 0 ? "Add Saved Simulant" : "Add Squad", 32);
+    WriteMenuText(mem, roster_text_[which], "(none saved)", 32);
+    CopyMenuItem(mem, kAddSimList, items);
+    WriteGuestU32(mem, items + 16, fd->AllocateThunk(which == 0 ? &PdRosterSimsList : &PdRosterSquadsList, 0));
+    WriteMenuEnd(mem, items + 20);
+    WriteGuestU32(mem, def + 0, 0x01000000);
+    WriteGuestU32(mem, def + 4, fd->AllocateThunk(which == 0 ? &PdRosterSimsTitle : &PdRosterSquadsTitle, 0));
+    WriteGuestU32(mem, def + 8, items);
+    // The rest as the game's Add Simulant dialog (0x825DE158) has it: no handler, its
+    // flags (0x11), which make choosing an entry close the dialog.
+    constexpr uint32_t kAddSimDialog = 0x825DE158;
+    WriteGuestU32(mem, def + 12, 0);
+    for (uint32_t w = 16; w < 28; w += 4) WriteGuestU32(mem, def + w, ReadGuestU32(mem, kAddSimDialog + w));
+    return def;
+  }
+
+  // Game Setup > Simulants (dialog 0x825DE27C): Add Simulant, a separator, the 8
+  // simulant rows, a separator, Remove All Simulants. Ours: Add Saved Simulant... and
+  // Add Squad... after Add Simulant, Save Squad before Remove All. The game's rows
+  // are copied whole into a new list, as for Edit Simulant.
+  static constexpr uint32_t kSimulantsDef = 0x825DE27C;
+  static constexpr uint32_t kSimulantsItems = 0x825DE298;
+  static void PatchSimulantsMenu() {
+    PerfectDarkApp* app = current_instance_;
+    if (!app || !app->runtime() || !app->runtime()->memory()) return;
+    auto* mem = app->runtime()->memory();
+    auto* fd = app->runtime()->function_dispatcher();
+    if (!fd) return;
+    const auto row = [](int i) { return kSimulantsItems + uint32_t(i) * 20; };
+    if (ReadGuestU32(mem, kSimulantsDef + 8) != kSimulantsItems || ReadGuestU32(mem, row(0) + 8) != 0x5054 ||
+        ReadGuestU32(mem, row(1)) >> 24 != 0x0B || ReadGuestU32(mem, row(2) + 8) != 0x5055 ||
+        ReadGuestU32(mem, row(10)) >> 24 != 0x0B || ReadGuestU32(mem, row(11) + 8) != 0x505D ||
+        ReadGuestU32(mem, row(12)) >> 24 != 0x1D) {
+      REXLOG_INFO("[menu_patch] Simulants is not as expected (items {:08X}); the roster rows are not added",
+                  ReadGuestU32(mem, kSimulantsDef + 8));
+      return;
+    }
+    const uint32_t sims_dialog = BuildRosterListDialog(0);
+    const uint32_t squads_dialog = BuildRosterListDialog(1);
+    const uint32_t items = mem->SystemHeapAlloc(16 * 20);
+    const uint32_t text = mem->SystemHeapAlloc(4 * 32);
+    if (!sims_dialog || !squads_dialog || !items || !text) {
+      REXLOG_INFO("[menu_patch] Simulants: the roster dialogs could not be built; its rows are not added");
+      return;
+    }
+    const char* kTexts[4] = {"Add Saved Simulant...", "Add Squad...", "Save Squad", "Save to Roster"};
+    for (int i = 0; i < 4; ++i) {
+      roster_row_text_[i] = text + uint32_t(i) * 32;
+      WriteMenuText(mem, roster_row_text_[i], kTexts[i], 32);
+    }
+    // Templates: Edit Simulant's Character (a row that opens a dialog) and Change
+    // Type (a plain selectable), from the game's own list.
+    const uint32_t opens_dialog = kEditSimItems + 2 * 20;
+    const uint32_t selectable = kEditSimItems + 1 * 20;
+    uint32_t out = items;
+    CopyMenuItem(mem, row(0), out);  // Add Simulant
+    out += 20;
+    CopyMenuItem(mem, opens_dialog, out);
+    WriteGuestU32(mem, out + 8, fd->AllocateThunk(&PdRosterAddLabel, 0));
+    WriteGuestU32(mem, out + 16, sims_dialog);
+    out += 20;
+    CopyMenuItem(mem, opens_dialog, out);
+    WriteGuestU32(mem, out + 8, fd->AllocateThunk(&PdRosterSquadLabel, 0));
+    WriteGuestU32(mem, out + 16, squads_dialog);
+    out += 20;
+    for (int i = 1; i <= 10; ++i, out += 20) CopyMenuItem(mem, row(i), out);  // separator, 8 simulants, separator
+    CopyMenuItem(mem, selectable, out);
+    WriteGuestU32(mem, out + 8, fd->AllocateThunk(&PdRosterSaveSquadLabel, 0));
+    WriteGuestU32(mem, out + 12, 0);
+    WriteGuestU32(mem, out + 16, fd->AllocateThunk(&PdRosterSaveSquadRow, 0));
+    out += 20;
+    CopyMenuItem(mem, row(11), out);  // Remove All Simulants
+    out += 20;
+    WriteMenuEnd(mem, out);
+    WriteGuestU32(mem, kSimulantsDef + 8, items);
+    REXLOG_INFO("[menu_patch] Simulants roster rows added: items 0x{:08X}", items);
+  }
+
+  static void PatchEditSimulantMenu() {
+    PerfectDarkApp* app = current_instance_;
+    if (!app || !app->runtime() || !app->runtime()->memory()) return;
+    auto* mem = app->runtime()->memory();
+    auto* fd = app->runtime()->function_dispatcher();
+    if (!fd) return;
+    const auto row = [](int i) { return kEditSimItems + uint32_t(i) * 20; };
+    if (ReadGuestU32(mem, kEditSimDef + 8) != kEditSimItems || ReadGuestU32(mem, row(0) + 8) != 0x505F ||
+        ReadGuestU32(mem, row(2) + 8) != 0x5061 || ReadGuestU32(mem, row(kEditSimSeparator)) >> 24 != 0x0B ||
+        ReadGuestU32(mem, row(kEditSimRemove) + 8) != 0x5062 || ReadGuestU32(mem, row(kEditSimEnd)) >> 24 != 0x1D) {
+      REXLOG_INFO("[menu_patch] Edit Simulant is not as expected (items {:08X}); its rows are not added",
+                  ReadGuestU32(mem, kEditSimDef + 8));
+      return;
+    }
+    constexpr int kNewRows = 4;
+    const uint32_t behaviours = BuildSimBehavioursDialog(row(1), row(kEditSimSeparator));
+    if (!behaviours) {
+      REXLOG_INFO("[menu_patch] Edit Simulant: the Behaviours dialog could not be built; its rows are not added");
+      return;
+    }
+    const uint32_t items = mem->SystemHeapAlloc(uint32_t(kEditSimEnd + 1 + kNewRows) * 20);
+    sim_name_label_ = mem->SystemHeapAlloc(32);
+    sim_look_label_ = mem->SystemHeapAlloc(32);
+    const uint32_t name_label = fd->AllocateThunk(&PdSimNameLabel, 0);
+    const uint32_t name_handler = fd->AllocateThunk(&PdSimNameRow, 0);
+    const uint32_t look_label = fd->AllocateThunk(&PdSimLookLabel, 0);
+    const uint32_t look_handler = fd->AllocateThunk(&PdSimLookRow, 0);
+    if (!items || !sim_name_label_ || !sim_look_label_ || !name_label || !name_handler || !look_label ||
+        !look_handler) {
+      REXLOG_INFO("[menu_patch] Edit Simulant: out of guest memory or thunks; its rows are not added");
+      return;
+    }
+    uint32_t out = items;
+    for (int i = 0; i < kEditSimKeep; ++i, out += 20) CopyMenuItem(mem, row(i), out);
+    // Name...: a selectable like Change Type (type 4, no flags), with our label
+    // and handler.
+    CopyMenuItem(mem, row(1), out);
+    WriteGuestU32(mem, out + 8, name_label);
+    WriteGuestU32(mem, out + 12, 0);
+    WriteGuestU32(mem, out + 16, name_handler);
+    out += 20;
+    // Randomize Look: the same kind of row.
+    WriteMenuText(mem, sim_look_label_, "Randomize Look", 32);
+    CopyMenuItem(mem, row(1), out);
+    WriteGuestU32(mem, out + 8, look_label);
+    WriteGuestU32(mem, out + 12, 0);
+    WriteGuestU32(mem, out + 16, look_handler);
+    out += 20;
+    // Behaviours...: like Character (a row that opens a dialog), opening ours.
+    CopyMenuItem(mem, row(2), out);
+    WriteGuestU32(mem, out + 8, fd->AllocateThunk(&PdSimBehavioursLabel, 0));
+    WriteGuestU32(mem, out + 16, behaviours);
+    out += 20;
+    // Save to Roster (pd_sim_roster.h): a selectable; its text is written by
+    // PatchSimulantsMenu, which runs first (no text: no row).
+    if (roster_row_text_[3]) {
+      CopyMenuItem(mem, row(1), out);
+      WriteGuestU32(mem, out + 8, fd->AllocateThunk(&PdRosterSaveLabel, 0));
+      WriteGuestU32(mem, out + 12, 0);
+      WriteGuestU32(mem, out + 16, fd->AllocateThunk(&PdRosterSaveRow, 0));
+      out += 20;
+    }
+    CopyMenuItem(mem, row(kEditSimSeparator), out);
+    out += 20;
+    CopyMenuItem(mem, row(kEditSimRemove), out);
+    out += 20;
+    WriteMenuEnd(mem, out);
+    WriteGuestU32(mem, kEditSimDef + 8, items);
+    REXLOG_INFO("[menu_patch] Edit Simulant rows added: items 0x{:08X}", items);
+  }
+
+  // The simulants' names online (pd_sim_profiles.h): the host sends its custom names
+  // whenever they change; a joined PC writes the host's over its own as they arrive.
+  // Twice a second, like the handicaps.
+  static void TickSimNames() {
+    namespace netplay = rex::kernel::xam::netplay;
+    namespace sp = pd::sim_profiles;
+    static int frames = 0;
+    if (++frames % 30 != 0) return;
+    PerfectDarkApp* app = current_instance_;
+    auto* mem = (app && app->runtime()) ? app->runtime()->memory() : nullptr;
+    if (!mem) return;
+    static uint32_t heard_seq = 0;
+    static bool was_hosting = false;
+    static std::vector<uint8_t> sent;
+    const bool joined = netplay::IsJoinedSession();
+    sp::g_joined = joined;
+    if (joined) {
+      was_hosting = false;
+      netplay::HostBlob blob;
+      if (netplay::LatestHostBlob(sp::kBlobKey, &blob) && blob.seq != heard_seq) {
+        heard_seq = blob.seq;
+        if (sp::DecodeBlob(blob.data)) {
+          sp::ApplyNames(mem->virtual_membase());
+          REXLOG_INFO("[simnames] the host's names #{} ({} bytes)", blob.seq, blob.data.size());
+        } else {
+          REXLOG_WARN("[simnames] the host's names #{} are from another version", blob.seq);
+        }
+      }
+      return;
+    }
+    if (heard_seq) {
+      heard_seq = 0;
+      sp::ForgetHostNames();
+    }
+    const bool hosting = netplay::IsHostingSession();
+    if (hosting) {
+      const std::vector<uint8_t> blob = sp::EncodeBlob();
+      if (!was_hosting || blob != sent) {
+        netplay::SetHostBlob(sp::kBlobKey, blob.data(), blob.size());
+        sent = blob;
+        REXLOG_INFO("[simnames] sent the names ({} bytes)", blob.size());
+      }
+    }
+    was_hosting = hosting;
   }
 
   // Builds the online Handicaps dialog; returns its address, or 0 (the online
@@ -10368,6 +11309,7 @@ inline void PerfectDarkInputTracker::OnDraw(ImGuiIO& /*io*/) {
   PerfectDarkApp::DrawMenuCursor();
   PerfectDarkApp::TickMatchDetails();
   PerfectDarkApp::TickNetHandicaps();
+  PerfectDarkApp::TickSimNames();
   PerfectDarkApp::DrawPrivateMatchNotice();
   PerfectDarkApp::DrawChronosCountdown();
   PerfectDarkApp::DrawSniperTrails();
@@ -10375,6 +11317,8 @@ inline void PerfectDarkInputTracker::OnDraw(ImGuiIO& /*io*/) {
   PerfectDarkApp::DrawChameleonSonar();
   PerfectDarkApp::TickGiveUpKey(app_ && app_->HasWindowFocus());
   PerfectDarkApp::DrawSwap();
+  PerfectDarkApp::TickFacePick(app_ && app_->HasWindowFocus());
+  PerfectDarkApp::DrawFacePick();
   PerfectDarkApp::TickControllerPrompts();
   PerfectDarkApp::TickTitlePrompt();
   PerfectDarkApp::TickTextOverrides();
@@ -10925,7 +11869,8 @@ inline void PdNameEntryDialog::OnDraw(ImGuiIO& io) {
   if (focused && now_ms - opened_at_ms_ >= 250) {
     for (int i = 0; i < io.InputQueueCharacters.Size; ++i) {
       const ImWchar c = io.InputQueueCharacters[i];
-      if (c >= 0x20 && c < 0x7f && text_.size() < (kind_ == 1 ? kMaxAddress : kMaxName)) {
+      const size_t max = kind_ == 1 ? kMaxAddress : kind_ >= 2 ? pd::sim_profiles::kMaxName : kMaxName;
+      if (c >= 0x20 && c < 0x7f && text_.size() < max) {
         text_.push_back(static_cast<char>(c));
       }
     }
@@ -10965,7 +11910,11 @@ inline void PdNameEntryDialog::OnDraw(ImGuiIO& io) {
 
     const float heading_size = ImGui::GetFontSize() * 1.3f;
     draw_list->AddText(nullptr, heading_size, ImVec2(window_pos.x + kSideMargin, window_pos.y + 18),
-                       kTextSelected, kind_ == 1 ? "DIRECT CONNECT - HOST ADDRESS" : "PLAYER NAME");
+                       kTextSelected,
+                       kind_ == 1   ? "DIRECT CONNECT - HOST ADDRESS"
+                       : kind_ == 2 ? "SIMULANT NAME"
+                       : kind_ == 3 ? "SQUAD NAME"
+                                    : "PLAYER NAME");
     const float accent_y = window_pos.y + 18.0f + heading_size + 6.0f;
     draw_list->AddLine(ImVec2(window_pos.x + kSideMargin, accent_y),
                        ImVec2(window_end.x - kSideMargin, accent_y), kAccentCyan, 2.0f);
@@ -10988,10 +11937,12 @@ inline void PdNameEntryDialog::OnDraw(ImGuiIO& io) {
 
     draw_list->AddText(nullptr, ImGui::GetFontSize() * 0.95f,
                        ImVec2(window_pos.x + kSideMargin, box_max.y + 14.0f), kTextDim,
-                       kind_ == 1 ? "Enter connects    Esc cancels" : "Enter saves    Esc cancels");
+                       kind_ == 1   ? "Enter connects    Esc cancels"
+                       : kind_ == 2 ? "Enter saves (empty: the game's name)    Esc cancels"
+                                    : "Enter saves    Esc cancels");
 
     if (confirm || cancel) {
-      saved_ = confirm && !text_.empty();
+      saved_ = confirm && (!text_.empty() || kind_ == 2);  // an empty simulant name = the game's
       ImGui::CloseCurrentPopup();
       Close();
     }

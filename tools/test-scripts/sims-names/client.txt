@@ -1,0 +1,15 @@
+# Scenario "sims-names", client: the host's simulant names, in the lobby and at the
+# match start. Runs after lobby-client.txt.
+
+waitsignal named 1 120
+wait 2000
+simdump lobby
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal host-dumped 1 60
+wait 1000
+simdump match
+shot sims-names-client-match
+signal client-dumped-{copy}
+log sims-names: client done

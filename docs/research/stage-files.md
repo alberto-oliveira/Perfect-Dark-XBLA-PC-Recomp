@@ -5,9 +5,9 @@ The readers and writers are in `tools/maps/pdmap/`. `tools/maps/check_vanilla.py
 
 ## How to get the vanilla files
 ```
-tools\models\pdunpack\pdunpack.exe pack game\DataFiles\PackedSegFile all C:\pd-unpack\files
-python -I tools\maps\check_vanilla.py C:\pd-unpack\files
-python -I tools\maps\metrics.py C:\pd-unpack\files
+tools\models\pdunpack\pdunpack.exe pack game\DataFiles\PackedSegFile all F:\Workspace\pd-unpack\files
+python -I tools\maps\check_vanilla.py F:\Workspace\pd-unpack\files
+python -I tools\maps\metrics.py F:\Workspace\pd-unpack\files
 ```
 
 ## Verdict: XBLA reads the N64 formats unchanged

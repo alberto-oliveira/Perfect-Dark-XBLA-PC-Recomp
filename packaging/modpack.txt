@@ -6,6 +6,10 @@
 #   map <name>   a custom map folder from game\DataFiles\custom_maps\<name>, copied to
 #                resources\modpack\custom_maps\<name> (map.txt and its four .bin files).
 #                Export them with tools\maps\export.py (tools/maps/README.md).
+#   face <slot>  a photo face (tools/faces/README.md): face slot <slot> (0-17)'s four
+#                files from game\DataFiles\override, plus faces.toml (which names every
+#                face; face i = head 74 + i). Photo faces are of real people: they ship only
+#                in this private ZIP. Make them with tools\faces\make_face.py --install.
 #
 # A listed file that is missing stops the release, and anything not listed stays out
 # (the override folder can also hold files of weapons still in development).
@@ -69,3 +73,5 @@ gun tex_0D12.hdr
 # Custom maps: they take free stage slots in folder order, so keep this order.
 map atrium
 map spires
+
+# Photo faces (make_face.py): one line per face slot, e.g. "face 0". faces.toml ships with them.

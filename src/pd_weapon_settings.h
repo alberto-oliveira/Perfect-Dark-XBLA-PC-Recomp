@@ -239,6 +239,18 @@ inline const std::vector<Section>& Sections() {
             "How many bodies can move at once; beyond it, the oldest one stops where it is (saves time on slow PCs).",
             false, {"Max moving bodies", 1, 32, 1, ""}},
        }},
+      // Character customization (src/pd_characters.h).
+      {"Characters",
+       {
+           {"pd_mix_heads", "true = any head can be picked with any body, for players and simulants (as on the N64).",
+            false},
+           {"pd_sims_random_look", "true = a new simulant gets a random body and head instead of the game's.", true},
+           {"pd_sims_random_behaviours",
+            "true = a new simulant gets random behaviour switches and traits (Edit Simulant > Behaviours).", true},
+           {"pd_sims_roster",
+            "The file of saved simulants and squads (Game Setup > Simulants): beside the game's exe (a release: "
+            "resources\\userdata).", true},
+       }},
   };
   return sections;
 }

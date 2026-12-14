@@ -5,7 +5,7 @@ bytes, and report what the display lists use (opcodes, texture numbers,
 anything unusual). This is how we know the readers/writers understand the
 formats exactly before the exporter makes new files with them.
 
-Usage: python -I tools/maps/check_vanilla.py C:/pd-unpack/files
+Usage: python -I tools/maps/check_vanilla.py F:/Workspace/pd-unpack/files
 """
 import os
 import sys
@@ -73,4 +73,4 @@ def main(folder):
 
 
 if __name__ == "__main__":
-    sys.exit(1 if main(sys.argv[1] if len(sys.argv) > 1 else "C:/pd-unpack/files") else 0)
+    sys.exit(1 if main(sys.argv[1] if len(sys.argv) > 1 else "F:/Workspace/pd-unpack/files") else 0)

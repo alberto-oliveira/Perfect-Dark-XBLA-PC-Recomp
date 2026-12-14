@@ -17,12 +17,15 @@
 #include "pd_player.h"  // the local player, for test scripts
 #include "pd_chr.h"     // simulants
 #include "pd_file_override.h"  // custom gun models: loose files over packed ones
+#include "pd_perfect_heads.h"  // character customization: photo faces
 #include "pd_custom_maps.h"     // custom maps: new stages in free test slots
 #include "pd_map_mechanics.h"   // custom maps: teleporters, jump pads, zones
 #include "pd_sims.h"            // simulant behaviours
 #include "pd_ragdoll.h"         // ragdolls
 #include "pd_mod_menu.h"        // the mod menu: the settings changed in game
+#include "pd_sim_profiles.h"    // character customization: per-simulant switches
 
+#include <bit>
 #include <rex/chrono/clock.h>
 #include <rex/diag_timing.h>
 #include <rex/system/kernel_state.h>
@@ -239,6 +242,31 @@ bool PdExtraAllCheats() {
 
 bool PdExtraAllMultiplayer() {
   return REXCVAR_GET(pd_unlock_all_multiplayer);
+}
+
+// Character customization (pd_characters.h): any head on any body, as on the N64.
+REXCVAR_DEFINE_BOOL(pd_mix_heads, true, "PerfectDark",
+                    "Characters: any head can be picked with any body (players and simulants), as on the N64");
+
+bool PdMixHeads() {
+  return REXCVAR_GET(pd_mix_heads);
+}
+
+REXCVAR_DEFINE_BOOL(pd_sims_random_look, false, "PerfectDark",
+                    "Characters: a new simulant gets a random body and head (any head with pd_mix_heads) [host]");
+
+bool PdSimsRandomLook() {
+  return REXCVAR_GET(pd_sims_random_look);
+}
+
+REXCVAR_DEFINE_BOOL(pd_sims_random_behaviours, false, "PerfectDark",
+                    "Simulants: a new simulant gets random behaviour switches and traits (Edit Simulant > Behaviours) [host]");
+
+REXCVAR_DEFINE_STRING(pd_sims_roster, "simulants.toml", "PerfectDark",
+                      "Simulants: the file of saved simulants and squads, beside the exe (pd_sim_roster.h) [host]");
+
+bool PdSimsRandomBehaviours() {
+  return REXCVAR_GET(pd_sims_random_behaviours);
 }
 
 bool PdDefaultAutoAim() {
@@ -1470,6 +1498,8 @@ void PdFileOverrideStartup() {
   const auto folder = release_layout ? exe_folder.parent_path() / L"modpack"
                                      : exe_folder / L"assets" / L"DataFiles" / L"override";
   pd::fileoverride::Load(folder, REXCVAR_GET(pd_file_override));
+  // Photo faces (pd_perfect_heads.h): faces.toml beside their files.
+  pd::perfect_heads::Load(folder, REXCVAR_GET(pd_file_override));
   // Custom maps (pd_custom_maps.h): DataFiles\custom_maps next to the override folder
   // (a release: modpack\custom_maps).
   const auto maps = release_layout ? folder / L"custom_maps" : folder.parent_path() / L"custom_maps";
@@ -3228,6 +3258,16 @@ void SimsReadRules() {
   r.log = REXCVAR_GET(pd_sims_log);
 }
 
+// A behaviour for one simulant: its global pd_sims_* setting AND the simulant's own
+// switch (Edit Simulant > Behaviours, pd_sim_profiles.h). `aibot` +4 is its config,
+// which gives the slot the switches are kept by.
+bool SimAllows(const uint8_t* base, uint32_t aibot, pd::sim_profiles::Behaviour b, bool global) {
+  namespace sp = pd::sim_profiles;
+  const int slot = sp::SlotOfConfig(pd::player::LoadU32(base, aibot + pd::sims::kAibotConfig));
+  const bool own = sp::Allows(slot, b);
+  return global && own;
+}
+
 // ---- Game functions the behaviours call --------------------------------------------
 // Each call gets a copy of the hook's context, with its stack moved below `scratch`
 // (the argument space under the game's stack), as Chronos's rewind does.
@@ -3435,6 +3475,11 @@ void PdSimsBotsTick(PPCContext& ctx, uint8_t* base) {
 
     const uint32_t aprop = ch::PropOfChr(base, chr);
     const uint8_t type = sims::Personality(base, aibot);
+    // This simulant's behaviours: the settings, and its own switches.
+    namespace sp = pd::sim_profiles;
+    const bool retreat_on = SimAllows(base, aibot, sp::kRetreat, rules.retreat);
+    const bool retaliate_on = SimAllows(base, aibot, sp::kRetaliate, rules.retaliate);
+    const bool lose_track_on = SimAllows(base, aibot, sp::kLoseTrack, rules.lose_track);
 
     // Retreat: running away, or starting to.
     if (s.retreat_left60 > 0.0f) {
@@ -3457,7 +3502,7 @@ void PdSimsBotsTick(PPCContext& ctx, uint8_t* base) {
     const uint32_t target = SimsTargetChr(ctx, base, scratch, chr);
     // "In combat" = it has a target and sees it (an unarmed simulant fights from its
     // GETITEM task as well, so the task is not checked).
-    if (rules.retreat && !s.retreat_used && type != sims::kTypeKaze && target &&
+    if (retreat_on && !s.retreat_used && type != sims::kTypeKaze && target &&
         pl::LoadU32(base, aibot + sims::kAibotTargetInSight) != 0 && sims::HealthLeft(base, chr) < rules.retreat_health) {
       SimsRunFrom(ctx, base, scratch, chr, pl::LoadVec(base, ch::PropOfChr(base, target) + pl::kPropPos));
       action = sims::kMaRunAway;  // the game leaves this task alone: we end it
@@ -3470,7 +3515,7 @@ void PdSimsBotsTick(PPCContext& ctx, uint8_t* base) {
     }
 
     // Retaliate: hit (in the last second) by an enemy it is not fighting.
-    if (rules.retaliate && s.since_hit60 < 60.0f && s.retaliate_cooldown60 <= 0.0f && type != sims::kTypePeace) {
+    if (retaliate_on && s.since_hit60 < 60.0f && s.retaliate_cooldown60 <= 0.0f && type != sims::kTypePeace) {
       const uint32_t attacker = sims::ChrAtIndex(base, s.attacker);
       const int32_t feud = int32_t(pl::LoadU32(base, aibot + sims::kAibotFeud));
       const bool attacking_it = action == sims::kMaAttack &&
@@ -3499,7 +3544,7 @@ void PdSimsBotsTick(PPCContext& ctx, uint8_t* base) {
     }
 
     // Lose track.
-    if (!rules.lose_track) {
+    if (!lose_track_on) {
       if (s.track_phase != 0 && (action == sims::kMaRunAway || action == sims::kMaGotoPos)) action = sims::kMaMainLoop;
       s.track_phase = 0;
       continue;
@@ -3630,7 +3675,8 @@ void PdSimsMove(PPCContext& ctx, uint8_t* base, bool owner, uint32_t chr, uint32
   const uint8_t action = base[chr + sims::kChrMyAction];
   const bool want =
       !ch::IsDown(base, chr) &&
-      rules.sidestep && sims::Difficulty(base, aibot) >= rules.sidestep_min_difficulty &&
+      SimAllows(base, aibot, pd::sim_profiles::kSidestep, rules.sidestep) &&
+      sims::Difficulty(base, aibot) >= rules.sidestep_min_difficulty &&
       (action == sims::kMaAttack || action == sims::kMaFollow || action == sims::kMaDefend) &&
       int8_t(base[aibot + sims::kAibotDistMode]) == sims::kDistOk &&
       int8_t(base[chr + sims::kChrActionType]) == sims::kActStand &&
@@ -3716,18 +3762,147 @@ void PdSimsScoreWeapon(const uint8_t* base, uint32_t chr, uint32_t weapon, uint3
   namespace sims = pd::sims;
   namespace ch = pd::chr;
   namespace pl = pd::player;
-  if (!sims::g_rules.weapons || !ch::RunsSimulants(base) || !ch::AibotOf(base, chr)) return;
+  namespace sp = pd::sim_profiles;
+  if (!ch::RunsSimulants(base)) return;
+  const uint32_t aibot = ch::AibotOf(base, chr);
+  if (!aibot) return;
+  float factor = 1.0f;
+  // Its favourite weapon (Edit Simulant > Behaviours): scored higher, at any distance.
+  const int slot = sp::SlotOfConfig(pl::LoadU32(base, aibot + sims::kAibotConfig));
+  const int favourite = sp::FavouriteOf(slot);
+  if (favourite != 0 && uint32_t(favourite) == weapon) factor *= sp::kFavouriteFactor;
+  // Weapons by range.
   const sims::Range range = sims::RangeOf(weapon);
-  if (range == sims::Range::kAny) return;
   const int16_t target = pl::LoadS16(base, chr + sims::kChrTarget);
-  if (target < 0) return;
-  const uint32_t tprop = pl::LoadU32(base, sims::kGVarsProps) + uint32_t(target) * sims::kPropSize;
-  const pl::Vec a = pl::LoadVec(base, ch::PropOfChr(base, chr) + pl::kPropPos);
-  const pl::Vec b = pl::LoadVec(base, tprop + pl::kPropPos);
-  const float distance = std::sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z));
-  const float factor = sims::RangeFactor(range, distance);
+  if (range != sims::Range::kAny && target >= 0 &&
+      SimAllows(base, aibot, sp::kWeaponsByRange, sims::g_rules.weapons)) {
+    const uint32_t tprop = pl::LoadU32(base, sims::kGVarsProps) + uint32_t(target) * sims::kPropSize;
+    const pl::Vec a = pl::LoadVec(base, ch::PropOfChr(base, chr) + pl::kPropPos);
+    const pl::Vec b = pl::LoadVec(base, tprop + pl::kPropPos);
+    const float distance =
+        std::sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z));
+    factor *= sims::RangeFactor(range, distance);
+  }
+  if (factor == 1.0f) return;
   const int was = int32_t(*score);
   *score = uint32_t(std::max(0, int(float(was) * factor + 0.5f)));
+}
+
+// ---- Character customization: a simulant's tuning (pd_sim_profiles.h) -------------
+// Aim and reaction come from the simulant's difficulty row in g_BotDifficulties
+// (0x825C07B8, 32 bytes a row, the N64 struct botdifficulty): shootdelay60 (u8 +0),
+// minzerospeed / maxzerospeed (f32 +4 / +8), zerotime60 (u16 +12). The game reads them
+// in bot_update_zero_angle (sub_820C4290, the aim) and bot_tick_unpaused (sub_820C6268,
+// the shot delay), both for one simulant at a time. So just before each call the row of
+// that simulant's difficulty is scaled by its percentages, and just after it the row is
+// put back (PdSimTune / PdSimUntune): every other simulant still reads the game's values.
+// The aim call happens inside bot_tick_unpaused, so the two are kept apart: each saves
+// and puts back only its own fields.
+// Run speed: the result of bot_calculate_max_speed (sub_820C3A08) is scaled where it
+// returns (PdSimRunSpeed). Host only: the host runs the simulants' brains.
+namespace {
+constexpr uint32_t kBotDifficulties = 0x825C07B8;
+constexpr uint32_t kBotDifficultySize = 32;
+struct SimTuneSave {
+  bool active = false;
+  uint32_t row = 0;
+  uint8_t shoot_delay = 0;
+  uint32_t min_zero = 0, max_zero = 0;  // the f32s' bits
+  uint16_t zero_time = 0;
+};
+SimTuneSave g_sim_tune[2];  // [0] the shot delay, [1] the aim fields
+
+// The simulant slot and difficulty row of a chr, or false for a player.
+bool SimTuneRow(const uint8_t* base, uint32_t chr, int* slot, uint32_t* row) {
+  namespace ch = pd::chr;
+  namespace pl = pd::player;
+  const uint32_t aibot = ch::AibotOf(base, chr);
+  if (!aibot) return false;
+  const uint32_t config = pl::LoadU32(base, aibot + pd::sims::kAibotConfig);
+  *slot = pd::sim_profiles::SlotOfConfig(config);
+  if (*slot < 0) return false;
+  const uint8_t difficulty = base[config + pd::sims::kConfigDifficulty];
+  if (difficulty > 5) return false;
+  *row = kBotDifficulties + uint32_t(difficulty) * kBotDifficultySize;
+  return true;
+}
+}  // namespace
+
+// `aim`: before bot_update_zero_angle (the aim fields); else before bot_tick_unpaused
+// (the shot delay).
+void PdSimTune(uint8_t* base, uint32_t chr, bool aim) {
+  namespace sp = pd::sim_profiles;
+  namespace pl = pd::player;
+  SimTuneSave& save = g_sim_tune[aim ? 1 : 0];
+  save.active = false;
+  int slot = -1;
+  uint32_t row = 0;
+  if (!pd::chr::RunsSimulants(base) || !SimTuneRow(base, chr, &slot, &row)) return;
+  const int pct = sp::TuningOf(slot, aim ? sp::kAim : sp::kReaction);
+  if (pct == 100) return;
+  const float f = float(pct) / 100.0f;
+  save.row = row;
+  save.shoot_delay = base[row];
+  save.min_zero = pl::LoadU32(base, row + 4);
+  save.max_zero = pl::LoadU32(base, row + 8);
+  save.zero_time = uint16_t(base[row + 12] << 8 | base[row + 13]);
+  if (aim) {
+    pl::StoreF32(base, row + 4, pl::LoadF32(base, row + 4) * f);
+    pl::StoreF32(base, row + 8, pl::LoadF32(base, row + 8) * f);
+    const uint32_t zt = std::min<uint32_t>(uint32_t(float(save.zero_time) * f + 0.5f), 0xFFFF);
+    base[row + 12] = uint8_t(zt >> 8);
+    base[row + 13] = uint8_t(zt);
+  } else {
+    base[row] = uint8_t(std::min<uint32_t>(uint32_t(float(save.shoot_delay) * f + 0.5f), 255));
+  }
+  save.active = true;
+}
+
+void PdSimUntune(uint8_t* base, bool aim) {
+  namespace pl = pd::player;
+  SimTuneSave& save = g_sim_tune[aim ? 1 : 0];
+  if (!save.active) return;
+  save.active = false;
+  if (aim) {
+    pl::StoreU32(base, save.row + 4, save.min_zero);
+    pl::StoreU32(base, save.row + 8, save.max_zero);
+    base[save.row + 12] = uint8_t(save.zero_time >> 8);
+    base[save.row + 13] = uint8_t(save.zero_time);
+  } else {
+    base[save.row] = save.shoot_delay;
+  }
+}
+
+// bot_calculate_max_speed's result (f1) for `chr`, scaled by its Run Speed.
+double PdSimRunSpeed(const uint8_t* base, uint32_t chr, double speed) {
+  namespace sp = pd::sim_profiles;
+  int slot = -1;
+  uint32_t row = 0;
+  if (!pd::chr::RunsSimulants(base) || !SimTuneRow(base, chr, &slot, &row)) return speed;
+  const int pct = sp::TuningOf(slot, sp::kSpeed);
+  if (pct == 100) return speed;
+  return speed * double(pct) / 100.0;
+}
+
+// Traits (pd_sim_profiles.h): the personality (+111 of the config at `config`) one of
+// the simulant code's "type == N" checks sees. `group` is the trait group the check
+// belongs to (the toml lists each site with its group); -1 is the one check that
+// tests Turtle and Shield together (bot_tick_unpaused's shield). A config that is not
+// a simulant's passes its personality through.
+uint8_t PdTraitSite(const uint8_t* base, uint32_t config, int group) {
+  namespace sp = pd::sim_profiles;
+  const uint8_t type = base[config + 111];
+  const int slot = sp::SlotOfConfig(config);
+  if (slot < 0) return type;
+  uint8_t seen;
+  if (group >= 0) {
+    seen = sp::TraitType(slot, group, type);
+  } else if (sp::TraitType(slot, sp::kSpeedTrait, type) == sp::kTypeTurtle) {
+    seen = sp::kTypeTurtle;
+  } else {
+    seen = sp::TraitType(slot, sp::kWeaponsTrait, type) == sp::kTypeShield ? sp::kTypeShield : sp::kTypeGeneral;
+  }
+  return seen;
 }
 
 // Around the gun tick (bgun_tick_gameplay2, called at 0x820FC798; 0x820FC79C after it):
@@ -6055,6 +6230,11 @@ void PdNetFrameWaitBackoff() {
 // Menu rows the game skips (greyed out or hidden): called from the dialog tick in
 // generated/default (perfect_dark_recomp.8.cpp sub_821C7198). See
 // PerfectDarkApp::MenuItemSkipped.
+// Photo faces: a pick asked for with P is made here, on the game thread (app FacePickOnGameThread).
+void PdFacePickOnGameThread(uint32_t dialog) {
+  PerfectDarkApp::FacePickOnGameThread(dialog);
+}
+
 bool PdMenuSkipScanWanted(uint32_t dialog) {
   return PerfectDarkApp::MenuSkipScanWanted(dialog);
 }

@@ -18,7 +18,7 @@ from pdmap.pads import PadsFile  # noqa: E402
 from pdmap.stages import ARENAS, file_path  # noqa: E402
 
 
-def main(arena_name, out, files="C:/pd-unpack/files"):
+def main(arena_name, out, files="F:/Workspace/pd-unpack/files"):
     arena = next(a for a in ARENAS if a.name.lower() == arena_name.lower())
     read = lambda fid: open(file_path(files, fid), "rb").read()  # noqa: E731
     os.makedirs(out, exist_ok=True)

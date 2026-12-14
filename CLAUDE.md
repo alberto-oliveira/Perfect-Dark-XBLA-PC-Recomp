@@ -45,6 +45,7 @@ This file describes the workflow for perfect dark modding using Claude Code. Som
 - `F:\Workspace\git\pd`: the main clone. `F:\Workspace\git\pd-wt`: the git worktree.
 - `F:\Workspace\pd-clients\`: the test clients, `pd-client` and `pd-client-2` for the clone, `pd-wt-client` and `pd-wt-client-2` for the worktree. Each client's `assets` is a junction to its checkout's `game` folder.
 - `F:\Workspace\pd-models\`: the gun models exported for Blender (`.glb`, `.json`, `images`).
+- `F:\Workspace\pd-unpack\`: the game's files and textures unpacked with pdunpack (`files`, `tex`, `png`, `sheets`), used by the model, map and face tools (moved from `C:\pd-unpack` on 2026-12-10).
 - `F:\share\`: what goes to friends: the friends release ZIPs (`tools\Make Friends Release.bat` copies each new one there) and the installed copies used to test them.
 
 ## Custom maps mod (2026-11-30)
@@ -79,6 +80,13 @@ This file describes the workflow for perfect dark modding using Claude Code. Som
 - Plan: `docs/plans/aim-sensitivity.md`, branch `aim-sensitivity`, worked on in the main clone `F:\Workspace\git\pd` (test clients `F:\Workspace\pd-clients\pd-client`, `F:\Workspace\pd-clients\pd-client-2`).
 - Claude tests everything itself: it builds, runs test copies and scripted scenarios without asking, closes them with `Stop-Process -Name perfect_dark -Force`, commits each step once its scripted test passes, and goes through the steps without waiting for me. All my hands-on tests come at the end, before cleanup and the PR.
 - Before a run, Claude checks that no `perfect_dark` process is running (the `pd-wt` worktree shares the addresses).
+
+## Character customization mod (2026-12-10)
+
+- Plan: `docs/plans/character-custom.md` (research: `docs/research/character-customization.md`), branch `character-custom`, worked on in the main clone `F:\Workspace\git\pd` (test clients `F:\Workspace\pd-clients\pd-client`, `F:\Workspace\pd-clients\pd-client-2`).
+- Same testing rules as the aim sensitivity mod: Claude builds, runs test copies and scripted scenarios without asking, closes them with `Stop-Process -Name perfect_dark -Force`, commits each step once its scripted test passes, and goes through the steps without waiting for me. All my hands-on tests come at the end, before cleanup and the PR.
+- Before a run, Claude checks that no `perfect_dark` process is running (the `pd-wt` worktree shares the addresses).
+- Photo faces are of real people: photos and face files stay out of git and ship only in the private friends ZIP.
 
 ## Ragdoll mod (2026-12-11)
 

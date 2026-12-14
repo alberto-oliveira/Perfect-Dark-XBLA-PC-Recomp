@@ -1,0 +1,64 @@
+# Scenario "charcust-handson" (character customization: the user's check by hand).
+# 2 copies (3 to see the names from a second client), started with
+# -ExtraArgs pd_file_override so the photo faces load. The host gets 4 simulants:
+#   0 "Ripley"   Normal, Targeting Judge, Speed Turtle, favourite Falcon 2
+#   1 "Hicks"    Hard, Nerve Kaze, Run Speed 150%
+#   2 "Vasquez"  Normal, Weapons Fist, Aim Error 200%
+#   3 "Bishop"   Perfect, randomized behaviours, wearing face 0 (head 74)
+# with random looks (any head on any body), then the match starts with the [sims] log
+# on. The roster is the normal one (simulants.toml), so saves made by hand stay.
+# Runs after lobby-host.txt.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant (Normal)
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054                 # Add Simulant (Hard)
+waitmenu 5065
+choose 825DE11C 3
+waitmenu 825DE27C
+pick 5054                 # Add Simulant (Normal)
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pick 5054                 # Add Simulant (Perfect)
+waitmenu 5065
+choose 825DE11C 4
+waitmenu 825DE27C
+simname 0 Ripley
+simname 1 Hicks
+simname 2 Vasquez
+simname 3 Bishop
+simlook 0
+simlook 1
+simlook 2
+simprofile 0 targeting 4  # Judge
+simprofile 0 speedtrait 3 # Turtle
+simprofile 0 favourite 1  # Falcon 2
+simprofile 1 nerve 2      # Kaze
+simprofile 1 speed 10     # Run Speed 150%
+simprofile 2 weapons 3    # Fist
+simprofile 2 aim 15       # Aim Error 200%
+simprofile 3 random
+pokeb 82641663 4A         # simulant 3 (config 0x826414F8 + 3 x 116 = 0x82641654) +15 = head 74 = face 0
+wait 500
+simdump setup
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 2000
+cvar pd_sims_log true
+simdump match
+log charcust-handson: in the match, hands-on from here
