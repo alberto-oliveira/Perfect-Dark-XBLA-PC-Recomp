@@ -127,9 +127,11 @@ person's (the neck rim stays, so the head still meets the body), and every texel
 face is looked up in the photos like a projector, each photo counting by how squarely it
 sees that spot. `face_files.py --shape` then makes the slot's files with the new shape.
 
-Options: `--bald` paints the donor's hair over with skin, for a bald person (hair = texels
-outside the face that are grey, or darker and less colourful than the donor's forehead and
-cheeks; the ears keep their detail): pick a donor with short or little hair (22, 45);
+Options: `--bald` is for a bald, clean-shaven person: the photos also paint the scalp and
+the sides of the face back to the ears (the donor's sideburns and stubble go; the ears keep
+the donor's texture), and what is left of the donor's hair (texels that are grey, darker and
+less colourful, or yellower than the donor's skin) is filled with the skin around it. Pick
+a donor with short or little hair (22, 45, 56; the donor's glasses are never drawn);
 `--strength` (1.0) is how far the head moves toward the measured shape (0.5 = half
 way); `--shade 0-1` (0) replaces the photo's broad light and shadow with the donor's (for a
 photo with hard light); `--skin` as in `make_face.py`. `--preview` renders the new head

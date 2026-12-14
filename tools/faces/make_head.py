@@ -272,14 +272,20 @@ def surface_map(P2, UV, tri, size):
 
 
 def paint(a, donor_img, pos, nrm, to_photo_frame, frame_normal, mid, cams, photos, texture_views,
-          landmark_uv, landmark_residual, oval_uv, eye_uv, skin_uv):
+          landmark_uv, landmark_residual, oval_uv, eye_uv, skin_uv, scalp_y, scalp_ramp, ears):
     """The face texture (upright, donor size): each texel looked up in the photos.
 
     to_photo_frame maps donor-space points into the reconstruction's frame (the front photo's
     pixels); camera v then gives the pixel in photo v. Each photo counts by how squarely it
-    sees the spot (facing^6). Profile photos are also used mirrored, for the far side. The
-    front photo's lookups get a correction that puts the 478 points exactly on the photo's
-    own (the reshaped head only nearly matches them)."""
+    sees the spot (facing^6), but the front photo has priority: the others only count where
+    it sees the surface at a steep angle (their lighting differs, and their shadows would
+    smudge the face). Profile photos are also used mirrored, for the far side. The front
+    photo's lookups get a correction that puts the 478 points exactly on the photo's own
+    (the reshaped head only nearly matches them). With --bald the photos also cover the
+    scalp (above scalp_y, the brows' height plus a margin: above the ears) and the sides of
+    the face up to the ears (a clean-shaven, bald person: the donor's sideburns and stubble
+    go); the ears (ears: their 3D centres and radius) keep the donor's texture, as their
+    shape is the donor's."""
     W, H = donor_img.size
     base = np.asarray(donor_img, float)
     have = np.isfinite(pos[..., 0])
@@ -312,6 +318,8 @@ def paint(a, donor_img, pos, nrm, to_photo_frame, frame_normal, mid, cams, photo
             colours.append(mf.sample(img, p))
             f = facing(A, Nv)
             weights.append(np.clip(f, 0, None) ** 6); seen.append(f)
+    for i in range(1, len(weights)):
+        weights[i] = weights[i] * np.clip((0.85 - front_facing) / 0.35, 0.03, 1)
     # Each other photo's colours moved to the front photo's, over the texels both see well.
     for i in range(1, len(colours)):
         both = have & (weights[0] > 0.3 ** 6) & (weights[i] > 0.3 ** 6)
@@ -330,39 +338,54 @@ def paint(a, donor_img, pos, nrm, to_photo_frame, frame_normal, mid, cams, photo
     ImageDraw.Draw(mask).polygon([tuple(c + (p - c) * np.array([wide, 0.95])) for p in oval_uv], fill=255)
     e = float(np.linalg.norm(eye_uv[0] - eye_uv[1]))
     mask = np.asarray(mask.filter(ImageFilter.GaussianBlur(0.22 * e)), float) / 255
-    mask = np.clip((mask - 0.5) * 2, 0, 1) * have * np.clip(np.max(seen, axis=0) / 0.3, 0, 1)
+    seen_well = np.clip(np.max(seen, axis=0) / 0.3, 0, 1)
+    mask = np.clip((mask - 0.5) * 2, 0, 1) * have * seen_well
 
     # Skin: the photos' colours moved part of the way (--skin) to the donor's, so the face
     # meets the donor's neck and ears without a seam.
     inner = mask > 0.9
+    if a.bald:
+        # A bald scalp is in the photos too: they paint everything above the ears they see,
+        # and the sides of the face back to the ears (the oval made wider), but not the ears.
+        y = np.where(have, pos[..., 1], -np.inf)
+        scalp = np.clip((y - scalp_y) / scalp_ramp, 0, 1)
+        wide_oval = Image.new('L', (W, H), 0)
+        ImageDraw.Draw(wide_oval).polygon([tuple(c + (p - c) * np.array([1.5, 0.95])) for p in oval_uv], fill=255)
+        wide_oval = np.asarray(wide_oval.filter(ImageFilter.GaussianBlur(0.3 * e)), float) / 255
+        centres, radius = ears
+        ear_dist = np.min([np.linalg.norm(np.nan_to_num(pos) - c, axis=-1) for c in centres], axis=0)
+        not_ear = np.clip((ear_dist - radius) / (0.5 * radius), 0, 1)
+        mask = np.maximum(mask, np.maximum(scalp, wide_oval) * not_ear * seen_well * have)
+    # The contrast changes by at most 10%: a freckled or stubbly donor would otherwise
+    # exaggerate every shadow of the photo (a faint upper-lip shadow became a moustache).
     fm, fs = face[inner].mean(0), face[inner].std(0) + 1e-3
     bm, bs = base[inner].mean(0), base[inner].std(0) + 1e-3
-    face = (face - fm) / fs * (fs + (bs - fs) * a.skin) + (fm + (bm - fm) * a.skin)
+    gain = np.clip((fs + (bs - fs) * a.skin) / fs, 0.9, 1.1)
+    face = (face - fm) * gain + (fm + (bm - fm) * a.skin)
     if a.shade > 0:
         # Donor shading: the photo's broad brightness divided out, the donor's multiplied in.
         def lum(x): return x @ np.array([0.299, 0.587, 0.114])
         def blur(x, r): return np.asarray(Image.fromarray(np.clip(x, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(r)), float)
         face = face * ((blur(lum(base), 0.35 * e) + 1) / (blur(lum(face), 0.35 * e) + 1))[..., None] ** a.shade
-    if a.bald:
-        base = bald(base, mask, skin_uv, e)
+    hair = hair_mask(base, mask, skin_uv, e) if a.bald else None
     out = base * (1 - mask[..., None]) + face * mask[..., None]
+    if hair is not None:
+        out = fill(out, hair)
     return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
 
 
 # Plain skin on the donor's face (forehead and cheeks, in mediapipe's numbering): what --bald
-# measures skin on (the whole face would include brows, eyes and lips).
+# compares colours with (the whole face would include brows, eyes and lips).
 SKIN_POINTS = [151, 9, 108, 337, 50, 280, 205, 425, 117, 346]
 
 
-def bald(base, mask, skin_uv, eye_distance):
-    """The donor texture with its hair painted over with skin (--bald).
-
-    Hair = texels outside the face whose colour is far from the donor's skin (in CIELAB,
-    the distance the eye sees), measured on small patches of plain skin (forehead and
-    cheeks: skin_uv). Ears and the neck are skin-coloured, so they stay. The hair is filled from the skin around it: a
-    blur of the kept texels divided by a blur of the "kept" mask (each pass wider), so the
-    fill takes the colour of the nearest skin, plus a little grain so it is not flat."""
-    lab = mf.to_lab(base)
+def hair_mask(base, mask, skin_uv, eye_distance):
+    """Where the donor texture has hair (--bald): texels outside the face (mask < 0.9) whose
+    colour is not skin, compared in CIELAB (the distances the eye sees) with small patches
+    of plain skin on the donor's forehead and cheeks (skin_uv). Judged on a slightly
+    blurred texture, and specks removed, so freckles do not count."""
+    smooth = np.asarray(Image.fromarray(np.clip(base, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(2)), float)
+    lab = mf.to_lab(smooth)
     H, W = base.shape[:2]
     yy, xx = np.mgrid[0:H, 0:W]
     patches = np.zeros((H, W), bool)
@@ -370,43 +393,57 @@ def bald(base, mask, skin_uv, eye_distance):
         patches |= (xx - u) ** 2 + (yy - v) ** 2 < (0.2 * eye_distance) ** 2
     skin = lab[patches]
     # Hair is grey/white (much less colourful than skin: its chroma, the length of a*, b, is
-    # low), or darker than skin AND less colourful (brown hair, its shadows). The ears'
-    # folds are darker too, but still as warm as skin, so they stay.
+    # low), darker than skin AND less colourful (brown hair, its shadows), or more yellow
+    # than skin (blond and brown hair: its hue angle, atan2(b, a), is larger). The ears'
+    # folds are darker too, but as warm and red as skin, so they stay.
     chroma = np.hypot(lab[..., 1], lab[..., 2])
+    hue = np.degrees(np.arctan2(lab[..., 2], lab[..., 1]))
     skin_l, skin_c = np.median(skin[:, 0]), np.median(np.hypot(skin[:, 1], skin[:, 2]))
+    skin_hue = np.median(np.degrees(np.arctan2(skin[:, 2], skin[:, 1])))
     grey = chroma < 0.55 * skin_c
     dark = (lab[..., 0] < skin_l - 12) & (chroma < 0.85 * skin_c)
-    hair = (grey | dark) & (mask < 0.9)
-    hair = np.asarray(Image.fromarray((hair * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(5)), float) / 255 > 0.5
-    keep = (~hair).astype(float)
-
-    def blur(x, r):
-        """Gaussian blur of each channel (radius r = sigma, texels), by FFT on a zero-padded
-        copy (the zeros only matter where the kept mask is blurred alongside)."""
-        h, w = x.shape[:2]
-        pad = int(3 * r)
-        H, W = h + 2 * pad, w + 2 * pad
-        fy, fx = np.fft.fftfreq(H)[:, None], np.fft.rfftfreq(W)[None, :]
-        kernel = np.exp(-2 * (np.pi * r) ** 2 * (fx ** 2 + fy ** 2))
-        out = np.empty_like(x, dtype=float)
-        for i in range(x.shape[-1]):
-            padded = np.zeros((H, W)); padded[pad:pad + h, pad:pad + w] = x[..., i]
-            out[..., i] = np.fft.irfft2(np.fft.rfft2(padded) * kernel, s=(H, W))[pad:pad + h, pad:pad + w]
-        return out
-
-    filled = base.copy()
-    for r in (4, 8, 16, 32, 64):  # small blurs first: the nearest skin wins
-        num = blur(np.concatenate([base * keep[..., None], keep[..., None]], -1), r)
-        est = num[..., :3] / (num[..., 3:] + 1e-6)
-        todo = hair & (num[..., 3] > 0.02) & (filled == base).all(-1)
-        filled[todo] = est[todo]
-    # A little grain, so the filled skin is not flat (the donor's own detail there is hair).
-    grain = blur(np.random.default_rng(0).normal(0, 1, base.shape[:2] + (1,)), 0.7)[..., 0]
-    filled[hair] += 6 * grain[hair][:, None]
-    soft = blur(hair[..., None].astype(float), 2)[..., 0][..., None]
+    yellow = hue > skin_hue + 12
+    hair = (grey | dark | yellow) & (mask < 0.9)
+    img = Image.fromarray((hair * 255).astype(np.uint8))
+    img = img.filter(ImageFilter.MedianFilter(5)).filter(ImageFilter.MaxFilter(5))  # no specks, then a margin
+    hair = np.asarray(img, float) > 127
     print(f'bald: {int(hair.sum())} hair texels painted over')
     if os.environ.get('PD_BALD_MASK'): Image.fromarray((hair * 255).astype(np.uint8)).save(os.environ['PD_BALD_MASK'])
-    return base * (1 - soft) + filled * soft
+    return hair
+
+
+def blur_channels(x, r):
+    """Gaussian blur of each channel of x (H x W x C; sigma r texels), by FFT on a zero-padded
+    copy (zeros outside: fine for the normalised blurs fill() uses)."""
+    h, w = x.shape[:2]
+    pad = int(3 * r)
+    H, W = h + 2 * pad, w + 2 * pad
+    fy, fx = np.fft.fftfreq(H)[:, None], np.fft.rfftfreq(W)[None, :]
+    kernel = np.exp(-2 * (np.pi * r) ** 2 * (fx ** 2 + fy ** 2))
+    out = np.empty(x.shape, float)
+    for i in range(x.shape[-1]):
+        padded = np.zeros((H, W)); padded[pad:pad + h, pad:pad + w] = x[..., i]
+        out[..., i] = np.fft.irfft2(np.fft.rfft2(padded) * kernel, s=(H, W))[pad:pad + h, pad:pad + w]
+    return out
+
+
+def fill(img, hole):
+    """img with the texels in `hole` painted from the colours around them: a blur of the
+    kept texels divided by a blur of the "kept" mask, small blurs first so the nearest
+    colours win (on a bald head: the scalp the photos painted, the skin of the face, ears
+    and neck), plus a little grain so it is not flat."""
+    keep = (~hole).astype(float)
+    filled = img.copy()
+    done = ~hole
+    for r in (4, 8, 16, 32, 64):
+        num = blur_channels(np.concatenate([img * keep[..., None], keep[..., None]], -1), r)
+        todo = ~done & (num[..., 3] > 0.02)
+        filled[todo] = num[todo][:, :3] / num[todo][:, 3:]
+        done |= todo
+    grain = blur_channels(np.random.default_rng(0).normal(0, 1, img.shape[:2] + (1,)), 0.7)[..., 0]
+    filled[hole] += 6 * grain[hole][:, None]
+    soft = blur_channels(hole[..., None].astype(float), 2)
+    return img * (1 - soft) + filled * soft
 
 
 # --- Putting it together -----------------------------------------------------------------------
@@ -497,13 +534,27 @@ def main():
     # 5. The texture.
     pos, nrm = surface_map(P2, UV, tri, (W, H))
     moved = D + field(D)                                         # the points on the new head
+    # With --bald, the photos paint the scalp above this height: the brows' top plus half an
+    # eye distance (the ears end about there).
+    eye_3d = float(np.linalg.norm(moved[468] - moved[473]))
+    scalp_y = float(moved[[105, 334], 1].mean()) + 0.5 * eye_3d
+    # The ears: on each side, the vertices that stick out furthest sideways between the nose's
+    # bottom and the brows (the ears span about that height).
+    band = (P2[:, 1] > moved[2, 1]) & (P2[:, 1] < moved[[105, 334], 1].mean())
+    centres = []
+    for side in (-1, 1):
+        sel = np.where(band & (side * (P2[:, 0] - moved[MIDLINE, 0].mean()) > 0))[0]
+        far = sel[side * P2[sel, 0] >= np.percentile(side * P2[sel, 0], 90)]
+        centres.append(P2[far].mean(0))
+    ears = (centres, 0.4 * eye_3d)
     residual = (points[0][:, :2] - to_frame(moved)[:, :2])[ok]
     print(f'front photo on the new head: {np.linalg.norm(residual, axis=1).mean():.1f} pixels off at the points '
           f'(corrected)')
     profile_views = list(range(1, 1 + len(a.profile)))
     texture = paint(a, donor_img, pos, nrm, to_frame, frame_normal, mid, cams, photos, profile_views,
                     Duv[ok] * np.array([W, H]), residual, Duv[OVAL] * np.array([W, H]),
-                    Duv[[468, 473]] * np.array([W, H]), Duv[SKIN_POINTS] * np.array([W, H]))
+                    Duv[[468, 473]] * np.array([W, H]), Duv[SKIN_POINTS] * np.array([W, H]),
+                    scalp_y, 0.25 * eye_3d, ears)
     texture.save(os.path.join(work, 'face_upright.png'))
     stored = os.path.join(work, 'face.png')
     texture.transpose(Image.FLIP_TOP_BOTTOM).save(stored)       # the game stores textures upside down
