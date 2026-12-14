@@ -260,6 +260,9 @@ current menu, and the selected option of an open dropdown.
   - `face-pick` (1 copy, `-ExtraArgs pd_file_override`, 1+ face): `facepick` on face 0
     (`[faces] picked donor head <its donor>`), carousel head 73 (game head 151: `not in
     donors.json`) and carousel head 6 (game head 7). Leaves head 7 in `face_pick.txt`.
+  - `face-model` (2 copies, `-ExtraArgs pd_file_override`): as `face-check`, plus the
+    client's shots of the host from both sides (`face-model-side-a/b`), for a face whose
+    head mesh was edited in Blender (the host wears the last face).
   - `charcust-handson` (2 copies, `-ExtraArgs pd_file_override`): 4 simulants with names,
     random looks, different traits and tuning, one wearing face 0; starts the match with
     the `[sims]` log on. Play by hand.

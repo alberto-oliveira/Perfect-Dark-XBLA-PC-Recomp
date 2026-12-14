@@ -115,6 +115,29 @@ Then any of the 75 heads could be picked for any body. Simulants have the same d
 - **Profile reload:** leaving Player Setup saves the config to the gamer profile and reads it back (sub_821D9F88 -> sub_821CF4C8). The reader sends a head >= 74 into the camera code (0x821CF58C), which sets it to 0 when no camera file is named; a face's head jumps over that (to 0x821CF68C). The saved head is 7 bits, so faces up to head 127 fit.
 - **Online:** the replicated head variable's range is already 0..255; the face's head number travels as is (the client saw the host's face in the match).
 
+### Blender head probe (2026-12-13): GO
+
+Question: can a face slot use a head shape edited in Blender instead of the donor's?
+Done on face slot 2 ("Probe": the JM face on donor 84):
+
+1. `xblamesh.py glb file_02A5.bin -o head.glb` (the slot's mesh: 3442 vertices, skinned on
+   3 bones, 2 groups: the face and the sunglasses face_files.py collapsed to one triangle).
+   In glTF space (y up) the head spans y 141-166 and the nose tip is at (0.24, 151.8, 14.9).
+2. Headless Blender, `roundtrip.py ... --pull 0.24 151.8 14.9 0 0 6 2.2`: 984 vertices
+   around the nose tip moved up to 6 units forward.
+3. `glb2xbla.py head_edited.glb --template-n64 file_02A4.bin --template-mesh file_02A5.bin
+   --mesh-id 2A5 --file-id 2A4`: 2077 vertices (Blender merges the duplicates), the same
+   1320 face triangles, skin weights kept; the empty sunglasses group stays empty.
+4. Installed as the slot's mesh: the Character dialog and a match (scenario `face-model`,
+   the client looking at the host from the front and both sides) draw the long nose on
+   the body, on both PCs, no crash.
+
+So a custom head = edit the face slot's own mesh (already relinked to the slot's texture)
+and bring it back with the slot's files as the template; no game code. Keep the neck
+vertices and their weights (they meet the body), and stay near the donor's size: hits
+still use the N64 head file. Not tried: a new texture layout (UVs) or size, and a mesh
+made from scratch instead of edited.
+
 ## 4. Per-simulant behaviour switches
 
 ### What exists
