@@ -1,30 +1,8 @@
 # Scenario "outfit-handson" (custom outfits: the user's check by hand, docs/plans/outfits.md).
-# 2 copies, -ExtraArgs pd_file_override, outfit 0 (ADM coat) installed. The host wears
-# ADM's head (face 2) on outfit 0; simulant 0 wears the outfit too (with its own head),
-# simulant 1 is Mr Blonde himself (body 16) for comparison. Then the match starts.
+# 2 copies, -ExtraArgs pd_file_override, outfit 0 (Judge) installed. The host wears
+# ADM's head (face 2) on outfit 0, then the match starts. No simulants.
 # Runs after lobby-host.txt.
 
-pick 825FA258             # Game Settings
-waitmenu 825F9FA4
-pick 58B9                 # Advanced Setup
-waitmenu 825FAF74
-pick 5019                 # Simulants
-waitmenu 825DE27C
-pick 5054                 # Add Simulant (Normal)
-waitmenu 5065
-choose 825DE11C 2
-waitmenu 825DE27C
-pick 5054                 # Add Simulant (Normal)
-waitmenu 5065
-choose 825DE11C 2
-waitmenu 825DE27C
-pokeb 82641508 40         # simulant 0 (config 0x826414F8) +16 = body 64 = outfit 0
-pokeb 8264157C 10         # simulant 1 (0x8264156C) +16 = body 16 = Mr Blonde
-wait 500
-btn b
-waitmenu 825FAF74
-pick 58BD                 # Finished Setup
-waitmenu 825FA134
 pokeb 82641960 40         # the host's body 64 = outfit 0
 pokeb 8264195F 4C         # the host's head 76 = face 2 (ADM)
 wait 500
