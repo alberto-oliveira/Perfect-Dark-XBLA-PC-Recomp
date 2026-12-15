@@ -1,0 +1,87 @@
+# Scenario "outfit-check" (custom outfits, docs/plans/outfits.md): outfit 0 (MP body 64)
+# in the body carousel, on the host and on simulant 0, then in a match the client looks
+# at the host. 2 copies, -ExtraArgs pd_file_override, outfit 0 installed. Runs after
+# lobby-host.txt.
+# Checks: shots outfit-sim-menu / outfit-player-menu (the outfit's model in the menus),
+# the simdump lines (left from body 0 = 64, left again = 60: 61-63 skipped; right = 64),
+# the client's outfit-* shots, the [outfits] log lines of both spawns, and after the
+# host's death and respawn no second load of the outfit's model.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant (Normal)
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+pokeb 82641508 40         # simulant 0 (config 0x826414F8) +16 = body 64 = outfit 0
+pick 5055                 # simulant 0 -> Edit Simulant
+waitmenu 825DE260
+pick 5061                 # Character
+waitmenu 825DE1CC
+wait 2000
+shot outfit-sim-menu
+btn b
+waitmenu 825DE260
+btn b
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+pick 825FA26C             # Player Setup
+waitmenu 825DEAA4
+pokeb 82641960 0          # the host's body 0
+pokeb 8264195F 4C         # the host's head 76 = face 2 (ADM)
+pick 501F                 # Character (opens on the body carousel)
+waitmenu 825DDDF0
+wait 500
+btn left                  # body 0 -> the last entry: the outfit (64)
+wait 2000
+shot outfit-player-menu
+simdump left1
+btn left                  # -> 60 (61-63 are not offered)
+wait 800
+simdump left2
+btn right                 # -> back to the outfit
+wait 2000
+simdump right1
+btn b
+waitmenu 825DEAA4
+wait 500
+btn b
+waitmenu 825FA134
+wait 500
+simdump lobby
+signal poked
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 3000
+simdump match
+tp 3208 -587 1136 90      # Felicity: a room the client can see the host in
+wait 500
+signal host-ready
+waitsignal client-shot {clients} 60
+wait 1000
+# A death and a respawn: the client shoots the host dead; the outfit's model is not
+# loaded again (one more "spawns as" line, no new "file ... -> modeldef" line).
+signal shoot
+waitsignal killed 1 90
+pos host-dead
+wait 4000
+btn a                     # respawn (any button, once the death screen allows it)
+wait 1500
+btn a
+wait 3000
+pos host-respawned
+simdump respawned
+signal respawned
+waitsignal client-respawn-shot 1 60
+bots end
+log outfit-check: done

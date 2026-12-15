@@ -24,6 +24,7 @@
 #include "pd_swap.h"            // the Swap Mine
 #include "pd_file_override.h"   // custom gun models: loose files over packed ones
 #include "pd_perfect_heads.h"   // photo faces as Perfect Heads
+#include "pd_outfits.h"         // custom outfits (new bodies)
 #include "pd_chr.h"             // simulants
 #include "pd_waypoints.h"       // rooms with more than 255 bot waypoints
 #include "pd_ragdoll.h"         // ragdolls
@@ -474,6 +475,105 @@ void PdHookMenuFaceFile(PPCRegister& r27, PPCRegister& r29) {
   if (t_menu_face < 0) return;
   if (r29.u32 == t_menu_donor) r27.u64 = pd::perfect_heads::FileOf(HookBase(), t_menu_face);
   t_menu_face = -1;
+}
+
+// ---- Character customization: custom outfits (pd_outfits.h) --------------------------
+
+// The MP body getters, at their entries (r3 = an MP body number): body id
+// (sub_821CD9E0), name (sub_821CDA78), unlock feature (sub_821CDAA8) and default head
+// (sub_821CDAD8). An outfit's number becomes its donor's, so the game treats an outfit
+// as its donor everywhere (the getters would read past g_MpBodies otherwise).
+void PdHookOutfitBody(PPCRegister& r3) {
+  namespace of = pd::outfits;
+  if (of::SlotOfBody(r3.u32) >= 0) r3.u64 = of::GameBody(r3.u32);
+}
+
+// The body count (sub_821CD9C0, 61 or 62, at its blr): with outfits, the carousel runs
+// up to the last outfit (64 + outfits - 1); the numbers in between (61-63) are not
+// offered (PdHookOutfitAllowed).
+void PdHookBodyCount(PPCRegister& r3) {
+  const int outfits = pd::outfits::Count();
+  if (outfits > 0) r3.u64 = pd::outfits::kFirst + uint32_t(outfits);
+}
+
+// The body carousel (sub_821D59D0), op 21 "can this entry be chosen?" (0x821D5B3C;
+// r31 points at the entry's number): an outfit can; 62 and 63 cannot (they are not
+// bodies of the carousel), nor 61 while the game's own count leaves it out (its flag
+// at 0x82642070 clear). Everything else is the game's check. True = return r3 now
+// (0x821D5B6C).
+bool PdHookOutfitAllowed(PPCRegister& r3, PPCRegister& r31) {
+  namespace of = pd::outfits;
+  uint8_t* base = HookBase();
+  const uint32_t n = LoadU32(base, r31.u32);
+  const int slot = of::SlotOfBody(n);
+  if (slot >= 0) {
+    r3.u64 = slot < of::Count() ? 1 : 0;
+    return true;
+  }
+  if (n == 62 || n == 63 || (n == 61 && base[0x82642070] == 0)) {
+    r3.u64 = 0;
+    return true;
+  }
+  return false;
+}
+
+// Player spawn (player_choose_body_and_head, 0x820F6744) and simulant spawn
+// (0x820CA08C) read the config's body into r3 just before the body id getter: an
+// outfit is noted, and chr model setup (next hook) takes its model. Only the game
+// thread spawns; the note is cleared once used.
+thread_local int t_spawn_outfit = -1;
+void PdHookSpawnOutfit(PPCRegister& r3) {
+  const int slot = pd::outfits::SlotOfBody(r3.u32 & 0xFF);
+  t_spawn_outfit = slot >= 0 && slot < pd::outfits::Count() ? slot : -1;
+}
+
+// chr model setup (sub_82144DB8, N64 body_instantiate_model_to_addr(bodynum, headnum,
+// bodymodeldef, ...)), at its entry: for a spawn that wears an outfit, r5 (the body
+// modeldef; 0 = the donor's from g_HeadsAndBodies) becomes the outfit's own model,
+// loaded the first time in this stage with the model loader spawn uses (sub_82196A58,
+// r3 = the N64 file). The function sizes the model's rwdata itself.
+void PdHookOutfitModel(PPCRegister& r3, PPCRegister& r5) {
+  namespace of = pd::outfits;
+  const int slot = t_spawn_outfit;
+  if (slot < 0) return;
+  t_spawn_outfit = -1;
+  uint8_t* base = HookBase();
+  uint32_t& def = of::g_modeldefs[size_t(slot)];
+  if (!def) {
+    const uint32_t file = of::FileOf(base, slot);
+    PPCContext c = HookContext();
+    c.r3.u64 = file;
+    sub_82196A58(c, base);
+    def = c.r3.u32;
+    REXLOG_INFO("[outfits] outfit {} (\"{}\"): file 0x{:X} -> modeldef 0x{:08X}", slot, of::OutfitOf(slot).name,
+                file, def);
+  }
+  if (def) {
+    REXLOG_INFO("[outfits] body {} spawns as outfit {} (modeldef 0x{:08X} instead of 0x{:08X})", r3.u32, slot, def,
+                r5.u32);
+    r5.u64 = def;
+  }
+}
+
+// The Perfect Head reset (sub_821D0AE8, at its entry): the stage's model memory is
+// being reset, so the outfits' models are loaded again when next needed.
+void PdHookOutfitReset() {
+  auto& defs = pd::outfits::g_modeldefs;
+  int loaded = 0;
+  for (uint32_t d : defs) loaded += d != 0;
+  if (loaded) REXLOG_INFO("[outfits] Perfect Head reset: {} outfit models dropped", loaded);
+  defs.fill(0);
+}
+
+// The menus' 3D character (sub_821C2C18), at 0x821C2F08: r26 = the body's N64 file,
+// just read from g_HeadsAndBodies for the body the getter gave (an outfit's donor);
+// r31 = the menu model, whose byte +12 is the MP body number. An outfit: its own file.
+void PdHookMenuOutfitFile(PPCRegister& r26, PPCRegister& r31) {
+  namespace of = pd::outfits;
+  uint8_t* base = HookBase();
+  const int slot = of::SlotOfBody(base[r31.u32 + 12]);
+  if (slot < 0 || slot >= of::Count()) return;
+  r26.u64 = of::FileOf(base, slot);
 }
 
 // A new simulant (the end of mp_create_bot_from_profile sub_821CE8E0, r29 = its slot

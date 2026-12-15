@@ -211,6 +211,55 @@ that check's group (main.cpp `PdTraitSite`). Personalities: 1 Peace, 2 Shield,
 - **Mystery simulant**: random personality/behaviours, hidden until the match ends.
 - **Kill messages**: a simulant "taunts" in the HUD after a kill (host -> blob -> each PC shows a HUD message).
 
+## 6. Custom outfits (2026-12-14, probe: GO)
+
+Question: can a custom character get a new outfit (a new body), not just a new face?
+Plan: docs/plans/outfits.md; code: src/pd_outfits.h; tool: tools/outfits/outfit_files.py.
+
+- **A body is a `g_HeadsAndBodies` entry** (N64 `body.c`): the chr's body number gives its
+  model file, sex, height, hand model and group. The table has no room (0x98 entries,
+  indexed by number all over the code), so an outfit does not get an entry: like a photo
+  face, it is its donor everywhere and only its model is its own.
+- **The model is passed in:** chr model setup `sub_82144DB8` (N64
+  `body_instantiate_model_to_addr(bodynum, headnum, bodymodeldef, ...)`) uses its
+  `bodymodeldef` argument and only falls back to the table's when it is 0. Callers:
+  player spawn sub_820F69C8 (0x820F6E4C, its own modeldef: the table's cached one or a
+  copy in the player's buffer), simulants via sub_82145448 / `body_instantiate_model`
+  sub_82145290 (0 = the table's), the menus' 3D character sub_821C2C18 (0x821C3070, the
+  file it loaded into its own buffer), and sub_82145B48 (body 108, not a character).
+- **Where the spawns read the config's body:** player_choose_body_and_head sub_820F6650
+  reads config (+16 of `g_PlayerConfigs[currentplayerstats->mpindex]`) at 0x820F6740 and
+  calls the body id getter at 0x820F6744; simulant spawn sub_820CA048 at 0x820CA088 /
+  0x820CA08C (r25 = slot x 116). The menu takes the MP body from its params (menu model
+  +12, `MENUMODELPARAMS_GET_MP_BODYNUM`), calls the getter at 0x821C2EA4 and reads the
+  body's file at 0x821C2F04 (r26).
+- **The MP body getters:** count sub_821CD9C0 = 61, or 62 while the byte at 0x82642070 is
+  set (written by the XBLA-only sub_82259310; it also adds head 73); body id sub_821CD9E0
+  (n <= 62 from g_MpBodies, 63 -> body 0x6B Dr Caroll, else 0x56); name sub_821CDA78,
+  feature sub_821CDAA8 and default head sub_821CDAD8 clamp an unknown number to entry 0.
+  g_MpBodies has 62 entries (61 = the XBLA hidden body 0x98, head 0x97); Mr Blonde is
+  entry 16 (body 0x5B, head 8). The group check sub_821D6CC0 uses the getter; only two
+  unlock functions (sub_8219BA90, sub_8219CB60) read the table directly.
+- **Numbers:** outfits are 64 + i (62 and 63 are taken or garbage, 61 depends on the
+  flag, which can differ between PCs). The body travels online in the same replicated
+  variable class as the head (+2744 / +2840, 0..255) and the profile keeps 7 bits.
+- **The carousel:** the shared body carousel (sub_821D59D0) uses the entry index as the
+  body number (the player handler stores it at 0x821DB2E8). With the count at 64 +
+  outfits and op 21 ("can be chosen", 0x821D5B3C) answering no for 61-63, scrolling skips
+  them: left from body 0 gives the outfit (64), left again 60.
+- **Files:** Mr Blonde's body file 0x4E links one XBLA mesh, 0x9B1 (6642 vertices, 15
+  bones), with two textures: 0x13D7 (1024x512: shoulders and collar, the turtleneck's
+  knit, the trousers) and 0x13D8 (1024x1024: the coat front and back, the sleeves, a
+  hand, a shoe sole). The outfit's copy: file 0x2D0 + 2i linked to mesh 0x2D1 + 2i, its
+  textures in slots 0xD40 + 4i ...
+- **Probe (scenario `outfit-check`):** a checker copy of Mr Blonde as outfit 0: the
+  Character dialog (player and simulant) shows it with ADM's head; in a match the client
+  sees the host in it; a death and a respawn keep it (the respawn reuses the model: no
+  new load). The model is loaded twice per match start (the player reset sub_821016C0
+  calls the Perfect Head reset after the simulants spawned), never more.
+- **Limits:** the name shown is the donor's; first-person hands are the donor's hand
+  model; the shape is the donor's (texture only, as the first faces were).
+
 ## Step 0 checks (when we build it)
 
 1. F3 dump of Player Setup > Character and Edit Simulant > Character: confirm the dialogs 0x825DDDF0 / 0x825DE1CC, that the head carousel row shows, and which heads it offers.
