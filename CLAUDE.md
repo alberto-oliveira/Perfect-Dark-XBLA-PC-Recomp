@@ -103,6 +103,11 @@ This file describes the workflow for perfect dark modding using Claude Code. Som
 - Same testing rules as the aim sensitivity mod: Claude builds, runs test copies and scripted scenarios without asking, closes them with `Stop-Process -Name perfect_dark -Force`, commits each step once its scripted test passes, and goes through the steps without waiting for me. All my hands-on tests come at the end, before cleanup and the PR.
 - Before a run, Claude checks that no `perfect_dark` process is running (the main clone shares the addresses).
 
+## Face refinements (2026-12-14)
+
+- Branch `face-refinements` from `dev`, worked on in the main clone `F:\Workspace\git\pd`: fixes to the photo faces (ADM's head) and the dense-landmark warp for `make_face.py`.
+- Same testing rules as the character customization mod: Claude builds, runs test copies and scripted scenarios without asking, closes them with `Stop-Process -Name perfect_dark -Force`, and commits each step once its scripted test passes. My look at the faces comes at the end, before the PR.
+
 ## Ground-rules
 
 - While this project has been forked from another repository, this project is personal and UNDER NO CIRCUMSTANCES you should do anything that affects the project it has been forked from
