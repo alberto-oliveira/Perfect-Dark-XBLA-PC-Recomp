@@ -255,6 +255,9 @@ current menu, and the selected option of an open dropdown.
     body carousel from body 0 to the left (the outfit, then 60: 61-63 skipped), the host and
     simulant 0 in outfit 0, the client's shots of the host (`outfit-*`), then the client
     shoots the host and looks again after the respawn (`outfit-respawned`).
+  - `outfit-handson` (2 copies, `-ExtraArgs pd_file_override`, outfit 0 installed): the host
+    as ADM in outfit 0, simulant 0 in outfit 0, simulant 1 as Mr Blonde; starts the match.
+    Play by hand.
   - `charcust-handson` (2 copies, `-ExtraArgs pd_file_override`): 4 simulants with names,
     random looks, different traits and tuning, one wearing face 0; starts the match with
     the `[sims]` log on. Play by hand.
