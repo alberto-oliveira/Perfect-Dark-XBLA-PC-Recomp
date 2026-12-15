@@ -473,10 +473,13 @@ address = 0x821CD9E0
 name = "PdHookOutfitBody"
 registers = ["r3"]
 
+# The body name getter's entry: an outfit's own name (a borrowed text id), straight to
+# its `b langGet`.
 [[midasm_hook]]
 address = 0x821CDA78
-name = "PdHookOutfitBody"
+name = "PdHookOutfitName"
 registers = ["r3"]
+jump_address_on_true = 0x821CDAA0
 
 [[midasm_hook]]
 address = 0x821CDAA8
@@ -526,6 +529,18 @@ name = "PdHookOutfitReset"
 address = 0x821C2F08
 name = "PdHookMenuOutfitFile"
 registers = ["r26", "r31"]
+
+# The first-person hands: the gun load and its size check, just after they read the
+# hand file from g_HeadsAndBodies: an outfit's own hands.
+[[midasm_hook]]
+address = 0x8217B2F8
+name = "PdHookOutfitHandsLoad"
+registers = ["r28"]
+
+[[midasm_hook]]
+address = 0x821721D8
+name = "PdHookOutfitHandsSize"
+registers = ["r30"]
 
 # ---- Graphics -----------------------------------------------------------------------
 

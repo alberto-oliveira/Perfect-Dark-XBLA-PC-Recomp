@@ -46,6 +46,11 @@ Research: docs/research/character-customization.md, "6. Custom outfits".
    shirt collar with a red tie). Renders (Blender) first, then the scenario's shots.
    **Done:** `tools/outfits/make_adm_coat.py`, installed as outfit 0; outfit-check passes
    with it (menu, both PCs, respawn).
+2b. **Judge (the user's look, 2026-12-14):** shoes black too; the collar points and the
+   tie modelled (triangles added to the mesh, `--mesh`); first-person sleeves black (the
+   outfit's own hands: file 0x2F0 + 2i, hooks at the gun load 0x8217B2F8 and its size
+   check 0x821721D8); the outfit's own name in the carousel (hook at the name getter's
+   entry, borrowed N64 text ids 0x5130...). outfit-check has first-person shots.
 3. **Docs:** tools/outfits/README.md, the research doc, modpack lines for the friends
    release.
 
@@ -60,7 +65,7 @@ Research: docs/research/character-customization.md, "6. Custom outfits".
 - The outfit in Player Setup > Character and Edit Simulant > Character (carousel order,
   the name shown, the preview), on yourself and on simulants, with ADM's head.
 - In a match, both PCs: the look up close and far, deaths (ragdoll), respawns.
-- First person: the hands/sleeves are the donor's own hand model (Mr Blonde's white
-  sleeves), unless step 2 also gives the outfit its own hands.
-- Known limits of the first version: the turtleneck's shape stays (painted, not
-  re-modelled); the name shown is the donor's ("Mr. Blonde").
+- First person: the black sleeves (they show at the screen's bottom edge in some poses:
+  reloads, two-handed guns, punches).
+- Known limits: the turtleneck's tube stays under the shirt (the collar and tie are
+  added on top); skeleton, animations and hit boxes are Mr Blonde's.

@@ -257,6 +257,21 @@ Plan: docs/plans/outfits.md; code: src/pd_outfits.h; tool: tools/outfits/outfit_
   sees the host in it; a death and a respawn keep it (the respawn reuses the model: no
   new load). The model is loaded twice per match start (the player reset sub_821016C0
   calls the Perfect Head reset after the simulants spawned), never more.
+- **Own name (2026-12-14):** the body name getter sub_821CDA78 reads g_MpBodies[n]+2 (text
+  id) and ends with `b 0x821886E8` (langGet) at 0x821CDAA0. A hook at its entry gives an
+  outfit's borrowed text id and jumps there. Body names end in a line break. The whole
+  text table is loaded all the time; the borrowed ids are N64 PerfectHead Game Boy
+  Camera lines of bank 40 (0x5130, 0x5135, ...: listed in pd_outfits.h).
+- **Own first-person hands (2026-12-14):** g_HeadsAndBodies +16 = the hand file (Mr Blonde
+  0x532, an N64 gun-style model: GUNDL links `group << 12 | mesh` to mesh 0xA04, textures
+  0x152E sleeve and 0x151C hands). Read by the gun load sub_8217B268 (r28 at 0x8217B2EC;
+  0x4E5 Dark Combat hands instead when byte 0x8264BA88 == 1; joined at 0x8217B2F8) and by
+  sub_82172188 (r30 at 0x821721D4), both after sub_820F6650 (g_Vars.currentplayer
+  0x82648BF8+1192, its +112 = the config index). Swapping the file there loads the
+  outfit's hands (they draw normally).
+- **Added geometry (2026-12-14):** new vertices and triangles can be appended to a body
+  mesh's sub-mesh (shift the later sub-meshes' first triangle); a vertex weighted like
+  its nearest body vertex follows the animation.
 - **Limits:** the name shown is the donor's; first-person hands are the donor's hand
   model; the shape is the donor's (texture only, as the first faces were).
 

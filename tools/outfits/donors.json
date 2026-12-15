@@ -1,6 +1,1 @@
-{
- "about": "The MP bodies an outfit can be made from (tools/outfits/README.md): the key is the MP body number (g_MpBodies index), n64 the body's N64 file (g_HeadsAndBodies +2).",
- "bodies": {
-  "16": {"name": "Mr. Blonde", "body": "5B", "n64": "004E"}
- }
-}
+{"bodies": {"16": {"name": "Mr. Blonde", "body": "5B", "n64": "004E", "hands": "0532"}}}

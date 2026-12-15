@@ -480,13 +480,51 @@ void PdHookMenuFaceFile(PPCRegister& r27, PPCRegister& r29) {
 // ---- Character customization: custom outfits (pd_outfits.h) --------------------------
 
 // The MP body getters, at their entries (r3 = an MP body number): body id
-// (sub_821CD9E0), name (sub_821CDA78), unlock feature (sub_821CDAA8) and default head
-// (sub_821CDAD8). An outfit's number becomes its donor's, so the game treats an outfit
+// (sub_821CD9E0), unlock feature (sub_821CDAA8) and default head (sub_821CDAD8). An outfit's number becomes its donor's, so the game treats an outfit
 // as its donor everywhere (the getters would read past g_MpBodies otherwise).
 void PdHookOutfitBody(PPCRegister& r3) {
   namespace of = pd::outfits;
   if (of::SlotOfBody(r3.u32) >= 0) r3.u64 = of::GameBody(r3.u32);
 }
+
+// The body name getter (sub_821CDA78, r3 = an MP body number), at its entry: it reads
+// the body's name text id from g_MpBodies and ends with `b langGet` (0x821CDAA0, r3 =
+// the text id). An outfit jumps there with its own borrowed text id (the name from
+// outfits.toml, filled in by perfect_dark_app.h). True = jump to 0x821CDAA0.
+bool PdHookOutfitName(PPCRegister& r3) {
+  namespace of = pd::outfits;
+  const int slot = of::SlotOfBody(r3.u32);
+  if (slot < 0) return false;
+  if (slot >= of::Count()) {  // not listed: the first donor's name, as its model
+    r3.u64 = of::GameBody(r3.u32);
+    return false;
+  }
+  r3.u64 = of::kNameTexts[slot];
+  return true;
+}
+
+// The first-person hands: the gun load (sub_8217B268, 0x8217B2F8, r28) and its size
+// check (sub_82172188, 0x821721D8, r30) have just read the hand file of the current
+// player's body from g_HeadsAndBodies (+16; for an outfit, its donor's). An outfit with
+// its own hands (file 0x2F0 + 2i in the override) takes those instead. Only the
+// donor's own file is swapped (the gun load picks other hands in some modes).
+void PdOutfitHands(PPCRegister& reg, const char* where) {
+  namespace of = pd::outfits;
+  uint8_t* base = HookBase();
+  const int slot = of::CurrentPlayerOutfit(base);
+  if (slot < 0) return;
+  const uint32_t own = of::HandFileOf(slot);
+  if (!own || reg.u32 != of::LoadU16(base, of::DonorEntry(base, slot) + 16)) return;
+  static uint32_t logged[2] = {};
+  const int i = where[0] == 'l' ? 0 : 1;
+  if (logged[i] != reg.u32 + (own << 16)) {
+    logged[i] = reg.u32 + (own << 16);
+    REXLOG_INFO("[outfits] {}: outfit {} hands 0x{:X} instead of 0x{:X}", where, slot, own, reg.u32);
+  }
+  reg.u64 = own;
+}
+void PdHookOutfitHandsLoad(PPCRegister& r28) { PdOutfitHands(r28, "load"); }
+void PdHookOutfitHandsSize(PPCRegister& r30) { PdOutfitHands(r30, "size"); }
 
 // The body count (sub_821CD9C0, 61 or 62, at its blr): with outfits, the carousel runs
 // up to the last outfit (64 + outfits - 1); the numbers in between (61-63) are not

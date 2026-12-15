@@ -1,6 +1,7 @@
 # Custom outfits
 
-New multiplayer bodies made from one of the game's bodies: same model, own textures.
+New multiplayer bodies made from one of the game's bodies: its skeleton and animations,
+with their own textures, name, first-person hands and (optionally) extra geometry.
 Plan: `docs/plans/outfits.md`. Research: `docs/research/character-customization.md` §6.
 Game side: `src/pd_outfits.h` and the `Outfits` hooks in `perfect_dark_config.toml`.
 
@@ -8,15 +9,18 @@ Game side: `src/pd_outfits.h` and the `Outfits` hooks in `perfect_dark_config.to
 
 Outfit `i` (0-15) is **MP body 64 + i**. It sits left of body 0 in the Character
 carousel (Player Setup and Edit Simulant). In the game it behaves exactly as its
-**donor** (a game MP body: name, default head, animations, hit boxes). Only the model
-is swapped, when a character spawns and in the menu's 3D preview, to the outfit's own
-files:
+**donor** (a game MP body: default head, animations, hit boxes). What is its own:
+the model (swapped when a character spawns and in the menu's 3D preview), the name
+(`outfits.toml`, shown in the carousel; it borrows an unused N64 text id) and, when it
+has them, the first-person hands (swapped when the player's gun is loaded):
 
 | file                              | what                                                      |
 |-----------------------------------|-----------------------------------------------------------|
 | `file_<0x2D0 + 2i>.bin`           | the donor's N64 body file, linked to the mesh below       |
 | `file_<0x2D1 + 2i>.bin`           | the donor's XBLA mesh, drawing the outfit's textures      |
-| `tex_<0xD40 + 4i + k>.bin`/`.hdr` | the outfit's k-th texture (in the donor mesh's order)     |
+| `tex_<0xD40 + 4i + k>.bin`/`.hdr` | the outfit's k-th texture (the body's in its mesh's order, then the hands') |
+| `file_<0x2F0 + 2i>.bin`           | (optional) the donor's first-person hands, linked to:     |
+| `file_<0x2F1 + 2i>.bin`           | the hands' XBLA mesh, drawing the outfit's hand textures  |
 | `outfits.toml`                    | the list: `[[outfit]] name = ".."  donor = <MP body>`     |
 
 All of them go in the override folder (`game/DataFiles/override`) and need the
@@ -28,16 +32,20 @@ goes over the network, the files don't).
 Run them without python's `-I` flag (they need Pillow and numpy from the user packages).
 
 - `outfit_files.py <slot> --donor <MP body> (--checker | --texture HEX=PNG ...) -o <dir>
-  [--name ..] [--install <override folder>]`: makes an outfit's files from upright PNGs
-  at the donor texture's size. A texture not given keeps the donor's picture.
-  `--checker` is the test pattern of the probe. `--install` copies the files and updates
-  `outfits.toml`.
-- `donors.json`: the donors known so far (MP body → body id, N64 file).
+  [--name ..] [--mesh <mesh.bin>] [--hand-texture HEX=PNG ...] [--install <folder>]`:
+  makes an outfit's files from upright PNGs at the donor texture's size. A texture not
+  given keeps the donor's picture. `--checker` is the test pattern of the probe.
+  `--mesh` takes a reshaped copy of the donor's mesh (same bones and textures).
+  `--hand-texture` makes the first-person hands files (only the textures given get the
+  outfit's own slots). `--install` copies the files and updates `outfits.toml`.
+- `donors.json`: the donors known so far (MP body → body id, N64 file, hands file).
 - `blender_body.py`: Blender renders of a body (front, three-quarter, side, back, chest
   close-up), used by the `--preview` of the outfit scripts.
-- `make_adm_coat.py [--slot 0] [--name "ADM coat"] [--preview] [--install <folder>]`:
-  ADM's coat, Mr Blonde's (MP body 16) coat in black with a white shirt collar and a
-  red tie painted over the turtleneck. Its output goes to `tools/outfits/out/adm_coat`.
+- `make_adm_coat.py [--slot 0] [--name Judge] [--preview] [--install <folder>]`:
+  ADM's outfit "Judge": Mr Blonde's (MP body 16) coat and shoes in black, a white shirt
+  over the turtleneck with **modelled** collar points and tie (new triangles laid over
+  the body's surface, each new vertex weighted like the body vertex nearest to it), and
+  black first-person sleeves. Its output goes to `tools/outfits/out/adm_coat`.
 
 ## Making a new outfit
 
@@ -47,13 +55,16 @@ Run them without python's `-I` flag (they need Pillow and numpy from the user pa
 2. Find what each part of a texture is. A Blender render of the body with one texture
    tinted shows it. `make_head.surface_map` gives each texel's 3D point, so a script can
    paint by position on the body (as `make_adm_coat.py` does for the collar and tie).
-3. Paint the PNGs, then `outfit_files.py ... --install game/DataFiles/override`.
+3. Paint the PNGs, then `outfit_files.py ... --install game/DataFiles/override`. New
+   geometry: add triangles to a copy of the mesh (`make_adm_coat.py`'s `Builder` lays
+   sheets over the surface) and give it with `--mesh`.
 4. Check: `"tools\Build and Test.bat" -Copies 2 -Monitors 2,3 -Mute -Scenario
    outfit-check -ExtraArgs pd_file_override` (it expects the outfit in slot 0).
 
 ## Limits
 
-- The name shown is the donor's (outfits have no name of their own in the menus yet).
-- First person: the hands and sleeves are the donor's own hand model.
-- Only textures change: the shape stays the donor's (ADM's collar is painted on the
-  turtleneck).
+- The skeleton, animations and hit boxes stay the donor's; geometry can be added but
+  the body's own shape is kept (ADM's shirt still has the turtleneck's tube under its
+  collar).
+- At most 4 textures per outfit (body and hands together).
+- The name is only the carousel's (in a match, players show their own names).
