@@ -15,7 +15,7 @@
 # 0x2A0-0x2C3 and 0xD20-0xD31, the custom weapons 0x271-0x28E and 0xD01-0xD12).
 #
 # Usage:
-#   python -I tools/outfits/outfit_files.py <slot> --donor <MP body> (--checker |
+#   python tools/outfits/outfit_files.py <slot> --donor <MP body> (--checker |
 #          --texture <donor texture hex>=<png> ...) -o <dir> [--name <name>]
 #          [--install <override folder> ...]
 # A texture not given keeps the donor's own picture (copied into the outfit's slot).
@@ -160,10 +160,10 @@ def main():
             Image.open(given[t]).transpose(Image.FLIP_TOP_BOTTOM).save(stored)
             image = [stored]
         else:  # the donor's own picture (textures.py exports it as stored)
-            subprocess.check_call([sys.executable, '-I', os.path.join(MODELS, 'textures.py'), a.raw,
+            subprocess.check_call([sys.executable, os.path.join(MODELS, 'textures.py'), a.raw,
                                    os.path.join(a.unpack, 'tex'), tmp, f'{t:X}'], stdout=subprocess.DEVNULL)
             image = [os.path.join(tmp, f'tex_{t:04X}.png')]
-        subprocess.check_call([sys.executable, '-I', os.path.join(MODELS, 'texpack.py'), a.raw, f'{slot:X}', *image,
+        subprocess.check_call([sys.executable, os.path.join(MODELS, 'texpack.py'), a.raw, f'{slot:X}', *image,
                                '--slot', f'{t:X}', '-o', os.path.join(a.out, f'tex_{slot:04X}.bin')])
         names += [f'tex_{slot:04X}.bin', f'tex_{slot:04X}.hdr']
     print(f'outfit slot {a.slot} = MP body {64 + a.slot} (donor MP body {a.donor}, {d["name"]}): N64 file '

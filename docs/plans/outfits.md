@@ -40,10 +40,12 @@ Research: docs/research/character-customization.md, "6. Custom outfits".
    body carousel goes left from body 0 (expect the outfit, then 60: 61-63 skipped), the
    host wears the outfit, simulant 0 too; in a match the client looks at both. Expect: the
    checker body in the menu and on both PCs, the head on it, no crash. If the model swap
-   or the carousel does not work, stop and report.
+   or the carousel does not work, stop and report. **Done: GO** (f2efe55).
 2. **ADM's coat:** the two textures painted from Mr Blonde's (coat and trousers black with
    their folds kept, buttons and shoes kept, the turtleneck's knit painted as a white
    shirt collar with a red tie). Renders (Blender) first, then the scenario's shots.
+   **Done:** `tools/outfits/make_adm_coat.py`, installed as outfit 0; outfit-check passes
+   with it (menu, both PCs, respawn).
 3. **Docs:** tools/outfits/README.md, the research doc, modpack lines for the friends
    release.
 
