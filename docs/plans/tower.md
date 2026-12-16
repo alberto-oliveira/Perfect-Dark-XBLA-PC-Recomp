@@ -1,0 +1,166 @@
+# Tower: a custom map of stacked arenas over an abyss
+
+## Context
+You drew a tower of three halls stacked on top of each other, each smaller than the one below, with open arenas on their roofs, glass rings around them and towers at the sides. Its look comes from the Skedar and Ruins arenas. After two Blender rounds the design is the v3 mockup, `tools/maps/mockups/tower/make_tower_v3_blend.py` (`tower_v3.blend` / `.obj`, branch `tower`, worktree `F:\Workspace\git\pd-wt`).
+
+Your choices (2026-12-14 / 15):
+- **Look:** walls and doors in the Skedar and Ruins styles.
+  - The sky is the Skedar arena's: `sunny`, the same skybox as stage 0x32.
+- **Four towers:**
+  - W and S are ladder towers.
+  - E and N are lift towers.
+- **Rings:**
+  - Ring 1 (level 12) is a square that touches the towers.
+  - Rings 2 and 3 (levels 24 and 35) are diamonds turned 45 degrees. Their corners land on stone balconies by doors in the towers' sides.
+- **Ring pieces:** each ring has 8 pieces. A hand-picked scatter of them is stone or bulletproof glass, and the rest is breakable glass.
+- **Windows:** breakable windows in Halls 1 and 3. Hall 2's walls are all bulletproof glass.
+- **Testing:** the aim sensitivity rules.
+  - I build, run copies and scenarios without asking, close them with `Stop-Process -Name perfect_dark -Force`, and commit each step once its scripted test passes.
+  - Your hands-on tests come at the end, before cleanup and the PR.
+  - The `pd` clone shares the copies' addresses: no `perfect_dark` may be running before a run.
+
+## Layout
+Coordinates are as in the map scripts: 1 unit = 1 cm, +x = east, +z = north, y up. Blender's +Y is the game's +z, and Blender's height is y.
+
+| Floor y | Central room | Half width | Around it |
+|---|---|---|---|
+| 0 | the abyss (deadly floor) | | tower bases, pillars |
+| 1200 | Hall 1 (Ruins) | 1600 | ring 1 (square, 2000..2240 out), bridges |
+| 1800 | Arena 1 (Hall 1's roof) | 1600 | open edge |
+| 2400 | Hall 2 (bulletproof glass walls) | 1200 | ring 2 (diamond), bridges |
+| 3000 | Arena 2 | 1200 | open edge |
+| 3500 | Hall 3 (Skedar) | 800 | ring 3 (diamond), bridges |
+| 4100 | the Crown (open to the sky) | 800 | crystal above, elevator hut |
+| 4600 | tower tops (perches) | | |
+
+The four rock pillars stand at (±700, ±700) from the abyss to the Crown.
+
+## How it is built (`tools/maps/maps/tower.py`)
+
+**Rooms (31):**
+- **The 6 central rooms**, stacked and touching each other (no slab gaps).
+  - Arena 1 and Arena 2 have a ceiling texture: what stays of it after the openings to the air above is the underside of the hall above.
+  - The Crown has no ceiling.
+- **The abyss:** one room (±3200, y 0..1200) with a deadly floor. Its ceiling, under Hall 1, is Hall 1's underside.
+- **The outside air:** for each of the 6 levels, the ring of space between the central room and the map's edge (±3200), made of 4 boxes.
+  - The N and S boxes run the full width, and the E and W boxes fit between them.
+  - Their inner wall is the hall's facade, 40 out (the wall's thickness) at the hall levels, or touching at the open arena levels.
+  - Their outer sides are open (invisible barriers far out at ±3200).
+  - The top level has no ceiling.
+- **Openings:** every pair of touching air rooms, and every arena or Crown edge, is joined over the whole face they share, by a helper (`join_open`). Nothing walls off a fall: you walk off an edge and drop to the ring below or to the abyss.
+
+**Solids across rooms:**
+- A helper `place_block(lo, hi, ...)` puts a block into whichever air rooms it crosses, cut at their boundaries. The cut faces are not drawn: a new `skip=` on `Room.block`.
+- `place_slab(polygon, y, thick, ...)` does the same for a flat slab of any convex outline (the diamonds' stone pieces).
+  - It clips the outline to each room's box.
+  - Its top is floor, its sides are walls, its bottom is drawn only.
+  - It needs a new `Room.slab` solid.
+
+**Towers:**
+- They are hollow, built from blocks inside the air rooms, like Spires' chasm towers:
+  - 4 x 4 m, walls 40 thick
+  - a doorway towards the middle at every level it serves
+  - side doorways onto the balconies at 2400 and 3500 (and the E tower's south side at 1200)
+- **Ladder towers (W, S):**
+  - A floor at each level and a hatch at the back.
+  - The ladder sits on a post under the hatch's inner edge, facing the back wall, as on Spires' roof ladders. The climber steps forward off the top, and the bots can climb it.
+  - A parapet guards the top hatch.
+- **Lift towers (E, N):** a shaft with a platform lift stopping at 1200, 2400, 3500 and 4600.
+  - The lift needs a new `Map.lift_at`: a lift with no rooms to cut holes through, because the shaft is all air.
+  - The bots wait for it on the bridge at each door and on the perch at the top.
+
+**Rings:**
+- **Breakable glass:** Grid's glass floor (`Map.glass_pane`).
+- **Diamond glass panes:** the same object turned 45 degrees (new: `Map.glass_pane(..., angle=)`; the pad's up vector turned about y).
+- **Stone pieces:** blocks (ring 1) or `place_slab` (the diamonds).
+- **Bulletproof pieces and Hall 2's walls:** Grid's glass made unbreakable with the object flag OBJFLAG_INVINCIBLE (0x4). It is untested: step 1's probe decides.
+  - If it fails, the bulletproof pieces become steel grating (solid floor), and Hall 2 keeps breakable windows with a lower glass band of steel.
+
+**Bot paths on diagonal floors:**
+- Waypoints on a floor that isn't axis-aligned are sampled along the face's own axes and kept 70 from its edges. Now they use the bounding box, which would miss a thin diagonal strip.
+- The diagonal glass panes join the bots' floors as polygons.
+- Axis-aligned faces keep today's sampling, so the Atrium and Spires export unchanged.
+
+**The elevator:**
+- Grid's elevator from Hall 1 up through Arena 1, Hall 2, Arena 2 and Hall 3 to the Crown.
+- It stops at 4 rooms (the engine's limit); the shaft is closed where it passes the arenas.
+- It needs a new `Map.elevator(..., through=)`: rooms the shaft passes with no doors.
+
+**Mechanics:**
+- **Stairs:**
+  - Hall 1 → Arena 1 along the north wall's west half.
+  - Hall 2 → Arena 2 along the south wall's west half.
+- **Ladder:** Hall 3 → the Crown, on a post, beside the north door.
+- **Teleporters:**
+  - T1: Hall 1's north-west corner → Arena 2, north side.
+  - T2: Hall 2's east side → the Crown.
+- **Jump pads:** on the E tower's south balconies (1200, 2400, 3500), each throwing you up to the level above: Arena 1, Arena 2, the Crown.
+- **Crystal:** a floating Skedar crystal over the Crown: stacked blocks that don't collide, lit violet.
+
+**Spawns and weapons:**
+- 13 spawns, as in v3.
+- 16 weapon spots (the engine's limit; v3 had 18, and the N and S tower tops lose theirs).
+- Spots 4, 5, 10 and 11 hold the strong weapons (slots 5 and 6), so they go out on the rings and the towers.
+
+**Textures:**
+
+| Where | Textures |
+|---|---|
+| Hall 1, towers (Ruins) | sandstone walls (0x2E7/0x2E9), stone-brick floors (0xA5), dark carved metal bands (0x2EF), carved grey ceilings (0x28A) |
+| Arenas, Hall 3, Crown (Skedar) | carved sand floors (0x28E/0x290/0x28F), dark carved walls (0x28D/0x28B) |
+| Rock pillars | Ruins' rock (0x28C) |
+
+These are picked from the contact sheets and checked on screenshots in step 6.
+
+**Slot:** `custom_maps/tower`:
+- Tower takes Arena row 29 and stage 0x3F.
+- The Sniper Range (`zz_range`) moves to row 30 and stage 0x40, so `snipe-handson` is updated.
+
+## Steps
+Each step ends with an export (`report.txt` free of new warnings) and a scripted run. I commit it when the run passes.
+
+1. **Probe: the new pieces, on a small test map** (`zz_tower_probe`, a script in `tools/debug-bank/`; its folder isn't shipped). Scenario `tower-probe` (2 copies):
+   - **a.** A glass floor pane turned 45 degrees between two rooms: stand on it, walk its length (by `pos`), shoot it out from beside it (the player falls).
+   - **b.** Unbreakable glass: a floor pane and a window with OBJFLAG_INVINCIBLE.
+     - Shot with the Falcon and the Dragon's grenade, they stay; logged with `pos`/screenshots.
+     - Does a shot pass through or stop? (screenshot of the impact)
+     - The other copy sees it unbroken.
+   - **c.** A diagonal stone slab cut across two rooms: walk on it, walk into its sides (a wall), no flicker at the cut.
+   - **d.** The elevator through two doorless rooms between stops, and a 4-stop lift in one tall room.
+   - **e.** Bots (2 MeatSims) cross the diagonal glass and the slab (`bots` positions over time).
+
+   **Go/no-go:**
+   - If a turned glass pane doesn't work (wrong place or size, can't stand on it), I stop and report. The fallback is diamonds made of stone slabs only.
+   - If (b) fails, the steel fallback above applies, and I tell you.
+2. **The shell:**
+   - the abyss, the central rooms, the air rooms and their openings
+   - the halls' walls, doors, windows and Hall 2's glass walls
+   - the pillars, the stairs and hatches, the sky
+   - Scenario `custom-tower` (2 copies): screenshots from every level inside and out, a walk off the Arena 1 edge onto ring 1's level, a fall into the abyss.
+3. **The towers:** both kinds, the balconies, the bridges and the three rings with their piece kinds.
+   - Scenario: up every ladder tower storey, the lifts' 4 stops, across each ring side (diagonals by `tp` to the balcony, then walking).
+   - Shoot out a breakable ring piece (the player falls).
+   - Shoot at a bulletproof one (it stays).
+4. **The mechanics:**
+   - the elevator (4 stops), the Crown ladder, the teleporters, the jump pads
+   - spawns, weapons, the crystal, the lights
+   - Scenario: each of them.
+5. **Bots:** `custom-tower-bots` (2 copies, 4 MeatSims, a few minutes).
+   - No still stretches; no islands in the report.
+   - `metrics.py --map tower` against the arenas we like.
+6. **Look pass:** textures and lights from screenshots.
+   - The `tower-handson` scenario: it takes you to the match start, with no simulants.
+   - Then your hands-on test (visuals, flow, fun), with the friends release in mind.
+7. **Cleanup and PR to `dev`:**
+   - The probe map and scenario go to `tools/debug-bank/`.
+   - `BLENDER.md` / `README.md` gain the new primitives (turned glass, slabs, `lift_at`, elevator `through`, unbreakable glass).
+   - `snipe-handson` moves to row 30.
+
+## Risks
+- **The turned glass object:**
+  - The game may place or collide a pad turned about y differently.
+  - A long pane spanning two air rooms may be drawn only from one: then the panes are cut at room boundaries.
+  - Step 1 checks both.
+- **Unbreakable glass:** OBJFLAG_INVINCIBLE may not reach the glass break code (`obj_damage`'s glass branch at 0x82220CF0). A hook could force it, but I'd ask before adding C++.
+- **Many rooms visible at once:** from outside, most of the 31 rooms are visible together. The frame rate and the room-draw limit are checked on screenshots and in the log in step 2. If it's a problem, the air levels can be merged into taller boxes.
+- **Vertex limit per room:** about 5,400 vertices, a problem for the air rooms full of tower blocks. `Map(cell=360)` as in Spires, and the report warns.
