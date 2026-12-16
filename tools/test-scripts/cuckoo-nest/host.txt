@@ -1,0 +1,62 @@
+# Scenario "cuckoo-nest" (2 copies): nests and the Brood (docs/plans/cuckoo.md R3). With the
+# host's pd_cuckoo_nest_life 8 and pd_cuckoo_max_nests 2:
+# (1) the host's Egg lands on the corridor's far wall (a nest); the client walks up to it and
+#     is cuckooed ("cuckooed by Zqhost (a nest)"; the egg gone on both PCs);
+# (2) another nest is left alone: after 8 s it goes ("the nest's time is up", gone on both);
+# (3) three nests in a row: the first goes when the third lands ("one nest too many");
+# (4) a Brood lands about 250 units down the corridor, between the host and the client: it
+#     hatches 1.5 s after the throw and cuckoos both ("a Brood"; the host by its own).
+# Runs after lobby-host.txt.
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+cvar pd_cuckoo_nest_life 8
+cvar pd_cuckoo_max_nests 2
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+give 0x43
+equip 0x43
+wait 2500
+waitsignal away 1 60
+tp -423 -600 603
+look 90 0
+wait 700
+log cuckoo-nest: (1) a nest on the far wall
+trig 0 255 60
+wait 2500
+signal nest1
+waitsignal walked 1 60
+wait 3000
+log cuckoo-nest: (2) a nest left alone
+look 90 0
+wait 500
+trig 0 255 60
+wait 11000
+log cuckoo-nest: (3) three nests, at most 2
+look 85 0
+wait 300
+trig 0 255 60
+wait 1500
+look 95 0
+wait 300
+trig 0 255 60
+wait 1500
+look 90 5
+wait 300
+trig 0 255 60
+wait 3000
+waitsignal client-back 1 90
+log cuckoo-nest: (4) a Brood between the host and the client
+btn rb
+wait 1500
+look 90 10
+wait 300
+trig 0 255 60
+wait 3500
+pos host-after-brood
+shot nest-host-brood
+signal done
+wait 2000
+log cuckoo-nest: END
