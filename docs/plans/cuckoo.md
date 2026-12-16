@@ -19,8 +19,8 @@ then stuck raising it. Here the egg is a clock bomb.
 - **When it strikes:** a large explosion where the carrier is. The carrier and anyone near them
   are hit, and the kills go to whoever handed the clock over (the egg's shooter for the first
   carrier). A carrier killed early (shot by anyone) blows up on the spot, with the same credit.
-- **Everyone else** sees who carries a clock (the carrier holds it in hand, with a pulsing orange
-  overlay and a marker), and hears it tick.
+- **Everyone else** sees who carries a clock: the carrier holds it in hand, and a brass dial
+  marker floats over them. The carrier has a walnut and brass countdown box on screen.
 
 **Why not just kill?** One egg takes the victim's guns away at once (a sniper or a Chronos
 player is neutralised mid-fight), turns them into a missile aimed at everyone *else*, and usually
@@ -36,42 +36,49 @@ you before the clock strikes; if they do, you're stuck with it and can't pass it
 - **Secondary "Brood":** a lobbed egg that bounces, then hatches after 1.5 s. Every player in its
   radius with a clear line to it is cuckooed, the shooter too (risk). It costs 2 eggs.
 
-### Name and look
-- Launcher: **Cuckoo**. Its own model, built on the Devastator (weapon 0x17): walnut wood and brass,
-  a clock face on the drum, a little gabled cuckoo-house roof on top, and two pine-cone weights
-  hanging on chains under the barrel.
-- Egg: a cream egg with brown speckles (its own small model).
-- **Cuckoo Clock** (the carried item): a cuckoo-clock house held in the fist (first person: the
-  Unarmed hands with the clock; third person: the clock in the carrier's hand).
+### Name and look (built: tools/models/make_cuckoo.py)
+- Launcher: **Cuckoo**, built on the Devastator (weapon 0x17): walnut wood with a grain and brass,
+  its grenade rounds cream eggs, a clock face on each side, a low gable roof on top with the
+  bird on its ridge, and two pine-cone weights hanging on chains under the front.
+- Egg: a cream egg with brown speckles, in place of the remote mine look the thrown eggs had.
+- **Cuckoo Clock** (the carried item, from the Combat Knife): the blade is taken off and a small
+  cuckoo-clock house with a dial on each of its four sides stands on the handle.
 
-## How it works online (who decides what)
+## How it works online (as built)
 
-The approach is the Swap Mine's, which is proven on 3 copies:
-- Thrown objects are copied to every PC at the same address with the same sync id and land on the
-  same spot (pd_swap.h). Eggs are thrown weapon objects of the Cuckoo's number.
-- **The egg's owner's PC decides** direct hits, nest triggers and Brood hatches (its copy is the
-  truth), and tells each victim's PC with a **marked hit** (a tiny chr_damage_by_laser hit sent
-  as "disarm + blur code"; told apart from the Swap Mine/Chronos/sniper marks by the attacker
-  holding the Cuckoo). A victim on the owner's own PC (itself, or a simulant on the host) is
-  handled directly. An egg that is used up goes away on every PC with the explosion message's
-  sync id (a small "pop"), or each PC deletes its copy.
-- **The carrier's own PC** owns the carry: it forces the Clock, counts the fuse, boosts its
-  player, and makes the explosion (credit = the giver's chr index, as the Swap Mine's blast).
-- **The pass** is a real punch. The punch's hit reaches the victim's PC (melee hits are replayed
-  there, research T2): a hit from a player who holds the Clock = "you got it". The passer's PC sees
-  its own punch at chr_damage (attacker = its player, gset weapon = the Clock) = "I'm free". The
-  no-pass-back rule is checked on both sides with facts both PCs have (who gave it to whom, and
-  whether by egg or by punch).
-- Everyone sees the carrier holding the Clock: the held weapon number is replicated, so every PC
-  draws the overlay, marker and ticking from it.
+- **Eggs** are thrown-weapon objects (copies of the remote mine's throw), made on every PC at the
+  same object and sync id; they land on the same spot. obj+95 says which throw made it (0 Egg,
+  1 Brood).
+- **Each PC decides for its own player** (and the host for the simulants): "an egg is stuck in
+  me", "a nest is near me", "a Brood that hatched sees me". The PC that uses an egg up pops it
+  everywhere with an explosion message (blast type 15, carrying the egg's sync id); a Brood
+  hatches on every PC from its own copy, which then deletes it.
+- **The pass** is a real punch (the Clock's slash, 0.02 damage): the game runs chr_damage on both
+  the puncher's and the victim's PCs (gset weapon = the Clock), so the puncher's PC says "I'm
+  free" and the victim's PC says "I have it". The pass-back rule is checked on both PCs from facts
+  both have (who gave it to whom, and how).
+- **The strike** is an explosion owned by the carrier's own PC: the game applies an explosion's
+  damage to players only on the PC whose player owns it, so the carrier's PC makes it and, for
+  1.5 s, relabels the player-hit messages it sends (attacker = itself) as coming from the giver
+  (hook at 0x8212A598). The carrier dies by chr_damage_by_dizziness with the giver as the shooter,
+  so the kill is the giver's.
+- **Simulants** (the host's): a cuckooed simulant is given the Clock, locked to it
+  (botinv_tick hook), runs at someone and punches. Its eggs break on impact instead of sticking,
+  so a simulant's egg that breaks within 70 units of a body cuckoos that body.
+- The Clock never drops as a pickup (death drop hook at 0x82221C94); a loose one is deleted.
 
-## Ids (to check in step 1)
-- Launcher: weapon 0x43 (Research Tape, solo only). Clock: weapon 0x45 (a keycard, solo only).
-- Text ids, model numbers, files, texture slots: free ones found in step 1.
-- Function bits: the next two spare (custom index 6, 7 -> weapons 42, 43).
-- Host blob "CUCK", cvars `pd_cuckoo_*`, debug tag `TEMP_CUCKOO`, debug-bank file `tools/debug-bank/cuckoo.cpp`.
+## Ids (as built)
+- Launcher: weapon 0x43 (the Research Tape, solo only), MP table index 53; name text 0x4CDC
+  (the AutoSurgeon's). Clock: weapon 0x45 (a keycard, solo only), index 54, not offered in the
+  slots; name text 0x4CDD (the Skedar Bomb's). Function texts: 0x4C8E "Egg", 0x4C8F "Brood",
+  0x4C90 "Pass It On". Function bits: weapons 42 and 43.
+- Model files 0x28F-0x298, texture slots 0xD13-0xD17, borrowed model numbers 0x1A4 (launcher),
+  0x1A6 (egg), 0x1A2 (Clock): solo-only objects of a gun's scale, in no weapon's third-person
+  table entry and no MP pickup (0x197/0x198 looked free but are third-person models).
+- Host blob "CUCK" (13 values), cvars `pd_cuckoo_*`, debug tag `TEMP_CUCKOO`, debug-bank file
+  `tools/debug-bank/cuckoo.cpp`.
 
-## Steps (each committed once its scripted test passes)
+## Steps (each committed once its scripted test passes; all done up to the hands-on, 2026-12-16)
 0. Branch, this plan, CLAUDE.md section, memory.
 1. Static research: free ids; the throw from a Devastator look (fire animation, muzzle), throw
    speed/aim (CALCULATETRAJECTORY), the replay of a remote throw; inventory give/equip/remove;
@@ -94,16 +101,22 @@ The approach is the Swap Mine's, which is proven on 3 copies:
 9. **Hands-on** scenario `cuckoo-handson` (2 copies, no simulants, everyone given the Cuckoo),
    docs notes, the user's test. Then cleanup (TEMP_CUCKOO -> debug bank) and PR to dev.
 
-## Debug hooks and functions planned (TEMP_CUCKOO)
-- Logs: egg made/stuck/parent, marked hit sent/received, carry start/end (cause, giver, fuse
-  left), pass sent/received/refused, explosion (owner, credit), death drop skipped.
-- Cvars: `pd_cuckoo_test_selfegg` (cuckoo own player at once), `pd_cuckoo_test_fuse` (override fuse),
-  `pd_cuckoo_test_punch <player>` (scripts: face + punch), `pd_cuckoo_test_dump` (carry state).
-- Test-script verbs from earlier work: give/equip/face/tp near/aimat/trig/btn/pos/log.
+## Debug code (TEMP_CUCKOO, to the debug bank at cleanup)
+- Logs: "TEMP egg gone" (an egg that left the list), "TEMP death of X: the game's shooter is Y"
+  (in PdSwapCredit). The `[cuckoo]` lines (cuckooed by, passed, refused, the clock strikes, the
+  Clock left the inventory) stay: one line per event.
+- The `cuckoo-botwatch` scenario. No test cvars were needed: the scripts aim and fire with the
+  existing verbs (give/equip/tp near/aimat/trig/pos/shot).
+
+## Known limits
+- Simulants' eggs break on impact instead of sticking (handled by the 70-unit rule above); a
+  cuckooed simulant gets no speed boost.
+- The Clock shows no ticking sound.
 
 ## Tests by the user at the end (hands-on)
 2 copies (`cuckoo-handson`): the launcher's feel (egg speed, aim, Brood arc), the carry (the
 pressure of the fuse, the boost, how readable the HUD is), passing by punching (reach), the
-explosion size, the look of the launcher/egg/clock, the sounds, and whether hitting is worth more
-than killing. Defaults to judge: fuse 12 s / pass 7 s, boost, explosion type, nest radius 120 /
-life 20 s, Brood radius 250 / 1.5 s.
+explosion size, the look of the launcher/egg/clock, and whether hitting is worth more than
+killing. Defaults to judge: fuse 12 s / pass 7 s, speed 130%, strike blast type 12, punch reach
+110, nest radius 110 / life 20 s / 3 a player, Brood radius 260 / 1.5 s / 2 eggs, 4 eggs a
+pickup (all in the Cuckoo section of the weapon settings and the F8 menu).

@@ -182,6 +182,9 @@ current menu, and the selected option of an open dropdown.
     -bots, -skin, -trails, -heat, -crouch) used the removed test switches; they are in
     `tools/debug-bank/sniper-scenarios/`.
 - The Cuckoo (0x43, and its Clock 0x45, `src/pd_cuckoo.h`; docs/plans/cuckoo.md):
+  - `cuckoo-handson` (2 copies, `-ExtraArgs pd_file_override`, make_cuckoo.py's files
+    installed): no simulants; both players get the Cuckoo and a Falcon 2 on Felicity, with
+    Cuckoo pickups in every slot, then play by hand.
   - `cuckoo-probe` (2 copies): eggs are made on both PCs at the same object, a Brood lands
     at the same spot, and a Clock punch is seen on both PCs, both ways.
   - `cuckoo-r1` (2 copies): the Egg cuckoos the client, the revenge pass back, the refused

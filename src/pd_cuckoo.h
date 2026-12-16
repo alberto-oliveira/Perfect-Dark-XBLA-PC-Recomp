@@ -34,14 +34,17 @@
 //     message carries the egg's sync id: each PC deletes its copy (explosion_create). A Brood
 //     egg is not: each PC hatches its own copy, then deletes it.
 //   - The carry belongs to the carrier's own PC: it gives its player the Clock, keeps it in
-//     the hands, counts the time and makes the explosion (sent to every PC by the game), with
-//     the giver as the owner, so the game credits the giver with its kills.
+//     the hands, counts the time and makes the explosion (sent to every PC by the game). The
+//     game hurts players with an explosion only on the PC whose player owns it, so the
+//     carrier owns it; for 1.5 s the hits it sends are relabelled as the giver's (hook at
+//     0x8212A598), and the carrier dies with the giver as the shooter: the kills are the
+//     giver's.
 //   - The pass is a real punch. The puncher's PC sees its own punch land (chr_damage, attacker
 //     = its player, the Clock's gset): it is free. The victim's PC hears the hit (melee hits
 //     reach the victim's PC: research T2): a hit from someone holding the Clock gives it the
 //     clock. The no-pass-back rule is checked on both sides with facts both PCs have.
 //   - Everyone sees who carries a clock: the weapon held is sent with each player's state,
-//     so every PC draws the carrier's overlay, its marker and its ticking from that.
+//     so every PC draws a brass dial marker over each carrier from that.
 //
 // Player numbers: each PC numbers the players itself, its own player first (0); simulants are
 // 8 and up (pd_chr.h). Every number in this file is this PC's numbering.
