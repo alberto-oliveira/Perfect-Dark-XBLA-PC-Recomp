@@ -148,13 +148,18 @@ inline constexpr Weapon kList[] = {
     // clock bomb they must pass on by punching someone. The Devastator underneath (weapon 0x17:
     // its model, animations and grenades, which are its eggs), with two throws of its own (Egg,
     // Brood: pd::cuckoo::InstallFunctions). Number: solo item 0x43's (the Research Tape); name:
-    // the AutoSurgeon's text (0x4CDC, solo only).
-    {0x43, 0x17, 0x4CDC, "Cuckoo", 0, 0, 0, 0x17},
+    // the AutoSurgeon's text (0x4CDC, solo only). Its own model (make_cuckoo.py): a cuckoo-clock
+    // launcher in walnut and brass, with a clock face on each side, a gable roof with the
+    // bird and pine-cone weights; first person 0x28F (mesh 0x290), third person and pickup
+    // 0x291 (mesh 0x292) as model 0x1A4 (a solo-only object, scale 409).
+    {0x43, 0x17, 0x4CDC, "Cuckoo", 0, 0, 0, 0x17, 0x28F, 0x28F, 0x1A4, 0x291},
     // The Cuckoo Clock: what a cuckooed player holds (pd_cuckoo.h), never a pickup and not in
     // the weapon slots. The Combat Knife underneath (0x1A): its slash, with almost no damage,
     // passes the clock on. Number: a key card's (0x45, solo only); name: the Skedar Bomb's text
-    // (0x4CDD, solo only). Last in this list (not offered).
-    {0x45, 0x1A, 0x4CDD, "Cuckoo Clock", 0, 0, 0, 0x1A, 0, 0, 0, 0, false},
+    // (0x4CDD, solo only). Last in this list (not offered). Its own model (make_cuckoo.py): the
+    // blade taken off, a little cuckoo-clock house on the handle; first person 0x295 (mesh
+    // 0x296), third person 0x297 (mesh 0x298) as model 0x1A2 (a solo-only object, scale 409).
+    {0x45, 0x1A, 0x4CDD, "Cuckoo Clock", 0, 0, 0, 0x1A, 0x295, 0x295, 0x1A2, 0x297, false},
 };
 constexpr int kCount = int(sizeof(kList) / sizeof(kList[0]));
 // How many come first in kList and are offered in the weapon slots (see Weapon::offered).

@@ -5959,6 +5959,13 @@ void PdCustomInstall(uint8_t* base) {
   pd::sniper::InstallFunctions(base, pd::custom::kWeapons, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
   // The Cuckoo's Egg and Brood throws, and the Cuckoo Clock's punch.
   pd::cuckoo::InstallFunctions(base, pd::custom::kWeapons, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
+  {
+    // The eggs' own model, when make_cuckoo.py's files are in the override folder.
+    const auto& files = pd::fileoverride::Get().files;
+    const bool egg = pd::cuckoo::InstallEggModel(
+        base, files.count(pd::cuckoo::kEggFile) && files.count(pd::cuckoo::kEggMesh));
+    REXLOG_INFO("[cuckoo] eggs drawn with {}", egg ? "their own model (model 0x1A6 = file 0x293)" : "the remote mine's model");
+  }
   REXLOG_INFO("[cuckoo] functions: Egg {:08X}, Brood {:08X}, Pass It On {:08X}", pd::cuckoo::g_func_egg,
               pd::cuckoo::g_func_brood, pd::cuckoo::g_func_pass);
   // Power, fire rate and clip (pd_weapon_tuning.h): every custom weapon's own primary

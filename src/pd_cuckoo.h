@@ -265,6 +265,24 @@ inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, Alloc alloc)
   pl::StoreU32(base, clock + kDefAmmo + 4, 0);
 }
 
+// The eggs' own model (tools/models/make_cuckoo.py, in the override folder): model number
+// kEggModel, a solo-only object of a gun's scale, now loads the egg's file; both throws make
+// their eggs with it. Without the files (pd_file_override off), the eggs keep the remote
+// mine's model.
+constexpr uint32_t kEggModel = 0x1A6;
+constexpr uint16_t kEggFile = 0x293, kEggMesh = 0x294;
+constexpr uint32_t kMineModel = 0x115;    // the remote mine's thrown/pickup model
+constexpr uint32_t kModelStates = 0x825F42E8;  // 8 bytes a model: u32 loaded, u16 file id, u16 scale
+
+inline bool InstallEggModel(uint8_t* base, bool have_files) {
+  if (!have_files || !g_func_egg || !g_func_brood) return false;
+  pl::StoreS16(base, kModelStates + kEggModel * 8 + 4, int16_t(kEggFile));
+  pl::StoreS16(base, kModelStates + kEggModel * 8 + 6, pl::LoadS16(base, kModelStates + kMineModel * 8 + 6));
+  pl::StoreU32(base, g_func_egg + kThrowModel, kEggModel);
+  pl::StoreU32(base, g_func_brood + kThrowModel, kEggModel);
+  return true;
+}
+
 // The Clock's reach follows the rules (written each frame).
 inline void ApplyRules(uint8_t* base) {
   if (g_func_pass) pl::StoreF32(base, g_func_pass + kMeleeRange, float(std::clamp(g_rules.punch_range, 30, 400)));

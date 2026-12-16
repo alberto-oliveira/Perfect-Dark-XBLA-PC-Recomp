@@ -70,6 +70,28 @@ gun tex_0D11.hdr
 gun tex_0D12.bin
 gun tex_0D12.hdr
 
+# Cuckoo: the launcher, its eggs and the Cuckoo Clock (make_cuckoo.py)
+gun file_028F.bin
+gun file_0290.bin
+gun file_0291.bin
+gun file_0292.bin
+gun file_0293.bin
+gun file_0294.bin
+gun file_0295.bin
+gun file_0296.bin
+gun file_0297.bin
+gun file_0298.bin
+gun tex_0D13.bin
+gun tex_0D13.hdr
+gun tex_0D14.bin
+gun tex_0D14.hdr
+gun tex_0D15.bin
+gun tex_0D15.hdr
+gun tex_0D16.bin
+gun tex_0D16.hdr
+gun tex_0D17.bin
+gun tex_0D17.hdr
+
 # Custom maps: they take free stage slots in folder order, so keep this order.
 map atrium
 map spires

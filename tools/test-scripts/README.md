@@ -181,6 +181,24 @@ current menu, and the selected option of an open dropdown.
   - The development scenarios (snipe-probe, -r1, -zoom, -glass, -punch, -thermal, -camo,
     -bots, -skin, -trails, -heat, -crouch) used the removed test switches; they are in
     `tools/debug-bank/sniper-scenarios/`.
+- The Cuckoo (0x43, and its Clock 0x45, `src/pd_cuckoo.h`; docs/plans/cuckoo.md):
+  - `cuckoo-probe` (2 copies): eggs are made on both PCs at the same object, a Brood lands
+    at the same spot, and a Clock punch is seen on both PCs, both ways.
+  - `cuckoo-r1` (2 copies): the Egg cuckoos the client, the revenge pass back, the refused
+    pass-back, the lock on the Clock, the strike credited to the giver, the respawn without
+    the Clock.
+  - `cuckoo-pass` (3 copies): the chain A -> B -> C -> A, the strike killing a bystander
+    credited to the carrier's giver, refusals on both PCs.
+  - `cuckoo-nest` (2 copies): a nest triggered by walking up, the nest time and limit, the
+    Brood cuckooing the thrower and the client.
+  - `cuckoo-rules` (2 copies): the host's `pd_cuckoo_*` settings reach the client.
+  - `cuckoo-bots` (2 copies + 1 MeatSim, Cuckoo pickups): a simulant cuckooed by a nest
+    punches the Clock on; its eggs cuckoo players; its nests expire.
+  - `cuckoo-botwatch` (TEMP, with the TEMP_CUCKOO logs): a simulant's eggs watched frame by
+    frame.
+  - `cuckoo-skin` (2 copies, `-ExtraArgs pd_file_override`, make_cuckoo.py's files
+    installed): screenshots of the launcher (first and third person), an egg on the floor and
+    the Clock (first and third person).
 - Aim sensitivity (`src/pd_aim_sens.h`):
   - `aim-sens` (2 copies): each copy measures its own mouse turn (`mouse 100 0`) with
     `pd_aim_sensitivity 50`: not aiming (12° at sensitivity 1.5), aiming the Falcon 2 (6°),
