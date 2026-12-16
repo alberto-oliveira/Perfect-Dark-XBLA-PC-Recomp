@@ -1180,9 +1180,14 @@ void PdHookSlowAsMauler(PPCRegister& weapon) {
 // per address (a second toml entry at the same address silently replaces the first).
 //   - Chronos: one clip of its own ammo type.
 //   - Swap Mine: pd_swap_pickup_mines (main.cpp PdSwapPickupAmount).
+//   - Cuckoo: pd_cuckoo_pickup_eggs (its eggs are Devastator grenades, whose pickup gives more).
 void PdHookPickupAmount(PPCRegister& r3, PPCRegister& r31) {
   if (r31.u32 != 0 && HookBase()[r31.u32 + 92] == pd::slow::kWeaponSlow) {
     r3.u64 = uint32_t(pd::slow::g_rules.clip);  // a Chronos pickup gives one clip
+    return;
+  }
+  if (r31.u32 != 0 && HookBase()[r31.u32 + 92] == pd::cuckoo::kWeapon) {
+    r3.u64 = uint32_t(pd::cuckoo::g_rules.pickup_eggs);  // a Cuckoo pickup: pd_cuckoo_pickup_eggs
     return;
   }
   r3.u64 = PdSwapPickupAmount(HookBase(), r31.u32, r3.u32);  // unchanged unless a Swap Mine

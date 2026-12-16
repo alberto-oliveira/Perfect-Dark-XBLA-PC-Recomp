@@ -1,7 +1,7 @@
 // Perfect Dark XBLA PC Recomp - the custom weapons' settings, written into perfect_dark.toml.
 //
 // Every setting of the custom weapons (the Detonator Crossbow, the Carom LX, Chronos, the
-// Chameleon, the Swap Mine, the sniper), each with a comment saying what it does and its default, so they can be
+// Chameleon, the Swap Mine, the sniper, the Cuckoo), each with a comment saying what it does and its default, so they can be
 // changed by hand in one place. The block looks like:
 //
 //   # ==== Custom weapons ==== ...
@@ -209,6 +209,22 @@ inline const std::vector<Section>& Sections() {
             true, {"Walls hide trails"}},
            {"pd_sniper_heat_sources", "Thermal: true = placed mines, Laptop sentries, thrown Dragons and Detonator bolts show in the bodies' heat orange.",
             true, {"Heat sources"}},
+       }},
+      {"Cuckoo",
+       {
+           {"pd_cuckoo_fuse", "Seconds an Egg gives its victim before the Cuckoo Clock strikes.", true, {"Fuse", 2, 60, 0.5, "s"}},
+           {"pd_cuckoo_pass_fuse", "Seconds a pass (a punch with the Clock) gives the one who gets it.", true, {"Pass fuse", 1, 60, 0.5, "s"}},
+           {"pd_cuckoo_speed", "A Clock carrier's movement speed, %.", true, {"Carrier speed", 100, 200, 5, "%"}},
+           {"pd_cuckoo_blast", "The Clock's strike: small, medium, large or a type 1-25 (12 = big, 280 units).", true, {"Strike", 0, 0, 0, "", "small medium large 12"}},
+           {"pd_cuckoo_punch_range", "How far the Clock's punch reaches, units (the Combat Knife's: 70).", true, {"Punch reach", 30, 400, 10, ""}},
+           {"pd_cuckoo_nest_radius", "How close to a nest (a landed Egg) sets it off, units.", true, {"Nest radius", 30, 500, 10, ""}},
+           {"pd_cuckoo_nest_life", "Seconds a nest stays.", true, {"Nest time", 1, 120, 1, "s"}},
+           {"pd_cuckoo_max_nests", "Nests one player can have at once: a new one takes the oldest's place.", true, {"Max nests", 1, 8, 1, ""}},
+           {"pd_cuckoo_brood_radius", "How far a hatching Brood reaches (walls shield you), units.", true, {"Brood radius", 50, 1000, 10, ""}},
+           {"pd_cuckoo_brood_delay", "Seconds from a Brood's throw to its hatch.", true, {"Brood delay", 0.3, 10, 0.1, "s"}},
+           {"pd_cuckoo_brood_cost", "Eggs a Brood takes.", true, {"Brood cost", 1, 8, 1, ""}},
+           {"pd_cuckoo_revenge", "true = an Egg's victim may punch the Clock straight back to the shooter.", true, {"Revenge pass"}},
+           {"pd_cuckoo_pickup_eggs", "Eggs you get from picking the Cuckoo up.", true, {"Eggs per pickup", 1, 20, 1, ""}},
        }},
       // Not a weapon, but host settings of the same kind (src/pd_sims.h).
       {"Simulant behaviours",

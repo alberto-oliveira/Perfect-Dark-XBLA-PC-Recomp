@@ -1,0 +1,27 @@
+# Scenario "cuckoo-rules" (2 copies): the host sets every pd_cuckoo_* setting away from its
+# default; the client must log the same values ("[cuckoo] joined: the host's rules"), and the
+# Clock's punch reach is the host's on both PCs (written into the Clock's function each frame).
+# Read: the [cuckoo] rules lines. Runs after lobby-host.txt.
+
+cvar pd_cuckoo_fuse 9.5
+cvar pd_cuckoo_pass_fuse 4
+cvar pd_cuckoo_speed 150
+cvar pd_cuckoo_blast large
+cvar pd_cuckoo_punch_range 140
+cvar pd_cuckoo_nest_radius 90
+cvar pd_cuckoo_nest_life 30
+cvar pd_cuckoo_max_nests 5
+cvar pd_cuckoo_brood_radius 300
+cvar pd_cuckoo_brood_delay 2.5
+cvar pd_cuckoo_brood_cost 3
+cvar pd_cuckoo_revenge false
+cvar pd_cuckoo_pickup_eggs 6
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Ready / Start
+waitmenu none 60
+wait 3000
+peek 300A7018 4 host-punch-range   # the Clock's function's range: 140.0 = 430C0000
+log cuckoo-rules: END
