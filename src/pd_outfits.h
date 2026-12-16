@@ -5,7 +5,9 @@
 // sub-meshes draw the outfit's own textures. tools/outfits/outfit_files.py makes
 // outfit i's files in the override folder (so pd_file_override must be on):
 //   file 0x2D0 + 2i   the donor's N64 body file, linked to the mesh below
-//   file 0x2D1 + 2i   the donor's XBLA mesh, drawing texture slots 0xD40 + 4i ...
+//   file 0x2D1 + 2i   the donor's XBLA mesh, drawing the outfit's 4 texture slots: the
+//                     4i-th to (4i+3)-th streamed slots from 0xD40 up (outfit_files.py
+//                     skips the resident ones: their size can't be changed)
 //   file 0x2F0 + 2i   (optional) the donor's first-person hands (N64 file), linked to:
 //   file 0x2F1 + 2i   a copy of the hands' XBLA mesh, drawing some of the same slots
 // and outfits.toml (same folder) lists them in order:
@@ -59,7 +61,7 @@ namespace pd::outfits {
 constexpr uint32_t kFirst = 64;      // outfit i = MP body 64 + i
 constexpr int kSlots = 16;
 constexpr uint32_t kFirstFile = 0x2D0;
-constexpr uint32_t kFirstTexture = 0xD40;  // 4 per outfit (outfit_files.py)
+constexpr uint32_t kFirstTexture = 0xD40;  // 4 streamed slots per outfit from here (outfit_files.py)
 constexpr uint32_t kFirstHandFile = 0x2F0; // N64 hands 0x2F0 + 2i, their mesh 0x2F1 + 2i
 
 // Text ids the outfits' names borrow (one per slot). The game's whole text table is

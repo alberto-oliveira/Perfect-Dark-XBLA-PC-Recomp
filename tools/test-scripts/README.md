@@ -94,6 +94,7 @@ join order (the local player is always 0), so scripts are safer with names.
 | `bots [tag]` | log every simulant: position, weapon and function, clip, damage taken, blur, cloak |
 | `simdump [tag]` | log the slot mask, the simulant Edit Simulant is editing, and every player and simulant config: name, head, body (and a simulant's personality and difficulty); works in the menus and in a match |
 | `simname <slot> [name...]` | a simulant's name, as Edit Simulant > Name stores it when the typing box closes (no name = the game's own again) |
+| `texstate <hex> ...` | (TEMP_OUTFITS) log each texture's state in the texture manager (0 not loaded, 1 resident, 2 requested, 3 loaded, 4-6 marked at a stage change) and its texel pointer |
 | `facepick` | as P in a Character dialog: picks the head on show (a game head, or a photo face's donor) as the next face's donor (`face_pick.txt` in the override folder, for `make_face.py keep`) |
 | `simlook <slot>` | a random body and head for that simulant, as Edit Simulant > Randomize Look |
 | `simprofile <slot> <row> <option>` | a row of Edit Simulant > Behaviours: `<row>` is its name in lower case without spaces (`retaliate`, `sidestep`, `retreat`, `losetrack`, `weaponsbyrange`, `targeting`, `speedtrait`, `weapons`, `nerve`, `aim`, `reaction`, `speed`, `favourite`), `<option>` its index as listed (0 = Off; a trait: 0 = As Personality, then the group's list; the percentages: 0 = 50% .. 5 = 100% .. 15 = 200%); `simprofile <slot> random` = Randomize |

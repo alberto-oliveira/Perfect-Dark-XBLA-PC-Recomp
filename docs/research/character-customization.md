@@ -251,7 +251,7 @@ Plan: docs/plans/outfits.md; code: src/pd_outfits.h; tool: tools/outfits/outfit_
   bones), with two textures: 0x13D7 (1024x512: shoulders and collar, the turtleneck's
   knit, the trousers) and 0x13D8 (1024x1024: the coat front and back, the sleeves, a
   hand, a shoe sole). The outfit's copy: file 0x2D0 + 2i linked to mesh 0x2D1 + 2i, its
-  textures in slots 0xD40 + 4i ...
+  textures in the 4i-th.. streamed slots from 0xD40 up.
 - **Probe (scenario `outfit-check`):** a checker copy of Mr Blonde as outfit 0: the
   Character dialog (player and simulant) shows it with ADM's head; in a match the client
   sees the host in it; a death and a respawn keep it (the respawn reuses the model: no
@@ -272,6 +272,21 @@ Plan: docs/plans/outfits.md; code: src/pd_outfits.h; tool: tools/outfits/outfit_
 - **Added geometry (2026-12-14):** new vertices and triangles can be appended to a body
   mesh's sub-mesh (shift the later sub-meshes' first triangle); a vertex weighted like
   its nearest body vertex follows the animation.
+- **Resident texture slots (2026-12-15):** 422 textures are resident (Textures.raw record
+  u16 +50 = 1 on disk; the manager keeps that state at run time): loaded once at start-up
+  in sub_82262D60, before the override's slot takeover, and never streamed. The request
+  sub_82263688(manager 0x82655BE0, n) only streams a texture in state 0 (state 2 =
+  requested, then sub_82263470 loads it, 3 = loaded; 4-6 = marked at a stage change,
+  back to 3 when requested again). A mesh registration (sub_8226A598) requests all its
+  sub-meshes' textures. So a taken-over RESIDENT slot draws nothing: the first Judge's
+  sleeve in 0xD42. In 0xD00-0xDFF the resident ones are 0xD42, 0xD72, 0xD74, 0xDA0-0xDA5,
+  0xDB7-0xDFF; outfit_files.py skips them.
+- **FBI agent (MP body 36, body 0x72, 2026-12-15):** N64 file 0x1C9 -> mesh 0x954 (4148
+  vertices, 1 sub-mesh, texture 0x12FA 1024x1024: coat, trousers, shirt and tie, shoes,
+  neck skin, badge picture); hands 0x535 -> mesh 0x9FA (0x1524 sleeve, 0x150F hands).
+  The badge is a thin box of 10 triangles standing on a hole in the coat's front.
+  Names of the MP bodies' files: the file-name pointer table (file n at 0x825D39C0 +
+  4n in the image: `C<name>Z` bodies, `G<name>Z` hands).
 - **Limits:** the name shown is the donor's; first-person hands are the donor's hand
   model; the shape is the donor's (texture only, as the first faces were).
 

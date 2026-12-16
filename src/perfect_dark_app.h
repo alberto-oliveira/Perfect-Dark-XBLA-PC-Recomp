@@ -6777,6 +6777,17 @@ class PerfectDarkApp : public rex::ReXApp {
           for (uint32_t w = 0; w < 32 && off + w < bytes; w += 4) line += fmt::format(" {:08X}", ReadGuestU32(mem, addr + off + w));
           REXLOG_INFO("[test] peek {} {:08X}:{}", arg(2), addr + off, line);
         }
+      } else if (c.verb == "texstate") {  // TEMP_OUTFITS: texstate <hex> ...: each texture's
+        // state in the texture manager (u16 +50: 0 not loaded, 1 resident, 2 requested,
+        // 3 loaded, 4-6 marked at a stage change) and its texel pointer (+2868[n])
+        const uint32_t records = ReadGuestU32(mem, pd::fileoverride::kTextureRecords);
+        const uint32_t texels = ReadGuestU32(mem, 0x82655BE0 + 2868);
+        for (size_t i = 0; i < c.args.size(); ++i) {
+          const uint32_t n = uint32_t(std::strtoul(c.args[i].c_str(), nullptr, 16));
+          const uint32_t flags_state = ReadGuestU32(mem, records + n * 52 + 48);  // u16 +48, u16 +50
+          REXLOG_INFO("[test] texstate 0x{:04X}: state {} texels 0x{:08X}", n, flags_state & 0xFFFF,
+                      ReadGuestU32(mem, texels + n * 4));
+        }
       } else if (c.verb == "dlgdown" || c.verb == "dlgpress") {  // the Check for Updates box (its keys are real input)
         (c.verb == "dlgdown" ? test_dialog_down_ : test_dialog_press_) = true;
         REXLOG_INFO("[test] {}", c.verb);

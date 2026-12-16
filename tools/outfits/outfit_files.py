@@ -7,8 +7,10 @@
 #                          linked to the mesh below instead of the donor's mesh
 #   file_<0x2D1 + 2i>.bin  a copy of the donor's XBLA mesh, its sub-meshes drawing the
 #                          outfit's texture slots instead of the donor's textures
-#   tex_<0xD40 + 4i + k>.bin/.hdr  the outfit's k-th texture (the k-th texture the donor's
-#                          mesh draws, in sub-mesh order), with that texture's size and format
+#   tex_<slot>.bin/.hdr    the outfit's k-th texture (the k-th texture the donor's mesh
+#                          draws, in sub-mesh order, then the hands'), with that texture's
+#                          size and format, in the outfit's k-th texture slot: outfit i has
+#                          the 4i-th to (4i+3)-th STREAMED slots from 0xD40 up (texture_slots)
 #   file_<0x2F0 + 2i>.bin  (with --hand-texture) the donor's first-person hands (an N64
 #                          gun-style model), its GUNDL nodes linked to the mesh below
 #   file_<0x2F1 + 2i>.bin  the hands' XBLA mesh: the textures given draw from the
@@ -17,6 +19,10 @@
 #
 # The ids are empty archive ids and texture slots no match loads (the faces use
 # 0x2A0-0x2C3 and 0xD20-0xD31, the custom weapons 0x271-0x28E and 0xD01-0xD12).
+# A slot must be a streamed texture: the game loads its 422 resident textures once at
+# start-up, before the override can change their size, and never streams them again, so
+# a model drawing a taken-over resident slot draws nothing there (the first Judge's
+# first-person sleeve in 0xD42). Textures.raw marks them (record u16 +50 = 1).
 #
 # Usage:
 #   python tools/outfits/outfit_files.py <slot> --donor <MP body> (--checker |
@@ -54,8 +60,28 @@ FIRST_HAND_FILE = 0x2F0
 
 
 def ids(slot):
-    """(N64 body file, mesh file, first texture slot) of outfit slot `slot`."""
-    return FIRST_FILE + 2 * slot, FIRST_FILE + 2 * slot + 1, FIRST_SLOT + TEXTURES_PER_OUTFIT * slot
+    """(N64 body file, mesh file) of outfit slot `slot`."""
+    return FIRST_FILE + 2 * slot, FIRST_FILE + 2 * slot + 1
+
+
+def resident_textures(raw):
+    """The texture numbers Textures.raw loads at start-up (record u16 +50 = 1)."""
+    with open(raw, 'rb') as f:
+        count = struct.unpack('>I', f.read(4))[0]
+        records = f.read(52 * count)
+    return {i for i in range(count) if struct.unpack('>H', records[52 * i + 50:52 * i + 52])[0] == 1}
+
+
+def texture_slots(raw, slot):
+    """The TEXTURES_PER_OUTFIT texture slots of outfit `slot`: the streamed slots from
+    FIRST_SLOT up, TEXTURES_PER_OUTFIT per outfit in order (0xD42, 0xD72 and 0xD74 are
+    resident and skipped: outfit 0 has 0xD40, 0xD41, 0xD43, 0xD44)."""
+    resident = resident_textures(raw)
+    free, n = [], FIRST_SLOT
+    while len(free) < TEXTURES_PER_OUTFIT * (slot + 1):
+        if n not in resident: free.append(n)
+        n += 1
+    return free[TEXTURES_PER_OUTFIT * slot:]
 
 
 def donors():
@@ -129,7 +155,8 @@ def main():
     d = donors().get(a.donor)
     if not d: sys.exit(f'MP body {a.donor} has no entry in tools/outfits/donors.json')
     n64 = int(d['n64'], 16)
-    new_n64, new_mesh, first_tex = ids(a.slot)
+    new_n64, new_mesh = ids(a.slot)
+    tex_slots = texture_slots(a.raw, a.slot)
     os.makedirs(a.out, exist_ok=True)
     f = lambda n: os.path.join(a.unpack, 'files', f'file_{n:04X}.bin')
     data = open(f(n64), 'rb').read()
@@ -147,7 +174,7 @@ def main():
         if t not in textures: textures.append(t)
     if len(textures) > TEXTURES_PER_OUTFIT:
         sys.exit(f'mesh 0x{mesh_id:04X} draws {len(textures)} textures: at most {TEXTURES_PER_OUTFIT} fit a slot')
-    slot_of = {t: first_tex + k for k, t in enumerate(textures)}
+    slot_of = {t: tex_slots[k] for k, t in enumerate(textures)}
     for s in mesh['subs']:
         s['texture'] = (s['texture'] & 0x8000) | slot_of[s['texture'] & 0x7FFF]
     open(os.path.join(a.out, f'file_{new_mesh:04X}.bin'), 'wb').write(write_mesh(mesh))
@@ -180,7 +207,7 @@ def main():
         hgiven = parse_pictures(a.hand_texture)
         drawn = {s['texture'] & 0x7FFF for s in hmesh['subs']}
         if set(hgiven) - drawn: sys.exit(f'hands mesh 0x{hmesh_id:04X} draws textures {sorted(hex(t) for t in drawn)} only')
-        free = [first_tex + k for k in range(len(textures), TEXTURES_PER_OUTFIT)]
+        free = tex_slots[len(textures):]
         if len(hgiven) > len(free): sys.exit(f'only {len(free)} texture slots are left for the hands')
         hslot_of = {t: free[k] for k, t in enumerate(hgiven)}
         for s in hmesh['subs']:

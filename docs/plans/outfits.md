@@ -27,7 +27,7 @@ Research: docs/research/character-customization.md, "6. Custom outfits".
   offered (op 21 "can be chosen" = no; 61 only while the game's own flag hides it).
 - Files: `outfits.toml` in the override folder (`[[outfit]] name, donor` = an MP body
   number), files 0x2D0 + 2i (N64 body file) / 0x2D1 + 2i (mesh), texture slots
-  0xD40 + 4i ... (up to 4 per outfit). A PC without an outfit's files draws its donor.
+  the 4i-th to 4i+3-th streamed slots from 0xD40 up (resident slots skipped; up to 4 per outfit). A PC without an outfit's files draws its donor.
   Every PC needs the same files (friends release, as the faces).
 - Tools: `tools/outfits/outfit_files.py` (the files from PNGs, or `--checker`), and a
   script per outfit that paints its textures from the donor's
@@ -51,6 +51,15 @@ Research: docs/research/character-customization.md, "6. Custom outfits".
    outfit's own hands: file 0x2F0 + 2i, hooks at the gun load 0x8217B2F8 and its size
    check 0x821721D8); the outfit's own name in the carousel (hook at the name getter's
    entry, borrowed N64 text ids 0x5130...). outfit-check has first-person shots.
+2c. **Judge from the FBI agent (the user's look, 2026-12-15):** Mr Blonde's coat is not
+   the best start: the FBI agent (MP body 36: one texture 0x12FA, hands 0x535 / mesh
+   0x9FA) gives a suit with a real shirt and tie. `tools/outfits/make_judge.py`: dark coat
+   and trousers, red tie, badge flattened and painted over; installed as outfit 0, the
+   Mr Blonde version as outfit 1 "Judge (Blonde)". **Fix:** the first-person sleeves were
+   invisible because texture slot 0xD42 is a resident texture (loaded once at start-up,
+   so the takeover never applies and the slot is never streamed); outfit_files.py now
+   skips resident slots. Test-pipe `texstate <hex>...` (TEMP_OUTFITS) logs a texture's
+   state.
 3. **Docs:** tools/outfits/README.md, the research doc, modpack lines for the friends
    release.
 

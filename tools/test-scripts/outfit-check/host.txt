@@ -4,7 +4,9 @@
 # lobby-host.txt.
 # Checks: shots outfit-sim-menu / outfit-player-menu (the outfit's model and name in the
 # menus), outfit-fp-* (first person: the outfit's hands),
-# the simdump lines (left from body 0 = 64, left again = 60: 61-63 skipped; right = 64),
+# the simdump lines (left from body 0 = the last outfit, left again = the one before it or,
+# with one outfit, 60: 61-63 skipped; right = the last outfit; then the host is put in
+# outfit 0), the texstate lines (TEMP_OUTFITS: the outfit's slots loaded, state 3),
 # the client's outfit-* shots, the [outfits] log lines of both spawns, and after the
 # host's death and respawn no second load of the outfit's model.
 
@@ -40,16 +42,17 @@ pokeb 8264195F 4C         # the host's head 76 = face 2 (ADM)
 pick 501F                 # Character (opens on the body carousel)
 waitmenu 825DDDF0
 wait 500
-btn left                  # body 0 -> the last entry: the outfit (64)
+btn left                  # body 0 -> the last entry: the last outfit (63 + outfits)
 wait 2000
 shot outfit-player-menu
 simdump left1
-btn left                  # -> 60 (61-63 are not offered)
+btn left                  # -> the outfit before it (64), or 60 with one outfit (61-63 are not offered)
 wait 800
 simdump left2
-btn right                 # -> back to the outfit
+btn right                 # -> back to the last outfit
 wait 2000
 simdump right1
+pokeb 82641960 40         # the host wears outfit 0 in the match
 btn b
 waitmenu 825DEAA4
 wait 500
@@ -67,6 +70,7 @@ wait 3000
 simdump match
 tp 3208 -587 1136 90      # Felicity: a room the client can see the host in
 wait 1500
+texstate D40 D41 D45 D46 D47 1524 150F   # TEMP_OUTFITS
 trig 0 255 120            # first person: the outfit's own hands (sleeves), mid-punch
 wait 150
 shot outfit-fp-punch
@@ -74,6 +78,7 @@ give 19                   # Shotgun: held in both hands
 equip 19
 wait 2500
 shot outfit-fp-gun
+texstate D40 D41 D45 D46 D47 1524 150F   # TEMP_OUTFITS
 signal host-ready
 waitsignal client-shot {clients} 60
 wait 1000

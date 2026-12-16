@@ -18,7 +18,7 @@ has them, the first-person hands (swapped when the player's gun is loaded):
 |-----------------------------------|-----------------------------------------------------------|
 | `file_<0x2D0 + 2i>.bin`           | the donor's N64 body file, linked to the mesh below       |
 | `file_<0x2D1 + 2i>.bin`           | the donor's XBLA mesh, drawing the outfit's textures      |
-| `tex_<0xD40 + 4i + k>.bin`/`.hdr` | the outfit's k-th texture (the body's in its mesh's order, then the hands') |
+| `tex_<slot>.bin`/`.hdr` | the outfit's k-th texture (the body's in its mesh's order, then the hands') in its k-th slot: outfit `i` has the `4i`-th to `4i+3`-th **streamed** texture slots from 0xD40 up (0xD42, 0xD72 and 0xD74 are resident and skipped: outfit 0 = 0xD40, 0xD41, 0xD43, 0xD44) |
 | `file_<0x2F0 + 2i>.bin`           | (optional) the donor's first-person hands, linked to:     |
 | `file_<0x2F1 + 2i>.bin`           | the hands' XBLA mesh, drawing the outfit's hand textures  |
 | `outfits.toml`                    | the list: `[[outfit]] name = ".."  donor = <MP body>`     |
@@ -41,8 +41,14 @@ Run them without python's `-I` flag (they need Pillow and numpy from the user pa
 - `donors.json`: the donors known so far (MP body → body id, N64 file, hands file).
 - `blender_body.py`: Blender renders of a body (front, three-quarter, side, back, chest
   close-up), used by the `--preview` of the outfit scripts.
-- `make_adm_coat.py [--slot 0] [--name Judge] [--preview] [--install <folder>]`:
-  ADM's outfit "Judge": Mr Blonde's (MP body 16) coat and shoes in black, a white shirt
+- `make_judge.py [--slot 0] [--name Judge] [--preview] [--install <folder>]`: ADM's
+  outfit "Judge" (outfit 0): the FBI agent's (MP body 36) coat and trousers dark, his
+  shirt and shoes kept, his blue tie red (its pattern kept), his badge flattened into
+  the coat and painted over (the badge is a thin box over a hole in the coat: deleting
+  it would show the coat's inside), and dark first-person sleeves. Output in
+  `tools/outfits/out/judge`.
+- `make_adm_coat.py [--slot 1] [--name "Judge (Blonde)"] [--preview] [--install <folder>]`:
+  the first Judge (now outfit 1, for comparison): Mr Blonde's (MP body 16) coat and shoes in black, a white shirt
   over the turtleneck with **modelled** collar points and tie (new triangles laid over
   the body's surface, each new vertex weighted like the body vertex nearest to it), and
   black first-person sleeves. Its output goes to `tools/outfits/out/adm_coat`.
