@@ -103,6 +103,14 @@ This file describes the workflow for perfect dark modding using Claude Code. Som
 - Same testing rules as the aim sensitivity mod: Claude builds, runs test copies and scripted scenarios without asking, closes them with `Stop-Process -Name perfect_dark -Force`, commits each step once its scripted test passes, and goes through the steps without waiting for me. All my hands-on tests come at the end, before cleanup and the PR.
 - Before a run, Claude checks that no `perfect_dark` process is running (the main clone shares the addresses).
 
+## Claude's own weapon: the Cuckoo (2026-12-15)
+
+- Plan: `docs/plans/cuckoo.md`, branch `claude-weapon` from `dev` (a neutral name, to keep the surprise), worked on in the main clone `F:\Workspace\git\pd` (test clients `F:\Workspace\pd-clients\pd-client`, `F:\Workspace\pd-clients\pd-client-2`).
+- Claude designs everything alone (concept, mechanics, model, name); no ideas from me until it is done. It must not repeat any weapon idea from memory or earlier brainstorms.
+- Same testing rules as the aim sensitivity mod: Claude builds, runs test copies and scripted scenarios without asking, closes them with `Stop-Process -Name perfect_dark -Force`, commits each step once its scripted test passes, and goes through the steps without waiting for me. All my hands-on tests come at the very end, before cleanup and the PR.
+- Online first; simulants are welcome but must not hold back the mechanics.
+- Before a run, Claude checks that no `perfect_dark` process is running.
+
 ## Ground-rules
 
 - While this project has been forked from another repository, this project is personal and UNDER NO CIRCUMSTANCES you should do anything that affects the project it has been forked from
