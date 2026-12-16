@@ -284,6 +284,8 @@ struct Egg {
   float age60 = 0.0f;    // 60ths of a second since then
   pl::Vec last_at{};
   int still_frames = 0;  // frames it hasn't moved (landed: kStillFrames)
+  uint32_t stuck_in = 0; // the player's prop it was last seen stuck in (0 = none)
+  bool popped = false;   // used here (its copy deleted; the list lets it go when it is gone)
 };
 constexpr int kStillFrames = 6;
 inline std::vector<Egg> g_eggs;
@@ -362,6 +364,11 @@ inline bool HeldClockRecently(const uint8_t* base, int n, uint32_t frame) {
 // both sides: kNone, kByEgg (they were cuckooed by our egg: revenge may come back), kByPunch.
 enum class Gave : uint8_t { kNone, kByEgg, kByPunch };
 inline Gave g_gave[16] = {};
+inline uint32_t g_gave_frame[16] = {};  // level frame + 1 it was given (it is forgotten a while after)
+constexpr uint32_t kGaveFrames = 180;   // 3 s: a pass takes a moment to show on the receiver
+
+// True while the mod's own chr_damage call (the strike's kill) runs: not a punch.
+inline bool g_striking = false;
 
 struct Carry {
   bool on = false;
@@ -391,13 +398,28 @@ inline int8_t g_give_back = 0;        // the weapon to switch back to after a pa
 // The move clock factor while carrying (main.cpp PdSlowMoveClock scales by it).
 inline float g_speed_factor = 1.0f;
 
-// Whether `who` (this PC's numbering) can be given the clock by `from` now, as `who`'s own
-// PC sees it. `from_gave` is what `who` last gave `from`; `who_by_egg`/`who_giver` describe
-// `who`'s own current carry if it has one.
-inline bool PassAllowed(Gave to_from_gave) {
-  if (to_from_gave == Gave::kByPunch) return false;               // straight back: no
-  if (to_from_gave == Gave::kByEgg && !g_rules.revenge) return false;
+// Whether this PC's player may take the clock from a punch by someone it gave the clock to
+// itself (`gave` = g_gave[that one]): not straight back after a pass; after an egg only with
+// pd_cuckoo_revenge.
+inline bool PassAllowed(Gave gave) {
+  if (gave == Gave::kByPunch) return false;
+  if (gave == Gave::kByEgg && !g_rules.revenge) return false;
   return true;
+}
+
+// The same rule on the puncher's side: this PC's player (carrying) may pass the clock to
+// `victim` unless `victim` gave it to them, except an egg's victim passing back (revenge).
+inline bool PassAllowedTo(int victim, const Carry& c) {
+  if (victim != c.giver) return true;
+  return c.by_egg && g_rules.revenge;
+}
+
+// How far `at` is from a standing player whose prop is at `eye` (a player's prop sits at eye
+// height: its body runs from about 170 below to just above).
+inline float DistanceToBody(const pl::Vec& at, const pl::Vec& eye) {
+  const float y = std::clamp(at.y, eye.y - 170.0f, eye.y + 10.0f);
+  const float dx = at.x - eye.x, dy = at.y - y, dz = at.z - eye.z;
+  return std::sqrt(dx * dx + dy * dy + dz * dz);
 }
 
 // ---- The HUD (drawn on the UI thread: perfect_dark_app.h DrawCuckoo) --------------------------
@@ -429,6 +451,7 @@ inline void Reset() {
   g_making_function = -1;
   std::fill(std::begin(g_clock_seen), std::end(g_clock_seen), 0u);
   std::fill(std::begin(g_gave), std::end(g_gave), Gave::kNone);
+  std::fill(std::begin(g_gave_frame), std::end(g_gave_frame), 0u);
   std::fill(std::begin(g_carrier_seen60), std::end(g_carrier_seen60), 0.0f);
   g_carry = {};
   g_start = {};

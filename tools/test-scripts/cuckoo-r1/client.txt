@@ -1,0 +1,50 @@
+# Scenario "cuckoo-r1", client: cuckooed by the host's Egg, passes it straight back (revenge),
+# gets out of the way; then cuckooed again and left to strike. Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 5000
+tp -850 -600 602
+look 270 0
+wait 500
+signal placed
+waitsignal egged 1 60
+wait 1500
+pos client-cuckooed
+shot r1-client-cuckooed
+log cuckoo-r1: (A) the client passes it back (revenge)
+tp near Zqhost 70
+aimat Zqhost -40
+wait 300
+trig 0 255 100
+wait 1500
+pos client-after-pass
+signal passed
+waitsignal refused 1 60
+pos client-after-refused
+tp -423 -600 603
+wait 7000
+shot r1-client-sees-strike
+waitsignal host-back 1 60
+tp -850 -600 602
+look 270 0
+wait 500
+signal placed2
+waitsignal egged2 1 60
+wait 1000
+pos client-cuckooed2
+equip 1                      # the Clock can't be put away
+wait 1500
+pos client-after-switch2
+wait 11500
+pos client-after-strike2
+shot r1-client-struck
+wait 3000
+btn a
+wait 1500
+btn a
+wait 2500
+pos client-respawned
+waitsignal done 1 60
+log cuckoo-r1: END

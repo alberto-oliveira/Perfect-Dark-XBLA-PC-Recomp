@@ -96,6 +96,7 @@ bool PdSwapPress(uint8_t* base, uint32_t player);
 uint32_t PdSwapCredit(uint8_t* base, uint32_t shooter);
 void PdSwapMineMade(uint8_t* base, uint32_t obj);
 void PdCuckooEggMade(uint8_t* base, uint32_t obj);
+bool PdCuckooNoDrop(uint32_t weapon);
 void PdCuckooDamage(uint8_t* base, uint32_t chr, uint32_t gset, uint32_t attacker_prop);
 uint32_t PdSwapPickupAmount(const uint8_t* base, uint32_t obj, uint32_t rounds);
 uint32_t PdSlowChargeDrain(uint8_t* base, uint32_t hand, uint32_t loaded, uint32_t level);
@@ -1600,6 +1601,10 @@ void PdHookSwapCredit(PPCRegister& r3) { r3.u64 = PdSwapCredit(HookBase(), r3.u3
 
 // The thrown-projectile maker sub_821709E8 at its end (0x82170CE8, r30 = the object it made,
 // 0 = none; every PC, for every throw): a Swap Mine joins the list (main.cpp PdSwapMineMade).
+// The death drop's loop over the weapons (sub_82221C10 at 0x82221C94; r31 = the weapon): the
+// Cuckoo Clock is skipped (main.cpp PdCuckooNoDrop): true jumps to the loop's next weapon.
+bool PdHookCuckooNoDrop(PPCRegister& r31) { return PdCuckooNoDrop(r31.u32); }
+
 void PdHookSwapMineMade(PPCRegister& r30) {
   PdSwapMineMade(HookBase(), r30.u32);
   PdCuckooEggMade(HookBase(), r30.u32);  // a Cuckoo egg (main.cpp, "The Cuckoo")

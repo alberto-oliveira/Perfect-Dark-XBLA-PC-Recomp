@@ -1,0 +1,73 @@
+# Scenario "cuckoo-r1" (2 copies): the carry, the pass and the strike (docs/plans/cuckoo.md R1).
+# (A) The host's Egg sticks in the client: the client is cuckooed (holds weapon 69, the Clock)
+# and punches it straight back to the host (revenge: allowed). The host can't put the Clock
+# away (equip 0x43 is undone), its punch back at the client is refused, and after the pass's
+# 7 s the clock strikes on the host: the host dies, credited to the client.
+# (B) After the respawn the host's Egg sticks in the client again; the client lets the 12 s
+# run out and dies, credited to the host, and respawns without the Clock.
+# Read: "[cuckoo] cuckooed by", "passed the clock", "refused", "the clock strikes", "TEMP death
+# of ... shooter", "the Clock left the inventory", and the pos lines' weapon. Runs after
+# lobby-host.txt.
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+give 0x43
+equip 0x43
+wait 2500
+waitsignal placed 1 60
+tp -423 -600 603
+look 90 0
+wait 500
+aimat Zqclient -40
+wait 300
+log cuckoo-r1: (A) Egg at the client
+trig 0 255 60
+wait 2500
+signal egged
+waitsignal passed 1 60
+wait 2000
+pos host-carrying
+shot r1-host-carrying
+equip 0x43                   # the Clock can't be put away
+wait 1200
+pos host-after-switch
+tp near Zqclient 70
+aimat Zqclient -40
+wait 300
+log cuckoo-r1: (A) the host punches back (refused)
+trig 0 255 100
+wait 1200
+pos host-after-refused
+signal refused
+wait 5000
+shot r1-host-struck
+pos host-struck
+wait 3000
+btn a
+wait 1500
+btn a
+wait 2500
+pos host-respawned
+log cuckoo-r1: (B) Egg at the client, left to strike
+give 0x43
+equip 0x43
+wait 2500
+signal host-back
+waitsignal placed2 1 60
+tp -423 -600 603
+look 90 0
+wait 500
+aimat Zqclient -40
+wait 300
+trig 0 255 60
+wait 2000
+signal egged2
+wait 15000
+shot r1-host-after-strike2
+signal done
+wait 2000
+log cuckoo-r1: END

@@ -7245,6 +7245,104 @@ class PerfectDarkApp : public rex::ReXApp {
     draw->AddText(font, size, ImVec2(min.x + pad.x, min.y + pad.y), IM_COL32(210, 255, 200, 255), text);
   }
 
+  // The Cuckoo (pd_cuckoo.h). A carrier sees its Clock's time: a walnut-and-brass box at the
+  // top with a dial whose hand runs down, blinking red for the last 3 seconds, and (for its
+  // first seconds) how to get rid of it. A note under it says who cuckooed you, or who you
+  // passed it to. Everyone sees the other carriers: a small brass clock face over each, with
+  // how far they are, at any distance and through walls (a carrier is a walking bomb).
+  static void DrawCuckoo() {
+    namespace ck = pd::cuckoo;
+    const float fuse = ck::g_hud_fuse.load();
+    const float full = std::max(ck::g_hud_fuse_full.load(), 0.1f);
+    const float note = ck::g_hud_note.load();
+    std::string note_text;
+    std::vector<ck::CarrierMark> marks;
+    {
+      std::lock_guard<std::mutex> lock(ck::g_hud_mutex);
+      note_text = ck::g_hud_note_text;
+      marks = ck::g_hud_marks;
+    }
+    if (fuse <= 0.0f && note <= 0.0f && marks.empty()) return;
+    ImGuiIO& io = ImGui::GetIO();
+    const PictureRect pic = PicturePixels(io);
+    const float scale = pic.h / 720.0f;
+    ImFont* font = ImGui::GetFont();
+    ImDrawList* draw = ImGui::GetForegroundDrawList();
+    const ImU32 brass = IM_COL32(232, 184, 88, 240), walnut = IM_COL32(52, 30, 14, 200);
+    const ImU32 cream = IM_COL32(255, 240, 210, 255), red = IM_COL32(255, 64, 48, 255);
+    // A clock face: a brass ring, 12 ticks, one hand at `turn` (0..1 from twelve, clockwise).
+    auto dial = [&](ImVec2 c, float r, float turn, ImU32 ring) {
+      draw->AddCircleFilled(c, r, IM_COL32(250, 236, 200, 230), 24);
+      draw->AddCircle(c, r, ring, 24, 2.0f * scale);
+      for (int k = 0; k < 12; ++k) {
+        const float a = 6.2831853f * float(k) / 12.0f;
+        const ImVec2 d(std::sin(a), -std::cos(a));
+        draw->AddLine(ImVec2(c.x + d.x * r * 0.78f, c.y + d.y * r * 0.78f), ImVec2(c.x + d.x * r * 0.92f, c.y + d.y * r * 0.92f),
+                      IM_COL32(60, 36, 16, 255), 1.0f * scale);
+      }
+      const float a = 6.2831853f * turn;
+      draw->AddLine(c, ImVec2(c.x + std::sin(a) * r * 0.72f, c.y - std::cos(a) * r * 0.72f), IM_COL32(40, 20, 8, 255),
+                    2.0f * scale);
+      draw->AddCircleFilled(c, 1.8f * scale, IM_COL32(40, 20, 8, 255), 8);
+    };
+    float below = pic.y + 90.0f * scale;  // where the note goes
+    if (fuse > 0.0f) {
+      const bool last = fuse <= 3.0f;
+      const bool blink = last && std::fmod(fuse, 0.5f) < 0.25f;
+      char text[64];
+      std::snprintf(text, sizeof(text), "CUCKOO CLOCK  %.1f", fuse);
+      const float size = 28.0f * scale;
+      const ImVec2 extent = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text);
+      const float r = extent.y * 0.62f;
+      const ImVec2 pad(14.0f * scale, 7.0f * scale);
+      const float width = r * 2.0f + 10.0f * scale + extent.x;
+      const ImVec2 min(pic.x + (pic.w - width) * 0.5f - pad.x, pic.y + 90.0f * scale);
+      const ImVec2 max(min.x + width + pad.x * 2.0f, min.y + extent.y + pad.y * 2.0f);
+      draw->AddRectFilled(min, max, walnut, 5.0f * scale);
+      draw->AddRect(min, max, blink ? red : brass, 5.0f * scale, 0, 2.0f * scale);
+      dial(ImVec2(min.x + pad.x + r, (min.y + max.y) * 0.5f), r, 1.0f - fuse / full, blink ? red : brass);
+      draw->AddText(font, size, ImVec2(min.x + pad.x + r * 2.0f + 10.0f * scale, min.y + pad.y), blink ? red : cream, text);
+      below = max.y + 8.0f * scale;
+      if (full - fuse < 4.0f) {
+        const char* hint = "Punch someone to pass it on!";
+        const float hsize = 18.0f * scale;
+        const ImVec2 hext = font->CalcTextSizeA(hsize, FLT_MAX, 0.0f, hint);
+        draw->AddText(font, hsize, ImVec2(pic.x + (pic.w - hext.x) * 0.5f, below), cream, hint);
+        below += hext.y + 6.0f * scale;
+      }
+    }
+    if (note > 0.0f && !note_text.empty()) {
+      const float size = 20.0f * scale;
+      const ImVec2 extent = font->CalcTextSizeA(size, FLT_MAX, 0.0f, note_text.c_str());
+      const ImVec2 pad(10.0f * scale, 4.0f * scale);
+      const ImVec2 min(pic.x + (pic.w - extent.x) * 0.5f - pad.x, below);
+      const ImVec2 max(min.x + extent.x + pad.x * 2.0f, min.y + extent.y + pad.y * 2.0f);
+      draw->AddRectFilled(min, max, walnut, 4.0f * scale);
+      draw->AddText(font, size, ImVec2(min.x + pad.x, min.y + pad.y), brass, note_text.c_str());
+    }
+    // The other carriers (as the Chameleon's sonar marks players: pd::cham::Marker).
+    const float half_w = pic.w * 0.5f, half_h = pic.h * 0.5f;
+    const float cx = pic.x + half_w, cy = pic.y + half_h;
+    const float edge = 22.0f * scale;
+    for (const ck::CarrierMark& m : marks) {
+      float px = cx + m.x * half_h;
+      float py = cy - m.y * half_h;
+      if (m.behind) {
+        px = m.x >= 0.0f ? pic.x + pic.w - edge : pic.x + edge;
+        py = pic.y + pic.h - edge * 2.0f;
+      }
+      px = std::clamp(px, pic.x + edge, pic.x + pic.w - edge);
+      py = std::clamp(py, pic.y + edge, pic.y + pic.h - edge) - 34.0f * scale;  // over the head
+      const float r = 10.0f * scale;
+      dial(ImVec2(px, py), r, std::fmod(m.seen, 1.0f), brass);  // the hand goes round once a second
+      char label[24];
+      std::snprintf(label, sizeof(label), "%.0f m", m.metres);
+      const float dsize = 13.0f * scale;
+      const ImVec2 dext = font->CalcTextSizeA(dsize, FLT_MAX, 0.0f, label);
+      draw->AddText(font, dsize, ImVec2(px - dext.x * 0.5f, py + r + 2.0f * scale), brass, label);
+    }
+  }
+
   static void DrawSwap() {
     namespace swap = pd::swap;
     const float giveup = swap::g_hud_giveup.load();
@@ -11331,6 +11429,7 @@ inline void PerfectDarkInputTracker::OnDraw(ImGuiIO& /*io*/) {
   PerfectDarkApp::DrawChameleonSonar();
   PerfectDarkApp::TickGiveUpKey(app_ && app_->HasWindowFocus());
   PerfectDarkApp::DrawSwap();
+  PerfectDarkApp::DrawCuckoo();
   PerfectDarkApp::TickFacePick(app_ && app_->HasWindowFocus());
   PerfectDarkApp::DrawFacePick();
   PerfectDarkApp::TickControllerPrompts();
