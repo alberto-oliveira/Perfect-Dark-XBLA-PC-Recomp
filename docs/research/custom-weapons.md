@@ -1268,6 +1268,51 @@ All code is in `src/pd_sniper.h` (header comments per mechanism), wired from `sr
   0x4CD -> 0xA31); its third-person model is 268 (0x10C) = file 0x35F -> mesh 0x85E
   (third-person file = model number + 0x253). Both atlases share one layout (1024 px).
 
+## Cuckoo (branch claude-weapon, 2026-12-15 to 2026-12-16)
+
+The Cuckoo (0x43, Devastator base) throws eggs that "cuckoo" a player: they carry a clock bomb
+(the Cuckoo Clock, 0x45, a Combat Knife copy) that they pass on with a punch. Plan and design:
+`docs/plans/cuckoo.md`; code: `src/pd_cuckoo.h`, main.cpp "The Cuckoo".
+
+**Online.**
+- An explosion damages players only on the PC whose player owns it (the other PCs draw it and
+  hurt only objects). A blast meant to hit everyone must be owned by a player whose PC is
+  willing to send the hits; the Cuckoo's strike is owned by the carrier, and the player-hit
+  messages its PC sends in the next 1.5 s are rewritten to name the giver as the attacker
+  (hook at 0x8212A598, r3 = attacker).
+- The explosion's source prop "none" must be -2, not -1: sub_821FA840 doesn't skip -1.
+- A melee hit runs chr_damage on both the attacker's PC and the victim's PC (gset weapon =
+  the held weapon): either PC can act on a punch landing, with the same facts.
+- A thrown weapon's sync id is -1 when it is made; it gets one (1024 and up) a few frames
+  later.
+- Simulants' thrown eggs don't stick: the projectile tick (sub_82223548) breaks them on
+  impact (sub_82214800).
+
+**Game functions.** inv_give_single_weapon sub_82107108, bgun_equip_weapon sub_82172258,
+inv_remove_item_by_num sub_82107298, chr_damage_by_dizziness sub_8212DD90 (a kill with a
+credited shooter), explosion_create_complex sub_8214A048 (r10 = 0: it sends the network
+message itself through explosion_create sub_821476E8). Simulants: botinv_give_single_weapon
+sub_820CB078 (chr, weapon), botinv_switch_to_weapon sub_820CBC58 (chr, weapon, func),
+botinv_remove_item sub_820CAF98 (chr, weapon), botinv_tick sub_820CC318 (hooked to keep a
+simulant on the Clock). The death drop loop: 0x82221C94 (r31 = the weapon; jump to 0x82221D50
+skips it).
+
+**Models** (`tools/models/make_cuckoo.py`).
+- Devastator: first person file 0x389 -> mesh 0x9DD (atlas 0x14A6, 1024², skinned; bone 33 the
+  body, 35 the barrel, 37-39 the rounds), third person model 0x109 = file 0x35C -> mesh 0x836
+  (atlas 0xF77, the same layout). Third person = first person x 10, the gun along -x, z up,
+  y = minus first person's x.
+- Combat Knife: first person file 0x38F -> mesh 0xA12 (atlas 0x154D), third person model 0x10F
+  = file 0x362 -> mesh 0x849 (atlas 0xFA7); third person = first person x 7.5, the blade along
+  -z. **The game draws the knife from a low mip level**: new parts textured from small solid
+  spots (16 px) came out as the spots' average. Its new parts take their colour from the
+  vertex colours over a large white square instead.
+- Remote mine thrown/pickup: model 0x115 = file 0x368 -> mesh 0x858 (atlas 0xFC7). A throw's
+  projectile model is funcdef_throw +0x14.
+- Model numbers 0x195, 0x197 and 0x198 are weapons' third-person models (sub_821F4C68's table),
+  not free. Taken here: 0x1A2, 0x1A4, 0x1A6 (solo-only objects of scale 409, in neither that
+  table nor the MP pickups). Files 0x28F-0x298 and texture slots 0xD13-0xD17 taken.
+
 ## Test tools added (branch weapon-research)
 
 The pipe commands `give`, `equip`, `look`, `face <player|gamertag> [verta]`,
