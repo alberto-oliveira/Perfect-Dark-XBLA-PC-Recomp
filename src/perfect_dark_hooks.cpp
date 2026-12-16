@@ -9,6 +9,7 @@
 #include "generated/default/perfect_dark_init.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <cstring>
 
@@ -1626,3 +1627,69 @@ void PdHookMapGravity(PPCRegister& f13, PPCRegister& r11) { PdMapGravity(f13, r1
 
 // lv_init's sky setup storing the stage's skybox (0x8223AFC8): custom maps borrow one.
 void PdHookMapSky(PPCRegister& r3) { r3.u64 = PdMapSky(HookContext(), HookBase(), r3.u32); }
+
+// TEMP_TOWER: bg_add_to_queue's queue (g_BgQueue, r9 = 0x82648BF8: s16 count, head,
+// tail, then 250 items) is full: the new head (r11) met the tail. The game steps the
+// head back one; when the head had just wrapped to 0 that makes it -1, and the next
+// item is written before the array (the Tower's portal crashes?). Logs at most once a
+// second.
+void PdHookBgQueueFull(PPCRegister& r9, PPCRegister& r11) {
+  static uint64_t last_ms = 0;
+  const uint64_t now = uint64_t(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                    std::chrono::steady_clock::now().time_since_epoch()).count());
+  if (now - last_ms < 1000) return;
+  last_ms = now;
+  uint8_t* base = HookBase();
+  const int16_t count = pd::player::LoadS16(base, r9.u32 + 0);
+  const int16_t tail = pd::player::LoadS16(base, r9.u32 + 4);
+  REXLOG_WARN("[tower] bg queue full: head {} tail {} count {}{}", r11.s32, tail, count,
+              r11.s32 == 0 ? " (head steps back to -1!)" : "");
+}
+
+// TEMP_TOWER: the number of BG portals (g_BgPortals, pointer at 0x82629328, 8 bytes
+// each, ending with a vertices offset of 0), counted once per table.
+static int TowerPortalCount(uint8_t* base) {
+  static uint32_t table_seen = 0;
+  static int count = 0;
+  const uint32_t table = pd::player::LoadU32(base, 0x82629328);
+  if (table != table_seen) {
+    table_seen = table;
+    count = 0;
+    while (count < 4000 && pd::player::LoadS16(base, table + uint32_t(count) * 8) != 0) ++count;
+  }
+  return count;
+}
+static bool TowerLogAllowed() {
+  static int logged = 0;
+  return ++logged <= 40;
+}
+void PdHookPortalBboxEntry(PPCRegister& r3, PPCRegister& r4) {
+  uint8_t* base = HookBase();
+  const int n = TowerPortalCount(base);
+  if (n > 0 && (r3.s32 < 0 || r3.s32 >= n) && TowerLogAllowed())
+    REXLOG_WARN("[tower] portal screen box of portal {} (only {}), box 0x{:08X}", r3.s32, n, r4.u32);
+}
+void PdHookPortalBboxTraversal(PPCRegister& r27, PPCRegister& r31) {
+  uint8_t* base = HookBase();
+  const int n = TowerPortalCount(base);
+  if (n > 0 && (r27.s32 < 0 || r27.s32 >= n) && TowerLogAllowed()) {
+    std::string item;
+    for (uint32_t k = 0; k < 24; k += 2) item += " " + std::to_string(pd::player::LoadS16(base, r31.u32 + k));
+    REXLOG_WARN("[tower] traversal: portal {} (only {}), queue item 0x{:08X}:{}", r27.s32, n, r31.u32, item);
+  }
+}
+// TEMP_TOWER: the portal translucency setters get a portal past the table.
+void PdHookPortalXluFrac(PPCRegister& r3) {
+  uint8_t* base = HookBase();
+  const int n = TowerPortalCount(base);
+  if (n > 0 && r3.s32 >= n && TowerLogAllowed())
+    REXLOG_WARN("[tower] portal_set_xlu_frac({}) (only {}): writes 0x{:08X}", r3.s32, n,
+                pd::player::LoadU32(base, 0x82629E94) + uint32_t(r3.s32) * 2);
+}
+void PdHookPortalXluFrac2(PPCRegister& r3) {
+  uint8_t* base = HookBase();
+  const int n = TowerPortalCount(base);
+  if (n > 0 && r3.s32 >= n && TowerLogAllowed())
+    REXLOG_WARN("[tower] portal_set_xlu_frac2({}) (only {}): writes 0x{:08X}", r3.s32, n,
+                pd::player::LoadU32(base, 0x82629E94) + uint32_t(r3.s32) * 2);
+}

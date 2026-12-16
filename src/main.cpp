@@ -5388,9 +5388,13 @@ TestGround TestFindGround(PPCContext& ctx, uint8_t* base, pd::player::Vec want, 
   // &floorflags, &floorroom, NULL, NULL): the radius is a float in f1 and takes
   // r4's place; the last argument is on the stack at 84(r1), as the respawn passes it.
   // With no floor below the point it returns about -4.29e9 (N64: -4294967296).
-  TestGround out;
-  for (const int16_t r : candidates) {
-    if (r <= 0) continue;
+  // Every candidate room is tried and the HIGHEST floor below the point wins: a floor
+  // can belong to a room under the point's own (a slab whose top is that room's
+  // ceiling, as the Tower's tower storeys and balconies), and the first room with any
+  // floor below may be one much further down (the abyss). The floor fields (floorcol,
+  // floortype, floorflags, floorroom) go to scratch while searching, then the player's
+  // are filled from the winning room.
+  auto ground_in = [&](int16_t r, bool to_player) {
     pl::StoreS16(base, rooms, r);
     pl::StoreS16(base, rooms + 2, -1);
     call = ctx;
@@ -5399,23 +5403,31 @@ TestGround TestFindGround(PPCContext& ctx, uint8_t* base, pd::player::Vec want, 
     call.r3.u64 = pos;
     call.f1.f64 = 30.0;
     call.r5.u64 = rooms;
-    call.r6.u64 = player ? player + pl::kFloorCol : fields;
-    call.r7.u64 = player ? player + pl::kFloorType : fields + 4;
-    call.r8.u64 = player ? player + pl::kFloorFlags : fields + 8;
-    call.r9.u64 = player ? player + pl::kFloorRoom : fields + 12;
+    call.r6.u64 = to_player ? player + pl::kFloorCol : fields;
+    call.r7.u64 = to_player ? player + pl::kFloorType : fields + 4;
+    call.r8.u64 = to_player ? player + pl::kFloorFlags : fields + 8;
+    call.r9.u64 = to_player ? player + pl::kFloorRoom : fields + 12;
     call.r10.u64 = 0;
     sub_820E7AF8(call, base);
-    const float g = float(call.f1.f64);
+    return float(call.f1.f64);
+  };
+  TestGround out;
+  for (const int16_t r : candidates) {
+    if (r <= 0) continue;
+    const float g = ground_in(r, false);
     if (g > -100000.0f && g <= want.y + 1.0f) {  // a real floor, below the point
-      out.room = r;
-      out.ground = g;
-      return out;
+      if (out.room < 0 || g > out.ground) {
+        out.room = r;
+        out.ground = g;
+      }
+      continue;
     }
     if (out.first_valid < 0) {
       out.first_valid = r;
       out.no_ground = g;
     }
   }
+  if (out.room > 0 && player) ground_in(out.room, true);
   return out;
 }
 
@@ -5851,6 +5863,80 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
       const bool moved = TestTeleport(ctx, base, player, want, theta, first_room);
       REXLOG_INFO("[test] tp {:.1f} {:.1f} {:.1f}: {} - {}", want.x, want.y, want.z, moved ? "moved" : "NOT MOVED (no room there)",
                   pl::Describe(base, 0));
+      break;
+    }
+    case pl::Action::kPortals: {
+      // TEMP_TOWER: the BG portal table (g_BgPortals, pointer at 0x82629328: 8 bytes each,
+      // u16 vertices offset (from the table), s16 room1, s16 room2, u8 flags, u8; ends
+      // with offset 0). Logs a checksum and any portal whose vertex count isn't 4 or whose
+      // rooms are out of range (the Tower's portal crashes read a garbage portal).
+      const uint32_t table = pl::LoadU32(base, 0x82629328);
+      uint32_t sum = 0;
+      int n = 0;
+      std::string bad;
+      for (; n < 2000; ++n) {
+        const uint32_t rec = table + uint32_t(n) * 8;
+        const uint16_t off = uint16_t(pl::LoadS16(base, rec));
+        if (off == 0) break;
+        const int16_t r1 = pl::LoadS16(base, rec + 2), r2 = pl::LoadS16(base, rec + 4);
+        const uint8_t count = base[table + off];
+        for (uint32_t k = 0; k < 8; ++k) sum = sum * 31 + base[rec + k];
+        for (uint32_t k = 0; k < 4u * 12u + 4u; ++k) sum = sum * 31 + base[table + off + k];
+        if (count != 4 || r1 <= 0 || r1 > 40 || r2 <= 0 || r2 > 40)
+          bad += " " + std::to_string(n) + ":off" + std::to_string(off) + ",n" + std::to_string(count) + ",r" +
+                 std::to_string(r1) + "/" + std::to_string(r2);
+      }
+      // The rooms' portal lists (g_RoomPortals, pointer at 0x82629638: s16 portal numbers,
+      // each portal in both its rooms' lists): any entry past the table.
+      const uint32_t lists = pl::LoadU32(base, 0x82629638);
+      std::string badlist;
+      for (int k = 0; k < 2 * n; ++k) {
+        const int16_t pn = pl::LoadS16(base, lists + uint32_t(k) * 2);
+        if (pn < 0 || pn >= n) badlist += " [" + std::to_string(k) + "]=" + std::to_string(pn);
+      }
+      {  // the bytes around the end of the lists (entry 234 is the one found overwritten)
+        std::string hex;
+        char b[4];
+        for (uint32_t k = 0; k < 96; ++k) {
+          std::snprintf(b, sizeof(b), "%02X", base[lists + 440 + k]);
+          hex += b;
+          if (k % 4 == 3) hex += k % 16 == 15 ? " | " : " ";
+        }
+        REXLOG_INFO("[test] portals {}: bytes at lists+440: {}", r.tag, hex);
+      }
+      REXLOG_INFO("[test] portals {}: table 0x{:08X}, {} portals, sum {:08X}{}; lists 0x{:08X}{}; xlu 0x{:08X} rooms 0x{:08X} cache 0x{:08X}", r.tag, table, n,
+                  sum, bad.empty() ? "" : " BAD" + bad, lists, badlist.empty() ? " ok" : " BAD" + badlist,
+                  pl::LoadU32(base, 0x82629E94), pl::LoadU32(base, 0x82629620), pl::LoadU32(base, 0x8262932C));
+      break;
+    }
+    case pl::Action::kGround: {
+      // TEMP_TOWER: which rooms see a floor below the point (the Tower's ring 2 glass
+      // holes): cd_find_ground_at_cyl_ctfril with each room alone, as TestFindGround.
+      const pl::Vec want{r.a, r.b, r.c};
+      const uint32_t pos = ctx.r1.u32 - 0x400;
+      const uint32_t rooms = pos + 120;
+      const uint32_t fields = pos + 140;
+      std::string seen;
+      for (int16_t room = 1; room <= int16_t(r.d); ++room) {
+        pl::StoreVec(base, pos, want);
+        pl::StoreS16(base, rooms, room);
+        pl::StoreS16(base, rooms + 2, -1);
+        PPCContext call = ctx;
+        call.r1.u64 = pos - 0x200;
+        pl::StoreU32(base, call.r1.u32 + 84, 0);
+        call.r3.u64 = pos;
+        call.f1.f64 = 30.0;
+        call.r5.u64 = rooms;
+        call.r6.u64 = fields;
+        call.r7.u64 = fields + 4;
+        call.r8.u64 = fields + 8;
+        call.r9.u64 = fields + 12;
+        call.r10.u64 = 0;
+        sub_820E7AF8(call, base);
+        const float g = float(call.f1.f64);
+        if (g > -100000.0f) seen += " " + std::to_string(room) + ":" + std::to_string(int(std::lround(g)));
+      }
+      REXLOG_INFO("[test] ground {:.0f} {:.0f} {:.0f}:{}", want.x, want.y, want.z, seen.empty() ? " none" : seen);
       break;
     }
     case pl::Action::kPos:

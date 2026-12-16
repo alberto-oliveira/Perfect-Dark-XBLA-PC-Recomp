@@ -1,0 +1,331 @@
+# Scenario "custom-tower-rings" (2 copies): the Tower's towers, bridges and rings
+# (docs/plans/tower.md step 3). Tower: Arena row 29, stage 0x3F = 63.
+#  ladders  every storey of the W and S towers: from each ladder's foot, walk into it
+#           facing the middle; pos at the top must be the next storey (y = floor + 159)
+#  lifts    the E tower's lift: on at the bottom, step off west onto the Hall 2 bridge
+#           as it passes 24 m; the N tower's: ride to the perch and step off
+#  bridge   Hall 2 -> the E tower, through the sliding door and over the glass
+#  rings    round ring 1 (corner to corner, pos at each corner: y 1379 = on it), and
+#           each diamond side of rings 2 and 3 from balcony to balcony (y 2579 / 3679)
+#  glass    stand on ring 1's N-w glass and shoot it out (a fall into the abyss); on
+#           the E-s steel piece shoot down (it stays)
+# tp: y = 50 over the floor (glass isn't a floor for tp). Game theta: 0 = +z (north),
+# 90 = -x (west), 180 = -z (south), 270 = +x (east).
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choose 825DDF58 29        # Tower
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 63 30
+log custom-tower-rings: in the match
+wait 2500
+pos spawn
+
+# ---- views ----
+tp 2440 1250 0 270
+pos e-tower-foot
+tp -2440 4650 0 270
+look 270 -12
+wait 700
+shot t3-from-w-perch
+tp 2350 2450 350 45
+look 45 -5
+wait 700
+shot t3-ring2-ne
+tp 0 4150 -650 180
+look 135 -25
+wait 700
+shot t3-crown-se
+
+# ---- the W tower's ladders ----
+tp -2534 1250 -80 270
+look 270 0
+wait 400
+stick 0 32000 6000
+wait 300
+pos ladder-w0  # top: y 1959 (+20 under 4600)
+tp -2534 1850 80 270
+look 270 0
+wait 400
+stick 0 32000 6000
+wait 300
+pos ladder-w1  # top: y 2559 (+20 under 4600)
+tp -2534 2450 -80 270
+look 270 0
+wait 400
+stick 0 32000 6000
+wait 300
+pos ladder-w2  # top: y 3159 (+20 under 4600)
+tp -2534 3050 80 270
+look 270 0
+wait 400
+stick 0 32000 6000
+wait 300
+pos ladder-w3  # top: y 3659 (+20 under 4600)
+tp -2534 3550 -80 270
+look 270 0
+wait 400
+stick 0 32000 6000
+wait 300
+pos ladder-w4  # top: y 4259 (+20 under 4600)
+tp -2534 4150 80 270
+look 270 0
+wait 400
+stick 0 32000 6000
+wait 300
+pos ladder-w5  # top: y 4759 (+20 under 4600)
+look 270 -20
+wait 500
+shot t3-perch-w
+
+# ---- the S tower's ladders ----
+tp 80 1250 -2534 0
+look 0 0
+wait 400
+stick 0 32000 6000
+wait 300
+pos ladder-s0  # top: y 1959 (+20 under 4600)
+tp -80 1850 -2534 0
+look 0 0
+wait 400
+stick 0 32000 6000
+wait 300
+pos ladder-s1  # top: y 2559 (+20 under 4600)
+tp 80 2450 -2534 0
+look 0 0
+wait 400
+stick 0 32000 6000
+wait 300
+pos ladder-s2  # top: y 3159 (+20 under 4600)
+tp -80 3050 -2534 0
+look 0 0
+wait 400
+stick 0 32000 6000
+wait 300
+pos ladder-s3  # top: y 3659 (+20 under 4600)
+tp 80 3550 -2534 0
+look 0 0
+wait 400
+stick 0 32000 6000
+wait 300
+pos ladder-s4  # top: y 4259 (+20 under 4600)
+tp -80 4150 -2534 0
+look 0 0
+wait 400
+stick 0 32000 6000
+wait 300
+pos ladder-s5  # top: y 4759 (+20 under 4600)
+look 0 -20
+wait 500
+shot t3-perch-s
+
+# ---- the E tower's lift: step off at 24 m onto the Hall 2 bridge ----
+tp 2440 1250 0 90
+look 90 0
+waitlift 2440 0 < 1240 90
+wait 300
+pos lift-e-on
+track 15
+waitpos y > 2568 60
+stick 0 32000 1500
+track off
+wait 300
+pos lift-e-off24  # x < 2240, y 2579
+# ---- the N tower's lift to the perch ----
+tp 0 1250 2440 180
+look 180 0
+waitlift 0 2440 < 1240 90
+wait 300
+pos lift-n-on
+waitpos y > 4740 90
+wait 300
+pos lift-n-top
+stick 0 32000 350
+wait 400
+pos lift-n-perch  # y 4759, z 2240..2325
+shot t3-lift-n-perch
+
+# ---- the bridge from Hall 2 to the E tower ----
+tp 900 2450 0 270
+look 270 0
+wait 400
+until x > 2300 30
+stick 0 32000 300
+end
+pos bridge-h2-e  # x > 2300, y 2559 (in the E tower)
+
+# ---- ring 1, corner to corner (from the N-e stone piece) ----
+tp 200 1250 2120 270
+look 270 0
+wait 400
+until x > 2080 30
+stick 0 32000 250
+end
+pos r1-ne
+look 180 0
+wait 300
+until z < -2080 40
+stick 0 32000 250
+end
+pos r1-se
+look 90 0
+wait 300
+until x < -2080 40
+stick 0 32000 250
+end
+pos r1-sw
+look 0 0
+wait 300
+until z > 2080 40
+stick 0 32000 250
+end
+pos r1-nw
+look 270 0
+wait 300
+until x > 0 30
+stick 0 32000 250
+end
+pos r1-n  # y 1379 all the way
+
+# ---- r2: each diamond side, balcony to balcony ----
+tp 2350 2450 350 45
+look 45 0
+wait 400
+until z > 2250 40
+stick 0 32000 250
+end
+pos r2-45  # y 2559
+tp -350 2450 2350 135
+look 135 0
+wait 400
+until x < -2250 40
+stick 0 32000 250
+end
+pos r2-135  # y 2559
+tp -2350 2450 -350 225
+look 225 0
+wait 400
+until z < -2250 40
+stick 0 32000 250
+end
+pos r2-225  # y 2559
+tp 350 2450 -2350 315
+look 315 0
+wait 400
+until x > 2250 40
+stick 0 32000 250
+end
+pos r2-315  # y 2559
+# ---- r3: each diamond side, balcony to balcony ----
+tp 2350 3550 350 45
+look 45 0
+wait 400
+until z > 2250 40
+stick 0 32000 250
+end
+pos r3-45  # y 3659
+tp -350 3550 2350 135
+look 135 0
+wait 400
+until x < -2250 40
+stick 0 32000 250
+end
+pos r3-135  # y 3659
+tp -2350 3550 -350 225
+look 225 0
+wait 400
+until z < -2250 40
+stick 0 32000 250
+end
+pos r3-225  # y 3659
+tp 350 3550 -2350 315
+look 315 0
+wait 400
+until x > 2250 40
+stick 0 32000 250
+end
+pos r3-315  # y 3659
+
+# ---- glass: shoot out ring 1's N-w pane from on it ----
+give 2
+wait 300
+equip 2
+wait 500
+tp 200 1250 2120 90
+look 90 0
+wait 400
+until x < -900 30
+stick 0 32000 250
+end
+pos on-glass
+look 90 -89
+wait 300
+track 20
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+wait 2500
+track off
+pos glass-after  # fell: y near 0 or respawned
+# ---- steel: ring 1's E-s piece, shot from on it ----
+wait 4000
+btn a                        # respawn (any button, once the death screen allows it)
+wait 1500
+btn a
+wait 2500
+give 2
+wait 300
+equip 2
+wait 500
+tp 2120 1250 -1000 180
+look 180 -89
+wait 400
+pos on-steel
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+wait 1000
+pos steel-after  # still on it: y 1379
+signal host-done
+log custom-tower-rings: host END

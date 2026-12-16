@@ -149,6 +149,14 @@ Each step ends with an export (`report.txt` free of new warnings) and a scripted
    - Scenario: up every ladder tower storey, the lifts' 4 stops, across each ring side (diagonals by `tp` to the balcony, then walking).
    - Shoot out a breakable ring piece (the player falls).
    - Shoot at a bulletproof one (it stays).
+
+   **Results (2026-12-16, scenario `custom-tower-rings`): PASS.**
+   - Every storey of the W and S ladder towers; the E lift's step-off at 24 m onto Hall 2's bridge; the N lift to the perch; Hall 2 -> the E tower over the bridge; ring 1 all round; every side of rings 2 and 3; ring 1's N-w glass shot out (the player falls into the abyss); ring 1's E-s steel shot at (it stays).
+   - Every outside floor (balconies, bridges, ring pieces) lies 20 over its level's floor (`UP`): floors exactly on an air room's level boundary were unreliable.
+   - Two engine problems found and fixed in the toolkit (`docs/research/stage-files.md`, "Glass floor rooms and the light transfer table"):
+     - ring 2's E-side glass let players through: the game had given those panes the room below. The builder now sets each glass floor pane's room.
+     - the copies crashed now and then after shots, the client in 6 of 18 runs: the game's light transfer table overflowed (all the Tower's rooms see each other) and a muzzle flash wrote into the rooms' portal lists. The builder now adds empty padding rooms (the Tower: 31 rooms + 19).
+   - Test tools: `tp` now lands on the highest floor below the point (storeys and balconies), `pos` lists all of a player's rooms, and the TEMP_TOWER `ground` and `portals` commands and portal hooks (debug bank at cleanup).
 4. **The mechanics:**
    - the elevator (4 stops), the Crown ladder, the teleporters, the jump pads
    - spawns, weapons, the crystal, the lights

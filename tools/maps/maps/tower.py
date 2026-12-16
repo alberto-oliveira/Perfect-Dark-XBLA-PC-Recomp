@@ -23,7 +23,9 @@ abyss. The halls are closed boxes with 40-thick walls; the air boxes beside them
 
 Coordinates: 1 unit = 1 cm, +x = east, +z = north, y up; facing 0 = +z, 90 = +x.
 """
-from pdmap.geom import Map
+import math
+
+from pdmap.geom import Map, subtract
 
 T = 40                                          # wall thickness
 EDGE = 3200                                     # the map's edge (invisible barriers)
@@ -183,7 +185,186 @@ MAP.connect(hall1, arena1, (-1500, Y_A1, 1260), (-300, Y_A1, 1500))
 hall2.ramp((-1160, Y_H2, -1140), (-200, Y_A2, -900), up="+x", tex=TEX["steel"], top=TEX["steel_floor"], stairs=True)
 MAP.connect(hall2, arena2, (-1160, Y_A2, -1140), (-200, Y_A2, -900))
 
-# ---- spawns and weapons (for now: the central rooms; the towers come in step 3) ----------
+# ---- the towers -----------------------------------------------------------------------------
+# Four, one off each side, 22.4..26.4 m out, 4 m wide, walls 40 thick: hollow, built of
+# blocks standing in the outside air (Map.place_block cuts them at the air rooms'
+# boundaries), on a solid foot down into the abyss. Each is written in its own frame:
+# a = the distance out from the middle, s = across it (`out` turned 90 degrees).
+TW_IN, TW_OUT, TW_HALF = 2240, 2640, 200
+TW_MID = (TW_IN + TW_OUT) // 2                  # 2440
+TW_TOP = 4600                                   # the perch on top
+# Every floor out in the air (the towers' storeys, balconies, bridges, rings) stands UP
+# over its level: at the level itself it would lie on the boundary between two air
+# rooms, and the game, which counts a player whose feet are there now in one, now in
+# the other, let players fall through glass and slabs there (docs/plans/tower.md,
+# step 3). UP over it, the floor is inside the room the player stands in; the halls'
+# doorways and the arenas' edges are a 20 step down from it.
+UP = 20
+LADDER_LEVELS = [y + UP for y in (Y_H1, Y_A1, Y_H2, Y_A2, Y_H3, Y_CR)] + [TW_TOP]   # a ladder tower's storeys
+LIFT_STOPS = [Y_H1 + UP, Y_H2 + UP, Y_H3 + UP, TW_TOP]
+BAL_DEPTH = 300                                 # the balconies: 3 m out from a side wall
+SLAB = 40
+TOWERS = {"w": ((-1, 0), "ladder"), "s": ((0, -1), "ladder"), "e": ((1, 0), "lift"), "n": ((0, 1), "lift")}
+
+
+def tpoint(out, a, s):
+    """(x, z) of the point a out along `out` and s across it."""
+    ox, oz = out
+    return (ox * a - oz * s, oz * a + ox * s)
+
+
+def trect(out, a0, a1, s0, s1):
+    """The box (x0, z0, x1, z1) of a tower-frame rect."""
+    pts = [tpoint(out, a, s) for a in (a0, a1) for s in (s0, s1)]
+    xs, zs = [p[0] for p in pts], [p[1] for p in pts]
+    return min(xs), min(zs), max(xs), max(zs)
+
+
+def tblock(out, a0, a1, s0, s1, y0, y1, **kw):
+    """A block in the tower frame, anywhere in the air (cut at room boundaries)."""
+    x0, z0, x1, z1 = trect(out, a0, a1, s0, s1)
+    MAP.place_block((x0, y0, z0), (x1, y1, z1), **kw)
+
+
+def room_at(x, y, z):
+    """The room that holds the point (on a floor: the room above it)."""
+    for r in MAP.rooms:
+        if r.lo[0] <= x <= r.hi[0] and r.lo[1] <= y < r.hi[1] and r.lo[2] <= z <= r.hi[2]:
+            return r
+    raise ValueError(f"no room at {x, y, z}")
+
+
+def tower(key):
+    out, kind = TOWERS[key]
+    wall = dict(tex=TEX["r_wall2"], top=TEX["r_floor"])
+    # the foot: solid from the abyss's floor to Hall 1's level
+    tblock(out, TW_IN, TW_OUT, -TW_HALF, TW_HALF, 0, Y_H1 + UP, tex=TEX["rock"], top=TEX["r_floor"])
+    # the walls, from Hall 1's level to the perch, with their doorways:
+    #   towards the middle, at every level the tower serves
+    #   on both sides at 24 and 35 m onto the balconies (and the E tower's south side at 12)
+    served = LADDER_LEVELS[:-1] if kind == "ladder" else LIFT_STOPS[:-1]
+    inner_holes = [(-DOOR_W / 2, y, DOOR_W / 2, y + DOOR_H) for y in served]
+    side_holes = {+1: [], -1: []}
+    for y in (Y_H2 + UP, Y_H3 + UP):
+        for sd in (1, -1):
+            side_holes[sd].append((TW_MID - DOOR_W / 2, y, TW_MID + DOOR_W / 2, y + DOOR_H))
+    if key == "e":
+        side_holes[-1].append((TW_MID - DOOR_W / 2, Y_H1 + UP, TW_MID + DOOR_W / 2, Y_H1 + UP + DOOR_H))
+    for (u0, v0, u1, v1) in subtract((-TW_HALF, Y_H1 + UP, TW_HALF, TW_TOP), inner_holes):
+        tblock(out, TW_IN, TW_IN + T, u0, u1, v0, v1, **wall)
+    tblock(out, TW_OUT - T, TW_OUT, -TW_HALF, TW_HALF, Y_H1 + UP, TW_TOP, **wall)
+    for sd in (1, -1):
+        s0, s1 = sorted((sd * (TW_HALF - T), sd * TW_HALF))
+        for (u0, v0, u1, v1) in subtract((TW_IN + T, Y_H1 + UP, TW_OUT - T, TW_TOP), side_holes[sd]):
+            tblock(out, u0, u1, s0, s1, v0, v1, **wall)
+    ia0, ia1, ih = TW_IN + T, TW_OUT - T, TW_HALF - T            # the inside: a 2280..2600, s +-160
+    if kind == "ladder":
+        # A floor at each storey, a ladder up to each from the one below. The ladder is
+        # on a post under its hatch's inner edge, and the climber stands between the post
+        # and the back wall, facing the middle: at the top he steps forward off the hatch
+        # onto the floor (Spires' roof ladders; the bots climb these). The storeys'
+        # ladders take turns on the two halves of the back wall (sd = +1, -1), so each
+        # ladder's foot stands on floor, beside the hatch the one below comes up through.
+        face = {(-1, 0): "-x", (1, 0): "+x", (0, -1): "-z", (0, 1): "+z"}[out]
+        pa = TW_OUT - T - 140                                     # the hatch: 140 deep from the back wall
+        for k, (y0, y1) in enumerate(zip(LADDER_LEVELS, LADDER_LEVELS[1:])):
+            sd = 1 if k % 2 == 0 else -1
+            s_lo, s_hi = sorted((sd * 10, sd * 150))
+            hatch = (pa, s_lo, TW_OUT - T, s_hi)                  # (a0, s0, a1, s1)
+            for (u0, v0, u1, v1) in subtract((ia0, -ih, ia1, ih), [hatch]):
+                tblock(out, u0, u1, v0, v1, y1 - SLAB, y1, tex=TEX["r_wall2"], top=TEX["r_floor"])
+            # the post: 20 thick, 120 wide, under the hatch's inner edge
+            tblock(out, pa - 20, pa, sd * 80 - 60, sd * 80 + 60, y0, y1 - SLAB, tex=TEX["r_band"])
+            l0, l1 = tpoint(out, pa + 4, sd * 80 - 40), tpoint(out, pa + 4, sd * 80 + 40)
+            top = tpoint(out, pa - 80, sd * 80)
+            mx, mz = tpoint(out, TW_MID, 0)
+            storey = room_at(mx, y0 + 1, mz)                      # the air room this storey is in
+            storey.ladder((l0[0], y0, l0[1]), (l1[0], y1, l1[1]), top=(top[0], y1, top[1]), face=face)
+            storey.light((mx, y0 + 380, mz), AMBER, 450)
+        # a parapet on the back wall over the top hatch: nobody walks off the back
+        tblock(out, TW_OUT - T, TW_OUT, -TW_HALF, TW_HALF, TW_TOP, TW_TOP + 120, **wall)
+    else:
+        # one shaft and a platform lift (Base's, 2.1 m square) stopping at 12, 24, 35 m
+        # and the perch; a lift without doors doesn't wait at its stops: step on and off
+        # as it passes. The top: a slab round the lift's hole.
+        hole = (TW_MID - 115, -115, TW_MID + 115, 115)
+        for (u0, v0, u1, v1) in subtract((ia0, -ih, ia1, ih), [hole]):
+            tblock(out, u0, u1, v0, v1, TW_TOP - SLAB, TW_TOP, tex=TEX["r_wall2"], top=TEX["r_floor"])
+        cx, cz = tpoint(out, TW_MID, 0)
+        waits = [tpoint(out, -400, 0)] * 3 + [tpoint(out, 0, 140)]   # by the doors' bridges; on the perch
+        MAP.lift_at(cx, cz, LIFT_STOPS, wait=waits, half=(105, 105))
+        for y in LIFT_STOPS[:-1]:
+            room_at(cx, y + 1, cz).light((cx, y + 380, cz), AMBER, 450)
+    # the balconies, where the diamond rings land: both sides at 24 and 35 m (the E
+    # tower's south side at 12 m too, for its jump pad)
+    for y in (Y_H2 + UP, Y_H3 + UP):
+        for sd in (1, -1):
+            s0, s1 = sorted((sd * TW_HALF, sd * (TW_HALF + BAL_DEPTH)))
+            tblock(out, TW_IN, TW_OUT, s0, s1, y - SLAB, y, tex=TEX["r_wall2"], top=TEX["r_floor"])
+    if key == "e":
+        tblock(out, TW_IN, TW_OUT, -(TW_HALF + BAL_DEPTH), -TW_HALF, Y_H1 + UP - SLAB, Y_H1 + UP, tex=TEX["r_wall2"],
+               top=TEX["r_floor"])
+
+
+for key in TOWERS:
+    tower(key)
+
+# ---- the bridges --------------------------------------------------------------------------
+# Glass, 2.4 m wide, without railings: from each hall's doors out to ring 1 (Hall 1) or
+# the tower (Halls 2 and 3), and from the ladder towers to Arena 1, Arena 2 and the
+# Crown. Each starts at the hall's wall (or the wall's top, beside an arena), 40 out.
+BRIDGE = 120                                    # half width
+for key, (out, kind) in TOWERS.items():
+    spans = [(Y_H1, 1600 + T, 2000), (Y_H2, 1200 + T, TW_IN), (Y_H3, 800 + T, TW_IN)]
+    if kind == "ladder":
+        spans += [(Y_A1, 1600 + T, TW_IN), (Y_A2, 1200 + T, TW_IN), (Y_CR, 800 + T, TW_IN)]
+    for y, a0, a1 in spans:
+        x0, z0, x1, z1 = trect(out, a0, a1, -BRIDGE, BRIDGE)
+        MAP.glass_pane((x0, y + UP, z0), (x1, y + UP, z1))
+
+# ---- the rings ------------------------------------------------------------------------------
+# Each ring has 8 pieces. Each piece is breakable glass (G), stone (S) or steel grating
+# (B: meant as bulletproof glass, which the engine doesn't do), picked by hand to look
+# random (docs/plans/tower.md).
+RING_KINDS = {"ring1": "GSGBGGSG", "ring2": "BGGSGBGG", "ring3": "GSBGSGGB"}
+PIECE_TEX = {"S": dict(tex=TEX["r_wall2"], top=TEX["r_floor"]), "B": dict(tex=TEX["steel"], top=TEX["steel_floor"])}
+
+# Ring 1 (12 m): a square walkway 2.4 m wide whose outer edge is the towers' inner
+# faces; N and S sides run the full width, E and W between them; each side is split
+# at its tower. In order: N-w, N-e, E-n, E-s, S-e, S-w, W-s, W-n.
+R0, R1 = 2000, 2240
+RING1 = [((-R1, R0), (0, R1)), ((0, R0), (R1, R1)), ((R0, 0), (R1, R0)), ((R0, -R0), (R1, 0)),
+         ((0, -R1), (R1, -R0)), ((-R1, -R1), (0, -R0)), ((-R1, -R0), (-R0, 0)), ((-R1, 0), (-R0, R0))]
+for ((x0, z0), (x1, z1)), kind in zip(RING1, RING_KINDS["ring1"]):
+    if kind == "G":
+        MAP.glass_pane((x0, Y_H1 + UP, z0), (x1, Y_H1 + UP, z1))
+    else:
+        MAP.place_block((x0, Y_H1 + UP - SLAB, z0), (x1, Y_H1 + UP, z1), **PIECE_TEX[kind])
+
+# Rings 2 and 3 (24, 35 m): diamonds |x| + |z| in [2500, 2840], from balcony to
+# balcony: each side a strip 2.4 m wide along a diagonal whose square ends land on the
+# towers' balconies, in two pieces (14.1 m each). Sides in order NE, NW, SW, SE, the
+# E/W end's piece first. Every piece lies 2 over the balconies its ends overlap: a
+# glass piece so the two don't flicker, a slab piece so the two floors aren't in one
+# plane (two floor faces there made the game's ground search pick the wrong one).
+D_IN, D_OUT = 2500, 2840
+WIDTH = (D_OUT - D_IN) / 2 ** 0.5               # 240
+C = (D_IN + D_OUT) / 4                          # a side's centre: (C, C) for NE
+LENGTH = (2250 - (D_IN - 2250)) * 2 ** 0.5      # 2828: inner corners at (2250, 250)
+for y, ring in ((Y_H2 + UP, "ring2"), (Y_H3 + UP, "ring3")):
+    kinds = iter(RING_KINDS[ring])
+    for qx, qz in ((1, 1), (-1, 1), (-1, -1), (1, -1)):
+        d = (-qx / 2 ** 0.5, qz / 2 ** 0.5)       # from its E/W end towards its N/S end
+        angle = math.degrees(math.atan2(d[0], d[1]))
+        for k in (-1, 1):
+            centre = (qx * C + d[0] * k * LENGTH / 4, qz * C + d[1] * k * LENGTH / 4)
+            kind = next(kinds)
+            if kind == "G":
+                MAP.glass_strip(centre, y + 2, LENGTH / 2, WIDTH, angle)
+            else:
+                MAP.place_slab(Map.strip_corners(centre, LENGTH / 2, WIDTH, d), y + 2, SLAB + 2, **PIECE_TEX[kind])
+
+# ---- spawns and weapons (for now: the central rooms; the towers come in step 4) ----------
 for (x, y, z, f) in ((-1200, Y_H1, -1200, 0), (1200, Y_H1, 1200, 180), (1200, Y_H1, -900, 270),
                      (-1200, Y_A1, 600, 90), (1200, Y_A1, -600, 270), (-900, Y_H2, 900, 90),
                      (900, Y_H2, -900, 270), (-1000, Y_A2, -700, 0), (-500, Y_H3, 500, 180)):

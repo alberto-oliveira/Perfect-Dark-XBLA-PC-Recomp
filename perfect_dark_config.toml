@@ -1957,3 +1957,36 @@ address = 0x82220CF0
 name = "PdHookSnipeGlass"
 registers = ["r31", "r30", "r27"]
 
+
+# TEMP_TOWER: bg_add_to_queue (sub_820D5AB0) found its 250-item queue full (the
+# head index met the tail and is about to step back one): logs it (Tower crash study).
+[[midasm_hook]]
+address = 0x820D5C74
+name = "PdHookBgQueueFull"
+registers = ["r9", "r11"]
+
+# TEMP_TOWER: bg_get_portal_screen_bbox (sub_820D8548) asked for a portal past the
+# table: logs the portal number and the box pointer (who called).
+[[midasm_hook]]
+address = 0x820D8548
+name = "PdHookPortalBboxEntry"
+registers = ["r3", "r4"]
+
+# TEMP_TOWER: the room traversal (sub_820DB3C8) about to ask for a portal's screen box:
+# r27 the portal (from the queue item's room's portal list), r31 the queue item.
+[[midasm_hook]]
+address = 0x820DB648
+name = "PdHookPortalBboxTraversal"
+registers = ["r27", "r31"]
+
+# TEMP_TOWER: portal_set_xlu_frac (sub_820E8BD0) / portal_set_xlu_frac2 (sub_820E8B90)
+# with a portal past the table: they write g_PortalXluFracs[portal] unchecked.
+[[midasm_hook]]
+address = 0x820E8BD0
+name = "PdHookPortalXluFrac"
+registers = ["r3"]
+
+[[midasm_hook]]
+address = 0x820E8B90
+name = "PdHookPortalXluFrac2"
+registers = ["r3"]

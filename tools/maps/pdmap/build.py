@@ -202,9 +202,41 @@ def room_bytes(base, verts, colours, dl):
 
 # ---- the whole map ---------------------------------------------------------------
 
+def _add_light_padding(m):
+    """Empty rooms at the end of the room list, far away from the map, with no
+    openings, so the game's light transfer table fits (docs/research/stage-files.md,
+    "Light transfer padding").
+
+    At load the game (lights_reset_2) packs each room's row of the room-to-room light
+    transfer table (how much light each room passes to each other room) into a scratch
+    buffer with one row of g_NumRooms bytes per room. The packing (func0f177a54) takes
+    a byte per non-zero entry, 2 per run of zeros, and 2 to end, so a row with many
+    neighbours, mixed with rooms it doesn't reach, takes more than g_NumRooms bytes. It
+    runs into the next row, which is packed next and overwrites its end: that room's
+    list then names rooms that don't exist. A shot's muzzle flash marks the listed rooms
+    (g_Rooms[n].flags |= BRIGHTNESS_DIRTY_TEMP), and with a room past the end the write
+    lands in the rooms' portal lists after g_Rooms: later the portal traversal reads a
+    portal that doesn't exist and the game crashes (the Tower, 31 rooms all open to each
+    other, 2026-12-16). Vanilla maps' rows are mostly zeros and fit.
+
+    The worst row takes about 1.5 bytes per room. Padding rooms make every row longer
+    but cost nothing to pack (a row's zeros at the end aren't stored), so with half as
+    many padding rooms as real ones (+4) every row fits."""
+    real = list(m.rooms)
+    first = real[0]
+    for k in range(len(real) // 2 + 4):
+        # 40-unit boxes in a line 20000 below the map: nobody gets there, and they
+        # touch nothing (rooms are joined only by openings, made explicitly).
+        x = -16000 + k * 200
+        r = m.room(f"light-pad-{k + 1}", (x, -20000, 16000), (x + 40, -19960, 16040),
+                   floor=first.floor_tex, wall=first.wall_tex, ceiling=first.wall_tex)
+        r.padding = True
+
+
 def build(m, report=None, mats=None):
     report = report or Report()
     mats = mats if mats is not None else materials_mod.load()
+    _add_light_padding(m)
     faces = m.faces()
     rooms = m.rooms
     nrooms = len(rooms)
@@ -419,12 +451,24 @@ def build(m, report=None, mats=None):
     object_cmds = b""
     glass_floors = []   # walkable glass: floors for the bots' waypoints only (no tiles)
     glass_strips = []   # the same for turned panes: their corners
+
+    def glass_floor_room(pad):
+        # A glass floor's pad gets its room from us, the room of the level it lies in.
+        # Found at load, a pane lying just over a level boundary (the Tower's rings,
+        # 20 over a level's floor) could get the room BELOW it: the game then
+        # registers the pane only in that level's rooms (obj_find_rooms floods from it
+        # through portals its flat box touches, so never back up), and a player
+        # standing on it, in the rooms above, isn't held by it and falls through.
+        r = _room_at(m, (pad.pos[0], pad.pos[1] + 10, pad.pos[2]))
+        if r is not None:
+            pad.room = r.index
+        return pad
     for kind, a in m.objects:
         if kind == "glass_pane":
             lo, hi = a["lo"], a["hi"]
             pn = len(pads.pads)
             if a["flat"]:
-                pads.pads.append(objects.glass_floor_pad(lo, hi))
+                pads.pads.append(glass_floor_room(objects.glass_floor_pad(lo, hi)))
                 object_cmds += objects.glass_floor(pn, a.get("unbreakable", False))
                 if a["walkable"]:
                     glass_floors.append((min(lo[0], hi[0]), lo[1], min(lo[2], hi[2]),
@@ -438,7 +482,7 @@ def build(m, report=None, mats=None):
             continue
         if kind == "glass_strip":
             pn = len(pads.pads)
-            pads.pads.append(objects.glass_strip_pad(a["centre"], a["y"], a["length"], a["width"], a["dir"]))
+            pads.pads.append(glass_floor_room(objects.glass_strip_pad(a["centre"], a["y"], a["length"], a["width"], a["dir"])))
             object_cmds += objects.glass_floor(pn, a["unbreakable"])
             if a["walkable"]:
                 glass_strips.append(([(x, a["y"], z) for x, z in
@@ -579,7 +623,9 @@ def build(m, report=None, mats=None):
             report.warn(f"glass strip at ({c[0]:.0f}, {c[1]:.0f}, {c[2]:.0f}): in no room (no waypoints on it)")
             continue
         glass_faces.append(Face(corners, None, (0, 1, 0), FLOOR, room, "glass"))
-    wp_points, wp_links = waypoints.add_waypoints(m, faces + glass_faces, pads, report, fixed=fixed, exclude=exclude,
+    # (no waypoints in the light padding rooms)
+    wp_faces = [f for f in faces + glass_faces if not getattr(f.room, "padding", False)]
+    wp_points, wp_links = waypoints.add_waypoints(m, wp_faces, pads, report, fixed=fixed, exclude=exclude,
                                                   blockers=blockers)
     pads_bytes = pads.write()
 
@@ -636,7 +682,8 @@ def _merge_rects(rects):
 
 def _room_at(m, p):
     """The room whose box holds point p (the smallest, if boxes touch), or None."""
-    inside = [r for r in m.rooms if all(r.lo[k] <= p[k] <= r.hi[k] for k in range(3))]
+    inside = [r for r in m.rooms
+              if not getattr(r, "padding", False) and all(r.lo[k] <= p[k] <= r.hi[k] for k in range(3))]
     return min(inside, key=lambda r: (r.hi[0] - r.lo[0]) * (r.hi[2] - r.lo[2]), default=None)
 
 

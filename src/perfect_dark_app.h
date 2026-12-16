@@ -6452,6 +6452,16 @@ class PerfectDarkApp : public rex::ReXApp {
       request.b = num(1);
       request.c = num(2);
       request.d = num(3);
+    } else if (c.verb == "portals") {  // TEMP_TOWER: portals [tag]: check the BG portal table
+      request.action = pd::player::Action::kPortals;
+      request.tag = arg(0);
+    } else if (c.verb == "ground") {  // TEMP_TOWER: ground <x> <y> <z> <last room>: the floor below
+                                      // the point as each room 1..last alone sees it
+      request.action = pd::player::Action::kGround;
+      request.a = num(0);
+      request.b = num(1);
+      request.c = num(2);
+      request.d = num(3);
     } else if (c.verb == "pos") {  // pos [tag]: log every player's position
       request.action = pd::player::Action::kPos;
       request.tag = arg(0);

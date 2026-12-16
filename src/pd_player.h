@@ -146,10 +146,17 @@ inline std::string Describe(const uint8_t* base, int n) {
   if (!prop) return "no player " + std::to_string(n);
   const Vec pos = LoadVec(base, prop + kPropPos);
   const Vec push = LoadVec(base, player + kShotSpeed);
+  // every room the prop is in (up to 8, the list ends in -1): "16" or "16,2"
+  std::string rooms;
+  for (uint32_t i = 0; i < 8; ++i) {
+    const int16_t r = LoadS16(base, prop + kPropRooms + i * 2);
+    if (r < 0) break;
+    rooms += (i ? "," : "") + std::to_string(r);
+  }
   char text[256];
   std::snprintf(text, sizeof(text),
-                "player %d at %.1f %.1f %.1f room %d theta %.1f weapon %d push %.3f %.3f boost %u/%d", n, pos.x,
-                pos.y, pos.z, LoadS16(base, prop + kPropRooms), LoadF32(base, player + kTheta),
+                "player %d at %.1f %.1f %.1f room %s theta %.1f weapon %d push %.3f %.3f boost %u/%d", n, pos.x,
+                pos.y, pos.z, rooms.c_str(), LoadF32(base, player + kTheta),
                 int(int8_t(base[player + kWeapon])), push.x, push.z, base[player + kBoostOn],
                 int(LoadU32(base, player + kBoostTime)));
   return text;
@@ -180,7 +187,7 @@ inline int PlayerByName(const uint8_t* base, const std::string& name) {
 // bot0..bot7: its number is then kBotTarget + n.
 // kSims: log every simulant's behaviour state (pd_sims.h).
 // kMouse: move the mouse by (a, b) counts, as the mouse driver reports it (aim sensitivity tests).
-enum class Action { kNone, kGive, kEquip, kLook, kFace, kTeleport, kTeleportNear, kPos, kBots, kSims, kMouse };
+enum class Action { kNone, kGive, kEquip, kLook, kFace, kTeleport, kTeleportNear, kPos, kBots, kSims, kMouse, kGround, kPortals };
 constexpr int kBotTarget = 100;
 
 struct Request {
