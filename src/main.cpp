@@ -5234,6 +5234,54 @@ uint32_t PdCuckooAmmoType(const uint8_t* base) {
   return ammo ? GuestU32(base, ammo) : 0;
 }
 
+constexpr float kCuckooBrokeReach = 70.0f;  // an egg that broke this close to someone hit them
+
+// Someone this PC decides for: its player (0), and on the host the simulants (8 and up).
+struct PdCuckooBody {
+  int n = -1;
+  uint32_t prop = 0;
+  pd::player::Vec eye{};  // a player's prop is at eye height; a simulant's top of the head
+  bool can_take = false;  // alive and not carrying (nor about to)
+};
+
+// Who this PC decides for now.
+std::vector<PdCuckooBody> PdCuckooBodies(const uint8_t* base, uint32_t me, bool alive) {
+  namespace ck = pd::cuckoo;
+  namespace pl = pd::player;
+  std::vector<PdCuckooBody> bodies;
+  PdCuckooBody mine;
+  mine.n = 0;
+  mine.prop = pl::PropOf(base, me);
+  if (mine.prop) mine.eye = pl::LoadVec(base, mine.prop + pl::kPropPos);
+  mine.can_take = alive && mine.prop && !ck::g_carry.on && !ck::g_start.due;
+  bodies.push_back(mine);
+  if (!pd::chr::RunsSimulants(base)) return bodies;
+  for (int n = 8; n < 16; ++n) {
+    const uint32_t chr = pd::chr::ChrOfMpNumber(base, n);
+    if (!chr || !pd::chr::IsLiveChr(base, chr)) continue;
+    PdCuckooBody b;
+    b.n = n;
+    b.prop = pd::chr::PropOfChr(base, chr);
+    pl::Vec feet;
+    pd::chr::BotBody(base, chr, &feet, &b.eye);
+    const ck::BotCarry& c = ck::g_bots[n - 8];
+    b.can_take = PdCuckooAlive(base, n) && !c.carry.on && !c.start.due;
+    bodies.push_back(b);
+  }
+  return bodies;
+}
+
+// `n` is cuckooed by egg `e` (its carry starts on its next tick).
+void PdCuckooCuckooed(int n, const pd::cuckoo::Egg& e, const char* why) {
+  namespace ck = pd::cuckoo;
+  const ck::Start s{true, e.owner, true, ck::g_rules.fuse, why};
+  if (n == 0) {
+    ck::g_start = s;
+  } else if (n >= 8 && n < 16) {
+    ck::g_bots[n - 8].start = s;
+  }
+}
+
 }  // namespace
 
 // Once a frame (game thread): the rules, who holds the Clock, the eggs still there, the HUD.
@@ -5270,8 +5318,31 @@ void PdCuckooFrame(uint8_t* base) {
         ck::g_gave[victim] = ck::Gave::kByEgg;
         ck::g_gave_frame[victim] = frame + 1;
       }
+      // An Egg that broke in flight (a simulant's eggs break on what they hit, in the
+      // projectile tick, instead of sticking: cuckoo-bots) cuckoos whoever it broke on, as
+      // seen from this PC's copy: its player, and on the host the simulants.
+      if (!e.popped && e.kind == ck::EggKind::kEgg && e.still_frames < ck::kStillFrames && !e.stuck_in &&
+          e.owner >= 8) {
+        const uint32_t me_now = pl::Player(base, 0);
+        const bool alive_now = GuestU32(base, me_now + ck::kPlayerIsDead) == 0;
+        for (const PdCuckooBody& b : PdCuckooBodies(base, me_now, alive_now)) {
+          if (!b.can_take || b.n == e.owner || ck::DistanceToBody(e.last_at, b.eye) > kCuckooBrokeReach) continue;
+          PdCuckooCuckooed(b.n, e, "an Egg that broke on it");
+          REXLOG_INFO("[cuckoo] Egg of {} broke on {}", PdSwapName(base, e.owner), PdSwapName(base, b.n));
+          break;
+        }
+      }
       REXLOG_INFO("[cuckoo] egg {:08X} of {} is gone{}", e.obj, PdSwapName(base, e.owner),
                   victim >= 0 ? " (it was stuck in " + PdSwapName(base, victim) + ")" : std::string());
+      // TEMP_CUCKOO: why (a simulant's eggs went at once, cuckoo-bots).
+      if (!e.popped) {
+        REXLOG_INFO("[cuckoo] TEMP egg {:08X} gone: obj prop {:08X} (was {:08X}), prop obj {:08X}, weapon {}, flags "
+                    "{:08X}, hidden {:08X}, age {:.2f} s, parent {:08X}",
+                    e.obj, pd::player::LoadU32(base, e.obj + ck::kObjProp), e.prop,
+                    pd::player::LoadU32(base, e.prop + ck::kPropObj), int(base[e.obj + ck::kObjWeaponNum]),
+                    pd::player::LoadU32(base, e.obj + ck::kObjFlags), pd::player::LoadU32(base, e.obj + ck::kObjHidden),
+                    e.age60 / 60.0f, pd::player::LoadU32(base, e.prop + ck::kPropParent));
+      }
       ck::g_eggs.erase(ck::g_eggs.begin() + long(i));
       continue;
     }
@@ -5389,11 +5460,33 @@ void PdCuckooDamage(uint8_t* base, uint32_t chr, uint32_t gset, uint32_t attacke
     if (!PdCuckooAlive(base, victim) || ck::Holds(base, victim, ck::kClock)) return;
     ck::g_pass_to = victim;
     REXLOG_INFO("[cuckoo] punch on {}: passed", PdSwapName(base, victim));
+    if (victim < 8 || !pd::chr::RunsSimulants(base)) return;  // a simulant: the host gives it the clock below
+  }
+  const uint32_t frame = pd::player::LoadU32(base, pd::player::kLevelFrames);
+  const bool host = pd::chr::RunsSimulants(base);
+  // A carrying simulant's punch (the host's).
+  if (attacker >= 8 && host) {
+    ck::BotCarry& b = ck::g_bots[attacker - 8];
+    if (b.carry.on && b.pass_to < 0 && ck::PassAllowedTo(victim, b.carry) && PdCuckooAlive(base, victim) &&
+        !ck::Holds(base, victim, ck::kClock)) {
+      b.pass_to = victim;
+      REXLOG_INFO("[cuckoo] {}'s punch on {}: passed", PdSwapName(base, attacker), PdSwapName(base, victim));
+    }
+  }
+  // A simulant punched (the host's).
+  if (victim >= 8 && host) {
+    ck::BotCarry& b = ck::g_bots[victim - 8];
+    if (b.carry.on || b.start.due) return;
+    if (!ck::BotPassAllowed(b, attacker, frame)) {
+      REXLOG_INFO("[cuckoo] {} punched by {}: refused (it gave it to them)", PdSwapName(base, victim),
+                  PdSwapName(base, attacker));
+      return;
+    }
+    b.start = {true, attacker, false, ck::g_rules.pass_fuse, "a punch"};
+    REXLOG_INFO("[cuckoo] {} punched by {}: the clock is its", PdSwapName(base, victim), PdSwapName(base, attacker));
     return;
   }
-  if (victim != 0) return;  // between two others (a simulant's, on the host: a later step)
-  const uint32_t frame = pd::player::LoadU32(base, pd::player::kLevelFrames);
-  if (!ck::HeldClockRecently(base, attacker, frame)) return;
+  if (victim != 0) return;  // between two others: their PCs see to it
   if (ck::g_carry.on || ck::g_start.due) {
     REXLOG_INFO("[cuckoo] punched by {}: already carrying", PdSwapName(base, attacker));
     return;
@@ -5507,18 +5600,16 @@ void PdCuckooStrike(PPCContext& ctx, uint8_t* base, uint32_t me, bool alive, con
   ck::g_remove_clock = true;
 }
 
-// This PC's player and the eggs: stuck in it, a nest it came near, a Brood hatching near it;
-// and its own nests' time.
+// The eggs and the bodies this PC decides for: an Egg stuck in one, a nest one came near, a
+// Brood hatching near them; and the nests' time (their owners' PCs: this PC's player's, and
+// on the host the simulants').
 void PdCuckooEggsTick(PPCContext& ctx, uint8_t* base, uint32_t me, bool alive) {
   namespace ck = pd::cuckoo;
   namespace pl = pd::player;
-  const uint32_t my_prop = pl::PropOf(base, me);
-  const pl::Vec eye = my_prop ? pl::LoadVec(base, my_prop + pl::kPropPos) : pl::Vec{};
-  const bool can_take = alive && my_prop && !ck::g_carry.on && !ck::g_start.due;
-  const auto cuckooed = [&](const ck::Egg& e, const char* why) {
-    ck::g_start = {true, e.owner, true, ck::g_rules.fuse, why};
-  };
-  int nests = 0;
+  std::vector<PdCuckooBody> bodies = PdCuckooBodies(base, me, alive);
+  const bool host = pd::chr::RunsSimulants(base);
+  const auto ours = [&](int owner) { return owner == 0 || (host && owner >= 8); };
+  int nests[16] = {};
   for (auto it = ck::g_eggs.rbegin(); it != ck::g_eggs.rend(); ++it) {  // the newest first
     ck::Egg& e = *it;
     if (e.popped || !ck::EggLive(base, e)) continue;
@@ -5527,40 +5618,196 @@ void PdCuckooEggsTick(PPCContext& ctx, uint8_t* base, uint32_t me, bool alive) {
       if (e.age60 < ck::g_rules.brood_delay * 60.0f) continue;
       // The hatch: each PC hatches its own copy (thrown at the same moment everywhere, give
       // or take the message), so the copies are not deleted by a message.
-      if (can_take && ck::DistanceToBody(at, eye) <= float(ck::g_rules.brood_radius) &&
-          PdSwapLineClear(ctx, base, {at.x, at.y + 15.0f, at.z}, {eye.x, eye.y - 40.0f, eye.z}, kSwapCdWalls)) {
-        cuckooed(e, "a Brood");
+      for (PdCuckooBody& b : bodies) {
+        if (!b.can_take || ck::DistanceToBody(at, b.eye) > float(ck::g_rules.brood_radius)) continue;
+        if (!PdSwapLineClear(ctx, base, {at.x, at.y + 15.0f, at.z}, {b.eye.x, b.eye.y - 40.0f, b.eye.z}, kSwapCdWalls)) continue;
+        PdCuckooCuckooed(b.n, e, "a Brood");
+        b.can_take = false;
+        REXLOG_INFO("[cuckoo] Brood {:08X} of {} hatched on {} ({:.0f} away)", e.obj, PdSwapName(base, e.owner),
+                    PdSwapName(base, b.n), ck::DistanceToBody(at, b.eye));
       }
-      if (e.owner == 0) PdCuckooExplode(ctx, base, at, e.prop, kCuckooPopType, 0, kCuckooNoSource);
+      if (ours(e.owner)) PdCuckooExplode(ctx, base, at, e.prop, kCuckooPopType, e.owner, kCuckooNoSource);
       ck::DeleteEggCopy(base, e);
       e.popped = true;
-      REXLOG_INFO("[cuckoo] Brood {:08X} of {} hatched at {:.0f} {:.0f} {:.0f} ({:.0f} away)", e.obj,
-                  PdSwapName(base, e.owner), at.x, at.y, at.z, ck::DistanceToBody(at, eye));
+      REXLOG_INFO("[cuckoo] Brood {:08X} of {} hatched at {:.0f} {:.0f} {:.0f}", e.obj, PdSwapName(base, e.owner), at.x,
+                  at.y, at.z);
       continue;
     }
     const uint32_t stuck = ck::StuckIn(base, e);
     if (stuck) {
-      if (stuck == my_prop && e.owner != 0) {
-        if (can_take) cuckooed(e, "an Egg");
-        PdCuckooPopEgg(ctx, base, e, can_take ? "stuck in us" : "stuck in us, already carrying");
+      for (PdCuckooBody& b : bodies) {
+        if (stuck != b.prop || e.owner == b.n) continue;
+        const bool took = b.can_take;
+        if (took) PdCuckooCuckooed(b.n, e, "an Egg");
+        b.can_take = false;
+        PdCuckooPopEgg(ctx, base, e, took ? "stuck in its victim" : "stuck in a carrier");
+        REXLOG_INFO("[cuckoo] Egg of {} in {}", PdSwapName(base, e.owner), PdSwapName(base, b.n));
       }
       continue;
     }
     if (e.still_frames < ck::kStillFrames) continue;  // in flight
     // A nest. Its owner's PC ends it when its time is up, or when there are too many.
-    if (e.owner == 0) {
+    if (ours(e.owner) && e.owner >= 0 && e.owner < 16) {
       if (e.age60 > ck::g_rules.nest_life * 60.0f) {
         PdCuckooPopEgg(ctx, base, e, "the nest's time is up");
         continue;
       }
-      if (++nests > ck::g_rules.max_nests) {
+      if (++nests[e.owner] > ck::g_rules.max_nests) {
         PdCuckooPopEgg(ctx, base, e, "one nest too many");
         continue;
       }
-    } else if (can_take && ck::DistanceToBody(at, eye) <= float(ck::g_rules.nest_radius)) {
-      cuckooed(e, "a nest");
-      PdCuckooPopEgg(ctx, base, e, "we came near the nest");
     }
+    for (PdCuckooBody& b : bodies) {
+      if (!b.can_take || b.n == e.owner || ck::DistanceToBody(at, b.eye) > float(ck::g_rules.nest_radius)) continue;
+      PdCuckooCuckooed(b.n, e, "a nest");
+      b.can_take = false;
+      PdCuckooPopEgg(ctx, base, e, ("a nest set off by " + PdSwapName(base, b.n)).c_str());
+      break;
+    }
+  }
+}
+
+// The game's simulant inventory calls (the host's).
+void PdCuckooBotGive(PPCContext& ctx, uint8_t* base, uint32_t chr) {
+  PPCContext call = ctx;
+  call.r1.u64 = ctx.r1.u32 - 0x400;
+  call.r3.u64 = chr;
+  call.r4.u64 = pd::cuckoo::kClock;
+  sub_820CB078(call, base);  // botinv_give_single_weapon(chr, weapon)
+}
+void PdCuckooBotSwitch(PPCContext& ctx, uint8_t* base, uint32_t chr, uint8_t weapon) {
+  PPCContext call = ctx;
+  call.r1.u64 = ctx.r1.u32 - 0x400;
+  call.r3.u64 = chr;
+  call.r4.u64 = weapon;
+  call.r5.u64 = 0;
+  sub_820CBC58(call, base);  // botinv_switch_to_weapon(chr, weapon, function)
+}
+void PdCuckooBotRemove(PPCContext& ctx, uint8_t* base, uint32_t chr) {
+  PPCContext call = ctx;
+  call.r1.u64 = ctx.r1.u32 - 0x400;
+  call.r3.u64 = chr;
+  call.r4.u64 = pd::cuckoo::kClock;
+  sub_820CAF98(call, base);  // botinv_remove_item(chr, weapon)
+}
+
+// The clock strikes on simulant `n` (the host's): as PdCuckooStrike, the explosion is the
+// simulant's own and its hits go as the giver's. The Clock leaves its hands first, so it is
+// not dropped as a pickup when it dies.
+void PdCuckooBotStrike(PPCContext& ctx, uint8_t* base, int n, bool alive, const char* why) {
+  namespace ck = pd::cuckoo;
+  namespace pl = pd::player;
+  ck::BotCarry& b = ck::g_bots[n - 8];
+  const uint32_t chr = pd::chr::ChrOfMpNumber(base, n);
+  const uint32_t prop = pd::chr::PropOfChr(base, chr);
+  const int giver = b.carry.giver;
+  bool exploded = false;
+  if (prop) {
+    pl::Vec feet, head;
+    pd::chr::BotBody(base, chr, &feet, &head);
+    exploded = PdCuckooExplode(ctx, base, {feet.x, feet.y + 60.0f, feet.z}, prop, ck::g_rules.blast, n, kCuckooNoSource);
+  }
+  b.strike_credit = giver;
+  b.strike_left60 = ck::kStrikeCredit60;
+  if (chr) {
+    PdCuckooBotRemove(ctx, base, chr);
+    PdCuckooBotSwitch(ctx, base, chr, 1);  // unarmed
+  }
+  if (alive && chr) {
+    const uint32_t scratch = ctx.r1.u32 - 0x400;
+    pl::StoreVec(base, scratch, {0.0f, 0.0f, 0.0f});
+    SetGuestU32(base, scratch + 16, uint32_t(ck::kClock) << 24);
+    PPCContext call = ctx;
+    call.r1.u64 = scratch - 0x200;
+    call.r3.u64 = chr;
+    call.f1.f64 = 100.0;
+    call.r5.u64 = scratch;
+    call.r6.u64 = scratch + 16;
+    call.r7.u64 = PdSwapPropOf(base, giver);
+    ck::g_striking = true;
+    sub_8212DD90(call, base);  // chr_damage_by_dizziness
+    ck::g_striking = false;
+  }
+  REXLOG_INFO("[cuckoo] the clock strikes on {} ({}): explosion {}{}, credit {}", PdSwapName(base, n), why,
+              ck::g_rules.blast, exploded ? "" : " REFUSED", PdSwapName(base, giver));
+  b.carry = {};
+  b.remove = false;
+}
+
+// The simulants' carries (the host's), once a frame.
+void PdCuckooBotsTick(PPCContext& ctx, uint8_t* base, float dt60) {
+  namespace ck = pd::cuckoo;
+  const uint32_t frame = pd::player::LoadU32(base, pd::player::kLevelFrames);
+  for (int n = 8; n < 16; ++n) {
+    ck::BotCarry& b = ck::g_bots[n - 8];
+    b.strike_left60 = std::max(0.0f, b.strike_left60 - dt60);
+    const uint32_t chr = pd::chr::ChrOfMpNumber(base, n);
+    if (!chr || !pd::chr::IsLiveChr(base, chr)) {
+      if (b.carry.on || b.start.due) b = {};
+      continue;
+    }
+    const bool alive = PdCuckooAlive(base, n);
+    if (b.pass_to >= 0) {
+      const int to = b.pass_to;
+      b.pass_to = -1;
+      if (b.carry.on && alive) {
+        b.gave_to = to;
+        b.gave_by_punch = true;
+        b.gave_frame = frame + 1;
+        b.carry = {};
+        PdCuckooBotRemove(ctx, base, chr);
+        PdCuckooBotSwitch(ctx, base, chr, 1);  // its weapon choice picks its best again
+        REXLOG_INFO("[cuckoo] {} passed the clock to {}", PdSwapName(base, n), PdSwapName(base, to));
+      }
+    }
+    if (b.start.due) {
+      const ck::Start s = b.start;
+      b.start = {};
+      if (alive && !b.carry.on) {
+        PdCuckooBotGive(ctx, base, chr);
+        PdCuckooBotSwitch(ctx, base, chr, ck::kClock);
+        b.carry.on = true;
+        b.carry.giver = s.giver;
+        b.carry.by_egg = s.by_egg;
+        b.carry.left60 = s.fuse * 60.0f;
+        if (s.by_egg) {
+          b.gave_to = -1;  // a new clock: what it gave before no longer counts
+        }
+        REXLOG_INFO("[cuckoo] {} cuckooed by {} ({}): {:.1f} s", PdSwapName(base, n), PdSwapName(base, s.giver), s.why,
+                    s.fuse);
+      }
+    }
+    if (!b.carry.on) continue;
+    if (!alive) {
+      PdCuckooBotStrike(ctx, base, n, false, "it died");
+      continue;
+    }
+    b.carry.left60 -= dt60;
+    if (b.carry.left60 <= 0.0f) {
+      PdCuckooBotStrike(ctx, base, n, true, "time is up");
+    } else if (!ck::BotHolds(base, n, ck::kClock)) {
+      PdCuckooBotGive(ctx, base, chr);  // (does nothing if it still has it)
+      PdCuckooBotSwitch(ctx, base, chr, ck::kClock);
+    }
+  }
+}
+
+// Loose Cuckoo Clocks (dropped by a simulant that died with one some other way) are deleted
+// on every PC: the props list at g_Vars+1376 (next at +32), a weapon prop (type 4) with no
+// parent whose object is the Clock.
+void PdCuckooSweepClocks(uint8_t* base) {
+  namespace ck = pd::cuckoo;
+  namespace pl = pd::player;
+  constexpr uint32_t kPropList = 0x82648BF8 + 1376, kPropNext = 32;
+  uint32_t prop = pl::LoadU32(base, kPropList);
+  for (int i = 0; prop && i < 4000; ++i, prop = pl::LoadU32(base, prop + kPropNext)) {
+    if (base[prop] != 4 || pl::LoadU32(base, prop + ck::kPropParent) != 0) continue;
+    const uint32_t obj = pl::LoadU32(base, prop + ck::kPropObj);
+    if (!obj || base[obj + ck::kObjWeaponNum] != ck::kClock) continue;
+    const uint32_t hidden = pl::LoadU32(base, obj + ck::kObjHidden);
+    if (hidden & ck::kHiddenDeleting) continue;
+    pl::StoreU32(base, obj + ck::kObjHidden, hidden | ck::kHiddenDeleting);
+    REXLOG_INFO("[cuckoo] a loose Cuckoo Clock ({:08X}) deleted", obj);
   }
 }
 
@@ -5575,6 +5822,8 @@ void PdCuckooPlayerTick(PPCContext& ctx, uint8_t* base) {
   const float dt60 = pl::LoadF32(base, ck::kClockFreal);
   const bool alive = GuestU32(base, me + ck::kPlayerIsDead) == 0 && pl::PropOf(base, me) != 0;
   PdCuckooEggsTick(ctx, base, me, alive);
+  if (pd::chr::RunsSimulants(base)) PdCuckooBotsTick(ctx, base, dt60);
+  if (pl::LoadU32(base, pl::kLevelFrames) % 30 == 0) PdCuckooSweepClocks(base);
 
   // A punch of ours landed: the clock is theirs now, and our own weapon comes back.
   if (ck::g_pass_to >= 0) {
@@ -5651,6 +5900,14 @@ void PdCuckooPlayerTick(PPCContext& ctx, uint8_t* base) {
 // giver's (pd_cuckoo.h g_strike_credit), so the victims' PCs credit their deaths to the giver.
 void PdCuckooHitSend(const uint8_t* base, uint32_t* attacker, uint32_t victim) {
   namespace ck = pd::cuckoo;
+  // A simulant's strike (the host's): its hits go as its giver's.
+  if (*attacker >= 8 && *attacker < 16) {
+    const ck::BotCarry& b = ck::g_bots[*attacker - 8];
+    if (b.strike_left60 > 0.0f && b.strike_credit >= 0 && b.strike_credit != int(*attacker)) {
+      *attacker = uint32_t(b.strike_credit);
+    }
+    return;
+  }
   if (ck::g_strike_left60 <= 0.0f || *attacker != 0 || ck::g_strike_credit <= 0) return;
   static uint32_t logged = 0;  // one line per victim and strike (the explosion hits each frame)
   if (ck::g_strike_left60 >= ck::kStrikeCredit60 - 1.5f) logged = 0;
@@ -5660,6 +5917,17 @@ void PdCuckooHitSend(const uint8_t* base, uint32_t* attacker, uint32_t victim) {
                 PdSwapName(base, ck::g_strike_credit));
   }
   *attacker = uint32_t(ck::g_strike_credit);
+}
+
+// botinv_tick's entry (sub_820CC318, r3 = the chr; the host): a simulant carrying the clock
+// skips its weapon choice, so it keeps the Clock in its hands. True = skip.
+bool PdCuckooBotInvLocked(const uint8_t* base, uint32_t chr) {
+  namespace ck = pd::cuckoo;
+  if (std::none_of(std::begin(ck::g_bots), std::end(ck::g_bots), [](const ck::BotCarry& b) { return b.carry.on; })) {
+    return false;
+  }
+  const int n = PdCuckooNumberOfChr(base, chr);
+  return n >= 8 && n < 16 && ck::g_bots[n - 8].carry.on;
 }
 
 // The death drop (sub_82221C10's loop over the weapons, at 0x82221C94; r31 = the weapon):

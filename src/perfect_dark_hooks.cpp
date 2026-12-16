@@ -97,6 +97,7 @@ uint32_t PdSwapCredit(uint8_t* base, uint32_t shooter);
 void PdSwapMineMade(uint8_t* base, uint32_t obj);
 void PdCuckooEggMade(uint8_t* base, uint32_t obj);
 bool PdCuckooNoDrop(uint32_t weapon);
+bool PdCuckooBotInvLocked(const uint8_t* base, uint32_t chr);
 void PdCuckooHitSend(const uint8_t* base, uint32_t* attacker, uint32_t victim);
 void PdCuckooDamage(uint8_t* base, uint32_t chr, uint32_t gset, uint32_t attacker_prop);
 uint32_t PdSwapPickupAmount(const uint8_t* base, uint32_t obj, uint32_t rounds);
@@ -1614,6 +1615,10 @@ void PdHookSwapCredit(PPCRegister& r3) { r3.u64 = PdSwapCredit(HookBase(), r3.u3
 // Cuckoo Clock is skipped (main.cpp PdCuckooNoDrop): true jumps to the loop's next weapon.
 bool PdHookCuckooNoDrop(PPCRegister& r31) { return PdCuckooNoDrop(r31.u32); }
 
+// botinv_tick's entry (sub_820CC318, r3 = the chr): a simulant carrying the Cuckoo Clock skips
+// its weapon choice (main.cpp PdCuckooBotInvLocked): true returns at once.
+bool PdHookCuckooBotInvTick(PPCRegister& r3) { return PdCuckooBotInvLocked(HookBase(), r3.u32); }
+
 void PdHookSwapMineMade(PPCRegister& r30) {
   PdSwapMineMade(HookBase(), r30.u32);
   PdCuckooEggMade(HookBase(), r30.u32);  // a Cuckoo egg (main.cpp, "The Cuckoo")
@@ -1637,7 +1642,9 @@ void PdHookSwapLocalThrow() { pd::swap::g_local_throw_frame = pd::player::LoadU3
 void PdHookSwapBotCollect(PPCRegister& r10, PPCRegister& r11) {
   namespace swap = pd::swap;
   const uint8_t* base = HookBase();
-  if (r11.u32 != swap::kWeapon) return;
+  // A Cuckoo egg too (flagged uncollectable when thrown: main.cpp PdCuckooEggMade): its
+  // simulant thrower took each one straight back (cuckoo-bots).
+  if (r11.u32 != swap::kWeapon && r11.u32 != pd::cuckoo::kWeapon) return;
   if (pd::player::LoadU32(base, r10.u32 + swap::kObjFlags) & swap::kObjFlagUncollectable) r11.u64 = 34;  // remote mine
 }
 

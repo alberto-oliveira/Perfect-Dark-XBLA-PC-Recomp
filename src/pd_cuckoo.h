@@ -407,6 +407,32 @@ inline int8_t g_give_back = 0;        // the weapon to switch back to after a pa
 // The move clock factor while carrying (main.cpp PdSlowMoveClock scales by it).
 inline float g_speed_factor = 1.0f;
 
+// ---- Simulants (the host's) ---------------------------------------------------------------------
+//
+// The host looks after the simulants as each PC looks after its player: the eggs that hit
+// them, their carry, their punches. A carrying simulant holds the Clock as if unarmed
+// (pd_custom_weapons.h BotAs), so it runs at its target and punches; its weapon choice
+// (botinv_tick) is skipped meanwhile, so it keeps the Clock.
+struct BotCarry {
+  Carry carry;
+  Start start;
+  int pass_to = -1;          // its punch landed on this one: passed next tick
+  int gave_to = -1;          // who it last gave the clock to (no straight pass-back)
+  bool gave_by_punch = false;
+  uint32_t gave_frame = 0;   // level frame + 1
+  bool remove = false;       // the Clock still in its inventory, to take out
+  int strike_credit = -1;    // its strike's hits go as this one's (as g_strike_credit)
+  float strike_left60 = 0.0f;
+};
+inline BotCarry g_bots[8];
+
+// Whether simulant `bot` (0-7) takes the clock from a punch by `attacker`.
+inline bool BotPassAllowed(const BotCarry& b, int attacker, uint32_t frame) {
+  if (attacker != b.gave_to || frame + 1 - b.gave_frame > kGaveFrames * 4) return true;
+  if (b.gave_by_punch) return false;
+  return g_rules.revenge;
+}
+
 // Whether this PC's player may take the clock from a punch by someone it gave the clock to
 // itself (`gave` = g_gave[that one]): not straight back after a pass; after an egg only with
 // pd_cuckoo_revenge.
@@ -464,6 +490,7 @@ inline void Reset() {
   std::fill(std::begin(g_carrier_seen60), std::end(g_carrier_seen60), 0.0f);
   g_carry = {};
   g_start = {};
+  for (BotCarry& b : g_bots) b = {};
   g_strike_credit = -1;
   g_strike_left60 = 0.0f;
   g_pass_to = -1;

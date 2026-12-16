@@ -1791,6 +1791,14 @@ name = "PdHookCuckooNoDrop"
 registers = ["r31"]
 jump_address_on_true = 0x82221D50
 
+# botinv_tick's entry (sub_820CC318; r3 = the chr): a simulant carrying the Cuckoo Clock
+# keeps it (its weapon choice is skipped meanwhile: PdHookCuckooBotInvTick).
+[[midasm_hook]]
+address = 0x820CC318
+name = "PdHookCuckooBotInvTick"
+registers = ["r3"]
+return_on_true = true
+
 # bot_check_pickups (sub_820C3400): `cmplwi r11,31` after loading the weapon object's
 # number: a placed Swap Mine is skipped like a thrown remote mine (PdHookSwapBotCollect).
 [[midasm_hook]]

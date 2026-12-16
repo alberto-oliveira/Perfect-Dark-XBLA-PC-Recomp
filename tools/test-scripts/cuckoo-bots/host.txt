@@ -1,0 +1,63 @@
+# Scenario "cuckoo-bots" (2 copies + 1 MeatSim): the Cuckoo and simulants (the host's).
+# (1) The host eggs the simulant: the host cuckoos it ("simulant 0 cuckooed by Zqhost"), it
+#     holds the Clock (bots: weapon 69) and runs at someone to punch; a punch that lands passes
+#     it ("simulant 0's punch on ...: passed"); else it strikes after 12 s, credited to the host.
+# (2) The client eggs the simulant (its egg, the host's decision).
+# (3) The weapon slots are all Cuckoos: the simulant picks one up and throws its own eggs
+#     (eggs "thrown by simulant 0"), 40 s of play.
+# Read: [cuckoo] lines and `bots` on the host; [cuckoo] lines on the client. Runs after
+# lobby-host.txt.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+
+cvar pd_mp_weapons 53,53,53,53,53,53,53,53,53,53
+# The 6 weapon slots: all Cuckoos (table index 53 = 0x35), so the simulant fetches them.
+pokeb 826418B0 35
+pokeb 826418B1 35
+pokeb 826418B2 35
+pokeb 826418B3 35
+pokeb 826418B4 35
+pokeb 826418B5 35
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Ready / Start
+waitmenu none 60
+wait 5000
+give 0x43
+equip 0x43
+wait 3000
+log cuckoo-bots: (1) the host eggs the simulant
+tp near bot0 250
+wait 300
+face bot0
+trig 0 255 60
+wait 2000
+bots H-egged
+wait 6000
+bots H-mid
+wait 8000
+bots H-after
+signal one-done
+log cuckoo-bots: (2) the client eggs the simulant
+waitsignal two-done 1 90
+log cuckoo-bots: (3) play
+wait 40000
+bots H-end
+signal done
+wait 2000
+log cuckoo-bots: END
