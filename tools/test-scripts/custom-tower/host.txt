@@ -1,0 +1,94 @@
+# Scenario "custom-tower" (2 copies): the Tower's shell (docs/plans/tower.md step 2).
+# Tower is Arena row 29 (after the Atrium, Spires), stage 0x3F = 63.
+#  views of every level from inside and out (screenshots t2-*)
+#  the Hall 1 stairs up through the hatch into Arena 1 (pos: y 1800+ at the top)
+#  a walk off Arena 1's east edge: over the wall's top (x 1640) and down into the
+#  abyss (track: y falls to ~0, the player dies)
+# tp: y = 50 over the floor (tp finds the floor below y; at y = a floor it took the
+# one under it). Game theta: 0 = +z (north), 90 = -x (west), 180 = -z (south), 270 = +x (east).
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choose 825DDF58 29        # Tower
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 63 30
+log custom-tower: in the match
+wait 2500
+pos spawn
+
+# ---- views ----
+tp -1300 1250 -1300 315
+look 315 5
+wait 700
+shot t2-hall1-ne
+tp 1300 1250 1000 90
+look 60 5
+wait 700
+shot t2-hall1-stairs
+tp 1300 1850 -1300 45
+look 45 12
+wait 700
+shot t2-arena1
+tp 1000 2450 -1000 45
+look 45 5
+wait 700
+shot t2-hall2
+tp -1000 3050 700 225
+look 225 12
+wait 700
+shot t2-arena2
+tp -600 3550 600 225
+look 225 5
+wait 700
+shot t2-hall3
+tp 0 4150 -600 0
+look 0 15
+wait 700
+shot t2-crown
+tp 0 4150 700 0
+look 0 -55
+wait 700
+shot t2-crown-down
+tp 1500 1850 0 270
+look 270 -60
+wait 700
+shot t2-arena1-edge-down
+tp 1500 1850 0 270
+look 225 10
+wait 700
+shot t2-arena1-out
+
+# ---- the Hall 1 stairs into Arena 1 ----
+tp -1450 1250 1380 270
+look 270 0
+wait 500
+pos stairs-start
+stick 0 32000 3000
+wait 300
+pos stairs-top
+
+# ---- off Arena 1's east edge ----
+tp 1400 1850 0 270
+look 270 0
+wait 500
+pos edge-start
+track 15
+stick 0 32000 1200
+wait 4000
+track off
+pos edge-after
+wait 3000
+pos respawned
+signal host-done
+log custom-tower: host END
