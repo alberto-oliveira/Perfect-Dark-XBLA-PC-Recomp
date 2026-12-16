@@ -370,6 +370,15 @@ constexpr uint32_t kGaveFrames = 180;   // 3 s: a pass takes a moment to show on
 // True while the mod's own chr_damage call (the strike's kill) runs: not a punch.
 inline bool g_striking = false;
 
+// The strike's credit. Online an explosion hurts players only on the PC whose player owns it
+// (cuckoo-pass: one owned by the giver, made on the carrier's PC, hurt nobody), so the strike
+// is the carrier's own explosion; for a moment after it, the hits this PC sends with its
+// player as the attacker (the explosion's: the carrier is dead by then) name the giver
+// instead, so the kills are theirs (main.cpp PdCuckooHitSend).
+inline int g_strike_credit = -1;
+inline float g_strike_left60 = 0.0f;
+constexpr float kStrikeCredit60 = 90.0f;  // 1.5 s
+
 struct Carry {
   bool on = false;
   int giver = -1;            // who gave it (the credit)
@@ -455,6 +464,8 @@ inline void Reset() {
   std::fill(std::begin(g_carrier_seen60), std::end(g_carrier_seen60), 0.0f);
   g_carry = {};
   g_start = {};
+  g_strike_credit = -1;
+  g_strike_left60 = 0.0f;
   g_pass_to = -1;
   g_remove_clock = false;
   g_give_back = 0;

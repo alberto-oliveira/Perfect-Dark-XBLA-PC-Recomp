@@ -5294,6 +5294,7 @@ void PdCuckooFrame(uint8_t* base) {
   // The HUD: this PC's player's time, the note, and the other carriers on screen.
   ck::g_hud_note_left60 = std::max(0.0f, ck::g_hud_note_left60 - dt60);
   ck::g_hud_note = ck::g_hud_note_left60 / 60.0f;
+  ck::g_strike_left60 = std::max(0.0f, ck::g_strike_left60 - dt60);
   ck::g_hud_fuse = ck::g_carry.on ? std::max(ck::g_carry.left60 / 60.0f, 0.01f) : 0.0f;
   std::vector<ck::CarrierMark> marks;
   for (int n = 1; n < 16; ++n) {
@@ -5479,7 +5480,11 @@ void PdCuckooStrike(PPCContext& ctx, uint8_t* base, uint32_t me, bool alive, con
   const uint32_t prop = pl::PropOf(base, me);
   const int giver = ck::g_carry.giver;
   bool exploded = false;
-  if (prop) exploded = PdCuckooExplode(ctx, base, pl::LoadVec(base, prop + pl::kPropPos), prop, ck::g_rules.blast, giver, kCuckooNoSource);
+  // This PC's player owns the explosion (else it would hurt nobody: pd_cuckoo.h
+  // g_strike_credit); the hits it sends go as the giver's.
+  if (prop) exploded = PdCuckooExplode(ctx, base, pl::LoadVec(base, prop + pl::kPropPos), prop, ck::g_rules.blast, 0, kCuckooNoSource);
+  ck::g_strike_credit = giver;
+  ck::g_strike_left60 = ck::kStrikeCredit60;
   const uint32_t chr = prop ? GuestU32(base, prop + 4) : 0;
   if (alive && chr) {
     const uint32_t scratch = ctx.r1.u32 - 0x400;
@@ -5639,6 +5644,22 @@ void PdCuckooPlayerTick(PPCContext& ctx, uint8_t* base) {
     PdCuckooRemove(ctx, base, ck::kClock);
     REXLOG_INFO("[cuckoo] the Clock left the inventory");
   }
+}
+
+// chr_damage is sending a player hit (PdSlowHitSend, on the attacker's PC; `attacker` = the
+// attacker's number): just after this PC's player's strike, its explosion's hits go as the
+// giver's (pd_cuckoo.h g_strike_credit), so the victims' PCs credit their deaths to the giver.
+void PdCuckooHitSend(const uint8_t* base, uint32_t* attacker, uint32_t victim) {
+  namespace ck = pd::cuckoo;
+  if (ck::g_strike_left60 <= 0.0f || *attacker != 0 || ck::g_strike_credit <= 0) return;
+  static uint32_t logged = 0;  // one line per victim and strike (the explosion hits each frame)
+  if (ck::g_strike_left60 >= ck::kStrikeCredit60 - 1.5f) logged = 0;
+  if (victim < 32 && !(logged & (1u << victim))) {
+    logged |= 1u << victim;
+    REXLOG_INFO("[cuckoo] the strike's hits on {} go as {}'s", PdSwapName(base, int(victim)),
+                PdSwapName(base, ck::g_strike_credit));
+  }
+  *attacker = uint32_t(ck::g_strike_credit);
 }
 
 // The death drop (sub_82221C10's loop over the weapons, at 0x82221C94; r31 = the weapon):

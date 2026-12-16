@@ -1,0 +1,30 @@
+# Scenario "cuckoo-pass", client 1 (B): egged by A, passes to C, then stands near A for the
+# strike. Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 5000
+tp -850 -600 602
+look 270 0
+wait 500
+signal placed-b
+waitsignal egged 1 60
+wait 1500
+pos b-cuckooed
+log cuckoo-pass: B passes to C
+tp near Zqclient2 70
+aimat Zqclient2 -40
+wait 300
+trig 0 255 100
+wait 1500
+pos b-after-pass
+signal b-passed
+waitsignal c-passed 1 60
+log cuckoo-pass: B stands near A
+tp near Zqhost 150
+aimat Zqhost -40
+wait 9000
+pos b-after-strike
+waitsignal done 1 60
+log cuckoo-pass: END

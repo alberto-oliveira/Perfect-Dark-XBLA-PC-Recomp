@@ -97,6 +97,7 @@ uint32_t PdSwapCredit(uint8_t* base, uint32_t shooter);
 void PdSwapMineMade(uint8_t* base, uint32_t obj);
 void PdCuckooEggMade(uint8_t* base, uint32_t obj);
 bool PdCuckooNoDrop(uint32_t weapon);
+void PdCuckooHitSend(const uint8_t* base, uint32_t* attacker, uint32_t victim);
 void PdCuckooDamage(uint8_t* base, uint32_t chr, uint32_t gset, uint32_t attacker_prop);
 uint32_t PdSwapPickupAmount(const uint8_t* base, uint32_t obj, uint32_t rounds);
 uint32_t PdSlowChargeDrain(uint8_t* base, uint32_t hand, uint32_t loaded, uint32_t level);
@@ -1135,6 +1136,9 @@ void PdHookRicoStreamRange(PPCRegister& f27) { f27.f64 = PdRicoStreamRange(HookB
 // chr_damage just before it sends a player hit (`bl sub_822ABD68` at 0x8212A598; r9 =
 // the disarm flag, r10 = the blur code, r22 = the gset): a Slow Gun hit sends its mark.
 void PdHookSlowHitSend(PPCRegister& r3, PPCRegister& r4, PPCRegister& r9, PPCRegister& r10, PPCRegister& r22) {
+  uint32_t attacker = r3.u32;
+  PdCuckooHitSend(HookBase(), &attacker, r4.u32);  // a Cuckoo Clock strike's hit: the giver's
+  r3.u64 = attacker;
   uint32_t disarm = r9.u32, blur_code = r10.u32;
   PdSlowHitSend(HookBase(), r22.u32, &disarm, &blur_code, r3.u32, r4.u32);
   r9.u64 = disarm;
