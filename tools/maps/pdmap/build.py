@@ -418,13 +418,14 @@ def build(m, report=None, mats=None):
     from . import objects
     object_cmds = b""
     glass_floors = []   # walkable glass: floors for the bots' waypoints only (no tiles)
+    glass_strips = []   # the same for turned panes: their corners
     for kind, a in m.objects:
         if kind == "glass_pane":
             lo, hi = a["lo"], a["hi"]
             pn = len(pads.pads)
             if a["flat"]:
                 pads.pads.append(objects.glass_floor_pad(lo, hi))
-                object_cmds += objects.glass_floor(pn)
+                object_cmds += objects.glass_floor(pn, a.get("unbreakable", False))
                 if a["walkable"]:
                     glass_floors.append((min(lo[0], hi[0]), lo[1], min(lo[2], hi[2]),
                                          max(lo[0], hi[0]), max(lo[2], hi[2])))
@@ -433,7 +434,15 @@ def build(m, report=None, mats=None):
                 other = 2 if axis == 0 else 0
                 pads.pads.append(objects.wall_pad(axis, lo[axis], (lo[other] + hi[other]) / 2, lo[1],
                                                   abs(hi[other] - lo[other]), hi[1] - lo[1], 0, "glass"))
-                object_cmds += objects.glass(pn)
+                object_cmds += objects.glass(pn, a.get("unbreakable", False))
+            continue
+        if kind == "glass_strip":
+            pn = len(pads.pads)
+            pads.pads.append(objects.glass_strip_pad(a["centre"], a["y"], a["length"], a["width"], a["dir"]))
+            object_cmds += objects.glass_floor(pn, a["unbreakable"])
+            if a["walkable"]:
+                glass_strips.append(([(x, a["y"], z) for x, z in
+                                      m.strip_corners(a["centre"], a["length"], a["width"], a["dir"])]))
             continue
         if kind == "glass_flat":
             # pad: up (its y, the pane's thickness) = the sky, look (its z, the
@@ -466,7 +475,7 @@ def build(m, report=None, mats=None):
         elif kind == "glass":
             pn = len(pads.pads)
             pads.pads.append(objects.wall_pad(axis, coord, centre, y0, width, height, 0, "glass"))
-            object_cmds += objects.glass(pn)
+            object_cmds += objects.glass(pn, a.get("unbreakable", False))
         elif kind == "laser":
             n = a["beams"]
             for k in range(n):
@@ -563,6 +572,13 @@ def build(m, report=None, mats=None):
             continue
         glass_faces.append(Face([(x0, y, z0), (x1, y, z0), (x1, y, z1), (x0, y, z1)], None, (0, 1, 0), FLOOR, room,
                                 "glass"))
+    for corners in glass_strips:
+        c = [sum(p[k] for p in corners) / 4 for k in range(3)]
+        room = _room_at(m, (c[0], c[1] + 10, c[2]))
+        if room is None:
+            report.warn(f"glass strip at ({c[0]:.0f}, {c[1]:.0f}, {c[2]:.0f}): in no room (no waypoints on it)")
+            continue
+        glass_faces.append(Face(corners, None, (0, 1, 0), FLOOR, room, "glass"))
     wp_points, wp_links = waypoints.add_waypoints(m, faces + glass_faces, pads, report, fixed=fixed, exclude=exclude,
                                                   blockers=blockers)
     pads_bytes = pads.write()

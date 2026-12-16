@@ -1,0 +1,138 @@
+# Scenario "tower-probe-c" (2 copies): does a player fall through bulletproof floor glass? (a safety floor 3 m under it);: the Tower's new pieces on the probe map
+# (tower-probe/zz_tower_probe.py, Arena row 30, stage 0x40 = 64 while zz_range is
+# row 29). docs/plans/tower.md step 1:
+#  a  the turned glass pane: walk it from the west ledge to the east one (pos: y stays
+#     at the ledges' eye height ~159 while x, z run along the diagonal, across x 0),
+#     screenshots from both rooms; at the end, shoot it out from under the player
+#  b  unbreakable glass: stand on the bulletproof floor pane and shoot it (it holds),
+#     shoot the breakable one beside it (it breaks), the same for the upright panes,
+#     a grenade on the bulletproof floor; the client looks at them afterwards
+#  c  the turned stone slab, cut at x 0: walk along it across the cut
+#  d  the elevator through the doorless room E2 (stops E1, E3, E4), and the 4-stop
+#     platform lift up to the perch
+# Game theta: 0 = +z (north), 90 = -x (west), 180 = -z (south), 270 = +x (east);
+# 315 = north-east (+x +z). tp finds floors in the tiles: glass isn't one.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choose 825DDF58 30        # Tower Probe (after the Atrium, Spires, the Sniper Range)
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 64 30
+log tower-probe: in the match
+wait 2500
+pos spawn
+
+give 2
+wait 300
+equip 2
+wait 500
+# c1: the breakable floor pane (z -1200..-600) from the ledge: it breaks
+tp 1750 50 -900 90
+look 90 -40
+wait 600
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+wait 1500
+shot pc-break-floor-after
+# c2: on the bulletproof pane, shoot straight down (track every 10 frames)
+give 2
+wait 300
+equip 2
+tp 1750 50 -1600 90
+look 90 0
+wait 400
+stick 0 32000 800
+wait 300
+pos c2-on
+look 90 -89
+track 10
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+wait 2000
+track off
+pos c2-after
+look 90 60
+wait 500
+shot pc-under-pane
+# c3: back on the pane from the ledge: is it solid again?
+tp 1750 50 -1600 90
+look 90 0
+wait 400
+stick 0 32000 800
+wait 300
+pos c3-on-again
+# c4: the client stands on it, the host shoots it from the ledge beside him
+signal c4-go
+waitsignal client-on 1 60
+tp 1750 50 -1450 90
+look 90 -40
+wait 500
+give 2
+wait 300
+equip 2
+wait 500
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+wait 2000
+pos c4-after
+signal host-done
+log tower-probe-c: host END

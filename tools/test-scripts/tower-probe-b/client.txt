@@ -1,0 +1,19 @@
+# Scenario "tower-probe-b": the client presses Ready, waits on the west ledge, and after
+# the host shot at the unbreakable glass looks at it from the east ledge (it must be
+# whole on this PC too), then waits for the host.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+log tower-probe: client in the match
+wait 2000
+tp -1750 50 1500 90
+waitsignal b-done 1 600
+tp 1750 50 -1000 90
+look 90 -35
+wait 1500
+shot pb-client
+pos client-b
+tp -1750 50 1500 90
+waitsignal host-done 1 900
+log tower-probe: client END

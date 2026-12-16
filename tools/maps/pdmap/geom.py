@@ -149,6 +149,28 @@ def plane_pts(axis, coord, rect):
     return out
 
 
+def _clip(poly, k, bound, keep):
+    """Sutherland-Hodgman: clip polygon poly = [(x, z, cut)] to the half plane
+    keep * (p[k] - bound) >= 0 (k: 0 = x, 1 = z). cut marks an edge that starts
+    at that corner and lies on a clipping line."""
+    out = []
+    n = len(poly)
+    for i in range(n):
+        p, q = poly[i], poly[(i + 1) % n]
+        pin = keep * (p[k] - bound) >= 0
+        qin = keep * (q[k] - bound) >= 0
+        if pin:
+            out.append(p)
+        if pin != qin:
+            t = (bound - p[k]) / (q[k] - p[k])
+            x = (p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t)
+            # Leaving the half plane: the edge from here runs along the clipping
+            # line (to where the outline comes back in): a cut. Coming back in:
+            # the edge from here is the rest of the original edge p-q.
+            out.append((x[0], x[1], True if pin else p[2]))
+    return out
+
+
 # ---- the map ------------------------------------------------------------------
 
 class Light:
@@ -202,14 +224,28 @@ class Room:
         self.lights.append(Light(tuple(pos), colour, radius))
         return self
 
-    def block(self, lo, hi, tex=None, top=None, die=False, collide=True):
+    def block(self, lo, hi, tex=None, top=None, die=False, collide=True, skip=()):
         """A solid box (pillar, crate, platform). Its top is walkable floor.
         Faces lying on the room's own walls, floor or ceiling are left out
         (never seen), so a box can stand against a wall (a pilaster) or hang
         from the ceiling (a beam: its bottom is drawn). collide=False: drawn
-        only (beams and girders overhead)."""
+        only (beams and girders overhead). skip: faces to leave out, as
+        (axis, sign) pairs: where a block cut at a room boundary carries on
+        in the next room (Map.place_block)."""
         self.solids.append(("block", dict(lo=tuple(lo), hi=tuple(hi), tex=tex or self.wall_tex,
-                                          top=top or tex or self.floor_tex, die=die, collide=collide)))
+                                          top=top or tex or self.floor_tex, die=die, collide=collide,
+                                          skip=tuple(skip))))
+        return self
+
+    def slab(self, pts, y, thick, tex=None, top=None, cut=()):
+        """A flat slab of any convex outline: pts = its corners (x, z) in order,
+        its top at y (walkable floor), `thick` deep. Its edges are walls, its
+        underside is drawn only. cut: the indices of edges (pts[i] to
+        pts[i + 1]) whose side is left out: where the slab carries on in the
+        next room (Map.place_slab). For floors that aren't axis-aligned (the
+        Tower's diamond rings)."""
+        self.solids.append(("slab", dict(pts=[tuple(p) for p in pts], y=y, thick=thick, tex=tex or self.wall_tex,
+                                         top=top or tex or self.floor_tex, cut=tuple(cut))))
         return self
 
     def ramp(self, lo, hi, up="+x", tex=None, top=None, stairs=False, step=25, back=None, thick=None):
@@ -398,10 +434,12 @@ class Map:
         if top > y1:
             piece(w0, w1, y1, top)
 
-    def glass_window(self, a, b, at, width, height, bottom):
-        """A window between rooms a and b, glazed with breakable glass."""
+    def glass_window(self, a, b, at, width, height, bottom, unbreakable=False):
+        """A window between rooms a and b, glazed with breakable glass
+        (unbreakable=True: OBJFLAG_INVINCIBLE. NOT a bulletproof pane: it
+        looks whole when shot but loses its collision, Tower step 1)."""
         op = self._doorway(a, b, at, width, height, bottom)
-        self.objects.append(("glass", dict(opening=op)))
+        self.objects.append(("glass", dict(opening=op, unbreakable=unbreakable)))
         return op
 
     def flat_glass(self, lo, hi):
@@ -411,19 +449,41 @@ class Map:
         shooting it breaks it, as in a window."""
         self.objects.append(("glass_flat", dict(lo=tuple(lo), hi=tuple(hi))))
 
-    def glass_pane(self, lo, hi, walkable=True):
+    def glass_pane(self, lo, hi, walkable=True, unbreakable=False):
         """A free-standing breakable glass pane over the box lo..hi; it needs
         no opening or wall around it.
           flat (lo[1] == hi[1]): a floor you can walk on, Grid's glass floor
             object (model 0xE3). Shoot it and it breaks: whoever stands on it
             falls. walkable=False keeps the bots off it.
           upright (lo and hi share x or z): a pane of window glass (a railing
-            or a screen), from lo[1] up to hi[1]."""
+            or a screen), from lo[1] up to hi[1].
+        unbreakable=True: OBJFLAG_INVINCIBLE. NOT bulletproof: shot, it still
+        looks whole but players fall or walk through it (Tower step 1)."""
         lo, hi = tuple(lo), tuple(hi)
         flat = lo[1] == hi[1]
         if not flat and lo[0] != hi[0] and lo[2] != hi[2]:
             raise ValueError("glass_pane: flat (same y) or upright (same x or z)")
-        self.objects.append(("glass_pane", dict(lo=lo, hi=hi, flat=flat, walkable=flat and walkable)))
+        self.objects.append(("glass_pane", dict(lo=lo, hi=hi, flat=flat, walkable=flat and walkable,
+                                                unbreakable=unbreakable)))
+
+    def glass_strip(self, centre, y, length, width, angle, walkable=True, unbreakable=False):
+        """A walkable glass floor pane turned about y: centred at centre = (x, z),
+        at height y, `length` along the direction `angle` (map degrees: 0 = +z,
+        90 = +x) and `width` across it. Grid's glass floor with its pad's
+        vectors turned (the Tower's diamond rings)."""
+        a = math.radians(angle)
+        d = (math.sin(a), math.cos(a))                   # along the strip (x, z)
+        self.objects.append(("glass_strip", dict(centre=tuple(centre), y=y, length=length, width=width, dir=d,
+                                                 walkable=walkable, unbreakable=unbreakable)))
+
+    @staticmethod
+    def strip_corners(centre, length, width, d):
+        """The four corners (x, z) of a strip, in order round it."""
+        (cx, cz), (dx, dz) = centre, d
+        px, pz = -dz, dx                                 # across it
+        hl, hw = length / 2, width / 2
+        return [(cx + sx * hl * dx + sw * hw * px, cz + sx * hl * dz + sw * hw * pz)
+                for sx, sw in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
 
     def laser_gate(self, a, b, at, width=220, height=220, beams=4, bottom=None):
         """A doorway closed by laser beams: see and shoot through it, but
@@ -452,6 +512,80 @@ class Map:
         self.lifts.append(dict(stops=[(x, r.lo[1], z) for r in rooms], waits=waits,
                                exclude=(x - hx, z - hz, x + hx, z + hz)))
 
+    def lift_at(self, x, z, ys, wait=(0, 200), half=None):
+        """A platform lift at (x, z) stopping at the heights ys (2 to 4, bottom
+        first) in open space: no rooms to cut holes through (a shaft that is
+        all air, as the Tower's lift towers, built from blocks). wait = where
+        the bots wait at each stop, (dx, dz) from the lift: one for all stops
+        or one per stop. half = (half x, half z) of the platform."""
+        from .objects import LIFT_HALF_X, LIFT_HALF_Z
+        if not 2 <= len(ys) <= 4:
+            raise ValueError("lift_at: 2 to 4 stops")
+        waits = list(wait) if isinstance(wait[0], (tuple, list)) else [wait] * len(ys)
+        hx, hz = half or (LIFT_HALF_X, LIFT_HALF_Z)
+        self.lifts.append(dict(stops=[(x, y, z) for y in ys], waits=waits, half=(hx, hz),
+                               exclude=(x - hx - 25, z - hz - 25, x + hx + 25, z + hz + 25)))
+
+    def join_open(self, rooms):
+        """Open every face two of these rooms share where they touch (no wall
+        between): open air made of several boxes, an arena's open edge. Each
+        pair gets one opening over their whole common face."""
+        out = []
+        for i, a in enumerate(rooms):
+            for b in rooms[i + 1:]:
+                for axis in range(3):
+                    if a.hi[axis] == b.lo[axis]:
+                        lower, upper = a, b
+                    elif b.hi[axis] == a.lo[axis]:
+                        lower, upper = b, a
+                    else:
+                        continue
+                    i_, j_ = [k for k in range(3) if k != axis]
+                    rect = (max(a.lo[i_], b.lo[i_]), max(a.lo[j_], b.lo[j_]),
+                            min(a.hi[i_], b.hi[i_]), min(a.hi[j_], b.hi[j_]))
+                    if rect[0] < rect[2] and rect[1] < rect[3]:
+                        op = Opening(lower, upper, axis, upper.lo[axis], rect)
+                        self.openings.append(op)
+                        out.append(op)
+        return out
+
+    def place_block(self, lo, hi, rooms=None, **kw):
+        """A block anywhere: put into each of `rooms` (default: all) it
+        crosses, cut at their boundaries. The cut faces are left out (it
+        carries on in the next room)."""
+        lo, hi = [min(a, b) for a, b in zip(lo, hi)], [max(a, b) for a, b in zip(lo, hi)]
+        placed = False
+        for r in rooms or self.rooms:
+            ilo = [max(lo[k], r.lo[k]) for k in range(3)]
+            ihi = [min(hi[k], r.hi[k]) for k in range(3)]
+            if any(ilo[k] >= ihi[k] for k in range(3)):
+                continue
+            skip = [(k, -1) for k in range(3) if ilo[k] > lo[k]] + [(k, 1) for k in range(3) if ihi[k] < hi[k]]
+            r.block(tuple(ilo), tuple(ihi), skip=skip, **kw)
+            placed = True
+        if not placed:
+            raise ValueError(f"place_block: {lo}..{hi} is in no room")
+
+    def place_slab(self, pts, y, thick, rooms=None, **kw):
+        """A convex slab (Room.slab) anywhere: its outline is clipped to each
+        of `rooms` (default: all) it crosses; the edges made by the clipping
+        are left out (it carries on in the next room)."""
+        placed = False
+        for r in rooms or self.rooms:
+            if not (r.lo[1] < y <= r.hi[1] or r.lo[1] < y - thick < r.hi[1]):
+                continue
+            poly = [(x, z, False) for x, z in pts]       # (x, z, the edge FROM here is a cut)
+            for axis, bound, keep in ((0, r.lo[0], 1), (0, r.hi[0], -1), (2, r.lo[2], 1), (2, r.hi[2], -1)):
+                poly = _clip(poly, 0 if axis == 0 else 1, bound, keep)
+                if len(poly) < 3:
+                    break
+            if len(poly) < 3:
+                continue
+            r.slab([(p[0], p[1]) for p in poly], y, thick, cut=[i for i, p in enumerate(poly) if p[2]], **kw)
+            placed = True
+        if not placed:
+            raise ValueError(f"place_slab: {pts} at {y} is in no room")
+
     def elevator(self, rooms, x, z, sides, axis="z", wait=160, tex=None):
         """Grid's enclosed elevator at (x, z) through 2 to 4 stacked rooms (bottom
         first): a cab (2.64 x 3 m, 2.25 m high) in a shaft. The shaft's walls are
@@ -459,11 +593,14 @@ class Map:
         room's floor slab); each stop has a doorway with Grid's sliding double
         door, which the game opens only while the cab is there. sides[k] = the
         side of the shaft stop k's doorway is on, "+" or "-" along `axis` ("z":
-        the doors face north/south, "x": east/west). The bots wait `wait` units
+        the doors face north/south, "x": east/west); None: the shaft only passes
+        through that room (closed, no stop: the Tower's arenas), so `rooms` can
+        be longer than the 4 stops the engine takes. The bots wait `wait` units
         in front of each doorway and ride it."""
         from .objects import CAB_HALF_ACROSS, CAB_HALF_ALONG, CAB_HEIGHT, LIFT_DOOR_HALF, LIFT_DOOR_HEIGHT
-        if not 2 <= len(rooms) <= 4 or len(sides) != len(rooms):
-            raise ValueError("elevator: 2 to 4 rooms, one side each")
+        nstops = len([sd for sd in sides if sd is not None])
+        if not 2 <= nstops <= 4 or len(sides) != len(rooms):
+            raise ValueError("elevator: 2 to 4 stops, one side (or None) per room")
         ax = AXES[axis]
         ac = 0 if ax == 2 else 2                       # the across axis
         c = {0: x, 2: z}
@@ -487,6 +624,13 @@ class Map:
             # up to the ceiling; the top stop's shaft is a hut with a roof
             y1 = min(r.hi[1], y0 + CAB_HEIGHT + 60) if top else r.hi[1]
             tex_ = tex or r.wall_tex
+            if sides[k] is None:
+                # passing through: a closed shaft, four walls from floor to ceiling
+                r.block(*box(-ha - T, -ha, -hl - T, hl + T, y0, y1), tex=tex_)
+                r.block(*box(ha, ha + T, -hl - T, hl + T, y0, y1), tex=tex_)
+                r.block(*box(-ha, ha, -hl - T, -hl, y0, y1), tex=tex_)
+                r.block(*box(-ha, ha, hl, hl + T, y0, y1), tex=tex_)
+                continue
             door_sign = 1 if sides[k] == "+" else -1
             # along the axis, the shaft runs from the far end's outer face to
             # the doorway's end's inner face (hl on the door's side)
@@ -512,13 +656,15 @@ class Map:
         for lower, upper in zip(rooms, rooms[1:]):
             lo, hi = box(-ha, ha, -hl, hl, upper.lo[1], upper.lo[1])
             self.connect(lower, upper, lo, hi)
+        stop_rooms = [r for r, sd in zip(rooms, sides) if sd is not None]
+        sides = [sd for sd in sides if sd is not None]
         waits = []
         for sd in sides:
             w = [0.0, 0.0]
             w[0 if ax == 0 else 1] = (1 if sd == "+" else -1) * (plane + wait)
             waits.append(tuple(w))
         lo, hi = box(-wing, wing, -hl - DW, hl + DW, 0, 0)
-        L = dict(kind="elevator", stops=[(x, r.lo[1], z) for r in rooms], waits=waits, axis=ax,
+        L = dict(kind="elevator", stops=[(x, r.lo[1], z) for r in stop_rooms], waits=waits, axis=ax,
                  sides=[1 if sd == "+" else -1 for sd in sides], plane=plane,
                  exclude=(lo[0], lo[2], hi[0], hi[2]))
         self.lifts.append(L)
@@ -711,10 +857,12 @@ class Map:
         upper[yi] = cut
         return [(tuple(lower), band_tex), (tuple(upper), tex)]
 
-    def _block_faces(self, r, lo, hi, tex, top, die, collide=True):
+    def _block_faces(self, r, lo, hi, tex, top, die, collide=True, skip=()):
         faces = []
         for axis in range(3):
             for sign in (-1, 1):
+                if (axis, sign) in skip:
+                    continue          # the block carries on in the next room
                 coord = lo[axis] if sign < 0 else hi[axis]
                 i, j = [k for k in range(3) if k != axis]
                 if (sign < 0 and coord <= r.lo[axis]) or (sign > 0 and coord >= r.hi[axis]):
@@ -735,6 +883,24 @@ class Map:
                                   top if is_top else tex, tuple(normal),
                                   kind_collide if collide else NOCOLLIDE, r,
                                   "top" if is_top else "side", die=die and is_top, floortype=r.floortype))
+        return faces
+
+    def _slab_faces(self, r, pts, y, thick, tex, top, cut=()):
+        y0 = y - thick
+        n = len(pts)
+        cx = sum(p[0] for p in pts) / n
+        cz = sum(p[1] for p in pts) / n
+        faces = [Face([(x, y, z) for x, z in pts], top, (0, 1, 0), FLOOR, r, "top", floortype=r.floortype),
+                 Face([(x, y0, z) for x, z in pts], tex, (0, -1, 0), NOCOLLIDE, r, "side")]
+        for i in range(n):
+            if i in cut:
+                continue
+            (x0, z0), (x1, z1) = pts[i], pts[(i + 1) % n]
+            nx, nz = z1 - z0, -(x1 - x0)                 # perpendicular to the edge...
+            if nx * ((x0 + x1) / 2 - cx) + nz * ((z0 + z1) / 2 - cz) < 0:
+                nx, nz = -nx, -nz                        # ...pointing out of the slab
+            faces.append(Face([(x0, y0, z0), (x1, y0, z1), (x1, y, z1), (x0, y, z0)], tex, (nx, 0, nz), WALL, r,
+                              "side"))
         return faces
 
     def _ladder_faces(self, r, lo, hi, tex, axis, sign):

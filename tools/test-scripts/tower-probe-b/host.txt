@@ -1,0 +1,283 @@
+# Scenario "tower-probe-b" (2 copies): the unbreakable glass and the 4-stop lift again, carefully;: the Tower's new pieces on the probe map
+# (tower-probe/zz_tower_probe.py, Arena row 30, stage 0x40 = 64 while zz_range is
+# row 29). docs/plans/tower.md step 1:
+#  a  the turned glass pane: walk it from the west ledge to the east one (pos: y stays
+#     at the ledges' eye height ~159 while x, z run along the diagonal, across x 0),
+#     screenshots from both rooms; at the end, shoot it out from under the player
+#  b  unbreakable glass: stand on the bulletproof floor pane and shoot it (it holds),
+#     shoot the breakable one beside it (it breaks), the same for the upright panes,
+#     a grenade on the bulletproof floor; the client looks at them afterwards
+#  c  the turned stone slab, cut at x 0: walk along it across the cut
+#  d  the elevator through the doorless room E2 (stops E1, E3, E4), and the 4-stop
+#     platform lift up to the perch
+# Game theta: 0 = +z (north), 90 = -x (west), 180 = -z (south), 270 = +x (east);
+# 315 = north-east (+x +z). tp finds floors in the tiles: glass isn't one.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choose 825DDF58 30        # Tower Probe (after the Atrium, Spires, the Sniper Range)
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 64 30
+log tower-probe: in the match
+wait 2500
+pos spawn
+
+# ---- the lift: log it every 0.5 s for 24 s (does it pause at 200 and 400?) ----
+lifts l00
+wait 500
+lifts l01
+wait 500
+lifts l02
+wait 500
+lifts l03
+wait 500
+lifts l04
+wait 500
+lifts l05
+wait 500
+lifts l06
+wait 500
+lifts l07
+wait 500
+lifts l08
+wait 500
+lifts l09
+wait 500
+lifts l10
+wait 500
+lifts l11
+wait 500
+lifts l12
+wait 500
+lifts l13
+wait 500
+lifts l14
+wait 500
+lifts l15
+wait 500
+lifts l16
+wait 500
+lifts l17
+wait 500
+lifts l18
+wait 500
+lifts l19
+wait 500
+lifts l20
+wait 500
+lifts l21
+wait 500
+lifts l22
+wait 500
+lifts l23
+wait 500
+lifts l24
+wait 500
+lifts l25
+wait 500
+lifts l26
+wait 500
+lifts l27
+wait 500
+lifts l28
+wait 500
+lifts l29
+wait 500
+lifts l30
+wait 500
+lifts l31
+wait 500
+lifts l32
+wait 500
+lifts l33
+wait 500
+lifts l34
+wait 500
+lifts l35
+wait 500
+lifts l36
+wait 500
+lifts l37
+wait 500
+lifts l38
+wait 500
+lifts l39
+wait 500
+lifts l40
+wait 500
+lifts l41
+wait 500
+lifts l42
+wait 500
+lifts l43
+wait 500
+lifts l44
+wait 500
+lifts l45
+wait 500
+lifts l46
+wait 500
+lifts l47
+wait 500
+lifts l48
+
+# ---- b1: the bulletproof floor pane (x 1000..1500, z -1900..-1300), shot from the ledge ----
+give 2
+wait 300
+equip 2
+wait 500
+tp 1750 50 -1600 90
+look 90 -40
+wait 600
+shot pb-proof-floor-before
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+wait 1500
+shot pb-proof-floor-after
+# walk onto it
+look 90 0
+stick 0 32000 800
+wait 300
+pos b1-on-proof
+# standing on it, shoot straight down (track: when would he fall?)
+track 30
+look 90 -89
+wait 300
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+wait 2000
+track off
+pos b1-after-down
+# ---- b2: the breakable floor pane beside it (z -1200..-600), from the ledge ----
+give 2
+wait 300
+equip 2
+wait 500
+tp 1750 50 -900 90
+look 90 -40
+wait 600
+shot pb-break-floor-before
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+wait 1500
+shot pb-break-floor-after
+# ---- b3: the upright panes ----
+give 2
+wait 300
+equip 2
+wait 500
+tp 1960 50 -150 90
+look 90 0
+wait 600
+shot pb-proof-upright-before
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+wait 1000
+shot pb-proof-upright-after
+give 2
+wait 300
+equip 2
+wait 500
+tp 1970 50 550 90
+look 90 0
+wait 600
+shot pb-break-upright-before
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+wait 1000
+shot pb-break-upright-after
+signal b-done
+wait 3000
+signal host-done
+log tower-probe-b: host END

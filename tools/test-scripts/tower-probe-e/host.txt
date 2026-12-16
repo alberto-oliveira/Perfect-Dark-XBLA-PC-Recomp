@@ -1,0 +1,101 @@
+# Scenario "tower-probe-e" (2 copies + 2 MeatSims): do the bots cross the turned glass
+# pane and the turned stone slab on the probe map? (docs/plans/tower.md step 1 e)
+# Weapon spots lie on the glass (0, 0) and on the slab's free end (600, 1400), so the
+# bots go there; `bots` logs their positions every 2 s for 60 s. On the glass a bot
+# has x ~ z and y ~ 0 between the ledges (|x| < 1500); on the slab, z ~ x + 800.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choose 825DDF58 30        # Tower Probe
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 0         # MeatSim
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 0         # MeatSim
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 64 30
+log tower-probe-e: in the match
+# the players wait in the elevator column (out of the bots' way)
+tp -1600 450 2440 0
+bots e00
+wait 2000
+bots e01
+wait 2000
+bots e02
+wait 2000
+bots e03
+wait 2000
+bots e04
+wait 2000
+bots e05
+wait 2000
+bots e06
+wait 2000
+bots e07
+wait 2000
+bots e08
+wait 2000
+bots e09
+wait 2000
+bots e10
+wait 2000
+bots e11
+wait 2000
+bots e12
+wait 2000
+bots e13
+wait 2000
+bots e14
+wait 2000
+bots e15
+wait 2000
+bots e16
+wait 2000
+bots e17
+wait 2000
+bots e18
+wait 2000
+bots e19
+wait 2000
+bots e20
+wait 2000
+bots e21
+wait 2000
+bots e22
+wait 2000
+bots e23
+wait 2000
+bots e24
+wait 2000
+bots e25
+wait 2000
+bots e26
+wait 2000
+bots e27
+wait 2000
+bots e28
+wait 2000
+bots e29
+wait 2000
+bots e30
+wait 2000
+signal host-done
+log tower-probe-e: host END

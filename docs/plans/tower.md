@@ -73,8 +73,9 @@ The four rock pillars stand at (±700, ±700) from the abyss to the Crown.
 - **Breakable glass:** Grid's glass floor (`Map.glass_pane`).
 - **Diamond glass panes:** the same object turned 45 degrees (new: `Map.glass_pane(..., angle=)`; the pad's up vector turned about y).
 - **Stone pieces:** blocks (ring 1) or `place_slab` (the diamonds).
-- **Bulletproof pieces and Hall 2's walls:** Grid's glass made unbreakable with the object flag OBJFLAG_INVINCIBLE (0x4). It is untested: step 1's probe decides.
-  - If it fails, the bulletproof pieces become steel grating (solid floor), and Hall 2 keeps breakable windows with a lower glass band of steel.
+- **Bulletproof pieces and Hall 2's walls:** step 1 showed that glass made unbreakable with OBJFLAG_INVINCIBLE loses its collision when shot, so the steel fallback applies:
+  - the "bulletproof" ring pieces are steel grating (a solid slab, like the stone pieces with a metal texture);
+  - Hall 2's walls are a waist-high steel band with breakable glass above it.
 
 **Bot paths on diagonal floors:**
 - Waypoints on a floor that isn't axis-aligned are sampled along the face's own axes and kept 70 from its edges. Now they use the bounding box, which would miss a thin diagonal strip.
@@ -132,6 +133,13 @@ Each step ends with an export (`report.txt` free of new warnings) and a scripted
    **Go/no-go:**
    - If a turned glass pane doesn't work (wrong place or size, can't stand on it), I stop and report. The fallback is diamonds made of stone slabs only.
    - If (b) fails, the steel fallback above applies, and I tell you.
+
+   **Results (2026-12-15/16, scenarios `tower-probe`, `tower-probe-b` .. `-e`): GO.**
+   - a: PASS. The turned pane is walkable end to end (y stays at the ledges'), drawn from both rooms, and shot out the player falls.
+   - b: FAIL. OBJFLAG_INVINCIBLE glass keeps its look but loses its collision when shot: a player on the floor pane falls through, and a player walks through the upright pane after 8 shots. The steel fallback applies.
+   - c: PASS. The slab is walkable across the cut, with no flicker (its 0x28E top looks streaky: step 6).
+   - d: PASS. The elevator passes the doorless room. The 4-stop doorless lift runs bottom to top without pausing at the middle stops (as Spires' outside lift): players step off at a doorway as it passes.
+   - e: PASS. A MeatSim crossed the turned glass end to end. Bots fell off the probe slab's ends, which hang 115 off the ledges: the Tower's slabs touch their balconies.
 2. **The shell:**
    - the abyss, the central rooms, the air rooms and their openings
    - the halls' walls, doors, windows and Hall 2's glass walls
@@ -161,6 +169,6 @@ Each step ends with an export (`report.txt` free of new warnings) and a scripted
   - The game may place or collide a pad turned about y differently.
   - A long pane spanning two air rooms may be drawn only from one: then the panes are cut at room boundaries.
   - Step 1 checks both.
-- **Unbreakable glass:** OBJFLAG_INVINCIBLE may not reach the glass break code (`obj_damage`'s glass branch at 0x82220CF0). A hook could force it, but I'd ask before adding C++.
+- **Unbreakable glass:** confirmed in step 1: OBJFLAG_INVINCIBLE doesn't keep glass solid. A C++ hook in the glass branch of `obj_damage` (0x82220CF0) could, but only with your OK; until then, steel.
 - **Many rooms visible at once:** from outside, most of the 31 rooms are visible together. The frame rate and the room-draw limit are checked on screenshots and in the log in step 2. If it's a problem, the air levels can be merged into taller boxes.
 - **Vertex limit per room:** about 5,400 vertices, a problem for the air rooms full of tower blocks. `Map(cell=360)` as in Spires, and the report warns.

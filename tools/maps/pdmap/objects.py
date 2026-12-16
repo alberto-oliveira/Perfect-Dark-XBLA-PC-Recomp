@@ -80,6 +80,9 @@ A52_BOTTOM = bytes.fromhex(
 assert len(DOOR) == 55 * 4 and len(LASER) == 55 * 4 and len(GLASS) == 24 * 4 and len(LIFT) == 37 * 4
 assert len(ELEVATOR) == 37 * 4 and len(LIFT_DOOR) == 55 * 4 and len(A52_TOP) == 55 * 4 and len(A52_BOTTOM) == 55 * 4
 
+# takes no damage, but on glass only the look: a shot pane stays drawn and loses its
+# collision (Tower step 1 probe), so it is no bulletproof glass
+OBJFLAG_INVINCIBLE = 0x00000004
 OBJFLAG_DOOR_HASPORTAL = 0x10000000
 OBJFLAG_XTOPADBOUNDS = 0x00000010   # stretch the model across the pad's x extent
 OBJFLAG3_DOOR_STICKY = 0x00000004   # Skedar Ruins' doors: jam now and then (N64 door_calc_intended_frac)
@@ -160,15 +163,29 @@ def laser(pad):
     return bytes(_with_pad(LASER, pad))
 
 
-def glass(pad):
-    return bytes(_with_pad(GLASS, pad))
+def glass(pad, unbreakable=False):
+    b = _with_pad(GLASS, pad)
+    if unbreakable:
+        _put32(b, 8, int.from_bytes(b[8:12], "big") | OBJFLAG_INVINCIBLE)
+    return bytes(b)
 
 
-def glass_floor(pad):
+def glass_floor(pad, unbreakable=False):
     b = _with_pad(GLASS, pad)
     _put16(b, 4, GLASS_FLOOR_MODEL)
-    _put32(b, 8, GLASS_FLOOR_FLAGS)
+    _put32(b, 8, GLASS_FLOOR_FLAGS | (OBJFLAG_INVINCIBLE if unbreakable else 0))
     return bytes(b)
+
+
+def glass_strip_pad(centre, y, length, width, d):
+    """A pad for a glass floor pane turned about y: Grid's glass floor pad
+    (glass_floor_pad) with its vectors turned so that its x (up x look) runs
+    along the strip, d = (dx, dz). look stays +y (the pane's zero thickness),
+    and up x (0, 1, 0) = (-up_z, 0, up_x) = d gives up = (dz, 0, -dx): its y
+    extent runs across the strip."""
+    dx, dz = d
+    return Pad(pos=(int(round(centre[0])), int(y), int(round(centre[1]))), up=(dz, 0.0, -dx), look=(0.0, 1.0, 0.0),
+               bbox=(-length / 2, length / 2, -width / 2, width / 2, 0.0, 0.0))
 
 
 def glass_floor_pad(lo, hi):

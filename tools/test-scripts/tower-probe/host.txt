@@ -1,0 +1,283 @@
+# Scenario "tower-probe" (2 copies): the Tower's new pieces on the probe map
+# (tower-probe/zz_tower_probe.py, Arena row 30, stage 0x40 = 64 while zz_range is
+# row 29). docs/plans/tower.md step 1:
+#  a  the turned glass pane: walk it from the west ledge to the east one (pos: y stays
+#     at the ledges' eye height ~159 while x, z run along the diagonal, across x 0),
+#     screenshots from both rooms; at the end, shoot it out from under the player
+#  b  unbreakable glass: stand on the bulletproof floor pane and shoot it (it holds),
+#     shoot the breakable one beside it (it breaks), the same for the upright panes,
+#     a grenade on the bulletproof floor; the client looks at them afterwards
+#  c  the turned stone slab, cut at x 0: walk along it across the cut
+#  d  the elevator through the doorless room E2 (stops E1, E3, E4), and the 4-stop
+#     platform lift up to the perch
+# Game theta: 0 = +z (north), 90 = -x (west), 180 = -z (south), 270 = +x (east);
+# 315 = north-east (+x +z). tp finds floors in the tiles: glass isn't one.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choose 825DDF58 30        # Tower Probe (after the Atrium, Spires, the Sniper Range)
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 64 30
+log tower-probe: in the match
+wait 2500
+pos spawn
+
+# ---- views ----
+tp -1750 50 -1750 315
+look 315 -10
+wait 700
+shot probe-from-west
+tp 1750 50 1750 135
+look 135 -10
+wait 700
+shot probe-from-east
+tp -400 50 400 315
+look 315 -35
+wait 700
+shot probe-slab-cut
+
+# ---- a: the turned glass pane, west ledge -> east ledge ----
+tp -1700 50 -1700 315
+look 315 -20
+wait 500
+pos a-start
+stick 0 32000 2500
+pos a-1
+stick 0 32000 2500
+pos a-2
+shot probe-glass-on
+stick 0 32000 2500
+pos a-3
+stick 0 32000 2500
+pos a-4
+stick 0 32000 1500
+pos a-end
+
+# ---- c: the turned slab, across the cut at x 0 ----
+tp -1000 50 -200 315
+look 315 0
+wait 500
+pos c-start
+stick 0 32000 2500
+pos c-1
+stick 0 32000 2000
+pos c-2
+
+# ---- b: unbreakable glass ----
+give 2
+wait 300
+equip 2
+wait 500
+# the bulletproof floor pane (x 1000..1500, z -1900..-1300): stand on it, shoot it
+tp 1750 50 -1600 90
+look 90 0
+wait 400
+stick 0 32000 800
+wait 300
+pos b-stand
+look 90 -89
+wait 300
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+wait 2000
+pos b-after-shots
+# the breakable floor pane beside it (z -1200..-600): shot from the ledge
+tp 1750 50 -900 90
+look 90 -45
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+wait 1500
+shot probe-b-floors
+# the upright panes: bulletproof (x 1700, z -400..100), breakable (x 1850, z 300..800)
+tp 1960 50 -150 90
+look 90 0
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+wait 1000
+shot probe-b-upright-proof
+tp 1970 50 550 90
+look 90 0
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+wait 1000
+shot probe-b-upright-break
+# a grenade onto the bulletproof floor pane
+give 30
+wait 300
+equip 30
+wait 600
+tp 1750 50 -1600 90
+look 90 -30
+wait 400
+trig 0 255 300
+wait 5000
+tp 1750 50 -1600 90
+look 90 -40
+wait 600
+shot probe-b-after-grenade
+tp 1750 50 -1600 90
+wait 300
+stick 0 32000 800
+wait 300
+pos b-stand-again
+signal b-done
+
+# ---- d: the elevator (E1 -> E3 -> E4, through E2) ----
+# doors south (z 2265): stand back, Use, step in at the doors until inside
+tp -1600 50 2080 0
+look 0 0
+wait 1000
+track 60
+btn a 300
+until z > 2300 12
+stick 0 32000 500
+wait 1500
+stick 0 -32000 150
+wait 500
+end
+waitpos z > 2300 5
+stick 0 32000 400
+wait 500
+pos el-in-cab
+waitpos y > 900 60
+pos el-e3
+waitpos y > 1300 60
+pos el-e4
+wait 2500
+look 180 0
+stick 0 32000 1500
+wait 500
+pos el-out
+shot probe-elevator-top
+track off
+tp -1300 450 2700 90
+look 90 0
+wait 600
+shot probe-e2-shaft
+# ---- d: the 4-stop lift up to the perch (x 1750, z 1580; stops 0, 200, 400, 600) ----
+lifts start
+tp 1750 50 1300 0
+look 0 0
+wait 500
+waitlift 1750 1580 < 15 60
+lifts low
+stick 0 32000 500
+wait 300
+pos lift-on
+track 60
+waitpos y > 740 60
+track off
+pos lift-top
+stick 0 32000 1000
+wait 500
+pos lift-off
+lifts end
+
+# ---- a: shoot the turned pane out from under the player (a fall: dead) ----
+equip 2
+wait 500
+tp -1700 50 -1700 315
+look 315 0
+wait 400
+stick 0 32000 2500
+wait 300
+pos a-break-stand
+look 315 -89
+wait 300
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+trig 0 255 80
+wait 400
+wait 3000
+pos a-break
+wait 2000
+signal host-done
+log tower-probe: host END

@@ -153,6 +153,51 @@ def _seg_poly(a, b, w):
     return True
 
 
+def _samples(fl):
+    """Where to put waypoints on a floor face: a grid SPACING apart, MARGIN in
+    from its edges. Along x and z (its box) for a floor whose edges run along
+    them; along the face's own longest edge and across it for any other (a
+    diagonal strip: a grid over its box would miss it), keeping only points
+    at least MARGIN from every edge."""
+    pts = [(p[0], p[2]) for p in fl["face"].pts]
+    n = len(pts)
+    edges = [(pts[i], pts[(i + 1) % n]) for i in range(n)]
+    if all(abs(a[0] - b[0]) < 1e-6 or abs(a[1] - b[1]) < 1e-6 for a, b in edges):
+        x0, z0, x1, z1 = fl["box"]
+        nx = max(1, int((x1 - x0 - 2 * MARGIN) // SPACING) + 1)
+        nz = max(1, int((z1 - z0 - 2 * MARGIN) // SPACING) + 1)
+        for i in range(nx):
+            for j in range(nz):
+                x = (x0 + x1) / 2 if nx == 1 else x0 + MARGIN + (x1 - x0 - 2 * MARGIN) * i / (nx - 1)
+                z = (z0 + z1) / 2 if nz == 1 else z0 + MARGIN + (z1 - z0 - 2 * MARGIN) * j / (nz - 1)
+                yield x, z
+        return
+    a, b = max(edges, key=lambda e: math.dist(e[0], e[1]))
+    ln = math.dist(a, b)
+    u = ((b[0] - a[0]) / ln, (b[1] - a[1]) / ln)
+    v = (-u[1], u[0])
+    us = [p[0] * u[0] + p[1] * u[1] for p in pts]
+    vs = [p[0] * v[0] + p[1] * v[1] for p in pts]
+    u0, u1, v0, v1 = min(us), max(us), min(vs), max(vs)
+    nu = max(1, int((u1 - u0 - 2 * MARGIN) // SPACING) + 1)
+    nv = max(1, int((v1 - v0 - 2 * MARGIN) // SPACING) + 1)
+
+    def edge_dist(x, z):
+        best = float("inf")
+        for (ax, az), (bx, bz) in edges:
+            ex, ez = bx - ax, bz - az
+            le = math.hypot(ex, ez) or 1.0
+            best = min(best, abs((x - ax) * ez - (z - az) * ex) / le)
+        return best
+    for i in range(nu):
+        for j in range(nv):
+            cu = (u0 + u1) / 2 if nu == 1 else u0 + MARGIN + (u1 - u0 - 2 * MARGIN) * i / (nu - 1)
+            cv = (v0 + v1) / 2 if nv == 1 else v0 + MARGIN + (v1 - v0 - 2 * MARGIN) * j / (nv - 1)
+            x, z = cu * u[0] + cv * v[0], cu * u[1] + cv * v[1]
+            if edge_dist(x, z) >= MARGIN - 1:
+                yield x, z
+
+
 def add_waypoints(m, faces, pads, report, fixed=(), exclude=(), blockers=()):
     """fixed: extra waypoints given as (pad, links to other fixed ones by index,
     link to the nearby floor's waypoints?, one-way links to other fixed ones):
@@ -192,23 +237,17 @@ def add_waypoints(m, faces, pads, report, fixed=(), exclude=(), blockers=()):
     # 1. sample points
     points = []          # (x, y, z, room)
     for fl in safe:
-        x0, z0, x1, z1 = fl["box"]
-        nx = max(1, int((x1 - x0 - 2 * MARGIN) // SPACING) + 1)
-        nz = max(1, int((z1 - z0 - 2 * MARGIN) // SPACING) + 1)
-        for i in range(nx):
-            for j in range(nz):
-                x = (x0 + x1) / 2 if nx == 1 else x0 + MARGIN + (x1 - x0 - 2 * MARGIN) * i / (nx - 1)
-                z = (z0 + z1) / 2 if nz == 1 else z0 + MARGIN + (z1 - z0 - 2 * MARGIN) * j / (nz - 1)
-                y = fl["height"](x, z)
-                if y is None:
-                    continue
-                if _covered(floors, x, z, y):
-                    continue        # inside a solid standing on this floor
-                if _low_overhead(ceilings, x, z, y):
-                    continue        # under a ramp or a slab, too low to stand
-                if any(e[0] <= x <= e[2] and e[1] <= z <= e[3] and e[4] <= y <= e[5] for e in exclude):
-                    continue        # a lift shaft
-                points.append((x, y, z, fl["face"].room.index))
+        for x, z in _samples(fl):
+            y = fl["height"](x, z)
+            if y is None:
+                continue
+            if _covered(floors, x, z, y):
+                continue        # inside a solid standing on this floor
+            if _low_overhead(ceilings, x, z, y):
+                continue        # under a ramp or a slab, too low to stand
+            if any(e[0] <= x <= e[2] and e[1] <= z <= e[3] and e[4] <= y <= e[5] for e in exclude):
+                continue        # a lift shaft
+            points.append((x, y, z, fl["face"].room.index))
     # drop near-duplicates (faces sharing edges)
     uniq = []
     for p in points:
