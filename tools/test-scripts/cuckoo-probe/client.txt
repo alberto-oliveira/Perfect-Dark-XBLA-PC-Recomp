@@ -1,0 +1,32 @@
+# Scenario "cuckoo-probe", client: the target down the corridor, then it punches the host
+# with the Cuckoo Clock. Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 5000
+tp -850 -600 602
+look 270 0
+wait 4000
+shot probe-client-egg1
+signal placed
+wait 4000
+shot probe-client-egg2
+pos client-after-egg2
+waitsignal punched 1 90
+pos client-after-punch
+log cuckoo-probe: (5) the client punches the host
+give 0x45
+equip 0x45
+wait 2500
+tp near Zqhost 70
+aimat Zqhost -40
+wait 500
+trig 0 255 100
+wait 1500
+trig 0 255 100
+wait 2000
+shot probe-client-punch
+signal client-punched
+wait 2000
+log cuckoo-probe: END

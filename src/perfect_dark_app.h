@@ -61,6 +61,7 @@
 #include "pd_chameleon.h"      // the Chameleon: its Sonar Pulse markers
 #include "pd_swap.h"           // the Swap Mine: its charge and markers
 #include "pd_sniper.h"         // the sniper: its secondary's name
+#include "pd_cuckoo.h"         // the Cuckoo: the carrier's countdown, the carriers' markers
 #include "pd_aim_sens.h"       // aim sensitivity: slower mouse turn while aiming / zoomed
 #include "pd_stages.h"         // pd_solo_stages: the solo mission stages as arenas
 #include "pd_custom_maps.h"    // custom maps: new stages in free test slots
@@ -5496,6 +5497,19 @@ class PerfectDarkApp : public rex::ReXApp {
     const bool thermal = OverrideText(mem, pd::sniper::kTextThermal, thermal_text.c_str());
     REXLOG_INFO("[custom] sniper secondary: text 0x{:04X} = \"{}\"{}", pd::sniper::kTextThermal,
                 pd::sniper::kThermalName, thermal ? "" : " FAILED (text id not loaded)");
+    // The Cuckoo's two throws and the Cuckoo Clock's punch (pd_cuckoo.h): solo-only texts.
+    static const struct {
+      uint16_t tid;
+      const char* name;
+    } kCuckooTexts[] = {{pd::cuckoo::kTextEgg, pd::cuckoo::kEggName},
+                        {pd::cuckoo::kTextBrood, pd::cuckoo::kBroodName},
+                        {pd::cuckoo::kTextPass, pd::cuckoo::kPassName}};
+    for (const auto& t : kCuckooTexts) {
+      const std::string text = std::string(t.name) + "\n";
+      const bool ok = OverrideText(mem, t.tid, text.c_str());
+      REXLOG_INFO("[custom] Cuckoo function: text 0x{:04X} = \"{}\"{}", t.tid, t.name,
+                  ok ? "" : " FAILED (text id not loaded)");
+    }
   }
 
   static void OverrideLobbyLabels(rex::memory::Memory* mem) {
@@ -7545,7 +7559,7 @@ class PerfectDarkApp : public rex::ReXApp {
         // The game's options (its unlocked weapons), then the custom weapons
         // (pd_custom_weapons.h), whose options come after the game's count.
         case 1:  // how many options
-          WriteGuestU32(mem, data, CallGame(ctx, base, sub_821CC250, 0) + uint32_t(pd::custom::kCount));
+          WriteGuestU32(mem, data, CallGame(ctx, base, sub_821CC250, 0) + uint32_t(pd::custom::kOfferedCount));
           break;
         case 3: {  // the name of option *data
           const uint32_t option = ReadGuestU32(mem, data);
@@ -7645,7 +7659,7 @@ class PerfectDarkApp : public rex::ReXApp {
         for (int i = 0; i < weapons::kGameSlotCount; ++i) picks.push_back(pool[size_t(i) % pool.size()]);
         // Slots 7-16: the weapons not picked yet, the custom ones (pd_custom_weapons.h) too.
         std::vector<uint8_t> rest(pool.begin() + std::min(pool.size(), size_t(weapons::kGameSlotCount)), pool.end());
-        for (int i = 0; i < pd::custom::kCount; ++i) rest.push_back(pd::custom::TableIndex(i));
+        for (int i = 0; i < pd::custom::kOfferedCount; ++i) rest.push_back(pd::custom::TableIndex(i));
         std::shuffle(rest.begin(), rest.end(), rng);
         for (int i = 0; i < weapons::kExtraSlotCount; ++i) picks.push_back(rest[size_t(i) % rest.size()]);
         // Slots 1-6 are the game's: written as its slot dropdowns would, and the

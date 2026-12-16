@@ -22,6 +22,7 @@
 #include "pd_chameleon.h"       // the Chameleon
 #include "pd_sniper.h"          // the sniper's camo (it shares the Chameleon's cloak hooks)
 #include "pd_swap.h"            // the Swap Mine
+#include "pd_cuckoo.h"          // the Cuckoo and its Cuckoo Clock
 #include "pd_file_override.h"   // custom gun models: loose files over packed ones
 #include "pd_perfect_heads.h"   // photo faces as Perfect Heads
 #include "pd_chr.h"             // simulants
@@ -94,6 +95,8 @@ void PdSlowHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, u
 bool PdSwapPress(uint8_t* base, uint32_t player);
 uint32_t PdSwapCredit(uint8_t* base, uint32_t shooter);
 void PdSwapMineMade(uint8_t* base, uint32_t obj);
+void PdCuckooEggMade(uint8_t* base, uint32_t obj);
+void PdCuckooDamage(uint8_t* base, uint32_t chr, uint32_t gset, uint32_t attacker_prop);
 uint32_t PdSwapPickupAmount(const uint8_t* base, uint32_t obj, uint32_t rounds);
 uint32_t PdSlowChargeDrain(uint8_t* base, uint32_t hand, uint32_t loaded, uint32_t level);
 void PdSlowMoveClock(uint8_t* base);
@@ -1119,6 +1122,7 @@ void PdHookCustomPower(PPCRegister& r3, PPCRegister& r6, PPCRegister& r7, PPCReg
   f1.f64 = PdSnipeCamoDamage(HookBase(), r3.u32, f1.f64);  // a sniper in camo takes more
   f1.f64 = PdCustomPower(HookBase(), r6.u32, f1.f64);
   PdSimsNoteDamage(HookBase(), r3.u32, r7.u32);
+  PdCuckooDamage(HookBase(), r3.u32, r6.u32, r7.u32);  // a Cuckoo Clock punch
 }
 
 // shot_calculate_hits (sub_821FBAA8) on a Laser Stream's path, just after it loaded the
@@ -1596,7 +1600,10 @@ void PdHookSwapCredit(PPCRegister& r3) { r3.u64 = PdSwapCredit(HookBase(), r3.u3
 
 // The thrown-projectile maker sub_821709E8 at its end (0x82170CE8, r30 = the object it made,
 // 0 = none; every PC, for every throw): a Swap Mine joins the list (main.cpp PdSwapMineMade).
-void PdHookSwapMineMade(PPCRegister& r30) { PdSwapMineMade(HookBase(), r30.u32); }
+void PdHookSwapMineMade(PPCRegister& r30) {
+  PdSwapMineMade(HookBase(), r30.u32);
+  PdCuckooEggMade(HookBase(), r30.u32);  // a Cuckoo egg (main.cpp, "The Cuckoo")
+}
 
 // sub_8220C778 (the ammo pickup message's name) just before its lookup call (0x8220C830;
 // r8 = the ammo-name table): the copy with the Swap Mine's row (pd_swap.h BuildAmmoNames).

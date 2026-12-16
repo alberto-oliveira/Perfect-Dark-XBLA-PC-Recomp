@@ -13,6 +13,7 @@
 #include "pd_chameleon.h"       // the Chameleon
 #include "pd_swap.h"            // the Swap Mine
 #include "pd_sniper.h"          // the sniper
+#include "pd_cuckoo.h"          // the Cuckoo and its Cuckoo Clock
 #include "pd_weapon_tuning.h"   // the custom weapons' power, fire rate and clip
 #include "pd_player.h"  // the local player, for test scripts
 #include "pd_chr.h"     // simulants
@@ -2540,10 +2541,12 @@ void PdSlowHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blu
 // victim's player numbers. On the victim's PC this is the replay of a hit sent by another
 // PC; a Slow Gun's mark is noted and cleared before the game reads either.
 void PdSimsNoteHitByNumber(const uint8_t* base, uint32_t attacker, uint32_t victim);  // simulant behaviours
+void PdCuckooHitEntry(uint8_t* base, uint32_t attacker, uint32_t victim);              // the Cuckoo
 
 void PdSlowHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4) {
   namespace slow = pd::slow;
   PdSimsNoteHitByNumber(base, r3, r4);  // a hit on a simulant: who did it (pd_sims.h, retaliate)
+  PdCuckooHitEntry(base, r3, r4);       // a Cuckoo Clock punch (pd_cuckoo.h)
   if (PdSnipeHitEntry(base, sp, disarm, r3, r4)) return;  // the sniper's marked hit (pd_sniper.h)
   if (PdSwapHitEntry(base, sp, disarm, r3, r4)) return;  // the Swap Mine's marked hit (pd_swap.h)
   const uint32_t blur_code = base[sp + 87];
@@ -5109,6 +5112,127 @@ void PdSwapShotMinesTick(PPCContext& ctx, uint8_t* base) {
   blow_up(swap::g_blocked_mines, false);
 }
 
+// ---- The Cuckoo (pd_cuckoo.h) -------------------------------------------------------------
+
+namespace {
+
+// The player or simulant whose prop is `prop`, in this PC's numbering (-1 = neither).
+int PdCuckooNumberOfProp(const uint8_t* base, uint32_t prop) {
+  if (!prop) return -1;
+  for (int n = 0; n < 16; ++n) {
+    if (PdSwapPropOf(base, n) == prop) return n;
+  }
+  return -1;
+}
+
+// The same for a chr.
+int PdCuckooNumberOfChr(const uint8_t* base, uint32_t chr) {
+  return chr ? PdCuckooNumberOfProp(base, pd::chr::PropOfChr(base, chr)) : -1;
+}
+
+}  // namespace
+
+// Once a frame (game thread): who holds the Clock, the eggs still there.
+void PdCuckooFrame(uint8_t* base) {
+  namespace ck = pd::cuckoo;
+  namespace pl = pd::player;
+  const uint32_t me = pl::Player(base, 0);
+  if (GuestU32(base, kGVarsMpRunning) == 0 || !me) {
+    if (!ck::g_eggs.empty() || ck::g_carry.on) ck::Reset();
+    return;
+  }
+  ck::ApplyRules(base);
+  const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
+  const float dt60 = pl::LoadF32(base, ck::kClockFreal);
+  for (int n = 0; n < 16; ++n) {
+    if (ck::Holds(base, n, ck::kClock)) ck::g_clock_seen[n] = frame + 1;
+  }
+  for (size_t i = 0; i < ck::g_eggs.size();) {
+    ck::Egg& e = ck::g_eggs[i];
+    if (!ck::EggLive(base, e)) {
+      REXLOG_INFO("[cuckoo] egg {:08X} of {} is gone", e.obj, PdSwapName(base, e.owner));
+      ck::g_eggs.erase(ck::g_eggs.begin() + long(i));
+      continue;
+    }
+    e.age60 += dt60;
+    const pl::Vec at = pl::LoadVec(base, e.prop + pl::kPropPos);
+    const float moved = std::fabs(at.x - e.last_at.x) + std::fabs(at.y - e.last_at.y) + std::fabs(at.z - e.last_at.z);
+    e.last_at = at;
+    const bool was_still = e.still_frames >= ck::kStillFrames;
+    e.still_frames = moved < 0.5f ? e.still_frames + 1 : 0;
+    const uint32_t stuck = ck::StuckIn(base, e);
+    // TEMP_CUCKOO: when an egg comes to rest, where, and what it is stuck in.
+    if (!was_still && e.still_frames >= ck::kStillFrames) {
+      REXLOG_INFO("[cuckoo] TEMP egg {:08X} ({}, of {}) at rest at {:.1f} {:.1f} {:.1f} after {:.2f} s, parent {:08X} = {}",
+                  e.obj, e.kind == ck::EggKind::kEgg ? "Egg" : "Brood", PdSwapName(base, e.owner), at.x, at.y, at.z,
+                  e.age60 / 60.0f, pl::LoadU32(base, e.prop + ck::kPropParent),
+                  stuck ? PdSwapName(base, PdCuckooNumberOfProp(base, stuck)) : std::string("no player"));
+    }
+    ++i;
+  }
+}
+
+// The thrown-projectile maker made object `obj` (PdSwapMineMade's hook: every PC, every throw):
+// a Cuckoo egg joins the list. Its function (Egg or Brood) is the object's gunfunc (obj+95,
+// copied from the throw's gset by the maker).
+void PdCuckooEggMade(uint8_t* base, uint32_t obj) {
+  namespace ck = pd::cuckoo;
+  namespace pl = pd::player;
+  if (!obj || base[obj + ck::kObjType] != ck::kObjTypeWeapon || base[obj + ck::kObjWeaponNum] != ck::kWeapon) return;
+  const uint32_t prop = pl::LoadU32(base, obj + ck::kObjProp);
+  if (!prop) return;
+  ck::Egg e;
+  e.obj = obj;
+  e.prop = prop;
+  e.owner = pd::chr::MpNumberOfChrIndex(base, int(pl::LoadU32(base, obj + ck::kObjHidden) >> 28));
+  e.kind = base[obj + ck::kObjGunFunc] == 1 ? ck::EggKind::kBrood : ck::EggKind::kEgg;
+  e.frame = pl::LoadU32(base, pl::kLevelFrames);
+  e.last_at = pl::LoadVec(base, prop + pl::kPropPos);
+  // As the Swap Mine's (PdSwapMineMade): this PC's own player's egg comes only from its own throw.
+  const uint32_t local_throw = pd::swap::g_local_throw_frame;
+  pd::swap::g_local_throw_frame = 0;
+  if (e.owner < 0 || (e.owner == 0 && (local_throw == 0 || e.frame >= local_throw))) {
+    REXLOG_INFO("[cuckoo] TEMP egg {:08X} refused (owner {}, local throw {})", obj, e.owner, local_throw);
+    return;
+  }
+  // Nobody walks over an egg and takes it (obj_test_for_pickup), as a Swap Mine.
+  pl::StoreU32(base, obj + ck::kObjFlags, pl::LoadU32(base, obj + ck::kObjFlags) | ck::kObjFlagUncollectable);
+  for (size_t i = 0; i < ck::g_eggs.size(); ++i) {
+    if (ck::g_eggs[i].obj == obj) {
+      ck::g_eggs.erase(ck::g_eggs.begin() + long(i));
+      break;
+    }
+  }
+  ck::g_eggs.push_back(e);
+  REXLOG_INFO("[cuckoo] egg {:08X} (prop {:08X}, sync id {}) thrown by {}: {} at {:.1f} {:.1f} {:.1f}", obj, prop,
+              int32_t(pl::LoadU32(base, prop + ck::kPropSyncId)), PdSwapName(base, e.owner),
+              e.kind == ck::EggKind::kEgg ? "Egg" : "Brood", e.last_at.x, e.last_at.y, e.last_at.z);
+}
+
+// chr_damage's entry (PdHookCustomPower: r3 the chr hit, r6 the gset, r7 the attacker's prop).
+// It runs on the attacker's PC for its hit, and (a melee hit) again on the victim's PC as the
+// replay: a Clock punch from the attacker's side, or the victim's.
+void PdCuckooDamage(uint8_t* base, uint32_t chr, uint32_t gset, uint32_t attacker_prop) {
+  namespace ck = pd::cuckoo;
+  if (!gset || base[gset] != ck::kClock) return;
+  const int victim = PdCuckooNumberOfChr(base, chr);
+  const int attacker = PdCuckooNumberOfProp(base, attacker_prop);
+  // TEMP_CUCKOO: which PCs see the punch here.
+  REXLOG_INFO("[cuckoo] TEMP chr_damage by the Clock: {} punched {} (gset function {})", PdSwapName(base, attacker),
+              PdSwapName(base, victim), int(base[gset + 3]));
+}
+
+// The player-hit replay's entry (PdSlowHitEntry: r3/r4 the attacker's and the victim's
+// numbers; on the victim's PC).
+void PdCuckooHitEntry(uint8_t* base, uint32_t attacker, uint32_t victim) {
+  namespace ck = pd::cuckoo;
+  const uint32_t frame = pd::player::LoadU32(base, pd::player::kLevelFrames);
+  if (!ck::HeldClockRecently(base, int(attacker), frame)) return;
+  // TEMP_CUCKOO
+  REXLOG_INFO("[cuckoo] TEMP hit entry: {} (holding the Clock{}) hit {}", PdSwapName(base, int(attacker)),
+              ck::Holds(base, int(attacker), ck::kClock) ? "" : " lately", PdSwapName(base, int(victim)));
+}
+
 // ---- Custom weapons (pd_custom_weapons.h) ----------------------------------------
 
 // Makes the custom weapons once, the first time the game thread gets here.
@@ -5132,12 +5256,18 @@ void PdCustomInstall(uint8_t* base) {
   pd::swap::InstallFunctions(base, pd::custom::kWeapons, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
   // The sniper's slow, loud shot and its Thermal Imager (the same shot, another name).
   pd::sniper::InstallFunctions(base, pd::custom::kWeapons, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
+  // The Cuckoo's Egg and Brood throws, and the Cuckoo Clock's punch.
+  pd::cuckoo::InstallFunctions(base, pd::custom::kWeapons, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
+  REXLOG_INFO("[cuckoo] functions: Egg {:08X}, Brood {:08X}, Pass It On {:08X}", pd::cuckoo::g_func_egg,
+              pd::cuckoo::g_func_brood, pd::cuckoo::g_func_pass);
   // Power, fire rate and clip (pd_weapon_tuning.h): every custom weapon's own primary
   // (Chronos's charge shot too) and its own ammo definition, copied from its base
   // weapon's where it still shares them, so changing them leaves the base weapon alone.
   const auto alloc = [memory](uint32_t size) { return memory->SystemHeapAlloc(size); };
   for (const pd::custom::Weapon& w : pd::custom::kList) {
-    pd::tuning::OwnFunction(base, w.number, 0, alloc);
+    // The Cuckoo's throws and the Clock's punch are their own copies already, with nothing to
+    // tune (Apply writes shot timings: in a throw or a melee function those bytes are others).
+    if (w.number != pd::cuckoo::kWeapon && w.number != pd::cuckoo::kClock) pd::tuning::OwnFunction(base, w.number, 0, alloc);
     pd::tuning::OwnAmmo(base, w.number, alloc);
   }
   pd::tuning::OwnFunction(base, pd::slow::kWeaponSlow, 1, alloc);
@@ -5178,6 +5308,8 @@ void PdTuningFrame(uint8_t* base) {
   set(pd::cham::kWeapon, pd::cham::g_rules.power, pd::cham::g_rules.fire_rate, pd::cham::g_rules.clip);
   set(pd::swap::kWeapon, 100, 100, 0);  // the Swap Mine: as made (a throw has nothing to tune)
   set(pd::sniper::kWeapon, pd::sniper::g_rules.power, pd::sniper::g_rules.fire_rate, pd::sniper::g_rules.clip);
+  set(pd::cuckoo::kWeapon, 100, 100, 0);  // the Cuckoo and its Clock: as made
+  set(pd::cuckoo::kClock, 100, 100, 0);
   if (pd::custom::g_installed) tuning::Apply(base);
 }
 
@@ -6118,6 +6250,7 @@ void PdNoteGameFrame(uint8_t* base) {
   PdSlowFrame(base);
   PdChamFrame(base);
   PdSwapFrame(base);
+  PdCuckooFrame(base);
   PdSnipeFrame(base);
   PdTuningFrame(base);
   PdFileOverrideNetFrame();
