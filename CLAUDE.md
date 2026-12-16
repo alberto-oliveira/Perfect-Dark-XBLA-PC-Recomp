@@ -108,6 +108,13 @@ This file describes the workflow for perfect dark modding using Claude Code. Som
 - Branch `face-refinements` from `dev`, worked on in the main clone `F:\Workspace\git\pd`: fixes to the photo faces (ADM's head) and the dense-landmark warp for `make_face.py`.
 - Same testing rules as the character customization mod: Claude builds, runs test copies and scripted scenarios without asking, closes them with `Stop-Process -Name perfect_dark -Force`, and commits each step once its scripted test passes. My look at the faces comes at the end, before the PR.
 
+## Tower map mod (2026-12-15)
+
+- Plan: `docs/plans/tower.md` (mockup: `tools/maps/mockups/tower/make_tower_v3_blend.py`), branch `tower`, worked on in the git worktree `F:\Workspace\git\pd-wt` (host `pd-wt\out\build\win-amd64-release`, clients given with `-Clients F:\Workspace\pd-clients\pd-wt-client,F:\Workspace\pd-clients\pd-wt-client-2`).
+- Same testing rules as the aim sensitivity mod: Claude builds, runs test copies and scripted scenarios without asking, closes them with `Stop-Process -Name perfect_dark -Force`, commits each step once its scripted test passes, and goes through the steps without waiting for me. All my hands-on tests come at the end, before cleanup and the PR.
+- Step 1 is a go/no-go probe (turned glass floors, unbreakable glass): if turned glass fails, Claude stops and reports.
+- Before a run, Claude checks that no `perfect_dark` process is running (the main clone shares the addresses).
+
 ## Ground-rules
 
 - While this project has been forked from another repository, this project is personal and UNDER NO CIRCUMSTANCES you should do anything that affects the project it has been forked from
