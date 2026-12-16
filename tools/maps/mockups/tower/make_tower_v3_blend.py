@@ -73,6 +73,8 @@ MATS = {
     "tower":             (0.66, 0.58, 0.46, 0.35),   # tower insides (Ruins)
     "tower_base":        (0.48, 0.40, 0.30, 1.00),
     "balcony":           (0.55, 0.47, 0.35, 1.00),   # the towers' stone balconies (ring corners)
+    "ring_stone":        (0.58, 0.50, 0.40, 1.00),   # unbreakable ring pieces in stone (Ruins)
+    "window":            (0.70, 0.90, 1.00, 0.45),   # the halls' breakable windows
     "rock":              (0.94, 0.64, 0.04, 1.00),   # the rock pillars (orange in the sketch)
     "crate":             (0.35, 0.28, 0.22, 1.00),   # Skedar / Ruins cover blocks
     "glass_bridge":      (0.62, 0.62, 0.66, 0.55),   # the glass rings and bridges (grey in the sketch)
@@ -253,13 +255,20 @@ def glass():
     t = 0.1                                    # glass floors: the box's TOP is the walkway
     b = BRIDGE / 2
 
-    # Ring 1 (level 12): a square, its outer edge on the towers' inner faces; the north and
-    # south strips run the full width, the east and west ones between them.
+    # Ring 1 (level 12): a square, its outer edge on the towers' inner faces, in 8 pieces
+    # (each side split at its tower). The north and south sides run the full width, the
+    # east and west ones between them. Listed going round: N-w, N-e, E-n, E-s, S-e, S-w, W-s, W-n.
     lo_z, hi_z = HALL1 - t, HALL1
-    box("glass:floor:ring1", (-RING1_OUT, RING1_IN, lo_z), (RING1_OUT, RING1_OUT, hi_z), "glass_bridge", "Glass bridges")
-    box("glass:floor:ring1", (-RING1_OUT, -RING1_OUT, lo_z), (RING1_OUT, -RING1_IN, hi_z), "glass_bridge", "Glass bridges")
-    box("glass:floor:ring1", (RING1_IN, -RING1_IN, lo_z), (RING1_OUT, RING1_IN, hi_z), "glass_bridge", "Glass bridges")
-    box("glass:floor:ring1", (-RING1_OUT, -RING1_IN, lo_z), (-RING1_IN, RING1_IN, hi_z), "glass_bridge", "Glass bridges")
+    R0, R1 = RING1_IN, RING1_OUT
+    ring1 = [
+        ((-R1, R0), (0, R1)), ((0, R0), (R1, R1)),          # N
+        ((R0, 0), (R1, R0)), ((R0, -R0), (R1, 0)),          # E
+        ((0, -R1), (R1, -R0)), ((-R1, -R1), (0, -R0)),      # S
+        ((-R1, -R0), (-R0, 0)), ((-R1, 0), (-R0, R0)),      # W
+    ]
+    for (x0, y0), (x1, y1), kind in zip(*zip(*ring1), RING_KINDS["ring1"]):
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        ring_piece("ring1", kind, (cx, cy), ((x1 - x0) / 2, (y1 - y0) / 2), HALL1, 0.0)
     # Hall 1's four bridges out to ring 1
     for out in TOWERS_OUTS():
         tbox("glass:floor:bridge", out, H1, RING1_IN, -b, b, lo_z, hi_z, "glass_bridge", "Glass bridges")
@@ -273,6 +282,7 @@ def glass():
     inner_end = 22.5                           # x of the inner corner at the E end
     length = (inner_end - (D_IN - inner_end)) * math.sqrt(2)   # 28.28 m
     for level, ring in ((HALL2, "ring2"), (HALL3, "ring3")):
+        kinds = iter(RING_KINDS[ring])
         for qx, qy in ((1, 1), (-1, 1), (-1, -1), (1, -1)):
             # the side's direction: from its E/W end towards its N/S end
             dx, dy = -qx / math.sqrt(2), qy / math.sqrt(2)
@@ -280,8 +290,7 @@ def glass():
             for k in (-1, 1):
                 cx = qx * c + dx * k * length / 4
                 cy = qy * c + dy * k * length / 4
-                box_at(f"glass:floor:{ring}", (cx, cy, level - t / 2), (length / 4, width / 2, t / 2),
-                       "glass_bridge", "Glass bridges", angle=angle)
+                ring_piece(ring, next(kinds), (cx, cy), (length / 4, width / 2), level, angle)
 
     # Hall 2 and Hall 3: four bridges each, from the hall's doors to the towers
     for level, h in ((HALL2, H2), (HALL3, H3)):
@@ -292,6 +301,31 @@ def glass():
         if ladders:
             for level, h in ((ARENA1, H1), (ARENA2, H2), (CROWN, H3)):
                 tbox("glass:floor:bridge", out, h, TW_IN, -b, b, level - t, level, "glass_bridge", "Glass bridges")
+
+
+# What each ring piece is made of, picked by hand to look random (every ring keeps some
+# breakable glass): G = Grid's breakable glass floor, S = stone, B = bulletproof glass
+# (looks like glass, can't be broken). Ring 1 in the order of `ring1` in glass(); the
+# diamonds side by side NE, NW, SW, SE, two panes each (E/W end first, then N/S end).
+RING_KINDS = {
+    "ring1": "GSGBGGSG",
+    "ring2": "BGGSGBGG",
+    "ring3": "GSBGSGGB",
+}
+
+
+def ring_piece(ring, kind, centre, half_xy, level, angle):
+    """One piece of a ring, its top at `level`: breakable glass (0.1 m, a glass:floor
+    object), or an unbreakable slab, stone (0.4 m) or bulletproof glass (0.1 m), that the
+    map script builds as solid floor in the outside air rooms."""
+    hx, hy = half_xy
+    if kind == "G":
+        name, mat, thick = f"glass:floor:{ring}", "glass_bridge", 0.1
+    elif kind == "S":
+        name, mat, thick = f"block:{ring}_stone", "ring_stone", 0.4
+    else:
+        name, mat, thick = f"block:{ring}_bulletproof", "bulletproof_glass", 0.1
+    box_at(name, (centre[0], centre[1], level - thick / 2), (hx, hy, thick / 2), mat, "Glass bridges", angle=angle)
 
 
 def TOWERS_OUTS():
@@ -312,6 +346,23 @@ def doors():
         hall_door("door:auto", out, H2, HALL2)
         hall_door("door:auto", out, H3, HALL3)
     # Arena 1 / 2 / Crown: no walls, the bridges just arrive
+
+    # Breakable windows (Hall 2's walls are bulletproof glass already). A window box sits
+    # in the wall like a doorway: along the wall (`at` = offset from the wall's middle),
+    # from the sill up. Hall 1: two per wall either side of the door, but not behind the
+    # stairs (north wall, west half); Hall 3: one per wall, on alternating sides, away
+    # from the ladder (north wall, x -4).
+    def window(out, h, at, z0, w, height):
+        tbox("window:glass", out, h - s, h + s, at - w / 2, at + w / 2, z0, z0 + height, "window", "Doors")
+
+    for out in TOWERS_OUTS():
+        for at in (-9.0, 9.0):
+            # the side axis of out (0, 1) runs along -x, so +9 there is the west half
+            if out == (0, 1) and at > 0:
+                continue
+            window(out, H1, at, HALL1 + 1.2, 3.0, 1.6)
+    for out, at in (((0, 1), -4.5), ((1, 0), 4.5), ((0, -1), -4.5), ((-1, 0), 4.5)):
+        window(out, H3, at, HALL3 + 1.2, 2.4, 1.4)
 
     # hatches in the ceilings, above the stairs' tops and the Hall 3 ladder
     box("door:hatch", (-6.0, 12.6, ARENA1 - s), (-3.0, 15.0, ARENA1 + s), "door", "Doors")
@@ -383,7 +434,7 @@ def markers():
         (-9, 9, HALL2, "e"), (9, -9, HALL2, "w"),
         (-10, -7, ARENA2, "n"),
         (-5, 5, HALL3, "s"),
-        (0, -21.2, HALL1, "n"), (0, 21.2, HALL2, "s"),
+        (-4, -21.2, HALL1, "n"), (0, 21.2, HALL2, "s"),
         (TW_MID, 0, HALL1, "w"), (0, TW_MID, HALL1, "s"),
     ]
     for x, y, z, f in spawns:
@@ -425,6 +476,9 @@ Look and feel (from the user's brief):
   - Walls, doors etc. in the style of the Skedar and Ruins arenas; sky = the Skedar arena's.
   - Pink = the elevator, orange = rock pillars, grey = glass bridges.
 Open points for the build:
+  - Ring pieces: breakable glass (glass:floor), stone or bulletproof glass (block:ringN_*,
+    solid floor; the diamonds' ones are turned 45 degrees, so the toolkit needs turned
+    slabs as well as turned glass).
   - The diamond rings need diagonal glass panes (Grid's glass floor object turned 45
     degrees): a new toolkit feature, and the bots' waypoints have to follow them.
   - The air outside the halls (rings, bridges, balconies) has to be made of open-sky
