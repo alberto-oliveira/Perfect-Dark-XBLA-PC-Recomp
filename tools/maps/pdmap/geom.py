@@ -517,7 +517,8 @@ class Map:
         first) in open space: no rooms to cut holes through (a shaft that is
         all air, as the Tower's lift towers, built from blocks). wait = where
         the bots wait at each stop, (dx, dz) from the lift: one for all stops
-        or one per stop. half = (half x, half z) of the platform."""
+        or one per stop, where a stop boarded from several sides gives a list
+        of them. half = (half x, half z) of the platform."""
         from .objects import LIFT_HALF_X, LIFT_HALF_Z
         if not 2 <= len(ys) <= 4:
             raise ValueError("lift_at: 2 to 4 stops")
@@ -586,7 +587,7 @@ class Map:
         if not placed:
             raise ValueError(f"place_slab: {pts} at {y} is in no room")
 
-    def elevator(self, rooms, x, z, sides, axis="z", wait=160, tex=None):
+    def elevator(self, rooms, x, z, sides, axis="z", wait=160, tex=None, speed=1.0):
         """Grid's enclosed elevator at (x, z) through 2 to 4 stacked rooms (bottom
         first): a cab (2.64 x 3 m, 2.25 m high) in a shaft. The shaft's walls are
         blocks standing in each room, from its floor to its ceiling (the next
@@ -596,7 +597,8 @@ class Map:
         the doors face north/south, "x": east/west); None: the shaft only passes
         through that room (closed, no stop: the Tower's arenas), so `rooms` can
         be longer than the 4 stops the engine takes. The bots wait `wait` units
-        in front of each doorway and ride it."""
+        in front of each doorway and ride it. speed: times Grid's cab speed and
+        acceleration (a tall shaft: Grid's pace took 35 s up the Tower)."""
         from .objects import CAB_HALF_ACROSS, CAB_HALF_ALONG, CAB_HEIGHT, LIFT_DOOR_HALF, LIFT_DOOR_HEIGHT
         nstops = len([sd for sd in sides if sd is not None])
         if not 2 <= nstops <= 4 or len(sides) != len(rooms):
@@ -665,7 +667,7 @@ class Map:
             waits.append(tuple(w))
         lo, hi = box(-wing, wing, -hl - DW, hl + DW, 0, 0)
         L = dict(kind="elevator", stops=[(x, r.lo[1], z) for r in stop_rooms], waits=waits, axis=ax,
-                 sides=[1 if sd == "+" else -1 for sd in sides], plane=plane,
+                 sides=[1 if sd == "+" else -1 for sd in sides], plane=plane, speed=speed,
                  exclude=(lo[0], lo[2], hi[0], hi[2]))
         self.lifts.append(L)
 

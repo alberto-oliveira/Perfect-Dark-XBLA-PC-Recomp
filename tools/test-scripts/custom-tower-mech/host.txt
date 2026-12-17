@@ -3,6 +3,7 @@
 #  elevator  Hall 1 -> the Crown in Grid's elevator (stops: Hall 1, Hall 2, Hall 3, the
 #            Crown; doors north, z 159): track y; out at the top onto the Crown (y 4259)
 #  ladder    Hall 3 -> the Crown through the hatch at (-400, 720): walk south into it
+#  walk-in   the W tower: down the passage to a ladder and up; out a side door
 #  teleports T1 Hall 1 NW (-1250, 950) -> Arena 2 (0, 1000), y 3159;
 #            T2 Hall 2 E (950, -400) -> the Crown (-300, -550), y 4259
 #  jump pads the E tower's south balconies (2540, -440; walked onto from the wall): J1 -> Arena 1 (1300, -800) y 1959,
@@ -63,6 +64,37 @@ end
 stick 0 32000 600    # step off the top, south onto the Crown
 wait 500
 pos ladder-crown     # y 4259, z < 640
+
+# ---- walking in to a ladder tower's ladder and side door (W tower) ----
+# Arena 2's storey (floor 3020): in from the middle, west down the passage between
+# the hatch (z -45..-160) and the post (z 100..160; ladder z 110..150), north behind the post, then face
+# the middle and climb to Hall 3's storey (y 3679).
+tp -2330 3050 0 90
+look 90 0
+wait 400
+until x < -2535 30
+stick 0 32000 100
+end
+look 0 0
+wait 200
+until z > 120 30
+stick 0 32000 100
+end
+look 270 0
+wait 200
+until y > 3670 60
+stick 0 32000 200
+end
+wait 300
+pos ladder-walkin    # y 3679
+# Hall 3's storey: out north through the side door (front half) onto the balcony
+tp -2360 3550 0 0
+look 0 0
+wait 400
+until z > 300 30
+stick 0 32000 100
+end
+pos side-door-w      # z > 300, y 3679 (the balcony)
 
 # ---- teleporters ----
 tp -1250 1250 860 0

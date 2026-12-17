@@ -161,9 +161,20 @@ Each step ends with an export (`report.txt` free of new warnings) and a scripted
    - the elevator (4 stops), the Crown ladder, the teleporters, the jump pads
    - spawns, weapons, the crystal, the lights
    - Scenario: each of them.
+   - Done (`custom-tower-mech`): every mechanic lands on its level. The jump pads land 1.5-2 m short of their targets, still on the right floor.
 5. **Bots:** `custom-tower-bots` (2 copies, 4 MeatSims, a few minutes).
    - No still stretches; no islands in the report.
    - `metrics.py --map tower` against the arenas we like.
+   - Done. What the bots runs found, and the fixes:
+     - The NE side of rings 2 and 3 runs between the two lift towers, and a lift's stop had one wait point (the inner door), so for the bots the side doors led nowhere. The toolkit now takes several wait points per stop (`lift_at`: a list per stop); the lift towers have them at the inner door and at each side door.
+     - On every ladder storey, the climber's place behind the post could only be reached through a 30-wide gap between the post and the hatch from below: nobody could walk in (the step 3 scenario had teleported onto the ladders). Now the post (s 100..160), hatch (s 45..160) and a narrow ladder (s 110..150) keep to the outer part of each half, leaving a 145-wide passage. A ladder tower's side doors moved to its front half, clear of the posts and hatches.
+     - Bots routed up these ladders still climbed the ladder's edge beside the hatch, or stood at the post. As on Spires, the W/S ladders are now `bots="down"`. Every storey has its own door, and the lift towers reach the perches, so the bots miss nothing but the W/S perches.
+     - Grid's elevator took 35 s from Hall 1 to the Crown: `Map.elevator(speed=)` scales the cab's acceleration and top speed, 2.5 here (28 s; the door stops are most of it).
+     - The ring 1 spawns faced the hall: a new simulant that saw someone through a window ran off the inner edge. They now face along the ring.
+   - Left as they are, for your hands-on:
+     - Still stretches are lift and elevator waits (up to ~40 s at Hall 1's elevator door).
+     - Bots still fall: 2-6 falls in 3 minutes for 4 bots, off ring 1's open edges, the glass bridges' sides and the balconies' backs, often while fighting. Open edges are part of the design.
+   - Metrics: floor 5,025 m² (target 1,000-3,500), 5 levels (2-4): the stacked design. Spawn paths median 52.6 m, max 78.6 m, loops 5.6 per 10 groups: in range. The metrics now leave out death floors (the abyss).
 6. **Look pass:** textures and lights from screenshots.
    - The `tower-handson` scenario: it takes you to the match start, with no simulants.
    - Then your hands-on test (visuals, flow, fun), with the friends release in mind.

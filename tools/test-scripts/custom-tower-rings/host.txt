@@ -49,37 +49,37 @@ wait 700
 shot t3-crown-se
 
 # ---- the W tower's ladders ----
-tp -2534 1250 -80 270
+tp -2534 1250 -130 270
 look 270 0
 wait 400
 stick 0 32000 6000
 wait 300
 pos ladder-w0  # top: y 1959 (+20 under 4600)
-tp -2534 1850 80 270
+tp -2534 1850 130 270
 look 270 0
 wait 400
 stick 0 32000 6000
 wait 300
 pos ladder-w1  # top: y 2559 (+20 under 4600)
-tp -2534 2450 -80 270
+tp -2534 2450 -130 270
 look 270 0
 wait 400
 stick 0 32000 6000
 wait 300
 pos ladder-w2  # top: y 3159 (+20 under 4600)
-tp -2534 3050 80 270
+tp -2534 3050 130 270
 look 270 0
 wait 400
 stick 0 32000 6000
 wait 300
 pos ladder-w3  # top: y 3659 (+20 under 4600)
-tp -2534 3550 -80 270
+tp -2534 3550 -130 270
 look 270 0
 wait 400
 stick 0 32000 6000
 wait 300
 pos ladder-w4  # top: y 4259 (+20 under 4600)
-tp -2534 4150 80 270
+tp -2534 4150 130 270
 look 270 0
 wait 400
 until y > 4740 40
@@ -92,37 +92,37 @@ wait 500
 shot t3-perch-w
 
 # ---- the S tower's ladders ----
-tp 80 1250 -2534 0
+tp 130 1250 -2534 0
 look 0 0
 wait 400
 stick 0 32000 6000
 wait 300
 pos ladder-s0  # top: y 1959 (+20 under 4600)
-tp -80 1850 -2534 0
+tp -130 1850 -2534 0
 look 0 0
 wait 400
 stick 0 32000 6000
 wait 300
 pos ladder-s1  # top: y 2559 (+20 under 4600)
-tp 80 2450 -2534 0
+tp 130 2450 -2534 0
 look 0 0
 wait 400
 stick 0 32000 6000
 wait 300
 pos ladder-s2  # top: y 3159 (+20 under 4600)
-tp -80 3050 -2534 0
+tp -130 3050 -2534 0
 look 0 0
 wait 400
 stick 0 32000 6000
 wait 300
 pos ladder-s3  # top: y 3659 (+20 under 4600)
-tp 80 3550 -2534 0
+tp 130 3550 -2534 0
 look 0 0
 wait 400
 stick 0 32000 6000
 wait 300
 pos ladder-s4  # top: y 4259 (+20 under 4600)
-tp -80 4150 -2534 0
+tp -130 4150 -2534 0
 look 0 0
 wait 400
 until y > 4740 40

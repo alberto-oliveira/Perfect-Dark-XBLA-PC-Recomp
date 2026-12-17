@@ -225,14 +225,18 @@ def lift(tag, stop_pads):
 def lift_ai_pads(lift_number, stops, waits):
     """The bots' pads for a lift, as Base's (2 stops) and Ravine's (3): at each
     stop (x, y, z) an ON pad on the platform and a WAIT pad next to it
-    (waits[k] = (dx, dz) from the stop). Returns [(wait pad, on pad)], one per
-    stop. The links (build.py): every ON pad to every other, each WAIT pad to
-    its own ON pad and to the floor around it."""
+    (waits[k] = (dx, dz) from the stop). A stop you can board from several
+    sides (the Tower's lift towers: an inner door and two side doors) gives a
+    list of offsets, [(dx, dz), ...]: one WAIT pad each. Returns [([wait pads],
+    on pad)], one per stop. The links (build.py): every ON pad to every other,
+    each WAIT pad to its own ON pad and to the floor around it."""
     out = []
-    for (x, y, z), (dx, dz) in zip(stops, waits):
+    for (x, y, z), w in zip(stops, waits):
+        offsets = w if isinstance(w[0], (tuple, list)) else [w]
         on = Pad(pos=(int(x), int(y) + 50, int(z)), flags=AIWALKDIRECT | AIONLIFT, lift=lift_number)
-        wait = Pad(pos=(int(x + dx), int(y) + 50, int(z + dz)), flags=AIWALKDIRECT | AIWAITLIFT, lift=lift_number)
-        out.append((wait, on))
+        waits_here = [Pad(pos=(int(x + dx), int(y) + 50, int(z + dz)), flags=AIWALKDIRECT | AIWAITLIFT,
+                          lift=lift_number) for (dx, dz) in offsets]
+        out.append((waits_here, on))
     return out
 
 
@@ -271,11 +275,13 @@ def lift_door_pads(x, y, z, axis, sign, plane):
     return out
 
 
-def elevator(tag, stop_pads, door_pads):
+def elevator(tag, stop_pads, door_pads, speed=1.0):
     """Grid's elevator as Grid writes it: the tag, the cab (a lift), the door
     halves (two a stop, siblings) and one link per half. Every reference is a
     RELATIVE command index, so the commands must stay together in this order.
-    stop_pads: the cab's pad per stop; door_pads: (left, right) per stop."""
+    stop_pads: the cab's pad per stop; door_pads: (left, right) per stop.
+    speed: times Grid's acceleration (+0x7C) and top speed (+0x80), both s32
+    16.16 fixed point in the setup file (the game turns them into floats)."""
     n = len(stop_pads)
     tagcmd = bytes.fromhex("00000016") + tag.to_bytes(2, "big") + (1).to_bytes(2, "big") + bytes(8)
     cab = bytearray(ELEVATOR)
@@ -283,6 +289,9 @@ def elevator(tag, stop_pads, door_pads):
     stops = list(stop_pads) + [-1] * (4 - n)
     for k, pn in enumerate(stops):
         _put16(cab, 0x5C + 2 * k, pn)
+    if speed != 1.0:
+        for off in (0x7C, 0x80):
+            _put32(cab, off, int(int.from_bytes(cab[off:off + 4], "big") * speed))
     # doors[4] (+0x64): each stop's first half, relative to the cab (Grid: 1, 3)
     for k in range(4):
         _put32(cab, 0x64 + 4 * k, 1 + 2 * k if k < n else 0)

@@ -272,6 +272,13 @@ current menu, and the selected option of an open dropdown.
     the West's roof): where the bots go; nobody should stand still for long.
   - The development scenarios (refinement steps, the elevator spike on Grid and on a
     test map, ladders, the ramp) are in `tools/debug-bank/spires-scenarios/`.
+- The Tower (row 29, stage 63; in development, `docs/plans/tower.md`):
+  - `custom-tower-rings` (2 copies): every ladder of the W and S towers, both lifts,
+    a bridge, round each ring, shooting out glass and steel.
+  - `custom-tower-mech` (2 copies): the elevator to the Crown, the Crown ladder, a ladder
+    walked in to and a side door, both teleporters, the three jump pads, screenshots.
+  - `custom-tower-bots` (+4 MeatSims): the host moves level to level while the bots are
+    logged every 2 s; nobody should stand still long except waiting for a lift.
 
 `face` and `tp near` also take a simulant, written `bot0` .. `bot7` (the host's order;
 joined PCs list simulants in another order).

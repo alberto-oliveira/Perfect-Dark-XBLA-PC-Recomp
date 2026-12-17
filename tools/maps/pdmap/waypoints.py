@@ -439,7 +439,7 @@ def add_waypoints(m, faces, pads, report, fixed=(), exclude=(), blockers=()):
         for i, c in comp.items():
             members.setdefault(c, []).append(points[i])
         for pts in sorted(members.values(), key=len, reverse=True)[1:]:
-            if len(pts) >= 20:
+            if len(pts) >= 4:
                 lo = [min(p[k] for p in pts) for k in range(3)]
                 hi = [max(p[k] for p in pts) for k in range(3)]
                 report.warn(f"waypoints: an island of {len(pts)} points in x {lo[0]:.0f}..{hi[0]:.0f}, "

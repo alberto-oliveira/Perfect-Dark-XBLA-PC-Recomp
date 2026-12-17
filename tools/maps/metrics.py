@@ -31,7 +31,7 @@ from statistics import mean, median
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pdmap.bg import BgFile  # noqa: E402
-from pdmap.tiles import TilesFile, FLOOR1, FLOOR2, WALL  # noqa: E402
+from pdmap.tiles import TilesFile, FLOOR1, FLOOR2, WALL, DIE  # noqa: E402
 from pdmap.pads import PadsFile  # noqa: E402
 from pdmap.setup import spawn_pads  # noqa: E402
 from pdmap.stages import ARENAS, file_path  # noqa: E402
@@ -57,7 +57,8 @@ def measure(bg, tiles, pads, spawns):
     m = {}
 
     # Floors.
-    floors = [t for _, t in tiles.all_tiles() if t.flags & (FLOOR1 | FLOOR2) and not t.flags & WALL]
+    # (a death floor, the Tower's abyss, isn't floor anyone walks on)
+    floors = [t for _, t in tiles.all_tiles() if t.flags & (FLOOR1 | FLOOR2) and not t.flags & (WALL | DIE)]
     area = sum(t.xz_area() for t in floors)
     m["floor m2"] = area / 1e4
     xs = [v[0] for t in floors for v in t.verts]

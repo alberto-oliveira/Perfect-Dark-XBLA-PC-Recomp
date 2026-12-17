@@ -1,0 +1,232 @@
+# Scenario "custom-tower-bots" (2 copies + 4 MeatSims): the simulants on the Tower
+# (docs/plans/tower.md step 5). The host logs every simulant every 2 s for 180 s,
+# moving every 45 s (Hall 1, ring 1's W stone, Hall 3, the Crown) so the bots follow
+# it up and down: stairs, Grid's elevator, the tower ladders and lifts (also through
+# the lift towers' side doors onto the NE ring), the glass rings, teleporters, jump
+# pads. Read: nobody still for long; falls into the abyss (y < 1200) are few.
+# Tower: Arena row 29, stage 0x3F = 63.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 2         # MeatSim
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 2         # MeatSim
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 2         # MeatSim
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 2         # MeatSim
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choose 825DDF58 29        # Tower
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 63 30
+log custom-tower-bots: in the match
+tp -1200 1250 -1200 0          # Hall 1
+wait 2000
+bots t000
+wait 2000
+bots t001
+wait 2000
+bots t002
+wait 2000
+bots t003
+wait 2000
+bots t004
+wait 2000
+bots t005
+wait 2000
+bots t006
+wait 2000
+bots t007
+wait 2000
+bots t008
+wait 2000
+bots t009
+wait 2000
+bots t010
+wait 2000
+bots t011
+wait 2000
+bots t012
+wait 2000
+bots t013
+wait 2000
+bots t014
+wait 2000
+bots t015
+wait 2000
+bots t016
+wait 2000
+bots t017
+wait 2000
+bots t018
+wait 2000
+bots t019
+wait 2000
+bots t020
+wait 2000
+bots t021
+wait 2000
+bots t022
+tp -2120 1270 -1000 90         # ring 1's W-s stone
+wait 2000
+bots t023
+wait 2000
+bots t024
+wait 2000
+bots t025
+wait 2000
+bots t026
+wait 2000
+bots t027
+wait 2000
+bots t028
+wait 2000
+bots t029
+wait 2000
+bots t030
+wait 2000
+bots t031
+wait 2000
+bots t032
+wait 2000
+bots t033
+wait 2000
+bots t034
+wait 2000
+bots t035
+wait 2000
+bots t036
+wait 2000
+bots t037
+wait 2000
+bots t038
+wait 2000
+bots t039
+wait 2000
+bots t040
+wait 2000
+bots t041
+wait 2000
+bots t042
+wait 2000
+bots t043
+wait 2000
+bots t044
+wait 2000
+bots t045
+tp -500 3550 500 180           # Hall 3
+wait 2000
+bots t046
+wait 2000
+bots t047
+wait 2000
+bots t048
+wait 2000
+bots t049
+wait 2000
+bots t050
+wait 2000
+bots t051
+wait 2000
+bots t052
+wait 2000
+bots t053
+wait 2000
+bots t054
+wait 2000
+bots t055
+wait 2000
+bots t056
+wait 2000
+bots t057
+wait 2000
+bots t058
+wait 2000
+bots t059
+wait 2000
+bots t060
+wait 2000
+bots t061
+wait 2000
+bots t062
+wait 2000
+bots t063
+wait 2000
+bots t064
+wait 2000
+bots t065
+wait 2000
+bots t066
+wait 2000
+bots t067
+wait 2000
+bots t068
+tp 0 4150 -700 0               # the Crown
+wait 2000
+bots t069
+wait 2000
+bots t070
+wait 2000
+bots t071
+wait 2000
+bots t072
+wait 2000
+bots t073
+wait 2000
+bots t074
+wait 2000
+bots t075
+wait 2000
+bots t076
+wait 2000
+bots t077
+wait 2000
+bots t078
+wait 2000
+bots t079
+wait 2000
+bots t080
+wait 2000
+bots t081
+wait 2000
+bots t082
+wait 2000
+bots t083
+wait 2000
+bots t084
+wait 2000
+bots t085
+wait 2000
+bots t086
+wait 2000
+bots t087
+wait 2000
+bots t088
+wait 2000
+bots t089
+signal host-done
+log custom-tower-bots: END
+wait 2000

@@ -545,7 +545,7 @@ def build(m, report=None, mats=None):
                     pair.append(len(pads.pads))
                     pads.pads.append(pad)
                 door_pads.append(tuple(pair))
-            object_cmds += objects.elevator(n, stops, door_pads)
+            object_cmds += objects.elevator(n, stops, door_pads, L.get("speed", 1.0))
         else:
             for (sx, sy, sz) in L["stops"]:
                 stops.append(len(pads.pads))
@@ -553,13 +553,19 @@ def build(m, report=None, mats=None):
             object_cmds += objects.lift(n, stops)
         lift_activations.append((n, n))
         # The bots' pads, as Ravine's 3-stop lift: the ON pads (one per stop)
-        # all linked to each other; each WAIT pad linked to its own ON pad and
-        # to the floor around it. fixed indices: wait k = base + 2k, on k = +1.
-        base = len(fixed)
-        nstops = len(ys)
-        for k, (wait, on) in enumerate(objects.lift_ai_pads(n, L["stops"], L["waits"])):
-            fixed.append((wait, [base + 2 * k + 1], True, []))
-            fixed.append((on, [base + 2 * j + 1 for j in range(nstops) if j != k] + [base + 2 * k], False, []))
+        # all linked to each other; each WAIT pad (one or more a stop) linked to
+        # its own ON pad and to the floor around it. In `fixed`, each stop's
+        # WAIT pads come first, then its ON pad: on_at[k] is stop k's ON pad.
+        stop_pads = objects.lift_ai_pads(n, L["stops"], L["waits"])
+        on_at, at = [], len(fixed)
+        for waits_k, on in stop_pads:
+            at += len(waits_k)
+            on_at.append(at)
+            at += 1
+        for k, (waits_k, on) in enumerate(stop_pads):
+            for wait in waits_k:
+                fixed.append((wait, [on_at[k]], True, []))
+            fixed.append((on, [on_at[j] for j in range(len(stop_pads)) if j != k], False, []))
         x0, z0, x1, z1 = L["exclude"]
         exclude.append((x0 - 40, z0 - 40, x1 + 40, z1 + 40, min(ys) - 10, max(ys) + 10))
 

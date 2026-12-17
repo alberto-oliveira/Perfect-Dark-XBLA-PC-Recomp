@@ -202,6 +202,7 @@ TW_TOP = 4600                                   # the perch on top
 UP = 20
 LADDER_LEVELS = [y + UP for y in (Y_H1, Y_A1, Y_H2, Y_A2, Y_H3, Y_CR)] + [TW_TOP]   # a ladder tower's storeys
 LIFT_STOPS = [Y_H1 + UP, Y_H2 + UP, Y_H3 + UP, TW_TOP]
+LADDER_POST_A = TW_OUT - T - 140                # a ladder tower's posts: the back of each, 2460 out
 BAL_DEPTH = 300                                 # the balconies: 3 m out from a side wall
 SLAB = 40
 TOWERS = {"w": ((-1, 0), "ladder"), "s": ((0, -1), "ladder"), "e": ((1, 0), "lift"), "n": ((0, 1), "lift")}
@@ -245,9 +246,15 @@ def tower(key):
     served = LADDER_LEVELS[:-1] if kind == "ladder" else LIFT_STOPS[:-1]
     inner_holes = [(-DOOR_W / 2, y, DOOR_W / 2, y + DOOR_H) for y in served]
     side_holes = {+1: [], -1: []}
+    # The side doors: a lift tower's in the middle (the lift is boarded from them); a
+    # ladder tower's in its front half, clear of the posts and hatches at the back.
+    if kind == "ladder":
+        door_a0, door_a1 = TW_IN + T, LADDER_POST_A - 20
+    else:
+        door_a0, door_a1 = TW_MID - DOOR_W / 2, TW_MID + DOOR_W / 2
     for y in (Y_H2 + UP, Y_H3 + UP):
         for sd in (1, -1):
-            side_holes[sd].append((TW_MID - DOOR_W / 2, y, TW_MID + DOOR_W / 2, y + DOOR_H))
+            side_holes[sd].append((door_a0, y, door_a1, y + DOOR_H))
     if key == "e":
         side_holes[-1].append((TW_MID - DOOR_W / 2, Y_H1 + UP, TW_MID + DOOR_W / 2, Y_H1 + UP + DOOR_H))
     for (u0, v0, u1, v1) in subtract((-TW_HALF, Y_H1 + UP, TW_HALF, TW_TOP), inner_holes):
@@ -265,21 +272,32 @@ def tower(key):
         # onto the floor (Spires' roof ladders; the bots climb these). The storeys'
         # ladders take turns on the two halves of the back wall (sd = +1, -1), so each
         # ladder's foot stands on floor, beside the hatch the one below comes up through.
+        # Post and hatch keep to the outer part of each half: between a storey's post
+        # (s 100..160) and the hatch below it (s 45..160 on the other half) a passage
+        # 145 wide runs down the middle to the climber's place (with 30, nobody could
+        # walk round the post: the bots stood still). The ladder (s 110..150) is narrow
+        # and 65 inside the hatch's edge: a bot (about 30 round) that touches its edge
+        # is under the hatch. Wider, bots coming from the passage brushed its edge,
+        # climbed beside the hatch into the ceiling and hung there.
         face = {(-1, 0): "-x", (1, 0): "+x", (0, -1): "-z", (0, 1): "+z"}[out]
-        pa = TW_OUT - T - 140                                     # the hatch: 140 deep from the back wall
+        pa = LADDER_POST_A                                        # the hatch: 140 deep from the back wall
         for k, (y0, y1) in enumerate(zip(LADDER_LEVELS, LADDER_LEVELS[1:])):
             sd = 1 if k % 2 == 0 else -1
-            s_lo, s_hi = sorted((sd * 10, sd * 150))
+            s_lo, s_hi = sorted((sd * 45, sd * (TW_HALF - T)))
             hatch = (pa, s_lo, TW_OUT - T, s_hi)                  # (a0, s0, a1, s1)
             for (u0, v0, u1, v1) in subtract((ia0, -ih, ia1, ih), [hatch]):
                 tblock(out, u0, u1, v0, v1, y1 - SLAB, y1, tex=TEX["r_wall2"], top=TEX["r_floor"])
-            # the post: 20 thick, 120 wide, under the hatch's inner edge
-            tblock(out, pa - 20, pa, sd * 80 - 60, sd * 80 + 60, y0, y1 - SLAB, tex=TEX["r_band"])
-            l0, l1 = tpoint(out, pa + 4, sd * 80 - 40), tpoint(out, pa + 4, sd * 80 + 40)
-            top = tpoint(out, pa - 80, sd * 80)
+            # the post: 20 thick, 60 wide against the side wall, under the hatch's inner edge
+            p0, p1 = sorted((sd * 100, sd * (TW_HALF - T)))
+            tblock(out, pa - 20, pa, p0, p1, y0, y1 - SLAB, tex=TEX["r_band"])
+            l0, l1 = tpoint(out, pa + 4, sd * 130 - 20), tpoint(out, pa + 4, sd * 130 + 20)
+            top = tpoint(out, pa - 80, sd * 130)
             mx, mz = tpoint(out, TW_MID, 0)
             storey = room_at(mx, y0 + 1, mz)                      # the air room this storey is in
-            storey.ladder((l0[0], y0, l0[1]), (l1[0], y1, l1[1]), top=(top[0], y1, top[1]), face=face)
+            # bots="down": the bots don't climb these (routed up them, they climbed the
+            # ladder's edge beside the hatch, or stood at the post); they drop down the
+            # hatch. Every storey has its own door, and the lift towers reach the perch.
+            storey.ladder((l0[0], y0, l0[1]), (l1[0], y1, l1[1]), top=(top[0], y1, top[1]), face=face, bots="down")
             storey.light((mx, y0 + 380, mz), AMBER, 450)
         # a parapet on the back wall over the top hatch: nobody walks off the back
         tblock(out, TW_OUT - T, TW_OUT, -TW_HALF, TW_HALF, TW_TOP, TW_TOP + 120, **wall)
@@ -291,7 +309,16 @@ def tower(key):
         for (u0, v0, u1, v1) in subtract((ia0, -ih, ia1, ih), [hole]):
             tblock(out, u0, u1, v0, v1, TW_TOP - SLAB, TW_TOP, tex=TEX["r_wall2"], top=TEX["r_floor"])
         cx, cz = tpoint(out, TW_MID, 0)
-        waits = [tpoint(out, -400, 0)] * 3 + [tpoint(out, 0, 140)]   # by the doors' bridges; on the perch
+        # Where the bots wait: by the inner door's bridge at each level, and also on
+        # the balconies by the side doors (both sides at 24 and 35 m, the E tower's
+        # south side at 12): without those the NE ring, between the two lift towers,
+        # is cut off for them. On the perch: beside the hole.
+        inner = tpoint(out, -400, 0)
+        side = {sd: tpoint(out, 0, sd * (TW_HALF + 120)) for sd in (1, -1)}
+        waits = [[inner] + ([side[-1]] if key == "e" else []),
+                 [inner, side[1], side[-1]],
+                 [inner, side[1], side[-1]],
+                 tpoint(out, 0, 140)]
         MAP.lift_at(cx, cz, LIFT_STOPS, wait=waits, half=(105, 105))
         for y in LIFT_STOPS[:-1]:
             room_at(cx, y + 1, cz).light((cx, y + 380, cz), AMBER, 450)
@@ -388,7 +415,8 @@ for (x, z, w, d) in ((-500, 0, 80, 300), (500, 0, 80, 300), (0, 500, 300, 80), (
 # three halls and the Crown (the engine takes 4 stops), its doors facing north, and
 # passes Arena 1 and Arena 2 in a closed shaft. On the Crown its top stop is a hut.
 MAP.elevator([hall1, arena1, hall2, arena2, hall3, crown], 0, 0, sides=["+", None, "+", None, "+", "+"], axis="z",
-             wait=100)                            # the bots wait 1 m out: the Crown's parapet is close
+             wait=100,                            # the bots wait 1 m out: the Crown's parapet is close
+             speed=2.5)                           # Grid's pace took 35 s from Hall 1 to the Crown
 
 # ---- Hall 3 -> the Crown: a ladder --------------------------------------------------------
 # West of the north door: a hatch in the ceiling against the north wall, and the ladder on
@@ -423,12 +451,13 @@ for key, (out, kind) in TOWERS.items():
 # ---- spawns and weapons --------------------------------------------------------------------
 # 13 spawns: the halls, the arenas, and outside on ring 1's stone, the N tower's balcony
 # and the E tower's low balcony (none on glass: a pane shot out under a spawn would drop
-# the newcomer into the abyss).
+# the newcomer into the abyss). The ring spawns face along the ring: facing the hall,
+# a new simulant that saw someone through a window ran straight off the inner edge.
 for (x, y, z, f) in ((-1200, Y_H1, -1200, 0), (1200, Y_H1, 1200, 180), (1200, Y_H1, -900, 270),
                      (-1200, Y_A1, 600, 90), (1200, Y_A1, -600, 270), (-900, Y_H2, 900, 90),
                      (900, Y_H2, -900, 270), (-1000, Y_A2, -700, 0), (-500, Y_H3, 500, 180),
-                     (-2120, Y_H1 + UP, -1000, 90),          # ring 1's W-s stone
-                     (1000, Y_H1 + UP, 2120, 180),           # ring 1's N-e stone
+                     (-2120, Y_H1 + UP, -1000, 0),           # ring 1's W-s stone, facing along it
+                     (1000, Y_H1 + UP, 2120, 270),           # ring 1's N-e stone, facing along it
                      (390, Y_H2 + UP, 2440, 180),            # the N tower's east balcony
                      (2340, Y_H1 + UP, -330, 270)):          # the E tower's low balcony (beside J1)
     MAP.spawn((x, y, z), f)
