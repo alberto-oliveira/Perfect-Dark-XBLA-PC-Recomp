@@ -532,6 +532,7 @@ struct Ghost {
   float left60 = 0.0f;       // time left, 60ths of a second
   int8_t prev_weapon = 0;    // the weapon held before (given back when cured)
   uint32_t frames = 0;
+  float step_wait60 = 0.0f;  // until the next phase step, 60ths of a second
 };
 // Set when this one stops being the ghost without dying (cured, or a second ghost by
 // accident): its weapon comes back and the Hands go, in the player tick.
@@ -554,6 +555,17 @@ inline bool g_dying = false;         // the mod's own chr_damage call (the clock
 constexpr uint32_t kCdObjs = 0x01, kCdDoors = 0x02, kCdPathBlocker = 0x10;  // PATHBLOCKER: glass and the like
 constexpr uint32_t kWalkPassTypes = kCdObjs | kCdDoors | kCdPathBlocker;
 
+// The phase step (main.cpp PdPhantomStep): the Hands' function button (its press seen where
+// its bit is cleared: perfect_dark_hooks.cpp PdHookPhantomKeepFunction) moves this PC's ghost
+// pd_phantom_step units straight ahead, through whatever is there, onto a floor near its feet's
+// height with room for a standing player. If there is none that far, a little shorter (down to
+// kStepShortest of it); with none at all, nothing happens (and no cooldown).
+inline bool g_step_pressed = false;
+constexpr float kStepShortest = 0.5f;  // the shortest step tried, a fraction of pd_phantom_step
+constexpr int kStepTries = 6;          // lengths tried, from the full step down to the shortest
+constexpr float kStepUp = 45.0f;       // the floor on the far side: at most this far above the feet
+constexpr float kStepDown = 150.0f;    // and at most this far below them
+
 // The move clock factor while a ghost (main.cpp PdSlowMoveClock scales by it).
 inline float g_speed_factor = 1.0f;
 
@@ -566,6 +578,7 @@ inline BotGhost g_bots[8];
 // ---- The HUD (drawn on the UI thread: perfect_dark_app.h DrawPhantom) ---------------------------
 
 inline std::atomic<float> g_hud_left{0.0f};   // this PC's player's time left (0 = not a ghost)
+inline std::atomic<float> g_hud_step{-1.0f};  // seconds until its phase step is ready (0 = ready, -1 = none)
 inline std::atomic<int> g_hud_souls{0};
 inline std::atomic<int> g_hud_needed{2};
 inline std::atomic<float> g_hud_note{0.0f};   // seconds left to show the note
@@ -606,6 +619,8 @@ inline void Reset() {
   g_cure_due = false;
   g_speed_factor = 1.0f;
   g_hud_left = 0.0f;
+  g_hud_step = -1.0f;
+  g_step_pressed = false;
   g_hud_other_left = 0.0f;
   g_hud_note = 0.0f;
   g_hud_note_left60 = 0.0f;

@@ -6083,6 +6083,7 @@ void PdPhantomSweepHands(uint8_t* base) {
 }  // namespace
 
 void PdPhantomOutOfObjects(PPCContext& ctx, uint8_t* base, uint32_t me);  // (below)
+bool PdPhantomStep(PPCContext& ctx, uint8_t* base, uint32_t me);          // (below)
 
 // This PC's player's turn of the player tick (PdTestPlayerTick): deaths, orbs, the ghost.
 void PdPhantomPlayerTick(PPCContext& ctx, uint8_t* base) {
@@ -6148,6 +6149,11 @@ void PdPhantomPlayerTick(PPCContext& ctx, uint8_t* base) {
       PdPhantomOutOfObjects(ctx, base, me);
     } else {
       ph::g_ghost.left60 -= dt60;
+      ph::g_ghost.step_wait60 = std::max(0.0f, ph::g_ghost.step_wait60 - dt60);
+      if (ph::g_step_pressed && ph::g_rules.step > 0 && ph::g_ghost.step_wait60 <= 0.0f &&
+          PdPhantomStep(ctx, base, me)) {
+        ph::g_ghost.step_wait60 = ph::g_rules.step_cooldown * 60.0f;
+      }
       if (ph::g_ghost.left60 <= 0.0f) {
         const int applier = ph::g_ghost.applier;
         REXLOG_INFO("[phantom] our time is up: we die, the kill {}'s", applier >= 0 ? PdSwapName(base, applier) : "nobody");
@@ -6162,7 +6168,9 @@ void PdPhantomPlayerTick(PPCContext& ctx, uint8_t* base) {
       }
     }
   }
+  ph::g_step_pressed = false;  // a press while it can't step is dropped
   ph::g_speed_factor = ph::g_ghost.on && alive ? float(ph::g_rules.speed) / 100.0f : 1.0f;
+  ph::g_hud_step = ph::g_ghost.on && ph::g_rules.step > 0 ? ph::g_ghost.step_wait60 / 60.0f : -1.0f;
 
 
   // The Hands leave the inventory once out of the hands (or the player is dead).
@@ -6217,6 +6225,45 @@ void PdPhantomOutOfObjects(PPCContext& ctx, uint8_t* base, uint32_t me) {
                                            &spot.y);
   REXLOG_INFO("[phantom] cured inside something at {:.0f} {:.0f} {:.0f}: {}", feet.x, feet.y, feet.z,
               moved ? fmt::format("out to {:.0f} {:.0f} {:.0f}", spot.x, spot.y, spot.z) : std::string("no room near, stays"));
+}
+
+// The ghost's phase step (pd_phantom.h, "The phase step"), from this PC's player's tick: the
+// player moves pd_phantom_step units straight ahead (where it faces, level), through whatever
+// is there, onto a floor near its feet's height with room for a standing player; if there is
+// none that far, a little shorter, down to half. The move is the Swap Mine's (TestTeleport:
+// the player's position, rooms and floor; the other PCs see it move as any movement). True if
+// it moved.
+bool PdPhantomStep(PPCContext& ctx, uint8_t* base, uint32_t me) {
+  namespace ph = pd::phantom;
+  namespace pl = pd::player;
+  const uint32_t prop = pl::PropOf(base, me);
+  if (!prop) return false;
+  const pl::Vec eye = pl::LoadVec(base, prop + pl::kPropPos);
+  const pl::Vec feet{eye.x, pl::LoadF32(base, me + pl::kManGround), eye.z};
+  const float theta = pl::LoadF32(base, me + pl::kTheta);  // degrees: 0 = +z, 90 = -x
+  const float rad = theta * 0.017453293f;
+  const float dx = -std::sin(rad), dz = std::cos(rad);
+  for (int i = 0; i < ph::kStepTries; ++i) {
+    const float frac = 1.0f - (1.0f - ph::kStepShortest) * float(i) / float(ph::kStepTries - 1);
+    const float dist = float(ph::g_rules.step) * frac;
+    // The floor under the spot, looked for from a step above the feet (so a floor over the
+    // head, an upper storey, isn't taken).
+    const pl::Vec at{feet.x + dx * dist, feet.y + ph::kStepUp, feet.z + dz * dist};
+    const TestGround g = TestFindGround(ctx, base, at, 0, 0);
+    if (g.room <= 0 || g.ground > feet.y + ph::kStepUp || g.ground < feet.y - ph::kStepDown) continue;
+    const pl::Vec spot{at.x, g.ground, at.z};
+    if (!PdSwapSpaceClear(ctx, base, spot, kSwapSpotReach)) continue;
+    float landed = spot.y;
+    const bool moved = TestTeleport(ctx, base, me, {spot.x, spot.y + pd::swap::kChestHeight, spot.z}, theta, g.room,
+                                    &landed);
+    REXLOG_INFO("[phantom] phase step {:.0f} units: from {:.0f} {:.0f} {:.0f} to {:.0f} {:.0f} {:.0f} (room {}){}", dist,
+                feet.x, feet.y, feet.z, spot.x, spot.y, spot.z, g.room, moved ? "" : " FAILED");
+    if (moved) ph::Note("PHASE", 1.0f);
+    return moved;
+  }
+  REXLOG_INFO("[phantom] phase step: no floor with room ahead of {:.0f} {:.0f} {:.0f} (theta {:.0f})", feet.x, feet.y,
+              feet.z, theta);
+  return false;
 }
 
 // botinv_tick's entry (sub_820CC318, r3 = the chr; the host): a simulant ghost skips its weapon

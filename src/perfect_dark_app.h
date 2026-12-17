@@ -7299,8 +7299,13 @@ class PerfectDarkApp : public rex::ReXApp {
       const bool last = left <= 5.0f;
       const bool blink = last && std::fmod(left, 0.5f) < 0.25f;
       char text[64];
-      std::snprintf(text, sizeof(text), "SOULS %d/%d   %.0f s", ph::g_hud_souls.load(), ph::g_hud_needed.load(),
-                    std::ceil(left));
+      // The phase step's state after the clock: ready, or the seconds until it is.
+      const float step = ph::g_hud_step.load();
+      char step_text[32] = "";
+      if (step == 0.0f) std::snprintf(step_text, sizeof(step_text), "   PHASE");
+      else if (step > 0.0f) std::snprintf(step_text, sizeof(step_text), "   phase %.0f s", std::ceil(step));
+      std::snprintf(text, sizeof(text), "SOULS %d/%d   %.0f s%s", ph::g_hud_souls.load(), ph::g_hud_needed.load(),
+                    std::ceil(left), step_text);
       below = box(below, text, 28.0f * scale, blink ? red : cyan, blink ? red : pale) + 8.0f * scale;
     } else if (other_left > 0.0f && !other_name.empty()) {
       char text[96];

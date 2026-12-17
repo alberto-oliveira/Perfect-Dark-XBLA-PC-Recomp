@@ -1,0 +1,22 @@
+# Scenario "phantom-step", client: in the north-west corner, its orb makes the host the
+# ghost. Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitstage 58 30
+wait 3000
+tp -1550 50 1400 0
+waitsignal placed 1 90
+aimat Zqhost -40
+wait 300
+give 0x43
+equip 0x43
+wait 2500
+aimat Zqhost -40
+wait 300
+trig 0 255 60
+wait 2500
+signal orbed
+waitsignal done 1 120
+log phantom-step: END

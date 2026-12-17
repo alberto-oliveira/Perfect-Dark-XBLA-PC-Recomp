@@ -1717,7 +1717,11 @@ void PdHookPhantomKeepFunction() {
   const int w = pd::custom::FuncBitWeapon(i) - 1;                 // the bit's position
   const uint32_t mpindex = pl::LoadU32(base, stats + 112);       // the player's config
   const uint32_t at = pl::kConfigs + mpindex * pl::kConfigSize + 199 + uint32_t(w >> 3);
-  base[at] &= uint8_t(~(1u << (w & 7)));
+  const uint8_t bit = uint8_t(1u << (w & 7));
+  // The bit is cleared every frame, so finding it set means the button was just pressed: the
+  // phase step (main.cpp PdPhantomStep, in this player's tick). Only this PC's own player.
+  if ((base[at] & bit) && player == pl::Player(base, 0)) pd::phantom::g_step_pressed = true;
+  base[at] &= uint8_t(~bit);
 }
 
 // explosion_render (sub_8214A1A8) as it stores its colour word (`stw r11,0(r30)` at

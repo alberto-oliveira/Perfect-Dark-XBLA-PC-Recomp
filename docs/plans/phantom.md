@@ -241,7 +241,18 @@ conditions as above.
    otherwise a little shorter (down to half), else nothing. Then a cooldown,
    `pd_phantom_step_cooldown` (host, default 4 s). The ghost's own PC moves its player (as the Swap
    Mine does); its HUD shows "PHASE" ready / the cooldown.
-   - Test: a scenario where the client, as the ghost, faces a wall and presses the function button
-     (positions before/after in the log; screenshots).
+   - Test: `phantom-step` (on the Atrium): a step through the courtyard's north wall into the hall,
+     a second press during the cooldown (nothing), a step at the outer wall with nothing behind it
+     (refused). The HUD's "PHASE" / "phase N s" (an ImGui overlay, not in the game's screenshots)
+     is left to the hands-on.
 5. The host blob becomes version 3 (pass_doors, step, step_cooldown replace phase and wall_depth).
 6. Then the second round of the user's hands-on (`phantom-handson`).
+
+### Status (2026-12-17, evening)
+
+- 1 done (f47cd4c): the Rocket Launcher underneath, the orb aimed from the muzzle at the crosshair's
+  target (phantom-skin, phantom-r1).
+- 2 done (831c122): the launcher recoloured with its own detail (no added parts), the WARNING panel an
+  energy window; the orb the cyan rocket, 2.5x, nose first, the ray from its tail (ray width now 250%).
+- 3 done (9e562de): through doors, glass and objects (phantom-doors); cured inside one, moved out.
+- 4 done: the phase step (phantom-step).
