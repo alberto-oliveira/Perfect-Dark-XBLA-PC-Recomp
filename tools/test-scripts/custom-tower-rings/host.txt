@@ -82,9 +82,11 @@ pos ladder-w4  # top: y 4259 (+20 under 4600)
 tp -2534 4150 80 270
 look 270 0
 wait 400
-stick 0 32000 6000
+until y > 4740 40
+stick 0 32000 200
+end
 wait 300
-pos ladder-w5  # top: y 4759 (+20 under 4600)
+pos ladder-w5  # top: y 4759 (the perch; the push stops there, the inner edge is open)
 look 270 -20
 wait 500
 shot t3-perch-w
@@ -123,7 +125,9 @@ pos ladder-s4  # top: y 4259 (+20 under 4600)
 tp -80 4150 -2534 0
 look 0 0
 wait 400
-stick 0 32000 6000
+until y > 4740 40
+stick 0 32000 200
+end
 wait 300
 pos ladder-s5  # top: y 4759 (+20 under 4600)
 look 0 -20

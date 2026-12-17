@@ -1,0 +1,117 @@
+# Scenario "custom-tower-mech" (2 copies): the Tower's mechanics (docs/plans/tower.md
+# step 4). Tower: Arena row 29, stage 0x3F = 63.
+#  elevator  Hall 1 -> the Crown in Grid's elevator (stops: Hall 1, Hall 2, Hall 3, the
+#            Crown; doors north, z 159): track y; out at the top onto the Crown (y 4259)
+#  ladder    Hall 3 -> the Crown through the hatch at (-400, 720): walk south into it
+#  teleports T1 Hall 1 NW (-1250, 950) -> Arena 2 (0, 1000), y 3159;
+#            T2 Hall 2 E (950, -400) -> the Crown (-300, -550), y 4259
+#  jump pads the E tower's south balconies (2540, -440; walked onto from the wall): J1 -> Arena 1 (1300, -800) y 1959,
+#            J2 -> Arena 2 (1000, -500) y 3159, J3 -> the Crown (500, -550) y 4259
+#  looks     the crystal and the beacons
+# tp: y = 50 over the floor. pos logs eye height (floor + 159). Game theta: 0 = +z
+# (north), 90 = -x (west), 180 = -z (south), 270 = +x (east).
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choose 825DDF58 29        # Tower
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 63 30
+log custom-tower-mech: in the match
+
+# ---- the elevator: Hall 1 -> the Crown ----
+# The cab runs by itself through its 4 stops (Hall 1, Hall 2, Hall 3, the Crown) and
+# waits about 6 s at each (the lifts log puts it 114 above the floor). Wait for it at
+# Hall 1, give the doors a moment, walk in to the back wall and ride to the top.
+tp 0 1250 320 180
+look 180 0
+wait 500
+track 60
+waitlift 0 0 > 1500 30   # it is at Hall 1 as the match starts and leaves at once
+waitlift 0 0 < 1330 120
+wait 1200
+stick 0 32000 800
+wait 300
+pos el-in-cab        # z < 150, y 1359
+waitlift 0 0 > 4200 120
+pos el-crown         # y 4259
+wait 2500
+look 0 0
+stick 0 32000 1200
+wait 1500
+pos el-out           # z > 200, y 4259
+track off
+shot t4-crown-el
+
+# ---- the Crown ladder from Hall 3 ----
+tp -400 3550 730 180
+look 180 0
+wait 500
+until y > 4200 40
+stick 0 32000 200
+end
+stick 0 32000 600    # step off the top, south onto the Crown
+wait 500
+pos ladder-crown     # y 4259, z < 640
+
+# ---- teleporters ----
+tp -1250 1250 860 0
+look 0 0
+wait 500
+stick 0 32000 300
+wait 1500
+pos teleport-t1      # (0, 3159, 1000)
+tp 950 2450 -500 0
+look 0 0
+wait 500
+stick 0 32000 300
+wait 1500
+pos teleport-t2      # (-300, 4259, -550)
+
+# ---- jump pads ----
+tp 2540 1270 -260 180
+look 180 0
+wait 500
+stick 0 32000 300
+wait 4000
+pos jump-j1          # (1300, 1959, -800)
+tp 2540 2470 -260 180
+look 180 0
+wait 500
+stick 0 32000 300
+wait 5000
+pos jump-j2          # (1000, 3159, -500)
+tp 2540 3570 -260 180
+look 180 0
+wait 500
+stick 0 32000 300
+wait 6000
+pos jump-j3          # (500, 4259, -550)
+
+# ---- looks ----
+tp 0 4150 -700 0
+look 0 15
+wait 700
+shot t4-crystal
+tp -1500 4150 -1500 45
+look 45 10
+wait 700
+shot t4-crown-beacons
+tp 0 1250 -1400 0
+look 0 0
+wait 700
+shot t4-hall1
+
+log custom-tower-mech: END
+signal host-done
+wait 2000

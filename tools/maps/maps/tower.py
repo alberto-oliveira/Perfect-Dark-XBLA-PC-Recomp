@@ -364,11 +364,94 @@ for y, ring in ((Y_H2 + UP, "ring2"), (Y_H3 + UP, "ring3")):
             else:
                 MAP.place_slab(Map.strip_corners(centre, LENGTH / 2, WIDTH, d), y + 2, SLAB + 2, **PIECE_TEX[kind])
 
-# ---- spawns and weapons (for now: the central rooms; the towers come in step 4) ----------
+# ---- cover ---------------------------------------------------------------------------------
+# Low crates and walls to fight round (the mockup's): Hall 1's rubble, Arena 1's crates
+# under Hall 2 and low walls in its open margin, Hall 2's and Arena 2's crates, and the
+# Crown's four parapet stubs round the elevator hut.
+CRATE = dict(tex=TEX["r_wall2"], top=TEX["r_floor"])
+for (x, z, w, d, h) in ((-1100, -500, 300, 150, 140), (1100, 500, 300, 150, 140), (500, -1100, 150, 300, 140),
+                        (-500, 1100, 150, 300, 140), (1250, -1250, 200, 200, 100)):
+    hall1.block((x - w / 2, Y_H1, z - d / 2), (x + w / 2, Y_H1 + h, z + d / 2), **CRATE)
+for (x, z) in ((-1000, 300), (1000, -300), (300, 1000), (-300, -1000)):
+    arena1.block((x - 75, Y_A1, z - 75), (x + 75, Y_A1 + 120, z + 75), **CRATE)
+for (x, z, w, d) in ((-1400, -900, 100, 400), (1400, 900, 100, 400), (900, -1400, 400, 100), (-900, 1400, 400, 100)):
+    arena1.block((x - w / 2, Y_A1, z - d / 2), (x + w / 2, Y_A1 + 110, z + d / 2), tex=TEX["s_wall2"], top=TEX["s_floor3"])
+for (x, z) in ((-350, 350), (350, 350)):
+    hall2.block((x - 75, Y_H2, z - 75), (x + 75, Y_H2 + 120, z + 75), tex=TEX["steel"], top=TEX["steel_floor"])
+for (x, z) in ((-950, -300), (950, 300), (-300, 950)):
+    arena2.block((x - 75, Y_A2, z - 75), (x + 75, Y_A2 + 120, z + 75), tex=TEX["s_wall2"], top=TEX["s_floor3"])
+for (x, z, w, d) in ((-500, 0, 80, 300), (500, 0, 80, 300), (0, 500, 300, 80), (0, -500, 300, 80)):
+    crown.block((x - w / 2, Y_CR, z - d / 2), (x + w / 2, Y_CR + 110, z + d / 2), tex=TEX["s_wall2"], top=TEX["s_floor3"])
+
+# ---- the elevator -------------------------------------------------------------------------
+# Grid's enclosed elevator in the middle, from Hall 1 to the Crown: it stops at the
+# three halls and the Crown (the engine takes 4 stops), its doors facing north, and
+# passes Arena 1 and Arena 2 in a closed shaft. On the Crown its top stop is a hut.
+MAP.elevator([hall1, arena1, hall2, arena2, hall3, crown], 0, 0, sides=["+", None, "+", None, "+", "+"], axis="z",
+             wait=100)                            # the bots wait 1 m out: the Crown's parapet is close
+
+# ---- Hall 3 -> the Crown: a ladder --------------------------------------------------------
+# West of the north door: a hatch in the ceiling against the north wall, and the ladder on
+# a post under the hatch's inner edge. The climber stands between the post and the wall,
+# facing the middle, and steps forward off the top onto the Crown (as the towers').
+MAP.connect(hall3, crown, (-460, Y_CR, 640), (-340, Y_CR, 800))
+hall3.block((-460, Y_H3, 620), (-340, Y_CR, 640), tex=TEX["s_wall2"])
+hall3.ladder((-440, Y_H3, 644), (-360, Y_CR, 644), top=(-400, Y_CR, 540), face="+z")
+
+# ---- teleporters and jump pads ----------------------------------------------------------
+# T1: Hall 1's north-west corner -> Arena 2's north margin (arriving facing east, along
+# the margin: 2 m clear ahead). T2: Hall 2's east side -> the Crown, facing north.
+hall1.teleporter((-1250, Y_H1, 950), (0, Y_A2, 1000), facing=90)
+hall2.teleporter((950, Y_H2, -400), (-300, Y_CR, -550), facing=0)
+# The E tower's south balconies throw you up onto the level above: J1 (12 m) -> Arena 1,
+# J2 (24 m) -> Arena 2, J3 (35 m) -> the Crown. The apex is high enough for the sideways
+# speed the game allows (about 11.7 a frame: a longer jump needs a longer flight).
+for y, target, apex in ((Y_H1 + UP, (1300, Y_A1, -800), 250), (Y_H2 + UP, (1000, Y_A2, -500), 400),
+                        (Y_H3 + UP, (500, Y_CR, -550), 800)):
+    room_at(2540, y + 1, -440).jump_pad((2540, y, -440), target, apex=apex)
+
+# ---- the crystal and the beacons --------------------------------------------------------
+# A Skedar crystal floats over the Crown: stacked boxes that don't collide (shots and
+# people pass through), lit violet. A red beacon on each tower top.
+for (h, y0, y1) in ((40, 4650, 4750), (70, 4750, 4900), (100, 4900, 5200), (70, 5200, 5350), (40, 5350, 5450)):
+    crown.block((-h, y0, -h), (h, y1, h), tex=TEX["s_wall2"], collide=False)
+crown.light((0, 4500, 0), VIOLET, 1400)
+for key, (out, kind) in TOWERS.items():
+    x, z = tpoint(out, TW_MID, 0)
+    room_at(x, TW_TOP + 1, z).light((x, TW_TOP + 200, z), RED, 400)
+
+# ---- spawns and weapons --------------------------------------------------------------------
+# 13 spawns: the halls, the arenas, and outside on ring 1's stone, the N tower's balcony
+# and the E tower's low balcony (none on glass: a pane shot out under a spawn would drop
+# the newcomer into the abyss).
 for (x, y, z, f) in ((-1200, Y_H1, -1200, 0), (1200, Y_H1, 1200, 180), (1200, Y_H1, -900, 270),
                      (-1200, Y_A1, 600, 90), (1200, Y_A1, -600, 270), (-900, Y_H2, 900, 90),
-                     (900, Y_H2, -900, 270), (-1000, Y_A2, -700, 0), (-500, Y_H3, 500, 180)):
+                     (900, Y_H2, -900, 270), (-1000, Y_A2, -700, 0), (-500, Y_H3, 500, 180),
+                     (-2120, Y_H1 + UP, -1000, 90),          # ring 1's W-s stone
+                     (1000, Y_H1 + UP, 2120, 180),           # ring 1's N-e stone
+                     (390, Y_H2 + UP, 2440, 180),            # the N tower's east balcony
+                     (2340, Y_H1 + UP, -330, 270)):          # the E tower's low balcony (beside J1)
     MAP.spawn((x, y, z), f)
-for pos in ((0, Y_H1, -1200), (-1200, Y_H1, 0), (0, Y_A1, 1200), (-600, Y_H2, -600), (900, Y_A2, -900),
-            (400, Y_H3, 400), (0, Y_CR, 300)):
+# 16 weapon spots (the engine's limit). The game deals them over the weapon set's 6 slots
+# in turn (spot k gets slot k mod 6), the last slots holding the strong weapons: spots 4,
+# 5, 10 and 11 (slots 5 and 6) go out on the towers and the rings.
+WEAPONS = [
+    (0, Y_H1, -1200),                    # 0  slot 1: Hall 1
+    (-1200, Y_H1, 0),                    # 1  slot 2: Hall 1
+    (0, Y_A1, 1200),                     # 2  slot 3: Arena 1
+    (-450, Y_H2, -450),                  # 3  slot 4: Hall 2
+    (2300, TW_TOP, 140),                 # 4  slot 5: the E tower's top (the lift)
+    (2120, Y_H1 + UP, -1000),            # 5  slot 6: ring 1's E-s steel
+    (-1200, Y_A1, -1200),                # 6  slot 1: Arena 1
+    (1200, Y_A1, 1200),                  # 7  slot 2: Arena 1
+    (500, Y_H2, -100),                   # 8  slot 3: Hall 2
+    (-900, Y_A2, 900),                   # 9  slot 4: Arena 2
+    (835, Y_H3 + UP + 2, 1835),          # 10 slot 5: ring 3's NE stone
+    (-2350, TW_TOP, 0),                  # 11 slot 6: the W tower's top (ladders)
+    (400, Y_H3, 400),                    # 12 slot 1: Hall 3
+    (-400, Y_H3, -400),                  # 13 slot 2: Hall 3
+    (0, Y_CR, 300),                      # 14 slot 3: the Crown, before the elevator's door
+    (900, Y_A2, -900),                   # 15 slot 4: Arena 2
+]
+for pos in WEAPONS:
     MAP.weapon(pos)
