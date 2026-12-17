@@ -2492,9 +2492,12 @@ constexpr uint8_t kPropTypePlayer = 6;                       // prop->type (N64 
 bool PdSwapHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4);
 bool PdSwapHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4);
 bool PdSnipeHitSend(const uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code);
+bool PdPhantomHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4);
+bool PdPhantomHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4);
 bool PdSnipeHitEntry(const uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4);
 void PdSlowHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4) {
   namespace slow = pd::slow;
+  if (PdPhantomHitSend(base, gset, disarm, blur_code, r3, r4)) return;  // Exorcise on the ghost (pd_phantom.h)
   if (PdSnipeHitSend(base, gset, disarm, blur_code)) return;  // the sniper's marked hit (pd_sniper.h)
   if (PdSwapHitSend(base, gset, disarm, blur_code, r3, r4)) return;  // the Swap Mine's marked hit (pd_swap.h)
   namespace ch = pd::chr;
@@ -2545,6 +2548,7 @@ void PdSimsNoteHitByNumber(const uint8_t* base, uint32_t attacker, uint32_t vict
 void PdSlowHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4) {
   namespace slow = pd::slow;
   PdSimsNoteHitByNumber(base, r3, r4);  // a hit on a simulant: who did it (pd_sims.h, retaliate)
+  if (PdPhantomHitEntry(base, sp, disarm, r3, r4)) return;  // Exorcise on the ghost (pd_phantom.h)
   if (PdSnipeHitEntry(base, sp, disarm, r3, r4)) return;  // the sniper's marked hit (pd_sniper.h)
   if (PdSwapHitEntry(base, sp, disarm, r3, r4)) return;  // the Swap Mine's marked hit (pd_swap.h)
   const uint32_t blur_code = base[sp + 87];
@@ -5438,8 +5442,8 @@ void PdPhantomOrbMade(uint8_t* base, uint32_t obj) {
 
 // chr_damage's entry (PdHookCustomPower: r3 the chr hit, f1 the damage, r6 the gset, r7 the
 // attacker's prop), on the PC that works out the hit. Returns the damage to use:
-//   - Exorcise (the Phantom's secondary, gset function 1): only the ghost is harmed, and it
-//     dies at once; anyone else takes nothing.
+//   - Exorcise (the Phantom's secondary, gset function 1): no damage. A hit on the ghost is
+//     sent marked (PdPhantomHitSend), and the ghost's PC kills it (PdPhantomHitEntry).
 //   - A ghost's punch that lands (the Wraith Hands' gset) on someone: a blast at them, made by
 //     the puncher's PC (its owner) in the player tick (pd_phantom.h g_blasts). A melee hit
 //     runs here on the puncher's PC and again on the victim's (cuckoo-probe): only the
@@ -5452,8 +5456,10 @@ double PdPhantomDamage(uint8_t* base, uint32_t chr, uint32_t gset, uint32_t atta
     const int victim = PdPhantomNumberOfChr(base, chr);
     const bool ghost = victim >= 0 && ph::Holds(base, victim, ph::kHands);
     REXLOG_INFO("[phantom] Exorcise hit {}: {}", victim >= 0 ? PdSwapName(base, victim) : "something",
-                ghost ? "the ghost, banished" : "not the ghost, no harm");
-    return ghost ? 100.0 : 0.0;
+                ghost ? "the ghost (its PC banishes it: PdPhantomHitEntry)" : "not the ghost, no harm");
+    // The hit itself does what the game made of it (the ghost's shield takes it; with no
+    // damage it might not be sent at all): the ghost's own PC kills it, told by the marked hit.
+    return ghost ? damage : 0.0;
   }
   if (weapon == ph::kHands) {
     const int victim = PdPhantomNumberOfChr(base, chr);
@@ -5464,6 +5470,38 @@ double PdPhantomDamage(uint8_t* base, uint32_t chr, uint32_t gset, uint32_t atta
     }
   }
   return damage;
+}
+
+// chr_damage is sending a player hit (PdSlowHitSend, on the shooter's PC; r3/r4 = the
+// attacker's and victim's numbers): an Exorcise hit on the ghost goes marked, as "disarm +
+// blur code 0" (as the Swap Mine's and the sniper's marked hits; they are told apart by the
+// weapon the attacker holds, which every PC sees). True if it was one.
+bool PdPhantomHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4) {
+  namespace ph = pd::phantom;
+  if (!gset || base[gset] != ph::kWeapon || base[gset + 3] != 1) return false;
+  if (ph::g_watch.ghost < 0 || int(r4) != ph::g_watch.ghost) return false;
+  *disarm = 1;
+  *blur_code = 0;
+  REXLOG_INFO("[phantom] Exorcise: marked hit sent, {} banishes {}", PdSwapName(base, int(r3)),
+              PdSwapName(base, int(r4)));
+  return true;
+}
+
+// The player-hit function's entry (PdSlowHitEntry; every PC replays every hit there): the
+// marked Exorcise hit ("disarm + blur code 0" from a Phantom holder; a Phantom holder cannot
+// punch) has its disarm cleared on every PC, and the ghost's PC (its player, or on the host
+// its simulant) queues the ghost's death, the kill the shooter's. True if it was one.
+bool PdPhantomHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4) {
+  namespace ph = pd::phantom;
+  if (*disarm != 1 || base[sp + 87] != 0 || !ph::Holds(base, int(r3), ph::kWeapon)) return false;
+  *disarm = 0;
+  const bool mine = r4 == 0 && ph::g_ghost.on;
+  const bool bot = r4 >= 8 && r4 < 16 && pd::chr::RunsSimulants(base) && ph::g_bots[r4 - 8].ghost.on;
+  if (mine || bot) {
+    ph::g_exorcised.push_back({int(r3), int(r4)});
+    REXLOG_INFO("[phantom] Exorcise: {} banished by {}", PdSwapName(base, int(r4)), PdSwapName(base, int(r3)));
+  }
+  return true;
 }
 
 // chr_damage_by_explosion's entry (r3 = the chr): the ghost takes no harm from explosions.
@@ -5861,6 +5899,29 @@ void PdPhantomPlayerTick(PPCContext& ctx, uint8_t* base) {
   PdPhantomOrbsTick(ctx, base, me);
   if (pd::chr::RunsSimulants(base)) PdPhantomBotsTick(ctx, base, dt60);
   if (pl::LoadU32(base, pl::kLevelFrames) % 30 == 0) PdPhantomSweepHands(base);
+
+  // Exorcised (a marked hit reached this PC: PdPhantomHitEntry): this PC's ghost dies at
+  // once, past its shield, the kill the shooter's.
+  {
+    std::vector<ph::Blast> exorcised;
+    exorcised.swap(ph::g_exorcised);
+    for (const ph::Blast& e : exorcised) {
+      if (e.victim == 0 && ph::g_ghost.on && alive) {
+        ph::g_ghost = {};
+        ph::g_remove_hands = true;
+        const uint32_t prop = pl::PropOf(base, me);
+        PdPhantomTimeUp(ctx, base, prop ? GuestU32(base, prop + 4) : 0, e.attacker);
+        REXLOG_INFO("[phantom] we are banished by {}", PdSwapName(base, e.attacker));
+      } else if (e.victim >= 8 && e.victim < 16 && ph::g_bots[e.victim - 8].ghost.on) {
+        const uint32_t chr = pd::chr::ChrOfMpNumber(base, e.victim);
+        ph::g_bots[e.victim - 8].ghost = {};
+        PdPhantomBotRemove(ctx, base, chr);  // so the Hands aren't dropped
+        PdPhantomBotSwitch(ctx, base, chr, 1);
+        PdPhantomTimeUp(ctx, base, chr, e.attacker);
+        REXLOG_INFO("[phantom] {} is banished by {}", PdSwapName(base, e.victim), PdSwapName(base, e.attacker));
+      }
+    }
+  }
 
   // Becoming the ghost (an orb: at once; the last soul: once alive again).
   if (ph::g_start.due && (alive || !ph::g_start.on_respawn)) {

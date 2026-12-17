@@ -395,6 +395,10 @@ struct Blast {
 };
 inline std::vector<Blast> g_blasts;
 
+// The ghosts this PC has to banish (an Exorcise hit reached it marked: main.cpp
+// PdPhantomHitEntry), each {attacker, victim} in this PC's numbering; done in the player tick.
+inline std::vector<Blast> g_exorcised;
+
 // This PC's player's own ghost (or, on the host, a simulant's).
 struct Ghost {
   bool on = false;
@@ -459,6 +463,7 @@ inline void Reset() {
   std::fill(std::begin(g_pending_applier), std::end(g_pending_applier), -1);
   g_deaths.clear();
   g_blasts.clear();
+  g_exorcised.clear();
   g_ghost = {};
   g_start = {};
   for (BotGhost& b : g_bots) b = {};
