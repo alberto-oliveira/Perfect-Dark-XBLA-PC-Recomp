@@ -1,0 +1,21 @@
+# Scenario "phantom-souls", client 2 (C): stands by and is punched dead by the ghost B.
+# Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 5000
+tp -1100 -600 602
+look 90 0
+wait 500
+signal placed-{copy}
+waitsignal b-killed-c 1 60
+pos c-dead
+wait 2000
+btn a
+wait 1500
+btn a
+wait 2500
+pos c-respawned
+waitsignal done 1 60
+log phantom-souls: END

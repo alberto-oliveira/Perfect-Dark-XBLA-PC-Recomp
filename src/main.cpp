@@ -5712,7 +5712,8 @@ void PdPhantomDeathsTick(PPCContext& ctx, uint8_t* base) {
       if (config && vslot >= 0 && vslot < 16) {
         const uint32_t at = config + 36 + uint32_t(vslot) * 2;
         pd::player::StoreS16(base, at, int16_t(pd::player::LoadS16(base, at) + 1));
-        REXLOG_INFO("[phantom] {} gets a kill of {} too (the applier)", PdSwapName(base, applier), PdSwapName(base, v));
+        REXLOG_INFO("[phantom] {} gets a kill of {} too (the applier; now {} of them)", PdSwapName(base, applier),
+                    PdSwapName(base, v), pd::player::LoadS16(base, at));
       }
     }
     // The last soul is the next ghost, as soon as it is alive again (its PC: its player, or
