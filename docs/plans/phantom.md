@@ -192,3 +192,52 @@ The user's verdict: most of the weapon is solid; these parts need work. Same wor
 - 3 done (f30c0d2). Two findings on the way: the network message of a throw takes its velocity from f29-f31, not from the stack (both are set); and the game launches a thrown object to the muzzle on its first tick (nextsteppos, from the muzzle copy at 144(r1)), so the orb starts at the eye along the crosshair line, and the ray's tail is drawn from the gun. One's own ray is drawn from 150 units ahead of the eye.
 - 4 done (bf09315): the Slayer interlace draws in this port (Plume); the xray fallback works too.
 - Regression: phantom-r1 passes (ghost, soul, hand-off, time-up).
+
+## Rebase on the Rocket Launcher, doors and the phase step (2026-12-17, second hands-on)
+
+The user's verdict on the refinements: it looks great, the ray's effect and colour work. Still to do:
+the shot leaves from a hard-to-read spot (a blob at the crosshair in one's own view), the added parts'
+textures are too flat, and walking through walls is too buggy to tune. Decided: **the Phantom is
+rebased on the Rocket Launcher** (its rocket becomes the shot), and **B+C** for the ghost's movement
+(B: through doors, glass and objects; C: a phase step on the Hands' function button). Same working
+conditions as above.
+
+1. **Rebase (code):** the Phantom becomes a Rocket Launcher underneath (weapon 0x18: its hand
+   position, animations, noise; ammo = rockets, a clip of 1: one rocket is one orb). Haunt keeps the
+   remote mine's throw (sticky, synced), with the Rocket Launcher's noise and fire animation; Exorcise
+   keeps the Falcon's bullet with the launcher's fire animation.
+   - **The shot leaves from the muzzle** (the throw's own spawn point, no longer the eye) and is aimed
+     at the crosshair's target: a line test from the eye along the aim (walls, doors, objects, players)
+     gives the point, and the velocity points from the muzzle at it. Nothing in front: a point far
+     along the aim. Every PC still replays the same velocity (f29-f31).
+   - The ray is drawn from the orb back towards the muzzle; the eye gap and the tail offset go.
+   - Test: `phantom-r1` (the orb still makes the client the ghost); `phantom-skin` screenshots of the
+     shot leaving the gun, in one's own view and from the side.
+2. **Models (tools/models/make_phantom.py):** first person from the Rocket Launcher's (N64 file 0x388,
+   mesh 0x9E0, atlas 0x14C3), third person from model 0x108 (0x35B, 0x83E, atlas 0xF7E); gunmetal
+   with cyan glowing parts; the loaded rocket (sub 2) cyan. Added parts get painted texture patches of
+   their own (shaded metal with darker edges, an energy swirl for the glowing bits), not flat colours.
+   The Hands stay as they are.
+   - **The orb is the rocket**, in glowing cyan (model 0x11F's file 0x372 / mesh 0x83F, recoloured):
+     shown again, its throw spin stopped (projectile->mtx = identity) and turned to point along its
+     flight (realrot, obj+0x1C) on every PC; the cyan ray trails behind it.
+   - Test: `phantom-skin` screenshots (the gun in both views, the rocket in flight).
+3. **B: through doors, glass and objects:** bwalk_try_delta_nopush (sub_82102520) gets the collision
+   types to test in r7 (`checktypes`): for this PC's ghost, doors, objects and path blockers (glass)
+   are taken out, so only the level's walls stop it. A closed door isn't opened (it is walked through).
+   Doors and windows sit on portals, so the rooms stay right. Wall phasing (PdHookPhantomPhase,
+   pd_phantom_phase / pd_phantom_wall_depth and the cured-inside-a-wall teleport) goes.
+   - Setting `pd_phantom_pass_doors` (host, default on).
+   - Test: a scenario where the client, as the ghost, walks into a closed door and comes out on the far
+     side (positions in the log, a screenshot).
+4. **C: the phase step:** the function button with the Hands (the press is seen where its bit is
+   cleared, PdHookPhantomKeepFunction) moves the ghost `pd_phantom_step` units (default 200, 0 = off)
+   straight ahead, through whatever is there, if the far side has a floor near the feet's height and
+   room for a player (the Swap Mine's checks and teleport, TestTeleport, with the floor's room);
+   otherwise a little shorter (down to half), else nothing. Then a cooldown,
+   `pd_phantom_step_cooldown` (host, default 4 s). The ghost's own PC moves its player (as the Swap
+   Mine does); its HUD shows "PHASE" ready / the cooldown.
+   - Test: a scenario where the client, as the ghost, faces a wall and presses the function button
+     (positions before/after in the log; screenshots).
+5. The host blob becomes version 3 (pass_doors, step, step_cooldown replace phase and wall_depth).
+6. Then the second round of the user's hands-on (`phantom-handson`).
