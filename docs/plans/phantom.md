@@ -169,7 +169,7 @@ The ideas are the user's. Claude adds the small extras marked (+) below, and eac
 The user's verdict: most of the weapon is solid; these parts need work. Same working conditions as above (Claude builds, tests, commits each step after its scripted test; the user's hands-on at the end).
 
 1. **The Wraith Hands look like the Combat Knife again** ("less is more"): the knife's own blade is kept but recoloured as a spectral, glowing cyan blade (full-white vertex colours, so it looks lit from inside whatever the room's light; the renderer has no real emissive channel or bloom). The wisp and the collar go.
-   - **No second function:** B (switch function) does nothing while holding the Hands. bgun_consider_toggle_gun_function (sub_8217D148) returns "stop" at once for weapon 0x45 (hook where it reads the held weapon, 0x8217D17C). This removes the knife's flip animation.
+   - **No second function:** the function button does nothing while holding the Hands. The port has its own function button, handled in the input tick (sub_820F2988), which sets the function bit directly (not through bgun_consider_toggle_gun_function). So the Hands' function bit is cleared just before the input tick calls bgun_tick_gameplay (0x820F418C): the gun never sees a switch, and the knife's flip never plays.
    - Test: `phantom-skin` screenshots (first and third person), plus a B press while holding the Hands (the log shows the function unchanged, a screenshot shows no flip).
 2. **The launcher's grenade cache:** the Devastator's eight round grenades in the side window are taken off the mesh; one glowing cell (a box filling the window) takes their place. The rest of the model stays.
    - Test: `phantom-skin` screenshots.

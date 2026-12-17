@@ -27,6 +27,13 @@ pos client-ghost
 look 270 0
 wait 800
 shot skin-client-hands
+log phantom-skin: the function button with the Hands (no flip: they have one function)
+btn rb
+wait 250
+shot skin-client-hands-rb
+wait 900
+shot skin-client-hands-rb-after
+pos client-after-rb
 signal hands
 waitsignal done 1 60
 log phantom-skin: END

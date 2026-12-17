@@ -1650,6 +1650,24 @@ bool PdHookPhantomBotInvTick(PPCRegister& r3) { return PdPhantomBotInvLocked(Hoo
 // explosions (main.cpp PdPhantomBlastImmune): true returns at once.
 bool PdHookPhantomBlast(PPCRegister& r3) { return PdPhantomBlastImmune(HookBase(), r3.u32); }
 
+// The input tick (sub_820F2988) just before it calls bgun_tick_gameplay (0x820F418C): while the
+// current player holds the Wraith Hands, their function bit (the player config's gunfuncs, at
+// the Hands' spare bit: pd_custom_weapons.h FuncBitWeapon) is cleared, so a press of the
+// function button never reaches the gun (no switch, so the knife's flip never plays).
+void PdHookPhantomKeepFunction() {
+  namespace pl = pd::player;
+  uint8_t* base = HookBase();
+  const uint32_t player = pl::LoadU32(base, pd::phantom::kGVarsCurrentPlayer);
+  if (!player || int8_t(base[player + pd::phantom::kPlayerWeapon]) != int8_t(pd::phantom::kHands)) return;
+  const int i = pd::custom::IndexOf(pd::phantom::kHands);
+  const uint32_t stats = pl::LoadU32(base, pd::phantom::kGVarsCurrentPlayer + 4);  // currentplayerstats
+  if (i < 0 || !stats) return;
+  const int w = pd::custom::FuncBitWeapon(i) - 1;                 // the bit's position
+  const uint32_t mpindex = pl::LoadU32(base, stats + 112);       // the player's config
+  const uint32_t at = pl::kConfigs + mpindex * pl::kConfigSize + 199 + uint32_t(w >> 3);
+  base[at] &= uint8_t(~(1u << (w & 7)));
+}
+
 // explosion_render (sub_8214A1A8) as it stores its colour word (`stw r11,0(r30)` at
 // 0x8214A48C; r11 = the colour, r23 = the explosion): a ghost's blast is pale cyan.
 void PdHookPhantomBlastColour(PPCRegister& r11, PPCRegister& r23) {

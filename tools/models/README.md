@@ -21,7 +21,7 @@ Tools for getting gun models and textures out of the game's data files, and chan
 | `recolour.py <in.png> <out.png> --skin\|--flash` | Recolours a texture by hue (metal near-white, green details blue; or a green flash red). |
 | `blender/roundtrip.py` | Run by Blender (`blender --background --factory-startup --python roundtrip.py -- in.glb out.glb [--stretch AXIS SIGN CUT FACTOR] [--pull X Y Z DX DY DZ RADIUS]`): imports, optionally stretches (everything past a cut) or pulls (the vertices around a point, with a soft falloff), exports glTF for `glb2xbla.py`. |
 | `make_carom.py <dir> --install <override> [--blender <exe>]` | The Carom LX's own model (white and blue Mauler, red flash in both views, longer front with Blender). |
-| `make_phantom.py <dir> --install <override> [--install ...]` | The Phantom's own models: the Devastator in gunmetal with glowing cyan parts (a soul chamber on top with a wisp inside, a glowing port on each side), its orb (a glowing swirled sphere in place of the remote mine) and the Wraith Hands (the knife's blade off, a cyan wisp rising from the fist). |
+| `make_phantom.py <dir> --install <override> [--install ...]` | The Phantom's own models: the Devastator in gunmetal with glowing cyan parts (a soul chamber on top with a wisp inside, a glowing port on each side, one glowing cell in the drum's window), its orb (a glowing swirled sphere in place of the remote mine) and the Wraith Hands (the Combat Knife with a glowing spectral cyan blade). |
 | `make_swapmine.py <dir> --install <override> [--install ...]` | The Swap Mine's own model, the "swap puck" (the remote mine repainted cyan/magenta, a ring and two prongs added; first person with its detonator, and the thrown/pickup model). |
 
 Notes on what Blender shows:

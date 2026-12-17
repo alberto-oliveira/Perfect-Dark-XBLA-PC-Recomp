@@ -1838,6 +1838,15 @@ address = 0x82181D88
 name = "PdHookPhantomDeath"
 registers = ["r3", "r4"]
 
+# The player's input tick sub_820F2988 just before it calls bgun_tick_gameplay (loc_820F418C,
+# the call at 0x820F4190): the Wraith Hands have one function only, so their function bit is
+# put back to the first function here, after any button has switched it and before the gun
+# sees it (PdHookPhantomKeepFunction). The Hands are a Combat Knife underneath, whose function
+# switch plays the knife's flip.
+[[midasm_hook]]
+address = 0x820F418C
+name = "PdHookPhantomKeepFunction"
+
 # ---- Custom map mechanics (src/pd_map_mechanics.h) ------------------------------------
 # The walk tick's fall step (sub_821032A0): f13 = the gravity (0.2778, from
 # 0x82002C7C), r11 = the player, just before the new fall speed is worked out

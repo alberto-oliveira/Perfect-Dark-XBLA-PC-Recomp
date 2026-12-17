@@ -1,12 +1,13 @@
 # The Phantom's own models (pd_phantom.h): the launcher, its orb and the Wraith Hands.
 #   - The launcher (weapon 0x43, from the Devastator): dark gunmetal, its bright metal turned
-#     to steel, its blue-grey parts and its grenade rounds a pale glowing cyan. New parts: a
-#     soul chamber along its top (an open steel cage, a glowing wisp turning inside it) and a
-#     round glowing port on each side.
+#     to steel, its blue-grey parts a pale glowing cyan. New parts: a soul chamber along its
+#     top (an open steel cage, a glowing wisp turning inside it), a round glowing port on each
+#     side, and one glowing cell in the drum's side window where the eight grenade rounds were
+#     (and in the spare clip a reload brings in).
 #   - The orb (the thrown Haunt orb): the remote mine's model (the orb is a copy of its throw)
 #     replaced by a glowing cyan sphere, swirled, lit by its vertex colours.
-#   - The Wraith Hands (weapon 0x45, from the Combat Knife): the knife's blade is taken off and
-#     a faint cyan wisp rises from the fist instead.
+#   - The Wraith Hands (weapon 0x45, from the Combat Knife): the knife's own shape, its blade a
+#     glowing spectral cyan (lit from inside: full-white vertex colours), its handle gunmetal.
 # The method is the sniper's and the Swap Mine's (make_sniper.py, make_swapmine.py): the edits
 # are done in Python, straight on the XBLA meshes. (The Cuckoo's make_cuckoo.py, which this
 # replaces, is in the history at b82488c.)
@@ -128,31 +129,82 @@ def paint_launcher(src, dst, spots):
     write_png(dst, w, h, bytes(out))
 
 
-# The knife's atlas: the blade is the lower half (taken off, but the guard is textured from
-# there): steel; the handle above: gunmetal.
-KNIFE_BLADE_Y = 280
-
-# The wisp is coloured by its vertices over a white square of the atlas (in the blade's part,
-# unused once the blade is off): the game draws the knife from a low mip level, and a square
-# this big stays white at its centre down to the 8 x 8 level.
-KNIFE_WHITE = (128, 296, 352, 408)   # x0, y0, x1, y1 (512ths)
+# The knife's atlas: the blade is its lower half (rows 280 and down). Only the texels the
+# blade's own triangles cover (and no other triangle: the guard is partly textured from there)
+# are repainted: a spectral cyan following the steel's own shading (its fuller and bevels stay
+# readable), pale where the steel was bright. The rest: the guard steel, the handle gunmetal.
 
 
-def paint_knife(src, dst):
+def raster_uvs(mesh, keep, size=512):
+    """A size x size mask of the texels covered by the triangles `keep(three positions)` picks
+    (each triangle filled, a hair over its edges)."""
+    mask = bytearray(size * size)
+    idx, verts = mesh['indices'], mesh['verts']
+    for t in range(len(idx) // 3):
+        tri = idx[t * 3:t * 3 + 3]
+        if not keep([verts[i]['pos'] for i in tri]): continue
+        (x0, y0), (x1, y1), (x2, y2) = [(verts[i]['uv'][0] * size, (1 - verts[i]['uv'][1]) * size) for i in tri]
+        d = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0)
+        if abs(d) < 1e-9: continue
+        for y in range(max(0, int(min(y0, y1, y2))), min(size, int(max(y0, y1, y2)) + 1)):
+            for x in range(max(0, int(min(x0, x1, x2))), min(size, int(max(x0, x1, x2)) + 1)):
+                px, py = x + 0.5, y + 0.5
+                a = ((x1 - px) * (y2 - py) - (x2 - px) * (y1 - py)) / d
+                b = ((x2 - px) * (y0 - py) - (x0 - px) * (y2 - py)) / d
+                if a >= -0.05 and b >= -0.05 and 1 - a - b >= -0.05: mask[y * size + x] = 1
+    return mask
+
+
+def grow(mask, size=512, by=3):
+    """The mask grown by `by` texels (so the lower mip levels keep the blade's colour at its
+    edges)."""
+    out = bytearray(mask)
+    for _ in range(by):
+        prev = bytes(out)
+        for y in range(size):
+            for x in range(size):
+                if prev[y * size + x]: continue
+                if (x > 0 and prev[y * size + x - 1]) or (x < size - 1 and prev[y * size + x + 1]) or \
+                   (y > 0 and prev[(y - 1) * size + x]) or (y < size - 1 and prev[(y + 1) * size + x]):
+                    out[y * size + x] = 1
+    return out
+
+
+def paint_knife(src, dst, blade, other):
+    """`blade`/`other`: 512 x 512 masks of the texels the blade's and the other triangles use."""
     w, h, px = read_png(src)
     sx, sy = w / 512, h / 512
     out = bytearray(px)
     for i in range(0, len(out), 4):
         x, y = (i // 4) % w / sx, (i // 4) // w / sy
+        m = int(y) * 512 + int(x)
         v = max(out[i:i + 3]) / 255
-        if KNIFE_WHITE[0] <= x < KNIFE_WHITE[2] and KNIFE_WHITE[1] <= y < KNIFE_WHITE[3]:
-            new = (1.0, 1.0, 1.0)
+        if blade[m] and not other[m]:
+            new = tuple(c * (0.80 + 0.25 * v) for c in mix(COLOURS['glow'], COLOURS['pale'], clamp((v - 0.55) * 2.2)))
         elif y >= KNIFE_BLADE_Y:
             new = tuple(c * (0.40 + 0.7 * v) for c in COLOURS['steel'])
         else:
             new = tuple(c * (0.45 + 0.9 * v) * brushed(x, y) for c in COLOURS['gunmetal'])
         out[i], out[i + 1], out[i + 2] = (int(clamp(c) * 255 + 0.5) for c in new)
     write_png(dst, w, h, bytes(out))
+
+
+def light_blade(mesh, is_blade, slot, label):
+    """The knife keeps its own shape: every sub-mesh takes the new atlas and drops its
+    environment map (the steel's shine), and the blade's vertices take full white (no baked
+    shade: the blade looks lit from inside, whatever the room's light)."""
+    for s in mesh['subs']:
+        s['texture'] = (s['texture'] & 0x8000) | slot
+        s['env'] = 0
+    n = 0
+    for v in mesh['verts']:
+        if is_blade(v['pos']):
+            v['argb'] = BRIGHT
+            n += 1
+    print(f'{label}: {n} blade vertices lit')
+
+
+KNIFE_BLADE_Y = 280
 
 
 def paint_orb(dst, w, h):
@@ -344,14 +396,6 @@ def tp_frame(fp, tp):
     return Frame((ox, oy, oz), (0, -1, 0), (0, 0, 1), (-1, 0, 0), TP_SCALE)
 
 
-def hands_parts(p):
-    """The Wraith Hands: a wisp rising from the guard along the blade's line (local axes w the
-    blade's width, a along it, t its thickness; first-person units), and a thin steel collar
-    on the guard it rises from."""
-    p.box((0.0, 0.5, 0.0), (1.6, 0, 0), (0, 0.4, 0), (0, 0, 1.6), 'steel')
-    wisp(p, (0.0, 0.8, 0.0), (0, 1, 0), 9.0, 1.7, 8)
-
-
 # ---- 3. The meshes ------------------------------------------------------------------------
 
 def add_parts(mesh, bld, slot, label):
@@ -390,6 +434,48 @@ def drop_triangles(mesh, gone):
         s['first'], s['count'] = first, len(new_idx) // 3 - first
     mesh['indices'] = new_idx
     return dropped
+
+
+def is_round(mesh, tri):
+    """Whether a triangle is part of a grenade round: all its texels in the round's patch."""
+    vs = mesh['verts']
+    return all(ROUND_BOX[0] - 2 <= vs[i]['uv'][0] * 512 <= ROUND_BOX[2] + 2 and
+               ROUND_BOX[1] - 2 <= (1 - vs[i]['uv'][1]) * 512 <= ROUND_BOX[3] + 2 for i in tri)
+
+
+def soul_cell(mesh, subs, bone, uvs, label):
+    """The grenade rounds in sub-meshes `subs` (a row of eight little rounds in the drum's side
+    window) become one glowing cell: their triangles go, and one box over the space they
+    filled takes their place, in the first of those sub-meshes, on their bone (`bone`, None
+    for a mesh that isn't skinned). The other sub-meshes keep their triangles."""
+    idx, vs = mesh['indices'], mesh['verts']
+    gone = []
+    for k in subs:
+        s = mesh['subs'][k]
+        gone += [t for t in range(s['first'], s['first'] + s['count']) if is_round(mesh, idx[t * 3:t * 3 + 3])]
+    pts = [vs[i]['pos'] for t in gone for i in idx[t * 3:t * 3 + 3]]
+    lo = [min(q[k] for q in pts) for k in range(3)]
+    hi = [max(q[k] for q in pts) for k in range(3)]
+    centre = [(lo[k] + hi[k]) / 2 for k in range(3)]
+    half = [(hi[k] - lo[k]) / 2 for k in range(3)]
+    p = Parts(bone is not None, Frame((0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1), 1.0), uvs)
+    p.box(centre, (half[0], 0, 0), (0, half[1], 0), (0, 0, half[2]), 'glow')
+    if bone is not None:
+        for v in p.b.verts: v['bones'] = (bone, bone, bone)
+    base = len(vs)
+    vs.extend(p.b.verts)
+    gone, into = set(gone), subs[0]
+    new_idx = []
+    for k, s in enumerate(mesh['subs']):
+        first = len(new_idx) // 3
+        for t in range(s['first'], s['first'] + s['count']):
+            if t not in gone: new_idx.extend(idx[t * 3:t * 3 + 3])
+        if k == into:
+            for tri in p.b.tris: new_idx.extend(i + base for i in tri)
+        s['first'], s['count'] = first, len(new_idx) // 3 - first
+    mesh['indices'] = new_idx
+    print(f'{label}: {len(gone)} round triangles -> one cell {[round(2 * h, 2) for h in half]} at '
+          f'{[round(c, 2) for c in centre]}')
 
 
 def make_orb(mesh, slot):
@@ -464,11 +550,16 @@ def main():
     m = measure_launcher(fp)
     p = Parts(fp['skinned'], Frame((0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1), 1.0), uvs)
     launcher_parts(p, m)
+    # the rounds in the drum (bone 38, a sub-mesh each) and the spare clip's (bone 39, the hand's
+    # clip in a reload) become one cell each
+    soul_cell(fp, [5, 6, 7, 8, 9, 10, 11, 12], 38, uvs, 'launcher, first person')
+    soul_cell(fp, [3], 39, uvs, 'launcher, first person (the spare clip)')
     for s in fp['subs']: s['env'] = min(s['env'], 12)
     add_parts(fp, p.b, LAUNCHER_FP['slot'], 'launcher, first person')
     frame = tp_frame(xf.read_mesh(open(f(LAUNCHER_FP['mesh']), 'rb').read()), tp)
     p = Parts(False, frame, uvs)
     launcher_parts(p, m)
+    soul_cell(tp, [0], None, uvs, 'launcher, third person')
     for s in tp['subs']: s['env'] = min(s['env'], 12)
     add_parts(tp, p.b, LAUNCHER_TP['slot'], 'launcher, third person')
 
@@ -477,30 +568,14 @@ def main():
     paint_orb(new_png(ORB), w, h)
     make_orb(M(ORB), ORB['slot'])
 
-    # the Hands: the blade off (first person: in front of the guard, x > 13.5; third person:
-    # z < -15), then the wisp from the guard
-    hfp, htp = M(HANDS_FP), M(HANDS_TP)
-    n1 = drop_triangles(hfp, lambda ps: all(q[0] > 13.5 for q in ps))
-    n2 = drop_triangles(htp, lambda ps: all(q[2] < -15.0 for q in ps))
-    print(f'Hands: blade off ({n1} / {n2} triangles)')
-    used = bytes(max(u, t) for u, t in zip(used_texels([hfp], 512), used_texels([htp], 512)))
-    x0, y0, x1, y1 = KNIFE_WHITE
-    if any(any(used[y * 512 + x0:y * 512 + x1]) for y in range(y0, y1)): sys.exit("the knife atlas's white square is in use")
-    for d in (HANDS_FP, HANDS_TP): paint_knife(src_png(d), new_png(d))
-    white = ((x0 + x1) / 2 / 512, 1 - (y0 + y1) / 2 / 512)
-    # local (w, a, t) -> first person: w = z (the blade's width), a = x, t = y; from the guard
-    # (x 13, the blade's middle z 3.7, y -5.45)
-    p = Parts(hfp['skinned'], Frame((12.5, -5.45, 3.7), (0, 0, 1), (1, 0, 0), (0, 1, 0), 1.0), None, white)
-    hands_parts(p)
-    for s in hfp['subs']: s['env'] = 0
-    add_parts(hfp, p.b, HANDS_FP['slot'], 'Hands, first person')
-    # third person: w = x, a = -z, t = y; the knife is 7.5 units to one (the blade: 30.7 long
-    # in first person, 230 in third), the wisp a third bigger still: the others spot the ghost's
-    # hands by it
-    p = Parts(False, Frame((78.0, -7.5, -8.0), (1, 0, 0), (0, 0, -1), (0, 1, 0), 10.0), None, white)
-    hands_parts(p)
-    for s in htp['subs']: s['env'] = 0
-    add_parts(htp, p.b, HANDS_TP['slot'], 'Hands, third person')
+    # the Hands: the Combat Knife's own shape, its blade (first person: in front of the guard,
+    # x > 13.5; third person: z < -15) a glowing spectral cyan
+    for d, is_blade in ((HANDS_FP, lambda q: q[0] > 13.5), (HANDS_TP, lambda q: q[2] < -15.0)):
+        knife = M(d)
+        blade = raster_uvs(knife, lambda ps: all(is_blade(q) for q in ps))
+        other = raster_uvs(knife, lambda ps: not all(is_blade(q) for q in ps))
+        paint_knife(src_png(d), new_png(d), grow(blade), other)
+        light_blade(knife, is_blade, d['slot'], 'Hands, ' + ('first' if d is HANDS_FP else 'third') + ' person')
 
     # write the meshes; 4: the N64 files, linking the new meshes; 5: the texture slots
     for d in ALL:
