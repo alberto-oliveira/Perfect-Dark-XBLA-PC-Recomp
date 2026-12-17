@@ -228,8 +228,12 @@ conditions as above.
    Doors and windows sit on portals, so the rooms stay right. Wall phasing (PdHookPhantomPhase,
    pd_phantom_phase / pd_phantom_wall_depth and the cured-inside-a-wall teleport) goes.
    - Setting `pd_phantom_pass_doors` (host, default on).
-   - Test: a scenario where the client, as the ghost, walks into a closed door and comes out on the far
-     side (positions in the log, a screenshot).
+   - A ghost cured inside a door or an object is moved out to the nearest spot with room (the Swap
+     Mine's search, PdSwapFindSpot).
+   - Test: `phantom-doors` (on the Atrium): living, the manual door stops the host; as the ghost it
+     walks through the closed door into the tunnel, and off the balcony through its glass into the
+     courtyard; cured inside the door, it is moved out. `phantom-rules`: the new rules reach the
+     client. (`phantom-phase`, the wall-phasing scenario, is gone.)
 4. **C: the phase step:** the function button with the Hands (the press is seen where its bit is
    cleared, PdHookPhantomKeepFunction) moves the ghost `pd_phantom_step` units (default 200, 0 = off)
    straight ahead, through whatever is there, if the far side has a floor near the feet's height and

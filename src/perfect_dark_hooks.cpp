@@ -99,7 +99,7 @@ void PdPhantomOrbMade(uint8_t* base, uint32_t obj);
 bool PdPhantomThrowVelocity(PPCContext& ctx, uint8_t* base, uint32_t sp, uint32_t gset, pd::player::Vec* velocity);
 bool PdPhantomNoDrop(uint32_t weapon);
 bool PdPhantomBotInvLocked(const uint8_t* base, uint32_t chr);
-uint32_t PdPhantomPhase(PPCContext& ctx, uint8_t* base, uint32_t result);
+uint32_t PdPhantomWalkTypes(uint8_t* base, uint32_t types);
 void PdPhantomDeathRecord(uint8_t* base, int32_t attacker, int32_t victim);
 double PdPhantomDamage(uint8_t* base, uint32_t chr, uint32_t gset, uint32_t attacker_prop, double damage);
 bool PdPhantomBlastImmune(const uint8_t* base, uint32_t chr);
@@ -1656,9 +1656,10 @@ bool PdHookPhantomNoDrop(PPCRegister& r31) { return PdPhantomNoDrop(r31.u32); }
 
 // ---- The Phantom (pd_phantom.h) ------------------------------------------------------------
 
-// bwalk_try_delta_nopush (sub_82102520) at 0x82102788 (r30 = its collision result, 0 = a
-// collision): a ghost's move goes through a wall, but never off the floor (PdPhantomPhase).
-void PdHookPhantomPhase(PPCRegister& r30) { r30.u64 = PdPhantomPhase(HookContext(), HookBase(), r30.u32); }
+// bwalk_try_delta_nopush's entry (sub_82102520; r7 = the collision types to test a move of the
+// current player against): this PC's ghost walks through doors, windows and objects
+// (PdPhantomWalkTypes).
+void PdHookPhantomWalkTypes(PPCRegister& r7) { r7.u64 = PdPhantomWalkTypes(HookBase(), r7.u32); }
 
 // mpstats_record_death's entry (sub_82181D88: r3 = the attacker's chr index, r4 = the victim's).
 void PdHookPhantomDeath(PPCRegister& r3, PPCRegister& r4) {

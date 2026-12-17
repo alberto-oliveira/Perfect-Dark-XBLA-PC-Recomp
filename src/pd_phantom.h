@@ -5,8 +5,10 @@
 //     can't put them away and can only punch, but its punches are strong and each one that
 //     lands sets off a small coloured blast at the victim (pd_phantom_punch_blast).
 //   - The ghost moves faster, gets a full shield, takes no harm from explosions, is partly
-//     see-through (a cloak that never drops), is always on the radar, and walks through walls
-//     (never through floors, never out of the stage: main.cpp PdPhantomPhase).
+//     see-through (a cloak that never drops), is always on the radar, and walks through doors,
+//     windows and objects (only the level's walls stop it: main.cpp PdPhantomWalkTypes). Its
+//     function button is a PHASE STEP: a jump a little way straight ahead, through whatever is
+//     there, onto the floor on the far side (main.cpp PdPhantomStep).
 //   - It has a clock (pd_phantom_time). Each kill it makes is a SOUL (and adds a little time).
 //     With enough souls (pd_phantom_souls) it is cured: its weapons come back, and the player
 //     who gave the last soul comes back from the dead as the next ghost. If the clock runs
@@ -102,10 +104,11 @@ struct Rules {
   float shield = 8.0f;         // the shield it gets (8 = full)
   int32_t pickup_orbs = 1;     // orbs from picking the Phantom up
   bool applier_kills = true;   // each soul also gives the applier a kill
-  bool phase = true;           // the ghost walks through walls
-  int32_t wall_depth = 80;     // how thick a wall the ghost can walk through
+  bool pass_doors = true;      // the ghost walks through doors, windows and objects
+  int32_t step = 200;          // how far the phase step goes, units (0 = no phase step)
   bool wall_sight = true;      // the ghost sees the others through walls
   int32_t orb_speed = 700;     // how fast an orb flies, units a second (straight: no gravity)
+  float step_cooldown = 4.0f;  // seconds between phase steps
 };
 inline Rules g_rules;
 
@@ -113,25 +116,25 @@ inline bool operator==(const Rules& a, const Rules& b) {
   return a.time == b.time && a.souls == b.souls && a.soul_time == b.soul_time && a.speed == b.speed &&
          a.punch_damage == b.punch_damage && a.punch_range == b.punch_range && a.punch_blast == b.punch_blast &&
          a.cloak == b.cloak && a.shield == b.shield && a.pickup_orbs == b.pickup_orbs &&
-         a.applier_kills == b.applier_kills && a.phase == b.phase && a.wall_depth == b.wall_depth &&
-         a.wall_sight == b.wall_sight && a.orb_speed == b.orb_speed;
+         a.applier_kills == b.applier_kills && a.pass_doors == b.pass_doors && a.step == b.step &&
+         a.wall_sight == b.wall_sight && a.orb_speed == b.orb_speed && a.step_cooldown == b.step_cooldown;
 }
 inline bool operator!=(const Rules& a, const Rules& b) { return !(a == b); }
 
 // The host blob: [version], then u16s (big-endian) in the order of Rules; seconds, damage and
 // shield x10.
 constexpr uint32_t kBlobKey = 0x50484E54;  // "PHNT"
-constexpr uint8_t kBlobVersion = 2;  // 2: orb_speed
-constexpr int kBlobValues = 15;
+constexpr uint8_t kBlobVersion = 3;  // 2: orb_speed; 3: pass_doors, step, step_cooldown (no wall phasing)
+constexpr int kBlobValues = 16;
 
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
   const auto x10 = [](float v) { return int32_t(v * 10.0f + 0.5f); };
   const int32_t values[kBlobValues] = {x10(r.time),        r.souls,       x10(r.soul_time),
                                        r.speed,            x10(r.punch_damage), r.punch_range,
                                        int32_t(r.punch_blast), r.cloak,   x10(r.shield),
-                                       r.pickup_orbs,      r.applier_kills ? 1 : 0, r.phase ? 1 : 0,
-                                       r.wall_depth,       r.wall_sight ? 1 : 0,
-                                       r.orb_speed};
+                                       r.pickup_orbs,      r.applier_kills ? 1 : 0, r.pass_doors ? 1 : 0,
+                                       r.step,             r.wall_sight ? 1 : 0,
+                                       r.orb_speed,        x10(r.step_cooldown)};
   std::vector<uint8_t> blob{kBlobVersion};
   for (const int32_t v : values) {
     const uint32_t u = uint32_t(std::clamp(v, 0, 0xFFFF));
@@ -154,10 +157,11 @@ inline bool DecodeBlob(const std::vector<uint8_t>& blob, Rules* r) {
   r->shield = float(at(8)) / 10.0f;
   r->pickup_orbs = at(9);
   r->applier_kills = at(10) != 0;
-  r->phase = at(11) != 0;
-  r->wall_depth = at(12);
+  r->pass_doors = at(11) != 0;
+  r->step = at(12);
   r->wall_sight = at(13) != 0;
   r->orb_speed = at(14);
+  r->step_cooldown = float(at(15)) / 10.0f;
   return true;
 }
 
@@ -544,18 +548,11 @@ inline Start g_start;
 inline bool g_remove_hands = false;  // the Hands still in the inventory, to take out
 inline bool g_dying = false;         // the mod's own chr_damage call (the clock's end) runs
 
-// Walking through walls (main.cpp PdPhantomPhase): where this PC's ghost last stood clear of
-// any wall, so a ghost cured inside one is put back there (main.cpp PdPhantomPlayerTick).
-struct Phase {
-  pl::Vec clear{};           // the last clear place (the player's prop position)
-  int16_t clear_room = -1;
-  bool have = false;
-  int clean_frames = 0;      // moves in a row the game itself let through, on a floor
-  uint32_t forced_frame = 0; // the level frame of the last move let through a wall
-};
-constexpr int kCleanFrames = 20;     // clean moves in a row before a place counts as clear
-constexpr uint32_t kInsideFrames = 60;  // a cure this soon after a forced move may be in a wall
-inline Phase g_phase;
+// Walking through doors, windows and objects (main.cpp PdPhantomWalkTypes): the collision
+// types bwalk_try_delta_nopush tests a move against (its `checktypes`, CDTYPE_*) lose these for
+// this PC's ghost. Only the level's walls (CDTYPE_BG) and the bodies stay.
+constexpr uint32_t kCdObjs = 0x01, kCdDoors = 0x02, kCdPathBlocker = 0x10;  // PATHBLOCKER: glass and the like
+constexpr uint32_t kWalkPassTypes = kCdObjs | kCdDoors | kCdPathBlocker;
 
 // The move clock factor while a ghost (main.cpp PdSlowMoveClock scales by it).
 inline float g_speed_factor = 1.0f;
@@ -604,7 +601,6 @@ inline void Reset() {
   g_exorcised.clear();
   g_ghost = {};
   g_start = {};
-  g_phase = {};
   for (BotGhost& b : g_bots) b = {};
   g_remove_hands = false;
   g_cure_due = false;

@@ -5138,9 +5138,11 @@ REXCVAR_DEFINE_DOUBLE(pd_phantom_shield, 8.0, "PerfectDark", "Phantom: the shiel
 REXCVAR_DEFINE_INT32(pd_phantom_pickup_orbs, 1, "PerfectDark", "Phantom: orbs a Phantom pickup gives");
 REXCVAR_DEFINE_BOOL(pd_phantom_applier_kills, true, "PerfectDark",
                     "Phantom: each soul also gives a kill to whoever made the ghost");
-REXCVAR_DEFINE_BOOL(pd_phantom_phase, true, "PerfectDark", "Phantom: the ghost walks through walls");
-REXCVAR_DEFINE_INT32(pd_phantom_wall_depth, 80, "PerfectDark",
-                     "Phantom: how thick a wall the ghost can walk through, units");
+REXCVAR_DEFINE_BOOL(pd_phantom_pass_doors, true, "PerfectDark",
+                    "Phantom: the ghost walks through doors, windows and objects");
+REXCVAR_DEFINE_INT32(pd_phantom_step, 200, "PerfectDark",
+                     "Phantom: how far the ghost's phase step goes (its function button), units; 0 = none");
+REXCVAR_DEFINE_DOUBLE(pd_phantom_step_cooldown, 4.0, "PerfectDark", "Phantom: seconds between phase steps");
 REXCVAR_DEFINE_BOOL(pd_phantom_wall_sight, true, "PerfectDark", "Phantom: the ghost sees the others through walls");
 REXCVAR_DEFINE_INT32(pd_phantom_orb_speed, 700, "PerfectDark",
                      "Phantom: how fast a Haunt orb flies, units a second (straight; the remote mine's throw: 1300)");
@@ -5170,8 +5172,9 @@ pd::phantom::Rules PdPhantomOwnRules() {
   r.shield = float(std::clamp(REXCVAR_GET(pd_phantom_shield), 0.0, 8.0));
   r.pickup_orbs = std::clamp(REXCVAR_GET(pd_phantom_pickup_orbs), 1, 10);
   r.applier_kills = REXCVAR_GET(pd_phantom_applier_kills);
-  r.phase = REXCVAR_GET(pd_phantom_phase);
-  r.wall_depth = std::clamp(REXCVAR_GET(pd_phantom_wall_depth), 0, 400);
+  r.pass_doors = REXCVAR_GET(pd_phantom_pass_doors);
+  r.step = std::clamp(REXCVAR_GET(pd_phantom_step), 0, 600);
+  r.step_cooldown = float(std::clamp(REXCVAR_GET(pd_phantom_step_cooldown), 0.5, 60.0));
   r.wall_sight = REXCVAR_GET(pd_phantom_wall_sight);
   r.orb_speed = std::clamp(REXCVAR_GET(pd_phantom_orb_speed), 200, 3000);
   return r;
@@ -5179,9 +5182,10 @@ pd::phantom::Rules PdPhantomOwnRules() {
 
 void PdPhantomLogRules(const char* who, const pd::phantom::Rules& r) {
   REXLOG_INFO("[phantom] {}: {:.0f} s, {} soul(s) (+{:.0f} s each), speed {}%, punch {:.1f} reach {} blast {}, cloak {}%, "
-              "shield {:.1f}, {} orb(s) a pickup, applier kills {}, phase {} (walls up to {}), wall sight {}, orbs at {}/s",
+              "shield {:.1f}, {} orb(s) a pickup, applier kills {}, through doors {}, phase step {} (every {:.1f} s), "
+              "wall sight {}, orbs at {}/s",
               who, r.time, r.souls, r.soul_time, r.speed, r.punch_damage, r.punch_range, r.punch_blast, r.cloak, r.shield,
-              r.pickup_orbs, r.applier_kills ? "on" : "off", r.phase ? "on" : "off", r.wall_depth,
+              r.pickup_orbs, r.applier_kills ? "on" : "off", r.pass_doors ? "on" : "off", r.step, r.step_cooldown,
               r.wall_sight ? "on" : "off", r.orb_speed);
 }
 
@@ -5996,12 +6000,6 @@ void PdPhantomBecome(PPCContext& ctx, uint8_t* base, uint32_t me, const pd::phan
   ph::g_cure_due = false;
   const uint32_t prop = pl::PropOf(base, me);
   PdPhantomShield(ctx, base, prop ? GuestU32(base, prop + 4) : 0, ph::g_rules.shield);
-  ph::g_phase = {};
-  if (prop) {
-    ph::g_phase.clear = pl::LoadVec(base, prop + pl::kPropPos);
-    ph::g_phase.clear_room = pl::LoadS16(base, prop + ph::kPropRooms);
-    ph::g_phase.have = true;
-  }
   ph::Note(s.applier == 0 ? std::string("You haunted yourself!")
                           : "Haunted by " + (s.applier >= 0 ? PdSwapName(base, s.applier) : std::string("the dead")) + "!");
   REXLOG_INFO("[phantom] we are the ghost ({}; applier {}): {:.0f} s, weapon {} kept for later", s.why,
@@ -6084,6 +6082,8 @@ void PdPhantomSweepHands(uint8_t* base) {
 
 }  // namespace
 
+void PdPhantomOutOfObjects(PPCContext& ctx, uint8_t* base, uint32_t me);  // (below)
+
 // This PC's player's turn of the player tick (PdTestPlayerTick): deaths, orbs, the ghost.
 void PdPhantomPlayerTick(PPCContext& ctx, uint8_t* base) {
   namespace ph = pd::phantom;
@@ -6143,15 +6143,9 @@ void PdPhantomPlayerTick(PPCContext& ctx, uint8_t* base) {
       ph::g_cure_due = false;
       ph::g_remove_hands = true;
       PdPhantomEquip(ctx, base, uint8_t(back));
-      // Cured soon after walking through a wall: maybe still inside one, where a living
-      // player would be stuck. Back to the last clear place.
-      const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
-      if (ph::g_rules.phase && ph::g_phase.have && frame - ph::g_phase.forced_frame <= ph::kInsideFrames) {
-        const bool moved = TestTeleport(ctx, base, me, ph::g_phase.clear, pl::LoadF32(base, me + pl::kTheta),
-                                        ph::g_phase.clear_room);
-        REXLOG_INFO("[phantom] cured next to a wall: back to {:.0f} {:.0f} {:.0f}{}", ph::g_phase.clear.x,
-                    ph::g_phase.clear.y, ph::g_phase.clear.z, moved ? "" : " FAILED");
-      }
+      // Cured inside a door or an object (the ghost walks through them), where a living
+      // player would be stuck: out to the nearest spot with room (the Swap Mine's search).
+      PdPhantomOutOfObjects(ctx, base, me);
     } else {
       ph::g_ghost.left60 -= dt60;
       if (ph::g_ghost.left60 <= 0.0f) {
@@ -6192,97 +6186,37 @@ void PdPhantomPlayerTick(PPCContext& ctx, uint8_t* base) {
   }
 }
 
-// bwalk_try_delta_nopush (sub_82102520) has tested this PC's player's move (its result, r30 at
-// 0x82102788: 1 = no collision, 0 = a collision). For a ghost (pd_phantom_phase):
-//   - a move into a wall goes through when there is a floor under the destination;
-//   - inside a wall the floor may be missing (and once inside, the move meets no wall face, so
-//     it looks free): the move goes on if there is a floor a little further along
-//     (pd_phantom_wall_depth);
-//   - any move with no floor at all ahead is stopped: past a wall there may be nothing
-//     (phantom-probe: the ghost walked out of Felicity's corridor into the void and fell out
-//     of the stage). So the stage's edge holds.
-// Nothing is changed about going up or down. The destination is the function's dstpos
-// (112(r1)); its rooms (128(r1)) come from the game's own search, which copes with a move that
-// crosses no portal. Returns the result to use.
-float PdPhantomFloorIn(PPCContext& ctx, uint8_t* base, const pd::player::Vec& at, uint32_t rooms) {
-  namespace pl = pd::player;
-  // The floor under `at` as the walk will look for it: in the rooms at `rooms` (a guest list of
-  // s16 ending in -1), with cd_find_ground_at_cyl_ctfril called as TestFindGround does. The
-  // floor's height, or a huge negative number for none.
-  const uint32_t pos = ctx.r1.u32 - 0x400;  // scratch below the game's stack
-  const uint32_t fields = pos + 16;         // floor colour, type, flags, room: 4 x 4 bytes
-  pl::StoreVec(base, pos, at);
-  PPCContext call = ctx;
-  call.r1.u64 = pos - 0x200;
-  pl::StoreU32(base, call.r1.u32 + 84, 0);
-  call.r3.u64 = pos;
-  call.f1.f64 = 30.0;
-  call.r5.u64 = rooms;
-  call.r6.u64 = fields;
-  call.r7.u64 = fields + 4;
-  call.r8.u64 = fields + 8;
-  call.r9.u64 = fields + 12;
-  call.r10.u64 = 0;
-  sub_820E7AF8(call, base);  // cd_find_ground_at_cyl_ctfril
-  return float(call.f1.f64);
-}
-
-uint32_t PdPhantomPhase(PPCContext& ctx, uint8_t* base, uint32_t result) {
+// bwalk_try_delta_nopush's entry (sub_82102520; r7 = checktypes, the collision types a move of
+// the current player is tested against): this PC's ghost (pd_phantom_pass_doors) isn't stopped
+// by doors, windows or objects (pd_phantom.h kWalkPassTypes), only by the level's walls and
+// the bodies. A closed door is walked through, not opened. Doors and windows sit on the
+// portals between rooms, so the rooms the walk finds stay right.
+uint32_t PdPhantomWalkTypes(uint8_t* base, uint32_t types) {
   namespace ph = pd::phantom;
   namespace pl = pd::player;
-  if (!ph::g_ghost.on || !ph::g_rules.phase) return result;
+  if (!ph::g_ghost.on || !ph::g_rules.pass_doors) return types;
   const uint32_t me = pl::Player(base, 0);
-  if (!me || GuestU32(base, kGVarsCurrentPlayer) != me) return result;
+  if (!me || GuestU32(base, kGVarsCurrentPlayer) != me) return types;
+  return types & ~ph::kWalkPassTypes;
+}
+
+// This PC's player (just cured) inside a door or an object: moved to the nearest spot with room
+// for a standing player (PdSwapFindSpot), if there is one.
+void PdPhantomOutOfObjects(PPCContext& ctx, uint8_t* base, uint32_t me) {
+  namespace pl = pd::player;
   const uint32_t prop = pl::PropOf(base, me);
-  if (!prop) return result;
-  const pl::Vec from = pl::LoadVec(base, prop + pl::kPropPos);
-  const pl::Vec dst = pl::LoadVec(base, ctx.r1.u32 + 112);
-  const uint32_t dstrooms = ctx.r1.u32 + 128;
-  const float dx = dst.x - from.x, dz = dst.z - from.z;
-  const float len = std::sqrt(dx * dx + dz * dz);
-  if (len < 0.01f) return result;  // not a step sideways (a crouch, a fall): the game decides
-  const float feet = pl::LoadF32(base, me + pl::kManGround);
-  // A real floor: found, and no higher than a step above the feet (not the top of a crate).
-  const auto floor_ok = [&](float g) { return g > -100000.0f && g <= feet + 45.0f; };
-  static bool last_through = true;  // TEMP_PHANTOM: a log line when the answer changes, twice a second at most
-  static uint32_t last_logged = 0;
-  const auto answer = [&](bool through) {
-    const uint32_t now = pl::LoadU32(base, pl::kLevelFrames);
-    if (through != last_through && (result == 0 || !through) && (now > last_logged + 30 || now < last_logged)) {
-      last_logged = now;
-      REXLOG_INFO("[phantom] TEMP phase: {} at {:.0f} {:.0f} {:.0f} (room {})", through ? "through" : "stopped", dst.x,
-                  dst.y, dst.z, pl::LoadS16(base, dstrooms));
-    }
-    last_through = through;
-    return through ? 1u : 0u;
-  };
-  const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
-  // The destination stands on a floor the walk will find there (in dstrooms: its fall looks
-  // for the floor only in the player's rooms).
-  if (floor_ok(PdPhantomFloorIn(ctx, base, dst, dstrooms))) {
-    if (result == 0) {
-      ph::g_phase.forced_frame = frame;  // through a wall
-      ph::g_phase.clean_frames = 0;
-    } else if (++ph::g_phase.clean_frames >= ph::kCleanFrames && frame - ph::g_phase.forced_frame > ph::kInsideFrames) {
-      // The game itself lets these moves through, on a floor, well after the last wall:
-      // where the player stands is clear.
-      ph::g_phase.clear = from;
-      ph::g_phase.clear_room = pl::LoadS16(base, prop + ph::kPropRooms);
-      ph::g_phase.have = true;
-    }
-    return answer(true);
-  }
-  // A floor a little further along (any room's: the walk finds the rooms again on the far side).
-  for (int k = 20; k <= ph::g_rules.wall_depth; k += 20) {
-    const pl::Vec at{dst.x + dx / len * float(k), dst.y, dst.z + dz / len * float(k)};
-    const TestGround g = TestFindGround(ctx, base, at, 0, 0);
-    if (g.room >= 0 && floor_ok(g.ground)) {
-      ph::g_phase.forced_frame = frame;  // inside a wall
-      ph::g_phase.clean_frames = 0;
-      return answer(true);
-    }
-  }
-  return answer(false);
+  if (!prop) return;
+  const pl::Vec eye = pl::LoadVec(base, prop + pl::kPropPos);
+  const pl::Vec feet{eye.x, pl::LoadF32(base, me + pl::kManGround), eye.z};
+  if (PdSwapSpaceClear(ctx, base, feet, kSwapInsideReach)) return;
+  const pl::Vec chest{feet.x, feet.y + pd::swap::kChestHeight, feet.z};
+  pl::Vec spot;
+  const bool found = PdSwapFindSpot(ctx, base, feet, chest, kSwapSpotReach, &spot);
+  const bool moved = found && TestTeleport(ctx, base, me, {spot.x, spot.y + pd::swap::kChestHeight, spot.z},
+                                           pl::LoadF32(base, me + pl::kTheta), pl::LoadS16(base, prop + pd::phantom::kPropRooms),
+                                           &spot.y);
+  REXLOG_INFO("[phantom] cured inside something at {:.0f} {:.0f} {:.0f}: {}", feet.x, feet.y, feet.z,
+              moved ? fmt::format("out to {:.0f} {:.0f} {:.0f}", spot.x, spot.y, spot.z) : std::string("no room near, stays"));
 }
 
 // botinv_tick's entry (sub_820CC318, r3 = the chr; the host): a simulant ghost skips its weapon
