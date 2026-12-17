@@ -1847,6 +1847,22 @@ address = 0x8217F328
 name = "PdHookPhantomThrow"
 registers = ["r1", "r27", "f29", "f30", "f31"]
 
+# The ghost's view (pd_phantom_ghost_view = slayer): the level render sub_8218AB68 at its
+# Slayer-view check (`cmplwi cr6,r10,2` on visionmode at 0x8218BA40; r11 = the current player)
+# jumps into the interlace branch for this PC's ghost (0x8218BA48: the cutscene check, then
+# the interlace call); the interlace sub_82156898, before each gDPSetEnvColor of a band
+# (loc_82156A60, r4 = the colour), makes its yellow bands cyan.
+[[midasm_hook]]
+address = 0x8218BA40
+name = "PdHookPhantomSlayerView"
+registers = ["r11"]
+jump_address_on_true = 0x8218BA48
+
+[[midasm_hook]]
+address = 0x82156A60
+name = "PdHookPhantomViewColour"
+registers = ["r4"]
+
 # The player's input tick sub_820F2988 just before it calls bgun_tick_gameplay (loc_820F418C,
 # the call at 0x820F4190): the Wraith Hands have one function only, so their function bit is
 # put back to the first function here, after any button has switched it and before the gun

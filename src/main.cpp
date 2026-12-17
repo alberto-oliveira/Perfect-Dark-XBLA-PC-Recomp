@@ -5144,6 +5144,8 @@ REXCVAR_DEFINE_INT32(pd_phantom_wall_depth, 80, "PerfectDark",
 REXCVAR_DEFINE_BOOL(pd_phantom_wall_sight, true, "PerfectDark", "Phantom: the ghost sees the others through walls");
 REXCVAR_DEFINE_INT32(pd_phantom_orb_speed, 700, "PerfectDark",
                      "Phantom: how fast a Haunt orb flies, units a second (straight; the remote mine's throw: 1300)");
+REXCVAR_DEFINE_STRING(pd_phantom_ghost_view, "slayer", "PerfectDark",
+                      "Phantom: how the ghost sees (this PC): slayer (the Slayer rocket's picture, in cyan), xray, off");
 REXCVAR_DEFINE_INT32(pd_phantom_ray_length, 300, "PerfectDark", "Phantom: the length of an orb's ray, units (this PC)");
 REXCVAR_DEFINE_INT32(pd_phantom_ray_width, 400, "PerfectDark",
                      "Phantom: the width of an orb's ray, % of the Laser's beam (this PC)");
@@ -5195,6 +5197,8 @@ void PdPhantomRulesFrame() {
   // This PC's own look of the rays.
   ph::g_ray_length = float(std::clamp(REXCVAR_GET(pd_phantom_ray_length), 20, 2000));
   ph::g_ray_width = std::clamp(REXCVAR_GET(pd_phantom_ray_width), 50, 2000);
+  const std::string view = REXCVAR_GET(pd_phantom_ghost_view);
+  ph::g_ghost_view = view == "off" ? ph::GhostView::kOff : view == "xray" ? ph::GhostView::kXray : ph::GhostView::kSlayer;
   if (netplay::IsHostingSession()) {
     if (!phantom_hosting || own != phantom_sent) {
       const std::vector<uint8_t> blob = ph::EncodeBlob(own);

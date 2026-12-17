@@ -371,6 +371,29 @@ inline float g_ray_length = 300.0f;
 inline int g_ray_width = 400;            // % of the Laser's beam width
 constexpr uint32_t kRayColour = 0x70E8FF;  // the Phantom's cyan (as its blasts)
 
+// ---- The ghost's view ------------------------------------------------------------------------
+//
+// So the ghost sees at once that it is not like the others (and walks through walls), its own
+// PC draws its picture differently (pd_phantom_ghost_view, this PC's choice):
+//   - slayer (default): the Slayer rocket's interlace picture (lv.c: bands of colour rolling
+//     down the screen, each row stretched a little), in the Phantom's cyan. The level render
+//     (sub_8218AB68) draws it when the player's visionmode is 2 (the check at 0x8218BA40); for
+//     this PC's ghost a hook there takes that branch anyway (only the drawing: visionmode
+//     itself is left alone). The interlace (sub_82156898) sets each band's colour (yellow
+//     0xFFFF00FF, pale yellow 0xFFFFBFFF) just before gDPSetEnvColor at 0x82156A60: a hook
+//     there makes them cyan and pale cyan while it draws for the ghost.
+//   - xray: the X-ray view (the Chameleon's hooks: perfect_dark_hooks.cpp PdHookChamXray...),
+//     in cyan and blue.
+//   - off: the normal picture (the HUD's cold vignette still shows).
+enum class GhostView { kOff, kSlayer, kXray };
+inline GhostView g_ghost_view = GhostView::kSlayer;
+inline bool g_view_drawing = false;  // the interlace now drawing is the ghost's (its colours)
+constexpr uint32_t kViewBandA = 0x30E0FFFF, kViewBandB = 0xB0F8FFFF;  // RGBA: cyan, pale cyan
+constexpr uint32_t kSlayerBandA = 0xFFFF00FF;                          // the Slayer's yellow band
+// X-ray colours (bg.c: the walls' colour channels by shift, 24 R, 16 G, 8 B; chr.c: the props'
+// by index, 0 R, 1 G, 2 B): walls green near to blue, then cyan; players blue to green.
+constexpr uint8_t kXrayEcol[3] = {16, 8, 16}, kXrayEpcol[3] = {2, 1, 0};
+
 // ---- Who holds what ------------------------------------------------------------------------------
 
 inline bool PlayerHolds(const uint8_t* base, int n, uint8_t weapon) {

@@ -1236,17 +1236,30 @@ bool PdHookChamSkipWalls(PPCRegister& r1) { return HookBase()[r1.u32 + 328] == p
 
 // bgun_tick_gameplay2 (sub_8217CD40) where the X-ray scanner is found off (0x8217CE50; r31 =
 // the player): a Chameleon holder takes the scanner's branch (0x8217CE00), the X-ray view.
-bool PdHookChamXray(PPCRegister& r31) { return pd::cham::Holds(HookBase(), r31.u32); }
+// The Phantom's ghost with pd_phantom_ghost_view = xray takes it too (pd_phantom.h, "The ghost's view").
+bool PdPhantomGhostSees(const uint8_t* base, uint32_t player, pd::phantom::GhostView view) {
+  return pd::phantom::g_ghost_view == view && pd::phantom::g_ghost.on && pd::cham::IsLocalPlayer(base, player);
+}
+bool PdHookChamXray(PPCRegister& r31) {
+  return pd::cham::Holds(HookBase(), r31.u32) || PdPhantomGhostSees(HookBase(), r31.u32, pd::phantom::GhostView::kXray);
+}
 
 // The gun renderer (sub_821761F8) skips the gun in X-ray mode (0x8217627C; r26 = the
 // player): a Chameleon holder's gun is drawn anyway (0x821762C0).
-bool PdHookChamShowGun(PPCRegister& r26) { return pd::cham::Holds(HookBase(), r26.u32); }
+bool PdHookChamShowGun(PPCRegister& r26) {
+  return pd::cham::Holds(HookBase(), r26.u32) || PdPhantomGhostSees(HookBase(), r26.u32, pd::phantom::GhostView::kXray);
+}
 
 // ... after the view is set (0x8217CECC): the Farsight's X-ray colours, if chosen.
 void PdHookChamXrayColours(PPCRegister& r31) {
   namespace cham = pd::cham;
   uint8_t* base = HookBase();
   const uint32_t player = r31.u32;
+  if (PdPhantomGhostSees(base, player, pd::phantom::GhostView::kXray) && base[player + cham::kPlayerVisionMode + 1] == 1) {
+    std::memcpy(base + player + cham::kPlayerEcol, pd::phantom::kXrayEcol, 3);  // the ghost's cyan X-ray
+    std::memcpy(base + player + cham::kPlayerEpcol, pd::phantom::kXrayEpcol, 3);
+    return;
+  }
   if (!cham::g_farsight_colours || !cham::Holds(base, player)) return;
   if (base[player + cham::kPlayerVisionMode + 1] != 1) return;  // u16 visionmode: X-ray = 1
   static const uint8_t kEcol[3] = {16, 24, 8}, kEpcol[3] = {0, 1, 2};  // the Farsight's (bondgun.c ~8016)
@@ -1675,6 +1688,21 @@ void PdHookPhantomThrow(PPCRegister& r1, PPCRegister& r27, PPCRegister& f29, PPC
   f30.f64 = v.x;
   f31.f64 = v.y;
   f29.f64 = v.z;
+}
+
+// The level render (sub_8218AB68) at its Slayer-view check (`cmplwi r10,2` on visionmode,
+// 0x8218BA40; r11 = the current player): this PC's ghost gets the Slayer's interlace picture
+// (true jumps into that branch, 0x8218BA48), in cyan (PdHookPhantomViewColour).
+bool PdHookPhantomSlayerView(PPCRegister& r11) {
+  pd::phantom::g_view_drawing = PdPhantomGhostSees(HookBase(), r11.u32, pd::phantom::GhostView::kSlayer);
+  return pd::phantom::g_view_drawing;
+}
+
+// The Slayer interlace (sub_82156898) as it sets a band's colour (gDPSetEnvColor at
+// 0x82156A60, r4 = RGBA): the ghost's bands are cyan and pale cyan instead of yellow.
+void PdHookPhantomViewColour(PPCRegister& r4) {
+  if (!pd::phantom::g_view_drawing) return;
+  r4.u64 = r4.u32 == pd::phantom::kSlayerBandA ? pd::phantom::kViewBandA : pd::phantom::kViewBandB;
 }
 
 void PdHookPhantomKeepFunction() {

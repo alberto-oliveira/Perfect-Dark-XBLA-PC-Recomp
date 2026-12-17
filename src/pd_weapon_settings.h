@@ -227,6 +227,7 @@ inline const std::vector<Section>& Sections() {
            {"pd_phantom_wall_depth", "How thick a wall the ghost can walk through, units.", true, {"Wall depth", 0, 400, 10, ""}},
            {"pd_phantom_wall_sight", "true = the ghost sees the others marked through walls.", true, {"Soul sight"}},
            {"pd_phantom_orb_speed", "How fast a Haunt orb flies, units a second (it flies straight; the remote mine's throw: 1300).", true, {"Orb speed", 200, 3000, 50, ""}},
+           {"pd_phantom_ghost_view", "How the ghost sees (this PC only): slayer (the Slayer rocket's picture, in cyan), xray (the X-ray view, in cyan) or off.", false, {"Ghost view", 0, 0, 0, "", "slayer xray off"}},
            {"pd_phantom_ray_length", "The length of an orb's ray, units (this PC only).", false, {"Ray length", 20, 2000, 20, ""}},
            {"pd_phantom_ray_width", "The width of an orb's ray, % of the Laser's beam (this PC only).", false, {"Ray width", 50, 2000, 25, "%"}},
        }},
