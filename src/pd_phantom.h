@@ -292,6 +292,11 @@ struct Orb {
   bool popped = false;   // used here (its copy deleted)
 };
 constexpr int kStillFrames = 6;
+// A simulant throws an orb about once a second (its clip and the throw's recovery don't hold
+// it back): only one of every kBotOrbEvery of its throws is kept. Every PC sees every throw
+// in the same order, so every PC keeps the same ones.
+constexpr int kBotOrbEvery = 5;
+inline int g_bot_orbs[8] = {};
 inline std::vector<Orb> g_orbs;
 
 inline bool OrbLive(const uint8_t* base, const Orb& o) {
@@ -373,6 +378,15 @@ constexpr uint32_t kExplosionOwner = 982;  // s8 chr index
 // multiplies the flames' texture: white = as made).
 constexpr uint32_t kBlastColour = 0x70E8FFFF;
 inline Watch g_watch;
+
+// The heir: the last soul of a cured ghost, the next ghost once it respawns (-1 = none). Every
+// PC counts the souls, so every PC knows it; until it is the ghost (or kHeirWait60 passes)
+// nobody else becomes one.
+inline int g_heir = -1;
+inline int g_heir_of = -1;  // the ghost whose last soul it was (still seen as the ghost a moment)
+inline float g_heir_left60 = 0.0f;
+constexpr float kHeirWait60 = 20.0f * 60.0f;
+inline bool NoGhostNorHeir() { return g_watch.ghost < 0 && g_heir < 0; }
 
 // Who would be the applier if player or simulant `n` became the ghost now: the owner of an orb
 // this PC saw stuck in them, or the ghost whose last soul they were (-1 = nobody known). Every
@@ -472,7 +486,10 @@ inline void Note(const std::string& text, float seconds = 2.5f) {
 
 inline void Reset() {
   g_orbs.clear();
+  std::fill(std::begin(g_bot_orbs), std::end(g_bot_orbs), 0);
   g_watch = {};
+  g_heir = -1;
+  g_heir_left60 = 0.0f;
   std::fill(std::begin(g_pending_applier), std::end(g_pending_applier), -1);
   g_deaths.clear();
   g_blasts.clear();

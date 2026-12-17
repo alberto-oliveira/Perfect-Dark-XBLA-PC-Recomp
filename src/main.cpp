@@ -5141,6 +5141,8 @@ REXCVAR_DEFINE_INT32(pd_phantom_wall_depth, 80, "PerfectDark",
 REXCVAR_DEFINE_BOOL(pd_phantom_wall_sight, true, "PerfectDark", "Phantom: the ghost sees the others through walls");
 // TEMP_PHANTOM: cures this PC's ghost at once (phantom-phase: a cure inside a wall).
 REXCVAR_DEFINE_BOOL(pd_phantom_test_cure, false, "PerfectDark", "TEMP_PHANTOM: cure this PC's ghost now");
+// TEMP_PHANTOM: the host makes simulant 8+n the ghost (its applier the host's player); -1 = off.
+REXCVAR_DEFINE_INT32(pd_phantom_test_haunt_bot, -1, "PerfectDark", "TEMP_PHANTOM: make simulant n the ghost now (host)");
 
 namespace {
 
@@ -5313,6 +5315,15 @@ void PdPhantomFrame(uint8_t* base) {
     if (ph::g_ghost.on) ph::g_cure_due = true;
     REXLOG_INFO("[phantom] TEMP test cure{}", ph::g_ghost.on ? "" : ": not a ghost");
   }
+  if (REXCVAR_GET(pd_phantom_test_haunt_bot) >= 0) {  // TEMP_PHANTOM
+    const int n = 8 + REXCVAR_GET(pd_phantom_test_haunt_bot);
+    rex::cvar::SetFlagByName("pd_phantom_test_haunt_bot", "-1");
+    if (pd::chr::RunsSimulants(base) && n < 16 && ph::g_watch.ghost < 0) {
+      ph::g_pending_applier[n] = 0;
+      PdPhantomHaunted(n, 0, false, "TEMP test");
+    }
+    REXLOG_INFO("[phantom] TEMP test haunt of {}", PdSwapName(base, n));
+  }
 
   // Who the ghost is.
   int holders = 0;
@@ -5338,6 +5349,12 @@ void PdPhantomFrame(uint8_t* base) {
   }
   if (ph::g_watch.ghost >= 0) ph::g_watch.seen60 += dt60;
   if (ph::g_watch.ghost >= 0) ph::g_last_ghost = ph::g_watch.ghost;
+  if (ph::g_heir >= 0 && ((ph::g_watch.ghost >= 0 && ph::g_watch.ghost != ph::g_heir_of) ||
+                           (ph::g_heir_left60 -= dt60) <= 0.0f)) {
+    REXLOG_INFO("[phantom] heir {}: {}", PdSwapName(base, ph::g_heir),
+                ph::g_watch.ghost == ph::g_heir ? "is the ghost" : ph::g_watch.ghost >= 0 ? "another ghost came" : "waited too long");
+    ph::g_heir = -1;
+  }
   // TEMP_PHANTOM (P1): the ghost's damage and shield as this PC sees them, twice a second.
   if (ph::g_watch.ghost >= 0 && pl::LoadU32(base, pl::kLevelFrames) % 30 == 0) {
     const uint32_t gprop = PdSwapPropOf(base, ph::g_watch.ghost);
@@ -5363,10 +5380,17 @@ void PdPhantomFrame(uint8_t* base) {
       // A simulant's orbs break on what they hit (in the projectile tick) instead of sticking
       // (cuckoo-bots): one that broke next to someone hit them, as seen from this PC's copy.
       if (!o.popped && o.still_frames < ph::kStillFrames && o.owner >= 8) {
+        // Every PC notes who would be the applier of anyone it broke next to (as for an orb
+        // stuck in someone); only the PC that decides for them makes them the ghost.
+        for (int n = 0; n < 16; ++n) {
+          const uint32_t prop = n == o.owner || !PdPhantomAlive(base, n) ? 0 : PdSwapPropOf(base, n);
+          if (prop && ph::DistanceToBody(o.last_at, pl::LoadVec(base, prop + pl::kPropPos)) <= kPhantomBrokeReach) {
+            ph::g_pending_applier[n] = o.owner;
+          }
+        }
         for (const PdPhantomBody& b : PdPhantomBodies(base, me)) {
           if (!b.can_take || b.n == o.owner || ph::DistanceToBody(o.last_at, b.eye) > kPhantomBrokeReach) continue;
-          ph::g_pending_applier[b.n] = o.owner;
-          if (ph::g_watch.ghost < 0) PdPhantomHaunted(b.n, o.owner, false, "an orb that broke on it");
+          if (ph::NoGhostNorHeir()) PdPhantomHaunted(b.n, o.owner, false, "an orb that broke on it");
           REXLOG_INFO("[phantom] orb of {} broke on {}", PdSwapName(base, o.owner), PdSwapName(base, b.n));
           break;
         }
@@ -5436,6 +5460,11 @@ void PdPhantomOrbMade(uint8_t* base, uint32_t obj) {
   }
   // Nobody walks over an orb and takes it (obj_test_for_pickup), as a Swap Mine.
   pl::StoreU32(base, obj + ph::kObjFlags, pl::LoadU32(base, obj + ph::kObjFlags) | ph::kObjFlagUncollectable);
+  // A simulant's: only one throw in kBotOrbEvery is kept; the others go at once, on every PC.
+  if (o.owner >= 8 && o.owner < 16 && ++ph::g_bot_orbs[o.owner - 8] % ph::kBotOrbEvery != 1) {
+    pl::StoreU32(base, obj + ph::kObjHidden, pl::LoadU32(base, obj + ph::kObjHidden) | ph::kHiddenDeleting);
+    return;
+  }
   for (size_t i = 0; i < ph::g_orbs.size(); ++i) {
     if (ph::g_orbs[i].obj == obj) {
       ph::g_orbs.erase(ph::g_orbs.begin() + long(i));
@@ -5764,6 +5793,9 @@ void PdPhantomDeathsTick(PPCContext& ctx, uint8_t* base) {
     // The last soul is the next ghost, as soon as it is alive again (its PC: its player, or
     // on the host its simulant).
     if (last) {
+      ph::g_heir = v;
+      ph::g_heir_of = ghost;
+      ph::g_heir_left60 = ph::kHeirWait60;
       ph::g_pending_applier[v] = ghost;
       if (v == 0 || (v >= 8 && pd::chr::RunsSimulants(base))) PdPhantomHaunted(v, ghost, true, "the last soul");
     }
@@ -5783,10 +5815,10 @@ void PdPhantomOrbsTick(PPCContext& ctx, uint8_t* base, uint32_t me) {
     if (stuck) {
       for (PdPhantomBody& b : bodies) {
         if (stuck != b.prop || o.owner == b.n) continue;
-        const bool take = b.can_take && ph::g_watch.ghost < 0;
+        const bool take = b.can_take && ph::NoGhostNorHeir();
         if (take) PdPhantomHaunted(b.n, o.owner, false, "an orb");
         b.can_take = false;
-        PdPhantomPopOrb(ctx, base, o, take ? "stuck in its victim" : "there is a ghost already");
+        PdPhantomPopOrb(ctx, base, o, take ? "stuck in its victim" : "there is a ghost (or its heir) already");
       }
       continue;
     }
