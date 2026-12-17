@@ -163,3 +163,25 @@ The ideas are the user's. Claude adds the small extras marked (+) below, and eac
   - phasing: positions before and after a wall, never below the floor, and the move refused at the stage edge.
 - **Screenshots:** the cloak and tint on the other PC, the wall sight on the ghost's PC, the models.
 - **The user's hands-on test comes last:** `"tools\Build and Test.bat" -Copies 2 -Monitors 2,3 -Mute -Scenario phantom-handson -ExtraArgs pd_file_override`. It covers feel, balance, the look, and whether phasing is fun or breaks maps.
+
+## Refinements after the first hands-on (2026-12-17)
+
+The user's verdict: most of the weapon is solid; these parts need work. Same working conditions as above (Claude builds, tests, commits each step after its scripted test; the user's hands-on at the end).
+
+1. **The Wraith Hands look like the Combat Knife again** ("less is more"): the knife's own blade is kept but recoloured as a spectral, glowing cyan blade (full-white vertex colours, so it looks lit from inside whatever the room's light; the renderer has no real emissive channel or bloom). The wisp and the collar go.
+   - **No second function:** B (switch function) does nothing while holding the Hands. bgun_consider_toggle_gun_function (sub_8217D148) returns "stop" at once for weapon 0x45 (hook where it reads the held weapon, 0x8217D17C). This removes the knife's flip animation.
+   - Test: `phantom-skin` screenshots (first and third person), plus a B press while holding the Hands (the log shows the function unchanged, a screenshot shows no flip).
+2. **The launcher's grenade cache:** the Devastator's eight round grenades in the side window are taken off the mesh; one glowing cell (a box filling the window) takes their place. The rest of the model stays.
+   - Test: `phantom-skin` screenshots.
+3. **The Haunt shot becomes a slow ray:**
+   - The orb keeps its synced thrown object (each PC sees the hit on its own player as before), but:
+     - it flies **straight** (PROJECTILEFLAG_POWERED: no gravity) and **slower** (`pd_phantom_orb_speed`, a host rule, in units a second; default 700, the remote mine's throw is 1300). The throw's velocity is set to "aim direction x speed" in bgun_create_thrown_projectile (sub_8217EEA8, just before the projectile is made at 0x8217F328; the aim direction is on its stack). Every PC replays the throw, so every PC gets the same velocity. FUNCFLAG_CALCULATETRAJECTORY is dropped (no lob).
+     - its ball is hidden (OBJFLAG2_INVISIBLE, on every PC);
+     - each PC draws a **wide cyan laser streak** behind it, its head at the orb (a Laser beam of our own, recreated each frame; the beam colour hook gives it the Phantom's cyan and its width).
+   - Local look settings: `pd_phantom_ray_length` (default 300 units), `pd_phantom_ray_width` (default 400% of the Laser's).
+   - Test: `phantom-r1` (the orb still makes the client the ghost) and `phantom-skin` (the ray in flight, on both PCs).
+4. **The ghost's view:** the Slayer rocket's interlace picture, recoloured to the Phantom's cyan, on the ghost's own PC. The level render checks `visionmode == 2` at 0x8218BA40 (sub_8218AB68): a hook jumps into that branch for this PC's ghost (only the drawing; visionmode itself is untouched, so nothing else behaves as a Slayer rocket). Its two band colours (yellow, pale yellow at 0x82156A50/0x82156A5C in sub_82156898) become cyan and pale cyan for the ghost.
+   - Setting `pd_phantom_ghost_view`: `slayer` (default), `xray` (the X-ray view in cyan: the Chameleon's colour hook with ecol 16/8/16, epcol 2/1/0), `off`.
+   - Fallback if the interlace doesn't draw in this port: `xray`.
+   - Test: a screenshot on the ghost's PC (`phantom-r1`'s r1-client-ghost).
+5. **Phasing through walls:** left for later, once 1-4 are done (the user's call).
