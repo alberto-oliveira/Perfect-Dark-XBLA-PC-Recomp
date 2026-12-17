@@ -45,16 +45,19 @@ DOOR_W, DOOR_H = 240, 260
 
 TEX = dict(
     # Ruins: Hall 1, the towers
-    r_wall=0x2E7, r_wall2=0x2E9, r_floor=0xA5, r_band=0x2EF, r_ceiling=0x28A,
+    r_wall=0x2CC, r_wall2=0xA9, r_floor=0xA5, r_band=0x2EF, r_ceiling=0x28A,
     # Skedar: the arenas, Hall 3, the Crown
     s_floor=0x28E, s_floor2=0x290, s_floor3=0x28F, s_wall=0x28D, s_wall2=0x28B,
     # Hall 2: steel round its glass
     steel=0x715, steel_wall=0x11E, steel_band=0x734, steel_floor=0x89E, steel_ceiling=0x719,
-    rock=0x28C,
+    rock=0x222,                                 # rough sandy rock (0x28C, a narrow column, striped wide pillars)
 )
 
 MAP = Map("Tower", cell=360)                    # big rooms: bigger lighting pieces (the 64 KB vertex limit)
 MAP.sky = "sunny"                               # the Skedar arena's sky
+# The Skedar textures and the carved band clamp (mapped once per face in vanilla
+# rooms): tiled over our faces they smeared into streaks. Draw them wrapping.
+MAP.tex_wrap = {TEX[k] for k in ("r_wall", "r_band", "s_floor", "s_floor2", "s_floor3", "s_wall", "s_wall2")}
 
 SUN = (255, 244, 220)
 WARM, COLD, VIOLET, AMBER, RED = (255, 225, 180), (200, 225, 255), (190, 110, 255), (255, 170, 70), (255, 70, 50)

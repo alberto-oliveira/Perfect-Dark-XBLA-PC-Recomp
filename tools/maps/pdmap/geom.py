@@ -358,6 +358,10 @@ class Map:
         self.drops = []        # one-way waypoint links off an edge (Map.drop)
         self.zones = []
         self.sky = None        # a SKIES name: the sky seen through open roofs (None = black)
+        # Textures whose clamped directions are drawn wrapping (tiled): some clamp
+        # (a band, a Skedar floor tile mapped once per face in vanilla rooms), and
+        # over our bigger faces their edge texels smear into long streaks.
+        self.tex_wrap = set()
 
     def room(self, name, lo, hi, floor, wall, ceiling=None, ambient=(70, 70, 76), floortype=2, lit=1.0,
              wall_lower=None, open_sides=""):

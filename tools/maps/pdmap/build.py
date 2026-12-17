@@ -123,7 +123,21 @@ def pieces(face, cell):
 
 # ---- the room display list ---------------------------------------------------
 
-def material_cmds(tex, mats):
+# PD's texture command (C0) carries each direction's mode in its first word: s in
+# bits 22-23, t in bits 20-21: 0 wraps, 1 clamps (the vanilla bands and Skedar
+# tiles, mapped once per face there), 2 mirrors.
+C0_S_SHIFT, C0_T_SHIFT, C0_CLAMP = 22, 20, 1
+
+
+def unclamp(w0):
+    """The C0 first word with each clamped direction made to wrap."""
+    for shift in (C0_S_SHIFT, C0_T_SHIFT):
+        if (w0 >> shift) & 3 == C0_CLAMP:
+            w0 &= ~(3 << shift)
+    return w0
+
+
+def material_cmds(tex, mats, wrap=False):
     m = mats.get(tex)
     state = dict(MATERIAL_DEFAULTS)
     c0 = (0xC0080002, 0)
@@ -136,13 +150,14 @@ def material_cmds(tex, mats):
     cmds = []
     for k in MATERIAL_ORDER:
         if k == "C0":
-            cmds.append((c0[0], (c0[1] & ~0xFFF) | tex))
+            w0 = unclamp(c0[0]) if wrap else c0[0]
+            cmds.append((w0, (c0[1] & ~0xFFF) | tex))
         elif k in state:
             cmds.append(state[k])
     return cmds
 
 
-def build_room_gfx(base, batches_by_tex, mats):
+def build_room_gfx(base, batches_by_tex, mats, wrap=()):
     """Room gfx block bytes (layout as vanilla: header, one leaf block, pad,
     empty display list, vertices, colours, the display list).
 
@@ -151,7 +166,7 @@ def build_room_gfx(base, batches_by_tex, mats):
     verts, colours_used = [], []
     dl = []
     for tex, batches in batches_by_tex.items():
-        dl.extend(material_cmds(tex, mats))
+        dl.extend(material_cmds(tex, mats, tex in wrap))
         dl.append((G_COL << 24, 0x0D000000))   # all the room's colours (as vanilla)
         for bverts, btris in batches:
             first = len(verts)
@@ -362,7 +377,7 @@ def build(m, report=None, mats=None):
         base = VBASE + _primary_size(bg, nrooms)
         for r in rooms:
             batches_by_tex, palette, _, _ = room_data[r.index]
-            verts, dl = build_room_gfx(base, batches_by_tex, mats)
+            verts, dl = build_room_gfx(base, batches_by_tex, mats, m.tex_wrap)
             data = room_bytes(base, verts, palette, dl)
             room_bytes_by_index[r.index] = data
             base += len(data)

@@ -1,0 +1,89 @@
+# Scenario "custom-tower-look" (2 copies): screenshots round the Tower for the look
+# pass (docs/plans/tower.md step 6): the halls, arenas, the Crown, a ladder tower,
+# the rings and the views out and down. Tower: Arena row 29, stage 0x3F = 63.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choose 825DDF58 29        # Tower
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 63 30
+log custom-tower-look: in the match
+wait 1500
+tp -1300 1250 -1300 45
+look 45 5
+wait 900
+shot look-hall1
+tp 0 1250 -1000 0
+look 0 10
+wait 900
+shot look-hall1-n
+tp -1500 1850 -1500 45
+look 45 0
+wait 900
+shot look-arena1
+tp -900 2450 -900 45
+look 45 5
+wait 900
+shot look-hall2
+tp -1000 3050 -1000 45
+look 45 5
+wait 900
+shot look-arena2
+tp -600 3550 -600 45
+look 45 5
+wait 900
+shot look-hall3
+tp -600 4150 -600 45
+look 45 10
+wait 900
+shot look-crown
+tp -2300 3050 0 90
+look 90 10
+wait 900
+shot look-wtower
+tp -2330 3050 0 90
+look 90 45
+wait 900
+shot look-wtower-up
+tp -2120 1270 -1600 0
+look 0 0
+wait 900
+shot look-ring1
+tp -2120 1270 -1000 90
+look 90 -15
+wait 900
+shot look-ring1-out
+tp 390 2470 2440 135
+look 135 -5
+wait 900
+shot look-ring2
+tp -2120 1270 1600 315
+look 315 35
+wait 900
+shot look-up-tower
+tp 2120 1270 -1000 270
+look 270 -50
+wait 900
+shot look-down
+tp 2300 4650 140 225
+look 225 -15
+wait 900
+shot look-perch
+tp -700 4150 -700 45
+look 45 25
+wait 900
+shot look-crystal
+log custom-tower-look: END
+signal host-done
+wait 2000

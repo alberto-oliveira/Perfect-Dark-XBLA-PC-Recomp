@@ -178,6 +178,10 @@ Each step ends with an export (`report.txt` free of new warnings) and a scripted
 6. **Look pass:** textures and lights from screenshots.
    - The `tower-handson` scenario: it takes you to the match start, with no simulants.
    - Then your hands-on test (visuals, flow, fun), with the friends release in mind.
+   - Done (`custom-tower-look`, 16 screenshots):
+     - The Skedar textures and the carved band clamp (PD's C0 texture command: bits 22-23 for s and 20-21 for t, 1 = clamp, 2 = mirror). Vanilla rooms map them once per face; tiled over our faces, their edges smeared into long streaks (the Crown's floor, the ladder posts). The new `Map.tex_wrap` (a set of texture numbers) makes a texture's clamped directions wrap. Other maps are unchanged.
+     - The sandstone walls 0x2E7/0x2E9 have a white fringe on one edge, so tiled they made white stripes every metre. The towers are now 0xA9 (plain sandstone). Hall 1 is 0x2CC (carved glyphs, mirrored), so it stands apart from the towers.
+     - The rock pillars: 0x222 (rough sandy rock). 0x28C is a narrow column with dark edges and striped them.
 7. **Cleanup and PR to `dev`:**
    - The probe map and scenario go to `tools/debug-bank/`.
    - `BLENDER.md` / `README.md` gain the new primitives (turned glass, slabs, `lift_at`, elevator `through`, unbreakable glass).

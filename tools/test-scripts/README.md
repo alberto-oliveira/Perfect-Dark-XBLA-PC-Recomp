@@ -273,6 +273,9 @@ current menu, and the selected option of an open dropdown.
   - The development scenarios (refinement steps, the elevator spike on Grid and on a
     test map, ladders, the ramp) are in `tools/debug-bank/spires-scenarios/`.
 - The Tower (row 29, stage 63; in development, `docs/plans/tower.md`):
+  - `tower-handson` (2+ copies): start a match on the Tower, then play by hand.
+  - `custom-tower-look` (2 copies): screenshots round the map (halls, arenas, the Crown,
+    a ladder tower, the rings, the views out and down) for the look.
   - `custom-tower-rings` (2 copies): every ladder of the W and S towers, both lifts,
     a bridge, round each ring, shooting out glass and steel.
   - `custom-tower-mech` (2 copies): the elevator to the Crown, the Crown ladder, a ladder
