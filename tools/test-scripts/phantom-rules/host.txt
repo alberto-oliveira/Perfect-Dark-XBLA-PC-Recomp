@@ -1,0 +1,27 @@
+# Scenario "phantom-rules" (2 copies): the host sets every pd_phantom_* setting away from its
+# default; the client must log the same values ("[phantom] joined: the host's rules"), and the
+# Wraith Strike's reach and damage are the host's on both PCs. Runs after lobby-host.txt.
+
+cvar pd_phantom_time 45
+cvar pd_phantom_souls 3
+cvar pd_phantom_soul_time 5
+cvar pd_phantom_speed 150
+cvar pd_phantom_punch_damage 4.5
+cvar pd_phantom_punch_range 120
+cvar pd_phantom_punch_blast small
+cvar pd_phantom_cloak 40
+cvar pd_phantom_shield 4
+cvar pd_phantom_pickup_orbs 2
+cvar pd_phantom_applier_kills false
+cvar pd_phantom_phase false
+cvar pd_phantom_wall_depth 120
+cvar pd_phantom_wall_sight false
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 6000
+signal done
+wait 2000
+log phantom-rules: END
