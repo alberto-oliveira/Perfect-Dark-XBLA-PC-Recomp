@@ -360,6 +360,18 @@ constexpr int kGoneFrames = 60;
 // tick runs while the game's clock is scaled for the ghost's speed (PdSlowMoveClock), so the
 // clock read there would run 30% fast.
 inline float g_dt60 = 1.0f;
+
+// The last ghost (this PC's numbering; -1 = none yet): a punch's blast outlives a cure by a
+// moment, and is still drawn as the ghost's.
+inline int g_last_ghost = -1;
+
+// Explosion fields (XBLA; explosion_create sub_821476E8 writes them): its type and its owner's
+// chr index.
+constexpr uint32_t kExplosionType = 980;   // u8
+constexpr uint32_t kExplosionOwner = 982;  // s8 chr index
+// The ghost's blasts are drawn in this colour (explosion_render's colour word, RGBA, which
+// multiplies the flames' texture: white = as made).
+constexpr uint32_t kBlastColour = 0x70E8FFFF;
 inline Watch g_watch;
 
 // Who would be the applier if player or simulant `n` became the ghost now: the owner of an orb

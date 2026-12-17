@@ -5326,6 +5326,18 @@ void PdPhantomFrame(uint8_t* base) {
     }
   }
   if (ph::g_watch.ghost >= 0) ph::g_watch.seen60 += dt60;
+  if (ph::g_watch.ghost >= 0) ph::g_last_ghost = ph::g_watch.ghost;
+  // TEMP_PHANTOM (P1): the ghost's damage and shield as this PC sees them, twice a second.
+  if (ph::g_watch.ghost >= 0 && pl::LoadU32(base, pl::kLevelFrames) % 30 == 0) {
+    const uint32_t gprop = PdSwapPropOf(base, ph::g_watch.ghost);
+    const uint32_t gchr = gprop ? GuestU32(base, gprop + 4) : 0;
+    if (gchr) {
+      REXLOG_INFO("[phantom] TEMP ghost {}: damage {:.2f}, shield {:.2f}, hidden {:08X}, fade {:02X}",
+                  PdSwapName(base, ph::g_watch.ghost), pl::LoadF32(base, gchr + pd::chr::kChrDamage),
+                  pl::LoadF32(base, gchr + ph::kChrShield), pl::LoadU32(base, gchr + pd::cham::kChrHidden),
+                  int(base[gchr + pd::cham::kChrCloakFade]));
+    }
+  }
   // A second ghost by accident: this PC's own one stops being it (quietly, no penalty), after a
   // moment (a hand-off overlaps the old ghost's cure by a frame or two).
   if (holders > 1 && ghost != 0 && ph::g_ghost.on && ph::g_ghost.frames > 60 && !ph::g_cure_due) {
@@ -5459,17 +5471,68 @@ double PdPhantomDamage(uint8_t* base, uint32_t chr, uint32_t gset, uint32_t atta
 bool PdPhantomBlastImmune(const uint8_t* base, uint32_t chr) {
   namespace ph = pd::phantom;
   if (ph::g_watch.ghost < 0) return false;
-  return PdPhantomNumberOfChr(base, chr) == ph::g_watch.ghost;
+  if (PdPhantomNumberOfChr(base, chr) != ph::g_watch.ghost) return false;
+  static uint32_t logged = 0;  // TEMP_PHANTOM: one line a second at most
+  const uint32_t frame = pd::player::LoadU32(base, pd::player::kLevelFrames);
+  if (frame > logged + 60 || frame < logged) {
+    logged = frame;
+    REXLOG_INFO("[phantom] TEMP blast on the ghost {}: no harm", PdSwapName(base, ph::g_watch.ghost));
+  }
+  return true;
 }
 
 // chr_get_cloak_alpha's result for `chr` (main.cpp's cloak hook chain): the ghost is always
 // partly see-through (pd_phantom_cloak), whatever it does.
+// The ghost is cloaked for real (the Chameleon's cloak device: PdHookChamCloak), as only a
+// cloaked body is drawn see-through; its alpha is then this steady value instead of the
+// cloak's shimmer (1-20, nearly invisible).
 int32_t PdPhantomAlpha(const uint8_t* base, uint32_t chr, int32_t alpha) {
   namespace ph = pd::phantom;
   if (ph::g_watch.ghost < 0 || ph::g_rules.cloak <= 0) return alpha;
   if (PdPhantomNumberOfChr(base, chr) != ph::g_watch.ghost) return alpha;
-  const int32_t most = std::max(1, 255 * (100 - ph::g_rules.cloak) / 100);
-  return std::min(alpha, most);
+  return std::max(1, 255 * (100 - ph::g_rules.cloak) / 100);
+}
+
+// explosion_render's colour word (`colour`, RGBA) for explosion `exp`: a ghost's punch blast
+// (the rules' type, owned by the ghost or the last one) is drawn pale cyan. Every PC draws
+// every explosion, with its owner as the explosion's message gave it.
+uint32_t PdPhantomBlastColour(const uint8_t* base, uint32_t exp, uint32_t colour) {
+  namespace ph = pd::phantom;
+  if (!exp || ph::g_last_ghost < 0 || ph::g_rules.punch_blast == 0) return colour;
+  const int owner = pd::chr::MpNumberOfChrIndex(base, int8_t(base[exp + ph::kExplosionOwner]));
+  static uint32_t last_exp = 0, last_type = 0;  // TEMP_PHANTOM: each explosion drawn while there is a ghost, once
+  if (exp != last_exp || base[exp + ph::kExplosionType] != last_type) {
+    last_exp = exp;
+    last_type = base[exp + ph::kExplosionType];
+    REXLOG_INFO("[phantom] TEMP explosion {:08X} drawn: type {}, owner {}, colour {:08X}", exp,
+                int(base[exp + ph::kExplosionType]), owner >= 0 ? PdSwapName(base, owner) : "?", colour);
+  }
+  if (base[exp + ph::kExplosionType] != ph::g_rules.punch_blast) return colour;
+  if (owner < 0) {
+    // Made on another PC: its message doesn't give the owner here. A blast of this type next
+    // to the ghost is the ghost's.
+    namespace pl = pd::player;
+    const uint32_t eprop = pl::LoadU32(base, exp);  // explosion->prop
+    const uint32_t gprop = PdSwapPropOf(base, ph::g_watch.ghost >= 0 ? ph::g_watch.ghost : ph::g_last_ghost);
+    if (!eprop || !gprop) return colour;
+    const pl::Vec e = pl::LoadVec(base, eprop + pl::kPropPos), g = pl::LoadVec(base, gprop + pl::kPropPos);
+    const float dx = e.x - g.x, dy = e.y - g.y, dz = e.z - g.z;
+    if (dx * dx + dy * dy + dz * dz > 250.0f * 250.0f) return colour;
+  } else if (owner != ph::g_last_ghost && owner != ph::g_watch.ghost) {
+    return colour;
+  }
+  if (colour != 0xFFFFFFFF) return colour;  // night vision and the like keep theirs
+  static uint32_t tinted = 0;  // TEMP_PHANTOM: one line a blast
+  if (exp != tinted) REXLOG_INFO("[phantom] TEMP explosion {:08X} tinted (owner {})", exp, owner);
+  tinted = exp;
+  return ph::kBlastColour;
+}
+
+// The radar (PdHookChamRadar: `chr` the player it is about to skip for being cloaked): the
+// ghost always shows.
+bool PdPhantomOnRadar(const uint8_t* base, uint32_t chr) {
+  namespace ph = pd::phantom;
+  return ph::g_watch.ghost >= 0 && PdPhantomNumberOfChr(base, chr) == ph::g_watch.ghost;
 }
 
 // mpstats_record_death's entry (every PC, every death; chr indexes): queued for the tick.
@@ -5838,6 +5901,7 @@ void PdPhantomPlayerTick(PPCContext& ctx, uint8_t* base) {
     }
   }
   ph::g_speed_factor = ph::g_ghost.on && alive ? float(ph::g_rules.speed) / 100.0f : 1.0f;
+
 
   // The Hands leave the inventory once out of the hands (or the player is dead).
   if (ph::g_remove_hands && !ph::g_ghost.on && (!alive || base[me + ph::kPlayerWeapon] != ph::kHands)) {

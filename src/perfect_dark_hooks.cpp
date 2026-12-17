@@ -103,6 +103,8 @@ void PdPhantomDeathRecord(uint8_t* base, int32_t attacker, int32_t victim);
 double PdPhantomDamage(uint8_t* base, uint32_t chr, uint32_t gset, uint32_t attacker_prop, double damage);
 bool PdPhantomBlastImmune(const uint8_t* base, uint32_t chr);
 int32_t PdPhantomAlpha(const uint8_t* base, uint32_t chr, int32_t alpha);
+bool PdPhantomOnRadar(const uint8_t* base, uint32_t chr);
+uint32_t PdPhantomBlastColour(const uint8_t* base, uint32_t exp, uint32_t colour);
 uint32_t PdSwapPickupAmount(const uint8_t* base, uint32_t obj, uint32_t rounds);
 uint32_t PdSlowChargeDrain(uint8_t* base, uint32_t hand, uint32_t loaded, uint32_t level);
 void PdSlowMoveClock(uint8_t* base);
@@ -1274,7 +1276,10 @@ void PdHookChamCloak(PPCRegister& r31) {
     sniper::g_local_camo = camo;
   }
   sniper::g_camo = camo;  // for the RCP120 check just after, in the same tick
-  if (!cham::Holds(base, r31.u32) && !camo) return;
+  // The Phantom's ghost (whoever holds the Wraith Hands) is cloaked too, all the time
+  // (pd_phantom_cloak 0 = not at all).
+  const bool ghost = base[r31.u32 + pd::phantom::kPlayerWeapon] == pd::phantom::kHands && pd::phantom::g_rules.cloak > 0;
+  if (!cham::Holds(base, r31.u32) && !camo && !ghost) return;
   const uint32_t at = r31.u32 + cham::kPlayerDevices;
   pd::player::StoreU32(base, at, pd::player::LoadU32(base, at) | cham::kDeviceCloakRcp120);
 }
@@ -1284,6 +1289,7 @@ void PdHookChamCloak(PPCRegister& r31) {
 // 0x8217D0D4). Any other weapon gets there as before (so a weapon change ends the cloak).
 // A sniper in camo jumps too; without the camo the game turns its device off.
 bool PdHookChamKeepCloak(PPCRegister& r11) {
+  if (r11.u32 == pd::phantom::kHands && pd::phantom::g_rules.cloak > 0) return true;  // the ghost
   return r11.u32 == pd::cham::kWeapon || (r11.u32 == pd::sniper::kWeapon && pd::sniper::g_camo);
 }
 
@@ -1292,6 +1298,7 @@ bool PdHookChamKeepCloak(PPCRegister& r11) {
 // The sniper too (its device is only on in camo).
 void PdHookChamAsRcp(PPCRegister& r9) {
   if (r9.u32 == pd::cham::kWeapon || r9.u32 == pd::sniper::kWeapon) r9.u64 = pd::cham::kRcp120;
+  if (r9.u32 == pd::phantom::kHands && pd::phantom::g_rules.cloak > 0) r9.u64 = pd::cham::kRcp120;  // the ghost
 }
 
 // chr_uncloak_temporarily (sub_82108B90) as it sets the reveal (`sth r11,730(r31)` at
@@ -1300,6 +1307,11 @@ void PdHookChamReveal(PPCRegister& r11, PPCRegister& r31) {
   namespace cham = pd::cham;
   uint8_t* base = HookBase();
   const int n = cham::PlayerNumberOfChr(base, r31.u32);
+  // The Phantom's ghost never shows: its punches don't uncloak it.
+  if (n >= 0 && base[pd::player::Player(base, n) + pd::phantom::kPlayerWeapon] == pd::phantom::kHands) {
+    r11.u64 = 0;
+    return;
+  }
   const bool holds = n >= 0 ? cham::Holds(base, pd::player::Player(base, n)) : cham::BotHolds(base, r31.u32);
   if (!holds) return;
   r11.u64 = uint32_t(std::max(1, cham::g_rules.reveal_ms * 60 / 1000));
@@ -1320,8 +1332,9 @@ void PdHookChamAttack(PPCRegister& r26, PPCRegister& r27, PPCRegister& r31) {
 
 // The radar (sub_821F5D10) where it skips a cloaked player (0x821F5FBC; r9 = the cloak
 // bit): during this PC's Sonar Pulse every player shows on the radar, cloaked or not.
-void PdHookChamRadar(PPCRegister& r9) {
-  if (pd::cham::g_sonar_left60 > 0.0f) r9.u64 = 0;
+// r11 = the chr: the Phantom's ghost always shows (main.cpp PdPhantomOnRadar).
+void PdHookChamRadar(PPCRegister& r9, PPCRegister& r11) {
+  if (pd::cham::g_sonar_left60 > 0.0f || PdPhantomOnRadar(HookBase(), r11.u32)) r9.u64 = 0;
 }
 
 // chr_get_cloak_alpha (sub_821092E8; r3 = the chr at its start, the alpha at its end,
@@ -1636,6 +1649,12 @@ bool PdHookPhantomBotInvTick(PPCRegister& r3) { return PdPhantomBotInvLocked(Hoo
 // chr_damage_by_explosion's entry (sub_8212DF58, r3 = the chr): the ghost takes no harm from
 // explosions (main.cpp PdPhantomBlastImmune): true returns at once.
 bool PdHookPhantomBlast(PPCRegister& r3) { return PdPhantomBlastImmune(HookBase(), r3.u32); }
+
+// explosion_render (sub_8214A1A8) as it stores its colour word (`stw r11,0(r30)` at
+// 0x8214A48C; r11 = the colour, r23 = the explosion): a ghost's blast is pale cyan.
+void PdHookPhantomBlastColour(PPCRegister& r11, PPCRegister& r23) {
+  r11.u64 = PdPhantomBlastColour(HookBase(), r23.u32, r11.u32);
+}
 
 void PdHookSwapMineMade(PPCRegister& r30) {
   PdSwapMineMade(HookBase(), r30.u32);

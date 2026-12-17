@@ -1,0 +1,27 @@
+# Scenario "phantom-r2", client: made the ghost, stands still while the host shoots it.
+# Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 5000
+tp -850 -600 602
+look 270 0
+wait 500
+signal placed
+waitsignal orbed 1 60
+wait 800
+aimat Zqhost -40
+wait 400
+shot r2-client-ghost-view
+waitsignal rocketed 1 90
+tp near Zqhost 60
+aimat Zqhost -40
+wait 300
+signal punch
+trig 0 255 100
+wait 150
+shot r2-client-blast
+waitsignal done 1 60
+pos client-end
+log phantom-r2: END
