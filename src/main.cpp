@@ -5147,7 +5147,7 @@ REXCVAR_DEFINE_INT32(pd_phantom_orb_speed, 700, "PerfectDark",
 REXCVAR_DEFINE_STRING(pd_phantom_ghost_view, "slayer", "PerfectDark",
                       "Phantom: how the ghost sees (this PC): slayer (the Slayer rocket's picture, in cyan), xray, off");
 REXCVAR_DEFINE_INT32(pd_phantom_ray_length, 300, "PerfectDark", "Phantom: the length of an orb's ray, units (this PC)");
-REXCVAR_DEFINE_INT32(pd_phantom_ray_width, 400, "PerfectDark",
+REXCVAR_DEFINE_INT32(pd_phantom_ray_width, 250, "PerfectDark",
                      "Phantom: the width of an orb's ray, % of the Laser's beam (this PC)");
 // TEMP_PHANTOM: cures this PC's ghost at once (phantom-phase: a cure inside a wall).
 REXCVAR_DEFINE_BOOL(pd_phantom_test_cure, false, "PerfectDark", "TEMP_PHANTOM: cure this PC's ghost now");
@@ -5420,6 +5420,10 @@ void PdPhantomFrame(uint8_t* base) {
     const float moved = std::fabs(at.x - o.last_at.x) + std::fabs(at.y - o.last_at.y) + std::fabs(at.z - o.last_at.z);
     o.last_at = at;
     o.still_frames = moved < 0.5f ? o.still_frames + 1 : 0;
+    if (ph::g_orb_model && o.still_frames == 0 && !ph::StuckIn(base, o)) {
+      const uint32_t proj = pl::LoadU32(base, o.obj + ph::kObjProjectile);
+      if (proj) ph::PointAlong(base, o.obj, pl::LoadVec(base, proj + ph::kProjSpeed));  // nose first
+    }
     // TEMP_PHANTOM (ray): where each orb in flight is, 4 times a second.
     if (pl::LoadU32(base, pl::kLevelFrames) % 15 == 0 && o.still_frames == 0) {
       const uint32_t tproj = pl::LoadU32(base, o.obj + ph::kObjProjectile);
@@ -5495,7 +5499,14 @@ void PdPhantomOrbMade(uint8_t* base, uint32_t obj) {
     pl::StoreVec(base, proj + ph::kProjAccel, pl::Vec{0.0f, 0.0f, 0.0f});
     pl::StoreF32(base, proj + ph::kProjMissileYAccel, 0.0f);
   }
-  pl::StoreU32(base, obj + ph::kObjFlags2, pl::LoadU32(base, obj + ph::kObjFlags2) | ph::kObjFlag2Invisible);
+  if (proj && ph::g_orb_model) {
+    // The rocket (pd_phantom.h, PointAlong): no spin, nose first.
+    ph::StopSpin(base, proj);
+    ph::PointAlong(base, obj, pl::LoadVec(base, proj + ph::kProjSpeed));
+  } else {
+    // The remote mine's ball: hidden, only its ray shows.
+    pl::StoreU32(base, obj + ph::kObjFlags2, pl::LoadU32(base, obj + ph::kObjFlags2) | ph::kObjFlag2Invisible);
+  }
   // A simulant's throw (chraction's) is a lob aimed with gravity in mind: it keeps its gravity
   // and speed (the ray follows its arc). Players' fly straight.
   if (proj && o.owner >= 8) {

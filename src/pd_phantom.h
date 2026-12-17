@@ -258,20 +258,51 @@ inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, Alloc alloc)
   pl::StoreU32(base, hands + kDefAmmo + 4, 0);
 }
 
-// The orbs' own model (tools/models/make_phantom.py, in the override folder): model number
-// kOrbModel, a solo-only object of a gun's scale, loads the orb's file. Without the files the
-// orbs keep the remote mine's model.
+// The orbs' own model (tools/models/make_phantom.py, in the override folder): the Rocket
+// Launcher's rocket in glowing cyan. Model number kOrbModel, a solo-only object of a gun's
+// scale, loads the orb's file. Without the files the orbs keep the remote mine's model, and
+// are hidden in flight (only their ray shows).
 constexpr uint32_t kOrbModel = 0x1A6;
 constexpr uint16_t kOrbFile = 0x293, kOrbMesh = 0x294;
 constexpr uint32_t kMineModel = 0x115;
 constexpr uint32_t kModelStates = 0x825F42E8;  // 8 bytes a model: u32 loaded, u16 file id, u16 scale
+inline bool g_orb_model = false;               // the rocket model is in use
 
 inline bool InstallOrbModel(uint8_t* base, bool have_files) {
   if (!have_files || !g_func_haunt) return false;
   pl::StoreS16(base, kModelStates + kOrbModel * 8 + 4, int16_t(kOrbFile));
   pl::StoreS16(base, kModelStates + kOrbModel * 8 + 6, pl::LoadS16(base, kModelStates + kMineModel * 8 + 6));
   pl::StoreU32(base, g_func_haunt + kThrowModel, kOrbModel);
+  g_orb_model = true;
   return true;
+}
+
+// A rocket flies nose first. A thrown object turns each tick by its projectile's spin matrix
+// (propobj.c: realrot = realrot x projectile->mtx): the orb's is made the identity (no spin),
+// and its realrot (obj+0x1C, three rows: the model's x, y and z axes in the world, each as long
+// as the object's scale) is set so its z axis (the rocket's nose) points along its flight.
+constexpr uint32_t kObjRealRot = 0x1C;
+constexpr uint32_t kProjSpinMtx = 0x20;  // Mtxf (4 x 4 floats)
+
+inline void StopSpin(uint8_t* base, uint32_t proj) {
+  for (uint32_t k = 0; k < 16; ++k) pl::StoreF32(base, proj + kProjSpinMtx + k * 4, k % 5 == 0 ? 1.0f : 0.0f);
+}
+
+inline void PointAlong(uint8_t* base, uint32_t obj, pl::Vec v) {
+  const float len = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+  if (len < 0.001f) return;
+  const pl::Vec z{v.x / len, v.y / len, v.z / len};
+  // x = up x z (level, to the side), y = z x x (up, as far as the flight allows).
+  pl::Vec x{z.z, 0.0f, -z.x};
+  const float xl = std::sqrt(x.x * x.x + x.z * x.z);
+  x = xl > 0.001f ? pl::Vec{x.x / xl, 0.0f, x.z / xl} : pl::Vec{1.0f, 0.0f, 0.0f};  // straight up or down
+  const pl::Vec y{z.y * x.z - z.z * x.y, z.z * x.x - z.x * x.z, z.x * x.y - z.y * x.x};
+  const pl::Vec row0 = pl::LoadVec(base, obj + kObjRealRot);
+  const float scale = std::sqrt(row0.x * row0.x + row0.y * row0.y + row0.z * row0.z);
+  const pl::Vec rows[3] = {x, y, z};
+  for (uint32_t r = 0; r < 3; ++r) {
+    pl::StoreVec(base, obj + kObjRealRot + r * 12, pl::Vec{rows[r].x * scale, rows[r].y * scale, rows[r].z * scale});
+  }
 }
 
 // The punch's damage and reach follow the rules (written each frame).
@@ -371,7 +402,7 @@ inline uint32_t RayBeam(int i) { return g_ray_pool + uint32_t(i) * kRayBeamSize;
 inline bool IsRay(uint32_t beam) { return g_ray_pool && beam >= g_ray_pool && beam < RayBeam(kRayBeams); }
 // This PC's look of the rays (pd_phantom_ray_length / _width; not the host's).
 inline float g_ray_length = 300.0f;
-inline int g_ray_width = 400;            // % of the Laser's beam width
+inline int g_ray_width = 250;            // % of the Laser's beam width
 constexpr uint32_t kRayColour = 0x70E8FF;  // the Phantom's cyan (as its blasts)
 
 // ---- The ghost's view ------------------------------------------------------------------------
