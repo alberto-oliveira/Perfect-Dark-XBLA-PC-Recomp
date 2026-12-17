@@ -1779,26 +1779,6 @@ registers = ["r30"]
 
 # The Swap Mine's pickup amount: in the Chronos hook at 0x8220CD60 (PdHookPickupAmount).
 
-# ---- The Cuckoo (src/pd_cuckoo.h) ------------------------------------------------------------
-# Its eggs: the Swap Mine's maker hook above (PdHookSwapMineMade) also counts them. Its
-# punches: the chr_damage entry hook (PdHookCustomPower).
-# The death drop sub_82221C10's loop over the weapons (r31 = the weapon, 1..93), at `mr
-# r3,r31` before its "has it" check: the Cuckoo Clock is never dropped (true = on to the next
-# weapon, the loop's continue at 0x82221D50).
-[[midasm_hook]]
-address = 0x82221C94
-name = "PdHookCuckooNoDrop"
-registers = ["r31"]
-jump_address_on_true = 0x82221D50
-
-# botinv_tick's entry (sub_820CC318; r3 = the chr): a simulant carrying the Cuckoo Clock
-# keeps it (its weapon choice is skipped meanwhile: PdHookCuckooBotInvTick).
-[[midasm_hook]]
-address = 0x820CC318
-name = "PdHookCuckooBotInvTick"
-registers = ["r3"]
-return_on_true = true
-
 # bot_check_pickups (sub_820C3400): `cmplwi r11,31` after loading the weapon object's
 # number: a placed Swap Mine is skipped like a thrown remote mine (PdHookSwapBotCollect).
 [[midasm_hook]]
@@ -1807,6 +1787,34 @@ name = "PdHookSwapBotCollect"
 registers = ["r10", "r11"]
 
 # ---- The Phantom (src/pd_phantom.h) ------------------------------------------------------------
+# Its orbs: the Swap Mine's maker hook above (PdHookSwapMineMade) also counts them. Exorcise
+# and the ghost's punches: the chr_damage entry hook (PdHookCustomPower). Its see-through
+# ghost: the Chameleon's cloak alpha hooks (PdHookChamCloakAlpha).
+# The death drop sub_82221C10's loop over the weapons (r31 = the weapon, 1..93), at `mr
+# r3,r31` before its "has it" check: the Wraith Hands are never dropped (true = on to the next
+# weapon, the loop's continue at 0x82221D50).
+[[midasm_hook]]
+address = 0x82221C94
+name = "PdHookPhantomNoDrop"
+registers = ["r31"]
+jump_address_on_true = 0x82221D50
+
+# botinv_tick's entry (sub_820CC318; r3 = the chr): a simulant ghost keeps its Wraith Hands
+# (its weapon choice is skipped meanwhile: PdHookPhantomBotInvTick).
+[[midasm_hook]]
+address = 0x820CC318
+name = "PdHookPhantomBotInvTick"
+registers = ["r3"]
+return_on_true = true
+
+# chr_damage_by_explosion sub_8212DF58's entry (r3 = the chr): the ghost takes no harm from
+# explosions (true returns at once: PdHookPhantomBlast).
+[[midasm_hook]]
+address = 0x8212DF58
+name = "PdHookPhantomBlast"
+registers = ["r3"]
+return_on_true = true
+
 # bwalk_try_delta_nopush sub_82102520 at `cmpwi cr6,r30,1` (0x82102788; r30 = the collision
 # result, 1 = none; dstpos at 112(r1), dstrooms at 128(r1)), reached after the volume tests
 # of a real move: a ghost's move through a wall is let through (PdHookPhantomPhase).

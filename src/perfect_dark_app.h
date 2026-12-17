@@ -61,7 +61,7 @@
 #include "pd_chameleon.h"      // the Chameleon: its Sonar Pulse markers
 #include "pd_swap.h"           // the Swap Mine: its charge and markers
 #include "pd_sniper.h"         // the sniper: its secondary's name
-#include "pd_cuckoo.h"         // the Cuckoo: the carrier's countdown, the carriers' markers
+#include "pd_phantom.h"        // the Phantom: the ghost's clock and souls, the soul sight
 #include "pd_aim_sens.h"       // aim sensitivity: slower mouse turn while aiming / zoomed
 #include "pd_stages.h"         // pd_solo_stages: the solo mission stages as arenas
 #include "pd_custom_maps.h"    // custom maps: new stages in free test slots
@@ -5497,17 +5497,17 @@ class PerfectDarkApp : public rex::ReXApp {
     const bool thermal = OverrideText(mem, pd::sniper::kTextThermal, thermal_text.c_str());
     REXLOG_INFO("[custom] sniper secondary: text 0x{:04X} = \"{}\"{}", pd::sniper::kTextThermal,
                 pd::sniper::kThermalName, thermal ? "" : " FAILED (text id not loaded)");
-    // The Cuckoo's two throws and the Cuckoo Clock's punch (pd_cuckoo.h): solo-only texts.
+    // The Phantom's two functions and the Wraith Hands' punch (pd_phantom.h): solo-only texts.
     static const struct {
       uint16_t tid;
       const char* name;
-    } kCuckooTexts[] = {{pd::cuckoo::kTextEgg, pd::cuckoo::kEggName},
-                        {pd::cuckoo::kTextBrood, pd::cuckoo::kBroodName},
-                        {pd::cuckoo::kTextPass, pd::cuckoo::kPassName}};
-    for (const auto& t : kCuckooTexts) {
+    } kPhantomTexts[] = {{pd::phantom::kTextHaunt, pd::phantom::kHauntName},
+                         {pd::phantom::kTextExorcise, pd::phantom::kExorciseName},
+                         {pd::phantom::kTextPunch, pd::phantom::kPunchName}};
+    for (const auto& t : kPhantomTexts) {
       const std::string text = std::string(t.name) + "\n";
       const bool ok = OverrideText(mem, t.tid, text.c_str());
-      REXLOG_INFO("[custom] Cuckoo function: text 0x{:04X} = \"{}\"{}", t.tid, t.name,
+      REXLOG_INFO("[custom] Phantom function: text 0x{:04X} = \"{}\"{}", t.tid, t.name,
                   ok ? "" : " FAILED (text id not loaded)");
     }
   }
@@ -7245,101 +7245,93 @@ class PerfectDarkApp : public rex::ReXApp {
     draw->AddText(font, size, ImVec2(min.x + pad.x, min.y + pad.y), IM_COL32(210, 255, 200, 255), text);
   }
 
-  // The Cuckoo (pd_cuckoo.h). A carrier sees its Clock's time: a walnut-and-brass box at the
-  // top with a dial whose hand runs down, blinking red for the last 3 seconds, and (for its
-  // first seconds) how to get rid of it. A note under it says who cuckooed you, or who you
-  // passed it to. Everyone sees the other carriers: a small brass clock face over each, with
-  // how far they are, at any distance and through walls (a carrier is a walking bomb).
-  static void DrawCuckoo() {
-    namespace ck = pd::cuckoo;
-    const float fuse = ck::g_hud_fuse.load();
-    const float full = std::max(ck::g_hud_fuse_full.load(), 0.1f);
-    const float note = ck::g_hud_note.load();
-    std::string note_text;
-    std::vector<ck::CarrierMark> marks;
+  // The Phantom (pd_phantom.h).
+  //   - The ghost sees its clock and souls in a pale box at the top ("SOULS 1/2  42 s"), a cold
+  //     vignette round the picture that pulses faster as its time runs out, and (soul sight)
+  //     a small mark over every other player, through walls.
+  //   - Everyone else sees "A GHOST WALKS: <name>  42 s" and a mark over the ghost.
+  //   - A note under the box for a moment ("Haunted by ...", "SOUL 1/2", "CURED!").
+  static void DrawPhantom() {
+    namespace ph = pd::phantom;
+    const float left = ph::g_hud_left.load();
+    const float other_left = ph::g_hud_other_left.load();
+    const float note = ph::g_hud_note.load();
+    std::string note_text, other_name;
+    std::vector<ph::Mark> marks;
     {
-      std::lock_guard<std::mutex> lock(ck::g_hud_mutex);
-      note_text = ck::g_hud_note_text;
-      marks = ck::g_hud_marks;
+      std::lock_guard<std::mutex> lock(ph::g_hud_mutex);
+      note_text = ph::g_hud_note_text;
+      other_name = ph::g_hud_other_name;
+      marks = ph::g_hud_marks;
     }
-    if (fuse <= 0.0f && note <= 0.0f && marks.empty()) return;
+    if (left <= 0.0f && other_left <= 0.0f && note <= 0.0f && marks.empty()) return;
     ImGuiIO& io = ImGui::GetIO();
     const PictureRect pic = PicturePixels(io);
     const float scale = pic.h / 720.0f;
     ImFont* font = ImGui::GetFont();
     ImDrawList* draw = ImGui::GetForegroundDrawList();
-    const ImU32 brass = IM_COL32(232, 184, 88, 240), walnut = IM_COL32(52, 30, 14, 200);
-    const ImU32 cream = IM_COL32(255, 240, 210, 255), red = IM_COL32(255, 64, 48, 255);
-    // A clock face: a brass ring, 12 ticks, one hand at `turn` (0..1 from twelve, clockwise).
-    auto dial = [&](ImVec2 c, float r, float turn, ImU32 ring) {
-      draw->AddCircleFilled(c, r, IM_COL32(250, 236, 200, 230), 24);
-      draw->AddCircle(c, r, ring, 24, 2.0f * scale);
-      for (int k = 0; k < 12; ++k) {
-        const float a = 6.2831853f * float(k) / 12.0f;
-        const ImVec2 d(std::sin(a), -std::cos(a));
-        draw->AddLine(ImVec2(c.x + d.x * r * 0.78f, c.y + d.y * r * 0.78f), ImVec2(c.x + d.x * r * 0.92f, c.y + d.y * r * 0.92f),
-                      IM_COL32(60, 36, 16, 255), 1.0f * scale);
-      }
-      const float a = 6.2831853f * turn;
-      draw->AddLine(c, ImVec2(c.x + std::sin(a) * r * 0.72f, c.y - std::cos(a) * r * 0.72f), IM_COL32(40, 20, 8, 255),
-                    2.0f * scale);
-      draw->AddCircleFilled(c, 1.8f * scale, IM_COL32(40, 20, 8, 255), 8);
-    };
-    float below = pic.y + 90.0f * scale;  // where the note goes
-    if (fuse > 0.0f) {
-      const bool last = fuse <= 3.0f;
-      const bool blink = last && std::fmod(fuse, 0.5f) < 0.25f;
-      char text[64];
-      std::snprintf(text, sizeof(text), "CUCKOO CLOCK  %.1f", fuse);
-      const float size = 28.0f * scale;
+    const ImU32 cyan = IM_COL32(150, 240, 255, 240), dusk = IM_COL32(10, 24, 34, 200);
+    const ImU32 pale = IM_COL32(225, 250, 255, 255), red = IM_COL32(255, 90, 80, 255);
+    // A centred box of text at `y`; returns its bottom.
+    auto box = [&](float y, const char* text, float size, ImU32 border, ImU32 colour) {
       const ImVec2 extent = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text);
-      const float r = extent.y * 0.62f;
-      const ImVec2 pad(14.0f * scale, 7.0f * scale);
-      const float width = r * 2.0f + 10.0f * scale + extent.x;
-      const ImVec2 min(pic.x + (pic.w - width) * 0.5f - pad.x, pic.y + 90.0f * scale);
-      const ImVec2 max(min.x + width + pad.x * 2.0f, min.y + extent.y + pad.y * 2.0f);
-      draw->AddRectFilled(min, max, walnut, 5.0f * scale);
-      draw->AddRect(min, max, blink ? red : brass, 5.0f * scale, 0, 2.0f * scale);
-      dial(ImVec2(min.x + pad.x + r, (min.y + max.y) * 0.5f), r, 1.0f - fuse / full, blink ? red : brass);
-      draw->AddText(font, size, ImVec2(min.x + pad.x + r * 2.0f + 10.0f * scale, min.y + pad.y), blink ? red : cream, text);
-      below = max.y + 8.0f * scale;
-      if (full - fuse < 4.0f) {
-        const char* hint = "Punch someone to pass it on!";
-        const float hsize = 18.0f * scale;
-        const ImVec2 hext = font->CalcTextSizeA(hsize, FLT_MAX, 0.0f, hint);
-        draw->AddText(font, hsize, ImVec2(pic.x + (pic.w - hext.x) * 0.5f, below), cream, hint);
-        below += hext.y + 6.0f * scale;
-      }
-    }
-    if (note > 0.0f && !note_text.empty()) {
-      const float size = 20.0f * scale;
-      const ImVec2 extent = font->CalcTextSizeA(size, FLT_MAX, 0.0f, note_text.c_str());
-      const ImVec2 pad(10.0f * scale, 4.0f * scale);
-      const ImVec2 min(pic.x + (pic.w - extent.x) * 0.5f - pad.x, below);
+      const ImVec2 pad(14.0f * scale, 6.0f * scale);
+      const ImVec2 min(pic.x + (pic.w - extent.x) * 0.5f - pad.x, y);
       const ImVec2 max(min.x + extent.x + pad.x * 2.0f, min.y + extent.y + pad.y * 2.0f);
-      draw->AddRectFilled(min, max, walnut, 4.0f * scale);
-      draw->AddText(font, size, ImVec2(min.x + pad.x, min.y + pad.y), brass, note_text.c_str());
+      draw->AddRectFilled(min, max, dusk, 5.0f * scale);
+      draw->AddRect(min, max, border, 5.0f * scale, 0, 2.0f * scale);
+      draw->AddText(font, size, ImVec2(min.x + pad.x, min.y + pad.y), colour, text);
+      return max.y;
+    };
+    float below = pic.y + 90.0f * scale;
+    if (left > 0.0f) {
+      // The vignette: a cold band round the picture, pulsing once every 2 s, faster below 10 s.
+      const float period = left < 10.0f ? 0.25f + left * 0.075f : 2.0f;
+      const float pulse = 0.5f + 0.5f * std::sin(6.2831853f * float(ImGui::GetTime()) / period);
+      const int alpha = int(70.0f + 70.0f * pulse);
+      const float band = 60.0f * scale;
+      const ImU32 edge = IM_COL32(60, 170, 220, alpha), clear = IM_COL32(60, 170, 220, 0);
+      const ImVec2 a(pic.x, pic.y), b(pic.x + pic.w, pic.y + pic.h);
+      draw->AddRectFilledMultiColor(a, ImVec2(b.x, a.y + band), edge, edge, clear, clear);
+      draw->AddRectFilledMultiColor(ImVec2(a.x, b.y - band), b, clear, clear, edge, edge);
+      draw->AddRectFilledMultiColor(a, ImVec2(a.x + band, b.y), edge, clear, clear, edge);
+      draw->AddRectFilledMultiColor(ImVec2(b.x - band, a.y), b, clear, edge, edge, clear);
+      const bool last = left <= 5.0f;
+      const bool blink = last && std::fmod(left, 0.5f) < 0.25f;
+      char text[64];
+      std::snprintf(text, sizeof(text), "SOULS %d/%d   %.0f s", ph::g_hud_souls.load(), ph::g_hud_needed.load(),
+                    std::ceil(left));
+      below = box(below, text, 28.0f * scale, blink ? red : cyan, blink ? red : pale) + 8.0f * scale;
+    } else if (other_left > 0.0f && !other_name.empty()) {
+      char text[96];
+      std::snprintf(text, sizeof(text), "A GHOST WALKS: %s   %.0f s", other_name.c_str(), std::ceil(other_left));
+      below = box(below, text, 20.0f * scale, cyan, pale) + 8.0f * scale;
     }
-    // The other carriers (as the Chameleon's sonar marks players: pd::cham::Marker).
+    if (note > 0.0f && !note_text.empty()) box(below, note_text.c_str(), 20.0f * scale, dusk, cyan);
+    // The marks (as the Chameleon's sonar marks players: pd::cham::Marker): a ring over the
+    // ghost, a small dot over each soul the ghost could take.
     const float half_w = pic.w * 0.5f, half_h = pic.h * 0.5f;
     const float cx = pic.x + half_w, cy = pic.y + half_h;
-    const float edge = 22.0f * scale;
-    for (const ck::CarrierMark& m : marks) {
+    const float edge_px = 22.0f * scale;
+    for (const ph::Mark& m : marks) {
       float px = cx + m.x * half_h;
       float py = cy - m.y * half_h;
       if (m.behind) {
-        px = m.x >= 0.0f ? pic.x + pic.w - edge : pic.x + edge;
-        py = pic.y + pic.h - edge * 2.0f;
+        px = m.x >= 0.0f ? pic.x + pic.w - edge_px : pic.x + edge_px;
+        py = pic.y + pic.h - edge_px * 2.0f;
       }
-      px = std::clamp(px, pic.x + edge, pic.x + pic.w - edge);
-      py = std::clamp(py, pic.y + edge, pic.y + pic.h - edge) - 34.0f * scale;  // over the head
-      const float r = 10.0f * scale;
-      dial(ImVec2(px, py), r, std::fmod(m.seen, 1.0f), brass);  // the hand goes round once a second
+      px = std::clamp(px, pic.x + edge_px, pic.x + pic.w - edge_px);
+      py = std::clamp(py, pic.y + edge_px, pic.y + pic.h - edge_px) - 34.0f * scale;  // over the head
+      if (m.ghost) {
+        draw->AddCircle(ImVec2(px, py), 9.0f * scale, cyan, 20, 2.5f * scale);
+      } else {
+        draw->AddCircleFilled(ImVec2(px, py), 5.0f * scale, IM_COL32(200, 245, 255, 200), 12);
+      }
       char label[24];
       std::snprintf(label, sizeof(label), "%.0f m", m.metres);
       const float dsize = 13.0f * scale;
       const ImVec2 dext = font->CalcTextSizeA(dsize, FLT_MAX, 0.0f, label);
-      draw->AddText(font, dsize, ImVec2(px - dext.x * 0.5f, py + r + 2.0f * scale), brass, label);
+      draw->AddText(font, dsize, ImVec2(px - dext.x * 0.5f, py + 11.0f * scale), cyan, label);
     }
   }
 
@@ -11429,7 +11421,7 @@ inline void PerfectDarkInputTracker::OnDraw(ImGuiIO& /*io*/) {
   PerfectDarkApp::DrawChameleonSonar();
   PerfectDarkApp::TickGiveUpKey(app_ && app_->HasWindowFocus());
   PerfectDarkApp::DrawSwap();
-  PerfectDarkApp::DrawCuckoo();
+  PerfectDarkApp::DrawPhantom();
   PerfectDarkApp::TickFacePick(app_ && app_->HasWindowFocus());
   PerfectDarkApp::DrawFacePick();
   PerfectDarkApp::TickControllerPrompts();

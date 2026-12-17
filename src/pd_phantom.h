@@ -1,0 +1,466 @@
+// Perfect Dark XBLA PC Recomp - the Phantom (weapon 0x43) and its Wraith Hands (weapon 0x45).
+//
+// The Phantom fires a slow orb. Whoever it hits becomes THE GHOST (one at a time in a match):
+//   - The ghost's hands hold the Wraith Hands (weapon 0x45, made from the Combat Knife): it
+//     can't put them away and can only punch, but its punches are strong and each one that
+//     lands sets off a small coloured blast at the victim (pd_phantom_punch_blast).
+//   - The ghost moves faster, gets a full shield, takes no harm from explosions, is partly
+//     see-through (a cloak that never drops), is always on the radar, and walks through walls
+//     (never through floors, never out of the stage: main.cpp PdPhantomPhase).
+//   - It has a clock (pd_phantom_time). Each kill it makes is a SOUL (and adds a little time).
+//     With enough souls (pd_phantom_souls) it is cured: its weapons come back, and the player
+//     who gave the last soul comes back from the dead as the next ghost. If the clock runs
+//     out first, the ghost dies, and the kill goes to whoever made it a ghost (the "applier").
+//   - Exorcise (the Phantom's secondary): a shot that only harms the ghost, and kills it at once.
+//
+// Why someone would make a ghost instead of killing: the ghost hunts the others (its kills
+// are its own, but it must make them quickly), and when the clock runs out its death is the
+// applier's kill; when it is cured, the next ghost owes its curse to the last ghost.
+//
+// How it works online (who decides what):
+//   - Who the ghost is: every PC sees it, because the weapon each player holds is sent to
+//     every PC: whoever holds the Wraith Hands is the ghost. A PC only lets its own player
+//     become the ghost when nobody holds them.
+//   - Orbs are thrown weapon objects (as the Swap Mine's mines and the Cuckoo's eggs): every
+//     PC has its own copy at the same place with the same sync id, so each PC sees an orb
+//     stuck in its own player (and the host in a simulant) and decides about that one only.
+//   - The ghost's own PC runs its clock, its cure, its death at the end of the clock (credited
+//     to the applier) and its punches' blasts (it owns them, so they hurt the others).
+//   - The damage rules (no harm from explosions, Exorcise) are applied by whichever PC works
+//     out the damage; every PC knows who the ghost is, so they agree.
+//   - Souls: every PC hears of every death (mpstats_record_death runs on each PC), so each one
+//     counts the ghost's kills the same way: the ghost's PC knows when it is cured, and the
+//     last victim's PC knows its player is the next ghost.
+//
+// Player numbers: each PC numbers the players itself, its own player first (0); simulants are
+// 8 and up (pd_chr.h). Every number in this file is this PC's numbering.
+//
+// Header-only, C++17. The game glue is in main.cpp ("The Phantom") and perfect_dark_hooks.cpp;
+// the hook sites in perfect_dark_config.toml, "The Phantom".
+#pragma once
+
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <mutex>
+#include <string>
+#include <vector>
+
+#include "pd_chr.h"
+#include "pd_player.h"
+
+namespace pd::phantom {
+
+namespace pl = pd::player;
+
+constexpr uint8_t kWeapon = 0x43;      // the Phantom (the Research Tape's number, solo only)
+constexpr uint8_t kHands = 0x45;       // the Wraith Hands (a key card's number, solo only)
+constexpr uint8_t kDevastator = 0x17;  // the Phantom's base: its look, animations and ammo
+constexpr uint8_t kKnife = 0x1A;       // the Hands' base: its slash
+constexpr uint8_t kRemoteMine = 0x22;  // whose throw the orbs are copies of
+constexpr uint8_t kFalcon = 0x02;      // whose shot Exorcise is a copy of
+
+// Player fields (XBLA).
+constexpr uint32_t kPlayerIsDead = 224;     // s32 isdead
+constexpr uint32_t kPlayerWeapon = 5544;    // s8 the weapon held
+constexpr uint32_t kPlayerSwitchTo = 5546;  // s8 the weapon being switched to
+constexpr uint32_t kGVarsMpRunning = pl::kGVars + 1336;
+constexpr uint32_t kGVarsCurrentPlayer = pl::kGVars + 1188;
+constexpr uint32_t kClockFreal = pl::kGVars + 76;  // f32: 60ths of a second this frame
+
+// Object and prop fields (N64 layout; as pd_swap.h).
+constexpr uint32_t kObjType = 3;
+constexpr uint8_t kObjTypeWeapon = 8;
+constexpr uint32_t kObjFlags = 8;
+constexpr uint32_t kObjFlagUncollectable = 0x00100000;
+constexpr uint32_t kObjProp = 20;
+constexpr uint32_t kObjHidden = 64;  // owner in bits 28-31; 4 = deleting
+constexpr uint32_t kObjWeaponNum = 92;
+constexpr uint32_t kObjGunFunc = 95;
+constexpr uint32_t kHiddenDeleting = 4;
+constexpr uint32_t kPropObj = 4;
+constexpr uint32_t kPropParent = 24;
+constexpr uint32_t kPropSyncId = 44;
+constexpr uint32_t kPropRooms = 58;
+constexpr uint8_t kPropTypeChr = 3;
+constexpr uint8_t kPropTypePlayer = 6;
+constexpr uint32_t kChrShield = 0x180;  // f32 chr->cshield
+
+// ---- Rules (the host's online) -------------------------------------------------------------
+
+struct Rules {
+  float time = 60.0f;          // seconds a ghost has to gather its souls
+  int32_t souls = 2;           // souls (kills) that cure it
+  float soul_time = 10.0f;     // seconds each soul adds to its clock
+  int32_t speed = 130;         // % of normal movement (100-200)
+  float punch_damage = 3.0f;   // a punch's damage (full health is 8; a knife slash is 2)
+  int32_t punch_range = 90;    // units a punch reaches (the knife's slash: 70)
+  uint32_t punch_blast = 22;   // the blast a landed punch sets off (22 = the Phoenix's; 0 = none)
+  int32_t cloak = 60;          // how see-through the ghost is, % (0 = not at all)
+  float shield = 8.0f;         // the shield it gets (8 = full)
+  int32_t pickup_orbs = 1;     // orbs from picking the Phantom up
+  bool applier_kills = true;   // each soul also gives the applier a kill
+  bool phase = true;           // the ghost walks through walls
+  int32_t wall_depth = 80;     // how thick a wall the ghost can walk through
+  bool wall_sight = true;      // the ghost sees the others through walls
+};
+inline Rules g_rules;
+
+inline bool operator==(const Rules& a, const Rules& b) {
+  return a.time == b.time && a.souls == b.souls && a.soul_time == b.soul_time && a.speed == b.speed &&
+         a.punch_damage == b.punch_damage && a.punch_range == b.punch_range && a.punch_blast == b.punch_blast &&
+         a.cloak == b.cloak && a.shield == b.shield && a.pickup_orbs == b.pickup_orbs &&
+         a.applier_kills == b.applier_kills && a.phase == b.phase && a.wall_depth == b.wall_depth &&
+         a.wall_sight == b.wall_sight;
+}
+inline bool operator!=(const Rules& a, const Rules& b) { return !(a == b); }
+
+// The host blob: [version], then u16s (big-endian) in the order of Rules; seconds, damage and
+// shield x10.
+constexpr uint32_t kBlobKey = 0x50484E54;  // "PHNT"
+constexpr uint8_t kBlobVersion = 1;
+constexpr int kBlobValues = 14;
+
+inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
+  const auto x10 = [](float v) { return int32_t(v * 10.0f + 0.5f); };
+  const int32_t values[kBlobValues] = {x10(r.time),        r.souls,       x10(r.soul_time),
+                                       r.speed,            x10(r.punch_damage), r.punch_range,
+                                       int32_t(r.punch_blast), r.cloak,   x10(r.shield),
+                                       r.pickup_orbs,      r.applier_kills ? 1 : 0, r.phase ? 1 : 0,
+                                       r.wall_depth,       r.wall_sight ? 1 : 0};
+  std::vector<uint8_t> blob{kBlobVersion};
+  for (const int32_t v : values) {
+    const uint32_t u = uint32_t(std::clamp(v, 0, 0xFFFF));
+    blob.push_back(uint8_t(u >> 8));
+    blob.push_back(uint8_t(u));
+  }
+  return blob;
+}
+inline bool DecodeBlob(const std::vector<uint8_t>& blob, Rules* r) {
+  if (blob.size() < 1 + kBlobValues * 2 || blob[0] != kBlobVersion) return false;
+  auto at = [&](int i) { return int32_t((blob[1 + i * 2] << 8) | blob[2 + i * 2]); };
+  r->time = float(at(0)) / 10.0f;
+  r->souls = at(1);
+  r->soul_time = float(at(2)) / 10.0f;
+  r->speed = at(3);
+  r->punch_damage = float(at(4)) / 10.0f;
+  r->punch_range = at(5);
+  r->punch_blast = uint32_t(at(6));
+  r->cloak = at(7);
+  r->shield = float(at(8)) / 10.0f;
+  r->pickup_orbs = at(9);
+  r->applier_kills = at(10) != 0;
+  r->phase = at(11) != 0;
+  r->wall_depth = at(12);
+  r->wall_sight = at(13) != 0;
+  return true;
+}
+
+// ---- Its functions -----------------------------------------------------------------------------
+//
+// The Phantom is a Devastator underneath (its model, hand position, animations and ammo: one
+// Devastator grenade is one orb), with functions of its own:
+//   Haunt (primary): a copy of the remote mine's throw (funcdef_throw), aimed at the crosshair
+//   (FUNCFLAG_CALCULATETRAJECTORY) and sticky (FUNCFLAG_STICKTOWALL): an orb that hits a
+//   player sticks in them, which is how each PC sees the hit. One that sticks anywhere else
+//   fizzles. No auto-aim.
+//   Exorcise (secondary): a copy of the Falcon's shot (a bullet: the hit is worked out on the
+//   shooter's PC), with the Devastator's fire animation. It does no damage to anyone but the
+//   ghost, and kills the ghost (main.cpp PdPhantomDamage).
+// The Wraith Hands are a Combat Knife underneath (a melee hit reaches the victim's PC), with
+// both functions one copy of the slash: the rules' damage and reach, and no ammo, so they can
+// never run out and be put away.
+constexpr uint16_t kTextHaunt = 0x4C8E;     // L_GUN_142 "Identify Targets" (solo only)
+constexpr uint16_t kTextExorcise = 0x4C8F;  // L_GUN_143 "Wear Disguise" (solo only)
+constexpr uint16_t kTextPunch = 0x4C90;     // L_GUN_144 "Place Explosives" (solo only)
+inline const char* const kHauntName = "Haunt";
+inline const char* const kExorciseName = "Exorcise";
+inline const char* const kPunchName = "Wraith Strike";
+
+constexpr uint32_t kDefPrimary = 0x14;    // weapondef functions[0]
+constexpr uint32_t kDefSecondary = 0x18;  // weapondef functions[1]
+constexpr uint32_t kDefAmmo = 0x1C;       // weapondef ammos[0], ammos[1]
+constexpr uint32_t kFuncCopySize = 0x70;
+constexpr uint32_t kFuncName = 0x04;      // u16 text id
+constexpr uint32_t kFuncAmmoIndex = 0x07; // s8: -1 = no ammo
+constexpr uint32_t kFuncNoise = 0x08;     // noisesettings*
+constexpr uint32_t kFuncFireAnim = 0x0C;  // guncmd* fire animation
+constexpr uint32_t kFuncFlags = 0x10;     // u32
+constexpr uint32_t kThrowModel = 0x14;    // s32 funcdef_throw.projectilemodelnum
+constexpr uint32_t kThrowActivate = 0x18; // s16 activatetime60
+constexpr uint32_t kThrowRecovery = 0x1C; // s32 recoverytime60
+constexpr uint32_t kMeleeDamage = 0x14;   // f32 funcdef_melee.damage
+constexpr uint32_t kMeleeRange = 0x18;    // f32 funcdef_melee.range
+constexpr uint32_t kFlagStickToWall = 0x100;
+constexpr uint32_t kFlagCalcTrajectory = 0x00800000;
+constexpr uint32_t kFlagNoMuzzleFlash = 0x2000;
+constexpr uint32_t kFlagNoAutoAim = 0x40;
+constexpr int32_t kHauntRecovery60 = 90;  // 1.5 s between orbs
+
+inline uint32_t g_func_haunt = 0;
+inline uint32_t g_func_exorcise = 0;
+inline uint32_t g_func_punch = 0;
+
+template <typename Alloc>
+inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, Alloc alloc) {
+  const uint32_t def = pl::LoadU32(base, weapons_table + kWeapon * 4);
+  const uint32_t devastator = pl::LoadU32(base, weapons_table + kDevastator * 4);
+  const uint32_t mine = pl::LoadU32(base, weapons_table + kRemoteMine * 4);
+  const uint32_t falcon = pl::LoadU32(base, weapons_table + kFalcon * 4);
+  const uint32_t mine_throw = mine ? pl::LoadU32(base, mine + kDefPrimary) : 0;
+  const uint32_t dev_shot = devastator ? pl::LoadU32(base, devastator + kDefPrimary) : 0;
+  const uint32_t falcon_shot = falcon ? pl::LoadU32(base, falcon + kDefPrimary) : 0;
+  const auto name = [&](uint32_t f, uint16_t text) {
+    base[f + kFuncName] = uint8_t(text >> 8);
+    base[f + kFuncName + 1] = uint8_t(text);
+  };
+  if (def && mine_throw && dev_shot) {
+    g_func_haunt = alloc(kFuncCopySize);
+    if (g_func_haunt) {
+      std::memcpy(base + g_func_haunt, base + mine_throw, kFuncCopySize);
+      name(g_func_haunt, kTextHaunt);
+      base[g_func_haunt + kFuncAmmoIndex] = 0;  // the Devastator's grenades (ammos[0]) are the orbs
+      pl::StoreU32(base, g_func_haunt + kFuncNoise, pl::LoadU32(base, dev_shot + kFuncNoise));
+      pl::StoreU32(base, g_func_haunt + kFuncFireAnim, pl::LoadU32(base, dev_shot + kFuncFireAnim));
+      pl::StoreU32(base, g_func_haunt + kFuncFlags,
+                   kFlagNoAutoAim | kFlagNoMuzzleFlash | kFlagStickToWall | kFlagCalcTrajectory);
+      pl::StoreS16(base, g_func_haunt + kThrowActivate, -1);  // no timer: the mod ends each orb
+      pl::StoreU32(base, g_func_haunt + kThrowRecovery, uint32_t(kHauntRecovery60));
+      pl::StoreU32(base, def + kDefPrimary, g_func_haunt);
+    }
+  }
+  if (def && falcon_shot && dev_shot) {
+    g_func_exorcise = alloc(kFuncCopySize);
+    if (g_func_exorcise) {
+      std::memcpy(base + g_func_exorcise, base + falcon_shot, kFuncCopySize);
+      name(g_func_exorcise, kTextExorcise);
+      base[g_func_exorcise + kFuncAmmoIndex] = 0;  // costs an orb
+      pl::StoreU32(base, g_func_exorcise + kFuncFireAnim, pl::LoadU32(base, dev_shot + kFuncFireAnim));
+      pl::StoreU32(base, def + kDefSecondary, g_func_exorcise);
+    }
+  }
+  const uint32_t hands = pl::LoadU32(base, weapons_table + kHands * 4);
+  const uint32_t slash = hands ? pl::LoadU32(base, hands + kDefPrimary) : 0;
+  if (!hands || !slash) return;
+  g_func_punch = alloc(kFuncCopySize);
+  if (!g_func_punch) return;
+  std::memcpy(base + g_func_punch, base + slash, kFuncCopySize);
+  name(g_func_punch, kTextPunch);
+  base[g_func_punch + kFuncAmmoIndex] = 0xFF;  // -1: no ammo
+  pl::StoreU32(base, hands + kDefPrimary, g_func_punch);
+  pl::StoreU32(base, hands + kDefSecondary, g_func_punch);
+  pl::StoreU32(base, hands + kDefAmmo, 0);  // no ammo at all (the knife's throwing knives)
+  pl::StoreU32(base, hands + kDefAmmo + 4, 0);
+}
+
+// The orbs' own model (tools/models/make_phantom.py, in the override folder): model number
+// kOrbModel, a solo-only object of a gun's scale, loads the orb's file. Without the files the
+// orbs keep the remote mine's model.
+constexpr uint32_t kOrbModel = 0x1A6;
+constexpr uint16_t kOrbFile = 0x293, kOrbMesh = 0x294;
+constexpr uint32_t kMineModel = 0x115;
+constexpr uint32_t kModelStates = 0x825F42E8;  // 8 bytes a model: u32 loaded, u16 file id, u16 scale
+
+inline bool InstallOrbModel(uint8_t* base, bool have_files) {
+  if (!have_files || !g_func_haunt) return false;
+  pl::StoreS16(base, kModelStates + kOrbModel * 8 + 4, int16_t(kOrbFile));
+  pl::StoreS16(base, kModelStates + kOrbModel * 8 + 6, pl::LoadS16(base, kModelStates + kMineModel * 8 + 6));
+  pl::StoreU32(base, g_func_haunt + kThrowModel, kOrbModel);
+  return true;
+}
+
+// The punch's damage and reach follow the rules (written each frame).
+inline void ApplyRules(uint8_t* base) {
+  if (!g_func_punch) return;
+  pl::StoreF32(base, g_func_punch + kMeleeRange, float(std::clamp(g_rules.punch_range, 30, 400)));
+  pl::StoreF32(base, g_func_punch + kMeleeDamage, std::clamp(g_rules.punch_damage, 0.1f, 50.0f));
+}
+
+// ---- The orbs ------------------------------------------------------------------------------------
+
+// An orb (every PC keeps every player's, in throw order).
+struct Orb {
+  uint32_t obj = 0;
+  uint32_t prop = 0;
+  int owner = -1;        // this PC's numbering (players 0-7; simulants 8 and up)
+  uint32_t frame = 0;    // level frame it was made on this PC
+  float age60 = 0.0f;
+  pl::Vec last_at{};
+  int still_frames = 0;  // frames it hasn't moved
+  bool popped = false;   // used here (its copy deleted)
+};
+constexpr int kStillFrames = 6;
+inline std::vector<Orb> g_orbs;
+
+inline bool OrbLive(const uint8_t* base, const Orb& o) {
+  if (!o.obj || !o.prop) return false;
+  if (pl::LoadU32(base, o.obj + kObjProp) != o.prop || pl::LoadU32(base, o.prop + kPropObj) != o.obj) return false;
+  if (base[o.obj + kObjWeaponNum] != kWeapon) return false;
+  if ((pl::LoadU32(base, o.obj + kObjFlags) & kObjFlagUncollectable) == 0) return false;  // a dropped Phantom
+  return (pl::LoadU32(base, o.obj + kObjHidden) & kHiddenDeleting) == 0;
+}
+
+// The player's or simulant's prop orb `o` is stuck in, or 0.
+inline uint32_t StuckIn(const uint8_t* base, const Orb& o) {
+  const uint32_t parent = pl::LoadU32(base, o.prop + kPropParent);
+  if (!parent) return 0;
+  const uint8_t type = base[parent];
+  return type == kPropTypeChr || type == kPropTypePlayer ? parent : 0;
+}
+
+inline void DeleteOrbCopy(uint8_t* base, const Orb& o) {
+  if (!OrbLive(base, o)) return;
+  pl::StoreU32(base, o.obj + kObjHidden, pl::LoadU32(base, o.obj + kObjHidden) | kHiddenDeleting);
+}
+
+// ---- Who holds what ------------------------------------------------------------------------------
+
+inline bool PlayerHolds(const uint8_t* base, int n, uint8_t weapon) {
+  if (n < 0 || n > 7) return false;
+  const uint32_t player = pl::Player(base, n);
+  return player && base[player + kPlayerWeapon] == weapon;
+}
+inline bool BotHolds(const uint8_t* base, int n, uint8_t weapon) {
+  if (n < 8 || n > 15) return false;
+  const uint32_t aibot = pd::chr::AibotOf(base, pd::chr::ChrOfMpNumber(base, n));
+  return aibot && pl::LoadU32(base, aibot + pd::chr::kAibotWeapon) == weapon;
+}
+inline bool Holds(const uint8_t* base, int n, uint8_t weapon) {
+  return n < 8 ? PlayerHolds(base, n, weapon) : BotHolds(base, n, weapon);
+}
+
+// How far `at` is from a standing body whose prop is at `eye` (a player's prop sits at eye
+// height: its body runs from about 170 below to just above).
+inline float DistanceToBody(const pl::Vec& at, const pl::Vec& eye) {
+  const float y = std::clamp(at.y, eye.y - 170.0f, eye.y + 10.0f);
+  const float dx = at.x - eye.x, dy = at.y - y, dz = at.z - eye.z;
+  return std::sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+// ---- The ghost ------------------------------------------------------------------------------------
+
+// The ghost as every PC sees it (main.cpp PdPhantomFrame, each frame): who holds the Wraith
+// Hands (-1 = nobody), since when, and the souls it has gathered (counted on every PC from the
+// deaths each one hears of).
+struct Watch {
+  int ghost = -1;
+  int applier = -1;         // who made it the ghost (as this PC learnt it: g_pending_applier)
+  float seen60 = 0.0f;      // how long this PC has seen it as the ghost
+  int souls = 0;
+  float bonus60 = 0.0f;     // the time its souls added
+  int gone_frames = 0;      // frames it has been seen without the Hands while alive
+};
+// A live ghost seen without its Hands for this long has stopped being the ghost (shorter, it is
+// a weapon switch the player tick is undoing).
+constexpr int kGoneFrames = 60;
+
+// 60ths of a second this level frame, read once a frame by main.cpp PdPhantomFrame: the player
+// tick runs while the game's clock is scaled for the ghost's speed (PdSlowMoveClock), so the
+// clock read there would run 30% fast.
+inline float g_dt60 = 1.0f;
+inline Watch g_watch;
+
+// Who would be the applier if player or simulant `n` became the ghost now: the owner of an orb
+// this PC saw stuck in them, or the ghost whose last soul they were (-1 = nobody known). Every
+// PC sees the same orbs and the same deaths, so every PC agrees.
+inline int g_pending_applier[16] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
+
+// The deaths this PC heard of (mpstats_record_death's hook: chr indexes), handled in the
+// player tick, where the game's functions can be called.
+struct Death {
+  int32_t attacker = -1;
+  int32_t victim = -1;
+};
+inline std::vector<Death> g_deaths;
+
+// The punches of the ghost that landed (chr_damage's hook), each one a blast at its victim,
+// made in the player tick: {attacker, victim} in this PC's numbering.
+struct Blast {
+  int attacker = -1;
+  int victim = -1;
+};
+inline std::vector<Blast> g_blasts;
+
+// This PC's player's own ghost (or, on the host, a simulant's).
+struct Ghost {
+  bool on = false;
+  int applier = -1;          // who made it the ghost (its death at the end of the clock is theirs)
+  float left60 = 0.0f;       // time left, 60ths of a second
+  int8_t prev_weapon = 0;    // the weapon held before (given back when cured)
+  uint32_t frames = 0;
+};
+// Set when this one stops being the ghost without dying (cured, or a second ghost by
+// accident): its weapon comes back and the Hands go, in the player tick.
+inline bool g_cure_due = false;
+// A start waiting for the player tick (the game's give/equip calls run there).
+struct Start {
+  bool due = false;
+  int applier = -1;
+  bool on_respawn = false;   // the last soul: it starts when the player is alive again
+  const char* why = "";
+};
+inline Ghost g_ghost;
+inline Start g_start;
+inline bool g_remove_hands = false;  // the Hands still in the inventory, to take out
+inline bool g_dying = false;         // the mod's own chr_damage call (the clock's end) runs
+
+// The move clock factor while a ghost (main.cpp PdSlowMoveClock scales by it).
+inline float g_speed_factor = 1.0f;
+
+struct BotGhost {
+  Ghost ghost;
+  Start start;
+};
+inline BotGhost g_bots[8];
+
+// ---- The HUD (drawn on the UI thread: perfect_dark_app.h DrawPhantom) ---------------------------
+
+inline std::atomic<float> g_hud_left{0.0f};   // this PC's player's time left (0 = not a ghost)
+inline std::atomic<int> g_hud_souls{0};
+inline std::atomic<int> g_hud_needed{2};
+inline std::atomic<float> g_hud_note{0.0f};   // seconds left to show the note
+inline float g_hud_note_left60 = 0.0f;
+inline std::atomic<float> g_hud_other_left{0.0f};  // another ghost's time (this PC's guess; 0 = none)
+// A body to mark on screen (as pd::cham::Marker): the ghost, for everyone else; everyone
+// else, for the ghost (its "soul sight", through walls).
+struct Mark {
+  float x = 0, y = 0, metres = 0;
+  bool behind = false;
+  bool ghost = false;
+};
+inline std::mutex g_hud_mutex;
+inline std::string g_hud_note_text;   // under g_hud_mutex
+inline std::string g_hud_other_name;  // under g_hud_mutex: the ghost, when it isn't this PC's player
+inline std::vector<Mark> g_hud_marks; // under g_hud_mutex
+
+inline void Note(const std::string& text, float seconds = 2.5f) {
+  g_hud_note_left60 = seconds * 60.0f;
+  std::lock_guard<std::mutex> lock(g_hud_mutex);
+  g_hud_note_text = text;
+}
+
+inline void Reset() {
+  g_orbs.clear();
+  g_watch = {};
+  std::fill(std::begin(g_pending_applier), std::end(g_pending_applier), -1);
+  g_deaths.clear();
+  g_blasts.clear();
+  g_ghost = {};
+  g_start = {};
+  for (BotGhost& b : g_bots) b = {};
+  g_remove_hands = false;
+  g_cure_due = false;
+  g_speed_factor = 1.0f;
+  g_hud_left = 0.0f;
+  g_hud_other_left = 0.0f;
+  g_hud_note = 0.0f;
+  g_hud_note_left60 = 0.0f;
+  std::lock_guard<std::mutex> lock(g_hud_mutex);
+  g_hud_note_text.clear();
+  g_hud_other_name.clear();
+  g_hud_marks.clear();
+}
+
+}  // namespace pd::phantom

@@ -22,7 +22,7 @@
 #include "pd_chameleon.h"       // the Chameleon
 #include "pd_sniper.h"          // the sniper's camo (it shares the Chameleon's cloak hooks)
 #include "pd_swap.h"            // the Swap Mine
-#include "pd_cuckoo.h"          // the Cuckoo and its Cuckoo Clock
+#include "pd_phantom.h"         // the Phantom and its Wraith Hands
 #include "pd_file_override.h"   // custom gun models: loose files over packed ones
 #include "pd_perfect_heads.h"   // photo faces as Perfect Heads
 #include "pd_chr.h"             // simulants
@@ -95,13 +95,14 @@ void PdSlowHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, u
 bool PdSwapPress(uint8_t* base, uint32_t player);
 uint32_t PdSwapCredit(uint8_t* base, uint32_t shooter);
 void PdSwapMineMade(uint8_t* base, uint32_t obj);
-void PdCuckooEggMade(uint8_t* base, uint32_t obj);
-bool PdCuckooNoDrop(uint32_t weapon);
-bool PdCuckooBotInvLocked(const uint8_t* base, uint32_t chr);
+void PdPhantomOrbMade(uint8_t* base, uint32_t obj);
+bool PdPhantomNoDrop(uint32_t weapon);
+bool PdPhantomBotInvLocked(const uint8_t* base, uint32_t chr);
 uint32_t PdPhantomPhase(PPCContext& ctx, uint8_t* base, uint32_t result);
 void PdPhantomDeathRecord(uint8_t* base, int32_t attacker, int32_t victim);
-void PdCuckooHitSend(const uint8_t* base, uint32_t* attacker, uint32_t victim);
-void PdCuckooDamage(uint8_t* base, uint32_t chr, uint32_t gset, uint32_t attacker_prop);
+double PdPhantomDamage(uint8_t* base, uint32_t chr, uint32_t gset, uint32_t attacker_prop, double damage);
+bool PdPhantomBlastImmune(const uint8_t* base, uint32_t chr);
+int32_t PdPhantomAlpha(const uint8_t* base, uint32_t chr, int32_t alpha);
 uint32_t PdSwapPickupAmount(const uint8_t* base, uint32_t obj, uint32_t rounds);
 uint32_t PdSlowChargeDrain(uint8_t* base, uint32_t hand, uint32_t loaded, uint32_t level);
 void PdSlowMoveClock(uint8_t* base);
@@ -1127,7 +1128,7 @@ void PdHookCustomPower(PPCRegister& r3, PPCRegister& r6, PPCRegister& r7, PPCReg
   f1.f64 = PdSnipeCamoDamage(HookBase(), r3.u32, f1.f64);  // a sniper in camo takes more
   f1.f64 = PdCustomPower(HookBase(), r6.u32, f1.f64);
   PdSimsNoteDamage(HookBase(), r3.u32, r7.u32);
-  PdCuckooDamage(HookBase(), r3.u32, r6.u32, r7.u32);  // a Cuckoo Clock punch
+  f1.f64 = PdPhantomDamage(HookBase(), r3.u32, r6.u32, r7.u32, f1.f64);  // Exorcise; a ghost's punch
 }
 
 // shot_calculate_hits (sub_821FBAA8) on a Laser Stream's path, just after it loaded the
@@ -1140,7 +1141,6 @@ void PdHookRicoStreamRange(PPCRegister& f27) { f27.f64 = PdRicoStreamRange(HookB
 // the disarm flag, r10 = the blur code, r22 = the gset): a Slow Gun hit sends its mark.
 void PdHookSlowHitSend(PPCRegister& r3, PPCRegister& r4, PPCRegister& r9, PPCRegister& r10, PPCRegister& r22) {
   uint32_t attacker = r3.u32;
-  PdCuckooHitSend(HookBase(), &attacker, r4.u32);  // a Cuckoo Clock strike's hit: the giver's
   r3.u64 = attacker;
   uint32_t disarm = r9.u32, blur_code = r10.u32;
   PdSlowHitSend(HookBase(), r22.u32, &disarm, &blur_code, r3.u32, r4.u32);
@@ -1183,14 +1183,14 @@ void PdHookSlowAsMauler(PPCRegister& weapon) {
 // per address (a second toml entry at the same address silently replaces the first).
 //   - Chronos: one clip of its own ammo type.
 //   - Swap Mine: pd_swap_pickup_mines (main.cpp PdSwapPickupAmount).
-//   - Cuckoo: pd_cuckoo_pickup_eggs (its eggs are Devastator grenades, whose pickup gives more).
+//   - Phantom: pd_phantom_pickup_orbs (its orbs are Devastator grenades, whose pickup gives more).
 void PdHookPickupAmount(PPCRegister& r3, PPCRegister& r31) {
   if (r31.u32 != 0 && HookBase()[r31.u32 + 92] == pd::slow::kWeaponSlow) {
     r3.u64 = uint32_t(pd::slow::g_rules.clip);  // a Chronos pickup gives one clip
     return;
   }
-  if (r31.u32 != 0 && HookBase()[r31.u32 + 92] == pd::cuckoo::kWeapon) {
-    r3.u64 = uint32_t(pd::cuckoo::g_rules.pickup_eggs);  // a Cuckoo pickup: pd_cuckoo_pickup_eggs
+  if (r31.u32 != 0 && HookBase()[r31.u32 + 92] == pd::phantom::kWeapon) {
+    r3.u64 = uint32_t(pd::phantom::g_rules.pickup_orbs);  // a Phantom pickup: pd_phantom_pickup_orbs
     return;
   }
   r3.u64 = PdSwapPickupAmount(HookBase(), r31.u32, r3.u32);  // unchanged unless a Swap Mine
@@ -1334,6 +1334,7 @@ void PdHookChamCloakAlpha(PPCRegister& r3) {
   uint8_t* base = HookBase();
   int32_t alpha = pd::cham::CloakAlpha(base, cham_alpha_chr, int32_t(r3.u32));
   alpha = pd::sniper::CamoAlpha(base, pd::sniper::g_rules, cham_alpha_chr, alpha);  // the sniper's camo
+  alpha = PdPhantomAlpha(base, cham_alpha_chr, alpha);  // the ghost is always partly see-through
   r3.u64 = uint32_t(alpha);
 }
 
@@ -1614,8 +1615,8 @@ void PdHookSwapCredit(PPCRegister& r3) { r3.u64 = PdSwapCredit(HookBase(), r3.u3
 // The thrown-projectile maker sub_821709E8 at its end (0x82170CE8, r30 = the object it made,
 // 0 = none; every PC, for every throw): a Swap Mine joins the list (main.cpp PdSwapMineMade).
 // The death drop's loop over the weapons (sub_82221C10 at 0x82221C94; r31 = the weapon): the
-// Cuckoo Clock is skipped (main.cpp PdCuckooNoDrop): true jumps to the loop's next weapon.
-bool PdHookCuckooNoDrop(PPCRegister& r31) { return PdCuckooNoDrop(r31.u32); }
+// Wraith Hands are skipped (main.cpp PdPhantomNoDrop): true jumps to the loop's next weapon.
+bool PdHookPhantomNoDrop(PPCRegister& r31) { return PdPhantomNoDrop(r31.u32); }
 
 // ---- The Phantom (pd_phantom.h) ------------------------------------------------------------
 
@@ -1628,13 +1629,17 @@ void PdHookPhantomDeath(PPCRegister& r3, PPCRegister& r4) {
   PdPhantomDeathRecord(HookBase(), int32_t(r3.u32), int32_t(r4.u32));
 }
 
-// botinv_tick's entry (sub_820CC318, r3 = the chr): a simulant carrying the Cuckoo Clock skips
-// its weapon choice (main.cpp PdCuckooBotInvLocked): true returns at once.
-bool PdHookCuckooBotInvTick(PPCRegister& r3) { return PdCuckooBotInvLocked(HookBase(), r3.u32); }
+// botinv_tick's entry (sub_820CC318, r3 = the chr): a simulant ghost skips its weapon choice
+// (main.cpp PdPhantomBotInvLocked): true returns at once.
+bool PdHookPhantomBotInvTick(PPCRegister& r3) { return PdPhantomBotInvLocked(HookBase(), r3.u32); }
+
+// chr_damage_by_explosion's entry (sub_8212DF58, r3 = the chr): the ghost takes no harm from
+// explosions (main.cpp PdPhantomBlastImmune): true returns at once.
+bool PdHookPhantomBlast(PPCRegister& r3) { return PdPhantomBlastImmune(HookBase(), r3.u32); }
 
 void PdHookSwapMineMade(PPCRegister& r30) {
   PdSwapMineMade(HookBase(), r30.u32);
-  PdCuckooEggMade(HookBase(), r30.u32);  // a Cuckoo egg (main.cpp, "The Cuckoo")
+  PdPhantomOrbMade(HookBase(), r30.u32);  // a Phantom orb (main.cpp, "The Phantom")
 }
 
 // sub_8220C778 (the ammo pickup message's name) just before its lookup call (0x8220C830;
@@ -1655,9 +1660,9 @@ void PdHookSwapLocalThrow() { pd::swap::g_local_throw_frame = pd::player::LoadU3
 void PdHookSwapBotCollect(PPCRegister& r10, PPCRegister& r11) {
   namespace swap = pd::swap;
   const uint8_t* base = HookBase();
-  // A Cuckoo egg too (flagged uncollectable when thrown: main.cpp PdCuckooEggMade): its
+  // A Phantom orb too (flagged uncollectable when thrown: main.cpp PdPhantomOrbMade): its
   // simulant thrower took each one straight back (cuckoo-bots).
-  if (r11.u32 != swap::kWeapon && r11.u32 != pd::cuckoo::kWeapon) return;
+  if (r11.u32 != swap::kWeapon && r11.u32 != pd::phantom::kWeapon) return;
   if (pd::player::LoadU32(base, r10.u32 + swap::kObjFlags) & swap::kObjFlagUncollectable) r11.u64 = 34;  // remote mine
 }
 

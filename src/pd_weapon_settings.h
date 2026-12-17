@@ -1,7 +1,7 @@
 // Perfect Dark XBLA PC Recomp - the custom weapons' settings, written into perfect_dark.toml.
 //
 // Every setting of the custom weapons (the Detonator Crossbow, the Carom LX, Chronos, the
-// Chameleon, the Swap Mine, the sniper, the Cuckoo), each with a comment saying what it does and its default, so they can be
+// Chameleon, the Swap Mine, the sniper, the Phantom), each with a comment saying what it does and its default, so they can be
 // changed by hand in one place. The block looks like:
 //
 //   # ==== Custom weapons ==== ...
@@ -210,21 +210,22 @@ inline const std::vector<Section>& Sections() {
            {"pd_sniper_heat_sources", "Thermal: true = placed mines, Laptop sentries, thrown Dragons and Detonator bolts show in the bodies' heat orange.",
             true, {"Heat sources"}},
        }},
-      {"Cuckoo",
+      {"Phantom",
        {
-           {"pd_cuckoo_fuse", "Seconds an Egg gives its victim before the Cuckoo Clock strikes.", true, {"Fuse", 2, 60, 0.5, "s"}},
-           {"pd_cuckoo_pass_fuse", "Seconds a pass (a punch with the Clock) gives the one who gets it.", true, {"Pass fuse", 1, 60, 0.5, "s"}},
-           {"pd_cuckoo_speed", "A Clock carrier's movement speed, %.", true, {"Carrier speed", 100, 200, 5, "%"}},
-           {"pd_cuckoo_blast", "The Clock's strike: small, medium, large or a type 1-25 (12 = big, 280 units).", true, {"Strike", 0, 0, 0, "", "small medium large 12"}},
-           {"pd_cuckoo_punch_range", "How far the Clock's punch reaches, units (the Combat Knife's: 70).", true, {"Punch reach", 30, 400, 10, ""}},
-           {"pd_cuckoo_nest_radius", "How close to a nest (a landed Egg) sets it off, units.", true, {"Nest radius", 30, 500, 10, ""}},
-           {"pd_cuckoo_nest_life", "Seconds a nest stays.", true, {"Nest time", 1, 120, 1, "s"}},
-           {"pd_cuckoo_max_nests", "Nests one player can have at once: a new one takes the oldest's place.", true, {"Max nests", 1, 8, 1, ""}},
-           {"pd_cuckoo_brood_radius", "How far a hatching Brood reaches (walls shield you), units.", true, {"Brood radius", 50, 1000, 10, ""}},
-           {"pd_cuckoo_brood_delay", "Seconds from a Brood's throw to its hatch.", true, {"Brood delay", 0.3, 10, 0.1, "s"}},
-           {"pd_cuckoo_brood_cost", "Eggs a Brood takes.", true, {"Brood cost", 1, 8, 1, ""}},
-           {"pd_cuckoo_revenge", "true = an Egg's victim may punch the Clock straight back to the shooter.", true, {"Revenge pass"}},
-           {"pd_cuckoo_pickup_eggs", "Eggs you get from picking the Cuckoo up.", true, {"Eggs per pickup", 1, 20, 1, ""}},
+           {"pd_phantom_time", "Seconds a ghost has to gather its souls before it dies (the kill goes to whoever made it).", true, {"Ghost time", 5, 600, 5, "s"}},
+           {"pd_phantom_souls", "Souls (kills) that cure a ghost; the last one becomes the next ghost.", true, {"Souls needed", 1, 10, 1, ""}},
+           {"pd_phantom_soul_time", "Seconds each soul adds to the ghost's clock (0 = none).", true, {"Time per soul", 0, 120, 1, "s"}},
+           {"pd_phantom_speed", "The ghost's movement speed, %.", true, {"Ghost speed", 100, 200, 5, "%"}},
+           {"pd_phantom_punch_damage", "A ghost's punch's damage (full health is 8; a Combat Knife slash is 2).", true, {"Punch damage", 0.5, 20, 0.5, ""}},
+           {"pd_phantom_punch_range", "How far a ghost's punch reaches, units (the Combat Knife's: 70).", true, {"Punch reach", 30, 400, 10, ""}},
+           {"pd_phantom_punch_blast", "The blast a ghost's landed punch sets off: small, medium, large, a type 1-25 (22 = the Phoenix's) or 0 = none.", true, {"Punch blast", 0, 0, 0, "", "0 small medium large 22"}},
+           {"pd_phantom_cloak", "How see-through the ghost is, % (0 = not at all).", true, {"Ghost cloak", 0, 90, 5, "%"}},
+           {"pd_phantom_shield", "The shield a new ghost gets (8 = full).", true, {"Ghost shield", 0, 8, 0.5, ""}},
+           {"pd_phantom_pickup_orbs", "Orbs you get from picking the Phantom up.", true, {"Orbs per pickup", 1, 10, 1, ""}},
+           {"pd_phantom_applier_kills", "true = each soul also gives a kill to whoever made the ghost.", true, {"Applier kills"}},
+           {"pd_phantom_phase", "true = the ghost walks through walls (never through floors nor out of the stage).", true, {"Walk through walls"}},
+           {"pd_phantom_wall_depth", "How thick a wall the ghost can walk through, units.", true, {"Wall depth", 0, 400, 10, ""}},
+           {"pd_phantom_wall_sight", "true = the ghost sees the others marked through walls.", true, {"Soul sight"}},
        }},
       // Not a weapon, but host settings of the same kind (src/pd_sims.h).
       {"Simulant behaviours",

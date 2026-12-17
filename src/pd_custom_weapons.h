@@ -90,8 +90,8 @@ struct Weapon {
   uint16_t model_lo = 0;
   uint16_t model_number = 0;
   uint16_t model_file = 0;
-  // Offered in the weapon slots' dropdowns and the random pick. The Cuckoo Clock is not: it
-  // is only ever forced into a cuckooed player's hands (pd_cuckoo.h). Weapons that aren't
+  // Offered in the weapon slots' dropdowns and the random pick. The Wraith Hands are not: they
+  // are only ever forced into the ghost's hands (pd_phantom.h). Weapons that aren't
   // offered come last in kList, so the dropdown's options stay kList's first kOfferedCount.
   bool offered = true;
 };
@@ -144,22 +144,20 @@ inline constexpr Weapon kList[] = {
     // wider scope; first person 0x28B (mesh 0x28C), third person and pickup 0x28D (mesh
     // 0x28E) as model 0x19F (MODEL_CHRLUMPHAMMER2, free in multiplayer).
     {0x42, 21, 0x4CE1, "Longshot", 0, 0, 0, 21, 0x28B, 0x28B, 0x19F, 0x28D},
-    // The Cuckoo (pd_cuckoo.h): an egg launcher whose eggs "cuckoo" players, who then carry a
-    // clock bomb they must pass on by punching someone. The Devastator underneath (weapon 0x17:
-    // its model, animations and grenades, which are its eggs), with two throws of its own (Egg,
-    // Brood: pd::cuckoo::InstallFunctions). Number: solo item 0x43's (the Research Tape); name:
-    // the AutoSurgeon's text (0x4CDC, solo only). Its own model (make_cuckoo.py): a cuckoo-clock
-    // launcher in walnut and brass, with a clock face on each side, a gable roof with the
-    // bird and pine-cone weights; first person 0x28F (mesh 0x290), third person and pickup
-    // 0x291 (mesh 0x292) as model 0x1A4 (a solo-only object, scale 409).
-    {0x43, 0x17, 0x4CDC, "Cuckoo", 0, 0, 0, 0x17, 0x28F, 0x28F, 0x1A4, 0x291},
-    // The Cuckoo Clock: what a cuckooed player holds (pd_cuckoo.h), never a pickup and not in
-    // the weapon slots. The Combat Knife underneath (0x1A): its slash, with almost no damage,
-    // passes the clock on. Number: a key card's (0x45, solo only); name: the Skedar Bomb's text
-    // (0x4CDD, solo only). Last in this list (not offered). Its own model (make_cuckoo.py): the
-    // blade taken off, a little cuckoo-clock house on the handle; first person 0x295 (mesh
-    // 0x296), third person 0x297 (mesh 0x298) as model 0x1A2 (a solo-only object, scale 409).
-    {0x45, 0x1A, 0x4CDD, "Cuckoo Clock", 0, 0, 0, 0x1A, 0x295, 0x295, 0x1A2, 0x297, false},
+    // The Phantom (pd_phantom.h): whoever its slow orb hits becomes the ghost, a strong melee
+    // hunter on a clock that must gather souls (kills) to be cured. The Devastator underneath
+    // (weapon 0x17: its model, animations and grenades, which are its orbs), with a throw and a
+    // shot of its own (Haunt, Exorcise: pd::phantom::InstallFunctions). Number: solo item
+    // 0x43's (the Research Tape); name: the AutoSurgeon's text (0x4CDC, solo only). Its own
+    // model (make_phantom.py): first person 0x28F (mesh 0x290), third person and pickup 0x291
+    // (mesh 0x292) as model 0x1A4 (a solo-only object, scale 409).
+    {0x43, 0x17, 0x4CDC, "Phantom", 0, 0, 0, 0x17, 0x28F, 0x28F, 0x1A4, 0x291},
+    // The Wraith Hands: what the ghost holds (pd_phantom.h), never a pickup and not in the
+    // weapon slots. The Combat Knife underneath (0x1A): its slash, made the ghost's strong
+    // punch. Number: a key card's (0x45, solo only); name: the Skedar Bomb's text (0x4CDD, solo
+    // only). Last in this list (not offered). Its own model (make_phantom.py): first person
+    // 0x295 (mesh 0x296), third person 0x297 (mesh 0x298) as model 0x1A2 (a solo-only object).
+    {0x45, 0x1A, 0x4CDD, "Wraith Hands", 0, 0, 0, 0x1A, 0x295, 0x295, 0x1A2, 0x297, false},
 };
 constexpr int kCount = int(sizeof(kList) / sizeof(kList[0]));
 // How many come first in kList and are offered in the weapon slots (see Weapon::offered).
@@ -211,8 +209,8 @@ inline uint32_t BotAs(uint32_t number) {
     case 0x4F: return 22;  // Chameleon: the Farsight's shots through walls
     case 0x50: return 34;  // Swap Mine: thrown as a remote mine
     case 0x42: return 21;  // the sniper: the Sniper Rifle (no zoom, camo or thermal for them)
-    case 0x43: return 34;  // the Cuckoo: its egg thrown as a remote mine is
-    case 0x45: return 1;   // the Cuckoo Clock: punches, as unarmed
+    case 0x43: return 34;  // the Phantom: its orb thrown as a remote mine is
+    case 0x45: return 1;   // the Wraith Hands: punches, as unarmed
     default: return number;
   }
 }
