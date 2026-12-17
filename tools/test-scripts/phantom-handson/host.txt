@@ -4,17 +4,20 @@
 # players get the Phantom and a Falcon 2; every weapon slot is the Phantom (table index 53 =
 # 0x35), so its pickups lie around (1 orb each).
 # How it plays (default rules, pd_phantom_* in perfect_dark.toml, F8 to change them):
-#   - Haunt (1st function): a slow orb, 1 in the clip. An orb that hits a player makes them
-#     the ghost; on a wall or the floor, or while a ghost already walks, it fizzles.
+#   - Haunt (1st function): a slow cyan rocket trailing a ray, 1 in the clip, from the muzzle
+#     to the crosshair. One that hits a player makes them the ghost; on a wall or the floor,
+#     or while a ghost already walks, it fizzles.
 #   - Exorcise (2nd function): a shot that only harms the ghost: it banishes it in one hit,
 #     the kill yours. Anyone else takes nothing.
 #   - The ghost: holds the Wraith Hands (punches only, 3 damage, a small cyan blast on a
 #     hit), runs 30% faster, has a full shield, takes no harm from explosions, is 60%
-#     see-through with no name tag (but always on the radar), walks through walls (never
-#     floors or out of the stage) and sees the others through walls. A 60 s clock runs;
-#     each soul (kill) adds 10 s. 2 souls cure it, and the last victim respawns as the next
-#     ghost. At zero the ghost dies, the kill credited to whoever made it the ghost (who also
-#     gets +1 kill per soul the ghost takes).
+#     see-through with no name tag (but always on the radar), walks through doors, glass and
+#     objects (not walls), and its function button is the PHASE STEP: 2 m straight ahead
+#     through anything, onto the floor on the far side, every 4 s. It sees the others through
+#     walls and its view is the cyan Slayer picture. A 60 s clock runs; each soul (kill) adds
+#     10 s. 2 souls cure it, and the last victim respawns as the next ghost. At zero the ghost
+#     dies, the kill credited to whoever made it the ghost (who also gets +1 kill per soul the
+#     ghost takes).
 
 cvar pd_mp_weapons 53,53,53,53,53,53,53,53,53,53
 # The 6 weapon slots: all Phantoms (table index 53 = 0x35).
