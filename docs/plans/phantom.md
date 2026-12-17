@@ -185,3 +185,10 @@ The user's verdict: most of the weapon is solid; these parts need work. Same wor
    - Fallback if the interlace doesn't draw in this port: `xray`.
    - Test: a screenshot on the ghost's PC (`phantom-r1`'s r1-client-ghost).
 5. **Phasing through walls:** left for later, once 1-4 are done (the user's call).
+
+### Status (2026-12-17)
+
+- 1 and 2 done (c1e0eca). The function button turned out to be handled in the input tick, not in bgun_consider_toggle_gun_function: the Hands' bit is cleared before the gun tick instead (see 1).
+- 3 done (f30c0d2). Two findings on the way: the network message of a throw takes its velocity from f29-f31, not from the stack (both are set); and the game launches a thrown object to the muzzle on its first tick (nextsteppos, from the muzzle copy at 144(r1)), so the orb starts at the eye along the crosshair line, and the ray's tail is drawn from the gun. One's own ray is drawn from 150 units ahead of the eye.
+- 4 done (bf09315): the Slayer interlace draws in this port (Plume); the xray fallback works too.
+- Regression: phantom-r1 passes (ghost, soul, hand-off, time-up).
