@@ -1,0 +1,165 @@
+# The Phantom (reworking the Cuckoo on branch `claude-weapon`)
+
+## Context
+
+The user tried the Cuckoo and didn't like it: the concept didn't work and the theme was too silly. What they liked was forcing melee on the victim, passing the effect on, and a "buff with a drawback". Their new design is the **Phantom**: whoever is hit becomes a **ghost**, a strong but doomed melee hunter. The ghost has to gather **souls** (kills) before its clock runs out. If it does, it survives and the last soul becomes the next ghost.
+
+The user's answers:
+- One ghost at a time.
+- The secondary is **Exorcise**.
+- 2 souls needed by default.
+- Rework the `claude-weapon` branch: the Cuckoo becomes the Phantom.
+
+The ideas are the user's. Claude adds the small extras marked (+) below, and each one can be turned off.
+
+**Working conditions (user, 2026-12-16):** development on every other mod is paused, so the Phantom has the PC to itself.
+- No other worktree or branch runs copies. Claude builds, starts and stops test copies freely, with the same rules as for the Cuckoo: it commits each step once its scripted test passes, goes through the steps without waiting, and leaves the user's hands-on test to the end.
+- Before each run, Claude still checks that no `perfect_dark` process is left over from its own last run.
+- The Tower map work in `pd-wt` stays paused, untouched.
+- Step 0 writes this into the CLAUDE.md Phantom section and into the memory.
+
+## The design
+
+**The Phantom (weapon 0x43, from the Devastator)**
+- **Primary, "Haunt":** a slow, glowing orb.
+  - Hard to hit on purpose: no auto-aim, 1 round in the clip, a long reload, and a pickup gives only 1 orb.
+  - An orb that hits a player makes them the ghost.
+  - An orb that hits a wall, or a hit while a ghost already exists, fizzles with no effect.
+  - The orb reuses the egg's synced thrown-object code. Nests, Brood and sticking to walls are removed.
+- **Secondary, "Exorcise":** a hitscan beam that only affects the ghost.
+  - It kills the ghost in one hit, and the shooter gets the kill.
+  - Anyone else it hits takes no damage.
+  - It uses the whole clip.
+  - It's the only quick answer to a ghost, which is otherwise shielded and blast-proof.
+
+**The ghost**
+- **Wraith Hands (weapon 0x45, the Clock slot reused):** forced into the hands, can't be put away, punch only.
+  - Punches are stronger (a setting).
+  - A landed punch sets off a small blast, recoloured: Phoenix type 22 by default.
+- **Speed:** faster movement (default 130%).
+- **Shield:** full shield on becoming the ghost.
+- **Explosions:** immune to all of them, including its own punch blasts.
+- **Cloak:** a partial cloak that stays on, even while punching. On top of it:
+  - a pale spectral tint;
+  - no name tag;
+  - (+) always shown on everyone's radar, so the cloak doesn't make it impossible to hunt.
+- **Seeing through walls:** walls turn see-through but keep their textures (probe P3; fallback below).
+- **Phasing:** walks through walls (probe P2), never through floors, never out of the stage.
+- **Clock:** 60 s by default.
+  - When the time runs out, the ghost dies, and the kill goes to whoever made it a ghost (the "applier").
+  - (+) Each soul adds time: +10 s by default; 0 turns it off.
+- **Souls:**
+  - Each kill by the ghost is a soul.
+  - At 2 souls (the default) the ghost is cured: weapons back, all effects end.
+  - The player who gave the last soul respawns as the new ghost, and the old ghost becomes their applier.
+  - Optional: each soul also gives the applier +1 kill (probe P4; dropped if it doesn't sync).
+- **Shot dead:** the ghost can still be killed by bullets (and by Exorcise). Its death ends the ghost; nobody new becomes the ghost.
+- **What players see:**
+  - The ghost: `SOULS 1/2  42 s`, a cold-tinted view, and (+) a vignette that pulses faster as time runs low.
+  - Everyone else: `A GHOST WALKS: <name>  42 s`.
+
+## How it works online (reusing the Cuckoo model)
+
+- **Who is the ghost:** every PC can tell, because the weapon a player holds is sent to all PCs. A player holding Wraith Hands is the ghost.
+  - One at a time: a PC only accepts an orb hit on its own player if nobody holds Wraith Hands.
+  - In the rare case two hits land at the same moment, the ghost whose name sorts higher is cured quietly. Names are the same on every PC, so every PC agrees.
+- **Each PC decides for its own player.** The host also decides for simulants.
+  - The victim's PC sees the orb hit, as it did with the egg.
+  - The ghost's PC runs the clock and the death when it runs out. That death is credited to the applier with chr_damage_by_dizziness plus the attacker's prop, as Chronos did.
+- **Damage rules:** the PC that works out the damage applies them, and every PC knows who the ghost is.
+  - Blast immunity: at the chr_damage entry (sub_82128200), skip when the "explosion" argument is set and the chr is the ghost. The decomp's chr_damage_by_explosion passes gset NULL and explosion=true.
+  - Exorcise: in the same hook, the Exorcise gset does 0 damage to anyone but the ghost, and a lethal amount to the ghost.
+  - Punch blast: the puncher's PC sees its punch land (the Clock code), then creates the explosion as owner, at the victim.
+- **Souls:** every PC counts the ghost's kills from the same death events (P4 finds the hook). So:
+  - the ghost's PC knows when its player is cured;
+  - the victim's PC knows its player was the last soul and becomes the ghost when it respawns.
+- **Settings:** the host's settings reach the other PCs as before. New blob key "PHNT"; the cvars are renamed `pd_phantom_*`.
+
+## Steps (each committed once its scripted test passes, no waiting between steps)
+
+0. **Docs and memory.**
+   - Write `docs/plans/phantom.md` (it replaces `docs/plans/cuckoo.md`).
+   - Update the CLAUDE.md section: the Cuckoo becomes the Phantom; the design is now the user's, refined together; all other mods are paused, so the Phantom has the PC to itself.
+   - Update the memory.
+1. **Static research** (decomp at `F:\Workspace\git\perfect_dark` plus `tools/re`). Find the XBLA addresses for:
+   - `bwalk_try_delta_nopush` (bondwalk.c: the end, where `result` is decided);
+   - `bwalk_update_vertical`;
+   - the chr_damage stack argument for `explosion`;
+   - the death and kill event every PC sees, and how `mpchr->killcounts` gets synced;
+   - the explosion sprite colour (explosions.c, `gSPColor` at about line 1345);
+   - the BG room render path in the XBLA renderer;
+   - whether Unarmed (weapon 1) can be copied for real punch animations. Otherwise keep the Knife copy with the blade removed.
+2. **Probes** (scripted, 2 copies, TEMP_PHANTOM logs and screenshots). Each one is go or no-go, and a no-go switches to its fallback:
+   - **P1, shield and blast immunity:** the ghost's full shield holds against the other PC's shots, and a blast does nothing to the ghost.
+   - **P2, phasing:**
+     - Force NOCOLLISION in `bwalk_try_delta_nopush` for the ghost, but only if there is ground (cd_find_ground) at the destination, or within a "max wall thickness" further along the move.
+     - Vertical movement is untouched, so floors still hold.
+     - Rooms come from the game's own exhaustive room lookup in that function. Check that drawing and sync stay right after passing through a wall.
+     - While a ghost, keep a "last clear position". On a cure inside a wall, put the player back there.
+     - Fallback: no phasing.
+   - **P3, see-through walls:** draw the BG with alpha only on the ghost's PC. Fallback: "soul sight", meaning players are marked through walls (Chameleon's sonar markers).
+   - **P4, soul counting and the extra kill:** check that the death event and its killer show on every PC. Check whether a +1 to `killcounts` shows on the scoreboard of every PC. If not, drop the extra kill (the user said it's optional).
+3. **R1, the core:**
+   - strip the Cuckoo-only code (nests, Brood, pass, strike, revenge);
+   - the orb primary;
+   - the ghost state: forced Wraith Hands, speed, clock, the death when time runs out with the applier's credit, one at a time.
+4. **R2, ghost powers:** shield, blast immunity, stronger punches plus the recoloured blast, the permanent partial cloak plus tint (PdHookCustomObjectColour, prop type 6), no name tag, and the radar (radar cloak hook 0x821F5FBC).
+5. **R3, souls:** counting, the cure, the hand-off (the victim becomes the ghost on respawn), time per soul, the HUD for everyone, and the applier kill if P4 is a go.
+6. **R4, Exorcise:** a hitscan funcdef, a white beam (beam render reused from Carom and Chronos), and the gset rule in the chr_damage hook.
+7. **R5, phasing and wall sight** (or their fallbacks), behind settings `pd_phantom_phase` and `pd_phantom_wallsight`.
+8. **R6:** all settings in the weapon settings block and in the F8 menu, plus the host blob.
+9. **Simulants** (the host's): a simulant ghost gets the forced hands, melee and the souls rule. No phasing, no wall sight. Simulants never fire Exorcise. Kept simple.
+10. **Models:** `make_phantom.py`, reworked from `make_cuckoo.py`.
+    - Same Devastator base, same file ids and texture slots.
+    - Dark gunmetal with pale cyan glowing parts, the drum turned into a glass soul chamber with wisps inside.
+    - The orb: a glowing sphere in vertex colours.
+    - Wraith Hands: no blade, a faint cyan wisp in the fist.
+    - Remove the Cuckoo meshes.
+11. **Hands-on scenario `phantom-handson`** (2 copies, no simulants), then the request to the user. The Cuckoo scenarios are removed or replaced by `phantom-*`.
+12. **After the user's OK:** cleanup (TEMP_PHANTOM and the dev-only scenarios go to `tools/debug-bank/phantom.cpp`; note there that the Cuckoo's code is at b82488c), then the PR to the fork's `dev`.
+
+## Files
+
+- `src/pd_cuckoo.h` becomes `src/pd_phantom.h`: rules, blob, ghost state, souls, the egg-model setup reused for the orb.
+- `src/main.cpp`: "The Cuckoo" section becomes "The Phantom".
+- `src/perfect_dark_hooks.cpp` and `perfect_dark_config.toml`: keep the hooks for the forced weapon, the no-drop and the hit relabel. Add new ones for chr_damage, walk collision, cloak alpha and uncloak, radar, and explosion colour.
+- `src/pd_custom_weapons.h`: names "Phantom" and "Wraith Hands".
+- `src/perfect_dark_app.h`: the HUD and the vignette.
+- `src/pd_weapon_settings.h`: the settings.
+- `tools/models/make_phantom.py`.
+- `tools/test-scripts/phantom-*`.
+- Docs: `docs/plans/phantom.md`, `docs/research/custom-weapons.md`, `tools/test-scripts/README.md`, `packaging/modpack.txt`.
+
+## Settings (defaults)
+
+| Setting | Default |
+|---|---|
+| Ghost time | 60 s |
+| Souls needed | 2 |
+| Time per soul | +10 s |
+| Speed | 130% |
+| Punch damage | ×3 an unarmed punch |
+| Punch reach | 90 |
+| Punch blast | 22 (Phoenix) |
+| Blast colour | cyan |
+| Cloak strength | 60% |
+| Orbs per pickup | 1 (max 2) |
+| Orb reload | long |
+| Applier kill per soul | on (if P4 is a go) |
+| Phasing | on |
+| Max wall thickness | 80 |
+| Wall sight | on |
+
+## Verification
+
+- Every step has its own `phantom-*` scenario (2 copies; 3 for the hand-off and race checks). It is checked from `[phantom]` log lines and F12 screenshots. Before each run, check that no `perfect_dark` process is left over from the last run (nothing else runs while the other mods are paused); close with `Stop-Process -Name perfect_dark -Force`.
+- **Key log checks:**
+  - "ghost: X (applier Y)" appears on every PC;
+  - the shield value after a hit;
+  - a blast hit skipped;
+  - the souls 1/2 and 2/2 count on every PC, then "cured" and "the new ghost is Z" on its respawn;
+  - "time's up" credited to the applier;
+  - Exorcise kills the ghost and doesn't hurt others;
+  - phasing: positions before and after a wall, never below the floor, and the move refused at the stage edge.
+- **Screenshots:** the cloak and tint on the other PC, the wall sight on the ghost's PC, the models.
+- **The user's hands-on test comes last:** `"tools\Build and Test.bat" -Copies 2 -Monitors 2,3 -Mute -Scenario phantom-handson -ExtraArgs pd_file_override`. It covers feel, balance, the look, and whether phasing is fun or breaks maps.

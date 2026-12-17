@@ -103,13 +103,14 @@ This file describes the workflow for perfect dark modding using Claude Code. Som
 - Same testing rules as the aim sensitivity mod: Claude builds, runs test copies and scripted scenarios without asking, closes them with `Stop-Process -Name perfect_dark -Force`, commits each step once its scripted test passes, and goes through the steps without waiting for me. All my hands-on tests come at the end, before cleanup and the PR.
 - Before a run, Claude checks that no `perfect_dark` process is running (the main clone shares the addresses).
 
-## Claude's own weapon: the Cuckoo (2026-12-15)
+## The Phantom (2026-12-16; was Claude's own weapon, the Cuckoo, 2026-12-15)
 
-- Plan: `docs/plans/cuckoo.md`, branch `claude-weapon` from `dev` (a neutral name, to keep the surprise), worked on in the main clone `F:\Workspace\git\pd` (test clients `F:\Workspace\pd-clients\pd-client`, `F:\Workspace\pd-clients\pd-client-2`).
-- Claude designs everything alone (concept, mechanics, model, name); no ideas from me until it is done. It must not repeat any weapon idea from memory or earlier brainstorms.
+- Claude's Cuckoo (designed alone) didn't work for me: the theme was too silly. It is being reworked into my design, the Phantom: whoever is hit becomes the ghost, a strong melee hunter on a clock that must gather souls (kills) to be cured. Refinements are discussed together now.
+- Plan: `docs/plans/phantom.md`, same branch `claude-weapon` (the Cuckoo is reworked in place; its code stays in history at b82488c), worked on in the main clone `F:\Workspace\git\pd` (test clients `F:\Workspace\pd-clients\pd-client`, `F:\Workspace\pd-clients\pd-client-2`).
+- Development of all other mods is paused, so the Phantom has the PC to itself (the Tower map in `pd-wt` stays untouched).
 - Same testing rules as the aim sensitivity mod: Claude builds, runs test copies and scripted scenarios without asking, closes them with `Stop-Process -Name perfect_dark -Force`, commits each step once its scripted test passes, and goes through the steps without waiting for me. All my hands-on tests come at the very end, before cleanup and the PR.
 - Online first; simulants are welcome but must not hold back the mechanics.
-- Before a run, Claude checks that no `perfect_dark` process is running.
+- Before a run, Claude checks that no `perfect_dark` process is left over from its last run.
 
 ## Ground-rules
 
