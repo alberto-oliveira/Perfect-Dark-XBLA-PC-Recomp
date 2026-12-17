@@ -5934,6 +5934,110 @@ bool PdCuckooBotInvLocked(const uint8_t* base, uint32_t chr) {
 // the Cuckoo Clock is never dropped (it would lie there as a pickup).
 bool PdCuckooNoDrop(uint32_t weapon) { return weapon == pd::cuckoo::kClock; }
 
+// ---- The Phantom: probes (TEMP_PHANTOM, docs/plans/phantom.md step 2) -----------------------
+
+// TEMP_PHANTOM (P2): this PC's player walks through walls, as a ghost will.
+REXCVAR_DEFINE_BOOL(pd_phantom_test_phase, false, "PerfectDark",
+                    "TEMP_PHANTOM: this PC's player walks through walls (probe P2)");
+REXCVAR_DEFINE_INT32(pd_phantom_test_wall_depth, 80, "PerfectDark",
+                     "TEMP_PHANTOM: how far past a wall's face the probe looks for a floor");
+
+// bwalk_try_delta_nopush (sub_82102520) has tested this PC's player's move (its result, r30 at
+// 0x82102788: 1 = no collision, 0 = a collision). For a ghost:
+//   - a move into a wall is let through when there is a floor under the destination, or a
+//     little further along the move (inside a thick wall, the floor may be missing);
+//   - any move, wall or not, is stopped when there is no floor under the destination nor
+//     ahead: past a wall there may be nothing at all (phantom-probe: the ghost walked out of
+//     Felicity's corridor into the void and fell out of the stage). So the edge of the stage
+//     holds.
+// Nothing is changed about going up or down. The destination is the function's dstpos
+// (112(r1)); its rooms (128(r1)) come from the game's own search, which copes with a move that
+// crosses no portal. Returns the result to use.
+// The floor under `at` as the game's walk will look for it: in the rooms at `rooms` (a guest
+// list of s16 ending in -1), with cd_find_ground_at_cyl_ctfril as TestFindGround calls it. The
+// floor's height, or a huge negative number for none.
+float PdPhantomFloorIn(PPCContext& ctx, uint8_t* base, const pd::player::Vec& at, uint32_t rooms) {
+  namespace pl = pd::player;
+  const uint32_t pos = ctx.r1.u32 - 0x400;  // scratch below the game's stack
+  const uint32_t fields = pos + 16;         // floor colour, type, flags, room: 4 x 4 bytes
+  pl::StoreVec(base, pos, at);
+  PPCContext call = ctx;
+  call.r1.u64 = pos - 0x200;
+  pl::StoreU32(base, call.r1.u32 + 84, 0);
+  call.r3.u64 = pos;
+  call.f1.f64 = 30.0;
+  call.r5.u64 = rooms;
+  call.r6.u64 = fields;
+  call.r7.u64 = fields + 4;
+  call.r8.u64 = fields + 8;
+  call.r9.u64 = fields + 12;
+  call.r10.u64 = 0;
+  sub_820E7AF8(call, base);  // cd_find_ground_at_cyl_ctfril
+  return float(call.f1.f64);
+}
+
+uint32_t PdPhantomPhase(PPCContext& ctx, uint8_t* base, uint32_t result) {
+  namespace pl = pd::player;
+  if (!REXCVAR_GET(pd_phantom_test_phase)) return result;
+  const uint32_t me = pl::Player(base, 0);
+  if (!me || GuestU32(base, kGVarsCurrentPlayer) != me) return result;
+  const uint32_t prop = pl::PropOf(base, me);
+  if (!prop) return result;
+  const pl::Vec from = pl::LoadVec(base, prop + pl::kPropPos);
+  const pl::Vec dst = pl::LoadVec(base, ctx.r1.u32 + 112);
+  const uint32_t dstrooms = ctx.r1.u32 + 128;
+  const float dx = dst.x - from.x, dz = dst.z - from.z;
+  const float len = std::sqrt(dx * dx + dz * dz);
+  if (len < 0.01f) return result;  // not a step sideways (a crouch, a fall): the game decides
+  const float feet = pl::LoadF32(base, me + pl::kManGround);
+  // A real floor: found, and no higher than a step above the feet (not a crate's top).
+  const auto floor_ok = [&](float g) { return g > -100000.0f && g <= feet + 45.0f; };
+  static uint32_t last_frame = 0;
+  static bool last_ok = true;
+  const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
+  const auto note = [&](bool ok, const char* what, float g, int k) {  // TEMP_PHANTOM: one line a change
+    if (ok != last_ok || frame > last_frame + 30) {
+      REXLOG_INFO("[phantom] TEMP phase: {} at {:.0f} {:.0f} {:.0f} ({}, floor {:.0f}, {} further; feet {:.0f}, room {})",
+                  ok ? "through" : "stopped", dst.x, dst.y, dst.z, what, g, k, feet,
+                  pl::LoadS16(base, dstrooms));
+      last_frame = frame;
+    }
+    last_ok = ok;
+  };
+  // The destination must stand on a floor the walk will find there (in dstrooms): the walk's
+  // fall looks for the floor only in the player's rooms.
+  const float here = PdPhantomFloorIn(ctx, base, dst, dstrooms);
+  if (floor_ok(here)) {
+    if (result == 0) note(true, "a wall", here, 0);
+    return 1;
+  }
+  // Inside a wall the floor may be missing (and once inside, the move meets no wall face: it
+  // looks free): the move goes on if there is a floor a little further along (any room's: the
+  // walk finds the rooms again on the far side). In the void past the stage's edge there is
+  // none, so that still holds.
+  {
+    const int depth = std::clamp(REXCVAR_GET(pd_phantom_test_wall_depth), 0, 400);
+    for (int k = 20; k <= depth; k += 20) {
+      const pl::Vec at{dst.x + dx / len * float(k), dst.y, dst.z + dz / len * float(k)};
+      const TestGround g = TestFindGround(ctx, base, at, 0, 0);
+      if (g.room < 0 || !floor_ok(g.ground)) continue;
+      note(true, "inside a wall", g.ground, k);
+      return 1;
+    }
+  }
+  note(false, result == 0 ? "a wall" : "open", here, 0);
+  return 0;
+}
+
+// mpstats_record_death (sub_82181D88's entry: r3 = the attacker's chr index, r4 = the
+// victim's; -1 = none). TEMP_PHANTOM (P4): which PCs hear of which deaths.
+void PdPhantomDeathRecord(uint8_t* base, int32_t attacker, int32_t victim) {
+  const int a = attacker >= 0 ? pd::chr::MpNumberOfChrIndex(base, attacker) : -1;
+  const int v = victim >= 0 ? pd::chr::MpNumberOfChrIndex(base, victim) : -1;
+  REXLOG_INFO("[phantom] TEMP death record: {} (index {}) killed by {} (index {})",
+              v >= 0 ? PdSwapName(base, v) : "?", victim, a >= 0 ? PdSwapName(base, a) : "nobody", attacker);
+}
+
 // ---- Custom weapons (pd_custom_weapons.h) ----------------------------------------
 
 // Makes the custom weapons once, the first time the game thread gets here.

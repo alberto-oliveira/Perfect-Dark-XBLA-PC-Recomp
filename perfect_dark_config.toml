@@ -1806,6 +1806,22 @@ address = 0x820C353C
 name = "PdHookSwapBotCollect"
 registers = ["r10", "r11"]
 
+# ---- The Phantom (src/pd_phantom.h) ------------------------------------------------------------
+# bwalk_try_delta_nopush sub_82102520 at `cmpwi cr6,r30,1` (0x82102788; r30 = the collision
+# result, 1 = none; dstpos at 112(r1), dstrooms at 128(r1)), reached after the volume tests
+# of a real move: a ghost's move through a wall is let through (PdHookPhantomPhase).
+[[midasm_hook]]
+address = 0x82102788
+name = "PdHookPhantomPhase"
+registers = ["r30"]
+
+# mpstats_record_death sub_82181D88's entry (r3 = the attacker's chr index, r4 = the victim's;
+# -1 = none): the ghost's souls (PdHookPhantomDeath).
+[[midasm_hook]]
+address = 0x82181D88
+name = "PdHookPhantomDeath"
+registers = ["r3", "r4"]
+
 # ---- Custom map mechanics (src/pd_map_mechanics.h) ------------------------------------
 # The walk tick's fall step (sub_821032A0): f13 = the gravity (0.2778, from
 # 0x82002C7C), r11 = the player, just before the new fall speed is worked out

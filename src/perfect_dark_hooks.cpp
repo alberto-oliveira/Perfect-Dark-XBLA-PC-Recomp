@@ -98,6 +98,8 @@ void PdSwapMineMade(uint8_t* base, uint32_t obj);
 void PdCuckooEggMade(uint8_t* base, uint32_t obj);
 bool PdCuckooNoDrop(uint32_t weapon);
 bool PdCuckooBotInvLocked(const uint8_t* base, uint32_t chr);
+uint32_t PdPhantomPhase(PPCContext& ctx, uint8_t* base, uint32_t result);
+void PdPhantomDeathRecord(uint8_t* base, int32_t attacker, int32_t victim);
 void PdCuckooHitSend(const uint8_t* base, uint32_t* attacker, uint32_t victim);
 void PdCuckooDamage(uint8_t* base, uint32_t chr, uint32_t gset, uint32_t attacker_prop);
 uint32_t PdSwapPickupAmount(const uint8_t* base, uint32_t obj, uint32_t rounds);
@@ -1614,6 +1616,17 @@ void PdHookSwapCredit(PPCRegister& r3) { r3.u64 = PdSwapCredit(HookBase(), r3.u3
 // The death drop's loop over the weapons (sub_82221C10 at 0x82221C94; r31 = the weapon): the
 // Cuckoo Clock is skipped (main.cpp PdCuckooNoDrop): true jumps to the loop's next weapon.
 bool PdHookCuckooNoDrop(PPCRegister& r31) { return PdCuckooNoDrop(r31.u32); }
+
+// ---- The Phantom (pd_phantom.h) ------------------------------------------------------------
+
+// bwalk_try_delta_nopush (sub_82102520) at 0x82102788 (r30 = its collision result, 0 = a
+// collision): a ghost's move goes through a wall, but never off the floor (PdPhantomPhase).
+void PdHookPhantomPhase(PPCRegister& r30) { r30.u64 = PdPhantomPhase(HookContext(), HookBase(), r30.u32); }
+
+// mpstats_record_death's entry (sub_82181D88: r3 = the attacker's chr index, r4 = the victim's).
+void PdHookPhantomDeath(PPCRegister& r3, PPCRegister& r4) {
+  PdPhantomDeathRecord(HookBase(), int32_t(r3.u32), int32_t(r4.u32));
+}
 
 // botinv_tick's entry (sub_820CC318, r3 = the chr): a simulant carrying the Cuckoo Clock skips
 // its weapon choice (main.cpp PdCuckooBotInvLocked): true returns at once.
