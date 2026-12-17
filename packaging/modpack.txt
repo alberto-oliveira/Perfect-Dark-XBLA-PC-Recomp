@@ -70,7 +70,7 @@ gun tex_0D11.hdr
 gun tex_0D12.bin
 gun tex_0D12.hdr
 
-# Cuckoo: the launcher, its eggs and the Cuckoo Clock (make_cuckoo.py)
+# Phantom: the launcher, its orb and the Wraith Hands (make_phantom.py)
 gun file_028F.bin
 gun file_0290.bin
 gun file_0291.bin
