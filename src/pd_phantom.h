@@ -105,6 +105,7 @@ struct Rules {
   bool phase = true;           // the ghost walks through walls
   int32_t wall_depth = 80;     // how thick a wall the ghost can walk through
   bool wall_sight = true;      // the ghost sees the others through walls
+  int32_t orb_speed = 700;     // how fast an orb flies, units a second (straight: no gravity)
 };
 inline Rules g_rules;
 
@@ -113,15 +114,15 @@ inline bool operator==(const Rules& a, const Rules& b) {
          a.punch_damage == b.punch_damage && a.punch_range == b.punch_range && a.punch_blast == b.punch_blast &&
          a.cloak == b.cloak && a.shield == b.shield && a.pickup_orbs == b.pickup_orbs &&
          a.applier_kills == b.applier_kills && a.phase == b.phase && a.wall_depth == b.wall_depth &&
-         a.wall_sight == b.wall_sight;
+         a.wall_sight == b.wall_sight && a.orb_speed == b.orb_speed;
 }
 inline bool operator!=(const Rules& a, const Rules& b) { return !(a == b); }
 
 // The host blob: [version], then u16s (big-endian) in the order of Rules; seconds, damage and
 // shield x10.
 constexpr uint32_t kBlobKey = 0x50484E54;  // "PHNT"
-constexpr uint8_t kBlobVersion = 1;
-constexpr int kBlobValues = 14;
+constexpr uint8_t kBlobVersion = 2;  // 2: orb_speed
+constexpr int kBlobValues = 15;
 
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
   const auto x10 = [](float v) { return int32_t(v * 10.0f + 0.5f); };
@@ -129,7 +130,8 @@ inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
                                        r.speed,            x10(r.punch_damage), r.punch_range,
                                        int32_t(r.punch_blast), r.cloak,   x10(r.shield),
                                        r.pickup_orbs,      r.applier_kills ? 1 : 0, r.phase ? 1 : 0,
-                                       r.wall_depth,       r.wall_sight ? 1 : 0};
+                                       r.wall_depth,       r.wall_sight ? 1 : 0,
+                                       r.orb_speed};
   std::vector<uint8_t> blob{kBlobVersion};
   for (const int32_t v : values) {
     const uint32_t u = uint32_t(std::clamp(v, 0, 0xFFFF));
@@ -155,6 +157,7 @@ inline bool DecodeBlob(const std::vector<uint8_t>& blob, Rules* r) {
   r->phase = at(11) != 0;
   r->wall_depth = at(12);
   r->wall_sight = at(13) != 0;
+  r->orb_speed = at(14);
   return true;
 }
 
@@ -162,10 +165,10 @@ inline bool DecodeBlob(const std::vector<uint8_t>& blob, Rules* r) {
 //
 // The Phantom is a Devastator underneath (its model, hand position, animations and ammo: one
 // Devastator grenade is one orb), with functions of its own:
-//   Haunt (primary): a copy of the remote mine's throw (funcdef_throw), aimed at the crosshair
-//   (FUNCFLAG_CALCULATETRAJECTORY) and sticky (FUNCFLAG_STICKTOWALL): an orb that hits a
-//   player sticks in them, which is how each PC sees the hit. One that sticks anywhere else
-//   fizzles. No auto-aim.
+//   Haunt (primary): a copy of the remote mine's throw (funcdef_throw), sticky
+//   (FUNCFLAG_STICKTOWALL): an orb that hits a player sticks in them, which is how each PC
+//   sees the hit. One that sticks anywhere else fizzles. No auto-aim. It flies as a slow ray
+//   (see "The ray" below): straight along the aim, at the rules' orb speed.
 //   Exorcise (secondary): a copy of the Falcon's shot (a bullet: the hit is worked out on the
 //   shooter's PC), with the Devastator's fire animation. It does no damage to anyone but the
 //   ghost, and kills the ghost (main.cpp PdPhantomDamage).
@@ -225,7 +228,7 @@ inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, Alloc alloc)
       pl::StoreU32(base, g_func_haunt + kFuncNoise, pl::LoadU32(base, dev_shot + kFuncNoise));
       pl::StoreU32(base, g_func_haunt + kFuncFireAnim, pl::LoadU32(base, dev_shot + kFuncFireAnim));
       pl::StoreU32(base, g_func_haunt + kFuncFlags,
-                   kFlagNoAutoAim | kFlagNoMuzzleFlash | kFlagStickToWall | kFlagCalcTrajectory);
+                   kFlagNoAutoAim | kFlagNoMuzzleFlash | kFlagStickToWall);  // no lob: it flies straight
       pl::StoreS16(base, g_func_haunt + kThrowActivate, -1);  // no timer: the mod ends each orb
       pl::StoreU32(base, g_func_haunt + kThrowRecovery, uint32_t(kHauntRecovery60));
       pl::StoreU32(base, def + kDefPrimary, g_func_haunt);
@@ -288,6 +291,7 @@ struct Orb {
   uint32_t frame = 0;    // level frame it was made on this PC
   float age60 = 0.0f;
   pl::Vec last_at{};
+  pl::Vec start_at{};    // where it was thrown from (its ray's tail never reaches behind it)
   int still_frames = 0;  // frames it hasn't moved
   bool popped = false;   // used here (its copy deleted)
 };
@@ -319,6 +323,53 @@ inline void DeleteOrbCopy(uint8_t* base, const Orb& o) {
   if (!OrbLive(base, o)) return;
   pl::StoreU32(base, o.obj + kObjHidden, pl::LoadU32(base, o.obj + kObjHidden) | kHiddenDeleting);
 }
+
+// ---- The ray ----------------------------------------------------------------------------------
+//
+// An orb flies as a slow ray: a straight line at the rules' orb speed, drawn as a wide cyan
+// laser streak whose head is the orb (its ball hidden).
+//   - The throw: bgun_create_thrown_projectile (sub_8217EEA8) works out the velocity from the
+//     aim direction (gundir, at 96(r1)) into 112(r1) just before it makes the projectile
+//     (0x8217F328). For a Phantom, a hook there sets velocity = gundir x the orb speed (in
+//     units a 60th of a second), dropping the lob and the thrower's own movement, and starts
+//     the orb at the thrower's eye (its prop), so it flies along the crosshair's line. This
+//     runs on the thrower's PC; the others make their copy from its message (position and
+//     velocity), so they get the same line. A simulant's throw is its own lob: it keeps it.
+//   - In flight: the projectile is POWERED (no gravity: propobj.c's projectile tick), set on
+//     every PC as the orb is made (main.cpp PdPhantomOrbMade), and its object invisible
+//     (OBJFLAG2_INVISIBLE, this PC only: each PC sets it on its own copy).
+//   - The streak: a Laser beam of our own per live orb, rebuilt each frame from the orb back
+//     along its flight (pd_phantom_ray_length units, shorter at first; its tail at the
+//     thrower's gun at first; one's own from kOwnRayGap ahead of the eye) and drawn with the
+//     Carom's beams (main.cpp PdPhantomRenderRays); the beam colour hook paints it cyan and
+//     widens it (pd_phantom_ray_width).
+constexpr uint32_t kObjFlags2 = 12;
+constexpr uint32_t kObjFlag2Invisible = 0x80000;
+constexpr uint32_t kObjProjectile = 0x48;  // struct projectile* (a thrown object)
+constexpr uint32_t kProjFlags = 0x00;
+constexpr uint32_t kProjSpeed = 0x04;      // coord: units moved a 60th of a second
+constexpr uint32_t kProjAccel = 0x10;      // coord
+constexpr uint32_t kProjMissileYAccel = 0x1C;
+constexpr uint32_t kProjPowerLimit = 0xB2;  // s16 powerlimit240: -1 = powered for ever
+constexpr uint32_t kProjFlagPowered = 0x10;
+constexpr uint32_t kThrowGunDir = 96;      // bgun_create_thrown_projectile's stack: the aim,
+constexpr uint32_t kThrowVelocity = 112;   // the velocity it passes on,
+constexpr uint32_t kThrowSpawnPos = 128;   // where the projectile starts
+constexpr uint32_t kThrowSpawnRooms = 320; // and its rooms (RoomNum[8])
+constexpr uint32_t kThrowMuzzle = 144;     // the muzzle: its first step (nextsteppos), after
+constexpr float kRayGunDown = 30.0f;       // where a ray's tail starts: the gun, below the eye
+constexpr float kRayGunRight = 12.0f;      // and to its right
+constexpr float kOwnRayGap = 150.0f;       // one's own ray is drawn from this far ahead of the eye
+
+constexpr int kRayBeams = 8;             // one streak per live orb, at most this many drawn
+constexpr uint32_t kRayBeamSize = 44;    // struct beam (pd_ricochet.h kBeamSize)
+inline uint32_t g_ray_pool = 0;          // guest address of the ray beams
+inline uint32_t RayBeam(int i) { return g_ray_pool + uint32_t(i) * kRayBeamSize; }
+inline bool IsRay(uint32_t beam) { return g_ray_pool && beam >= g_ray_pool && beam < RayBeam(kRayBeams); }
+// This PC's look of the rays (pd_phantom_ray_length / _width; not the host's).
+inline float g_ray_length = 300.0f;
+inline int g_ray_width = 400;            // % of the Laser's beam width
+constexpr uint32_t kRayColour = 0x70E8FF;  // the Phantom's cyan (as its blasts)
 
 // ---- Who holds what ------------------------------------------------------------------------------
 

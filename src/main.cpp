@@ -2225,6 +2225,9 @@ void PdRicoTick(PPCContext& ctx, uint8_t* base) {
   }
 }
 
+// The Phantom's orbs' rays ("The Phantom" below), drawn after the Carom's beams.
+uint32_t PdPhantomRenderRays(PPCContext& ctx, uint8_t* base, uint32_t gdl);
+
 // The player's render (sub_820FC6E0) just after the crossbow bolt trails, before
 // the gun (0x820FC7A4; r3 = the display list): the bounce beams are drawn into
 // it. Returns the display list.
@@ -2257,7 +2260,7 @@ uint32_t PdRicoRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
     sub_82182A30(call, base);
     gdl = call.r3.u32;
   }
-  return gdl;
+  return PdPhantomRenderRays(ctx, base, gdl);  // the Phantom's orbs (main.cpp, "The Phantom")
 }
 
 // A fire path just made a bolt (`obj`, 0 if it could not): it is a Detonator bolt
@@ -5139,6 +5142,11 @@ REXCVAR_DEFINE_BOOL(pd_phantom_phase, true, "PerfectDark", "Phantom: the ghost w
 REXCVAR_DEFINE_INT32(pd_phantom_wall_depth, 80, "PerfectDark",
                      "Phantom: how thick a wall the ghost can walk through, units");
 REXCVAR_DEFINE_BOOL(pd_phantom_wall_sight, true, "PerfectDark", "Phantom: the ghost sees the others through walls");
+REXCVAR_DEFINE_INT32(pd_phantom_orb_speed, 700, "PerfectDark",
+                     "Phantom: how fast a Haunt orb flies, units a second (straight; the remote mine's throw: 1300)");
+REXCVAR_DEFINE_INT32(pd_phantom_ray_length, 300, "PerfectDark", "Phantom: the length of an orb's ray, units (this PC)");
+REXCVAR_DEFINE_INT32(pd_phantom_ray_width, 400, "PerfectDark",
+                     "Phantom: the width of an orb's ray, % of the Laser's beam (this PC)");
 // TEMP_PHANTOM: cures this PC's ghost at once (phantom-phase: a cure inside a wall).
 REXCVAR_DEFINE_BOOL(pd_phantom_test_cure, false, "PerfectDark", "TEMP_PHANTOM: cure this PC's ghost now");
 // TEMP_PHANTOM: the host makes simulant 8+n the ghost (its applier the host's player); -1 = off.
@@ -5163,15 +5171,16 @@ pd::phantom::Rules PdPhantomOwnRules() {
   r.phase = REXCVAR_GET(pd_phantom_phase);
   r.wall_depth = std::clamp(REXCVAR_GET(pd_phantom_wall_depth), 0, 400);
   r.wall_sight = REXCVAR_GET(pd_phantom_wall_sight);
+  r.orb_speed = std::clamp(REXCVAR_GET(pd_phantom_orb_speed), 200, 3000);
   return r;
 }
 
 void PdPhantomLogRules(const char* who, const pd::phantom::Rules& r) {
   REXLOG_INFO("[phantom] {}: {:.0f} s, {} soul(s) (+{:.0f} s each), speed {}%, punch {:.1f} reach {} blast {}, cloak {}%, "
-              "shield {:.1f}, {} orb(s) a pickup, applier kills {}, phase {} (walls up to {}), wall sight {}",
+              "shield {:.1f}, {} orb(s) a pickup, applier kills {}, phase {} (walls up to {}), wall sight {}, orbs at {}/s",
               who, r.time, r.souls, r.soul_time, r.speed, r.punch_damage, r.punch_range, r.punch_blast, r.cloak, r.shield,
               r.pickup_orbs, r.applier_kills ? "on" : "off", r.phase ? "on" : "off", r.wall_depth,
-              r.wall_sight ? "on" : "off");
+              r.wall_sight ? "on" : "off", r.orb_speed);
 }
 
 // The host sends its rules; a joined PC uses the host's (as the other custom weapons).
@@ -5183,6 +5192,9 @@ void PdPhantomRulesFrame() {
   namespace netplay = rex::kernel::xam::netplay;
   namespace ph = pd::phantom;
   const ph::Rules own = PdPhantomOwnRules();
+  // This PC's own look of the rays.
+  ph::g_ray_length = float(std::clamp(REXCVAR_GET(pd_phantom_ray_length), 20, 2000));
+  ph::g_ray_width = std::clamp(REXCVAR_GET(pd_phantom_ray_width), 50, 2000);
   if (netplay::IsHostingSession()) {
     if (!phantom_hosting || own != phantom_sent) {
       const std::vector<uint8_t> blob = ph::EncodeBlob(own);
@@ -5404,6 +5416,15 @@ void PdPhantomFrame(uint8_t* base) {
     const float moved = std::fabs(at.x - o.last_at.x) + std::fabs(at.y - o.last_at.y) + std::fabs(at.z - o.last_at.z);
     o.last_at = at;
     o.still_frames = moved < 0.5f ? o.still_frames + 1 : 0;
+    // TEMP_PHANTOM (ray): where each orb in flight is, 4 times a second.
+    if (pl::LoadU32(base, pl::kLevelFrames) % 15 == 0 && o.still_frames == 0) {
+      const uint32_t tproj = pl::LoadU32(base, o.obj + ph::kObjProjectile);
+      const pl::Vec tv = tproj ? pl::LoadVec(base, tproj + ph::kProjSpeed) : pl::Vec{};
+      REXLOG_INFO("[phantom] TEMP orb {:08X} at {:.0f} {:.0f} {:.0f} speed {:.1f} {:.1f} {:.1f} flags {:08X} parent {:08X} "
+                  "hidden {:08X}",
+                  o.obj, at.x, at.y, at.z, tv.x, tv.y, tv.z, tproj ? pl::LoadU32(base, tproj) : 0,
+                  pl::LoadU32(base, o.prop + ph::kPropParent), pl::LoadU32(base, o.obj + ph::kObjHidden));
+    }
     // Stuck in someone: every PC notes who would be their applier.
     const uint32_t stuck = ph::StuckIn(base, o);
     const int victim = stuck ? PdPhantomNumberOfProp(base, stuck) : -1;
@@ -5458,8 +5479,24 @@ void PdPhantomOrbMade(uint8_t* base, uint32_t obj) {
     REXLOG_INFO("[phantom] orb {:08X} not counted (owner {}, local throw {})", obj, o.owner, local_throw);
     return;
   }
+  o.start_at = o.last_at;
   // Nobody walks over an orb and takes it (obj_test_for_pickup), as a Swap Mine.
   pl::StoreU32(base, obj + ph::kObjFlags, pl::LoadU32(base, obj + ph::kObjFlags) | ph::kObjFlagUncollectable);
+  // The ray (pd_phantom.h, "The ray"): no gravity (POWERED, for ever, with no push of its own),
+  // and the ball hidden: the ray drawn in its place is the orb.
+  const uint32_t proj = pl::LoadU32(base, obj + ph::kObjProjectile);
+  if (proj) {
+    pl::StoreU32(base, proj + ph::kProjFlags, pl::LoadU32(base, proj + ph::kProjFlags) | ph::kProjFlagPowered);
+    pl::StoreS16(base, proj + ph::kProjPowerLimit, -1);
+    pl::StoreVec(base, proj + ph::kProjAccel, pl::Vec{0.0f, 0.0f, 0.0f});
+    pl::StoreF32(base, proj + ph::kProjMissileYAccel, 0.0f);
+  }
+  pl::StoreU32(base, obj + ph::kObjFlags2, pl::LoadU32(base, obj + ph::kObjFlags2) | ph::kObjFlag2Invisible);
+  // A simulant's throw (chraction's) is a lob aimed with gravity in mind: it keeps its gravity
+  // and speed (the ray follows its arc). Players' fly straight.
+  if (proj && o.owner >= 8) {
+    pl::StoreU32(base, proj + ph::kProjFlags, pl::LoadU32(base, proj + ph::kProjFlags) & ~ph::kProjFlagPowered);
+  }
   // A simulant's: only one throw in kBotOrbEvery is kept; the others go at once, on every PC.
   if (o.owner >= 8 && o.owner < 16 && ++ph::g_bot_orbs[o.owner - 8] % ph::kBotOrbEvery != 1) {
     pl::StoreU32(base, obj + ph::kObjHidden, pl::LoadU32(base, obj + ph::kObjHidden) | ph::kHiddenDeleting);
@@ -5474,6 +5511,87 @@ void PdPhantomOrbMade(uint8_t* base, uint32_t obj) {
   ph::g_orbs.push_back(o);
   REXLOG_INFO("[phantom] orb {:08X} thrown by {} at {:.1f} {:.1f} {:.1f}", obj, PdSwapName(base, o.owner), o.last_at.x,
               o.last_at.y, o.last_at.z);
+}
+
+// bgun_create_thrown_projectile (sub_8217EEA8) just before it makes the projectile (0x8217F328;
+// r1 its stack, r27 the gset), on the thrower's PC (the others make their copy from its
+// message): a Phantom orb flies straight along the crosshair's line, from the thrower's eye
+// (its prop: the line the aim goes along; from the gun's muzzle the orb would pass beside
+// whoever the crosshair is on), at the rules' speed (pd_phantom.h, "The ray").
+bool PdPhantomThrowVelocity(uint8_t* base, uint32_t sp, uint32_t gset, pd::player::Vec* velocity) {
+  namespace ph = pd::phantom;
+  namespace pl = pd::player;
+  if (base[gset] != ph::kWeapon) return false;  // gset +0: the weapon
+  const pl::Vec dir = pl::LoadVec(base, sp + ph::kThrowGunDir);
+  const float len = std::sqrt(dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
+  if (len < 0.001f) return false;
+  const float per60 = float(ph::g_rules.orb_speed) / 60.0f / len;  // units a 60th of a second
+  *velocity = pl::Vec{dir.x * per60, dir.y * per60, dir.z * per60};
+  pl::StoreVec(base, sp + ph::kThrowVelocity, *velocity);
+  const uint32_t prop = pl::PropOf(base, pl::LoadU32(base, ph::kGVarsCurrentPlayer));
+  if (!prop) return true;
+  // Both where it is made and the first step it is launched to (the game launches a thrown
+  // object from where it is made to the muzzle on its first tick: projectile_launch).
+  pl::StoreVec(base, sp + ph::kThrowSpawnPos, pl::LoadVec(base, prop + pl::kPropPos));
+  pl::StoreVec(base, sp + ph::kThrowMuzzle, pl::LoadVec(base, prop + pl::kPropPos));
+  std::memcpy(base + sp + ph::kThrowSpawnRooms, base + prop + pl::kPropRooms, 16);  // RoomNum[8]
+  return true;
+}
+
+// The player's render, after the Carom's beams (PdRicoRenderBeams, r3 = the display list): each
+// live orb in flight is drawn as a ray, a beam of our own from the orb back along its flight
+// (pd_phantom.h, "The ray"). Returns the display list.
+uint32_t PdPhantomRenderRays(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
+  namespace ph = pd::phantom;
+  namespace pl = pd::player;
+  if (ph::g_orbs.empty()) return gdl;
+  if (!ph::g_ray_pool) {
+    ph::g_ray_pool = rex::system::kernel_state()->memory()->SystemHeapAlloc(ph::kRayBeams * ph::kRayBeamSize);
+    if (!ph::g_ray_pool) return gdl;
+  }
+  int used = 0;
+  for (const ph::Orb& o : ph::g_orbs) {
+    if (used >= ph::kRayBeams) break;
+    if (!ph::OrbLive(base, o) || ph::StuckIn(base, o) || o.still_frames > 0) continue;
+    const uint32_t proj = pl::LoadU32(base, o.obj + ph::kObjProjectile);
+    if (!proj) continue;
+    const pl::Vec v = pl::LoadVec(base, proj + ph::kProjSpeed);
+    const float speed = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+    if (speed < 0.5f) continue;
+    const pl::Vec head = pl::LoadVec(base, o.prop + pl::kPropPos);
+    const pl::Vec flown{head.x - o.start_at.x, head.y - o.start_at.y, head.z - o.start_at.z};
+    const float flown_len = std::sqrt(flown.x * flown.x + flown.y * flown.y + flown.z * flown.z);
+    // This PC's own player's orb starts at its eye: its ray is drawn only from kOwnRayGap units
+    // ahead (closer, a beam this wide would fill the view).
+    const float gap = o.owner == 0 ? ph::kOwnRayGap : 0.0f;
+    const float length = std::min(ph::g_ray_length, flown_len - gap);
+    if (length < 2.0f) continue;
+    const float k = length / speed;
+    // The orb leaves from the thrower's eye (PdPhantomThrowVelocity); the ray's tail starts
+    // where the gun is instead (about kRayGunDown below the eye and kRayGunRight to its right)
+    // and slides onto the orb's line as the ray grows to its full length.
+    const float to_gun = o.owner == 0 ? 0.0f : 1.0f - length / ph::g_ray_length;
+    const float hx = v.x / speed, hz = v.z / speed, hl = std::sqrt(hx * hx + hz * hz);
+    const pl::Vec right = hl > 0.01f ? pl::Vec{-hz / hl, 0.0f, hx / hl} : pl::Vec{0.0f, 0.0f, 0.0f};
+    const rico::Vec from{head.x - v.x * k + to_gun * right.x * ph::kRayGunRight,
+                         head.y - v.y * k - to_gun * ph::kRayGunDown,
+                         head.z - v.z * k + to_gun * right.z * ph::kRayGunRight};
+    const uint32_t beam = ph::RayBeam(used++);
+    RicoBeamCreate(ctx, base, beam, int8_t(rico::kWeaponLaser), from, rico::Vec{head.x, head.y, head.z});
+    // The whole beam at once: its streak as long as the beam, from its start.
+    pl::StoreF32(base, beam + rico::kBeamMaxDist, length);
+    pl::StoreF32(base, beam + rico::kBeamMinDist, length);
+    pl::StoreF32(base, beam + rico::kBeamDist, 0.0f);
+    PPCContext call = ctx;
+    call.r1.u64 = ctx.r1.u32 - 0x600;
+    call.r3.u64 = gdl;
+    call.r4.u64 = beam;
+    call.r5.u64 = 1;  // depth-tested, as the Carom's (beam_render's z-buffer flag)
+    call.r6.u64 = 0;
+    sub_82182A30(call, base);  // beam_render
+    gdl = call.r3.u32;
+  }
+  return gdl;
 }
 
 // chr_damage's entry (PdHookCustomPower: r3 the chr hit, f1 the damage, r6 the gset, r7 the

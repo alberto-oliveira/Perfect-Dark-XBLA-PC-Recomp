@@ -20,6 +20,8 @@ wait 800
 signal seen
 waitsignal orb 1 60
 shot skin-client-sees-orb
+wait 250
+shot skin-client-sees-orb-2
 signal seen-orb
 waitsignal haunted 1 60
 wait 1500

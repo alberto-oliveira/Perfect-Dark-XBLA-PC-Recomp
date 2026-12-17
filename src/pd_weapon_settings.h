@@ -226,6 +226,9 @@ inline const std::vector<Section>& Sections() {
            {"pd_phantom_phase", "true = the ghost walks through walls (never through floors nor out of the stage).", true, {"Walk through walls"}},
            {"pd_phantom_wall_depth", "How thick a wall the ghost can walk through, units.", true, {"Wall depth", 0, 400, 10, ""}},
            {"pd_phantom_wall_sight", "true = the ghost sees the others marked through walls.", true, {"Soul sight"}},
+           {"pd_phantom_orb_speed", "How fast a Haunt orb flies, units a second (it flies straight; the remote mine's throw: 1300).", true, {"Orb speed", 200, 3000, 50, ""}},
+           {"pd_phantom_ray_length", "The length of an orb's ray, units (this PC only).", false, {"Ray length", 20, 2000, 20, ""}},
+           {"pd_phantom_ray_width", "The width of an orb's ray, % of the Laser's beam (this PC only).", false, {"Ray width", 50, 2000, 25, "%"}},
        }},
       // Not a weapon, but host settings of the same kind (src/pd_sims.h).
       {"Simulant behaviours",

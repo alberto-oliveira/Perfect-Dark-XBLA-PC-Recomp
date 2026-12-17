@@ -22,12 +22,14 @@ wait 1500
 shot skin-host-fp
 signal held
 waitsignal seen 1 60
-log phantom-skin: an orb at the floor in front
-look 90 -40
+log phantom-skin: an orb (a ray) across the room, past the client
+look 100 0
 wait 500
 trig 0 255 60
-wait 350
-shot skin-host-orb-fly
+wait 150
+shot skin-host-ray-1
+wait 250
+shot skin-host-ray-2
 signal orb
 wait 2000
 shot skin-host-orb

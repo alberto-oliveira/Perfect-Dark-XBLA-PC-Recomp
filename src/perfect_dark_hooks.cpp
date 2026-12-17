@@ -96,6 +96,7 @@ bool PdSwapPress(uint8_t* base, uint32_t player);
 uint32_t PdSwapCredit(uint8_t* base, uint32_t shooter);
 void PdSwapMineMade(uint8_t* base, uint32_t obj);
 void PdPhantomOrbMade(uint8_t* base, uint32_t obj);
+bool PdPhantomThrowVelocity(uint8_t* base, uint32_t sp, uint32_t gset, pd::player::Vec* velocity);
 bool PdPhantomNoDrop(uint32_t weapon);
 bool PdPhantomBotInvLocked(const uint8_t* base, uint32_t chr);
 uint32_t PdPhantomPhase(PPCContext& ctx, uint8_t* base, uint32_t result);
@@ -1090,6 +1091,15 @@ void PdHookRicoBeamColour(PPCRegister& r25, PPCRegister& r29, PPCRegister& f29) 
     f29.f64 = f29.f64 * width;
     return;
   }
+  // A Phantom orb's ray (pd_phantom.h, "The ray"): the Phantom's cyan, opaque, and wide.
+  if (pd::phantom::IsRay(r29.u32)) {
+    base[r25.u32] = uint8_t(pd::phantom::kRayColour >> 16);
+    base[r25.u32 + 1] = uint8_t(pd::phantom::kRayColour >> 8);
+    base[r25.u32 + 2] = uint8_t(pd::phantom::kRayColour);
+    base[r25.u32 + 3] = 0xFF;
+    f29.f64 = f29.f64 * double(pd::phantom::g_ray_width) / 100.0;
+    return;
+  }
   // A Chameleon tracer: its colour, opaque, and its width.
   if (pd::cham::IsBeam(r29.u32)) {
     base[r25.u32] = uint8_t(pd::cham::g_beam_colour >> 16);
@@ -1654,6 +1664,19 @@ bool PdHookPhantomBlast(PPCRegister& r3) { return PdPhantomBlastImmune(HookBase(
 // current player holds the Wraith Hands, their function bit (the player config's gunfuncs, at
 // the Hands' spare bit: pd_custom_weapons.h FuncBitWeapon) is cleared, so a press of the
 // function button never reaches the gun (no switch, so the knife's flip never plays).
+// bgun_create_thrown_projectile (sub_8217EEA8) just before it makes the projectile (0x8217F328;
+// r1 = its stack, r27 = the gset): a Phantom orb's velocity becomes a straight line along the
+// aim at the rules' orb speed (main.cpp PdPhantomThrowVelocity). The velocity is on the stack
+// (112(r1), for the projectile) and in f30/f31/f29 (x/y/z, kept for the network message the
+// function sends at its end, sub_822ABC28): both are set.
+void PdHookPhantomThrow(PPCRegister& r1, PPCRegister& r27, PPCRegister& f29, PPCRegister& f30, PPCRegister& f31) {
+  pd::player::Vec v;
+  if (!PdPhantomThrowVelocity(HookBase(), r1.u32, r27.u32, &v)) return;
+  f30.f64 = v.x;
+  f31.f64 = v.y;
+  f29.f64 = v.z;
+}
+
 void PdHookPhantomKeepFunction() {
   namespace pl = pd::player;
   uint8_t* base = HookBase();
