@@ -57,7 +57,7 @@ namespace pl = pd::player;
 
 constexpr uint8_t kWeapon = 0x43;      // the Phantom (the Research Tape's number, solo only)
 constexpr uint8_t kHands = 0x45;       // the Wraith Hands (a key card's number, solo only)
-constexpr uint8_t kDevastator = 0x17;  // the Phantom's base: its look, animations and ammo
+constexpr uint8_t kRocketLauncher = 0x18;  // the Phantom's base: its look, animations and ammo
 constexpr uint8_t kKnife = 0x1A;       // the Hands' base: its slash
 constexpr uint8_t kRemoteMine = 0x22;  // whose throw the orbs are copies of
 constexpr uint8_t kFalcon = 0x02;      // whose shot Exorcise is a copy of
@@ -163,14 +163,14 @@ inline bool DecodeBlob(const std::vector<uint8_t>& blob, Rules* r) {
 
 // ---- Its functions -----------------------------------------------------------------------------
 //
-// The Phantom is a Devastator underneath (its model, hand position, animations and ammo: one
-// Devastator grenade is one orb), with functions of its own:
+// The Phantom is a Rocket Launcher underneath (its model, hand position, animations and ammo:
+// one rocket is one orb, a clip of one), with functions of its own:
 //   Haunt (primary): a copy of the remote mine's throw (funcdef_throw), sticky
 //   (FUNCFLAG_STICKTOWALL): an orb that hits a player sticks in them, which is how each PC
 //   sees the hit. One that sticks anywhere else fizzles. No auto-aim. It flies as a slow ray
 //   (see "The ray" below): straight along the aim, at the rules' orb speed.
 //   Exorcise (secondary): a copy of the Falcon's shot (a bullet: the hit is worked out on the
-//   shooter's PC), with the Devastator's fire animation. It does no damage to anyone but the
+//   shooter's PC), with the Rocket Launcher's fire animation. It does no damage to anyone but the
 //   ghost, and kills the ghost (main.cpp PdPhantomDamage).
 // The Wraith Hands are a Combat Knife underneath (a melee hit reaches the victim's PC), with
 // both functions one copy of the slash: the rules' damage and reach, and no ammo, so they can
@@ -209,24 +209,24 @@ inline uint32_t g_func_punch = 0;
 template <typename Alloc>
 inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, Alloc alloc) {
   const uint32_t def = pl::LoadU32(base, weapons_table + kWeapon * 4);
-  const uint32_t devastator = pl::LoadU32(base, weapons_table + kDevastator * 4);
+  const uint32_t launcher = pl::LoadU32(base, weapons_table + kRocketLauncher * 4);
   const uint32_t mine = pl::LoadU32(base, weapons_table + kRemoteMine * 4);
   const uint32_t falcon = pl::LoadU32(base, weapons_table + kFalcon * 4);
   const uint32_t mine_throw = mine ? pl::LoadU32(base, mine + kDefPrimary) : 0;
-  const uint32_t dev_shot = devastator ? pl::LoadU32(base, devastator + kDefPrimary) : 0;
+  const uint32_t rocket = launcher ? pl::LoadU32(base, launcher + kDefPrimary) : 0;
   const uint32_t falcon_shot = falcon ? pl::LoadU32(base, falcon + kDefPrimary) : 0;
   const auto name = [&](uint32_t f, uint16_t text) {
     base[f + kFuncName] = uint8_t(text >> 8);
     base[f + kFuncName + 1] = uint8_t(text);
   };
-  if (def && mine_throw && dev_shot) {
+  if (def && mine_throw && rocket) {
     g_func_haunt = alloc(kFuncCopySize);
     if (g_func_haunt) {
       std::memcpy(base + g_func_haunt, base + mine_throw, kFuncCopySize);
       name(g_func_haunt, kTextHaunt);
-      base[g_func_haunt + kFuncAmmoIndex] = 0;  // the Devastator's grenades (ammos[0]) are the orbs
-      pl::StoreU32(base, g_func_haunt + kFuncNoise, pl::LoadU32(base, dev_shot + kFuncNoise));
-      pl::StoreU32(base, g_func_haunt + kFuncFireAnim, pl::LoadU32(base, dev_shot + kFuncFireAnim));
+      base[g_func_haunt + kFuncAmmoIndex] = 0;  // the Rocket Launcher's rockets (ammos[0]) are the orbs
+      pl::StoreU32(base, g_func_haunt + kFuncNoise, pl::LoadU32(base, rocket + kFuncNoise));
+      pl::StoreU32(base, g_func_haunt + kFuncFireAnim, pl::LoadU32(base, rocket + kFuncFireAnim));
       pl::StoreU32(base, g_func_haunt + kFuncFlags,
                    kFlagNoAutoAim | kFlagNoMuzzleFlash | kFlagStickToWall);  // no lob: it flies straight
       pl::StoreS16(base, g_func_haunt + kThrowActivate, -1);  // no timer: the mod ends each orb
@@ -234,13 +234,13 @@ inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, Alloc alloc)
       pl::StoreU32(base, def + kDefPrimary, g_func_haunt);
     }
   }
-  if (def && falcon_shot && dev_shot) {
+  if (def && falcon_shot && rocket) {
     g_func_exorcise = alloc(kFuncCopySize);
     if (g_func_exorcise) {
       std::memcpy(base + g_func_exorcise, base + falcon_shot, kFuncCopySize);
       name(g_func_exorcise, kTextExorcise);
       base[g_func_exorcise + kFuncAmmoIndex] = 0;  // costs an orb
-      pl::StoreU32(base, g_func_exorcise + kFuncFireAnim, pl::LoadU32(base, dev_shot + kFuncFireAnim));
+      pl::StoreU32(base, g_func_exorcise + kFuncFireAnim, pl::LoadU32(base, rocket + kFuncFireAnim));
       pl::StoreU32(base, def + kDefSecondary, g_func_exorcise);
     }
   }
@@ -330,19 +330,20 @@ inline void DeleteOrbCopy(uint8_t* base, const Orb& o) {
 // laser streak whose head is the orb (its ball hidden).
 //   - The throw: bgun_create_thrown_projectile (sub_8217EEA8) works out the velocity from the
 //     aim direction (gundir, at 96(r1)) into 112(r1) just before it makes the projectile
-//     (0x8217F328). For a Phantom, a hook there sets velocity = gundir x the orb speed (in
-//     units a 60th of a second), dropping the lob and the thrower's own movement, and starts
-//     the orb at the thrower's eye (its prop), so it flies along the crosshair's line. This
-//     runs on the thrower's PC; the others make their copy from its message (position and
-//     velocity), so they get the same line. A simulant's throw is its own lob: it keeps it.
+//     (0x8217F328). For a Phantom, a hook there (main.cpp PdPhantomThrowVelocity) aims the orb
+//     from where it is made (the muzzle) at the crosshair's target: the first thing on the aim
+//     line from the eye (a line test, kAimCdTypes), else a point kAimFar along it. Its speed is
+//     the rules' orb speed (in units a 60th of a second), with no lob and none of the
+//     thrower's own movement. This runs on the thrower's PC; the others make their copy from
+//     its message (position and velocity), so they get the same line. A simulant's throw is
+//     its own lob: it keeps it.
 //   - In flight: the projectile is POWERED (no gravity: propobj.c's projectile tick), set on
 //     every PC as the orb is made (main.cpp PdPhantomOrbMade), and its object invisible
 //     (OBJFLAG2_INVISIBLE, this PC only: each PC sets it on its own copy).
 //   - The streak: a Laser beam of our own per live orb, rebuilt each frame from the orb back
-//     along its flight (pd_phantom_ray_length units, shorter at first; its tail at the
-//     thrower's gun at first; one's own from kOwnRayGap ahead of the eye) and drawn with the
-//     Carom's beams (main.cpp PdPhantomRenderRays); the beam colour hook paints it cyan and
-//     widens it (pd_phantom_ray_width).
+//     along its flight (pd_phantom_ray_length units, shorter at first, never behind the
+//     muzzle) and drawn with the Carom's beams (main.cpp PdPhantomRenderRays); the beam colour
+//     hook paints it cyan and widens it (pd_phantom_ray_width).
 constexpr uint32_t kObjFlags2 = 12;
 constexpr uint32_t kObjFlag2Invisible = 0x80000;
 constexpr uint32_t kObjProjectile = 0x48;  // struct projectile* (a thrown object)
@@ -357,9 +358,11 @@ constexpr uint32_t kThrowVelocity = 112;   // the velocity it passes on,
 constexpr uint32_t kThrowSpawnPos = 128;   // where the projectile starts
 constexpr uint32_t kThrowSpawnRooms = 320; // and its rooms (RoomNum[8])
 constexpr uint32_t kThrowMuzzle = 144;     // the muzzle: its first step (nextsteppos), after
-constexpr float kRayGunDown = 30.0f;       // where a ray's tail starts: the gun, below the eye
-constexpr float kRayGunRight = 12.0f;      // and to its right
-constexpr float kOwnRayGap = 150.0f;       // one's own ray is drawn from this far ahead of the eye
+constexpr float kAimSkip = 35.0f;          // the aim's line test starts past the thrower's body (radius 30)
+constexpr float kAimFar = 10000.0f;        // with nothing on the aim line: a point this far along it
+constexpr float kAimMinDist = 60.0f;       // a target closer to the muzzle: straight along the aim
+// What the aim's line test stops at: CDTYPE_BG | DOORS | OBJS | PLAYERS | CHRS.
+constexpr uint32_t kAimCdTypes = 0x20 | 0x02 | 0x01 | 0x04 | 0x08;
 
 constexpr int kRayBeams = 8;             // one streak per live orb, at most this many drawn
 constexpr uint32_t kRayBeamSize = 44;    // struct beam (pd_ricochet.h kBeamSize)

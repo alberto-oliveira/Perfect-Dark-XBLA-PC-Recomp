@@ -145,13 +145,13 @@ inline constexpr Weapon kList[] = {
     // 0x28E) as model 0x19F (MODEL_CHRLUMPHAMMER2, free in multiplayer).
     {0x42, 21, 0x4CE1, "Longshot", 0, 0, 0, 21, 0x28B, 0x28B, 0x19F, 0x28D},
     // The Phantom (pd_phantom.h): whoever its slow orb hits becomes the ghost, a strong melee
-    // hunter on a clock that must gather souls (kills) to be cured. The Devastator underneath
-    // (weapon 0x17: its model, animations and grenades, which are its orbs), with a throw and a
+    // hunter on a clock that must gather souls (kills) to be cured. The Rocket Launcher
+    // underneath (weapon 0x18: its model, animations and rockets, which are its orbs), with a throw and a
     // shot of its own (Haunt, Exorcise: pd::phantom::InstallFunctions). Number: solo item
     // 0x43's (the Research Tape); name: the AutoSurgeon's text (0x4CDC, solo only). Its own
     // model (make_phantom.py): first person 0x28F (mesh 0x290), third person and pickup 0x291
     // (mesh 0x292) as model 0x1A4 (a solo-only object, scale 409).
-    {0x43, 0x17, 0x4CDC, "Phantom", 0, 0, 0, 0x17, 0x28F, 0x28F, 0x1A4, 0x291},
+    {0x43, 0x18, 0x4CDC, "Phantom", 0, 0, 0, 0x18, 0x28F, 0x28F, 0x1A4, 0x291},
     // The Wraith Hands: what the ghost holds (pd_phantom.h), never a pickup and not in the
     // weapon slots. The Combat Knife underneath (0x1A): its slash, made the ghost's strong
     // punch. Number: a key card's (0x45, solo only); name: the Skedar Bomb's text (0x4CDD, solo

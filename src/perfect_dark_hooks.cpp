@@ -96,7 +96,7 @@ bool PdSwapPress(uint8_t* base, uint32_t player);
 uint32_t PdSwapCredit(uint8_t* base, uint32_t shooter);
 void PdSwapMineMade(uint8_t* base, uint32_t obj);
 void PdPhantomOrbMade(uint8_t* base, uint32_t obj);
-bool PdPhantomThrowVelocity(uint8_t* base, uint32_t sp, uint32_t gset, pd::player::Vec* velocity);
+bool PdPhantomThrowVelocity(PPCContext& ctx, uint8_t* base, uint32_t sp, uint32_t gset, pd::player::Vec* velocity);
 bool PdPhantomNoDrop(uint32_t weapon);
 bool PdPhantomBotInvLocked(const uint8_t* base, uint32_t chr);
 uint32_t PdPhantomPhase(PPCContext& ctx, uint8_t* base, uint32_t result);
@@ -1195,7 +1195,7 @@ void PdHookSlowAsMauler(PPCRegister& weapon) {
 // per address (a second toml entry at the same address silently replaces the first).
 //   - Chronos: one clip of its own ammo type.
 //   - Swap Mine: pd_swap_pickup_mines (main.cpp PdSwapPickupAmount).
-//   - Phantom: pd_phantom_pickup_orbs (its orbs are Devastator grenades, whose pickup gives more).
+//   - Phantom: pd_phantom_pickup_orbs (its orbs are rockets, whose pickup gives more).
 void PdHookPickupAmount(PPCRegister& r3, PPCRegister& r31) {
   if (r31.u32 != 0 && HookBase()[r31.u32 + 92] == pd::slow::kWeaponSlow) {
     r3.u64 = uint32_t(pd::slow::g_rules.clip);  // a Chronos pickup gives one clip
@@ -1684,7 +1684,7 @@ bool PdHookPhantomBlast(PPCRegister& r3) { return PdPhantomBlastImmune(HookBase(
 // function sends at its end, sub_822ABC28): both are set.
 void PdHookPhantomThrow(PPCRegister& r1, PPCRegister& r27, PPCRegister& f29, PPCRegister& f30, PPCRegister& f31) {
   pd::player::Vec v;
-  if (!PdPhantomThrowVelocity(HookBase(), r1.u32, r27.u32, &v)) return;
+  if (!PdPhantomThrowVelocity(HookContext(), HookBase(), r1.u32, r27.u32, &v)) return;
   f30.f64 = v.x;
   f31.f64 = v.y;
   f29.f64 = v.z;

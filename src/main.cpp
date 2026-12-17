@@ -5522,23 +5522,52 @@ void PdPhantomOrbMade(uint8_t* base, uint32_t obj) {
 // message): a Phantom orb flies straight along the crosshair's line, from the thrower's eye
 // (its prop: the line the aim goes along; from the gun's muzzle the orb would pass beside
 // whoever the crosshair is on), at the rules' speed (pd_phantom.h, "The ray").
-bool PdPhantomThrowVelocity(uint8_t* base, uint32_t sp, uint32_t gset, pd::player::Vec* velocity) {
+bool PdPhantomThrowVelocity(PPCContext& ctx, uint8_t* base, uint32_t sp, uint32_t gset, pd::player::Vec* velocity) {
   namespace ph = pd::phantom;
   namespace pl = pd::player;
   if (base[gset] != ph::kWeapon) return false;  // gset +0: the weapon
-  const pl::Vec dir = pl::LoadVec(base, sp + ph::kThrowGunDir);
+  pl::Vec dir = pl::LoadVec(base, sp + ph::kThrowGunDir);
   const float len = std::sqrt(dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
   if (len < 0.001f) return false;
-  const float per60 = float(ph::g_rules.orb_speed) / 60.0f / len;  // units a 60th of a second
-  *velocity = pl::Vec{dir.x * per60, dir.y * per60, dir.z * per60};
-  pl::StoreVec(base, sp + ph::kThrowVelocity, *velocity);
+  dir = pl::Vec{dir.x / len, dir.y / len, dir.z / len};
   const uint32_t prop = pl::PropOf(base, pl::LoadU32(base, ph::kGVarsCurrentPlayer));
-  if (!prop) return true;
-  // Both where it is made and the first step it is launched to (the game launches a thrown
-  // object from where it is made to the muzzle on its first tick: projectile_launch).
-  pl::StoreVec(base, sp + ph::kThrowSpawnPos, pl::LoadVec(base, prop + pl::kPropPos));
-  pl::StoreVec(base, sp + ph::kThrowMuzzle, pl::LoadVec(base, prop + pl::kPropPos));
-  std::memcpy(base + sp + ph::kThrowSpawnRooms, base + prop + pl::kPropRooms, 16);  // RoomNum[8]
+  if (!prop) return false;
+  // The crosshair's target: the first wall, door, object or body on the aim line from the eye
+  // (starting just past the thrower's own body), else a point far along it.
+  const pl::Vec eye = pl::LoadVec(base, prop + pl::kPropPos);
+  const pl::Vec from{eye.x + dir.x * ph::kAimSkip, eye.y + dir.y * ph::kAimSkip, eye.z + dir.z * ph::kAimSkip};
+  pl::Vec target{eye.x + dir.x * ph::kAimFar, eye.y + dir.y * ph::kAimFar, eye.z + dir.z * ph::kAimFar};
+  {
+    const uint32_t at = ctx.r1.u32 - 0x400;  // scratch below the game's stack: from, to, hit
+    pl::StoreVec(base, at, from);
+    pl::StoreVec(base, at + 16, target);
+    PPCContext call = ctx;
+    call.r1.u64 = at - 0x200;
+    call.r3.u64 = at;
+    call.r4.u64 = prop + pl::kPropRooms;
+    call.r5.u64 = at + 16;
+    call.r6.u64 = ph::kAimCdTypes;
+    sub_820E4E88(call, base);  // cd_test_los_oobok_findclosest_autoflags: 0 = it hit something
+    if (call.r3.s32 == 0) {
+      call.r3.u64 = at + 32;
+      call.r4.u64 = 0;
+      call.r5.u64 = 0;
+      sub_820DDDC0(call, base);  // cd_get_obstacle_pos
+      target = pl::LoadVec(base, at + 32);
+    }
+  }
+  // From where the orb is made (the muzzle, or the eye when the muzzle is behind a wall) to the
+  // target. The first step the game launches it to (the muzzle copy) is put there too, so the
+  // orb flies one straight line from its very start, the same on every PC.
+  const pl::Vec spawn = pl::LoadVec(base, sp + ph::kThrowSpawnPos);
+  pl::Vec aim{target.x - spawn.x, target.y - spawn.y, target.z - spawn.z};
+  const float dist = std::sqrt(aim.x * aim.x + aim.y * aim.y + aim.z * aim.z);
+  // A target this close (a wall in one's face): straight along the aim instead.
+  aim = dist > ph::kAimMinDist ? pl::Vec{aim.x / dist, aim.y / dist, aim.z / dist} : dir;
+  const float per60 = float(ph::g_rules.orb_speed) / 60.0f;  // units a 60th of a second
+  *velocity = pl::Vec{aim.x * per60, aim.y * per60, aim.z * per60};
+  pl::StoreVec(base, sp + ph::kThrowVelocity, *velocity);
+  pl::StoreVec(base, sp + ph::kThrowMuzzle, spawn);
   return true;
 }
 
@@ -5565,21 +5594,11 @@ uint32_t PdPhantomRenderRays(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
     const pl::Vec head = pl::LoadVec(base, o.prop + pl::kPropPos);
     const pl::Vec flown{head.x - o.start_at.x, head.y - o.start_at.y, head.z - o.start_at.z};
     const float flown_len = std::sqrt(flown.x * flown.x + flown.y * flown.y + flown.z * flown.z);
-    // This PC's own player's orb starts at its eye: its ray is drawn only from kOwnRayGap units
-    // ahead (closer, a beam this wide would fill the view).
-    const float gap = o.owner == 0 ? ph::kOwnRayGap : 0.0f;
-    const float length = std::min(ph::g_ray_length, flown_len - gap);
+    // The ray never reaches behind where the orb left the gun.
+    const float length = std::min(ph::g_ray_length, flown_len);
     if (length < 2.0f) continue;
     const float k = length / speed;
-    // The orb leaves from the thrower's eye (PdPhantomThrowVelocity); the ray's tail starts
-    // where the gun is instead (about kRayGunDown below the eye and kRayGunRight to its right)
-    // and slides onto the orb's line as the ray grows to its full length.
-    const float to_gun = o.owner == 0 ? 0.0f : 1.0f - length / ph::g_ray_length;
-    const float hx = v.x / speed, hz = v.z / speed, hl = std::sqrt(hx * hx + hz * hz);
-    const pl::Vec right = hl > 0.01f ? pl::Vec{-hz / hl, 0.0f, hx / hl} : pl::Vec{0.0f, 0.0f, 0.0f};
-    const rico::Vec from{head.x - v.x * k + to_gun * right.x * ph::kRayGunRight,
-                         head.y - v.y * k - to_gun * ph::kRayGunDown,
-                         head.z - v.z * k + to_gun * right.z * ph::kRayGunRight};
+    const rico::Vec from{head.x - v.x * k, head.y - v.y * k, head.z - v.z * k};
     const uint32_t beam = ph::RayBeam(used++);
     RicoBeamCreate(ctx, base, beam, int8_t(rico::kWeaponLaser), from, rico::Vec{head.x, head.y, head.z});
     // The whole beam at once: its streak as long as the beam, from its start.
