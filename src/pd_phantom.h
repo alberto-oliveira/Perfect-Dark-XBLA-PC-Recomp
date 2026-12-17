@@ -422,6 +422,19 @@ inline Start g_start;
 inline bool g_remove_hands = false;  // the Hands still in the inventory, to take out
 inline bool g_dying = false;         // the mod's own chr_damage call (the clock's end) runs
 
+// Walking through walls (main.cpp PdPhantomPhase): where this PC's ghost last stood clear of
+// any wall, so a ghost cured inside one is put back there (main.cpp PdPhantomPlayerTick).
+struct Phase {
+  pl::Vec clear{};           // the last clear place (the player's prop position)
+  int16_t clear_room = -1;
+  bool have = false;
+  int clean_frames = 0;      // moves in a row the game itself let through, on a floor
+  uint32_t forced_frame = 0; // the level frame of the last move let through a wall
+};
+constexpr int kCleanFrames = 20;     // clean moves in a row before a place counts as clear
+constexpr uint32_t kInsideFrames = 60;  // a cure this soon after a forced move may be in a wall
+inline Phase g_phase;
+
 // The move clock factor while a ghost (main.cpp PdSlowMoveClock scales by it).
 inline float g_speed_factor = 1.0f;
 
@@ -466,6 +479,7 @@ inline void Reset() {
   g_exorcised.clear();
   g_ghost = {};
   g_start = {};
+  g_phase = {};
   for (BotGhost& b : g_bots) b = {};
   g_remove_hands = false;
   g_cure_due = false;

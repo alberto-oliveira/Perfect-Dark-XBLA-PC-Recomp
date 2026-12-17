@@ -5139,6 +5139,8 @@ REXCVAR_DEFINE_BOOL(pd_phantom_phase, true, "PerfectDark", "Phantom: the ghost w
 REXCVAR_DEFINE_INT32(pd_phantom_wall_depth, 80, "PerfectDark",
                      "Phantom: how thick a wall the ghost can walk through, units");
 REXCVAR_DEFINE_BOOL(pd_phantom_wall_sight, true, "PerfectDark", "Phantom: the ghost sees the others through walls");
+// TEMP_PHANTOM: cures this PC's ghost at once (phantom-phase: a cure inside a wall).
+REXCVAR_DEFINE_BOOL(pd_phantom_test_cure, false, "PerfectDark", "TEMP_PHANTOM: cure this PC's ghost now");
 
 namespace {
 
@@ -5306,6 +5308,11 @@ void PdPhantomFrame(uint8_t* base) {
   ph::ApplyRules(base);
   const float dt60 = pl::LoadF32(base, ph::kClockFreal);
   ph::g_dt60 = dt60;
+  if (REXCVAR_GET(pd_phantom_test_cure)) {  // TEMP_PHANTOM
+    rex::cvar::SetFlagByName("pd_phantom_test_cure", "false");
+    if (ph::g_ghost.on) ph::g_cure_due = true;
+    REXLOG_INFO("[phantom] TEMP test cure{}", ph::g_ghost.on ? "" : ": not a ghost");
+  }
 
   // Who the ghost is.
   int holders = 0;
@@ -5805,6 +5812,12 @@ void PdPhantomBecome(PPCContext& ctx, uint8_t* base, uint32_t me, const pd::phan
   ph::g_cure_due = false;
   const uint32_t prop = pl::PropOf(base, me);
   PdPhantomShield(ctx, base, prop ? GuestU32(base, prop + 4) : 0, ph::g_rules.shield);
+  ph::g_phase = {};
+  if (prop) {
+    ph::g_phase.clear = pl::LoadVec(base, prop + pl::kPropPos);
+    ph::g_phase.clear_room = pl::LoadS16(base, prop + ph::kPropRooms);
+    ph::g_phase.have = true;
+  }
   ph::Note(s.applier == 0 ? std::string("You haunted yourself!")
                           : "Haunted by " + (s.applier >= 0 ? PdSwapName(base, s.applier) : std::string("the dead")) + "!");
   REXLOG_INFO("[phantom] we are the ghost ({}; applier {}): {:.0f} s, weapon {} kept for later", s.why,
@@ -5946,6 +5959,15 @@ void PdPhantomPlayerTick(PPCContext& ctx, uint8_t* base) {
       ph::g_cure_due = false;
       ph::g_remove_hands = true;
       PdPhantomEquip(ctx, base, uint8_t(back));
+      // Cured soon after walking through a wall: maybe still inside one, where a living
+      // player would be stuck. Back to the last clear place.
+      const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
+      if (ph::g_rules.phase && ph::g_phase.have && frame - ph::g_phase.forced_frame <= ph::kInsideFrames) {
+        const bool moved = TestTeleport(ctx, base, me, ph::g_phase.clear, pl::LoadF32(base, me + pl::kTheta),
+                                        ph::g_phase.clear_room);
+        REXLOG_INFO("[phantom] cured next to a wall: back to {:.0f} {:.0f} {:.0f}{}", ph::g_phase.clear.x,
+                    ph::g_phase.clear.y, ph::g_phase.clear.z, moved ? "" : " FAILED");
+      }
     } else {
       ph::g_ghost.left60 -= dt60;
       if (ph::g_ghost.left60 <= 0.0f) {
@@ -6038,23 +6060,43 @@ uint32_t PdPhantomPhase(PPCContext& ctx, uint8_t* base, uint32_t result) {
   const float feet = pl::LoadF32(base, me + pl::kManGround);
   // A real floor: found, and no higher than a step above the feet (not the top of a crate).
   const auto floor_ok = [&](float g) { return g > -100000.0f && g <= feet + 45.0f; };
-  static bool last_through = true;  // TEMP_PHANTOM: one log line each time the answer changes
+  static bool last_through = true;  // TEMP_PHANTOM: a log line when the answer changes, twice a second at most
+  static uint32_t last_logged = 0;
   const auto answer = [&](bool through) {
-    if (through != last_through && (result == 0 || !through)) {
+    const uint32_t now = pl::LoadU32(base, pl::kLevelFrames);
+    if (through != last_through && (result == 0 || !through) && (now > last_logged + 30 || now < last_logged)) {
+      last_logged = now;
       REXLOG_INFO("[phantom] TEMP phase: {} at {:.0f} {:.0f} {:.0f} (room {})", through ? "through" : "stopped", dst.x,
                   dst.y, dst.z, pl::LoadS16(base, dstrooms));
     }
     last_through = through;
     return through ? 1u : 0u;
   };
+  const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
   // The destination stands on a floor the walk will find there (in dstrooms: its fall looks
   // for the floor only in the player's rooms).
-  if (floor_ok(PdPhantomFloorIn(ctx, base, dst, dstrooms))) return answer(true);
+  if (floor_ok(PdPhantomFloorIn(ctx, base, dst, dstrooms))) {
+    if (result == 0) {
+      ph::g_phase.forced_frame = frame;  // through a wall
+      ph::g_phase.clean_frames = 0;
+    } else if (++ph::g_phase.clean_frames >= ph::kCleanFrames && frame - ph::g_phase.forced_frame > ph::kInsideFrames) {
+      // The game itself lets these moves through, on a floor, well after the last wall:
+      // where the player stands is clear.
+      ph::g_phase.clear = from;
+      ph::g_phase.clear_room = pl::LoadS16(base, prop + ph::kPropRooms);
+      ph::g_phase.have = true;
+    }
+    return answer(true);
+  }
   // A floor a little further along (any room's: the walk finds the rooms again on the far side).
   for (int k = 20; k <= ph::g_rules.wall_depth; k += 20) {
     const pl::Vec at{dst.x + dx / len * float(k), dst.y, dst.z + dz / len * float(k)};
     const TestGround g = TestFindGround(ctx, base, at, 0, 0);
-    if (g.room >= 0 && floor_ok(g.ground)) return answer(true);
+    if (g.room >= 0 && floor_ok(g.ground)) {
+      ph::g_phase.forced_frame = frame;  // inside a wall
+      ph::g_phase.clean_frames = 0;
+      return answer(true);
+    }
   }
   return answer(false);
 }
