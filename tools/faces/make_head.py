@@ -411,6 +411,22 @@ def paint(a, donor_img, pos, nrm, to_photo_frame, frame_normal, mid, cams, photo
     bm, bs = base[inner].mean(0), base[inner].std(0) + 1e-3
     gain = np.clip((fs + (bs - fs) * a.skin) / fs, 0.9, 1.1)
     face = (face - fm) * gain + (fm + (bm - fm) * a.skin)
+    if a.detail > 0:
+        # --detail: the photos' wrinkles and folds made stronger (an older face loses them in
+        # the resampling and the blend): the difference between the face and a blurred copy
+        # of it (what is finer than the blur: lines, folds, bags under the eyes) added again,
+        # `detail` times, at two sizes (fine lines and the broader folds).
+        # The blur counts only the texels the face covers (a blur of face * m over a blur of m),
+        # so the empty texels around it do not make the edge look like a fold.
+        m = (have & np.isfinite(face).all(-1)).astype(float)[..., None]
+        # Only where the front photo sees the face squarely: at the steep sides the turned
+        # photos' faint marks (their backgrounds) would be made stronger too.
+        square = np.clip((np.nan_to_num(front_facing) - 0.55) / 0.25, 0, 1)[..., None]
+        face = np.nan_to_num(face)
+        for r in (0.03 * e, 0.09 * e):
+            num = blur_channels(np.concatenate([face * m, m], -1), r)
+            soft = num[..., :3] / np.maximum(num[..., 3:], 1e-3)
+            face = face + a.detail * 0.5 * (face - soft) * m * square
     if a.shade > 0:
         # Donor shading: the photo's broad brightness divided out, the donor's multiplied in.
         def lum(x): return x @ np.array([0.299, 0.587, 0.114])
@@ -502,7 +518,7 @@ def grey_hair(out, hair, amount):
     its colour taken out; `amount` 0-1 goes from the donor's hair to fully silver. The edge
     is soft (a blurred mask), so the skin at the hairline is not cut."""
     lum = out @ np.array([0.299, 0.587, 0.114])
-    silver = np.clip(lum * (1 + amount) + 90 * amount, 0, 245)[..., None] * np.array([1.0, 1.0, 1.03])
+    silver = np.clip(lum * (1 + 0.8 * amount) + 65 * amount, 0, 235)[..., None] * np.array([1.0, 0.98, 0.95])
     w = np.asarray(Image.fromarray((hair * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.5)), float) / 255
     w = (w * amount)[..., None]
     return out * (1 - w) + np.clip(silver, 0, 255) * w
@@ -560,6 +576,7 @@ def main():
     ap.add_argument('-o', '--out', help='the work folder (default: tools\\faces\\out\\<name>_head)')
     ap.add_argument('--install', action='append', default=[], help="an override folder (default: the clone's game\\DataFiles\\override)")
     ap.add_argument('--bald', action='store_true', help="paint the donor's hair over with skin (for a bald person)")
+    ap.add_argument('--detail', type=float, default=0.0, help="0-2: strengthen the photos' wrinkles and folds (an older face)")
     ap.add_argument('--grey-hair', type=float, default=0.0, help="0-1: turn the donor's hair grey/white (an older person)")
     ap.add_argument('--preview', action='store_true', help='render the new head (Blender) into the work folder')
     ap.add_argument('--blender', help='blender.exe (default: on the PATH, else ' + BLENDER_FALLBACK + ')')
