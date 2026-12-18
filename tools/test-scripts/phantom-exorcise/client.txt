@@ -25,6 +25,15 @@ look 270 0
 wait 1000
 pos client-back
 signal respawned
+waitsignal fire2 1 60
+wait 450
+shot ex-client-tracer-1
+wait 80
+shot ex-client-tracer-2
+wait 80
+shot ex-client-tracer-3
+wait 80
+shot ex-client-tracer-4
 waitsignal done 1 60
 pos client-end
 log phantom-exorcise: END

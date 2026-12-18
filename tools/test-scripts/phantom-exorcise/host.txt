@@ -33,6 +33,8 @@ log phantom-exorcise: Exorcise at the ghost
 aimat Zqclient -40
 wait 300
 trig 0 255 80
+wait 60
+shot ex-host-tracer
 wait 2500
 pos host-after-exorcise
 shot ex-host-after
@@ -42,8 +44,11 @@ give 0x43
 wait 2500
 log phantom-exorcise: Exorcise at the client, not a ghost
 aimat Zqclient -40
-wait 300
+signal fire2
+wait 600
 trig 0 255 80
+wait 60
+shot ex-host-tracer-2
 wait 2500
 pos host-after-second
 signal done

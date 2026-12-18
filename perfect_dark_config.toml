@@ -1584,7 +1584,7 @@ registers = ["r10"]
 
 [[midasm_hook]]
 address = 0x82174E38
-name = "PdHookCustomAsBase"
+name = "PdHookBeamAsBase"
 registers = ["r26"]
 
 [[midasm_hook]]

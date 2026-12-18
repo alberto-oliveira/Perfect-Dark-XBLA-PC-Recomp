@@ -1041,6 +1041,10 @@ void PdHookRicoHandBeams(PPCRegister& r25, PPCRegister& r28, PPCRegister& r30) {
   // A Chameleon shot: its beams are noted and drawn as Laser beams (pd_chameleon.h, "Tracers").
   pd::cham::g_filling = r25.u32 == pd::cham::kWeapon;
   if (pd::cham::g_filling) r25.u64 = pd::cham::kBeamTextureWeapon;
+  // Exorcise (the Phantom's only shot that makes a tracer): cyan Laser beams (pd_phantom.h,
+  // "Exorcise's tracer").
+  pd::phantom::g_tracer_filling = r25.u32 == pd::phantom::kWeapon;
+  if (pd::phantom::g_tracer_filling) r25.u64 = pd::phantom::kTracerTextureWeapon;
   // A Slow Gun shot (r30 = the hand number): its beams are noted with the shot's charge
   // and drawn with the blue texture (pd_slow.h, "Tracers").
   slow::g_filling = r25.u32 == slow::kWeaponSlow;
@@ -1056,6 +1060,7 @@ void PdHookRicoHandBeamsDone() {
   pd::ricochet::g_filling = false;
   pd::slow::g_filling = false;
   pd::cham::g_filling = false;
+  pd::phantom::g_tracer_filling = false;
 }
 
 // beam_create (sub_82182130) after its stack frame (r3 = the beam being filled):
@@ -1064,6 +1069,7 @@ void PdHookRicoBeamCreate(PPCRegister& r3) {
   namespace rico = pd::ricochet;
   pd::slow::NoteBeam(r3.u32);
   pd::cham::NoteBeam(r3.u32);
+  pd::phantom::NoteTracer(r3.u32);
   if (rico::g_filling) {
     rico::g_beams.insert(r3.u32);
   } else {
@@ -1098,6 +1104,15 @@ void PdHookRicoBeamColour(PPCRegister& r25, PPCRegister& r29, PPCRegister& f29) 
     base[r25.u32 + 2] = uint8_t(pd::phantom::kRayColour);
     base[r25.u32 + 3] = 0xFF;
     f29.f64 = f29.f64 * double(pd::phantom::g_ray_width) / 100.0;
+    return;
+  }
+  // Exorcise's tracer: the Phantom's cyan, opaque, pd_phantom_exorcise_width.
+  if (pd::phantom::IsTracer(r29.u32)) {
+    base[r25.u32] = uint8_t(pd::phantom::kTracerColour >> 16);
+    base[r25.u32 + 1] = uint8_t(pd::phantom::kTracerColour >> 8);
+    base[r25.u32 + 2] = uint8_t(pd::phantom::kTracerColour);
+    base[r25.u32 + 3] = 0xFF;
+    f29.f64 = f29.f64 * double(pd::phantom::g_tracer_width) / 100.0;
     return;
   }
   // A Chameleon tracer: its colour, opaque, and its width.
@@ -1274,10 +1289,12 @@ void PdHookChamXrayColours(PPCRegister& r31) {
 void PdHookChamXrayRange(PPCRegister& f1, PPCRegister& r29) {
   namespace cham = pd::cham;
   uint8_t* base = HookBase();
-  if (!cham::Holds(base, r29.u32)) return;
+  // The Phantom's ghost in its X-ray view: pd_phantom_xray_range instead.
+  const bool ghost = PdPhantomGhostSees(base, r29.u32, pd::phantom::GhostView::kXray);
+  if (!ghost && !cham::Holds(base, r29.u32)) return;
   const uint32_t at = r29.u32 + cham::kPlayerXrayPropDist;
   const float stage = pd::player::LoadF32(base, at);
-  const float range = float(cham::g_rules.xray_range);
+  const float range = float(ghost ? pd::phantom::g_xray_range : cham::g_rules.xray_range);
   f1.f64 = f1.f64 - stage + range;
   pd::player::StoreF32(base, at, range);
 }
@@ -1565,6 +1582,17 @@ bool PdHookCustomPass(PPCRegister& weapon) {
 void PdHookCustomAsBase(PPCRegister& weapon) {
   if (!pd::custom::IsCustom(weapon.u32)) return;
   weapon.u64 = pd::custom::AsBase(weapon.u32);
+}
+
+// bgun_create_fx's tracer switch (r26 from 0x82174E38): as PdHookCustomAsBase, but the Phantom
+// answers as the Falcon, so Exorcise (a copy of the Falcon's shot) gets a tracer (pd_phantom.h,
+// "Exorcise's tracer"); its base, the Rocket Launcher, has none.
+void PdHookBeamAsBase(PPCRegister& weapon) {
+  if (weapon.u32 == pd::phantom::kWeapon) {
+    weapon.u64 = pd::phantom::kTracerAsWeapon;
+    return;
+  }
+  PdHookCustomAsBase(weapon);
 }
 
 // ---- Simulants with custom weapons ---------------------------------------------------

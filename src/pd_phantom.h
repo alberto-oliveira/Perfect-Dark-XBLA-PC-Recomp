@@ -47,6 +47,7 @@
 #include <cstdint>
 #include <cstring>
 #include <mutex>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -413,24 +414,67 @@ constexpr uint32_t kRayColour = 0x70E8FF;  // the Phantom's cyan (as its blasts)
 //
 // So the ghost sees at once that it is not like the others (and walks through walls), its own
 // PC draws its picture differently (pd_phantom_ghost_view, this PC's choice):
-//   - slayer (default): the Slayer rocket's interlace picture (lv.c: bands of colour rolling
+//   - xray (default): the X-ray view (the Chameleon's hooks: perfect_dark_hooks.cpp
+//     PdHookChamXray...), in cyan and blue, seeing through walls only as far as
+//     pd_phantom_xray_range (shorter than the Chameleon's; PdHookChamXrayRange).
+//   - slayer: the Slayer rocket's interlace picture (lv.c: bands of colour rolling
 //     down the screen, each row stretched a little), in the Phantom's cyan. The level render
 //     (sub_8218AB68) draws it when the player's visionmode is 2 (the check at 0x8218BA40); for
 //     this PC's ghost a hook there takes that branch anyway (only the drawing: visionmode
 //     itself is left alone). The interlace (sub_82156898) sets each band's colour (yellow
 //     0xFFFF00FF, pale yellow 0xFFFFBFFF) just before gDPSetEnvColor at 0x82156A60: a hook
 //     there makes them cyan and pale cyan while it draws for the ghost.
-//   - xray: the X-ray view (the Chameleon's hooks: perfect_dark_hooks.cpp PdHookChamXray...),
-//     in cyan and blue.
 //   - off: the normal picture (the HUD's cold vignette still shows).
 enum class GhostView { kOff, kSlayer, kXray };
-inline GhostView g_ghost_view = GhostView::kSlayer;
+inline GhostView g_ghost_view = GhostView::kXray;
+inline int g_xray_range = 1000;      // units the ghost's X-ray sees through walls (pd_phantom_xray_range)
 inline bool g_view_drawing = false;  // the interlace now drawing is the ghost's (its colours)
 constexpr uint32_t kViewBandA = 0x30E0FFFF, kViewBandB = 0xB0F8FFFF;  // RGBA: cyan, pale cyan
 constexpr uint32_t kSlayerBandA = 0xFFFF00FF;                          // the Slayer's yellow band
 // X-ray colours (bg.c: the walls' colour channels by shift, 24 R, 16 G, 8 B; chr.c: the props'
 // by index, 0 R, 1 G, 2 B): walls green near to blue, then cyan; players blue to green.
 constexpr uint8_t kXrayEcol[3] = {16, 8, 16}, kXrayEpcol[3] = {2, 1, 0};
+
+// ---- Exorcise's tracer ------------------------------------------------------------------------
+// Exorcise is a copy of the Falcon's shot, but bgun_create_fx (sub_82174CC0) makes a tracer only
+// for the weapons in its switch (on r26 at 0x82174E38): there the Phantom answers as the Falcon
+// (perfect_dark_hooks.cpp PdHookBeamAsBase; its Haunt is a throw, which never gets that far).
+// As the Chameleon's (pd_chameleon.h, "Tracers"): beam_create_for_hand fills the shot's beams
+// with the Laser's number (29: its texture and streak), they are noted, and beam_render gives
+// them the Phantom's cyan and pd_phantom_exorcise_width (this PC's look).
+constexpr uint32_t kTracerTextureWeapon = 29;
+constexpr uint32_t kTracerAsWeapon = 2;      // the Falcon: in the tracer switch
+constexpr uint32_t kTracerColour = 0x70E8FF;  // the Phantom's cyan
+inline int g_tracer_width = 200;              // % of the Laser's beam width
+inline std::set<uint32_t> g_tracer_beams;     // beam addresses
+inline bool g_tracer_filling = false;
+inline void NoteTracer(uint32_t beam) {
+  if (g_tracer_filling) {
+    g_tracer_beams.insert(beam);
+  } else {
+    g_tracer_beams.erase(beam);
+  }
+}
+inline bool IsTracer(uint32_t beam) { return g_tracer_beams.count(beam) != 0; }
+
+// ---- The orb's end: a harmless cyan burst --------------------------------------------------------
+// An orb is popped where it stopped (in its victim, or on a wall or the floor): an explosion
+// sent to every PC with the orb's sync id, so each PC deletes its copy (main.cpp
+// PdPhantomPopOrb). Its type is the CamSpy's self-destruct (2: a small fireball, never used in
+// a multiplayer match), made harmless at install: no damage, no damage or push radius, a
+// little bigger. It is drawn in the Phantom's cyan (main.cpp PdPhantomBlastColour).
+constexpr uint32_t kImpactType = 2;
+constexpr uint32_t kExplosionTypes = 0x825CBC70;  // g_ExplosionTypes: 44 bytes a type
+constexpr uint32_t kExplosionTypeSize = 44;
+inline void InstallImpact(uint8_t* base) {
+  const uint32_t t = kExplosionTypes + kImpactType * kExplosionTypeSize;
+  pl::StoreF32(base, t + 0x00, 36.0f);  // rangeh (20): how far the flames spread
+  pl::StoreF32(base, t + 0x04, 36.0f);  // rangev (20)
+  pl::StoreF32(base, t + 0x10, 55.0f);  // innersize (30)
+  pl::StoreF32(base, t + 0x14, 0.0f);   // blastradius (50): pushes nothing
+  pl::StoreF32(base, t + 0x18, 0.0f);   // damageradius (50): reaches no one
+  pl::StoreF32(base, t + 0x28, 0.0f);   // damage (0.125)
+}
 
 // ---- Who holds what ------------------------------------------------------------------------------
 

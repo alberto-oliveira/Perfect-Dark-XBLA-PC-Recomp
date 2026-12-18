@@ -31,7 +31,13 @@ shot skin-host-ray-1
 wait 250
 shot skin-host-ray-2
 signal orb
-wait 2000
+wait 650
+shot skin-host-burst-1
+wait 150
+shot skin-host-burst-2
+wait 150
+shot skin-host-burst-3
+wait 1050
 shot skin-host-orb
 waitsignal seen-orb 1 60
 look 90 0

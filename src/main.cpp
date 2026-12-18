@@ -5146,8 +5146,12 @@ REXCVAR_DEFINE_DOUBLE(pd_phantom_step_cooldown, 4.0, "PerfectDark", "Phantom: se
 REXCVAR_DEFINE_BOOL(pd_phantom_wall_sight, true, "PerfectDark", "Phantom: the ghost sees the others through walls");
 REXCVAR_DEFINE_INT32(pd_phantom_orb_speed, 700, "PerfectDark",
                      "Phantom: how fast a Haunt orb flies, units a second (straight; the remote mine's throw: 1300)");
-REXCVAR_DEFINE_STRING(pd_phantom_ghost_view, "slayer", "PerfectDark",
-                      "Phantom: how the ghost sees (this PC): slayer (the Slayer rocket's picture, in cyan), xray, off");
+REXCVAR_DEFINE_STRING(pd_phantom_ghost_view, "xray", "PerfectDark",
+                      "Phantom: how the ghost sees (this PC): xray (in cyan), slayer (the Slayer rocket's picture, in cyan), off");
+REXCVAR_DEFINE_INT32(pd_phantom_xray_range, 1000, "PerfectDark",
+                     "Phantom: how far the ghost's X-ray sees through walls, units (this PC; the Chameleon's: 2000)");
+REXCVAR_DEFINE_INT32(pd_phantom_exorcise_width, 200, "PerfectDark",
+                     "Phantom: the width of Exorcise's cyan tracer, % of the Laser's beam (this PC)");
 REXCVAR_DEFINE_INT32(pd_phantom_ray_length, 300, "PerfectDark", "Phantom: the length of an orb's ray, units (this PC)");
 REXCVAR_DEFINE_INT32(pd_phantom_ray_width, 250, "PerfectDark",
                      "Phantom: the width of an orb's ray, % of the Laser's beam (this PC)");
@@ -5202,7 +5206,9 @@ void PdPhantomRulesFrame() {
   ph::g_ray_length = float(std::clamp(REXCVAR_GET(pd_phantom_ray_length), 20, 2000));
   ph::g_ray_width = std::clamp(REXCVAR_GET(pd_phantom_ray_width), 50, 2000);
   const std::string view = REXCVAR_GET(pd_phantom_ghost_view);
-  ph::g_ghost_view = view == "off" ? ph::GhostView::kOff : view == "xray" ? ph::GhostView::kXray : ph::GhostView::kSlayer;
+  ph::g_ghost_view = view == "off" ? ph::GhostView::kOff : view == "slayer" ? ph::GhostView::kSlayer : ph::GhostView::kXray;
+  ph::g_xray_range = std::clamp(REXCVAR_GET(pd_phantom_xray_range), 200, 20000);
+  ph::g_tracer_width = std::clamp(REXCVAR_GET(pd_phantom_exorcise_width), 25, 2000);
   if (netplay::IsHostingSession()) {
     if (!phantom_hosting || own != phantom_sent) {
       const std::vector<uint8_t> blob = ph::EncodeBlob(own);
@@ -5424,7 +5430,11 @@ void PdPhantomFrame(uint8_t* base) {
     const float moved = std::fabs(at.x - o.last_at.x) + std::fabs(at.y - o.last_at.y) + std::fabs(at.z - o.last_at.z);
     o.last_at = at;
     o.still_frames = moved < 0.5f ? o.still_frames + 1 : 0;
-    if (ph::g_orb_model && o.still_frames == 0 && !ph::StuckIn(base, o)) {
+    // Stopped (stuck in someone, or on a wall or the floor): hidden at once, the game turning
+    // a stuck object to its surface would show; its burst comes as it is popped.
+    if (o.still_frames >= 2 || ph::StuckIn(base, o)) {
+      pl::StoreU32(base, o.obj + ph::kObjFlags2, pl::LoadU32(base, o.obj + ph::kObjFlags2) | ph::kObjFlag2Invisible);
+    } else if (ph::g_orb_model && o.still_frames == 0) {
       const uint32_t proj = pl::LoadU32(base, o.obj + ph::kObjProjectile);
       if (proj) ph::PointAlong(base, o.obj, pl::LoadVec(base, proj + ph::kProjSpeed));  // nose first
     }
@@ -5728,6 +5738,8 @@ int32_t PdPhantomAlpha(const uint8_t* base, uint32_t chr, int32_t alpha) {
 // every explosion, with its owner as the explosion's message gave it.
 uint32_t PdPhantomBlastColour(const uint8_t* base, uint32_t exp, uint32_t colour) {
   namespace ph = pd::phantom;
+  // The orb's end (pd_phantom.h, "The orb's end"): cyan, whoever made it.
+  if (exp && base[exp + ph::kExplosionType] == ph::kImpactType) return colour == 0xFFFFFFFF ? ph::kBlastColour : colour;
   if (!exp || ph::g_last_ghost < 0 || ph::g_rules.punch_blast == 0) return colour;
   const int owner = pd::chr::MpNumberOfChrIndex(base, int8_t(base[exp + ph::kExplosionOwner]));
   static uint32_t last_exp = 0, last_type = 0;  // TEMP_PHANTOM: each explosion drawn while there is a ghost, once
@@ -5800,7 +5812,7 @@ bool PdPhantomExplode(PPCContext& ctx, uint8_t* base, const pd::player::Vec& at,
   return call.r3.u32 != 0;
 }
 
-constexpr uint32_t kPhantomPopType = 15;  // a harmless explosion: no damage, no radius, a pop
+constexpr uint32_t kPhantomPopType = pd::phantom::kImpactType;  // the harmless cyan burst
 // The source sync id of an explosion that comes from no prop: the receiving PCs delete every
 // prop with the id the message names (sub_821FA840 doesn't skip -1), so a value no prop has.
 constexpr int32_t kPhantomNoSource = -2;
@@ -6306,6 +6318,7 @@ void PdCustomInstall(uint8_t* base) {
   pd::sniper::InstallFunctions(base, pd::custom::kWeapons, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
   // The Phantom's Haunt throw and Exorcise shot, and the Wraith Hands' punch.
   pd::phantom::InstallFunctions(base, pd::custom::kWeapons, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
+  pd::phantom::InstallImpact(base);  // the orb's harmless cyan burst (explosion type 2)
   {
     // The orbs' own model, when make_phantom.py's files are in the override folder.
     const auto& files = pd::fileoverride::Get().files;

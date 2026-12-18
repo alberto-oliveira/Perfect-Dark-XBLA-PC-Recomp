@@ -256,3 +256,21 @@ conditions as above.
   energy window; the orb the cyan rocket, 2.5x, nose first, the ray from its tail (ray width now 250%).
 - 3 done (1acc1ed): through doors, glass and objects (phantom-doors); cured inside one, moved out.
 - 4 done (c3073e3): the phase step (phantom-step). Third hands-on requested.
+
+## Third hands-on (2026-12-17, night)
+
+The user's verdict: the effect and the model are great. Changes:
+1. **The ghost's view is the X-ray by default** (cyan), seeing through walls only as far as
+   `pd_phantom_xray_range` (this PC's setting, default 1000; the Chameleon's is 2000): the
+   Chameleon's range hook (PdHookChamXrayRange) also serves the ghost. `slayer` stays an option.
+2. **The orb's end:** hidden the moment it stops (the game turned a stuck rocket to its surface),
+   and its pop (already sent to every PC with the orb's sync id) is now a harmless burst: the
+   CamSpy's self-destruct explosion (type 2, never used in a multiplayer match) with its damage,
+   damage radius and push radius set to 0 at install, a little bigger, tinted as the ghost's
+   blasts. (The fire texture is orange with no blue, so the tint makes it a green-cyan, as the
+   punch blasts.)
+3. **Exorcise's tracer:** bgun_create_fx's tracer switch (0x82174E38) takes the Phantom for the
+   Falcon (PdHookBeamAsBase), and its beams are drawn as cyan Laser beams (the Chameleon's tracer
+   mechanism), `pd_phantom_exorcise_width` wide (this PC, default 200%). Seen on both PCs.
+- Tests: phantom-skin (burst screenshots skin-host-burst-1..3; the ghost's X-ray), phantom-exorcise
+  (ex-host-tracer, ex-client-tracer-1..4), phantom-r1.
