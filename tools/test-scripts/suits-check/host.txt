@@ -1,0 +1,55 @@
+# Scenario "suits-check" (the President's suits, tools/outfits/make_suits.py, and the faces
+# JMB / DT). 2 copies, -ExtraArgs pd_file_override, outfits 1-3 (Navy, Grey, Tan Suit) and
+# faces 3 (JMB) / 4 (DT) installed. No simulants. Runs after lobby-host.txt.
+# Checks: shots suits-menu-tan / -grey / -navy (each suit with DT's head in the Character
+# dialog: the carousel goes left from body 0 to the last outfit), suits-fp-* (first
+# person: the navy sleeve with a white cuff), the client's suits-* shots (the host in the
+# Navy Suit with JMB's head) and the [outfits] spawn lines.
+
+pick 825FA26C             # Player Setup
+waitmenu 825DEAA4
+pokeb 82641960 0          # the host's body 0
+pokeb 8264195F 4E         # the host's head 78 = face 4 (DT)
+pick 501F                 # Character (opens on the body carousel)
+waitmenu 825DDDF0
+wait 500
+btn left                  # body 0 -> the last outfit: 67, Tan Suit
+wait 2000
+shot suits-menu-tan
+btn left                  # 66, Grey Suit
+wait 2000
+shot suits-menu-grey
+btn left                  # 65, Navy Suit
+wait 2000
+shot suits-menu-navy
+simdump menu
+pokeb 82641960 41         # the host wears outfit 1 (Navy Suit) in the match
+pokeb 8264195F 4D         # with face 3 (JMB)
+btn b
+waitmenu 825DEAA4
+wait 500
+btn b
+waitmenu 825FA134
+wait 500
+simdump lobby
+signal poked
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 3000
+simdump match
+tp 3208 -587 1136 90      # Felicity: a room the client can see the host in
+wait 1500
+trig 0 255 120            # first person: the outfit's sleeve, mid-punch
+wait 150
+shot suits-fp-punch
+give 19                   # Shotgun: held in both hands
+equip 19
+wait 2500
+shot suits-fp-gun
+signal host-ready
+waitsignal client-shot {clients} 60
+wait 1000
+log suits-check: done

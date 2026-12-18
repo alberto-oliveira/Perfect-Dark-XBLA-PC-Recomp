@@ -48,10 +48,18 @@ Run them without python's `-I` flag (they need Pillow and numpy from the user pa
   it would show the coat's inside), and dark first-person sleeves. Output in
   `tools/outfits/out/judge`.
 - `make_adm_coat.py [--slot 1] [--name "Judge (Blonde)"] [--preview] [--install <folder>]`:
-  the first Judge (now outfit 1, for comparison): Mr Blonde's (MP body 16) coat and shoes in black, a white shirt
-  over the turtleneck with **modelled** collar points and tie (new triangles laid over
-  the body's surface, each new vertex weighted like the body vertex nearest to it), and
-  black first-person sleeves. Its output goes to `tools/outfits/out/adm_coat`.
+  the first Judge (no longer installed; `make_judge.py` borrows its helpers): Mr Blonde's
+  (MP body 16) coat and shoes in black, a white shirt over the turtleneck with **modelled**
+  collar points and tie (new triangles laid over the body's surface, each new vertex
+  weighted like the body vertex nearest to it), and black first-person sleeves. Its
+  output goes to `tools/outfits/out/adm_coat`.
+- `make_suits.py [--first-slot 1] [--only navy,grey,tan] [--preview] [--install <folder>]`:
+  the President's (MP body 51) three-piece suit in new colours, one outfit per entry of
+  its `SUITS` list (name, suit, shirt and tie colours): "Navy Suit" (white shirt, red tie),
+  "Grey Suit" (white shirt, blue tie), "Tan Suit" (light blue shirt, burgundy tie), in
+  outfits 1-3. Every part keeps its pattern and shading (each texel scaled by its
+  brightness over the part's median), so a new suit is one more line in `SUITS`. The
+  hands keep the President's skin. Output in `tools/outfits/out/suits/<key>`.
 
 ## Making a new outfit
 

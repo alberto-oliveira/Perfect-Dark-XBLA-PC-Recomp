@@ -285,8 +285,13 @@ Plan: docs/plans/outfits.md; code: src/pd_outfits.h; tool: tools/outfits/outfit_
   vertices, 1 sub-mesh, texture 0x12FA 1024x1024: coat, trousers, shirt and tie, shoes,
   neck skin, badge picture); hands 0x535 -> mesh 0x9FA (0x1524 sleeve, 0x150F hands).
   The badge is a thin box of 10 triangles standing on a hole in the coat's front.
-  Names of the MP bodies' files: the file-name pointer table (file n at 0x825D39C0 +
-  4n in the image: `C<name>Z` bodies, `G<name>Z` hands).
+  Names of the MP bodies' files: the file-name pointer table (file n's name at
+  0x825D3940 + 4n in the image: `C<name>Z` bodies, `G<name>Z` hands; e.g. 0x1C9 CfbiguyZ).
+- **President (MP body 51, body 0x79, 2026-12-17):** N64 file 0x23B CpresidentZ -> mesh
+  0x9B9 (4800 vertices, 1 sub-mesh, texture 0x13F9 1024x1024: jacket, trousers, black
+  waistcoat with buttons, turquoise shirt, pocket square and cuffs, teal tie with a
+  diamond pattern, the hand's skin, shoes); hands 0x52E Ghand_presidentZ -> mesh 0xA07
+  (0x152F hands, 0x1532 sleeve with a turquoise cuff). Group 0 (any head).
 - **Limits:** the name shown is the donor's; first-person hands are the donor's hand
   model; the shape is the donor's (texture only, as the first faces were).
 

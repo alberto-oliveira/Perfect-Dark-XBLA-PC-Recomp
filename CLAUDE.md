@@ -103,10 +103,12 @@ This file describes the workflow for perfect dark modding using Claude Code. Som
 - Same testing rules as the aim sensitivity mod: Claude builds, runs test copies and scripted scenarios without asking, closes them with `Stop-Process -Name perfect_dark -Force`, commits each step once its scripted test passes, and goes through the steps without waiting for me. All my hands-on tests come at the end, before cleanup and the PR.
 - Before a run, Claude checks that no `perfect_dark` process is running (the main clone shares the addresses).
 
-## Face refinements (2026-12-14)
+## Character refinements (2026-12-14, moved to the worktree 2026-12-17)
 
-- Branch `face-refinements` from `dev`, worked on in the main clone `F:\Workspace\git\pd`: fixes to the photo faces (ADM's head) and the dense-landmark warp for `make_face.py`.
-- Same testing rules as the character customization mod: Claude builds, runs test copies and scripted scenarios without asking, closes them with `Stop-Process -Name perfect_dark -Force`, and commits each step once its scripted test passes. My look at the faces comes at the end, before the PR.
+- Branch `character-refinements` (was `face-refinements`) from `dev`: photo face fixes (ADM's head), the dense-landmark warp for `make_face.py`, and custom outfits (`docs/plans/outfits.md`). One PR to `dev` at the end covers faces and outfits.
+- Since 2026-12-17 worked on in the git worktree `F:\Workspace\git\pd-wt` (host `pd-wt\out\build\win-amd64-release`, clients given with `-Clients F:\Workspace\pd-clients\pd-wt-client,F:\Workspace\pd-clients\pd-wt-client-2`). The worktree's `game` folder is a junction to the main clone's, so both share the override folder (faces, outfits).
+- Same testing rules as the character customization mod: Claude builds, runs test copies and scripted scenarios without asking, closes them with `Stop-Process -Name perfect_dark -Force`, and commits each step once its scripted test passes. My look at the faces and outfits comes at the end, before the PR.
+- Before a run, Claude checks that no `perfect_dark` process is running (the main clone shares the addresses).
 
 ## Tower map mod (2026-12-15)
 

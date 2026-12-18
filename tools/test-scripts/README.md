@@ -256,6 +256,10 @@ current menu, and the selected option of an open dropdown.
     body carousel from body 0 to the left (the outfit, then 60: 61-63 skipped), the host and
     simulant 0 in outfit 0, the client's shots of the host (`outfit-*`), then the client
     shoots the host and looks again after the respawn (`outfit-respawned`).
+  - `suits-check` (2 copies, `-ExtraArgs pd_file_override`, outfits 1-3 from
+    `make_suits.py`, faces 3 and 4): the Character dialog on each suit with face 4
+    (`suits-menu-*`), then in a match the host in outfit 1 with face 3: its first-person
+    sleeve (`suits-fp-*`) and the client's shots of it (`suits-front/close/side-*`).
   - `outfit-handson` (2 copies, `-ExtraArgs pd_file_override`, outfit 0 installed): the host
     as ADM in outfit 0; starts the match (no simulants).
     Play by hand.
