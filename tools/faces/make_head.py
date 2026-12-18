@@ -17,6 +17,9 @@
 #                  donor's (0 = the photo's own)
 #   --bald         paints the donor's hair over with skin (pick a donor with short hair)
 #   --grey-hair t  turns the donor's hair grey/white, 0-1 (an older person)
+#   --hair-colour  tints the donor's hair: auto (the colour above the forehead in the front
+#                  photo) or R,G,B (a blond person on a dark-haired donor)
+#   --hair-volume  pushes the scalp out above the forehead, in eye distances (fuller hair)
 #   --preview      also renders the new head (front, three-quarter, side, back, top) and the texture
 #
 # Steps (each one is a function below):
@@ -445,15 +448,21 @@ def paint(a, donor_img, pos, nrm, to_photo_frame, frame_normal, mid, cams, photo
         # filtering reads them at the edges.
         hair |= ~have
     donor = base
-    if a.grey_hair > 0:
-        # The donor's hair greyed before the photos go over it, so the strands in the soft
+    if a.grey_hair > 0 or a.hair_rgb is not None:
+        # The donor's hair tinted and/or greyed before the photos go over it, so the strands in the soft
         # edge between the two turn grey too. Not the lower face in front of the ears (below
         # the nose's bottom): the donor's stubble and the chin's shadows are not hair.
         nose_y, ear_z, forward = low_face
         p = np.nan_to_num(pos)
         lower_face = (p[..., 1] < nose_y) & (forward * (p[..., 2] - ear_z) > 0)
         greyed = hair_mask(base, mask, skin_uv, e, margin=False, label='grey hair') & have & ~lower_face
-        donor = grey_hair(base, greyed, a.grey_hair)
+        # Not the ears: their backs are dull enough to pass for hair, and would be tinted.
+        centres, radius = ears
+        ear_dist = np.min([np.linalg.norm(np.nan_to_num(pos) - c, axis=-1) for c in centres], axis=0)
+        greyed &= ear_dist > 0.6 * radius
+        donor = base
+        if a.hair_rgb is not None: donor = tint_hair(donor, greyed, a.hair_rgb)
+        if a.grey_hair > 0: donor = grey_hair(donor, greyed, a.grey_hair)
         # The texels no triangle uses are black, and texture filtering reads them at the UV
         # seams (the parting down the crown): fine under dark hair, a dark streak in white
         # hair. They take the colours next to them.
@@ -524,6 +533,60 @@ def grey_hair(out, hair, amount):
     return out * (1 - w) + np.clip(silver, 0, 255) * w
 
 
+def tint_hair(out, hair, colour):
+    """--hair-colour: the donor's hair (the texels of `hair`) given the colour `colour` (R, G, B).
+    Each texel keeps its brightness relative to the hair's median, so the strands and
+    shadows stay; the ratio is softened (power 0.6) so a dark donor's highlights do not
+    turn white. Soft edge like grey_hair."""
+    lum = out @ np.array([0.299, 0.587, 0.114])
+    rel = (lum / max(float(np.median(lum[hair])), 1.0)) ** 0.6
+    tinted = np.clip(np.asarray(colour, float) * rel[..., None], 0, 255)
+    w = np.asarray(Image.fromarray((hair * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.5)), float) / 255
+    return out * (1 - w[..., None]) + tinted * w[..., None]
+
+
+def photo_hair_colour(img, pts):
+    """--hair-colour auto: the hair's colour in the front photo, the median of a patch just
+    above the forehead (point 10, the top of the face oval): from 0.25 to 0.6 eye distances
+    above it, 0.5 to either side, along the face's own up (chin -> forehead) so a tilted
+    head is followed. Samples much darker than the rest (the background behind thin hair)
+    are left out. Photos tend to show blond hair paler than it looks: give R,G,B if the
+    result is too washed out."""
+    p = pts[:, :2]
+    e = np.linalg.norm(p[468] - p[473])
+    up = (p[10] - p[152]) / np.linalg.norm(p[10] - p[152])
+    side = np.array([-up[1], up[0]])
+    arr = np.asarray(img, float)
+    samples = []
+    for k in np.linspace(0.25, 0.6, 8):
+        for s in np.linspace(-0.5, 0.5, 9):
+            x, y = (p[10] + (up * k + side * s) * e).astype(int)
+            if 0 <= x < arr.shape[1] and 0 <= y < arr.shape[0]: samples.append(arr[y, x, :3])
+    if not samples: sys.exit('--hair-colour auto: the front photo has no hair above the forehead; give R,G,B')
+    samples = np.array(samples)
+    lum = samples @ np.array([0.299, 0.587, 0.114])
+    return np.median(samples[lum > 0.6 * np.median(lum)], 0)
+
+
+def hair_volume(P2, moved, eye_3d, amount, ear_z, forward):
+    """--hair-volume: the scalp pushed outward above the forehead, for fuller hair than the
+    donor's. Each vertex moves away from a point inside the head (between the ears, at the
+    brows' height), by `amount` eye distances at most, fading in from the top of the
+    forehead (point 10) over 0.8 eye distances, so the face itself does not move. At the
+    front (the fringe) the push also lifts and leans forward. The move depends only on the
+    vertex's position, so vertices shared by two UV islands (the seams) move together."""
+    centre = np.array([moved[MIDLINE, 0].mean(), moved[[105, 334], 1].mean(), ear_z])
+    d = P2 - centre
+    radial = d / (np.linalg.norm(d, axis=1, keepdims=True) + 1e-9)
+    t = np.clip((P2[:, 1] - moved[10, 1]) / (0.8 * eye_3d), 0, 1)
+    w = t * t * (3 - 2 * t)                                  # smoothstep: no crease where it starts
+    front = np.clip(forward * radial[:, 2], 0, 1)            # 1 straight ahead, 0 at the sides and back
+    lift = np.array([0.0, 1.0, 0.5 * forward])
+    move = amount * eye_3d * w[:, None] * (radial + 0.6 * front[:, None] * lift)
+    print(f'hair volume: {int((w > 0.01).sum())} vertices pushed out (largest {np.linalg.norm(move, axis=1).max():.2f} units)')
+    return P2 + move
+
+
 def blur_channels(x, r):
     """Gaussian blur of each channel of x (H x W x C; sigma r texels), by FFT on a zero-padded
     copy (zeros outside: fine for the normalised blurs fill() uses)."""
@@ -578,6 +641,8 @@ def main():
     ap.add_argument('--bald', action='store_true', help="paint the donor's hair over with skin (for a bald person)")
     ap.add_argument('--detail', type=float, default=0.0, help="0-2: strengthen the photos' wrinkles and folds (an older face)")
     ap.add_argument('--grey-hair', type=float, default=0.0, help="0-1: turn the donor's hair grey/white (an older person)")
+    ap.add_argument('--hair-colour', help="tint the donor's hair: auto (from the front photo) or R,G,B")
+    ap.add_argument('--hair-volume', type=float, default=0.0, help='push the scalp out above the forehead, in eye distances (fuller hair)')
     ap.add_argument('--preview', action='store_true', help='render the new head (Blender) into the work folder')
     ap.add_argument('--blender', help='blender.exe (default: on the PATH, else ' + BLENDER_FALLBACK + ')')
     ap.add_argument('--unpack', default=os.path.join(os.path.dirname(os.path.dirname(REPO)), 'pd-unpack'))
@@ -608,6 +673,12 @@ def main():
         if p is None: sys.exit(f'no face found in {f}')
         points.append(p)
     X, mid, cams = reconstruct(points)
+    a.hair_rgb = None
+    if a.hair_colour == 'auto':
+        a.hair_rgb = photo_hair_colour(photos[0], points[0])
+    elif a.hair_colour:
+        a.hair_rgb = np.array([float(v) for v in a.hair_colour.split(',')])
+    if a.hair_rgb is not None: print('hair colour: ' + ', '.join(f'{v:.0f}' for v in a.hair_rgb))
 
     # 3. The donor's points on its mesh.
     pix, camera = donor_points(a, a.donor, mesh, donor_img, face_tex, work)
@@ -645,16 +716,8 @@ def main():
     # 4. The new shape.
     target = D[ok] + (Jd[ok] - D[ok]) * a.strength
     P2, field = reshape(P, tri_all, D[ok], target)
-    N2 = turned_normals(P, P2, N, tri_all)
     print(f'reshaped: {int((np.linalg.norm(P2 - P, axis=1) > 0.05).sum())} of {len(P)} vertices moved '
           f'(largest {np.linalg.norm(P2 - P, axis=1).max():.2f} units)')
-    shaped = dict(mesh, verts=[dict(v, pos=tuple(map(float, p)), normal=tuple(map(float, n)))
-                               for v, p, n in zip(mesh['verts'], P2, N2)])
-    shape_path = os.path.join(work, 'shape.bin')
-    open(shape_path, 'wb').write(write_mesh(shaped))
-
-    # 5. The texture.
-    pos, nrm = surface_map(P2, UV, tri, (W, H))
     moved = D + field(D)                                         # the points on the new head
     # With --bald, the scalp starts at the brows' top: the photos paint it where they see it,
     # and the rest of it is filled (it meets the face oval, so none of the donor's hairline is
@@ -673,7 +736,19 @@ def main():
     # --grey-hair leaves out the lower face: below the nose's bottom and in front of the ears
     # (forward = the side the nose tip is on).
     ear_z = float(np.mean([c[2] for c in centres]))
-    low_face = (float(moved[2, 1]), ear_z, float(np.sign(moved[1, 2] - ear_z)))
+    forward = float(np.sign(moved[1, 2] - ear_z))
+    low_face = (float(moved[2, 1]), ear_z, forward)
+    if a.hair_volume:
+        # Above the forehead only, so the points (moved) and the ears found above stay valid.
+        P2 = hair_volume(P2, moved, eye_3d, a.hair_volume, ear_z, forward)
+    N2 = turned_normals(P, P2, N, tri_all)
+    shaped = dict(mesh, verts=[dict(v, pos=tuple(map(float, p)), normal=tuple(map(float, n)))
+                               for v, p, n in zip(mesh['verts'], P2, N2)])
+    shape_path = os.path.join(work, 'shape.bin')
+    open(shape_path, 'wb').write(write_mesh(shaped))
+
+    # 5. The texture.
+    pos, nrm = surface_map(P2, UV, tri, (W, H))
     residual = (points[0][:, :2] - to_frame(moved)[:, :2])[ok]
     print(f'front photo on the new head: {np.linalg.norm(residual, axis=1).mean():.1f} pixels off at the points '
           f'(corrected)')

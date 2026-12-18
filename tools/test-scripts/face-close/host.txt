@@ -1,0 +1,36 @@
+# Scenario "face-close" (a photo face seen up close in a match, tools/faces/README.md). 2 copies,
+# -ExtraArgs pd_file_override, the face installed. No simulants. Runs after lobby-host.txt.
+# The host wears face 4 (head 74 + 4 = 0x4E) with outfit 1 (Navy Suit, body 0x41); for another
+# face change the head poke below (head = 0x4A + slot). The client's face-* shots show the host's
+# head from the front, close up, both sides and the back.
+
+pick 825FA26C             # Player Setup
+waitmenu 825DEAA4
+pick 501F                 # Character: the head and body only stick when set in this dialog,
+waitmenu 825DDDF0         # after a carousel has moved (else nothing is sent to the client)
+wait 500
+btn left
+wait 1000
+btn right
+wait 1000
+pokeb 82641960 41         # the host wears outfit 1 (Navy Suit)
+pokeb 8264195F 4E         # with face 4
+btn b
+waitmenu 825DEAA4
+wait 500
+btn b
+waitmenu 825FA134
+wait 500
+signal poked
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 3000
+tp 3208 -587 1136 90      # Felicity: a room the client can see the host in
+wait 1500
+signal host-ready
+waitsignal client-shot {clients} 90
+wait 1000
+log face-close: done
