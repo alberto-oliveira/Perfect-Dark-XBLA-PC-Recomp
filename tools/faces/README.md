@@ -151,9 +151,15 @@ are); `--hair-colour auto|R,G,B` tints the same texels (not the ears) to another
 keeping their strands and shadows, for a person whose hair colour differs from the donor's
 (a blond person on a dark-haired donor): `auto` takes it from the front photo just above
 the forehead (printed), but blond hair photographs pale, so an explicit colour often looks
-better (DT: `215,180,120`); `--hair-volume <eye distances>` (0) pushes the scalp out above
-the forehead for fuller hair than the donor's, with an extra lift at the fringe (0.3 is a
-clear quiff; the face itself does not move); `--detail 0-2` (0) strengthens the photo's wrinkles, folds and bags under the eyes,
+better (DT: `225,203,160`; the game's lighting makes hair look yellower than the
+preview). With either option the ears' top and back, which the donor's UV layout puts on
+hair texels, are painted with the skin of the ear beside them. `--hair-volume <eye
+distances>` (0) pushes the scalp out above the forehead for fuller hair than the donor's,
+lifting the fringe up and a little back (0.3 is a clear quiff; the face itself does not
+move); `--forehead <eye distances>` (0) raises the hairline for a photo whose fringe comes
+down over the forehead: the photo also paints the temples where it shows skin there, and
+the forehead is stretched up into the hair in the texture (its wrinkles and the photo's
+own hairline move with it; 0.3 is a clear change); `--detail 0-2` (0) strengthens the photo's wrinkles, folds and bags under the eyes,
 which the resampling and the blend soften (an older face looks younger without them; 1 is
 a good start, 2 gets blotchy), only where the front photo sees the face squarely;
 `--strength` (1.0) is how far the head moves toward the measured shape (0.5 = half
