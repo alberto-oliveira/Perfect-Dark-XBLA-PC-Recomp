@@ -143,6 +143,10 @@ the donor's texture), everything above the brows that the photos do not see (the
 filled from the scalp around it, and what is left of the donor's hair (texels that are grey, darker and
 less colourful, or yellower than the donor's skin) is filled with the skin around it. Pick
 a donor with short or little hair (22, 45, 56; the donor's glasses are never drawn);
+`--grey-hair 0-1` (0) turns the donor's hair grey to white for an older person: the
+texels `--bald` would take as hair (outside the face, not the chin and stubble in front of
+the ears) keep their strands but are lifted and lose their colour, before the photos go
+over them (1 = white; strands of the photo's own hair at the hairline stay as they are);
 `--strength` (1.0) is how far the head moves toward the measured shape (0.5 = half
 way); `--pitch <degrees>` turns the face up a little (< 0: down) when it looks down in the
 game (the tool prints the face's measured pitch beside the donor's); `--shade 0-1` (0) replaces the photo's broad light and shadow with the donor's (for a

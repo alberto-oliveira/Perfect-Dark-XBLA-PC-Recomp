@@ -59,7 +59,8 @@ Run them without python's `-I` flag (they need Pillow and numpy from the user pa
   "Grey Suit" (white shirt, blue tie), "Tan Suit" (light blue shirt, burgundy tie), in
   outfits 1-3. Every part keeps its pattern and shading (each texel scaled by its
   brightness over the part's median), so a new suit is one more line in `SUITS`. The
-  hands keep the President's skin. Output in `tools/outfits/out/suits/<key>`.
+  President's dark brown hands get a lighter skin (`SKIN`): the hand in the body
+  texture, the first-person hands (0x152F) and the wrist strip of the sleeve. Output in `tools/outfits/out/suits/<key>`.
 
 ## Making a new outfit
 

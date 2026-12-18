@@ -16,6 +16,7 @@
 #   --shade        0-1: how much of the photo's broad light and shadow is replaced by the
 #                  donor's (0 = the photo's own)
 #   --bald         paints the donor's hair over with skin (pick a donor with short hair)
+#   --grey-hair t  turns the donor's hair grey/white, 0-1 (an older person)
 #   --preview      also renders the new head (front, three-quarter, side, back, top) and the texture
 #
 # Steps (each one is a function below):
@@ -190,7 +191,7 @@ def texture_points(a, head, d, donor_img):
 
 def preview_sheet(a, mesh, texture, face_tex, work, extra=None):
     """Renders a head (Blender: front, three-quarter, side, back, top) wearing the face
-    texture (upright), next to the texture: <work>\preview.png. extra: one more image for
+    texture (upright), next to the texture: <work>/preview.png. extra: one more image for
     the sheet's last cell (instead of the texture)."""
     glb = head_glb(mesh, texture, face_tex, work, 'preview')
     prefix = os.path.join(work, 'preview')
@@ -319,7 +320,8 @@ def surface_map(P2, UV, tri, size):
 
 
 def paint(a, donor_img, pos, nrm, to_photo_frame, frame_normal, mid, cams, photos, texture_views,
-          landmark_uv, landmark_residual, oval_uv, eye_uv, skin_uv, scalp_y, scalp_ramp, ears):
+          landmark_uv, landmark_residual, oval_uv, eye_uv, skin_uv, scalp_y, scalp_ramp, ears,
+          low_face=None):
     """The face texture (upright, donor size): each texel looked up in the photos.
 
     to_photo_frame maps donor-space points into the reconstruction's frame (the front photo's
@@ -426,7 +428,21 @@ def paint(a, donor_img, pos, nrm, to_photo_frame, frame_normal, mid, cams, photo
         # hair there (a whorl at the crown's UV edge) would bleed into the fill, and texture
         # filtering reads them at the edges.
         hair |= ~have
-    out = base * (1 - mask[..., None]) + face * mask[..., None]
+    donor = base
+    if a.grey_hair > 0:
+        # The donor's hair greyed before the photos go over it, so the strands in the soft
+        # edge between the two turn grey too. Not the lower face in front of the ears (below
+        # the nose's bottom): the donor's stubble and the chin's shadows are not hair.
+        nose_y, ear_z, forward = low_face
+        p = np.nan_to_num(pos)
+        lower_face = (p[..., 1] < nose_y) & (forward * (p[..., 2] - ear_z) > 0)
+        greyed = hair_mask(base, mask, skin_uv, e, margin=False, label='grey hair') & have & ~lower_face
+        donor = grey_hair(base, greyed, a.grey_hair)
+        # The texels no triangle uses are black, and texture filtering reads them at the UV
+        # seams (the parting down the crown): fine under dark hair, a dark streak in white
+        # hair. They take the colours next to them.
+        donor = fill(donor, ~have)
+    out = donor * (1 - mask[..., None]) + face * mask[..., None]
     debug = os.environ.get('PD_HEAD_DEBUG')
     if debug:
         # PD_HEAD_DEBUG=<folder>: the masks as images (white = 1), to see where each part of the
@@ -446,7 +462,7 @@ def paint(a, donor_img, pos, nrm, to_photo_frame, frame_normal, mid, cams, photo
 SKIN_POINTS = [151, 9, 108, 337, 50, 280, 205, 425, 117, 346]
 
 
-def hair_mask(base, mask, skin_uv, eye_distance):
+def hair_mask(base, mask, skin_uv, eye_distance, margin=True, label='bald'):
     """Where the donor texture has hair (--bald): texels outside the face (mask < 0.9) whose
     colour is not skin, compared in CIELAB (the distances the eye sees) with small patches
     of plain skin on the donor's forehead and cheeks (skin_uv). Judged on a slightly
@@ -472,10 +488,24 @@ def hair_mask(base, mask, skin_uv, eye_distance):
     yellow = hue > skin_hue + 12
     hair = (grey | dark | yellow) & (mask < 0.9)
     img = Image.fromarray((hair * 255).astype(np.uint8))
-    img = img.filter(ImageFilter.MedianFilter(5)).filter(ImageFilter.MaxFilter(5))  # no specks, then a margin
+    img = img.filter(ImageFilter.MedianFilter(5))  # no specks
+    if margin: img = img.filter(ImageFilter.MaxFilter(5))  # a margin (--bald: no hair left at the edge)
     hair = np.asarray(img, float) > 127
-    print(f'bald: {int(hair.sum())} hair texels painted over')
+    print(f'{label}: {int(hair.sum())} hair texels')
     return hair
+
+
+def grey_hair(out, hair, amount):
+    """--grey-hair: the donor's hair (the texels of `hair`) turned grey/white for an
+    older person. Each texel keeps its brightness relative to the others,
+    so the strands stay, but it is lifted (dark brown hair would only become dark grey) and
+    its colour taken out; `amount` 0-1 goes from the donor's hair to fully silver. The edge
+    is soft (a blurred mask), so the skin at the hairline is not cut."""
+    lum = out @ np.array([0.299, 0.587, 0.114])
+    silver = np.clip(lum * (1 + amount) + 90 * amount, 0, 245)[..., None] * np.array([1.0, 1.0, 1.03])
+    w = np.asarray(Image.fromarray((hair * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.5)), float) / 255
+    w = (w * amount)[..., None]
+    return out * (1 - w) + np.clip(silver, 0, 255) * w
 
 
 def blur_channels(x, r):
@@ -530,6 +560,7 @@ def main():
     ap.add_argument('-o', '--out', help='the work folder (default: tools\\faces\\out\\<name>_head)')
     ap.add_argument('--install', action='append', default=[], help="an override folder (default: the clone's game\\DataFiles\\override)")
     ap.add_argument('--bald', action='store_true', help="paint the donor's hair over with skin (for a bald person)")
+    ap.add_argument('--grey-hair', type=float, default=0.0, help="0-1: turn the donor's hair grey/white (an older person)")
     ap.add_argument('--preview', action='store_true', help='render the new head (Blender) into the work folder')
     ap.add_argument('--blender', help='blender.exe (default: on the PATH, else ' + BLENDER_FALLBACK + ')')
     ap.add_argument('--unpack', default=os.path.join(os.path.dirname(os.path.dirname(REPO)), 'pd-unpack'))
@@ -622,6 +653,10 @@ def main():
         far = sel[side * P2[sel, 0] >= np.percentile(side * P2[sel, 0], 90)]
         centres.append(P2[far].mean(0))
     ears = (centres, 0.4 * eye_3d)
+    # --grey-hair leaves out the lower face: below the nose's bottom and in front of the ears
+    # (forward = the side the nose tip is on).
+    ear_z = float(np.mean([c[2] for c in centres]))
+    low_face = (float(moved[2, 1]), ear_z, float(np.sign(moved[1, 2] - ear_z)))
     residual = (points[0][:, :2] - to_frame(moved)[:, :2])[ok]
     print(f'front photo on the new head: {np.linalg.norm(residual, axis=1).mean():.1f} pixels off at the points '
           f'(corrected)')
@@ -629,7 +664,7 @@ def main():
     texture = paint(a, donor_img, pos, nrm, to_frame, frame_normal, mid, cams, photos, profile_views,
                     Duv[ok] * np.array([W, H]), residual, Duv[OVAL] * np.array([W, H]),
                     Duv[[468, 473]] * np.array([W, H]), Duv[SKIN_POINTS] * np.array([W, H]),
-                    scalp_y, 0.25 * eye_3d, ears)
+                    scalp_y, 0.25 * eye_3d, ears, low_face)
     texture.save(os.path.join(work, 'face_upright.png'))
     stored = os.path.join(work, 'face.png')
     texture.transpose(Image.FLIP_TOP_BOTTOM).save(stored)       # the game stores textures upside down
