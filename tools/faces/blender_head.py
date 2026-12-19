@@ -5,7 +5,8 @@
 #       landmarks on it (it reads a render much better than the unwrapped texture). Writes
 #       <out.png>.json with the numbers that turn a pixel back into glTF x, y.
 #   blender --background --factory-startup --python blender_head.py -- preview <head.glb> <out prefix>
-#       Front, three-quarter and side views (textured, studio light): <prefix>_front.png ...
+#       Front, three-quarter, side, back and top views (textured, studio light):
+#       <prefix>_front.png, _three, _side, _back, _top.
 #
 # glTF is y-up with the face toward +z; Blender's importer turns that into z-up with the face
 # toward -y: glTF (x, y, z) = Blender (x, -z, y).
@@ -55,10 +56,11 @@ def preview(src, prefix):
     scene.display.shading.light, scene.display.shading.color_type = 'STUDIO', 'TEXTURE'
     cam.data.ortho_scale = 27
     target = Vector((0.2, -3, 154))
-    for view, yaw in (('front', 0), ('three', 40), ('side', 90)):
-        a = math.radians(yaw)
-        cam.location = target + Vector((math.sin(a), -math.cos(a), 0)) * 80
-        cam.rotation_euler = (math.radians(90), 0, a)
+    # yaw: around the head (0 = in front); pitch: above it (0 = level, 90 = straight down).
+    for view, yaw, pitch in (('front', 0, 0), ('three', 40, 0), ('side', 90, 0), ('back', 180, 0), ('top', 0, 70)):
+        a, b = math.radians(yaw), math.radians(pitch)
+        cam.location = target + Vector((math.sin(a) * math.cos(b), -math.cos(a) * math.cos(b), math.sin(b))) * 80
+        cam.rotation_euler = (math.radians(90 - pitch), 0, a)
         scene.render.filepath = f'{prefix}_{view}.png'
         bpy.ops.render.render(write_still=True)
 

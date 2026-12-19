@@ -14,7 +14,10 @@
 #       Install the best donors in the free slots after the faces, to compare in the game.
 #   python tools/faces/make_face.py make <photo> --donor <head> -o <face.png>
 #          [--slot N --name "Name" --install <override> ...] [--skin 0.6] [--feather 0.25]
-#       Write the face texture (and with --slot, its game files via face_files.py).
+#          [--warp dense|five] [--preview]
+#       Write the face texture (and with --slot, its game files via face_files.py). The dense
+#       warp (default) fits ~150 of the detector's points instead of the 5 landmarks (see
+#       make_face_dense); --preview renders the donor head wearing the face.
 #   python tools/faces/make_face.py keep <photo> [--slot N --name "Name" -o <face.png> --install <override>]
 #       Make a new face on the donor picked in the game (P on any head in a Character dialog
 #       writes face_pick.txt in the override folder), then clear the "Try" slots. Defaults:
@@ -199,9 +202,10 @@ def similarity(src, dst):
     return apply
 
 
-def thin_plate(src, dst):
+def thin_plate(src, dst, smooth=0.0):
     """A smooth map that takes each point of `src` exactly to the same point of `dst` and
-    bends as little as possible in between (a thin-plate spline)."""
+    bends as little as possible in between (a thin-plate spline). smooth > 0 lets it miss
+    the points a little to bend less (for noisy points; in units of the kernel's mean size)."""
     s, d = np.asarray(src, float), np.asarray(dst, float)
     n = len(s)
 
@@ -212,7 +216,7 @@ def thin_plate(src, dst):
     K = kernel(((s[:, None, :] - s[None, :, :]) ** 2).sum(-1))
     P = np.hstack([np.ones((n, 1)), s])
     A = np.zeros((n + 3, n + 3))
-    A[:n, :n], A[:n, n:], A[n:, :n] = K, P, P.T
+    A[:n, :n], A[:n, n:], A[n:, :n] = K + smooth * np.abs(K).mean() * np.eye(n), P, P.T
     coef = np.linalg.solve(A, np.vstack([d, np.zeros((3, 2))]))
 
     def apply(p):
@@ -283,6 +287,95 @@ def make_face(photo, photo_pts, donor_img, donor_pts, skin, feather):
         face = matched
     out = base * (1 - mask[..., None]) + face * mask[..., None]
     return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
+
+
+# --- The dense warp ---------------------------------------------------------------------
+# The 5 landmarks only pin the eyes, the nose's bottom and the mouth corners: between them the
+# photo is bent smoothly, so the nostrils, the lips' outline, the brows and the jaw land
+# roughly. The dense warp pins ~150 of the detector's 478 points instead (eyes, brows, nose,
+# lips and the face outline), found on the photo and on the donor. The donor's are found on a
+# front render of the donor head and traced back onto its texture (make_head.py does the
+# same): the detector reads the unwrapped texture badly, as its sides are stretched.
+
+_mh = None
+
+
+def make_head_module():
+    """make_head.py (it holds the Blender and mesh helpers), loaded once."""
+    global _mh
+    if _mh is None:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('make_head', os.path.join(HERE, 'make_head.py'))
+        _mh = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_mh)
+    return _mh
+
+
+def thinned(points, order, gap):
+    """The indices of `order` kept so that no two kept points are closer than `gap` (the
+    first of each close pair wins): points too close together let the spline fold."""
+    kept = []
+    for i in order:
+        if all(np.linalg.norm(points[i] - points[j]) >= gap for j in kept):
+            kept.append(i)
+    return kept
+
+
+def make_face_dense(photo, L, donor_img, Dd, found, skin, feather):
+    """The face texture (upright PIL image at the donor's size) from the photo's 478 points L
+    and the donor texture's (Dd; found: which the donor has). Returns (image, folded share)."""
+    from PIL import ImageDraw
+    w, h = donor_img.size
+    oval = make_head_module().OVAL
+    e = np.linalg.norm(Dd[473] - Dd[468])
+    # The points: the face outline first (it holds the edge), then the features; none closer
+    # than 6% of the eye distance on the donor texture.
+    order = [i for i in oval + inner_indices() if found[i]]
+    sel = thinned(Dd, list(dict.fromkeys(order)), 0.06 * e)
+    src, dst = Dd[sel], L[sel]
+    # A ring of anchors around the face that follow the plain similarity fit (as make_face),
+    # so the hair and ears around the face are not bent.
+    sim = similarity(src, dst)
+    c = Dd[oval].mean(0)
+    ring = np.array([c + 2.6 * e * np.array([np.cos(t), np.sin(t)]) for t in np.linspace(0, 2 * np.pi, 12, endpoint=False)])
+    warp = thin_plate(np.vstack([src, ring]), np.vstack([dst, sim(ring)]), smooth=0.002)
+    yy, xx = np.mgrid[0:h, 0:w]
+    coords = warp(np.stack([xx, yy], -1).reshape(-1, 2).astype(float)).reshape(h, w, 2)
+    face = sample(np.asarray(photo.convert('RGB'), float), coords)
+    base = np.asarray(donor_img, float)
+
+    # The mask: the face outline itself (slightly inside it), its edge blurred by `feather`.
+    m = Image.new('L', (w, h), 0)
+    ImageDraw.Draw(m).polygon([tuple(c + (p - c) * 0.95) for p in Dd[oval]], fill=255)
+    m = np.asarray(m.filter(ImageFilter.GaussianBlur(float(max(1.0, feather * e)))), float) / 255
+    mask = np.clip((m - 0.5) * 2, 0, 1)
+
+    # A fold: where the map turns the texture over (its Jacobian's determinant <= 0), the
+    # photo would show mirrored. Counted inside the mask, as a check.
+    dx, dy = np.gradient(coords[..., 0], axis=1), np.gradient(coords[..., 1], axis=1)
+    ex, ey = np.gradient(coords[..., 0], axis=0), np.gradient(coords[..., 1], axis=0)
+    folded = float(((dx * ey - dy * ex) <= 0)[mask > 0.5].mean())
+
+    inner = mask > 0.9
+    if inner.any() and skin > 0:  # the skin colour, as make_face
+        fm, fs = face[inner].mean(0), face[inner].std(0) + 1e-3
+        bm, bs = base[inner].mean(0), base[inner].std(0) + 1e-3
+        face = (face - fm) / fs * (fs + (bs - fs) * skin) + (fm + (bm - fm) * skin)
+    out = base * (1 - mask[..., None]) + face * mask[..., None]
+    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8)), folded
+
+
+def dense_photo_points(pts, L):
+    """The photo's 478 points, moved by the hand corrections of the 5 landmarks: each
+    landmark dragged away from where the detector put it takes the points around it along,
+    fading with the distance (a Gaussian, about a third of the eye distance wide), so a
+    corrected mouth corner moves that corner of the lips, not the whole face."""
+    found = np.asarray(five_points(L), float)
+    moved = np.asarray(pts, float) - found
+    if np.abs(moved).max() < 0.5: return L
+    sigma = 0.35 * np.linalg.norm(found[1] - found[0])
+    near = np.exp(-((L[:, None] - found[None]) ** 2).sum(-1) / (2 * sigma ** 2))   # 478 x 5
+    return L + near @ moved
 
 
 # --- The face detector ------------------------------------------------------------------
@@ -436,8 +529,8 @@ def load_photo(path):
 def photo_points(a, photo):
     """The photo's 5 landmarks: --points, else the detector's, checked in the click window
     (unless --auto), else clicked."""
-    if a.points: return parse_points(a.points), None
     L = landmarks(photo)
+    if a.points: return parse_points(a.points), L   # L: for the dense warp (None: no detector)
     found = five_points(L) if L is not None else None
     if L is None: print('no face found by the detector (or mediapipe missing): click the points')
     if found and getattr(a, 'auto', False): return found, L
@@ -477,13 +570,30 @@ def cmd_make(a):
     if not d: sys.exit(f'head {a.donor} has no entry in donors.json')
     if not d.get('points'): sys.exit(f'head {a.donor} has no landmarks yet: run "make_face.py donor {a.donor}" first')
     photo = load_photo(a.photo)
-    pts, _ = photo_points(a, photo)
-    face = make_face(photo, pts, donor_texture(d, a.unpack, a.raw), d['points'], a.skin, a.feather)
+    pts, L = photo_points(a, photo)
+    donor_img = donor_texture(d, a.unpack, a.raw)
+    if a.warp == 'dense' and L is None:
+        print('the dense warp needs the face detector to find the face: using the 5 points')
+        a.warp = 'five'
+    if a.warp == 'dense':
+        mh = make_head_module()
+        Dd, found = mh.texture_points(a, a.donor, d, donor_img)
+        face, folded = make_face_dense(photo, dense_photo_points(pts, L), donor_img, Dd, found, a.skin, a.feather)
+        print(f'dense warp: {found.sum()} donor points; {100 * folded:.2f}% of the face folded '
+              f'(should be 0: if not, try --warp five)')
+    else:
+        face = make_face(photo, pts, donor_img, d['points'], a.skin, a.feather)
     save_face(face, a.out)
     print(f'face texture written: {a.out} (upright preview beside it)')
     print('photo points:', ','.join(f'{x:.0f},{y:.0f}' for x, y in pts))
     if a.slot is not None:
         run_face_files(a, a.slot, a.out, a.donor, a.name or f'Face {a.slot + 1}')
+    if a.preview:
+        mh = make_head_module()
+        mesh, _, _, face_tex = mh.load_donor_mesh(d, a.unpack)
+        work = os.path.splitext(os.path.abspath(a.out))[0] + '_preview'
+        os.makedirs(work, exist_ok=True)
+        print('preview:', mh.preview_sheet(a, mesh, face, face_tex, work))
 
 
 def ranked(a, photo):
@@ -639,6 +749,11 @@ def main():
     fit = argparse.ArgumentParser(add_help=False)
     fit.add_argument('--skin', type=float, default=0.6, help="0-1: how far the photo's colours move to the donor's (0.6)")
     fit.add_argument('--feather', type=float, default=0.25, help='the mask edge softness, in eye distances (0.25)')
+    made = argparse.ArgumentParser(add_help=False)
+    made.add_argument('--warp', choices=('dense', 'five'), default='dense',
+                      help='dense: ~150 detector points (needs Blender the first time per donor); five: the 5 landmarks')
+    made.add_argument('--preview', action='store_true', help='render the donor head wearing the face (Blender)')
+    made.add_argument('--blender', help='blender.exe (default: on the PATH, else the usual install folder)')
     files = argparse.ArgumentParser(add_help=False)
     files.add_argument('--files', help='where face_files.py writes (default: beside the face texture)')
     files.add_argument('--install', action='append', default=[], help='an override folder to copy the files to')
@@ -646,7 +761,7 @@ def main():
     d = sub.add_parser('donor', parents=[common], help="click a donor head's landmarks")
     d.add_argument('head', type=int)
 
-    m = sub.add_parser('make', parents=[common, fit, files], help='make a face texture from a photo')
+    m = sub.add_parser('make', parents=[common, fit, files, made], help='make a face texture from a photo')
     m.add_argument('photo')
     m.add_argument('--donor', type=int, default=17, help='the donor head number (donors.json; default 17)')
     m.add_argument('-o', '--out', required=True, help='the face texture PNG to write')
@@ -664,7 +779,7 @@ def main():
     t.add_argument('--slots', help='these slots instead (a range, e.g. 12-17): one try each')
     t.add_argument('--donors', help='these donor heads (comma separated) instead of the best ranked')
 
-    k = sub.add_parser('keep', parents=[common, fit, files],
+    k = sub.add_parser('keep', parents=[common, fit, files, made],
                        help='make the face on the donor picked in the game (P), then clear the tries')
     k.add_argument('photo')
     k.add_argument('-o', '--out', help='the face texture PNG to write (default: tools\\faces\\out\\<photo>.png)')

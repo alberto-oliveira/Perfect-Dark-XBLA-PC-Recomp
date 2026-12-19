@@ -465,6 +465,83 @@ address = 0x821C2F50
 name = "PdHookMenuFaceFile"
 registers = ["r27", "r29"]
 
+# Character customization: custom outfits (pd_outfits.h; outfit i = MP body 64 + i, its
+# donor everywhere but the model).
+# The MP body getters' entries: an outfit's number -> its donor's.
+[[midasm_hook]]
+address = 0x821CD9E0
+name = "PdHookOutfitBody"
+registers = ["r3"]
+
+# The body name getter's entry: an outfit's own name (a borrowed text id), straight to
+# its `b langGet`.
+[[midasm_hook]]
+address = 0x821CDA78
+name = "PdHookOutfitName"
+registers = ["r3"]
+jump_address_on_true = 0x821CDAA0
+
+[[midasm_hook]]
+address = 0x821CDAA8
+name = "PdHookOutfitBody"
+registers = ["r3"]
+
+[[midasm_hook]]
+address = 0x821CDAD8
+name = "PdHookOutfitBody"
+registers = ["r3"]
+
+# The body count (sub_821CD9C0's blr) and the body carousel's op 21 ("can be chosen").
+[[midasm_hook]]
+address = 0x821CD9D8
+name = "PdHookBodyCount"
+registers = ["r3"]
+
+[[midasm_hook]]
+address = 0x821D5B3C
+name = "PdHookOutfitAllowed"
+registers = ["r3", "r31"]
+jump_address_on_true = 0x821D5B6C
+
+# Player and simulant spawn read the config's body: note an outfit; chr model setup's
+# entry takes its model; the Perfect Head reset forgets the stage's models.
+[[midasm_hook]]
+address = 0x820F6744
+name = "PdHookSpawnOutfit"
+registers = ["r3"]
+
+[[midasm_hook]]
+address = 0x820CA08C
+name = "PdHookSpawnOutfit"
+registers = ["r3"]
+
+[[midasm_hook]]
+address = 0x82144DB8
+name = "PdHookOutfitModel"
+registers = ["r3", "r5"]
+
+[[midasm_hook]]
+address = 0x821D0AE8
+name = "PdHookOutfitReset"
+
+# The menus' 3D character: an outfit's own body file.
+[[midasm_hook]]
+address = 0x821C2F08
+name = "PdHookMenuOutfitFile"
+registers = ["r26", "r31"]
+
+# The first-person hands: the gun load and its size check, just after they read the
+# hand file from g_HeadsAndBodies: an outfit's own hands.
+[[midasm_hook]]
+address = 0x8217B2F8
+name = "PdHookOutfitHandsLoad"
+registers = ["r28"]
+
+[[midasm_hook]]
+address = 0x821721D8
+name = "PdHookOutfitHandsSize"
+registers = ["r30"]
+
 # ---- Graphics -----------------------------------------------------------------------
 
 # Aspect Ratio 4:3 (pd_aspect_ratio): optionsGetScreenRatio (sub_821DC2E0) answers

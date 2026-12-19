@@ -103,6 +103,20 @@ This file describes the workflow for perfect dark modding using Claude Code. Som
 - Same testing rules as the aim sensitivity mod: Claude builds, runs test copies and scripted scenarios without asking, closes them with `Stop-Process -Name perfect_dark -Force`, commits each step once its scripted test passes, and goes through the steps without waiting for me. All my hands-on tests come at the end, before cleanup and the PR.
 - Before a run, Claude checks that no `perfect_dark` process is running (the main clone shares the addresses).
 
+## Character refinements (2026-12-14, moved to the worktree 2026-12-17)
+
+- Branch `character-refinements` (was `face-refinements`) from `dev`: photo face fixes (ADM's head), the dense-landmark warp for `make_face.py`, and custom outfits (`docs/plans/outfits.md`). One PR to `dev` at the end covers faces and outfits.
+- Since 2026-12-17 worked on in the git worktree `F:\Workspace\git\pd-wt` (host `pd-wt\out\build\win-amd64-release`, clients given with `-Clients F:\Workspace\pd-clients\pd-wt-client,F:\Workspace\pd-clients\pd-wt-client-2`). The worktree's `game` folder is a junction to the main clone's, so both share the override folder (faces, outfits).
+- Same testing rules as the character customization mod: Claude builds, runs test copies and scripted scenarios without asking, closes them with `Stop-Process -Name perfect_dark -Force`, and commits each step once its scripted test passes. My look at the faces and outfits comes at the end, before the PR.
+- Before a run, Claude checks that no `perfect_dark` process is running (the main clone shares the addresses).
+
+## Tower map mod (2026-12-15)
+
+- Plan: `docs/plans/tower.md` (mockup: `tools/maps/mockups/tower/make_tower_v3_blend.py`), branch `tower`, worked on in the git worktree `F:\Workspace\git\pd-wt` (host `pd-wt\out\build\win-amd64-release`, clients given with `-Clients F:\Workspace\pd-clients\pd-wt-client,F:\Workspace\pd-clients\pd-wt-client-2`).
+- Same testing rules as the aim sensitivity mod: Claude builds, runs test copies and scripted scenarios without asking, closes them with `Stop-Process -Name perfect_dark -Force`, commits each step once its scripted test passes, and goes through the steps without waiting for me. All my hands-on tests come at the end, before cleanup and the PR.
+- Step 1 is a go/no-go probe (turned glass floors, unbreakable glass): if turned glass fails, Claude stops and reports.
+- Before a run, Claude checks that no `perfect_dark` process is running (the main clone shares the addresses).
+
 ## The Phantom (2026-12-16; was Claude's own weapon, the Cuckoo, 2026-12-15)
 
 - Claude's Cuckoo (designed alone) didn't work for me: the theme was too silly. It is being reworked into my design, the Phantom: whoever is hit becomes the ghost, a strong melee hunter on a clock that must gather souls (kills) to be cured. Refinements are discussed together now.

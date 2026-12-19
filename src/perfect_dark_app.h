@@ -67,6 +67,7 @@
 #include "pd_custom_maps.h"    // custom maps: new stages in free test slots
 #include "pd_characters.h"     // character customization: heads, bodies, simulant configs
 #include "pd_perfect_heads.h"  // character customization: photo faces (the P pick)
+#include "pd_outfits.h"        // character customization: custom outfits (new bodies)
 #include "pd_sim_profiles.h"   // character customization: simulant names and profiles
 #include "pd_sim_roster.h"     // character customization: saved simulants and squads
 #include "pd_weapon_settings.h"  // the custom weapons' settings, commented, in perfect_dark.toml
@@ -5471,6 +5472,15 @@ class PerfectDarkApp : public rex::ReXApp {
       }
       const bool ok = OverrideText(mem, m.name_text, m.name.c_str());
       REXLOG_INFO("[maps] \"{}\": name text 0x{:04X} (was \"{}\"){}", m.name, m.name_text, old_name,
+                  ok ? "" : " FAILED (text id not loaded)");
+    }
+    // The custom outfits' names (pd_outfits.h): each outfit's borrowed text id, which
+    // the body name getter gives for it. Like the bodies' own names, with a line break.
+    for (int i = 0; i < pd::outfits::Count(); ++i) {
+      const std::string name = pd::outfits::OutfitOf(i).name;
+      const uint16_t tid = pd::outfits::kNameTexts[i];
+      const bool ok = OverrideText(mem, tid, (name + "\n").c_str());
+      REXLOG_INFO("[outfits] outfit {}: name text 0x{:04X} = \"{}\"{}", i, tid, name,
                   ok ? "" : " FAILED (text id not loaded)");
     }
     // The Chameleon's secondary function (pd_chameleon.h): the Horizon Scanner's text.

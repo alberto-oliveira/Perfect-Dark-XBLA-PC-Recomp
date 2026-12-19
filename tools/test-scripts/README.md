@@ -261,6 +261,17 @@ current menu, and the selected option of an open dropdown.
   - `face-model` (2 copies, `-ExtraArgs pd_file_override`): as `face-check`, plus the
     client's shots of the host from both sides (`face-model-side-a/b`), for a face whose
     head mesh was edited in Blender (the host wears the last face).
+  - `outfit-check` (2 copies, `-ExtraArgs pd_file_override`, outfit 0 installed): the
+    body carousel from body 0 to the left (the outfit, then 60: 61-63 skipped), the host and
+    simulant 0 in outfit 0, the client's shots of the host (`outfit-*`), then the client
+    shoots the host and looks again after the respawn (`outfit-respawned`).
+  - `suits-check` (2 copies, `-ExtraArgs pd_file_override`, outfits 1-3 from
+    `make_suits.py`, faces 3 and 4): the Character dialog on each suit with face 4
+    (`suits-menu-*`), then in a match the host in outfit 1 with face 3: its first-person
+    sleeve (`suits-fp-*`) and the client's shots of it (`suits-front/close/side-*`).
+  - `outfit-handson` (2 copies, `-ExtraArgs pd_file_override`, outfit 0 installed): the host
+    as ADM in outfit 0; starts the match (no simulants).
+    Play by hand.
   - `charcust-handson` (2 copies, `-ExtraArgs pd_file_override`): 4 simulants with names,
     random looks, different traits and tuning, one wearing face 0; starts the match with
     the `[sims]` log on. Play by hand.
