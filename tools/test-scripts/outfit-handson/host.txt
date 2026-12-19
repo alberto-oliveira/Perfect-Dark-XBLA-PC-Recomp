@@ -1,0 +1,17 @@
+# Scenario "outfit-handson" (custom outfits: the user's check by hand, docs/plans/outfits.md).
+# 2 copies, -ExtraArgs pd_file_override, outfit 0 (Judge) installed. The host wears
+# ADM's head (face 2) on outfit 0, then the match starts. No simulants.
+# Runs after lobby-host.txt.
+
+pokeb 82641960 40         # the host's body 64 = outfit 0
+pokeb 8264195F 4C         # the host's head 76 = face 2 (ADM)
+wait 500
+signal poked
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 2000
+simdump match
+log outfit-handson: in the match, hands-on from here

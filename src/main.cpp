@@ -18,6 +18,7 @@
 #include "pd_chr.h"     // simulants
 #include "pd_file_override.h"  // custom gun models: loose files over packed ones
 #include "pd_perfect_heads.h"  // character customization: photo faces
+#include "pd_outfits.h"         // character customization: custom outfits
 #include "pd_custom_maps.h"     // custom maps: new stages in free test slots
 #include "pd_map_mechanics.h"   // custom maps: teleporters, jump pads, zones
 #include "pd_sims.h"            // simulant behaviours
@@ -1500,6 +1501,8 @@ void PdFileOverrideStartup() {
   pd::fileoverride::Load(folder, REXCVAR_GET(pd_file_override));
   // Photo faces (pd_perfect_heads.h): faces.toml beside their files.
   pd::perfect_heads::Load(folder, REXCVAR_GET(pd_file_override));
+  // Custom outfits (pd_outfits.h): outfits.toml beside their files.
+  pd::outfits::Load(folder, REXCVAR_GET(pd_file_override));
   // Custom maps (pd_custom_maps.h): DataFiles\custom_maps next to the override folder
   // (a release: modpack\custom_maps).
   const auto maps = release_layout ? folder / L"custom_maps" : folder.parent_path() / L"custom_maps";
