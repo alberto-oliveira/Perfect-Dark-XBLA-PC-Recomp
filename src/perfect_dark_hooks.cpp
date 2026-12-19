@@ -107,6 +107,8 @@ bool PdPhantomBlastImmune(const uint8_t* base, uint32_t chr);
 int32_t PdPhantomAlpha(const uint8_t* base, uint32_t chr, int32_t alpha);
 bool PdPhantomOnRadar(const uint8_t* base, uint32_t chr);
 uint32_t PdPhantomBlastColour(const uint8_t* base, uint32_t exp, uint32_t colour);
+uint32_t PdPhantomFireTable(PPCContext& ctx, uint8_t* base, uint32_t exp, uint32_t table);
+void PdPhantomWantFire(PPCContext& ctx, uint8_t* base);
 uint32_t PdSwapPickupAmount(const uint8_t* base, uint32_t obj, uint32_t rounds);
 uint32_t PdSlowChargeDrain(uint8_t* base, uint32_t hand, uint32_t loaded, uint32_t level);
 void PdSlowMoveClock(uint8_t* base);
@@ -1762,6 +1764,17 @@ void PdHookPhantomBlastColour(PPCRegister& r11, PPCRegister& r23) {
 // The object tick sub_82227B30 right after an object's projectile tick (0x822284B4, r26 = the
 // object): a Phantom orb that hit something is hidden and stopped at once (main.cpp).
 void PdHookPhantomOrbMoved(PPCRegister& r26) { PdPhantomOrbMoved(HookBase(), r26.u32); }
+
+// explosion_render (sub_8214A1A8) just after each load of the fire table's pointer
+// (`lwz r11,-26204(r26)` at 0x8214A500 and 0x8214A51C; r23 = the explosion): the Phantom's
+// explosions take the cyan fire's table (main.cpp PdPhantomFireTable).
+void PdHookPhantomFireTable(PPCRegister& r11, PPCRegister& r23) {
+  r11.u64 = PdPhantomFireTable(HookContext(), HookBase(), r23.u32, r11.u32);
+}
+
+// The stage's texture setup sub_8224B310, just after its loop over the fire's 50 frames
+// (0x8224B4F0): the Phantom's cyan frames are loaded (main.cpp PdPhantomWantFire).
+void PdHookPhantomFireWanted() { PdPhantomWantFire(HookContext(), HookBase()); }
 
 void PdHookSwapMineMade(PPCRegister& r30) {
   PdSwapMineMade(HookBase(), r30.u32);

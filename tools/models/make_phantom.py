@@ -28,6 +28,9 @@
 #   4. Copies of the N64 files that link the new meshes (glb2xbla.relink_n64).
 #   5. texpack.py --slot: the new atlases in texture slots 0xD13-0xD17 (slots from 0xD00 up are
 #      never loaded in a multiplayer match: docs/research/gun-models.md).
+#   6. The cyan fire: the 50 animation frames of an explosion's flames (textures 0xE1F-0xE50)
+#      turned from orange to cyan (paint_fire), in texture slots 0xD50-0xD83 (not 0xD72, 0xD74); the Phantom's
+#      explosions are drawn from them (pd_phantom.h, "Cyan fire").
 #
 #   what              N64 file (from)    mesh (from)      atlas slot (like)   model number
 #   launcher, 1st     0x28F (0x388)      0x290 (0x9E0)    0xD13 (0x14C3)
@@ -53,6 +56,14 @@ ORB = dict(n64=0x372, mesh=0x83F, tex=0xF7E, new_n64=0x293, new_mesh=0x294, slot
 HANDS_FP = dict(n64=0x38F, mesh=0xA12, tex=0x154D, new_n64=0x295, new_mesh=0x296, slot=0xD16, donor=0xFC7)
 HANDS_TP = dict(n64=0x362, mesh=0x849, tex=0xFA7, new_n64=0x297, new_mesh=0x298, slot=0xD17, donor=0xFC7)
 ALL = (LAUNCHER_FP, LAUNCHER_TP, ORB, HANDS_FP, HANDS_TP)
+FIRE_FRAMES, FIRE_TEX = 50, 0xE1F   # frame i: texture FIRE_TEX + i -> slot fire_slot(i)
+def fire_slot(i):
+    """0xD50-0xD83 without 0xD72 and 0xD74 (loaded at start-up: can't be taken over); as
+    pd_phantom.h FireSlot."""
+    slot = 0xD50 + i
+    if slot >= 0xD72: slot += 1
+    if slot >= 0xD74: slot += 1
+    return slot
 
 COLOURS = dict(
     gunmetal=(0.17, 0.19, 0.22),
@@ -108,6 +119,22 @@ def energy(x, y, box):
     c = mix(COLOURS['deep'], c, 0.55 + 0.45 * swirl)
     edge = min(x - box[0], box[2] - x, y - box[1], box[3] - y)  # 512ths to the nearest edge
     return tuple(ch * (0.30 + 0.70 * clamp(edge / 7.0)) for ch in c)
+
+
+def paint_fire(src, dst):
+    """An explosion frame from orange to the Phantom's cyan. Only the hue changes (the
+    brightness and saturation stay, so the game blends it as it does the orange): red becomes
+    a deep blue, orange a sky blue, yellow a pale cyan, and the white-hot core stays white."""
+    w, h, px = read_png(src)
+    out = bytearray(px)
+    for i in range(0, len(px), 4):
+        r, g, b = px[i] / 255, px[i + 1] / 255, px[i + 2] / 255
+        hue, sat, val = colorsys.rgb_to_hsv(r, g, b)
+        deg = hue * 360
+        if deg > 300: deg -= 360                       # magenta-reds count as red
+        deg = 215 - max(-30.0, min(deg, 90.0)) * 0.5   # 0 (red) -> 215, 60 (yellow) -> 185
+        out[i:i + 3] = bytes(int(round(c * 255)) for c in colorsys.hsv_to_rgb((deg % 360) / 360, sat, val))
+    write_png(dst, w, h, bytes(out))
 
 
 def paint_launcher(src, dst, tint=0.0):
@@ -300,6 +327,18 @@ def main():
               f'0x{d["new_mesh"]:04X}')
         py('texpack.py', raw, f'{d["slot"]:X}', new_png(d), '--slot', f'{d.get("donor", d["tex"]):X}',
            '-o', os.path.join(game, f'tex_{d["slot"]:04X}.bin'))
+
+    # 6: the cyan fire
+    fire = ','.join(f'{FIRE_TEX + i:X}' for i in range(FIRE_FRAMES))
+    run(unpack, 'tex', raw, fire, tex)
+    py('textures.py', raw, tex, png, fire)
+    for i in range(FIRE_FRAMES):
+        src, slot = FIRE_TEX + i, fire_slot(i)
+        dst = os.path.join(png, f'phantom_fire_{slot:04X}.png')
+        paint_fire(os.path.join(png, f'tex_{src:04X}.png'), dst)
+        py('texpack.py', raw, f'{slot:X}', dst, '--slot', f'{src:X}', '-o', os.path.join(game, f'tex_{slot:04X}.bin'))
+    print(f'cyan fire: textures 0x{FIRE_TEX:04X}-0x{FIRE_TEX + FIRE_FRAMES - 1:04X} -> slots '
+          f'0x{fire_slot(0):04X}-0x{fire_slot(FIRE_FRAMES - 1):04X}')
 
     for override in installs:
         os.makedirs(override, exist_ok=True)

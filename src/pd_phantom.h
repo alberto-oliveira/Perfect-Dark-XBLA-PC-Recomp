@@ -467,7 +467,8 @@ inline bool IsTracer(uint32_t beam) { return g_tracer_beams.count(beam) != 0; }
 // sent to every PC with the orb's sync id, so each PC deletes its copy (main.cpp
 // PdPhantomPopOrb). Its type is the CamSpy's self-destruct (2: a small fireball, never used in
 // a multiplayer match), made harmless at install: no damage, no damage or push radius, a
-// little bigger. It is drawn in the Phantom's cyan (main.cpp PdPhantomBlastColour).
+// little bigger. It is drawn in the Phantom's cyan fire ("Cyan fire" below), or without its
+// files tinted cyan (main.cpp PdPhantomBlastColour).
 constexpr uint32_t kImpactType = 2;
 constexpr uint32_t kExplosionTypes = 0x825CBC70;  // g_ExplosionTypes: 44 bytes a type
 constexpr uint32_t kExplosionTypeSize = 44;
@@ -479,6 +480,49 @@ inline void InstallImpact(uint8_t* base) {
   pl::StoreF32(base, t + 0x14, 0.0f);   // blastradius (50): pushes nothing
   pl::StoreF32(base, t + 0x18, 0.0f);   // damageradius (50): reaches no one
   pl::StoreF32(base, t + 0x28, 0.0f);   // damage (0.125)
+}
+
+// ---- Cyan fire ----------------------------------------------------------------------------------
+// An explosion's flames are drawn from 50 animation frames, one texture each: explosion_render
+// (sub_8214A1A8) sets two textures per frame (the same one twice) from the table the pointer at
+// kFireTablePointer gives (u32 texture numbers in pairs: 0xE1F, 0xE1F, 0xE20, 0xE20, ... 0xE50).
+// The fire is orange through and through, so a colour word can only tint it green-cyan. With
+// make_phantom.py's files, cyan copies of the 50 frames are in texture slots FireSlot(i) (from
+// 0xD50 up, past the faces' 0xD20-0xD31; slots from 0xD00 up are never loaded in a multiplayer
+// match), and the Phantom's explosions (the orb's burst, the ghost's punch blasts) are drawn
+// from a table of our own that names them (main.cpp PdPhantomFireTable, hooked after
+// explosion_render's two loads of the pointer).
+//   - The game's 50 frames are resident (loaded at start-up); ours are streamed, and a streamed
+//     texture is loaded only once something asks for it: tex_request (sub_82263688(manager,
+//     number); the mesh loader asks for its sub-meshes' textures with it). Drawing one doesn't.
+//     main.cpp PdPhantomWantFire asks for ours as the stage's texture setup (sub_8224B310)
+//     ends, and again for each new Phantom explosion (one the game has let go of since, after
+//     a while unused, comes back; one still loaded costs nothing).
+//   - Slots loaded at start-up (resident) can't be taken over (pd_file_override.h): 0xD72 and
+//     0xD74 are, so they are skipped.
+constexpr uint32_t kFireTablePointer = 0x826499A4;
+constexpr uint32_t kTexManager = 0x82655BE0;   // the texture manager (tex_request's r3)
+constexpr uint32_t kFireFrames = 50;
+constexpr uint32_t kFireFirstTexture = 0xE1F;  // the game's frames (make_phantom.py reads them)
+inline uint32_t FireSlot(uint32_t i) {         // ours: 0xD50-0xD83 without 0xD72 and 0xD74
+  uint32_t slot = 0xD50 + i;
+  if (slot >= 0xD72) ++slot;
+  if (slot >= 0xD74) ++slot;
+  return slot;
+}
+inline uint32_t g_fire_table = 0;              // guest address of our table (0: not installed)
+
+// `have_slots`: every one of the 50 slots is in the override folder.
+template <class Alloc>
+inline bool InstallFire(uint8_t* base, bool have_slots, Alloc alloc) {
+  if (!have_slots) return false;
+  if (!g_fire_table) g_fire_table = alloc(kFireFrames * 8);
+  if (!g_fire_table) return false;
+  for (uint32_t i = 0; i < kFireFrames; ++i) {
+    pl::StoreU32(base, g_fire_table + i * 8, FireSlot(i));
+    pl::StoreU32(base, g_fire_table + i * 8 + 4, FireSlot(i));
+  }
+  return true;
 }
 
 // ---- Who holds what ------------------------------------------------------------------------------

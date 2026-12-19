@@ -5787,41 +5787,90 @@ int32_t PdPhantomAlpha(const uint8_t* base, uint32_t chr, int32_t alpha) {
   return std::max(1, 255 * (100 - ph::g_rules.cloak) / 100);
 }
 
-// explosion_render's colour word (`colour`, RGBA) for explosion `exp`: a ghost's punch blast
-// (the rules' type, owned by the ghost or the last one) is drawn pale cyan. Every PC draws
-// every explosion, with its owner as the explosion's message gave it.
-uint32_t PdPhantomBlastColour(const uint8_t* base, uint32_t exp, uint32_t colour) {
+// Whether explosion `exp` is the Phantom's: the orb's burst (pd_phantom.h, "The orb's end"),
+// whoever made it, or a ghost's punch blast (the rules' type, owned by the ghost or the last
+// one). Every PC draws every explosion, with its owner as the explosion's message gave it.
+bool PdPhantomOwnsExplosion(const uint8_t* base, uint32_t exp) {
   namespace ph = pd::phantom;
-  // The orb's end (pd_phantom.h, "The orb's end"): cyan, whoever made it.
-  if (exp && base[exp + ph::kExplosionType] == ph::kImpactType) return colour == 0xFFFFFFFF ? ph::kBlastColour : colour;
-  if (!exp || ph::g_last_ghost < 0 || ph::g_rules.punch_blast == 0) return colour;
+  if (!exp) return false;
+  if (base[exp + ph::kExplosionType] == ph::kImpactType) return true;
+  if (ph::g_last_ghost < 0 || ph::g_rules.punch_blast == 0) return false;
   const int owner = pd::chr::MpNumberOfChrIndex(base, int8_t(base[exp + ph::kExplosionOwner]));
   static uint32_t last_exp = 0, last_type = 0;  // TEMP_PHANTOM: each explosion drawn while there is a ghost, once
   if (exp != last_exp || base[exp + ph::kExplosionType] != last_type) {
     last_exp = exp;
     last_type = base[exp + ph::kExplosionType];
-    REXLOG_INFO("[phantom] TEMP explosion {:08X} drawn: type {}, owner {}, colour {:08X}", exp,
-                int(base[exp + ph::kExplosionType]), owner >= 0 ? PdSwapName(base, owner) : "?", colour);
+    REXLOG_INFO("[phantom] TEMP explosion {:08X} drawn: type {}, owner {}", exp, int(base[exp + ph::kExplosionType]),
+                owner >= 0 ? PdSwapName(base, owner) : "?");
   }
-  if (base[exp + ph::kExplosionType] != ph::g_rules.punch_blast) return colour;
+  if (base[exp + ph::kExplosionType] != ph::g_rules.punch_blast) return false;
   if (owner < 0) {
     // Made on another PC: its message doesn't give the owner here. A blast of this type next
     // to the ghost is the ghost's.
     namespace pl = pd::player;
     const uint32_t eprop = pl::LoadU32(base, exp);  // explosion->prop
     const uint32_t gprop = PdSwapPropOf(base, ph::g_watch.ghost >= 0 ? ph::g_watch.ghost : ph::g_last_ghost);
-    if (!eprop || !gprop) return colour;
+    if (!eprop || !gprop) return false;
     const pl::Vec e = pl::LoadVec(base, eprop + pl::kPropPos), g = pl::LoadVec(base, gprop + pl::kPropPos);
     const float dx = e.x - g.x, dy = e.y - g.y, dz = e.z - g.z;
-    if (dx * dx + dy * dy + dz * dz > 250.0f * 250.0f) return colour;
-  } else if (owner != ph::g_last_ghost && owner != ph::g_watch.ghost) {
-    return colour;
+    return dx * dx + dy * dy + dz * dz <= 250.0f * 250.0f;
   }
-  if (colour != 0xFFFFFFFF) return colour;  // night vision and the like keep theirs
+  return owner == ph::g_last_ghost || owner == ph::g_watch.ghost;
+}
+
+// explosion_render's colour word (`colour`, RGBA) for explosion `exp`. The Phantom's are drawn
+// from the cyan fire (PdPhantomFireTable) in their own colours; without its files, they are
+// tinted pale cyan instead (the orange fire turns green-cyan).
+uint32_t PdPhantomBlastColour(const uint8_t* base, uint32_t exp, uint32_t colour) {
+  namespace ph = pd::phantom;
+  if (ph::g_fire_table || colour != 0xFFFFFFFF) return colour;  // night vision and the like keep theirs
+  if (!PdPhantomOwnsExplosion(base, exp)) return colour;
   static uint32_t tinted = 0;  // TEMP_PHANTOM: one line a blast
-  if (exp != tinted) REXLOG_INFO("[phantom] TEMP explosion {:08X} tinted (owner {})", exp, owner);
+  if (exp != tinted) REXLOG_INFO("[phantom] TEMP explosion {:08X} tinted", exp);
   tinted = exp;
   return ph::kBlastColour;
+}
+
+// Asks for the cyan fire's 50 textures (pd_phantom.h, "Cyan fire"): tex_request loads one that
+// isn't loaded (served from the override folder), and keeps a loaded one.
+void PdPhantomWantFire(PPCContext& ctx, uint8_t* base) {
+  namespace ph = pd::phantom;
+  if (!ph::g_fire_table) return;
+  const uint32_t records = pd::player::LoadU32(base, pd::fileoverride::kTextureRecords);
+  for (uint32_t i = 0; i < ph::kFireFrames; ++i) {
+    // The renderer scales an N64 texture's coordinates by its record's N64 size (+12 width,
+    // +16 height): a slot keeps its own (a small one: the fire tiled many times over) unless
+    // it takes its donor frame's. (The slot file gives the size and look, not this.)
+    if (records) {
+      const uint32_t slot = records + ph::FireSlot(i) * 52, donor = records + (ph::kFireFirstTexture + i) * 52;
+      pd::player::StoreU32(base, slot + 12, pd::player::LoadU32(base, donor + 12));
+      pd::player::StoreU32(base, slot + 16, pd::player::LoadU32(base, donor + 16));
+    }
+    PPCContext call = ctx;
+    call.r1.u64 = ctx.r1.u32 - 0x400;
+    call.r3.u64 = ph::kTexManager;
+    call.r4.u64 = ph::FireSlot(i);
+    sub_82263688(call, base);  // tex_request
+  }
+}
+
+// explosion_render's fire table (`table`, just loaded from pd_phantom.h kFireTablePointer) for
+// explosion `exp`: the Phantom's take our cyan frames (asked for again for each new one).
+uint32_t PdPhantomFireTable(PPCContext& ctx, uint8_t* base, uint32_t exp, uint32_t table) {
+  namespace ph = pd::phantom;
+  if (!ph::g_fire_table || !PdPhantomOwnsExplosion(base, exp)) return table;
+  // A new explosion: its slot (the game has 6, reused) wasn't drawn a moment ago.
+  static std::map<uint32_t, uint32_t> last_drawn;  // explosion slot -> level frame
+  const uint32_t frame = pd::player::LoadU32(base, pd::player::kLevelFrames);
+  const auto it = last_drawn.find(exp);
+  const bool fresh = it == last_drawn.end() || frame < it->second || frame > it->second + 3;
+  last_drawn[exp] = frame;
+  if (fresh) {
+    PdPhantomWantFire(ctx, base);
+    REXLOG_INFO("[phantom] TEMP explosion {:08X} (type {}) drawn in cyan fire", exp,  // TEMP_PHANTOM (cyan fire)
+                int(base[exp + ph::kExplosionType]));
+  }
+  return ph::g_fire_table;
 }
 
 // The radar (PdHookChamRadar: `chr` the player it is about to skip for being cloaked): the
@@ -6379,6 +6428,15 @@ void PdCustomInstall(uint8_t* base) {
     const bool orb = pd::phantom::InstallOrbModel(
         base, files.count(pd::phantom::kOrbFile) && files.count(pd::phantom::kOrbMesh));
     REXLOG_INFO("[phantom] orbs drawn with {}", orb ? "their own model (model 0x1A6 = file 0x293)" : "the remote mine's model");
+    // The cyan fire of its explosions (pd_phantom.h, "Cyan fire"): all 50 slots, or none.
+    const auto& slots = pd::fileoverride::Get().texture_slots;
+    bool fire_slots = true;
+    for (uint32_t i = 0; i < pd::phantom::kFireFrames; ++i) {
+      fire_slots = fire_slots && slots.count(pd::phantom::FireSlot(i)) &&
+                   pd::fileoverride::Get().textures.count(pd::phantom::FireSlot(i));
+    }
+    const bool fire = pd::phantom::InstallFire(base, fire_slots, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
+    REXLOG_INFO("[phantom] explosions drawn {}", fire ? "in cyan fire (texture slots 0xD50-0xD83)" : "tinted (no cyan fire files)");
   }
   REXLOG_INFO("[phantom] functions: Haunt {:08X}, Exorcise {:08X}, Wraith Strike {:08X}", pd::phantom::g_func_haunt,
               pd::phantom::g_func_exorcise, pd::phantom::g_func_punch);

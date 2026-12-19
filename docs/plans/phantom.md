@@ -274,3 +274,28 @@ The user's verdict: the effect and the model are great. Changes:
    mechanism), `pd_phantom_exorcise_width` wide (this PC, default 200%). Seen on both PCs.
 - Tests: phantom-skin (burst screenshots skin-host-burst-1..3; the ghost's X-ray), phantom-exorcise
   (ex-host-tracer, ex-client-tracer-1..4), phantom-r1.
+
+## Fourth hands-on (2026-12-18)
+
+The user's notes: the rocket still turned nose down when it hit something, and it bounced off the
+floor. And could the fire of select explosions be replaced, to colour it properly?
+1. **Impact** (611b0e9): the projectile tick turns a stuck orb to its surface and bounces one
+   that meets the floor at a shallow angle (no gravity: it flew off); our frame code saw it a few
+   frames later. A hook right after the projectile tick (0x822284B4, in the object tick
+   sub_82227B30) catches a change of speed, or a lost projectile (stuck on a wall), in the same
+   tick: hidden, nose first, stopped, popped the next frame. Test: `phantom-impact` (floor, wall
+   and a glancing floor shot, which bounced before).
+2. **Cyan fire**: explosion_render draws the flames from 50 frames (textures 0xE1F-0xE50, the
+   table at *0x826499A4, pairs of u32 texture numbers). make_phantom.py turns them cyan (hue only)
+   into texture slots 0xD50-0xD83 (0xD72 and 0xD74 skipped: resident), and the Phantom's
+   explosions (the orb's burst, the ghost's punch blasts) take a table of our own (hooks after
+   the table's two loads, 0x8214A504 / 0x8214A520). Findings on the way:
+   - The game's fire frames are resident; a streamed slot is loaded only when asked for with
+     tex_request sub_82263688(0x82655BE0, number) (the mesh loader's way). Drawing it doesn't, and
+     sub_8224B5F0's byte table is only the remaster's texture-use recorder. Ours are asked for at
+     the end of the stage's texture setup (0x8224B4F0) and for each new Phantom explosion.
+   - The renderer scales N64 texture coordinates by the record's N64 size (+12/+16): a slot must
+     take its donor's, or the fire tiles many times over.
+   - texpack.py encodes DXT3 now (frame 0xE4E).
+   Without make_phantom.py's files the old tint stays. Tests: `phantom-impact` (the burst,
+   impact-client-3/5), `phantom-r1` (the punch blast: "drawn in cyan fire" on both PCs).
