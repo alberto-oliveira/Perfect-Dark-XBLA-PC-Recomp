@@ -1800,7 +1800,7 @@ void PdHookSwapBotCollect(PPCRegister& r10, PPCRegister& r11) {
   namespace swap = pd::swap;
   const uint8_t* base = HookBase();
   // A Phantom orb too (flagged uncollectable when thrown: main.cpp PdPhantomOrbMade): its
-  // simulant thrower took each one straight back (cuckoo-bots).
+  // simulant thrower took each one straight back (the Cuckoo's cuckoo-bots, b82488c).
   if (r11.u32 != swap::kWeapon && r11.u32 != pd::phantom::kWeapon) return;
   if (pd::player::LoadU32(base, r10.u32 + swap::kObjFlags) & swap::kObjFlagUncollectable) r11.u64 = 34;  // remote mine
 }

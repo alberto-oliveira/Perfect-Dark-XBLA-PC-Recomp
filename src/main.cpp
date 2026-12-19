@@ -5155,10 +5155,6 @@ REXCVAR_DEFINE_INT32(pd_phantom_exorcise_width, 200, "PerfectDark",
 REXCVAR_DEFINE_INT32(pd_phantom_ray_length, 300, "PerfectDark", "Phantom: the length of an orb's ray, units (this PC)");
 REXCVAR_DEFINE_INT32(pd_phantom_ray_width, 250, "PerfectDark",
                      "Phantom: the width of an orb's ray, % of the Laser's beam (this PC)");
-// TEMP_PHANTOM: cures this PC's ghost at once (phantom-phase: a cure inside a wall).
-REXCVAR_DEFINE_BOOL(pd_phantom_test_cure, false, "PerfectDark", "TEMP_PHANTOM: cure this PC's ghost now");
-// TEMP_PHANTOM: the host makes simulant 8+n the ghost (its applier the host's player); -1 = off.
-REXCVAR_DEFINE_INT32(pd_phantom_test_haunt_bot, -1, "PerfectDark", "TEMP_PHANTOM: make simulant n the ghost now (host)");
 
 namespace {
 
@@ -5336,20 +5332,6 @@ void PdPhantomFrame(uint8_t* base) {
   ph::ApplyRules(base);
   const float dt60 = pl::LoadF32(base, ph::kClockFreal);
   ph::g_dt60 = dt60;
-  if (REXCVAR_GET(pd_phantom_test_cure)) {  // TEMP_PHANTOM
-    rex::cvar::SetFlagByName("pd_phantom_test_cure", "false");
-    if (ph::g_ghost.on) ph::g_cure_due = true;
-    REXLOG_INFO("[phantom] TEMP test cure{}", ph::g_ghost.on ? "" : ": not a ghost");
-  }
-  if (REXCVAR_GET(pd_phantom_test_haunt_bot) >= 0) {  // TEMP_PHANTOM
-    const int n = 8 + REXCVAR_GET(pd_phantom_test_haunt_bot);
-    rex::cvar::SetFlagByName("pd_phantom_test_haunt_bot", "-1");
-    if (pd::chr::RunsSimulants(base) && n < 16 && ph::g_watch.ghost < 0) {
-      ph::g_pending_applier[n] = 0;
-      PdPhantomHaunted(n, 0, false, "TEMP test");
-    }
-    REXLOG_INFO("[phantom] TEMP test haunt of {}", PdSwapName(base, n));
-  }
 
   // Who the ghost is.
   int holders = 0;
@@ -5381,17 +5363,6 @@ void PdPhantomFrame(uint8_t* base) {
                 ph::g_watch.ghost == ph::g_heir ? "is the ghost" : ph::g_watch.ghost >= 0 ? "another ghost came" : "waited too long");
     ph::g_heir = -1;
   }
-  // TEMP_PHANTOM (P1): the ghost's damage and shield as this PC sees them, twice a second.
-  if (ph::g_watch.ghost >= 0 && pl::LoadU32(base, pl::kLevelFrames) % 30 == 0) {
-    const uint32_t gprop = PdSwapPropOf(base, ph::g_watch.ghost);
-    const uint32_t gchr = gprop ? GuestU32(base, gprop + 4) : 0;
-    if (gchr) {
-      REXLOG_INFO("[phantom] TEMP ghost {}: damage {:.2f}, shield {:.2f}, hidden {:08X}, fade {:02X}",
-                  PdSwapName(base, ph::g_watch.ghost), pl::LoadF32(base, gchr + pd::chr::kChrDamage),
-                  pl::LoadF32(base, gchr + ph::kChrShield), pl::LoadU32(base, gchr + pd::cham::kChrHidden),
-                  int(base[gchr + pd::cham::kChrCloakFade]));
-    }
-  }
   // A second ghost by accident: this PC's own one stops being it (quietly, no penalty), after a
   // moment (a hand-off overlaps the old ghost's cure by a frame or two).
   if (holders > 1 && ghost != 0 && ph::g_ghost.on && ph::g_ghost.frames > 60 && !ph::g_cure_due) {
@@ -5404,7 +5375,7 @@ void PdPhantomFrame(uint8_t* base) {
     ph::Orb& o = ph::g_orbs[i];
     if (!ph::OrbLive(base, o)) {
       // A simulant's orbs break on what they hit (in the projectile tick) instead of sticking
-      // (cuckoo-bots): one that broke next to someone hit them, as seen from this PC's copy.
+      // (the Cuckoo's cuckoo-bots, b82488c): one that broke next to someone hit them, as seen from this PC's copy.
       if (!o.popped && o.still_frames < ph::kStillFrames && o.owner >= 8) {
         // Every PC notes who would be the applier of anyone it broke next to (as for an orb
         // stuck in someone); only the PC that decides for them makes them the ghost.
@@ -5437,15 +5408,6 @@ void PdPhantomFrame(uint8_t* base) {
     } else if (ph::g_orb_model && o.still_frames == 0) {
       const uint32_t proj = pl::LoadU32(base, o.obj + ph::kObjProjectile);
       if (proj) ph::PointAlong(base, o.obj, pl::LoadVec(base, proj + ph::kProjSpeed));  // nose first
-    }
-    // TEMP_PHANTOM (ray): where each orb in flight is, 4 times a second.
-    if (pl::LoadU32(base, pl::kLevelFrames) % 15 == 0 && o.still_frames == 0) {
-      const uint32_t tproj = pl::LoadU32(base, o.obj + ph::kObjProjectile);
-      const pl::Vec tv = tproj ? pl::LoadVec(base, tproj + ph::kProjSpeed) : pl::Vec{};
-      REXLOG_INFO("[phantom] TEMP orb {:08X} at {:.0f} {:.0f} {:.0f} speed {:.1f} {:.1f} {:.1f} flags {:08X} parent {:08X} "
-                  "hidden {:08X}",
-                  o.obj, at.x, at.y, at.z, tv.x, tv.y, tv.z, tproj ? pl::LoadU32(base, tproj) : 0,
-                  pl::LoadU32(base, o.prop + ph::kPropParent), pl::LoadU32(base, o.obj + ph::kObjHidden));
     }
     // Stuck in someone: every PC notes who would be their applier.
     const uint32_t stuck = ph::StuckIn(base, o);
@@ -5621,7 +5583,6 @@ void PdPhantomOrbMoved(uint8_t* base, uint32_t obj) {
       o.hit = true;
       pl::StoreU32(base, obj + ph::kObjFlags2, pl::LoadU32(base, obj + ph::kObjFlags2) | ph::kObjFlag2Invisible);
       if (ph::g_orb_model) ph::PointAlong(base, obj, o.speed);
-      REXLOG_INFO("[phantom] TEMP orb {:08X} hit: its projectile is gone", obj);  // TEMP_PHANTOM (orb hit)
       return;
     }
     const pl::Vec v = pl::LoadVec(base, proj + ph::kProjSpeed);
@@ -5642,9 +5603,6 @@ void PdPhantomOrbMoved(uint8_t* base, uint32_t obj) {
     pl::StoreVec(base, proj + ph::kProjSpeed, pl::Vec{0.0f, 0.0f, 0.0f});
     pl::StoreU32(base, obj + ph::kObjFlags2, pl::LoadU32(base, obj + ph::kObjFlags2) | ph::kObjFlag2Invisible);
     if (ph::g_orb_model) ph::PointAlong(base, obj, w);
-    // TEMP_PHANTOM (orb hit): what the projectile tick did to it.
-    REXLOG_INFO("[phantom] TEMP orb {:08X} hit: speed {:.1f} {:.1f} {:.1f} -> {:.1f} {:.1f} {:.1f}", obj, w.x, w.y, w.z,
-                v.x, v.y, v.z);
     return;
   }
 }
@@ -5702,7 +5660,7 @@ uint32_t PdPhantomRenderRays(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
 //     sent marked (PdPhantomHitSend), and the ghost's PC kills it (PdPhantomHitEntry).
 //   - A ghost's punch that lands (the Wraith Hands' gset) on someone: a blast at them, made by
 //     the puncher's PC (its owner) in the player tick (pd_phantom.h g_blasts). A melee hit
-//     runs here on the puncher's PC and again on the victim's (cuckoo-probe): only the
+//     runs here on the puncher's PC and again on the victim's (cuckoo-probe, b82488c): only the
 //     puncher's PC (its player, or on the host its simulant) makes the blast.
 double PdPhantomDamage(uint8_t* base, uint32_t chr, uint32_t gset, uint32_t attacker_prop, double damage) {
   namespace ph = pd::phantom;
@@ -5766,12 +5724,6 @@ bool PdPhantomBlastImmune(const uint8_t* base, uint32_t chr) {
   namespace ph = pd::phantom;
   if (ph::g_watch.ghost < 0) return false;
   if (PdPhantomNumberOfChr(base, chr) != ph::g_watch.ghost) return false;
-  static uint32_t logged = 0;  // TEMP_PHANTOM: one line a second at most
-  const uint32_t frame = pd::player::LoadU32(base, pd::player::kLevelFrames);
-  if (frame > logged + 60 || frame < logged) {
-    logged = frame;
-    REXLOG_INFO("[phantom] TEMP blast on the ghost {}: no harm", PdSwapName(base, ph::g_watch.ghost));
-  }
   return true;
 }
 
@@ -5796,13 +5748,6 @@ bool PdPhantomOwnsExplosion(const uint8_t* base, uint32_t exp) {
   if (base[exp + ph::kExplosionType] == ph::kImpactType) return true;
   if (ph::g_last_ghost < 0 || ph::g_rules.punch_blast == 0) return false;
   const int owner = pd::chr::MpNumberOfChrIndex(base, int8_t(base[exp + ph::kExplosionOwner]));
-  static uint32_t last_exp = 0, last_type = 0;  // TEMP_PHANTOM: each explosion drawn while there is a ghost, once
-  if (exp != last_exp || base[exp + ph::kExplosionType] != last_type) {
-    last_exp = exp;
-    last_type = base[exp + ph::kExplosionType];
-    REXLOG_INFO("[phantom] TEMP explosion {:08X} drawn: type {}, owner {}", exp, int(base[exp + ph::kExplosionType]),
-                owner >= 0 ? PdSwapName(base, owner) : "?");
-  }
   if (base[exp + ph::kExplosionType] != ph::g_rules.punch_blast) return false;
   if (owner < 0) {
     // Made on another PC: its message doesn't give the owner here. A blast of this type next
@@ -5825,9 +5770,6 @@ uint32_t PdPhantomBlastColour(const uint8_t* base, uint32_t exp, uint32_t colour
   namespace ph = pd::phantom;
   if (ph::g_fire_table || colour != 0xFFFFFFFF) return colour;  // night vision and the like keep theirs
   if (!PdPhantomOwnsExplosion(base, exp)) return colour;
-  static uint32_t tinted = 0;  // TEMP_PHANTOM: one line a blast
-  if (exp != tinted) REXLOG_INFO("[phantom] TEMP explosion {:08X} tinted", exp);
-  tinted = exp;
   return ph::kBlastColour;
 }
 
@@ -5865,11 +5807,7 @@ uint32_t PdPhantomFireTable(PPCContext& ctx, uint8_t* base, uint32_t exp, uint32
   const auto it = last_drawn.find(exp);
   const bool fresh = it == last_drawn.end() || frame < it->second || frame > it->second + 3;
   last_drawn[exp] = frame;
-  if (fresh) {
-    PdPhantomWantFire(ctx, base);
-    REXLOG_INFO("[phantom] TEMP explosion {:08X} (type {}) drawn in cyan fire", exp,  // TEMP_PHANTOM (cyan fire)
-                int(base[exp + ph::kExplosionType]));
-  }
+  if (fresh) PdPhantomWantFire(ctx, base);
   return ph::g_fire_table;
 }
 
@@ -6030,9 +5968,6 @@ void PdPhantomDeathsTick(PPCContext& ctx, uint8_t* base) {
     const int a = d.attacker >= 0 ? pd::chr::MpNumberOfChrIndex(base, d.attacker) : -1;
     const int v = d.victim >= 0 ? pd::chr::MpNumberOfChrIndex(base, d.victim) : -1;
     const int ghost = ph::g_watch.ghost;
-    // TEMP_PHANTOM: every death this PC hears of, and who the ghost was then.
-    REXLOG_INFO("[phantom] TEMP death: {} killed by {} (ghost {})", v >= 0 ? PdSwapName(base, v) : "?",
-                a >= 0 ? PdSwapName(base, a) : "nobody", ghost >= 0 ? PdSwapName(base, ghost) : "nobody");
     if (ghost < 0 || a != ghost || v < 0 || v == a) continue;
     ++ph::g_watch.souls;
     ph::g_watch.bonus60 += ph::g_rules.soul_time * 60.0f;
