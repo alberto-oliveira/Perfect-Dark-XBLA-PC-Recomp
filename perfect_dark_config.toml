@@ -1823,6 +1823,15 @@ address = 0x8214A48C
 name = "PdHookPhantomBlastColour"
 registers = ["r11", "r23"]
 
+# The object tick sub_82227B30 right after an object's projectile tick (`bl 0x82223548`;
+# r26 = the object): a Phantom orb that hit a wall or the floor is hidden, kept nose first and
+# stopped in the same tick, before the game's turn to the surface and its bounce show
+# (PdHookPhantomOrbMoved).
+[[midasm_hook]]
+address = 0x822284B4
+name = "PdHookPhantomOrbMoved"
+registers = ["r26"]
+
 # bwalk_try_delta_nopush sub_82102520's entry (r7 = checktypes, the CDTYPE_* a move of the
 # current player is tested against): the ghost walks through doors, windows and objects
 # (PdHookPhantomWalkTypes).

@@ -5432,7 +5432,7 @@ void PdPhantomFrame(uint8_t* base) {
     o.still_frames = moved < 0.5f ? o.still_frames + 1 : 0;
     // Stopped (stuck in someone, or on a wall or the floor): hidden at once, the game turning
     // a stuck object to its surface would show; its burst comes as it is popped.
-    if (o.still_frames >= 2 || ph::StuckIn(base, o)) {
+    if (o.hit || o.still_frames >= 2 || ph::StuckIn(base, o)) {
       pl::StoreU32(base, o.obj + ph::kObjFlags2, pl::LoadU32(base, o.obj + ph::kObjFlags2) | ph::kObjFlag2Invisible);
     } else if (ph::g_orb_model && o.still_frames == 0) {
       const uint32_t proj = pl::LoadU32(base, o.obj + ph::kObjProjectile);
@@ -5595,6 +5595,60 @@ bool PdPhantomThrowVelocity(PPCContext& ctx, uint8_t* base, uint32_t sp, uint32_
   pl::StoreVec(base, sp + ph::kThrowMuzzle, spawn);
   return true;
 }
+
+// The object tick (sub_82227B30), right after an object's projectile tick (sub_82223548,
+// 0x822284B4: r26 = the object). That tick moves the orb and, when it meets a wall or the
+// floor, turns it to the surface (a rocket nose down) and bounces it (with no gravity, a
+// bounced orb flies off for good). Our frame code runs only at the start of the next frame,
+// after the frame was drawn, so it is done here, in the same tick, before anything is drawn:
+// an orb whose speed changed has hit something. It is hidden, put back nose first along its
+// flight and stopped where it is; PdPhantomOrbsTick pops it as it does any orb that stopped.
+// One that sticks to a wall loses its projectile in that tick: a hit too.
+// Only players' orbs: a simulant's is lobbed (gravity changes its speed every tick) and
+// breaks on what it hits. An orb stuck in someone is left to the game (its projectile may be
+// gone).
+void PdPhantomOrbMoved(uint8_t* base, uint32_t obj) {
+  namespace ph = pd::phantom;
+  namespace pl = pd::player;
+  if (ph::g_orbs.empty()) return;
+  for (ph::Orb& o : ph::g_orbs) {
+    if (o.obj != obj) continue;
+    if (o.hit || o.popped || o.owner >= 8 || !ph::OrbLive(base, o) || ph::StuckIn(base, o)) return;
+    const uint32_t proj = pl::LoadU32(base, obj + ph::kObjProjectile);
+    if (!proj) {
+      // Stuck on a wall: the game took its projectile away (and turned it to the wall).
+      if (!o.speed_known) return;
+      o.hit = true;
+      pl::StoreU32(base, obj + ph::kObjFlags2, pl::LoadU32(base, obj + ph::kObjFlags2) | ph::kObjFlag2Invisible);
+      if (ph::g_orb_model) ph::PointAlong(base, obj, o.speed);
+      REXLOG_INFO("[phantom] TEMP orb {:08X} hit: its projectile is gone", obj);  // TEMP_PHANTOM (orb hit)
+      return;
+    }
+    const pl::Vec v = pl::LoadVec(base, proj + ph::kProjSpeed);
+    const pl::Vec w = o.speed;
+    o.speed = v;
+    if (!o.speed_known) {
+      o.speed_known = true;
+      return;
+    }
+    // Same speed and direction (within 10%, and less than ~8 degrees apart): still flying.
+    const float lv = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+    const float lw = std::sqrt(w.x * w.x + w.y * w.y + w.z * w.z);
+    if (lw < 0.5f) return;
+    const float dot = v.x * w.x + v.y * w.y + v.z * w.z;
+    if (lv > 0.9f * lw && dot > 0.99f * lv * lw) return;
+    o.hit = true;
+    o.speed = w;
+    pl::StoreVec(base, proj + ph::kProjSpeed, pl::Vec{0.0f, 0.0f, 0.0f});
+    pl::StoreU32(base, obj + ph::kObjFlags2, pl::LoadU32(base, obj + ph::kObjFlags2) | ph::kObjFlag2Invisible);
+    if (ph::g_orb_model) ph::PointAlong(base, obj, w);
+    // TEMP_PHANTOM (orb hit): what the projectile tick did to it.
+    REXLOG_INFO("[phantom] TEMP orb {:08X} hit: speed {:.1f} {:.1f} {:.1f} -> {:.1f} {:.1f} {:.1f}", obj, w.x, w.y, w.z,
+                v.x, v.y, v.z);
+    return;
+  }
+}
+
 
 // The player's render, after the Carom's beams (PdRicoRenderBeams, r3 = the display list): each
 // live orb in flight is drawn as a ray, a beam of our own from the orb back along its flight
@@ -5990,7 +6044,7 @@ void PdPhantomOrbsTick(PPCContext& ctx, uint8_t* base, uint32_t me) {
       }
       continue;
     }
-    if (o.still_frames < ph::kStillFrames) continue;  // in flight
+    if (!o.hit && o.still_frames < ph::kStillFrames) continue;  // in flight
     if (ours(o.owner)) PdPhantomPopOrb(ctx, base, o, "it hit no one");
   }
 }

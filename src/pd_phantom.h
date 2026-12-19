@@ -330,6 +330,11 @@ struct Orb {
   pl::Vec start_at{};    // where it was thrown from (its ray's tail never reaches behind it)
   int still_frames = 0;  // frames it hasn't moved
   bool popped = false;   // used here (its copy deleted)
+  // Its speed after the last projectile tick (main.cpp PdPhantomOrbMoved): a change means it
+  // hit something (a wall or the floor turns it, or bounces it away: it has no gravity).
+  pl::Vec speed{};
+  bool speed_known = false;
+  bool hit = false;      // it hit something: hidden and stopped, nose still along its flight
 };
 constexpr int kStillFrames = 6;
 // A simulant throws an orb about once a second (its clip and the throw's recovery don't hold

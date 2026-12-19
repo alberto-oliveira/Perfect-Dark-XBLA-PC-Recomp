@@ -96,6 +96,7 @@ bool PdSwapPress(uint8_t* base, uint32_t player);
 uint32_t PdSwapCredit(uint8_t* base, uint32_t shooter);
 void PdSwapMineMade(uint8_t* base, uint32_t obj);
 void PdPhantomOrbMade(uint8_t* base, uint32_t obj);
+void PdPhantomOrbMoved(uint8_t* base, uint32_t obj);
 bool PdPhantomThrowVelocity(PPCContext& ctx, uint8_t* base, uint32_t sp, uint32_t gset, pd::player::Vec* velocity);
 bool PdPhantomNoDrop(uint32_t weapon);
 bool PdPhantomBotInvLocked(const uint8_t* base, uint32_t chr);
@@ -1757,6 +1758,10 @@ void PdHookPhantomKeepFunction() {
 void PdHookPhantomBlastColour(PPCRegister& r11, PPCRegister& r23) {
   r11.u64 = PdPhantomBlastColour(HookBase(), r23.u32, r11.u32);
 }
+
+// The object tick sub_82227B30 right after an object's projectile tick (0x822284B4, r26 = the
+// object): a Phantom orb that hit something is hidden and stopped at once (main.cpp).
+void PdHookPhantomOrbMoved(PPCRegister& r26) { PdPhantomOrbMoved(HookBase(), r26.u32); }
 
 void PdHookSwapMineMade(PPCRegister& r30) {
   PdSwapMineMade(HookBase(), r30.u32);
