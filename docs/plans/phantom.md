@@ -299,3 +299,11 @@ floor. And could the fire of select explosions be replaced, to colour it properl
    - texpack.py encodes DXT3 now (frame 0xE4E).
    Without make_phantom.py's files the old tint stays. Tests: `phantom-impact` (the burst,
    impact-client-3/5), `phantom-r1` (the punch blast: "drawn in cyan fire" on both PCs).
+
+## Cleanup (2026-12-19)
+
+The user's verdict on the fourth round: it works. TEMP_PHANTOM code (test cvars, probe and
+diagnostic logs) moved to `tools/debug-bank/phantom.cpp`, the development scenarios to
+`tools/debug-bank/phantom-scenarios/`; the Cuckoo's scenarios removed (in the history at
+b82488c). `phantom-handson` and `phantom-rules` stay. Findings in
+`docs/research/custom-weapons.md` "Phantom".

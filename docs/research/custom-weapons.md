@@ -1270,6 +1270,9 @@ All code is in `src/pd_sniper.h` (header comments per mechanism), wired from `sr
 
 ## Cuckoo (branch claude-weapon, 2026-12-15 to 2026-12-16)
 
+*Replaced by the Phantom (next section), reworked in place on the same branch: the Cuckoo's
+code, plan, scenarios and make_cuckoo.py are in the history at b82488c. Its findings stand.*
+
 The Cuckoo (0x43, Devastator base) throws eggs that "cuckoo" a player: they carry a clock bomb
 (the Cuckoo Clock, 0x45, a Combat Knife copy) that they pass on with a punch. Plan and design:
 `docs/plans/cuckoo.md`; code: `src/pd_cuckoo.h`, main.cpp "The Cuckoo".
@@ -1312,6 +1315,65 @@ skips it).
 - Model numbers 0x195, 0x197 and 0x198 are weapons' third-person models (sub_821F4C68's table),
   not free. Taken here: 0x1A2, 0x1A4, 0x1A6 (solo-only objects of scale 409, in neither that
   table nor the MP pickups). Files 0x28F-0x298 and texture slots 0xD13-0xD17 taken.
+
+## Phantom (branch claude-weapon, 2026-12-16 to 2026-12-19)
+
+The Phantom (0x43, Rocket Launcher base) fires a slow cyan orb (Haunt): whoever it hits becomes
+THE GHOST (one at a time), a melee hunter with the Wraith Hands (0x45, a Combat Knife copy) on
+a clock, who must gather souls (kills) to be cured; the last soul is the next ghost. Exorcise,
+its second function, harms only the ghost. Plan, design and every hands-on round:
+`docs/plans/phantom.md`; code: `src/pd_phantom.h`, main.cpp "The Phantom"; models and the
+cyan fire: `tools/models/make_phantom.py`; debug code: `tools/debug-bank/phantom.cpp`.
+
+**Thrown orbs.**
+- bgun_create_thrown_projectile sub_8217EEA8 works out the velocity into 112(r1) from the aim
+  (96(r1)); the throw's network message takes it from f29-f31 (0x8217F328: both are set). The
+  object is launched to the muzzle (the copy at 144(r1)) on its first tick.
+- POWERED projectiles (flag 0x10, powerlimit -1, no accel) fly straight with no gravity.
+- A thrown object turns each tick by its projectile's spin matrix (realrot = realrot x
+  projectile->mtx, obj+0x1C x proj+0x20): an identity matrix stops the spin; realrot's rows set
+  which way the model points.
+- The object tick sub_82227B30 runs the projectile tick sub_82223548 (call at 0x822284B0, r26 =
+  the object), then the weapon's own tick, and the frame is drawn after both. On a wall or the
+  floor the projectile tick turns a sticky object to the surface, and bounces one meeting the
+  floor at a shallow angle (its vertical speed flipped); a wall stick takes the projectile away
+  (obj+0x48 = 0). A hook right after it sees all of this before anything is drawn.
+
+**Moving through things.** bwalk_try_delta_nopush's r7 = the CDTYPE_* a move is tested
+against (OBJS 1, DOORS 2, PLAYERS 4, CHRS 8, PATHBLOCKER 0x10, BG 0x20): the ghost's moves
+leave out doors and objects. Wall phasing worked (probe P2) but broke maps, so it was dropped.
+
+**Views.** The Slayer rocket's interlace view (visionmode 2, the check at 0x8218BA40, colours
+before gDPSetEnvColor at 0x82156A60) works on Plume; the ghost uses the Chameleon's X-ray
+instead, with its own range. Textured see-through walls were a NO-GO (probe P3).
+
+**Explosions.**
+- g_ExplosionTypes 0x825CBC70 (44 B a type): type 2 (the CamSpy's self-destruct, unused in
+  multiplayer) made harmless (damage, damage radius and push radius 0) is the orb's burst.
+- explosion_render sub_8214A1A8: colour word stored at 0x8214A48C (r11, r23 = the explosion,
+  type at +980); the flames come from 50 frames, the table of texture pairs at *0x826499A4
+  (textures 0xE1F-0xE50, the same one twice a frame), loaded at 0x8214A500 and 0x8214A51C and
+  set with the XBLA gfx command 0xA5 (sub_82250250: 0xA5010000 | tile<<17 | number).
+- bgun_create_fx's tracer switch (0x82174E38) knows only some weapons: the Phantom answers as
+  the Falcon there for Exorcise's tracer.
+
+**Textures.**
+- The fire frames are resident (loaded at start-up). A streamed texture is loaded only when
+  asked for with tex_request sub_82263688(manager 0x82655BE0, number): state 0 -> 2 and the
+  streamer sub_82263470 loads it; ageing ones (4-6) go back to 3 (sub_82262AE8 ages them 3 -> 4
+  -> 5 -> 6 -> 0 when unused). Drawing a texture doesn't ask for it. sub_8224B5F0 and its
+  siblings (B618, B670, B7A0, B7C0) only mark a byte table at *0x8264A344: the remaster's
+  texture-use recorder (sub_8224B8E8 reads and writes it as a file), not a loader.
+- The renderer scales an N64 texture's coordinates by its record's N64 size (+12 width, +16
+  height): a taken-over slot drawn with N64 coordinates must take its donor's, or it tiles.
+- Resident textures from 0xD00 up (can't be taken over): 0xD42, 0xD72, 0xD74, 0xDA0-0xDA5,
+  0xDB7-0xE9C.
+
+**Models** (`tools/models/make_phantom.py`). Rocket Launcher: first person file 0x388 -> mesh
+0x9E0 (atlas 0x14C3; sub-mesh 2 the loaded rocket, bone 37), third person model 0x108 = file
+0x35B -> mesh 0x83E (atlas 0xF7E); the rocket model 0x11F = file 0x372 -> mesh 0x83F (atlas
+0xF7E). Taken: files 0x28F-0x298, model numbers 0x1A2/0x1A4/0x1A6, texture slots 0xD13-0xD17
+and 0xD50-0xD83 (without 0xD72, 0xD74).
 
 ## Test tools added (branch weapon-research)
 

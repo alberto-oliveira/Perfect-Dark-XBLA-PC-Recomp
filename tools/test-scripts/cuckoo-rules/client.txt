@@ -1,9 +1,0 @@
-# Scenario "cuckoo-rules", client: logs the host's rules and its own copy of the Clock's reach.
-# Runs after lobby-client.txt.
-
-pick 825FA2F8             # Ready
-signal ready-{copy}
-waitmenu none 120
-wait 3000
-peek 300A7018 4 client-punch-range   # 140.0 = 430C0000
-log cuckoo-rules: END
