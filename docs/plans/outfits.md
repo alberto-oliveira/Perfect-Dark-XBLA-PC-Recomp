@@ -58,8 +58,8 @@ Research: docs/research/character-customization.md, "6. Custom outfits".
    Mr Blonde version as outfit 1 "Judge (Blonde)". **Fix:** the first-person sleeves were
    invisible because texture slot 0xD42 is a resident texture (loaded once at start-up,
    so the takeover never applies and the slot is never streamed); outfit_files.py now
-   skips resident slots. Test-pipe `texstate <hex>...` (TEMP_OUTFITS) logs a texture's
-   state.
+   skips resident slots (found with the test-pipe `texstate` verb, TEMP_OUTFITS, now in
+   tools/debug-bank/outfits.cpp).
 3. **Docs:** tools/outfits/README.md, the research doc, modpack lines for the friends
    release.
 

@@ -6,8 +6,7 @@
 # menus), outfit-fp-* (first person: the outfit's hands),
 # the simdump lines (left from body 0 = the last outfit, left again = the one before it or,
 # with one outfit, 60: 61-63 skipped; right = the last outfit; then the host is put in
-# outfit 0), the texstate lines (TEMP_OUTFITS: the outfit's slots loaded, state 3),
-# the client's outfit-* shots, the [outfits] log lines of both spawns, and after the
+# outfit 0), the client's outfit-* shots, the [outfits] log lines of both spawns, and after the
 # host's death and respawn no second load of the outfit's model.
 
 pick 825FA258             # Game Settings
@@ -70,7 +69,6 @@ wait 3000
 simdump match
 tp 3208 -587 1136 90      # Felicity: a room the client can see the host in
 wait 1500
-texstate D40 D41 D45 D46 D47 1524 150F   # TEMP_OUTFITS
 trig 0 255 120            # first person: the outfit's own hands (sleeves), mid-punch
 wait 150
 shot outfit-fp-punch
@@ -78,7 +76,6 @@ give 19                   # Shotgun: held in both hands
 equip 19
 wait 2500
 shot outfit-fp-gun
-texstate D40 D41 D45 D46 D47 1524 150F   # TEMP_OUTFITS
 signal host-ready
 waitsignal client-shot {clients} 60
 wait 1000
