@@ -1,0 +1,62 @@
+# Scenario "phantom-r1" (2 copies): the ghost, its clock and its souls (docs/plans/phantom.md
+# R1). The host sets a short clock (12 s) and 1 soul.
+# (A) The host's orb sticks in the client: the client is the ghost (holds weapon 69, the Wraith
+# Hands, on both PCs: "[phantom] ghost: Zqclient (applier Zqhost)"), can't put them away
+# (equip 1 is undone), and punches the host dead: its soul (1/1), so the client is cured (its
+# weapon back) and the host, the last soul, is the next ghost once it respawns.
+# (B) The host, now the ghost, lets its 12 s run out: it dies, the kill the client's (the
+# applier), and respawns without the Hands.
+# Read: the [phantom] lines ("ghost:", "we are the ghost", "soul", "cured", "time is up",
+# "TEMP death", "the Hands left the inventory") and the pos lines' weapon. Runs after
+# lobby-host.txt.
+
+cvar pd_phantom_time 12
+cvar pd_phantom_souls 1
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+give 0x43
+equip 0x43
+wait 2500
+waitsignal placed 1 60
+tp -423 -600 603
+look 90 0
+wait 500
+aimat Zqclient -40
+wait 300
+log phantom-r1: (A) orb at the client
+trig 0 255 60
+wait 2500
+pos host-after-orb
+signal orbed
+waitsignal punched 1 90
+wait 1500
+pos host-dead
+shot r1-host-dead
+wait 2000
+btn a
+wait 1500
+btn a
+wait 3000
+pos host-respawned-ghost
+shot r1-host-ghost
+log phantom-r1: (B) the host is the ghost, left to run out
+equip 1                      # the Hands can't be put away
+wait 1500
+pos host-after-switch
+signal host-ghost
+wait 13000
+pos host-time-up
+shot r1-host-time-up
+wait 2000
+btn a
+wait 1500
+btn a
+wait 3000
+pos host-respawned
+signal done
+wait 2000
+log phantom-r1: END

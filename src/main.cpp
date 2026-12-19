@@ -13,6 +13,7 @@
 #include "pd_chameleon.h"       // the Chameleon
 #include "pd_swap.h"            // the Swap Mine
 #include "pd_sniper.h"          // the sniper
+#include "pd_phantom.h"         // the Phantom and its Wraith Hands
 #include "pd_weapon_tuning.h"   // the custom weapons' power, fire rate and clip
 #include "pd_player.h"  // the local player, for test scripts
 #include "pd_chr.h"     // simulants
@@ -2227,6 +2228,9 @@ void PdRicoTick(PPCContext& ctx, uint8_t* base) {
   }
 }
 
+// The Phantom's orbs' rays ("The Phantom" below), drawn after the Carom's beams.
+uint32_t PdPhantomRenderRays(PPCContext& ctx, uint8_t* base, uint32_t gdl);
+
 // The player's render (sub_820FC6E0) just after the crossbow bolt trails, before
 // the gun (0x820FC7A4; r3 = the display list): the bounce beams are drawn into
 // it. Returns the display list.
@@ -2259,7 +2263,7 @@ uint32_t PdRicoRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
     sub_82182A30(call, base);
     gdl = call.r3.u32;
   }
-  return gdl;
+  return PdPhantomRenderRays(ctx, base, gdl);  // the Phantom's orbs (main.cpp, "The Phantom")
 }
 
 // A fire path just made a bolt (`obj`, 0 if it could not): it is a Detonator bolt
@@ -2494,9 +2498,12 @@ constexpr uint8_t kPropTypePlayer = 6;                       // prop->type (N64 
 bool PdSwapHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4);
 bool PdSwapHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4);
 bool PdSnipeHitSend(const uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code);
+bool PdPhantomHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4);
+bool PdPhantomHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4);
 bool PdSnipeHitEntry(const uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4);
 void PdSlowHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4) {
   namespace slow = pd::slow;
+  if (PdPhantomHitSend(base, gset, disarm, blur_code, r3, r4)) return;  // Exorcise on the ghost (pd_phantom.h)
   if (PdSnipeHitSend(base, gset, disarm, blur_code)) return;  // the sniper's marked hit (pd_sniper.h)
   if (PdSwapHitSend(base, gset, disarm, blur_code, r3, r4)) return;  // the Swap Mine's marked hit (pd_swap.h)
   namespace ch = pd::chr;
@@ -2547,6 +2554,7 @@ void PdSimsNoteHitByNumber(const uint8_t* base, uint32_t attacker, uint32_t vict
 void PdSlowHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4) {
   namespace slow = pd::slow;
   PdSimsNoteHitByNumber(base, r3, r4);  // a hit on a simulant: who did it (pd_sims.h, retaliate)
+  if (PdPhantomHitEntry(base, sp, disarm, r3, r4)) return;  // Exorcise on the ghost (pd_phantom.h)
   if (PdSnipeHitEntry(base, sp, disarm, r3, r4)) return;  // the sniper's marked hit (pd_sniper.h)
   if (PdSwapHitEntry(base, sp, disarm, r3, r4)) return;  // the Swap Mine's marked hit (pd_swap.h)
   const uint32_t blur_code = base[sp + 87];
@@ -3025,7 +3033,8 @@ void PdChamShotHit(PPCContext& ctx, uint8_t* base) {
 void PdSlowMoveClock(uint8_t* base) {
   namespace slow = pd::slow;
   // A custom map's speed zone (pd_map_mechanics.h) scales the same clock.
-  const float zone = pd::mech::g_speed_factor;
+  // So does a ghost's speed (pd_phantom.h).
+  const float zone = pd::mech::g_speed_factor * pd::phantom::g_speed_factor;
   if (!slow::Active() && slow::g_haste60 <= 0.0f && zone == 1.0f) return;
   const uint32_t player = GuestU32(base, pd::player::kPlayers);
   if (!player || GuestU32(base, kGVarsCurrentPlayer) != player) return;  // only this PC's player
@@ -5112,6 +5121,1219 @@ void PdSwapShotMinesTick(PPCContext& ctx, uint8_t* base) {
   blow_up(swap::g_blocked_mines, false);
 }
 
+// ---- The Phantom (pd_phantom.h) -------------------------------------------------------------
+// Each PC looks after its own player (on the host, the simulants too): the orbs stuck in it,
+// its ghost (the Wraith Hands, the clock, the cure, the end), and its punches' blasts. Every
+// PC watches who the ghost is and counts its souls (pd_phantom.h, "How it works online").
+
+REXCVAR_DEFINE_DOUBLE(pd_phantom_time, 60.0, "PerfectDark", "Phantom: seconds a ghost has to gather its souls");
+REXCVAR_DEFINE_INT32(pd_phantom_souls, 2, "PerfectDark", "Phantom: souls (kills) that cure a ghost");
+REXCVAR_DEFINE_DOUBLE(pd_phantom_soul_time, 10.0, "PerfectDark", "Phantom: seconds each soul adds to the ghost's clock");
+REXCVAR_DEFINE_INT32(pd_phantom_speed, 130, "PerfectDark", "Phantom: the ghost's movement speed, % (100-200)");
+REXCVAR_DEFINE_DOUBLE(pd_phantom_punch_damage, 3.0, "PerfectDark",
+                      "Phantom: a ghost's punch's damage (full health is 8; a Combat Knife slash is 2)");
+REXCVAR_DEFINE_INT32(pd_phantom_punch_range, 90, "PerfectDark",
+                     "Phantom: how far a ghost's punch reaches (the Combat Knife's slash: 70)");
+REXCVAR_DEFINE_STRING(pd_phantom_punch_blast, "22", "PerfectDark",
+                      "Phantom: the blast a ghost's landed punch sets off (small, medium, large, an explosion type, or 0 = none)");
+REXCVAR_DEFINE_INT32(pd_phantom_cloak, 60, "PerfectDark", "Phantom: how see-through the ghost is, % (0-90)");
+REXCVAR_DEFINE_DOUBLE(pd_phantom_shield, 8.0, "PerfectDark", "Phantom: the shield a new ghost gets (8 = full)");
+REXCVAR_DEFINE_INT32(pd_phantom_pickup_orbs, 1, "PerfectDark", "Phantom: orbs a Phantom pickup gives");
+REXCVAR_DEFINE_BOOL(pd_phantom_applier_kills, true, "PerfectDark",
+                    "Phantom: each soul also gives a kill to whoever made the ghost");
+REXCVAR_DEFINE_BOOL(pd_phantom_pass_doors, true, "PerfectDark",
+                    "Phantom: the ghost walks through doors, windows and objects");
+REXCVAR_DEFINE_INT32(pd_phantom_step, 200, "PerfectDark",
+                     "Phantom: how far the ghost's phase step goes (its function button), units; 0 = none");
+REXCVAR_DEFINE_DOUBLE(pd_phantom_step_cooldown, 4.0, "PerfectDark", "Phantom: seconds between phase steps");
+REXCVAR_DEFINE_BOOL(pd_phantom_wall_sight, true, "PerfectDark", "Phantom: the ghost sees the others through walls");
+REXCVAR_DEFINE_INT32(pd_phantom_orb_speed, 700, "PerfectDark",
+                     "Phantom: how fast a Haunt orb flies, units a second (straight; the remote mine's throw: 1300)");
+REXCVAR_DEFINE_STRING(pd_phantom_ghost_view, "xray", "PerfectDark",
+                      "Phantom: how the ghost sees (this PC): xray (in cyan), slayer (the Slayer rocket's picture, in cyan), off");
+REXCVAR_DEFINE_INT32(pd_phantom_xray_range, 1000, "PerfectDark",
+                     "Phantom: how far the ghost's X-ray sees through walls, units (this PC; the Chameleon's: 2000)");
+REXCVAR_DEFINE_INT32(pd_phantom_exorcise_width, 200, "PerfectDark",
+                     "Phantom: the width of Exorcise's cyan tracer, % of the Laser's beam (this PC)");
+REXCVAR_DEFINE_INT32(pd_phantom_ray_length, 300, "PerfectDark", "Phantom: the length of an orb's ray, units (this PC)");
+REXCVAR_DEFINE_INT32(pd_phantom_ray_width, 250, "PerfectDark",
+                     "Phantom: the width of an orb's ray, % of the Laser's beam (this PC)");
+
+namespace {
+
+pd::phantom::Rules PdPhantomOwnRules() {
+  pd::phantom::Rules r;
+  r.time = float(std::clamp(REXCVAR_GET(pd_phantom_time), 5.0, 600.0));
+  r.souls = std::clamp(REXCVAR_GET(pd_phantom_souls), 1, 10);
+  r.soul_time = float(std::clamp(REXCVAR_GET(pd_phantom_soul_time), 0.0, 120.0));
+  r.speed = std::clamp(REXCVAR_GET(pd_phantom_speed), 100, 200);
+  r.punch_damage = float(std::clamp(REXCVAR_GET(pd_phantom_punch_damage), 0.1, 50.0));
+  r.punch_range = std::clamp(REXCVAR_GET(pd_phantom_punch_range), 30, 400);
+  const std::string blast = REXCVAR_GET(pd_phantom_punch_blast);
+  r.punch_blast = blast == "0" || blast == "none" ? 0 : pd::crossbow::ParseExplosion(blast);
+  r.cloak = std::clamp(REXCVAR_GET(pd_phantom_cloak), 0, 90);
+  r.shield = float(std::clamp(REXCVAR_GET(pd_phantom_shield), 0.0, 8.0));
+  r.pickup_orbs = std::clamp(REXCVAR_GET(pd_phantom_pickup_orbs), 1, 10);
+  r.applier_kills = REXCVAR_GET(pd_phantom_applier_kills);
+  r.pass_doors = REXCVAR_GET(pd_phantom_pass_doors);
+  r.step = std::clamp(REXCVAR_GET(pd_phantom_step), 0, 600);
+  r.step_cooldown = float(std::clamp(REXCVAR_GET(pd_phantom_step_cooldown), 0.5, 60.0));
+  r.wall_sight = REXCVAR_GET(pd_phantom_wall_sight);
+  r.orb_speed = std::clamp(REXCVAR_GET(pd_phantom_orb_speed), 200, 3000);
+  return r;
+}
+
+void PdPhantomLogRules(const char* who, const pd::phantom::Rules& r) {
+  REXLOG_INFO("[phantom] {}: {:.0f} s, {} soul(s) (+{:.0f} s each), speed {}%, punch {:.1f} reach {} blast {}, cloak {}%, "
+              "shield {:.1f}, {} orb(s) a pickup, applier kills {}, through doors {}, phase step {} (every {:.1f} s), "
+              "wall sight {}, orbs at {}/s",
+              who, r.time, r.souls, r.soul_time, r.speed, r.punch_damage, r.punch_range, r.punch_blast, r.cloak, r.shield,
+              r.pickup_orbs, r.applier_kills ? "on" : "off", r.pass_doors ? "on" : "off", r.step, r.step_cooldown,
+              r.wall_sight ? "on" : "off", r.orb_speed);
+}
+
+// The host sends its rules; a joined PC uses the host's (as the other custom weapons).
+bool phantom_hosting = false;
+pd::phantom::Rules phantom_sent;
+uint32_t phantom_poll_frames = 0;
+
+void PdPhantomRulesFrame() {
+  namespace netplay = rex::kernel::xam::netplay;
+  namespace ph = pd::phantom;
+  const ph::Rules own = PdPhantomOwnRules();
+  // This PC's own look of the rays.
+  ph::g_ray_length = float(std::clamp(REXCVAR_GET(pd_phantom_ray_length), 20, 2000));
+  ph::g_ray_width = std::clamp(REXCVAR_GET(pd_phantom_ray_width), 50, 2000);
+  const std::string view = REXCVAR_GET(pd_phantom_ghost_view);
+  ph::g_ghost_view = view == "off" ? ph::GhostView::kOff : view == "slayer" ? ph::GhostView::kSlayer : ph::GhostView::kXray;
+  ph::g_xray_range = std::clamp(REXCVAR_GET(pd_phantom_xray_range), 200, 20000);
+  ph::g_tracer_width = std::clamp(REXCVAR_GET(pd_phantom_exorcise_width), 25, 2000);
+  if (netplay::IsHostingSession()) {
+    if (!phantom_hosting || own != phantom_sent) {
+      const std::vector<uint8_t> blob = ph::EncodeBlob(own);
+      netplay::SetHostBlob(ph::kBlobKey, blob.data(), blob.size());
+      PdPhantomLogRules("hosting: rules sent to the joined PCs", own);
+      phantom_hosting = true;
+      phantom_sent = own;
+    }
+    ph::g_rules = own;
+    return;
+  }
+  phantom_hosting = false;
+  if (!netplay::IsJoinedSession()) {
+    ph::g_rules = own;
+    return;
+  }
+  if (++phantom_poll_frames % 30 != 0) return;
+  netplay::HostBlob blob;
+  ph::Rules host;
+  const bool heard = netplay::LatestHostBlob(ph::kBlobKey, &blob) && ph::DecodeBlob(blob.data, &host);
+  if (host != ph::g_rules) PdPhantomLogRules(heard ? "joined: the host's rules" : "joined: default rules (nothing heard)", host);
+  ph::g_rules = host;
+}
+
+// The player or simulant whose prop is `prop`, in this PC's numbering (-1 = neither).
+int PdPhantomNumberOfProp(const uint8_t* base, uint32_t prop) {
+  if (!prop) return -1;
+  for (int n = 0; n < 16; ++n) {
+    if (PdSwapPropOf(base, n) == prop) return n;
+  }
+  return -1;
+}
+int PdPhantomNumberOfChr(const uint8_t* base, uint32_t chr) {
+  return chr ? PdPhantomNumberOfProp(base, pd::chr::PropOfChr(base, chr)) : -1;
+}
+
+// Whether player or simulant `n` is alive here.
+bool PdPhantomAlive(const uint8_t* base, int n) {
+  if (n < 0) return false;
+  if (n < 8) {
+    const uint32_t player = pd::player::Player(base, n);
+    return player && GuestU32(base, player + pd::phantom::kPlayerIsDead) == 0 && pd::player::PropOf(base, player);
+  }
+  const uint32_t chr = pd::chr::ChrOfMpNumber(base, n);
+  return chr && pd::chr::IsLiveChr(base, chr) && !pd::chr::IsDown(base, chr);
+}
+
+constexpr float kPhantomBrokeReach = 70.0f;  // a simulant's orb that broke this close to someone hit them
+
+// Someone this PC decides for: its player (0), and on the host the simulants (8 and up).
+struct PdPhantomBody {
+  int n = -1;
+  uint32_t prop = 0;
+  pd::player::Vec eye{};
+  bool can_take = false;  // alive and not the ghost (nor about to be)
+};
+
+std::vector<PdPhantomBody> PdPhantomBodies(const uint8_t* base, uint32_t me) {
+  namespace ph = pd::phantom;
+  namespace pl = pd::player;
+  std::vector<PdPhantomBody> bodies;
+  PdPhantomBody mine;
+  mine.n = 0;
+  mine.prop = pl::PropOf(base, me);
+  if (mine.prop) mine.eye = pl::LoadVec(base, mine.prop + pl::kPropPos);
+  mine.can_take = PdPhantomAlive(base, 0) && !ph::g_ghost.on && !ph::g_start.due;
+  bodies.push_back(mine);
+  if (!pd::chr::RunsSimulants(base)) return bodies;
+  for (int n = 8; n < 16; ++n) {
+    const uint32_t chr = pd::chr::ChrOfMpNumber(base, n);
+    if (!chr || !pd::chr::IsLiveChr(base, chr)) continue;
+    PdPhantomBody b;
+    b.n = n;
+    b.prop = pd::chr::PropOfChr(base, chr);
+    pl::Vec feet;
+    pd::chr::BotBody(base, chr, &feet, &b.eye);
+    const ph::BotGhost& g = ph::g_bots[n - 8];
+    b.can_take = PdPhantomAlive(base, n) && !g.ghost.on && !g.start.due;
+    bodies.push_back(b);
+  }
+  return bodies;
+}
+
+// `n` (one this PC decides for) becomes the ghost on its next tick.
+void PdPhantomHaunted(int n, int applier, bool on_respawn, const char* why) {
+  namespace ph = pd::phantom;
+  const ph::Start s{true, applier, on_respawn, why};
+  if (n == 0) {
+    ph::g_start = s;
+  } else if (n >= 8 && n < 16) {
+    ph::g_bots[n - 8].start = s;
+  }
+}
+
+// Whoever holds the Wraith Hands now, alive (this PC's view; -1 = nobody), and how many do.
+int PdPhantomHolder(const uint8_t* base, int* count) {
+  namespace ph = pd::phantom;
+  int first = -1;
+  *count = 0;
+  for (int n = 0; n < 16; ++n) {
+    if (!ph::Holds(base, n, ph::kHands) || !PdPhantomAlive(base, n)) continue;
+    ++*count;
+    // Two at once (two orbs landed together on two PCs): every PC keeps the one whose name
+    // sorts first, so every PC agrees (the names are the same everywhere).
+    if (first < 0 || PdSwapName(base, n) < PdSwapName(base, first)) first = n;
+  }
+  return first;
+}
+
+}  // namespace
+
+// Once a frame (game thread): the rules, who the ghost is, the orbs still there, the HUD.
+void PdPhantomFrame(uint8_t* base) {
+  namespace ph = pd::phantom;
+  namespace pl = pd::player;
+  PdPhantomRulesFrame();
+  const uint32_t me = pl::Player(base, 0);
+  if (GuestU32(base, kGVarsMpRunning) == 0 || !me) {
+    if (!ph::g_orbs.empty() || ph::g_ghost.on || ph::g_start.due || ph::g_watch.ghost >= 0) ph::Reset();
+    ph::g_speed_factor = 1.0f;
+    ph::g_hud_left = 0.0f;
+    ph::g_hud_other_left = 0.0f;
+    return;
+  }
+  ph::ApplyRules(base);
+  const float dt60 = pl::LoadF32(base, ph::kClockFreal);
+  ph::g_dt60 = dt60;
+
+  // Who the ghost is.
+  int holders = 0;
+  int ghost = PdPhantomHolder(base, &holders);
+  if (ghost == ph::g_watch.ghost) {
+    ph::g_watch.gone_frames = 0;
+  } else if (ghost < 0 && PdPhantomAlive(base, ph::g_watch.ghost) && ++ph::g_watch.gone_frames < ph::kGoneFrames) {
+    ghost = ph::g_watch.ghost;  // alive and briefly without the Hands: still the ghost
+  }
+  if (ghost != ph::g_watch.ghost) {
+    if (ghost >= 0) {
+      ph::g_watch = {};
+      ph::g_watch.ghost = ghost;
+      ph::g_watch.applier = ph::g_pending_applier[ghost];
+      ph::g_pending_applier[ghost] = -1;
+      REXLOG_INFO("[phantom] ghost: {} (applier {})", PdSwapName(base, ghost),
+                  ph::g_watch.applier >= 0 ? PdSwapName(base, ph::g_watch.applier) : "nobody known");
+    } else {
+      REXLOG_INFO("[phantom] ghost: nobody ({} was it, {} soul(s))", PdSwapName(base, ph::g_watch.ghost),
+                  ph::g_watch.souls);
+      ph::g_watch = {};
+    }
+  }
+  if (ph::g_watch.ghost >= 0) ph::g_watch.seen60 += dt60;
+  if (ph::g_watch.ghost >= 0) ph::g_last_ghost = ph::g_watch.ghost;
+  if (ph::g_heir >= 0 && ((ph::g_watch.ghost >= 0 && ph::g_watch.ghost != ph::g_heir_of) ||
+                           (ph::g_heir_left60 -= dt60) <= 0.0f)) {
+    REXLOG_INFO("[phantom] heir {}: {}", PdSwapName(base, ph::g_heir),
+                ph::g_watch.ghost == ph::g_heir ? "is the ghost" : ph::g_watch.ghost >= 0 ? "another ghost came" : "waited too long");
+    ph::g_heir = -1;
+  }
+  // A second ghost by accident: this PC's own one stops being it (quietly, no penalty), after a
+  // moment (a hand-off overlaps the old ghost's cure by a frame or two).
+  if (holders > 1 && ghost != 0 && ph::g_ghost.on && ph::g_ghost.frames > 60 && !ph::g_cure_due) {
+    ph::g_cure_due = true;
+    REXLOG_INFO("[phantom] two ghosts: {} keeps it, ours stops", PdSwapName(base, ghost));
+  }
+
+  // The orbs.
+  for (size_t i = 0; i < ph::g_orbs.size();) {
+    ph::Orb& o = ph::g_orbs[i];
+    if (!ph::OrbLive(base, o)) {
+      // A simulant's orbs break on what they hit (in the projectile tick) instead of sticking
+      // (the Cuckoo's cuckoo-bots, b82488c): one that broke next to someone hit them, as seen from this PC's copy.
+      if (!o.popped && o.still_frames < ph::kStillFrames && o.owner >= 8) {
+        // Every PC notes who would be the applier of anyone it broke next to (as for an orb
+        // stuck in someone); only the PC that decides for them makes them the ghost.
+        for (int n = 0; n < 16; ++n) {
+          const uint32_t prop = n == o.owner || !PdPhantomAlive(base, n) ? 0 : PdSwapPropOf(base, n);
+          if (prop && ph::DistanceToBody(o.last_at, pl::LoadVec(base, prop + pl::kPropPos)) <= kPhantomBrokeReach) {
+            ph::g_pending_applier[n] = o.owner;
+          }
+        }
+        for (const PdPhantomBody& b : PdPhantomBodies(base, me)) {
+          if (!b.can_take || b.n == o.owner || ph::DistanceToBody(o.last_at, b.eye) > kPhantomBrokeReach) continue;
+          if (ph::NoGhostNorHeir()) PdPhantomHaunted(b.n, o.owner, false, "an orb that broke on it");
+          REXLOG_INFO("[phantom] orb of {} broke on {}", PdSwapName(base, o.owner), PdSwapName(base, b.n));
+          break;
+        }
+      }
+      REXLOG_INFO("[phantom] orb {:08X} of {} is gone", o.obj, PdSwapName(base, o.owner));
+      ph::g_orbs.erase(ph::g_orbs.begin() + long(i));
+      continue;
+    }
+    o.age60 += dt60;
+    const pl::Vec at = pl::LoadVec(base, o.prop + pl::kPropPos);
+    const float moved = std::fabs(at.x - o.last_at.x) + std::fabs(at.y - o.last_at.y) + std::fabs(at.z - o.last_at.z);
+    o.last_at = at;
+    o.still_frames = moved < 0.5f ? o.still_frames + 1 : 0;
+    // Stopped (stuck in someone, or on a wall or the floor): hidden at once, the game turning
+    // a stuck object to its surface would show; its burst comes as it is popped.
+    if (o.hit || o.still_frames >= 2 || ph::StuckIn(base, o)) {
+      pl::StoreU32(base, o.obj + ph::kObjFlags2, pl::LoadU32(base, o.obj + ph::kObjFlags2) | ph::kObjFlag2Invisible);
+    } else if (ph::g_orb_model && o.still_frames == 0) {
+      const uint32_t proj = pl::LoadU32(base, o.obj + ph::kObjProjectile);
+      if (proj) ph::PointAlong(base, o.obj, pl::LoadVec(base, proj + ph::kProjSpeed));  // nose first
+    }
+    // Stuck in someone: every PC notes who would be their applier.
+    const uint32_t stuck = ph::StuckIn(base, o);
+    const int victim = stuck ? PdPhantomNumberOfProp(base, stuck) : -1;
+    if (victim >= 0 && victim != o.owner) ph::g_pending_applier[victim] = o.owner;
+    ++i;
+  }
+
+  // The HUD: this PC's player's clock and souls, or the other ghost's (this PC's guess), and
+  // the marks: the ghost for everyone else; everyone else for the ghost (soul sight).
+  ph::g_hud_note_left60 = std::max(0.0f, ph::g_hud_note_left60 - dt60);
+  ph::g_hud_note = ph::g_hud_note_left60 / 60.0f;
+  ph::g_hud_needed = ph::g_rules.souls;
+  ph::g_hud_souls = ph::g_watch.souls;
+  ph::g_hud_left = ph::g_ghost.on ? std::max(ph::g_ghost.left60 / 60.0f, 0.01f) : 0.0f;
+  const bool other = ph::g_watch.ghost > 0;
+  ph::g_hud_other_left =
+      other ? std::max(ph::g_rules.time + ph::g_watch.bonus60 / 60.0f - ph::g_watch.seen60 / 60.0f, 0.01f) : 0.0f;
+  std::vector<ph::Mark> marks;
+  for (int n = 1; n < 16; ++n) {
+    if (!PdPhantomAlive(base, n)) continue;
+    const bool is_ghost = n == ph::g_watch.ghost;
+    if (!is_ghost && !(ph::g_ghost.on && ph::g_rules.wall_sight)) continue;
+    const uint32_t prop = PdSwapPropOf(base, n);
+    if (!prop) continue;
+    pd::cham::Marker mark;
+    if (!pd::cham::MarkerAt(base, pl::LoadVec(base, prop + pl::kPropPos), &mark)) continue;
+    marks.push_back({mark.x, mark.y, mark.metres, mark.behind, is_ghost});
+  }
+  std::lock_guard<std::mutex> lock(ph::g_hud_mutex);
+  ph::g_hud_other_name = other ? PdSwapName(base, ph::g_watch.ghost) : std::string();
+  ph::g_hud_marks.swap(marks);
+}
+
+// The thrown-projectile maker made object `obj` (PdSwapMineMade's hook: every PC, every
+// throw): a Phantom orb joins the list.
+void PdPhantomOrbMade(uint8_t* base, uint32_t obj) {
+  namespace ph = pd::phantom;
+  namespace pl = pd::player;
+  if (!obj || base[obj + ph::kObjType] != ph::kObjTypeWeapon || base[obj + ph::kObjWeaponNum] != ph::kWeapon) return;
+  const uint32_t prop = pl::LoadU32(base, obj + ph::kObjProp);
+  if (!prop) return;
+  ph::Orb o;
+  o.obj = obj;
+  o.prop = prop;
+  o.owner = pd::chr::MpNumberOfChrIndex(base, int(pl::LoadU32(base, obj + ph::kObjHidden) >> 28));
+  o.frame = pl::LoadU32(base, pl::kLevelFrames);
+  o.last_at = pl::LoadVec(base, prop + pl::kPropPos);
+  // As the Swap Mine's (PdSwapMineMade): this PC's own player's orb comes only from its own throw.
+  const uint32_t local_throw = pd::swap::g_local_throw_frame;
+  pd::swap::g_local_throw_frame = 0;
+  if (o.owner < 0 || (o.owner == 0 && (local_throw == 0 || o.frame >= local_throw))) {
+    REXLOG_INFO("[phantom] orb {:08X} not counted (owner {}, local throw {})", obj, o.owner, local_throw);
+    return;
+  }
+  o.start_at = o.last_at;
+  // Nobody walks over an orb and takes it (obj_test_for_pickup), as a Swap Mine.
+  pl::StoreU32(base, obj + ph::kObjFlags, pl::LoadU32(base, obj + ph::kObjFlags) | ph::kObjFlagUncollectable);
+  // The ray (pd_phantom.h, "The ray"): no gravity (POWERED, for ever, with no push of its own),
+  // and the ball hidden: the ray drawn in its place is the orb.
+  const uint32_t proj = pl::LoadU32(base, obj + ph::kObjProjectile);
+  if (proj) {
+    pl::StoreU32(base, proj + ph::kProjFlags, pl::LoadU32(base, proj + ph::kProjFlags) | ph::kProjFlagPowered);
+    pl::StoreS16(base, proj + ph::kProjPowerLimit, -1);
+    pl::StoreVec(base, proj + ph::kProjAccel, pl::Vec{0.0f, 0.0f, 0.0f});
+    pl::StoreF32(base, proj + ph::kProjMissileYAccel, 0.0f);
+  }
+  if (proj && ph::g_orb_model) {
+    // The rocket (pd_phantom.h, PointAlong): no spin, nose first.
+    ph::StopSpin(base, proj);
+    ph::PointAlong(base, obj, pl::LoadVec(base, proj + ph::kProjSpeed));
+  } else {
+    // The remote mine's ball: hidden, only its ray shows.
+    pl::StoreU32(base, obj + ph::kObjFlags2, pl::LoadU32(base, obj + ph::kObjFlags2) | ph::kObjFlag2Invisible);
+  }
+  // A simulant's throw (chraction's) is a lob aimed with gravity in mind: it keeps its gravity
+  // and speed (the ray follows its arc). Players' fly straight.
+  if (proj && o.owner >= 8) {
+    pl::StoreU32(base, proj + ph::kProjFlags, pl::LoadU32(base, proj + ph::kProjFlags) & ~ph::kProjFlagPowered);
+  }
+  // A simulant's: only one throw in kBotOrbEvery is kept; the others go at once, on every PC.
+  if (o.owner >= 8 && o.owner < 16 && ++ph::g_bot_orbs[o.owner - 8] % ph::kBotOrbEvery != 1) {
+    pl::StoreU32(base, obj + ph::kObjHidden, pl::LoadU32(base, obj + ph::kObjHidden) | ph::kHiddenDeleting);
+    return;
+  }
+  for (size_t i = 0; i < ph::g_orbs.size(); ++i) {
+    if (ph::g_orbs[i].obj == obj) {
+      ph::g_orbs.erase(ph::g_orbs.begin() + long(i));
+      break;
+    }
+  }
+  ph::g_orbs.push_back(o);
+  REXLOG_INFO("[phantom] orb {:08X} thrown by {} at {:.1f} {:.1f} {:.1f}", obj, PdSwapName(base, o.owner), o.last_at.x,
+              o.last_at.y, o.last_at.z);
+}
+
+// bgun_create_thrown_projectile (sub_8217EEA8) just before it makes the projectile (0x8217F328;
+// r1 its stack, r27 the gset), on the thrower's PC (the others make their copy from its
+// message): a Phantom orb flies straight along the crosshair's line, from the thrower's eye
+// (its prop: the line the aim goes along; from the gun's muzzle the orb would pass beside
+// whoever the crosshair is on), at the rules' speed (pd_phantom.h, "The ray").
+bool PdPhantomThrowVelocity(PPCContext& ctx, uint8_t* base, uint32_t sp, uint32_t gset, pd::player::Vec* velocity) {
+  namespace ph = pd::phantom;
+  namespace pl = pd::player;
+  if (base[gset] != ph::kWeapon) return false;  // gset +0: the weapon
+  pl::Vec dir = pl::LoadVec(base, sp + ph::kThrowGunDir);
+  const float len = std::sqrt(dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
+  if (len < 0.001f) return false;
+  dir = pl::Vec{dir.x / len, dir.y / len, dir.z / len};
+  const uint32_t prop = pl::PropOf(base, pl::LoadU32(base, ph::kGVarsCurrentPlayer));
+  if (!prop) return false;
+  // The crosshair's target: the first wall, door, object or body on the aim line from the eye
+  // (starting just past the thrower's own body), else a point far along it.
+  const pl::Vec eye = pl::LoadVec(base, prop + pl::kPropPos);
+  const pl::Vec from{eye.x + dir.x * ph::kAimSkip, eye.y + dir.y * ph::kAimSkip, eye.z + dir.z * ph::kAimSkip};
+  pl::Vec target{eye.x + dir.x * ph::kAimFar, eye.y + dir.y * ph::kAimFar, eye.z + dir.z * ph::kAimFar};
+  {
+    const uint32_t at = ctx.r1.u32 - 0x400;  // scratch below the game's stack: from, to, hit
+    pl::StoreVec(base, at, from);
+    pl::StoreVec(base, at + 16, target);
+    PPCContext call = ctx;
+    call.r1.u64 = at - 0x200;
+    call.r3.u64 = at;
+    call.r4.u64 = prop + pl::kPropRooms;
+    call.r5.u64 = at + 16;
+    call.r6.u64 = ph::kAimCdTypes;
+    sub_820E4E88(call, base);  // cd_test_los_oobok_findclosest_autoflags: 0 = it hit something
+    if (call.r3.s32 == 0) {
+      call.r3.u64 = at + 32;
+      call.r4.u64 = 0;
+      call.r5.u64 = 0;
+      sub_820DDDC0(call, base);  // cd_get_obstacle_pos
+      target = pl::LoadVec(base, at + 32);
+    }
+  }
+  // From where the orb is made (the muzzle, or the eye when the muzzle is behind a wall) to the
+  // target. The first step the game launches it to (the muzzle copy) is put there too, so the
+  // orb flies one straight line from its very start, the same on every PC.
+  const pl::Vec spawn = pl::LoadVec(base, sp + ph::kThrowSpawnPos);
+  pl::Vec aim{target.x - spawn.x, target.y - spawn.y, target.z - spawn.z};
+  const float dist = std::sqrt(aim.x * aim.x + aim.y * aim.y + aim.z * aim.z);
+  // A target this close (a wall in one's face): straight along the aim instead.
+  aim = dist > ph::kAimMinDist ? pl::Vec{aim.x / dist, aim.y / dist, aim.z / dist} : dir;
+  const float per60 = float(ph::g_rules.orb_speed) / 60.0f;  // units a 60th of a second
+  *velocity = pl::Vec{aim.x * per60, aim.y * per60, aim.z * per60};
+  pl::StoreVec(base, sp + ph::kThrowVelocity, *velocity);
+  pl::StoreVec(base, sp + ph::kThrowMuzzle, spawn);
+  return true;
+}
+
+// The object tick (sub_82227B30), right after an object's projectile tick (sub_82223548,
+// 0x822284B4: r26 = the object). That tick moves the orb and, when it meets a wall or the
+// floor, turns it to the surface (a rocket nose down) and bounces it (with no gravity, a
+// bounced orb flies off for good). Our frame code runs only at the start of the next frame,
+// after the frame was drawn, so it is done here, in the same tick, before anything is drawn:
+// an orb whose speed changed has hit something. It is hidden, put back nose first along its
+// flight and stopped where it is; PdPhantomOrbsTick pops it as it does any orb that stopped.
+// One that sticks to a wall loses its projectile in that tick: a hit too.
+// Only players' orbs: a simulant's is lobbed (gravity changes its speed every tick) and
+// breaks on what it hits. An orb stuck in someone is left to the game (its projectile may be
+// gone).
+void PdPhantomOrbMoved(uint8_t* base, uint32_t obj) {
+  namespace ph = pd::phantom;
+  namespace pl = pd::player;
+  if (ph::g_orbs.empty()) return;
+  for (ph::Orb& o : ph::g_orbs) {
+    if (o.obj != obj) continue;
+    if (o.hit || o.popped || o.owner >= 8 || !ph::OrbLive(base, o) || ph::StuckIn(base, o)) return;
+    const uint32_t proj = pl::LoadU32(base, obj + ph::kObjProjectile);
+    if (!proj) {
+      // Stuck on a wall: the game took its projectile away (and turned it to the wall).
+      if (!o.speed_known) return;
+      o.hit = true;
+      pl::StoreU32(base, obj + ph::kObjFlags2, pl::LoadU32(base, obj + ph::kObjFlags2) | ph::kObjFlag2Invisible);
+      if (ph::g_orb_model) ph::PointAlong(base, obj, o.speed);
+      return;
+    }
+    const pl::Vec v = pl::LoadVec(base, proj + ph::kProjSpeed);
+    const pl::Vec w = o.speed;
+    o.speed = v;
+    if (!o.speed_known) {
+      o.speed_known = true;
+      return;
+    }
+    // Same speed and direction (within 10%, and less than ~8 degrees apart): still flying.
+    const float lv = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+    const float lw = std::sqrt(w.x * w.x + w.y * w.y + w.z * w.z);
+    if (lw < 0.5f) return;
+    const float dot = v.x * w.x + v.y * w.y + v.z * w.z;
+    if (lv > 0.9f * lw && dot > 0.99f * lv * lw) return;
+    o.hit = true;
+    o.speed = w;
+    pl::StoreVec(base, proj + ph::kProjSpeed, pl::Vec{0.0f, 0.0f, 0.0f});
+    pl::StoreU32(base, obj + ph::kObjFlags2, pl::LoadU32(base, obj + ph::kObjFlags2) | ph::kObjFlag2Invisible);
+    if (ph::g_orb_model) ph::PointAlong(base, obj, w);
+    return;
+  }
+}
+
+
+// The player's render, after the Carom's beams (PdRicoRenderBeams, r3 = the display list): each
+// live orb in flight is drawn as a ray, a beam of our own from the orb back along its flight
+// (pd_phantom.h, "The ray"). Returns the display list.
+uint32_t PdPhantomRenderRays(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
+  namespace ph = pd::phantom;
+  namespace pl = pd::player;
+  if (ph::g_orbs.empty()) return gdl;
+  if (!ph::g_ray_pool) {
+    ph::g_ray_pool = rex::system::kernel_state()->memory()->SystemHeapAlloc(ph::kRayBeams * ph::kRayBeamSize);
+    if (!ph::g_ray_pool) return gdl;
+  }
+  int used = 0;
+  for (const ph::Orb& o : ph::g_orbs) {
+    if (used >= ph::kRayBeams) break;
+    if (!ph::OrbLive(base, o) || ph::StuckIn(base, o) || o.still_frames > 0) continue;
+    const uint32_t proj = pl::LoadU32(base, o.obj + ph::kObjProjectile);
+    if (!proj) continue;
+    const pl::Vec v = pl::LoadVec(base, proj + ph::kProjSpeed);
+    const float speed = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+    if (speed < 0.5f) continue;
+    const pl::Vec head = pl::LoadVec(base, o.prop + pl::kPropPos);
+    const pl::Vec flown{head.x - o.start_at.x, head.y - o.start_at.y, head.z - o.start_at.z};
+    const float flown_len = std::sqrt(flown.x * flown.x + flown.y * flown.y + flown.z * flown.z);
+    // The ray never reaches behind where the orb left the gun.
+    const float length = std::min(ph::g_ray_length, flown_len);
+    if (length < 2.0f) continue;
+    const float k = length / speed;
+    const rico::Vec from{head.x - v.x * k, head.y - v.y * k, head.z - v.z * k};
+    const uint32_t beam = ph::RayBeam(used++);
+    RicoBeamCreate(ctx, base, beam, int8_t(rico::kWeaponLaser), from, rico::Vec{head.x, head.y, head.z});
+    // The whole beam at once: its streak as long as the beam, from its start.
+    pl::StoreF32(base, beam + rico::kBeamMaxDist, length);
+    pl::StoreF32(base, beam + rico::kBeamMinDist, length);
+    pl::StoreF32(base, beam + rico::kBeamDist, 0.0f);
+    PPCContext call = ctx;
+    call.r1.u64 = ctx.r1.u32 - 0x600;
+    call.r3.u64 = gdl;
+    call.r4.u64 = beam;
+    call.r5.u64 = 1;  // depth-tested, as the Carom's (beam_render's z-buffer flag)
+    call.r6.u64 = 0;
+    sub_82182A30(call, base);  // beam_render
+    gdl = call.r3.u32;
+  }
+  return gdl;
+}
+
+// chr_damage's entry (PdHookCustomPower: r3 the chr hit, f1 the damage, r6 the gset, r7 the
+// attacker's prop), on the PC that works out the hit. Returns the damage to use:
+//   - Exorcise (the Phantom's secondary, gset function 1): no damage. A hit on the ghost is
+//     sent marked (PdPhantomHitSend), and the ghost's PC kills it (PdPhantomHitEntry).
+//   - A ghost's punch that lands (the Wraith Hands' gset) on someone: a blast at them, made by
+//     the puncher's PC (its owner) in the player tick (pd_phantom.h g_blasts). A melee hit
+//     runs here on the puncher's PC and again on the victim's (cuckoo-probe, b82488c): only the
+//     puncher's PC (its player, or on the host its simulant) makes the blast.
+double PdPhantomDamage(uint8_t* base, uint32_t chr, uint32_t gset, uint32_t attacker_prop, double damage) {
+  namespace ph = pd::phantom;
+  if (!gset || ph::g_dying) return damage;
+  const uint8_t weapon = base[gset];
+  if (weapon == ph::kWeapon && base[gset + 3] == 1) {
+    const int victim = PdPhantomNumberOfChr(base, chr);
+    const bool ghost = victim >= 0 && ph::Holds(base, victim, ph::kHands);
+    REXLOG_INFO("[phantom] Exorcise hit {}: {}", victim >= 0 ? PdSwapName(base, victim) : "something",
+                ghost ? "the ghost (its PC banishes it: PdPhantomHitEntry)" : "not the ghost, no harm");
+    // The hit itself does what the game made of it (the ghost's shield takes it; with no
+    // damage it might not be sent at all): the ghost's own PC kills it, told by the marked hit.
+    return ghost ? damage : 0.0;
+  }
+  if (weapon == ph::kHands) {
+    const int victim = PdPhantomNumberOfChr(base, chr);
+    const int attacker = PdPhantomNumberOfProp(base, attacker_prop);
+    const bool ours = attacker == 0 || (attacker >= 8 && pd::chr::RunsSimulants(base));
+    if (victim >= 0 && attacker >= 0 && victim != attacker && ours && ph::g_rules.punch_blast != 0) {
+      ph::g_blasts.push_back({attacker, victim});
+    }
+  }
+  return damage;
+}
+
+// chr_damage is sending a player hit (PdSlowHitSend, on the shooter's PC; r3/r4 = the
+// attacker's and victim's numbers): an Exorcise hit on the ghost goes marked, as "disarm +
+// blur code 0" (as the Swap Mine's and the sniper's marked hits; they are told apart by the
+// weapon the attacker holds, which every PC sees). True if it was one.
+bool PdPhantomHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4) {
+  namespace ph = pd::phantom;
+  if (!gset || base[gset] != ph::kWeapon || base[gset + 3] != 1) return false;
+  if (ph::g_watch.ghost < 0 || int(r4) != ph::g_watch.ghost) return false;
+  *disarm = 1;
+  *blur_code = 0;
+  REXLOG_INFO("[phantom] Exorcise: marked hit sent, {} banishes {}", PdSwapName(base, int(r3)),
+              PdSwapName(base, int(r4)));
+  return true;
+}
+
+// The player-hit function's entry (PdSlowHitEntry; every PC replays every hit there): the
+// marked Exorcise hit ("disarm + blur code 0" from a Phantom holder; a Phantom holder cannot
+// punch) has its disarm cleared on every PC, and the ghost's PC (its player, or on the host
+// its simulant) queues the ghost's death, the kill the shooter's. True if it was one.
+bool PdPhantomHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4) {
+  namespace ph = pd::phantom;
+  if (*disarm != 1 || base[sp + 87] != 0 || !ph::Holds(base, int(r3), ph::kWeapon)) return false;
+  *disarm = 0;
+  const bool mine = r4 == 0 && ph::g_ghost.on;
+  const bool bot = r4 >= 8 && r4 < 16 && pd::chr::RunsSimulants(base) && ph::g_bots[r4 - 8].ghost.on;
+  if (mine || bot) {
+    ph::g_exorcised.push_back({int(r3), int(r4)});
+    REXLOG_INFO("[phantom] Exorcise: {} banished by {}", PdSwapName(base, int(r4)), PdSwapName(base, int(r3)));
+  }
+  return true;
+}
+
+// chr_damage_by_explosion's entry (r3 = the chr): the ghost takes no harm from explosions.
+// It runs on the PC that owns the explosion; every PC knows who the ghost is.
+bool PdPhantomBlastImmune(const uint8_t* base, uint32_t chr) {
+  namespace ph = pd::phantom;
+  if (ph::g_watch.ghost < 0) return false;
+  if (PdPhantomNumberOfChr(base, chr) != ph::g_watch.ghost) return false;
+  return true;
+}
+
+// chr_get_cloak_alpha's result for `chr` (main.cpp's cloak hook chain): the ghost is always
+// partly see-through (pd_phantom_cloak), whatever it does.
+// The ghost is cloaked for real (the Chameleon's cloak device: PdHookChamCloak), as only a
+// cloaked body is drawn see-through; its alpha is then this steady value instead of the
+// cloak's shimmer (1-20, nearly invisible).
+int32_t PdPhantomAlpha(const uint8_t* base, uint32_t chr, int32_t alpha) {
+  namespace ph = pd::phantom;
+  if (ph::g_watch.ghost < 0 || ph::g_rules.cloak <= 0) return alpha;
+  if (PdPhantomNumberOfChr(base, chr) != ph::g_watch.ghost) return alpha;
+  return std::max(1, 255 * (100 - ph::g_rules.cloak) / 100);
+}
+
+// Whether explosion `exp` is the Phantom's: the orb's burst (pd_phantom.h, "The orb's end"),
+// whoever made it, or a ghost's punch blast (the rules' type, owned by the ghost or the last
+// one). Every PC draws every explosion, with its owner as the explosion's message gave it.
+bool PdPhantomOwnsExplosion(const uint8_t* base, uint32_t exp) {
+  namespace ph = pd::phantom;
+  if (!exp) return false;
+  if (base[exp + ph::kExplosionType] == ph::kImpactType) return true;
+  if (ph::g_last_ghost < 0 || ph::g_rules.punch_blast == 0) return false;
+  const int owner = pd::chr::MpNumberOfChrIndex(base, int8_t(base[exp + ph::kExplosionOwner]));
+  if (base[exp + ph::kExplosionType] != ph::g_rules.punch_blast) return false;
+  if (owner < 0) {
+    // Made on another PC: its message doesn't give the owner here. A blast of this type next
+    // to the ghost is the ghost's.
+    namespace pl = pd::player;
+    const uint32_t eprop = pl::LoadU32(base, exp);  // explosion->prop
+    const uint32_t gprop = PdSwapPropOf(base, ph::g_watch.ghost >= 0 ? ph::g_watch.ghost : ph::g_last_ghost);
+    if (!eprop || !gprop) return false;
+    const pl::Vec e = pl::LoadVec(base, eprop + pl::kPropPos), g = pl::LoadVec(base, gprop + pl::kPropPos);
+    const float dx = e.x - g.x, dy = e.y - g.y, dz = e.z - g.z;
+    return dx * dx + dy * dy + dz * dz <= 250.0f * 250.0f;
+  }
+  return owner == ph::g_last_ghost || owner == ph::g_watch.ghost;
+}
+
+// explosion_render's colour word (`colour`, RGBA) for explosion `exp`. The Phantom's are drawn
+// from the cyan fire (PdPhantomFireTable) in their own colours; without its files, they are
+// tinted pale cyan instead (the orange fire turns green-cyan).
+uint32_t PdPhantomBlastColour(const uint8_t* base, uint32_t exp, uint32_t colour) {
+  namespace ph = pd::phantom;
+  if (ph::g_fire_table || colour != 0xFFFFFFFF) return colour;  // night vision and the like keep theirs
+  if (!PdPhantomOwnsExplosion(base, exp)) return colour;
+  return ph::kBlastColour;
+}
+
+// Asks for the cyan fire's 50 textures (pd_phantom.h, "Cyan fire"): tex_request loads one that
+// isn't loaded (served from the override folder), and keeps a loaded one.
+void PdPhantomWantFire(PPCContext& ctx, uint8_t* base) {
+  namespace ph = pd::phantom;
+  if (!ph::g_fire_table) return;
+  const uint32_t records = pd::player::LoadU32(base, pd::fileoverride::kTextureRecords);
+  for (uint32_t i = 0; i < ph::kFireFrames; ++i) {
+    // The renderer scales an N64 texture's coordinates by its record's N64 size (+12 width,
+    // +16 height): a slot keeps its own (a small one: the fire tiled many times over) unless
+    // it takes its donor frame's. (The slot file gives the size and look, not this.)
+    if (records) {
+      const uint32_t slot = records + ph::FireSlot(i) * 52, donor = records + (ph::kFireFirstTexture + i) * 52;
+      pd::player::StoreU32(base, slot + 12, pd::player::LoadU32(base, donor + 12));
+      pd::player::StoreU32(base, slot + 16, pd::player::LoadU32(base, donor + 16));
+    }
+    PPCContext call = ctx;
+    call.r1.u64 = ctx.r1.u32 - 0x400;
+    call.r3.u64 = ph::kTexManager;
+    call.r4.u64 = ph::FireSlot(i);
+    sub_82263688(call, base);  // tex_request
+  }
+}
+
+// explosion_render's fire table (`table`, just loaded from pd_phantom.h kFireTablePointer) for
+// explosion `exp`: the Phantom's take our cyan frames (asked for again for each new one).
+uint32_t PdPhantomFireTable(PPCContext& ctx, uint8_t* base, uint32_t exp, uint32_t table) {
+  namespace ph = pd::phantom;
+  if (!ph::g_fire_table || !PdPhantomOwnsExplosion(base, exp)) return table;
+  // A new explosion: its slot (the game has 6, reused) wasn't drawn a moment ago.
+  static std::map<uint32_t, uint32_t> last_drawn;  // explosion slot -> level frame
+  const uint32_t frame = pd::player::LoadU32(base, pd::player::kLevelFrames);
+  const auto it = last_drawn.find(exp);
+  const bool fresh = it == last_drawn.end() || frame < it->second || frame > it->second + 3;
+  last_drawn[exp] = frame;
+  if (fresh) PdPhantomWantFire(ctx, base);
+  return ph::g_fire_table;
+}
+
+// The radar (PdHookChamRadar: `chr` the player it is about to skip for being cloaked): the
+// ghost always shows.
+bool PdPhantomOnRadar(const uint8_t* base, uint32_t chr) {
+  namespace ph = pd::phantom;
+  return ph::g_watch.ghost >= 0 && PdPhantomNumberOfChr(base, chr) == ph::g_watch.ghost;
+}
+
+// mpstats_record_death's entry (every PC, every death; chr indexes): queued for the tick.
+void PdPhantomDeathRecord(uint8_t* base, int32_t attacker, int32_t victim) {
+  (void)base;
+  pd::phantom::g_deaths.push_back({attacker, victim});
+}
+
+namespace {
+
+// An explosion of `type` at `at` (rooms from `rooms_prop`), owned by `owner` (this PC's
+// numbering) for the credit; `source_id` = a prop's sync id whose copies go with it on the
+// other PCs (-1 = none). As PdSwapExplode. False if no explosion slot was free.
+bool PdPhantomExplode(PPCContext& ctx, uint8_t* base, const pd::player::Vec& at, uint32_t rooms_prop, uint32_t type,
+                      int owner, int32_t source_id) {
+  namespace pl = pd::player;
+  const uint32_t scratch = ctx.r1.u32 - 0x400;
+  pl::StoreVec(base, scratch, at);
+  for (int i = 0; i < 8; ++i) {
+    pl::StoreS16(base, scratch + 16 + uint32_t(i) * 2, pl::LoadS16(base, rooms_prop + pd::phantom::kPropRooms + uint32_t(i) * 2));
+  }
+  pl::StoreS16(base, scratch + 32, -1);
+  if (pl::LoadS16(base, scratch + 16) < 0) return false;  // in no room: the game would refuse
+  PPCContext call = ctx;
+  call.r1.u64 = scratch - 0x200;
+  call.r3.u64 = 0;
+  call.r4.u64 = scratch;
+  call.r5.u64 = scratch + 16;
+  call.r6.u64 = type;
+  call.r7.u64 = uint64_t(int64_t(pd::chr::ChrIndexOfMpNumber(base, owner)));
+  call.r8.u64 = 0;
+  call.r9.u64 = uint64_t(int64_t(source_id));
+  call.r10.u64 = 0;
+  sub_8214A048(call, base);  // explosion_create_complex
+  return call.r3.u32 != 0;
+}
+
+constexpr uint32_t kPhantomPopType = pd::phantom::kImpactType;  // the harmless cyan burst
+// The source sync id of an explosion that comes from no prop: the receiving PCs delete every
+// prop with the id the message names (sub_821FA840 doesn't skip -1), so a value no prop has.
+constexpr int32_t kPhantomNoSource = -2;
+
+// Orb `o` is used: its copy here goes, and (with its sync id) everyone's with a harmless pop.
+void PdPhantomPopOrb(PPCContext& ctx, uint8_t* base, pd::phantom::Orb& o, const char* why) {
+  namespace ph = pd::phantom;
+  namespace pl = pd::player;
+  if (o.popped || !ph::OrbLive(base, o)) return;
+  const int32_t id = int32_t(pl::LoadU32(base, o.prop + ph::kPropSyncId));
+  bool sent = false;
+  if (id != -1) sent = PdPhantomExplode(ctx, base, pl::LoadVec(base, o.prop + pl::kPropPos), o.prop, kPhantomPopType, 0, id);
+  ph::DeleteOrbCopy(base, o);
+  o.popped = true;
+  REXLOG_INFO("[phantom] orb {:08X} of {} used ({}){}", o.obj, PdSwapName(base, o.owner), why,
+              sent ? "" : ": only this PC's copy deleted");
+}
+
+// The game's inventory calls on this PC's player (its turn of the player tick).
+void PdPhantomGive(PPCContext& ctx, uint8_t* base, uint8_t weapon) {
+  PPCContext call = ctx;
+  call.r3.u64 = weapon;
+  sub_82107108(call, base);  // inv_give_single_weapon
+}
+void PdPhantomEquip(PPCContext& ctx, uint8_t* base, uint8_t weapon) {
+  PPCContext call = ctx;
+  call.r3.u64 = weapon;
+  sub_82172258(call, base);  // bgun_equip_weapon
+}
+void PdPhantomRemove(PPCContext& ctx, uint8_t* base, uint8_t weapon) {
+  PPCContext call = ctx;
+  call.r3.u64 = weapon;
+  sub_82107298(call, base);  // inv_remove_item_by_num
+}
+
+// The game's simulant inventory calls (the host's).
+void PdPhantomBotGive(PPCContext& ctx, uint8_t* base, uint32_t chr) {
+  PPCContext call = ctx;
+  call.r1.u64 = ctx.r1.u32 - 0x400;
+  call.r3.u64 = chr;
+  call.r4.u64 = pd::phantom::kHands;
+  sub_820CB078(call, base);  // botinv_give_single_weapon(chr, weapon)
+}
+void PdPhantomBotSwitch(PPCContext& ctx, uint8_t* base, uint32_t chr, uint8_t weapon) {
+  PPCContext call = ctx;
+  call.r1.u64 = ctx.r1.u32 - 0x400;
+  call.r3.u64 = chr;
+  call.r4.u64 = weapon;
+  call.r5.u64 = 0;
+  sub_820CBC58(call, base);  // botinv_switch_to_weapon(chr, weapon, function)
+}
+void PdPhantomBotRemove(PPCContext& ctx, uint8_t* base, uint32_t chr) {
+  PPCContext call = ctx;
+  call.r1.u64 = ctx.r1.u32 - 0x400;
+  call.r3.u64 = chr;
+  call.r4.u64 = pd::phantom::kHands;
+  sub_820CAF98(call, base);  // botinv_remove_item(chr, weapon)
+}
+
+// Gives `chr` a shield of `amount` (chr_set_shield sub_821169C0: r3 chr, f1 amount).
+void PdPhantomShield(PPCContext& ctx, uint8_t* base, uint32_t chr, float amount) {
+  if (!chr || amount <= 0.0f) return;
+  PPCContext call = ctx;
+  call.r1.u64 = ctx.r1.u32 - 0x600;
+  call.r3.u64 = chr;
+  call.f1.f64 = amount;
+  sub_821169C0(call, base);  // chr_set_shield
+}
+
+// The ghost's clock ran out: `chr` dies, the kill going to `applier` (chr_damage_by_dizziness,
+// which skips the shield, with the applier's prop as the attacker, the Hands as the weapon).
+void PdPhantomTimeUp(PPCContext& ctx, uint8_t* base, uint32_t chr, int applier) {
+  namespace pl = pd::player;
+  if (!chr) return;
+  const uint32_t scratch = ctx.r1.u32 - 0x400;
+  pl::StoreVec(base, scratch, {0.0f, 0.0f, 0.0f});
+  SetGuestU32(base, scratch + 16, uint32_t(pd::phantom::kHands) << 24);  // gset {the Hands, 0, 0, primary}
+  PPCContext call = ctx;
+  call.r1.u64 = scratch - 0x200;
+  call.r3.u64 = chr;
+  call.f1.f64 = 100.0;
+  call.r5.u64 = scratch;
+  call.r6.u64 = scratch + 16;
+  call.r7.u64 = applier >= 0 ? PdSwapPropOf(base, applier) : 0;
+  pd::phantom::g_dying = true;
+  sub_8212DD90(call, base);  // chr_damage_by_dizziness
+  pd::phantom::g_dying = false;
+}
+
+// The mp config of chr slot `slot` (as mpstats_record_death finds it: players 216 bytes each at
+// 0x82641950, simulants 116 bytes each at 0x826414F8). Its kill counts are u16s at +36, one for
+// each victim slot.
+uint32_t PdPhantomConfigOfSlot(int slot) {
+  if (slot < 0) return 0;
+  return slot < 8 ? 0x82641950 + uint32_t(slot) * 216 : 0x826414F8 + uint32_t(slot - 8) * 116;
+}
+int PdPhantomSlotOfChrIndex(PPCContext& ctx, uint8_t* base, int32_t index) {
+  if (index < 0) return -1;
+  PPCContext call = ctx;
+  call.r1.u64 = ctx.r1.u32 - 0x400;
+  call.r3.u64 = uint64_t(int64_t(index));
+  sub_821CF188(call, base);  // the chr index's mp slot
+  return int32_t(call.r3.u32);
+}
+
+// The deaths this PC heard of: the ghost's souls (every PC counts them the same way).
+void PdPhantomDeathsTick(PPCContext& ctx, uint8_t* base) {
+  namespace ph = pd::phantom;
+  std::vector<ph::Death> deaths;
+  deaths.swap(ph::g_deaths);
+  for (const ph::Death& d : deaths) {
+    const int a = d.attacker >= 0 ? pd::chr::MpNumberOfChrIndex(base, d.attacker) : -1;
+    const int v = d.victim >= 0 ? pd::chr::MpNumberOfChrIndex(base, d.victim) : -1;
+    const int ghost = ph::g_watch.ghost;
+    if (ghost < 0 || a != ghost || v < 0 || v == a) continue;
+    ++ph::g_watch.souls;
+    ph::g_watch.bonus60 += ph::g_rules.soul_time * 60.0f;
+    const bool last = ph::g_watch.souls >= ph::g_rules.souls;
+    REXLOG_INFO("[phantom] soul {}/{} for {}: {}{}", ph::g_watch.souls, ph::g_rules.souls, PdSwapName(base, ghost),
+                PdSwapName(base, v), last ? " (the last: the next ghost)" : "");
+    // The ghost's own PC: more time, a note.
+    if (ghost == 0 && ph::g_ghost.on) {
+      ph::g_ghost.left60 += ph::g_rules.soul_time * 60.0f;
+      ph::Note("SOUL " + std::to_string(ph::g_watch.souls) + "/" + std::to_string(ph::g_rules.souls) + ": " +
+               PdSwapName(base, v));
+    } else if (ghost >= 8 && ph::g_bots[ghost - 8].ghost.on) {
+      ph::g_bots[ghost - 8].ghost.left60 += ph::g_rules.soul_time * 60.0f;
+    }
+    // The applier gets a kill too (pd_phantom_applier_kills): each PC adds it to its own copy
+    // of the kill counts, as mpstats_record_death does for the kill itself.
+    const int applier = ph::g_watch.applier;
+    if (ph::g_rules.applier_kills && applier >= 0 && applier != v && applier != ghost) {
+      const int aslot = PdPhantomSlotOfChrIndex(ctx, base, pd::chr::ChrIndexOfMpNumber(base, applier));
+      const int vslot = PdPhantomSlotOfChrIndex(ctx, base, d.victim);
+      const uint32_t config = PdPhantomConfigOfSlot(aslot);
+      if (config && vslot >= 0 && vslot < 16) {
+        const uint32_t at = config + 36 + uint32_t(vslot) * 2;
+        pd::player::StoreS16(base, at, int16_t(pd::player::LoadS16(base, at) + 1));
+        REXLOG_INFO("[phantom] {} gets a kill of {} too (the applier; now {} of them)", PdSwapName(base, applier),
+                    PdSwapName(base, v), pd::player::LoadS16(base, at));
+      }
+    }
+    // The last soul is the next ghost, as soon as it is alive again (its PC: its player, or
+    // on the host its simulant).
+    if (last) {
+      ph::g_heir = v;
+      ph::g_heir_of = ghost;
+      ph::g_heir_left60 = ph::kHeirWait60;
+      ph::g_pending_applier[v] = ghost;
+      if (v == 0 || (v >= 8 && pd::chr::RunsSimulants(base))) PdPhantomHaunted(v, ghost, true, "the last soul");
+    }
+  }
+}
+
+// The orbs and the bodies this PC decides for: an orb stuck in one makes it the ghost (when
+// there is none); an orb of ours that came to rest anywhere else fizzles.
+void PdPhantomOrbsTick(PPCContext& ctx, uint8_t* base, uint32_t me) {
+  namespace ph = pd::phantom;
+  std::vector<PdPhantomBody> bodies = PdPhantomBodies(base, me);
+  const bool host = pd::chr::RunsSimulants(base);
+  const auto ours = [&](int owner) { return owner == 0 || (host && owner >= 8); };
+  for (ph::Orb& o : ph::g_orbs) {
+    if (o.popped || !ph::OrbLive(base, o)) continue;
+    const uint32_t stuck = ph::StuckIn(base, o);
+    if (stuck) {
+      for (PdPhantomBody& b : bodies) {
+        if (stuck != b.prop || o.owner == b.n) continue;
+        const bool take = b.can_take && ph::NoGhostNorHeir();
+        if (take) PdPhantomHaunted(b.n, o.owner, false, "an orb");
+        b.can_take = false;
+        PdPhantomPopOrb(ctx, base, o, take ? "stuck in its victim" : "there is a ghost (or its heir) already");
+      }
+      continue;
+    }
+    if (!o.hit && o.still_frames < ph::kStillFrames) continue;  // in flight
+    if (ours(o.owner)) PdPhantomPopOrb(ctx, base, o, "it hit no one");
+  }
+}
+
+// This PC's player becomes the ghost.
+void PdPhantomBecome(PPCContext& ctx, uint8_t* base, uint32_t me, const pd::phantom::Start& s) {
+  namespace ph = pd::phantom;
+  namespace pl = pd::player;
+  int8_t prev = int8_t(base[me + ph::kPlayerWeapon]);
+  if (prev == int8_t(ph::kHands) || prev <= 0) prev = 1;  // unarmed
+  PdPhantomGive(ctx, base, ph::kHands);
+  PdPhantomEquip(ctx, base, ph::kHands);
+  ph::g_ghost = {};
+  ph::g_ghost.on = true;
+  ph::g_ghost.applier = s.applier;
+  ph::g_ghost.left60 = ph::g_rules.time * 60.0f;
+  ph::g_ghost.prev_weapon = prev;
+  ph::g_remove_hands = false;
+  ph::g_cure_due = false;
+  const uint32_t prop = pl::PropOf(base, me);
+  PdPhantomShield(ctx, base, prop ? GuestU32(base, prop + 4) : 0, ph::g_rules.shield);
+  ph::Note(s.applier == 0 ? std::string("You haunted yourself!")
+                          : "Haunted by " + (s.applier >= 0 ? PdSwapName(base, s.applier) : std::string("the dead")) + "!");
+  REXLOG_INFO("[phantom] we are the ghost ({}; applier {}): {:.0f} s, weapon {} kept for later", s.why,
+              s.applier >= 0 ? PdSwapName(base, s.applier) : "nobody", ph::g_rules.time, int(prev));
+}
+
+// The simulants' ghosts (the host's), once a frame.
+void PdPhantomBotsTick(PPCContext& ctx, uint8_t* base, float dt60) {
+  namespace ph = pd::phantom;
+  for (int n = 8; n < 16; ++n) {
+    ph::BotGhost& b = ph::g_bots[n - 8];
+    const uint32_t chr = pd::chr::ChrOfMpNumber(base, n);
+    if (!chr || !pd::chr::IsLiveChr(base, chr)) {
+      if (b.ghost.on || b.start.due) b = {};
+      continue;
+    }
+    const bool alive = PdPhantomAlive(base, n);
+    if (b.start.due && (alive || !b.start.on_respawn)) {
+      const ph::Start s = b.start;
+      b.start = {};
+      if (alive && !b.ghost.on) {
+        PdPhantomBotGive(ctx, base, chr);
+        PdPhantomBotSwitch(ctx, base, chr, ph::kHands);
+        b.ghost = {};
+        b.ghost.on = true;
+        b.ghost.applier = s.applier;
+        b.ghost.left60 = ph::g_rules.time * 60.0f;
+        PdPhantomShield(ctx, base, chr, ph::g_rules.shield);
+        REXLOG_INFO("[phantom] {} is the ghost ({}; applier {})", PdSwapName(base, n), s.why,
+                    s.applier >= 0 ? PdSwapName(base, s.applier) : "nobody");
+      }
+    }
+    if (!b.ghost.on) continue;
+    ++b.ghost.frames;
+    if (!alive) {
+      b.ghost = {};
+      REXLOG_INFO("[phantom] {}'s ghost ends: it died", PdSwapName(base, n));
+      continue;
+    }
+    const bool cured = ph::g_watch.ghost == n && ph::g_watch.souls >= ph::g_rules.souls;
+    b.ghost.left60 -= dt60;
+    if (cured) {
+      b.ghost = {};
+      PdPhantomBotRemove(ctx, base, chr);
+      PdPhantomBotSwitch(ctx, base, chr, 1);  // its weapon choice picks its best again
+      REXLOG_INFO("[phantom] {} is cured", PdSwapName(base, n));
+    } else if (b.ghost.left60 <= 0.0f) {
+      const int applier = b.ghost.applier;
+      b.ghost = {};
+      PdPhantomBotRemove(ctx, base, chr);  // so the Hands aren't dropped
+      PdPhantomBotSwitch(ctx, base, chr, 1);
+      PdPhantomTimeUp(ctx, base, chr, applier);
+      REXLOG_INFO("[phantom] {}'s time is up: it dies, the kill {}'s", PdSwapName(base, n),
+                  applier >= 0 ? PdSwapName(base, applier) : "nobody");
+    } else if (!ph::BotHolds(base, n, ph::kHands)) {
+      PdPhantomBotGive(ctx, base, chr);  // (does nothing if it still has them)
+      PdPhantomBotSwitch(ctx, base, chr, ph::kHands);
+    }
+  }
+}
+
+// Loose Wraith Hands (dropped by a simulant that died with them some other way) are deleted on
+// every PC: the props list at g_Vars+1376 (next at +32), a weapon prop with no parent whose
+// object is the Hands.
+void PdPhantomSweepHands(uint8_t* base) {
+  namespace ph = pd::phantom;
+  namespace pl = pd::player;
+  constexpr uint32_t kPropList = 0x82648BF8 + 1376, kPropNext = 32;
+  uint32_t prop = pl::LoadU32(base, kPropList);
+  for (int i = 0; prop && i < 4000; ++i, prop = pl::LoadU32(base, prop + kPropNext)) {
+    if (base[prop] != 4 || pl::LoadU32(base, prop + ph::kPropParent) != 0) continue;
+    const uint32_t obj = pl::LoadU32(base, prop + ph::kPropObj);
+    if (!obj || base[obj + ph::kObjWeaponNum] != ph::kHands) continue;
+    const uint32_t hidden = pl::LoadU32(base, obj + ph::kObjHidden);
+    if (hidden & ph::kHiddenDeleting) continue;
+    pl::StoreU32(base, obj + ph::kObjHidden, hidden | ph::kHiddenDeleting);
+    REXLOG_INFO("[phantom] loose Wraith Hands ({:08X}) deleted", obj);
+  }
+}
+
+}  // namespace
+
+void PdPhantomOutOfObjects(PPCContext& ctx, uint8_t* base, uint32_t me);  // (below)
+bool PdPhantomStep(PPCContext& ctx, uint8_t* base, uint32_t me);          // (below)
+
+// This PC's player's turn of the player tick (PdTestPlayerTick): deaths, orbs, the ghost.
+void PdPhantomPlayerTick(PPCContext& ctx, uint8_t* base) {
+  namespace ph = pd::phantom;
+  namespace pl = pd::player;
+  const uint32_t me = pl::Player(base, 0);
+  if (!me || GuestU32(base, kGVarsMpRunning) == 0) return;
+  const float dt60 = ph::g_dt60;  // not this tick's clock: it is scaled for the ghost's speed
+  const bool alive = PdPhantomAlive(base, 0);
+  PdPhantomDeathsTick(ctx, base);
+  PdPhantomOrbsTick(ctx, base, me);
+  if (pd::chr::RunsSimulants(base)) PdPhantomBotsTick(ctx, base, dt60);
+  if (pl::LoadU32(base, pl::kLevelFrames) % 30 == 0) PdPhantomSweepHands(base);
+
+  // Exorcised (a marked hit reached this PC: PdPhantomHitEntry): this PC's ghost dies at
+  // once, past its shield, the kill the shooter's.
+  {
+    std::vector<ph::Blast> exorcised;
+    exorcised.swap(ph::g_exorcised);
+    for (const ph::Blast& e : exorcised) {
+      if (e.victim == 0 && ph::g_ghost.on && alive) {
+        ph::g_ghost = {};
+        ph::g_remove_hands = true;
+        const uint32_t prop = pl::PropOf(base, me);
+        PdPhantomTimeUp(ctx, base, prop ? GuestU32(base, prop + 4) : 0, e.attacker);
+        REXLOG_INFO("[phantom] we are banished by {}", PdSwapName(base, e.attacker));
+      } else if (e.victim >= 8 && e.victim < 16 && ph::g_bots[e.victim - 8].ghost.on) {
+        const uint32_t chr = pd::chr::ChrOfMpNumber(base, e.victim);
+        ph::g_bots[e.victim - 8].ghost = {};
+        PdPhantomBotRemove(ctx, base, chr);  // so the Hands aren't dropped
+        PdPhantomBotSwitch(ctx, base, chr, 1);
+        PdPhantomTimeUp(ctx, base, chr, e.attacker);
+        REXLOG_INFO("[phantom] {} is banished by {}", PdSwapName(base, e.victim), PdSwapName(base, e.attacker));
+      }
+    }
+  }
+
+  // Becoming the ghost (an orb: at once; the last soul: once alive again).
+  if (ph::g_start.due && (alive || !ph::g_start.on_respawn)) {
+    const ph::Start s = ph::g_start;
+    ph::g_start = {};
+    if (alive && !ph::g_ghost.on) PdPhantomBecome(ctx, base, me, s);
+  }
+
+  if (ph::g_ghost.on) {
+    ++ph::g_ghost.frames;
+    const bool cured = ph::g_watch.ghost == 0 && ph::g_watch.souls >= ph::g_rules.souls;
+    if (!alive) {
+      // Shot dead (or Exorcised): the ghost ends; the Hands go with the inventory.
+      REXLOG_INFO("[phantom] our ghost ends: we died");
+      ph::g_ghost = {};
+      ph::g_remove_hands = true;
+    } else if (cured || ph::g_cure_due) {
+      const int8_t back = ph::g_ghost.prev_weapon;
+      REXLOG_INFO("[phantom] we are {}: weapon {} back", cured ? "cured" : "no longer the ghost", int(back));
+      if (cured) ph::Note("CURED!");
+      ph::g_ghost = {};
+      ph::g_cure_due = false;
+      ph::g_remove_hands = true;
+      PdPhantomEquip(ctx, base, uint8_t(back));
+      // Cured inside a door or an object (the ghost walks through them), where a living
+      // player would be stuck: out to the nearest spot with room (the Swap Mine's search).
+      PdPhantomOutOfObjects(ctx, base, me);
+    } else {
+      ph::g_ghost.left60 -= dt60;
+      ph::g_ghost.step_wait60 = std::max(0.0f, ph::g_ghost.step_wait60 - dt60);
+      if (ph::g_step_pressed && ph::g_rules.step > 0 && ph::g_ghost.step_wait60 <= 0.0f &&
+          PdPhantomStep(ctx, base, me)) {
+        ph::g_ghost.step_wait60 = ph::g_rules.step_cooldown * 60.0f;
+      }
+      if (ph::g_ghost.left60 <= 0.0f) {
+        const int applier = ph::g_ghost.applier;
+        REXLOG_INFO("[phantom] our time is up: we die, the kill {}'s", applier >= 0 ? PdSwapName(base, applier) : "nobody");
+        ph::g_ghost = {};
+        ph::g_remove_hands = true;
+        const uint32_t prop = pl::PropOf(base, me);
+        PdPhantomTimeUp(ctx, base, prop ? GuestU32(base, prop + 4) : 0, applier);
+      } else if (base[me + ph::kPlayerWeapon] != ph::kHands && base[me + ph::kPlayerSwitchTo] != ph::kHands) {
+        // The Hands can't be put away (nor lost: given again if they were).
+        PdPhantomGive(ctx, base, ph::kHands);
+        PdPhantomEquip(ctx, base, ph::kHands);
+      }
+    }
+  }
+  ph::g_step_pressed = false;  // a press while it can't step is dropped
+  ph::g_speed_factor = ph::g_ghost.on && alive ? float(ph::g_rules.speed) / 100.0f : 1.0f;
+  ph::g_hud_step = ph::g_ghost.on && ph::g_rules.step > 0 ? ph::g_ghost.step_wait60 / 60.0f : -1.0f;
+
+
+  // The Hands leave the inventory once out of the hands (or the player is dead).
+  if (ph::g_remove_hands && !ph::g_ghost.on && (!alive || base[me + ph::kPlayerWeapon] != ph::kHands)) {
+    ph::g_remove_hands = false;
+    PdPhantomRemove(ctx, base, ph::kHands);
+    REXLOG_INFO("[phantom] the Hands left the inventory");
+  }
+
+  // The blasts of the ghost's punches that landed (this PC's player's, or its simulants').
+  std::vector<ph::Blast> blasts;
+  blasts.swap(ph::g_blasts);
+  for (const ph::Blast& b : blasts) {
+    const uint32_t prop = PdSwapPropOf(base, b.victim);
+    if (!prop || !PdPhantomAlive(base, b.victim)) continue;
+    pl::Vec at = pl::LoadVec(base, prop + pl::kPropPos);
+    if (b.victim < 8) at.y -= 60.0f;  // a player's prop is at eye height: the chest
+    const bool made = PdPhantomExplode(ctx, base, at, prop, ph::g_rules.punch_blast, b.attacker, kPhantomNoSource);
+    REXLOG_INFO("[phantom] {}'s punch on {}: blast {}{}", PdSwapName(base, b.attacker), PdSwapName(base, b.victim),
+                ph::g_rules.punch_blast, made ? "" : " REFUSED");
+  }
+}
+
+// bwalk_try_delta_nopush's entry (sub_82102520; r7 = checktypes, the collision types a move of
+// the current player is tested against): this PC's ghost (pd_phantom_pass_doors) isn't stopped
+// by doors, windows or objects (pd_phantom.h kWalkPassTypes), only by the level's walls and
+// the bodies. A closed door is walked through, not opened. Doors and windows sit on the
+// portals between rooms, so the rooms the walk finds stay right.
+uint32_t PdPhantomWalkTypes(uint8_t* base, uint32_t types) {
+  namespace ph = pd::phantom;
+  namespace pl = pd::player;
+  if (!ph::g_ghost.on || !ph::g_rules.pass_doors) return types;
+  const uint32_t me = pl::Player(base, 0);
+  if (!me || GuestU32(base, kGVarsCurrentPlayer) != me) return types;
+  return types & ~ph::kWalkPassTypes;
+}
+
+// This PC's player (just cured) inside a door or an object: moved to the nearest spot with room
+// for a standing player (PdSwapFindSpot), if there is one.
+void PdPhantomOutOfObjects(PPCContext& ctx, uint8_t* base, uint32_t me) {
+  namespace pl = pd::player;
+  const uint32_t prop = pl::PropOf(base, me);
+  if (!prop) return;
+  const pl::Vec eye = pl::LoadVec(base, prop + pl::kPropPos);
+  const pl::Vec feet{eye.x, pl::LoadF32(base, me + pl::kManGround), eye.z};
+  if (PdSwapSpaceClear(ctx, base, feet, kSwapInsideReach)) return;
+  const pl::Vec chest{feet.x, feet.y + pd::swap::kChestHeight, feet.z};
+  pl::Vec spot;
+  const bool found = PdSwapFindSpot(ctx, base, feet, chest, kSwapSpotReach, &spot);
+  const bool moved = found && TestTeleport(ctx, base, me, {spot.x, spot.y + pd::swap::kChestHeight, spot.z},
+                                           pl::LoadF32(base, me + pl::kTheta), pl::LoadS16(base, prop + pd::phantom::kPropRooms),
+                                           &spot.y);
+  REXLOG_INFO("[phantom] cured inside something at {:.0f} {:.0f} {:.0f}: {}", feet.x, feet.y, feet.z,
+              moved ? fmt::format("out to {:.0f} {:.0f} {:.0f}", spot.x, spot.y, spot.z) : std::string("no room near, stays"));
+}
+
+// The ghost's phase step (pd_phantom.h, "The phase step"), from this PC's player's tick: the
+// player moves pd_phantom_step units straight ahead (where it faces, level), through whatever
+// is there, onto a floor near its feet's height with room for a standing player; if there is
+// none that far, a little shorter, down to half. The move is the Swap Mine's (TestTeleport:
+// the player's position, rooms and floor; the other PCs see it move as any movement). True if
+// it moved.
+bool PdPhantomStep(PPCContext& ctx, uint8_t* base, uint32_t me) {
+  namespace ph = pd::phantom;
+  namespace pl = pd::player;
+  const uint32_t prop = pl::PropOf(base, me);
+  if (!prop) return false;
+  const pl::Vec eye = pl::LoadVec(base, prop + pl::kPropPos);
+  const pl::Vec feet{eye.x, pl::LoadF32(base, me + pl::kManGround), eye.z};
+  const float theta = pl::LoadF32(base, me + pl::kTheta);  // degrees: 0 = +z, 90 = -x
+  const float rad = theta * 0.017453293f;
+  const float dx = -std::sin(rad), dz = std::cos(rad);
+  for (int i = 0; i < ph::kStepTries; ++i) {
+    const float frac = 1.0f - (1.0f - ph::kStepShortest) * float(i) / float(ph::kStepTries - 1);
+    const float dist = float(ph::g_rules.step) * frac;
+    // The floor under the spot, looked for from a step above the feet (so a floor over the
+    // head, an upper storey, isn't taken).
+    const pl::Vec at{feet.x + dx * dist, feet.y + ph::kStepUp, feet.z + dz * dist};
+    const TestGround g = TestFindGround(ctx, base, at, 0, 0);
+    if (g.room <= 0 || g.ground > feet.y + ph::kStepUp || g.ground < feet.y - ph::kStepDown) continue;
+    const pl::Vec spot{at.x, g.ground, at.z};
+    if (!PdSwapSpaceClear(ctx, base, spot, kSwapSpotReach)) continue;
+    float landed = spot.y;
+    const bool moved = TestTeleport(ctx, base, me, {spot.x, spot.y + pd::swap::kChestHeight, spot.z}, theta, g.room,
+                                    &landed);
+    REXLOG_INFO("[phantom] phase step {:.0f} units: from {:.0f} {:.0f} {:.0f} to {:.0f} {:.0f} {:.0f} (room {}){}", dist,
+                feet.x, feet.y, feet.z, spot.x, spot.y, spot.z, g.room, moved ? "" : " FAILED");
+    if (moved) ph::Note("PHASE", 1.0f);
+    return moved;
+  }
+  REXLOG_INFO("[phantom] phase step: no floor with room ahead of {:.0f} {:.0f} {:.0f} (theta {:.0f})", feet.x, feet.y,
+              feet.z, theta);
+  return false;
+}
+
+// botinv_tick's entry (sub_820CC318, r3 = the chr; the host): a simulant ghost skips its weapon
+// choice, so it keeps the Hands in its hands. True = skip.
+bool PdPhantomBotInvLocked(const uint8_t* base, uint32_t chr) {
+  namespace ph = pd::phantom;
+  if (std::none_of(std::begin(ph::g_bots), std::end(ph::g_bots), [](const ph::BotGhost& b) { return b.ghost.on; })) {
+    return false;
+  }
+  const int n = PdPhantomNumberOfChr(base, chr);
+  return n >= 8 && n < 16 && ph::g_bots[n - 8].ghost.on;
+}
+
+// The death drop (sub_82221C10's loop over the weapons, at 0x82221C94; r31 = the weapon): the
+// Wraith Hands are never dropped (they would lie there as a pickup).
+bool PdPhantomNoDrop(uint32_t weapon) { return weapon == pd::phantom::kHands; }
+
 // ---- Custom weapons (pd_custom_weapons.h) ----------------------------------------
 
 // Makes the custom weapons once, the first time the game thread gets here.
@@ -5135,12 +6357,35 @@ void PdCustomInstall(uint8_t* base) {
   pd::swap::InstallFunctions(base, pd::custom::kWeapons, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
   // The sniper's slow, loud shot and its Thermal Imager (the same shot, another name).
   pd::sniper::InstallFunctions(base, pd::custom::kWeapons, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
+  // The Phantom's Haunt throw and Exorcise shot, and the Wraith Hands' punch.
+  pd::phantom::InstallFunctions(base, pd::custom::kWeapons, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
+  pd::phantom::InstallImpact(base);  // the orb's harmless cyan burst (explosion type 2)
+  {
+    // The orbs' own model, when make_phantom.py's files are in the override folder.
+    const auto& files = pd::fileoverride::Get().files;
+    const bool orb = pd::phantom::InstallOrbModel(
+        base, files.count(pd::phantom::kOrbFile) && files.count(pd::phantom::kOrbMesh));
+    REXLOG_INFO("[phantom] orbs drawn with {}", orb ? "their own model (model 0x1A6 = file 0x293)" : "the remote mine's model");
+    // The cyan fire of its explosions (pd_phantom.h, "Cyan fire"): all 50 slots, or none.
+    const auto& slots = pd::fileoverride::Get().texture_slots;
+    bool fire_slots = true;
+    for (uint32_t i = 0; i < pd::phantom::kFireFrames; ++i) {
+      fire_slots = fire_slots && slots.count(pd::phantom::FireSlot(i)) &&
+                   pd::fileoverride::Get().textures.count(pd::phantom::FireSlot(i));
+    }
+    const bool fire = pd::phantom::InstallFire(base, fire_slots, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
+    REXLOG_INFO("[phantom] explosions drawn {}", fire ? "in cyan fire (texture slots 0xD50-0xD83)" : "tinted (no cyan fire files)");
+  }
+  REXLOG_INFO("[phantom] functions: Haunt {:08X}, Exorcise {:08X}, Wraith Strike {:08X}", pd::phantom::g_func_haunt,
+              pd::phantom::g_func_exorcise, pd::phantom::g_func_punch);
   // Power, fire rate and clip (pd_weapon_tuning.h): every custom weapon's own primary
   // (Chronos's charge shot too) and its own ammo definition, copied from its base
   // weapon's where it still shares them, so changing them leaves the base weapon alone.
   const auto alloc = [memory](uint32_t size) { return memory->SystemHeapAlloc(size); };
   for (const pd::custom::Weapon& w : pd::custom::kList) {
-    pd::tuning::OwnFunction(base, w.number, 0, alloc);
+    // The Phantom's throw and the Hands' punch are their own copies already, with nothing to
+    // tune (Apply writes shot timings: in a throw or a melee function those bytes are others).
+    if (w.number != pd::phantom::kWeapon && w.number != pd::phantom::kHands) pd::tuning::OwnFunction(base, w.number, 0, alloc);
     pd::tuning::OwnAmmo(base, w.number, alloc);
   }
   pd::tuning::OwnFunction(base, pd::slow::kWeaponSlow, 1, alloc);
@@ -5181,6 +6426,8 @@ void PdTuningFrame(uint8_t* base) {
   set(pd::cham::kWeapon, pd::cham::g_rules.power, pd::cham::g_rules.fire_rate, pd::cham::g_rules.clip);
   set(pd::swap::kWeapon, 100, 100, 0);  // the Swap Mine: as made (a throw has nothing to tune)
   set(pd::sniper::kWeapon, pd::sniper::g_rules.power, pd::sniper::g_rules.fire_rate, pd::sniper::g_rules.clip);
+  set(pd::phantom::kWeapon, 100, 100, 1);  // the Phantom: one orb in the clip (hard to land on purpose)
+  set(pd::phantom::kHands, 100, 100, 0);   // the Hands: as made
   if (pd::custom::g_installed) tuning::Apply(base);
 }
 
@@ -5716,6 +6963,7 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   PdSlowBotsTick(ctx, base);    // Chronos on simulants (host)
   PdSimsBotsTick(ctx, base);    // simulant behaviours (host)
   PdSwapPlayerTick(ctx, base);  // the Swap Mine: teleports, blasts, swaps
+  PdPhantomPlayerTick(ctx, base);  // the Phantom: orbs, the ghost, souls
   PdSnipeTrailTick(ctx, base);  // the sniper's heat trails (Thermal)
   PdMapMechanicsTick(ctx, base);  // custom maps: teleporters, jump pads, zones
 
@@ -6121,6 +7369,7 @@ void PdNoteGameFrame(uint8_t* base) {
   PdSlowFrame(base);
   PdChamFrame(base);
   PdSwapFrame(base);
+  PdPhantomFrame(base);
   PdSnipeFrame(base);
   PdTuningFrame(base);
   PdFileOverrideNetFrame();
