@@ -22,6 +22,7 @@
 #include "pd_chameleon.h"       // the Chameleon
 #include "pd_sniper.h"          // the sniper's camo (it shares the Chameleon's cloak hooks)
 #include "pd_swap.h"            // the Swap Mine
+#include "pd_phantom.h"         // the Phantom and its Wraith Hands
 #include "pd_file_override.h"   // custom gun models: loose files over packed ones
 #include "pd_perfect_heads.h"   // photo faces as Perfect Heads
 #include "pd_chr.h"             // simulants
@@ -94,6 +95,20 @@ void PdSlowHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, u
 bool PdSwapPress(uint8_t* base, uint32_t player);
 uint32_t PdSwapCredit(uint8_t* base, uint32_t shooter);
 void PdSwapMineMade(uint8_t* base, uint32_t obj);
+void PdPhantomOrbMade(uint8_t* base, uint32_t obj);
+void PdPhantomOrbMoved(uint8_t* base, uint32_t obj);
+bool PdPhantomThrowVelocity(PPCContext& ctx, uint8_t* base, uint32_t sp, uint32_t gset, pd::player::Vec* velocity);
+bool PdPhantomNoDrop(uint32_t weapon);
+bool PdPhantomBotInvLocked(const uint8_t* base, uint32_t chr);
+uint32_t PdPhantomWalkTypes(uint8_t* base, uint32_t types);
+void PdPhantomDeathRecord(uint8_t* base, int32_t attacker, int32_t victim);
+double PdPhantomDamage(uint8_t* base, uint32_t chr, uint32_t gset, uint32_t attacker_prop, double damage);
+bool PdPhantomBlastImmune(const uint8_t* base, uint32_t chr);
+int32_t PdPhantomAlpha(const uint8_t* base, uint32_t chr, int32_t alpha);
+bool PdPhantomOnRadar(const uint8_t* base, uint32_t chr);
+uint32_t PdPhantomBlastColour(const uint8_t* base, uint32_t exp, uint32_t colour);
+uint32_t PdPhantomFireTable(PPCContext& ctx, uint8_t* base, uint32_t exp, uint32_t table);
+void PdPhantomWantFire(PPCContext& ctx, uint8_t* base);
 uint32_t PdSwapPickupAmount(const uint8_t* base, uint32_t obj, uint32_t rounds);
 uint32_t PdSlowChargeDrain(uint8_t* base, uint32_t hand, uint32_t loaded, uint32_t level);
 void PdSlowMoveClock(uint8_t* base);
@@ -1029,6 +1044,10 @@ void PdHookRicoHandBeams(PPCRegister& r25, PPCRegister& r28, PPCRegister& r30) {
   // A Chameleon shot: its beams are noted and drawn as Laser beams (pd_chameleon.h, "Tracers").
   pd::cham::g_filling = r25.u32 == pd::cham::kWeapon;
   if (pd::cham::g_filling) r25.u64 = pd::cham::kBeamTextureWeapon;
+  // Exorcise (the Phantom's only shot that makes a tracer): cyan Laser beams (pd_phantom.h,
+  // "Exorcise's tracer").
+  pd::phantom::g_tracer_filling = r25.u32 == pd::phantom::kWeapon;
+  if (pd::phantom::g_tracer_filling) r25.u64 = pd::phantom::kTracerTextureWeapon;
   // A Slow Gun shot (r30 = the hand number): its beams are noted with the shot's charge
   // and drawn with the blue texture (pd_slow.h, "Tracers").
   slow::g_filling = r25.u32 == slow::kWeaponSlow;
@@ -1044,6 +1063,7 @@ void PdHookRicoHandBeamsDone() {
   pd::ricochet::g_filling = false;
   pd::slow::g_filling = false;
   pd::cham::g_filling = false;
+  pd::phantom::g_tracer_filling = false;
 }
 
 // beam_create (sub_82182130) after its stack frame (r3 = the beam being filled):
@@ -1052,6 +1072,7 @@ void PdHookRicoBeamCreate(PPCRegister& r3) {
   namespace rico = pd::ricochet;
   pd::slow::NoteBeam(r3.u32);
   pd::cham::NoteBeam(r3.u32);
+  pd::phantom::NoteTracer(r3.u32);
   if (rico::g_filling) {
     rico::g_beams.insert(r3.u32);
   } else {
@@ -1077,6 +1098,24 @@ void PdHookRicoBeamColour(PPCRegister& r25, PPCRegister& r29, PPCRegister& f29) 
     base[r25.u32 + 2] = uint8_t(pd::slow::g_beam_colour);
     base[r25.u32 + 3] = 0xFF;
     f29.f64 = f29.f64 * width;
+    return;
+  }
+  // A Phantom orb's ray (pd_phantom.h, "The ray"): the Phantom's cyan, opaque, and wide.
+  if (pd::phantom::IsRay(r29.u32)) {
+    base[r25.u32] = uint8_t(pd::phantom::kRayColour >> 16);
+    base[r25.u32 + 1] = uint8_t(pd::phantom::kRayColour >> 8);
+    base[r25.u32 + 2] = uint8_t(pd::phantom::kRayColour);
+    base[r25.u32 + 3] = 0xFF;
+    f29.f64 = f29.f64 * double(pd::phantom::g_ray_width) / 100.0;
+    return;
+  }
+  // Exorcise's tracer: the Phantom's cyan, opaque, pd_phantom_exorcise_width.
+  if (pd::phantom::IsTracer(r29.u32)) {
+    base[r25.u32] = uint8_t(pd::phantom::kTracerColour >> 16);
+    base[r25.u32 + 1] = uint8_t(pd::phantom::kTracerColour >> 8);
+    base[r25.u32 + 2] = uint8_t(pd::phantom::kTracerColour);
+    base[r25.u32 + 3] = 0xFF;
+    f29.f64 = f29.f64 * double(pd::phantom::g_tracer_width) / 100.0;
     return;
   }
   // A Chameleon tracer: its colour, opaque, and its width.
@@ -1119,6 +1158,7 @@ void PdHookCustomPower(PPCRegister& r3, PPCRegister& r6, PPCRegister& r7, PPCReg
   f1.f64 = PdSnipeCamoDamage(HookBase(), r3.u32, f1.f64);  // a sniper in camo takes more
   f1.f64 = PdCustomPower(HookBase(), r6.u32, f1.f64);
   PdSimsNoteDamage(HookBase(), r3.u32, r7.u32);
+  f1.f64 = PdPhantomDamage(HookBase(), r3.u32, r6.u32, r7.u32, f1.f64);  // Exorcise; a ghost's punch
 }
 
 // shot_calculate_hits (sub_821FBAA8) on a Laser Stream's path, just after it loaded the
@@ -1130,6 +1170,8 @@ void PdHookRicoStreamRange(PPCRegister& f27) { f27.f64 = PdRicoStreamRange(HookB
 // chr_damage just before it sends a player hit (`bl sub_822ABD68` at 0x8212A598; r9 =
 // the disarm flag, r10 = the blur code, r22 = the gset): a Slow Gun hit sends its mark.
 void PdHookSlowHitSend(PPCRegister& r3, PPCRegister& r4, PPCRegister& r9, PPCRegister& r10, PPCRegister& r22) {
+  uint32_t attacker = r3.u32;
+  r3.u64 = attacker;
   uint32_t disarm = r9.u32, blur_code = r10.u32;
   PdSlowHitSend(HookBase(), r22.u32, &disarm, &blur_code, r3.u32, r4.u32);
   r9.u64 = disarm;
@@ -1171,9 +1213,14 @@ void PdHookSlowAsMauler(PPCRegister& weapon) {
 // per address (a second toml entry at the same address silently replaces the first).
 //   - Chronos: one clip of its own ammo type.
 //   - Swap Mine: pd_swap_pickup_mines (main.cpp PdSwapPickupAmount).
+//   - Phantom: pd_phantom_pickup_orbs (its orbs are rockets, whose pickup gives more).
 void PdHookPickupAmount(PPCRegister& r3, PPCRegister& r31) {
   if (r31.u32 != 0 && HookBase()[r31.u32 + 92] == pd::slow::kWeaponSlow) {
     r3.u64 = uint32_t(pd::slow::g_rules.clip);  // a Chronos pickup gives one clip
+    return;
+  }
+  if (r31.u32 != 0 && HookBase()[r31.u32 + 92] == pd::phantom::kWeapon) {
+    r3.u64 = uint32_t(pd::phantom::g_rules.pickup_orbs);  // a Phantom pickup: pd_phantom_pickup_orbs
     return;
   }
   r3.u64 = PdSwapPickupAmount(HookBase(), r31.u32, r3.u32);  // unchanged unless a Swap Mine
@@ -1207,17 +1254,30 @@ bool PdHookChamSkipWalls(PPCRegister& r1) { return HookBase()[r1.u32 + 328] == p
 
 // bgun_tick_gameplay2 (sub_8217CD40) where the X-ray scanner is found off (0x8217CE50; r31 =
 // the player): a Chameleon holder takes the scanner's branch (0x8217CE00), the X-ray view.
-bool PdHookChamXray(PPCRegister& r31) { return pd::cham::Holds(HookBase(), r31.u32); }
+// The Phantom's ghost with pd_phantom_ghost_view = xray takes it too (pd_phantom.h, "The ghost's view").
+bool PdPhantomGhostSees(const uint8_t* base, uint32_t player, pd::phantom::GhostView view) {
+  return pd::phantom::g_ghost_view == view && pd::phantom::g_ghost.on && pd::cham::IsLocalPlayer(base, player);
+}
+bool PdHookChamXray(PPCRegister& r31) {
+  return pd::cham::Holds(HookBase(), r31.u32) || PdPhantomGhostSees(HookBase(), r31.u32, pd::phantom::GhostView::kXray);
+}
 
 // The gun renderer (sub_821761F8) skips the gun in X-ray mode (0x8217627C; r26 = the
 // player): a Chameleon holder's gun is drawn anyway (0x821762C0).
-bool PdHookChamShowGun(PPCRegister& r26) { return pd::cham::Holds(HookBase(), r26.u32); }
+bool PdHookChamShowGun(PPCRegister& r26) {
+  return pd::cham::Holds(HookBase(), r26.u32) || PdPhantomGhostSees(HookBase(), r26.u32, pd::phantom::GhostView::kXray);
+}
 
 // ... after the view is set (0x8217CECC): the Farsight's X-ray colours, if chosen.
 void PdHookChamXrayColours(PPCRegister& r31) {
   namespace cham = pd::cham;
   uint8_t* base = HookBase();
   const uint32_t player = r31.u32;
+  if (PdPhantomGhostSees(base, player, pd::phantom::GhostView::kXray) && base[player + cham::kPlayerVisionMode + 1] == 1) {
+    std::memcpy(base + player + cham::kPlayerEcol, pd::phantom::kXrayEcol, 3);  // the ghost's cyan X-ray
+    std::memcpy(base + player + cham::kPlayerEpcol, pd::phantom::kXrayEpcol, 3);
+    return;
+  }
   if (!cham::g_farsight_colours || !cham::Holds(base, player)) return;
   if (base[player + cham::kPlayerVisionMode + 1] != 1) return;  // u16 visionmode: X-ray = 1
   static const uint8_t kEcol[3] = {16, 24, 8}, kEpcol[3] = {0, 1, 2};  // the Farsight's (bondgun.c ~8016)
@@ -1232,10 +1292,12 @@ void PdHookChamXrayColours(PPCRegister& r31) {
 void PdHookChamXrayRange(PPCRegister& f1, PPCRegister& r29) {
   namespace cham = pd::cham;
   uint8_t* base = HookBase();
-  if (!cham::Holds(base, r29.u32)) return;
+  // The Phantom's ghost in its X-ray view: pd_phantom_xray_range instead.
+  const bool ghost = PdPhantomGhostSees(base, r29.u32, pd::phantom::GhostView::kXray);
+  if (!ghost && !cham::Holds(base, r29.u32)) return;
   const uint32_t at = r29.u32 + cham::kPlayerXrayPropDist;
   const float stage = pd::player::LoadF32(base, at);
-  const float range = float(cham::g_rules.xray_range);
+  const float range = float(ghost ? pd::phantom::g_xray_range : cham::g_rules.xray_range);
   f1.f64 = f1.f64 - stage + range;
   pd::player::StoreF32(base, at, range);
 }
@@ -1257,7 +1319,10 @@ void PdHookChamCloak(PPCRegister& r31) {
     sniper::g_local_camo = camo;
   }
   sniper::g_camo = camo;  // for the RCP120 check just after, in the same tick
-  if (!cham::Holds(base, r31.u32) && !camo) return;
+  // The Phantom's ghost (whoever holds the Wraith Hands) is cloaked too, all the time
+  // (pd_phantom_cloak 0 = not at all).
+  const bool ghost = base[r31.u32 + pd::phantom::kPlayerWeapon] == pd::phantom::kHands && pd::phantom::g_rules.cloak > 0;
+  if (!cham::Holds(base, r31.u32) && !camo && !ghost) return;
   const uint32_t at = r31.u32 + cham::kPlayerDevices;
   pd::player::StoreU32(base, at, pd::player::LoadU32(base, at) | cham::kDeviceCloakRcp120);
 }
@@ -1267,6 +1332,7 @@ void PdHookChamCloak(PPCRegister& r31) {
 // 0x8217D0D4). Any other weapon gets there as before (so a weapon change ends the cloak).
 // A sniper in camo jumps too; without the camo the game turns its device off.
 bool PdHookChamKeepCloak(PPCRegister& r11) {
+  if (r11.u32 == pd::phantom::kHands && pd::phantom::g_rules.cloak > 0) return true;  // the ghost
   return r11.u32 == pd::cham::kWeapon || (r11.u32 == pd::sniper::kWeapon && pd::sniper::g_camo);
 }
 
@@ -1275,6 +1341,7 @@ bool PdHookChamKeepCloak(PPCRegister& r11) {
 // The sniper too (its device is only on in camo).
 void PdHookChamAsRcp(PPCRegister& r9) {
   if (r9.u32 == pd::cham::kWeapon || r9.u32 == pd::sniper::kWeapon) r9.u64 = pd::cham::kRcp120;
+  if (r9.u32 == pd::phantom::kHands && pd::phantom::g_rules.cloak > 0) r9.u64 = pd::cham::kRcp120;  // the ghost
 }
 
 // chr_uncloak_temporarily (sub_82108B90) as it sets the reveal (`sth r11,730(r31)` at
@@ -1283,6 +1350,11 @@ void PdHookChamReveal(PPCRegister& r11, PPCRegister& r31) {
   namespace cham = pd::cham;
   uint8_t* base = HookBase();
   const int n = cham::PlayerNumberOfChr(base, r31.u32);
+  // The Phantom's ghost never shows: its punches don't uncloak it.
+  if (n >= 0 && base[pd::player::Player(base, n) + pd::phantom::kPlayerWeapon] == pd::phantom::kHands) {
+    r11.u64 = 0;
+    return;
+  }
   const bool holds = n >= 0 ? cham::Holds(base, pd::player::Player(base, n)) : cham::BotHolds(base, r31.u32);
   if (!holds) return;
   r11.u64 = uint32_t(std::max(1, cham::g_rules.reveal_ms * 60 / 1000));
@@ -1303,8 +1375,9 @@ void PdHookChamAttack(PPCRegister& r26, PPCRegister& r27, PPCRegister& r31) {
 
 // The radar (sub_821F5D10) where it skips a cloaked player (0x821F5FBC; r9 = the cloak
 // bit): during this PC's Sonar Pulse every player shows on the radar, cloaked or not.
-void PdHookChamRadar(PPCRegister& r9) {
-  if (pd::cham::g_sonar_left60 > 0.0f) r9.u64 = 0;
+// r11 = the chr: the Phantom's ghost always shows (main.cpp PdPhantomOnRadar).
+void PdHookChamRadar(PPCRegister& r9, PPCRegister& r11) {
+  if (pd::cham::g_sonar_left60 > 0.0f || PdPhantomOnRadar(HookBase(), r11.u32)) r9.u64 = 0;
 }
 
 // chr_get_cloak_alpha (sub_821092E8; r3 = the chr at its start, the alpha at its end,
@@ -1317,6 +1390,7 @@ void PdHookChamCloakAlpha(PPCRegister& r3) {
   uint8_t* base = HookBase();
   int32_t alpha = pd::cham::CloakAlpha(base, cham_alpha_chr, int32_t(r3.u32));
   alpha = pd::sniper::CamoAlpha(base, pd::sniper::g_rules, cham_alpha_chr, alpha);  // the sniper's camo
+  alpha = PdPhantomAlpha(base, cham_alpha_chr, alpha);  // the ghost is always partly see-through
   r3.u64 = uint32_t(alpha);
 }
 
@@ -1513,6 +1587,17 @@ void PdHookCustomAsBase(PPCRegister& weapon) {
   weapon.u64 = pd::custom::AsBase(weapon.u32);
 }
 
+// bgun_create_fx's tracer switch (r26 from 0x82174E38): as PdHookCustomAsBase, but the Phantom
+// answers as the Falcon, so Exorcise (a copy of the Falcon's shot) gets a tracer (pd_phantom.h,
+// "Exorcise's tracer"); its base, the Rocket Launcher, has none.
+void PdHookBeamAsBase(PPCRegister& weapon) {
+  if (weapon.u32 == pd::phantom::kWeapon) {
+    weapon.u64 = pd::phantom::kTracerAsWeapon;
+    return;
+  }
+  PdHookCustomAsBase(weapon);
+}
+
 // ---- Simulants with custom weapons ---------------------------------------------------
 
 // A weapon check on the simulants' fire path (bot_tick_unpaused, chr_shoot,
@@ -1596,7 +1681,105 @@ void PdHookSwapCredit(PPCRegister& r3) { r3.u64 = PdSwapCredit(HookBase(), r3.u3
 
 // The thrown-projectile maker sub_821709E8 at its end (0x82170CE8, r30 = the object it made,
 // 0 = none; every PC, for every throw): a Swap Mine joins the list (main.cpp PdSwapMineMade).
-void PdHookSwapMineMade(PPCRegister& r30) { PdSwapMineMade(HookBase(), r30.u32); }
+// The death drop's loop over the weapons (sub_82221C10 at 0x82221C94; r31 = the weapon): the
+// Wraith Hands are skipped (main.cpp PdPhantomNoDrop): true jumps to the loop's next weapon.
+bool PdHookPhantomNoDrop(PPCRegister& r31) { return PdPhantomNoDrop(r31.u32); }
+
+// ---- The Phantom (pd_phantom.h) ------------------------------------------------------------
+
+// bwalk_try_delta_nopush's entry (sub_82102520; r7 = the collision types to test a move of the
+// current player against): this PC's ghost walks through doors, windows and objects
+// (PdPhantomWalkTypes).
+void PdHookPhantomWalkTypes(PPCRegister& r7) { r7.u64 = PdPhantomWalkTypes(HookBase(), r7.u32); }
+
+// mpstats_record_death's entry (sub_82181D88: r3 = the attacker's chr index, r4 = the victim's).
+void PdHookPhantomDeath(PPCRegister& r3, PPCRegister& r4) {
+  PdPhantomDeathRecord(HookBase(), int32_t(r3.u32), int32_t(r4.u32));
+}
+
+// botinv_tick's entry (sub_820CC318, r3 = the chr): a simulant ghost skips its weapon choice
+// (main.cpp PdPhantomBotInvLocked): true returns at once.
+bool PdHookPhantomBotInvTick(PPCRegister& r3) { return PdPhantomBotInvLocked(HookBase(), r3.u32); }
+
+// chr_damage_by_explosion's entry (sub_8212DF58, r3 = the chr): the ghost takes no harm from
+// explosions (main.cpp PdPhantomBlastImmune): true returns at once.
+bool PdHookPhantomBlast(PPCRegister& r3) { return PdPhantomBlastImmune(HookBase(), r3.u32); }
+
+// The input tick (sub_820F2988) just before it calls bgun_tick_gameplay (0x820F418C): while the
+// current player holds the Wraith Hands, their function bit (the player config's gunfuncs, at
+// the Hands' spare bit: pd_custom_weapons.h FuncBitWeapon) is cleared, so a press of the
+// function button never reaches the gun (no switch, so the knife's flip never plays).
+// bgun_create_thrown_projectile (sub_8217EEA8) just before it makes the projectile (0x8217F328;
+// r1 = its stack, r27 = the gset): a Phantom orb's velocity becomes a straight line along the
+// aim at the rules' orb speed (main.cpp PdPhantomThrowVelocity). The velocity is on the stack
+// (112(r1), for the projectile) and in f30/f31/f29 (x/y/z, kept for the network message the
+// function sends at its end, sub_822ABC28): both are set.
+void PdHookPhantomThrow(PPCRegister& r1, PPCRegister& r27, PPCRegister& f29, PPCRegister& f30, PPCRegister& f31) {
+  pd::player::Vec v;
+  if (!PdPhantomThrowVelocity(HookContext(), HookBase(), r1.u32, r27.u32, &v)) return;
+  f30.f64 = v.x;
+  f31.f64 = v.y;
+  f29.f64 = v.z;
+}
+
+// The level render (sub_8218AB68) at its Slayer-view check (`cmplwi r10,2` on visionmode,
+// 0x8218BA40; r11 = the current player): this PC's ghost gets the Slayer's interlace picture
+// (true jumps into that branch, 0x8218BA48), in cyan (PdHookPhantomViewColour).
+bool PdHookPhantomSlayerView(PPCRegister& r11) {
+  pd::phantom::g_view_drawing = PdPhantomGhostSees(HookBase(), r11.u32, pd::phantom::GhostView::kSlayer);
+  return pd::phantom::g_view_drawing;
+}
+
+// The Slayer interlace (sub_82156898) as it sets a band's colour (gDPSetEnvColor at
+// 0x82156A60, r4 = RGBA): the ghost's bands are cyan and pale cyan instead of yellow.
+void PdHookPhantomViewColour(PPCRegister& r4) {
+  if (!pd::phantom::g_view_drawing) return;
+  r4.u64 = r4.u32 == pd::phantom::kSlayerBandA ? pd::phantom::kViewBandA : pd::phantom::kViewBandB;
+}
+
+void PdHookPhantomKeepFunction() {
+  namespace pl = pd::player;
+  uint8_t* base = HookBase();
+  const uint32_t player = pl::LoadU32(base, pd::phantom::kGVarsCurrentPlayer);
+  if (!player || int8_t(base[player + pd::phantom::kPlayerWeapon]) != int8_t(pd::phantom::kHands)) return;
+  const int i = pd::custom::IndexOf(pd::phantom::kHands);
+  const uint32_t stats = pl::LoadU32(base, pd::phantom::kGVarsCurrentPlayer + 4);  // currentplayerstats
+  if (i < 0 || !stats) return;
+  const int w = pd::custom::FuncBitWeapon(i) - 1;                 // the bit's position
+  const uint32_t mpindex = pl::LoadU32(base, stats + 112);       // the player's config
+  const uint32_t at = pl::kConfigs + mpindex * pl::kConfigSize + 199 + uint32_t(w >> 3);
+  const uint8_t bit = uint8_t(1u << (w & 7));
+  // The bit is cleared every frame, so finding it set means the button was just pressed: the
+  // phase step (main.cpp PdPhantomStep, in this player's tick). Only this PC's own player.
+  if ((base[at] & bit) && player == pl::Player(base, 0)) pd::phantom::g_step_pressed = true;
+  base[at] &= uint8_t(~bit);
+}
+
+// explosion_render (sub_8214A1A8) as it stores its colour word (`stw r11,0(r30)` at
+// 0x8214A48C; r11 = the colour, r23 = the explosion): a ghost's blast is pale cyan.
+void PdHookPhantomBlastColour(PPCRegister& r11, PPCRegister& r23) {
+  r11.u64 = PdPhantomBlastColour(HookBase(), r23.u32, r11.u32);
+}
+
+// The object tick sub_82227B30 right after an object's projectile tick (0x822284B4, r26 = the
+// object): a Phantom orb that hit something is hidden and stopped at once (main.cpp).
+void PdHookPhantomOrbMoved(PPCRegister& r26) { PdPhantomOrbMoved(HookBase(), r26.u32); }
+
+// explosion_render (sub_8214A1A8) just after each load of the fire table's pointer
+// (`lwz r11,-26204(r26)` at 0x8214A500 and 0x8214A51C; r23 = the explosion): the Phantom's
+// explosions take the cyan fire's table (main.cpp PdPhantomFireTable).
+void PdHookPhantomFireTable(PPCRegister& r11, PPCRegister& r23) {
+  r11.u64 = PdPhantomFireTable(HookContext(), HookBase(), r23.u32, r11.u32);
+}
+
+// The stage's texture setup sub_8224B310, just after its loop over the fire's 50 frames
+// (0x8224B4F0): the Phantom's cyan frames are loaded (main.cpp PdPhantomWantFire).
+void PdHookPhantomFireWanted() { PdPhantomWantFire(HookContext(), HookBase()); }
+
+void PdHookSwapMineMade(PPCRegister& r30) {
+  PdSwapMineMade(HookBase(), r30.u32);
+  PdPhantomOrbMade(HookBase(), r30.u32);  // a Phantom orb (main.cpp, "The Phantom")
+}
 
 // sub_8220C778 (the ammo pickup message's name) just before its lookup call (0x8220C830;
 // r8 = the ammo-name table): the copy with the Swap Mine's row (pd_swap.h BuildAmmoNames).
@@ -1616,7 +1799,9 @@ void PdHookSwapLocalThrow() { pd::swap::g_local_throw_frame = pd::player::LoadU3
 void PdHookSwapBotCollect(PPCRegister& r10, PPCRegister& r11) {
   namespace swap = pd::swap;
   const uint8_t* base = HookBase();
-  if (r11.u32 != swap::kWeapon) return;
+  // A Phantom orb too (flagged uncollectable when thrown: main.cpp PdPhantomOrbMade): its
+  // simulant thrower took each one straight back (the Cuckoo's cuckoo-bots, b82488c).
+  if (r11.u32 != swap::kWeapon && r11.u32 != pd::phantom::kWeapon) return;
   if (pd::player::LoadU32(base, r10.u32 + swap::kObjFlags) & swap::kObjFlagUncollectable) r11.u64 = 34;  // remote mine
 }
 

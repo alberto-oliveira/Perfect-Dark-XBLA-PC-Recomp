@@ -1,0 +1,47 @@
+# Scenario "phantom-r1", client: made the ghost by the host's orb, can't put the Hands away,
+# punches the host dead (its soul: cured); then watches the host's ghost run out of time.
+# Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 5000
+tp -850 -600 602
+look 270 0
+wait 500
+signal placed
+waitsignal orbed 1 60
+wait 1000
+pos client-ghost
+shot r1-client-ghost
+equip 1                      # the Hands can't be put away
+wait 1500
+pos client-after-switch
+log phantom-r1: (A) the ghost punches the host
+tp near Zqhost 60
+aimat Zqhost -40
+wait 200
+trig 0 255 100
+wait 700
+aimat Zqhost -40
+trig 0 255 100
+wait 700
+aimat Zqhost -40
+trig 0 255 100
+wait 700
+aimat Zqhost -40
+trig 0 255 100
+wait 700
+aimat Zqhost -40
+trig 0 255 100
+wait 1500
+pos client-after-punches
+shot r1-client-cured
+signal punched
+waitsignal host-ghost 1 60
+pos client-sees-ghost
+shot r1-client-sees-ghost
+wait 14000
+pos client-after-time-up
+waitsignal done 1 60
+log phantom-r1: END

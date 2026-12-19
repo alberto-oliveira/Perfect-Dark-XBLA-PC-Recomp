@@ -1,0 +1,61 @@
+# Scenario "phantom-bots" (2 copies + 1 MeatSim): the Phantom and simulants (the host's).
+# A 15 s clock, 2 souls.
+# (1) The simulant is made the ghost (an orb at a moving simulant mostly misses, so the TEMP
+#     cvar pd_phantom_test_haunt_bot does it: "simulant 0 is the ghost (TEMP test; applier
+#     Zqhost)" on the host, "ghost: simulant 0" on both PCs): it holds the Wraith Hands (bots:
+#     weapon 69), keeps them, and hunts with punches; its kills are souls; when its time is
+#     up it dies, credited to the host.
+# (2) The weapon slots are all Phantoms: the simulant picks one up and throws its own orbs
+#     ("thrown by simulant 0"; its orbs break on what they hit), 40 s of play.
+# Read: [phantom] lines and `bots` on the host; [phantom] lines on the client. Runs after
+# lobby-host.txt.
+
+cvar pd_phantom_time 15
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+
+cvar pd_mp_weapons 53,53,53,53,53,53,53,53,53,53
+# The 6 weapon slots: all Phantoms (table index 53 = 0x35), so the simulant fetches them.
+pokeb 826418B0 35
+pokeb 826418B1 35
+pokeb 826418B2 35
+pokeb 826418B3 35
+pokeb 826418B4 35
+pokeb 826418B5 35
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Ready / Start
+waitmenu none 60
+wait 5000
+give 0x43
+equip 0x43
+wait 3000
+log phantom-bots: (1) the simulant is made the ghost (TEMP cvar pd_phantom_test_haunt_bot)
+cvar pd_phantom_test_haunt_bot 0
+wait 2000
+bots H-orbed
+wait 7000
+bots H-mid
+wait 10000
+bots H-after
+signal one-done
+log phantom-bots: (2) play
+wait 40000
+bots H-end
+signal done
+wait 2000
+log phantom-bots: END

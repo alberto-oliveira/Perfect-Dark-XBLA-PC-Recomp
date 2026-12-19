@@ -1,0 +1,80 @@
+# Scenario "phantom-doors" (2 copies): the ghost walks through doors, windows and objects, not
+# walls (docs/plans/phantom.md, "Rebase on the Rocket Launcher, doors and the phase step", 3),
+# on the Atrium (custom map, Arena row 27, stage 0x3A; custom-atrium's places).
+# Game theta: 0 = +z (north), 90 = -x (west), 180 = -z (south), 270 = +x (east).
+#   (A) living: the manual door north of the north-west corner (x -1470) stops the host.
+#   (B) the ghost (the client's orb): the same walk goes through the closed door.
+#   (C) the ghost walks south off the north balcony through its west glass pane (x -700..-250,
+#       upper floor 440) and drops into the courtyard.
+#   (D) the ghost stops inside the manual door and is cured there (TEMP cvar
+#       pd_phantom_test_cure): it is moved out ("cured inside something ... out to").
+# Read: the track and pos lines, the shots. Runs after lobby-host.txt.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choose 825DDF58 27        # Atrium
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 58 30
+wait 3000
+log phantom-doors: (A) living, into the manual door
+tp -1470 50 1750 0
+look 0 0
+wait 500
+track 10
+stick 0 32000 1200
+track off
+pos living-at-door
+shot doors-living
+tp -1470 50 1650 0
+look 180 0
+wait 500
+signal placed
+waitsignal orbed 1 60
+wait 1500
+pos host-ghost
+log phantom-doors: (B) the ghost, the same walk
+tp -1470 50 1750 0
+look 0 0
+wait 500
+track 10
+stick 0 32000 1200
+track off
+pos ghost-walk
+shot doors-ghost
+log phantom-doors: (C) the ghost through the balcony glass
+tp -475 490 1250 180
+look 180 -5
+wait 500
+track 10
+stick 0 32000 1500
+wait 1000
+track off
+pos ghost-glass
+shot doors-glass
+log phantom-doors: (D) inside the manual door, cured there
+tp -1470 50 1750 0
+look 0 0
+wait 500
+until z > 1950 60
+stick 0 20000 60
+end
+pos in-door
+shot doors-in-door
+cvar pd_phantom_test_cure true
+wait 1500
+pos after-cure
+shot doors-after-cure
+signal done
+wait 2000
+log phantom-doors: END

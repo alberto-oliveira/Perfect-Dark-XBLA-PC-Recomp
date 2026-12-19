@@ -1,0 +1,41 @@
+# Scenario "phantom-skin", client: looks at the host's launcher and its orb, then holds the
+# Wraith Hands (haunted by the host). Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 5000
+tp -850 -600 602
+look 270 0
+wait 500
+signal placed
+waitsignal held 1 60
+tp near Zqhost 140
+aimat Zqhost -30
+wait 1200
+shot skin-client-sees-launcher
+tp -850 -600 602
+look 270 0
+wait 800
+signal seen
+waitsignal orb 1 60
+shot skin-client-sees-orb
+wait 250
+shot skin-client-sees-orb-2
+signal seen-orb
+waitsignal haunted 1 60
+wait 1500
+pos client-ghost
+look 270 0
+wait 800
+shot skin-client-hands
+log phantom-skin: the function button with the Hands (no flip: they have one function)
+btn rb
+wait 250
+shot skin-client-hands-rb
+wait 900
+shot skin-client-hands-rb-after
+pos client-after-rb
+signal hands
+waitsignal done 1 60
+log phantom-skin: END

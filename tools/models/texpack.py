@@ -6,7 +6,7 @@
 #                        [--slot <donor hex>]   (number takes the donor's format and size)
 #
 # The PNG must have the texture's stored size (textures.py / textures.json list it).
-# Formats: 18 DXT1, 20 DXT5 (a simple bounding-box encoder: fine for tests and flat art,
+# Formats: 18 DXT1, 19 DXT3, 20 DXT5 (a simple bounding-box encoder: fine for tests and flat art,
 # not the best quality), 6 8888 (tiled). This is the inverse of textures.py.
 import os, struct, sys, zlib
 
@@ -87,6 +87,14 @@ def dxt5_alpha_block(px):
     return bytes([a0, a1]) + bits.to_bytes(6, 'little')
 
 
+def dxt3_alpha_block(px):
+    """8 bytes of DXT3 alpha: 4 bits a texel, two texels a byte (the first in the low half)."""
+    out = bytearray(8)
+    for t, p in enumerate(px):
+        out[t // 2] |= min(15, (p[3] + 8) // 17) << (4 * (t & 1))
+    return bytes(out)
+
+
 def place_level(out, offset, info, rgba, w, h, pitch_blocks, xoff=0, yoff=0):
     """Encode a w x h RGBA image into `out` at byte `offset`, in a level `pitch_blocks` blocks
     wide, its first block at (xoff, yoff) blocks (non-zero inside a packed mip tail)."""
@@ -109,6 +117,7 @@ def place_level(out, offset, info, rgba, w, h, pitch_blocks, xoff=0, yoff=0):
                 px.append(list(rgba[o:o + 4]))
             if fmt == 6: data = bytes(source(px[0]))
             elif fmt == 18: data = dxt_colour_block(px)
+            elif fmt == 19: data = dxt3_alpha_block(px) + dxt_colour_block(px)
             elif fmt == 20: data = dxt5_alpha_block(px) + dxt_colour_block(px)
             else: sys.exit(f'format {fmt} not supported')
             X, Y = bx + xoff, by + yoff

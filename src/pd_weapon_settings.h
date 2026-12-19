@@ -1,7 +1,7 @@
 // Perfect Dark XBLA PC Recomp - the custom weapons' settings, written into perfect_dark.toml.
 //
 // Every setting of the custom weapons (the Detonator Crossbow, the Carom LX, Chronos, the
-// Chameleon, the Swap Mine, the sniper), each with a comment saying what it does and its default, so they can be
+// Chameleon, the Swap Mine, the sniper, the Phantom), each with a comment saying what it does and its default, so they can be
 // changed by hand in one place. The block looks like:
 //
 //   # ==== Custom weapons ==== ...
@@ -209,6 +209,30 @@ inline const std::vector<Section>& Sections() {
             true, {"Walls hide trails"}},
            {"pd_sniper_heat_sources", "Thermal: true = placed mines, Laptop sentries, thrown Dragons and Detonator bolts show in the bodies' heat orange.",
             true, {"Heat sources"}},
+       }},
+      {"Phantom",
+       {
+           {"pd_phantom_time", "Seconds a ghost has to gather its souls before it dies (the kill goes to whoever made it).", true, {"Ghost time", 5, 600, 5, "s"}},
+           {"pd_phantom_souls", "Souls (kills) that cure a ghost; the last one becomes the next ghost.", true, {"Souls needed", 1, 10, 1, ""}},
+           {"pd_phantom_soul_time", "Seconds each soul adds to the ghost's clock (0 = none).", true, {"Time per soul", 0, 120, 1, "s"}},
+           {"pd_phantom_speed", "The ghost's movement speed, %.", true, {"Ghost speed", 100, 200, 5, "%"}},
+           {"pd_phantom_punch_damage", "A ghost's punch's damage (full health is 8; a Combat Knife slash is 2).", true, {"Punch damage", 0.5, 20, 0.5, ""}},
+           {"pd_phantom_punch_range", "How far a ghost's punch reaches, units (the Combat Knife's: 70).", true, {"Punch reach", 30, 400, 10, ""}},
+           {"pd_phantom_punch_blast", "The blast a ghost's landed punch sets off: small, medium, large, a type 1-25 (22 = the Phoenix's) or 0 = none.", true, {"Punch blast", 0, 0, 0, "", "0 small medium large 22"}},
+           {"pd_phantom_cloak", "How see-through the ghost is, % (0 = not at all).", true, {"Ghost cloak", 0, 90, 5, "%"}},
+           {"pd_phantom_shield", "The shield a new ghost gets (8 = full).", true, {"Ghost shield", 0, 8, 0.5, ""}},
+           {"pd_phantom_pickup_orbs", "Orbs you get from picking the Phantom up.", true, {"Orbs per pickup", 1, 10, 1, ""}},
+           {"pd_phantom_applier_kills", "true = each soul also gives a kill to whoever made the ghost.", true, {"Applier kills"}},
+           {"pd_phantom_pass_doors", "true = the ghost walks through doors, windows and objects (not walls).", true, {"Through doors"}},
+           {"pd_phantom_step", "How far the ghost's phase step goes (its function button), units; 0 = no phase step.", true, {"Phase step", 0, 600, 20, ""}},
+           {"pd_phantom_step_cooldown", "Seconds between the ghost's phase steps.", true, {"Step cooldown", 0.5, 60, 0.5, "s"}},
+           {"pd_phantom_wall_sight", "true = the ghost sees the others marked through walls.", true, {"Soul sight"}},
+           {"pd_phantom_orb_speed", "How fast a Haunt orb flies, units a second (it flies straight; the remote mine's throw: 1300).", true, {"Orb speed", 200, 3000, 50, ""}},
+           {"pd_phantom_ghost_view", "How the ghost sees (this PC only): xray (the X-ray view, in cyan), slayer (the Slayer rocket's picture, in cyan) or off.", false, {"Ghost view", 0, 0, 0, "", "xray slayer off"}},
+           {"pd_phantom_xray_range", "How far the ghost's X-ray sees through walls, units (this PC only; the Chameleon's: 2000).", false, {"Ghost X-ray range", 200, 20000, 100, ""}},
+           {"pd_phantom_exorcise_width", "The width of Exorcise's cyan tracer, % of the Laser's beam (this PC only).", false, {"Exorcise tracer", 25, 2000, 25, "%"}},
+           {"pd_phantom_ray_length", "The length of an orb's ray, units (this PC only).", false, {"Ray length", 20, 2000, 20, ""}},
+           {"pd_phantom_ray_width", "The width of an orb's ray, % of the Laser's beam (this PC only).", false, {"Ray width", 50, 2000, 25, "%"}},
        }},
       // Not a weapon, but host settings of the same kind (src/pd_sims.h).
       {"Simulant behaviours",

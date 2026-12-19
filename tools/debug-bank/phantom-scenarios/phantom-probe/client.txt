@@ -1,0 +1,34 @@
+# Scenario "phantom-probe", client: out of the way while the host walks, then shoots the host
+# dead with a Magnum (P4). Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 5000
+tp -850 -600 602
+look 270 0
+waitsignal walked 1 180
+give 8
+equip 8
+wait 2000
+tp near Zqhost 250
+aimat Zqhost 0
+wait 300
+trig 0 255 80
+wait 900
+aimat Zqhost 0
+trig 0 255 80
+wait 900
+aimat Zqhost 0
+trig 0 255 80
+wait 900
+aimat Zqhost 0
+trig 0 255 80
+wait 900
+aimat Zqhost 0
+trig 0 255 80
+wait 1500
+pos client-after-shots
+signal shot
+waitsignal done 1 60
+log phantom-probe: END

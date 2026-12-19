@@ -1,0 +1,45 @@
+# Scenario "phantom-souls" (3 copies, no simulants): souls, the applier's kill and the
+# hand-off (docs/plans/phantom.md R3). A = host, B = client 1, C = client 2; 2 souls (the
+# default), a 60 s clock.
+# (1) A's orb makes B the ghost (applier A). (2) B punches C dead: soul 1/2 on every PC, and
+# A gets a kill of C too ("gets a kill ... the applier", the same count on every PC).
+# (3) B punches A dead: soul 2/2, B is cured (weapon back) and A, the last soul, is the next
+# ghost when it respawns, its applier B ("ghost: Zqhost (applier Zqclient)" on every PC).
+# Read: the [phantom] lines on all three logs. Runs after lobby-host.txt.
+
+cvar pd_phantom_time 60
+cvar pd_phantom_souls 2
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+give 0x43
+equip 0x43
+wait 2500
+waitsignal placed {clients} 60
+tp -423 -600 603
+look 90 0
+wait 500
+aimat Zqclient -40
+wait 300
+log phantom-souls: (1) A's orb at B
+trig 0 255 60
+wait 2500
+signal orbed
+waitsignal b-killed-c 1 60
+log phantom-souls: (3) A waits for B
+waitsignal b-killed-a 1 60
+wait 1500
+pos a-dead
+wait 2000
+btn a
+wait 1500
+btn a
+wait 3000
+pos a-respawned-ghost
+wait 2000
+signal done
+wait 2000
+log phantom-souls: END

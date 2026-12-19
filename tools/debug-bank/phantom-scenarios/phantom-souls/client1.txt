@@ -1,0 +1,44 @@
+# Scenario "phantom-souls", client 1 (B): made the ghost by A's orb, punches C dead (a soul),
+# then A (the second soul: cured). Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 5000
+tp -850 -600 602
+look 270 0
+wait 500
+signal placed-{copy}
+waitsignal orbed 1 60
+wait 1000
+pos b-ghost
+log phantom-souls: (2) B punches C
+tp near Zqclient2 60
+aimat Zqclient2 -40
+wait 200
+trig 0 255 100
+wait 700
+aimat Zqclient2 -40
+trig 0 255 100
+wait 700
+aimat Zqclient2 -40
+trig 0 255 100
+wait 1500
+pos b-after-c
+signal b-killed-c
+log phantom-souls: (3) B punches A
+tp near Zqhost 60
+aimat Zqhost -40
+wait 200
+trig 0 255 100
+wait 700
+aimat Zqhost -40
+trig 0 255 100
+wait 700
+aimat Zqhost -40
+trig 0 255 100
+wait 1500
+pos b-cured
+signal b-killed-a
+waitsignal done 1 60
+log phantom-souls: END

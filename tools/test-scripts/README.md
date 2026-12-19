@@ -181,6 +181,16 @@ current menu, and the selected option of an open dropdown.
   - The development scenarios (snipe-probe, -r1, -zoom, -glass, -punch, -thermal, -camo,
     -bots, -skin, -trails, -heat, -crouch) used the removed test switches; they are in
     `tools/debug-bank/sniper-scenarios/`.
+- The Phantom (0x43, and the ghost's Wraith Hands 0x45, `src/pd_phantom.h`; docs/plans/phantom.md):
+  - `phantom-handson` (2 copies, `-ExtraArgs pd_file_override`, make_phantom.py's files
+    installed): no simulants; both players get the Phantom and a Falcon 2 on Felicity, with
+    Phantom pickups in every slot, then play by hand.
+  - `phantom-rules` (2 copies): the host sets every `pd_phantom_*` setting away from its
+    default; the client logs the host's values.
+  - The development scenarios (phantom-probe, -r1, -r2, -souls, -exorcise, -bots, -skin,
+    -rocket, -doors, -step, -impact) used the removed test switches and TEMP logs; they are in
+    `tools/debug-bank/phantom-scenarios/`. The Cuckoo's (the weapon the Phantom replaced) are
+    in the history at b82488c.
 - Aim sensitivity (`src/pd_aim_sens.h`):
   - `aim-sens` (2 copies): each copy measures its own mouse turn (`mouse 100 0`) with
     `pd_aim_sensitivity 50`: not aiming (12° at sensitivity 1.5), aiming the Falcon 2 (6°),

@@ -1,0 +1,66 @@
+# Scenario "phantom-step" (2 copies): the ghost's phase step, the Wraith Hands' function button
+# (docs/plans/phantom.md, "Rebase on the Rocket Launcher, doors and the phase step", 4), on the
+# Atrium (custom map, Arena row 27, stage 0x3A; custom-atrium's places).
+# Game theta: 0 = +z (north), 90 = -x (west), 180 = -z (south), 270 = +x (east).
+#   (A) the ghost (the client's orb) walks north into the courtyard's north wall between its two
+#       doorways (x 0) and steps: it lands in the north hall ("phase step 200 units").
+#   (B) a second press at once: nothing (the cooldown, 4 s; the HUD shows "phase 4 s").
+#   (C) after the cooldown, at the north tunnel's outer wall (nothing behind it): no step ("no
+#       floor with room ahead").
+# Read: the [phantom] phase step lines, the pos lines, the shots. Runs after lobby-host.txt.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choose 825DDF58 27        # Atrium
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 58 30
+wait 3000
+tp -1470 50 1650 0
+look 180 0
+wait 500
+signal placed
+waitsignal orbed 1 60
+wait 1500
+pos host-ghost
+log phantom-step: (A) into the courtyard's north wall, then the step
+tp 0 50 600 0
+look 0 0
+wait 500
+stick 0 32000 1500
+pos at-wall
+shot step-at-wall
+btn rb
+wait 500
+pos after-step
+shot step-after
+log phantom-step: (B) again at once: the cooldown
+look 180 0
+wait 300
+btn rb
+wait 500
+pos after-second-press
+shot step-cooldown
+log phantom-step: (C) at the north tunnel's outer wall
+tp 0 50 2090 0
+look 0 0
+wait 500
+stick 0 32000 1000
+pos at-outer-wall
+wait 3500
+btn rb
+wait 500
+pos after-outer-step
+signal done
+wait 2000
+log phantom-step: END

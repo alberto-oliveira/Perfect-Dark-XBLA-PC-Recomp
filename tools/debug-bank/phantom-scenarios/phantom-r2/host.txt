@@ -1,0 +1,68 @@
+# Scenario "phantom-r2" (2 copies): the ghost's powers (docs/plans/phantom.md R2, probe P1).
+# The host's orb makes the client the ghost; the host then shoots it 4 times with a Magnum
+# (its shield should take the hits on both PCs: the "TEMP ghost" lines' damage and shield),
+# then fires a rocket at it (no harm: "TEMP blast on the ghost"). Screenshots: the ghost
+# half see-through from the host; the client's soul sight and vignette; the ghost's punch
+# blast in pale cyan (r2-host-blast-*, r2-client-blast).
+# Runs after lobby-host.txt.
+
+cvar pd_phantom_time 60
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+give 0x43
+equip 0x43
+wait 2500
+waitsignal placed 1 60
+tp -423 -600 603
+look 90 0
+wait 500
+aimat Zqclient -40
+wait 300
+log phantom-r2: orb at the client
+trig 0 255 60
+wait 2500
+signal orbed
+aimat Zqclient -40
+wait 500
+shot r2-host-sees-ghost
+log phantom-r2: Magnum shots at the ghost
+give 8
+equip 8
+wait 2000
+aimat Zqclient -40
+trig 0 255 80
+wait 800
+aimat Zqclient -40
+trig 0 255 80
+wait 800
+aimat Zqclient -40
+trig 0 255 80
+wait 800
+aimat Zqclient -40
+trig 0 255 80
+wait 1500
+log phantom-r2: a rocket at the ghost
+give 0x18
+equip 0x18
+wait 2000
+aimat Zqclient -60
+trig 0 255 80
+wait 3000
+shot r2-host-after-rocket
+log phantom-r2: the ghost punches the host (a pale cyan blast)
+tp -423 -600 603
+look 270 0
+signal rocketed
+waitsignal punch 1 60
+wait 120
+shot r2-host-blast-1
+wait 150
+shot r2-host-blast-2
+wait 3000
+signal done
+wait 2000
+log phantom-r2: END

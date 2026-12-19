@@ -1,0 +1,65 @@
+# Scenario "phantom-probe" (2 copies): the Phantom's go/no-go probes (docs/plans/phantom.md
+# step 2). P2: the host walks at the corridor's far wall (theta 90 from -423 -600 603), first
+# as itself (blocked), then with pd_phantom_test_phase (through it), keeps walking to find the
+# stage's edge (refused), then walks the other way. P4: the client shoots the host dead with a
+# Magnum. Read: the track lines, "[phantom] TEMP phase: through/refused", and on BOTH PCs
+# "[phantom] TEMP death record". Runs after lobby-host.txt.
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+log phantom-probe: (P2) phase off
+tp -423 -600 603
+look 90 0
+wait 700
+pos start
+track 20
+stick 0 32767 4000
+track off
+pos blocked
+shot probe-blocked
+log phantom-probe: (P2) phase on
+cvar pd_phantom_test_phase true
+tp -423 -600 603
+look 90 0
+wait 700
+track 20
+stick 0 32767 4000
+track off
+pos through
+shot probe-through
+log phantom-probe: (P2) on to the edge
+track 30
+stick 0 32767 12000
+track off
+pos edge
+shot probe-edge
+log phantom-probe: (P2) back the other way
+look 270 0
+wait 300
+track 30
+stick 0 32767 12000
+track off
+pos back
+shot probe-back
+cvar pd_phantom_test_phase false
+tp -423 -600 603
+look 90 0
+wait 700
+signal walked
+log phantom-probe: (P4) the client shoots the host
+waitsignal shot 1 90
+wait 2000
+pos host-dead
+wait 3000
+btn a
+wait 1500
+btn a
+wait 2500
+pos host-respawned
+signal done
+wait 2000
+log phantom-probe: END

@@ -61,6 +61,7 @@
 #include "pd_chameleon.h"      // the Chameleon: its Sonar Pulse markers
 #include "pd_swap.h"           // the Swap Mine: its charge and markers
 #include "pd_sniper.h"         // the sniper: its secondary's name
+#include "pd_phantom.h"        // the Phantom: the ghost's clock and souls, the soul sight
 #include "pd_aim_sens.h"       // aim sensitivity: slower mouse turn while aiming / zoomed
 #include "pd_stages.h"         // pd_solo_stages: the solo mission stages as arenas
 #include "pd_custom_maps.h"    // custom maps: new stages in free test slots
@@ -5496,6 +5497,19 @@ class PerfectDarkApp : public rex::ReXApp {
     const bool thermal = OverrideText(mem, pd::sniper::kTextThermal, thermal_text.c_str());
     REXLOG_INFO("[custom] sniper secondary: text 0x{:04X} = \"{}\"{}", pd::sniper::kTextThermal,
                 pd::sniper::kThermalName, thermal ? "" : " FAILED (text id not loaded)");
+    // The Phantom's two functions and the Wraith Hands' punch (pd_phantom.h): solo-only texts.
+    static const struct {
+      uint16_t tid;
+      const char* name;
+    } kPhantomTexts[] = {{pd::phantom::kTextHaunt, pd::phantom::kHauntName},
+                         {pd::phantom::kTextExorcise, pd::phantom::kExorciseName},
+                         {pd::phantom::kTextPunch, pd::phantom::kPunchName}};
+    for (const auto& t : kPhantomTexts) {
+      const std::string text = std::string(t.name) + "\n";
+      const bool ok = OverrideText(mem, t.tid, text.c_str());
+      REXLOG_INFO("[custom] Phantom function: text 0x{:04X} = \"{}\"{}", t.tid, t.name,
+                  ok ? "" : " FAILED (text id not loaded)");
+    }
   }
 
   static void OverrideLobbyLabels(rex::memory::Memory* mem) {
@@ -7231,6 +7245,101 @@ class PerfectDarkApp : public rex::ReXApp {
     draw->AddText(font, size, ImVec2(min.x + pad.x, min.y + pad.y), IM_COL32(210, 255, 200, 255), text);
   }
 
+  // The Phantom (pd_phantom.h).
+  //   - The ghost sees its clock and souls in a pale box at the top ("SOULS 1/2  42 s"), a cold
+  //     vignette round the picture that pulses faster as its time runs out, and (soul sight)
+  //     a small mark over every other player, through walls.
+  //   - Everyone else sees "A GHOST WALKS: <name>  42 s" and a mark over the ghost.
+  //   - A note under the box for a moment ("Haunted by ...", "SOUL 1/2", "CURED!").
+  static void DrawPhantom() {
+    namespace ph = pd::phantom;
+    const float left = ph::g_hud_left.load();
+    const float other_left = ph::g_hud_other_left.load();
+    const float note = ph::g_hud_note.load();
+    std::string note_text, other_name;
+    std::vector<ph::Mark> marks;
+    {
+      std::lock_guard<std::mutex> lock(ph::g_hud_mutex);
+      note_text = ph::g_hud_note_text;
+      other_name = ph::g_hud_other_name;
+      marks = ph::g_hud_marks;
+    }
+    if (left <= 0.0f && other_left <= 0.0f && note <= 0.0f && marks.empty()) return;
+    ImGuiIO& io = ImGui::GetIO();
+    const PictureRect pic = PicturePixels(io);
+    const float scale = pic.h / 720.0f;
+    ImFont* font = ImGui::GetFont();
+    ImDrawList* draw = ImGui::GetForegroundDrawList();
+    const ImU32 cyan = IM_COL32(150, 240, 255, 240), dusk = IM_COL32(10, 24, 34, 200);
+    const ImU32 pale = IM_COL32(225, 250, 255, 255), red = IM_COL32(255, 90, 80, 255);
+    // A centred box of text at `y`; returns its bottom.
+    auto box = [&](float y, const char* text, float size, ImU32 border, ImU32 colour) {
+      const ImVec2 extent = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text);
+      const ImVec2 pad(14.0f * scale, 6.0f * scale);
+      const ImVec2 min(pic.x + (pic.w - extent.x) * 0.5f - pad.x, y);
+      const ImVec2 max(min.x + extent.x + pad.x * 2.0f, min.y + extent.y + pad.y * 2.0f);
+      draw->AddRectFilled(min, max, dusk, 5.0f * scale);
+      draw->AddRect(min, max, border, 5.0f * scale, 0, 2.0f * scale);
+      draw->AddText(font, size, ImVec2(min.x + pad.x, min.y + pad.y), colour, text);
+      return max.y;
+    };
+    float below = pic.y + 90.0f * scale;
+    if (left > 0.0f) {
+      // The vignette: a cold band round the picture, pulsing once every 2 s, faster below 10 s.
+      const float period = left < 10.0f ? 0.25f + left * 0.075f : 2.0f;
+      const float pulse = 0.5f + 0.5f * std::sin(6.2831853f * float(ImGui::GetTime()) / period);
+      const int alpha = int(70.0f + 70.0f * pulse);
+      const float band = 60.0f * scale;
+      const ImU32 edge = IM_COL32(60, 170, 220, alpha), clear = IM_COL32(60, 170, 220, 0);
+      const ImVec2 a(pic.x, pic.y), b(pic.x + pic.w, pic.y + pic.h);
+      draw->AddRectFilledMultiColor(a, ImVec2(b.x, a.y + band), edge, edge, clear, clear);
+      draw->AddRectFilledMultiColor(ImVec2(a.x, b.y - band), b, clear, clear, edge, edge);
+      draw->AddRectFilledMultiColor(a, ImVec2(a.x + band, b.y), edge, clear, clear, edge);
+      draw->AddRectFilledMultiColor(ImVec2(b.x - band, a.y), b, clear, edge, edge, clear);
+      const bool last = left <= 5.0f;
+      const bool blink = last && std::fmod(left, 0.5f) < 0.25f;
+      char text[64];
+      // The phase step's state after the clock: ready, or the seconds until it is.
+      const float step = ph::g_hud_step.load();
+      char step_text[32] = "";
+      if (step == 0.0f) std::snprintf(step_text, sizeof(step_text), "   PHASE");
+      else if (step > 0.0f) std::snprintf(step_text, sizeof(step_text), "   phase %.0f s", std::ceil(step));
+      std::snprintf(text, sizeof(text), "SOULS %d/%d   %.0f s%s", ph::g_hud_souls.load(), ph::g_hud_needed.load(),
+                    std::ceil(left), step_text);
+      below = box(below, text, 28.0f * scale, blink ? red : cyan, blink ? red : pale) + 8.0f * scale;
+    } else if (other_left > 0.0f && !other_name.empty()) {
+      char text[96];
+      std::snprintf(text, sizeof(text), "A GHOST WALKS: %s   %.0f s", other_name.c_str(), std::ceil(other_left));
+      below = box(below, text, 20.0f * scale, cyan, pale) + 8.0f * scale;
+    }
+    if (note > 0.0f && !note_text.empty()) box(below, note_text.c_str(), 20.0f * scale, dusk, cyan);
+    // The marks (as the Chameleon's sonar marks players: pd::cham::Marker): a ring over the
+    // ghost, a small dot over each soul the ghost could take.
+    const float half_w = pic.w * 0.5f, half_h = pic.h * 0.5f;
+    const float cx = pic.x + half_w, cy = pic.y + half_h;
+    const float edge_px = 22.0f * scale;
+    for (const ph::Mark& m : marks) {
+      float px = cx + m.x * half_h;
+      float py = cy - m.y * half_h;
+      if (m.behind) {
+        px = m.x >= 0.0f ? pic.x + pic.w - edge_px : pic.x + edge_px;
+        py = pic.y + pic.h - edge_px * 2.0f;
+      }
+      px = std::clamp(px, pic.x + edge_px, pic.x + pic.w - edge_px);
+      py = std::clamp(py, pic.y + edge_px, pic.y + pic.h - edge_px) - 34.0f * scale;  // over the head
+      if (m.ghost) {
+        draw->AddCircle(ImVec2(px, py), 9.0f * scale, cyan, 20, 2.5f * scale);
+      } else {
+        draw->AddCircleFilled(ImVec2(px, py), 5.0f * scale, IM_COL32(200, 245, 255, 200), 12);
+      }
+      char label[24];
+      std::snprintf(label, sizeof(label), "%.0f m", m.metres);
+      const float dsize = 13.0f * scale;
+      const ImVec2 dext = font->CalcTextSizeA(dsize, FLT_MAX, 0.0f, label);
+      draw->AddText(font, dsize, ImVec2(px - dext.x * 0.5f, py + 11.0f * scale), cyan, label);
+    }
+  }
+
   static void DrawSwap() {
     namespace swap = pd::swap;
     const float giveup = swap::g_hud_giveup.load();
@@ -7545,7 +7654,7 @@ class PerfectDarkApp : public rex::ReXApp {
         // The game's options (its unlocked weapons), then the custom weapons
         // (pd_custom_weapons.h), whose options come after the game's count.
         case 1:  // how many options
-          WriteGuestU32(mem, data, CallGame(ctx, base, sub_821CC250, 0) + uint32_t(pd::custom::kCount));
+          WriteGuestU32(mem, data, CallGame(ctx, base, sub_821CC250, 0) + uint32_t(pd::custom::kOfferedCount));
           break;
         case 3: {  // the name of option *data
           const uint32_t option = ReadGuestU32(mem, data);
@@ -7645,7 +7754,7 @@ class PerfectDarkApp : public rex::ReXApp {
         for (int i = 0; i < weapons::kGameSlotCount; ++i) picks.push_back(pool[size_t(i) % pool.size()]);
         // Slots 7-16: the weapons not picked yet, the custom ones (pd_custom_weapons.h) too.
         std::vector<uint8_t> rest(pool.begin() + std::min(pool.size(), size_t(weapons::kGameSlotCount)), pool.end());
-        for (int i = 0; i < pd::custom::kCount; ++i) rest.push_back(pd::custom::TableIndex(i));
+        for (int i = 0; i < pd::custom::kOfferedCount; ++i) rest.push_back(pd::custom::TableIndex(i));
         std::shuffle(rest.begin(), rest.end(), rng);
         for (int i = 0; i < weapons::kExtraSlotCount; ++i) picks.push_back(rest[size_t(i) % rest.size()]);
         // Slots 1-6 are the game's: written as its slot dropdowns would, and the
@@ -11317,6 +11426,7 @@ inline void PerfectDarkInputTracker::OnDraw(ImGuiIO& /*io*/) {
   PerfectDarkApp::DrawChameleonSonar();
   PerfectDarkApp::TickGiveUpKey(app_ && app_->HasWindowFocus());
   PerfectDarkApp::DrawSwap();
+  PerfectDarkApp::DrawPhantom();
   PerfectDarkApp::TickFacePick(app_ && app_->HasWindowFocus());
   PerfectDarkApp::DrawFacePick();
   PerfectDarkApp::TickControllerPrompts();

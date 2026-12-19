@@ -1,0 +1,39 @@
+# Scenario "phantom-exorcise", client: made the ghost, Exorcised dead, respawns, comes back
+# in front of the host and takes a harmless Exorcise shot. Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 5000
+tp -850 -600 602
+look 270 0
+wait 500
+signal placed
+waitsignal orbed 1 60
+pos client-ghost
+waitsignal exorcised 1 60
+pos client-exorcised
+wait 3000
+btn a
+wait 1500
+btn a
+wait 1500
+btn a
+wait 3000
+tp -850 -600 602
+look 270 0
+wait 1000
+pos client-back
+signal respawned
+waitsignal fire2 1 60
+wait 450
+shot ex-client-tracer-1
+wait 80
+shot ex-client-tracer-2
+wait 80
+shot ex-client-tracer-3
+wait 80
+shot ex-client-tracer-4
+waitsignal done 1 60
+pos client-end
+log phantom-exorcise: END
