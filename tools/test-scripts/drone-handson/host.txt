@@ -2,18 +2,21 @@
 # left in the match. Runs after lobby-host.txt; the lobby's arena (Felicity). Both players
 # get the Drone (weapon 0x46), a Falcon 2 and a Rocket Launcher.
 # How it plays (default rules, pd_drone_* in perfect_dark.toml, F8 to change them):
-#   - Fire deploys a drone (the CamSpy) where it lands; it takes off and hovers. One drone a
-#     player: fire again while it is out, or during the cooldown, and the HUD line flashes.
-#   - The function button picks what it does, also while it is out:
-#     Patrol: it zips around where it was deployed, locks onto an enemy in sight within 700,
-#       chases at 4 a frame (you run at 6: you can outrun it), and fires the Laser's stream
-#       (amber, 300 reach, 2 damage a second). Lost when outrun (1100) or out of sight 3 s.
-#     Guard: it follows you just above your head and blasts (amber pulses, 1 damage every
-#       0.8 s) any enemy within 700 of you. With you dead it patrols where it is; when you
-#       respawn it comes back.
+#   - The Drone is a single-use throwable (held like an N-Bomb): pick its function first,
+#     then fire to throw it. It takes off where it lands and hovers; the Drone leaves your
+#     hand. A new one comes only from a pickup (here: none; the scenario gives one). One
+#     drone a player: throwing a new one replaces the old.
+#     Patrol: it zips around where it was thrown (up and down too), locks onto an enemy in
+#       sight within 700 (never through walls or doors), chases at 4 a frame (you run at 6:
+#       you can outrun it), and fires the Laser's stream (red-orange, 300 reach, 2 damage a
+#       second). Lost when outrun (1100) or out of sight 3 s.
+#     Guard: it follows you well above your head and blasts (pulses, 1 damage every 1.5 s,
+#       60% hit: the misses fly past) any enemy within 700 of you. With you dead it patrols
+#       where it is; when you respawn it comes back.
+#   - It never flies into a wall or door: a step that would is stopped.
 #   - Shooting it: 6 health (a Falcon shot takes 1), explosions too (a rocket close by
-#     kills it). Shot down, it blows up (the Laptop's small blast) and a new one can be
-#     deployed after 20 s. The HUD shows DRONE DESTROYED.
+#     kills it). Shot down, it blows up (the Laptop's small blast). The HUD shows DRONE
+#     DESTROYED.
 #   - Its kills are its owner's. Teammates are never targets (not yet tried in a team match).
 
 waitplayers {players} 120

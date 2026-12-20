@@ -19,7 +19,9 @@ look 90 0
 wait 2000
 signal deployed
 waitsignal shotdone 1 90
-wait 6000                    # the cooldown (5 s)
+give 0x46                    # a new Drone (as a pickup: single use)
+equip 0x46
+wait 2500
 look 90 -45
 trig 0 255 300               # a new drone
 wait 1500
@@ -27,8 +29,11 @@ look 90 0
 wait 2500
 signal redeployed
 waitsignal done 1 60
+wait 3000                    # the death fall (A respawns only after it)
 btn a 200                    # respawn (the rocket)
-wait 7000                    # the cooldown
+wait 4000                    # the respawn done (it takes the inventory)
+pos respawned
+give 0x46                    # a new Drone
 equip 0x46
 wait 2000
 look 90 -45

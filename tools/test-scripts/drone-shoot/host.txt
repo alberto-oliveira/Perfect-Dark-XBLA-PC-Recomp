@@ -1,14 +1,13 @@
 # Scenario "drone-shoot" (docs/plans/drone.md step 6): 2 copies, Felicity. Runs after
 # lobby-host.txt. The client owns a Drone in Guard, standing still; the host's guard radius
 # is tiny, so the drone only hovers behind the client's head. The host shoots it with the
-# Falcon 2 (shots just over the client's head, aimed again each time; its health is 3)
+# Falcon 2 (shots well over the client's head: Guard keeps 240 over their floor, aimed again each time; its health is 3)
 # until it is shot down,
-# then (after the 5 s cooldown, a new drone) fires a rocket over the client's head.
+# then (a new Drone given and thrown) fires a rocket over the client's head.
 # Pass: the host logs "my shot hit"; the client logs "hit by" and "shot down"; both PCs
-# log "freed here" (TEMP lines stop) and the client redeploys after the cooldown. The
+# log "freed here" (TEMP lines stop) and the client throws a new one. The
 # rocket: the client logs "explosion ... damage" and "shot down" again.
 
-cvar pd_drone_cooldown 5
 cvar pd_drone_health 3
 cvar pd_drone_guard_radius 50
 cvar pd_drone_lock_range 50
@@ -29,28 +28,28 @@ equip 2
 wait 3000
 shot aim-host
 log drone A host shoots
-aimat 1 25
+aimat 1 75
 trig 0 255 100
 wait 700
-aimat 1 30
+aimat 1 85
 trig 0 255 100
 wait 700
-aimat 1 25
+aimat 1 70
 trig 0 255 100
 wait 700
-aimat 1 30
+aimat 1 90
 trig 0 255 100
 wait 700
-aimat 1 25
+aimat 1 80
 trig 0 255 100
 wait 700
-aimat 1 30
+aimat 1 75
 trig 0 255 100
 wait 700
-aimat 1 20
+aimat 1 85
 trig 0 255 100
 wait 700
-aimat 1 35
+aimat 1 95
 trig 0 255 100
 wait 700
 wait 1000

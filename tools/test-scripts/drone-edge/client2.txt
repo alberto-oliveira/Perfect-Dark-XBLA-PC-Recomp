@@ -23,7 +23,11 @@ give 0x46                 # again: a respawn takes it (the drone stays out)
 equip 0x46
 wait 2000
 btn rb                    # Guard (copy 2 too: it is closed before it matters)
-wait 2000
+wait 1500
+look 90 -45
+trig 0 255 300            # thrown in Guard: it replaces the first
+wait 1500
+look 90 0
 waitsignal done 1 90
 pos end
 signal enddone

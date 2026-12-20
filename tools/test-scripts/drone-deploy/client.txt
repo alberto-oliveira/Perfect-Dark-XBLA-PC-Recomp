@@ -6,20 +6,18 @@ waitmenu none 120
 waitsignal inmatch 1 60
 tp -1055 -150 -1035 90       # facing the host
 waitsignal placed 1 30
-log drone A deploy
+log drone A deploy in Guard
 give 0x46                    # the Drone
 equip 0x46
 wait 2500
+btn rb                       # the function toggle, before the throw: Guard
+wait 1500
 shot deploy-ready-client
 look 90 -60
-trig 0 255 300               # deploy (Patrol)
+trig 0 255 300               # throw it
 wait 3000
+pos thrown                   # the Drone is gone from the hand
 shot deploy-out-client
-trig 0 255 300               # refused: it is out
-wait 1000
-btn rb                       # the function toggle: Guard
-wait 1500
-shot deploy-guard-client
 signal deployed
 waitsignal away 1 60
 log drone B client throws a plain sentry: its drone goes
@@ -29,14 +27,12 @@ wait 2500
 btn rb
 wait 1500
 trig 0 255 300
-wait 2000
+wait 3000
+log drone B2 a new Drone (a pickup): it replaces the plain sentry
+give 0x46
 equip 0x46
-wait 1500
-trig 0 255 300               # refused: cooling down
-wait 500
-shot deploy-cooldown-client
-wait 6000
-trig 0 255 300               # a new drone
+wait 2500
+trig 0 255 300               # throw (the toggle remembered: Guard again)
 wait 3000
 shot deploy-again-client
 tp -1431 -620 180 0          # the next room: out of the host's sentry's sight

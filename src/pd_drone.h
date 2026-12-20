@@ -138,8 +138,10 @@ inline bool DecodeMove(const std::vector<uint8_t>& in, Move* m) {
   return true;
 }
 
-// An attack (the owner's PC decides, every PC shows it). The target is named by its
-// multiplayer number (pd_chr.h: players 0-7, simulants 8 and up), the same on every PC.
+// An attack (the owner's PC decides, every PC shows it). The target is named the same way on
+// every PC: a player by gamertag, a simulant by "#" and its multiplayer number (8 and up:
+// its config slot). Players' numbers are NOT the same on every PC (each puts its own player
+// first): naming them by number drew the stream to the wrong player (the user's hands-on).
 enum What : uint8_t {
   kStop = 0,    // the stream stops
   kStream = 1,  // Patrol: the stream is on (sent again every second while it stays on)
@@ -148,27 +150,32 @@ enum What : uint8_t {
 struct Attack {
   std::string owner;
   uint8_t what = kStop;
-  int8_t target = -1;
+  std::string target;  // empty = none
+  uint8_t miss = 0;    // a blast: 0 = it hits, else it misses, to the side this picks
 };
 inline std::vector<uint8_t> EncodeAttack(const Attack& a) {
   std::vector<uint8_t> out{kAttack};
   netmsg::PutName(out, a.owner);
   out.push_back(a.what);
-  out.push_back(uint8_t(a.target));
+  out.push_back(a.miss);
+  netmsg::PutName(out, a.target);
   return out;
 }
 inline bool DecodeAttack(const std::vector<uint8_t>& in, Attack* a) {
   size_t at = 1;
   if (!netmsg::GetName(in, &at, &a->owner) || in.size() < at + 2) return false;
   a->what = in[at];
-  a->target = int8_t(in[at + 1]);
-  return true;
+  a->miss = in[at + 1];
+  at += 2;
+  return netmsg::GetName(in, &at, &a->target);
 }
+// A missed blast passes this far beside the target's chest, on the side `miss` picks.
+constexpr float kMissBy = 45.0f;
 
 // A hit on a drone. The game registers no shot on a flying sentry, so the shooter's PC tests
 // each of its shots against every other player's drone (a sphere of kHitRadius at its copy)
 // and sends the hit to the drone's owner, whose PC keeps its health.
-constexpr float kHitRadius = 28.0f;     // the CamSpy at scale 1.5 is about 40 across (a little generous)
+constexpr float kHitRadius = 36.0f;     // the CamSpy at kDrawScale 2 is about 55 across (a little generous)
 struct Hit {
   std::string owner, shooter;
   float damage = 0;
@@ -230,13 +237,15 @@ struct Goal {
 // game keeps their player slot), and every PC frees its copy.
 constexpr float kOwnerGone = 5.0f;
 
+// The CamSpy's size: laptop_deploy gives the sentry 1.5; a little bigger is easier to see
+// (the user's hands-on, 2026-12-20).
+constexpr float kDrawScale = 2.0f;
+
 // Turns an object to face `yaw` (radians, about the vertical), upright: its rotation's
 // rows are the model's x, y and z axes in the world, each as long as its scale (as the
 // Phantom's PointAlong). The CamSpy's lens looks along its model's +z.
 inline void SetYaw(uint8_t* base, uint32_t obj, float yaw) {
-  const pl::Vec row0 = pl::LoadVec(base, obj + kObjRealRot);
-  float scale = std::sqrt(row0.x * row0.x + row0.y * row0.y + row0.z * row0.z);
-  if (scale < 0.001f) scale = 1.0f;
+  const float scale = kDrawScale;
   const float c = std::cos(yaw), sn = std::sin(yaw);
   const pl::Vec rows[3] = {{c, 0.0f, -sn}, {0.0f, 1.0f, 0.0f}, {sn, 0.0f, c}};
   for (uint32_t r = 0; r < 3; ++r) {
@@ -300,7 +309,8 @@ inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, Alloc alloc)
     base[f + kFuncName] = uint8_t(text >> 8);
     base[f + kFuncName + 1] = uint8_t(text);
     base[f + kFuncAmmoIndex] = 0;  // the Laptop's bullets (ammos[0]): one round a throw, kept topped up
-    pl::StoreU32(base, f + kFuncFlags, pl::LoadU32(base, f + kFuncFlags) & ~kFlagDiscardWeapon);
+    // The throw keeps the Laptop's DISCARDWEAPON flag: one drone a pickup (the user's design,
+    // 2026-12-20), so the Drone leaves the hands once it is thrown.
     pl::StoreU32(base, f + kThrowModel, kModel);
     return f;
   };
@@ -314,7 +324,6 @@ inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, Alloc alloc)
 // Distances in units (a player is ~200 tall), speeds in units a 60th of a second (a
 // running player covers ~6), damage in the game's units (8 = a player's full health).
 struct Rules {
-  float cooldown = 20.0f;        // seconds before a new drone after the last one went
   float health = 6.0f;           // the drone's hit points
   int patrol_radius = 500;       // how far from where it was deployed it patrols
   int lock_range = 700;          // an enemy this close (and in sight) is locked on
@@ -324,7 +333,8 @@ struct Rules {
   int guard_radius = 700;        // Guard: enemies this close to the owner are attacked
   float stream_damage = 2.0f;    // Patrol's stream: damage a second
   float blast_damage = 1.0f;     // Guard's blast: damage a pulse
-  float blast_interval = 0.8f;   // seconds between pulses
+  float blast_interval = 1.5f;   // seconds between pulses
+  int blast_accuracy = 60;       // % of Guard's blasts that hit (the others fly by)
 };
 inline bool operator==(const Rules& a, const Rules& b) {
   return std::memcmp(&a, &b, sizeof(Rules)) == 0;
@@ -335,15 +345,15 @@ inline Rules g_rules;
 // The host blob: [version], then u16s (big-endian) in the order of Rules; seconds, speeds
 // and damage x10.
 constexpr uint32_t kBlobKey = 0x44524E45;  // "DRNE"
-constexpr uint8_t kBlobVersion = 1;
+constexpr uint8_t kBlobVersion = 2;  // 2: no cooldown (single use), blast accuracy
 constexpr int kBlobValues = 11;
 
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
   const auto x10 = [](float v) { return int32_t(v * 10.0f + 0.5f); };
-  const int32_t values[kBlobValues] = {x10(r.cooldown),     x10(r.health),       r.patrol_radius, r.lock_range,
+  const int32_t values[kBlobValues] = {x10(r.health),       r.patrol_radius, r.lock_range,
                                        r.lose_range,        x10(r.chase_speed),  x10(r.patrol_speed),
                                        r.guard_radius,      x10(r.stream_damage), x10(r.blast_damage),
-                                       x10(r.blast_interval)};
+                                       x10(r.blast_interval), r.blast_accuracy};
   std::vector<uint8_t> blob{kBlobVersion};
   for (const int32_t v : values) {
     const uint32_t u = uint32_t(std::clamp(v, 0, 0xFFFF));
@@ -355,17 +365,17 @@ inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
 inline bool DecodeBlob(const std::vector<uint8_t>& blob, Rules* r) {
   if (blob.size() < 1 + kBlobValues * 2 || blob[0] != kBlobVersion) return false;
   const auto at = [&](int i) { return int32_t(blob[1 + i * 2] << 8 | blob[2 + i * 2]); };
-  r->cooldown = float(at(0)) / 10.0f;
-  r->health = float(at(1)) / 10.0f;
-  r->patrol_radius = at(2);
-  r->lock_range = at(3);
-  r->lose_range = at(4);
-  r->chase_speed = float(at(5)) / 10.0f;
-  r->patrol_speed = float(at(6)) / 10.0f;
-  r->guard_radius = at(7);
-  r->stream_damage = float(at(8)) / 10.0f;
-  r->blast_damage = float(at(9)) / 10.0f;
-  r->blast_interval = float(at(10)) / 10.0f;
+  r->health = float(at(0)) / 10.0f;
+  r->patrol_radius = at(1);
+  r->lock_range = at(2);
+  r->lose_range = at(3);
+  r->chase_speed = float(at(4)) / 10.0f;
+  r->patrol_speed = float(at(5)) / 10.0f;
+  r->guard_radius = at(6);
+  r->stream_damage = float(at(7)) / 10.0f;
+  r->blast_damage = float(at(8)) / 10.0f;
+  r->blast_interval = float(at(9)) / 10.0f;
+  r->blast_accuracy = at(10);
   return true;
 }
 
@@ -374,6 +384,9 @@ inline bool DecodeBlob(const std::vector<uint8_t>& blob, Rules* r) {
 // wants to be (accelerating, slowing on arrival), a hover height above the floor and a slow
 // bob up and down. Every kSendFrames it sends where the drone will be kSendFrames later.
 constexpr float kHover = 120.0f;         // above the floor (the CamSpy's: 80-160; a player's eyes: ~145)
+// Patrol points are at a random height in this band over their floor (it moves in x, y and z).
+constexpr float kHoverLow = 60.0f;
+constexpr float kHoverHigh = 240.0f;
 constexpr float kAccel = 0.08f;          // of the velocity's gap closed each 60th
 constexpr float kArrive = 0.08f;         // speed near a goal: distance x this (slows on arrival)
 constexpr float kBobHeight = 5.0f;       // the bob, up and down
@@ -388,12 +401,13 @@ constexpr float kStepHeight = 150.0f;    // a patrol point's floor may differ th
 constexpr float kScanSeconds = 0.25f;    // how often it looks for a target
 constexpr float kLoseSeconds = 3.0f;     // a target out of sight this long is lost
 constexpr float kKeepAway = 150.0f;      // the distance it keeps from its target
+constexpr float kBody = 25.0f;          // how far ahead of a step it must be clear (its size)
 constexpr float kAimHeight = 0.7f;       // of a body's height: where it looks at (the chest)
 // Guard: it follows its owner, just above their head and a little behind them. While the
 // owner is out of sight it flies along the trail of where they went (a point every
 // kTrailSeconds), and it jumps to them when it is far behind (kRegroup) or has no trail
 // point in sight for kLoseSeconds.
-constexpr float kGuardHeight = 170.0f;   // above the owner's floor
+constexpr float kGuardHeight = 240.0f;   // above the owner's floor: clear of their head (~200)
 constexpr float kGuardBehind = 70.0f;
 constexpr float kTrailSeconds = 0.25f;
 constexpr size_t kTrailMax = 40;         // 10 s of trail
@@ -423,6 +437,8 @@ struct Brain {
   float yaw = 0.0f;
   float age = 0.0f;      // seconds since deployed (the bob's clock)
   float send_due = 0.0f; // 60ths until the next move is sent
+  bool guard = false;    // its function, fixed at the throw (the Drone is gone from the hand)
+  uint32_t throw_id = 0; // Mine::throws when it took off
   // Targets
   uint32_t target = 0;   // the chr it is after (0 = none)
   pl::Vec seen{};        // where it last saw the target (its chest)
@@ -433,7 +449,7 @@ struct Brain {
   float trail_due = 0.0f;
   float lost_owner = 0.0f;    // seconds with no trail point in sight
   // Attacks
-  int8_t streaming = -1;      // the stream's target (multiplayer number), -1 = off
+  std::string streaming;      // the stream's target (Attack's naming), empty = off
   float stream_resend = 0.0f;
   float damage_due = 0.0f;    // seconds until the stream's next damage
   float blast_due = 0.0f;     // seconds until Guard may blast again
@@ -455,23 +471,28 @@ constexpr float kStreamTimeout = 2.5f;   // a stream not sent again for this lon
 constexpr float kPulseSpeed = 45.0f;     // units a 60th a blast's streak travels
 constexpr float kPulseLength = 90.0f;    // a blast's streak
 constexpr float kStreamSoundEvery = 0.35f;
-constexpr uint32_t kBeamColour = 0xFFA020;  // amber
+// Orange-red. The beam texture's glow is blue: the amber (0xFFA020) turned it green at the
+// edges (the user's hands-on); with less green in the colour the glow stays warm.
+constexpr uint32_t kBeamColour = 0xFF5A1E;
 constexpr int kStreamWidth = 250;        // % of the Laser's beam widths
 constexpr int kPulseWidth = 150;
 constexpr uint32_t kFuncSound = 0x3A;    // funcdef +0x3A: the shot's sound (u16)
 
 struct Pulse {
-  pl::Vec from{}, to{};
+  pl::Vec from{}, to{};    // a miss: `to` is past the target, beside it
   float head = 0.0f;       // how far the streak's head has gone
   bool sounded = false;
 };
 struct Shown {
-  int8_t stream_target = -1;  // -1 = no stream
+  std::string stream_target;  // empty = no stream
   float stream_left = 0.0f;   // seconds before a stream not sent again stops
   float stream_sound = 0.0f;  // seconds until its sound plays again
   std::vector<Pulse> pulses;
-  int8_t pulse_target = -1;   // for a pulse still to be made (at the next tick: needs the drone)
-  int pulses_due = 0;
+  struct Due {
+    std::string target;
+    uint8_t miss = 0;
+  };
+  std::vector<Due> pulses_due;  // blasts still to be made (at the next tick: it needs the drone)
 };
 inline std::map<std::string, Shown> g_shown;  // by owner
 
@@ -487,18 +508,18 @@ enum class Mode : uint8_t { kPatrol = 0, kGuard = 1 };
 
 struct Mine {
   uint32_t prop = 0, obj = 0;  // 0 = no drone out
-  Mode mode = Mode::kPatrol;
-  float cooldown_left = 0.0f;  // seconds until a new drone may be deployed
-  bool refused = false;        // the trigger is held on a refused deploy (one message a press)
+  Mode mode = Mode::kPatrol;    // the function selected while holding the Drone
+  Mode thrown = Mode::kPatrol;  // the out drone's: `mode` when it was thrown (the hand's
+                                // function flips as the Drone leaves it)
+  uint32_t throws = 0;          // counts the throws (a new throw may reuse the object)
+  bool flown = false;           // the brain has ended the out drone's flight
 };
 inline Mine g_mine;
 
 // The HUD line (drawn on the UI thread: perfect_dark_app.h DrawDrone).
 inline std::atomic<bool> g_hud_on{false};         // this PC's player holds the Drone
 inline std::atomic<int> g_hud_mode{0};            // the selected function (Mode)
-inline std::atomic<bool> g_hud_out{false};        // its drone is out
-inline std::atomic<float> g_hud_cooldown{0.0f};   // seconds until a new one (0 = ready)
-inline std::atomic<float> g_hud_flash{0.0f};      // seconds left to show the "not ready" flash
+inline std::atomic<bool> g_hud_out{false};        // a drone of its is out (a throw replaces it)
 inline std::atomic<float> g_hud_destroyed{0.0f};  // seconds left to show "DRONE DESTROYED"
 
 // Forget everything (a new level).

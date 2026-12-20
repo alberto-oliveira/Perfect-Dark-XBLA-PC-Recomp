@@ -7187,7 +7187,6 @@ void PdSnipeTrailTick(PPCContext& ctx, uint8_t* base) {
 // ---- The Drone (pd_drone.h) -------------------------------------------------------------
 // The settings (host's, sent to the joined PCs; pd_weapon_settings.h lists them for the toml
 // and the mod menu).
-REXCVAR_DEFINE_DOUBLE(pd_drone_cooldown, 20.0, "PerfectDark", "Drone: seconds before a new drone after the last one went");
 REXCVAR_DEFINE_DOUBLE(pd_drone_health, 6.0, "PerfectDark", "Drone: its hit points (8 = a player's full health)");
 REXCVAR_DEFINE_INT32(pd_drone_patrol_radius, 500, "PerfectDark", "Drone: how far from its deploy point it patrols");
 REXCVAR_DEFINE_INT32(pd_drone_lock_range, 700, "PerfectDark", "Drone: enemies this close (and in sight) are locked on");
@@ -7197,13 +7196,13 @@ REXCVAR_DEFINE_DOUBLE(pd_drone_patrol_speed, 8.0, "PerfectDark", "Drone: patrol 
 REXCVAR_DEFINE_INT32(pd_drone_guard_radius, 700, "PerfectDark", "Drone: Guard attacks enemies this close to its owner");
 REXCVAR_DEFINE_DOUBLE(pd_drone_stream_damage, 2.0, "PerfectDark", "Drone: Patrol's stream, damage a second");
 REXCVAR_DEFINE_DOUBLE(pd_drone_blast_damage, 1.0, "PerfectDark", "Drone: Guard's blast, damage a pulse");
-REXCVAR_DEFINE_DOUBLE(pd_drone_blast_interval, 0.8, "PerfectDark", "Drone: Guard's blast, seconds between pulses");
+REXCVAR_DEFINE_DOUBLE(pd_drone_blast_interval, 1.5, "PerfectDark", "Drone: Guard's blast, seconds between pulses");
+REXCVAR_DEFINE_INT32(pd_drone_blast_accuracy, 60, "PerfectDark", "Drone: % of Guard's blasts that hit");
 
 namespace {
 
 pd::drone::Rules PdDroneOwnRules() {
   pd::drone::Rules r;
-  r.cooldown = float(std::clamp(REXCVAR_GET(pd_drone_cooldown), 0.0, 300.0));
   r.health = float(std::clamp(REXCVAR_GET(pd_drone_health), 0.5, 100.0));
   r.patrol_radius = std::clamp(REXCVAR_GET(pd_drone_patrol_radius), 100, 3000);
   r.lock_range = std::clamp(REXCVAR_GET(pd_drone_lock_range), 100, 5000);
@@ -7214,14 +7213,15 @@ pd::drone::Rules PdDroneOwnRules() {
   r.stream_damage = float(std::clamp(REXCVAR_GET(pd_drone_stream_damage), 0.0, 50.0));
   r.blast_damage = float(std::clamp(REXCVAR_GET(pd_drone_blast_damage), 0.0, 50.0));
   r.blast_interval = float(std::clamp(REXCVAR_GET(pd_drone_blast_interval), 0.1, 10.0));
+  r.blast_accuracy = std::clamp(REXCVAR_GET(pd_drone_blast_accuracy), 0, 100);
   return r;
 }
 
 void PdDroneLogRules(const char* who, const pd::drone::Rules& r) {
-  REXLOG_INFO("[drone] {}: cooldown {:.1f} s, health {:.1f}, patrol radius {} at {:.1f}, lock {} lose {}, chase {:.1f}, "
-              "guard radius {}, stream {:.1f}/s, blast {:.1f} every {:.1f} s",
-              who, r.cooldown, r.health, r.patrol_radius, r.patrol_speed, r.lock_range, r.lose_range, r.chase_speed,
-              r.guard_radius, r.stream_damage, r.blast_damage, r.blast_interval);
+  REXLOG_INFO("[drone] {}: health {:.1f}, patrol radius {} at {:.1f}, lock {} lose {}, chase {:.1f}, "
+              "guard radius {}, stream {:.1f}/s, blast {:.1f} every {:.1f} s ({}% hit)",
+              who, r.health, r.patrol_radius, r.patrol_speed, r.lock_range, r.lose_range, r.chase_speed,
+              r.guard_radius, r.stream_damage, r.blast_damage, r.blast_interval, r.blast_accuracy);
 }
 
 // The host sends its rules; a joined PC uses the host's (as the other custom weapons).
@@ -7361,15 +7361,35 @@ void PdDroneAttackSet(const pd::drone::Attack& a) {
   namespace dr = pd::drone;
   dr::Shown& sh = dr::g_shown[a.owner];
   if (a.what == dr::kStream) {
-    if (sh.stream_target < 0) sh.stream_sound = 0.0f;  // a new stream: its sound at once
+    if (sh.stream_target.empty()) sh.stream_sound = 0.0f;  // a new stream: its sound at once
     sh.stream_target = a.target;
     sh.stream_left = dr::kStreamTimeout;
   } else if (a.what == dr::kStop) {
-    sh.stream_target = -1;
+    sh.stream_target.clear();
   } else if (a.what == dr::kPulse) {
-    sh.pulse_target = a.target;
-    ++sh.pulses_due;
+    sh.pulses_due.push_back({a.target, a.miss});
   }
+}
+
+// A target's name in the attack messages (pd_drone.h Attack): a player's gamertag, or "#"
+// and a simulant's multiplayer number. Empty if `chr` is neither.
+std::string PdDroneTargetName(const uint8_t* base, uint32_t chr) {
+  for (int n = 0; n < 8; ++n) {
+    const uint32_t player = pd::player::Player(base, n);
+    if (player && ChrOfProp(base, pd::player::PropOf(base, player)) == chr) return pd::drone::NameOf(base, n);
+  }
+  const int mp = PdDroneMpNumber(base, chr);
+  return mp >= 8 ? "#" + std::to_string(mp) : std::string();
+}
+// The other way, on this PC: the chr a target name names, 0 if none.
+uint32_t PdDroneTargetChr(const uint8_t* base, const std::string& name) {
+  if (name.empty()) return 0;
+  if (name[0] == '#') return pd::chr::ChrOfMpNumber(base, std::atoi(name.c_str() + 1));
+  for (int n = 0; n < 8; ++n) {
+    const uint32_t player = pd::player::Player(base, n);
+    if (player && pd::drone::NameOf(base, n) == name) return ChrOfProp(base, pd::player::PropOf(base, player));
+  }
+  return 0;
 }
 
 // An attack for every PC: kept here, and sent to the others.
@@ -7392,7 +7412,7 @@ void PdDroneShowTick(PPCContext& ctx, uint8_t* base, float dt60) {
   namespace dr = pd::drone;
   const float dt = dt60 / 60.0f;
   for (auto& [owner, sh] : dr::g_shown) {
-    if (sh.stream_target >= 0 && (sh.stream_left -= dt) <= 0.0f) sh.stream_target = -1;
+    if (!sh.stream_target.empty() && (sh.stream_left -= dt) <= 0.0f) sh.stream_target.clear();
     for (dr::Pulse& p : sh.pulses) p.head += dr::kPulseSpeed * dt60;
     sh.pulses.erase(std::remove_if(sh.pulses.begin(), sh.pulses.end(),
                                    [](const dr::Pulse& p) {
@@ -7406,13 +7426,23 @@ void PdDroneShowTick(PPCContext& ctx, uint8_t* base, float dt60) {
     if (it == dr::g_shown.end()) return;
     dr::Shown& sh = it->second;
     const pl::Vec from = PdDroneMuzzle(base, prop);
-    for (; sh.pulses_due > 0; --sh.pulses_due) {
-      const uint32_t chr = pd::chr::ChrOfMpNumber(base, sh.pulse_target);
+    for (const dr::Shown::Due& due : sh.pulses_due) {
+      const uint32_t chr = PdDroneTargetChr(base, due.target);
       if (!pd::chr::IsLiveChr(base, chr)) continue;
-      sh.pulses.push_back({from, PdDroneAimPoint(base, chr)});
+      pl::Vec to = PdDroneAimPoint(base, chr);
+      if (due.miss) {
+        // A miss: beside the chest (the side from the seed, the same on every PC), and on
+        // past it, so the streak flies by.
+        const float a = float(due.miss) * (6.2831853f / 256.0f);
+        const float dx = to.x - from.x, dz = to.z - from.z, d = std::max(1.0f, std::sqrt(dx * dx + dz * dz));
+        const float side = std::cos(a) * dr::kMissBy, up = std::sin(a) * dr::kMissBy;
+        to = {to.x - dz / d * side + dx / d * 150.0f, to.y + up, to.z + dx / d * side + dz / d * 150.0f};
+      }
+      sh.pulses.push_back({from, to});
       PdPlaySoundAt(ctx, base, PdDroneLaserSound(base, 0), from);
     }
-    if (sh.stream_target >= 0 && (sh.stream_sound -= dt) <= 0.0f) {
+    sh.pulses_due.clear();
+    if (!sh.stream_target.empty() && (sh.stream_sound -= dt) <= 0.0f) {
       sh.stream_sound = dr::kStreamSoundEvery;
       // The Laser's stream has no shot sound (funcdef +0x3A is 0): the gun loops
       // SFXNUM_0065_LASER_STREAM by a handle it stops itself (N64 bgun_update_laser). The
@@ -7420,6 +7450,8 @@ void PdDroneShowTick(PPCContext& ctx, uint8_t* base, float dt60) {
       PdPlaySoundAt(ctx, base, PdDroneLaserSound(base, 0), from);
     }
   });
+  // Blasts of a drone not seen here (gone, or not arrived yet) are dropped.
+  for (auto& [owner, sh] : dr::g_shown) sh.pulses_due.clear();
 }
 
 // The player's render, after the Phantom's rays (r3 = the display list): each drone's stream
@@ -7457,8 +7489,8 @@ uint32_t PdDroneRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
     auto it = dr::g_shown.find(dr::NameOf(base, slot));
     if (it == dr::g_shown.end()) return;
     const dr::Shown& sh = it->second;
-    if (sh.stream_target >= 0) {
-      const uint32_t chr = pd::chr::ChrOfMpNumber(base, sh.stream_target);
+    if (!sh.stream_target.empty()) {
+      const uint32_t chr = PdDroneTargetChr(base, sh.stream_target);
       if (pd::chr::IsLiveChr(base, chr)) draw(true, PdDroneMuzzle(base, prop), PdDroneAimPoint(base, chr));
     }
   });
@@ -7631,6 +7663,14 @@ void PdDroneLookProbe(PPCContext& ctx, uint8_t* base) {
                   p.x, p.y, p.z, uint16_t(pl::LoadS16(base, obj + dr::kObjModelNum)));
     }
   }
+  // The streams this PC draws, and where their target is here (the same spot on every PC
+  // when the name finds the right chr).
+  for (const auto& [owner, sh] : dr::g_shown) {
+    if (sh.stream_target.empty()) continue;
+    const uint32_t chr = PdDroneTargetChr(base, sh.stream_target);
+    const pl::Vec at = chr ? PdDroneAimPoint(base, chr) : pl::Vec{};
+    REXLOG_INFO("[drone] TEMP shows {}'s stream to {} at {:.0f} {:.0f} {:.0f}", owner, sh.stream_target, at.x, at.y, at.z);
+  }
   dr::ForEachDrone(base, [&](uint32_t prop, uint32_t obj, int slot) {
     const pl::Vec p = pl::LoadVec(base, prop + pl::kPropPos);
     const pl::Vec r0 = pl::LoadVec(base, obj + dr::kObjRealRot);
@@ -7644,8 +7684,8 @@ void PdDroneLookProbe(PPCContext& ctx, uint8_t* base) {
 }
 
 // This PC's own drone, on its player's turn (the owner's side): notice a new drone and a lost
-// one (the cooldown starts), follow the selected function (the mode), keep a round in the
-// clip (a throw takes one), and fill in the HUD line.
+// one, follow the selected function (the mode the next throw takes), keep a round in the clip
+// (a throw takes one), and fill in the HUD line.
 void PdDroneOwnerTick(uint8_t* base, float dt60) {
   namespace pl = pd::player;
   namespace dr = pd::drone;
@@ -7657,16 +7697,21 @@ void PdDroneOwnerTick(uint8_t* base, float dt60) {
   dr::ForEachDrone(base, [&](uint32_t p, uint32_t o, int slot) {
     if (slot == 0 && !obj) prop = p, obj = o;
   });
-  if (obj && obj != m.obj) {
+  // A new throw while a drone is out: the game frees the old sentry and the new one often
+  // gets the same object, so it is told apart by its flight (the brain ends the flight at
+  // take-off: a flight again is a new throw).
+  const bool thrown_again = obj && obj == m.obj && m.flown && pl::LoadU32(base, obj + dr::kObjProjectile) != 0;
+  if (obj && (obj != m.obj || thrown_again)) {
+    m.flown = false;
+    ++m.throws;
     REXLOG_INFO("[drone] {}'s drone deployed (object {:08X}), mode {}", dr::NameOf(base, 0), obj,
                 m.mode == dr::Mode::kGuard ? "Guard" : "Patrol");
+    m.thrown = m.mode;
   } else if (!obj && m.obj) {
-    m.cooldown_left = dr::g_rules.cooldown;
-    REXLOG_INFO("[drone] {}'s drone is gone: a new one in {:.1f} s", dr::NameOf(base, 0), m.cooldown_left);
+    REXLOG_INFO("[drone] {}'s drone is gone", dr::NameOf(base, 0));
   }
   m.prop = prop;
   m.obj = obj;
-  if (!obj && m.cooldown_left > 0.0f) m.cooldown_left = std::max(0.0f, m.cooldown_left - dt60 / 60.0f);
 
   const uint32_t hand = me + cw::kPlayerHands;
   const bool holding = int8_t(base[me + cw::kPlayerWeapon]) == dr::kWeapon;
@@ -7684,9 +7729,6 @@ void PdDroneOwnerTick(uint8_t* base, float dt60) {
   dr::g_hud_on = holding && GuestU32(base, me + pd::phantom::kPlayerIsDead) == 0;
   dr::g_hud_mode = int(m.mode);
   dr::g_hud_out = obj != 0;
-  dr::g_hud_cooldown = m.cooldown_left;
-  const float flash = dr::g_hud_flash.load();
-  if (flash > 0.0f) dr::g_hud_flash = std::max(0.0f, flash - dt60 / 60.0f);
   const float destroyed = dr::g_hud_destroyed.load();
   if (destroyed > 0.0f) dr::g_hud_destroyed = std::max(0.0f, destroyed - dt60 / 60.0f);
 }
@@ -7743,25 +7785,31 @@ pd::player::Vec PdDroneAimPoint(const uint8_t* base, uint32_t chr) {
   return {feet.x, feet.y + (head.y - feet.y) * pd::drone::kAimHeight, feet.z};
 }
 
-// Where the drone keeps itself in Guard: above the owner's head, a little behind them.
-pd::player::Vec PdDroneGuardPoint(const uint8_t* base, uint32_t owner_chr) {
+// A clear line from `from` to `to`: no wall, floor, ceiling or door on it. The game's own
+// collision test (PdSwapLineClear: cd_test_los, rooms looked up from `from`). The Carom's
+// visible-geometry test used before let the drone see and fly through walls and doors (the
+// user's hands-on). Objects are left out: the drone is one itself, and a line starting
+// inside it could stop on it (so it sees through glass and over crates).
+bool PdDroneSees(PPCContext& ctx, uint8_t* base, const pd::player::Vec& from, const pd::player::Vec& to) {
+  return PdSwapLineClear(ctx, base, from, to, kSwapCdWalls);
+}
+
+// Where the drone keeps itself in Guard: above the owner's head (kGuardHeight over their
+// floor, lower under a low ceiling), a little behind them.
+pd::player::Vec PdDroneGuardPoint(PPCContext& ctx, uint8_t* base, uint32_t owner_chr) {
   namespace pl = pd::player;
+  namespace dr = pd::drone;
   pl::Vec feet, head;
   pd::chr::BotBody(base, owner_chr, &feet, &head);
   const uint32_t owner = pl::Player(base, 0);
   const float yaw = owner ? -pl::LoadF32(base, owner + pl::kTheta) * 3.14159265f / 180.0f : 0.0f;
-  return {feet.x - std::sin(yaw) * pd::drone::kGuardBehind, feet.y + pd::drone::kGuardHeight,
-          feet.z - std::cos(yaw) * pd::drone::kGuardBehind};
-}
-
-// A clear line (no wall, floor or ceiling) from the drone to a point.
-bool PdDroneSees(PPCContext& ctx, uint8_t* base, uint32_t drone_prop, const pd::player::Vec& from,
-                 const pd::player::Vec& to) {
-  const RicoScratch s(ctx);
-  rico::Vec hit, normal;
-  int16_t room = 0;
-  return !RicoFindWallVisible(ctx, base, s, {from.x, from.y, from.z}, {to.x, to.y, to.z},
-                              drone_prop + pd::player::kPropRooms, &hit, &normal, &room);
+  const float x = feet.x - std::sin(yaw) * dr::kGuardBehind, z = feet.z - std::cos(yaw) * dr::kGuardBehind;
+  const pl::Vec chest{feet.x, feet.y + 120.0f, feet.z};
+  for (const float h : {dr::kGuardHeight, dr::kGuardHeight - 30.0f, dr::kGuardHeight - 60.0f}) {
+    // Room for the drone there (its top 30 above): the line from the chest stays clear.
+    if (PdDroneSees(ctx, base, chest, {x, feet.y + h + 30.0f, z})) return {x, feet.y + h, z};
+  }
+  return {feet.x, feet.y + dr::kGuardHeight - 60.0f, feet.z};
 }
 
 // Is a chr dying or dead? A simulant's action says so (pd_chr.h IsDown); a player's chr
@@ -7805,7 +7853,7 @@ uint32_t PdDroneFindTarget(PPCContext& ctx, uint8_t* base, uint32_t drone_prop, 
     const float d = PdDroneDist(centre, aim);
     if (d > range || d >= best_d) continue;
     if (!SimsEnemies(ctx, base, scratch, owner_chr, chr)) continue;
-    if (!PdDroneSees(ctx, base, drone_prop, dr::g_brain.pos, aim)) continue;
+    if (!PdDroneSees(ctx, base, dr::g_brain.pos, aim)) continue;
     best = chr;
     best_d = d;
   }
@@ -7831,25 +7879,24 @@ bool PdDronePatrolPoint(PPCContext& ctx, uint8_t* base, uint32_t prop, pd::playe
   namespace dr = pd::drone;
   static std::mt19937 rng(std::random_device{}());
   std::uniform_real_distribution<float> u(-1.0f, 1.0f);
+  std::uniform_real_distribution<float> height(dr::kHoverLow, dr::kHoverHigh);
   const dr::Brain& b = dr::g_brain;
   const float radius = float(dr::g_rules.patrol_radius);
-  const RicoScratch s(ctx);
   for (int tries = 0; tries < 4; ++tries) {
     const float x = b.anchor.x + u(rng) * radius, z = b.anchor.z + u(rng) * radius;
     const TestGround g = TestFindGround(ctx, base, {x, b.pos.y, z}, pl::LoadS16(base, prop + pl::kPropRooms), 0);
     if (g.room < 0 || std::fabs(g.ground - b.anchor_ground) > dr::kStepHeight) continue;
-    const rico::Vec from{b.pos.x, b.pos.y, b.pos.z}, to{x, g.ground + dr::kHover, z};
-    const float len = std::max(1.0f, rico::Length(to - from));
-    const rico::Vec past = to + (to - from) * (dr::kPastWall / len);
-    rico::Vec hit, normal;
-    int16_t room = 0;
-    if (RicoFindWallVisible(ctx, base, s, from, past, prop + pl::kPropRooms, &hit, &normal, &room)) continue;
-    // A ceiling between the floor and the hover point.
-    if (RicoFindWallVisible(ctx, base, s, from, {x, g.ground + dr::kHover + 30.0f, z}, prop + pl::kPropRooms, &hit, &normal,
-                            &room)) {
+    const pl::Vec to{x, g.ground + height(rng), z};  // a random height: it moves in x, y and z
+    // The way there is clear, and kPastWall beyond (it is not against a wall).
+    const float len = std::max(1.0f, PdDroneDist(b.pos, to));
+    const float k = 1.0f + dr::kPastWall / len;
+    if (!PdDroneSees(ctx, base, b.pos, {b.pos.x + (to.x - b.pos.x) * k, b.pos.y + (to.y - b.pos.y) * k,
+                                        b.pos.z + (to.z - b.pos.z) * k})) {
       continue;
     }
-    *out = {to.x, to.y, to.z};
+    // Room above and below it: from just over its floor to 30 above it.
+    if (!PdDroneSees(ctx, base, {x, g.ground + 20.0f, z}, {x, to.y + 30.0f, z})) continue;
+    *out = to;
     return true;
   }
   return false;
@@ -7860,18 +7907,22 @@ void PdDroneBrainTick(PPCContext& ctx, uint8_t* base, float dt60) {
   namespace pl = pd::player;
   namespace dr = pd::drone;
   dr::Brain& b = dr::g_brain;
-  const dr::Mine& m = dr::g_mine;
+  dr::Mine& m = dr::g_mine;
   if (!m.obj) {
-    if (b.streaming >= 0) PdDroneAttackSend(ctx, base, {dr::NameOf(base, 0), dr::kStop, -1});
+    if (!b.streaming.empty()) PdDroneAttackSend(ctx, base, {dr::NameOf(base, 0), dr::kStop, ""});
     b = {};
     return;
   }
   const std::string me = dr::NameOf(base, 0);
-  if (b.obj != m.obj) {
+  if (b.obj != m.obj || b.throw_id != m.throws) {
     // Just deployed: it takes off where the throw left the hand. Its flight is ended here
     // (and on the other PCs by the snap move), and it rises to its hover height there.
+    if (!b.streaming.empty()) PdDroneAttackSend(ctx, base, {me, dr::kStop, ""});  // the replaced one's
     b = {};
     b.obj = m.obj;
+    b.guard = m.thrown == dr::Mode::kGuard;
+    b.throw_id = m.throws;
+    m.flown = true;
     if (const uint32_t flight = pl::LoadU32(base, m.obj + dr::kObjProjectile)) {
       pl::StoreU32(base, flight, pl::LoadU32(base, flight) | 0x80000000u);
       pl::StoreU32(base, m.obj + dr::kObjProjectile, 0);
@@ -7907,6 +7958,9 @@ void PdDroneBrainTick(PPCContext& ctx, uint8_t* base, float dt60) {
   for (const dr::Boom& e : dr::g_booms) {
     const float d = PdDroneDist(pl::LoadVec(base, m.prop + pl::kPropPos), e.at);
     if (e.radius <= 0.0f || d >= e.radius || e.damage <= 0.0f) continue;
+    // A throw while a drone is out: the game blows up the old one (a Laptop explosion) just
+    // after the new one takes off there. That one is not the new drone's damage.
+    if (e.type == dr::kExplosionLaptop && b.age < 1.0f) continue;
     const float hurt = e.damage * dr::kBoomScale * (1.0f - d / e.radius);
     b.hp -= hurt;
     REXLOG_INFO("[drone] explosion (type {}) {:.0f} away: {:.2f} damage, {:.2f} left", e.type, d, hurt, b.hp);
@@ -7921,8 +7975,8 @@ void PdDroneBrainTick(PPCContext& ctx, uint8_t* base, float dt60) {
                      PdDroneMpNumber(base, owner_chr), kPhantomNoSource);
     b.blown = true;
     REXLOG_INFO("[drone] shot down: blown up");
-    if (b.streaming >= 0) PdDroneAttackSend(ctx, base, {me, dr::kStop, -1});
-    b.streaming = -1;
+    if (!b.streaming.empty()) PdDroneAttackSend(ctx, base, {me, dr::kStop, ""});
+    b.streaming.clear();
     const std::vector<uint8_t> data = dr::EncodeDestroyed(me);
     pd::netmsg::Send(ctx, base, dr::kChannel, data.data(), data.size());
     PdDroneFreeCopy(ctx, base, me, "shot down");
@@ -7934,14 +7988,14 @@ void PdDroneBrainTick(PPCContext& ctx, uint8_t* base, float dt60) {
   const uint32_t owner_chr = owner ? ChrOfProp(base, pl::PropOf(base, owner)) : 0;
   const bool owner_alive = owner_chr && GuestU32(base, owner + pd::phantom::kPlayerIsDead) == 0 &&
                            pd::chr::IsLiveChr(base, owner_chr);
-  const bool guard = m.mode == dr::Mode::kGuard;
+  const bool guard = b.guard;
 
   // Guard: the owner's trail (a point every kTrailSeconds, at the drone's guard height).
   if (guard && owner_alive) {
     b.trail_due -= dt;
     if (b.trail_due <= 0.0f) {
       b.trail_due = dr::kTrailSeconds;
-      b.trail.push_back(PdDroneGuardPoint(base, owner_chr));
+      b.trail.push_back(PdDroneGuardPoint(ctx, base, owner_chr));
       if (b.trail.size() > dr::kTrailMax) b.trail.pop_front();
     }
   } else {
@@ -7959,7 +8013,7 @@ void PdDroneBrainTick(PPCContext& ctx, uint8_t* base, float dt60) {
       const float range = guard && owner_alive ? float(dr::g_rules.guard_radius) : float(dr::g_rules.lose_range);
       if (PdDroneDist(centre, aim) > range) {
         why = guard ? "away from the owner" : "outrun";
-      } else if (PdDroneSees(ctx, base, m.prop, b.pos, aim)) {
+      } else if (PdDroneSees(ctx, base, b.pos, aim)) {
         b.seen = aim;
         b.unseen = 0.0f;
       } else if ((b.unseen += dt) > dr::kLoseSeconds) {
@@ -7998,7 +8052,7 @@ void PdDroneBrainTick(PPCContext& ctx, uint8_t* base, float dt60) {
     const float f = d > dr::kKeepAway ? (d - dr::kKeepAway) / d : 0.0f;
     b.goal = {b.pos.x + (b.seen.x - b.pos.x) * f, b.pos.y + (b.seen.y - b.pos.y) * f, b.pos.z + (b.seen.z - b.pos.z) * f};
     if (guard && owner_alive) {
-      const pl::Vec home = PdDroneGuardPoint(base, owner_chr);
+      const pl::Vec home = PdDroneGuardPoint(ctx, base, owner_chr);
       const float out = PdDroneDist(home, b.goal), r = float(dr::g_rules.guard_radius) * 0.5f;
       if (out > r) {
         const float k = r / out;
@@ -8009,14 +8063,14 @@ void PdDroneBrainTick(PPCContext& ctx, uint8_t* base, float dt60) {
     // Follow: to the owner if it can see where they are now, else to the newest trail
     // point it can see, else (or when far behind) jump to them.
     b.state = dr::State::kFollow;
-    const pl::Vec home = PdDroneGuardPoint(base, owner_chr);
+    const pl::Vec home = PdDroneGuardPoint(ctx, base, owner_chr);
     bool found = false;
-    if (PdDroneSees(ctx, base, m.prop, b.pos, home)) {
+    if (PdDroneSees(ctx, base, b.pos, home)) {
       b.goal = home;
       found = true;
     } else {
       for (size_t i = b.trail.size(), tests = 0; i-- > 0 && tests < 6; ++tests) {
-        if (PdDroneSees(ctx, base, m.prop, b.pos, b.trail[i])) {
+        if (PdDroneSees(ctx, base, b.pos, b.trail[i])) {
           b.goal = b.trail[i];
           found = true;
           break;
@@ -8078,6 +8132,24 @@ void PdDroneBrainTick(PPCContext& ctx, uint8_t* base, float dt60) {
     }
     const float k = std::min(1.0f, dr::kAccel * dt60);
     b.vel = {b.vel.x + (want.x - b.vel.x) * k, b.vel.y + (want.y - b.vel.y) * k, b.vel.z + (want.z - b.vel.z) * k};
+    // Never into a wall or door: the step (and kBody past it, the drone's size) is line-tested
+    // first. Blocked, it stops there; Patrol then picks a new point, a chase or Guard tries
+    // again next frame (a door may open, the target may move).
+    const float step = std::sqrt(b.vel.x * b.vel.x + b.vel.y * b.vel.y + b.vel.z * b.vel.z) * dt60;
+    if (step > 0.01f) {
+      const float reach = (step + dr::kBody) / step;
+      const pl::Vec probe{b.pos.x + b.vel.x * dt60 * reach, b.pos.y + b.vel.y * dt60 * reach,
+                          b.pos.z + b.vel.z * dt60 * reach};
+      if (!PdDroneSees(ctx, base, b.pos, probe)) {
+        b.vel = {};
+        b.goal = b.pos;
+        if (b.state == dr::State::kZip) {
+          b.state = dr::State::kHold;
+          b.hold = 0.5f;
+          REXLOG_INFO("[drone] TEMP blocked at {:.0f} {:.0f} {:.0f}", b.pos.x, b.pos.y, b.pos.z);
+        }
+      }
+    }
     b.pos = {b.pos.x + b.vel.x * dt60, b.pos.y + b.vel.y * dt60, b.pos.z + b.vel.z * dt60};
   }
   // Face its target; else the way it flies, when it flies; else (Guard) where the owner looks.
@@ -8098,28 +8170,34 @@ void PdDroneBrainTick(PPCContext& ctx, uint8_t* base, float dt60) {
     const float d = in_sight ? PdDroneDist(b.pos, aim) : 0.0f;
     const pl::Vec dir = in_sight && d > 0.1f ? pl::Vec{(aim.x - b.pos.x) / d, (aim.y - b.pos.y) / d, (aim.z - b.pos.z) / d}
                                               : pl::Vec{};
-    const int8_t mp = in_sight ? int8_t(PdDroneMpNumber(base, b.target)) : int8_t(-1);
-    const int8_t want = !guard && in_sight && mp >= 0 && d <= dr::kStreamRange ? mp : int8_t(-1);
+    // The target by its name on every PC (a gamertag, or "#" and a simulant's number).
+    const std::string name = in_sight ? PdDroneTargetName(base, b.target) : std::string();
+    const std::string want = !guard && !name.empty() && d <= dr::kStreamRange ? name : std::string();
     b.stream_resend -= dt;
-    if (want != b.streaming || (want >= 0 && b.stream_resend <= 0.0f)) {
+    if (want != b.streaming || (!want.empty() && b.stream_resend <= 0.0f)) {
       if (want != b.streaming) {
-        REXLOG_INFO("[drone] stream {}", want >= 0 ? "on " + PdDroneChrName(base, b.target) : std::string("off"));
+        REXLOG_INFO("[drone] stream {}", !want.empty() ? "on " + want : std::string("off"));
         b.damage_due = dr::kDamageTick;
       }
       b.streaming = want;
       b.stream_resend = 1.0f;
-      PdDroneAttackSend(ctx, base, {me, uint8_t(want >= 0 ? dr::kStream : dr::kStop), want});
+      PdDroneAttackSend(ctx, base, {me, uint8_t(!want.empty() ? dr::kStream : dr::kStop), want});
     }
-    if (b.streaming >= 0 && (b.damage_due -= dt) <= 0.0f) {
+    if (!b.streaming.empty() && (b.damage_due -= dt) <= 0.0f) {
       b.damage_due += dr::kDamageTick;
       PdDroneDamage(ctx, base, b.target, dr::g_rules.stream_damage * dr::kDamageTick, dir, 0);
     }
     b.blast_due -= dt;
-    if (guard && in_sight && mp >= 0 && d <= dr::kBlastRange && b.blast_due <= 0.0f) {
+    if (guard && !name.empty() && d <= dr::kBlastRange && b.blast_due <= 0.0f) {
+      // Not every blast hits (blast_accuracy %): a miss flies past the target, to a side
+      // `miss` picks (the same on every PC), and does no damage.
+      static std::mt19937 rng(std::random_device{}());
+      const bool hits = std::uniform_int_distribution<int>(0, 99)(rng) < dr::g_rules.blast_accuracy;
+      const uint8_t miss = hits ? 0 : uint8_t(std::uniform_int_distribution<int>(1, 255)(rng));
       b.blast_due = dr::g_rules.blast_interval;
-      PdDroneAttackSend(ctx, base, {me, dr::kPulse, mp});
-      PdDroneDamage(ctx, base, b.target, dr::g_rules.blast_damage, dir, 1);
-      REXLOG_INFO("[drone] blast at {} ({:.0f} away)", PdDroneChrName(base, b.target), d);
+      PdDroneAttackSend(ctx, base, {me, dr::kPulse, name, miss});
+      if (hits) PdDroneDamage(ctx, base, b.target, dr::g_rules.blast_damage, dir, 1);
+      REXLOG_INFO("[drone] blast at {} ({:.0f} away): {}", name, d, hits ? "hit" : "miss");
     }
   }
 
@@ -8135,27 +8213,6 @@ void PdDroneBrainTick(PPCContext& ctx, uint8_t* base, float dt60) {
   const float gap = std::sqrt((ahead.x - now.x) * (ahead.x - now.x) + (ahead.y - now.y) * (ahead.y - now.y) +
                               (ahead.z - now.z) * (ahead.z - now.z));
   PdDroneSend(ctx, base, {me, 0, ahead.x, ahead.y, ahead.z, std::max(0.05f, gap / dr::kSendFrames), b.yaw});
-}
-
-// The trigger on its way to the gun (PdHookDroneTrigger, this PC's player): while its drone is
-// out or the cooldown runs, the Drone does not deploy (the HUD line flashes instead).
-uint32_t PdDroneTrigger(uint8_t* base, uint32_t trigger) {
-  namespace pl = pd::player;
-  namespace dr = pd::drone;
-  const uint32_t me = pl::Player(base, 0);
-  dr::Mine& m = dr::g_mine;
-  if (!me || int8_t(base[me + pd::custom::kPlayerWeapon]) != dr::kWeapon || (!m.obj && m.cooldown_left <= 0.0f)) {
-    // Free to deploy. A press held on (it deploys) counts as handled, so it is not refused
-    // once the drone is out: only a new press is.
-    m.refused = trigger != 0;
-    return trigger;
-  }
-  if (trigger && !m.refused) {
-    dr::g_hud_flash = 1.5f;
-    REXLOG_INFO("[drone] deploy refused: {}", m.obj ? "the drone is out" : "cooling down");
-  }
-  m.refused = trigger != 0;
-  return 0;
 }
 
 // The thrown-projectile maker's Laptop check (PdHookDroneDeployCheck): the Drone throws a

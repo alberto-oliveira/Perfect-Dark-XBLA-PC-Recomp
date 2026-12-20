@@ -87,7 +87,6 @@ bool PdXbowBoltTick(PPCContext& ctx, uint8_t* base, uint32_t prop, uint32_t obj)
 void PdTestPlayerTick(PPCContext& ctx, uint8_t* base);
 bool PdDroneMatrices(const uint8_t* base, uint32_t obj);
 void PdDroneFiring(uint8_t* base, uint32_t obj);
-uint32_t PdDroneTrigger(uint8_t* base, uint32_t trigger);
 uint32_t PdDroneDeployCheck(uint32_t weapon);
 void PdRicoShot(PPCContext& ctx, uint8_t* base);
 uint32_t PdRicoRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl);
@@ -1730,9 +1729,6 @@ void PdHookDroneExplosion(PPCRegister& r26, PPCRegister& r29, PPCRegister& r30, 
 // sentry too (laptop_deploy builds it with the model its throw names: the CamSpy's).
 void PdHookDroneDeployCheck(PPCRegister& r11) { r11.u64 = PdDroneDeployCheck(r11.u32); }
 
-// bmove_process_input's call of bgun_tick_gameplay (0x820F4190; r3 = the trigger, just
-// loaded): the Drone's trigger is held back while its drone is out or cooling down.
-void PdHookDroneTrigger(PPCRegister& r3) { r3.u64 = PdDroneTrigger(HookBase(), r3.u32); }
 
 // ---- Test tools (pd_player.h) ------------------------------------------------------
 

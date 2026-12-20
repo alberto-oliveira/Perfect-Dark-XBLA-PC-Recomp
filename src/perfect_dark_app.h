@@ -7369,7 +7369,7 @@ class PerfectDarkApp : public rex::ReXApp {
   //   - Everyone else sees "A GHOST WALKS: <name>  42 s" and a mark over the ghost.
   //   - A note under the box for a moment ("Haunted by ...", "SOUL 1/2", "CURED!").
   // The Drone's HUD line (pd_drone.h), while this PC's player holds it: the selected function
-  // and whether a drone is out, or the seconds until a new one. A refused deploy flashes it.
+  // (the mode the throw gives) and whether a drone of theirs is out (a throw replaces it).
   // For 3 s after its drone is shot down: "DRONE DESTROYED" in red, whatever is held.
   static void DrawDrone() {
     namespace dr = pd::drone;
@@ -7380,19 +7380,15 @@ class PerfectDarkApp : public rex::ReXApp {
     const float scale = pic.h / 720.0f;
     ImFont* font = ImGui::GetFont();
     ImDrawList* draw = ImGui::GetForegroundDrawList();
-    const float cooldown = dr::g_hud_cooldown.load();
     const bool out = dr::g_hud_out.load();
-    const bool flash = destroyed || (dr::g_hud_flash.load() > 0.0f && std::fmod(float(ImGui::GetTime()), 0.3f) < 0.15f);
     char text[96];
     const char* mode = dr::g_hud_mode.load() ? "GUARD" : "PATROL";
     if (destroyed) {
       std::snprintf(text, sizeof(text), "DRONE DESTROYED");
     } else if (out) {
-      std::snprintf(text, sizeof(text), "DRONE  %s  -  OUT", mode);
-    } else if (cooldown > 0.0f) {
-      std::snprintf(text, sizeof(text), "DRONE  %s  -  READY IN %.0f s", mode, std::ceil(cooldown));
+      std::snprintf(text, sizeof(text), "DRONE  %s  -  THROW TO REPLACE YOURS", mode);
     } else {
-      std::snprintf(text, sizeof(text), "DRONE  %s  -  READY", mode);
+      std::snprintf(text, sizeof(text), "DRONE  %s  -  THROW TO DEPLOY", mode);
     }
     const float size = 20.0f * scale;
     const ImU32 amber = IM_COL32(255, 190, 70, 240), dusk = IM_COL32(30, 20, 8, 190), red = IM_COL32(255, 90, 80, 255);
@@ -7401,8 +7397,8 @@ class PerfectDarkApp : public rex::ReXApp {
     const ImVec2 min(pic.x + (pic.w - extent.x) * 0.5f - pad.x, pic.y + pic.h - 110.0f * scale);
     const ImVec2 max(min.x + extent.x + pad.x * 2.0f, min.y + extent.y + pad.y * 2.0f);
     draw->AddRectFilled(min, max, dusk, 5.0f * scale);
-    draw->AddRect(min, max, flash ? red : amber, 5.0f * scale, 0, 2.0f * scale);
-    draw->AddText(font, size, ImVec2(min.x + pad.x, min.y + pad.y), flash ? red : amber, text);
+    draw->AddRect(min, max, destroyed ? red : amber, 5.0f * scale, 0, 2.0f * scale);
+    draw->AddText(font, size, ImVec2(min.x + pad.x, min.y + pad.y), destroyed ? red : amber, text);
   }
 
   static void DrawPhantom() {

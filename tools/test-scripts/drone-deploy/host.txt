@@ -1,17 +1,15 @@
 # Scenario "drone-deploy" (docs/plans/drone.md step 2): 2 copies, Felicity room 15. Runs
-# after lobby-host.txt. The client owns a Drone (weapon 0x46):
-#   A. deploy: a drone (model 1A0) on both PCs; a second pull is refused (it is out);
-#      the function toggle switches the mode to Guard.
+# after lobby-host.txt. The client owns a Drone (weapon 0x46, single use):
+#   A. the client picks Guard, then throws: a drone (model 1A0) in Guard on both PCs, and
+#      the Drone is gone from the client's hand (pos: weapon).
 #   B. the client throws a plain Laptop sentry (the host is out of its sight, in the next
-#      room): the game blows up its drone (one sentry a player); the drone is gone and the
-#      cooldown starts (5 s, the host's pd_drone_cooldown); a pull is refused while it
-#      runs; after it, a new drone (which blows up the plain sentry in turn).
+#      room): the game blows up its drone (one sentry a player); a new Drone (given, as a
+#      pickup) thrown then replaces the plain sentry.
 #   C. the client leaves for the next room; the host throws a plain Laptop sentry: both
 #      PCs see a plain sentry (model not 1A0), the client's drone is untouched.
-# Logs: [drone] lines (deployed, refused, mode, gone) and TEMP lines (every drone and
-# plain sentry, each second, on both PCs). Screenshots of the HUD line on the client.
+# Logs: [drone] lines (deployed, mode, gone) and TEMP lines (every drone and plain sentry,
+# each second, on both PCs). Screenshots of the HUD line on the client.
 
-cvar pd_drone_cooldown 5
 waitplayers {players} 120
 waitsignal ready {clients} 120
 wait 1000

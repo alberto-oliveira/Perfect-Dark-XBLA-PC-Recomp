@@ -1,0 +1,18 @@
+# Scenario "drone-walls", the client: the target. Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+tp -1431 -620 180 0          # the next room
+waitsignal thrown 1 60
+waitsignal comein 1 60
+tp -1055 -150 -1035 90
+wait 300
+signal inside
+wait 4000
+shot stream-client
+waitsignal done 1 60
+pos end
+signal end
+log drone-walls: END

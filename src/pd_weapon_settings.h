@@ -236,7 +236,6 @@ inline const std::vector<Section>& Sections() {
        }},
       {"Drone",
        {
-           {"pd_drone_cooldown", "Seconds before a new drone can be deployed after the last one went.", true, {"Cooldown", 0, 300, 1, "s"}},
            {"pd_drone_health", "The drone's hit points (8 = a player's full health).", true, {"Drone health", 0.5, 100, 0.5, ""}},
            {"pd_drone_patrol_radius", "Patrol: how far from where it was deployed the drone patrols, units.", true, {"Patrol radius", 100, 3000, 50, ""}},
            {"pd_drone_lock_range", "An enemy this close (and in sight) is locked on, units.", true, {"Lock range", 100, 5000, 50, ""}},
@@ -247,6 +246,7 @@ inline const std::vector<Section>& Sections() {
            {"pd_drone_stream_damage", "Patrol fires a stream (as the Laser's): damage a second (8 = full health; the Laser's: 6).", true, {"Stream damage", 0, 50, 0.5, "/s"}},
            {"pd_drone_blast_damage", "Guard fires blasts (as the Laser's pulse): damage a pulse (the Laser's: 1).", true, {"Blast damage", 0, 50, 0.5, ""}},
            {"pd_drone_blast_interval", "Seconds between Guard's blasts.", true, {"Blast interval", 0.1, 10, 0.1, "s"}},
+           {"pd_drone_blast_accuracy", "How many of Guard's blasts hit, %; the others fly by the target.", true, {"Blast accuracy", 0, 100, 5, "%"}},
        }},
       // Not a weapon, but host settings of the same kind (src/pd_sims.h).
       {"Simulant behaviours",

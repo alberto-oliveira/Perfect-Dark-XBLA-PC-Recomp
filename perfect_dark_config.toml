@@ -2212,10 +2212,3 @@ address = 0x82170B28
 name = "PdHookDroneDeployCheck"
 registers = ["r11"]
 
-# bmove_process_input's call of bgun_tick_gameplay (`lwz r3,152(r1)` = the trigger, then
-# `bl 0x821807a0` at 0x820F4190): the Drone's trigger is held back while its drone is out
-# or the cooldown runs.
-[[midasm_hook]]
-address = 0x820F4190
-name = "PdHookDroneTrigger"
-registers = ["r3"]

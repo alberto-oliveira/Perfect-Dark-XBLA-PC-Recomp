@@ -184,15 +184,40 @@ read from `[test]`/`TEMP_DRONE` log lines and screenshots.
 
 ## Status (2026-12-20)
 
-Steps 0-7 done, each with its scripted test (README: "The Drone"); step 8's scenario and
-notes are in (docs/research/custom-weapons.md "Drone"). Waiting for the hands-on
-(`drone-handson`). Open points for it:
+Steps 0-8 done, each with its scripted test (README: "The Drone"); step 8's scenario and
+notes are in (docs/research/custom-weapons.md "Drone").
 
-- The look and feel: hover height, bob, patrol and chase speeds, the Guard spot.
-- The beams' amber, width and the blast's streak speed (fixed constants in pd_drone.h).
+### First hands-on (2026-12-20) and its fixes (step 9)
+
+The user's findings, and what changed:
+
+- **The stream went through walls; the drone saw players in other rooms and flew through
+  walls and doors.** Sight and flight now use the game's collision test (cd_test_los
+  through PdSwapLineClear, walls and doors), not the Carom's visible-geometry test. Every
+  step of the flight is line-tested first (its size past it): blocked, it stops there.
+- **The stream was drawn to the wrong player on the other PC** (each PC numbers its own
+  player first). Attacks now name the target by gamertag (a simulant by "#" and its
+  number), and each PC finds that chr itself.
+- **In-hand look and single use:** the Drone is held as an N-Bomb, the function is picked
+  before the throw, and the throw takes it from the hand (no cooldown any more). A new one
+  comes from a pickup; throwing one while a drone is out replaces it (the game frees the
+  old sentry; the new one may reuse its object, so a new flight marks a new throw).
+- **Easier to see:** drawn at twice the CamSpy's size.
+- **Guard higher:** 240 above the owner's floor (lower under a low ceiling).
+- **The beam's green outline** from the owner's view: the Laser's glow texture is blue, so
+  amber turned green at the edges; the colour is now red-orange (0xFF5A1E).
+- **Patrol moves in X, Y and Z:** each patrol point gets a random height (60-240 over the
+  floor).
+- **Guard fires too often, with perfect aim:** one blast every 1.5 s, and only
+  `pd_drone_blast_accuracy` (60%) hit; a miss flies past the target and does no damage.
+
+Open points for the next hands-on:
+
+- The beams' colour from the owner's view; how easy the drone is to see.
 - The stream's sound: the Laser's stream has no shot sound, so the blast's repeats; the
   real looping hum (0x8065) needs a handle to stop it.
+- "One per life" was read as: a new Drone only from a pickup (the arena's weapon slots or
+  a crate); respawning does not give one.
 - A team match: teammates should never be targets (the game's chr_compare_teams decides;
   not tried, the Teams menu path isn't recorded).
-- How hard it is to hit (a 28-unit sphere) and to kill (6 health; a rocket kills it).
 - After that: TEMP_DRONE code to tools/debug-bank/drone.cpp, PR to dev.

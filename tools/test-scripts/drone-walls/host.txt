@@ -1,0 +1,42 @@
+# Scenario "drone-walls" (the hands-on fixes): 2 copies, Felicity. Runs after lobby-host.txt.
+# The host owns a Drone in Patrol, thrown in the corridor (room 15), with a long lock range
+# (2000) and a wide patrol (900). The client waits in the next room, in range but behind
+# walls, for 40 s.
+# Pass: no "locks on" in the host's log while the client is next door (the old sight test
+#   saw through walls); "TEMP blocked" lines where a step would have gone into a wall, and
+#   the TEMP positions keep a room (never -1) and heights that vary (patrol in X/Y/Z).
+#   Then the client comes into the corridor: "locks on", "stream on <client's gamertag>",
+#   and on both PCs "TEMP shows ...'s stream to <client>" at the same spot.
+
+cvar pd_drone_lock_range 2000
+cvar pd_drone_lose_range 2500
+cvar pd_drone_patrol_radius 900
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+signal inmatch
+tp -1272 -20 -1035 270
+wait 300
+give 0x46
+equip 0x46
+wait 2500
+look 270 -45
+trig 0 255 300               # throw (Patrol)
+wait 1500
+wait 300
+signal thrown
+log drone A the client is next door for 40 s
+wait 40000
+pos nextdoor
+signal comein
+waitsignal inside 1 30
+log drone B the client is in the corridor
+wait 4000
+shot stream-host
+wait 4000
+signal done
+waitsignal end 1 60
+log drone-walls: END
