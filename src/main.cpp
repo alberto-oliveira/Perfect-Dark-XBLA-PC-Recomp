@@ -8420,6 +8420,15 @@ void PdDroneTick(PPCContext& ctx, uint8_t* base) {
   for (const std::string& owner : pd::drone::g_destroyed_in) PdDroneFreeCopy(ctx, base, owner, "shot down");
   pd::drone::g_destroyed_in.clear();
   PdDroneLaunchFx(ctx, base, dt60);
+  for (const pd::drone::Boom& e : pd::drone::g_booms) {  // TEMP_DRONE: where explosions go off
+    if (e.type != pd::drone::kExplosionLaptop) continue;
+    std::string drones;
+    pd::drone::ForEachDrone(base, [&](uint32_t prop, uint32_t, int slot) {
+      const pl::Vec p = pl::LoadVec(base, prop + pl::kPropPos);
+      drones += fmt::format(" {}'s at {:.0f} {:.0f} {:.0f};", pd::drone::NameOf(base, slot), p.x, p.y, p.z);
+    });
+    REXLOG_INFO("[drone] TEMP Laptop explosion at {:.0f} {:.0f} {:.0f}; drones:{}", e.at.x, e.at.y, e.at.z, drones);
+  }
   PdDroneBrainTick(ctx, base, dt60);
   pd::drone::g_booms.clear();  // the explosions noted this frame (only the owner's brain uses them)
   PdDroneShowTick(ctx, base, dt60);
