@@ -31,6 +31,7 @@
 #include "pd_ragdoll.h"         // ragdolls
 #include "pd_sim_profiles.h"    // character customization: simulant names
 #include "pd_net_msg.h"         // the custom network message
+#include "pd_status.h"          // status effects on a player
 
 // main.cpp
 bool PdSkipArcadeLogo();
@@ -1658,6 +1659,12 @@ bool PdHookNetMsgHandle(PPCRegister& r3) {
   if (!pd::netmsg::OnHandle(HookBase(), r3.u32)) return false;
   r3.u64 = 1;
   return true;
+}
+
+// The player input step's call to bgun_tick_gameplay (0x820F4190; r3 = the trigger, just
+// loaded): a jammed player's gun gets no trigger (pd_status.h).
+void PdHookStatusJam(PPCRegister& r3) {
+  if (pd::status::g_jammed.load()) r3.u64 = 0;
 }
 
 // ---- Test tools (pd_player.h) ------------------------------------------------------

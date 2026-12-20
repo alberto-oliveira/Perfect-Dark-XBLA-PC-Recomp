@@ -29,6 +29,7 @@
 #include "pd_net_msg.h"         // the custom network message
 #include "pd_motion.h"          // launching players
 #include "pd_zones.h"           // zones each PC applies to its own player
+#include "pd_status.h"          // status effects on a player
 
 #include <bit>
 #include <rex/chrono/clock.h>
@@ -61,6 +62,9 @@ REXCVAR_DEFINE_STRING(pd_temp_launch, "", "PerfectDark", "TEMP_LAUNCH: launch a 
 // TEMP_ZONE: "<type>,<radius>,<seconds>,<strength>,<gamertag>[,height]" places a zone
 // (pd_zones.h; type 1 gravity, 2 slow, 3 hurt) at that player's feet when it changes.
 REXCVAR_DEFINE_STRING(pd_temp_zone, "", "PerfectDark", "TEMP_ZONE: type,radius,seconds,strength,gamertag[,height]");
+// TEMP_STATUS: "<type>,<seconds>,<amount>,<gamertag>" puts a status effect on that player
+// (pd_status.h; type 1 invert, 2 jam, 3 blind, 4 shield) when it changes.
+REXCVAR_DEFINE_STRING(pd_temp_status, "", "PerfectDark", "TEMP_STATUS: type,seconds,amount,gamertag");
 // TEMP_NETMSG: the custom network message probe (pd_net_msg.h). Changing
 // pd_temp_netmsg_send to N > 0 (test pipe `cvar`) sends one packet of N bytes from this PC;
 // pd_temp_netmsg_id is this PC's sender number in it.
@@ -7207,6 +7211,68 @@ void PdZonesTick(PPCContext& ctx, uint8_t* base) {
   hurt_due = 0.0f;
 }
 
+// Put a status effect on a player (pd_status.h): this PC's own at once, anyone else
+// through its PC.
+void PdStatusSend(PPCContext& ctx, uint8_t* base, const pd::status::Request& r) {
+  if (r.target == pd::motion::LocalName(base)) {
+    pd::status::Apply(r);
+    return;
+  }
+  const std::vector<uint8_t> data = pd::status::Encode(r);
+  const int peers = pd::netmsg::Send(ctx, base, pd::status::kChannel, data.data(), data.size());
+  REXLOG_INFO("[status] type {} for {} sent to {} peer(s)", r.type, r.target, peers);
+}
+
+// Once a frame on this PC's player's turn: the effects' clocks, and a shield due.
+void PdStatusTick(PPCContext& ctx, uint8_t* base) {
+  namespace pl = pd::player;
+  namespace st = pd::status;
+  static std::string last;  // TEMP_STATUS: the probe's switch
+  const std::string want = REXCVAR_GET(pd_temp_status);
+  if (want != last) {
+    last = want;
+    std::string spaced = want;
+    std::replace(spaced.begin(), spaced.end(), ',', ' ');
+    std::istringstream in(spaced);
+    st::Request r;
+    int type = 0;
+    if (in >> type >> r.seconds >> r.amount >> r.target) {
+      r.type = uint8_t(type);
+      PdStatusSend(ctx, base, r);
+    }
+  }
+
+  const uint32_t player = pl::Player(base, 0);
+  const uint32_t prop = pl::PropOf(base, player);
+  const bool alive = prop && GuestU32(base, player + kPlayerIsDead) == 0;
+  const bool was_inverted = st::g_invert, was_jammed = st::g_jammed;
+  const bool was_blind = st::g_blind_alpha > 0.0f;
+  st::Tick(PdRealFrame60(base), alive);
+  if (was_inverted != st::g_invert || was_jammed != st::g_jammed || was_blind != (st::g_blind_alpha > 0.0f)) {
+    REXLOG_INFO("[status] now: invert {} jam {} blind {}", bool(st::g_invert), bool(st::g_jammed),
+                st::g_blind_alpha > 0.0f);
+  }
+  {  // TEMP_STATUS: the right hand's loaded rounds, when they change (a jammed gun keeps them)
+    static int32_t last_clip = -1;
+    const int32_t clip = player ? int32_t(GuestU32(base, player + pd::custom::kPlayerHands + pd::slow::kHandLoadedAmmo)) : -1;
+    if (clip != last_clip) {
+      REXLOG_INFO("[status] TEMP clip {} (jammed {})", clip, bool(st::g_jammed));
+      last_clip = clip;
+    }
+  }
+  if (alive && st::g_state.shield_due > 0.0f) {
+    const uint32_t chr = ChrOfProp(base, prop);
+    const float now = pd::slow::LoadF32(base, chr + pd::slow::kChrShield);
+    PPCContext call = ctx;
+    call.r1.u64 = ctx.r1.u32 - 0x600;
+    call.r3.u64 = chr;
+    call.f1.f64 = std::min(now + st::g_state.shield_due, pd::slow::kFullShield);
+    sub_821169C0(call, base);  // chr_set_shield (also shows the health bar)
+    REXLOG_INFO("[status] shield {:.2f} -> {:.2f}", now, pd::slow::LoadF32(base, chr + pd::slow::kChrShield));
+    st::g_state.shield_due = 0.0f;
+  }
+}
+
 // TEMP_NETMSG: the custom network message probe. Sends a packet when pd_temp_netmsg_send
 // changes (bytes i * 7 + id), and logs every packet that comes in, with a check of its bytes.
 void PdNetMsgProbeTick(PPCContext& ctx, uint8_t* base) {
@@ -7242,6 +7308,15 @@ void PdNetMsgProbeTick(PPCContext& ctx, uint8_t* base) {
                   z.owner, z.type, z.x, z.y, z.z, z.radius, z.life60 / 60.0f, z.strength);
       return;
     }
+    if (p.channel == pd::status::kChannel) {
+      pd::status::Request r;
+      if (!pd::status::Decode(p.data, &r)) return;
+      const bool mine = r.target == pd::motion::LocalName(base);
+      if (mine) pd::status::Apply(r);
+      REXLOG_INFO("[status] type {} for {} ({:.1f} s, {:.2f}) from id {}{}", r.type, r.target, r.seconds, r.amount,
+                  p.sender, mine ? " (this PC: applied)" : "");
+      return;
+    }
     if (p.channel != 1) return;
     bool good = true;
     for (size_t i = 0; i < p.data.size(); ++i) good = good && p.data[i] == uint8_t(i * 7 + p.sender);
@@ -7273,6 +7348,7 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   PdSharedBitTick(base);          // custom weapons sharing one function bit
   PdMotionTick(ctx, base);        // launches of this PC's player
   PdZonesTick(ctx, base);         // zones on this PC's player
+  PdStatusTick(ctx, base);        // status effects on this PC's player
 
   if (pl::g_track_frames > 0) {
     const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);

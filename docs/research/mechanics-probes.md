@@ -412,3 +412,21 @@ A good order for the in-game probes when the PC is free: 1 (one message each
 way, logged on 3 copies), then 2 (a launch and a gravity change), then the
 N-Bomb probe for 3. Probe 5 needs no probe of its own: it is tested with the
 first new custom weapon.
+
+---
+
+## Status effects: control of the victim (14) and health links (15)
+
+### In-game result (2026-12-20): WORKS (`src/pd_status.h`, scenario `status-probe`)
+
+An effect on a player is a packet (pd_net_msg.h channel 4, the target by gamertag) that
+the target's own PC applies; its timers run on the unscaled clock.
+
+| Effect | How | Result |
+|---|---|---|
+| Invert | the mouse look step's degrees per count times -1 (perfect_dark_app.h) | the same `mouse 100 0` turned -8° inverted, +8° after |
+| Jam | hook at 0x820F4190 (the input step's call to bgun_tick_gameplay, r3 = the trigger): r3 = 0. That call also sends the shots to the other PCs, so none go out | the clip stayed 8 with the trigger held; after the jam a pull fired (8 -> 7) |
+| Blind | a white overlay over the picture (DrawStatusBlind), full for the first half, then fading | on/off on time in the log; `shot` captures only the game's picture, so its look is for the hands-on |
+| Shield | chr_set_shield (as Chronos' stolen time); life steal = this sent to the shooter's PC | 0 -> 2 |
+
+Not covered: a gamepad's stick look (Invert is the mouse only), simulants.

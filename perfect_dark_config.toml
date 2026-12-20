@@ -2171,3 +2171,11 @@ address = 0x822B0368
 name = "PdHookNetMsgHandle"
 registers = ["r3"]
 return_on_true = true
+
+# ---- Status effects (src/pd_status.h) ---------------------------------------------------
+# The player input step sub_820F2988 at its call to bgun_tick_gameplay (0x820F4190; r3 = the
+# trigger, loaded from 152(r1) just before): a jammed player's gun gets no trigger.
+[[midasm_hook]]
+address = 0x820F4190
+name = "PdHookStatusJam"
+registers = ["r3"]
