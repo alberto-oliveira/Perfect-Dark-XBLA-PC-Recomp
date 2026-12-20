@@ -610,8 +610,9 @@ unless marked otherwise.
 - Throwing or firing pauses it (vanilla).
 
 **Laptop sentries (autoguns) online.**
-- The owner bits (obj +64 >> 28) are the thrown-laptop slot, the same on every PC, not a
-  player number.
+- The owner bits (obj +64 >> 28) are the thrown-laptop slot, which is the owner's player
+  number ON THAT PC (corrected 2026-12-20, mechanics-probes "Drone": the host's sentry is
+  slot 0 on the host and slot 1 on a client), so they cannot name a sentry across PCs.
 - The goal angles are world angles, 84(r1) = yrot and 88(r1) = xrot (`apply_rotation` at
   0x822078F4). The shot runs along (cos x · sin y, sin x, cos x · cos y).
 - `autogun_tick_shoot` sub_82207DC0 shoots from the barrel tips only when the sentry is
