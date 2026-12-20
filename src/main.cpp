@@ -26,6 +26,7 @@
 #include "pd_ragdoll.h"         // ragdolls
 #include "pd_mod_menu.h"        // the mod menu: the settings changed in game
 #include "pd_sim_profiles.h"    // character customization: per-simulant switches
+#include "pd_atmosphere.h"      // map atmospheres: Dusk, Night, Blackout, Fog
 
 #include <bit>
 #include <rex/chrono/clock.h>
@@ -132,6 +133,16 @@ uint32_t PdRoomBrightnessFloor(uint32_t brightness) {
   return value < floor ? floor : value;
 }
 
+// ---- Map atmospheres (pd_atmosphere.h) --------------------------------------------------
+REXCVAR_DEFINE_INT32(pd_atmo_time, 0, "PerfectDark",
+                     "Arena atmosphere, time of day: 0 Normal, 1 Dusk, 2 Night, 3 Random [host]")
+    .range(0, 3);
+REXCVAR_DEFINE_INT32(pd_atmo_lights, 0, "PerfectDark",
+                     "Arena atmosphere, lights: 0 Normal, 1 Blackout (lit by gunfire), 2 Random [host]")
+    .range(0, 2);
+REXCVAR_DEFINE_INT32(pd_atmo_fog, 0, "PerfectDark", "Arena atmosphere, fog: 0 Off, 1 On, 2 Random [host]")
+    .range(0, 2);
+
 // ---- TEMP_ATMO: atmosphere probes (arena refresh step 4) ------------------------------
 // Go/no-go checks for the map atmospheres; replaced by pd_atmosphere.h in step 5.
 REXCVAR_DEFINE_DOUBLE(pd_temp_atmo_bright, 1.0, "PerfectDark",
@@ -150,7 +161,8 @@ constexpr uint32_t kRoomFlash = 82;    // s16 br_flash (gunfire, explosions)
 // lights_set_for_room's brightness (r3) for room `room`: the settled part scaled, the
 // flash kept, then the dark-room floor (scaled the same way).
 uint32_t PdTempAtmoBrightness(uint8_t* base, uint32_t brightness, int32_t room) {
-  const double scale = REXCVAR_GET(pd_temp_atmo_bright);
+  // Blackout (pd_atmosphere.h): the settled light of every room down to a tenth.
+  const double scale = pd::atmo::g_look.blackout ? 0.1 : REXCVAR_GET(pd_temp_atmo_bright);
   if (scale == 1.0 || room < 0) return PdRoomBrightnessFloor(brightness);
   const uint32_t rooms = pd::player::LoadU32(base, kRoomsPtr);
   if (!rooms) return PdRoomBrightnessFloor(brightness);
@@ -182,8 +194,19 @@ void PdTempAtmoTint(uint8_t* base, uint32_t lights) {
   }
 }
 
-// The objects' shade colour (FogCol at r9+6080..6092): true if the probe wrote it.
-bool PdTempAtmoObjects(uint8_t* base, uint32_t r9) {
+// The objects' shade colour (FogCol at r9+6080..6092): true if written here. An
+// atmosphere blends them toward its shade colour (Blackout: less while gunfire lights the
+// room); a darker shade the game asked for (a room with its lights off) still wins.
+bool PdTempAtmoObjects(uint8_t* base, uint32_t r9, float game_alpha) {
+  const pd::atmo::Look& look = pd::atmo::g_look;
+  if (look.shade) {
+    const float a = look.blackout ? look.sa * (1.0f - 0.5f * pd::atmo::g_flash) : look.sa;
+    pd::player::StoreF32(base, r9 + 6080, look.sr);
+    pd::player::StoreF32(base, r9 + 6084, look.sg);
+    pd::player::StoreF32(base, r9 + 6088, look.sb);
+    pd::player::StoreF32(base, r9 + 6092, std::max(a, game_alpha));
+    return true;
+  }
   const std::string t = REXCVAR_GET(pd_temp_atmo_obj);
   float c[4];
   if (t.empty() || std::sscanf(t.c_str(), "%f,%f,%f,%f", &c[0], &c[1], &c[2], &c[3]) != 4) return false;
@@ -256,6 +279,16 @@ void PdTempWriteFog(uint8_t* base, uint32_t e, const int v[7]) {
 
 // env_choose_and_apply's arguments: our own fog entry (pd_temp_atmo_fog), else a donor stage.
 void PdTempAtmoEnv(uint8_t* base, uint32_t& stage, uint32_t& allowoverride) {
+  const pd::atmo::Look& look = pd::atmo::g_look;
+  if (look.fog) {
+    // The atmosphere's fog, in place of the stage's (env_choose_and_apply picks our entry).
+    const int v[7] = {15, 20000, pd::atmo::TableFog(look.fog_lo), pd::atmo::TableFog(look.fog_hi), look.r, look.g,
+                      look.b};
+    PdTempWriteFog(base, kFogOurs, v);
+    stage = 0x2B;
+    allowoverride = 1;
+    return;
+  }
   int v[7];
   if (PdTempParseFog(REXCVAR_GET(pd_temp_atmo_fog), v)) {
     PdTempWriteFog(base, kFogOurs, v);
@@ -274,6 +307,35 @@ void PdTempAtmoEnv(uint8_t* base, uint32_t& stage, uint32_t& allowoverride) {
 // Once a frame: the live env overwritten (does the renderer read it every frame?).
 // The live env's layout (peeked): +0/+4 f32 fog min/max ((table value + 1000) / 2),
 // +8 u8 r, g, b.
+// Once a frame in a match: the atmosphere's fog in the live env. Our fog entry, chosen at
+// level load, turns the stage's fog on, but stages turn its values into live ones
+// differently (Villa halves the distance to 1000, Complex keeps them), so the live values
+// are written here, in their own units. Blackout: gunfire in the player's room thins it.
+void PdAtmoTick(uint8_t* base) {
+  namespace pl = pd::player;
+  pd::atmo::g_flash = 0.0f;
+  const pd::atmo::Look& look = pd::atmo::g_look;
+  if (!look.fog || pl::LoadU32(base, pl::kGVars + 1336) == 0) return;
+  pl::StoreF32(base, kLiveEnv + 4, look.fog_hi);
+  base[kLiveEnv + 8] = look.r;
+  base[kLiveEnv + 9] = look.g;
+  base[kLiveEnv + 10] = look.b;
+  if (!look.blackout) {
+    pl::StoreF32(base, kLiveEnv, look.fog_lo);
+    return;
+  }
+  const uint32_t prop = pl::PropOf(base, pl::Player(base, 0));
+  const uint32_t rooms = pl::LoadU32(base, kRoomsPtr);
+  int flash = 0;
+  if (prop && rooms) {
+    const int16_t room = pl::LoadS16(base, prop + pl::kPropRooms);
+    if (room > 0) flash = pl::LoadS16(base, rooms + uint32_t(room) * kRoomSize + kRoomFlash);
+  }
+  // While the player's room is lit by gunfire, the fog starts further away.
+  pd::atmo::g_flash = pd::atmo::FlashLight(flash);
+  pl::StoreF32(base, kLiveEnv, look.fog_lo + (look.fog_hi - look.fog_lo) * pd::atmo::g_flash * 0.5f);
+}
+
 void PdTempAtmoLiveTick(uint8_t* base) {
   std::string t = REXCVAR_GET(pd_temp_atmo_live);
   std::replace(t.begin(), t.end(), ':', ',');
@@ -6992,6 +7054,7 @@ void PdMapMechanicsTick(PPCContext& ctx, uint8_t* base) {
   mech::g_speed_factor = 1.0f;
   PdTempAtmoRoomColourTick(base);  // TEMP_ATMO
   PdTempAtmoLiveTick(base);         // TEMP_ATMO
+  PdAtmoTick(base);                 // the map atmosphere (Blackout's gunfire light)
   const mech::Mechanics& m = mech::For(base[pd::stages::kMpSetupStage]);
   mech::Flight& f = mech::g_flight;
   if (!m.any || pl::LoadU32(base, kMechMatchRunning) == 0) {
@@ -7105,13 +7168,70 @@ void PdMapMechanicsTick(PPCContext& ctx, uint8_t* base) {
 // Villa's blue sky with clouds.
 constexpr uint32_t kSkyStage = 0x826446A4;  // sub_8223AF80 stores the level's stage here first
 
+namespace {
+uint32_t atmo_used_seq = 0;  // the host's choice this PC last used
+}
+
+// At a level's load (lv_init's sky choice, the first thing of a level we hook): this
+// match's atmosphere. The host (or a PC playing on its own) resolves its settings and
+// sends the result; a joined PC waits for the host's, as for the weapon choice.
+void PdAtmoLevelStart(uint8_t* base) {
+  namespace netplay = rex::kernel::xam::netplay;
+  namespace atmo = pd::atmo;
+  namespace pl = pd::player;
+  atmo::g_choice = {};
+  atmo::g_look = {};
+  atmo::g_flash = 0.0f;
+  if (pl::LoadU32(base, pl::kGVars + 1336) == 0 && pl::LoadU32(base, pl::kGVars + 1344) == 0) return;  // no match
+  const char* source = "own settings";
+  if (netplay::IsJoinedSession()) {
+    source = "host's choice";
+    netplay::HostBlob blob;
+    const auto is_new = [&] {
+      return netplay::LatestHostBlob(atmo::kBlobKey, &blob) && blob.seq != atmo_used_seq &&
+             std::chrono::steady_clock::now() - blob.set_at < kWeaponsFresh;
+    };
+    const auto start = std::chrono::steady_clock::now();
+    bool found = is_new();
+    while (!found && std::chrono::steady_clock::now() - start < kWeaponsWait) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+      found = is_new();
+    }
+    if (!found && !netplay::LatestHostBlob(atmo::kBlobKey, &blob)) {
+      REXLOG_WARN("[atmo] no atmosphere from the host (an older build?): normal");
+      return;
+    }
+    if (!atmo::DecodeBlob(blob.data, &atmo::g_choice)) {
+      REXLOG_WARN("[atmo] the host's atmosphere #{} is from another version: normal", blob.seq);
+      return;
+    }
+    if (!found) REXLOG_WARN("[atmo] no new atmosphere from the host: using its last one (#{})", blob.seq);
+    atmo_used_seq = blob.seq;
+  } else {
+    atmo::g_choice = atmo::Resolve(REXCVAR_GET(pd_atmo_time), REXCVAR_GET(pd_atmo_lights), REXCVAR_GET(pd_atmo_fog),
+                                   [] { return pd::sims::Random(); });
+    if (netplay::IsHostingSession()) {
+      source = "own settings, sent to the joined PCs";
+      const std::vector<uint8_t> blob = atmo::EncodeBlob(atmo::g_choice);
+      netplay::SetHostBlob(atmo::kBlobKey, blob.data(), blob.size());
+    }
+  }
+  atmo::g_look = atmo::LookOf(atmo::g_choice);
+  REXLOG_INFO("[atmo] stage 0x{:02X} ({}): {} (time {}, lights {}, fog {})", pl::LoadU32(base, kSkyStage), source,
+              atmo::Describe(atmo::g_choice), atmo::g_choice.time, atmo::g_choice.lights, atmo::g_choice.fog);
+  if (atmo::g_look.active) netplay::ShowNotice("Atmosphere: " + atmo::Describe(atmo::g_choice));
+}
+
 uint32_t PdMapSky(PPCContext& ctx, uint8_t* base, uint32_t skybox) {
   const uint32_t stage = pd::player::LoadU32(base, kSkyStage);
-  if (const int32_t donor = REXCVAR_GET(pd_temp_atmo_sky); donor > 0) {  // TEMP_ATMO
+  PdAtmoLevelStart(base);
+  int32_t atmo_sky = REXCVAR_GET(pd_temp_atmo_sky);  // TEMP_ATMO
+  if (pd::atmo::g_look.sky) atmo_sky = int32_t(pd::atmo::g_look.sky);  // the atmosphere's sky
+  if (atmo_sky > 0) {
     PPCContext call = ctx;
-    call.r3.u64 = uint32_t(donor);
+    call.r3.u64 = uint32_t(atmo_sky);
     sub_822397C8(call, base);
-    REXLOG_INFO("[atmo] TEMP sky of stage 0x{:02X} (skybox {:08X})", donor, call.r3.u32);
+    REXLOG_INFO("[atmo] the sky of stage 0x{:02X} (skybox {:08X})", atmo_sky, call.r3.u32);
     return call.r3.u32;
   }
   const pd::maps::Map* map = pd::maps::FindByStage(stage);

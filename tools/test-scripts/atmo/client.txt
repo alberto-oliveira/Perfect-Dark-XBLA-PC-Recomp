@@ -1,0 +1,20 @@
+# Scenario "atmo": the client joins, then shoots the same spots as the host, indoors
+# first (the host is outdoors meanwhile).
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 3000
+waitsignal host-out 1 30
+tp {ix} {iy} {iz} {ith}
+wait 1500
+look {ith} -5
+shot atmo-{stage}-t{time}l{lights}f{fog}-client-in
+signal client-in
+wait 2000
+tp {ox} {oy} {oz} {oth}
+wait 1500
+look {oth} -5
+shot atmo-{stage}-t{time}l{lights}f{fog}-client-out
+wait 3000
+log atmo: client done

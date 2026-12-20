@@ -56,7 +56,7 @@ bool PdDefaultAutoAim();
 uint32_t PdRoomBrightnessFloor(uint32_t brightness);
 uint32_t PdTempAtmoBrightness(uint8_t* base, uint32_t brightness, int32_t room);  // TEMP_ATMO
 void PdTempAtmoTint(uint8_t* base, uint32_t lights);                              // TEMP_ATMO
-bool PdTempAtmoObjects(uint8_t* base, uint32_t r9);                               // TEMP_ATMO
+bool PdTempAtmoObjects(uint8_t* base, uint32_t r9, float game_alpha);             // atmospheres
 void PdTempAtmoEnv(uint8_t* base, uint32_t& stage, uint32_t& allowoverride);      // TEMP_ATMO
 bool PdAspect43();
 float PdDarkRoomObjectVisibility();
@@ -690,7 +690,7 @@ void PdHookShadeAlpha(PPCRegister& r9, PPCRegister& f9, PPCRegister& f10, PPCReg
     const float darkest = 1.0f - PdDarkRoomObjectVisibility();
     a = remapped < 0.0f ? 0.0f : (remapped > darkest ? darkest : remapped);
   }
-  if (PdTempAtmoObjects(HookBase(), r9.u32)) return;  // TEMP_ATMO
+  if (PdTempAtmoObjects(HookBase(), r9.u32, a)) return;  // a map atmosphere's shade colour
   uint32_t bits;
   std::memcpy(&bits, &a, 4);
   bits = __builtin_bswap32(bits);
