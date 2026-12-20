@@ -22,7 +22,9 @@ shot mode-hand-client
 btn rb                       # Change Mode
 wait 1500
 trig 0 255 300               # no drone out
-wait 1500
+wait 500
+shot mode-none-client
+wait 1000
 btn rb                       # Deploy
 wait 1500
 look 90 -20
@@ -38,6 +40,7 @@ btn rb                       # Change Mode
 wait 1500
 trig 0 255 300               # Guard
 wait 1500
+shot mode-guard-client
 look 90 0
 signal guard
 waitsignal shotdone 1 120

@@ -7370,9 +7370,13 @@ class PerfectDarkApp : public rex::ReXApp {
   //     a small mark over every other player, through walls.
   //   - Everyone else sees "A GHOST WALKS: <name>  42 s" and a mark over the ghost.
   //   - A note under the box for a moment ("Haunted by ...", "SOUL 1/2", "CURED!").
-  // The Drone's HUD line (pd_drone.h), while this PC's player holds it: the selected function
-  // (the mode the throw gives) and whether a drone of theirs is out (a throw replaces it).
-  // For 3 s after its drone is shot down: "DRONE DESTROYED" in red, whatever is held.
+  // The Drone's HUD (pd_drone.h): a small tag on the left of the picture, at mid height,
+  // while this PC's player holds the Drone or has a drone out.
+  //   - "DRONE  PATROL" / "DRONE  GUARD": the drone out and its mode (Patrol amber, Guard
+  //     cyan), with a bar in the mode's colour on its left.
+  //   - "DRONE  NOT DEPLOYED" (dim): holding it, none out.
+  //   - "NO DRONE OUT" for 2 s after a Change Mode press with none out.
+  //   - "DRONE DESTROYED" in red for 3 s after it is shot down, whatever is held.
   static void DrawDrone() {
     namespace dr = pd::drone;
     const bool destroyed = dr::g_hud_destroyed.load() > 0.0f;  // shown whatever is held
@@ -7383,24 +7387,42 @@ class PerfectDarkApp : public rex::ReXApp {
     ImFont* font = ImGui::GetFont();
     ImDrawList* draw = ImGui::GetForegroundDrawList();
     const bool out = dr::g_hud_out.load();
-    char text[96];
-    const char* mode = dr::g_hud_mode.load() ? "GUARD" : "PATROL";
+    const bool guard = dr::g_hud_mode.load() != 0;
+    const ImU32 amber = IM_COL32(255, 190, 70, 240), cyan = IM_COL32(110, 215, 255, 240);
+    const ImU32 red = IM_COL32(255, 90, 80, 255), dim = IM_COL32(200, 200, 200, 170);
+    const ImU32 pale = IM_COL32(235, 235, 235, 230), dusk = IM_COL32(12, 12, 16, 170);
+    // The tag's two parts: a label and a state, each in its own colour.
+    const char* label = "DRONE";
+    const char* state;
+    ImU32 colour;
     if (destroyed) {
-      std::snprintf(text, sizeof(text), "DRONE DESTROYED");
+      label = "", state = "DRONE DESTROYED", colour = red;
+    } else if (dr::g_hud_none.load() > 0.0f) {
+      label = "", state = "NO DRONE OUT", colour = red;
     } else if (out) {
-      std::snprintf(text, sizeof(text), "DRONE  %s  -  THROW TO REPLACE YOURS", mode);
+      state = guard ? "GUARD" : "PATROL", colour = guard ? cyan : amber;
     } else {
-      std::snprintf(text, sizeof(text), "DRONE  %s  -  THROW TO DEPLOY", mode);
+      state = "NOT DEPLOYED", colour = dim;
     }
-    const float size = 20.0f * scale;
-    const ImU32 amber = IM_COL32(255, 190, 70, 240), dusk = IM_COL32(30, 20, 8, 190), red = IM_COL32(255, 90, 80, 255);
-    const ImVec2 extent = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text);
-    const ImVec2 pad(12.0f * scale, 5.0f * scale);
-    const ImVec2 min(pic.x + (pic.w - extent.x) * 0.5f - pad.x, pic.y + pic.h - 110.0f * scale);
-    const ImVec2 max(min.x + extent.x + pad.x * 2.0f, min.y + extent.y + pad.y * 2.0f);
-    draw->AddRectFilled(min, max, dusk, 5.0f * scale);
-    draw->AddRect(min, max, destroyed ? red : amber, 5.0f * scale, 0, 2.0f * scale);
-    draw->AddText(font, size, ImVec2(min.x + pad.x, min.y + pad.y), destroyed ? red : amber, text);
+    {  // TEMP_DRONE: the tag, when it changes (screenshots don't hold the overlay)
+      static std::string last;
+      const std::string now = std::string(label) + "|" + state;
+      if (now != last) REXLOG_INFO("[drone] TEMP hud: {}", now);
+      last = now;
+    }
+    const float size = 16.0f * scale;
+    const float gap = *label ? 8.0f * scale : 0.0f;
+    const ImVec2 label_size = font->CalcTextSizeA(size, FLT_MAX, 0.0f, label);
+    const ImVec2 state_size = font->CalcTextSizeA(size, FLT_MAX, 0.0f, state);
+    const ImVec2 pad(10.0f * scale, 4.0f * scale);
+    const float bar = 4.0f * scale;
+    const ImVec2 min(pic.x + 24.0f * scale, pic.y + pic.h * 0.5f);
+    const ImVec2 max(min.x + bar + pad.x * 2.0f + label_size.x + gap + state_size.x, min.y + state_size.y + pad.y * 2.0f);
+    draw->AddRectFilled(min, max, dusk, 3.0f * scale);
+    draw->AddRectFilled(min, ImVec2(min.x + bar, max.y), colour, 3.0f * scale, ImDrawFlags_RoundCornersLeft);
+    const float x = min.x + bar + pad.x, y = min.y + pad.y;
+    draw->AddText(font, size, ImVec2(x, y), pale, label);
+    draw->AddText(font, size, ImVec2(x + label_size.x + gap, y), colour, state);
   }
 
   static void DrawPhantom() {
