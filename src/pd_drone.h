@@ -434,6 +434,8 @@ struct Rules {
   float blast_damage = 1.0f;     // Guard's blast: damage a pulse
   float blast_interval = 1.5f;   // seconds between Guard's pulses
   int blast_accuracy = 60;       // % of Guard's blasts that hit
+  int sees_cloaked = 1;          // 1 = it sees cloaked players (a still Chameleon holder); an
+                                 // int, not a bool: the struct is compared with memcmp
 };
 inline bool operator==(const Rules& a, const Rules& b) {
   return std::memcmp(&a, &b, sizeof(Rules)) == 0;
@@ -444,8 +446,8 @@ inline Rules g_rules;
 // The host blob: [version], then u16s (big-endian) in the order of Rules; seconds, speeds
 // and damage x10.
 constexpr uint32_t kBlobKey = 0x44524E45;  // "DRNE"
-constexpr uint8_t kBlobVersion = 3;  // 2: no cooldown, blast accuracy; 3: Patrol's pulses
-constexpr int kBlobValues = 13;
+constexpr uint8_t kBlobVersion = 3;  // 2: no cooldown, blast accuracy; 3: Patrol's pulses, cloak
+constexpr int kBlobValues = 14;
 
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
   const auto x10 = [](float v) { return int32_t(v * 10.0f + 0.5f); };
@@ -453,7 +455,7 @@ inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
                                        r.lose_range,        x10(r.chase_speed),  x10(r.patrol_speed),
                                        r.guard_radius,      x10(r.patrol_damage), x10(r.patrol_interval),
                                        r.patrol_accuracy,   x10(r.blast_damage),  x10(r.blast_interval),
-                                       r.blast_accuracy};
+                                       r.blast_accuracy,    r.sees_cloaked};
   std::vector<uint8_t> blob{kBlobVersion};
   for (const int32_t v : values) {
     const uint32_t u = uint32_t(std::clamp(v, 0, 0xFFFF));
@@ -478,6 +480,7 @@ inline bool DecodeBlob(const std::vector<uint8_t>& blob, Rules* r) {
   r->blast_damage = float(at(10)) / 10.0f;
   r->blast_interval = float(at(11)) / 10.0f;
   r->blast_accuracy = at(12);
+  r->sees_cloaked = at(13) != 0;
   return true;
 }
 

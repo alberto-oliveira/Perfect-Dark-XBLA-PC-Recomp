@@ -7213,6 +7213,8 @@ REXCVAR_DEFINE_DOUBLE(pd_drone_patrol_interval, 1.5, "PerfectDark", "Drone: Patr
 REXCVAR_DEFINE_INT32(pd_drone_patrol_accuracy, 60, "PerfectDark", "Drone: % of Patrol's blasts that hit");
 REXCVAR_DEFINE_DOUBLE(pd_drone_blast_damage, 1.0, "PerfectDark", "Drone: Guard's blast, damage a pulse");
 REXCVAR_DEFINE_DOUBLE(pd_drone_blast_interval, 1.5, "PerfectDark", "Drone: Guard's blast, seconds between pulses");
+REXCVAR_DEFINE_BOOL(pd_drone_sees_cloaked, true, "PerfectDark",
+                    "Drone: it sees cloaked players (a Chameleon holder); false = they are hidden from it");
 REXCVAR_DEFINE_INT32(pd_drone_blast_accuracy, 60, "PerfectDark", "Drone: % of Guard's blasts that hit");
 
 namespace {
@@ -7229,6 +7231,7 @@ pd::drone::Rules PdDroneOwnRules() {
   r.patrol_damage = float(std::clamp(REXCVAR_GET(pd_drone_patrol_damage), 0.0, 50.0));
   r.patrol_interval = float(std::clamp(REXCVAR_GET(pd_drone_patrol_interval), 0.1, 10.0));
   r.patrol_accuracy = std::clamp(REXCVAR_GET(pd_drone_patrol_accuracy), 0, 100);
+  r.sees_cloaked = REXCVAR_GET(pd_drone_sees_cloaked) ? 1 : 0;
   r.blast_damage = float(std::clamp(REXCVAR_GET(pd_drone_blast_damage), 0.0, 50.0));
   r.blast_interval = float(std::clamp(REXCVAR_GET(pd_drone_blast_interval), 0.1, 10.0));
   r.blast_accuracy = std::clamp(REXCVAR_GET(pd_drone_blast_accuracy), 0, 100);
@@ -7237,10 +7240,11 @@ pd::drone::Rules PdDroneOwnRules() {
 
 void PdDroneLogRules(const char* who, const pd::drone::Rules& r) {
   REXLOG_INFO("[drone] {}: health {:.1f}, patrol radius {} at {:.1f}, lock {} lose {}, chase {:.1f}, "
-              "guard radius {}, Patrol {:.1f} every {:.1f} s ({}% hit), Guard {:.1f} every {:.1f} s ({}% hit)",
+              "guard radius {}, Patrol {:.1f} every {:.1f} s ({}% hit), Guard {:.1f} every {:.1f} s ({}% hit), "
+              "sees cloaked {}",
               who, r.health, r.patrol_radius, r.patrol_speed, r.lock_range, r.lose_range, r.chase_speed,
               r.guard_radius, r.patrol_damage, r.patrol_interval, r.patrol_accuracy, r.blast_damage,
-              r.blast_interval, r.blast_accuracy);
+              r.blast_interval, r.blast_accuracy, r.sees_cloaked != 0);
 }
 
 // The host sends its rules; a joined PC uses the host's (as the other custom weapons).
@@ -7920,6 +7924,13 @@ std::string PdDroneChrName(const uint8_t* base, uint32_t chr) {
 // The nearest enemy of the owner (players and simulants; teammates in a team match are not:
 // the game's chr_compare_teams decides) that the drone can see: within lock_range of the
 // drone, or in Guard (guard_owner != 0) within guard_radius of the owner. 0 = none.
+// A chr hidden from the drones: cloaked (a Chameleon holder, the cloaking device) while the
+// host's pd_drone_sees_cloaked is off.
+bool PdDroneCloakHides(const uint8_t* base, uint32_t chr) {
+  return !pd::drone::g_rules.sees_cloaked &&
+         (pd::player::LoadU32(base, chr + pd::cham::kChrHidden) & pd::cham::kChrHiddenCloaked) != 0;
+}
+
 uint32_t PdDroneFindTarget(PPCContext& ctx, uint8_t* base, uint32_t drone_prop, uint32_t owner_chr,
                            uint32_t guard_owner) {
   namespace pl = pd::player;
@@ -7933,6 +7944,7 @@ uint32_t PdDroneFindTarget(PPCContext& ctx, uint8_t* base, uint32_t drone_prop, 
   for (int i = 0; i < pd::chr::ChrCount(base); ++i) {
     const uint32_t chr = pl::LoadU32(base, pd::chr::kMpAllChrPtrs + uint32_t(i) * 4);
     if (chr == owner_chr || !pd::chr::IsLiveChr(base, chr) || PdDroneChrDown(base, chr)) continue;
+    if (PdDroneCloakHides(base, chr)) continue;
     const pl::Vec aim = PdDroneAimPoint(base, chr);
     const float d = PdDroneDist(centre, aim);
     if (d > range || d >= best_d) continue;
@@ -8086,6 +8098,8 @@ void PdDroneBrainTick(PPCContext& ctx, uint8_t* base, float dt60) {
     const char* why = nullptr;
     if (!pd::chr::IsLiveChr(base, b.target) || PdDroneChrDown(base, b.target)) {
       why = "down";
+    } else if (PdDroneCloakHides(base, b.target)) {
+      why = "cloaked";
     } else {
       const pl::Vec aim = PdDroneAimPoint(base, b.target);
       const pl::Vec centre = guard && owner_alive ? pl::LoadVec(base, pl::PropOf(base, owner) + pl::kPropPos) : b.pos;

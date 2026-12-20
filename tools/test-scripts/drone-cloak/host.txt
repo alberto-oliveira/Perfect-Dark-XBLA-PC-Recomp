@@ -1,0 +1,44 @@
+# Scenario "drone-cloak" (pd_drone_sees_cloaked): 2 copies, Felicity. Runs after
+# lobby-host.txt. The host owns the drone (its brain runs here); the client holds the
+# Chameleon (cloaked) and stands still in the drone's sight.
+#   A. toggle off: the drone ignores the cloaked client for 6 s.
+#   B. toggle on: it locks on and blasts.
+#   C. toggle off again while locked: "lost <client> (cloaked)".
+# Pass: host log no "locks on" in A; "locks on <client>" and "blast at <client>" in B;
+# "lost <client> (cloaked)" in C; the client's rules lines follow the toggle.
+
+cvar pd_drone_sees_cloaked false
+cvar pd_drone_patrol_damage 0.5
+cvar pd_drone_patrol_interval 1
+cvar pd_drone_patrol_accuracy 100
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+signal inmatch
+tp -1055 -150 -1035 90
+wait 300
+give 0x46
+equip 0x46
+wait 3000
+look 90 -20
+trig 0 255 300               # Deploy (Patrol)
+wait 2000
+look 270 0
+signal deployed
+waitsignal cloaked 1 60
+log drone A toggle off: the cloaked client is ignored
+wait 6000
+shot cloak-off-host
+log drone B toggle on
+cvar pd_drone_sees_cloaked true
+wait 5000
+shot cloak-on-host
+log drone C toggle off while locked
+cvar pd_drone_sees_cloaked false
+wait 3000
+signal done
+pos end
+log drone-cloak: END

@@ -243,6 +243,7 @@ inline const std::vector<Section>& Sections() {
            {"pd_drone_chase_speed", "Chase speed, units a 60th of a second (a running player: about 6).", true, {"Chase speed", 0.5, 20, 0.5, ""}},
            {"pd_drone_patrol_speed", "Patrol speed between its points, units a 60th of a second.", true, {"Patrol speed", 0.5, 30, 0.5, ""}},
            {"pd_drone_guard_radius", "Guard: enemies this close to the drone's owner are attacked, units.", true, {"Guard radius", 100, 5000, 50, ""}},
+           {"pd_drone_sees_cloaked", "true = the drone sees cloaked players (a Chameleon holder, even standing still).", true, {"Sees cloaked"}},
            {"pd_drone_patrol_damage", "Patrol fires blasts (as the Laser's pulse): damage a pulse (8 = full health; the Laser's: 1).", true, {"Patrol damage", 0, 50, 0.5, ""}},
            {"pd_drone_patrol_interval", "Seconds between Patrol's blasts.", true, {"Patrol interval", 0.1, 10, 0.1, "s"}},
            {"pd_drone_patrol_accuracy", "How many of Patrol's blasts hit, %; the others fly by the target.", true, {"Patrol accuracy", 0, 100, 5, "%"}},

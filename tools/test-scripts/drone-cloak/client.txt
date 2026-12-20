@@ -1,0 +1,16 @@
+# Scenario "drone-cloak", the client: the Chameleon holder. Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+tp -1431 -620 180 0          # the next room until the drone is out
+give 0x4F                    # the Chameleon: cloaked while held
+equip 0x4F
+waitsignal deployed 1 60
+tp -1200 -20 -1035 270       # in the drone's sight, standing still
+wait 1500
+signal cloaked
+waitsignal done 1 60
+pos end
+log drone-cloak: END
