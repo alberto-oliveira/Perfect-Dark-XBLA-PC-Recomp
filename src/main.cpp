@@ -69,6 +69,7 @@ REXCVAR_DEFINE_STRING(pd_temp_zone, "", "PerfectDark", "TEMP_ZONE: type,radius,s
 REXCVAR_DEFINE_STRING(pd_temp_status, "", "PerfectDark", "TEMP_STATUS: type,seconds,amount,gamertag");
 REXCVAR_DEFINE_STRING(pd_temp_chain, "", "PerfectDark", "TEMP_CHAIN: gamertag hit,radius,damage,jumps");
 REXCVAR_DEFINE_STRING(pd_temp_sound, "", "PerfectDark", "TEMP_SOUND: sound,gamertag[,dx,dz]");
+REXCVAR_DEFINE_BOOL(pd_temp_doors, false, "PerfectDark", "TEMP_SEAL: log every door (on a change to true) and door changes");
 REXCVAR_DEFINE_STRING(pd_temp_smoke, "", "PerfectDark", "TEMP_SMOKE: type,gamertag,ahead[,dy]");
 // TEMP_NETMSG: the custom network message probe (pd_net_msg.h). Changing
 // pd_temp_netmsg_send to N > 0 (test pipe `cvar`) sends one packet of N bytes from this PC;
@@ -7211,6 +7212,105 @@ void PdDarkZonesTick(PPCContext& ctx, uint8_t* base) {
   }
 }
 
+// Doors (seal zones, pd_zones.h kSeal). A door is its setup object, used in place (the
+// N64's struct doorobj, the offsets pd_stages.h also uses): +3 type (1 = door), +0x14
+// its prop (pos at prop+8), +0x70 doorflags (u16), +0x74 keyflags (the keys that open
+// it; players in a match hold none), +0x7C frac (0 shut, rising as it opens), +0x84 mode
+// (s8: 0 idle, 1 opening, ...; found in game: one byte before the N64 struct's).
+constexpr uint32_t kDoorKeys = 0x74, kDoorFrac = 0x7C, kDoorMode = 0x84;
+constexpr uint32_t kSealKey = 0x80000000;  // a key no one has
+
+template <typename Fn>
+void PdForEachDoor(PPCContext& ctx, uint8_t* base, Fn fn) {
+  namespace pl = pd::player;
+  uint32_t obj = pl::LoadU32(base, pd::weapons::kSetupList);
+  for (int guard = 0; obj && guard < 5000 && base[obj + 3] != pd::weapons::kSetupTypeEnd; ++guard) {
+    if (base[obj + 3] == 0x01) fn(obj);
+    PPCContext call = ctx;
+    call.r3.u64 = obj;
+    sub_821FD198(call, base);  // setup_get_cmd_length (words)
+    if (call.r3.u32 == 0) break;
+    obj += call.r3.u32 * 4;
+  }
+}
+
+void PdSealZonesTick(PPCContext& ctx, uint8_t* base) {
+  namespace pl = pd::player;
+  namespace zn = pd::zones;
+  {  // TEMP_SEAL: every door, on a change to true; then the bytes of each door that change
+    static bool was = false;
+    static std::vector<std::pair<uint32_t, std::vector<uint8_t>>> doors;
+    const bool on = REXCVAR_GET(pd_temp_doors);
+    if (on && !was) {
+      doors.clear();
+      PdForEachDoor(ctx, base, [&](uint32_t obj) {
+        const uint32_t prop = pl::LoadU32(base, obj + 0x14);
+        const pl::Vec p = prop ? pl::LoadVec(base, prop + 8) : pl::Vec{};
+        REXLOG_INFO("[seal] TEMP door {:08x} at {:.0f} {:.0f} {:.0f}: flags {:04x} keys {:08x}", obj, p.x, p.y, p.z,
+                    uint16_t(pl::LoadS16(base, obj + 0x70)), pl::LoadU32(base, obj + kDoorKeys));
+        doors.emplace_back(obj, std::vector<uint8_t>(base + obj, base + obj + 0xDC));
+      });
+    }
+    if (on) {
+      static int budget = 400;  // log lines
+      for (auto& [obj, bytes] : doors) {
+        std::string diff;
+        for (uint32_t o = 0; o < 0xDC; o += 4) {
+          if (std::memcmp(&bytes[o], base + obj + o, 4) == 0 || o == 0x08 || o == 0x0C || o == 0xC8) continue;  // +0xC8: a frame counter
+          uint32_t before;
+          std::memcpy(&before, &bytes[o], 4);
+          diff += fmt::format(" +{:02x}:{:08x}->{:08x}", o, __builtin_bswap32(before), pl::LoadU32(base, obj + o));
+        }
+        if (diff.empty()) continue;
+        if (budget-- > 0) REXLOG_INFO("[seal] TEMP door {:08x}{}", obj, diff);
+        std::memcpy(bytes.data(), base + obj, 0xDC);
+      }
+    }
+    was = on;
+  }
+  if (pl::LoadU32(base, pd::weapons::kSetupList) == 0) return;
+  // The doors any seal zone touches now.
+  std::vector<uint32_t> want;
+  bool any = false;
+  for (const zn::Zone& z : zn::g_zones) any |= z.type == zn::kSeal;
+  if (any) {
+    PdForEachDoor(ctx, base, [&](uint32_t obj) {
+      const uint32_t prop = pl::LoadU32(base, obj + 0x14);
+      if (!prop) return;
+      const pl::Vec p = pl::LoadVec(base, prop + 8);
+      for (const zn::Zone& z : zn::g_zones) {
+        if (z.type != zn::kSeal) continue;
+        const float dx = p.x - z.x, dz = p.z - z.z;
+        if (dx * dx + dz * dz <= z.radius * z.radius && p.y >= z.y - 100.0f && p.y <= z.y + z.height) {
+          want.push_back(obj);
+          return;
+        }
+      }
+    });
+  }
+  // Unlock: the doors this PC sealed that no seal zone touches any more.
+  for (auto it = zn::g_sealed.begin(); it != zn::g_sealed.end();) {
+    if (std::find(want.begin(), want.end(), it->obj) != want.end()) {
+      ++it;
+      continue;
+    }
+    pl::StoreU32(base, it->obj + kDoorKeys, it->keys);
+    REXLOG_INFO("[seal] door {:08x} unsealed (keys {:08x})", it->obj, it->keys);
+    it = zn::g_sealed.erase(it);
+  }
+  // Lock: the doors newly touched.
+  for (uint32_t obj : want) {
+    const bool sealed = std::any_of(zn::g_sealed.begin(), zn::g_sealed.end(),
+                                    [obj](const zn::SealedDoor& d) { return d.obj == obj; });
+    if (sealed) continue;
+    const uint32_t keys = pl::LoadU32(base, obj + kDoorKeys);
+    zn::g_sealed.push_back({obj, keys});
+    pl::StoreU32(base, obj + kDoorKeys, keys | kSealKey);
+    REXLOG_INFO("[seal] door {:08x} sealed (keys {:08x}, frac {:.2f}, mode {})", obj, keys,
+                pl::LoadF32(base, obj + kDoorFrac), int(int8_t(base[obj + kDoorMode])));
+  }
+}
+
 // Once a frame on this PC's player's turn (after PdMapMechanicsTick, which resets the
 // gravity and speed factors): age the zones, and apply the ones this PC's player stands in.
 void PdZonesTick(PPCContext& ctx, uint8_t* base) {
@@ -7252,7 +7352,7 @@ void PdZonesTick(PPCContext& ctx, uint8_t* base) {
   // A new level: the last level's zones (and the rooms they darkened) are gone.
   static uint32_t last_frame = 0;
   const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
-  if (frame < last_frame) zn::g_zones.clear(), zn::g_darkened.clear();
+  if (frame < last_frame) zn::g_zones.clear(), zn::g_darkened.clear(), zn::g_sealed.clear();
   last_frame = frame;
 
   const uint32_t player = pl::Player(base, 0);
@@ -7260,6 +7360,7 @@ void PdZonesTick(PPCContext& ctx, uint8_t* base) {
   const float dt60 = PdRealFrame60(base);  // zones age in real time, even for a slowed player
   zn::Age(dt60);
   PdDarkZonesTick(ctx, base);
+  PdSealZonesTick(ctx, base);
   static int last_count = -1;
   static float hurt_due = 0.0f;  // damage owed, paid in steps of a quarter second's worth
   if (!prop || GuestU32(base, player + kPlayerIsDead) != 0 || zn::g_zones.empty()) {

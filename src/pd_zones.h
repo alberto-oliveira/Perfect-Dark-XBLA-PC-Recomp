@@ -16,6 +16,8 @@
 //   kDark     a blackout: every PC switches off the lights of the rooms the zone touches
 //             (the game's own room_set_lights_on, as a light switch does) and back on when
 //             it ends. Not a per-player effect: every PC applies it to its own picture.
+//   kSeal     the doors within the zone's radius are locked on every PC (a key nobody
+//             holds) until it ends, then get their own keys back (main.cpp PdSealZonesTick)
 //
 // A packet: {u8 type, f32 x y z radius height life60 strength, u8 owner length, owner}.
 #pragma once
@@ -33,7 +35,7 @@ namespace pd::zones {
 
 constexpr uint8_t kChannel = 3;  // pd_net_msg.h channel
 
-enum Type : uint8_t { kGravity = 1, kSlow = 2, kHurt = 3, kDark = 4 };
+enum Type : uint8_t { kGravity = 1, kSlow = 2, kHurt = 3, kDark = 4, kSeal = 5 };
 
 struct Zone {
   uint8_t type = 0;
@@ -49,6 +51,13 @@ inline std::vector<Zone> g_zones;
 // The rooms the dark zones switched off on this PC (to switch back on: only these, so a
 // room that was already dark, from a light switch or shot lights, stays dark).
 inline std::vector<int16_t> g_darkened;
+
+// The doors the seal zones locked on this PC, with the keys they had before.
+struct SealedDoor {
+  uint32_t obj = 0;
+  uint32_t keys = 0;
+};
+inline std::vector<SealedDoor> g_sealed;
 
 // Does the circle of a zone touch a room's bounding box (x and z only: a zone reaches the
 // whole height of the rooms it touches)?

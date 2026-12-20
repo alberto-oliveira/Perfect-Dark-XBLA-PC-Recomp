@@ -30,15 +30,17 @@ The static research behind steps 1-4 is in `docs/research/mechanics-probes.md`.
 | 8 | Chain hits (8) | `pd_status.h` kDamage (damage credited to an owner) + main.cpp `PdChainHit` | `chain-probe` (2 copies) |
 | 9 | Sounds at a point (12) | `src/pd_sound.h`: every PC plays {sound, point} with ps_create | `sound-probe` (2 copies) |
 | 10 | Smoke (11) | `src/pd_smoke.h`: every PC makes {type, point} with smoke_create_simple | `smoke-probe` (2 copies) |
-| 11+ | The other research items: objects created in a match (4), decoys (13), homing (7), echoes (16), doors (17), throwable camera (18). Pull/tether (6) is covered by step 3 (a launch toward a point) | one probe each; a building block where it works | per item |
+| 11 | Doors (17) | `pd_zones.h` kSeal: every PC locks the doors in a seal zone (a key no one holds) until it ends | `seal-probe` (2 copies) |
+| 12+ | The other research items: objects created in a match (4), decoys (13), homing (7), echoes (16), throwable camera (18). Pull/tether (6) is covered by step 3 (a launch toward a point) | one probe each; a building block where it works | per item |
 
 ## Debug hooks and switches planned
 
 - `TEMP_NETMSG`: `pd_temp_netmsg_send` (send one packet of N bytes), `pd_temp_netmsg_id`.
 - `TEMP_SHAREDBIT`: a switch putting two existing custom weapons on the shared bit.
 - `TEMP_LAUNCH`: a switch that launches a named player (through the message).
-- `TEMP_ZONE` / `TEMP_NBOMB`: place a zone (types 1-4) / log N-Bomb damage per PC.
+- `TEMP_ZONE` / `TEMP_NBOMB`: place a zone (types 1-5) / log N-Bomb damage per PC.
 - `TEMP_STATUS`: `pd_temp_status` puts a status effect (types 1-6) on a named player.
+- `TEMP_SEAL`: `pd_temp_doors` logs every door and the bytes of each door that change.
 - `TEMP_SMOKE`: `pd_temp_smoke` makes smoke in front of a named player on every PC (the first logs the types' table).
 - `TEMP_SOUND`: `pd_temp_sound` plays a sound at a named player on every PC.
 - `TEMP_CHAIN`: `pd_temp_chain` runs a chain hit from a named player; every player's kills are logged.

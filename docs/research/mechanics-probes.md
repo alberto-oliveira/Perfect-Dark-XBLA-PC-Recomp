@@ -590,3 +590,42 @@ colour (RGBA). From the table and the screenshots (smoke-NN, 150 in front of the
 - Simulants and auto-aim: does smoke block their sight? Probably not (the game's smoke
   is only drawn).
 - Looked at in the hands-on: types 5/6/10 as a smoke screen, and how long they last.
+
+## Doors (17)
+
+### In-game result (2026-12-20): a seal zone WORKS (pd_zones.h kSeal, main.cpp PdSealZonesTick, scenario `seal-probe`)
+
+A door is its setup object, used in place. The setup list's pointer is 0x82643838; the
+walk uses setup_get_cmd_length sub_821FD198, and door entries are 0xDC bytes apart, as on
+the N64. The fields, checked in game:
+
+| Offset | Field |
+|---|---|
+| +3 | type (1 = door) |
+| +0x14 | the prop (pos at prop+8) |
+| +0x40 | flags: 0x4000 appeared when Use met a locked door, 0x200 when it opened |
+| +0x70 | doorflags (u16) |
+| +0x74 | keyflags |
+| +0x7C | frac (0 shut, rising as it opens) |
+| +0x84 | **mode** (s8, 1 = opening, back to 0 once fully open at frac 100; one byte before the N64 struct's) |
+| +0xC0 | the time it was opened |
+| +0xC8 | a frame counter |
+
+Felicity has 19 doors; some pairs stand open at frac 0, others are shut Use doors.
+
+A seal zone (zone type 5) locks the doors within its radius on every PC: it gives them a
+key no one holds (keyflags | 0x80000000). When the zone ends, each PC puts back the keys
+the doors had.
+
+- Felicity's double door at x -1431, z 294, Use from 114 in front:
+  - **sealed**: Use left it shut (screenshot seal-1);
+  - **after the zone**: Use opened it (seal-2). Mode 0 -> 1 and frac rising **on both
+    PCs at the same moment: the game syncs a door's opening**.
+
+### Open
+
+- An open door is not closed by a seal. Closing it needs door_activate (not found yet),
+  and closing must also sync.
+- Automatic doors (doorflags 0x84 on Felicity) and simulants opening doors: not tried
+  with a seal.
+- Forcing a door open from afar ("breach"): door_activate again.
