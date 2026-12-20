@@ -3,7 +3,7 @@
 # yours: play Spires and watch whether the simulants still get stuck under ramps and
 # roofs, and whether they reach you in the atria (the room waypoint count fix,
 # pd_waypoints.h).
-# Runs after lobby-host.txt. Spires is Arena row 28 / stage 62.
+# Runs after lobby-host.txt. Spires is stage 0x3E = 62 (choosestage finds its Arena row).
 
 pick 825FA258             # Game Settings
 waitmenu 825F9FA4
@@ -39,7 +39,7 @@ btn b
 waitmenu 825FAF74
 pick 5014                 # Arena
 waitmenu 825DDF80
-choose 825DDF58 28        # Spires
+choosestage 825DDF58 0x3E # Spires
 waitmenu 825FAF74
 pick 58BD                 # Finished Setup
 waitmenu 825FA134

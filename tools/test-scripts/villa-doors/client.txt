@@ -1,0 +1,8 @@
+# Scenario "villa-doors": the client joins and waits.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+log villa-doors: client in the match
+wait 60000
+log villa-doors: client done

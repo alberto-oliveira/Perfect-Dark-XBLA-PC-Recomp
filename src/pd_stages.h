@@ -154,19 +154,16 @@ constexpr int kMpArenaCount = 17;
 constexpr int kMpArenaGroups = 3;
 constexpr int kMpArenaRandomIndex = 16;  // "Random": stage 1, picked when the match starts
 
-// The solo stages the Arena menu offers, in menu order. Ported so far: the others
-// still load (pd_solo_stages builds any solo stage), they just are not listed.
+// The solo stages the Arena menu offers, in mission order. The others still load
+// (pd_solo_stages builds any solo stage), they just are not listed. Until the arena
+// refresh (2026-12-19, docs/plans/arena-refresh.md) the list also had Defection 0x30,
+// Investigation 0x33, Air Base 0x27, Air Force One 0x31, Crash Site 0x1C, Pelagic II
+// 0x21 and Attack Ship 0x34.
 inline constexpr uint8_t kSoloArenas[] = {
-    0x30,  // dataDyne Central - Defection
-    0x33,  // dataDyne Research - Investigation
     0x2C,  // Carrington Villa - Hostage One
     0x1D,  // Chicago - Stealth
-    0x27,  // Air Base - Espionage
-    0x31,  // Air Force One - Antiterrorism
-    0x1C,  // Crash Site - Confrontation
-    0x21,  // Pelagic II - Exploration
+    0x2F,  // Area 51 - Infiltration (g_SoloStages entry 6)
     0x2D,  // Carrington Institute - Defense
-    0x34,  // Attack Ship - Covert Assault
 };
 constexpr int kSoloArenaCount = int(sizeof(kSoloArenas));
 
@@ -467,10 +464,13 @@ struct CopiedProps {
   int unlocked = 0;       // doors that needed a key or were locked one way
   int still_closed = 0;   // doors the player cannot open (left as they are)
   int unlinked = 0;       // links cleared because their target was left out
+  std::vector<int> dropped_doors;  // with drop_doors: the pads of the doors left out
 };
 
+// drop_doors: leave every door out (pd_stage_layouts.h no_doors). A doorway with no
+// door is open: its portal stays open, so the rooms behind it are drawn.
 inline CopiedProps CopySoloProps(const uint8_t* setup, uint32_t size, const std::vector<SoloCommand>& cmds,
-                                 const std::vector<LiftActivation>& solo_lifts) {
+                                 const std::vector<LiftActivation>& solo_lifts, bool drop_doors = false) {
   CopiedProps out;
   const size_t n = cmds.size();
   const auto type_of = [&](size_t i) { return setup[cmds[i].offset + 3]; };
@@ -491,6 +491,10 @@ inline CopiedProps CopySoloProps(const uint8_t* setup, uint32_t size, const std:
     if (flags2 & kFlag2ExcludeA) continue;  // another difficulty's copy of the object
     if (flags & kFlagAssignedToChr) continue;
     if (type == kTypeSingleMonitor && S16(at(i, kObjPad)) < 0 && !(flags & kFlagInside)) continue;  // hangs off something
+    if (drop_doors && type == kTypeDoor) {
+      out.dropped_doors.push_back(S16(at(i, kObjPad)));
+      continue;
+    }
     keep[i] = true;
   }
   // 2. An object inside another one goes only with its owner (repeated, as an

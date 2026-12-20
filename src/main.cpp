@@ -1268,7 +1268,8 @@ uint32_t PdSoloStageSetup(PPCContext& ctx, uint8_t* base, uint32_t loaded) {
   }
   const std::vector<stages::LiftActivation> solo_lifts =
       stages::SoloLiftActivations(solo.data, solo.size, base + stages::kAiCommandLengths);
-  const stages::CopiedProps props = stages::CopySoloProps(solo.data, solo.size, cmds, solo_lifts);
+  const stages::CopiedProps props =
+      stages::CopySoloProps(solo.data, solo.size, cmds, solo_lifts, layout && layout->no_doors);
 
   const std::vector<stages::WeaponSpawn> weapons = stages::ChooseWeaponSpawns(pads, spawns, chosen_weapons);
 
@@ -1309,6 +1310,23 @@ uint32_t PdSoloStageSetup(PPCContext& ctx, uint8_t* base, uint32_t loaded) {
               "{} weapon spawns, {} of the solo setup's {} commands kept, {} doors unlocked, {} lifts switched on",
               stagenum, setup.size(), buffer, spawns.size(), weapons.size(), kept_total, cmds.size(),
               props.unlocked, props.lifts.size());
+  // Which object types were kept and left out ("type:count"), and the doors left out.
+  {
+    std::string kept, dropped;
+    for (const auto& [type, count] : props.kept) kept += fmt::format(" {:02X}:{}", type, count);
+    for (const auto& [type, count] : props.dropped) dropped += fmt::format(" {:02X}:{}", type, count);
+    REXLOG_INFO("[stages] stage 0x{:02X}: kept types{}; left out{}; {} doors left closed (scripted)", stagenum, kept,
+                dropped, props.still_closed);
+  }
+  for (const int padnum : props.dropped_doors) {
+    stages::Pad pad;
+    if (pads.Read(padnum, &pad)) {
+      REXLOG_INFO("[stages] stage 0x{:02X}: door left out at pad {} ({:.0f} {:.0f} {:.0f}, room {})", stagenum,
+                  padnum, pad.x, pad.y, pad.z, pad.room);
+    } else {
+      REXLOG_INFO("[stages] stage 0x{:02X}: door left out at pad {}", stagenum, padnum);
+    }
+  }
 
   return buffer;
 }

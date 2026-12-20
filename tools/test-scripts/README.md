@@ -54,6 +54,7 @@ Blank lines are skipped, and `#` starts a comment, either on its own line or aft
 | `pick <key> [sec]` | put the highlight on that row of the top menu, then press A |
 | `pickrow <n> [sec]` | the same for the n-th row the highlight can sit on (0 = first); for rows whose text comes from a function |
 | `choose <key> <index> [sec]` | open that dropdown, take option `index`: its position as shown, 0 = top (F3 on the open dropdown prints it) |
+| `choosestage <key> <stage> [sec]` | `choose` on the Arena list (`825DDF58`), the entry of stage `stage` (`0x3A` or `58`): a game arena, a listed solo stage or a custom map. Fails at once if the stage isn't listed. Use it rather than row numbers, which move when the list changes |
 
 **Network and other copies:**
 
@@ -276,7 +277,18 @@ current menu, and the selected option of an open dropdown.
     random looks, different traits and tuning, one wearing face 0; starts the match with
     the `[sims]` log on. Play by hand.
 
-- Custom maps (the Atrium is the Arena list's first custom map: row 27, stage 0x3A):
+- Solo stages as arenas (`src/pd_stages.h`, docs/plans/arena-refresh.md). The Arena list's
+  Solo Missions are Carrington Villa 0x2C, Chicago 0x1D, Area 51 Infiltration 0x2F and
+  Carrington Institute 0x2D; each scenario takes the stage with `-Vars stage=<number>`:
+  - `solo-pick` (2 copies): a match on the stage; the `[stages]` lines (setup built, the
+    same fingerprint on the client, kept and left-out object types), screenshots of the
+    four directions, and the client's rocket kills the host.
+  - `solo-bots` (2 copies + 4 MeatSims): every simulant logged every 3 s for 75 s (`bots
+    tNN`): they must move, change floors and pick up weapons.
+  - `villa-doors` (2 copies): Villa without its doors: a shot north, west, south and east
+    at each of the 16 former doorways (`villa-doorNN-<dir>`): the rooms past them drawn.
+- Custom maps (the Atrium is the Arena list's first custom map, stage 0x3A; scenarios find
+  its row with `choosestage 825DDF58 0x3A`):
   - `atrium-handson` (2+ copies): start a match on the Atrium, then play by hand.
   - `custom-atrium` (2 copies): the Atrium walk-through: doors (automatic, plain, manual),
     a corridor, both stairs, the four ladders, both bridges, the glass drop, both
@@ -284,7 +296,7 @@ current menu, and the selected option of an open dropdown.
     the bots go, ladders, manual doors, bridges, nobody stuck.
   - `custom-quit` (+4 simulants, the host quits) and `custom-leave` (the client quits,
     both press on past Game Over): leaving a match must not crash either PC.
-- Spires (the second custom map: row 28, stage 62):
+- Spires (the second custom map, stage 0x3E = 62):
   - `spires-handson` (2+ copies): start a match on Spires, then play by hand.
   - `custom-spires` (2 copies): the walk-through: every ramp and ladder, the bridges and
     drops, the glass bridges and the covered bridge's glass roof, the towers, the rooms

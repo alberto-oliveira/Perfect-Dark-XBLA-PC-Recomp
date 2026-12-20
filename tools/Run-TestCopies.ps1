@@ -49,8 +49,15 @@
   the test pipe, and gives every copy the same empty signal folder,
   out\test-sync (pd_test_sync_dir).
 
+.PARAMETER Vars
+  Values for a scenario's own placeholders, as name=value pairs (comma or space
+  separated): -Vars stage=0x2F turns {stage} into 0x2F in every copy's script.
+  A placeholder left unfilled stops the run before anything starts.
+
 .EXAMPLE
   .\tools\Run-TestCopies.ps1 -Copies 3 -Scenario basic
+.EXAMPLE
+  .\tools\Run-TestCopies.ps1 -Scenario solo-pick -Vars stage=0x2F
 .EXAMPLE
   .\tools\Run-TestCopies.ps1                       # host + client, both on the default monitor
 .EXAMPLE
@@ -68,6 +75,7 @@ param(
     [string]$Scenario = '',
     [string[]]$Folders = @(),
     [string[]]$ExtraArgs = @(),
+    [string[]]$Vars = @(),
     [int]$DelaySeconds = 2
 )
 
@@ -80,6 +88,13 @@ $Folders = @(($Folders -join ',') -split ',' | Where-Object { $_ -ne '' })
 # can be taken for a parameter name), so -ExtraArgs pd_file_override works too.
 $ExtraArgs = @(($ExtraArgs -join ' ') -split '[,\s]+' | Where-Object { $_ -ne '' } |
     ForEach-Object { if ($_.StartsWith('-')) { $_ } else { "--$_" } })
+# The scenario's own placeholders: "stage=0x2F,name=x" -> @{ stage = '0x2F'; name = 'x' }.
+$varTable = @{}
+foreach ($pair in @(($Vars -join ',') -split '[,\s]+' | Where-Object { $_ -ne '' })) {
+    $name, $value = $pair -split '=', 2
+    if (-not $name -or $null -eq $value) { throw "Not a name=value pair: '$pair'" }
+    $varTable[$name] = $value
+}
 if ($Folders.Count -eq 0) {
     $Folders = @((Join-Path $repo 'out\build\win-amd64-release'), 'F:\Workspace\pd-clients\pd-client', 'F:\Workspace\pd-clients\pd-client-2')
 }
@@ -114,7 +129,12 @@ function Get-CopyScript([int]$i) {
         $parts = @((Join-Path $scripts 'lobby-client.txt'), $own)
     }
     $text = ($parts | ForEach-Object { Get-Content -LiteralPath $_ -Raw }) -join "`r`n"
-    return $text.Replace('{players}', "$Copies").Replace('{clients}', "$($Copies - 1)").Replace('{copy}', "$i")
+    $text = $text.Replace('{players}', "$Copies").Replace('{clients}', "$($Copies - 1)").Replace('{copy}', "$i")
+    foreach ($name in $varTable.Keys) { $text = $text.Replace("{$name}", $varTable[$name]) }
+    # A placeholder nobody filled would reach the game as text: stop here instead.
+    $left = [regex]::Matches($text, '\{[a-z_]+\}') | ForEach-Object { $_.Value } | Sort-Object -Unique
+    if ($left) { throw "Scenario '$Scenario' needs -Vars for: $($left -join ', ')" }
+    return $text
 }
 
 $started = @()   # the copies started: process and monitor

@@ -6203,6 +6203,8 @@ class PerfectDarkApp : public rex::ReXApp {
   //   pick <key> [sec]          highlight that row of the top menu, then press A
   //   pickrow <n> [sec]         the same for the n-th row the highlight can sit on (0 = first)
   //   choose <key> <index> [sec]  open that dropdown, take option <index> (as shown, 0 = top), A
+  //   choosestage <key> <stage> [sec]  `choose` on the Arena list, the entry of stage <stage>
+  //                             (0x3A or 58: a game arena, solo stage or custom map)
   //   waitnet <hosting|joined> [sec]  until this copy hosts / has joined a match
   //   waitplayers <n> [sec]     host: until the lobby has n players (the host counts)
   //   signal <name>             create the file <name> in pd_test_sync_dir
@@ -6263,7 +6265,22 @@ class PerfectDarkApp : public rex::ReXApp {
     namespace ts = pd::testscript;
     namespace netplay = rex::kernel::xam::netplay;
     const TestCmd& c = test_queue_.front();
-    auto arg = [&](size_t i) { return i < c.args.size() ? c.args[i] : std::string(); };
+    // `choosestage <list item> <stage> [sec]` is `choose` with the Arena list's entry
+    // found from a stage number (0x3A or 58), so scenarios don't break when the list's
+    // solo stages or custom maps change. Its second argument is replaced by the entry.
+    const bool by_stage = c.verb == "choosestage";
+    const int stage_entry =
+        by_stage && c.args.size() > 1
+            ? ArenaListEntry(mem->virtual_membase(), uint32_t(std::strtoul(c.args[1].c_str(), nullptr, 0)))
+            : -1;
+    auto arg = [&](size_t i) {
+      if (by_stage && i == 1) return std::to_string(stage_entry);
+      return i < c.args.size() ? c.args[i] : std::string();
+    };
+    if (by_stage && stage_entry < 0) {
+      REXLOG_WARN("[test] choosestage: stage {} is not in the Arena list", arg(1));
+      return TestStep::kFailed;
+    }
     // Not there yet: keep waiting, unless the time is up.
     auto hold = [&](size_t timeout_arg) {
       return test_wait_.Expired(now, ts::TimeoutSeconds(arg(timeout_arg))) ? TestStep::kFailed
@@ -6281,7 +6298,9 @@ class PerfectDarkApp : public rex::ReXApp {
       return ts::CountSignals(arg(0)) >= count ? TestStep::kDone : hold(2);
     }
     if (c.verb == "waitstage") {
-      return ReadGuestU32(mem, kStageNum) == uint32_t(std::atoi(arg(0).c_str())) ? TestStep::kDone : hold(1);
+      // The stage in decimal (58) or hex (0x3A).
+      return ReadGuestU32(mem, kStageNum) == uint32_t(std::strtoul(arg(0).c_str(), nullptr, 0)) ? TestStep::kDone
+                                                                                                 : hold(1);
     }
     if (c.verb == "waitnet") {
       const bool there = arg(0) == "hosting" ? netplay::IsHostingSession() : netplay::IsJoinedSession();
@@ -6299,9 +6318,10 @@ class PerfectDarkApp : public rex::ReXApp {
       const bool there = def == key || (key < 0x10000 && ReadGuestU32(mem, def + 4) == key);
       return there ? TestStep::kDone : hold(1);
     }
-    if (c.verb == "pick" || c.verb == "pickrow" || c.verb == "choose") {
+    if (c.verb == "pick" || c.verb == "pickrow" || c.verb == "choose" || by_stage) {
       const bool by_index = c.verb == "pickrow";
-      const size_t timeout_arg = c.verb == "choose" ? 2 : 1;
+      const bool is_choose = c.verb == "choose" || by_stage;
+      const size_t timeout_arg = is_choose ? 2 : 1;
       const int r = !menu ? -1
                     : by_index ? TestNthRow(layout, std::atoi(arg(0).c_str()))
                                : TestFindRow(mem, layout, ts::ParseHex(arg(0)));
@@ -6309,7 +6329,7 @@ class PerfectDarkApp : public rex::ReXApp {
       const MenuRow& row = layout.rows[size_t(r)];
       // A list row (the Arena page's list) is already open: A would take the
       // entry it is on, so `choose` sets the entry first and presses A after.
-      const bool plain_list = c.verb == "choose" && MenuItemIsList(row.type);
+      const bool plain_list = is_choose && MenuItemIsList(row.type);
       switch (test_phase_) {
         case 0:  // move the highlight there, and give the game a few frames to see it
           WriteGuestU32(mem, layout.dialog + 0x08, row.item);
@@ -6322,7 +6342,7 @@ class PerfectDarkApp : public rex::ReXApp {
             return hold(timeout_arg);
           }
           if (!plain_list) TestPressA(now);
-          if (c.verb != "choose") return TestStep::kDone;
+          if (!is_choose) return TestStep::kDone;
           test_phase_ = 2;
           return TestStep::kHold;
         case 2: {  // choose: once the dropdown is open (or on a list), put its selection on the option
@@ -7861,6 +7881,21 @@ class PerfectDarkApp : public rex::ReXApp {
   // A fifth group, "Custom Maps", follows when there are custom maps
   // (pd_custom_maps.h): list index 17 + the solo stages' count and up.
   static inline uint32_t maps_group_text_ = 0;  // guest: "Custom Maps\n"
+
+  // The Arena list's entry for a stage number, or -1: the game's 17 entries (by the
+  // stage in g_MpArenas), then the solo stages, then the custom maps, in the order
+  // PdArenaListHandler shows them. (Random, entry 16, holds stage 1.)
+  static int ArenaListEntry(const uint8_t* base, uint32_t stage) {
+    namespace stages = pd::stages;
+    for (int i = 0; i < stages::kMpArenaCount; ++i) {
+      if (uint32_t(stages::S16(base + stages::kMpArenas + uint32_t(i) * stages::kMpArenaSize)) == stage) return i;
+    }
+    const int solo = stages::SoloArenaIndex(stage);
+    if (solo >= 0) return stages::kMpArenaCount + solo;
+    const int map = pd::maps::IndexOfStage(stage);
+    if (map >= 0 && maps_group_text_) return stages::kMpArenaCount + stages::kSoloArenaCount + map;
+    return -1;
+  }
 
   // The Arena list's handler, in place of the game's sub_821DB818. A list handler
   // gets an operation in r3 and a data pointer in r5:
