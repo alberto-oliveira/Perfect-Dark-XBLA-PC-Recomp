@@ -7311,6 +7311,36 @@ void PdSealZonesTick(PPCContext& ctx, uint8_t* base) {
   }
 }
 
+// Decoy dots on the radar (pd_zones.h kBlip): the radar (sub_821F5D10) draws each dot with
+// radar_draw_dot (sub_821F5A20: r3 gdl, r4 the prop or 0, r5 the dot's offset from this
+// PC's player, r6 the colour, r7 3; returns the gdl), last of all this PC's own player's.
+// Its hook (PdHookRadarDecoys, after that last call) adds a dot for each decoy zone, in
+// the colour a player's dot has without teams (0x00FF0000). Called on the thread's REAL
+// context, with the radar's frame still in place: our calls go under it. Returns the gdl.
+uint32_t PdRadarDecoys(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
+  namespace pl = pd::player;
+  namespace zn = pd::zones;
+  const uint32_t prop = pl::PropOf(base, pl::Player(base, 0));
+  if (!prop) return gdl;
+  const pl::Vec me = pl::LoadVec(base, prop + pl::kPropPos);
+  const PPCContext saved = ctx;
+  const uint32_t offset = ctx.r1.u32 - 0x400;
+  for (const zn::Zone& z : zn::g_zones) {
+    if (z.type != zn::kBlip) continue;
+    pl::StoreVec(base, offset, {z.x - me.x, z.y + 30.0f - me.y, z.z - me.z});  // y: about a player's waist
+    ctx.r1.u64 = offset - 0x200;
+    ctx.r3.u64 = gdl;
+    ctx.r4.u64 = 0;
+    ctx.r5.u64 = offset;
+    ctx.r6.u64 = 0x00FF0000;
+    ctx.r7.u64 = 3;
+    sub_821F5A20(ctx, base);  // radar_draw_dot
+    gdl = ctx.r3.u32;
+  }
+  ctx = saved;
+  return gdl;
+}
+
 // Once a frame on this PC's player's turn (after PdMapMechanicsTick, which resets the
 // gravity and speed factors): age the zones, and apply the ones this PC's player stands in.
 void PdZonesTick(PPCContext& ctx, uint8_t* base) {

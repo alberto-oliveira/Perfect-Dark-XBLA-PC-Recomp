@@ -18,6 +18,8 @@
 //             it ends. Not a per-player effect: every PC applies it to its own picture.
 //   kSeal     the doors within the zone's radius are locked on every PC (a key nobody
 //             holds) until it ends, then get their own keys back (main.cpp PdSealZonesTick)
+//   kBlip     a decoy: every PC's radar shows a player's dot at the zone's centre while it
+//             lasts (main.cpp PdRadarDecoys, from the radar's hook)
 //
 // A packet: {u8 type, f32 x y z radius height life60 strength, u8 owner length, owner}.
 #pragma once
@@ -35,7 +37,7 @@ namespace pd::zones {
 
 constexpr uint8_t kChannel = 3;  // pd_net_msg.h channel
 
-enum Type : uint8_t { kGravity = 1, kSlow = 2, kHurt = 3, kDark = 4, kSeal = 5 };
+enum Type : uint8_t { kGravity = 1, kSlow = 2, kHurt = 3, kDark = 4, kSeal = 5, kBlip = 6 };
 
 struct Zone {
   uint8_t type = 0;

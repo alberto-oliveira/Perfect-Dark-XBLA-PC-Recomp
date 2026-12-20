@@ -109,6 +109,7 @@ double PdPhantomDamage(uint8_t* base, uint32_t chr, uint32_t gset, uint32_t atta
 bool PdPhantomBlastImmune(const uint8_t* base, uint32_t chr);
 int32_t PdPhantomAlpha(const uint8_t* base, uint32_t chr, int32_t alpha);
 bool PdPhantomOnRadar(const uint8_t* base, uint32_t chr);
+uint32_t PdRadarDecoys(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdPhantomBlastColour(const uint8_t* base, uint32_t exp, uint32_t colour);
 uint32_t PdPhantomFireTable(PPCContext& ctx, uint8_t* base, uint32_t exp, uint32_t table);
 void PdPhantomWantFire(PPCContext& ctx, uint8_t* base);
@@ -1516,6 +1517,12 @@ void PdHookChamAttack(PPCRegister& r26, PPCRegister& r27, PPCRegister& r31) {
 // The radar (sub_821F5D10) where it skips a cloaked player (0x821F5FBC; r9 = the cloak
 // bit): during this PC's Sonar Pulse every player shows on the radar, cloaked or not.
 // r11 = the chr: the Phantom's ghost always shows (main.cpp PdPhantomOnRadar).
+// The radar's end (0x821F6314, after it drew this PC's own dot; r3 = the gdl): decoy
+// dots (pd_zones.h kBlip, main.cpp PdRadarDecoys).
+void PdHookRadarDecoys(PPCRegister& r3) {
+  r3.u64 = PdRadarDecoys(HookContext(), HookBase(), r3.u32);
+}
+
 void PdHookChamRadar(PPCRegister& r9, PPCRegister& r11) {
   if (pd::cham::g_sonar_left60 > 0.0f || PdPhantomOnRadar(HookBase(), r11.u32)) r9.u64 = 0;
 }

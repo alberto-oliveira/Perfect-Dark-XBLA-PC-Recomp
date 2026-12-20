@@ -629,3 +629,29 @@ the doors had.
 - Automatic doors (doorflags 0x84 on Felicity) and simulants opening doors: not tried
   with a seal.
 - Forcing a door open from afar ("breach"): door_activate again.
+
+## Decoys (13): radar blips
+
+### In-game result (2026-12-20): WORKS (pd_zones.h kBlip, main.cpp PdRadarDecoys, hook PdHookRadarDecoys, scenario `blip-probe`)
+
+The radar is **sub_821F5D10**. It draws each dot with **radar_draw_dot sub_821F5A20**:
+
+- r3 gdl, r4 the prop or 0, r5 the dot's offset from this PC's player, r6 the colour,
+  r7 3;
+- it returns the gdl.
+
+A player's dot without teams is 0x00FF0000; with teams it is the team's colour. The
+radar's last call draws this PC's own dot. A hook just after it (**0x821F6314**, r3 = the
+gdl, the radar's frame still in place) adds one dot per decoy zone (zone type 6), on the
+real context.
+
+- The host placed a blip zone where the client stood, then the client moved away. While
+  the zone lasted, both PCs' radars showed an extra dot at the old spot. When it ended,
+  the dot went away (enlarged crops of blip-0..3 and client-blip-1/3).
+
+### Open
+
+- A decoy body (a character model drawn with no character behind it) is still open,
+  and is the same problem as an afterimage for echoes (16).
+- A blip that moves: zones stand still. A moving decoy would update its position (a
+  new packet) or follow a path.
