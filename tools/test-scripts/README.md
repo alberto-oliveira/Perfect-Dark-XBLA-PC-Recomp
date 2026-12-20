@@ -173,9 +173,9 @@ current menu, and the selected option of an open dropdown.
     default; the client logs the host's values.
   - `swap-shoot` (2 copies): the client shoots the host's mine (gone on both PCs).
 - The sniper (0x42, `src/pd_sniper.h`):
-  - `snipe-handson` (2 copies, `-ExtraArgs pd_file_override`, make_sniper.py's files
-    installed, the Sniper Range exported): no simulants; both players get the sniper and a
-    Falcon 2 on the Sniper Range, with sniper pickups in every slot, then play by hand.
+  - `snipe-handson` (both players get the sniper on the Sniper Range) is in
+    `tools/debug-bank/sniper-scenarios/`: the Sniper Range was parked in
+    `game/DataFiles/custom_maps_off/zz_range` on 2026-12-19 (the arena refresh).
   - `snipe-rules` (2 copies): the host sets every `pd_sniper_*` setting away from its
     default; the client logs the host's values.
   - The development scenarios (snipe-probe, -r1, -zoom, -glass, -punch, -thermal, -camo,
@@ -198,9 +198,9 @@ current menu, and the selected option of an open dropdown.
     with `pd_aim_zoom_match false` (6°). Read the `[test] mouse` lines.
   - `aim-sens-handson` (2 copies, `-ExtraArgs pd_file_override`): both players get the
     Falcon 2, the Longshot and the Farsight, then play by hand.
-- The Sniper Range (`tools/maps/maps/range.py`, exported to
-  `game/DataFiles/custom_maps/zz_range` so it comes after the Atrium and Spires: row 29,
-  stage 63): a 30 m hall of two rooms with three glass panes across it.
+- The Sniper Range (`tools/maps/maps/range.py`, parked in
+  `game/DataFiles/custom_maps_off/zz_range`; move it back to `custom_maps` to play it): a
+  30 m hall of two rooms with three glass panes across it.
 - Remembered gun functions (`pd_keep_gun_function`):
   - `gunfunc` (2 copies): the host picks the Falcon 2's 2nd function, the client shoots
     it dead; after the respawn both PCs' copy of the host's choice must still be 2nd
