@@ -28,6 +28,7 @@
 #include "pd_sim_profiles.h"    // character customization: per-simulant switches
 #include "pd_net_msg.h"         // the custom network message
 #include "pd_motion.h"          // launching players
+#include "pd_zones.h"           // zones each PC applies to its own player
 
 #include <bit>
 #include <rex/chrono/clock.h>
@@ -57,6 +58,9 @@ REXCVAR_DEFINE_BOOL(pd_dev_hotkeys, false, "PerfectDark",
 REXCVAR_DEFINE_BOOL(pd_temp_sharedbit, false, "PerfectDark", "TEMP_SHAREDBIT: Chronos and the Chameleon share one bit");
 // TEMP_LAUNCH: "<gamertag>,<vy>[,vx,vz,hold60]" launches that player (pd_motion.h) when it changes.
 REXCVAR_DEFINE_STRING(pd_temp_launch, "", "PerfectDark", "TEMP_LAUNCH: launch a player: name vy vx vz hold60");
+// TEMP_ZONE: "<type>,<radius>,<seconds>,<strength>,<gamertag>[,height]" places a zone
+// (pd_zones.h; type 1 gravity, 2 slow, 3 hurt) at that player's feet when it changes.
+REXCVAR_DEFINE_STRING(pd_temp_zone, "", "PerfectDark", "TEMP_ZONE: type,radius,seconds,strength,gamertag[,height]");
 // TEMP_NETMSG: the custom network message probe (pd_net_msg.h). Changing
 // pd_temp_netmsg_send to N > 0 (test pipe `cvar`) sends one packet of N bytes from this PC;
 // pd_temp_netmsg_id is this PC's sender number in it.
@@ -3041,6 +3045,7 @@ void PdChamShotHit(PPCContext& ctx, uint8_t* base) {
 // run slower (the game puts the clock back at the tick's end).
 // Also the shooter's haste (faster). Not while dead: the death screen and the respawn run
 // on this clock too, and a slowed respawn took far too long.
+uint32_t g_move_clock_scaled_frame = 0xFFFFFFFF;  // the level frame PdSlowMoveClock last scaled
 void PdSlowMoveClock(uint8_t* base) {
   namespace slow = pd::slow;
   // A custom map's speed zone (pd_map_mechanics.h) scales the same clock.
@@ -3051,6 +3056,14 @@ void PdSlowMoveClock(uint8_t* base) {
   if (!player || GuestU32(base, kGVarsCurrentPlayer) != player) return;  // only this PC's player
   if (GuestU32(base, player + kPlayerIsDead) != 0) return;
   slow::ScaleClock(base, slow::ClockFactor(slow::g_rules.move) * zone, &slow::g_move_clock);
+  g_move_clock_scaled_frame = GuestU32(base, pd::player::kLevelFrames);
+}
+
+// This frame's 60ths of a second before the move clock was scaled (zones and other timers
+// that must not run slower for a slowed player: pd_zones.h).
+float PdRealFrame60(const uint8_t* base) {
+  if (g_move_clock_scaled_frame == GuestU32(base, pd::player::kLevelFrames)) return pd::slow::g_move_clock.saved_freal;
+  return pd::player::LoadF32(base, pd::motion::kFrame60);
 }
 
 // ---- Simulants' shots ------------------------------------------------------------------
@@ -7090,6 +7103,110 @@ void PdMotionTick(PPCContext& ctx, uint8_t* base) {
   REXLOG_INFO("[motion] no floor under the flight: room {} has one at {:.0f}", found.room, found.ground);
 }
 
+// Place a zone (pd_zones.h): kept on this PC and sent to every other.
+void PdPlaceZone(PPCContext& ctx, uint8_t* base, const pd::zones::Zone& z) {
+  pd::zones::g_zones.push_back(z);
+  const std::vector<uint8_t> data = pd::zones::Encode(z);
+  const int peers = pd::netmsg::Send(ctx, base, pd::zones::kChannel, data.data(), data.size());
+  REXLOG_INFO("[zones] placed type {} at {:.0f} {:.0f} {:.0f} radius {:.0f} for {:.1f} s, strength {:.2f}; sent to {} "
+              "peer(s)",
+              z.type, z.x, z.y, z.z, z.radius, z.life60 / 60.0f, z.strength, peers);
+}
+
+// Once a frame on this PC's player's turn (after PdMapMechanicsTick, which resets the
+// gravity and speed factors): age the zones, and apply the ones this PC's player stands in.
+void PdZonesTick(PPCContext& ctx, uint8_t* base) {
+  namespace pl = pd::player;
+  namespace zn = pd::zones;
+  // TEMP_ZONE: the probe's switch.
+  static std::string last;
+  const std::string want = REXCVAR_GET(pd_temp_zone);
+  if (want != last) {
+    last = want;
+    std::string spaced = want;
+    std::replace(spaced.begin(), spaced.end(), ',', ' ');
+    std::istringstream in(spaced);
+    int type = 0;
+    float radius = 0, seconds = 0, strength = 0, height = 300.0f;
+    std::string who;
+    if (in >> type >> radius >> seconds >> strength >> who) {
+      in >> height;
+      const int n = pl::PlayerByName(base, who);
+      const uint32_t at_player = n >= 0 ? pl::Player(base, n) : 0;
+      const uint32_t at_prop = pl::PropOf(base, at_player);
+      if (at_prop) {
+        const pl::Vec p = pl::LoadVec(base, at_prop + pl::kPropPos);
+        zn::Zone z;
+        z.type = uint8_t(type);
+        z.x = p.x;
+        z.y = pl::LoadF32(base, at_player + pl::kManGround);
+        z.z = p.z;
+        z.radius = radius;
+        z.height = height;
+        z.life60 = seconds * 60.0f;
+        z.strength = strength;
+        z.owner = pd::motion::LocalName(base);
+        PdPlaceZone(ctx, base, z);
+      }
+    }
+  }
+
+  const uint32_t player = pl::Player(base, 0);
+  const uint32_t prop = pl::PropOf(base, player);
+  const float dt60 = PdRealFrame60(base);  // zones age in real time, even for a slowed player
+  zn::Age(dt60);
+  static int last_count = -1;
+  static float hurt_due = 0.0f;  // damage owed, paid in steps of a quarter second's worth
+  if (!prop || GuestU32(base, player + kPlayerIsDead) != 0 || zn::g_zones.empty()) {
+    if (last_count > 0) REXLOG_INFO("[zones] out of every zone");
+    last_count = zn::g_zones.empty() ? -1 : 0;
+    hurt_due = 0.0f;
+    return;
+  }
+  const pl::Vec p = pl::LoadVec(base, prop + pl::kPropPos);
+  const zn::Effect e = zn::EffectAt(p.x, pl::LoadF32(base, player + pl::kManGround), p.z);
+  if (e.count != last_count) {
+    REXLOG_INFO("[zones] in {} zone(s): gravity x{:.2f}, speed x{:.2f}, hurt {:.2f}/s; health {:.3f}", e.count,
+                e.gravity, e.speed, e.hurt, pl::LoadF32(base, player + 228));
+    last_count = e.count;
+  }
+  {  // TEMP_ZONE: the move clock this frame (scaled by the speed factor before this step)
+    static int n = 0;
+    if (++n % 30 == 0) {
+      REXLOG_INFO("[zones] TEMP clock {:.3f}, real {:.3f} (zones {})", pl::LoadF32(base, pd::motion::kFrame60), dt60,
+                  e.count);
+    }
+  }
+  pd::mech::g_gravity_factor *= e.gravity;
+  pd::mech::g_speed_factor *= e.speed;
+
+  if (e.hurt <= 0.0f) {
+    hurt_due = 0.0f;
+    return;
+  }
+  hurt_due += e.hurt * dt60 / 60.0f;
+  if (hurt_due < e.hurt * 0.25f) return;
+  // chr_damage_by_dizziness (as Chronos' poison, PdSlowPoison): no knockback, the shield
+  // skipped, the owner credited (gset: the N-Bomb, whose storm is the game's own zone).
+  const uint32_t chr = ChrOfProp(base, prop);
+  const int owner_n = pl::PlayerByName(base, e.hurt_owner);
+  const uint32_t owner_prop = owner_n >= 0 ? pl::PropOf(base, pl::Player(base, owner_n)) : 0;
+  const uint32_t scratch = ctx.r1.u32 - 0x400;
+  pl::StoreVec(base, scratch, {0.0f, 0.0f, 0.0f});
+  SetGuestU32(base, scratch + 16, uint32_t(31) << 24);  // gset {weapon 31, 0, 0, primary}
+  PPCContext call = ctx;
+  call.r1.u64 = scratch - 0x200;
+  call.r3.u64 = chr;
+  call.f1.f64 = hurt_due;
+  call.r5.u64 = scratch;
+  call.r6.u64 = scratch + 16;
+  call.r7.u64 = owner_prop;
+  sub_8212DD90(call, base);  // chr_damage_by_dizziness
+  REXLOG_INFO("[zones] TEMP hurt {:.3f} (owner {}), health now {:.3f}", hurt_due, e.hurt_owner,
+              pl::LoadF32(base, player + 228));
+  hurt_due = 0.0f;
+}
+
 // TEMP_NETMSG: the custom network message probe. Sends a packet when pd_temp_netmsg_send
 // changes (bytes i * 7 + id), and logs every packet that comes in, with a check of its bytes.
 void PdNetMsgProbeTick(PPCContext& ctx, uint8_t* base) {
@@ -7115,6 +7232,14 @@ void PdNetMsgProbeTick(PPCContext& ctx, uint8_t* base) {
       const bool mine = target == pd::motion::LocalName(base);
       if (mine) pd::motion::Queue(l);
       REXLOG_INFO("[motion] launch packet from id {} for {}{}", p.sender, target, mine ? " (this PC: queued)" : "");
+      return;
+    }
+    if (p.channel == pd::zones::kChannel) {
+      pd::zones::Zone z;
+      if (!pd::zones::Decode(p.data, &z)) return;
+      pd::zones::g_zones.push_back(z);
+      REXLOG_INFO("[zones] zone from {}: type {} at {:.0f} {:.0f} {:.0f} radius {:.0f} for {:.1f} s, strength {:.2f}",
+                  z.owner, z.type, z.x, z.y, z.z, z.radius, z.life60 / 60.0f, z.strength);
       return;
     }
     if (p.channel != 1) return;
@@ -7147,6 +7272,7 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   PdNetMsgProbeTick(ctx, base);   // TEMP_NETMSG
   PdSharedBitTick(base);          // custom weapons sharing one function bit
   PdMotionTick(ctx, base);        // launches of this PC's player
+  PdZonesTick(ctx, base);         // zones on this PC's player
 
   if (pl::g_track_frames > 0) {
     const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);

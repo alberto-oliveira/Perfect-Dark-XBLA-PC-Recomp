@@ -364,6 +364,26 @@ the entry. The dome, the light flash and the rumble sound come for free.
 - Harmless explosions (type 2, as the Phantom's burst) for start and end.
 - ImGui markers (the sonar's code) for a HUD outline.
 
+### In-game result (2026-12-20): zones WORK (`src/pd_zones.h`, scenario `zone-probe`)
+
+A zone {type, floor position, radius, height, lifetime, strength, owner} is placed once
+(kept by its maker, sent on pd_net_msg.h channel 3); every PC ages it and applies it to
+its own player each frame (main.cpp PdZonesTick, after PdMapMechanicsTick resets the
+factors). Tested with the host placing zones on the client:
+
+- **slow x0.4:** the client's move clock (g_Vars+76 inside the input step) read 0.400
+  against a real 1.000 (the same clock scaling as Chronos and the maps' speed zones).
+- **gravity x0.3:** a vy 8 launch peaked at 326 (normal: 115); it left the zone's
+  300-unit height near the top, where gravity is normal again.
+- **hurt 0.1/s:** chr_damage_by_dizziness every quarter second, the owner as attacker
+  (as Chronos' poison, whose kills are credited); 0.1 damage took 0.0034 health.
+- **Trap:** timers of a slowed player must use the UNSCALED clock (main.cpp
+  PdRealFrame60): on the scaled one a 7 s slow zone lasted 17.5 s for the player inside.
+- **Test pipe:** a scripted `stick` does not walk a client (no x/z change; the view
+  drops a little), and afterwards a launch was blocked at once (the vertical move test
+  failed every frame). Don't use `stick` on clients in these scenarios.
+- Not done: simulants (the host would apply zones to the chrs it runs), visuals.
+
 ### Open
 
 - **N-Bomb damage online:** every PC runs nbomb_inflict_damage for every
