@@ -497,3 +497,32 @@ rooms IT switched off, once no dark zone touches them. A room that was already d
   sub_821548A8, which the N-Bomb uses) are not tried yet.
 - Night vision and IR in a blacked-out room: not tried. The thermal (Longshot) view should
   still see players.
+
+## Chain hits (8)
+
+### In-game result (2026-12-20): WORKS (pd_status.h kDamage, main.cpp PdChainHit, scenario `chain-probe`)
+
+A chain hit is built on a new status type, **kDamage**: `amount` damage at once on the
+target's own PC, credited to the `owner` gamertag the packet now carries (an optional
+field after the target, so the older packets still decode).
+
+PdChainHit(first, radius, damage, jumps) starts from the player that was hit. It jumps
+to the closest other living player within `radius`, then from that player to the next,
+up to `jumps` times. It never jumps to the shooter or back into the chain. Each jump
+does 0.7 of the one before it.
+
+The damage goes through **PdDamageOwnPlayer**, now shared with the zones' hurt. It calls
+chr_damage_by_dizziness on the thread's REAL context with the stack pointer moved
+under scratch memory (a death runs our hooks).
+
+| Case | Result |
+|---|---|
+| Host 300 from the client, radius 500, damage 1 | one jump; the client's PC: health 1.000 -> 0.875 (**1 damage = 1/8 of full health**) |
+| Radius 100 | no jump |
+| Damage 50 | the client dies; both PCs count the kill for Zqhost (config +36 kill counts); no crash |
+
+### Open
+
+- No visual yet: the arc between the players. The Carom LX's beams are drawn per PC, so
+  the chain's points would go in the packet (or every PC works out the same chain).
+- Simulants in the chain (the host runs them): not done.

@@ -14,14 +14,18 @@
 //   kSize    the player's size times `amount` for `seconds`: applied by EVERY PC (each
 //            draws that player's model scaled: chr+0x20 model, +0x14 scale), and by the
 //            player's own PC to its eye height too (main.cpp PdSizeTick)
+//   kDamage  `amount` damage at once, credited to `owner` (a kill is theirs): what a chain
+//            hit sends to each player it jumps to (main.cpp PdChainHit)
 //
-// A packet: {u8 type, f32 seconds, f32 amount, u8 name length, the target's gamertag}.
+// A packet: {u8 type, f32 seconds, f32 amount, u8 name length, the target's gamertag,
+// then (when there is one) u8 owner length, the owner's gamertag}.
 #pragma once
 
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "pd_motion.h"  // PutF32 / GetF32, LocalName
@@ -30,14 +34,14 @@ namespace pd::status {
 
 constexpr uint8_t kChannel = 4;  // pd_net_msg.h channel
 
-enum Type : uint8_t { kInvert = 1, kJam = 2, kBlind = 3, kShield = 4, kSize = 5 };
-
+enum Type : uint8_t { kInvert = 1, kJam = 2, kBlind = 3, kShield = 4, kSize = 5, kDamage = 6 };
 
 struct Request {
   uint8_t type = 0;
   float seconds = 0;
   float amount = 0;
   std::string target;
+  std::string owner;  // who is credited (kDamage); empty for the others
 };
 
 inline std::vector<uint8_t> Encode(const Request& r) {
@@ -46,6 +50,10 @@ inline std::vector<uint8_t> Encode(const Request& r) {
   pd::motion::PutF32(out, r.amount);
   out.push_back(uint8_t(r.target.size()));
   out.insert(out.end(), r.target.begin(), r.target.end());
+  if (!r.owner.empty()) {
+    out.push_back(uint8_t(r.owner.size()));
+    out.insert(out.end(), r.owner.begin(), r.owner.end());
+  }
   return out;
 }
 inline bool Decode(const std::vector<uint8_t>& in, Request* r) {
@@ -54,6 +62,9 @@ inline bool Decode(const std::vector<uint8_t>& in, Request* r) {
   r->seconds = pd::motion::GetF32(in.data() + 1);
   r->amount = pd::motion::GetF32(in.data() + 5);
   r->target.assign(in.begin() + 10, in.begin() + 10 + in[9]);
+  const size_t at = 10u + in[9];  // the owner, if the packet has one
+  r->owner.clear();
+  if (in.size() > at && in.size() >= at + 1 + in[at]) r->owner.assign(in.begin() + at + 1, in.begin() + at + 1 + in[at]);
   return true;
 }
 
@@ -79,6 +90,8 @@ inline void ApplySize(const Request& r) {
 struct State {
   float invert60 = 0, jam60 = 0, blind60 = 0, blind_total60 = 0;
   float shield_due = 0;  // added on the next tick (main.cpp)
+  // Damage to take on the next tick, each credited to its owner (main.cpp PdStatusTick).
+  std::vector<std::pair<float, std::string>> damage_due;
 };
 inline State g_state;
 // Read by the input thread (mouse look) and the UI thread (the flash).
@@ -97,6 +110,7 @@ inline void Apply(const Request& r) {
       s.blind_total60 = std::max(s.blind_total60, s.blind60);
       break;
     case kShield: s.shield_due += r.amount; break;
+    case kDamage: s.damage_due.emplace_back(r.amount, r.owner); break;
     default: break;
   }
 }

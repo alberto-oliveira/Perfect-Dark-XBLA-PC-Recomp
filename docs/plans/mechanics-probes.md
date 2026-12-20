@@ -27,7 +27,8 @@ The static research behind steps 1-4 is in `docs/research/mechanics-probes.md`.
 | 5 | Control of the victim (14), health links (15) | `src/pd_status.h`: status effects on a player (invert, jam, blind, shield), sent with step 1 to the target's PC | `status-probe` (2 copies) |
 | 6 | Player size (9) | `pd_status.h` kSize: every PC scales the player's model, its own PC the eye height | `size-probe`, `size-hit` (2 copies) |
 | 7 | Light (10) | `pd_zones.h` kDark: every PC switches off the lights of the rooms a dark zone touches, and back on when it ends | `dark-probe` (2 copies) |
-| 8+ | The other research items: chain hits (8), objects created in a match (4), smoke (11), sounds (12), decoys (13), homing (7), echoes (16), doors (17), throwable camera (18). Pull/tether (6) is covered by step 3 (a launch toward a point) | one probe each; a building block where it works | per item |
+| 8 | Chain hits (8) | `pd_status.h` kDamage (damage credited to an owner) + main.cpp `PdChainHit` | `chain-probe` (2 copies) |
+| 9+ | The other research items: objects created in a match (4), smoke (11), sounds (12), decoys (13), homing (7), echoes (16), doors (17), throwable camera (18). Pull/tether (6) is covered by step 3 (a launch toward a point) | one probe each; a building block where it works | per item |
 
 ## Debug hooks and switches planned
 
@@ -35,7 +36,8 @@ The static research behind steps 1-4 is in `docs/research/mechanics-probes.md`.
 - `TEMP_SHAREDBIT`: a switch putting two existing custom weapons on the shared bit.
 - `TEMP_LAUNCH`: a switch that launches a named player (through the message).
 - `TEMP_ZONE` / `TEMP_NBOMB`: place a zone (types 1-4) / log N-Bomb damage per PC.
-- `TEMP_STATUS`: `pd_temp_status` puts a status effect (types 1-5) on a named player.
+- `TEMP_STATUS`: `pd_temp_status` puts a status effect (types 1-6) on a named player.
+- `TEMP_CHAIN`: `pd_temp_chain` runs a chain hit from a named player; every player's kills are logged.
 
 ## Hands-on at the end
 

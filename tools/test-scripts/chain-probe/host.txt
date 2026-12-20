@@ -1,0 +1,24 @@
+# Scenario "chain-probe" (chain hits, TEMP_CHAIN, pd_status.h kDamage): 2 copies. Runs
+# after lobby-host.txt. The host stands 300 from the client and "hits" itself, so the
+# chain jumps to the client (the only other player):
+#   1. radius 500, damage 1: one jump; the client's PC takes the damage ([status] damage);
+#   2. radius 100: no jump (out of range);
+#   3. radius 500, damage 50: the client dies, and the kill is the host's ([chain] TEMP kills).
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+waitsignal placed 1 30
+tp near Zqclient 300
+wait 500
+cvar pd_temp_chain Zqhost,500,1,3
+wait 1500
+cvar pd_temp_chain Zqhost,100,1,3
+wait 1500
+cvar pd_temp_chain Zqhost,500,50,3
+wait 3000
+signal done
+log chain-probe: END

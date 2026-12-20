@@ -65,6 +65,7 @@ REXCVAR_DEFINE_STRING(pd_temp_zone, "", "PerfectDark", "TEMP_ZONE: type,radius,s
 // TEMP_STATUS: "<type>,<seconds>,<amount>,<gamertag>" puts a status effect on that player
 // (pd_status.h; type 1 invert, 2 jam, 3 blind, 4 shield) when it changes.
 REXCVAR_DEFINE_STRING(pd_temp_status, "", "PerfectDark", "TEMP_STATUS: type,seconds,amount,gamertag");
+REXCVAR_DEFINE_STRING(pd_temp_chain, "", "PerfectDark", "TEMP_CHAIN: gamertag hit,radius,damage,jumps");
 // TEMP_NETMSG: the custom network message probe (pd_net_msg.h). Changing
 // pd_temp_netmsg_send to N > 0 (test pipe `cvar`) sends one packet of N bytes from this PC;
 // pd_temp_netmsg_id is this PC's sender number in it.
@@ -7107,6 +7108,34 @@ void PdMotionTick(PPCContext& ctx, uint8_t* base) {
   REXLOG_INFO("[motion] no floor under the flight: room {} has one at {:.0f}", found.room, found.ground);
 }
 
+// Damage this PC's own player by `amount`, credited to the player named `owner` (a kill
+// is theirs): chr_damage_by_dizziness (as Chronos' poison, PdSlowPoison), with no
+// knockback and the shield skipped. gset {weapon 31, the N-Bomb}: the game's own zone.
+// Called on the thread's REAL context (a death runs our hooks, which take that context):
+// its stack pointer is moved under scratch memory for the call, and every register is put
+// back afterwards.
+void PdDamageOwnPlayer(PPCContext& ctx, uint8_t* base, float amount, const std::string& owner) {
+  namespace pl = pd::player;
+  const uint32_t player = pl::Player(base, 0);
+  const uint32_t prop = pl::PropOf(base, player);
+  if (!prop || amount <= 0.0f) return;
+  const uint32_t chr = ChrOfProp(base, prop);
+  const int owner_n = pl::PlayerByName(base, owner);
+  const uint32_t owner_prop = owner_n >= 0 ? pl::PropOf(base, pl::Player(base, owner_n)) : 0;
+  const PPCContext saved = ctx;
+  const uint32_t scratch = ctx.r1.u32 - 0x400;
+  pl::StoreVec(base, scratch, {0.0f, 0.0f, 0.0f});
+  SetGuestU32(base, scratch + 16, uint32_t(31) << 24);  // gset {weapon 31, 0, 0, primary}
+  ctx.r1.u64 = scratch - 0x200;
+  ctx.r3.u64 = chr;
+  ctx.f1.f64 = amount;
+  ctx.r5.u64 = scratch;
+  ctx.r6.u64 = scratch + 16;
+  ctx.r7.u64 = owner_prop;
+  sub_8212DD90(ctx, base);  // chr_damage_by_dizziness
+  ctx = saved;
+}
+
 // Place a zone (pd_zones.h): kept on this PC and sent to every other.
 void PdPlaceZone(PPCContext& ctx, uint8_t* base, const pd::zones::Zone& z) {
   pd::zones::g_zones.push_back(z);
@@ -7258,22 +7287,7 @@ void PdZonesTick(PPCContext& ctx, uint8_t* base) {
   }
   hurt_due += e.hurt * dt60 / 60.0f;
   if (hurt_due < e.hurt * 0.25f) return;
-  // chr_damage_by_dizziness (as Chronos' poison, PdSlowPoison): no knockback, the shield
-  // skipped, the owner credited (gset: the N-Bomb, whose storm is the game's own zone).
-  const uint32_t chr = ChrOfProp(base, prop);
-  const int owner_n = pl::PlayerByName(base, e.hurt_owner);
-  const uint32_t owner_prop = owner_n >= 0 ? pl::PropOf(base, pl::Player(base, owner_n)) : 0;
-  const uint32_t scratch = ctx.r1.u32 - 0x400;
-  pl::StoreVec(base, scratch, {0.0f, 0.0f, 0.0f});
-  SetGuestU32(base, scratch + 16, uint32_t(31) << 24);  // gset {weapon 31, 0, 0, primary}
-  PPCContext call = ctx;
-  call.r1.u64 = scratch - 0x200;
-  call.r3.u64 = chr;
-  call.f1.f64 = hurt_due;
-  call.r5.u64 = scratch;
-  call.r6.u64 = scratch + 16;
-  call.r7.u64 = owner_prop;
-  sub_8212DD90(call, base);  // chr_damage_by_dizziness
+  PdDamageOwnPlayer(ctx, base, hurt_due, e.hurt_owner);  // credited to the zone's owner
   REXLOG_INFO("[zones] TEMP hurt {:.3f} (owner {}), health now {:.3f}", hurt_due, e.hurt_owner,
               pl::LoadF32(base, player + 228));
   hurt_due = 0.0f;
@@ -7291,6 +7305,56 @@ void PdStatusSend(PPCContext& ctx, uint8_t* base, const pd::status::Request& r) 
   const std::vector<uint8_t> data = pd::status::Encode(r);
   const int peers = pd::netmsg::Send(ctx, base, pd::status::kChannel, data.data(), data.size());
   REXLOG_INFO("[status] type {} for {} sent to {} peer(s)", r.type, r.target, peers);
+}
+
+// The gamertag of players[n] (its config's, as PlayerByName reads them).
+std::string PdPlayerName(const uint8_t* base, int n) {
+  namespace pl = pd::player;
+  std::string name;
+  const uint32_t tag = pl::kConfigs + uint32_t(n) * pl::kConfigSize + pl::kConfigGamertag;
+  for (uint32_t i = 0; i < 32 && base[tag + i] >= 0x20; ++i) name += char(base[tag + i]);
+  return name;
+}
+
+// A chain hit (item 8): this PC's player hit players[first]; the hit jumps from it to the
+// closest other player within `radius`, from that one to the next, and so on, up to
+// `jumps` times, never to the shooter or to a player already in the chain. Each jump does
+// 0.7 of the one before it, starting at `damage`, sent as a kDamage status to that
+// player's own PC (credited to this PC's player). Returns how many players it jumped to.
+int PdChainHit(PPCContext& ctx, uint8_t* base, int first, float radius, float damage, int jumps) {
+  namespace pl = pd::player;
+  namespace st = pd::status;
+  std::vector<int> chain{first};
+  float amount = damage;
+  for (int j = 0; j < jumps; ++j) {
+    const uint32_t from_prop = pl::PropOf(base, pl::Player(base, chain.back()));
+    if (!from_prop) break;
+    const pl::Vec from = pl::LoadVec(base, from_prop + pl::kPropPos);
+    int best = -1;
+    float best_d2 = radius * radius;
+    for (int n = 1; n < 8; ++n) {  // 0 is this PC's player: the shooter
+      if (std::find(chain.begin(), chain.end(), n) != chain.end()) continue;
+      const uint32_t player = pl::Player(base, n);
+      const uint32_t prop = pl::PropOf(base, player);
+      if (!prop || GuestU32(base, player + kPlayerIsDead) != 0) continue;
+      const pl::Vec p = pl::LoadVec(base, prop + pl::kPropPos);
+      const float dx = p.x - from.x, dy = p.y - from.y, dz = p.z - from.z;
+      const float d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 <= best_d2) best = n, best_d2 = d2;
+    }
+    if (best < 0) break;
+    chain.push_back(best);
+    st::Request r;
+    r.type = st::kDamage;
+    r.amount = amount;
+    r.target = PdPlayerName(base, best);
+    r.owner = pd::motion::LocalName(base);
+    REXLOG_INFO("[chain] jump {}: {} -> {} ({:.0f} away), damage {:.2f}", j + 1, PdPlayerName(base, chain[chain.size() - 2]),
+                r.target, std::sqrt(best_d2), amount);
+    PdStatusSend(ctx, base, r);
+    amount *= 0.7f;
+  }
+  return int(chain.size()) - 1;
 }
 
 // Sizes (pd_status.h kSize), every PC, once a frame: each sized player's model scale is
@@ -7382,6 +7446,48 @@ void PdStatusTick(PPCContext& ctx, uint8_t* base) {
       last_clip = clip;
     }
   }
+  {  // TEMP_CHAIN: the switch (a "hit" on a named player, then the chain from it)
+    static std::string last_chain;
+    const std::string want_chain = REXCVAR_GET(pd_temp_chain);
+    if (want_chain != last_chain) {
+      last_chain = want_chain;
+      std::string spaced = want_chain;
+      std::replace(spaced.begin(), spaced.end(), ',', ' ');
+      std::istringstream in(spaced);
+      std::string first;
+      float radius = 0, damage = 0;
+      int jumps = 0;
+      if (in >> first >> radius >> damage >> jumps) {
+        const int n = pl::PlayerByName(base, first);
+        const int got = n >= 0 ? PdChainHit(ctx, base, n, radius, damage, jumps) : -1;
+        REXLOG_INFO("[chain] TEMP from {} (player {}): {} jump(s)", first, n, got);
+      }
+    }
+  }
+  {  // TEMP_CHAIN: every player's kills, when they change (config +36: u16 per victim slot)
+    static std::string last_kills;
+    std::string kills;
+    for (int n = 0; n < 8; ++n) {
+      if (!pl::Player(base, n)) continue;
+      int total = 0;
+      for (int v = 0; v < 12; ++v) total += uint16_t(pl::LoadS16(base, PdPhantomConfigOfSlot(n) + 36 + uint32_t(v) * 2));
+      kills += fmt::format(" {}={}", PdPlayerName(base, n), total);
+    }
+    if (kills != last_kills) {
+      REXLOG_INFO("[chain] TEMP kills:{}", kills);
+      last_kills = kills;
+    }
+  }
+  if (alive && !st::g_state.damage_due.empty()) {
+    for (const auto& [amount, owner] : st::g_state.damage_due) {
+      const float before = pl::LoadF32(base, player + 228);
+      PdDamageOwnPlayer(ctx, base, amount, owner);
+      REXLOG_INFO("[status] damage {:.2f} from {}: health {:.3f} -> {:.3f}, dead {}", amount, owner, before,
+                  pl::LoadF32(base, player + 228), GuestU32(base, player + kPlayerIsDead) != 0);
+      if (GuestU32(base, player + kPlayerIsDead) != 0) break;
+    }
+  }
+  st::g_state.damage_due.clear();
   if (alive && st::g_state.shield_due > 0.0f) {
     const uint32_t chr = ChrOfProp(base, prop);
     const float now = pd::slow::LoadF32(base, chr + pd::slow::kChrShield);
