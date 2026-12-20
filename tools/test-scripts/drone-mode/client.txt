@@ -29,7 +29,9 @@ look 90 -20
 trig 0 255 300
 wait 300
 shot mode-launch-client
-wait 2500
+wait 500
+shot mode-launch-smoke-client
+wait 2000
 pos launched
 shot mode-launched-client
 btn rb                       # Change Mode

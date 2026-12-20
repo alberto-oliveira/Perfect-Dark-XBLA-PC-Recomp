@@ -8339,6 +8339,62 @@ void PdNetMsgTick(PPCContext& ctx, uint8_t* base) {
 }
 
 // The drone, every PC, once a level frame.
+// Every PC, every frame: a drone launch looks like a Slayer shot. A drone still in its throw's
+// flight is hidden (OBJFLAG2_INVISIBLE, this PC only): the owner's brain ends the flight at
+// once where the throw left the gun, the other PCs' copies at the snap move a moment later.
+// The first time a drone is seen in flight: the Slayer's launch sound and a puff of smoke
+// there (each PC makes its own: smoke is only drawn; mechanics probes item 11).
+constexpr uint32_t kDroneObjFlags2 = 0x0C;
+constexpr uint32_t kDroneInvisible = 0x80000;  // OBJFLAG2_INVISIBLE
+constexpr uint32_t kDroneLaunchSmoke = 3;      // a pale plume (smoke type 3)
+void PdDroneLaunchFx(PPCContext& ctx, uint8_t* base, float dt60) {
+  namespace pl = pd::player;
+  namespace dr = pd::drone;
+  // A new drone stays hidden for half a second from the moment this PC first sees it in
+  // flight. The owner's brain ends the flight in the same frame, so hiding "while in
+  // flight" would hide nothing: a timer of its own makes the "rocket" vanish into the
+  // smoke, and the drone shows up once it has flown clear of the muzzle.
+  constexpr float kHide60 = 30.0f;               // 0.5 s in 60ths
+  static std::map<uint32_t, float> hiding;       // drone obj -> 60ths left hidden
+  static std::set<uint32_t> was_flying;          // drones in flight last frame
+  std::set<uint32_t> flying;
+  std::set<uint32_t> alive;
+  dr::ForEachDrone(base, [&](uint32_t prop, uint32_t obj, int slot) {
+    alive.insert(obj);
+    const bool in_flight = pl::LoadU32(base, obj + dr::kObjProjectile) != 0;
+    if (in_flight) flying.insert(obj);
+    if (in_flight && !was_flying.count(obj)) {  // a new launch (a re-thrown drone too)
+      hiding[obj] = kHide60;
+      const pl::Vec at = pl::LoadVec(base, prop + pl::kPropPos);
+      const RicoScratch s(ctx);
+      const uint32_t rooms = RicoRoomsAt(ctx, base, s, {at.x, at.y, at.z});  // s.from = the point
+      PPCContext call = ctx;
+      call.r1.u64 = s.Stack() - 0x200;
+      call.r3.u64 = s.from;
+      call.r4.u64 = rooms;
+      call.r5.u64 = kDroneLaunchSmoke;
+      sub_821601C0(call, base);  // smoke_create_simple(pos, rooms, type)
+      const uint32_t slayer = pl::LoadU32(base, pd::custom::kWeapons + uint32_t(dr::kSlayer) * 4);
+      const uint32_t shot = slayer ? pl::LoadU32(base, slayer + dr::kDefPrimary) : 0;
+      if (shot) PdPlaySoundAt(ctx, base, uint16_t(pl::LoadS16(base, shot + dr::kFuncSound)), at);
+      REXLOG_INFO("[drone] {}'s drone launched here at {:.0f} {:.0f} {:.0f}: smoke and sound", dr::NameOf(base, slot),
+                  at.x, at.y, at.z);
+    }
+    auto it = hiding.find(obj);
+    if (it == hiding.end()) return;
+    const uint32_t flags2 = pl::LoadU32(base, obj + kDroneObjFlags2);
+    it->second -= dt60;
+    if (it->second > 0) {
+      pl::StoreU32(base, obj + kDroneObjFlags2, flags2 | kDroneInvisible);
+    } else {
+      pl::StoreU32(base, obj + kDroneObjFlags2, flags2 & ~kDroneInvisible);
+      hiding.erase(it);
+    }
+  });
+  for (auto it = hiding.begin(); it != hiding.end();) it = alive.count(it->first) ? std::next(it) : hiding.erase(it);
+  was_flying = std::move(flying);
+}
+
 void PdDroneTick(PPCContext& ctx, uint8_t* base) {
   namespace pl = pd::player;
   static uint32_t last_frame = 0;
@@ -8363,6 +8419,7 @@ void PdDroneTick(PPCContext& ctx, uint8_t* base) {
   PdDroneOrphans(ctx, base, dt60);
   for (const std::string& owner : pd::drone::g_destroyed_in) PdDroneFreeCopy(ctx, base, owner, "shot down");
   pd::drone::g_destroyed_in.clear();
+  PdDroneLaunchFx(ctx, base, dt60);
   PdDroneBrainTick(ctx, base, dt60);
   pd::drone::g_booms.clear();  // the explosions noted this frame (only the owner's brain uses them)
   PdDroneShowTick(ctx, base, dt60);
