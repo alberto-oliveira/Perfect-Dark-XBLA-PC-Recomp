@@ -1,0 +1,151 @@
+# Scenario "atmo-probe" (2 copies, no simulants; TEMP_ATMO, arena refresh step 4):
+# go/no-go shots for the atmosphere levers on one arena, given with
+# -Vars stage=<number>,sky=<donor stage or 0>,env=<donor stage or 0>, plus an
+# indoor and an outdoor spot: ix,iy,iz,ith and ox,oy,oz,oth (tp coordinates, theta).
+# Live levers (one match): settled brightness scale (Blackout keeps the gunfire
+# flash), room light tint, the objects' shade colour. Level-load levers: the sky
+# and env/fog donors. Runs after lobby-host.txt.
+
+cvar pd_temp_atmo_sky {sky}
+cvar pd_temp_atmo_env {env}
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 {stage}
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 90
+waitstage {stage} 60
+wait 3000
+give 2                    # Falcon 2
+equip 2
+wait 1500
+# ---- in spot
+tp {ix} {iy} {iz} {ith}
+wait 1500
+pos in
+look {ith} -5
+shot atmo-{stage}-s{sky}-e{env}-in-normal
+# Darkness: the rooms' settled brightness scaled
+cvar pd_temp_atmo_bright 0.5
+wait 600
+shot atmo-{stage}-in-b50
+cvar pd_temp_atmo_bright 0.2
+wait 600
+shot atmo-{stage}-in-b20
+# Blackout: none settled, the gunfire flash kept
+cvar pd_temp_atmo_bright 0
+wait 600
+shot atmo-{stage}-in-b00
+trig 0 255 60
+wait 60
+shot atmo-{stage}-in-b00-fire1
+wait 200
+shot atmo-{stage}-in-b00-fire2
+wait 400
+shot atmo-{stage}-in-b00-fire3
+cvar pd_temp_atmo_bright 1
+# Room light tint (dusk, night)
+cvar pd_temp_atmo_tint 1.0,0.62,0.42
+wait 600
+shot atmo-{stage}-in-tint-dusk
+cvar pd_temp_atmo_tint 0.35,0.45,0.85
+wait 600
+shot atmo-{stage}-in-tint-night
+cvar pd_temp_atmo_bright 0.45
+wait 600
+shot atmo-{stage}-in-tint-night-dark
+cvar pd_temp_atmo_bright 1
+cvar pd_temp_atmo_tint none
+# The rooms' colour floats (room+116/120/124)
+cvar pd_temp_atmo_roomcol 0.5,0.5,0.5
+wait 600
+shot atmo-{stage}-in-rc50
+cvar pd_temp_atmo_roomcol 0.1,0.1,0.1
+wait 600
+shot atmo-{stage}-in-rc10
+cvar pd_temp_atmo_roomcol 1.0,0.6,0.4
+wait 600
+shot atmo-{stage}-in-rc-dusk
+cvar pd_temp_atmo_roomcol 0.3,0.4,0.8
+wait 600
+shot atmo-{stage}-in-rc-night
+cvar pd_temp_atmo_roomcol none
+# Objects' shade colour (the gun in view)
+cvar pd_temp_atmo_obj 0.15,0.2,0.5,0.6
+wait 600
+shot atmo-{stage}-in-obj-blue
+cvar pd_temp_atmo_obj 0.9,0.45,0.2,0.4
+wait 600
+shot atmo-{stage}-in-obj-orange
+cvar pd_temp_atmo_obj none
+wait 600
+# ---- out spot
+tp {ox} {oy} {oz} {oth}
+wait 1500
+pos out
+look {oth} -5
+shot atmo-{stage}-s{sky}-e{env}-out-normal
+# Darkness: the rooms' settled brightness scaled
+cvar pd_temp_atmo_bright 0.5
+wait 600
+shot atmo-{stage}-out-b50
+cvar pd_temp_atmo_bright 0.2
+wait 600
+shot atmo-{stage}-out-b20
+# Blackout: none settled, the gunfire flash kept
+cvar pd_temp_atmo_bright 0
+wait 600
+shot atmo-{stage}-out-b00
+trig 0 255 60
+wait 60
+shot atmo-{stage}-out-b00-fire1
+wait 200
+shot atmo-{stage}-out-b00-fire2
+wait 400
+shot atmo-{stage}-out-b00-fire3
+cvar pd_temp_atmo_bright 1
+# Room light tint (dusk, night)
+cvar pd_temp_atmo_tint 1.0,0.62,0.42
+wait 600
+shot atmo-{stage}-out-tint-dusk
+cvar pd_temp_atmo_tint 0.35,0.45,0.85
+wait 600
+shot atmo-{stage}-out-tint-night
+cvar pd_temp_atmo_bright 0.45
+wait 600
+shot atmo-{stage}-out-tint-night-dark
+cvar pd_temp_atmo_bright 1
+cvar pd_temp_atmo_tint none
+# The rooms' colour floats (room+116/120/124)
+cvar pd_temp_atmo_roomcol 0.5,0.5,0.5
+wait 600
+shot atmo-{stage}-out-rc50
+cvar pd_temp_atmo_roomcol 0.1,0.1,0.1
+wait 600
+shot atmo-{stage}-out-rc10
+cvar pd_temp_atmo_roomcol 1.0,0.6,0.4
+wait 600
+shot atmo-{stage}-out-rc-dusk
+cvar pd_temp_atmo_roomcol 0.3,0.4,0.8
+wait 600
+shot atmo-{stage}-out-rc-night
+cvar pd_temp_atmo_roomcol none
+# Objects' shade colour (the gun in view)
+cvar pd_temp_atmo_obj 0.15,0.2,0.5,0.6
+wait 600
+shot atmo-{stage}-out-obj-blue
+cvar pd_temp_atmo_obj 0.9,0.45,0.2,0.4
+wait 600
+shot atmo-{stage}-out-obj-orange
+cvar pd_temp_atmo_obj none
+wait 600
+log atmo-probe: done

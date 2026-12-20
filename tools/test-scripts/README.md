@@ -54,6 +54,7 @@ Blank lines are skipped, and `#` starts a comment, either on its own line or aft
 | `pick <key> [sec]` | put the highlight on that row of the top menu, then press A |
 | `pickrow <n> [sec]` | the same for the n-th row the highlight can sit on (0 = first); for rows whose text comes from a function |
 | `choose <key> <index> [sec]` | open that dropdown, take option `index`: its position as shown, 0 = top (F3 on the open dropdown prints it) |
+| `choosestage <key> <stage> [sec]` | `choose` on the Arena list (`825DDF58`), the entry of stage `stage` (`0x3A` or `58`): a game arena, a listed solo stage or a custom map. Fails at once if the stage isn't listed. Use it rather than row numbers, which move when the list changes |
 
 **Network and other copies:**
 
@@ -73,6 +74,7 @@ Blank lines are skipped, and `#` starts a comment, either on its own line or aft
 | `shot <name>` | a screenshot to `<copy>/screenshots/<name>.png` |
 | `peek <addr> <bytes> <tag>` / `poke <addr> <value>` / `pokeb <addr> <value>` | read / write guest memory (hex; `poke` a u32, `pokeb` a byte) |
 | `cvar <name> <value>` | change a setting for this run |
+| `arenamods <open\|up\|down\|left\|right\|confirm\|back\|reset> [count]` | open the Arena Modifiers panel (F9), or press one of its keys `count` times. It saves the toml when it closes after a change: reset `pd_atmo_*` after such a run (`pd_atmo_fog_amount` to 60) |
 | `modmenu <open\|up\|down\|left\|right\|next\|prev\|confirm\|back\|reset\|resetsection> [count]` | open the mod menu (F8 panel), or press one of its keys `count` times. Its changes are saved to the toml when it closes: back the tomls up around such a run |
 
 **The local player, in a match** (`src/pd_player.h`; each command waits until the
@@ -173,9 +175,9 @@ current menu, and the selected option of an open dropdown.
     default; the client logs the host's values.
   - `swap-shoot` (2 copies): the client shoots the host's mine (gone on both PCs).
 - The sniper (0x42, `src/pd_sniper.h`):
-  - `snipe-handson` (2 copies, `-ExtraArgs pd_file_override`, make_sniper.py's files
-    installed, the Sniper Range exported): no simulants; both players get the sniper and a
-    Falcon 2 on the Sniper Range, with sniper pickups in every slot, then play by hand.
+  - `snipe-handson` (both players get the sniper on the Sniper Range) is in
+    `tools/debug-bank/sniper-scenarios/`: the Sniper Range was parked in
+    `game/DataFiles/custom_maps_off/zz_range` on 2026-12-19 (the arena refresh).
   - `snipe-rules` (2 copies): the host sets every `pd_sniper_*` setting away from its
     default; the client logs the host's values.
   - The development scenarios (snipe-probe, -r1, -zoom, -glass, -punch, -thermal, -camo,
@@ -198,9 +200,9 @@ current menu, and the selected option of an open dropdown.
     with `pd_aim_zoom_match false` (6°). Read the `[test] mouse` lines.
   - `aim-sens-handson` (2 copies, `-ExtraArgs pd_file_override`): both players get the
     Falcon 2, the Longshot and the Farsight, then play by hand.
-- The Sniper Range (`tools/maps/maps/range.py`, exported to
-  `game/DataFiles/custom_maps/zz_range` so it comes after the Atrium and Spires: row 29,
-  stage 63): a 30 m hall of two rooms with three glass panes across it.
+- The Sniper Range (`tools/maps/maps/range.py`, parked in
+  `game/DataFiles/custom_maps_off/zz_range`; move it back to `custom_maps` to play it): a
+  30 m hall of two rooms with three glass panes across it.
 - Remembered gun functions (`pd_keep_gun_function`):
   - `gunfunc` (2 copies): the host picks the Falcon 2's 2nd function, the client shoots
     it dead; after the respawn both PCs' copy of the host's choice must still be 2nd
@@ -269,6 +271,10 @@ current menu, and the selected option of an open dropdown.
     `make_suits.py`, faces 3 and 4): the Character dialog on each suit with face 4
     (`suits-menu-*`), then in a match the host in outfit 1 with face 3: its first-person
     sleeve (`suits-fp-*`) and the client's shots of it (`suits-front/close/side-*`).
+  - `outfit-leave` (2 copies, the client's override folder with outfit 0): the client wears
+    outfit 0 in a Villa match, the host leaves, the client presses on past Game Over. Checks
+    `[outfits] stage load: 1 outfit models dropped` before the menus' spawn, a fresh model
+    for it, and no crash (the outfit model cached in the match used to be reused).
   - `outfit-handson` (2 copies, `-ExtraArgs pd_file_override`, outfit 0 installed): the host
     as ADM in outfit 0; starts the match (no simulants).
     Play by hand.
@@ -276,7 +282,35 @@ current menu, and the selected option of an open dropdown.
     random looks, different traits and tuning, one wearing face 0; starts the match with
     the `[sims]` log on. Play by hand.
 
-- Custom maps (the Atrium is the Arena list's first custom map: row 27, stage 0x3A):
+- Solo stages as arenas (`src/pd_stages.h`, docs/plans/arena-refresh.md). The Arena list's
+  Solo Missions are Carrington Villa 0x2C, Chicago 0x1D, Area 51 Infiltration 0x2F and
+  Carrington Institute 0x2D; each scenario takes the stage with `-Vars stage=<number>`:
+  - `solo-pick` (2 copies): a match on the stage; the `[stages]` lines (setup built, the
+    same fingerprint on the client, kept and left-out object types), screenshots of the
+    four directions, and the client's rocket kills the host.
+  - `solo-bots` (2 copies + 4 MeatSims): every simulant logged every 3 s for 75 s (`bots
+    tNN`): they must move, change floors and pick up weapons.
+  - `villa-doors` (2 copies): Villa without its doors: a shot north, west, south and east
+    at each of the 16 former doorways (`villa-doorNN-<dir>`): the rooms past them drawn.
+  - `villa-roof` (2 copies, no `-Vars`): Villa's three roof teleporters (`[maps] teleport:
+    player to ...`, `pos tpN-arrived` in room 101 on the roof), then a walk off each roof
+    edge: north (the fall catch puts the player on the north path), west (lands in the
+    garden), the inner side (down into the courtyard), south (a wall).
+  - `solo-handson` (2 copies): start a match on the stage, then play by hand.
+- Map atmospheres (`src/pd_atmosphere.h`, docs/research/stage-files.md "Atmosphere"):
+  - `atmo` (2 copies): `-Vars stage=<n>,time=<0-3>,lights=<0-2>,fog=<0-2>,amount=<10-100>` plus two spots,
+    `ox,oy,oz,oth` and `ix,iy,iz,ith` (tp coordinates and theta; `0,0,0` keeps the spawn).
+    Both PCs log `[atmo] stage ...: <choice>` (the client's "host's choice") and shoot both
+    spots; under Blackout the host fires a Falcon 2 shot. Villa's spots:
+    `ix=-1820,iy=111,iz=1350,ith=0,ox=300,oy=120,oz=1700,oth=90`.
+  - `arena-mods` (2 copies): the Arena Modifiers panel's keys set Night + Blackout + Fog 30% in
+    the lobby; the match on Villa starts with it on both PCs; "Randomise all" in a match saves
+    3/2/2 (the amount stays 30); the client's change is refused. It leaves the host's toml on Random.
+  - `atmo-handson` (2 copies): `-Vars stage,time,lights,fog` as `atmo` (the fog amount is
+    the toml's), then play by hand.
+  - The development probes are in `tools/debug-bank/arena-refresh-scenarios/`.
+- Custom maps (the Atrium is the Arena list's first custom map, stage 0x3A; scenarios find
+  its row with `choosestage 825DDF58 0x3A`):
   - `atrium-handson` (2+ copies): start a match on the Atrium, then play by hand.
   - `custom-atrium` (2 copies): the Atrium walk-through: doors (automatic, plain, manual),
     a corridor, both stairs, the four ladders, both bridges, the glass drop, both
@@ -284,7 +318,7 @@ current menu, and the selected option of an open dropdown.
     the bots go, ladders, manual doors, bridges, nobody stuck.
   - `custom-quit` (+4 simulants, the host quits) and `custom-leave` (the client quits,
     both press on past Game Over): leaving a match must not crash either PC.
-- Spires (the second custom map: row 28, stage 62):
+- Spires (the second custom map, stage 0x3E = 62):
   - `spires-handson` (2+ copies): start a match on Spires, then play by hand.
   - `custom-spires` (2 copies): the walk-through: every ramp and ladder, the bridges and
     drops, the glass bridges and the covered bridge's glass roof, the towers, the rooms

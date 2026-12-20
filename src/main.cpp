@@ -26,6 +26,7 @@
 #include "pd_ragdoll.h"         // ragdolls
 #include "pd_mod_menu.h"        // the mod menu: the settings changed in game
 #include "pd_sim_profiles.h"    // character customization: per-simulant switches
+#include "pd_atmosphere.h"      // map atmospheres: Dusk, Night, Blackout, Fog
 
 #include <bit>
 #include <rex/chrono/clock.h>
@@ -36,6 +37,7 @@
 #include <dbghelp.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <csignal>
 #include <map>
@@ -129,6 +131,108 @@ uint32_t PdRoomBrightnessFloor(uint32_t brightness) {
   const uint32_t value = brightness & 0xFF;
   const uint32_t floor = uint32_t(REXCVAR_GET(pd_dark_room_visibility) * 255.0 + 0.5);
   return value < floor ? floor : value;
+}
+
+// ---- Map atmospheres (pd_atmosphere.h) --------------------------------------------------
+REXCVAR_DEFINE_INT32(pd_atmo_time, 0, "PerfectDark",
+                     "Arena atmosphere, time of day: 0 Normal, 1 Dusk, 2 Night, 3 Random [host]")
+    .range(0, 3);
+REXCVAR_DEFINE_INT32(pd_atmo_lights, 0, "PerfectDark",
+                     "Arena atmosphere, lights: 0 Normal, 1 Blackout (lit by gunfire), 2 Random [host]")
+    .range(0, 2);
+REXCVAR_DEFINE_INT32(pd_atmo_fog, 0, "PerfectDark", "Arena atmosphere, fog: 0 Off, 1 On, 2 Random [host]")
+    .range(0, 2);
+REXCVAR_DEFINE_INT32(pd_atmo_fog_amount, 60, "PerfectDark",
+                     "Arena atmosphere, how thick the fog is when it is on, %: 100 the heaviest, 10 a light "
+                     "haze, in steps of 10 [host]")
+    .range(10, 100);
+
+// ---- Map atmospheres: the game side (pd_atmosphere.h) -------------------------------
+
+constexpr uint32_t kRoomsPtr = 0x82629620;  // g_Rooms (sub_82151418: lis -32157, lwz -27104)
+constexpr uint32_t kRoomSize = 140;
+constexpr uint32_t kRoomSettled = 75;  // u8 br_settled_regional
+constexpr uint32_t kRoomFlash = 82;    // s16 br_flash (gunfire, explosions)
+
+// lights_set_for_room's brightness (r3) for room `room`, then the dark-room floor. Under
+// Blackout the settled part (the room's own lights) goes down to a tenth, and the floor
+// with it; the flash (gunfire, explosions) is kept.
+uint32_t PdAtmoBrightness(uint8_t* base, uint32_t brightness, int32_t room) {
+  if (!pd::atmo::g_look.blackout || room < 0) return PdRoomBrightnessFloor(brightness);
+  constexpr double kScale = 0.1;
+  const uint32_t rooms = pd::player::LoadU32(base, kRoomsPtr);
+  if (!rooms) return PdRoomBrightnessFloor(brightness);
+  const int settled = base[rooms + uint32_t(room) * kRoomSize + kRoomSettled];
+  int br = int(brightness & 0xFF) - int(settled * (1.0 - kScale) + 0.5);
+  const int floor = int(REXCVAR_GET(pd_dark_room_visibility) * 255.0 * kScale + 0.5);
+  if (br < floor) br = floor;
+  if (br > 255) br = 255;
+  return uint32_t(br);
+}
+
+// The objects' shade colour (FogCol at r9+6080..6092): true if written here. An
+// atmosphere blends them toward its shade colour (Blackout: less while gunfire lights the
+// room); a darker shade the game asked for (a room with its lights off) still wins.
+bool PdAtmoObjects(uint8_t* base, uint32_t r9, float game_alpha) {
+  const pd::atmo::Look& look = pd::atmo::g_look;
+  if (!look.shade) return false;
+  const float a = look.blackout ? look.sa * (1.0f - 0.5f * pd::atmo::g_flash) : look.sa;
+  pd::player::StoreF32(base, r9 + 6080, look.sr);
+  pd::player::StoreF32(base, r9 + 6084, look.sg);
+  pd::player::StoreF32(base, r9 + 6088, look.sb);
+  pd::player::StoreF32(base, r9 + 6092, std::max(a, game_alpha));
+  return true;
+}
+
+constexpr uint32_t kFogTable = 0x825C1288;         // envtype1[44 B], s16 stage first
+constexpr uint32_t kFogOurs = kFogTable + 44 * 6;  // Deep Sea's override entry (stage 0x3AF)
+constexpr uint32_t kLiveEnv = 0x825C1180;          // f32 fog min/max at +0/+4, u8 r, g, b at +8
+
+// env_choose_and_apply's arguments (stage, allowoverride): with an atmosphere's fog, our
+// own entry, written over Deep Sea's override entry, which multiplayer never uses. Its
+// values: near, far, fog min/max (table units), r, g, b.
+void PdAtmoEnv(uint8_t* base, uint32_t& stage, uint32_t& allowoverride) {
+  const pd::atmo::Look& look = pd::atmo::g_look;
+  if (!look.fog) return;
+  namespace pl = pd::player;
+  pl::StoreS16(base, kFogOurs + 2, 15);
+  pl::StoreS16(base, kFogOurs + 4, 20000);
+  pl::StoreS16(base, kFogOurs + 12, pd::atmo::TableFog(look.fog_lo));
+  pl::StoreS16(base, kFogOurs + 14, pd::atmo::TableFog(look.fog_hi));
+  base[kFogOurs + 16] = look.r;
+  base[kFogOurs + 17] = look.g;
+  base[kFogOurs + 18] = look.b;
+  stage = 0x2B;
+  allowoverride = 1;
+}
+
+// Once a frame in a match: the atmosphere's fog in the live env. Our fog entry, chosen at
+// level load, turns the stage's fog on, but stages turn its values into live ones
+// differently (Villa halves the distance to 1000, Complex keeps them), so the live values
+// are written here, in their own units. Blackout: gunfire in the player's room thins it.
+void PdAtmoTick(uint8_t* base) {
+  namespace pl = pd::player;
+  pd::atmo::g_flash = 0.0f;
+  const pd::atmo::Look& look = pd::atmo::g_look;
+  if (!look.fog || pl::LoadU32(base, pl::kGVars + 1336) == 0) return;
+  pl::StoreF32(base, kLiveEnv + 4, look.fog_hi);
+  base[kLiveEnv + 8] = look.r;
+  base[kLiveEnv + 9] = look.g;
+  base[kLiveEnv + 10] = look.b;
+  if (!look.blackout) {
+    pl::StoreF32(base, kLiveEnv, look.fog_lo);
+    return;
+  }
+  const uint32_t prop = pl::PropOf(base, pl::Player(base, 0));
+  const uint32_t rooms = pl::LoadU32(base, kRoomsPtr);
+  int flash = 0;
+  if (prop && rooms) {
+    const int16_t room = pl::LoadS16(base, prop + pl::kPropRooms);
+    if (room > 0) flash = pl::LoadS16(base, rooms + uint32_t(room) * kRoomSize + kRoomFlash);
+  }
+  // While the player's room is lit by gunfire, the fog starts further away.
+  pd::atmo::g_flash = pd::atmo::FlashLight(flash);
+  pl::StoreF32(base, kLiveEnv, look.fog_lo + (look.fog_hi - look.fog_lo) * pd::atmo::g_flash * 0.5f);
 }
 
 // Camera Bob (Settings > Display Interface, pd_view_bob). The head update sub_820F0150 (the
@@ -1268,7 +1372,8 @@ uint32_t PdSoloStageSetup(PPCContext& ctx, uint8_t* base, uint32_t loaded) {
   }
   const std::vector<stages::LiftActivation> solo_lifts =
       stages::SoloLiftActivations(solo.data, solo.size, base + stages::kAiCommandLengths);
-  const stages::CopiedProps props = stages::CopySoloProps(solo.data, solo.size, cmds, solo_lifts);
+  const stages::CopiedProps props =
+      stages::CopySoloProps(solo.data, solo.size, cmds, solo_lifts, layout && layout->no_doors);
 
   const std::vector<stages::WeaponSpawn> weapons = stages::ChooseWeaponSpawns(pads, spawns, chosen_weapons);
 
@@ -1278,6 +1383,13 @@ uint32_t PdSoloStageSetup(PPCContext& ctx, uint8_t* base, uint32_t loaded) {
   // them (their links are relative, so moving the block changes nothing).
   writer.props = stages::WeaponSpawnCommands(weapons);
   writer.props.insert(writer.props.end(), props.bytes.begin(), props.bytes.end());
+  // Teleporter markers (pd_stage_layouts.h), after the solo objects: a basic object
+  // has no links, so where it goes in the list doesn't matter.
+  if (layout) {
+    for (const stages::StageTeleporter& t : layout->teleporters) {
+      if (t.marker_pad >= 0) stages::AppendMarker(writer.props, t.marker_pad);
+    }
+  }
   writer.lifts = props.lifts;
   const std::vector<uint8_t> setup = writer.Build();
 
@@ -1309,6 +1421,23 @@ uint32_t PdSoloStageSetup(PPCContext& ctx, uint8_t* base, uint32_t loaded) {
               "{} weapon spawns, {} of the solo setup's {} commands kept, {} doors unlocked, {} lifts switched on",
               stagenum, setup.size(), buffer, spawns.size(), weapons.size(), kept_total, cmds.size(),
               props.unlocked, props.lifts.size());
+  // Which object types were kept and left out ("type:count"), and the doors left out.
+  {
+    std::string kept, dropped;
+    for (const auto& [type, count] : props.kept) kept += fmt::format(" {:02X}:{}", type, count);
+    for (const auto& [type, count] : props.dropped) dropped += fmt::format(" {:02X}:{}", type, count);
+    REXLOG_INFO("[stages] stage 0x{:02X}: kept types{}; left out{}; {} doors left closed (scripted)", stagenum, kept,
+                dropped, props.still_closed);
+  }
+  for (const int padnum : props.dropped_doors) {
+    stages::Pad pad;
+    if (pads.Read(padnum, &pad)) {
+      REXLOG_INFO("[stages] stage 0x{:02X}: door left out at pad {} ({:.0f} {:.0f} {:.0f}, room {})", stagenum,
+                  padnum, pad.x, pad.y, pad.z, pad.room);
+    } else {
+      REXLOG_INFO("[stages] stage 0x{:02X}: door left out at pad {}", stagenum, padnum);
+    }
+  }
 
   return buffer;
 }
@@ -6793,9 +6922,10 @@ void PdMapMechanicsTick(PPCContext& ctx, uint8_t* base) {
   namespace mech = pd::mech;
   mech::g_gravity_factor = 1.0f;
   mech::g_speed_factor = 1.0f;
+  PdAtmoTick(base);  // the map atmosphere (its fog; Blackout's gunfire light)
   const mech::Mechanics& m = mech::For(base[pd::stages::kMpSetupStage]);
   mech::Flight& f = mech::g_flight;
-  if (!m.map || pl::LoadU32(base, kMechMatchRunning) == 0) {
+  if (!m.any || pl::LoadU32(base, kMechMatchRunning) == 0) {
     f = {};
     return;
   }
@@ -6829,7 +6959,27 @@ void PdMapMechanicsTick(PPCContext& ctx, uint8_t* base) {
         REXLOG_INFO("[maps] jump: landed at {:.0f} {:.0f} {:.0f} after {:.0f}/60 s", p.x, ground, p.z, f.elapsed60);
       }
     } else if (f.cooldown60 <= 0.0f) {
+      // A fall catch: in the box, below its height, and nothing under the feet (the
+      // game's floor height far below them: no floor in the player's room there).
+      for (const mech::FallCatch& c : m.catches) {
+        if (p.x < c.x0 || p.x > c.x1 || p.z < c.z0 || p.z > c.z1 || feet > c.below_y || ground > feet - 1000.0f ||
+            c.landings.empty()) {
+          continue;
+        }
+        const pd::stages::StageLanding* best = &c.landings[0];
+        float best_d = 1e30f;
+        for (const pd::stages::StageLanding& l : c.landings) {
+          const float d = (l.x - p.x) * (l.x - p.x) + (l.z - p.z) * (l.z - p.z);
+          if (d < best_d) best_d = d, best = &l;
+        }
+        const bool ok = TestTeleport(ctx, base, player, {best->x, best->y + 50.0f, best->z}, 360.0f - best->facing, -1);
+        f.cooldown60 = 90.0f;
+        REXLOG_INFO("[maps] fall caught at {:.0f} {:.0f} {:.0f} (floor {:.0f}): put down at {:.0f} {:.0f} {:.0f}{}", p.x,
+                    feet, p.z, ground, best->x, best->y, best->z, ok ? "" : " FAILED");
+        break;
+      }
       for (const mech::Teleporter& t : m.teleporters) {
+        if (f.cooldown60 > 0.0f) break;
         if (!mech::OnPad(p.x, p.z, feet, t.x, t.y, t.z, t.radius)) continue;
         const bool ok = TestTeleport(ctx, base, player, {t.tx, t.ty + 50.0f, t.tz}, 360.0f - t.facing, -1);
         f.cooldown60 = 90.0f;
@@ -6868,7 +7018,7 @@ void PdMapMechanicsTick(PPCContext& ctx, uint8_t* base) {
     if (!bprop || pd::chr::IsDown(base, chr)) continue;
     const pl::Vec b = pl::LoadVec(base, bprop + pl::kPropPos);  // a chr's prop is ~100 above its feet
     for (const mech::Teleporter& t : m.teleporters) {
-      if (!mech::OnPad(b.x, b.z, b.y - 100.0f, t.x, t.y, t.z, t.radius)) continue;
+      if (!t.bots || !mech::OnPad(b.x, b.z, b.y - 100.0f, t.x, t.y, t.z, t.radius)) continue;
       const bool ok = MechBotTeleport(ctx, base, chr, t);
       bot_cooldown60[n] = 90.0f;
       REXLOG_INFO("[maps] teleport: simulant {} to {:.0f} {:.0f} {:.0f}{}", n, t.tx, t.ty, t.tz, ok ? "" : " FAILED");
@@ -6886,8 +7036,75 @@ void PdMapMechanicsTick(PPCContext& ctx, uint8_t* base) {
 // Villa's blue sky with clouds.
 constexpr uint32_t kSkyStage = 0x826446A4;  // sub_8223AF80 stores the level's stage here first
 
+namespace {
+uint32_t atmo_used_seq = 0;  // the host's choice this PC last used
+}
+
+// At a level's load (lv_init's sky choice, the first thing of a level we hook): this
+// match's atmosphere. The host (or a PC playing on its own) resolves its settings and
+// sends the result; a joined PC waits for the host's, as for the weapon choice.
+void PdAtmoLevelStart(uint8_t* base) {
+  namespace netplay = rex::kernel::xam::netplay;
+  namespace atmo = pd::atmo;
+  namespace pl = pd::player;
+  atmo::g_choice = {};
+  atmo::g_look = {};
+  atmo::g_flash = 0.0f;
+  atmo::g_panel_match = 0;
+  if (pl::LoadU32(base, pl::kGVars + 1336) == 0 && pl::LoadU32(base, pl::kGVars + 1344) == 0) return;  // no match
+  const char* source = "own settings";
+  if (netplay::IsJoinedSession()) {
+    source = "host's choice";
+    netplay::HostBlob blob;
+    const auto is_new = [&] {
+      return netplay::LatestHostBlob(atmo::kBlobKey, &blob) && blob.seq != atmo_used_seq &&
+             std::chrono::steady_clock::now() - blob.set_at < kWeaponsFresh;
+    };
+    const auto start = std::chrono::steady_clock::now();
+    bool found = is_new();
+    while (!found && std::chrono::steady_clock::now() - start < kWeaponsWait) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+      found = is_new();
+    }
+    if (!found && !netplay::LatestHostBlob(atmo::kBlobKey, &blob)) {
+      REXLOG_WARN("[atmo] no atmosphere from the host (an older build?): normal");
+      return;
+    }
+    if (!atmo::DecodeBlob(blob.data, &atmo::g_choice)) {
+      REXLOG_WARN("[atmo] the host's atmosphere #{} is from another version: normal", blob.seq);
+      return;
+    }
+    if (!found) REXLOG_WARN("[atmo] no new atmosphere from the host: using its last one (#{})", blob.seq);
+    atmo_used_seq = blob.seq;
+  } else {
+    atmo::g_choice = atmo::Resolve(REXCVAR_GET(pd_atmo_time), REXCVAR_GET(pd_atmo_lights), REXCVAR_GET(pd_atmo_fog),
+                                   REXCVAR_GET(pd_atmo_fog_amount), [] { return pd::sims::Random(); });
+    if (netplay::IsHostingSession()) {
+      source = "own settings, sent to the joined PCs";
+      const std::vector<uint8_t> blob = atmo::EncodeBlob(atmo::g_choice);
+      netplay::SetHostBlob(atmo::kBlobKey, blob.data(), blob.size());
+    }
+  }
+  atmo::g_look = atmo::LookOf(atmo::g_choice);
+  atmo::g_panel_match = atmo::g_choice.time | atmo::g_choice.lights << 4 | atmo::g_choice.fog << 8 | 0x1000 |
+                        atmo::g_choice.fog_amount << 16;
+  REXLOG_INFO("[atmo] stage 0x{:02X} ({}): {} (time {}, lights {}, fog {}, amount {})", pl::LoadU32(base, kSkyStage),
+              source, atmo::Describe(atmo::g_choice), atmo::g_choice.time, atmo::g_choice.lights, atmo::g_choice.fog,
+              atmo::g_choice.fog_amount);
+  if (atmo::g_look.active) netplay::ShowNotice("Atmosphere: " + atmo::Describe(atmo::g_choice));
+}
+
 uint32_t PdMapSky(PPCContext& ctx, uint8_t* base, uint32_t skybox) {
   const uint32_t stage = pd::player::LoadU32(base, kSkyStage);
+  PdAtmoLevelStart(base);
+  const uint32_t atmo_sky = pd::atmo::g_look.sky;  // the atmosphere's sky, if any
+  if (atmo_sky) {
+    PPCContext call = ctx;
+    call.r3.u64 = atmo_sky;
+    sub_822397C8(call, base);
+    REXLOG_INFO("[atmo] the sky of stage 0x{:02X} (skybox {:08X})", atmo_sky, call.r3.u32);
+    return call.r3.u32;
+  }
   const pd::maps::Map* map = pd::maps::FindByStage(stage);
   if (!map) return skybox;
   const auto it = map->settings.find("sky");
@@ -7361,8 +7578,24 @@ void PdModMenuFrame() {
   }
 }
 
+// ---- The Arena Modifiers panel (pd_atmosphere.h) -----------------------------------------
+// The panel is PdArenaModsDialog (perfect_dark_app.h), opened with this key.
+REXCVAR_DEFINE_STRING(pd_arena_mods_key, "F9", "PerfectDark",
+                      "Opens the Arena Modifiers panel (the map atmosphere: time of day, lights, fog): "
+                      "F1-F12 (not F4, F7, F12), a letter or a digit; empty turns it off. While it is F9, F9 "
+                      "doesn't open the developer settings panel");
+
+void PdArenaModsFrame() {
+  namespace netplay = rex::kernel::xam::netplay;
+  if (pd::atmo::PanelFrame(netplay::IsJoinedSession(), netplay::IsHostingSession())) {
+    PerfectDarkApp::SavePcSettings();
+    REXLOG_INFO("[atmo] panel: settings saved");
+  }
+}
+
 void PdNoteGameFrame(uint8_t* base) {
   PdModMenuFrame();  // first: this frame's weapon frames below already see the changes
+  PdArenaModsFrame();
   PdCustomInstall(base);
   PdXbowNetFrame();
   PdRicoFrame();

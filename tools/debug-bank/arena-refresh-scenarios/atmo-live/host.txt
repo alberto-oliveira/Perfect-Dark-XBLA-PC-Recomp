@@ -1,0 +1,95 @@
+# Scenario "atmo-live" (2 copies, no simulants; TEMP_ATMO, arena refresh step 4): is the
+# live env (0x825C1180) read every frame? One match on -Vars stage=<n>, with our own
+# fog entry at load (fog=<f0>:<f1>:... see below) and spots ix,iy,iz,ith / ox,oy,oz,oth; fog values
+# written into it in turn (pd_temp_atmo_live = fogmin,fogmax,r,g,b; floats), a shot
+# at an outdoor and an indoor spot each. At level load, our own fog entry
+# (pd_temp_atmo_fog, blue-grey) shows in the -normal shots. Runs after lobby-host.txt.
+
+cvar pd_temp_atmo_fog {fog}
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 {stage}
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 90
+waitstage {stage} 60
+wait 3000
+peek 825C1180 44 live-env
+peek 825C1288 88 fog-table
+# ---- out
+tp {ox} {oy} {oz} {oth}
+wait 1500
+look {oth} -5
+cvar pd_temp_atmo_live none
+wait 500
+shot live-{stage}-out-normal
+cvar pd_temp_atmo_live 978.5,1000,150,150,160
+wait 500
+shot live-{stage}-out-m978
+cvar pd_temp_atmo_live 950,1000,150,150,160
+wait 500
+shot live-{stage}-out-m950
+cvar pd_temp_atmo_live 900,1000,150,150,160
+wait 500
+shot live-{stage}-out-m900
+cvar pd_temp_atmo_live 700,1000,150,150,160
+wait 500
+shot live-{stage}-out-m700
+cvar pd_temp_atmo_live 900,1000,10,15,35
+wait 500
+shot live-{stage}-out-night
+cvar pd_temp_atmo_live 930,1000,130,65,30
+wait 500
+shot live-{stage}-out-dusk
+cvar pd_temp_atmo_live 800,1000,0,0,0
+wait 500
+shot live-{stage}-out-black
+cvar pd_temp_atmo_live 0,1000,10,15,35
+wait 500
+shot live-{stage}-out-m0
+cvar pd_temp_atmo_live none
+wait 500
+# ---- in
+tp {ix} {iy} {iz} {ith}
+wait 1500
+look {ith} -5
+cvar pd_temp_atmo_live none
+wait 500
+shot live-{stage}-in-normal
+cvar pd_temp_atmo_live 978.5,1000,150,150,160
+wait 500
+shot live-{stage}-in-m978
+cvar pd_temp_atmo_live 950,1000,150,150,160
+wait 500
+shot live-{stage}-in-m950
+cvar pd_temp_atmo_live 900,1000,150,150,160
+wait 500
+shot live-{stage}-in-m900
+cvar pd_temp_atmo_live 700,1000,150,150,160
+wait 500
+shot live-{stage}-in-m700
+cvar pd_temp_atmo_live 900,1000,10,15,35
+wait 500
+shot live-{stage}-in-night
+cvar pd_temp_atmo_live 930,1000,130,65,30
+wait 500
+shot live-{stage}-in-dusk
+cvar pd_temp_atmo_live 800,1000,0,0,0
+wait 500
+shot live-{stage}-in-black
+cvar pd_temp_atmo_live 0,1000,10,15,35
+wait 500
+shot live-{stage}-in-m0
+cvar pd_temp_atmo_live none
+wait 500
+peek 825C1180 44 live-env-after
+log atmo-live: done

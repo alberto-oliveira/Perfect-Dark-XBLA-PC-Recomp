@@ -1,0 +1,41 @@
+# Scenario "solo-pick" (2 copies, no simulants): a match on one listed solo stage,
+# given with -Vars stage=<number>: 0x2C Villa, 0x1D Chicago, 0x2F Area 51
+# Infiltration, 0x2D Carrington Institute (pd_stages.h kSoloArenas).
+# Read in the logs: "[stages]" (the setup built, props kept/dropped, the same
+# fingerprint on both PCs), the client's rocket kill and the host's respawn.
+# Runs after lobby-host.txt.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 {stage}
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 90
+waitstage {stage} 60
+log solo-pick: in the match on stage {stage}
+wait 3000
+pos spawn
+look 0 0
+shot solo-{stage}-host-n
+look 90 0
+shot solo-{stage}-host-w
+look 180 0
+shot solo-{stage}-host-s
+look 270 0
+shot solo-{stage}-host-e
+signal host-looked
+# The client comes over and fires a rocket at the host.
+waitsignal client-fired 1 60
+wait 12000
+pos after-respawn
+shot solo-{stage}-host-respawned
+log solo-pick: done

@@ -1,0 +1,96 @@
+# Scenario "solo-bots" (2 copies + 4 MeatSims): the simulants on a listed solo stage,
+# given with -Vars stage=<number> (0x2F Area 51 Infiltration, 0x2C Villa, ...). The host
+# logs every simulant every 3 seconds for 75 s (`bots tNN`): they must move around,
+# use the stage's lifts (y changes) and not stand still for long. Runs after
+# lobby-host.txt.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 0         # MeatSim
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 0         # MeatSim
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 0         # MeatSim
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 0         # MeatSim
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 {stage}
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 90
+waitstage {stage} 60
+log solo-bots: in the match on stage {stage}
+wait 3000
+bots t00
+wait 3000
+bots t01
+wait 3000
+bots t02
+wait 3000
+bots t03
+wait 3000
+bots t04
+wait 3000
+bots t05
+wait 3000
+bots t06
+wait 3000
+bots t07
+wait 3000
+bots t08
+wait 3000
+bots t09
+wait 3000
+bots t10
+wait 3000
+bots t11
+wait 3000
+bots t12
+wait 3000
+bots t13
+wait 3000
+bots t14
+wait 3000
+bots t15
+wait 3000
+bots t16
+wait 3000
+bots t17
+wait 3000
+bots t18
+wait 3000
+bots t19
+wait 3000
+bots t20
+wait 3000
+bots t21
+wait 3000
+bots t22
+wait 3000
+bots t23
+wait 3000
+bots t24
+wait 3000
+bots t25
+log solo-bots: done

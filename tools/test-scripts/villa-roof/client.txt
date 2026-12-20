@@ -1,0 +1,12 @@
+# Scenario "villa-roof": the client joins, then looks at the first marker.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 3000
+tp 485 120 1700 90
+wait 1500
+look 90 -15
+shot villa-client-marker0
+wait 40000
+log villa-roof: client done
