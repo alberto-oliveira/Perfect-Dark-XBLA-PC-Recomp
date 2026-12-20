@@ -26,6 +26,8 @@
 #include "pd_ragdoll.h"         // ragdolls
 #include "pd_mod_menu.h"        // the mod menu: the settings changed in game
 #include "pd_sim_profiles.h"    // character customization: per-simulant switches
+#include "pd_net_msg.h"         // the custom network message
+#include "pd_drone.h"           // the Drone
 #include "pd_atmosphere.h"      // map atmospheres: Dusk, Night, Blackout, Fog
 
 #include <bit>
@@ -53,6 +55,11 @@
 // never need these; set pd_dev_hotkeys = true in perfect_dark.toml to enable.
 REXCVAR_DEFINE_BOOL(pd_dev_hotkeys, false, "PerfectDark",
                     "Enable developer diagnostic hotkeys (F1, F2, F5, F6, F8, F10-F12, End)");
+// TEMP_DRONE: the drone look probe (docs/plans/drone.md step 1). pd_temp_drone_model: every
+// Laptop sentry thrown from now on wears the CamSpy's model (a drone); pd_temp_drone_lift:
+// the owner's PC moves its landed drone by "dx,dy,dz" (every PC's copy follows).
+REXCVAR_DEFINE_BOOL(pd_temp_drone_model, false, "PerfectDark", "TEMP_DRONE: Laptop sentries wear the CamSpy model");
+REXCVAR_DEFINE_STRING(pd_temp_drone_lift, "", "PerfectDark", "TEMP_DRONE: move the landed drone by dx,dy,dz");
 REXCVAR_DEFINE_BOOL(pd_frame_stats, false, "PerfectDark",
                     "Log presented frame rate and slow frames every five seconds (developer "
                     "aid for performance work)");
@@ -7171,6 +7178,147 @@ void PdSnipeTrailTick(PPCContext& ctx, uint8_t* base) {
   sniper::BuildTrailDots(base, r, frame, me, thermal);
 }
 
+// ---- The Drone (pd_drone.h) -------------------------------------------------------------
+// Moves a drone to `at`: its position, then obj_onmoved(obj, 1, 1) (sub_822123D0: the
+// geometry used for hits, then the rooms from the position). On the REAL context (moving
+// an object can reach proxies, so mines and our own hooks), with the stack pointer moved
+// under scratch memory for the call.
+void PdDronePlace(PPCContext& ctx, uint8_t* base, uint32_t prop, uint32_t obj, const pd::player::Vec& at) {
+  namespace pl = pd::player;
+  pl::StoreVec(base, prop + pl::kPropPos, at);
+  const RicoScratch s(ctx);
+  const PPCContext saved = ctx;
+  ctx.r1.u64 = s.Stack() - 0x200;
+  ctx.r3.u64 = obj;
+  ctx.r4.u64 = 1;
+  ctx.r5.u64 = 1;
+  sub_822123D0(ctx, base);  // obj_onmoved(obj, update_geometry, update_rooms)
+  ctx = saved;
+}
+
+// A move for every PC: kept here, and sent to the others.
+void PdDroneSend(PPCContext& ctx, uint8_t* base, const pd::drone::Move& m) {
+  pd::drone::g_goal[m.owner] = {true, m.x, m.y, m.z, m.speed, m.snap != 0};
+  const std::vector<uint8_t> data = pd::drone::EncodeMove(m);
+  const int peers = pd::netmsg::Send(ctx, base, pd::drone::kChannel, data.data(), data.size());
+  REXLOG_INFO("[drone] move {}'s drone to {:.0f} {:.0f} {:.0f} at {:.1f}{}, sent to {} peer(s)", m.owner, m.x, m.y, m.z,
+              m.speed, m.snap ? " (snap)" : "", peers);
+}
+
+// A drone packet from another PC.
+void PdDroneOnPacket(const pd::netmsg::Packet& p) {
+  namespace dr = pd::drone;
+  if (p.data.empty()) return;
+  if (p.data[0] == dr::kMove) {
+    dr::Move m;
+    if (!dr::DecodeMove(p.data, &m)) return;
+    dr::g_goal[m.owner] = {true, m.x, m.y, m.z, m.speed, m.snap != 0};
+  }
+}
+
+// Every PC, every frame: each drone copy moves toward its owner's goal.
+void PdDroneMoveCopies(PPCContext& ctx, uint8_t* base, float dt60) {
+  namespace pl = pd::player;
+  namespace dr = pd::drone;
+  dr::ForEachDrone(base, [&](uint32_t prop, uint32_t obj, int slot) {
+    auto it = dr::g_goal.find(dr::NameOf(base, slot));
+    if (it == dr::g_goal.end() || !it->second.active) return;
+    dr::Goal& g = it->second;
+    // Thrown physics are not synced: on another PC this copy may still be flying (or
+    // falling out of the level). End its flight as obj_free_projectile does: the record
+    // marked free (PROJECTILEFLAG_FREE), obj->projectile cleared, OBJHFLAG_PROJECTILE off.
+    if (const uint32_t flight = pl::LoadU32(base, obj + dr::kObjProjectile)) {
+      pl::StoreU32(base, flight, pl::LoadU32(base, flight) | 0x80000000u);
+      pl::StoreU32(base, obj + dr::kObjProjectile, 0);
+      pl::StoreU32(base, obj + dr::kObjHidden, pl::LoadU32(base, obj + dr::kObjHidden) & ~0x80u);
+      REXLOG_INFO("[drone] {}'s drone: flight ended (this copy was still thrown)", dr::NameOf(base, slot));
+    }
+    pl::Vec p = pl::LoadVec(base, prop + pl::kPropPos);
+    const float dx = g.x - p.x, dy = g.y - p.y, dz = g.z - p.z;
+    const float d = std::sqrt(dx * dx + dy * dy + dz * dz);
+    const float step = g.speed * dt60;
+    if (d < 0.01f) return;
+    if (g.snap || d <= step) {
+      p = {g.x, g.y, g.z};
+      g.snap = false;
+    } else {
+      p = {p.x + dx / d * step, p.y + dy / d * step, p.z + dz / d * step};
+    }
+    PdDronePlace(ctx, base, prop, obj, p);
+  });
+}
+
+// obj_init_matrices' autogun check (PdHookDroneMatrices): true = a drone, which takes the
+// generic object path (its CamSpy model has none of the sentry's parts).
+bool PdDroneMatrices(const uint8_t* base, uint32_t obj) { return pd::drone::IsDrone(base, obj); }
+
+// autogun_tick, before the owner sends its firing (PdHookDroneFiring): a drone never fires
+// the sentry's own bullets. Set on the owner's PC, the 0 goes out with the aim, so the
+// other copies stay quiet too.
+void PdDroneFiring(uint8_t* base, uint32_t obj) {
+  if (pd::drone::IsDrone(base, obj)) base[obj + pd::drone::kGunFiring] = 0;
+}
+
+// TEMP_DRONE: the look probe. While pd_temp_drone_model is on, the Laptop's throw names
+// the CamSpy's model; the owner's PC moves its landed drone by pd_temp_drone_lift; every
+// second each PC logs its drones.
+void PdDroneLookProbe(PPCContext& ctx, uint8_t* base) {
+  namespace pl = pd::player;
+  namespace dr = pd::drone;
+  constexpr uint32_t kWeaponsTable = 0x825D32C0, kLaptop = 14, kDefSecondary = 0x18, kThrowModel = 0x14;
+  static int32_t original = -1;
+  const uint32_t laptop = pl::LoadU32(base, kWeaponsTable + kLaptop * 4);
+  const uint32_t deploy = laptop ? pl::LoadU32(base, laptop + kDefSecondary) : 0;
+  if (deploy) {
+    if (original < 0) original = int32_t(pl::LoadU32(base, deploy + kThrowModel));
+    const uint32_t want = REXCVAR_GET(pd_temp_drone_model) ? dr::kModel : uint32_t(original);
+    if (pl::LoadU32(base, deploy + kThrowModel) != want) {
+      pl::StoreU32(base, deploy + kThrowModel, want);
+      REXLOG_INFO("[drone] TEMP the Laptop's throw now makes model {:03X}", want);
+    }
+  }
+  static std::map<uint32_t, bool> lifted;
+  const std::string lift = REXCVAR_GET(pd_temp_drone_lift);
+  float dx = 0, dy = 0, dz = 0;
+  if (!lift.empty()) std::sscanf(lift.c_str(), "%f,%f,%f", &dx, &dy, &dz);
+  dr::ForEachDrone(base, [&](uint32_t prop, uint32_t obj, int slot) {
+    if (slot != 0 || lift.empty() || lifted[obj] || pl::LoadU32(base, obj + dr::kObjProjectile)) return;
+    lifted[obj] = true;
+    const pl::Vec at = pl::LoadVec(base, prop + pl::kPropPos);
+    PdDroneSend(ctx, base, {dr::NameOf(base, 0), 1, at.x + dx, at.y + dy, at.z + dz, 10.0f});
+  });
+  if (pl::LoadU32(base, pl::kLevelFrames) % 60 != 0) return;
+  dr::ForEachDrone(base, [&](uint32_t prop, uint32_t obj, int slot) {
+    const pl::Vec p = pl::LoadVec(base, prop + pl::kPropPos);
+    const pl::Vec r0 = pl::LoadVec(base, obj + dr::kObjRealRot);
+    REXLOG_INFO("[drone] TEMP {}'s drone at {:.0f} {:.0f} {:.0f} room {} model {:08X} scale {:.3f} flight {:08X} flags {:08X} "
+                "damage {}/{}",
+                dr::NameOf(base, slot), p.x, p.y, p.z, pl::LoadS16(base, prop + pl::kPropRooms),
+                pl::LoadU32(base, obj + 0x18), std::sqrt(r0.x * r0.x + r0.y * r0.y + r0.z * r0.z),
+                pl::LoadU32(base, obj + dr::kObjProjectile), pl::LoadU32(base, obj + dr::kObjFlags),
+                pl::LoadS16(base, obj + dr::kObjDamage), pl::LoadS16(base, obj + dr::kObjMaxDamage));
+  });
+}
+
+// The custom network message's inbox, once a frame on the game thread: each packet to its
+// mod by channel.
+void PdNetMsgTick(PPCContext& ctx, uint8_t* base) {
+  pd::netmsg::Drain([&](const pd::netmsg::Packet& p) {
+    if (p.channel == pd::drone::kChannel) PdDroneOnPacket(p);
+  });
+}
+
+// The drone, every PC, once a level frame.
+void PdDroneTick(PPCContext& ctx, uint8_t* base) {
+  namespace pl = pd::player;
+  static uint32_t last_frame = 0;
+  const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
+  if (frame < last_frame) pd::drone::Reset();  // a new level
+  last_frame = frame;
+  PdDroneLookProbe(ctx, base);  // TEMP_DRONE
+  PdDroneMoveCopies(ctx, base, pl::LoadF32(base, pl::kGVars + 76));  // 60ths of a second this frame
+}
+
 void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   namespace pl = pd::player;
   const uint32_t player = pl::Player(base, 0);
@@ -7183,6 +7331,8 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   PdPhantomPlayerTick(ctx, base);  // the Phantom: orbs, the ghost, souls
   PdSnipeTrailTick(ctx, base);  // the sniper's heat trails (Thermal)
   PdMapMechanicsTick(ctx, base);  // custom maps: teleporters, jump pads, zones
+  PdNetMsgTick(ctx, base);        // the custom network message's inbox
+  PdDroneTick(ctx, base);         // the Drone
 
   if (pl::g_track_frames > 0) {
     const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);

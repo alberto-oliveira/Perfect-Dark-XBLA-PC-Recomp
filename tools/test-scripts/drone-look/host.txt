@@ -1,0 +1,27 @@
+# Scenario "drone-look" (TEMP_DRONE, docs/plans/drone.md step 1): 2 copies, Felicity room 15
+# (the corridor). Runs after lobby-host.txt. Both PCs make every thrown Laptop sentry wear
+# the CamSpy's model (pd_temp_drone_model); the client throws one near itself, and lifts it
+# up and toward the client (pd_temp_drone_lift, its PC sends the move). Screenshots on both PCs, on the floor
+# and in the air; both log their copy every second ([drone] TEMP lines).
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+cvar pd_temp_drone_model true
+signal inmatch
+tp -1272 -20 -1035 270       # facing the client along the corridor
+wait 300
+signal placed
+waitsignal thrown 1 60
+wait 500
+shot look-floor-host
+signal floorshot
+waitsignal lifted 1 30
+wait 1500
+shot look-air-host
+pos end
+signal done
+log drone-look: END

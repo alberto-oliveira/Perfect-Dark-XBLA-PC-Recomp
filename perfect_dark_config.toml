@@ -2160,3 +2160,39 @@ address = 0x82220CF0
 name = "PdHookSnipeGlass"
 registers = ["r31", "r30", "r27"]
 
+# ---- The custom network message (src/pd_net_msg.h) -------------------------------------
+# Ours rides on the Lift call message (type 46, 120 bytes): +112 = 0x5A marks it. Its write
+# sub_822B04C8 writes our bytes; its read sub_822B0418 is always replaced (a real lift
+# call is read exactly as the game does); its handle sub_822B0368 puts ours in the inbox.
+[[midasm_hook]]
+address = 0x822B04C8
+name = "PdHookNetMsgWrite"
+registers = ["r3", "r4"]
+return_on_true = true
+
+[[midasm_hook]]
+address = 0x822B0418
+name = "PdHookNetMsgRead"
+registers = ["r3", "r4"]
+return_on_true = true
+
+[[midasm_hook]]
+address = 0x822B0368
+name = "PdHookNetMsgHandle"
+registers = ["r3"]
+return_on_true = true
+
+# ---- The Drone (src/pd_drone.h) --------------------------------------------------------
+# obj_init_matrices sub_82219560 at its autogun check (`cmplwi cr6,r11,13`; r31 = the
+# object): a drone (an autogun wearing the CamSpy's model) takes the generic object path.
+[[midasm_hook]]
+address = 0x822195DC
+name = "PdHookDroneMatrices"
+registers = ["r11", "r31"]
+
+# autogun_tick sub_82206E58, just before the owner sends its sentry's aim and firing
+# (0x82207B08, r31 = the object): a drone never fires the sentry's own bullets.
+[[midasm_hook]]
+address = 0x82207B08
+name = "PdHookDroneFiring"
+registers = ["r31"]

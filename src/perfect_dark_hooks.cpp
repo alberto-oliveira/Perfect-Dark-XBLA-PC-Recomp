@@ -30,6 +30,7 @@
 #include "pd_waypoints.h"       // rooms with more than 255 bot waypoints
 #include "pd_ragdoll.h"         // ragdolls
 #include "pd_sim_profiles.h"    // character customization: simulant names
+#include "pd_net_msg.h"         // the custom network message
 
 // main.cpp
 bool PdSkipArcadeLogo();
@@ -83,6 +84,8 @@ void PdXbowBoltCreated(uint8_t* base, uint32_t obj);
 bool PdXbowBoltTick(PPCContext& ctx, uint8_t* base, uint32_t prop, uint32_t obj);
 
 void PdTestPlayerTick(PPCContext& ctx, uint8_t* base);
+bool PdDroneMatrices(const uint8_t* base, uint32_t obj);
+void PdDroneFiring(uint8_t* base, uint32_t obj);
 void PdRicoShot(PPCContext& ctx, uint8_t* base);
 uint32_t PdRicoRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 double PdRicoStreamRange(const uint8_t* base, double range);
@@ -1663,6 +1666,39 @@ void PdHookSnipeShotSound(PPCRegister& r3, PPCRegister& r31) {
 void PdHookSnipeRemoteShotSound(PPCRegister& r3, PPCRegister& r31) {
   PdSnipeShotSound(HookContext(), HookBase(), r31.u32, r3.u32);
 }
+
+// ---- The custom network message (pd_net_msg.h) ---------------------------------------
+// The Lift call message's write (sub_822B04C8), read (sub_822B0418) and handle
+// (sub_822B0368), at their entries: r3 = the message, r4 = the bit stream.
+bool PdHookNetMsgWrite(PPCRegister& r3, PPCRegister& r4) {
+  bool ok = false;
+  if (!pd::netmsg::OnWrite(HookContext(), HookBase(), r3.u32, r4.u32, &ok)) return false;
+  r3.u64 = ok ? 1 : 0;
+  return true;
+}
+bool PdHookNetMsgRead(PPCRegister& r3, PPCRegister& r4) {
+  pd::netmsg::OnRead(HookContext(), HookBase(), r3.u32, r4.u32);
+  r3.u64 = 1;
+  return true;  // the game's read is always replaced (OnRead repeats it for a real lift call)
+}
+bool PdHookNetMsgHandle(PPCRegister& r3) {
+  if (!pd::netmsg::OnHandle(HookBase(), r3.u32)) return false;
+  r3.u64 = 1;
+  return true;
+}
+
+// ---- The Drone (pd_drone.h) ------------------------------------------------------------
+// obj_init_matrices sub_82219560 at its autogun check (`cmplwi cr6,r11,13` at 0x822195DC;
+// r11 = the object type, r31 = the object): a drone wears the CamSpy's model, which has
+// none of the parts autogun_init_matrices reads, so it is shown type 0 and takes the
+// generic path (model_set_matrices). r11 is only compared after this.
+void PdHookDroneMatrices(PPCRegister& r11, PPCRegister& r31) {
+  if (PdDroneMatrices(HookBase(), r31.u32)) r11.u64 = 0;
+}
+
+// autogun_tick before the owner sends its sentry's firing (0x82207B08, r31 = the object):
+// a drone never fires the sentry's own bullets (main.cpp PdDroneFiring).
+void PdHookDroneFiring(PPCRegister& r31) { PdDroneFiring(HookBase(), r31.u32); }
 
 // ---- Test tools (pd_player.h) ------------------------------------------------------
 
