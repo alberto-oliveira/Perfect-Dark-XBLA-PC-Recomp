@@ -1,7 +1,7 @@
 # Scenario "drone-sim" (docs/plans/drone.md step 7): 2 copies + 1 MeatSim, Felicity. Runs
 # after lobby-host.txt. The client waits in the corridor with a Drone (Patrol); the MeatSim
 # hunts players, so it comes. The host hides in the next room and logs the simulant every
-# 5 s. Pass: the client logs "locks on simulant 1" and "stream on simulant 1"; the host's
+# 5 s. Pass: the client logs "locks on simulant 1" and "blast at #<its number>"; the host's
 # `bots` lines show the simulant's damage rising (the client's PC deals it; the host runs
 # the simulant).
 

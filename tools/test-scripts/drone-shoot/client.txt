@@ -10,20 +10,20 @@ waitsignal placed 1 30
 give 0x46                    # the Drone
 equip 0x46
 wait 2500
-btn rb                       # Guard
-wait 1000
 look 90 -45
 trig 0 255 300               # deploy
 wait 1500
 look 90 0
-wait 2000
+trig 0 255 300               # Change Mode: Guard (no drones left: the trigger is Change Mode by
+wait 2000                    # itself, as the remote mines' detonator; Deploy again once one comes)
+wait 1000
 signal deployed
 waitsignal shotdone 1 90
-give 0x46                    # a new Drone (as a pickup: single use)
+give 0x46                    # a new Drone (the empty one left the inventory)
 equip 0x46
 wait 2500
 look 90 -45
-trig 0 255 300               # a new drone
+trig 0 255 300               # a new drone (the last mode chosen: Guard)
 wait 1500
 look 90 0
 wait 2500

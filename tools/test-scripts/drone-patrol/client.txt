@@ -11,7 +11,7 @@ give 0x46                    # the Drone
 equip 0x46
 wait 2500
 look 90 -45
-trig 0 255 300               # throw it ahead
+trig 0 255 300               # Deploy, ahead
 wait 1000
 signal thrown
 tp -1431 -620 180            # out of the way (next room)

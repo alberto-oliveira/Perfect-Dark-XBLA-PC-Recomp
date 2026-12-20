@@ -7771,14 +7771,41 @@ void PdDroneOwnerTick(uint8_t* base, float dt60) {
   // between the throw and the sentry): it leaves the inventory (PdDroneTick).
   const uint32_t hand = me + cw::kPlayerHands;
   const bool holding = int8_t(base[me + cw::kPlayerWeapon]) == dr::kWeapon;
+  {  // TEMP_DRONE: the held weapon and its selected function (the hand's gset +3), on change
+    static int last = -1;
+    const uint32_t clip = pl::LoadU32(base, hand + dr::kHandLoadedAmmo) * 4 +
+                          pl::LoadU32(base, me + cw::kHandLeft + dr::kHandLoadedAmmo);  // right x4 + left
+    const uint32_t reserve = pl::LoadU32(base, me + dr::kPlayerAmmoHeld + dr::kAmmoType * 4);
+    const int now = (int(base[me + cw::kPlayerWeapon]) << 8 | base[hand + 3]) * 256 + int(clip) * 8 + int(reserve);
+    if (now != last) {
+      REXLOG_INFO("[drone] TEMP hand: weapon {} function {} (drones: clip {} left hand {} reserve {})", now >> 16,
+                  (now >> 8) & 0xFF, clip / 4, clip % 4, reserve);
+    }
+    last = now;
+  }
   const bool alive = GuestU32(base, me + pd::phantom::kPlayerIsDead) == 0;
-  const int32_t left = int32_t(pl::LoadU32(base, me + dr::kPlayerAmmoHeld + dr::kAmmoType * 4)) +
-                       (holding ? int32_t(pl::LoadU32(base, hand + dr::kHandLoadedAmmo)) : 0);
+  // The left hand is the detonator, but the game loads a drone into its clip too (as the Swap
+  // Mine's: PdSwapFrame), one that could never be deployed. Once the right hand's clip and the
+  // reserve are both empty, it goes into the right hand's clip: the last one to deploy.
+  const uint32_t right_clip = hand + dr::kHandLoadedAmmo;
+  const uint32_t left_clip = me + cw::kHandLeft + dr::kHandLoadedAmmo;
+  const uint32_t reserve = me + dr::kPlayerAmmoHeld + dr::kAmmoType * 4;
+  if (holding && pl::LoadU32(base, left_clip) > 0 && pl::LoadU32(base, right_clip) == 0 &&
+      pl::LoadU32(base, reserve) == 0) {
+    pl::StoreU32(base, right_clip, pl::LoadU32(base, left_clip));
+    pl::StoreU32(base, left_clip, 0);
+  }
+  const int32_t left = int32_t(pl::LoadU32(base, reserve)) +
+                       (holding ? int32_t(pl::LoadU32(base, right_clip) + pl::LoadU32(base, left_clip)) : 0);
   if (holding) m.owned = true;
   m.empty_for = m.owned && alive && left <= 0 && !obj ? m.empty_for + dt : 0.0f;
   if (m.empty_for > 1.0f && !m.remove) {
     m.remove = true;
     REXLOG_INFO("[drone] no drones left and none out: the Drone leaves the inventory");
+  }
+  if (m.remove && (left > 0 || obj)) {  // a drone came while it was being put away: it stays
+    m.remove = false;
+    REXLOG_INFO("[drone] a drone came: the Drone stays");
   }
   dr::g_hud_on = (holding || obj) && alive;
   dr::g_hud_mode = int(m.mode);
@@ -8439,6 +8466,10 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   }
   switch (r.action) {
     case pl::Action::kGive: {
+      // Drones are counted as play gives them (one a pickup): the full ammo below would give
+      // three, one of them hidden in the left hand's clip.
+      const uint32_t drones_at = player + pd::drone::kPlayerAmmoHeld + pd::drone::kAmmoType * 4;
+      const uint32_t drones = pl::LoadU32(base, drones_at);
       PPCContext call = ctx;
       call.r3.u64 = uint32_t(r.number);
       sub_82107108(call, base);  // inv_give_single_weapon
@@ -8446,6 +8477,7 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
       call = ctx;
       call.r3.u64 = 1;
       sub_8217D6D8(call, base);  // bgun_give_max_ammo(force): every ammo type full
+      pl::StoreU32(base, drones_at, drones + (r.number == pd::drone::kWeapon ? 1u : 0u));
       REXLOG_INFO("[test] give {}: inv_give_single_weapon returned {}", r.number, given);
       break;
     }

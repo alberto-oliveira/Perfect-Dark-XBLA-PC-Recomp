@@ -18,9 +18,7 @@ waitsignal patrolshot 1 60
 shot patrol-client
 waitsignal respawned 1 60
 log drone B client: Change Mode (Guard)
-btn rb                       # Change Mode
-wait 1500
-trig 0 255 300               # Guard
+trig 0 255 300               # Change Mode: Guard (empty: the trigger is Change Mode by itself)
 wait 1500
 look 270 0
 wait 1000

@@ -7,7 +7,10 @@ waitmenu none 120
 wait 5000
 give 2                       # Falcon 2
 give 0x18                    # Rocket Launcher
-give 0x46                    # the Drone
+give 0x4F                    # the Chameleon
+give 0x46                    # the Drone, and 2 more drones
+give 0x46
+give 0x46
 equip 0x46
 log drone-handson: client ready, play by hand
 log drone-handson: END

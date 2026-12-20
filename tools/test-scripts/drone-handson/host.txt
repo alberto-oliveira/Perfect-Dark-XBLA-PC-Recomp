@@ -1,22 +1,29 @@
 # Scenario "drone-handson" (the Drone: the user's check by hand): 2 copies (no simulants),
 # left in the match. Runs after lobby-host.txt; the lobby's arena (Felicity). Both players
-# get the Drone (weapon 0x46), a Falcon 2 and a Rocket Launcher.
+# get the Drone (weapon 0x46) with 3 drones, a Falcon 2, a Rocket Launcher and the Chameleon.
 # How it plays (default rules, pd_drone_* in perfect_dark.toml, F8 to change them):
-#   - The Drone is a single-use throwable (held like an N-Bomb): pick its function first,
-#     then fire to throw it. It takes off where it lands and hovers; the Drone leaves your
-#     hand. A new one comes only from a pickup (here: none; the scenario gives one). One
-#     drone a player: throwing a new one replaces the old.
-#     Patrol: it zips around where it was thrown (up and down too), locks onto an enemy in
+#   - The Drone is the Slayer in the CamSpy's colours, a detonator in the left hand. Deploy
+#     (fire) launches a drone: the shot vanishes into a puff of smoke and the drone flies out
+#     in front of you. Change Mode (the 2nd function, then fire) switches the drone out
+#     between Patrol and Guard; with none out the HUD says NO DRONE OUT. A new drone starts
+#     in the last mode chosen. One drone a player: deploying a new one blows the old one up.
+#   - Ammo: one drone a pickup (rockets never refill it). The empty Drone stays in your hands
+#     while your drone is out; with none out and none left it leaves your inventory.
+#   - The HUD: a small tag on the left (DRONE PATROL / GUARD / NOT DEPLOYED, NO DRONE OUT,
+#     DRONE DESTROYED).
+#     Patrol: it zips around where it was deployed (up and down too), locks onto an enemy in
 #       sight within 700 (never through walls or doors), chases at 4 a frame (you run at 6:
-#       you can outrun it), and fires the Laser's stream (red-orange, 300 reach, 2 damage a
-#       second). Lost when outrun (1100) or out of sight 3 s.
-#     Guard: it follows you well above your head and blasts (pulses, 1 damage every 1.5 s,
-#       60% hit: the misses fly past) any enemy within 700 of you. With you dead it patrols
-#       where it is; when you respawn it comes back.
-#   - It never flies into a wall or door: a step that would is stopped.
+#       you can outrun it), and blasts it (the Laser's pulse, red-orange: 1 damage every 1.5 s,
+#       60% hit; pd_drone_patrol_*). Lost when outrun (1100) or out of sight 3 s.
+#     Guard: it follows you well above your head and blasts (1 damage every 1.5 s, 60% hit;
+#       pd_drone_blast_*) any enemy within 700 of you. With you dead it patrols where it is;
+#       when you respawn it comes back.
+#   - Cloaked players (the Chameleon): seen by default; pd_drone_sees_cloaked (F8, "Sees
+#     cloaked") off hides them from the drones.
+#   - It never flies into a wall or door: a step that would is stopped. It stays drawn when
+#     it flies into another room.
 #   - Shooting it: 6 health (a Falcon shot takes 1), explosions too (a rocket close by
-#     kills it). Shot down, it blows up (the Laptop's small blast). The HUD shows DRONE
-#     DESTROYED.
+#     kills it). Shot down, it blows up (the Laptop's small blast).
 #   - Its kills are its owner's. Teammates are never targets (not yet tried in a team match).
 
 waitplayers {players} 120
@@ -27,7 +34,10 @@ waitmenu none 60
 wait 5000
 give 2                       # Falcon 2
 give 0x18                    # Rocket Launcher
-give 0x46                    # the Drone
+give 0x4F                    # the Chameleon
+give 0x46                    # the Drone, and 2 more drones
+give 0x46
+give 0x46
 equip 0x46
 log drone-handson: host ready, play by hand
 log drone-handson: END

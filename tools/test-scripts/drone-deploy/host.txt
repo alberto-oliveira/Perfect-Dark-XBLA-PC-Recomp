@@ -1,7 +1,8 @@
 # Scenario "drone-deploy" (docs/plans/drone.md step 2): 2 copies, Felicity room 15. Runs
-# after lobby-host.txt. The client owns a Drone (weapon 0x46, single use):
-#   A. the client picks Guard, then throws: a drone (model 1A0) in Guard on both PCs, and
-#      the Drone is gone from the client's hand (pos: weapon).
+# after lobby-host.txt. The client owns a Drone (weapon 0x46, one drone a pickup):
+#   A. the client deploys, then presses Change Mode (Guard): a drone (model 1A0) in Guard on
+#      both PCs; the empty Drone stays in the client's hands while its drone is out (pos:
+#      weapon 70).
 #   B. the client throws a plain Laptop sentry (the host is out of its sight, in the next
 #      room): the game blows up its drone (one sentry a player); a new Drone (given, as a
 #      pickup) thrown then replaces the plain sentry.

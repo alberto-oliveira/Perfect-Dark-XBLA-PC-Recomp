@@ -6,33 +6,35 @@ waitmenu none 120
 waitsignal inmatch 1 60
 tp -1055 -150 -1035 90       # facing the host
 waitsignal placed 1 30
-log drone A deploy in Guard
+log drone A deploy, then Change Mode: Guard
 give 0x46                    # the Drone
 equip 0x46
 wait 2500
-btn rb                       # the function toggle, before the throw: Guard
-wait 1500
 shot deploy-ready-client
 look 90 -60
-trig 0 255 300               # throw it
-wait 3000
-pos thrown                   # the Drone is gone from the hand
+trig 0 255 300               # Deploy
+wait 2000
+look 90 0
+trig 0 255 300               # Change Mode: Guard (no drones left: the trigger is Change Mode by
+wait 2000                    # itself, as the remote mines' detonator; Deploy again once one comes)
+pos thrown                   # the Drone stays in the hands, empty (weapon 70)
 shot deploy-out-client
 signal deployed
 waitsignal away 1 60
 log drone B client throws a plain sentry: its drone goes
 give 0x0E                    # Laptop Gun
 equip 0x0E
-wait 2500
+wait 4500                    # the empty Drone is put away first
 btn rb
 wait 1500
 trig 0 255 300
 wait 3000
+wait 3000                    # the empty Drone leaves (no drone out, none left)
 log drone B2 a new Drone (a pickup): it replaces the plain sentry
 give 0x46
 equip 0x46
 wait 2500
-trig 0 255 300               # throw (the toggle remembered: Guard again)
+trig 0 255 300               # Deploy (the last mode chosen: Guard again)
 wait 3000
 shot deploy-again-client
 tp -1431 -620 180 0          # the next room: out of the host's sentry's sight

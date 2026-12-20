@@ -194,30 +194,43 @@ current menu, and the selected option of an open dropdown.
     `tools/debug-bank/phantom-scenarios/`. The Cuckoo's (the weapon the Phantom replaced) are
     in the history at b82488c.
 - The Drone (0x46, `src/pd_drone.h`; docs/plans/drone.md). All on Felicity's corridor (room
-  15); the client owns the drone unless said otherwise. The TEMP lines they read (every
-  drone's position each second, the player's health) go with the cleanup.
-  - `drone-handson` (2 copies): no simulants; both players get the Drone, a Falcon 2 and a
-    Rocket Launcher, then play by hand.
-  - `drone-look` (2 copies): a drone deployed, screenshots of the CamSpy on both PCs.
-  - `drone-deploy` (2 copies): Guard picked, then thrown (the Drone leaves the hand), a
-    plain Laptop throw replacing the drone, a new Drone replacing that sentry, a host's
-    plain sentry left alone.
+  15); the client owns the drone unless said otherwise. `give 0x46` gives one drone, as a
+  pickup does. With no drones left the trigger is Change Mode by itself (`trig` alone);
+  with drones left, Change Mode is `btn rb` then `trig`. The TEMP lines they read (every
+  drone's position each second, the player's health and hand, the HUD tag, Laptop
+  explosions) go with the cleanup.
+  - `drone-handson` (2 copies): no simulants; both players get the Drone with 3 drones, a
+    Falcon 2, a Rocket Launcher and the Chameleon, then play by hand.
+  - `drone-look` (2 copies): a drone deployed, screenshots of the CamSpy at 240 and 370 units.
+  - `drone-gunlook` (2 copies, make_drone.py's files): the launcher in first person (with
+    the detonator) and in third person.
+  - `drone-mode` (2 copies): Change Mode with none out (NO DRONE OUT), Deploy (the shot
+    vanishes into smoke: screenshots at 300 and 800 ms), Change Mode (Guard), the host shoots
+    it down, the empty Drone leaves the inventory; a remote mine at the feet never goes off.
+    The HUD tag's states are in the `TEMP hud` lines (screenshots don't hold the overlay).
+  - `drone-replace` (2 copies): a second drone deployed a room away blows up the first
+    where it is (one Laptop explosion, there).
+  - `drone-deploy` (2 copies): Deploy then Change Mode (Guard; the empty Drone stays in the
+    hands), a plain Laptop throw replacing the drone (the empty Drone leaves), a new Drone
+    (in Guard, the last mode) replacing that sentry, a host's plain sentry left alone.
   - `drone-patrol` (2 copies): ~45 s of hover and patrol zips; both PCs' positions agree.
-  - `drone-chase` (2 copies): Patrol locks on the host, loses it out of sight; a new Drone
-    thrown in Guard follows the client, locks on the host near it, drops it when it leaves.
-  - `drone-attack` (2 copies): the stream kills the host, then (a new Drone in Guard) the
-    blasts hit or miss (`blast at ...: hit/miss`); kill counts peeked on both PCs
-    (`config +36`); both PCs log the stream's target by name at the same spot.
+  - `drone-chase` (2 copies): Patrol locks on the host, loses it; Change Mode (Guard)
+    follows the client, locks on the host near it, drops it when it leaves.
+  - `drone-attack` (2 copies): Patrol's blasts (2 every 0.5 s, all hit, for the run) kill
+    the host; Change Mode, then Guard's blasts every 1.5 s hit or miss; kill counts peeked.
+  - `drone-cloak` (2 copies): the host's drone and the client holding the Chameleon still in
+    sight: `pd_drone_sees_cloaked` off (ignored), on (locks on, blasts), off again ("lost
+    ... (cloaked)").
   - `drone-walls` (2 copies): the host's drone patrols with a 2000 lock range while the
     client is next door for 40 s (no lock through walls; heights vary; `TEMP blocked`
-    when a step meets a wall), then the client comes in: stream on its gamertag.
+    when a step meets a wall), then the client comes in: blasts at its gamertag.
   - `drone-shoot` (2 copies): Falcon shots bring it down (health 3), freed on both PCs, a
-    new Drone thrown, then a rocket's explosion brings it down; one more after the respawn.
-  - `drone-edge` (3 copies + 1 MeatSim; client1.txt / client2.txt): two drones at once,
-    Guard after the owner's respawn far away. Close copy 2 by hand at "drone C" (the test
-    runner did: `Stop-Process` on the pd-wt-client-2 copy): the others free its drone 5 s
-    later.
-  - `drone-sim` (2 copies + 1 MeatSim): the drone locks on, streams and kills the simulant.
+    new Drone deployed, then a rocket's explosion brings it down; one more after the respawn.
+  - `drone-edge` (3 copies + 1 MeatSim; client1.txt / client2.txt): two drones at once
+    (low damage, so the owners live), then client 1's Change Mode (Guard). Close copy 2 at
+    "drone C" (by hand, or a watcher that stops the pd-wt-client-2 copy when the host's log
+    has that line): the others free its drone 5 s later.
+  - `drone-sim` (2 copies + 1 MeatSim): the drone locks on, blasts and kills the simulant.
 - Aim sensitivity (`src/pd_aim_sens.h`):
   - `aim-sens` (2 copies): each copy measures its own mouse turn (`mouse 100 0`) with
     `pd_aim_sensitivity 50`: not aiming (12° at sensitivity 1.5), aiming the Falcon 2 (6°),

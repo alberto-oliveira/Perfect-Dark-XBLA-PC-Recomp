@@ -2,10 +2,13 @@
 # after lobby-host.txt. Client 1 and client 2 each deploy a Drone (Patrol) at the two ends
 # of the corridor: two drones at once, each after the other's owner (never a drone, never its
 # own owner); the MeatSim may wander in (a simulant target: "locks on simulant 1", its damage
-# in the host's `bots` lines). Then client 1 switches to Guard (owner dead: it patrols; back
-# alive: it rejoins its owner). At "drone C" the test runner closes client 2's copy (an owner
-# leaving): the host and client 1 must free its drone ("no player there now").
+# in the host's `bots` lines). Then client 1 presses Change Mode (Guard): its drone follows it.
+# At "drone C" the test runner closes client 2's copy (an owner leaving): the host and
+# client 1 must free its drone ("freed here ... left the match").
 
+# Low damage: the two owners are each other's targets and must live through the run.
+cvar pd_drone_patrol_damage 0.25
+cvar pd_drone_blast_damage 0.25
 pick 825FA258             # Game Settings
 waitmenu 825F9FA4
 pick 58B9                 # Advanced Setup

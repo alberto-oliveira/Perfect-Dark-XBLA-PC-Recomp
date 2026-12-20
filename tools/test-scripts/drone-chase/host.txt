@@ -2,7 +2,7 @@
 # lobby-host.txt. The client owns a Drone; the host is its target.
 # A Patrol: the host waits in the next room, comes into the corridor (the drone locks on
 #   and chases), and leaves again (lost: out of sight after 3 s; it patrols there).
-# B Guard: the client switches to Guard and runs (the drone follows); the host comes near
+# B Guard: the client presses Change Mode (Guard) and runs (the drone follows); the host comes near
 #   the client (the drone locks on), then leaves (lost: away from the owner).
 # Pass: the client's log has "locks on", "lost ... (out of sight)", "TEMP state follow",
 # a second "locks on" and "lost ... (away from the owner)".

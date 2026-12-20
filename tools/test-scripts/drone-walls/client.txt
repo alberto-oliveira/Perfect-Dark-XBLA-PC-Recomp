@@ -11,7 +11,7 @@ tp -1055 -150 -1035 90
 wait 300
 signal inside
 wait 4000
-shot stream-client
+shot blast-client
 waitsignal done 1 60
 pos end
 signal end

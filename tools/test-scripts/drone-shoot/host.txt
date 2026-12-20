@@ -3,7 +3,7 @@
 # is tiny, so the drone only hovers behind the client's head. The host shoots it with the
 # Falcon 2 (shots well over the client's head: Guard keeps 240 over their floor, aimed again each time; its health is 3)
 # until it is shot down,
-# then (a new Drone given and thrown) fires a rocket over the client's head.
+# then (a new Drone given and deployed, in Guard: the last mode chosen) fires a rocket over the client's head.
 # Pass: the host logs "my shot hit"; the client logs "hit by" and "shot down"; both PCs
 # log "freed here" (TEMP lines stop) and the client throws a new one. The
 # rocket: the client logs "explosion ... damage" and "shot down" again.

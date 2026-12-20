@@ -1,5 +1,5 @@
 # Scenario "drone-look" (how easy the drone is to see): 2 copies, Felicity room 15 (the
-# corridor). Runs after lobby-host.txt. The client throws a Drone (Patrol) beside itself,
+# corridor). Runs after lobby-host.txt. The client deploys a Drone (Patrol) beside itself,
 # with the smallest lock range and patrol radius (100: it hovers near and attacks nobody
 # farther). Patrol speed 0.5: it hardly moves. The client leaves for the next room;
 # the host looks at it from about 240 and 440 units away. Screenshots on both PCs; both log their copy every second
@@ -15,7 +15,7 @@ pick 825FA2F8                # Ready / Start
 waitmenu none 60
 wait 5000
 signal inmatch
-tp -1431 -620 180 0          # the next room while the client throws
+tp -1431 -620 180 0          # the next room while the client deploys
 wait 300
 signal placed
 waitsignal thrown 1 60

@@ -5,8 +5,8 @@
 # Pass: no "locks on" in the host's log while the client is next door (the old sight test
 #   saw through walls); "TEMP blocked" lines where a step would have gone into a wall, and
 #   the TEMP positions keep a room (never -1) and heights that vary (patrol in X/Y/Z).
-#   Then the client comes into the corridor: "locks on", "stream on <client's gamertag>",
-#   and on both PCs "TEMP shows ...'s stream to <client>" at the same spot.
+#   Then the client comes into the corridor: "locks on", "blast at <client's gamertag>",
+#   and the blasts drawn on both PCs at the same spot (screenshots).
 
 cvar pd_drone_lock_range 2000
 cvar pd_drone_lose_range 2500
@@ -24,7 +24,7 @@ give 0x46
 equip 0x46
 wait 2500
 look 270 -45
-trig 0 255 300               # throw (Patrol)
+trig 0 255 300               # Deploy (Patrol)
 wait 1500
 wait 300
 signal thrown
@@ -35,7 +35,7 @@ signal comein
 waitsignal inside 1 30
 log drone B the client is in the corridor
 wait 4000
-shot stream-host
+shot blast-host
 wait 4000
 signal done
 waitsignal end 1 60
