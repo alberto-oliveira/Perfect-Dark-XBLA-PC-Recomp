@@ -1279,6 +1279,13 @@ uint32_t PdSoloStageSetup(PPCContext& ctx, uint8_t* base, uint32_t loaded) {
   // them (their links are relative, so moving the block changes nothing).
   writer.props = stages::WeaponSpawnCommands(weapons);
   writer.props.insert(writer.props.end(), props.bytes.begin(), props.bytes.end());
+  // Teleporter markers (pd_stage_layouts.h), after the solo objects: a basic object
+  // has no links, so where it goes in the list doesn't matter.
+  if (layout) {
+    for (const stages::StageTeleporter& t : layout->teleporters) {
+      if (t.marker_pad >= 0) stages::AppendMarker(writer.props, t.marker_pad);
+    }
+  }
   writer.lifts = props.lifts;
   const std::vector<uint8_t> setup = writer.Build();
 
@@ -6813,7 +6820,7 @@ void PdMapMechanicsTick(PPCContext& ctx, uint8_t* base) {
   mech::g_speed_factor = 1.0f;
   const mech::Mechanics& m = mech::For(base[pd::stages::kMpSetupStage]);
   mech::Flight& f = mech::g_flight;
-  if (!m.map || pl::LoadU32(base, kMechMatchRunning) == 0) {
+  if (!m.any || pl::LoadU32(base, kMechMatchRunning) == 0) {
     f = {};
     return;
   }
@@ -6847,7 +6854,27 @@ void PdMapMechanicsTick(PPCContext& ctx, uint8_t* base) {
         REXLOG_INFO("[maps] jump: landed at {:.0f} {:.0f} {:.0f} after {:.0f}/60 s", p.x, ground, p.z, f.elapsed60);
       }
     } else if (f.cooldown60 <= 0.0f) {
+      // A fall catch: in the box, below its height, and nothing under the feet (the
+      // game's floor height far below them: no floor in the player's room there).
+      for (const mech::FallCatch& c : m.catches) {
+        if (p.x < c.x0 || p.x > c.x1 || p.z < c.z0 || p.z > c.z1 || feet > c.below_y || ground > feet - 1000.0f ||
+            c.landings.empty()) {
+          continue;
+        }
+        const pd::stages::StageLanding* best = &c.landings[0];
+        float best_d = 1e30f;
+        for (const pd::stages::StageLanding& l : c.landings) {
+          const float d = (l.x - p.x) * (l.x - p.x) + (l.z - p.z) * (l.z - p.z);
+          if (d < best_d) best_d = d, best = &l;
+        }
+        const bool ok = TestTeleport(ctx, base, player, {best->x, best->y + 50.0f, best->z}, 360.0f - best->facing, -1);
+        f.cooldown60 = 90.0f;
+        REXLOG_INFO("[maps] fall caught at {:.0f} {:.0f} {:.0f} (floor {:.0f}): put down at {:.0f} {:.0f} {:.0f}{}", p.x,
+                    feet, p.z, ground, best->x, best->y, best->z, ok ? "" : " FAILED");
+        break;
+      }
       for (const mech::Teleporter& t : m.teleporters) {
+        if (f.cooldown60 > 0.0f) break;
         if (!mech::OnPad(p.x, p.z, feet, t.x, t.y, t.z, t.radius)) continue;
         const bool ok = TestTeleport(ctx, base, player, {t.tx, t.ty + 50.0f, t.tz}, 360.0f - t.facing, -1);
         f.cooldown60 = 90.0f;
@@ -6886,7 +6913,7 @@ void PdMapMechanicsTick(PPCContext& ctx, uint8_t* base) {
     if (!bprop || pd::chr::IsDown(base, chr)) continue;
     const pl::Vec b = pl::LoadVec(base, bprop + pl::kPropPos);  // a chr's prop is ~100 above its feet
     for (const mech::Teleporter& t : m.teleporters) {
-      if (!mech::OnPad(b.x, b.z, b.y - 100.0f, t.x, t.y, t.z, t.radius)) continue;
+      if (!t.bots || !mech::OnPad(b.x, b.z, b.y - 100.0f, t.x, t.y, t.z, t.radius)) continue;
       const bool ok = MechBotTeleport(ctx, base, chr, t);
       bot_cooldown60[n] = 90.0f;
       REXLOG_INFO("[maps] teleport: simulant {} to {:.0f} {:.0f} {:.0f}{}", n, t.tx, t.ty, t.tz, ok ? "" : " FAILED");

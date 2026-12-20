@@ -1,0 +1,79 @@
+# Scenario "villa-roof" (2 copies, no simulants): Carrington Villa's roof teleporters
+# (pd_stage_layouts.h). For each: a shot of its marker from 4 m away (villa-tpN-marker),
+# then the host walks onto it and must arrive on the roof (waitpos y > 300, `[maps]
+# teleport: player` in the log), a shot of the view (villa-tpN-roof). Last, a walk off
+# the roof's edge back down. Runs after lobby-host.txt.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x2C # Carrington Villa
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 90
+waitstage 0x2C 60
+wait 2500
+# teleporter 0
+tp 485 120 1700 90
+wait 1200
+look 90 -15
+shot villa-tp0-marker
+tp 85 120 1700 90
+waitpos y > 300 10
+wait 1500
+pos tp0-arrived
+shot villa-tp0-roof
+wait 2000
+# teleporter 1
+tp -1342 -555 -834 0
+waitpos y > 300 10
+wait 1500
+pos tp1-arrived
+shot villa-tp1-roof
+wait 2000
+# teleporter 2
+tp -4642 -780 465 180
+wait 1200
+look 180 -15
+shot villa-tp2-marker
+tp -4642 -780 115 180
+waitpos y > 300 10
+wait 1500
+pos tp2-arrived
+shot villa-tp2-roof
+wait 2000
+# walking off the roof: north edge (fall catch to the north path), west edge (fall
+# catch), down into the inner courtyard (room 72, no catch), south edge (a wall)
+tp -1200 600 300 180
+wait 1000
+stick 0 32000 4000
+wait 2500
+pos off-north
+shot villa-off-north
+tp -2500 600 1400 90
+wait 1000
+stick 0 32000 4000
+wait 2500
+pos off-west
+shot villa-off-west
+tp -2500 600 1400 270
+wait 1000
+stick 0 32000 4000
+wait 2500
+pos off-court
+shot villa-off-court
+tp -1200 600 2450 0
+wait 1000
+stick 0 32000 4000
+wait 2500
+pos off-south
+shot villa-off-south
+log villa-roof: done
