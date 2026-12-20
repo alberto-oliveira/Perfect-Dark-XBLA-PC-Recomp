@@ -27,6 +27,7 @@
 #include "pd_mod_menu.h"        // the mod menu: the settings changed in game
 #include "pd_sim_profiles.h"    // character customization: per-simulant switches
 #include "pd_net_msg.h"         // the custom network message
+#include "pd_motion.h"          // launching players
 
 #include <bit>
 #include <rex/chrono/clock.h>
@@ -54,6 +55,8 @@ REXCVAR_DEFINE_BOOL(pd_dev_hotkeys, false, "PerfectDark",
                     "Enable developer diagnostic hotkeys (F1, F2, F5, F6, F8, F10-F12, End)");
 // TEMP_SHAREDBIT: puts Chronos (0x44) and the Chameleon (0x4F) on the shared function bit.
 REXCVAR_DEFINE_BOOL(pd_temp_sharedbit, false, "PerfectDark", "TEMP_SHAREDBIT: Chronos and the Chameleon share one bit");
+// TEMP_LAUNCH: "<gamertag>,<vy>[,vx,vz,hold60]" launches that player (pd_motion.h) when it changes.
+REXCVAR_DEFINE_STRING(pd_temp_launch, "", "PerfectDark", "TEMP_LAUNCH: launch a player: name vy vx vz hold60");
 // TEMP_NETMSG: the custom network message probe (pd_net_msg.h). Changing
 // pd_temp_netmsg_send to N > 0 (test pipe `cvar`) sends one packet of N bytes from this PC;
 // pd_temp_netmsg_id is this PC's sender number in it.
@@ -7006,6 +7009,87 @@ void PdSharedBitTick(uint8_t* base) {
   last_held = held;
 }
 
+// Launch a player (pd_motion.h): this PC's own at once, anyone else through its PC.
+void PdLaunchPlayer(PPCContext& ctx, uint8_t* base, const std::string& target, const pd::motion::Launch& l) {
+  if (target == pd::motion::LocalName(base)) {
+    pd::motion::Queue(l);
+    return;
+  }
+  const std::vector<uint8_t> data = pd::motion::Encode(target, l);
+  const int peers = pd::netmsg::Send(ctx, base, pd::motion::kChannel, data.data(), data.size());
+  REXLOG_INFO("[motion] launch of {} sent to {} peer(s)", target, peers);
+}
+
+// Once a frame on this PC's player's turn: its own flight (pd_motion.h), and the
+// TEMP_LAUNCH switch.
+void PdMotionTick(PPCContext& ctx, uint8_t* base) {
+  static std::string last;
+  const std::string want = REXCVAR_GET(pd_temp_launch);
+  if (want != last) {
+    last = want;
+    std::string spaced = want;  // the test pipe's cvar takes one word: commas between the values
+    std::replace(spaced.begin(), spaced.end(), ',', ' ');
+    std::istringstream in(spaced);
+    std::string name;
+    pd::motion::Launch l;
+    if (in >> name >> l.vy) {
+      in >> l.vx >> l.vz >> l.hold60;
+      PdLaunchPlayer(ctx, base, name, l);
+    }
+  }
+  const std::string line = pd::motion::Tick(base);
+  if (!line.empty()) REXLOG_INFO("[motion] {}", line);
+
+  // In flight, the game looks for the floor only in the player's rooms. PD has no jumps:
+  // rising into the room above, or drifting past the edge of the room's floor, was never
+  // needed, and the ground then reads "none" (-30000) and the player falls out of the
+  // level. So then the floor under the player is searched in every room around it
+  // (TestFindGround, as `tp` does) and the prop moved into the room that has it; speed and
+  // view are kept, and the game finds that floor itself from the next frame.
+  namespace pl = pd::player;
+  const uint32_t player = pl::Player(base, 0);
+  const uint32_t prop = pl::PropOf(base, player);
+  if (!pd::motion::g_flight.active || !prop) return;
+  pl::Vec at = pl::LoadVec(base, prop + pl::kPropPos);
+  at.y = pl::LoadF32(base, player + pl::kManGround) + 1.0f;
+
+  // The edge guard: a flight must not carry a player out of the level (high enough, a
+  // push goes over the outer walls). Where the player will be in 15 frames (its own
+  // speed, bdeltapos x/z at +124/+132, plus the push) must have a floor under it in some
+  // room; if not, the sideways motion stops and the player drops where it is.
+  pd::motion::Flight& fl = pd::motion::g_flight;
+  const pl::Vec push = pl::LoadVec(base, player + pl::kShotSpeed);
+  const float dx = push.x * 2.1f, dz = push.z * 2.1f;  // units per 60th
+  const float speed = std::sqrt(dx * dx + dz * dz);
+  if (!fl.hold && speed > 0.1f) {
+    // 15 frames at this speed, plus the ~130 units the game drifts on after a push.
+    const float reach = speed * 15.0f + 140.0f;
+    const pl::Vec ahead{at.x + dx / speed * reach, at.y, at.z + dz / speed * reach};
+    if (TestFindGround(ctx, base, ahead, -1, 0).room <= 0) {
+      fl.now.hold60 = 0.0f;
+      fl.hold = true;
+      fl.hold_x = at.x;
+      fl.hold_z = at.z;
+      REXLOG_INFO("[motion] edge guard: no floor ahead at {:.0f} {:.0f}: held over {:.0f} {:.0f}", ahead.x, ahead.z,
+                  at.x, at.z);
+    }
+  }
+
+  if (pl::LoadF32(base, player + pl::kGround) > -20000.0f) return;
+  const TestGround found = TestFindGround(ctx, base, at, -1, player);
+  if (found.room <= 0) return;
+  PPCContext call = ctx;
+  call.r1.u64 = ctx.r1.u32 - 0x600;
+  call.r3.u64 = prop;
+  sub_821FA2F8(call, base);  // prop_deregister_rooms
+  pl::StoreS16(base, prop + pl::kPropRooms, found.room);
+  pl::StoreS16(base, prop + pl::kPropRooms + 2, -1);
+  pl::StoreU32(base, player + pl::kMemCamRoom, uint32_t(int32_t(found.room)));
+  pl::StoreU32(base, player + pl::kCamRoom, uint32_t(int32_t(found.room)));
+  pl::StoreF32(base, player + pl::kGround, found.ground);
+  REXLOG_INFO("[motion] no floor under the flight: room {} has one at {:.0f}", found.room, found.ground);
+}
+
 // TEMP_NETMSG: the custom network message probe. Sends a packet when pd_temp_netmsg_send
 // changes (bytes i * 7 + id), and logs every packet that comes in, with a check of its bytes.
 void PdNetMsgProbeTick(PPCContext& ctx, uint8_t* base) {
@@ -7024,6 +7108,16 @@ void PdNetMsgProbeTick(PPCContext& ctx, uint8_t* base) {
     }
   }
   nm::Drain([&](const nm::Packet& p) {
+    if (p.channel == pd::motion::kChannel) {
+      std::string target;
+      pd::motion::Launch l;
+      if (!pd::motion::Decode(p.data, &target, &l)) return;
+      const bool mine = target == pd::motion::LocalName(base);
+      if (mine) pd::motion::Queue(l);
+      REXLOG_INFO("[motion] launch packet from id {} for {}{}", p.sender, target, mine ? " (this PC: queued)" : "");
+      return;
+    }
+    if (p.channel != 1) return;
     bool good = true;
     for (size_t i = 0; i < p.data.size(); ++i) good = good && p.data[i] == uint8_t(i * 7 + p.sender);
     REXLOG_INFO("[netmsg] got channel {} from id {} seq {}: {} bytes, {}", p.channel, p.sender, p.seq,
@@ -7052,6 +7146,7 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   PdMapMechanicsTick(ctx, base);  // custom maps: teleporters, jump pads, zones
   PdNetMsgProbeTick(ctx, base);   // TEMP_NETMSG
   PdSharedBitTick(base);          // custom weapons sharing one function bit
+  PdMotionTick(ctx, base);        // launches of this PC's player
 
   if (pl::g_track_frames > 0) {
     const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);

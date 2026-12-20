@@ -265,6 +265,30 @@ up**), +48/+52 = falling flag and start frame.
 - **Online:** movement is computed on the player's own PC and the position is
   synced, so other PCs see the arc (smoothed). Nothing extra to send.
 
+### In-game result (2026-12-20): launching ANOTHER player WORKS (`src/pd_motion.h`, scenario `launch-probe`)
+
+Already proven before this probe: the custom maps' jump pads and gravity zones
+(`pd_map_mechanics.h`, hook PdHookMapGravity at 0x821039C0) launch the local player and
+scale its gravity. New here:
+
+- **A launch of another player** is a packet (pd_net_msg.h channel 2, the target named
+  by gamertag, since player numbers differ between PCs) that the target's own PC applies
+  (pd_motion.h Tick: feet 1 unit up, +128 = vy, knockback +388 held for the push). The
+  host launched the client: peak 260 for vy 12 (formula 259), 406 for vy 15 (405); the
+  host saw the client rise (its synced position).
+- **Lost floor, trap 1:** the game finds the floor only in the player's rooms. Rising
+  into the room above (Felicity room 15 -> 13) left the ground at "none" (-30000) and
+  the player fell out of the level on the way down. Fix: while the ground reads none in
+  a flight, TestFindGround (as `tp`) finds the room with a floor under the player and
+  the prop is moved into it.
+- **Out of the level, trap 2:** a launch with a push went over Felicity's outer wall
+  (~335 units up). Fix, the edge guard: the point ahead (15 frames of push + 140) must
+  have a floor in some room; if not, the push stops and the player is HELD over the
+  point where the guard fired. The game keeps ~130 units of sideways drift after a
+  push ends, in no field we found (not +124/+132, nor 352-420), so the hold steers
+  back with a small knockback each frame.
+- Not checked: simulants (they fall with the chr code, a separate probe).
+
 ### Open
 
 - Whether the step-down snap (0x821036E8..0x82103754, which moves the feet down

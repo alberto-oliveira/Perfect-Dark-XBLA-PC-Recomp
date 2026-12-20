@@ -1,0 +1,30 @@
+# Scenario "launch-probe" (launching a player, TEMP_LAUNCH, pd_motion.h): 2 copies. Runs
+# after lobby-host.txt. The client stands on two spots where a launch once lost its floor:
+# Felicity room 15 (rising into room 13 above) and room 3 (pushed sideways off the room's
+# floor). The host launches it straight up there (vy 12: ~260 units), then up and sideways
+# (vy 10, across 6 for 1 s), then launches itself (vy 15: ~400). Read the client's [motion]
+# lines: each "launch" needs a "landed" line, with the feet back on a floor (not -30000).
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+signal inmatch
+waitsignal placed1 1 30
+wait 500
+cvar pd_temp_launch Zqclient,12
+wait 700
+pos host-sees-client-rising
+wait 3500
+signal launched1
+waitsignal placed2 1 30
+wait 500
+cvar pd_temp_launch Zqclient,10,6,0,60
+wait 4500
+pos host-sees-client-after-push
+cvar pd_temp_launch Zqhost,15
+wait 4000
+signal done
+log launch-probe: END
