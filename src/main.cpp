@@ -32,6 +32,7 @@
 #include "pd_status.h"          // status effects on a player
 #include "pd_sound.h"           // sounds at a point, on every PC
 #include "pd_smoke.h"           // smoke at a point, on every PC
+#include "pd_drone.h"           // TEMP_DRONE: a flying sentry (drone probe)
 
 #include <bit>
 #include <rex/chrono/clock.h>
@@ -74,6 +75,21 @@ REXCVAR_DEFINE_STRING(pd_temp_homing, "", "PerfectDark", "TEMP_HOMING: target ga
 REXCVAR_DEFINE_STRING(pd_temp_smoke, "", "PerfectDark", "TEMP_SMOKE: type,gamertag,ahead[,dy]");
 // TEMP_ROCKET: logs every flying rocket (weapon objects 0x53 plain, 0x54 homing) on this PC:
 // position, velocity and the homing target the game keeps in the projectile record (+0xE8).
+// TEMP_DRONE: "<mode>,<speed>,<radius>,<lock>" on the sentry owner's PC flies
+// its Laptop sentry (pd_drone.h): mode 1 zips between random points it can see within
+// `radius` of where it started; mode 2 chases its own target (the sentry's lock, set by the
+// game within `lock` units) at `speed` units a frame, and patrols where it lost it; mode 3
+// holds where it landed, mode 4 hovers 150 above that spot moved `radius` along x
+// (for shooting at it).
+REXCVAR_DEFINE_STRING(pd_temp_drone, "", "PerfectDark", "TEMP_DRONE: mode,speed,radius,lock");
+// TEMP_DRONE: this PC's player looks at the first sentry every frame (to shoot it).
+REXCVAR_DEFINE_BOOL(pd_temp_drone_aim, false, "PerfectDark", "TEMP_DRONE: look at the sentry");
+// TEMP_DRONE: every sentry's maxdamage on this PC (0 = the game's 1000), set on every PC.
+// TEMP_DRONE: a drone's sentry fires its own (deadly) bullets too; off by default.
+REXCVAR_DEFINE_BOOL(pd_temp_drone_bullets, false, "PerfectDark", "TEMP_DRONE: let the drone's sentry fire its bullets");
+REXCVAR_DEFINE_DOUBLE(pd_temp_drone_aim_dy, 40.0, "PerfectDark", "TEMP_DRONE: aim this far above the sentry's position");
+REXCVAR_DEFINE_BOOL(pd_temp_drone_upright, false, "PerfectDark", "TEMP_DRONE: identity rotation when moved");
+REXCVAR_DEFINE_INT32(pd_temp_drone_hp, 0, "PerfectDark", "TEMP_DRONE: sentry maxdamage on this PC");
 REXCVAR_DEFINE_BOOL(pd_temp_rockets, false, "PerfectDark", "TEMP_ROCKET: log flying rockets and their homing target");
 // TEMP_NETMSG: the custom network message probe (pd_net_msg.h). Changing
 // pd_temp_netmsg_send to N > 0 (test pipe `cvar`) sends one packet of N bytes from this PC;
@@ -7828,6 +7844,265 @@ void PdRocketProbeTick(uint8_t* base) {
   }
 }
 
+// ---- TEMP_DRONE: a flying sentry (pd_drone.h) ----------------------------------------
+// Every thrown Laptop sentry on this PC (not the autoguns some levels place): fn(prop, obj, slot).
+template <typename Fn>
+void PdForEachSentry(uint8_t* base, Fn fn) {
+  namespace pl = pd::player;
+  namespace dr = pd::drone;
+  constexpr uint32_t kPropList = 0x82648BF8 + 1376, kPropNext = 32;
+  uint32_t prop = pl::LoadU32(base, kPropList);
+  for (int i = 0; prop && i < 4000; ++i, prop = pl::LoadU32(base, prop + kPropNext)) {
+    if (base[prop] != 1) continue;  // object props
+    const uint32_t obj = pl::LoadU32(base, prop + 4);
+    if (!obj || base[obj + dr::kObjType] != dr::kObjTypeAutogun) continue;
+    if (!(pl::LoadU32(base, obj + dr::kObjFlags) & 0x00080000u)) continue;  // OBJFLAG_THROWNLAPTOP: not a level's own autogun
+    fn(prop, obj, int(pl::LoadU32(base, obj + dr::kObjHidden) >> 28));
+  }
+}
+
+// Moves a sentry to `at`, upright: its position, rotation, then obj_onmoved(obj, 1, 1)
+// (sub_822123D0: geometry for hits, then the rooms from the position). On the REAL
+// context (it can reach proxies, so mines and our hooks).
+void PdDronePlace(PPCContext& ctx, uint8_t* base, uint32_t prop, uint32_t obj, const pd::player::Vec& at) {
+  namespace pl = pd::player;
+  namespace dr = pd::drone;
+  pl::StoreVec(base, prop + pl::kPropPos, at);
+  // TEMP_DRONE_UPRIGHT: identity rotation (keeping the scale). Off: the rotation it
+  // landed with is kept (drone-hit: with identity the model was drawn ~50 above its
+  // position and no shot hit it in the air).
+  if (REXCVAR_GET(pd_temp_drone_upright)) {
+    const pl::Vec c0 = pl::LoadVec(base, obj + dr::kObjRealRot);
+    float scale = std::sqrt(c0.x * c0.x + c0.y * c0.y + c0.z * c0.z);
+    if (scale < 0.001f) scale = 1.0f;
+    for (int r = 0; r < 3; ++r)
+      for (int c = 0; c < 3; ++c) pl::StoreF32(base, obj + dr::kObjRealRot + uint32_t(r * 3 + c) * 4, r == c ? scale : 0.0f);
+  }
+  const RicoScratch s(ctx);
+  const PPCContext saved = ctx;
+  ctx.r1.u64 = s.Stack() - 0x200;
+  ctx.r3.u64 = obj;
+  ctx.r4.u64 = 1;
+  ctx.r5.u64 = 1;
+  sub_822123D0(ctx, base);  // obj_onmoved(obj, update_geometry, update_rooms)
+  ctx = saved;
+}
+
+// autogun_tick, before the owner sends its firing (hook PdHookDroneFiring): a sentry
+// flown as a drone (one with a goal) does not fire its own bullets. Set on the owner's
+// PC, the 0 goes out with the aim, so the other copies stay quiet too.
+void PdDroneFiring(uint8_t* base, uint32_t obj) {
+  namespace pl = pd::player;
+  namespace dr = pd::drone;
+  if (REXCVAR_GET(pd_temp_drone_bullets) || base[obj + dr::kObjType] != dr::kObjTypeAutogun) return;
+  if (!(pl::LoadU32(base, obj + dr::kObjFlags) & 0x00080000u)) return;  // not a thrown sentry
+  const int slot = int(pl::LoadU32(base, obj + dr::kObjHidden) >> 28);
+  const auto it = dr::g_goal.find(PdPlayerName(base, slot));
+  if (it == dr::g_goal.end() || !it->second.active) return;
+  base[obj + dr::kGunFiring] = 0;
+}
+
+// A move for every PC: applied here, and sent to the others.
+void PdDroneSend(PPCContext& ctx, uint8_t* base, const pd::drone::Move& m) {
+  pd::drone::g_goal[m.owner] = {true, m.x, m.y, m.z, m.speed, m.snap != 0};
+  const std::vector<uint8_t> data = pd::drone::Encode(m);
+  const int peers = pd::netmsg::Send(ctx, base, pd::drone::kChannel, data.data(), data.size());
+  REXLOG_INFO("[drone] TEMP move {}'s drone to {:.0f} {:.0f} {:.0f} at {:.1f}{}, sent to {} peer(s)", m.owner, m.x, m.y,
+              m.z, m.speed, m.snap ? " (snap)" : "", peers);
+}
+
+void PdDroneProbeTick(PPCContext& ctx, uint8_t* base, float dt60) {
+  namespace pl = pd::player;
+  namespace dr = pd::drone;
+  static uint32_t frame = 0;
+  ++frame;
+
+  // 1. Every PC: move each sentry copy toward its goal.
+  PdForEachSentry(base, [&](uint32_t prop, uint32_t obj, int slot) {
+    auto it = dr::g_goal.find(PdPlayerName(base, slot));  // the owner bits are this PC's player number
+    if (it == dr::g_goal.end() || !it->second.active) return;
+    dr::Goal& g = it->second;
+    // Thrown physics are not synced: on another PC this copy may still be flying (or
+    // falling out of the level). End its flight as obj_free_projectile does: the record
+    // marked free (PROJECTILEFLAG_FREE), obj->projectile cleared, OBJHFLAG_PROJECTILE off.
+    if (const uint32_t flight = pl::LoadU32(base, obj + dr::kObjProjectile)) {
+      pl::StoreU32(base, flight, pl::LoadU32(base, flight) | 0x80000000u);
+      pl::StoreU32(base, obj + dr::kObjProjectile, 0);
+      pl::StoreU32(base, obj + dr::kObjHidden, pl::LoadU32(base, obj + dr::kObjHidden) & ~0x80u);
+      REXLOG_INFO("[drone] TEMP slot {}: flight ended (copy still thrown here)", slot);
+    }
+    pl::Vec p = pl::LoadVec(base, prop + pl::kPropPos);
+    const float dx = g.x - p.x, dy = g.y - p.y, dz = g.z - p.z;
+    const float d = std::sqrt(dx * dx + dy * dy + dz * dz);
+    const float step = g.speed * dt60;
+    if (g.snap || d <= step) {
+      p = {g.x, g.y, g.z};
+      g.snap = false;
+    } else {
+      p = {p.x + dx / d * step, p.y + dy / d * step, p.z + dz / d * step};
+    }
+    PdDronePlace(ctx, base, prop, obj, p);
+  });
+
+  // 2. TEMP_DRONE_AIM: look at the first sentry (to shoot it).
+  if (REXCVAR_GET(pd_temp_drone_aim)) {
+    const uint32_t player = pl::Player(base, 0);
+    const uint32_t me = pl::PropOf(base, player);
+    bool done = false;
+    PdForEachSentry(base, [&](uint32_t prop, uint32_t, int) {
+      if (done || !me) return;
+      done = true;
+      const pl::Vec t = pl::LoadVec(base, prop + pl::kPropPos), e = pl::LoadVec(base, me + pl::kPropPos);
+      // The prop's position is under the sentry's model (drawn ~18-58 above it): aim
+      // pd_temp_drone_aim_dy above it.
+      const float dx = t.x - e.x, dy = t.y + float(REXCVAR_GET(pd_temp_drone_aim_dy)) - e.y, dz = t.z - e.z;
+      float theta = std::atan2(-dx, dz) * 180.0f / 3.14159265f;
+      if (theta < 0) theta += 360.0f;
+      TestSetLook(base, player, theta, std::atan2(dy, std::sqrt(dx * dx + dz * dz)) * 180.0f / 3.14159265f);
+    });
+  }
+
+  // 3. Every 30 frames, every PC: each sentry copy's state.
+  if (frame % 30 == 0) {
+    PdForEachSentry(base, [&](uint32_t prop, uint32_t obj, int slot) {
+      const pl::Vec p = pl::LoadVec(base, prop + pl::kPropPos);
+      const uint32_t target = pl::LoadU32(base, obj + dr::kGunTarget);
+      std::string who = target ? "?" : "none";
+      for (int n = 0; n < 8 && target; ++n)
+        if (pl::PropOf(base, pl::Player(base, n)) == target) who = PdPlayerName(base, n);
+      REXLOG_INFO("[drone] TEMP slot {} ({}) at {:.0f} {:.0f} {:.0f} rooms {} {} {} flight {:08x} target {} firing {} damage {}/{} "
+                  "aimdist {:.0f} flags {:08x}",
+                  slot, PdPlayerName(base, slot), p.x, p.y, p.z, pl::LoadS16(base, prop + pl::kPropRooms), pl::LoadS16(base, prop + pl::kPropRooms + 2),
+                  pl::LoadS16(base, prop + pl::kPropRooms + 4), pl::LoadU32(base, obj + dr::kObjProjectile),
+                  who, int(int8_t(base[obj + dr::kGunFiring])), pl::LoadS16(base, obj + dr::kObjDamage),
+                  pl::LoadS16(base, obj + dr::kObjMaxDamage), pl::LoadF32(base, obj + dr::kGunAimDist),
+                  pl::LoadU32(base, obj + dr::kObjFlags));
+    });
+  }
+
+  // 4. The owner's PC (where pd_temp_drone is set): decide the moves.
+  const std::string want = REXCVAR_GET(pd_temp_drone);
+  static std::string last;
+  struct Brain {
+    bool started = false;
+    pl::Vec anchor{};
+    int hold = 0;        // frames left to hover before the next zip
+    bool chasing = false;
+    pl::Vec last_sent{};
+    int mode = 0;
+  };
+  static Brain brain;
+  if (want != last) {  // a new setting keeps the drone where it is; off forgets it
+    if (want.empty()) brain = {};
+    last = want;
+  }
+  if (const int hp = REXCVAR_GET(pd_temp_drone_hp); hp > 0) {
+    PdForEachSentry(base, [&](uint32_t, uint32_t o, int) { pl::StoreS16(base, o + dr::kObjMaxDamage, int16_t(hp)); });
+  }
+  if (want.empty()) return;
+  int mode = 0;
+  float speed = 20, radius = 400, lock = 700;
+  {
+    std::string spaced = want;
+    std::replace(spaced.begin(), spaced.end(), ',', ' ');
+    std::istringstream in(spaced);
+    in >> mode >> speed >> radius >> lock;
+  }
+  // This PC's own drone: the landed sentry whose owner bits are this PC's player (0).
+  uint32_t prop = 0, obj = 0;
+  const std::string me = pd::motion::LocalName(base);
+  PdForEachSentry(base, [&](uint32_t p, uint32_t o, int sl) {
+    if (!prop && sl == 0 && pl::LoadU32(base, o + dr::kObjProjectile) == 0) prop = p, obj = o;
+  });
+  if (!prop) return;
+  const pl::Vec at = pl::LoadVec(base, prop + pl::kPropPos);
+  pl::StoreF32(base, obj + dr::kGunAimDist, lock);  // the lock range (0: never engages)
+  // XBLA's autogun_tick (0x82207474) skips the range test once the sentry has seen a
+  // target (flag 0x20000000, SEENTARGET) or been damaged (0x40000000), unless 0x80000000
+  // (4J's, not in the N64 code) is set: the lock would never be lost. Set every frame, so
+  // the range is always tested while the sentry stays awake; with 0x08000000 (3DRANGE)
+  // the range counts the height too (a drone flies above its target).
+  pl::StoreU32(base, obj + dr::kObjFlags, pl::LoadU32(base, obj + dr::kObjFlags) | 0x88000000u);
+  auto send = [&](pl::Vec to, float v, bool snap) {
+    brain.last_sent = to;
+    PdDroneSend(ctx, base, {me, uint8_t(snap ? 1 : 0), to.x, to.y, to.z, v});
+  };
+  if (!brain.started) {
+    brain.started = true;
+    if (mode == 3) {  // hold where it landed (a goal, so its bullets are off, but no move)
+      brain.anchor = at;
+      REXLOG_INFO("[drone] TEMP start: {}'s drone holds where it landed", me);
+      brain.mode = 3;
+      send(at, speed, false);
+      return;
+    }
+    brain.anchor = {at.x, at.y + 150.0f, at.z};
+    REXLOG_INFO("[drone] TEMP start: {}'s drone, mode {} speed {:.1f} radius {:.0f} lock {:.0f}", me, mode, speed, radius,
+                lock);
+    send(brain.anchor, speed, true);
+    brain.hold = 60;
+    return;
+  }
+  if (mode != brain.mode) {
+    // Mode 4: 150 above the landing spot, moved `radius` along x.
+    if (mode == 4 && brain.mode == 3) send({brain.anchor.x + radius, brain.anchor.y + 150.0f, brain.anchor.z}, speed, true);
+    brain.mode = mode;
+  }
+  if (mode == 3 || mode == 4) return;  // holds: on the floor (3) or 150 above it (4)
+  const dr::Goal& g = dr::g_goal[me];
+  const bool arrived = std::fabs(g.x - at.x) + std::fabs(g.y - at.y) + std::fabs(g.z - at.z) < 1.0f;
+
+  // Chase (mode 2): the sentry's own target, kept 150 away and 40 above its eyes, at
+  // `speed`; re-sent when the target moved 30 from the last goal.
+  const uint32_t target = mode == 2 ? pl::LoadU32(base, obj + dr::kGunTarget) : 0;
+  if (target) {
+    const pl::Vec t = pl::LoadVec(base, target + pl::kPropPos);
+    const float dx = at.x - t.x, dz = at.z - t.z, h = std::sqrt(dx * dx + dz * dz);
+    pl::Vec goal{t.x, t.y + 40.0f, t.z};
+    if (h > 150.0f) goal = {t.x + dx / h * 150.0f, t.y + 40.0f, t.z + dz / h * 150.0f};
+    else goal = {at.x, t.y + 40.0f, at.z};
+    const pl::Vec l = brain.last_sent;
+    if (!brain.chasing || std::fabs(goal.x - l.x) + std::fabs(goal.y - l.y) + std::fabs(goal.z - l.z) > 30.0f) {
+      if (!brain.chasing) REXLOG_INFO("[drone] TEMP locked: chasing");
+      brain.chasing = true;
+      send(goal, speed, false);
+    }
+    return;
+  }
+  if (brain.chasing) {  // lost the target: patrol around here
+    brain.chasing = false;
+    brain.anchor = at;
+    brain.hold = 60;
+    REXLOG_INFO("[drone] TEMP target lost: patrols around {:.0f} {:.0f} {:.0f}", at.x, at.y, at.z);
+    send(at, speed, false);  // stop where it is
+    return;
+  }
+
+  // Patrol: hover, then zip to a random point it can see within `radius` of the anchor.
+  if (!arrived) return;
+  if (brain.hold > 0) {
+    brain.hold -= int(dt60 + 0.5f);
+    return;
+  }
+  static std::mt19937 rng(12345);
+  std::uniform_real_distribution<float> u(-1.0f, 1.0f);
+  const float zip = mode == 2 ? 25.0f : speed;  // patrol zips are fast in mode 2 too
+  const RicoScratch s(ctx);
+  for (int tries = 0; tries < 12; ++tries) {
+    const pl::Vec to{brain.anchor.x + u(rng) * radius, brain.anchor.y + u(rng) * 60.0f, brain.anchor.z + u(rng) * radius};
+    rico::Vec hit, normal;
+    int16_t room = 0;
+    // Clear line (no wall within 40 past the point) and a floor under the point.
+    const rico::Vec a{at.x, at.y, at.z}, b{to.x, to.y, to.z};
+    const rico::Vec past = b + (b - a) * (40.0f / std::max(1.0f, rico::Length(b - a)));
+    if (RicoFindWallVisible(ctx, base, s, a, past, prop + pl::kPropRooms, &hit, &normal, &room)) continue;
+    send(to, zip, false);
+    brain.hold = 120 + int(u(rng) * 30.0f);
+    return;
+  }
+  brain.hold = 30;  // nothing clear: try again in half a second
+}
+
 // TEMP_NETMSG: the custom network message probe. Sends a packet when pd_temp_netmsg_send
 // changes (bytes i * 7 + id), and logs every packet that comes in, with a check of its bytes.
 void PdNetMsgProbeTick(PPCContext& ctx, uint8_t* base) {
@@ -7918,6 +8193,14 @@ void PdNetMsgProbeTick(PPCContext& ctx, uint8_t* base) {
                   z.owner, z.type, z.x, z.y, z.z, z.radius, z.life60 / 60.0f, z.strength);
       return;
     }
+    if (p.channel == pd::drone::kChannel) {  // TEMP_DRONE
+      pd::drone::Move m;
+      if (!pd::drone::Decode(p.data, &m)) return;
+      pd::drone::g_goal[m.owner] = {true, m.x, m.y, m.z, m.speed, m.snap != 0};
+      REXLOG_INFO("[drone] TEMP move from id {}: {}'s drone to {:.0f} {:.0f} {:.0f} at {:.1f}{}", p.sender, m.owner, m.x,
+                  m.y, m.z, m.speed, m.snap ? " (snap)" : "");
+      return;
+    }
     if (p.channel == pd::smoke::kChannel) {
       pd::smoke::At a;
       if (!pd::smoke::Decode(p.data, &a)) return;
@@ -7979,6 +8262,7 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   PdStatusTick(ctx, base);        // status effects on this PC's player
   PdHomingProbeTick(base);        // TEMP_HOMING
   PdRocketProbeTick(base);        // TEMP_ROCKET
+  PdDroneProbeTick(ctx, base, PdRealFrame60(base));  // TEMP_DRONE
 
   if (pl::g_track_frames > 0) {
     const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);

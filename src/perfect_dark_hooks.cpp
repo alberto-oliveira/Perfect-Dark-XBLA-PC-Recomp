@@ -110,6 +110,7 @@ bool PdPhantomBlastImmune(const uint8_t* base, uint32_t chr);
 int32_t PdPhantomAlpha(const uint8_t* base, uint32_t chr, int32_t alpha);
 bool PdPhantomOnRadar(const uint8_t* base, uint32_t chr);
 uint32_t PdRadarDecoys(PPCContext& ctx, uint8_t* base, uint32_t gdl);
+void PdDroneFiring(uint8_t* base, uint32_t obj);  // TEMP_DRONE
 uint32_t PdPhantomBlastColour(const uint8_t* base, uint32_t exp, uint32_t colour);
 uint32_t PdPhantomFireTable(PPCContext& ctx, uint8_t* base, uint32_t exp, uint32_t table);
 void PdPhantomWantFire(PPCContext& ctx, uint8_t* base);
@@ -1522,6 +1523,10 @@ void PdHookChamAttack(PPCRegister& r26, PPCRegister& r27, PPCRegister& r31) {
 void PdHookRadarDecoys(PPCRegister& r3) {
   r3.u64 = PdRadarDecoys(HookContext(), HookBase(), r3.u32);
 }
+
+// TEMP_DRONE: autogun_tick before the owner sends its sentry's firing (0x82207B08, r31 =
+// the object): a drone's sentry does not fire its own bullets (main.cpp PdDroneFiring).
+void PdHookDroneFiring(PPCRegister& r31) { PdDroneFiring(HookBase(), r31.u32); }
 
 void PdHookChamRadar(PPCRegister& r9, PPCRegister& r11) {
   if (pd::cham::g_sonar_left60 > 0.0f || PdPhantomOnRadar(HookBase(), r11.u32)) r9.u64 = 0;

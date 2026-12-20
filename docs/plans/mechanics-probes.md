@@ -34,6 +34,7 @@ The static research behind steps 1-4 is in `docs/research/mechanics-probes.md`.
 | 12 | Decoy radar blips (13) | `pd_zones.h` kBlip: every PC's radar draws a dot at a blip zone (hook after the radar's own dot) | `blip-probe` (2 copies) |
 | 13 | Homing (7) | main.cpp `PdHomingSteer`: every PC turns its own copy of a bolt's velocity (obj+0x48 -> +4) toward the same target | `homing-probe` (2 copies) |
 | 13b | The game's homing rocket online (7) | main.cpp `PdRocketProbeTick` (TEMP_ROCKET): logs every flying rocket and its target (+0xE8) on each PC | `rocket-probe` (2 copies): the locked rocket curves the same on both PCs; only the shooter's holds the target |
+| 13c | Drone (user's weapon idea) | `src/pd_drone.h` + main.cpp `PdDroneProbeTick` (TEMP_DRONE): a thrown Laptop sentry flown by its owner's PC (moves on channel 7), its own lock with a range, its bullets off (hook 0x82207B08) | `drone-probe`, `drone-hit` (2 copies): flies and patrols on both PCs, locks/chases/loses; hits on the floor only |
 | 14+ | The other research items: objects created in a match (4), decoy bodies (13), echoes (16), throwable camera (18). Pull/tether (6) is covered by step 3 (a launch toward a point) | one probe each; a building block where it works | per item |
 
 ## Debug hooks and switches planned
@@ -43,6 +44,7 @@ The static research behind steps 1-4 is in `docs/research/mechanics-probes.md`.
 - `TEMP_LAUNCH`: a switch that launches a named player (through the message).
 - `TEMP_ZONE` / `TEMP_NBOMB`: place a zone (types 1-6) / log N-Bomb damage per PC.
 - `TEMP_STATUS`: `pd_temp_status` puts a status effect (types 1-6) on a named player.
+- `TEMP_DRONE`: `pd_temp_drone` ("mode,speed,radius,lock": 1 zip, 2 chase + patrol, 3 hold, 4 hover), `pd_temp_drone_aim` (look at the sentry), `pd_temp_drone_aim_dy`, `pd_temp_drone_hp` (maxdamage on this PC), `pd_temp_drone_bullets`, `pd_temp_drone_upright`; hook `PdHookDroneFiring` 0x82207B08.
 - `TEMP_ROCKET`: `pd_temp_rockets` logs every flying rocket (0x53/0x54), its velocity and homing target.
 - `TEMP_HOMING`: `pd_temp_homing` ("target,turn,speed") steers every flying crossbow bolt on this PC and logs it.
 - `TEMP_SEAL`: `pd_temp_doors` logs every door and the bytes of each door that change.

@@ -726,3 +726,49 @@ game and seen right everywhere. Bolts still need PdHomingSteer on every PC.
 - Whether our code can set +0xE8 on a plain rocket (0x53) or another object and have it
   home: the steering checks weapon number 0x54, so that needs a hook on the check.
 - How the slow homing bolt looks: hands-on.
+
+---
+
+## Drone (a weapon idea, 2026-12-20): a flying Laptop sentry (TEMP_DRONE, `src/pd_drone.h`, scenarios `drone-probe`, `drone-hit`)
+
+The idea, from the user: a drone that patrols by zipping between points, locks onto a
+player who comes close, follows them (slower than a running player) firing a weak laser,
+patrols again where it lost them, can be shot down (tough), one per player; maybe a 2nd
+function where it follows its owner and attacks others.
+
+### The carrier: the Laptop Gun's sentry
+
+The sentry (an autogun object, type 13, `OBJFLAG_THROWNLAPTOP` 0x00080000) already has
+most of a drone: one per player (laptop_deploy blows up the old one), its own targeting and
+aim (only the owner's copy picks a target; the other copies follow its aim and firing), a
+lock range (`aimdist` +0x84) and damage (+0x4C, destroyed at maxdamage +0x4E, 1000 from
+laptop_deploy). Levels place their own autoguns (Felicity has three): a drone is a thrown
+one.
+
+### Results
+
+| Question | Answer |
+|---|---|
+| Move it | Set prop->pos, then `obj_onmoved(obj, 1, 1)` = **sub_822123D0** (found by its (1,1)/(0,1) callers; it calls obj_detect_rooms sub_821FD838, which finds the rooms from the position). On the real context. Works on every PC; rooms follow. |
+| Sync | The owner's PC sends each move {owner gamertag, point, speed, snap} (pd_net_msg.h channel 7); every PC moves its copy in a straight line at that speed. Both PCs' copies were at the same points within a unit, firing state included. |
+| Naming | **The owner bits (obj+0x40 >> 28) are the owner's player number ON THAT PC** (the host's sentry: slot 0 on the host, 1 on the client). The Remote Turret note "the same on every PC" was wrong. A drone is named by its owner's gamertag. |
+| Thrown physics | Not synced: the client's sentry landed at once on its PC, while the host's copy kept flying, fell through the floor and out of the level. Fix: on the first move, end the copy's flight as obj_free_projectile does (record flags \|= 0x80000000 PROJECTILEFLAG_FREE, obj+0x48 = 0, hidden &= ~0x80). |
+| Patrol zips | Random points within a radius, kept only if RicoFindWallVisible finds no wall on the line (and 40 past it): every zip stayed in the corridor. |
+| Lock | The game's targeting, with `aimdist` as the lock range. **XBLA skips the range test once the sentry has seen a target (flag 0x20000000) or been damaged (0x40000000), unless 0x80000000 (4J's) is set**: without it the lock is never lost; clearing "seen" instead keeps the gun asleep (it locked only after ~6 s). With 0x80000000 \| 0x08000000 (3DRANGE) set every frame: locked at once at 105 away (range 500), lost when the target died or was moved ~1300 away. |
+| Its own bullets | Deadly: they killed a player with shield 8 in ~0.2 s. Switched off by a hook at **0x82207B08** (autogun_tick, before the owner sends aim + firing; r31 = the object): firing = 0 on the owner, and the copies stay quiet too. The lock still works. The drone's weak laser is then ours (Carom LX beams between two points on every PC + pd_status kDamage credited to the owner: both proven, not tried on the drone yet). |
+| Chase | At 4 units a frame, 150 from the target, 40 above its eyes. A running player covers ~6 a frame (180 in half a second, `track`), so outrunning works; Felicity's corridor ended before the gap opened, so the lock was lost by the teleport. |
+| Shot down | On the floor: each Falcon hit = **1 damage, on the shooter's copy only** (the owner's copy stayed 0: not synced), so maxdamage 1000 is ~1000 Falcon hits; +0x4E sets it. **In the air: no shot registered** (32 shots, aims swept 0-75 above the position). Open. |
+| Look | The model is drawn ~18-58 above the prop position (the position is under it) and looks spread out seen from below. With the landed rotation or an identity one the picture was the same. |
+
+### Open / for the implementation
+
+- Hits on a flying sentry: unconfirmed. Without them, the drone's toughness can be ours: on
+  the shooter's PC each shot (Carom's fire-time ray) tested against a sphere at the drone,
+  hits sent to the owner, who keeps the hit points and destroys it (prop_explode) for
+  everyone.
+- The laser: a Carom-style beam from the drone to its target on every PC, damage with
+  kDamage (owner credited) at a slow rate, only with a clear line (RicoFindWallVisible).
+- The 2nd function (follow the owner, attack others): the same moves with the owner as
+  the goal; the sentry's `targetteam` (+0xA8) already excludes the owner.
+- A drone model (the sentry's looks like a laptop on a pole), and whether the remote
+  copies' gun turns right in the air.

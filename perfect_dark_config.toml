@@ -2186,3 +2186,11 @@ registers = ["r3"]
 address = 0x821F6314
 name = "PdHookRadarDecoys"
 registers = ["r3"]
+
+# TEMP_DRONE: autogun_tick sub_82206E58, just before the owner sends its sentry's aim and
+# firing (0x82207B08, r31 = the object; the Remote Turret's spot): a drone's sentry has
+# its own bullets switched off (firing = 0), so every copy stays quiet; it still locks on.
+[[midasm_hook]]
+address = 0x82207B08
+name = "PdHookDroneFiring"
+registers = ["r31"]
