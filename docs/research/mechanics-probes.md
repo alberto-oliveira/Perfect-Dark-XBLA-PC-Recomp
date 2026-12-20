@@ -655,3 +655,39 @@ real context.
   and is the same problem as an afterimage for echoes (16).
 - A blip that moves: zones stand still. A moving decoy would update its position (a
   new packet) or follow a path.
+
+## Homing (7)
+
+### In-game result (2026-12-20): WORKS on crossbow bolts (main.cpp PdHomingSteer, TEMP_HOMING, scenario `homing-probe`)
+
+Every PC simulates its own copy of every bolt, at the same prop and object addresses.
+So every PC can steer its copy with the same rule toward the same player, and no
+message is needed once the PCs agree on the target.
+
+A flying bolt is a weapon prop (prop list g_Vars+1376, next +32) with no parent whose
+object is weapon 86. While it flies, **obj+0x48 points to its projectile record**, with
+the **velocity at +4/+8/+0xC** in units a frame (about 100 for a crossbow bolt; +0
+holds 5, +0x10 0x80000000). The pointer is 0 once the bolt is stuck.
+
+PdHomingSteer turns the velocity toward the target's chest by at most `turn` degrees a
+frame (a step along the great circle), at a set speed.
+
+The test was in Felicity's room 15 corridor: the host 217 from the client, aiming 20°
+to the side.
+
+| Case | Result |
+|---|---|
+| No homing | the bolt passed 85 from the client and stuck in the wall beyond; health 1.0 |
+| Homing, 8°/frame, speed 30 | the bolt turned onto the client, **on both PCs along the same path (within a unit)**; the client's health 1.0 -> 0.75 |
+
+- **The shooter's PC decides the hit:** the damage reached the client while its own copy
+  of the bolt was still 85 away.
+- Placement matters: a bounding box is not an open room. In room 13 a wall stood between
+  the two, and the bolt hit it next to the host.
+
+### Open
+
+- Rockets and other projectiles: the same record is likely (obj+0x48), not tried.
+- The target must be the same on every PC: a weapon would send it with the shot (a
+  channel-2-style packet), or each PC would pick the closest player by the same rule.
+- How it looks at speed 30 (a slow bolt): hands-on.

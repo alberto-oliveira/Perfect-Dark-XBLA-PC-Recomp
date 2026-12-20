@@ -32,7 +32,8 @@ The static research behind steps 1-4 is in `docs/research/mechanics-probes.md`.
 | 10 | Smoke (11) | `src/pd_smoke.h`: every PC makes {type, point} with smoke_create_simple | `smoke-probe` (2 copies) |
 | 11 | Doors (17) | `pd_zones.h` kSeal: every PC locks the doors in a seal zone (a key no one holds) until it ends | `seal-probe` (2 copies) |
 | 12 | Decoy radar blips (13) | `pd_zones.h` kBlip: every PC's radar draws a dot at a blip zone (hook after the radar's own dot) | `blip-probe` (2 copies) |
-| 13+ | The other research items: objects created in a match (4), decoy bodies (13), homing (7), echoes (16), throwable camera (18). Pull/tether (6) is covered by step 3 (a launch toward a point) | one probe each; a building block where it works | per item |
+| 13 | Homing (7) | main.cpp `PdHomingSteer`: every PC turns its own copy of a bolt's velocity (obj+0x48 -> +4) toward the same target | `homing-probe` (2 copies) |
+| 14+ | The other research items: objects created in a match (4), decoy bodies (13), echoes (16), throwable camera (18). Pull/tether (6) is covered by step 3 (a launch toward a point) | one probe each; a building block where it works | per item |
 
 ## Debug hooks and switches planned
 
@@ -41,6 +42,7 @@ The static research behind steps 1-4 is in `docs/research/mechanics-probes.md`.
 - `TEMP_LAUNCH`: a switch that launches a named player (through the message).
 - `TEMP_ZONE` / `TEMP_NBOMB`: place a zone (types 1-6) / log N-Bomb damage per PC.
 - `TEMP_STATUS`: `pd_temp_status` puts a status effect (types 1-6) on a named player.
+- `TEMP_HOMING`: `pd_temp_homing` ("target,turn,speed") steers every flying crossbow bolt on this PC and logs it.
 - `TEMP_SEAL`: `pd_temp_doors` logs every door and the bytes of each door that change.
 - `TEMP_SMOKE`: `pd_temp_smoke` makes smoke in front of a named player on every PC (the first logs the types' table).
 - `TEMP_SOUND`: `pd_temp_sound` plays a sound at a named player on every PC.
@@ -48,5 +50,5 @@ The static research behind steps 1-4 is in `docs/research/mechanics-probes.md`.
 
 ## Hands-on at the end
 
-Feel of a launch and of low gravity, zone visuals, the blind overlay, sizes, smoke screens (types 5/6/10), how sounds at a point carry (distance, direction, walls), how dark a
+Feel of a launch and of low gravity, zone visuals, the blind overlay, sizes, homing bolts (speed, turn), smoke screens (types 5/6/10), how sounds at a point carry (distance, direction, walls), how dark a
 blackout should be (it is near pure black now), and whatever the later steps add.

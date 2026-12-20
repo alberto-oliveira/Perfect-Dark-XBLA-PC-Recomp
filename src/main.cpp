@@ -70,6 +70,7 @@ REXCVAR_DEFINE_STRING(pd_temp_status, "", "PerfectDark", "TEMP_STATUS: type,seco
 REXCVAR_DEFINE_STRING(pd_temp_chain, "", "PerfectDark", "TEMP_CHAIN: gamertag hit,radius,damage,jumps");
 REXCVAR_DEFINE_STRING(pd_temp_sound, "", "PerfectDark", "TEMP_SOUND: sound,gamertag[,dx,dz]");
 REXCVAR_DEFINE_BOOL(pd_temp_doors, false, "PerfectDark", "TEMP_SEAL: log every door (on a change to true) and door changes");
+REXCVAR_DEFINE_STRING(pd_temp_homing, "", "PerfectDark", "TEMP_HOMING: target gamertag[,turn degrees a frame] (dump only when the turn is 0)");
 REXCVAR_DEFINE_STRING(pd_temp_smoke, "", "PerfectDark", "TEMP_SMOKE: type,gamertag,ahead[,dy]");
 // TEMP_NETMSG: the custom network message probe (pd_net_msg.h). Changing
 // pd_temp_netmsg_send to N > 0 (test pipe `cvar`) sends one packet of N bytes from this PC;
@@ -7705,6 +7706,87 @@ void PdSmokeSend(PPCContext& ctx, uint8_t* base, const pd::smoke::At& a) {
               a.z, smoke, pd::player::LoadU32(base, pd::smoke::kCount), peers);
 }
 
+// Homing (item 7): a flying projectile's velocity is turned toward a target. Every PC
+// simulates its own copy of every bolt (at the same addresses), so every PC steers its copy
+// with the same rule toward the same player: no message is needed once the PCs agree on
+// the target. A flying bolt: a weapon prop with no parent whose object is weapon 86; while
+// it flies obj+0x48 points to its projectile record, velocity at +4/+8/+0xC (units a
+// frame, about 100 for a crossbow bolt).
+struct HomingRule {
+  std::string target;  // gamertag
+  float turn = 0;      // degrees a frame at most
+  float speed = 0;     // the bolt's speed while homing (0 = its own)
+};
+
+void PdHomingSteer(uint8_t* base, uint32_t projectile, const pd::player::Vec& at, const pd::player::Vec& goal,
+                   const HomingRule& rule) {
+  namespace pl = pd::player;
+  pl::Vec v = pl::LoadVec(base, projectile + 4);
+  const float speed0 = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+  if (speed0 < 1e-3f) return;
+  const float speed = rule.speed > 0 ? rule.speed : speed0;
+  pl::Vec d{goal.x - at.x, goal.y - at.y, goal.z - at.z};
+  const float dl = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
+  if (dl < 1e-3f) return;
+  // Unit vectors: u the way it flies, w the way to the goal; turn u toward w by at most
+  // `turn` degrees (a step along the great circle between them).
+  const pl::Vec u{v.x / speed0, v.y / speed0, v.z / speed0}, w{d.x / dl, d.y / dl, d.z / dl};
+  const float cosa = std::clamp(u.x * w.x + u.y * w.y + u.z * w.z, -1.0f, 1.0f);
+  const float angle = std::acos(cosa), step = std::min(angle, rule.turn * 3.14159265f / 180.0f);
+  pl::Vec out = u;
+  if (angle > 1e-4f) {
+    const float sa = std::sin(angle);
+    const float a = std::sin(angle - step) / sa, b = std::sin(step) / sa;  // slerp weights
+    out = {u.x * a + w.x * b, u.y * a + w.y * b, u.z * a + w.z * b};
+  }
+  pl::StoreVec(base, projectile + 4, {out.x * speed, out.y * speed, out.z * speed});
+}
+
+// TEMP_HOMING: the probe's rule ("target,turn[,speed]"; turn 0 = only log), and a log of
+// every flying bolt each frame it moves: position, velocity, distance to the target.
+void PdHomingProbeTick(uint8_t* base) {
+  namespace pl = pd::player;
+  const std::string want = REXCVAR_GET(pd_temp_homing);
+  if (want.empty()) return;
+  HomingRule rule;
+  {
+    std::string spaced = want;
+    std::replace(spaced.begin(), spaced.end(), ',', ' ');
+    std::istringstream in(spaced);
+    in >> rule.target >> rule.turn >> rule.speed;
+  }
+  const int n = pl::PlayerByName(base, rule.target);
+  const uint32_t target_prop = n >= 0 ? pl::PropOf(base, pl::Player(base, n)) : 0;
+  constexpr uint32_t kPropList = 0x82648BF8 + 1376, kPropNext = 32;
+  uint32_t prop = pl::LoadU32(base, kPropList);
+  for (int i = 0; prop && i < 4000; ++i, prop = pl::LoadU32(base, prop + kPropNext)) {
+    if (base[prop] != 4 || pl::LoadU32(base, prop + 24) != 0) continue;
+    const uint32_t obj = pl::LoadU32(base, prop + 4);
+    if (!obj || base[obj + 92] != 86) continue;
+    const uint32_t projectile = pl::LoadU32(base, obj + 0x48);
+    const pl::Vec p = pl::LoadVec(base, prop + 8);
+    if (!projectile) {  // stuck: no longer flying (logged once per place it rests)
+      static std::vector<std::pair<uint32_t, pl::Vec>> rest;
+      auto it = std::find_if(rest.begin(), rest.end(), [obj](const auto& r) { return r.first == obj; });
+      if (it != rest.end() && std::fabs(it->second.x - p.x) + std::fabs(it->second.y - p.y) + std::fabs(it->second.z - p.z) < 1)
+        continue;
+      if (it == rest.end()) rest.emplace_back(obj, p); else it->second = p;
+      REXLOG_INFO("[homing] TEMP bolt {:08x} rests at {:.0f} {:.0f} {:.0f}", obj, p.x, p.y, p.z);
+      continue;
+    }
+    pl::Vec goal{};
+    if (target_prop) {
+      goal = pl::LoadVec(base, target_prop + 8);
+      goal.y -= 40.0f;  // the chest, under the eye
+      if (rule.turn > 0) PdHomingSteer(base, projectile, p, goal, rule);
+    }
+    const pl::Vec v = pl::LoadVec(base, projectile + 4);
+    const float dx = goal.x - p.x, dy = goal.y - p.y, dz = goal.z - p.z;
+    REXLOG_INFO("[homing] TEMP bolt {:08x} at {:.0f} {:.0f} {:.0f} v {:.1f} {:.1f} {:.1f}, {:.0f} from {}", obj, p.x, p.y,
+                p.z, v.x, v.y, v.z, std::sqrt(dx * dx + dy * dy + dz * dz), rule.target);
+  }
+}
+
 // TEMP_NETMSG: the custom network message probe. Sends a packet when pd_temp_netmsg_send
 // changes (bytes i * 7 + id), and logs every packet that comes in, with a check of its bytes.
 void PdNetMsgProbeTick(PPCContext& ctx, uint8_t* base) {
@@ -7854,6 +7936,7 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   PdMotionTick(ctx, base);        // launches of this PC's player
   PdZonesTick(ctx, base);         // zones on this PC's player
   PdStatusTick(ctx, base);        // status effects on this PC's player
+  PdHomingProbeTick(base);        // TEMP_HOMING
 
   if (pl::g_track_frames > 0) {
     const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
