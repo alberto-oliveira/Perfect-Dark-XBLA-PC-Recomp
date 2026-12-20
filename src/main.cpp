@@ -6498,7 +6498,7 @@ void PdCustomInstall(uint8_t* base) {
   pd::phantom::InstallImpact(base);  // the orb's harmless cyan burst (explosion type 2)
   // The Drone's Patrol and Guard: copies of the Laptop's deploy throw (pd_drone.h).
   pd::drone::InstallFunctions(base, pd::custom::kWeapons, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
-  REXLOG_INFO("[drone] functions: Patrol {:08X}, Guard {:08X}", pd::drone::g_func_patrol, pd::drone::g_func_guard);
+  REXLOG_INFO("[drone] functions: Deploy {:08X}, Change Mode {:08X}", pd::drone::g_func_deploy, pd::drone::g_func_mode);
   {
     // The orbs' own model, when make_phantom.py's files are in the override folder.
     const auto& files = pd::fileoverride::Get().files;
@@ -6549,6 +6549,16 @@ void PdCustomInstall(uint8_t* base) {
   }
   // Its own model for the thrown mines as well as the pickups (when the files are there).
   pd::swap::InstallModel(base, pd::custom::kWeapons, pd::custom::OwnModelNumber(pd::swap::kWeapon));
+  // The Drone's ammo (its own copy): a type of its own, and its row in the ammo pickup
+  // message's names (added to the Swap Mine's copy of the table).
+  const int drone_index = pd::custom::IndexOf(pd::drone::kWeapon);
+  pd::drone::InstallAmmo(base, pd::custom::kWeapons,
+                         drone_index >= 0 && pd::custom::g_entries
+                             ? pd::custom::g_entries + uint32_t(drone_index) * pd::weapons::kWeaponEntrySize
+                             : 0);
+  if (pd::swap::g_ammo_names) {
+    pd::swap::g_ammo_names = pd::drone::AddAmmoName(base, alloc, pd::swap::g_ammo_names);
+  }
   for (int i = 0; i < pd::custom::kCount; ++i) {
     const pd::tuning::Weapon& t = pd::tuning::g_weapons[i];
     const pd::tuning::Shot& s = t.shots[0];
@@ -7739,14 +7749,15 @@ void PdDroneLookProbe(PPCContext& ctx, uint8_t* base) {
 }
 
 // This PC's own drone, on its player's turn (the owner's side): notice a new drone and a lost
-// one, follow the selected function (the mode the next throw takes), keep a round in the clip
-// (a throw takes one), and fill in the HUD line.
+// one, act on a Change Mode press, count the drones left (the empty Drone leaves the
+// inventory once no drone is out), and fill in the HUD.
 void PdDroneOwnerTick(uint8_t* base, float dt60) {
   namespace pl = pd::player;
   namespace dr = pd::drone;
   namespace cw = pd::custom;
   const uint32_t me = pl::Player(base, 0);
   if (!me) return;
+  const float dt = dt60 / 60.0f;
   dr::Mine& m = dr::g_mine;
   uint32_t prop = 0, obj = 0;
   dr::ForEachDrone(base, [&](uint32_t p, uint32_t o, int slot) {
@@ -7761,31 +7772,77 @@ void PdDroneOwnerTick(uint8_t* base, float dt60) {
     ++m.throws;
     REXLOG_INFO("[drone] {}'s drone deployed (object {:08X}), mode {}", dr::NameOf(base, 0), obj,
                 m.mode == dr::Mode::kGuard ? "Guard" : "Patrol");
-    m.thrown = m.mode;
   } else if (!obj && m.obj) {
     REXLOG_INFO("[drone] {}'s drone is gone", dr::NameOf(base, 0));
   }
   m.prop = prop;
   m.obj = obj;
 
+  // Change Mode (PdDronePress): switches the drone out; with none out, the HUD says so.
+  if (m.press) {
+    m.press = false;
+    if (obj) {
+      m.mode = m.mode == dr::Mode::kGuard ? dr::Mode::kPatrol : dr::Mode::kGuard;
+      REXLOG_INFO("[drone] mode: {}", m.mode == dr::Mode::kGuard ? "Guard" : "Patrol");
+    } else {
+      dr::g_hud_none = 2.0f;
+      REXLOG_INFO("[drone] Change Mode: no drone out");
+    }
+  }
+
+  // Drones left: the clip only counts while the Drone is in the hands (a weapon put away
+  // returns its clip to the reserve). Empty, with no drone out, for a second (not the moment
+  // between the throw and the sentry): it leaves the inventory (PdDroneTick).
   const uint32_t hand = me + cw::kPlayerHands;
   const bool holding = int8_t(base[me + cw::kPlayerWeapon]) == dr::kWeapon;
-  if (holding) {
-    const dr::Mode mode = base[hand + 3] ? dr::Mode::kGuard : dr::Mode::kPatrol;  // gset.weaponfunc
-    if (mode != m.mode) {
-      REXLOG_INFO("[drone] mode: {}", mode == dr::Mode::kGuard ? "Guard" : "Patrol");
-      m.mode = mode;
-    }
-    // A throw takes a round from the clip (loadedammo[0], hand +544): keep one there, so the
-    // gun never runs dry and is never put away for being empty.
-    constexpr uint32_t kHandLoadedAmmo = 544;
-    if (int32_t(pl::LoadU32(base, hand + kHandLoadedAmmo)) < 1) pl::StoreU32(base, hand + kHandLoadedAmmo, 1);
+  const bool alive = GuestU32(base, me + pd::phantom::kPlayerIsDead) == 0;
+  const int32_t left = int32_t(pl::LoadU32(base, me + dr::kPlayerAmmoHeld + dr::kAmmoType * 4)) +
+                       (holding ? int32_t(pl::LoadU32(base, hand + dr::kHandLoadedAmmo)) : 0);
+  if (holding) m.owned = true;
+  m.empty_for = m.owned && alive && left <= 0 && !obj ? m.empty_for + dt : 0.0f;
+  if (m.empty_for > 1.0f && !m.remove) {
+    m.remove = true;
+    REXLOG_INFO("[drone] no drones left and none out: the Drone leaves the inventory");
   }
-  dr::g_hud_on = holding && GuestU32(base, me + pd::phantom::kPlayerIsDead) == 0;
+  dr::g_hud_on = (holding || obj) && alive;
   dr::g_hud_mode = int(m.mode);
   dr::g_hud_out = obj != 0;
+  dr::g_hud_left = left;
   const float destroyed = dr::g_hud_destroyed.load();
-  if (destroyed > 0.0f) dr::g_hud_destroyed = std::max(0.0f, destroyed - dt60 / 60.0f);
+  if (destroyed > 0.0f) dr::g_hud_destroyed = std::max(0.0f, destroyed - dt);
+  const float none = dr::g_hud_none.load();
+  if (none > 0.0f) dr::g_hud_none = std::max(0.0f, none - dt);
+}
+
+// sub_8220D220 (the Detonate press, on every PC for every player; main.cpp PdSwapPress's
+// hook) is about to set player `player`'s mine bit. For a Drone holder it is Change Mode: no
+// mine bit (returns true: clear it, so no remote mine goes off), and this PC's own player's
+// press is acted on in PdDroneOwnerTick.
+bool PdDronePress(uint8_t* base, uint32_t player) {
+  namespace pl = pd::player;
+  if (player > 7) return false;
+  const uint32_t p = pl::Player(base, int(player));
+  if (!p || int8_t(base[p + pd::custom::kPlayerWeapon]) != pd::drone::kWeapon) return false;
+  if (player == 0) pd::drone::g_mine.press = true;
+  return true;
+}
+
+// The empty Drone leaves this PC's player's inventory (PdDroneOwnerTick decided): out of the
+// hands first (the game's unarmed, weapon 1), then removed.
+void PdDroneRemoveEmpty(PPCContext& ctx, uint8_t* base) {
+  namespace pl = pd::player;
+  namespace dr = pd::drone;
+  dr::Mine& m = dr::g_mine;
+  const uint32_t me = pl::Player(base, 0);
+  if (!m.remove || !me) return;
+  if (int8_t(base[me + pd::custom::kPlayerWeapon]) == dr::kWeapon) {
+    PdPhantomEquip(ctx, base, 1);
+    return;
+  }
+  PdPhantomRemove(ctx, base, dr::kWeapon);
+  m.remove = false;
+  m.owned = false;
+  m.empty_for = 0.0f;
 }
 
 // Frees this PC's copy of `owner`'s drone as laptop_deploy frees the old sentry:
@@ -7975,7 +8032,6 @@ void PdDroneBrainTick(PPCContext& ctx, uint8_t* base, float dt60) {
     if (!b.streaming.empty()) PdDroneAttackSend(ctx, base, {me, dr::kStop, ""});  // the replaced one's
     b = {};
     b.obj = m.obj;
-    b.guard = m.thrown == dr::Mode::kGuard;
     b.throw_id = m.throws;
     m.flown = true;
     if (const uint32_t flight = pl::LoadU32(base, m.obj + dr::kObjProjectile)) {
@@ -8043,7 +8099,7 @@ void PdDroneBrainTick(PPCContext& ctx, uint8_t* base, float dt60) {
   const uint32_t owner_chr = owner ? ChrOfProp(base, pl::PropOf(base, owner)) : 0;
   const bool owner_alive = owner_chr && GuestU32(base, owner + pd::phantom::kPlayerIsDead) == 0 &&
                            pd::chr::IsLiveChr(base, owner_chr);
-  const bool guard = b.guard;
+  const bool guard = m.mode == dr::Mode::kGuard;  // live: Change Mode switches it
 
   // Guard: the owner's trail (a point every kTrailSeconds, at the drone's guard height).
   if (guard && owner_alive) {
@@ -8291,6 +8347,7 @@ void PdDroneTick(PPCContext& ctx, uint8_t* base) {
   last_frame = frame;
   const float dt60 = pl::LoadF32(base, pl::kGVars + 76);  // 60ths of a second this frame
   PdDroneOwnerTick(base, dt60);
+  PdDroneRemoveEmpty(ctx, base);
   // This PC's shots that hit drones: sparks there, and the hits to their owners.
   for (const pd::drone::Spark& sp : pd::drone::g_sparks) {
     RicoSparks(ctx, base, {sp.at.x, sp.at.y, sp.at.z}, {sp.dir.x, sp.dir.y, sp.dir.z},

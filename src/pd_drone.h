@@ -275,61 +275,147 @@ inline float AngleDiff(float from, float to) {
 inline std::map<std::string, Goal> g_goal;
 
 // ---- The weapon ------------------------------------------------------------------------
-// Weapon 0x46 (a key card's number, solo only), made from the Laptop Gun (14: its model,
-// hand position, animations and ammo). Both its functions are our own copies of the
-// Laptop's deploy throw (its secondary), which
-//   - make the sentry with the CamSpy's model (projectilemodelnum = kModel),
-//   - keep the gun in the hand (no FUNCFLAG_DISCARDWEAPON: the Remote Turret's finding:
-//     the throw then takes one round from the clip, loadedammo[ammoindex]),
-//   - are named Patrol (primary) and Guard (secondary).
-// The chosen function is the drone's mode: only the owner's PC needs it (it alone decides
-// the moves), so it is never sent.
+// Weapon 0x46 (a key card's number, solo only), made from the Slayer (25: its model, hand
+// position, animations and its clip of one; the user's choice, 2026-12-20: it looks like it
+// launches something). The remote mine's detonator sits in the left hand
+// (pd_custom_weapons.h). Its two functions are our own:
+//   - Deploy (primary): a copy of the Laptop's deploy throw (its secondary) that makes the
+//     sentry with the CamSpy's model (projectilemodelnum = kModel), with the Slayer shot's
+//     fire animation and noise; DISCARDWEAPON cleared, so the gun stays (the throw then takes
+//     its round from the clip, loadedammo[ammoindex]: the Remote Turret's finding).
+//   - Change Mode (secondary): a copy of the remote mine's Detonate (a special function:
+//     pressing it calls sub_8220D220 on every PC, as the Swap Mine's Teleport). The press
+//     sets no mine bit for a Drone holder (no remote mine goes off), and on the owner's PC
+//     it switches the drone between Patrol and Guard (main.cpp PdDronePress).
+// The mode is the owner's (only its PC decides the moves), so it is never sent.
 // The game's throw code only makes a sentry for weapon 14: its Laptop check sees 14 for the
 // Drone (PdHookDroneDeployCheck), on every PC (a remote throw is replayed with the
 // thrower's weapon number and function).
 constexpr uint8_t kWeapon = 0x46;
 constexpr uint8_t kLaptop = 14;
+constexpr uint8_t kSlayer = 25;
+constexpr uint8_t kRemoteMine = 34;
 constexpr uint16_t kTextName = 0x4CDE;    // L_GUN_222 "Comms Rider" (solo only)
-constexpr uint16_t kTextPatrol = 0x4CDA;  // L_GUN_218 "Data Uplink" (solo only)
-constexpr uint16_t kTextGuard = 0x4CDB;   // L_GUN_219 "President Scanner" (solo only)
+constexpr uint16_t kTextDeploy = 0x4CDA;  // L_GUN_218 "Data Uplink" (solo only)
+constexpr uint16_t kTextMode = 0x4CDB;    // L_GUN_219 "President Scanner" (solo only)
+constexpr uint16_t kTextDrones = 0x4CDF;  // L_GUN_223 (solo only): the plural, "Drones"
 inline const char* const kName = "Drone";
-inline const char* const kPatrolName = "Patrol";
-inline const char* const kGuardName = "Guard";
+inline const char* const kDeployName = "Deploy";
+inline const char* const kModeName = "Change Mode";
+inline const char* const kDronesName = "Drones";
 
 constexpr uint32_t kDefPrimary = 0x14;     // weapondef functions[0]
 constexpr uint32_t kDefSecondary = 0x18;   // weapondef functions[1]
 constexpr uint32_t kFuncCopySize = 0x70;
+constexpr uint32_t kSpecialSize = 0x20;    // struct funcdef_special (Detonate)
 constexpr uint32_t kFuncName = 0x04;       // u16 text id
 constexpr uint32_t kFuncAmmoIndex = 0x07;  // s8
+constexpr uint32_t kFuncNoise = 0x08;      // noisesettings*
+constexpr uint32_t kFuncFireAnim = 0x0C;   // guncmd* fire animation
 constexpr uint32_t kFuncFlags = 0x10;      // u32
 constexpr uint32_t kThrowModel = 0x14;     // s32 funcdef_throw.projectilemodelnum
 constexpr uint32_t kFlagDiscardWeapon = 0x00040000;
+constexpr uint32_t kFlagNoMuzzleFlash = 0x2000;
 
-inline uint32_t g_func_patrol = 0;
-inline uint32_t g_func_guard = 0;
+inline uint32_t g_func_deploy = 0;
+inline uint32_t g_func_mode = 0;
 
 template <typename Alloc>
 inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, Alloc alloc) {
   const uint32_t def = pl::LoadU32(base, weapons_table + kWeapon * 4);
   const uint32_t laptop = pl::LoadU32(base, weapons_table + kLaptop * 4);
-  const uint32_t deploy = laptop ? pl::LoadU32(base, laptop + kDefSecondary) : 0;
-  if (!def || !deploy) return;
-  const auto make = [&](uint16_t text) {
-    const uint32_t f = alloc(kFuncCopySize);
-    if (!f) return 0u;
-    std::memcpy(base + f, base + deploy, kFuncCopySize);
+  const uint32_t slayer = pl::LoadU32(base, weapons_table + kSlayer * 4);
+  const uint32_t mine = pl::LoadU32(base, weapons_table + kRemoteMine * 4);
+  const uint32_t throw_func = laptop ? pl::LoadU32(base, laptop + kDefSecondary) : 0;
+  const uint32_t rocket = slayer ? pl::LoadU32(base, slayer + kDefPrimary) : 0;
+  const uint32_t detonate = mine ? pl::LoadU32(base, mine + kDefSecondary) : 0;
+  if (!def || !throw_func || !rocket || !detonate) return;
+  const auto name = [&](uint32_t f, uint16_t text) {
     base[f + kFuncName] = uint8_t(text >> 8);
     base[f + kFuncName + 1] = uint8_t(text);
-    base[f + kFuncAmmoIndex] = 0;  // the Laptop's bullets (ammos[0]): one round a throw, kept topped up
-    // The throw keeps the Laptop's DISCARDWEAPON flag: one drone a pickup (the user's design,
-    // 2026-12-20), so the Drone leaves the hands once it is thrown.
-    pl::StoreU32(base, f + kThrowModel, kModel);
-    return f;
   };
-  g_func_patrol = make(kTextPatrol);
-  g_func_guard = make(kTextGuard);
-  if (g_func_patrol) pl::StoreU32(base, def + kDefPrimary, g_func_patrol);
-  if (g_func_guard) pl::StoreU32(base, def + kDefSecondary, g_func_guard);
+  g_func_deploy = alloc(kFuncCopySize);
+  if (g_func_deploy) {
+    std::memcpy(base + g_func_deploy, base + throw_func, kFuncCopySize);
+    name(g_func_deploy, kTextDeploy);
+    base[g_func_deploy + kFuncAmmoIndex] = 0;  // the clip (ammos[0]: the drones)
+    pl::StoreU32(base, g_func_deploy + kFuncNoise, pl::LoadU32(base, rocket + kFuncNoise));
+    pl::StoreU32(base, g_func_deploy + kFuncFireAnim, pl::LoadU32(base, rocket + kFuncFireAnim));
+    pl::StoreU32(base, g_func_deploy + kFuncFlags,
+                 (pl::LoadU32(base, g_func_deploy + kFuncFlags) & ~kFlagDiscardWeapon) | kFlagNoMuzzleFlash);
+    pl::StoreU32(base, g_func_deploy + kThrowModel, kModel);
+    pl::StoreU32(base, def + kDefPrimary, g_func_deploy);
+  }
+  g_func_mode = alloc(kSpecialSize);
+  if (g_func_mode) {
+    std::memcpy(base + g_func_mode, base + detonate, kSpecialSize);
+    name(g_func_mode, kTextMode);
+    pl::StoreU32(base, def + kDefSecondary, g_func_mode);
+  }
+}
+
+// Its ammo: a type of its own (the user's design: rockets never give drones). AMMOTYPE 0x1D
+// is used by no weapon (a scan of g_Weapons' ammo definitions: the Swap Mine took 0x1F,
+// Chronos 0x11), and types from 20 up never come in crates. A pickup gives one drone
+// (main.cpp PdHookPickupAmount); a player carries at most kCarryMost.
+constexpr uint32_t kDefAmmo = 0x1C;          // weapondef ammos[0]
+constexpr uint32_t kAmmoTypes = 0x825CDAA8;  // g_AmmoTypes, 12 bytes a type, +0 s32 capacity
+constexpr uint32_t kAmmoTypeSize = 12;
+constexpr uint32_t kAmmoType = 0x1D;
+constexpr int32_t kCarryMost = 3;
+constexpr uint32_t kHandLoadedAmmo = 544;    // a hand's s32 loadedammo[0] (its clip)
+constexpr uint32_t kPlayerAmmoHeld = 6096;   // the player's s32 ammoheldarr[type] (the reserve)
+constexpr uint32_t kEntryAmmoType = 1;       // the multiplayer table entry: its crates' ammo type
+constexpr uint32_t kEntryAmmoQuantity[2] = {2, 4};
+constexpr uint32_t kEntryFlags = 5;
+constexpr uint8_t kEntryGiveWeapon = 0x80;
+
+// Its ammo definition (already its own copy: pd_weapon_tuning.h OwnAmmo) gets the type, the
+// type a capacity, and its multiplayer table entry (`entry`, 0 if none) that type, no crate
+// and the give-weapon bit (as pd_swap.h InstallAmmo).
+inline void InstallAmmo(uint8_t* base, uint32_t weapons_table, uint32_t entry) {
+  const uint32_t def = pl::LoadU32(base, weapons_table + kWeapon * 4);
+  const uint32_t ammo = def ? pl::LoadU32(base, def + kDefAmmo) : 0;
+  if (!ammo) return;
+  pl::StoreU32(base, ammo + 0, kAmmoType);
+  const int16_t clip = int16_t((base[ammo + 8] << 8) | base[ammo + 9]);
+  pl::StoreU32(base, kAmmoTypes + kAmmoType * kAmmoTypeSize, uint32_t(std::max(kCarryMost - clip, 0)));
+  if (!entry) return;
+  base[entry + kEntryAmmoType] = uint8_t(kAmmoType);
+  for (const uint32_t q : kEntryAmmoQuantity) base[entry + q] = 0;  // no crate
+  base[entry + kEntryFlags] |= kEntryGiveWeapon;
+}
+
+// The ammo pickup message's names: a copy of `table` (an ammo-name table: rows of 16 bytes
+// {u32 ammo type, u16 singular, u16 plural, u8 determiners[5], 3 spare}, the first row's
+// type non-zero, ending with a 0 row) with the Drone's row first (the remote mine's row
+// with our texts). pd_swap.h BuildAmmoNames made the table the hook hands the game.
+constexpr uint32_t kRemoteMineAmmo = 0x0C;
+template <typename Alloc>
+inline uint32_t AddAmmoName(uint8_t* base, Alloc alloc, uint32_t table) {
+  constexpr uint32_t kRow = 16;
+  uint32_t rows = 0;
+  while (pl::LoadU32(base, table + rows * kRow) != 0 && rows < 120) ++rows;
+  const uint32_t out = alloc((rows + 2) * kRow);
+  if (!out) return table;
+  std::memset(base + out, 0, kRow);
+  for (uint32_t r = 0; r < rows; ++r) {
+    if (pl::LoadU32(base, table + r * kRow) == kRemoteMineAmmo) std::memcpy(base + out, base + table + r * kRow, kRow);
+  }
+  pl::StoreU32(base, out, kAmmoType);
+  base[out + 4] = uint8_t(kTextName >> 8);
+  base[out + 5] = uint8_t(kTextName);
+  base[out + 6] = uint8_t(kTextDrones >> 8);
+  base[out + 7] = uint8_t(kTextDrones);
+  std::memcpy(base + out + kRow, base + table, rows * kRow);
+  std::memset(base + out + (rows + 1) * kRow, 0, kRow);  // the end row
+  return out;
+}
+
+// How many drones this PC's player has left (the clip and the reserve).
+inline int32_t DronesLeft(const uint8_t* base, uint32_t player, uint32_t hand) {
+  return int32_t(pl::LoadU32(base, hand + kHandLoadedAmmo)) +
+         int32_t(pl::LoadU32(base, player + kPlayerAmmoHeld + kAmmoType * 4));
 }
 
 // ---- The rules (host settings, pd_drone_* in perfect_dark.toml) ------------------------
@@ -520,11 +606,13 @@ enum class Mode : uint8_t { kPatrol = 0, kGuard = 1 };
 
 struct Mine {
   uint32_t prop = 0, obj = 0;  // 0 = no drone out
-  Mode mode = Mode::kPatrol;    // the function selected while holding the Drone
-  Mode thrown = Mode::kPatrol;  // the out drone's: `mode` when it was thrown (the hand's
-                                // function flips as the Drone leaves it)
+  Mode mode = Mode::kPatrol;    // the drone's mode (Change Mode switches it; a new drone keeps it)
   uint32_t throws = 0;          // counts the throws (a new throw may reuse the object)
   bool flown = false;           // the brain has ended the out drone's flight
+  bool press = false;           // a Change Mode press waiting for the player tick
+  bool remove = false;          // the empty Drone leaves the inventory (PdDroneTick)
+  bool owned = false;           // this player had the Drone (since it last left)
+  float empty_for = 0.0f;       // seconds with no drones left and none out
 };
 inline Mine g_mine;
 
@@ -533,6 +621,8 @@ inline std::atomic<bool> g_hud_on{false};         // this PC's player holds the 
 inline std::atomic<int> g_hud_mode{0};            // the selected function (Mode)
 inline std::atomic<bool> g_hud_out{false};        // a drone of its is out (a throw replaces it)
 inline std::atomic<float> g_hud_destroyed{0.0f};  // seconds left to show "DRONE DESTROYED"
+inline std::atomic<float> g_hud_none{0.0f};       // seconds left to show "NO DRONE OUT"
+inline std::atomic<int> g_hud_left{0};            // drones left (the clip and the reserve)
 
 // Forget everything (a new level).
 inline void Reset() {

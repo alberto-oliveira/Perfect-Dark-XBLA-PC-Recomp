@@ -119,6 +119,7 @@ uint32_t PdPhantomBlastColour(const uint8_t* base, uint32_t exp, uint32_t colour
 uint32_t PdPhantomFireTable(PPCContext& ctx, uint8_t* base, uint32_t exp, uint32_t table);
 void PdPhantomWantFire(PPCContext& ctx, uint8_t* base);
 uint32_t PdSwapPickupAmount(const uint8_t* base, uint32_t obj, uint32_t rounds);
+bool PdDronePress(uint8_t* base, uint32_t player);
 uint32_t PdSlowChargeDrain(uint8_t* base, uint32_t hand, uint32_t loaded, uint32_t level);
 void PdSlowMoveClock(uint8_t* base);
 void PdSlowGunClock(uint8_t* base);
@@ -1402,6 +1403,10 @@ void PdHookPickupAmount(PPCRegister& r3, PPCRegister& r31) {
     r3.u64 = uint32_t(pd::phantom::g_rules.pickup_orbs);  // a Phantom pickup: pd_phantom_pickup_orbs
     return;
   }
+  if (r31.u32 != 0 && HookBase()[r31.u32 + 92] == pd::drone::kWeapon) {
+    r3.u64 = 1;  // a Drone pickup: one drone (its own ammo type, unknown to the game's table)
+    return;
+  }
   r3.u64 = PdSwapPickupAmount(HookBase(), r31.u32, r3.u32);  // unchanged unless a Swap Mine
 }
 
@@ -1901,8 +1906,9 @@ void PdHookCustomFireLocal(PPCRegister& r11) {
 // The Detonate press sub_8220D220 at `or r11,r7,r11` (r7 = the player's mine bit, r31 =
 // the player): a Swap Mine holder's press is a teleport (main.cpp PdSwapPress), not a
 // detonation.
+// A Drone holder's press is Change Mode (main.cpp PdDronePress), not a detonation either.
 void PdHookSwapPress(PPCRegister& r7, PPCRegister& r31) {
-  if (PdSwapPress(HookBase(), r31.u32)) r7.u64 = 0;
+  if (PdDronePress(HookBase(), r31.u32) || PdSwapPress(HookBase(), r31.u32)) r7.u64 = 0;
 }
 
 // player_die_by_shooter at `mr r28,r3` (r3 = the shooter): the swap credit.

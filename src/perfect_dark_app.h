@@ -5584,7 +5584,9 @@ class PerfectDarkApp : public rex::ReXApp {
     static const struct {
       uint16_t tid;
       const char* name;
-    } kDroneTexts[] = {{pd::drone::kTextPatrol, pd::drone::kPatrolName}, {pd::drone::kTextGuard, pd::drone::kGuardName}};
+    } kDroneTexts[] = {{pd::drone::kTextDeploy, pd::drone::kDeployName},
+                       {pd::drone::kTextMode, pd::drone::kModeName},
+                       {pd::drone::kTextDrones, pd::drone::kDronesName}};
     for (const auto& t : kDroneTexts) {
       const std::string text = std::string(t.name) + "\n";
       const bool ok = OverrideText(mem, t.tid, text.c_str());

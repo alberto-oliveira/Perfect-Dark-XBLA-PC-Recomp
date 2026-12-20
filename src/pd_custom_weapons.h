@@ -152,15 +152,15 @@ inline constexpr Weapon kList[] = {
     // model (make_phantom.py): first person 0x28F (mesh 0x290), third person and pickup 0x291
     // (mesh 0x292) as model 0x1A4 (a solo-only object, scale 409).
     {0x43, 0x18, 0x4CDC, "Phantom", 0, 0, 0, 0x18, 0x28F, 0x28F, 0x1A4, 0x291},
-    // The Drone (pd_drone.h): deploys a small flying drone (a Laptop sentry wearing the CamSpy's
-    // model) that patrols where it was deployed (primary, Patrol) or escorts its owner
-    // (secondary, Guard), and fires Laser-like beams at enemies. One drone a pickup: thrown, it
-    // leaves the hands. The Laptop Gun underneath (weapon 14: its ammo and throw), with two
-    // functions of its own (pd::drone::InstallFunctions); it looks like the N-Bomb (0x1F: a
-    // round throwable, not mistaken for a grenade on the floor). Number: a key card's (0x46,
-    // solo only); name: the Comms Rider's text (0x4CDE, solo only). Simulants don't use it
-    // (BotNever).
-    {0x46, 14, 0x4CDE, "Drone", 0, 0, 0, 0x1F},
+    // The Drone (pd_drone.h): launches a small flying drone (a Laptop sentry wearing the
+    // CamSpy's model) that patrols where it was deployed or escorts its owner, and fires
+    // Laser-like pulses at enemies. The Slayer underneath (weapon 25: its model, animations and
+    // clip of one), with the remote mine's detonator in the left hand (as the Detonator
+    // Crossbow: model file 0x393); functions of its own (pd::drone::InstallFunctions): Deploy
+    // (the Laptop's deploy throw) and Change Mode (the remote mine's Detonate). Its ammo is a
+    // type of its own: one drone a pickup. Number: a key card's (0x46, solo only); name: the
+    // Comms Rider's text (0x4CDE, solo only). Simulants don't use it (BotNever).
+    {0x46, 25, 0x4CDE, "Drone", kFuncMineDetonate, 34, 0x393, 0},
     // The Wraith Hands: what the ghost holds (pd_phantom.h), never a pickup and not in the
     // weapon slots. The Combat Knife underneath (0x1A): its slash, made the ghost's strong
     // punch. Number: a key card's (0x45, solo only); name: the Skedar Bomb's text (0x4CDD, solo
