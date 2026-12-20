@@ -26,6 +26,7 @@
 #include "pd_ragdoll.h"         // ragdolls
 #include "pd_mod_menu.h"        // the mod menu: the settings changed in game
 #include "pd_sim_profiles.h"    // character customization: per-simulant switches
+#include "pd_net_msg.h"         // the custom network message
 
 #include <bit>
 #include <rex/chrono/clock.h>
@@ -51,6 +52,11 @@
 // never need these; set pd_dev_hotkeys = true in perfect_dark.toml to enable.
 REXCVAR_DEFINE_BOOL(pd_dev_hotkeys, false, "PerfectDark",
                     "Enable developer diagnostic hotkeys (F1, F2, F5, F6, F8, F10-F12, End)");
+// TEMP_NETMSG: the custom network message probe (pd_net_msg.h). Changing
+// pd_temp_netmsg_send to N > 0 (test pipe `cvar`) sends one packet of N bytes from this PC;
+// pd_temp_netmsg_id is this PC's sender number in it.
+REXCVAR_DEFINE_INT32(pd_temp_netmsg_send, 0, "PerfectDark", "TEMP_NETMSG: send one probe packet of N bytes");
+REXCVAR_DEFINE_INT32(pd_temp_netmsg_id, 0, "PerfectDark", "TEMP_NETMSG: this PC's sender number");
 REXCVAR_DEFINE_BOOL(pd_frame_stats, false, "PerfectDark",
                     "Log presented frame rate and slow frames every five seconds (developer "
                     "aid for performance work)");
@@ -3665,7 +3671,7 @@ void PdSimsBotsTick(PPCContext& ctx, uint8_t* base) {
 // path, r31 = the chr, r28 = the aibot). The owner path has just set the simulant's
 // speeds (forwards 1 while it runs a path, sideways always 0); a simulant at a good
 // distance from a target it sees, standing to shoot, is moved sideways instead:
-// speedmultsideways = ±speed, with roty (the way it moves) set to theta (the way it
+// speedmultsideways = Â±speed, with roty (the way it moves) set to theta (the way it
 // faces) so the step is square to its aim. bot_update_lateral and the chr collision
 // then move it as they move a running simulant; the joined PCs see it move.
 void PdSimsMove(PPCContext& ctx, uint8_t* base, bool owner, uint32_t chr, uint32_t aibot) {
@@ -6954,6 +6960,38 @@ void PdSnipeTrailTick(PPCContext& ctx, uint8_t* base) {
   sniper::BuildTrailDots(base, r, frame, me, thermal);
 }
 
+// TEMP_NETMSG: the custom network message probe. Sends a packet when pd_temp_netmsg_send
+// changes (bytes i * 7 + id), and logs every packet that comes in, with a check of its bytes.
+void PdNetMsgProbeTick(PPCContext& ctx, uint8_t* base) {
+  namespace nm = pd::netmsg;
+  const int id = REXCVAR_GET(pd_temp_netmsg_id);
+  nm::g_sender = uint8_t(id);
+  static int last_send = 0;
+  const int want = REXCVAR_GET(pd_temp_netmsg_send);
+  if (want != last_send) {
+    last_send = want;
+    if (want > 0) {
+      std::vector<uint8_t> data(static_cast<size_t>(want));
+      for (size_t i = 0; i < data.size(); ++i) data[i] = uint8_t(i * 7 + id);
+      const int peers = nm::Send(ctx, base, 1, data.data(), data.size());
+      REXLOG_INFO("[netmsg] sent {} bytes (seq {}) from id {} to {} peer(s)", want, uint16_t(nm::g_seq - 1), id, peers);
+    }
+  }
+  nm::Drain([&](const nm::Packet& p) {
+    bool good = true;
+    for (size_t i = 0; i < p.data.size(); ++i) good = good && p.data[i] == uint8_t(i * 7 + p.sender);
+    REXLOG_INFO("[netmsg] got channel {} from id {} seq {}: {} bytes, {}", p.channel, p.sender, p.seq,
+                p.data.size(), good ? "pattern ok" : "PATTERN BAD");
+  });
+  static uint32_t last_total = 0;
+  const uint32_t total = nm::g_sent + nm::g_written + nm::g_write_full + nm::g_read + nm::g_short + nm::g_handled;
+  if (total != last_total) {
+    last_total = total;
+    REXLOG_INFO("[netmsg] counters: sent {} written {} write-full {} read {} short {} handled {}", nm::g_sent,
+                nm::g_written, nm::g_write_full, nm::g_read, nm::g_short, nm::g_handled);
+  }
+}
+
 void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   namespace pl = pd::player;
   const uint32_t player = pl::Player(base, 0);
@@ -6966,6 +7004,7 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   PdPhantomPlayerTick(ctx, base);  // the Phantom: orbs, the ghost, souls
   PdSnipeTrailTick(ctx, base);  // the sniper's heat trails (Thermal)
   PdMapMechanicsTick(ctx, base);  // custom maps: teleporters, jump pads, zones
+  PdNetMsgProbeTick(ctx, base);   // TEMP_NETMSG
 
   if (pl::g_track_frames > 0) {
     const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);

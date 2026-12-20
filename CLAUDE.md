@@ -126,6 +126,14 @@ This file describes the workflow for perfect dark modding using Claude Code. Som
 - Online first; simulants are welcome but must not hold back the mechanics.
 - Before a run, Claude checks that no `perfect_dark` process is left over from its last run.
 
+## Mechanics probes (2026-12-20)
+
+- Bottom-up weapon design: the mechanics are built and proven first, the weapons designed together later. Plan: `docs/plans/mechanics-probes.md` (research: `docs/research/mechanics-probes.md`), branch `mechanics-probes`, worked on in the main clone `F:\Workspace\git\pd` (test clients `F:\Workspace\pd-clients\pd-client`, `F:\Workspace\pd-clients\pd-client-2`).
+- Order: probes 1 (custom network message), 5 (shared function bit), 2 (vertical motion), 3 (zones), then the other research items in the order Claude sees fit.
+- Same testing rules as the aim sensitivity mod: Claude builds, runs test copies and scripted scenarios without asking, closes them with `Stop-Process -Name perfect_dark -Force`, commits each step once its scripted test passes, and goes through the steps without waiting for me. All my hands-on tests come at the end.
+- A custom characters crash fix (adf3533, "Outfits: drop the cached outfit models at lv_init") is on `arena-refresh`, not yet in `dev`: if a client crashes on leaving a match, that is the known crash.
+- Before a run, Claude checks that no `perfect_dark` process is left over from its last run.
+
 ## Ground-rules
 
 - While this project has been forked from another repository, this project is personal and UNDER NO CIRCUMSTANCES you should do anything that affects the project it has been forked from

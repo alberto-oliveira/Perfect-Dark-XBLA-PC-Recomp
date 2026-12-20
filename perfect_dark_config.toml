@@ -2149,3 +2149,25 @@ address = 0x82220CF0
 name = "PdHookSnipeGlass"
 registers = ["r31", "r30", "r27"]
 
+
+# ---- The custom network message (src/pd_net_msg.h) -------------------------------------
+# Ours rides on the Lift call message (type 46, 120 bytes): +112 = 0x5A marks it. Its write
+# sub_822B04C8 writes our bytes; its read sub_822B0418 is always replaced (a real lift
+# call is read exactly as the game does); its handle sub_822B0368 puts ours in the inbox.
+[[midasm_hook]]
+address = 0x822B04C8
+name = "PdHookNetMsgWrite"
+registers = ["r3", "r4"]
+return_on_true = true
+
+[[midasm_hook]]
+address = 0x822B0418
+name = "PdHookNetMsgRead"
+registers = ["r3", "r4"]
+return_on_true = true
+
+[[midasm_hook]]
+address = 0x822B0368
+name = "PdHookNetMsgHandle"
+registers = ["r3"]
+return_on_true = true

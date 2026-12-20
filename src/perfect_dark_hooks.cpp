@@ -30,6 +30,7 @@
 #include "pd_waypoints.h"       // rooms with more than 255 bot waypoints
 #include "pd_ragdoll.h"         // ragdolls
 #include "pd_sim_profiles.h"    // character customization: simulant names
+#include "pd_net_msg.h"         // the custom network message
 
 // main.cpp
 bool PdSkipArcadeLogo();
@@ -1637,6 +1638,26 @@ void PdHookSnipeShotSound(PPCRegister& r3, PPCRegister& r31) {
 }
 void PdHookSnipeRemoteShotSound(PPCRegister& r3, PPCRegister& r31) {
   PdSnipeShotSound(HookContext(), HookBase(), r31.u32, r3.u32);
+}
+
+// ---- The custom network message (pd_net_msg.h) ---------------------------------------
+// The Lift call message's write (sub_822B04C8), read (sub_822B0418) and handle
+// (sub_822B0368), at their entries: r3 = the message, r4 = the bit stream.
+bool PdHookNetMsgWrite(PPCRegister& r3, PPCRegister& r4) {
+  bool ok = false;
+  if (!pd::netmsg::OnWrite(HookContext(), HookBase(), r3.u32, r4.u32, &ok)) return false;
+  r3.u64 = ok ? 1 : 0;
+  return true;
+}
+bool PdHookNetMsgRead(PPCRegister& r3, PPCRegister& r4) {
+  pd::netmsg::OnRead(HookContext(), HookBase(), r3.u32, r4.u32);
+  r3.u64 = 1;
+  return true;  // the game's read is always replaced (OnRead repeats it for a real lift call)
+}
+bool PdHookNetMsgHandle(PPCRegister& r3) {
+  if (!pd::netmsg::OnHandle(HookBase(), r3.u32)) return false;
+  r3.u64 = 1;
+  return true;
 }
 
 // ---- Test tools (pd_player.h) ------------------------------------------------------

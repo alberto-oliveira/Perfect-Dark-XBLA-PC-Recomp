@@ -1,0 +1,356 @@
+# Mechanics probes: static research (2026-12-19)
+
+Four mechanics that would open up new custom weapons, researched from the code
+only (generated asm, the XEX image, the N64 decomp, the SDK). Nothing here has
+been tried in game yet: every "open" item needs an in-game probe later.
+
+Order of the research: 1 custom network message, 5 more second-function slots,
+2 vertical motion and per-player gravity, 3 zones each player applies to itself.
+
+---
+
+## 1. A custom network message
+
+**Why:** today a client can only reach other PCs through something the game
+already sends (a hit's few flag bits, a detonate press, a throw). Effects that
+are not tied to a hit (zones, buffs, "I teleported", "start a storm here") have
+no channel. The host can send settings (host blobs), but nothing goes the other
+way.
+
+### What the game's messages are
+
+XBLA's network code is C++. A message is a heap object: a 112-byte base
+(constructor sub_822D7A88) plus the message's own fields, with a vtable. The
+game's own messages are types 27-46; the names are in the image:
+
+| Type | Name | Create function | Size |
+|---|---|---|---|
+| 27 | Kill Message | 0x82297DA8 | |
+| 28 | Tracer Message | 0x82296268 | |
+| 29 | Explosion Message | 0x822962E0 | |
+| 30 | Projectile Message | 0x82296350 | |
+| 31 | Damage Message (to the victim's machine) | 0x822963C8 | 144 |
+| 32 | Damage Reacion Message (to everyone else) | 0x82296440 | 136 |
+| 33 | Door Activation Message | 0x822964C0 | 120 |
+| 34-40 | Prop pickup / Drop / Destroy / Request pickup / Allow / Deny / Fade Prop | | |
+| 41 | Player Input msg | 0x82296630 | |
+| 42 | StateCRC msg | 0x822966A0 | 128 |
+| 43 | ExplodeRocket msg | 0x82296708 | |
+| 44 | Bot command Message | 0x82296750 | 136 |
+| 45 | Kick Player msg | 0x822967D0 | |
+| 46 | Lift call msg | 0x82296848 | 120 |
+
+- The table comes from sub_82297FC0, slot 13 of the game's network-object vtable
+  (0x8201B440): for a type number in r5 it fills a 28-byte descriptor
+  {type, create function, flag, byte, name}. Types below 27 belong to the network
+  library itself.
+- Message vtable slots (seen on the Damage Message, vtable 0x8201B644): 1 = type
+  number (`li r3,31`), 20 = write, 21 = read, 25 = handle. Damage: write
+  sub_822AEB48, read sub_822AE650, handle sub_822AE858.
+- Fields are BIT-PACKED. Write = sub_823246E8(stream, value, bits) (returns 0 when
+  the buffer is full), read = sub_82324910(stream, bits) (value in r3).
+  Stream = {u32 bit position +0, u32 byte position +4, u8* buffer +8,
+  u32 capacity in bytes +12}; sub_823246D8 = capacity in bits, sub_823246C0 = bits
+  used. Every read checks the bits left first, so a message knows its own end.
+
+### How a message is sent (Lift call, sub_822931C8; Damage, sub_822ABD68)
+
+```
+net = *(u32*)0x826646D4
+if sub_82283D20(net):                         // networked
+  for each node in the peer list (net+636 .. net+660; the Damage send walks net+668 .. net+692):
+    peer = node+16
+    if peer->vtable[5](peer):                 // peer usable
+      msg = sub_82531038(size)                // operator new
+      ctor(msg, fields...)                    // Lift: sub_822B03C8(msg, byte)
+      sub_822C7EB0(msg, 300, -1)              // delivery options (Damage uses 500)
+      id = sub_8234E510(peer)
+      sub_822D81F0(net, msg, id, 0 or 1)      // send; the r6 flag is unknown
+    advance: sub_822ABA78(&iterator)
+```
+
+The Damage send puts a type-31 message on the victim's machine and a type-32
+on every other machine itself. So the shooter's PC sends to bystanders
+directly, which suggests every PC is connected to every other PC (a mesh), not
+a host-only star (open).
+
+### Design: ride on the Lift call message (46)
+
+The Lift call carries two bytes: +112 (a flag, written as 8 bits, read back as
+0/1) and +113 (the lift number).
+
+- Write sub_822B04C8: writes +112 (8 bits) then +113 (8 bits).
+- Read sub_822B0418: reads both (stores +112 as a bool).
+- Handle sub_822B0368: looks the lift up from +113 (sub_82292DB8 / sub_82292E60)
+  and calls it (sub_82215A28) when found.
+
+Plan:
+1. **Send** (native, same loop as above): build a real Lift call message with
+   +112 = a magic byte (e.g. 0x5A; vanilla only sends 0/1, to verify) and
+   +113 = a ticket number in our own outgoing table (256 entries, a ring), which
+   holds the payload.
+2. **Write hook** at sub_822B04C8's entry (return_on_true): for the magic, write
+   the magic, the ticket and then the payload's bytes through sub_823246E8. The
+   payload stays in the ring for some seconds, because a message may be sent again.
+3. **Read hook** at sub_822B0418's entry (return_on_true): peek at the next
+   8 bits in the stream (native copy of sub_82324910's logic, without moving
+   on). For the magic, read the whole payload into a native inbox, mark the
+   message as ours and return. Otherwise let the game read it.
+4. **Handle hook** at sub_822B0368's entry (return_on_true): for our message,
+   return 1 without touching any lift.
+5. The inbox is drained on the game thread (PdTestPlayerTick), with a mutex.
+
+Payload: {u8 channel (which mod), u8 sender MP number, u16 sequence, up to
+~48 bytes of data}. Each mod gets a channel, the same way host blobs get keys.
+Keep each message small: we don't know the buffer's capacity yet.
+
+Cost: 3 hooks + one header (`pd_net_msg.h`), similar in size to the host-blob
+helpers.
+
+### The fallback: an SDK channel
+
+`rexglue-sdk/src/kernel/xam/xam_netplay.cpp` already answers "PDBQ" blob
+queries on UDP 3076 (or through the relay). Clients poll every 500 ms, and the
+host only ever replies. We could add "post" packets (any PC to the host, which
+forwards them to every PC that has polled recently). It is independent of the
+game, but it is an SDK patch with a hop through the host, and it is not tied to
+the game's frames. Use it only if the game-message route fails.
+
+### In-game result (2026-12-20): WORKS (`src/pd_net_msg.h`, scenario `netmsg-probe`)
+
+3 copies, each sent 8, 48 and 200 bytes in turn:
+
+- **Mesh:** every PC has 2 usable peers, so a client sends straight to the other client.
+  (Each PC's peer map also holds one entry that is not usable, its own or the
+  session's, with another vtable; the usable check skips it.)
+- Every packet arrived **once**, bytes intact ("pattern ok"), 200 bytes with no trouble
+  (the game grows the buffer: sub_821D27B0 before each write). The game writes each
+  message twice (once to measure it, then for real), so `written` counts double `sent`.
+- No vanilla lift was touched (Felicity has none; vanilla lift calls only carry small
+  stop numbers, never 0x5A).
+- **Trap found:** a send made from our code runs the message's write (our hook) at
+  once, inside the call. A hook takes the thread's own context, so calling guest
+  functions on a COPY of the context (our usual `PPCContext call = ctx`) leaves the real
+  one with a stale stack pointer, and the hook's calls overwrote the live frames (a
+  crash in sub_822D8140). `Send` therefore calls on the thread's own context and puts
+  every register back at the end. **Rule for any native call chain that can reach one
+  of our hooks: call on the real context, not a copy.**
+
+Still open: what the r6 flag of sub_822D81F0 and the (300, -1) of sub_822C7EB0 mean
+(we copy the lift's). Ordering between packets looked right in this test.
+
+### Open (from the static research)
+
+- Does a client's peer list hold the other clients (mesh), or only the host?
+  (Log the number of peers on each PC in a 3-copy match.)
+- What does vanilla put in Lift +112 (sent from sub_82215A28's call with r5)?
+  Is 0x5A safe?
+- What do the r6 flag of sub_822D81F0 and the (300/500, -1) of sub_822C7EB0
+  mean (reliable/ordered, timeout)? Can a message arrive twice or out of order?
+- How many payload bytes fit before sub_823246E8 returns 0?
+- Do Lift call messages flow during a match on maps with no lift? (The handler
+  should never see ours anyway.)
+
+---
+
+## 5. More second-function slots
+
+**Today:** each custom weapon takes one spare bit of gunfuncs (player config
++199, 6 bytes, bit = weapon − 1, weapons 36-48). The registry has 8 custom
+weapons (bits 36-43), so **5 are left** (`static_assert` in
+`src/pd_custom_weapons.h`). The bytes after +205 are the handicap, so the
+array can't grow. Every vanilla weapon 1-35 has a second function (checked in
+g_Weapons), so no vanilla bit is free.
+
+### Finding: only the HELD weapon's bit is ever read
+
+Each function-bit site we hook (the PdHookCustomFuncBit sites in
+perfect_dark_config.toml) works out its bit from **player+5544, the held
+weapon**:
+
+- input/toggle sub_820F2988, sub_8217D148, sub_8217E4E0, sub_821775F0;
+- the gun tick and its network send sub_821807A0 (it sends `held weapon | 0x80`);
+- the weapon wheel sub_82197AD8 / sub_82197E98.
+
+The one exception is inv_remove_item sub_82106FE8 (0x82107044), which clears
+the bit of the weapon being removed. Keep-gun-function already skips that clear.
+
+On other PCs only the held weapon's function matters: the receiver writes the
+sent function into its copy of the held weapon's bit (PdHookGunFuncSyncWeapon,
+0x82180B68).
+
+### Design: one shared bit, with each weapon's choice kept natively
+
+- All NEW custom weapons share one spare bit (e.g. bit 44). The existing 8 keep
+  their own, so nothing changes for them.
+- A native table remembers each local player's choice for each custom weapon.
+- When the held weapon changes, the choice of the weapon being put away goes
+  into the table, and the choice of the new one goes into the shared bit. The
+  hook point is the equip: bgun_equip_weapon sub_82172258, or where player+5544
+  is written.
+- Keep-gun-function's rules carry over: the table is kept through deaths and
+  cleared at lv_init, as the bits are.
+
+This gives as many custom weapons as we want for the cost of one bit.
+
+### Open
+
+- Whether any game code reads the bit in the frame the held weapon changes,
+  before our equip hook runs (one frame with the wrong function at worst).
+- Simulants keep their functions elsewhere (bot code), so they are not
+  affected.
+
+Other limits on the number of custom weapons, unchanged: weapon numbers (plenty
+of solo-only items left), names (any text, OverrideText), model numbers and
+texture slots (ledger in custom-weapons.md), and ammo (crates only carry types
+1-19; Dart 0x11 is the only unused one).
+
+---
+
+## 2. Vertical motion and per-player gravity
+
+### The fall code (walk tick sub_821032A0, N64 bwalk; current player in r11 = g_Vars+1188)
+
+Player fields: +116 feet (vv_manground), +120 ground under the player
+(vv_ground), +128 **vertical speed** (units per 60th of a second, **positive =
+up**), +48/+52 = falling flag and start frame.
+
+```
+0x82103970  if ground(+120) >= feet(+116): skip                      // standing: no fall code
+0x82103980  v = +128
+0x82103984  gravity = 0.2778 (f32 0x82002C7C, loaded at 0x821039BC)
+            or 1.3889 (0x82002C80, at 0x821039B0) when *(0x82665504) != 0
+            and player+7060 == player+7068 == 0                        // unknown special case
+0x821039C8  v' = v - dt * gravity                                     // dt = g_Vars+76
+            y' = feet + (v + v') * dt * 0.5
+            if y' < ground: land (y' = ground, landing speed from 0.5556)
+0x82103A1C  sub_821023B0(y' - feet) tries the move:
+            ok      -> feet = y' (0x82103A2C), +128 = v' (0x82103A34);
+                       falling more than 240 frames -> player_die (0x82103A68 -> 0x82103B44)
+            blocked -> +128 = 0 (0x82103B1C): a ceiling stops the rise;
+                       a GEOFLAG_DIE floor kills (0x82103AE0..0x82103B0C)
+```
+
+### What this gives
+
+- **Launch upward:** on the player's own PC, lift the feet a little above the
+  ground (+116 = ground + ~30) and set +128 = the speed. The fall code then
+  makes the arc itself. The Swap Mine's mid-air teleports already showed that
+  feet above the ground make a fall start the next frame. Rough numbers: speed
+  v gives a peak of about v²/(2 × 0.2778); v = 10 gives about 180 units (a
+  bit more than eye height), and v = 20 about 720 units.
+- **Per-player gravity:** a midasm hook at 0x821039C0 (f13 = gravity, r11 =
+  the player) can scale f13 per player: low gravity (floaty), heavy (fast fall).
+  Float registers work in our hooks (the Stream range hook uses f27).
+- **Hovering or slow falls:** a gravity of ~0 stops the fall. The 240-frame fall
+  death must then be held off: refresh +52 (the fall start frame) while the
+  effect lasts, or a hook at 0x82103A68.
+- **Push with a vertical part:** the player-hit replay on the victim's PC
+  (sub_821274A0, where the knockback is already scaled for the Push Gun idea) can
+  also set +128. Today's knockback (+388/+396) is horizontal only.
+- **Online:** movement is computed on the player's own PC and the position is
+  synced, so other PCs see the arc (smoothed). Nothing extra to send.
+
+### Open
+
+- Whether the step-down snap (0x821036E8..0x82103754, which moves the feet down
+  a small step while walking) pulls a launched player back to the floor before
+  the fall code runs. Starting ~30 units up should avoid it.
+- The special gravity case (0x82665504, player+7060/+7068) is unknown; check it
+  never applies in multiplayer.
+- Simulants fall with the character code (chr tick), not this walk tick:
+  launching or changing gravity for them needs its own research.
+
+---
+
+## 3. Zones each player applies to itself
+
+**Idea:** a zone is a position, a radius, a type, an owner and a lifetime. Every
+PC checks its OWN player against every zone each frame and applies the effect
+to itself. The host does the same for the simulants it runs. The victim's PC is
+the authority on "am I inside", so only the zone itself has to be synced, never
+the effect.
+
+### Already proven
+
+- Effects applied on one's own PC: slow move/aim/fire (Chronos clocks), haste,
+  shield, cloak on/off (chr_uncloak_temporarily sub_82108B90), blur, X-ray, damage
+  over time WITH kill credit (chr_damage_by_dizziness sub_8212DD90 from
+  PdTestPlayerTick, as Chronos' poison).
+- The same effects on simulants from the host (Chronos parity on bots).
+- Line of sight for "not through walls": sub_820E4E88 (flags 0x23), as the Swap
+  Mine's safety check. Rooms: bg_find_rooms_by_pos sub_820D56C8.
+
+### How a zone gets to every PC
+
+1. **The custom message (probe 1):** the owner sends {type, position, radius,
+   frames left}. This is the most general way.
+2. **A sticky thrown object:** thrown weapon objects land at identical spots with
+   identical sync ids on every PC (Swap Mine). The zone follows the object and
+   ends when it is destroyed. This works today, with no new channel.
+3. **The vanilla N-Bomb storm** (next section).
+
+### A vanilla zone: the N-Bomb (found for this probe)
+
+The N-Bomb is a complete zone the game already has:
+
+- g_Nbombs 0x8262E358: 6 entries of 44 bytes, age240 at +12 (-1 = free);
+  g_NbombsActive 0x8262E460.
+- nbomb_create_storm = sub_82162B28(pos r3, ownerprop r4). It has two callers:
+  the weapon tick sub_82214A40 (a landed bomb) and **the Explosion message
+  receiver sub_822AFA30**, so a storm already reaches every PC through the game's
+  own explosion message.
+- Tick chain: nbombs_tick sub_82162898 (from sub_8218C580) -> nbomb_tick
+  sub_821626E8 -> nbomb_inflict_damage sub_82162408.
+- nbomb_inflict_damage (N64 nbomb.c): it lists the rooms touched by the dome's
+  box, flashes their lights (sub_821548A8), walks the props in them
+  (sub_821FA528), and hits every character closer than the radius with
+  chr_damage_by_dizziness (owner credited) and uncloaks it.
+- Dome render: player render sub_820FC6E0 -> sub_82162DA8. Level init
+  sub_821623C0, level tick sub_82162AB8.
+- Lifetime: age240 grows by about 1 per 60th of a second; the radius grows to
+  500 over 80, and the storm ends at 370 (about 6 s).
+
+So a custom zone could **borrow the N-Bomb storm as its visual and its sync**:
+create it with sub_82162B28 (owner = the zone's owner), mark that g_Nbombs entry
+as ours, and replace the damage pass (hook at sub_82162408's entry) with our
+own effect for our entries. The radius and lifetime can be changed by writing
+the entry. The dome, the light flash and the rumble sound come for free.
+
+### Visuals for zones without the N-Bomb
+
+- Our own world beams (the Carom's pool, drawn on every PC): a ring on the floor
+  or a column.
+- Smoke: N64 smoke_create(pos, rooms, type), 22 types (SMOKETYPE_* in
+  constants.h); its XBLA address hasn't been looked up yet.
+- Harmless explosions (type 2, as the Phantom's burst) for start and end.
+- ImGui markers (the sonar's code) for a HUD outline.
+
+### Open
+
+- **N-Bomb damage online:** every PC runs nbomb_inflict_damage for every
+  character in the dome. Does a remote player get hit once (by its own PC) or
+  several times (once from each PC, like the old poison bug)? This needs a
+  probe before relying on it; for our own effects the damage pass is replaced
+  anyway.
+- What decides whether the Explosion message carries a storm (sub_822AFA30's
+  branch to sub_82162B28).
+- Whether nbomb_create_storm can be called from our code at any time (sound
+  handles, room lists).
+- Smoke's XBLA address and whether it syncs (probably not: draw it per PC).
+
+---
+
+## What the four probes add up to
+
+| Probe | Result | Needs to work | Cost |
+|---|---|---|---|
+| 1 Custom message | Feasible: ride on the Lift call message, 3 hooks | in-game probe: topology, magic, size | small-medium |
+| 5 Function slots | Feasible: one shared bit + a native table | one equip hook | small |
+| 2 Vertical/gravity | Feasible: +128 speed and a gravity hook at 0x821039C0 | launch probe (snap), fall-death timer | small |
+| 3 Zones | Feasible: self-applied effects already proven; sync via 1, sticky objects or the N-Bomb storm | N-Bomb online probe | medium (depends on 1) |
+
+A good order for the in-game probes when the PC is free: 1 (one message each
+way, logged on 3 copies), then 2 (a launch and a gravity change), then the
+N-Bomb probe for 3. Probe 5 needs no probe of its own: it is tested with the
+first new custom weapon.
