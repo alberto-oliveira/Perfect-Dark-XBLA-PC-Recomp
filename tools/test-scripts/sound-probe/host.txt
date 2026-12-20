@@ -1,0 +1,22 @@
+# Scenario "sound-probe" (sounds at a point, TEMP_SOUND, pd_sound.h): 2 copies. Runs
+# after lobby-host.txt. The host plays three ricochets at (or near) the client; every PC
+# plays each one at that point and logs ps_create's id ([sound] ... id N, -1 = failed).
+# Whether it sounds right (direction, distance, muffled through walls) is a hands-on.
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+waitsignal placed 1 30
+tp near Zqclient 300
+wait 500
+cvar pd_temp_sound 0x80B0,Zqclient
+wait 1000
+cvar pd_temp_sound 0x80B1,Zqclient,200,0
+wait 1000
+cvar pd_temp_sound 0x80B2,Zqhost
+wait 1500
+signal done
+log sound-probe: END

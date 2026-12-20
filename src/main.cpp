@@ -30,6 +30,7 @@
 #include "pd_motion.h"          // launching players
 #include "pd_zones.h"           // zones each PC applies to its own player
 #include "pd_status.h"          // status effects on a player
+#include "pd_sound.h"           // sounds at a point, on every PC
 
 #include <bit>
 #include <rex/chrono/clock.h>
@@ -66,6 +67,7 @@ REXCVAR_DEFINE_STRING(pd_temp_zone, "", "PerfectDark", "TEMP_ZONE: type,radius,s
 // (pd_status.h; type 1 invert, 2 jam, 3 blind, 4 shield) when it changes.
 REXCVAR_DEFINE_STRING(pd_temp_status, "", "PerfectDark", "TEMP_STATUS: type,seconds,amount,gamertag");
 REXCVAR_DEFINE_STRING(pd_temp_chain, "", "PerfectDark", "TEMP_CHAIN: gamertag hit,radius,damage,jumps");
+REXCVAR_DEFINE_STRING(pd_temp_sound, "", "PerfectDark", "TEMP_SOUND: sound,gamertag[,dx,dz]");
 // TEMP_NETMSG: the custom network message probe (pd_net_msg.h). Changing
 // pd_temp_netmsg_send to N > 0 (test pipe `cvar`) sends one packet of N bytes from this PC;
 // pd_temp_netmsg_id is this PC's sender number in it.
@@ -7501,6 +7503,49 @@ void PdStatusTick(PPCContext& ctx, uint8_t* base) {
   }
 }
 
+// Play a sound at a point on this PC (pd_sound.h): ps_create (sub_8222B0E8) with no prop,
+// the point and the rooms it is in, as a bullet's ricochet is played (sub_821F8A50).
+// Arguments: r3 handle (0), r4 prop (0), r5 sound, r6/r7 -1, r8/r9 flags (0), r10 type
+// (0); on the stack: pos at 84(r1), rooms at 100(r1), room at 108(r1); f1 volume and
+// f2-f4 distances -1 (the sound's own). On the thread's REAL context (sounds may reach
+// our hooks), its stack pointer moved under scratch memory. Returns the sound's id, or -1.
+int PdPlaySoundAt(PPCContext& ctx, uint8_t* base, const pd::sound::At& a) {
+  namespace pl = pd::player;
+  const RicoScratch s(ctx);
+  const uint32_t rooms = RicoRoomsAt(ctx, base, s, {a.x, a.y, a.z});  // s.from = the point
+  const PPCContext saved = ctx;
+  ctx.r1.u64 = s.Stack() - 0x200;
+  const uint32_t sp = ctx.r1.u32;
+  pl::StoreU32(base, sp + 84, s.from);
+  pl::StoreU32(base, sp + 100, rooms);
+  pl::StoreU32(base, sp + 108, uint32_t(-1));
+  ctx.r3.u64 = 0;
+  ctx.r4.u64 = 0;
+  ctx.r5.u64 = a.sound;
+  ctx.r6.s64 = -1;
+  ctx.r7.s64 = -1;
+  ctx.r8.u64 = 0;
+  ctx.r9.u64 = 0;
+  ctx.r10.u64 = 0;
+  ctx.f1.f64 = -1.0;
+  ctx.f2.f64 = -1.0;
+  ctx.f3.f64 = -1.0;
+  ctx.f4.f64 = -1.0;
+  sub_8222B0E8(ctx, base);  // ps_create
+  const int id = int16_t(ctx.r3.u32 & 0xFFFF);
+  ctx = saved;
+  return id;
+}
+
+// A sound at a point for every PC: played here, and sent to the others.
+void PdSoundSend(PPCContext& ctx, uint8_t* base, const pd::sound::At& a) {
+  const int id = PdPlaySoundAt(ctx, base, a);
+  const std::vector<uint8_t> data = pd::sound::Encode(a);
+  const int peers = pd::netmsg::Send(ctx, base, pd::sound::kChannel, data.data(), data.size());
+  REXLOG_INFO("[sound] {:04x} at {:.0f} {:.0f} {:.0f}: id {} here, sent to {} peer(s)", a.sound, a.x, a.y, a.z, id,
+              peers);
+}
+
 // TEMP_NETMSG: the custom network message probe. Sends a packet when pd_temp_netmsg_send
 // changes (bytes i * 7 + id), and logs every packet that comes in, with a check of its bytes.
 void PdNetMsgProbeTick(PPCContext& ctx, uint8_t* base) {
@@ -7516,6 +7561,27 @@ void PdNetMsgProbeTick(PPCContext& ctx, uint8_t* base) {
       for (size_t i = 0; i < data.size(); ++i) data[i] = uint8_t(i * 7 + id);
       const int peers = nm::Send(ctx, base, 1, data.data(), data.size());
       REXLOG_INFO("[netmsg] sent {} bytes (seq {}) from id {} to {} peer(s)", want, uint16_t(nm::g_seq - 1), id, peers);
+    }
+  }
+  {  // TEMP_SOUND: the probe's switch (a sound at a named player, moved by dx, dz)
+    static std::string last_sound;
+    const std::string want = REXCVAR_GET(pd_temp_sound);
+    if (want != last_sound) {
+      last_sound = want;
+      std::string spaced = want;
+      std::replace(spaced.begin(), spaced.end(), ',', ' ');
+      std::istringstream in(spaced);
+      std::string sound, who;
+      float dx = 0, dz = 0;
+      if (in >> sound >> who) {
+        in >> dx >> dz;
+        const int n = pd::player::PlayerByName(base, who);
+        const uint32_t prop = n >= 0 ? pd::player::PropOf(base, pd::player::Player(base, n)) : 0;
+        if (prop) {
+          const pd::player::Vec p = pd::player::LoadVec(base, prop + pd::player::kPropPos);
+          PdSoundSend(ctx, base, {uint16_t(std::stoul(sound, nullptr, 0)), p.x + dx, p.y, p.z + dz});
+        }
+      }
     }
   }
   nm::Drain([&](const nm::Packet& p) {
@@ -7534,6 +7600,13 @@ void PdNetMsgProbeTick(PPCContext& ctx, uint8_t* base) {
       pd::zones::g_zones.push_back(z);
       REXLOG_INFO("[zones] zone from {}: type {} at {:.0f} {:.0f} {:.0f} radius {:.0f} for {:.1f} s, strength {:.2f}",
                   z.owner, z.type, z.x, z.y, z.z, z.radius, z.life60 / 60.0f, z.strength);
+      return;
+    }
+    if (p.channel == pd::sound::kChannel) {
+      pd::sound::At a;
+      if (!pd::sound::Decode(p.data, &a)) return;
+      const int id = PdPlaySoundAt(ctx, base, a);
+      REXLOG_INFO("[sound] {:04x} at {:.0f} {:.0f} {:.0f} from id {}: id {}", a.sound, a.x, a.y, a.z, p.sender, id);
       return;
     }
     if (p.channel == pd::status::kChannel) {

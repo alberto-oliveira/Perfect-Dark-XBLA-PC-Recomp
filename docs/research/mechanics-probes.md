@@ -526,3 +526,30 @@ under scratch memory (a death runs our hooks).
 - No visual yet: the arc between the players. The Carom LX's beams are drawn per PC, so
   the chain's points would go in the packet (or every PC works out the same chain).
 - Simulants in the chain (the host runs them): not done.
+
+## Sounds at a point (12)
+
+### In-game result (2026-12-20): WORKS in the log (`src/pd_sound.h`, main.cpp PdPlaySoundAt, scenario `sound-probe`); the sound itself is for the hands-on
+
+`ps_create` is **sub_8222B0E8** (N64 propsnd.c, 91 callers). It takes 15 arguments:
+
+- r3 handle, r4 prop, r5 sound, r6/r7 -1, r8/r9 flags, r10 type;
+- on the stack: pos at 84(r1), vol in f1, rooms at 100(r1), room at 108(r1);
+- distances in f2-f4 (-1 for the sound's own).
+
+It returns the sound slot's id (s16; -1 = none). The entries are 120 bytes at
+*0x82643B68, 30 or 40 of them. A bullet's impact (sub_821F8A50) plays its ricochet with
+prop 0, a point and its rooms. sub_8222A4C8 picks one of the ricochets 0x80B0-0x80B5.
+
+A sound for every PC is a packet on channel 5, {u16 sound, f32 x y z}. Each PC finds the
+point's rooms (RicoRoomsAt) and calls ps_create on the real context.
+
+- Three ricochets at the client, at a point 200 to its side, and at the host: both PCs
+  played each one (slot id 8, reused once a sound ended) at the same point.
+- **Hands-on:** do they fade with distance, come from the right side, and sound muffled
+  through walls? (Scripted copies are muted.)
+
+### Open
+
+- A table of useful sound numbers (footsteps, gunshots, a reload) for decoys (13).
+- Sounds that follow a prop (r4 = the prop, no pos) for something moving.
