@@ -7117,6 +7117,67 @@ void PdPlaceZone(PPCContext& ctx, uint8_t* base, const pd::zones::Zone& z) {
               z.type, z.x, z.y, z.z, z.radius, z.life60 / 60.0f, z.strength, peers);
 }
 
+// Dark zones (pd_zones.h kDark), every PC, once a frame: the rooms the dark zones touch
+// have their lights switched off, and the ones they no longer touch switched back on.
+// room_set_lights_on (sub_821524B0, N64 dlights.c) is what a light switch calls: it sets
+// each healthy light of the room on or off, the room's ROOMFLAG_LIGHTSOFF (0x2000) and
+// ROOMFLAG_LIGHTS_DIRTY (0x100, the lighting is worked out again). The port already draws
+// such rooms dark (pd_dark_room_visibility).
+// The rooms: g_Rooms (pointer at 0x82629620), 140 bytes each as the N64's struct room:
+// +0 flags (u16), +8 light count (s8), +10 first light (s16), +0x18 bbmin, +0x24 bbmax,
+// +0x30 centre (f32 x y z; found in game: differs from the N64 struct).
+constexpr uint32_t kRoomsPtr = 0x82629620;
+constexpr uint32_t kRoomSize = 140;
+constexpr uint16_t kRoomLightsOff = 0x2000;
+
+void PdRoomSetLights(PPCContext& ctx, uint8_t* base, int16_t room, bool on) {
+  PPCContext call = ctx;  // a leaf function: no stack, no hooks
+  call.r3.u64 = uint64_t(int64_t(room));
+  call.r4.u64 = on ? 1 : 0;
+  sub_821524B0(call, base);  // room_set_lights_on(room, on)
+}
+
+void PdDarkZonesTick(PPCContext& ctx, uint8_t* base) {
+  namespace pl = pd::player;
+  namespace zn = pd::zones;
+  const uint32_t rooms = pl::LoadU32(base, kRoomsPtr);
+  const int32_t count = RicoRoomCount(base);
+  if (!rooms || count <= 0) return;
+  std::vector<int16_t> want;
+  for (const zn::Zone& z : zn::g_zones) {
+    if (z.type != zn::kDark) continue;
+    for (int16_t r = 1; r < count; ++r) {  // room 0 is not a real room
+      const uint32_t room = rooms + uint32_t(r) * kRoomSize;
+      const pl::Vec lo = pl::LoadVec(base, room + 0x18), hi = pl::LoadVec(base, room + 0x24);
+      // the zone's height overlaps the room's, and its circle touches the room's box
+      if (z.y + z.height < lo.y || z.y - 30.0f > hi.y) continue;
+      if (!zn::TouchesBox(z, lo.x, lo.z, hi.x, hi.z)) continue;
+      if (std::find(want.begin(), want.end(), r) == want.end()) want.push_back(r);
+    }
+  }
+  // Back on: the rooms this PC switched off that no dark zone touches any more.
+  for (auto it = zn::g_darkened.begin(); it != zn::g_darkened.end();) {
+    if (std::find(want.begin(), want.end(), *it) != want.end()) {
+      ++it;
+      continue;
+    }
+    PdRoomSetLights(ctx, base, *it, true);
+    REXLOG_INFO("[zones] dark: room {} lights back on", *it);
+    it = zn::g_darkened.erase(it);
+  }
+  // Off: the rooms newly touched, if their lights are on now.
+  for (int16_t r : want) {
+    if (std::find(zn::g_darkened.begin(), zn::g_darkened.end(), r) != zn::g_darkened.end()) continue;
+    const uint32_t room = rooms + uint32_t(r) * kRoomSize;
+    if (uint16_t(pl::LoadS16(base, room)) & kRoomLightsOff) continue;  // already dark: not ours to switch on later
+    PdRoomSetLights(ctx, base, r, false);
+    zn::g_darkened.push_back(r);
+    const pl::Vec lo = pl::LoadVec(base, room + 0x18), hi = pl::LoadVec(base, room + 0x24);
+    REXLOG_INFO("[zones] dark: room {} lights off (flags now {:04x}; box {:.0f} {:.0f} {:.0f} .. {:.0f} {:.0f} {:.0f})",
+                r, uint16_t(pl::LoadS16(base, room)), lo.x, lo.y, lo.z, hi.x, hi.y, hi.z);
+  }
+}
+
 // Once a frame on this PC's player's turn (after PdMapMechanicsTick, which resets the
 // gravity and speed factors): age the zones, and apply the ones this PC's player stands in.
 void PdZonesTick(PPCContext& ctx, uint8_t* base) {
@@ -7155,10 +7216,17 @@ void PdZonesTick(PPCContext& ctx, uint8_t* base) {
     }
   }
 
+  // A new level: the last level's zones (and the rooms they darkened) are gone.
+  static uint32_t last_frame = 0;
+  const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
+  if (frame < last_frame) zn::g_zones.clear(), zn::g_darkened.clear();
+  last_frame = frame;
+
   const uint32_t player = pl::Player(base, 0);
   const uint32_t prop = pl::PropOf(base, player);
   const float dt60 = PdRealFrame60(base);  // zones age in real time, even for a slowed player
   zn::Age(dt60);
+  PdDarkZonesTick(ctx, base);
   static int last_count = -1;
   static float hurt_due = 0.0f;  // damage owed, paid in steps of a quarter second's worth
   if (!prop || GuestU32(base, player + kPlayerIsDead) != 0 || zn::g_zones.empty()) {

@@ -13,6 +13,9 @@
 //   kSlow     movement and stick aim on a clock times `strength` (the same move clock as
 //             Chronos and the maps' speed zones)
 //   kHurt     `strength` damage a second, credited to the zone's owner (a kill is theirs)
+//   kDark     a blackout: every PC switches off the lights of the rooms the zone touches
+//             (the game's own room_set_lights_on, as a light switch does) and back on when
+//             it ends. Not a per-player effect: every PC applies it to its own picture.
 //
 // A packet: {u8 type, f32 x y z radius height life60 strength, u8 owner length, owner}.
 #pragma once
@@ -30,7 +33,7 @@ namespace pd::zones {
 
 constexpr uint8_t kChannel = 3;  // pd_net_msg.h channel
 
-enum Type : uint8_t { kGravity = 1, kSlow = 2, kHurt = 3 };
+enum Type : uint8_t { kGravity = 1, kSlow = 2, kHurt = 3, kDark = 4 };
 
 struct Zone {
   uint8_t type = 0;
@@ -42,6 +45,18 @@ struct Zone {
 };
 
 inline std::vector<Zone> g_zones;
+
+// The rooms the dark zones switched off on this PC (to switch back on: only these, so a
+// room that was already dark, from a light switch or shot lights, stays dark).
+inline std::vector<int16_t> g_darkened;
+
+// Does the circle of a zone touch a room's bounding box (x and z only: a zone reaches the
+// whole height of the rooms it touches)?
+inline bool TouchesBox(const Zone& z, float minx, float minz, float maxx, float maxz) {
+  const float cx = std::clamp(z.x, minx, maxx), cz = std::clamp(z.z, minz, maxz);
+  const float dx = z.x - cx, dz = z.z - cz;
+  return dx * dx + dz * dz <= z.radius * z.radius;
+}
 
 inline std::vector<uint8_t> Encode(const Zone& z) {
   std::vector<uint8_t> out{z.type};

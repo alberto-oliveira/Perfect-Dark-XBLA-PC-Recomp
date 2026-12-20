@@ -450,3 +450,50 @@ gives a new model); the player's own PC also scales its eye height (player+6636,
   eye height (the eye height is local to its own PC), so anything that aims at the prop
   (simulants, auto-aim, `aimat`) aims over a small player's head, and the name tag stays
   at the normal height.
+
+## Light and darkness (10)
+
+### In-game result (2026-12-20): a blackout zone WORKS (pd_zones.h kDark, scenario `dark-probe`)
+
+`room_set_lights_on(room, on)` is **sub_821524B0** (N64 dlights.c; found by its two
+markers, the 34-byte light records and `ori 0x2000`). It sets each healthy light of the
+room on or off, sets or clears ROOMFLAG_LIGHTSOFF (0x2000) and sets
+ROOMFLAG_LIGHTS_DIRTY (0x100). It is a leaf function, safe to call from a tick.
+
+The rooms are `g_Rooms` (pointer at 0x82629620), 140 bytes each. The layout was read in
+game and differs from the N64 struct room:
+
+| Offset | Field |
+|---|---|
+| +0 | flags (u16) |
+| +8 | light count (s8) |
+| +10 | first light (s16; -1 when the room has none) |
+| +0x18 | bbmin (f32 x y z) |
+| +0x24 | bbmax (f32 x y z) |
+| +0x30 | centre (f32 x y z) |
+
+The lights are the 34-byte records at the pointer 0x82629610. The room count is
+g_Vars+1244.
+
+A dark zone is a zone of type 4 (zones already reach every PC and age on real time).
+Every PC, every frame (PdDarkZonesTick), switches off the rooms whose box the zone's
+circle touches (and whose height overlaps the zone's), and switches back on only the
+rooms IT switched off, once no dark zone touches them. A room that was already dark
+(from a light switch or shot lights) stays dark.
+
+- **Felicity, radius 300 around room 15:** rooms 12-15 went dark on both PCs at the same
+  moment and came back 6 s later. Screenshots dark-before / dark-during / dark-after:
+  near black during, identical to before afterwards.
+- **Darker than a light switch:** pd_dark_room_visibility (0.37) leaves a switched-off
+  room dim but visible, yet the blackout is close to pure black (only the name tag, the
+  crosshair and the HUD show). Room 15 has no lights of its own (count 0). The floor
+  hook is in lights_set_for_room (0x821519EC), and those rooms may not go through it.
+  To look at in the hands-on: is pure black wanted for a weapon? If not, a dim floor of
+  its own.
+
+### Open
+
+- Flicker (room_set_lights_faulty) and the flash (room_flash_lighting, likely
+  sub_821548A8, which the N-Bomb uses) are not tried yet.
+- Night vision and IR in a blacked-out room: not tried. The thermal (Longshot) view should
+  still see players.
