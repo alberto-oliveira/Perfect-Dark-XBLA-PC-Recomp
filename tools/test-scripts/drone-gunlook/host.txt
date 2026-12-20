@@ -1,0 +1,27 @@
+# Scenario "drone-gunlook" (make_drone.py's launcher): 2 copies, Felicity, make_drone.py's
+# files installed. Runs after lobby-host.txt. The client holds the Drone (screenshots of the
+# first-person launcher, its rocket and the detonator); the host looks at the client from
+# near (the third-person launcher), then the client deploys and the host looks at the drone.
+# Pass: both PCs log the Drone's own models; the launcher is dark gunmetal with red-orange
+# glass, the detonator the same, in both views.
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+signal inmatch
+waitsignal holding 1 60
+tp near 1 120
+wait 1500
+aimat 1 -30
+wait 500
+shot gunlook-tp-host
+tp near 1 220
+aimat 1 -30
+wait 500
+shot gunlook-tp-far-host
+signal looked
+waitsignal done 1 60
+log drone-gunlook: END

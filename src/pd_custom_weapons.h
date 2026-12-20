@@ -94,6 +94,9 @@ struct Weapon {
   // are only ever forced into the ghost's hands (pd_phantom.h). Weapons that aren't
   // offered come last in kList, so the dropdown's options stay kList's first kOfferedCount.
   bool offered = true;
+  // The left hand's own model file, used with the weapon's own models (HasOwnModels) when it
+  // is in the override too: the Drone's detonator repainted (make_drone.py). 0 = none.
+  uint16_t left_own_file = 0;
 };
 
 // The custom weapons. The order gives their virtual table indices (the first is
@@ -159,8 +162,11 @@ inline constexpr Weapon kList[] = {
     // Crossbow: model file 0x393); functions of its own (pd::drone::InstallFunctions): Deploy
     // (the Laptop's deploy throw) and Change Mode (the remote mine's Detonate). Its ammo is a
     // type of its own: one drone a pickup. Number: a key card's (0x46, solo only); name: the
-    // Comms Rider's text (0x4CDE, solo only). Simulants don't use it (BotNever).
-    {0x46, 25, 0x4CDE, "Drone", kFuncMineDetonate, 34, 0x393, 0},
+    // Comms Rider's text (0x4CDE, solo only). Simulants don't use it (BotNever). Its own model
+    // (make_drone.py): the Slayer in the CamSpy's colours, first person 0x271 (mesh 0x272),
+    // third person and pickup 0x273 (mesh 0x274) as model 0x1B1 (a solo-only object, scale
+    // 409); the detonator repainted, 0x275 (mesh 0x276).
+    {0x46, 25, 0x4CDE, "Drone", kFuncMineDetonate, 34, 0x393, 25, 0x271, 0x271, 0x1B1, 0x273, true, 0x275},
     // The Wraith Hands: what the ghost holds (pd_phantom.h), never a pickup and not in the
     // weapon slots. The Combat Knife underneath (0x1A): its slash, made the ghost's strong
     // punch. Number: a key card's (0x45, solo only); name: the Skedar Bomb's text (0x4CDD, solo
@@ -528,6 +534,7 @@ inline bool HasOwnModels(const Weapon& w) {
 // remote mine, whose first-person file holds the detonator too) and has its own model files
 // draws the left hand from its own file.
 inline uint16_t LeftModelFile(const Weapon& w) {
+  if (w.left_own_file && HasOwnModels(w) && pd::fileoverride::Get().files.count(w.left_own_file)) return w.left_own_file;
   return w.left_weapon && w.left_weapon == w.look && HasOwnModels(w) ? w.model_hi : w.left_model_file;
 }
 inline uint32_t OwnModelNumber(uint32_t number) {

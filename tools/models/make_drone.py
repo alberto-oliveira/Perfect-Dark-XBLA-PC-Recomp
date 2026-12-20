@@ -3,6 +3,12 @@
 #     its near-black metal lifted to a light, cool steel (so it reads against dark walls),
 #     its panel lines kept; its lens and its little display glowing red-orange (the drone's
 #     beam colour, pd_drone.h kBeamColour 0xFF5A1E).
+#   - The launcher (the Slayer, weapon 25): the CamSpy's own colours, a dark matte gunmetal,
+#     its Skedar veins and scratches smoothed towards plain panels, its green glass glowing the
+#     drone's red-orange. The rocket it holds is the drone folded up: the drone's light steel,
+#     its glass red-orange (an atlas of its own). First person, and third person/pickup.
+#   - The detonator in the left hand (the remote mine's first-person file): the same gunmetal,
+#     its red buttons and display glowing red-orange.
 # The method is the Phantom's (make_phantom.py): the edits are done in Python, straight on the
 # XBLA meshes and the atlas.
 #
@@ -19,9 +25,15 @@
 #   5. texpack.py --slot: the new atlas in texture slot 0xD18 (slots from 0xD00 up are never
 #      loaded in a multiplayer match: docs/research/gun-models.md).
 #
-#   what     N64 file (from)    mesh (from)      atlas slot (like)   model number
-#   drone    0x299 (0x771)      0x29A (0x841)    0xD18 (0xF82)       0x1A0 (its own)
-# src/pd_drone.h (InstallModel) points model 0x1A0 at file 0x299 when the files are there.
+#   what            N64 file (from)    mesh (from)      atlas slot (like)        model number
+#   drone           0x299 (0x771)      0x29A (0x841)    0xD18 (0xF82)            0x1A0 (its own)
+#   launcher, 1st   0x271 (0x38A)      0x272 (0xA2F)    0xD19, rocket 0xD1A (0x15D8)
+#   launcher, 3rd   0x273 (0x35D)      0x274 (0x85D)    0xD1B (0xFE2)            0x1B1
+#   detonator       0x275 (0x393)      0x276 (0xA26)    0xD1C (0x15A0)
+# src/pd_drone.h (InstallModel) points model 0x1A0 at file 0x299 when the files are there;
+# src/pd_custom_weapons.h gives the Drone the launcher's files (model 0x1B1: a solo-only object
+# of a gun's scale, in neither the third-person table nor the multiplayer pickups) and the
+# detonator (left_own_file).
 
 import colorsys, os, shutil, subprocess, sys
 
@@ -32,15 +44,23 @@ from glb2xbla import relink_n64   # noqa: E402
 from recolour import read_png, write_png  # noqa: E402
 
 NODE_DL = 0x18  # the CamSpy's display-list nodes (as a head's)
-DRONE = dict(n64=0x771, mesh=0x841, tex=0xF82, new_n64=0x299, new_mesh=0x29A, slot=0xD18)
-ALL = (DRONE,)
+DRONE = dict(n64=0x771, mesh=0x841, tex=0xF82, new_n64=0x299, new_mesh=0x29A, slot=0xD18, node=NODE_DL)
+LAUNCHER_FP = dict(n64=0x38A, mesh=0xA2F, tex=0x15D8, new_n64=0x271, new_mesh=0x272, slot=0xD19, rocket_slot=0xD1A)
+LAUNCHER_TP = dict(n64=0x35D, mesh=0x85D, tex=0xFE2, new_n64=0x273, new_mesh=0x274, slot=0xD1B)
+DETONATOR = dict(n64=0x393, mesh=0xA26, tex=0x15A0, new_n64=0x275, new_mesh=0x276, slot=0xD1C)
+ALL = (DRONE, LAUNCHER_FP, LAUNCHER_TP, DETONATOR)
+ROCKET_BONE = 35  # the launcher's first person: the rocket's part (its second sub-mesh)
+NODE_GUNDL = 0x04
 
 COLOURS = dict(
     steel=(0.66, 0.72, 0.80),   # light, cool steel
     shade=(0.20, 0.23, 0.28),   # its darkest panel lines
     glow=(1.00, 0.35, 0.12),    # the beam's red-orange (0xFF5A1E)
     hot=(1.00, 0.85, 0.60),     # the glow's brightest
+    gun_dark=(0.10, 0.11, 0.13),   # the CamSpy's own gunmetal, darkest
+    gun_light=(0.55, 0.59, 0.65),  # and lightest (lifted: a held gun is lit by its dark room)
 )
+BRIGHT = (255, 255, 255, 255)  # vertex colour of glowing triangles: no baked shade
 
 
 LENS = (51, 49, 30)  # the lens glass in the atlas (x, y, radius; 512 x 512): all of it glows
@@ -84,6 +104,76 @@ def paint_camspy(src, dst):
     write_png(dst, w, h, bytes(out))
 
 
+def box_blur(vals, w, h, r):
+    """A box blur of a w x h list of values (radius r texels), in two passes with running sums."""
+    out = [0.0] * (w * h)
+    for y in range(h):  # rows
+        row = vals[y * w:(y + 1) * w]
+        acc = sum(row[0:r + 1]) + row[0] * r
+        for x in range(w):
+            out[y * w + x] = acc / (2 * r + 1)
+            acc += row[min(w - 1, x + r + 1)] - row[max(0, x - r)]
+    res = [0.0] * (w * h)
+    for x in range(w):  # columns
+        col = out[x::w]
+        acc = sum(col[0:r + 1]) + col[0] * r
+        for y in range(h):
+            res[y * w + x] = acc / (2 * r + 1)
+            acc += col[min(h - 1, y + r + 1)] - col[max(0, y - r)]
+    return res
+
+
+def green_glass(hh, s, v):
+    """The Slayer's glowing green glass."""
+    return s > 0.28 and v > 0.08 and 50 / 360 < hh < 170 / 360
+
+
+def red_light(hh, s, v):
+    """The detonator's red buttons and display."""
+    return s > 0.45 and v > 0.25 and (hh < 25 / 360 or hh > 340 / 360)
+
+
+def paint_metal(src, dst, glows_at, dark, light, smooth=0.55, gain=1.6):
+    """An atlas in the drone's colours: the texels `glows_at` picks glow red-orange (white-hot
+    where they were brightest); the rest is metal from `dark` to `light` by its brightness,
+    `smooth` of its fine detail (scratches, the Skedar veins) blurred away so the panels read
+    plain, as the CamSpy's. Returns a 512 x 512 mask of the glowing texels."""
+    w, h, px = read_png(src)
+    vals = [max(px[i], px[i + 1], px[i + 2]) / 255 for i in range(0, len(px), 4)]
+    soft = box_blur(vals, w, h, max(1, w // 128))
+    out = bytearray(px)
+    glows = bytearray(512 * 512)
+    for n in range(w * h):
+        i = n * 4
+        hh, s, v = colorsys.rgb_to_hsv(px[i] / 255, px[i + 1] / 255, px[i + 2] / 255)
+        if glows_at(hh, s, v):
+            # brighter than the drone's lens (paint_camspy): a gun's glass is lit by its room
+            new = mix(COLOURS['glow'], COLOURS['hot'], clamp(0.25 + (v - 0.4) * 1.6))
+            new = tuple(c * (0.9 + 0.3 * v) for c in new)
+            glows[min(511, (n // w) * 512 // h) * 512 + min(511, (n % w) * 512 // w)] = 1
+        else:
+            vv = smooth * soft[n] + (1 - smooth) * v
+            new = mix(dark, light, clamp(vv * gain) ** 0.9)
+        out[i], out[i + 1], out[i + 2] = (int(clamp(c) * 255 + 0.5) for c in new)
+    write_png(dst, w, h, bytes(out))
+    return glows
+
+
+def light_glowing(mesh, glows, label):
+    """The triangles textured from glowing texels take full-white vertex colours (no baked
+    shade: they look lit from inside, as the drone's lens)."""
+    idx, vs = mesh['indices'], mesh['verts']
+    lit = set()
+    for t in range(len(idx) // 3):
+        tri = idx[t * 3:t * 3 + 3]
+        u = sum(vs[i]['uv'][0] for i in tri) / 3
+        v = sum(vs[i]['uv'][1] for i in tri) / 3
+        m = min(511, max(0, int((1 - v) % 1.0 * 512))) * 512 + min(511, max(0, int(u % 1.0 * 512)))
+        if glows[m]: lit.update(tri)
+    for i in lit: vs[i]['argb'] = BRIGHT
+    print(f'{label}: {len(lit)} of {len(vs)} vertices lit')
+
+
 def main():
     a = sys.argv[1:]
     out = a[0]
@@ -106,21 +196,37 @@ def main():
     for d in ALL:
         src = os.path.join(png, f'tex_{d["tex"]:04X}.png')
         new = os.path.join(png, f'drone_{d["slot"]:04X}.png')
-        # 2: the atlas
-        paint_camspy(src, new)
-        # 3: the mesh
         mesh = xf.read_mesh(open(f(d['mesh']), 'rb').read())
-        for s in mesh['subs']:
-            s['texture'] = (s['texture'] & 0x8000) | d['slot']
+        slots = [(d['slot'], new)]
+        # 2: the atlas(es); 3: the mesh takes them
+        if d is DRONE:
+            paint_camspy(src, new)
+        else:
+            glows = paint_metal(src, new, red_light if d is DETONATOR else green_glass,
+                                COLOURS['gun_dark'], COLOURS['gun_light'])
+            light_glowing(mesh, glows, f'mesh 0x{d["new_mesh"]:04X}')
+        for sub in mesh['subs']:
+            sub['texture'] = (sub['texture'] & 0x8000) | d['slot']
+            sub['env'] = min(sub['env'], 12)
+        if 'rocket_slot' in d:  # the rocket: the drone folded up, in the drone's steel
+            rocket = os.path.join(png, f'drone_{d["rocket_slot"]:04X}.png')
+            paint_metal(src, rocket, green_glass, COLOURS['shade'], COLOURS['steel'], gain=1.8)
+            idx, vs = mesh['indices'], mesh['verts']
+            for sub in mesh['subs']:
+                if vs[idx[sub['first'] * 3]]['bones'][0] == ROCKET_BONE:
+                    sub['texture'] = (sub['texture'] & 0x8000) | d['rocket_slot']
+            slots.append((d['rocket_slot'], rocket))
         open(os.path.join(game, f'file_{d["new_mesh"]:04X}.bin'), 'wb').write(xf.write_mesh(mesh))
         # 4: the N64 file
-        data, changed = relink_n64(open(f(d['n64']), 'rb').read(), d['new_mesh'], d['mesh'], (NODE_DL,))
+        data, changed = relink_n64(open(f(d['n64']), 'rb').read(), d['new_mesh'], d['mesh'],
+                                   (d.get('node', NODE_GUNDL),))
         open(os.path.join(game, f'file_{d["new_n64"]:04X}.bin'), 'wb').write(data)
         print(f'N64 file 0x{d["new_n64"]:04X} (from 0x{d["n64"]:04X}): {changed} links 0x{d["mesh"]:04X} -> '
               f'0x{d["new_mesh"]:04X}')
-        # 5: the texture slot
-        py('texpack.py', raw, f'{d["slot"]:X}', new, '--slot', f'{d["tex"]:X}',
-           '-o', os.path.join(game, f'tex_{d["slot"]:04X}.bin'))
+        # 5: the texture slots
+        for slot, image in slots:
+            py('texpack.py', raw, f'{slot:X}', image, '--slot', f'{d["tex"]:X}',
+               '-o', os.path.join(game, f'tex_{slot:04X}.bin'))
 
     for override in installs:
         os.makedirs(override, exist_ok=True)

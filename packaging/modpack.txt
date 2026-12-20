@@ -193,6 +193,27 @@ gun tex_0D82.hdr
 gun tex_0D83.bin
 gun tex_0D83.hdr
 
+# Drone: the drone (the CamSpy repainted), the launcher (the Slayer in its colours) and the
+# detonator (make_drone.py)
+gun file_0299.bin
+gun file_029A.bin
+gun file_0271.bin
+gun file_0272.bin
+gun file_0273.bin
+gun file_0274.bin
+gun file_0275.bin
+gun file_0276.bin
+gun tex_0D18.bin
+gun tex_0D18.hdr
+gun tex_0D19.bin
+gun tex_0D19.hdr
+gun tex_0D1A.bin
+gun tex_0D1A.hdr
+gun tex_0D1B.bin
+gun tex_0D1B.hdr
+gun tex_0D1C.bin
+gun tex_0D1C.hdr
+
 # Custom maps: they take free stage slots in folder order, so keep this order.
 map atrium
 map spires
