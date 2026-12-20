@@ -524,6 +524,11 @@ registers = ["r3", "r5"]
 address = 0x821D0AE8
 name = "PdHookOutfitReset"
 
+# lv_init (once per stage load): the outfits' cached models belong to the previous stage.
+[[midasm_hook]]
+address = 0x8218A528
+name = "PdHookOutfitStageLoad"
+
 # The menus' 3D character: an outfit's own body file.
 [[midasm_hook]]
 address = 0x821C2F08

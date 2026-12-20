@@ -271,6 +271,10 @@ current menu, and the selected option of an open dropdown.
     `make_suits.py`, faces 3 and 4): the Character dialog on each suit with face 4
     (`suits-menu-*`), then in a match the host in outfit 1 with face 3: its first-person
     sleeve (`suits-fp-*`) and the client's shots of it (`suits-front/close/side-*`).
+  - `outfit-leave` (2 copies, the client's override folder with outfit 0): the client wears
+    outfit 0 in a Villa match, the host leaves, the client presses on past Game Over. Checks
+    `[outfits] stage load: 1 outfit models dropped` before the menus' spawn, a fresh model
+    for it, and no crash (the outfit model cached in the match used to be reused).
   - `outfit-handson` (2 copies, `-ExtraArgs pd_file_override`, outfit 0 installed): the host
     as ADM in outfit 0; starts the match (no simulants).
     Play by hand.

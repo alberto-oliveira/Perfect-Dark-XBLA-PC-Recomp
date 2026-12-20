@@ -612,15 +612,26 @@ void PdHookOutfitModel(PPCRegister& r3, PPCRegister& r5) {
   }
 }
 
-// The Perfect Head reset (sub_821D0AE8, at its entry): the stage's model memory is
-// being reset, so the outfits' models are loaded again when next needed.
-void PdHookOutfitReset() {
+// Forgets the outfits' models: they lived in the previous stage's model memory, so they
+// are loaded again when next needed.
+static void ForgetOutfitModels(const char* why) {
   auto& defs = pd::outfits::g_modeldefs;
   int loaded = 0;
   for (uint32_t d : defs) loaded += d != 0;
-  if (loaded) REXLOG_INFO("[outfits] Perfect Head reset: {} outfit models dropped", loaded);
+  if (loaded) REXLOG_INFO("[outfits] {}: {} outfit models dropped", why, loaded);
   defs.fill(0);
 }
+
+// The Perfect Head reset (sub_821D0AE8, at its entry): the stage's model memory is
+// being reset.
+void PdHookOutfitReset() { ForgetOutfitModels("Perfect Head reset"); }
+
+// lv_init (sub_8218A528, at its entry), once per stage load, before the stage's
+// characters spawn. The Perfect Head reset alone isn't enough: leaving a match for the
+// menus spawns the menu stage's characters before that reset runs, and a model cached
+// in the match was then used from freed memory (a client crash on leaving a Villa
+// match, 2026-12-19).
+void PdHookOutfitStageLoad() { ForgetOutfitModels("stage load"); }
 
 // The menus' 3D character (sub_821C2C18), at 0x821C2F08: r26 = the body's N64 file,
 // just read from g_HeadsAndBodies for the body the getter gave (an outfit's donor);
