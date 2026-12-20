@@ -7214,13 +7214,58 @@ void PdZonesTick(PPCContext& ctx, uint8_t* base) {
 // Put a status effect on a player (pd_status.h): this PC's own at once, anyone else
 // through its PC.
 void PdStatusSend(PPCContext& ctx, uint8_t* base, const pd::status::Request& r) {
-  if (r.target == pd::motion::LocalName(base)) {
+  if (r.type == pd::status::kSize) {
+    pd::status::ApplySize(r);  // this PC too, then everyone else (below)
+  } else if (r.target == pd::motion::LocalName(base)) {
     pd::status::Apply(r);
     return;
   }
   const std::vector<uint8_t> data = pd::status::Encode(r);
   const int peers = pd::netmsg::Send(ctx, base, pd::status::kChannel, data.data(), data.size());
   REXLOG_INFO("[status] type {} for {} sent to {} peer(s)", r.type, r.target, peers);
+}
+
+// Sizes (pd_status.h kSize), every PC, once a frame: each sized player's model scale is
+// set from its normal scale (remembered the first time) times the factor, and this PC's
+// own player's eye height too; both go back when the size runs out.
+void PdSizeTick(uint8_t* base, float dt60) {
+  namespace pl = pd::player;
+  namespace st = pd::status;
+  struct Normal {
+    uint32_t model = 0;
+    float scale = 0, eye = 0;
+  };
+  static Normal normal[8];
+  for (int n = 0; n < 8; ++n) {
+    const uint32_t player = pl::Player(base, n);
+    const uint32_t chr = ChrOfProp(base, pl::PropOf(base, player));
+    const uint32_t model = chr ? GuestU32(base, chr + 0x20) : 0;
+    if (!model) continue;
+    std::string name;
+    const uint32_t tag = pl::kConfigs + uint32_t(n) * pl::kConfigSize + pl::kConfigGamertag;
+    for (uint32_t i = 0; i < 32 && base[tag + i] >= 0x20; ++i) name += char(base[tag + i]);
+    const st::Size* size = nullptr;
+    for (const st::Size& z : st::g_sizes) {
+      if (z.name == name && z.left60 > 0.0f) size = &z;
+    }
+    Normal& nm = normal[n];
+    if (nm.model != model) {  // a new model (a respawn, a new match) starts at its own scale
+      nm = {model, pl::LoadF32(base, model + 0x14), pl::LoadF32(base, player + pl::kEyeHeight)};
+    }
+    const float want = size ? size->factor : 1.0f;
+    pl::StoreF32(base, model + 0x14, nm.scale * want);
+    if (n == 0 && nm.eye > 0.0f) pl::StoreF32(base, player + pl::kEyeHeight, nm.eye * want);
+    static float logged[8] = {};
+    if (logged[n] != want) {
+      logged[n] = want;
+      REXLOG_INFO("[status] TEMP size: player {} ({}) model {:08X} scale {:.4f} -> {:.4f}, eye {:.1f}", n, name, model,
+                  nm.scale, nm.scale * want, n == 0 ? pl::LoadF32(base, player + pl::kEyeHeight) : 0.0f);
+    }
+  }
+  for (st::Size& z : st::g_sizes) z.left60 -= dt60;
+  st::g_sizes.erase(std::remove_if(st::g_sizes.begin(), st::g_sizes.end(),
+                                   [](const st::Size& z) { return z.left60 <= -60.0f; }),
+                    st::g_sizes.end());  // kept a second past the end, so the scale goes back first
 }
 
 // Once a frame on this PC's player's turn: the effects' clocks, and a shield due.
@@ -7248,9 +7293,18 @@ void PdStatusTick(PPCContext& ctx, uint8_t* base) {
   const bool was_inverted = st::g_invert, was_jammed = st::g_jammed;
   const bool was_blind = st::g_blind_alpha > 0.0f;
   st::Tick(PdRealFrame60(base), alive);
+  PdSizeTick(base, PdRealFrame60(base));
   if (was_inverted != st::g_invert || was_jammed != st::g_jammed || was_blind != (st::g_blind_alpha > 0.0f)) {
     REXLOG_INFO("[status] now: invert {} jam {} blind {}", bool(st::g_invert), bool(st::g_jammed),
                 st::g_blind_alpha > 0.0f);
+  }
+  {  // TEMP_STATUS: this player's health, when it changes (the size probe's hits)
+    static float last_health = -1.0f;
+    const float health = player ? pl::LoadF32(base, player + 228) : -1.0f;
+    if (health != last_health) {
+      REXLOG_INFO("[status] TEMP health {:.3f}", health);
+      last_health = health;
+    }
   }
   {  // TEMP_STATUS: the right hand's loaded rounds, when they change (a jammed gun keeps them)
     static int32_t last_clip = -1;
@@ -7312,7 +7366,11 @@ void PdNetMsgProbeTick(PPCContext& ctx, uint8_t* base) {
       pd::status::Request r;
       if (!pd::status::Decode(p.data, &r)) return;
       const bool mine = r.target == pd::motion::LocalName(base);
-      if (mine) pd::status::Apply(r);
+      if (r.type == pd::status::kSize) {
+        pd::status::ApplySize(r);  // every PC draws that player at its new size
+      } else if (mine) {
+        pd::status::Apply(r);
+      }
       REXLOG_INFO("[status] type {} for {} ({:.1f} s, {:.2f}) from id {}{}", r.type, r.target, r.seconds, r.amount,
                   p.sender, mine ? " (this PC: applied)" : "");
       return;

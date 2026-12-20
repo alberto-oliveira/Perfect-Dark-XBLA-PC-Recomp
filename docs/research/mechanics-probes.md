@@ -430,3 +430,23 @@ the target's own PC applies; its timers run on the unscaled clock.
 | Shield | chr_set_shield (as Chronos' stolen time); life steal = this sent to the shooter's PC | 0 -> 2 |
 
 Not covered: a gamepad's stick look (Invert is the mouse only), simulants.
+
+---
+
+## Player size (9)
+
+### In-game result (2026-12-20): WORKS (pd_status.h kSize, scenarios `size-probe`, `size-hit`)
+
+A size is a status packet that EVERY PC applies (main.cpp PdSizeTick): each scales that
+player's model (chr+0x20 = the model, model+0x14 = its scale, 0.1 for a normal player),
+re-set every frame from the normal scale captured when the model appears (a respawn
+gives a new model); the player's own PC also scales its eye height (player+6636, 159).
+
+- Seen from the host: the client drawn at half and 1.5 times its size, standing on the
+  floor (screenshots size-small / size-big).
+- **The hitbox follows the model:** a level shot at a normal player's head height hit
+  at normal size and MISSED the half-size client; a shot at the small model's chest hit.
+- **The synced position does not:** other PCs keep a shrunk player's prop at the normal
+  eye height (the eye height is local to its own PC), so anything that aims at the prop
+  (simulants, auto-aim, `aimat`) aims over a small player's head, and the name tag stays
+  at the normal height.

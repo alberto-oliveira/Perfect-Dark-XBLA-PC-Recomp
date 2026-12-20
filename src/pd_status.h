@@ -11,6 +11,9 @@
 //            then fading) (perfect_dark_app.h DrawStatusBlind)
 //   kShield  `amount` shield added at once (chr_set_shield, as Chronos' stolen time):
 //            life steal is a kShield sent to the shooter's own PC
+//   kSize    the player's size times `amount` for `seconds`: applied by EVERY PC (each
+//            draws that player's model scaled: chr+0x20 model, +0x14 scale), and by the
+//            player's own PC to its eye height too (main.cpp PdSizeTick)
 //
 // A packet: {u8 type, f32 seconds, f32 amount, u8 name length, the target's gamertag}.
 #pragma once
@@ -27,7 +30,8 @@ namespace pd::status {
 
 constexpr uint8_t kChannel = 4;  // pd_net_msg.h channel
 
-enum Type : uint8_t { kInvert = 1, kJam = 2, kBlind = 3, kShield = 4 };
+enum Type : uint8_t { kInvert = 1, kJam = 2, kBlind = 3, kShield = 4, kSize = 5 };
+
 
 struct Request {
   uint8_t type = 0;
@@ -51,6 +55,24 @@ inline bool Decode(const std::vector<uint8_t>& in, Request* r) {
   r->amount = pd::motion::GetF32(in.data() + 5);
   r->target.assign(in.begin() + 10, in.begin() + 10 + in[9]);
   return true;
+}
+
+// Sizes are kept by every PC, for any player (by gamertag).
+struct Size {
+  std::string name;
+  float factor = 1.0f;
+  float left60 = 0;
+};
+inline std::vector<Size> g_sizes;
+inline void ApplySize(const Request& r) {
+  for (Size& z : g_sizes) {
+    if (z.name == r.target) {
+      z.factor = r.amount;
+      z.left60 = r.seconds * 60.0f;
+      return;
+    }
+  }
+  g_sizes.push_back({r.target, r.amount, r.seconds * 60.0f});
 }
 
 // ---- This PC's player's effects (game thread, except the atomics) --------------------
