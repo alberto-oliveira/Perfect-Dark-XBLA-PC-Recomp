@@ -34,6 +34,43 @@ Two things already found that limit the "CPU side" levers:
   anything that wants to light the BG from the CPU (coloured rooms, real gunfire light).
 - **Fog is the one whole-map lever that works** (the atmospheres use it).
 
+## What the arena refresh already learned (branch `arena-refresh`, not in `dev` yet)
+
+The map atmospheres (Dusk, Night, Blackout, Fog; `src/pd_atmosphere.h` on `arena-refresh`,
+probes TEMP_ATMO in commit 2cec1bf, notes in `docs/research/stage-files.md` "Atmosphere")
+tried every stage-lighting lever on Villa, Complex, Area 51 and the Atrium. For this
+research that means four working levers, with code, and three dead ends to skip.
+
+**Working levers:**
+
+| Lever | What it gives | Where (on `arena-refresh`) |
+|---|---|---|
+| **Live fog** | The live env at 0x825C1180 (f32 fog start/end at +0/+4, u8 r, g, b at +8) is read **every frame**. Each BG pixel is blended toward the fog colour by (depth - start) / (end - start), clamped to 0-1. The depth is the N64's perspective depth, 0-1000: about 600 right in front, 850 at 1 m, 970 at 5 m. A start below 600 tints even the nearest wall. So the fog is in fact a **distance-based colour grade of the BG**, changeable at any moment. | `PdAtmoTick` (main.cpp), every frame in a match |
+| **Our own fog entry at level load** | Turns fog on for stages that have none: Deep Sea's override entry (0x825C1390) is written, then `env_choose_and_apply` (sub_820DCE20) is called with stage 0x2B and allowoverride 1. Stages convert the values differently (Villa (t+1000)/2, Complex t), so the live values are written every frame anyway. | `PdHookTempAtmoEnv` 0x820DCE2C (to be renamed) |
+| **Object shade colour** | FogCol (r9+6080..6092, RGBA floats), at `PdHookShadeAlpha` 0x822672C4: objects, characters, held guns and the first-person gun are blended toward the RGB by A, per draw. The game uses it for darkness, but it can blend toward a **light** colour too. | `PdTempAtmoObjects` (main.cpp), hook in perfect_dark_hooks.cpp |
+| **Sky donor** | Any stage can take another's skybox (`PdMapSky` 0x8223AFC8), so the sky can match a lighting mood. The skybox list with what each looks like is in stage-files.md. | `PdMapSky` |
+
+Plus a **gunfire signal**: `br_flash` (s16 at room+82) jumps to about 57 when a gun fires in
+the room (more for an explosion) and falls by 8 a frame. Blackout reads it for the
+player's room each frame, and thins the black fog and the objects' shade with it. That is a
+working "gunfire lights the room" effect today, made only from fog. Open: whether other
+players' shots raise `br_flash` on this PC as well as one's own (the Blackout hands-on would show it).
+
+**Dead ends** (tried, no visible change on the vertex-coloured BG):
+
+- Room brightness (r3 at 0x821519F0): darkens lit geometry only (the Villa cellar's rock).
+- The room's `Lights1` colour (TEMP hook `PdHookTempAtmoTint` 0x82151AA0): no visible change.
+- The rooms' colour floats (room+116/120/124, set by `lights_tick` sub_821529D8): no visible change.
+
+So **coloured room lights through the N64 lights are out** until P4 (below) finds how a
+switched-off room darkens the BG.
+
+**Limits it found:** the fog covers the BG only. The sky needs a swap, and objects need the
+shade colour, to match. Every look is three separate levers tuned by hand from
+screenshots, and objects are blended toward a colour, not lit. A pass in the renderer
+covers the BG, objects and the sky alike. That is the strongest argument for the renderer
+side (B1-B4).
+
 On our side, the renderer (Plume, `src/pd_native_gpu.cpp`) is ours: every draw, the scene
 target, its depth, the copies and the final output pass go through code we can change. That
 is where the biggest visual gains can come from, and also where the risk sits.
@@ -46,8 +83,10 @@ original look by default.
 | # | What | How | Cost | Value |
 |---|---|---|---|---|
 | E1 | **Brightness / gamma / shadow lift** setting | The output pass (`kOutputShader`) already applies the game's gamma ramp, then Vivid Colours / Black Level. Add an exposure and a gamma (or a "lift shadows" curve) in the same pass. | small (D3D12 + the Vulkan copy in `pd_native_vk_out.cpp`) | PD is dark; on PC monitors it often looks muddy |
-| E2 | **Readable characters in dark rooms** | `pd_dark_room_object_visibility` already caps how dark the shade colour makes objects and characters in a switched-off room. The same cap could apply (gently) in every room, so players never go near-black against a lit wall. | small | gameplay readability |
-| E3 | **Subtle haze on every stage** | The atmospheres' live fog (0x825C1180), with a far start, on stages with no fog: an aerial-perspective depth cue. | small (the code exists on `arena-refresh`) | depth, mood |
+| E2 | **Readable characters in dark rooms** | `pd_dark_room_object_visibility` already caps how dark the shade colour makes objects and characters in a switched-off room. The same cap could apply (gently) in every room, so players never go near-black against a lit wall. The atmospheres' shade hook (FogCol) is the same place. | small | gameplay readability |
+| E3 | **Subtle haze on every stage** | The atmospheres' live fog (0x825C1180) with a far start and a sky-matched colour, on stages with no fog: an aerial-perspective depth cue. It is Fog On at 10-20%, already built on `arena-refresh`. | tiny once `arena-refresh` is merged | depth, mood |
+| E7 | **Gunfire flash in every room** (not only Blackout) | Blackout's trick turned around: while `br_flash` of the player's room is up, blend the BG a little toward a warm bright fog colour (low start, short), and the objects' shade colour toward warm white. Its only input is the room's flash on each PC, so no network message is needed. | small (the code exists in `PdAtmoTick` / `PdTempAtmoObjects`) | firefights feel lit; to check: a blend toward a colour can look like a flash of fog, not light |
+| E8 | **Stage "moods" without new presets** | The atmosphere's Tint table (fog colour + start/end, shade colour, sky) is a per-stage colour grade. A gentle one per vanilla stage (warmer Villa, colder Area 51) is a table of numbers. | small | variety; easy to overdo |
 | E4 | **Bigger, brighter light glows** | Find the glare sprite's size and alpha in sub_8224EBE0 / sub_8223A220 and scale them. | small RE + a hook | lamps read as light sources |
 | E5 | **Shinier guns and props** | Raise the per-sub-mesh reflection strength byte (XBLA mesh word) when the model loads. | small RE | polish; easy to overdo |
 | E6 | **Better baked light on our custom maps** | `tools/maps/pdmap/build.py` already bakes point lights + ambient into vertex colours. Add shadows (a ray test against the map's own faces), ambient occlusion at corners, and a sun. Offline Python, nothing changes in the game. | small-medium | big, at zero runtime risk |
@@ -57,7 +96,7 @@ original look by default.
 | # | What | How | Cost | Main risk |
 |---|---|---|---|---|
 | B1 | **Screen-space ambient occlusion** | A pass of ours over the scene, before the game's copy, reading the depth. The TEMP_LIGHT probe's mode 3 is a crude first version. A good one: a half-resolution SSAO with normals rebuilt from the depth, plus a blur. | medium | halos, the HUD (see the probe), cost at Render Scale 2 + 4x MSAA |
-| B2 | **Gunfire and explosions that light the room** | The flashes exist (`br_flash`) but only reach lit geometry. A screen-space light: for each shot or explosion this frame, add light to the pixels near it in 3D (position rebuilt from depth + the camera matrices, world->camera at player+5992). Probe mode 4 is the flat "light at the camera" version. | medium-large | needs the camera's projection (near plane, FOV) per frame; the HUD; flashes from other players need their positions (the game has them: shots, explosions) |
+| B2 | **Gunfire and explosions that light the room** | The flashes exist (`br_flash`) but through the N64 lights they reach lit geometry only. E7 fakes it with fog; the real one is a screen-space light, driven by the same `br_flash` (when and how bright): for each shot or explosion this frame, add light to the pixels near it in 3D (position rebuilt from depth + the camera matrices, world->camera at player+5992). Probe mode 4 is the flat "light at the camera" version. | medium-large | needs the camera's projection (near plane, FOV) per frame; the HUD; flashes from other players need their positions (the game has them: shots, explosions) |
 | B3 | **Bloom** | Bright pixels (lamps, glows, muzzle flashes, the sky's sun) blurred and added back. Needs a copy of the colour, a downsampled blur chain and a final add, before the HUD. | medium | an 8-bit scene has little range: bloom on everything near white (walls in bright rooms) |
 | B4 | **Colour grading per stage** | A 3D LUT (or a few curves) in the output pass, chosen per stage or per atmosphere. | small-medium | applies to the HUD too unless done before the copy |
 | B5 | **Re-baking the vanilla stages** | `tools/maps/pdmap/bg.py` reads vanilla bg files. Multiply each vertex's colour by an offline AO / contact shadow term and write the file back through the file override (as custom maps do). | medium-large | the N64's vertices are sparse (AO comes out blobby); 64 colours per colour load; every stage is a big file to test |
@@ -76,6 +115,11 @@ original look by default.
   their picture, or who has a gunfire light the others don't, sees more in dark rooms. The
   Blackout atmosphere and the dark zones depend on darkness. Effects that change visibility
   should be host settings (like the `[host]` rows of the mod menu) or leave dark rooms dark.
+- **The atmospheres.** Night and Blackout are dark on purpose, made from fog, the shade
+  colour and a sky. A brightness curve (E1), a gunfire light (E7, B2) or AO would fight
+  them. Lighting effects should read the match's atmosphere (`pd::atmo::g_look`) and step
+  aside, or join in (Blackout's flash could become B2's light). The lighting work should
+  start from `dev` after `arena-refresh` is merged, so it can use both.
 - **Menus, cut-scenes and special views.** The pass would run on every frame that copies a
   full-size scene: the Perfect Menu's blurred background, night vision, IR, the Farsight,
   the thermal view of the Longshot. A real effect needs "in a match, normal view" checks.
@@ -158,7 +202,10 @@ and a real gunfire light on the BG could be done on the CPU, with no renderer wo
 
 1. Run P1-P3 together (one session, scripted).
 2. Easy wins that need no answer from the probe: E1 (brightness curve), E6 (better bake on
-   custom maps), E3 (haze), E2 (readable characters).
+   custom maps). Once `arena-refresh` is in `dev`: E3 (haze), E7 (gunfire flash), E2
+   (readable characters) and E8 (moods), all on the atmospheres' levers. E7 can be tried
+   first with the TEMP_ATMO cvars (`pd_temp_atmo_live`, `pd_temp_atmo_obj`) for the look,
+   before any new code.
 3. If mode 1 shows the copy is before the HUD: B1 (SSAO, half resolution + blur), then B2
    (gunfire light) on the same pass.
 4. B3/B4 (bloom, grading) if wanted after seeing B1 and B2.
