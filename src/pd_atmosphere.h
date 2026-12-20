@@ -23,10 +23,16 @@
 #pragma once
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <deque>
+#include <mutex>
 #include <string>
 #include <vector>
+
+#include <rex/cvar.h>
+#include <rex/logging.h>
 
 namespace pd::atmo {
 
@@ -168,5 +174,102 @@ inline bool DecodeBlob(const std::vector<uint8_t>& data, Choice* out) {
 inline Choice g_choice;
 inline Look g_look;
 inline float g_flash = 0.0f;  // Blackout: the player's room's gunfire light this frame
+
+// ---- The Arena Modifiers panel (PdArenaModsDialog in perfect_dark_app.h) -----------
+// Its rows are the three settings, then "Randomise all". As for the mod menu (see
+// pd_mod_menu.h), the panel runs on the UI thread and never sets a cvar itself: it queues
+// its changes, and PanelFrame, on the game thread once a frame, applies them, publishes
+// the values for the panel to show, and saves perfect_dark.toml when the panel asks.
+
+struct PanelRow {
+  const char* label;
+  const char* cvar;
+  int count;  // its values, Random the last
+};
+inline constexpr PanelRow kPanelRows[3] = {
+    {"Time of day", "pd_atmo_time", 4},
+    {"Lights", "pd_atmo_lights", 3},
+    {"Fog", "pd_atmo_fog", 3},
+};
+constexpr int kRandomiseRow = 3;  // the row after the settings
+constexpr int kPanelRowCount = 4;
+
+inline const char* ValueName(int row, int value) {
+  return row == 0 ? TimeName(value) : row == 1 ? LightsName(value) : FogName(value);
+}
+
+// One line on what the selected value does.
+inline const char* ValueHelp(int row, int value) {
+  static const char* const kTime[] = {
+      "The arena as it is.",
+      "An orange sunset sky; an orange haze over everything, thicker with distance.",
+      "A starry night sky; the arena in dark blue, darker with distance.",
+      "Normal, Dusk or Night, picked by the host's game at each match.",
+  };
+  static const char* const kLights[] = {
+      "The lights as they are.",
+      "Lights out: you see only what is close, until gunfire or an explosion lights the room "
+      "for a moment.",
+      "Normal or Blackout, picked by the host's game at each match.",
+  };
+  static const char* const kFog[] = {
+      "No fog.",
+      "Heavy fog: clear up close, thick from about 5 m. Players and objects are only greyed a "
+      "little, so they stand out in it.",
+      "Off or On, picked by the host's game at each match.",
+  };
+  if (row == 0) return kTime[std::clamp(value, 0, 3)];
+  if (row == 1) return kLights[std::clamp(value, 0, 2)];
+  if (row == 2) return kFog[std::clamp(value, 0, 2)];
+  return "Every modifier on Random: each match gets its own atmosphere.";
+}
+
+struct PanelEdit {
+  int row;
+  int value;
+};
+
+inline std::mutex g_panel_mutex;
+inline std::vector<PanelEdit> g_panel_edits;  // UI -> game thread, under g_panel_mutex
+inline bool g_panel_save = false;             // UI -> game thread, under g_panel_mutex
+// Game -> UI thread: the three values, this PC's role, and the match's atmosphere
+// (time | lights << 4 | fog << 8, with bit 12 while a match runs).
+inline std::atomic<int> g_panel_values[3] = {0, 0, 0};
+inline std::atomic<bool> g_panel_joined{false};
+inline std::atomic<bool> g_panel_hosting{false};
+inline std::atomic<int> g_panel_match{0};
+// "arenamods <key>" (the test pipe): queued presses, one a frame (UI thread only).
+enum class PanelKey { Up, Down, Left, Right, Confirm, Back, Reset };
+inline std::deque<PanelKey> g_panel_test_keys;
+
+// UI thread.
+inline void PushPanelEdit(int row, int value) {
+  std::lock_guard<std::mutex> lock(g_panel_mutex);
+  g_panel_edits.push_back({row, value});
+}
+inline void RequestPanelSave() {
+  std::lock_guard<std::mutex> lock(g_panel_mutex);
+  g_panel_save = true;
+}
+
+// Game thread, once a frame (main.cpp PdNoteGameFrame). Returns true when the settings
+// should be saved. A joined PC doesn't change them: the host's settings are the ones used.
+inline bool PanelFrame(bool joined, bool hosting) {
+  std::lock_guard<std::mutex> lock(g_panel_mutex);
+  for (const PanelEdit& e : g_panel_edits) {
+    if (joined || e.row < 0 || e.row >= 3) continue;
+    const PanelRow& r = kPanelRows[e.row];
+    const int value = std::clamp(e.value, 0, r.count - 1);
+    rex::cvar::SetFlagByName(r.cvar, std::to_string(value));
+    REXLOG_INFO("[atmo] panel: {} = {} ({})", r.cvar, rex::cvar::GetFlagByName(r.cvar), ValueName(e.row, value));
+  }
+  g_panel_edits.clear();
+  for (int i = 0; i < 3; ++i) g_panel_values[i] = std::atoi(rex::cvar::GetFlagByName(kPanelRows[i].cvar).c_str());
+  g_panel_joined = joined;
+  g_panel_hosting = hosting;
+  const bool save = g_panel_save;
+  g_panel_save = false;
+  return save;
+}
 
 }  // namespace pd::atmo

@@ -7182,6 +7182,7 @@ void PdAtmoLevelStart(uint8_t* base) {
   atmo::g_choice = {};
   atmo::g_look = {};
   atmo::g_flash = 0.0f;
+  atmo::g_panel_match = 0;
   if (pl::LoadU32(base, pl::kGVars + 1336) == 0 && pl::LoadU32(base, pl::kGVars + 1344) == 0) return;  // no match
   const char* source = "own settings";
   if (netplay::IsJoinedSession()) {
@@ -7217,6 +7218,7 @@ void PdAtmoLevelStart(uint8_t* base) {
     }
   }
   atmo::g_look = atmo::LookOf(atmo::g_choice);
+  atmo::g_panel_match = atmo::g_choice.time | atmo::g_choice.lights << 4 | atmo::g_choice.fog << 8 | 0x1000;
   REXLOG_INFO("[atmo] stage 0x{:02X} ({}): {} (time {}, lights {}, fog {})", pl::LoadU32(base, kSkyStage), source,
               atmo::Describe(atmo::g_choice), atmo::g_choice.time, atmo::g_choice.lights, atmo::g_choice.fog);
   if (atmo::g_look.active) netplay::ShowNotice("Atmosphere: " + atmo::Describe(atmo::g_choice));
@@ -7707,8 +7709,24 @@ void PdModMenuFrame() {
   }
 }
 
+// ---- The Arena Modifiers panel (pd_atmosphere.h) -----------------------------------------
+// The panel is PdArenaModsDialog (perfect_dark_app.h), opened with this key.
+REXCVAR_DEFINE_STRING(pd_arena_mods_key, "F9", "PerfectDark",
+                      "Opens the Arena Modifiers panel (the map atmosphere: time of day, lights, fog): "
+                      "F1-F12 (not F4, F7, F12), a letter or a digit; empty turns it off. While it is F9, F9 "
+                      "doesn't open the developer settings panel");
+
+void PdArenaModsFrame() {
+  namespace netplay = rex::kernel::xam::netplay;
+  if (pd::atmo::PanelFrame(netplay::IsJoinedSession(), netplay::IsHostingSession())) {
+    PerfectDarkApp::SavePcSettings();
+    REXLOG_INFO("[atmo] panel: settings saved");
+  }
+}
+
 void PdNoteGameFrame(uint8_t* base) {
   PdModMenuFrame();  // first: this frame's weapon frames below already see the changes
+  PdArenaModsFrame();
   PdCustomInstall(base);
   PdXbowNetFrame();
   PdRicoFrame();
