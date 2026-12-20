@@ -7521,6 +7521,7 @@ void PdDroneSetGoal(const pd::drone::Move& m) {
   g.speed = m.speed;
   g.snap = m.snap != 0;
   g.yaw = m.yaw;
+  g.silent = 0.0f;
   if (m.snap) g.turned = false;  // a snap turns at once too
 }
 
@@ -7692,22 +7693,41 @@ void PdDroneOwnerTick(uint8_t* base, float dt60) {
 
 // Frees this PC's copy of `owner`'s drone as laptop_deploy frees the old sentry:
 // obj_free_permanently (sub_822129C8: r3 obj, r4 1, r5 0). The copy on each PC is freed by
-// that PC (the kDestroyed message); the explosion comes separately (PdDroneShotDown).
-void PdDroneFreeCopy(PPCContext& ctx, uint8_t* base, const std::string& owner) {
+// that PC (the kDestroyed message, or PdDroneOrphans); the explosion comes from the owner's
+// PC (PdDroneBrainTick). False: this PC has no copy of it.
+void PdDroneFreeObj(PPCContext& ctx, uint8_t* base, uint32_t obj) {
+  PPCContext call = ctx;
+  call.r1.u64 = ctx.r1.u32 - 0x600;
+  call.r3.u64 = obj;
+  call.r4.u64 = 1;
+  call.r5.u64 = 0;
+  sub_822129C8(call, base);  // obj_free_permanently
+}
+bool PdDroneFreeCopy(PPCContext& ctx, uint8_t* base, const std::string& owner, const char* why) {
   namespace dr = pd::drone;
   uint32_t found = 0;
   dr::ForEachDrone(base, [&](uint32_t prop, uint32_t obj, int slot) {
     if (!found && dr::NameOf(base, slot) == owner) found = obj;
   });
-  if (!found) return;
-  PPCContext call = ctx;
-  call.r1.u64 = ctx.r1.u32 - 0x600;
-  call.r3.u64 = found;
-  call.r4.u64 = 1;
-  call.r5.u64 = 0;
-  sub_822129C8(call, base);  // obj_free_permanently
+  if (!found) return false;
+  PdDroneFreeObj(ctx, base, found);
   dr::g_shown.erase(owner);
-  REXLOG_INFO("[drone] {}'s drone freed here (shot down)", owner);
+  REXLOG_INFO("[drone] {}'s drone freed here ({})", owner, why);
+  return true;
+}
+
+// Every PC, every frame: a drone whose owner has gone silent for kOwnerGone (they left the
+// match; pd_drone.h Goal) is freed here, or it would hover there for the rest of the match.
+void PdDroneOrphans(PPCContext& ctx, uint8_t* base, float dt60) {
+  namespace dr = pd::drone;
+  std::vector<std::string> gone;
+  for (auto& [owner, g] : dr::g_goal) {
+    if (g.active && (g.silent += dt60 / 60.0f) > dr::kOwnerGone) gone.push_back(owner);
+  }
+  for (const std::string& owner : gone) {
+    dr::g_goal.erase(owner);  // (a drone that simply ended has no copy left to free)
+    PdDroneFreeCopy(ctx, base, owner, "its owner sent nothing for 5 s: left the match");
+  }
 }
 
 // ---- The drone's targets (the owner's PC) ----
@@ -7905,7 +7925,7 @@ void PdDroneBrainTick(PPCContext& ctx, uint8_t* base, float dt60) {
     b.streaming = -1;
     const std::vector<uint8_t> data = dr::EncodeDestroyed(me);
     pd::netmsg::Send(ctx, base, dr::kChannel, data.data(), data.size());
-    PdDroneFreeCopy(ctx, base, me);
+    PdDroneFreeCopy(ctx, base, me, "shot down");
     dr::g_hud_destroyed = 3.0f;
     return;
   }
@@ -8171,7 +8191,8 @@ void PdDroneTick(PPCContext& ctx, uint8_t* base) {
     REXLOG_INFO("[drone] my shot hit {}'s drone for {:.2f}", h.owner, h.damage);
   }
   pd::drone::g_hits_out.clear();
-  for (const std::string& owner : pd::drone::g_destroyed_in) PdDroneFreeCopy(ctx, base, owner);
+  PdDroneOrphans(ctx, base, dt60);
+  for (const std::string& owner : pd::drone::g_destroyed_in) PdDroneFreeCopy(ctx, base, owner, "shot down");
   pd::drone::g_destroyed_in.clear();
   PdDroneBrainTick(ctx, base, dt60);
   pd::drone::g_booms.clear();  // the explosions noted this frame (only the owner's brain uses them)

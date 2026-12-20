@@ -223,7 +223,12 @@ struct Goal {
   float yaw = 0;
   float shown_yaw = 0;  // the way this copy faces now (it turns toward `yaw`)
   bool turned = false;  // shown_yaw is set
+  float silent = 0;     // seconds since the owner's last move (kOwnerGone: they left)
 };
+// An owner's PC sends a move every kSendFrames for as long as its drone exists. A drone
+// whose owner has sent nothing for this long has lost its owner (they left the match: the
+// game keeps their player slot), and every PC frees its copy.
+constexpr float kOwnerGone = 5.0f;
 
 // Turns an object to face `yaw` (radians, about the vertical), upright: its rotation's
 // rows are the model's x, y and z axes in the world, each as long as its scale (as the
