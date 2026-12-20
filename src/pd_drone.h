@@ -36,6 +36,7 @@
 #include <cstdint>
 #include <cstring>
 #include <map>
+#include <deque>
 #include <string>
 #include <vector>
 
@@ -300,7 +301,32 @@ constexpr float kArrived = 12.0f;        // this close to a patrol point = there
 constexpr float kPastWall = 40.0f;       // a patrol point needs this much clear room past it
 constexpr float kStepHeight = 150.0f;    // a patrol point's floor may differ this much from the anchor's
 
-enum class State : uint8_t { kHold, kZip };
+// Targets (pd_drone.h's rules give the ranges and the chase speed).
+constexpr float kScanSeconds = 0.25f;    // how often it looks for a target
+constexpr float kLoseSeconds = 3.0f;     // a target out of sight this long is lost
+constexpr float kKeepAway = 150.0f;      // the distance it keeps from its target
+constexpr float kAimHeight = 0.7f;       // of a body's height: where it looks at (the chest)
+// Guard: it follows its owner, just above their head and a little behind them. While the
+// owner is out of sight it flies along the trail of where they went (a point every
+// kTrailSeconds), and it jumps to them when it is far behind (kRegroup) or has no trail
+// point in sight for kLoseSeconds.
+constexpr float kGuardHeight = 170.0f;   // above the owner's floor
+constexpr float kGuardBehind = 70.0f;
+constexpr float kTrailSeconds = 0.25f;
+constexpr size_t kTrailMax = 40;         // 10 s of trail
+constexpr float kRegroup = 1500.0f;
+
+// kHold/kZip: patrol (hover, then zip to a new point); kChase: after a target (both modes);
+// kFollow: Guard, with its owner.
+enum class State : uint8_t { kHold, kZip, kChase, kFollow };
+inline const char* StateName(State s) {
+  switch (s) {
+    case State::kHold: return "hold";
+    case State::kZip: return "zip";
+    case State::kChase: return "chase";
+    default: return "follow";
+  }
+}
 
 struct Brain {
   uint32_t obj = 0;      // the drone this is about (0 = none)
@@ -314,6 +340,15 @@ struct Brain {
   float yaw = 0.0f;
   float age = 0.0f;      // seconds since deployed (the bob's clock)
   float send_due = 0.0f; // 60ths until the next move is sent
+  // Targets
+  uint32_t target = 0;   // the chr it is after (0 = none)
+  pl::Vec seen{};        // where it last saw the target (its chest)
+  float unseen = 0.0f;   // seconds the target has been out of sight
+  float scan = 0.0f;     // seconds until the next look for a target
+  // Guard
+  std::deque<pl::Vec> trail;  // where the owner went (oldest first)
+  float trail_due = 0.0f;
+  float lost_owner = 0.0f;    // seconds with no trail point in sight
 };
 inline Brain g_brain;
 

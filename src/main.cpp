@@ -7429,6 +7429,87 @@ void PdDroneOwnerTick(uint8_t* base, float dt60) {
   if (flash > 0.0f) dr::g_hud_flash = std::max(0.0f, flash - dt60 / 60.0f);
 }
 
+// ---- The drone's targets (the owner's PC) ----
+
+float PdDroneDist(const pd::player::Vec& a, const pd::player::Vec& b) {
+  return std::sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z));
+}
+
+// Where the drone looks at a body: its chest (pd_chr.h's BotBody works for players too).
+pd::player::Vec PdDroneAimPoint(const uint8_t* base, uint32_t chr) {
+  pd::player::Vec feet, head;
+  pd::chr::BotBody(base, chr, &feet, &head);
+  return {feet.x, feet.y + (head.y - feet.y) * pd::drone::kAimHeight, feet.z};
+}
+
+// Where the drone keeps itself in Guard: above the owner's head, a little behind them.
+pd::player::Vec PdDroneGuardPoint(const uint8_t* base, uint32_t owner_chr) {
+  namespace pl = pd::player;
+  pl::Vec feet, head;
+  pd::chr::BotBody(base, owner_chr, &feet, &head);
+  const uint32_t owner = pl::Player(base, 0);
+  const float yaw = owner ? -pl::LoadF32(base, owner + pl::kTheta) * 3.14159265f / 180.0f : 0.0f;
+  return {feet.x - std::sin(yaw) * pd::drone::kGuardBehind, feet.y + pd::drone::kGuardHeight,
+          feet.z - std::cos(yaw) * pd::drone::kGuardBehind};
+}
+
+// A clear line (no wall, floor or ceiling) from the drone to a point.
+bool PdDroneSees(PPCContext& ctx, uint8_t* base, uint32_t drone_prop, const pd::player::Vec& from,
+                 const pd::player::Vec& to) {
+  const RicoScratch s(ctx);
+  rico::Vec hit, normal;
+  int16_t room = 0;
+  return !RicoFindWallVisible(ctx, base, s, {from.x, from.y, from.z}, {to.x, to.y, to.z},
+                              drone_prop + pd::player::kPropRooms, &hit, &normal, &room);
+}
+
+// A chr's name for the logs: a player's gamertag, or "simulant N".
+std::string PdDroneChrName(const uint8_t* base, uint32_t chr) {
+  for (int n = 0; n < 8; ++n) {
+    const uint32_t player = pd::player::Player(base, n);
+    if (player && ChrOfProp(base, pd::player::PropOf(base, player)) == chr) return pd::drone::NameOf(base, n);
+  }
+  const int bot = pd::chr::BotNumber(base, chr);
+  return bot >= 0 ? "simulant " + std::to_string(bot + 1) : "?";
+}
+
+// The nearest enemy of the owner (players and simulants; teammates in a team match are not:
+// the game's chr_compare_teams decides) that the drone can see: within lock_range of the
+// drone, or in Guard (guard_owner != 0) within guard_radius of the owner. 0 = none.
+uint32_t PdDroneFindTarget(PPCContext& ctx, uint8_t* base, uint32_t drone_prop, uint32_t owner_chr,
+                           uint32_t guard_owner) {
+  namespace pl = pd::player;
+  namespace dr = pd::drone;
+  if (!owner_chr) return 0;
+  const pl::Vec centre = guard_owner ? pl::LoadVec(base, pl::PropOf(base, guard_owner) + pl::kPropPos) : dr::g_brain.pos;
+  const float range = float(guard_owner ? dr::g_rules.guard_radius : dr::g_rules.lock_range);
+  const uint32_t scratch = ctx.r1.u32 - 0x400;
+  uint32_t best = 0;
+  float best_d = 1e30f;
+  for (int i = 0; i < pd::chr::ChrCount(base); ++i) {
+    const uint32_t chr = pl::LoadU32(base, pd::chr::kMpAllChrPtrs + uint32_t(i) * 4);
+    if (chr == owner_chr || !pd::chr::IsLiveChr(base, chr) || pd::chr::IsDown(base, chr)) continue;
+    const pl::Vec aim = PdDroneAimPoint(base, chr);
+    const float d = PdDroneDist(centre, aim);
+    if (d > range || d >= best_d) continue;
+    if (!SimsEnemies(ctx, base, scratch, owner_chr, chr)) continue;
+    if (!PdDroneSees(ctx, base, drone_prop, dr::g_brain.pos, aim)) continue;
+    best = chr;
+    best_d = d;
+  }
+  return best;
+}
+
+// The patrol's centre moves to where the drone is (on the floor under it, + kHover).
+void PdDroneAnchorHere(PPCContext& ctx, uint8_t* base, uint32_t drone_prop) {
+  namespace pl = pd::player;
+  namespace dr = pd::drone;
+  dr::Brain& b = dr::g_brain;
+  const TestGround g = TestFindGround(ctx, base, b.pos, pl::LoadS16(base, drone_prop + pl::kPropRooms), 0);
+  if (g.room >= 0 && b.pos.y - g.ground < 400.0f) b.anchor_ground = g.ground;
+  b.anchor = {b.pos.x, b.anchor_ground + dr::kHover, b.pos.z};
+}
+
 // A patrol point for the brain: a random point within the patrol radius of the anchor, at
 // kHover over a floor near the anchor's height, reached in a straight line with no wall on
 // the way or within kPastWall past it, and with no ceiling below it. False: none found
@@ -7500,28 +7581,144 @@ void PdDroneBrainTick(PPCContext& ctx, uint8_t* base, float dt60) {
   const float dt = dt60 / 60.0f;
   b.age += dt;
 
-  // Patrol: hover a moment, then zip to a new point.
-  if (b.state == dr::State::kHold) {
-    b.hold -= dt;
-    if (b.hold <= 0.0f) {
-      pl::Vec to;
-      if (PdDronePatrolPoint(ctx, base, m.prop, &to)) {
-        b.goal = to;
-        b.state = dr::State::kZip;
-        REXLOG_INFO("[drone] patrol: to {:.0f} {:.0f} {:.0f}", to.x, to.y, to.z);
-      }
+  const uint32_t owner = pl::Player(base, 0);
+  const uint32_t owner_chr = owner ? ChrOfProp(base, pl::PropOf(base, owner)) : 0;
+  const bool owner_alive = owner_chr && GuestU32(base, owner + pd::phantom::kPlayerIsDead) == 0 &&
+                           pd::chr::IsLiveChr(base, owner_chr);
+  const bool guard = m.mode == dr::Mode::kGuard;
+
+  // Guard: the owner's trail (a point every kTrailSeconds, at the drone's guard height).
+  if (guard && owner_alive) {
+    b.trail_due -= dt;
+    if (b.trail_due <= 0.0f) {
+      b.trail_due = dr::kTrailSeconds;
+      b.trail.push_back(PdDroneGuardPoint(base, owner_chr));
+      if (b.trail.size() > dr::kTrailMax) b.trail.pop_front();
     }
   } else {
-    const float dx = b.goal.x - b.pos.x, dy = b.goal.y - b.pos.y, dz = b.goal.z - b.pos.z;
-    if (dx * dx + dy * dy + dz * dz < dr::kArrived * dr::kArrived) {
+    b.trail.clear();
+  }
+
+  // The target: kept while it lives and is near, lost after kLoseSeconds out of sight.
+  if (b.target) {
+    const char* why = nullptr;
+    if (!pd::chr::IsLiveChr(base, b.target) || pd::chr::IsDown(base, b.target)) {
+      why = "down";
+    } else {
+      const pl::Vec aim = PdDroneAimPoint(base, b.target);
+      const pl::Vec centre = guard && owner_alive ? pl::LoadVec(base, pl::PropOf(base, owner) + pl::kPropPos) : b.pos;
+      const float range = guard && owner_alive ? float(dr::g_rules.guard_radius) : float(dr::g_rules.lose_range);
+      if (PdDroneDist(centre, aim) > range) {
+        why = guard ? "away from the owner" : "outrun";
+      } else if (PdDroneSees(ctx, base, m.prop, b.pos, aim)) {
+        b.seen = aim;
+        b.unseen = 0.0f;
+      } else if ((b.unseen += dt) > dr::kLoseSeconds) {
+        why = "out of sight";
+      }
+    }
+    if (why) {
+      REXLOG_INFO("[drone] lost {} ({})", PdDroneChrName(base, b.target), why);
+      b.target = 0;
+      b.state = dr::State::kHold;
+      b.hold = 1.0f;
+      if (!guard || !owner_alive) PdDroneAnchorHere(ctx, base, m.prop);  // patrol where it lost it
+    }
+  }
+  // A new target: the nearest enemy in range that it can see (every kScanSeconds).
+  if (!b.target && (b.scan -= dt) <= 0.0f) {
+    b.scan = dr::kScanSeconds;
+    const uint32_t found = PdDroneFindTarget(ctx, base, m.prop, owner_chr, guard && owner_alive ? owner : 0);
+    if (found) {
+      b.target = found;
+      b.seen = PdDroneAimPoint(base, found);
+      b.unseen = 0.0f;
+      b.state = dr::State::kChase;
+      REXLOG_INFO("[drone] locks on {} ({:.0f} away)", PdDroneChrName(base, found), PdDroneDist(b.pos, b.seen));
+    }
+  }
+
+  // Where it goes, and how fast.
+  float speed = dr::g_rules.patrol_speed;
+  if (b.target) {
+    // Chase: toward where it last saw the target, stopping kKeepAway short (that line was
+    // clear, so the way there is too). Guard: never more than guard_radius from the owner.
+    b.state = dr::State::kChase;
+    speed = dr::g_rules.chase_speed;
+    const float d = PdDroneDist(b.pos, b.seen);
+    const float f = d > dr::kKeepAway ? (d - dr::kKeepAway) / d : 0.0f;
+    b.goal = {b.pos.x + (b.seen.x - b.pos.x) * f, b.pos.y + (b.seen.y - b.pos.y) * f, b.pos.z + (b.seen.z - b.pos.z) * f};
+    if (guard && owner_alive) {
+      const pl::Vec home = PdDroneGuardPoint(base, owner_chr);
+      const float out = PdDroneDist(home, b.goal), r = float(dr::g_rules.guard_radius) * 0.5f;
+      if (out > r) {
+        const float k = r / out;
+        b.goal = {home.x + (b.goal.x - home.x) * k, home.y + (b.goal.y - home.y) * k, home.z + (b.goal.z - home.z) * k};
+      }
+    }
+  } else if (guard && owner_alive) {
+    // Follow: to the owner if it can see where they are now, else to the newest trail
+    // point it can see, else (or when far behind) jump to them.
+    b.state = dr::State::kFollow;
+    const pl::Vec home = PdDroneGuardPoint(base, owner_chr);
+    bool found = false;
+    if (PdDroneSees(ctx, base, m.prop, b.pos, home)) {
+      b.goal = home;
+      found = true;
+    } else {
+      for (size_t i = b.trail.size(), tests = 0; i-- > 0 && tests < 6; ++tests) {
+        if (PdDroneSees(ctx, base, m.prop, b.pos, b.trail[i])) {
+          b.goal = b.trail[i];
+          found = true;
+          break;
+        }
+      }
+    }
+    b.lost_owner = found ? 0.0f : b.lost_owner + dt;
+    if (b.lost_owner > dr::kLoseSeconds || PdDroneDist(b.pos, home) > dr::kRegroup) {
+      REXLOG_INFO("[drone] guard: jumps back to its owner ({:.0f} away)", PdDroneDist(b.pos, home));
+      b.pos = b.goal = home;
+      b.vel = {};
+      b.lost_owner = 0.0f;
+      b.trail.clear();
+      PdDroneSend(ctx, base, {me, 1, b.pos.x, b.pos.y, b.pos.z, 1.0f, b.yaw});
+      b.send_due = dr::kSendFrames;
+      return;
+    }
+    speed = dr::g_rules.patrol_speed;
+  } else {
+    // Patrol (also Guard while the owner is dead): hover a moment, then zip to a new point.
+    if (b.state == dr::State::kFollow || b.state == dr::State::kChase) {
+      PdDroneAnchorHere(ctx, base, m.prop);
+      b.state = dr::State::kHold;
+      b.hold = 1.0f;
+      b.goal = b.pos;
+    }
+    if (b.state == dr::State::kHold) {
+      b.hold -= dt;
+      if (b.hold <= 0.0f) {
+        pl::Vec to;
+        if (PdDronePatrolPoint(ctx, base, m.prop, &to)) {
+          b.goal = to;
+          b.state = dr::State::kZip;
+          REXLOG_INFO("[drone] patrol: to {:.0f} {:.0f} {:.0f}", to.x, to.y, to.z);
+        }
+      }
+    } else if (PdDroneDist(b.goal, b.pos) < dr::kArrived) {
       static std::mt19937 rng(std::random_device{}());
       b.state = dr::State::kHold;
       b.hold = std::uniform_real_distribution<float>(1.0f, 2.5f)(rng);
     }
   }
+  {
+    static dr::State logged = dr::State::kHold;  // TEMP_DRONE: state changes
+    if (b.state != logged && b.state != dr::State::kHold && b.state != dr::State::kZip) {
+      REXLOG_INFO("[drone] TEMP state {}", dr::StateName(b.state));
+    }
+    logged = b.state;
+  }
 
   // Ease the velocity toward the goal (slower when close), then move.
-  const float speed = dr::g_rules.patrol_speed;
   {
     const float dx = b.goal.x - b.pos.x, dy = b.goal.y - b.pos.y, dz = b.goal.z - b.pos.z;
     const float d = std::sqrt(dx * dx + dy * dy + dz * dz);
@@ -7534,8 +7731,14 @@ void PdDroneBrainTick(PPCContext& ctx, uint8_t* base, float dt60) {
     b.vel = {b.vel.x + (want.x - b.vel.x) * k, b.vel.y + (want.y - b.vel.y) * k, b.vel.z + (want.z - b.vel.z) * k};
     b.pos = {b.pos.x + b.vel.x * dt60, b.pos.y + b.vel.y * dt60, b.pos.z + b.vel.z * dt60};
   }
-  // Face the way it flies, when it flies.
-  if (b.vel.x * b.vel.x + b.vel.z * b.vel.z > 0.25f) b.yaw = std::atan2(b.vel.x, b.vel.z);
+  // Face its target; else the way it flies, when it flies; else (Guard) where the owner looks.
+  if (b.target) {
+    b.yaw = std::atan2(b.seen.x - b.pos.x, b.seen.z - b.pos.z);
+  } else if (b.vel.x * b.vel.x + b.vel.z * b.vel.z > 0.25f) {
+    b.yaw = std::atan2(b.vel.x, b.vel.z);
+  } else if (guard && owner_alive) {
+    b.yaw = -pl::LoadF32(base, owner + pl::kTheta) * 3.14159265f / 180.0f;
+  }
 
   // Every kSendFrames: where it will be then (the bob added), at the speed that gets this
   // PC's copy there in time.
@@ -7559,7 +7762,9 @@ uint32_t PdDroneTrigger(uint8_t* base, uint32_t trigger) {
   const uint32_t me = pl::Player(base, 0);
   dr::Mine& m = dr::g_mine;
   if (!me || int8_t(base[me + pd::custom::kPlayerWeapon]) != dr::kWeapon || (!m.obj && m.cooldown_left <= 0.0f)) {
-    m.refused = false;
+    // Free to deploy. A press held on (it deploys) counts as handled, so it is not refused
+    // once the drone is out: only a new press is.
+    m.refused = trigger != 0;
     return trigger;
   }
   if (trigger && !m.refused) {
