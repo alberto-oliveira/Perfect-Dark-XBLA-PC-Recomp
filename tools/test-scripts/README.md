@@ -74,6 +74,7 @@ Blank lines are skipped, and `#` starts a comment, either on its own line or aft
 | `shot <name>` | a screenshot to `<copy>/screenshots/<name>.png` |
 | `peek <addr> <bytes> <tag>` / `poke <addr> <value>` / `pokeb <addr> <value>` | read / write guest memory (hex; `poke` a u32, `pokeb` a byte) |
 | `cvar <name> <value>` | change a setting for this run |
+| `arenamods <open\|up\|down\|left\|right\|confirm\|back\|reset> [count]` | open the Arena Modifiers panel (F9), or press one of its keys `count` times. It saves the toml when it closes after a change: reset `pd_atmo_*` after such a run |
 | `modmenu <open\|up\|down\|left\|right\|next\|prev\|confirm\|back\|reset\|resetsection> [count]` | open the mod menu (F8 panel), or press one of its keys `count` times. Its changes are saved to the toml when it closes: back the tomls up around such a run |
 
 **The local player, in a match** (`src/pd_player.h`; each command waits until the
@@ -287,6 +288,25 @@ current menu, and the selected option of an open dropdown.
     tNN`): they must move, change floors and pick up weapons.
   - `villa-doors` (2 copies): Villa without its doors: a shot north, west, south and east
     at each of the 16 former doorways (`villa-doorNN-<dir>`): the rooms past them drawn.
+  - `villa-roof` (2 copies, no `-Vars`): Villa's three roof teleporters (`[maps] teleport:
+    player to ...`, `pos tpN-arrived` in room 101 on the roof), then a walk off each roof
+    edge: north (the fall catch puts the player on the north path), west (lands in the
+    garden), the inner side (down into the courtyard), south (a wall). `villa-roof-probe`
+    is the development probe that measured the roof.
+  - `solo-handson` (2 copies): start a match on the stage, then play by hand.
+- Map atmospheres (`src/pd_atmosphere.h`, docs/research/stage-files.md "Atmosphere"):
+  - `atmo` (2 copies): `-Vars stage=<n>,time=<0-3>,lights=<0-2>,fog=<0-2>` plus two spots,
+    `ox,oy,oz,oth` and `ix,iy,iz,ith` (tp coordinates and theta; `0,0,0` keeps the spawn).
+    Both PCs log `[atmo] stage ...: <choice>` (the client's "host's choice") and shoot both
+    spots; under Blackout the host fires a Falcon 2 shot. Villa's spots:
+    `ix=-1820,iy=111,iz=1350,ith=0,ox=300,oy=120,oz=1700,oth=90`.
+  - `arena-mods` (2 copies): the Arena Modifiers panel's keys set Night + Blackout + Fog in the
+    lobby; the match on Villa starts with it on both PCs; "Randomise all" in a match saves
+    3/2/2; the client's change is refused. It leaves the host's toml on Random.
+    `arena-mods-look` holds the mod menu and the panel open (overlays are in neither `shot`
+    nor a window capture: their look is checked by hand).
+  - `atmo-handson` (2 copies): `-Vars stage,time,lights,fog` as `atmo`, then play by hand.
+  - `atmo-probe`, `atmo-live`, `atmo-flash`: the step 4 probes (TEMP_ATMO cvars).
 - Custom maps (the Atrium is the Arena list's first custom map, stage 0x3A; scenarios find
   its row with `choosestage 825DDF58 0x3A`):
   - `atrium-handson` (2+ copies): start a match on the Atrium, then play by hand.
