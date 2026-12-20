@@ -102,7 +102,8 @@ inline void ForEachDrone(const uint8_t* base, Fn fn) {
 // ---- Messages (channel kChannel) -------------------------------------------------------
 // The first byte says what follows.
 enum Kind : uint8_t {
-  kMove = 1,  // {owner, snap, x y z, speed, yaw}: every PC moves its copy toward the point
+  kMove = 1,    // {owner, snap, x y z, speed, yaw}: every PC moves its copy toward the point
+  kAttack = 2,  // {owner, what, target}: every PC draws (and hears) the drone's fire
 };
 
 // A move. The owner's PC sends one every few frames: a point a little ahead on the drone's
@@ -132,6 +133,33 @@ inline bool DecodeMove(const std::vector<uint8_t>& in, Move* m) {
   m->z = netmsg::GetF32(in.data() + at + 9);
   m->speed = netmsg::GetF32(in.data() + at + 13);
   m->yaw = netmsg::GetF32(in.data() + at + 17);
+  return true;
+}
+
+// An attack (the owner's PC decides, every PC shows it). The target is named by its
+// multiplayer number (pd_chr.h: players 0-7, simulants 8 and up), the same on every PC.
+enum What : uint8_t {
+  kStop = 0,    // the stream stops
+  kStream = 1,  // Patrol: the stream is on (sent again every second while it stays on)
+  kPulse = 2,   // Guard: one blast
+};
+struct Attack {
+  std::string owner;
+  uint8_t what = kStop;
+  int8_t target = -1;
+};
+inline std::vector<uint8_t> EncodeAttack(const Attack& a) {
+  std::vector<uint8_t> out{kAttack};
+  netmsg::PutName(out, a.owner);
+  out.push_back(a.what);
+  out.push_back(uint8_t(a.target));
+  return out;
+}
+inline bool DecodeAttack(const std::vector<uint8_t>& in, Attack* a) {
+  size_t at = 1;
+  if (!netmsg::GetName(in, &at, &a->owner) || in.size() < at + 2) return false;
+  a->what = in[at];
+  a->target = int8_t(in[at + 1]);
   return true;
 }
 
@@ -349,8 +377,52 @@ struct Brain {
   std::deque<pl::Vec> trail;  // where the owner went (oldest first)
   float trail_due = 0.0f;
   float lost_owner = 0.0f;    // seconds with no trail point in sight
+  // Attacks
+  int8_t streaming = -1;      // the stream's target (multiplayer number), -1 = off
+  float stream_resend = 0.0f;
+  float damage_due = 0.0f;    // seconds until the stream's next damage
+  float blast_due = 0.0f;     // seconds until Guard may blast again
 };
 inline Brain g_brain;
+
+// ---- How its fire looks (every PC) ----------------------------------------------------
+// The Laser's two functions, swapped (the user's design): Patrol fires the Laser's stream
+// (a short continuous beam), Guard the Laser's blast (pulses). Each PC draws them from its
+// own copy of the drone to its own copy of the target, as beams of our own (the Phantom's
+// rays' way: beam_render in the player's render), in the drone's colour.
+constexpr float kStreamRange = 300.0f;   // the Laser stream's reach
+constexpr float kBlastRange = 1500.0f;   // a blast's reach
+constexpr float kDamageTick = 0.25f;     // the stream's damage is dealt this often
+constexpr float kStreamTimeout = 2.5f;   // a stream not sent again for this long stops (a lost stop)
+constexpr float kPulseSpeed = 45.0f;     // units a 60th a blast's streak travels
+constexpr float kPulseLength = 90.0f;    // a blast's streak
+constexpr float kStreamSoundEvery = 0.35f;
+constexpr uint32_t kBeamColour = 0xFFA020;  // amber
+constexpr int kStreamWidth = 250;        // % of the Laser's beam widths
+constexpr int kPulseWidth = 150;
+constexpr uint32_t kFuncSound = 0x3A;    // funcdef +0x3A: the shot's sound (u16)
+
+struct Pulse {
+  pl::Vec from{}, to{};
+  float head = 0.0f;       // how far the streak's head has gone
+  bool sounded = false;
+};
+struct Shown {
+  int8_t stream_target = -1;  // -1 = no stream
+  float stream_left = 0.0f;   // seconds before a stream not sent again stops
+  float stream_sound = 0.0f;  // seconds until its sound plays again
+  std::vector<Pulse> pulses;
+  int8_t pulse_target = -1;   // for a pulse still to be made (at the next tick: needs the drone)
+  int pulses_due = 0;
+};
+inline std::map<std::string, Shown> g_shown;  // by owner
+
+constexpr int kBeams = 24;
+constexpr uint32_t kBeamSize = 44;       // struct beam (pd_ricochet.h kBeamSize)
+inline uint32_t g_beam_pool = 0;
+inline uint32_t BeamAt(int i) { return g_beam_pool + uint32_t(i) * kBeamSize; }
+inline bool IsBeam(uint32_t beam) { return g_beam_pool && beam >= g_beam_pool && beam < BeamAt(kBeams); }
+inline bool g_stream_beam[kBeams] = {};  // which pool beams are streams (their width)
 
 // ---- This PC's own drone (the owner's side) --------------------------------------------
 enum class Mode : uint8_t { kPatrol = 0, kGuard = 1 };
@@ -373,6 +445,7 @@ inline std::atomic<float> g_hud_flash{0.0f};      // seconds left to show the "n
 // Forget everything (a new level).
 inline void Reset() {
   g_goal.clear();
+  g_shown.clear();
   g_mine = {};
   g_brain = {};
 }

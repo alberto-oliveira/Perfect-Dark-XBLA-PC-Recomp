@@ -30,6 +30,7 @@
 #include "pd_waypoints.h"       // rooms with more than 255 bot waypoints
 #include "pd_ragdoll.h"         // ragdolls
 #include "pd_sim_profiles.h"    // character customization: simulant names
+#include "pd_drone.h"            // the Drone
 #include "pd_net_msg.h"         // the custom network message
 
 // main.cpp
@@ -1266,6 +1267,17 @@ void PdHookRicoBeamColour(PPCRegister& r25, PPCRegister& r29, PPCRegister& f29) 
     base[r25.u32 + 2] = uint8_t(pd::slow::g_beam_colour);
     base[r25.u32 + 3] = 0xFF;
     f29.f64 = f29.f64 * width;
+    return;
+  }
+  // A drone's stream or blast (pd_drone.h, "How its fire looks"): amber, opaque, wider.
+  if (pd::drone::IsBeam(r29.u32)) {
+    namespace dr = pd::drone;
+    base[r25.u32] = uint8_t(dr::kBeamColour >> 16);
+    base[r25.u32 + 1] = uint8_t(dr::kBeamColour >> 8);
+    base[r25.u32 + 2] = uint8_t(dr::kBeamColour);
+    base[r25.u32 + 3] = 0xFF;
+    const int i = int((r29.u32 - dr::g_beam_pool) / dr::kBeamSize);
+    f29.f64 = f29.f64 * double(dr::g_stream_beam[i] ? dr::kStreamWidth : dr::kPulseWidth) / 100.0;
     return;
   }
   // A Phantom orb's ray (pd_phantom.h, "The ray"): the Phantom's cyan, opaque, and wide.
