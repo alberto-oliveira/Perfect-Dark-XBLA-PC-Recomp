@@ -685,9 +685,44 @@ to the side.
 - Placement matters: a bounding box is not an open room. In room 13 a wall stood between
   the two, and the bolt hit it next to the host.
 
+- **Seen from the target's PC (mechanics-handson, the host as the target):** the hit
+  still came from the shooter's PC (a 30-unit knockback), but on the target's own PC
+  the bolt turned sharply about 55 from the player, flew on behind and stuck in a wall.
+  A homing bolt weapon would hide this, e.g. by removing the bolt on the target's PC
+  once it is close.
+
+### The game's own homing rocket (TEMP_ROCKET, scenario `rocket-probe`, 2026-12-20)
+
+The Rocket Launcher's 2nd function already homes (N64 propobj.c "Handle homing
+rockets"): the fired object is weapon 0x54 (plain rockets 0x53), and its projectile
+record keeps the target at **+0xE8 (targetprop)**, set at firing from the shooter's lock
+(trackedprops[0]). Each frame the rocket's velocity AND its model turn toward the
+target's prop position (a smooth controller), but only for weapon object 0x54.
+
+- **The lock needs aim mode:** sight.c copies the looked-at prop into the lock only
+  while the sight is on (the aim button held). Facing the client without aiming fired
+  a 0x54 rocket with no target, which flew straight.
+- Locked (aim held 2.5 s, then fired 15° to the side), in Felicity's corridor at 217:
+
+| PC | Target at +0xE8 | Path |
+|---|---|---|
+| host (shooter) | the client's prop | curved onto the client, passed it at 52, turned back; exploded ~95 from it |
+| client (target) | **0 (none)** | **the same curve**, within 5-15 units, while its velocity field stayed at the launch value |
+
+- **Rockets are not simulated on each PC, unlike bolts:** the other PCs' copy is moved
+  by the shooter's updates (its own velocity never changes). So steering a rocket on
+  the shooter's PC alone is enough, and the target sees the true path: no swerve.
+- The client died from the blast, the kill credited to the host on its PC; the host
+  lost about 0.39 health from its own blast (~300 away).
+
+What this gives a custom weapon: a homing projectile can be a rocket (0x54 with +0xE8
+set on the shooter's PC, the lock from aim mode, or set by our code), flown by the
+game and seen right everywhere. Bolts still need PdHomingSteer on every PC.
+
 ### Open
 
-- Rockets and other projectiles: the same record is likely (obj+0x48), not tried.
-- The target must be the same on every PC: a weapon would send it with the shot (a
-  channel-2-style packet), or each PC would pick the closest player by the same rule.
-- How it looks at speed 30 (a slow bolt): hands-on.
+- Other powered projectiles (grenade launcher, Devastator, Slayer): network-moved like
+  rockets, or simulated like bolts? The same probe with a different weapon object.
+- Whether our code can set +0xE8 on a plain rocket (0x53) or another object and have it
+  home: the steering checks weapon number 0x54, so that needs a hook on the check.
+- How the slow homing bolt looks: hands-on.

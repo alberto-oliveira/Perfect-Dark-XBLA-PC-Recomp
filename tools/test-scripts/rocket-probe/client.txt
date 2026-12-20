@@ -1,0 +1,14 @@
+# Scenario "rocket-probe", the client: stands in the corridor, 217 from the host, and
+# logs its copy of the host's rocket. Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+cvar pd_temp_rockets true
+tp -1055 -150 -1035 0
+wait 300
+signal placed
+waitsignal done 1 90
+pos client-end
+log rocket-probe: END

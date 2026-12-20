@@ -72,6 +72,9 @@ REXCVAR_DEFINE_STRING(pd_temp_sound, "", "PerfectDark", "TEMP_SOUND: sound,gamer
 REXCVAR_DEFINE_BOOL(pd_temp_doors, false, "PerfectDark", "TEMP_SEAL: log every door (on a change to true) and door changes");
 REXCVAR_DEFINE_STRING(pd_temp_homing, "", "PerfectDark", "TEMP_HOMING: target gamertag[,turn degrees a frame] (dump only when the turn is 0)");
 REXCVAR_DEFINE_STRING(pd_temp_smoke, "", "PerfectDark", "TEMP_SMOKE: type,gamertag,ahead[,dy]");
+// TEMP_ROCKET: logs every flying rocket (weapon objects 0x53 plain, 0x54 homing) on this PC:
+// position, velocity and the homing target the game keeps in the projectile record (+0xE8).
+REXCVAR_DEFINE_BOOL(pd_temp_rockets, false, "PerfectDark", "TEMP_ROCKET: log flying rockets and their homing target");
 // TEMP_NETMSG: the custom network message probe (pd_net_msg.h). Changing
 // pd_temp_netmsg_send to N > 0 (test pipe `cvar`) sends one packet of N bytes from this PC;
 // pd_temp_netmsg_id is this PC's sender number in it.
@@ -7787,6 +7790,44 @@ void PdHomingProbeTick(uint8_t* base) {
   }
 }
 
+// TEMP_ROCKET: the game's own homing (N64 propobj.c "Handle homing rockets"): a flying
+// homing rocket (weapon object 0x54) turns its velocity toward projectile->targetprop
+// (+0xE8, set from the shooter's lock when it is fired). This logs, every 4 frames, each
+// rocket this PC simulates, so the shooter's and the target's copies can be compared.
+void PdRocketProbeTick(uint8_t* base) {
+  namespace pl = pd::player;
+  if (!REXCVAR_GET(pd_temp_rockets)) return;
+  static uint32_t frame = 0;
+  if (++frame % 4) return;
+  constexpr uint32_t kPropList = 0x82648BF8 + 1376, kPropNext = 32;
+  uint32_t prop = pl::LoadU32(base, kPropList);
+  for (int i = 0; prop && i < 4000; ++i, prop = pl::LoadU32(base, prop + kPropNext)) {
+    if (base[prop] != 4) continue;  // weapon objects only
+    const uint32_t obj = pl::LoadU32(base, prop + 4);
+    if (!obj) continue;
+    const uint8_t weapon = base[obj + 92];
+    if (weapon != 0x53 && weapon != 0x54) continue;
+    const uint32_t projectile = pl::LoadU32(base, obj + 0x48);
+    const pl::Vec p = pl::LoadVec(base, prop + 8);
+    if (!projectile) {
+      REXLOG_INFO("[rocket] TEMP {:02x} {:08x} at {:.0f} {:.0f} {:.0f}, not flying", weapon, obj, p.x, p.y, p.z);
+      continue;
+    }
+    const pl::Vec v = pl::LoadVec(base, projectile + 4);
+    const uint32_t target = pl::LoadU32(base, projectile + 0xE8);
+    std::string who = "none";
+    float dist = 0;
+    for (int n = 0; n < 8 && target; ++n) {
+      if (pl::PropOf(base, pl::Player(base, n)) != target) continue;
+      who = PdPlayerName(base, n);
+      const pl::Vec t = pl::LoadVec(base, target + 8);
+      dist = std::sqrt((t.x - p.x) * (t.x - p.x) + (t.y - p.y) * (t.y - p.y) + (t.z - p.z) * (t.z - p.z));
+    }
+    REXLOG_INFO("[rocket] TEMP {:02x} {:08x} at {:.0f} {:.0f} {:.0f} v {:.1f} {:.1f} {:.1f}, target {:08x} ({}) {:.0f} away",
+                weapon, obj, p.x, p.y, p.z, v.x, v.y, v.z, target, who, dist);
+  }
+}
+
 // TEMP_NETMSG: the custom network message probe. Sends a packet when pd_temp_netmsg_send
 // changes (bytes i * 7 + id), and logs every packet that comes in, with a check of its bytes.
 void PdNetMsgProbeTick(PPCContext& ctx, uint8_t* base) {
@@ -7937,6 +7978,7 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   PdZonesTick(ctx, base);         // zones on this PC's player
   PdStatusTick(ctx, base);        // status effects on this PC's player
   PdHomingProbeTick(base);        // TEMP_HOMING
+  PdRocketProbeTick(base);        // TEMP_ROCKET
 
   if (pl::g_track_frames > 0) {
     const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
