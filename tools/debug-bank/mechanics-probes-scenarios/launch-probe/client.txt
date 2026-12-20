@@ -1,0 +1,23 @@
+# Scenario "launch-probe", the client: stands on the two spots, logs its position every 6
+# frames while the host launches it. Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+tp -1055 -150 -1035 0        # room 15, under room 13
+wait 300
+pos placed1
+signal placed1
+track 6
+waitsignal launched1 1 30
+track off
+tp 305 -700 1393 0           # room 3
+wait 300
+pos placed2
+signal placed2
+track 6
+waitsignal done 1 60
+track off
+pos client-end
+log launch-probe: END

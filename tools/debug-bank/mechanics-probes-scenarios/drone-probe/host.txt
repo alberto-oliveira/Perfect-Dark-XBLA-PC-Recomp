@@ -1,0 +1,92 @@
+# Scenario "drone-probe" (a flying Laptop sentry, TEMP_DRONE, pd_drone.h): 2 copies,
+# Felicity room 15 (the corridor). Runs after lobby-host.txt. The CLIENT owns the drone
+# (its PC flies it) and the HOST is its target, because a scripted `stick` walks only the
+# host. Both PCs log their copy ([drone] TEMP slot lines: the owner bits differ per PC).
+#   A. zip (mode 1, lock 0: it never engages; set before the throw): straight zips at 20
+#      a frame between random points it can see within 400, a 2 s hover between them.
+#   B. chase (mode 2, speed 4, lock 500): the host (shield 8, so the sentry's bullets do
+#      not kill it) stands ~220 away: the sentry locks on, follows and fires. The host
+#      walks away for 4 s (track lines: does a speed-4 drone fall behind?), then is moved
+#      ~1300 away: the lock is lost and the drone patrols where it lost it.
+#   C. toughness: the sentry stops engaging (lock 0); the host comes back, looks at it
+#      (pd_temp_drone_aim) and shoots it with a Falcon 2 (16 shots): both PCs log its
+#      damage (maxdamage 300 on both, pd_temp_drone_hp), until it is destroyed.
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+signal inmatch
+cvar pd_temp_drone_hp 300
+tp -1272 -20 -1035 270       # facing the client along the corridor
+wait 300
+signal placed
+waitsignal thrown 1 60
+log drone A zip
+wait 14000
+log drone B chase
+cvar pd_temp_status 4,0,8,Zqhost   # shield 8 on the host
+wait 300
+signal chase
+wait 5000
+pos before-walk
+tp -1272 -20 -1000 270       # off the client's line, facing the far end of the corridor
+wait 300
+track 30
+stick 0 32767 4000           # walk away (past the client)
+track off
+pos after-walk
+wait 2000
+tp -1431 -620 180 0          # ~1300 away: out of the lock
+wait 6000
+log drone C shoot it
+signal shoot
+waitsignal patrol 1 30
+tp -1272 -20 -1035 270
+give 2                       # Falcon 2
+equip 2
+wait 2500
+cvar pd_temp_drone_aim true
+wait 500
+shot drone-aim-host
+# 16 single shots (the Falcon fires once per pull and reloads by itself)
+trig 0 255 80
+wait 350
+trig 0 255 80
+wait 350
+trig 0 255 80
+wait 350
+trig 0 255 80
+wait 350
+trig 0 255 80
+wait 350
+trig 0 255 80
+wait 350
+trig 0 255 80
+wait 350
+trig 0 255 80
+wait 350
+trig 0 255 80
+wait 350
+trig 0 255 80
+wait 350
+trig 0 255 80
+wait 350
+trig 0 255 80
+wait 350
+trig 0 255 80
+wait 350
+trig 0 255 80
+wait 350
+trig 0 255 80
+wait 350
+trig 0 255 80
+wait 350
+wait 1500
+cvar pd_temp_drone_aim false
+shot drone-after-host
+pos end
+signal done
+log drone-probe: END

@@ -1,0 +1,102 @@
+# Scenario "smoke-probe" (smoke at a point, TEMP_SMOKE, pd_smoke.h): 2 copies. Runs after
+# lobby-host.txt. The host faces the client from 300 and makes each smoke type 1-20 at
+# 150 in front of it (between the two), one every 2.5 s, with a screenshot each
+# (smoke-NN). Every PC logs the smoke it made ([smoke]); the first one logs the types'
+# table. The client faces the host and screenshots its side.
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+signal inmatch
+waitsignal placed 1 30
+tp near Zqclient 300
+wait 500
+face Zqclient 0
+wait 300
+shot smoke-00
+signal faced
+cvar pd_temp_smoke 1,Zqhost,150
+wait 800
+shot smoke-01
+wait 1700
+cvar pd_temp_smoke 2,Zqhost,150
+wait 800
+shot smoke-02
+wait 1700
+cvar pd_temp_smoke 3,Zqhost,150
+wait 800
+shot smoke-03
+wait 1700
+cvar pd_temp_smoke 4,Zqhost,150
+wait 800
+shot smoke-04
+wait 1700
+cvar pd_temp_smoke 5,Zqhost,150
+wait 800
+shot smoke-05
+wait 1700
+cvar pd_temp_smoke 6,Zqhost,150
+wait 800
+shot smoke-06
+wait 1700
+cvar pd_temp_smoke 7,Zqhost,150
+wait 800
+shot smoke-07
+wait 1700
+cvar pd_temp_smoke 8,Zqhost,150
+wait 800
+shot smoke-08
+wait 1700
+cvar pd_temp_smoke 9,Zqhost,150
+wait 800
+shot smoke-09
+wait 1700
+cvar pd_temp_smoke 10,Zqhost,150
+wait 800
+shot smoke-10
+wait 1700
+cvar pd_temp_smoke 11,Zqhost,150
+wait 800
+shot smoke-11
+wait 1700
+cvar pd_temp_smoke 12,Zqhost,150
+wait 800
+shot smoke-12
+wait 1700
+cvar pd_temp_smoke 13,Zqhost,150
+wait 800
+shot smoke-13
+wait 1700
+cvar pd_temp_smoke 14,Zqhost,150
+wait 800
+shot smoke-14
+wait 1700
+cvar pd_temp_smoke 15,Zqhost,150
+wait 800
+shot smoke-15
+wait 1700
+cvar pd_temp_smoke 16,Zqhost,150
+wait 800
+shot smoke-16
+wait 1700
+cvar pd_temp_smoke 17,Zqhost,150
+wait 800
+shot smoke-17
+wait 1700
+cvar pd_temp_smoke 18,Zqhost,150
+wait 800
+shot smoke-18
+wait 1700
+cvar pd_temp_smoke 19,Zqhost,150
+wait 800
+shot smoke-19
+wait 1700
+cvar pd_temp_smoke 20,Zqhost,150
+wait 800
+shot smoke-20
+wait 1700
+signal done
+log smoke-probe: END

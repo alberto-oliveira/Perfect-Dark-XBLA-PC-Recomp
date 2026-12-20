@@ -1,0 +1,34 @@
+# Scenario "rocket-probe" (the game's own homing rocket online, TEMP_ROCKET): 2 copies,
+# Felicity room 15 (the corridor). Runs after lobby-host.txt. The host takes the Rocket
+# Launcher (0x18), switches to its 2nd function (homing), holds aim mode on the client to
+# lock on (sight.c: only while aiming), then fires 15 degrees to the side: only a homing rocket reaches the client.
+# Both PCs log every flying rocket ([rocket] lines: weapon object 0x54 = homing, its
+# target at projectile +0xE8). Compare the two paths, and where the rocket explodes.
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+signal inmatch
+cvar pd_temp_rockets true
+waitsignal placed 1 30
+tp -1272 -20 -1035 0
+give 0x18                    # Rocket Launcher
+equip 0x18
+wait 2500
+btn rb                       # 2nd function: homing rocket
+wait 1500
+face Zqclient 0
+wait 500
+trig 255 0 2500              # aim mode (left trigger) with the client in the crosshair: the lock
+pos host-locking
+shot rocket-lock
+face Zqclient 0 15
+trig 0 255 150
+wait 5000
+pos host-after
+shot rocket-after
+signal done
+log rocket-probe: END

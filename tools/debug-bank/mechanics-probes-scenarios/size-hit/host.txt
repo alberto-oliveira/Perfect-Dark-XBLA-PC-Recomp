@@ -1,0 +1,40 @@
+# Scenario "size-hit" (does a shrunk player's hitbox shrink? TEMP_STATUS type 5): 2 copies.
+# Runs after lobby-host.txt. The host fires one Falcon 2 shot level at its own eye height
+# (a head shot on a normal player) at the client from 300 units: at normal size (expect a
+# hit), shrunk to 0.5 (a hit only if the hitbox stays full size), then aimed at the small
+# client's chest (expect a hit). Read the client's [status] TEMP health lines.
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+give 2
+equip 2
+wait 2000
+waitsignal placed 1 30
+tp near Zqclient 300
+wait 500
+face Zqclient 0
+wait 300
+log size-hit: shot 1, normal size, level
+trig 0 255 150
+wait 1500
+cvar pd_temp_status 5,12,0.5,Zqclient
+wait 1500
+face Zqclient 0
+wait 300
+shot size-hit-small
+log size-hit: shot 2, small, level
+trig 0 255 150
+wait 1500
+aimat Zqclient -100        # other PCs keep its position at normal eye height: -100 = the small model's chest
+wait 300
+pos before-shot-3
+shot size-hit-aim3
+log size-hit: shot 3, small, at its chest
+trig 0 255 150
+wait 1500
+signal done
+log size-hit: END

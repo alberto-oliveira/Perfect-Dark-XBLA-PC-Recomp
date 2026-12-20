@@ -1,0 +1,30 @@
+# Scenario "blip-probe" (decoy dots on the radar, TEMP_ZONE type 6, pd_zones.h kBlip): 2
+# copies. Runs after lobby-host.txt. The host stands 300 from the client and places a blip
+# zone (10 s) where the client stands; the client then moves away. Both radars (top right
+# of the screenshots) must show an extra dot where the client was: before (blip-0), with
+# the decoy (blip-1, blip-2), after it ends (blip-3).
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+signal inmatch
+waitsignal placed 1 30
+tp near Zqclient 300
+wait 500
+face Zqclient 0
+wait 300
+shot blip-0
+cvar pd_temp_zone 6,50,10,1,Zqclient
+signal decoy
+waitsignal moved 1 30
+wait 500
+shot blip-1
+wait 3000
+shot blip-2
+wait 7000
+shot blip-3
+signal done
+log blip-probe: END
