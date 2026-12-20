@@ -1,7 +1,7 @@
 # Scenario "drone-look" (TEMP_DRONE, docs/plans/drone.md step 1): 2 copies, Felicity room 15
 # (the corridor). Runs after lobby-host.txt. The client deploys a Drone (weapon 0x46: a
-# Laptop sentry wearing the CamSpy's model) near itself, and lifts it
-# up and toward the client (pd_temp_drone_lift, its PC sends the move). Screenshots on both PCs, on the floor
+# Laptop sentry wearing the CamSpy's model) near itself; it takes off by itself
+# Screenshots on both PCs, on the floor
 # and in the air; both log their copy every second ([drone] TEMP lines).
 
 waitplayers {players} 120

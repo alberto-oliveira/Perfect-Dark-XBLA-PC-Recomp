@@ -101,42 +101,72 @@ inline void ForEachDrone(const uint8_t* base, Fn fn) {
 // ---- Messages (channel kChannel) -------------------------------------------------------
 // The first byte says what follows.
 enum Kind : uint8_t {
-  kMove = 1,  // {owner, snap, x y z, speed}: every PC moves its copy toward the point
+  kMove = 1,  // {owner, snap, x y z, speed, yaw}: every PC moves its copy toward the point
 };
 
+// A move. The owner's PC sends one every few frames: a point a little ahead on the drone's
+// path and the speed to get there in time, so every copy (the owner's too) follows the same
+// short straight lines; and the way the drone faces.
 struct Move {
   std::string owner;
   uint8_t snap = 0;  // jump there at once
   float x = 0, y = 0, z = 0;
   float speed = 0;   // units a frame (60 a second)
+  float yaw = 0;     // radians: 0 = facing +z, the way a chr's theta counts
 };
 
 inline std::vector<uint8_t> EncodeMove(const Move& m) {
   std::vector<uint8_t> out{kMove};
   netmsg::PutName(out, m.owner);
   out.push_back(m.snap);
-  for (float f : {m.x, m.y, m.z, m.speed}) netmsg::PutF32(out, f);
+  for (float f : {m.x, m.y, m.z, m.speed, m.yaw}) netmsg::PutF32(out, f);
   return out;
 }
 inline bool DecodeMove(const std::vector<uint8_t>& in, Move* m) {
   size_t at = 1;
-  if (!netmsg::GetName(in, &at, &m->owner) || in.size() < at + 17) return false;
+  if (!netmsg::GetName(in, &at, &m->owner) || in.size() < at + 21) return false;
   m->snap = in[at];
   m->x = netmsg::GetF32(in.data() + at + 1);
   m->y = netmsg::GetF32(in.data() + at + 5);
   m->z = netmsg::GetF32(in.data() + at + 9);
   m->speed = netmsg::GetF32(in.data() + at + 13);
+  m->yaw = netmsg::GetF32(in.data() + at + 17);
   return true;
 }
 
 // ---- State on every PC -----------------------------------------------------------------
-// Where each owner's drone is heading on this PC.
+// Where each owner's drone is heading on this PC, and the way it should face.
 struct Goal {
   bool active = false;
   float x = 0, y = 0, z = 0;
   float speed = 0;
   bool snap = false;
+  float yaw = 0;
+  float shown_yaw = 0;  // the way this copy faces now (it turns toward `yaw`)
+  bool turned = false;  // shown_yaw is set
 };
+
+// Turns an object to face `yaw` (radians, about the vertical), upright: its rotation's
+// rows are the model's x, y and z axes in the world, each as long as its scale (as the
+// Phantom's PointAlong). The CamSpy's lens looks along its model's +z.
+inline void SetYaw(uint8_t* base, uint32_t obj, float yaw) {
+  const pl::Vec row0 = pl::LoadVec(base, obj + kObjRealRot);
+  float scale = std::sqrt(row0.x * row0.x + row0.y * row0.y + row0.z * row0.z);
+  if (scale < 0.001f) scale = 1.0f;
+  const float c = std::cos(yaw), sn = std::sin(yaw);
+  const pl::Vec rows[3] = {{c, 0.0f, -sn}, {0.0f, 1.0f, 0.0f}, {sn, 0.0f, c}};
+  for (uint32_t r = 0; r < 3; ++r) {
+    pl::StoreVec(base, obj + kObjRealRot + r * 12, pl::Vec{rows[r].x * scale, rows[r].y * scale, rows[r].z * scale});
+  }
+}
+
+// The shortest turn from `from` to `to`, radians (-pi..pi).
+inline float AngleDiff(float from, float to) {
+  float d = std::fmod(to - from, 6.2831853f);
+  if (d > 3.14159265f) d -= 6.2831853f;
+  if (d < -3.14159265f) d += 6.2831853f;
+  return d;
+}
 inline std::map<std::string, Goal> g_goal;
 
 // ---- The weapon ------------------------------------------------------------------------
@@ -255,6 +285,38 @@ inline bool DecodeBlob(const std::vector<uint8_t>& blob, Rules* r) {
   return true;
 }
 
+// ---- How it flies (the owner's PC) ----------------------------------------------------
+// The owner's PC flies the drone as the CamSpy flies: a velocity that eases toward where it
+// wants to be (accelerating, slowing on arrival), a hover height above the floor and a slow
+// bob up and down. Every kSendFrames it sends where the drone will be kSendFrames later.
+constexpr float kHover = 120.0f;         // above the floor (the CamSpy's: 80-160; a player's eyes: ~145)
+constexpr float kAccel = 0.08f;          // of the velocity's gap closed each 60th
+constexpr float kArrive = 0.08f;         // speed near a goal: distance x this (slows on arrival)
+constexpr float kBobHeight = 5.0f;       // the bob, up and down
+constexpr float kBobSeconds = 4.0f;      // one bob
+constexpr float kTurn = 0.08f;           // radians a 60th it turns at most
+constexpr float kSendFrames = 6.0f;      // 10 moves a second
+constexpr float kArrived = 12.0f;        // this close to a patrol point = there
+constexpr float kPastWall = 40.0f;       // a patrol point needs this much clear room past it
+constexpr float kStepHeight = 150.0f;    // a patrol point's floor may differ this much from the anchor's
+
+enum class State : uint8_t { kHold, kZip };
+
+struct Brain {
+  uint32_t obj = 0;      // the drone this is about (0 = none)
+  pl::Vec pos{};         // where the drone is (without the bob)
+  pl::Vec vel{};         // units a 60th
+  pl::Vec anchor{};      // the patrol's centre (on its floor + kHover)
+  float anchor_ground = 0.0f;
+  pl::Vec goal{};        // where it is going
+  State state = State::kHold;
+  float hold = 0.0f;     // seconds left to hover before the next zip
+  float yaw = 0.0f;
+  float age = 0.0f;      // seconds since deployed (the bob's clock)
+  float send_due = 0.0f; // 60ths until the next move is sent
+};
+inline Brain g_brain;
+
 // ---- This PC's own drone (the owner's side) --------------------------------------------
 enum class Mode : uint8_t { kPatrol = 0, kGuard = 1 };
 
@@ -277,6 +339,7 @@ inline std::atomic<float> g_hud_flash{0.0f};      // seconds left to show the "n
 inline void Reset() {
   g_goal.clear();
   g_mine = {};
+  g_brain = {};
 }
 
 }  // namespace pd::drone

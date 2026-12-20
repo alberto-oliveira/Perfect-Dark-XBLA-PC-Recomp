@@ -1,4 +1,4 @@
-# Scenario "drone-look", the client: deploys a Drone and lifts it. Runs after lobby-client.txt.
+# Scenario "drone-look", the client: deploys a Drone . Runs after lobby-client.txt.
 
 pick 825FA2F8                # Ready
 signal ready-{copy}
@@ -18,7 +18,6 @@ pos thrown
 signal thrown
 waitsignal floorshot 1 30
 shot look-floor-client
-cvar pd_temp_drone_lift 110,110,0
 wait 2000
 look 90 0
 wait 300
