@@ -181,3 +181,18 @@ read from `[test]`/`TEMP_DRONE` log lines and screenshots.
 - Regression: a plain Laptop sentry, the Carom LX beam colour and the Phantom's orb burst
   are unchanged.
 - Final: the user's hands-on with `drone-handson`.
+
+## Status (2026-12-20)
+
+Steps 0-7 done, each with its scripted test (README: "The Drone"); step 8's scenario and
+notes are in (docs/research/custom-weapons.md "Drone"). Waiting for the hands-on
+(`drone-handson`). Open points for it:
+
+- The look and feel: hover height, bob, patrol and chase speeds, the Guard spot.
+- The beams' amber, width and the blast's streak speed (fixed constants in pd_drone.h).
+- The stream's sound: the Laser's stream has no shot sound, so the blast's repeats; the
+  real looping hum (0x8065) needs a handle to stop it.
+- A team match: teammates should never be targets (the game's chr_compare_teams decides;
+  not tried, the Teams menu path isn't recorded).
+- How hard it is to hit (a 28-unit sphere) and to kill (6 health; a rocket kills it).
+- After that: TEMP_DRONE code to tools/debug-bank/drone.cpp, PR to dev.

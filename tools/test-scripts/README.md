@@ -193,6 +193,26 @@ current menu, and the selected option of an open dropdown.
     -rocket, -doors, -step, -impact) used the removed test switches and TEMP logs; they are in
     `tools/debug-bank/phantom-scenarios/`. The Cuckoo's (the weapon the Phantom replaced) are
     in the history at b82488c.
+- The Drone (0x46, `src/pd_drone.h`; docs/plans/drone.md). All on Felicity's corridor (room
+  15); the client owns the drone unless said otherwise. The TEMP lines they read (every
+  drone's position each second, the player's health) go with the cleanup.
+  - `drone-handson` (2 copies): no simulants; both players get the Drone, a Falcon 2 and a
+    Rocket Launcher, then play by hand.
+  - `drone-look` (2 copies): a drone deployed, screenshots of the CamSpy on both PCs.
+  - `drone-deploy` (2 copies): deploy, refused while out, the function toggle, a plain
+    Laptop throw replacing the drone, the cooldown, a host's plain sentry left alone.
+  - `drone-patrol` (2 copies): ~45 s of hover and patrol zips; both PCs' positions agree.
+  - `drone-chase` (2 copies): Patrol locks on the host, loses it out of sight; Guard follows
+    the client, locks on the host near it, drops it when it leaves.
+  - `drone-attack` (2 copies): the stream kills the host, then Guard's blasts do; kill
+    counts peeked on both PCs (`config +36`).
+  - `drone-shoot` (2 copies): Falcon shots bring it down (health 3), freed on both PCs, a
+    redeploy after the cooldown, then a rocket's explosion brings it down.
+  - `drone-edge` (3 copies + 1 MeatSim; client1.txt / client2.txt): two drones at once,
+    Guard after the owner's respawn far away. Close copy 2 by hand at "drone C" (the test
+    runner did: `Stop-Process` on the pd-wt-client-2 copy): the others free its drone 5 s
+    later.
+  - `drone-sim` (2 copies + 1 MeatSim): the drone locks on, streams and kills the simulant.
 - Aim sensitivity (`src/pd_aim_sens.h`):
   - `aim-sens` (2 copies): each copy measures its own mouse turn (`mouse 100 0`) with
     `pd_aim_sensitivity 50`: not aiming (12° at sensitivity 1.5), aiming the Falcon 2 (6°),

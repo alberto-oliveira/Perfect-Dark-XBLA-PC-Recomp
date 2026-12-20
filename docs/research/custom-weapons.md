@@ -1376,6 +1376,25 @@ instead, with its own range. Textured see-through walls were a NO-GO (probe P3).
 0xF7E). Taken: files 0x28F-0x298, model numbers 0x1A2/0x1A4/0x1A6, texture slots 0xD13-0xD17
 and 0xD50-0xD83 (without 0xD72, 0xD74).
 
+## Drone (branch drone, 2026-12-20)
+
+Plan: docs/plans/drone.md. Built on the mechanics probes' flying sentry
+(docs/research/mechanics-probes.md, "Drone"). Weapon 0x46, base the Laptop Gun (14).
+
+| Question | Answer |
+|---|---|
+| Look | The Laptop throw's funcdef_throw +0x14 (projectilemodelnum) = 0x1A0 (MODEL_CHREYESPY): laptop_deploy (sub_8221E5C8) builds the sentry with the CamSpy's model on every PC. A drone = an autogun (type 13) with modelnum 0x1A0. autogun_init_matrices reads the sentry's parts unchecked: obj_init_matrices (sub_82219560) at its `cmplwi r11,13` (0x822195DC, r31 obj) gets r11 = 0 for a drone, so the generic model_set_matrices draws it. Upright with our own rotation rows (realrot +0x1C, scale 1.5). |
+| The weapon | Two throw functions copied from the Laptop's secondary, DISCARDWEAPON (0x00040000) cleared so the gun stays; one round kept in the clip (hand +544). The thrown-projectile maker sub_821709E8's Laptop check (0x82170B28, r11) takes 0x46 as 14. A trigger hook (0x820F4190, r3) refuses a deploy while one is out or cooling down. |
+| Flight | The owner's PC flies it (eased velocity, hover 120 over the floor, a 5-unit bob) and sends {point 6 frames ahead, speed, yaw} every 6 frames on net channel 7; every PC moves its copy with obj_onmoved (sub_822123D0) and turns it. The throw's own flight is ended on the first move (record \|= 0x80000000, obj+0x48 = 0, hidden &= ~0x80). Patrol points: floor within 150 of the deploy floor (TestFindGround), clear line + 40 past (RicoFindWallVisible), no ceiling under the hover point. |
+| Targets | Our own, on the owner's PC: the nearest chr in sight and range for which chr_compare_teams (sub_8211DB50, 2 = enemies) says enemy. The sentry's own bullets stay off (0x82207B08). A player's chr has no dying action: a player is down when player+224 (isdead) is set. Guard follows the owner along a trail of their positions (jumps back past 1500 or after 3 s with none in sight). |
+| Attacks | Damage on the owner's PC with chr_damage_by_laser (sub_8212DDE0) and the owner's prop as attacker, gset {0x46, 0, 0, func}: it reaches the victim's PC (players and simulants) and the kill is the owner's on every PC (config +36 counts). A player's health is player+228 (bondhealth, 1 = full), NOT chr+256 (stays 0 for players). Every PC draws the beams from its own copies (beam_render after the Phantom's rays, colour join 0x82182C90). |
+| Sounds | ps_create (sub_8222B0E8) at a point. The Laser's blast is SFXMAP_8043 (funcdef +0x3A); its stream has none: the gun loops SFXNUM_0065_LASER_STREAM by a handle (N64 bgun_update_laser). The drone repeats 0x8043 for the stream. |
+| Shot | The game registers no shot on a flying sentry (mechanics probe). The shooter's PC tests its shots in shot_create's hook (PdRicoShot) against a 28-unit sphere at each other player's drone, for the shot function's damage (funcdef +0x1C), and sends the hit to the owner. |
+| Explosions | They don't touch the object's damage (+0x4C). A hook in explosion_create_complex (sub_8214A048) after its prologue (0x8214A0A0: r31 source prop or 0, r30 position, r29 type, r26 the type's g_ExplosionTypes entry: +0x18 damageradius, +0x28 damage) sees every explosion on every PC; the owner's PC takes damage x4 with distance falloff. |
+| Destroyed | prop_explode (sub_82205A18) on an autogun makes the explosion but leaves the object. Instead: the Laptop's explosion (type 3) credited to the owner, then every PC frees its copy with obj_free_permanently (sub_822129C8: obj, 1, 0), as laptop_deploy frees the old sentry. The sentry slot is reused fine by the next deploy. |
+| Leavers | A player who leaves keeps their player slot (and config) on the other PCs, so their drone would stay: every PC frees a drone whose owner has sent no move for 5 s. |
+| Respawn | A respawn takes the Drone from the inventory; the drone itself stays out. |
+
 ## Test tools added (branch weapon-research)
 
 The pipe commands `give`, `equip`, `look`, `face <player|gamertag> [verta]`,
