@@ -6505,6 +6505,10 @@ void PdCustomInstall(uint8_t* base) {
     const bool orb = pd::phantom::InstallOrbModel(
         base, files.count(pd::phantom::kOrbFile) && files.count(pd::phantom::kOrbMesh));
     REXLOG_INFO("[phantom] orbs drawn with {}", orb ? "their own model (model 0x1A6 = file 0x293)" : "the remote mine's model");
+    // The drone's own look, when make_drone.py's files are in the override folder.
+    const bool drone_look = pd::drone::InstallModel(
+        base, files.count(pd::drone::kOwnFile) && files.count(pd::drone::kOwnMesh));
+    REXLOG_INFO("[drone] drawn with {}", drone_look ? "its own model (model 0x1A0 = file 0x299)" : "the CamSpy's own model");
     // The cyan fire of its explosions (pd_phantom.h, "Cyan fire"): all 50 slots, or none.
     const auto& slots = pd::fileoverride::Get().texture_slots;
     bool fire_slots = true;

@@ -49,6 +49,18 @@ namespace pl = pd::player;
 
 constexpr uint8_t kChannel = 7;      // pd_net_msg.h channel
 constexpr uint16_t kModel = 0x1A0;   // MODEL_CHREYESPY
+// Its own look (tools/models/make_drone.py, in the override folder): the CamSpy repainted a
+// light steel with a glowing red-orange lens (the plain CamSpy is near black: hard to see).
+// Model 0x1A0's file becomes kOwnFile (a copy of 0x771 linking mesh kOwnMesh) when both are
+// there (InstallModel); else the game's own CamSpy.
+constexpr uint16_t kOwnFile = 0x299;
+constexpr uint16_t kOwnMesh = 0x29A;
+constexpr uint32_t kModelStates = 0x825F42E8;  // g_ModelStates: 8 bytes a model, +4 u16 file id
+inline bool InstallModel(uint8_t* base, bool have_files) {
+  if (!have_files) return false;
+  pl::StoreS16(base, kModelStates + kModel * 8 + 4, int16_t(kOwnFile));
+  return true;
+}
 
 // Object fields (N64 struct defaultobj / autogunobj; the same offsets on XBLA).
 constexpr uint8_t kObjTypeAutogun = 13;
@@ -175,7 +187,7 @@ constexpr float kMissBy = 45.0f;
 // A hit on a drone. The game registers no shot on a flying sentry, so the shooter's PC tests
 // each of its shots against every other player's drone (a sphere of kHitRadius at its copy)
 // and sends the hit to the drone's owner, whose PC keeps its health.
-constexpr float kHitRadius = 36.0f;     // the CamSpy at kDrawScale 2 is about 55 across (a little generous)
+constexpr float kHitRadius = 40.0f;     // the CamSpy at kDrawScale 2.5 is about 50 across (a little generous)
 struct Hit {
   std::string owner, shooter;
   float damage = 0;
@@ -239,7 +251,7 @@ constexpr float kOwnerGone = 5.0f;
 
 // The CamSpy's size: laptop_deploy gives the sentry 1.5; a little bigger is easier to see
 // (the user's hands-on, 2026-12-20).
-constexpr float kDrawScale = 2.0f;
+constexpr float kDrawScale = 2.5f;
 
 // Turns an object to face `yaw` (radians, about the vertical), upright: its rotation's
 // rows are the model's x, y and z axes in the world, each as long as its scale (as the
