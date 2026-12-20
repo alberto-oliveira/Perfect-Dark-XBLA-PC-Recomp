@@ -1,12 +1,17 @@
 # Scenario "drone-attack" (docs/plans/drone.md step 5): 2 copies, Felicity. Runs after
 # lobby-host.txt. The client owns a Drone; the host is its target.
-# A Patrol: the host stands in the corridor near the drone: it streams (amber beam) and the
-#   host's damage rises until it dies (a kill for the client).
-# B Guard: after the host respawns, the client switches to Guard; the host comes near the
-#   client: blasts (amber streaks), damage again.
-# Pass: client log "stream on", "blast at"; host log "TEMP my damage" rising, then dead;
-# screenshots show the beams on both PCs.
+# A Patrol: the host stands in the corridor near the drone: it blasts (red-orange streaks,
+#   Patrol's own settings: 2 damage every 0.5 s, all hit) and the host dies (a kill for the
+#   client).
+# B Guard: after the host respawns, the client presses Change Mode (Guard); the host comes
+#   near the client: blasts at Guard's rate (1.5 s), damage again.
+# Pass: client log "blast at ... Patrol" every 0.5 s, then "mode: Guard" and "blast at ...
+# Guard" every 1.5 s; host "TEMP my health" falling, then dead; screenshots show the streaks
+# on both PCs. No stream anywhere.
 
+cvar pd_drone_patrol_damage 2
+cvar pd_drone_patrol_interval 0.5
+cvar pd_drone_patrol_accuracy 100
 waitplayers {players} 120
 waitsignal ready {clients} 120
 wait 1000
@@ -22,10 +27,10 @@ wait 2000
 log drone A host comes near the drone
 tp -1200 -20 -1035 270
 wait 1500
-shot stream-host
+shot patrol-host
 wait 1500
-shot stream-host-2
-signal streamshot
+shot patrol-host-2
+signal patrolshot
 wait 12000
 pos dead
 btn a 200                    # respawn

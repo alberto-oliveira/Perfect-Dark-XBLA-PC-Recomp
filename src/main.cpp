@@ -7208,7 +7208,9 @@ REXCVAR_DEFINE_INT32(pd_drone_lose_range, 1100, "PerfectDark", "Drone: a locked 
 REXCVAR_DEFINE_DOUBLE(pd_drone_chase_speed, 4.0, "PerfectDark", "Drone: chase speed, units a 60th (a running player: ~6)");
 REXCVAR_DEFINE_DOUBLE(pd_drone_patrol_speed, 8.0, "PerfectDark", "Drone: patrol speed, units a 60th");
 REXCVAR_DEFINE_INT32(pd_drone_guard_radius, 700, "PerfectDark", "Drone: Guard attacks enemies this close to its owner");
-REXCVAR_DEFINE_DOUBLE(pd_drone_stream_damage, 2.0, "PerfectDark", "Drone: Patrol's stream, damage a second");
+REXCVAR_DEFINE_DOUBLE(pd_drone_patrol_damage, 1.0, "PerfectDark", "Drone: Patrol's blast, damage a pulse");
+REXCVAR_DEFINE_DOUBLE(pd_drone_patrol_interval, 1.5, "PerfectDark", "Drone: Patrol's blast, seconds between pulses");
+REXCVAR_DEFINE_INT32(pd_drone_patrol_accuracy, 60, "PerfectDark", "Drone: % of Patrol's blasts that hit");
 REXCVAR_DEFINE_DOUBLE(pd_drone_blast_damage, 1.0, "PerfectDark", "Drone: Guard's blast, damage a pulse");
 REXCVAR_DEFINE_DOUBLE(pd_drone_blast_interval, 1.5, "PerfectDark", "Drone: Guard's blast, seconds between pulses");
 REXCVAR_DEFINE_INT32(pd_drone_blast_accuracy, 60, "PerfectDark", "Drone: % of Guard's blasts that hit");
@@ -7224,7 +7226,9 @@ pd::drone::Rules PdDroneOwnRules() {
   r.chase_speed = float(std::clamp(REXCVAR_GET(pd_drone_chase_speed), 0.5, 20.0));
   r.patrol_speed = float(std::clamp(REXCVAR_GET(pd_drone_patrol_speed), 0.5, 30.0));
   r.guard_radius = std::clamp(REXCVAR_GET(pd_drone_guard_radius), 100, 5000);
-  r.stream_damage = float(std::clamp(REXCVAR_GET(pd_drone_stream_damage), 0.0, 50.0));
+  r.patrol_damage = float(std::clamp(REXCVAR_GET(pd_drone_patrol_damage), 0.0, 50.0));
+  r.patrol_interval = float(std::clamp(REXCVAR_GET(pd_drone_patrol_interval), 0.1, 10.0));
+  r.patrol_accuracy = std::clamp(REXCVAR_GET(pd_drone_patrol_accuracy), 0, 100);
   r.blast_damage = float(std::clamp(REXCVAR_GET(pd_drone_blast_damage), 0.0, 50.0));
   r.blast_interval = float(std::clamp(REXCVAR_GET(pd_drone_blast_interval), 0.1, 10.0));
   r.blast_accuracy = std::clamp(REXCVAR_GET(pd_drone_blast_accuracy), 0, 100);
@@ -7233,9 +7237,10 @@ pd::drone::Rules PdDroneOwnRules() {
 
 void PdDroneLogRules(const char* who, const pd::drone::Rules& r) {
   REXLOG_INFO("[drone] {}: health {:.1f}, patrol radius {} at {:.1f}, lock {} lose {}, chase {:.1f}, "
-              "guard radius {}, stream {:.1f}/s, blast {:.1f} every {:.1f} s ({}% hit)",
+              "guard radius {}, Patrol {:.1f} every {:.1f} s ({}% hit), Guard {:.1f} every {:.1f} s ({}% hit)",
               who, r.health, r.patrol_radius, r.patrol_speed, r.lock_range, r.lose_range, r.chase_speed,
-              r.guard_radius, r.stream_damage, r.blast_damage, r.blast_interval, r.blast_accuracy);
+              r.guard_radius, r.patrol_damage, r.patrol_interval, r.patrol_accuracy, r.blast_damage,
+              r.blast_interval, r.blast_accuracy);
 }
 
 // The host sends its rules; a joined PC uses the host's (as the other custom weapons).
@@ -7406,13 +7411,7 @@ void PdDroneDamage(PPCContext& ctx, uint8_t* base, uint32_t chr, float damage, c
 void PdDroneAttackSet(const pd::drone::Attack& a) {
   namespace dr = pd::drone;
   dr::Shown& sh = dr::g_shown[a.owner];
-  if (a.what == dr::kStream) {
-    if (sh.stream_target.empty()) sh.stream_sound = 0.0f;  // a new stream: its sound at once
-    sh.stream_target = a.target;
-    sh.stream_left = dr::kStreamTimeout;
-  } else if (a.what == dr::kStop) {
-    sh.stream_target.clear();
-  } else if (a.what == dr::kPulse) {
+  if (a.what == dr::kPulse) {
     sh.pulses_due.push_back({a.target, a.miss});
   }
 }
@@ -7450,7 +7449,7 @@ pd::player::Vec PdDroneMuzzle(const uint8_t* base, uint32_t prop) {
   return pd::player::LoadVec(base, prop + pd::player::kPropPos);
 }
 
-// Every PC, every frame: the fire it shows. A stream not sent again stops; a blast becomes a
+// Every PC, every frame: the fire it shows. A blast becomes a
 // streak from the drone to the target's chest (fixed then, as a shot), which travels and
 // ends; the Laser's sounds play at the drone.
 void PdDroneShowTick(PPCContext& ctx, uint8_t* base, float dt60) {
@@ -7458,7 +7457,6 @@ void PdDroneShowTick(PPCContext& ctx, uint8_t* base, float dt60) {
   namespace dr = pd::drone;
   const float dt = dt60 / 60.0f;
   for (auto& [owner, sh] : dr::g_shown) {
-    if (!sh.stream_target.empty() && (sh.stream_left -= dt) <= 0.0f) sh.stream_target.clear();
     for (dr::Pulse& p : sh.pulses) p.head += dr::kPulseSpeed * dt60;
     sh.pulses.erase(std::remove_if(sh.pulses.begin(), sh.pulses.end(),
                                    [](const dr::Pulse& p) {
@@ -7488,20 +7486,13 @@ void PdDroneShowTick(PPCContext& ctx, uint8_t* base, float dt60) {
       PdPlaySoundAt(ctx, base, PdDroneLaserSound(base, 0), from);
     }
     sh.pulses_due.clear();
-    if (!sh.stream_target.empty() && (sh.stream_sound -= dt) <= 0.0f) {
-      sh.stream_sound = dr::kStreamSoundEvery;
-      // The Laser's stream has no shot sound (funcdef +0x3A is 0): the gun loops
-      // SFXNUM_0065_LASER_STREAM by a handle it stops itself (N64 bgun_update_laser). The
-      // drone repeats the blast's sound instead.
-      PdPlaySoundAt(ctx, base, PdDroneLaserSound(base, 0), from);
-    }
   });
   // Blasts of a drone not seen here (gone, or not arrived yet) are dropped.
   for (auto& [owner, sh] : dr::g_shown) sh.pulses_due.clear();
 }
 
-// The player's render, after the Phantom's rays (r3 = the display list): each drone's stream
-// and blasts, as beams of our own coloured by PdHookRicoBeamColour (pd::drone::IsBeam).
+// The player's render, after the Phantom's rays (r3 = the display list): each drone's
+// blasts, as beams of our own coloured by PdHookRicoBeamColour (pd::drone::IsBeam).
 uint32_t PdDroneRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   namespace pl = pd::player;
   namespace dr = pd::drone;
@@ -7511,13 +7502,11 @@ uint32_t PdDroneRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
     if (!dr::g_beam_pool) return gdl;
   }
   int used = 0;
-  auto draw = [&](bool stream, const pl::Vec& a, const pl::Vec& b) {
+  auto draw = [&](const pl::Vec& a, const pl::Vec& b) {
     const float length = PdDroneDist(a, b);
     if (used >= dr::kBeams || length < 2.0f) return;
-    dr::g_stream_beam[used] = stream;
     const uint32_t beam = dr::BeamAt(used++);
-    RicoBeamCreate(ctx, base, beam, stream ? rico::kBeamStream : int8_t(rico::kWeaponLaser), {a.x, a.y, a.z},
-                   {b.x, b.y, b.z});
+    RicoBeamCreate(ctx, base, beam, int8_t(rico::kWeaponLaser), {a.x, a.y, a.z}, {b.x, b.y, b.z});
     // The whole beam at once (as the Phantom's rays).
     pl::StoreF32(base, beam + rico::kBeamMaxDist, length);
     pl::StoreF32(base, beam + rico::kBeamMinDist, length);
@@ -7531,22 +7520,13 @@ uint32_t PdDroneRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
     sub_82182A30(call, base);  // beam_render
     gdl = call.r3.u32;
   };
-  dr::ForEachDrone(base, [&](uint32_t prop, uint32_t obj, int slot) {
-    auto it = dr::g_shown.find(dr::NameOf(base, slot));
-    if (it == dr::g_shown.end()) return;
-    const dr::Shown& sh = it->second;
-    if (!sh.stream_target.empty()) {
-      const uint32_t chr = PdDroneTargetChr(base, sh.stream_target);
-      if (pd::chr::IsLiveChr(base, chr)) draw(true, PdDroneMuzzle(base, prop), PdDroneAimPoint(base, chr));
-    }
-  });
   for (const auto& [owner, sh] : dr::g_shown) {
     for (const dr::Pulse& p : sh.pulses) {
       const float len = PdDroneDist(p.from, p.to);
       const float head = std::min(p.head, len), tail = std::max(0.0f, p.head - dr::kPulseLength);
       if (head - tail < 1.0f) continue;
       const pl::Vec d{(p.to.x - p.from.x) / len, (p.to.y - p.from.y) / len, (p.to.z - p.from.z) / len};
-      draw(false, {p.from.x + d.x * tail, p.from.y + d.y * tail, p.from.z + d.z * tail},
+      draw({p.from.x + d.x * tail, p.from.y + d.y * tail, p.from.z + d.z * tail},
            {p.from.x + d.x * head, p.from.y + d.y * head, p.from.z + d.z * head});
     }
   }
@@ -7708,14 +7688,6 @@ void PdDroneLookProbe(PPCContext& ctx, uint8_t* base) {
       REXLOG_INFO("[drone] TEMP plain sentry of {} at {:.0f} {:.0f} {:.0f}, model {:03X}", dr::NameOf(base, dr::OwnerSlot(base, obj)),
                   p.x, p.y, p.z, uint16_t(pl::LoadS16(base, obj + dr::kObjModelNum)));
     }
-  }
-  // The streams this PC draws, and where their target is here (the same spot on every PC
-  // when the name finds the right chr).
-  for (const auto& [owner, sh] : dr::g_shown) {
-    if (sh.stream_target.empty()) continue;
-    const uint32_t chr = PdDroneTargetChr(base, sh.stream_target);
-    const pl::Vec at = chr ? PdDroneAimPoint(base, chr) : pl::Vec{};
-    REXLOG_INFO("[drone] TEMP shows {}'s stream to {} at {:.0f} {:.0f} {:.0f}", owner, sh.stream_target, at.x, at.y, at.z);
   }
   // TEMP_DRONE rooms probe: the rooms the prop is registered in, and the rooms at its
   // position (the game draws a prop only when one of its rooms is on screen).
@@ -8021,7 +7993,6 @@ void PdDroneBrainTick(PPCContext& ctx, uint8_t* base, float dt60) {
   dr::Brain& b = dr::g_brain;
   dr::Mine& m = dr::g_mine;
   if (!m.obj) {
-    if (!b.streaming.empty()) PdDroneAttackSend(ctx, base, {dr::NameOf(base, 0), dr::kStop, ""});
     b = {};
     return;
   }
@@ -8029,7 +8000,6 @@ void PdDroneBrainTick(PPCContext& ctx, uint8_t* base, float dt60) {
   if (b.obj != m.obj || b.throw_id != m.throws) {
     // Just deployed: it takes off where the throw left the hand. Its flight is ended here
     // (and on the other PCs by the snap move), and it rises to its hover height there.
-    if (!b.streaming.empty()) PdDroneAttackSend(ctx, base, {me, dr::kStop, ""});  // the replaced one's
     b = {};
     b.obj = m.obj;
     b.throw_id = m.throws;
@@ -8086,8 +8056,6 @@ void PdDroneBrainTick(PPCContext& ctx, uint8_t* base, float dt60) {
                      PdDroneMpNumber(base, owner_chr), kPhantomNoSource);
     b.blown = true;
     REXLOG_INFO("[drone] shot down: blown up");
-    if (!b.streaming.empty()) PdDroneAttackSend(ctx, base, {me, dr::kStop, ""});
-    b.streaming.clear();
     const std::vector<uint8_t> data = dr::EncodeDestroyed(me);
     pd::netmsg::Send(ctx, base, dr::kChannel, data.data(), data.size());
     PdDroneFreeCopy(ctx, base, me, "shot down");
@@ -8272,7 +8240,7 @@ void PdDroneBrainTick(PPCContext& ctx, uint8_t* base, float dt60) {
     b.yaw = -pl::LoadF32(base, owner + pl::kTheta) * 3.14159265f / 180.0f;
   }
 
-  // Fire: Patrol streams at a target in reach, Guard blasts it (pd_drone.h, "How its fire
+  // Fire: both modes blast a target in reach, each at its own rate (pd_drone.h, "How its fire
   // looks"). Damage is dealt here, on the owner's PC, at once (a blast's hit is decided as
   // it is fired, as a shot's is).
   {
@@ -8283,32 +8251,21 @@ void PdDroneBrainTick(PPCContext& ctx, uint8_t* base, float dt60) {
                                               : pl::Vec{};
     // The target by its name on every PC (a gamertag, or "#" and a simulant's number).
     const std::string name = in_sight ? PdDroneTargetName(base, b.target) : std::string();
-    const std::string want = !guard && !name.empty() && d <= dr::kStreamRange ? name : std::string();
-    b.stream_resend -= dt;
-    if (want != b.streaming || (!want.empty() && b.stream_resend <= 0.0f)) {
-      if (want != b.streaming) {
-        REXLOG_INFO("[drone] stream {}", !want.empty() ? "on " + want : std::string("off"));
-        b.damage_due = dr::kDamageTick;
-      }
-      b.streaming = want;
-      b.stream_resend = 1.0f;
-      PdDroneAttackSend(ctx, base, {me, uint8_t(!want.empty() ? dr::kStream : dr::kStop), want});
-    }
-    if (!b.streaming.empty() && (b.damage_due -= dt) <= 0.0f) {
-      b.damage_due += dr::kDamageTick;
-      PdDroneDamage(ctx, base, b.target, dr::g_rules.stream_damage * dr::kDamageTick, dir, 0);
-    }
+    // Each mode has its own damage, rate and accuracy (the host's rules).
+    const float damage = guard ? dr::g_rules.blast_damage : dr::g_rules.patrol_damage;
+    const float interval = guard ? dr::g_rules.blast_interval : dr::g_rules.patrol_interval;
+    const int accuracy = guard ? dr::g_rules.blast_accuracy : dr::g_rules.patrol_accuracy;
     b.blast_due -= dt;
-    if (guard && !name.empty() && d <= dr::kBlastRange && b.blast_due <= 0.0f) {
-      // Not every blast hits (blast_accuracy %): a miss flies past the target, to a side
-      // `miss` picks (the same on every PC), and does no damage.
+    if (!name.empty() && d <= dr::kBlastRange && b.blast_due <= 0.0f) {
+      // Not every blast hits (accuracy %): a miss flies past the target, to a side `miss`
+      // picks (the same on every PC), and does no damage.
       static std::mt19937 rng(std::random_device{}());
-      const bool hits = std::uniform_int_distribution<int>(0, 99)(rng) < dr::g_rules.blast_accuracy;
+      const bool hits = std::uniform_int_distribution<int>(0, 99)(rng) < accuracy;
       const uint8_t miss = hits ? 0 : uint8_t(std::uniform_int_distribution<int>(1, 255)(rng));
-      b.blast_due = dr::g_rules.blast_interval;
+      b.blast_due = interval;
       PdDroneAttackSend(ctx, base, {me, dr::kPulse, name, miss});
-      if (hits) PdDroneDamage(ctx, base, b.target, dr::g_rules.blast_damage, dir, 1);
-      REXLOG_INFO("[drone] blast at {} ({:.0f} away): {}", name, d, hits ? "hit" : "miss");
+      if (hits) PdDroneDamage(ctx, base, b.target, damage, dir, guard ? 1 : 0);
+      REXLOG_INFO("[drone] blast at {} ({:.0f} away, {}): {}", name, d, guard ? "Guard" : "Patrol", hits ? "hit" : "miss");
     }
   }
 

@@ -153,15 +153,14 @@ inline bool DecodeMove(const std::vector<uint8_t>& in, Move* m) {
 // An attack (the owner's PC decides, every PC shows it). The target is named the same way on
 // every PC: a player by gamertag, a simulant by "#" and its multiplayer number (8 and up:
 // its config slot). Players' numbers are NOT the same on every PC (each puts its own player
-// first): naming them by number drew the stream to the wrong player (the user's hands-on).
+// first): naming them by number drew the beams to the wrong player (the user's hands-on).
+// Values 0 and 1 were Patrol's stream (on/off), removed after the second hands-on.
 enum What : uint8_t {
-  kStop = 0,    // the stream stops
-  kStream = 1,  // Patrol: the stream is on (sent again every second while it stays on)
-  kPulse = 2,   // Guard: one blast
+  kPulse = 2,   // one blast (both modes)
 };
 struct Attack {
   std::string owner;
-  uint8_t what = kStop;
+  uint8_t what = kPulse;
   std::string target;  // empty = none
   uint8_t miss = 0;    // a blast: 0 = it hits, else it misses, to the side this picks
 };
@@ -429,10 +428,12 @@ struct Rules {
   float chase_speed = 4.0f;      // while chasing
   float patrol_speed = 8.0f;     // between patrol points
   int guard_radius = 700;        // Guard: enemies this close to the owner are attacked
-  float stream_damage = 2.0f;    // Patrol's stream: damage a second
+  float patrol_damage = 1.0f;    // Patrol's blast: damage a pulse
+  float patrol_interval = 1.5f;  // seconds between Patrol's pulses
+  int patrol_accuracy = 60;      // % of Patrol's blasts that hit (the others fly by)
   float blast_damage = 1.0f;     // Guard's blast: damage a pulse
-  float blast_interval = 1.5f;   // seconds between pulses
-  int blast_accuracy = 60;       // % of Guard's blasts that hit (the others fly by)
+  float blast_interval = 1.5f;   // seconds between Guard's pulses
+  int blast_accuracy = 60;       // % of Guard's blasts that hit
 };
 inline bool operator==(const Rules& a, const Rules& b) {
   return std::memcmp(&a, &b, sizeof(Rules)) == 0;
@@ -443,15 +444,16 @@ inline Rules g_rules;
 // The host blob: [version], then u16s (big-endian) in the order of Rules; seconds, speeds
 // and damage x10.
 constexpr uint32_t kBlobKey = 0x44524E45;  // "DRNE"
-constexpr uint8_t kBlobVersion = 2;  // 2: no cooldown (single use), blast accuracy
-constexpr int kBlobValues = 11;
+constexpr uint8_t kBlobVersion = 3;  // 2: no cooldown, blast accuracy; 3: Patrol's pulses
+constexpr int kBlobValues = 13;
 
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
   const auto x10 = [](float v) { return int32_t(v * 10.0f + 0.5f); };
   const int32_t values[kBlobValues] = {x10(r.health),       r.patrol_radius, r.lock_range,
                                        r.lose_range,        x10(r.chase_speed),  x10(r.patrol_speed),
-                                       r.guard_radius,      x10(r.stream_damage), x10(r.blast_damage),
-                                       x10(r.blast_interval), r.blast_accuracy};
+                                       r.guard_radius,      x10(r.patrol_damage), x10(r.patrol_interval),
+                                       r.patrol_accuracy,   x10(r.blast_damage),  x10(r.blast_interval),
+                                       r.blast_accuracy};
   std::vector<uint8_t> blob{kBlobVersion};
   for (const int32_t v : values) {
     const uint32_t u = uint32_t(std::clamp(v, 0, 0xFFFF));
@@ -470,10 +472,12 @@ inline bool DecodeBlob(const std::vector<uint8_t>& blob, Rules* r) {
   r->chase_speed = float(at(4)) / 10.0f;
   r->patrol_speed = float(at(5)) / 10.0f;
   r->guard_radius = at(6);
-  r->stream_damage = float(at(7)) / 10.0f;
-  r->blast_damage = float(at(8)) / 10.0f;
-  r->blast_interval = float(at(9)) / 10.0f;
-  r->blast_accuracy = at(10);
+  r->patrol_damage = float(at(7)) / 10.0f;
+  r->patrol_interval = float(at(8)) / 10.0f;
+  r->patrol_accuracy = at(9);
+  r->blast_damage = float(at(10)) / 10.0f;
+  r->blast_interval = float(at(11)) / 10.0f;
+  r->blast_accuracy = at(12);
   return true;
 }
 
@@ -547,10 +551,7 @@ struct Brain {
   float trail_due = 0.0f;
   float lost_owner = 0.0f;    // seconds with no trail point in sight
   // Attacks
-  std::string streaming;      // the stream's target (Attack's naming), empty = off
-  float stream_resend = 0.0f;
-  float damage_due = 0.0f;    // seconds until the stream's next damage
-  float blast_due = 0.0f;     // seconds until Guard may blast again
+  float blast_due = 0.0f;     // seconds until it may blast again
   // Toughness
   float hp = 0.0f;            // health left (the host's pd_drone_health at take-off)
   bool blown = false;         // prop_explode made: it goes (PdDroneOwnerTick sees it gone)
@@ -558,22 +559,17 @@ struct Brain {
 inline Brain g_brain;
 
 // ---- How its fire looks (every PC) ----------------------------------------------------
-// The Laser's two functions, swapped (the user's design): Patrol fires the Laser's stream
-// (a short continuous beam), Guard the Laser's blast (pulses). Each PC draws them from its
-// own copy of the drone to its own copy of the target, as beams of our own (the Phantom's
-// rays' way: beam_render in the player's render), in the drone's colour.
-constexpr float kStreamRange = 300.0f;   // the Laser stream's reach
+// Both modes fire the Laser's blast (pulses): Patrol and Guard have their own damage, rate
+// and accuracy (the stream Patrol had was dropped after the second hands-on). Each PC draws
+// them from its own copy of the drone to its own copy of the target, as beams of our own
+// (the Phantom's rays' way: beam_render in the player's render), in the drone's colour.
 constexpr float kBlastRange = 1500.0f;   // a blast's reach
-constexpr float kDamageTick = 0.25f;     // the stream's damage is dealt this often
-constexpr float kStreamTimeout = 2.5f;   // a stream not sent again for this long stops (a lost stop)
 constexpr float kPulseSpeed = 45.0f;     // units a 60th a blast's streak travels
 constexpr float kPulseLength = 90.0f;    // a blast's streak
-constexpr float kStreamSoundEvery = 0.35f;
 // Orange-red. The beam texture's glow is blue: the amber (0xFFA020) turned it green at the
 // edges (the user's hands-on); with less green in the colour the glow stays warm.
 constexpr uint32_t kBeamColour = 0xFF5A1E;
-constexpr int kStreamWidth = 250;        // % of the Laser's beam widths
-constexpr int kPulseWidth = 150;
+constexpr int kPulseWidth = 150;        // % of the Laser's beam widths
 constexpr uint32_t kFuncSound = 0x3A;    // funcdef +0x3A: the shot's sound (u16)
 
 struct Pulse {
@@ -582,9 +578,6 @@ struct Pulse {
   bool sounded = false;
 };
 struct Shown {
-  std::string stream_target;  // empty = no stream
-  float stream_left = 0.0f;   // seconds before a stream not sent again stops
-  float stream_sound = 0.0f;  // seconds until its sound plays again
   std::vector<Pulse> pulses;
   struct Due {
     std::string target;
@@ -599,7 +592,6 @@ constexpr uint32_t kBeamSize = 44;       // struct beam (pd_ricochet.h kBeamSize
 inline uint32_t g_beam_pool = 0;
 inline uint32_t BeamAt(int i) { return g_beam_pool + uint32_t(i) * kBeamSize; }
 inline bool IsBeam(uint32_t beam) { return g_beam_pool && beam >= g_beam_pool && beam < BeamAt(kBeams); }
-inline bool g_stream_beam[kBeams] = {};  // which pool beams are streams (their width)
 
 // ---- This PC's own drone (the owner's side) --------------------------------------------
 enum class Mode : uint8_t { kPatrol = 0, kGuard = 1 };

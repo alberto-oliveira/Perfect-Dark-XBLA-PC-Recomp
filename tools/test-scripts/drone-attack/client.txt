@@ -14,17 +14,13 @@ trig 0 255 300               # deploy (Patrol)
 wait 1500
 look 270 0
 signal thrown
-waitsignal streamshot 1 60
-shot stream-client
+waitsignal patrolshot 1 60
+shot patrol-client
 waitsignal respawned 1 60
-log drone B client: Guard
-give 0x46                    # a new Drone (single use), thrown in Guard: it replaces the first
-equip 0x46
-wait 2500
-btn rb                       # Guard
+log drone B client: Change Mode (Guard)
+btn rb                       # Change Mode
 wait 1500
-look 90 -45
-trig 0 255 300
+trig 0 255 300               # Guard
 wait 1500
 look 270 0
 wait 1000
