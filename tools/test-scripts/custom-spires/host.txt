@@ -1,5 +1,5 @@
 # Scenario "custom-spires" (2 copies): the Spires walk-through (tools/maps/maps/spires.py,
-# Arena row 28, stage 0x3E = 62). The refinement (docs/plans/spires.md):
+# stage 0x3E = 62). The refinement (docs/plans/spires.md):
 #  R2  screenshots per building, chasm and roof; up every ramp (each from its
 #      low end, timed so the walk ends on the landing or gallery above); both
 #      roof ladders.
@@ -28,7 +28,7 @@ pick 58B9                 # Advanced Setup
 waitmenu 825FAF74
 pick 5014                 # Arena
 waitmenu 825DDF80
-choose 825DDF58 28        # Spires (the second custom map, after the Atrium)
+choosestage 825DDF58 0x3E # Spires (the second custom map, after the Atrium)
 waitmenu 825FAF74
 pick 58BD                 # Finished Setup
 waitmenu 825FA134

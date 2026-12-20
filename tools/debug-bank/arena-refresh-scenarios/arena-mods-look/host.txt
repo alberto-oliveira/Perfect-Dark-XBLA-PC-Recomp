@@ -1,0 +1,16 @@
+# Scenario "arena-mods-look" (2 copies; development): the host holds the mod menu, then the
+# Arena Modifiers panel open for 12 s each (a window capture shows them: shot only takes
+# the game image).
+
+modmenu open
+log arena-mods-look: modmenu
+wait 12000
+modmenu back
+wait 1500
+arenamods open
+wait 500
+arenamods down
+log arena-mods-look: open
+wait 12000
+arenamods back
+log arena-mods-look: done

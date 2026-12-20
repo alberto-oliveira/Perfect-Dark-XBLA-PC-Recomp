@@ -72,6 +72,7 @@
 #include "pd_sim_roster.h"     // character customization: saved simulants and squads
 #include "pd_weapon_settings.h"  // the custom weapons' settings, commented, in perfect_dark.toml
 #include "pd_mod_menu.h"       // the mod menu: those settings changed in game (PdModMenuDialog)
+#include "pd_atmosphere.h"     // map atmospheres, picked in the Arena Modifiers panel (PdArenaModsDialog)
 #include <rex/input/sdl/sdl_input_driver.h>
 #include <rex/cvar.h>
 #include <rex/diag_timing.h>
@@ -109,6 +110,7 @@ REXCVAR_DECLARE(bool, pd_view_bob);
 REXCVAR_DECLARE(bool, pd_light_capture);
 REXCVAR_DECLARE(std::string, pd_giveup_key);
 REXCVAR_DECLARE(std::string, pd_mod_menu_key);
+REXCVAR_DECLARE(std::string, pd_arena_mods_key);
 REXCVAR_DECLARE(bool, pd_mp_weapon_shuffle);
 REXCVAR_DECLARE(bool, pd_solo_stages);
 REXCVAR_DECLARE(bool, pd_solo_mark_keys);
@@ -563,6 +565,51 @@ class PdModMenuDialog : public rex::ui::ImGuiDialog {
   int64_t repeat_at_ms_[kActionCount] = {};
 };
 
+// pd_arena_mods_key's virtual-key code: as the mod menu's key (pd::mod_menu::KeyVk), but F9
+// is allowed (the panel's default; the developer settings panel then gives way).
+inline int PdArenaModsKeyVk() {
+  std::string k = REXCVAR_GET(pd_arena_mods_key);
+  for (char& c : k) c = char(std::toupper(static_cast<unsigned char>(c)));
+  return k == "F9" ? VK_F9 : pd::mod_menu::KeyVk(k);
+}
+
+// The Arena Modifiers panel (pd_arena_mods_key, F9): the map atmosphere's three settings
+// (pd_atmosphere.h) and "Randomise all", in the menus, the lobby or a match. Styled like
+// the mod menu, with the same keys: Up/Down choose, Left/Right change, Enter on
+// "Randomise all" sets every row to Random, Backspace / X resets a row, Esc / B or the
+// open key closes it (the toml is written then, once). The host's settings decide a
+// match, so on a joined PC the rows say "host decides". A change takes effect at the
+// next match; the match under way keeps its atmosphere (shown at the bottom).
+class PdArenaModsDialog : public rex::ui::ImGuiDialog {
+ public:
+  PdArenaModsDialog(rex::ui::ImGuiDrawer* imgui_drawer, PerfectDarkApp* app);
+
+  void OnDraw(ImGuiIO& io) override;
+
+ protected:
+  void OnClose() override;
+
+ private:
+  enum Action : int { kUp, kDown, kLeft, kRight, kConfirm, kBack, kReset, kActionCount };
+  void PollInput(bool edges[kActionCount], bool* any_held);
+  int ValueOf(int row) const;  // a change not yet published, else the game thread's value
+  void Set(int row, int value);
+  void Change(int row, int delta);
+  void RandomiseAll();
+
+  PerfectDarkApp* app_;
+  bool opened_ = false;
+  bool primed_ = false;
+  bool closing_ = false;
+  int selected_ = 0;
+  int pending_[pd::atmo::kSettingRows] = {-1, -1, -1, -1};      // a value pushed, shown until the game thread has it
+  int64_t pending_at_ms_[pd::atmo::kSettingRows] = {};
+  bool dirty_ = false;
+  std::string prev_mnk_;
+  bool was_down_[kActionCount] = {};
+  int64_t repeat_at_ms_[kActionCount] = {};
+};
+
 // Join Online Match heard more than one hosted match: a modal list, styled
 // like the settings panel, to choose whose match to join (or cancel and stay
 // in this PC's own lobby). The modal popup keeps the game from seeing the
@@ -649,6 +696,7 @@ class PerfectDarkInputTracker : public rex::ui::ImGuiDialog {
   bool f9_was_down_ = false;
   bool f12_shot_was_down_ = false;
   bool mod_menu_key_was_down_ = false;  // pd_mod_menu_key (the mod menu)
+  bool arena_mods_key_was_down_ = false;  // pd_arena_mods_key (the Arena Modifiers panel)
   // TEMP_MENU_SCAN: F10 triggers a one-shot guest-memory scan for known
   // Video Options menu strings, to locate the real menu-item table for the
   // native-menu injection work. Remove once that table's address is known.
@@ -942,6 +990,17 @@ class PerfectDarkApp : public rex::ReXApp {
   }
   void OnModMenuClosed() { mod_menu_open_ = false; }
   bool ModMenuOpen() const { return mod_menu_open_; }
+
+  // The Arena Modifiers panel (PdArenaModsDialog): pd_arena_mods_key or the test pipe's
+  // "arenamods open"; one at a time, and not while the mod menu is open.
+  void OpenArenaMods() {
+    if (imgui_drawer_ && !arena_mods_open_ && !mod_menu_open_) {
+      arena_mods_open_ = true;
+      imgui_drawer_->AddDialog(new PdArenaModsDialog(imgui_drawer_, this));
+    }
+  }
+  void OnArenaModsClosed() { arena_mods_open_ = false; }
+  bool ArenaModsOpen() const { return arena_mods_open_; }
 
   void OpenSettingsDialog() {
     if (imgui_drawer_ && !settings_dialog_open_) {
@@ -6203,6 +6262,8 @@ class PerfectDarkApp : public rex::ReXApp {
   //   pick <key> [sec]          highlight that row of the top menu, then press A
   //   pickrow <n> [sec]         the same for the n-th row the highlight can sit on (0 = first)
   //   choose <key> <index> [sec]  open that dropdown, take option <index> (as shown, 0 = top), A
+  //   choosestage <key> <stage> [sec]  `choose` on the Arena list, the entry of stage <stage>
+  //                             (0x3A or 58: a game arena, solo stage or custom map)
   //   waitnet <hosting|joined> [sec]  until this copy hosts / has joined a match
   //   waitplayers <n> [sec]     host: until the lobby has n players (the host counts)
   //   signal <name>             create the file <name> in pd_test_sync_dir
@@ -6263,7 +6324,22 @@ class PerfectDarkApp : public rex::ReXApp {
     namespace ts = pd::testscript;
     namespace netplay = rex::kernel::xam::netplay;
     const TestCmd& c = test_queue_.front();
-    auto arg = [&](size_t i) { return i < c.args.size() ? c.args[i] : std::string(); };
+    // `choosestage <list item> <stage> [sec]` is `choose` with the Arena list's entry
+    // found from a stage number (0x3A or 58), so scenarios don't break when the list's
+    // solo stages or custom maps change. Its second argument is replaced by the entry.
+    const bool by_stage = c.verb == "choosestage";
+    const int stage_entry =
+        by_stage && c.args.size() > 1
+            ? ArenaListEntry(mem->virtual_membase(), uint32_t(std::strtoul(c.args[1].c_str(), nullptr, 0)))
+            : -1;
+    auto arg = [&](size_t i) {
+      if (by_stage && i == 1) return std::to_string(stage_entry);
+      return i < c.args.size() ? c.args[i] : std::string();
+    };
+    if (by_stage && stage_entry < 0) {
+      REXLOG_WARN("[test] choosestage: stage {} is not in the Arena list", arg(1));
+      return TestStep::kFailed;
+    }
     // Not there yet: keep waiting, unless the time is up.
     auto hold = [&](size_t timeout_arg) {
       return test_wait_.Expired(now, ts::TimeoutSeconds(arg(timeout_arg))) ? TestStep::kFailed
@@ -6281,7 +6357,9 @@ class PerfectDarkApp : public rex::ReXApp {
       return ts::CountSignals(arg(0)) >= count ? TestStep::kDone : hold(2);
     }
     if (c.verb == "waitstage") {
-      return ReadGuestU32(mem, kStageNum) == uint32_t(std::atoi(arg(0).c_str())) ? TestStep::kDone : hold(1);
+      // The stage in decimal (58) or hex (0x3A).
+      return ReadGuestU32(mem, kStageNum) == uint32_t(std::strtoul(arg(0).c_str(), nullptr, 0)) ? TestStep::kDone
+                                                                                                 : hold(1);
     }
     if (c.verb == "waitnet") {
       const bool there = arg(0) == "hosting" ? netplay::IsHostingSession() : netplay::IsJoinedSession();
@@ -6299,9 +6377,10 @@ class PerfectDarkApp : public rex::ReXApp {
       const bool there = def == key || (key < 0x10000 && ReadGuestU32(mem, def + 4) == key);
       return there ? TestStep::kDone : hold(1);
     }
-    if (c.verb == "pick" || c.verb == "pickrow" || c.verb == "choose") {
+    if (c.verb == "pick" || c.verb == "pickrow" || c.verb == "choose" || by_stage) {
       const bool by_index = c.verb == "pickrow";
-      const size_t timeout_arg = c.verb == "choose" ? 2 : 1;
+      const bool is_choose = c.verb == "choose" || by_stage;
+      const size_t timeout_arg = is_choose ? 2 : 1;
       const int r = !menu ? -1
                     : by_index ? TestNthRow(layout, std::atoi(arg(0).c_str()))
                                : TestFindRow(mem, layout, ts::ParseHex(arg(0)));
@@ -6309,7 +6388,7 @@ class PerfectDarkApp : public rex::ReXApp {
       const MenuRow& row = layout.rows[size_t(r)];
       // A list row (the Arena page's list) is already open: A would take the
       // entry it is on, so `choose` sets the entry first and presses A after.
-      const bool plain_list = c.verb == "choose" && MenuItemIsList(row.type);
+      const bool plain_list = is_choose && MenuItemIsList(row.type);
       switch (test_phase_) {
         case 0:  // move the highlight there, and give the game a few frames to see it
           WriteGuestU32(mem, layout.dialog + 0x08, row.item);
@@ -6322,7 +6401,7 @@ class PerfectDarkApp : public rex::ReXApp {
             return hold(timeout_arg);
           }
           if (!plain_list) TestPressA(now);
-          if (c.verb != "choose") return TestStep::kDone;
+          if (!is_choose) return TestStep::kDone;
           test_phase_ = 2;
           return TestStep::kHold;
         case 2: {  // choose: once the dropdown is open (or on a list), put its selection on the option
@@ -6651,6 +6730,22 @@ class PerfectDarkApp : public rex::ReXApp {
           for (int i = 0; i < std::max(1, num(1, 1)); ++i) pd::mod_menu::g_test_keys.push_back(it->second);
         } else {
           REXLOG_WARN("[test] modmenu {}: {}", arg(0), it == kKeys.end() ? "unknown key" : "the menu is not open");
+        }
+        test_next_ = now + std::chrono::milliseconds(150 + 50 * std::max(1, num(1, 1)));
+      } else if (c.verb == "arenamods") {
+        // arenamods open | up | down | left | right | confirm | back | reset [count]: opens the
+        // Arena Modifiers panel, or presses one of its keys (count times, one a frame).
+        using Key = pd::atmo::PanelKey;
+        static const std::map<std::string, Key> kKeys = {
+            {"up", Key::Up},           {"down", Key::Down}, {"left", Key::Left}, {"right", Key::Right},
+            {"confirm", Key::Confirm}, {"back", Key::Back}, {"reset", Key::Reset}};
+        const auto it = kKeys.find(arg(0));
+        if (arg(0) == "open") {
+          app->OpenArenaMods();
+        } else if (it != kKeys.end() && app->ArenaModsOpen()) {
+          for (int i = 0; i < std::max(1, num(1, 1)); ++i) pd::atmo::g_panel_test_keys.push_back(it->second);
+        } else {
+          REXLOG_WARN("[test] arenamods {}: {}", arg(0), it == kKeys.end() ? "unknown key" : "the panel is not open");
         }
         test_next_ = now + std::chrono::milliseconds(150 + 50 * std::max(1, num(1, 1)));
       } else if (c.verb == "wait") {
@@ -7861,6 +7956,21 @@ class PerfectDarkApp : public rex::ReXApp {
   // A fifth group, "Custom Maps", follows when there are custom maps
   // (pd_custom_maps.h): list index 17 + the solo stages' count and up.
   static inline uint32_t maps_group_text_ = 0;  // guest: "Custom Maps\n"
+
+  // The Arena list's entry for a stage number, or -1: the game's 17 entries (by the
+  // stage in g_MpArenas), then the solo stages, then the custom maps, in the order
+  // PdArenaListHandler shows them. (Random, entry 16, holds stage 1.)
+  static int ArenaListEntry(const uint8_t* base, uint32_t stage) {
+    namespace stages = pd::stages;
+    for (int i = 0; i < stages::kMpArenaCount; ++i) {
+      if (uint32_t(stages::S16(base + stages::kMpArenas + uint32_t(i) * stages::kMpArenaSize)) == stage) return i;
+    }
+    const int solo = stages::SoloArenaIndex(stage);
+    if (solo >= 0) return stages::kMpArenaCount + solo;
+    const int map = pd::maps::IndexOfStage(stage);
+    if (map >= 0 && maps_group_text_) return stages::kMpArenaCount + stages::kSoloArenaCount + map;
+    return -1;
+  }
 
   // The Arena list's handler, in place of the game's sub_821DB818. A list handler
   // gets an operation in r3 and a data pointer in r5:
@@ -11401,6 +11511,7 @@ class PerfectDarkApp : public rex::ReXApp {
   rex::ui::ImGuiDrawer* imgui_drawer_ = nullptr;
   bool settings_dialog_open_ = false;
   bool mod_menu_open_ = false;
+  bool arena_mods_open_ = false;
   bool match_picker_open_ = false;
 
   // TEMP_MENU_SCAN: addresses found by the last F10 scan, reused by the
@@ -11448,8 +11559,18 @@ inline void PerfectDarkInputTracker::OnDraw(ImGuiIO& /*io*/) {
   if (app_) app_->TickUpdateDialog();
 
   if (app_ && app_->HasWindowFocus()) {
+    // pd_arena_mods_key (F9) opens the Arena Modifiers panel; while it is F9, F9 doesn't
+    // also open the developer settings panel.
+    const int arena_vk = PdArenaModsKeyVk();
+    const bool arena_key = arena_vk != 0 && (GetAsyncKeyState(arena_vk) & 0x8000) != 0;
+    if (arena_key && !arena_mods_key_was_down_ && !app_->ArenaModsOpen() && !app_->ModMenuOpen()) {
+      app_->OpenArenaMods();
+    }
+    arena_mods_key_was_down_ = arena_key;
+
     bool f9_down = (GetAsyncKeyState(VK_F9) & 0x8000) != 0;
-    if (f9_down && !f9_was_down_ && PerfectDarkApp::DeveloperMenusEnabled() && !REXCVAR_GET(pd_light_capture)) {
+    if (f9_down && !f9_was_down_ && arena_vk != VK_F9 && PerfectDarkApp::DeveloperMenusEnabled() &&
+        !REXCVAR_GET(pd_light_capture)) {
       app_->OpenSettingsDialog();
     }
     f9_was_down_ = f9_down;
@@ -12421,6 +12542,239 @@ inline void PdModMenuDialog::OnClose() {
   if (dirty_) pd::mod_menu::RequestSave();  // written by the game thread (PdModMenuFrame)
   REXLOG_INFO("[modmenu] closed{}", dirty_ ? ", saving the settings" : " (nothing changed)");
   if (app_) app_->OnModMenuClosed();
+}
+
+inline PdArenaModsDialog::PdArenaModsDialog(rex::ui::ImGuiDrawer* imgui_drawer, PerfectDarkApp* app)
+    : rex::ui::ImGuiDialog(imgui_drawer), app_(app) {
+  // The game must not see the keys while the panel is open (see PdNameEntryDialog).
+  prev_mnk_ = rex::cvar::GetFlagByName("mnk_mode");
+  rex::cvar::SetFlagByName("mnk_mode", "false");
+  REXLOG_INFO("[atmo] panel opened");
+}
+
+// The mod menu's keys (PdModMenuDialog::PollInput), without the sections.
+inline void PdArenaModsDialog::PollInput(bool edges[kActionCount], bool* any_held) {
+  const bool focused = app_ && app_->HasWindowFocus();
+  const int open_vk = PdArenaModsKeyVk();
+  auto key = [&](int vk) { return focused && vk != 0 && (GetAsyncKeyState(vk) & 0x8000) != 0; };
+  XINPUT_STATE pad{};
+  const WORD buttons = (focused && XInputGetState(0, &pad) == ERROR_SUCCESS) ? pad.Gamepad.wButtons : 0;
+  bool down[kActionCount] = {};
+  down[kUp] = key(VK_UP) || (buttons & XINPUT_GAMEPAD_DPAD_UP);
+  down[kDown] = key(VK_DOWN) || (buttons & XINPUT_GAMEPAD_DPAD_DOWN);
+  down[kLeft] = key(VK_LEFT) || (buttons & XINPUT_GAMEPAD_DPAD_LEFT);
+  down[kRight] = key(VK_RIGHT) || (buttons & XINPUT_GAMEPAD_DPAD_RIGHT);
+  down[kConfirm] = key(VK_RETURN) || key(VK_SPACE) || (buttons & XINPUT_GAMEPAD_A);
+  down[kBack] = key(VK_ESCAPE) || key(open_vk) || (buttons & XINPUT_GAMEPAD_B);
+  down[kReset] = key(VK_BACK) || (buttons & XINPUT_GAMEPAD_X);
+  const int64_t now = PerfectDarkApp::NowMs();
+  *any_held = false;
+  for (int i = 0; i < kActionCount; ++i) {
+    *any_held = *any_held || down[i];
+    edges[i] = primed_ && down[i] && !was_down_[i];
+    const bool repeats = i == kUp || i == kDown || i == kLeft || i == kRight;
+    if (edges[i]) {
+      repeat_at_ms_[i] = now + 400;
+    } else if (primed_ && repeats && down[i] && now >= repeat_at_ms_[i]) {
+      edges[i] = true;
+      repeat_at_ms_[i] = now + 70;
+    }
+    was_down_[i] = down[i];
+  }
+  primed_ = true;
+  // The test pipe's "arenamods <key>": one queued press a frame.
+  if (!pd::atmo::g_panel_test_keys.empty()) {
+    static constexpr Action kFor[] = {kUp, kDown, kLeft, kRight, kConfirm, kBack, kReset};
+    edges[kFor[int(pd::atmo::g_panel_test_keys.front())]] = true;
+    pd::atmo::g_panel_test_keys.pop_front();
+  }
+}
+
+inline int PdArenaModsDialog::ValueOf(int row) const {
+  const int published = pd::atmo::g_panel_values[row].load();
+  // A pushed value shows until the game thread has it (or for half a second at most).
+  if (pending_[row] >= 0 && pending_[row] != published && PerfectDarkApp::NowMs() - pending_at_ms_[row] < 500) {
+    return pending_[row];
+  }
+  return published;
+}
+
+inline void PdArenaModsDialog::Set(int row, int value) {
+  if (pd::atmo::g_panel_joined.load() || ValueOf(row) == value) return;
+  pending_[row] = value;
+  pending_at_ms_[row] = PerfectDarkApp::NowMs();
+  pd::atmo::PushPanelEdit(row, value);
+  dirty_ = true;
+}
+
+// Left/Right: the next value. A choice wraps round (Random comes after the last); a
+// number (the fog amount) stops at its ends.
+inline void PdArenaModsDialog::Change(int row, int delta) {
+  const int n = pd::atmo::kPanelRows[row].count;
+  if (!pd::atmo::HasRandom(row)) {
+    Set(row, std::clamp(ValueOf(row) + delta, 0, n - 1));
+    return;
+  }
+  Set(row, ((ValueOf(row) + delta) % n + n) % n);
+}
+
+// "Randomise all": every row that has a Random on it.
+inline void PdArenaModsDialog::RandomiseAll() {
+  for (int r = 0; r < pd::atmo::kSettingRows; ++r) {
+    if (pd::atmo::HasRandom(r)) Set(r, pd::atmo::kPanelRows[r].count - 1);
+  }
+}
+
+inline void PdArenaModsDialog::OnDraw(ImGuiIO& io) {
+  using namespace pd_ui;
+  namespace atmo = pd::atmo;
+  if (!opened_) {
+    ImGui::OpenPopup("##PdArenaMods");
+    opened_ = true;
+  }
+  const bool joined = atmo::g_panel_joined.load();
+  bool edges[kActionCount];
+  bool any_held = false;
+  PollInput(edges, &any_held);
+  if (!closing_) {
+    if (edges[kUp]) selected_ = (selected_ + atmo::kPanelRowCount - 1) % atmo::kPanelRowCount;
+    if (edges[kDown]) selected_ = (selected_ + 1) % atmo::kPanelRowCount;
+    if (selected_ < atmo::kSettingRows) {
+      if (edges[kLeft]) Change(selected_, -1);
+      if (edges[kRight] || edges[kConfirm]) Change(selected_, 1);
+      if (edges[kReset]) Set(selected_, atmo::kPanelRows[selected_].def);
+    } else if (edges[kConfirm] || edges[kRight] || edges[kLeft]) {
+      RandomiseAll();
+    }
+    if (edges[kBack]) closing_ = true;
+  }
+  // Close only once every key is up (see PdModMenuDialog::OnDraw).
+  if (closing_ && !any_held) {
+    ImGui::CloseCurrentPopup();
+    Close();
+    return;
+  }
+
+  ImGuiViewport* viewport = ImGui::GetMainViewport();
+  const ImVec2 center = viewport ? ImVec2(viewport->WorkPos.x + viewport->WorkSize.x * 0.5f,
+                                          viewport->WorkPos.y + viewport->WorkSize.y * 0.5f)
+                                 : ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f);
+  constexpr float kWidth = 600.0f;
+  constexpr float kRowHeight = 30.0f;
+  constexpr float kRowSpacing = 4.0f;
+  constexpr float kSide = 22.0f;
+  constexpr float kTop = 64.0f;
+  constexpr float kDescHeight = 58.0f;
+  constexpr float kFooterHeight = 64.0f;
+  const float list_height = atmo::kPanelRowCount * kRowHeight + (atmo::kPanelRowCount - 1) * kRowSpacing;
+  const float height = kTop + list_height + 12.0f + kDescHeight + kFooterHeight;
+  ImGui::SetNextWindowPos(center, ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+  ImGui::SetNextWindowSize(ImVec2(kWidth, height), ImGuiCond_Always);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 10.0f);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+  ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(0, 0, 0, 255));
+  const bool still_open = ImGui::BeginPopupModal("##PdArenaMods", nullptr,
+                                                 ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                                                     ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+  if (still_open) {
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    const ImVec2 win = ImGui::GetWindowPos();
+    const ImVec2 win_end(win.x + kWidth, win.y + height);
+    const float font = ImGui::GetFontSize();
+    draw->AddRectFilledMultiColor(ImVec2(win.x + 8, win.y + 6), ImVec2(win_end.x - 8, win_end.y - 6), kCardTop,
+                                  kCardTop, kCardBottom, kCardBottom);
+    draw->AddRect(ImVec2(win.x + 8, win.y + 6), ImVec2(win_end.x - 8, win_end.y - 6), kCardBorder, 12.0f, 0, 2.0f);
+    draw->AddText(nullptr, font * 1.3f, ImVec2(win.x + kSide, win.y + 16.0f), kTextSelected, "ARENA MODIFIERS");
+    const float accent_y = win.y + 16.0f + font * 1.3f + 10.0f;
+    draw->AddLine(ImVec2(win.x + kSide, accent_y), ImVec2(win_end.x - kSide, accent_y), kAccentCyan, 2.0f);
+
+    // The rows: "label  < value >", then "Randomise all". A value off its default has a cyan dot.
+    const float list_top = win.y + kTop;
+    const float row_w = kWidth - kSide * 2.0f;
+    const float value_left = win.x + kSide + row_w * 0.55f;
+    const float value_right = win.x + kSide + row_w - 18.0f;
+    for (int i = 0; i < atmo::kPanelRowCount; ++i) {
+      const bool selected = i == selected_;
+      const ImVec2 pos(win.x + kSide, list_top + i * (kRowHeight + kRowSpacing));
+      const ImVec2 end(pos.x + row_w, pos.y + kRowHeight);
+      if (selected) {
+        draw->AddRectFilledMultiColor(pos, end, kRowSelectedTop, kRowSelectedTop, kRowSelectedBottom,
+                                      kRowSelectedBottom);
+        draw->AddRect(pos, end, kRowSelectedBorder, 6.0f, 0, 2.0f);
+      } else {
+        draw->AddRectFilled(pos, end, kRowIdle, 6.0f);
+        draw->AddRect(pos, end, kRowIdleBorder, 6.0f, 0, 1.0f);
+      }
+      const float text_y = pos.y + (kRowHeight - font) * 0.5f;
+      const ImU32 colour = joined ? kTextDim : (selected ? kTextSelected : kTextNormal);
+      ImGui::PushID(i);
+      ImGui::SetCursorScreenPos(pos);
+      const bool clicked = ImGui::InvisibleButton("row", ImVec2(row_w, kRowHeight));
+      ImGui::PopID();
+      if (clicked) selected_ = i;
+      if (i == atmo::kRandomiseRow) {
+        const char* label = "Randomise all";
+        const ImVec2 size = ImGui::CalcTextSize(label);
+        draw->AddText(ImVec2(pos.x + (row_w - size.x) * 0.5f, text_y), colour, label);
+        if (clicked && !joined) RandomiseAll();
+        continue;
+      }
+      draw->AddText(ImVec2(pos.x + 22.0f, text_y), colour, atmo::kPanelRows[i].label);
+      const int value = ValueOf(i);
+      if (!joined && value != atmo::kPanelRows[i].def) {
+        draw->AddCircleFilled(ImVec2(pos.x + 11.0f, pos.y + kRowHeight * 0.5f), 3.0f, kAccentCyan);
+      }
+      const std::string shown = joined ? "host decides" : atmo::ValueName(i, value);
+      const ImVec2 shown_size = ImGui::CalcTextSize(shown.c_str());
+      draw->AddText(ImVec2((value_left + value_right - shown_size.x) * 0.5f, text_y), colour, shown.c_str());
+      if (!joined) {
+        const ImU32 chevron = selected ? kChevron : kChevronDim;
+        DrawChevron(draw, ImVec2(value_left, pos.y + kRowHeight * 0.5f), 6.0f, false, chevron);
+        DrawChevron(draw, ImVec2(value_right, pos.y + kRowHeight * 0.5f), 6.0f, true, chevron);
+        if (clicked) {  // a click on a chevron's side changes the value
+          const float x = io.MousePos.x;
+          if (x >= value_left - 16.0f && x <= value_left + 16.0f) Change(i, -1);
+          if (x >= value_right - 16.0f && x <= value_right + 16.0f) Change(i, 1);
+        }
+      }
+    }
+
+    // The selected value's description, wrapped.
+    const float desc_y = list_top + list_height + 12.0f;
+    const char* desc = selected_ < atmo::kSettingRows ? atmo::ValueHelp(selected_, ValueOf(selected_))
+                                                      : atmo::ValueHelp(atmo::kRandomiseRow, 0);
+    draw->AddText(ImGui::GetFont(), font, ImVec2(win.x + kSide, desc_y), kTextNormal, desc, nullptr, row_w);
+
+    // The role, the match under way, and the keys.
+    const float foot_y = desc_y + kDescHeight;
+    const int match = atmo::g_panel_match.load();
+    std::string role = joined ? "Joined: the host's settings decide the atmosphere."
+                              : atmo::g_panel_hosting.load() ? "Hosting: the atmosphere of the next match, for everyone."
+                                                             : "The atmosphere of the next match.";
+    if (match & 0x1000) {
+      atmo::Choice now;
+      now.time = uint8_t(match & 0xF), now.lights = uint8_t((match >> 4) & 0xF), now.fog = uint8_t((match >> 8) & 0xF);
+      now.fog_amount = uint8_t((match >> 16) & 0xFF);
+      role += "  This match: " + atmo::Describe(now) + ".";
+    }
+    draw->AddText(ImVec2(win.x + kSide, foot_y), kAccentCyan, role.c_str());
+    draw->AddText(ImVec2(win.x + kSide, foot_y + font + 6.0f), kTextDim,
+                  "Up/Down row   Left/Right change   Enter: Randomise all   Backspace reset   Esc close");
+    ImGui::EndPopup();
+  }
+  ImGui::PopStyleColor(1);
+  ImGui::PopStyleVar(3);
+  if (!still_open) Close();
+}
+
+inline void PdArenaModsDialog::OnClose() {
+  // mnk_mode goes back before the save (see PdModMenuDialog::OnClose).
+  if (!prev_mnk_.empty()) rex::cvar::SetFlagByName("mnk_mode", prev_mnk_);
+  pd::atmo::g_panel_test_keys.clear();
+  if (dirty_) pd::atmo::RequestPanelSave();  // written by the game thread (PdArenaModsFrame)
+  REXLOG_INFO("[atmo] panel closed{}", dirty_ ? ", saving the settings" : " (nothing changed)");
+  if (app_) app_->OnArenaModsClosed();
 }
 
 inline PerfectDarkMatchPicker::PerfectDarkMatchPicker(rex::ui::ImGuiDrawer* imgui_drawer,

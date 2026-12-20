@@ -1,0 +1,283 @@
+# Scenario "villa-doors" (2 copies, no simulants): Carrington Villa (solo stage 0x2C)
+# with every door left out (pd_stage_layouts.h no_doors). The host goes to each of the
+# 16 former doorways (29 door halves, the [stages] "door left out" lines) and takes a
+# shot north, west, south and east (villa-doorNN-<dir>): the rooms past each doorway
+# must be drawn (no black void, no missing walls). Runs after lobby-host.txt.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x2C # Carrington Villa
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 90
+waitstage 0x2C 60
+log villa-doors: in the match
+wait 2500
+
+# doorway 0: door pads 368+369
+tp -1820 111 1350
+wait 700
+pos door0
+look 0 0
+wait 250
+shot villa-door00-n
+look 90 0
+wait 250
+shot villa-door00-w
+look 180 0
+wait 250
+shot villa-door00-s
+look 270 0
+wait 250
+shot villa-door00-e
+# doorway 1: door pads 370+371
+tp -2678 111 450
+wait 700
+pos door1
+look 0 0
+wait 250
+shot villa-door01-n
+look 90 0
+wait 250
+shot villa-door01-w
+look 180 0
+wait 250
+shot villa-door01-s
+look 270 0
+wait 250
+shot villa-door01-e
+# doorway 2: door pads 372+373
+tp -2678 111 2250
+wait 700
+pos door2
+look 0 0
+wait 250
+shot villa-door02-n
+look 90 0
+wait 250
+shot villa-door02-w
+look 180 0
+wait 250
+shot villa-door02-s
+look 270 0
+wait 250
+shot villa-door02-e
+# doorway 3: door pads 380+381
+tp -5812 -792 893
+wait 700
+pos door3
+look 0 0
+wait 250
+shot villa-door03-n
+look 90 0
+wait 250
+shot villa-door03-w
+look 180 0
+wait 250
+shot villa-door03-s
+look 270 0
+wait 250
+shot villa-door03-e
+# doorway 4: door pads 374
+tp -3103 111 2722
+wait 700
+pos door4
+look 0 0
+wait 250
+shot villa-door04-n
+look 90 0
+wait 250
+shot villa-door04-w
+look 180 0
+wait 250
+shot villa-door04-s
+look 270 0
+wait 250
+shot villa-door04-e
+# doorway 5: door pads 393+394
+tp -2867 -792 3273
+wait 700
+pos door5
+look 0 0
+wait 250
+shot villa-door05-n
+look 90 0
+wait 250
+shot villa-door05-w
+look 180 0
+wait 250
+shot villa-door05-s
+look 270 0
+wait 250
+shot villa-door05-e
+# doorway 6: door pads 395+396
+tp -2339 -194 1079
+wait 700
+pos door6
+look 0 0
+wait 250
+shot villa-door06-n
+look 90 0
+wait 250
+shot villa-door06-w
+look 180 0
+wait 250
+shot villa-door06-s
+look 270 0
+wait 250
+shot villa-door06-e
+# doorway 7: door pads 397+398
+tp -1977 -194 1474
+wait 700
+pos door7
+look 0 0
+wait 250
+shot villa-door07-n
+look 90 0
+wait 250
+shot villa-door07-w
+look 180 0
+wait 250
+shot villa-door07-s
+look 270 0
+wait 250
+shot villa-door07-e
+# doorway 8: door pads 375
+tp -4479 -189 2334
+wait 700
+pos door8
+look 0 0
+wait 250
+shot villa-door08-n
+look 90 0
+wait 250
+shot villa-door08-w
+look 180 0
+wait 250
+shot villa-door08-s
+look 270 0
+wait 250
+shot villa-door08-e
+# doorway 9: door pads 377+376
+tp -6281 -501 454
+wait 700
+pos door9
+look 0 0
+wait 250
+shot villa-door09-n
+look 90 0
+wait 250
+shot villa-door09-w
+look 180 0
+wait 250
+shot villa-door09-s
+look 270 0
+wait 250
+shot villa-door09-e
+# doorway 10: door pads 399+400
+tp -4482 -483 1593
+wait 700
+pos door10
+look 0 0
+wait 250
+shot villa-door10-n
+look 90 0
+wait 250
+shot villa-door10-w
+look 180 0
+wait 250
+shot villa-door10-s
+look 270 0
+wait 250
+shot villa-door10-e
+# doorway 11: door pads 379
+tp -4476 -489 2334
+wait 700
+pos door11
+look 0 0
+wait 250
+shot villa-door11-n
+look 90 0
+wait 250
+shot villa-door11-w
+look 180 0
+wait 250
+shot villa-door11-s
+look 270 0
+wait 250
+shot villa-door11-e
+# doorway 12: door pads 383+384
+tp -4675 -792 1784
+wait 700
+pos door12
+look 0 0
+wait 250
+shot villa-door12-n
+look 90 0
+wait 250
+shot villa-door12-w
+look 180 0
+wait 250
+shot villa-door12-s
+look 270 0
+wait 250
+shot villa-door12-e
+# doorway 13: door pads 391+392
+tp -1333 -1092 4779
+wait 700
+pos door13
+look 0 0
+wait 250
+shot villa-door13-n
+look 90 0
+wait 250
+shot villa-door13-w
+look 180 0
+wait 250
+shot villa-door13-s
+look 270 0
+wait 250
+shot villa-door13-e
+# doorway 14: door pads 387+388
+tp 101 -1092 4771
+wait 700
+pos door14
+look 0 0
+wait 250
+shot villa-door14-n
+look 90 0
+wait 250
+shot villa-door14-w
+look 180 0
+wait 250
+shot villa-door14-s
+look 270 0
+wait 250
+shot villa-door14-e
+# doorway 15: door pads 389+390
+tp -2158 -1092 2561
+wait 700
+pos door15
+look 0 0
+wait 250
+shot villa-door15-n
+look 90 0
+wait 250
+shot villa-door15-w
+look 180 0
+wait 250
+shot villa-door15-s
+look 270 0
+wait 250
+shot villa-door15-e
+
+log villa-doors: done

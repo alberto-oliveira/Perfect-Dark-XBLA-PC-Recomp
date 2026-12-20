@@ -524,6 +524,11 @@ registers = ["r3", "r5"]
 address = 0x821D0AE8
 name = "PdHookOutfitReset"
 
+# lv_init (once per stage load): the outfits' cached models belong to the previous stage.
+[[midasm_hook]]
+address = 0x8218A528
+name = "PdHookOutfitStageLoad"
+
 # The menus' 3D character: an outfit's own body file.
 [[midasm_hook]]
 address = 0x821C2F08
@@ -557,8 +562,14 @@ return_on_true = true
 [[midasm_hook]]
 address = 0x821519EC
 name = "PdHookRoomBrightness"
-registers = ["r3"]
+registers = ["r3", "r29"]
 after_instruction = true
+
+# Map atmospheres: our own fog entry, at env_choose_and_apply's `mr r31,r3`.
+[[midasm_hook]]
+address = 0x820DCE2C
+name = "PdHookAtmoEnv"
+registers = ["r3", "r4"]
 
 [[midasm_hook]]
 address = 0x822672C4

@@ -8,7 +8,7 @@ pick 58B9                 # Advanced Setup
 waitmenu 825FAF74
 pick 5014                 # Arena
 waitmenu 825DDF80
-choose 825DDF58 27        # Atrium
+choosestage 825DDF58 0x3A # Atrium
 waitmenu 825FAF74
 pick 58BD                 # Finished Setup
 waitmenu 825FA134

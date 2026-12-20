@@ -1,0 +1,25 @@
+# Scenario "solo-handson" (2 copies, no simulants): hands-on, up to the start of a match on
+# a solo stage, -Vars stage=<number>: 0x2C Carrington Villa (no doors, roof teleporters),
+# 0x2F Area 51 - Infiltration, 0x1D Chicago, 0x2D Carrington Institute. The atmosphere is
+# set to Normal. Runs after lobby-host.txt; then the copies are yours.
+
+cvar pd_atmo_time 0
+cvar pd_atmo_lights 0
+cvar pd_atmo_fog 0
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 {stage}
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 90
+waitstage {stage} 60
+log solo-handson: in the match, over to you

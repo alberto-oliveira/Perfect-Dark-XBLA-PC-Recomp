@@ -1,0 +1,57 @@
+# Scenario "arena-mods" (2 copies, no simulants): the Arena Modifiers panel (F9,
+# PdArenaModsDialog). In the lobby the host sets Night, Blackout, Fog and a fog amount of
+# 30% with the panel's keys and closes it (the toml is saved); the match on Villa must
+# start with that atmosphere on both PCs ("[atmo] stage 0x2C ...: Night + Blackout + Fog
+# 30%"). In the match the host opens the panel again and picks "Randomise all": the toml
+# then holds 3, 2, 2 and still 30 (the amount has no Random).
+# The client opens the panel in the lobby: its rows say "host decides" and a change is
+# refused. Runs after lobby-host.txt.
+
+cvar pd_atmo_time 0
+cvar pd_atmo_lights 0
+cvar pd_atmo_fog 0
+cvar pd_atmo_fog_amount 60
+wait 500
+arenamods open
+wait 800
+shot arena-mods-host-open
+arenamods right 2           # Time of day: Normal -> Dusk -> Night
+arenamods down
+arenamods right             # Lights: Blackout
+arenamods down
+arenamods right             # Fog: On
+arenamods down
+arenamods left 3            # Fog amount: 60% -> 30%
+arenamods left 5            # stops at 10%
+arenamods right 2           # 30%
+wait 300
+shot arena-mods-host-set
+arenamods back
+wait 800
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x2C # Carrington Villa
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 90
+waitstage 0x2C 60
+wait 4000
+shot arena-mods-host-match
+arenamods open
+wait 800
+arenamods down 4            # Randomise all
+arenamods confirm
+wait 300
+shot arena-mods-host-random
+arenamods back
+wait 1500
+log arena-mods: done

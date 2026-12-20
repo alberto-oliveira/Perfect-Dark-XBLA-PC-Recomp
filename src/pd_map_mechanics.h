@@ -27,12 +27,14 @@
 #include <vector>
 
 #include "pd_custom_maps.h"
+#include "pd_stage_layouts.h"
 
 namespace pd::mech {
 
 struct Teleporter {
   float x, y, z, radius;
   float tx, ty, tz, facing;
+  bool bots = true;  // simulants take it too (a custom map's always do)
 };
 struct JumpPad {
   float x, y, z, radius;
@@ -46,11 +48,22 @@ struct Zone {
   }
 };
 
+// A fall catch (pd_stage_layouts.h): falling in the box, no floor below -> the
+// nearest landing.
+struct FallCatch {
+  float x0, z0, x1, z1, below_y;
+  std::vector<pd::stages::StageLanding> landings;
+};
+
 struct Mechanics {
-  const pd::maps::Map* map = nullptr;  // whose mechanics these are
+  int stage = -1;                      // whose mechanics these are (-1: none read yet)
+  bool any = false;                    // the stage has mechanics (a custom map, or a solo
+                                       // stage with teleporters in pd_stage_layouts.h)
+  const pd::maps::Map* map = nullptr;  // the custom map, if it is one
   std::vector<Teleporter> teleporters;
   std::vector<JumpPad> jumps;
   std::vector<Zone> zones;
+  std::vector<FallCatch> catches;
 };
 
 inline Mechanics& Get() {
@@ -58,14 +71,30 @@ inline Mechanics& Get() {
   return m;
 }
 
-// Reads the mechanics of the map on `stage` (once per map; none for other stages).
+// Reads the mechanics of `stage` (once per stage): a custom map's from its map.txt, a
+// solo stage's teleporters from its pd_stage_layouts.h entry; none for other stages.
 inline const Mechanics& For(uint32_t stage) {
   Mechanics& m = Get();
-  const pd::maps::Map* map = pd::maps::FindByStage(stage);
-  if (map == m.map) return m;
+  if (int(stage) == m.stage) return m;
   m = Mechanics{};
+  m.stage = int(stage);
+  const pd::maps::Map* map = pd::maps::FindByStage(stage);
   m.map = map;
-  if (!map) return m;
+  if (!map) {
+    const pd::stages::StageLayout* layout = pd::stages::FindStageLayout(stage);
+    if (!layout || (layout->teleporters.empty() && layout->catches.empty())) return m;
+    for (const pd::stages::StageTeleporter& s : layout->teleporters) {
+      m.teleporters.push_back({s.x, s.y, s.z, s.radius, s.tx, s.ty, s.tz, s.facing, s.bots});
+    }
+    for (const pd::stages::StageFallCatch& c : layout->catches) {
+      m.catches.push_back({c.x0, c.z0, c.x1, c.z1, c.below_y, c.landings});
+    }
+    m.any = true;
+    REXLOG_INFO("[maps] stage 0x{:02X}: {} teleporter(s), {} fall catch(es)", stage, m.teleporters.size(),
+                m.catches.size());
+    return m;
+  }
+  m.any = true;
   for (const auto& [key, value] : map->settings) {
     std::istringstream in(value);
     if (key.rfind("teleport", 0) == 0) {

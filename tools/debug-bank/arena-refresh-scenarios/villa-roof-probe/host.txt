@@ -1,0 +1,50 @@
+# Scenario "villa-roof-probe" (2 copies): can a player stand on Villa's roof? (step 3)
+# tp onto the main house's roof strips (floor tiles at y~425-450 in rooms 77/101), onto
+# a bare roof slope (drawn, no tile), and onto the west wing; pos after 0.5 s and 4 s.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x2C # Carrington Villa
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 90
+waitstage 0x2C 60
+wait 2500
+tp 85 400 1700 0
+wait 1500
+pos pad120
+shot probe-pad120
+tp -1342 -300 -834 0
+wait 1500
+pos pad140
+shot probe-pad140
+tp -4642 -600 115 0
+wait 1500
+pos pad99
+shot probe-pad99
+tp -1200 900 300 0
+wait 1500
+pos r1
+shot probe-r1
+tp -1200 900 2450 0
+wait 1500
+pos r2
+shot probe-r2
+tp -2500 900 1400 0
+wait 1500
+pos r3
+shot probe-r3
+tp -600 900 1350 0
+wait 1500
+pos r4
+shot probe-r4
+log villa-roof-probe: done

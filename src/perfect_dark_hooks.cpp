@@ -54,6 +54,9 @@ bool PdSimsRandomLook();
 bool PdSimsRandomBehaviours();
 bool PdDefaultAutoAim();
 uint32_t PdRoomBrightnessFloor(uint32_t brightness);
+uint32_t PdAtmoBrightness(uint8_t* base, uint32_t brightness, int32_t room);  // map atmospheres
+bool PdAtmoObjects(uint8_t* base, uint32_t r9, float game_alpha);
+void PdAtmoEnv(uint8_t* base, uint32_t& stage, uint32_t& allowoverride);
 bool PdAspect43();
 float PdDarkRoomObjectVisibility();
 void PdViewBobHold(uint8_t* base, uint32_t sp);
@@ -608,15 +611,26 @@ void PdHookOutfitModel(PPCRegister& r3, PPCRegister& r5) {
   }
 }
 
-// The Perfect Head reset (sub_821D0AE8, at its entry): the stage's model memory is
-// being reset, so the outfits' models are loaded again when next needed.
-void PdHookOutfitReset() {
+// Forgets the outfits' models: they lived in the previous stage's model memory, so they
+// are loaded again when next needed.
+static void ForgetOutfitModels(const char* why) {
   auto& defs = pd::outfits::g_modeldefs;
   int loaded = 0;
   for (uint32_t d : defs) loaded += d != 0;
-  if (loaded) REXLOG_INFO("[outfits] Perfect Head reset: {} outfit models dropped", loaded);
+  if (loaded) REXLOG_INFO("[outfits] {}: {} outfit models dropped", why, loaded);
   defs.fill(0);
 }
+
+// The Perfect Head reset (sub_821D0AE8, at its entry): the stage's model memory is
+// being reset.
+void PdHookOutfitReset() { ForgetOutfitModels("Perfect Head reset"); }
+
+// lv_init (sub_8218A528, at its entry), once per stage load, before the stage's
+// characters spawn. The Perfect Head reset alone isn't enough: leaving a match for the
+// menus spawns the menu stage's characters before that reset runs, and a model cached
+// in the match was then used from freed memory (a client crash on leaving a Villa
+// match, 2026-12-19).
+void PdHookOutfitStageLoad() { ForgetOutfitModels("stage load"); }
 
 // The menus' 3D character (sub_821C2C18), at 0x821C2F08: r26 = the body's N64 file,
 // just read from g_HeadsAndBodies for the body the getter gave (an outfit's donor);
@@ -657,8 +671,18 @@ bool PdHookScreenRatio(PPCRegister& r3) {
   return true;
 }
 
-void PdHookRoomBrightness(PPCRegister& r3) {
-  r3.u64 = PdRoomBrightnessFloor(r3.u32);
+// r29 = the room (lights_set_for_room's second argument).
+void PdHookRoomBrightness(PPCRegister& r3, PPCRegister& r29) {
+  r3.u64 = PdAtmoBrightness(HookBase(), r3.u32, int16_t(r29.u32));
+}
+
+// env_choose_and_apply (sub_820DCE20), before `mr r31,r3`: r3 = the stage, r4 =
+// allowoverride (the table's stage + 900 entries first). A map atmosphere's fog.
+void PdHookAtmoEnv(PPCRegister& r3, PPCRegister& r4) {
+  uint32_t stage = r3.u32, over = r4.u32;
+  PdAtmoEnv(HookBase(), stage, over);
+  r3.u64 = stage;
+  r4.u64 = over;
 }
 
 // After `stfs f9,6092(r9)` (FogCol.a): the stored alpha goes through the dark-room
@@ -673,6 +697,7 @@ void PdHookShadeAlpha(PPCRegister& r9, PPCRegister& f9, PPCRegister& f10, PPCReg
     const float darkest = 1.0f - PdDarkRoomObjectVisibility();
     a = remapped < 0.0f ? 0.0f : (remapped > darkest ? darkest : remapped);
   }
+  if (PdAtmoObjects(HookBase(), r9.u32, a)) return;  // a map atmosphere's shade colour
   uint32_t bits;
   std::memcpy(&bits, &a, 4);
   bits = __builtin_bswap32(bits);

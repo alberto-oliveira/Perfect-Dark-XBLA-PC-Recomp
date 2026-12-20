@@ -1,0 +1,22 @@
+# Scenario "solo-pick": the client looks around, then kills the host with a rocket.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 3000
+log solo-pick: client in the match
+pos client-spawn
+shot solo-{stage}-client-spawn
+waitsignal host-looked 1 60
+give 24                      # Rocket Launcher
+equip 24
+tp near Zqhost 500
+face Zqhost
+wait 500
+shot solo-{stage}-client-aim
+trig 0 255 300
+wait 2500
+signal client-fired
+wait 12000
+pos client-after
+log solo-pick: client done
