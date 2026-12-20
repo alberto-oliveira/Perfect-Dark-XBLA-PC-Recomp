@@ -221,3 +221,45 @@ Open points for the next hands-on:
 - A team match: teammates should never be targets (the game's chr_compare_teams decides;
   not tried, the Teams menu path isn't recorded).
 - After that: TEMP_DRONE code to tools/debug-bank/drone.cpp, PR to dev.
+
+### Second hands-on (2026-12-20) and the rework (plan steps 1-10)
+
+The user's findings and wishes, and what changed:
+
+- **It tended to disappear, mostly in another room than its victim.** The prop kept the
+  rooms it was thrown in, and the game draws a prop only when one of its rooms is on
+  screen. PdDronePlace now re-registers the prop (prop_deregister_rooms sub_821FA2F8,
+  prop_register_rooms sub_821FA350) whenever a room at its spot is missing from its list.
+- **Hard to see:** the CamSpy repainted a light, cool steel with a glowing red-orange lens
+  (make_drone.py: file 0x299, mesh 0x29A, slot 0xD18), drawn at 2.5x.
+- **The weapon is the Slayer** (the user's pick): Deploy (1st function: the Laptop's deploy
+  throw, the Slayer shot's noise and animation, the gun kept) and Change Mode (2nd: the
+  remote mine's Detonate, the detonator in the left hand). Its own ammo type (0x1D), one
+  drone a pickup; rockets never refill it. The empty Drone stays while its drone is out;
+  with none out and none left it leaves the inventory. With no drones left the game keeps
+  the 2nd function selected (as the remote mines' detonator): the trigger is Change Mode by
+  itself, and Deploy again once a drone comes. A new drone starts in the last mode chosen.
+- **The shot vanishes, the smoke stays:** every PC hides a new drone for 0.5 s and puts a
+  smoke plume and the Slayer's sound where it was launched.
+- **A new drone blows up the old one:** the game already does it (one Laptop explosion where
+  the old one was; drone-replace).
+- **Patrol fires the Laser's shot**, not the stream: both modes blast, each with its own
+  damage, rate and accuracy (`pd_drone_patrol_*`, `pd_drone_blast_*`; rules blob v3).
+- **Cloaked targets: a toggle**, `pd_drone_sees_cloaked` (host, default on).
+- **The HUD**: a small tag on the left (DRONE PATROL/GUARD, NOT DEPLOYED, NO DRONE OUT,
+  DRONE DESTROYED).
+- **The launcher in the CamSpy's colours** (make_drone.py): gunmetal with red-orange glass,
+  the loaded rocket in the drone's steel, the detonator to match; model 0x1B1 for the third
+  person and pickup.
+- Found on the way: the game loads a drone into the left hand's clip too (the Swap Mine's
+  issue); it is moved into the right hand's clip once that and the reserve are empty.
+
+Open points for the third hands-on:
+
+- How the launcher and the drone look in lit and dark arenas; the HUD tag (screenshots
+  don't hold the overlay, only its TEMP log was checked).
+- drone-walls: the drone once locked on a player 1400+ away in the next room for 3 s (also
+  before the rework): probably a real sight line through a far doorway.
+- A team match (not tried).
+- After that: TEMP_DRONE code to tools/debug-bank/drone.cpp, PR to dev.
+
