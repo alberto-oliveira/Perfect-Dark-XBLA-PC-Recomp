@@ -118,6 +118,13 @@ REXCVAR_DEFINE_BOOL(gpu_native_half_pixel, true, "GPU",
                     "Native renderer: shift geometry half a pixel to match the 360's pixel centres");
 REXCVAR_DEFINE_BOOL(gpu_native_all_mips, false, "GPU",
                     "Native renderer test: build a full mip chain for every texture");
+// TEMP_LIGHT (lighting research, docs/research/lighting.md): a pass of our own over the
+// finished 3D scene, just before the game copies it (see probe_light_pass).
+REXCVAR_DEFINE_INT32(gpu_native_probe_light, 0, "GPU",
+                     "TEMP_LIGHT lighting probe, a pass over the 3D scene before the game copies it: 0 off, "
+                     "1 red tint (where the 3D ends), 2 depth view, 3 ambient occlusion, 4 gunfire light");
+REXCVAR_DEFINE_DOUBLE(gpu_native_probe_light_strength, 1.0, "GPU",
+                      "TEMP_LIGHT: how strong the probe's effect is (0-4)");
 // 4 by default: the game draws its scene 4x multisampled, and the Xenos path
 // keeps that (native at 1x showed stair-stepped edges Xenos doesn't have).
 REXCVAR_DEFINE_INT32(gpu_native_msaa, 4, "GPU",
@@ -4097,6 +4104,213 @@ void depth_will_change() {
   }
 }
 
+// --- TEMP_LIGHT: lighting probe (docs/research/lighting.md) -------------------
+//
+// One full-screen triangle drawn into the scene target just before the game's
+// first full-size copy of it in a frame (native_resolve_copy). At that moment the
+// 3D world is drawn; whether the HUD is too is what mode 1 shows (a red HUD = the
+// HUD is drawn before the copy, and a post effect here would cover it as well).
+// The pass reads the scene depth (unbound from the target for the pass) and only
+// BLENDS onto the picture, so it needs no copy of the colour:
+//   1 tint:  a red veil (alpha blend)
+//   2 depth: the depth as grey (alpha blend): checks the depth is readable here
+//   3 AO:    a crude ambient occlusion from the depth alone (multiply: dst * ao)
+//   4 light: a light at the camera that brightens near surfaces at the screen's
+//            centre, as a shot's flash could (dst * (1 + light))
+// The game's depth is reversed (1 at the near plane, cleared to 0 = far away), so
+// 1 / depth grows with the distance (for a perspective projection it is the view
+// distance in near-plane units; the real near plane is not read yet).
+constexpr char kProbeLightShader[] = R"(
+#ifdef __spirv__
+struct Consts { float4 p; uint4 m; };
+[[vk::push_constant]] ConstantBuffer<Consts> pc;
+#define P pc.p
+#define M pc.m
+#else
+cbuffer Consts : register(b0) { float4 P; uint4 M; };  // P: strength, width, height, scene scale; M.x: mode
+#endif
+
+#ifdef VS
+float4 main(uint id : SV_VertexID) : SV_Position {
+  float2 uv = float2((id << 1) & 2, id & 2);  // one triangle over the whole target
+  return float4(uv * 2.0 - 1.0, 0.0, 1.0);
+}
+#else
+#ifdef MSAA
+Texture2DMS<float> depth_tex : register(t0);
+float depth_at(int2 p) { return depth_tex.Load(p, 0); }
+#else
+Texture2D<float> depth_tex : register(t0);
+float depth_at(int2 p) { return depth_tex.Load(int3(p, 0)); }
+#endif
+
+// Distance (in near-plane units) of a pixel; far away for the sky and cleared pixels.
+float dist_at(int2 p) {
+  p = clamp(p, int2(0, 0), int2(P.yz) - 1);
+  return 1.0 / max(depth_at(p), 1e-6);
+}
+
+float4 main(float4 pos : SV_Position) : SV_Target {
+  const int2 p = int2(pos.xy);
+  const float s = P.x;
+  const uint mode = M.x;
+  if (mode == 1) return float4(1.0, 0.0, 0.0, saturate(0.25 * s));
+  const float d = depth_at(p);
+  if (mode == 2) {
+    const float g = pow(saturate(d), 0.25);  // spreads the reversed depth: near is white
+    return float4(g, g, g, saturate(s));
+  }
+  if (mode == 3) {
+    if (d <= 0.0) return float4(1.0, 1.0, 1.0, 1.0);  // nothing drawn here: no occlusion
+    const float c = 1.0 / d;
+    float occlusion = 0.0;
+    const float radius = 12.0 * P.w;  // in scene pixels, so it looks the same at any Render Scale
+    [unroll] for (int i = 0; i < 12; ++i) {
+      // Points on a spiral around the pixel (golden angle), at 30-100% of the radius.
+      const float a = float(i) * 2.39996;
+      const float r = radius * (0.3 + 0.7 * frac(float(i) * 0.618));
+      const float n = dist_at(p + int2(cos(a) * r, sin(a) * r));
+      const float closer = (c - n) / c;  // > 0: the neighbour is in front of this pixel
+      // Occludes when a little in front; much further in front is another object (no halo).
+      occlusion += saturate(closer * 20.0) * (closer < 0.25 ? 1.0 : 0.0);
+    }
+    const float ao = 1.0 - saturate(s * 0.6 * occlusion / 12.0);
+    return float4(ao, ao, ao, 1.0);
+  }
+  if (mode == 4) {
+    if (d <= 0.0) return float4(0.0, 0.0, 0.0, 1.0);
+    const float c = 1.0 / d;
+    const float2 centre = P.yz * 0.5;
+    const float radial = saturate(1.0 - length((pos.xy - centre) / centre.y));  // a soft disc at the centre
+    const float light = s * 0.8 * exp(-c / 150.0) * radial;  // fades with the distance
+    return float4(light * float3(1.0, 0.85, 0.6), 1.0);  // warm, like a muzzle flash
+  }
+  return float4(0.0, 0.0, 0.0, 0.0);
+}
+#endif
+)";
+
+struct ProbeLight {
+  RenderTexture* scene = nullptr;  // what the objects below were made for
+  RenderSampleCounts samples = RenderSampleCount::COUNT_1;
+  bool failed = false;
+  std::unique_ptr<RenderPipelineLayout> layout;
+  std::unique_ptr<RenderShader> vs, ps;
+  std::unique_ptr<RenderTextureView> depth_view;
+  std::unique_ptr<RenderDescriptorSet> set;
+  std::unique_ptr<RenderFramebuffer> fb;  // the scene's colour without its depth
+  std::unique_ptr<RenderPipeline> pipe[5];  // by mode
+  uint64_t done_frame = UINT64_MAX;
+  uint32_t passes = 0;
+} g_probe_light;
+
+bool probe_light_ready(uint32_t mode) {
+  ProbeLight& p = g_probe_light;
+  if (p.scene != g.scene.get() || p.samples != g.msaa.sampleCount) {  // new scene targets: start again
+    p = ProbeLight{};
+    p.scene = g.scene.get();
+    p.samples = g.msaa.sampleCount;
+  }
+  if (p.failed) return false;
+  if (!p.layout) {
+    p.failed = true;  // until it is up
+    const std::string msaa = g.msaa.sampleCount > 1 ? "#define MSAA 1\n" : "";
+    std::vector<uint8_t> vs, ps;
+    std::string errors;
+    if (!pd::native_shaders::CompileDxil("#define VS 1\n" + std::string(kProbeLightShader), L"vs_6_0", vs, errors) ||
+        !pd::native_shaders::CompileDxil(msaa + kProbeLightShader, L"ps_6_0", ps, errors)) {
+      REXKRNL_WARN("TEMP_LIGHT probe shader: {}", errors.substr(0, 400));
+      return false;
+    }
+    const RenderShaderFormat format = g_vulkan ? RenderShaderFormat::SPIRV : RenderShaderFormat::DXIL;
+    p.vs = g.device->createShader(vs.data(), vs.size(), "main", format);
+    p.ps = g.device->createShader(ps.data(), ps.size(), "main", format);
+    RenderDescriptorSetBuilder sb;
+    sb.begin();
+    sb.addTexture(0);
+    sb.end();
+    RenderPipelineLayoutBuilder lb;
+    lb.begin();
+    lb.addPushConstant(0, 0, 32, RenderShaderStageFlag::VERTEX | RenderShaderStageFlag::PIXEL);
+    lb.addDescriptorSet(sb);
+    lb.end();
+    p.layout = lb.create(g.device.get());
+    p.set = sb.create(g.device.get());
+    // The scene depth read as a float texture (as the depth resolve pass reads it).
+    p.depth_view = g.scene_depth->createTextureView(
+        RenderTextureViewDesc::Texture2D(g_vulkan ? RenderFormat::D32_FLOAT : RenderFormat::R32_FLOAT));
+    p.set->setTexture(0, g.scene_depth.get(), RenderTextureLayout::SHADER_READ, p.depth_view.get());
+    const RenderTexture* color = g.scene.get();
+    p.fb = g.device->createFramebuffer(RenderFramebufferDesc(&color, 1));
+    if (!p.vs || !p.ps || !p.layout || !p.set || !p.depth_view || !p.fb) return false;
+    p.failed = false;
+  }
+  if (!p.pipe[mode]) {
+    RenderGraphicsPipelineDesc d;
+    d.pipelineLayout = p.layout.get();
+    d.vertexShader = p.vs.get();
+    d.pixelShader = p.ps.get();
+    d.multisampling = g.msaa;  // must match the scene target
+    d.renderTargetCount = 1;
+    d.renderTargetFormat[0] = kSceneFormat;
+    RenderBlendDesc b = RenderBlendDesc::AlphaBlend();  // modes 1 and 2
+    if (mode == 3) {  // dst * src
+      b.srcBlend = RenderBlend::ZERO;
+      b.dstBlend = RenderBlend::SRC_COLOR;
+    } else if (mode == 4) {  // src * dst + dst = dst * (1 + src)
+      b.srcBlend = RenderBlend::DEST_COLOR;
+      b.dstBlend = RenderBlend::ONE;
+    }
+    // Colour only: the scene's alpha is left as the game drew it.
+    b.renderTargetWriteMask = uint8_t(RenderColorWriteEnable::RED) | uint8_t(RenderColorWriteEnable::GREEN) |
+                              uint8_t(RenderColorWriteEnable::BLUE);
+    d.renderTargetBlend[0] = b;
+    p.pipe[mode] = g.device->createGraphicsPipeline(d);
+    if (!p.pipe[mode]) {
+      REXKRNL_WARN("TEMP_LIGHT probe pipeline for mode {} failed", mode);
+      p.failed = true;
+      return false;
+    }
+  }
+  return true;
+}
+
+// Called with the scene bound, before its first full-size copy of the frame.
+void probe_light_pass(uint32_t dest) {
+  const int32_t mode = REXCVAR_GET(gpu_native_probe_light);
+  ProbeLight& p = g_probe_light;
+  if (mode < 1 || mode > 4 || p.done_frame == g.frames) return;
+  p.done_frame = g.frames;  // once a frame: the game copies the scene more than once
+  if (!probe_light_ready(uint32_t(mode))) return;
+  // The depth leaves the target to be read; the colour stays a render target.
+  g.cmd->barriers(RenderBarrierStage::GRAPHICS, {RenderTextureBarrier(g.scene.get(), RenderTextureLayout::COLOR_WRITE),
+                                                 RenderTextureBarrier(g.scene_depth.get(), RenderTextureLayout::SHADER_READ)});
+  g.cmd->setFramebuffer(p.fb.get());
+  g.cmd->setGraphicsPipelineLayout(p.layout.get());
+  g.cmd->setPipeline(p.pipe[mode].get());
+  g.cmd->setGraphicsDescriptorSet(p.set.get(), 0);
+  struct {
+    float strength, width, height, scale;
+    uint32_t mode, pad[3];
+  } consts = {std::clamp(float(REXCVAR_GET(gpu_native_probe_light_strength)), 0.0f, 4.0f), float(g_scene_w),
+              float(g_scene_h), float(g_scene_scale), uint32_t(mode), {}};
+  g.cmd->setGraphicsPushConstants(0, &consts, 0, sizeof(consts));
+  const RenderViewport viewport(0.0f, 0.0f, float(g_scene_w), float(g_scene_h), 0.0f, 1.0f);
+  g.cmd->setViewports(&viewport, 1);
+  const RenderRect scissor(0, 0, int32_t(g_scene_w), int32_t(g_scene_h));
+  g.cmd->setScissors(&scissor, 1);
+  g.cmd->drawInstanced(3, 1, 0, 0);
+  // Back as the game left it: depth bound for writing, and our own layout gone
+  // (the next draw binds the game's layout, viewport, scissor and pipeline again).
+  g.cmd->barriers(RenderBarrierStage::GRAPHICS, RenderTextureBarrier(g.scene_depth.get(), RenderTextureLayout::DEPTH_WRITE));
+  g.layout_bound = false;
+  g.bound_fb = nullptr;
+  bind_target();
+  if (p.passes++ % 600 == 0)
+    REXKRNL_INFO("TEMP_LIGHT probe mode {} before the copy to {:08X}: frame {}, after draw {} ({} passes)", mode, dest,
+                 g.frames + 1, g.draws, p.passes);
+}
+
 // Resolve: the bound target's colour into a texture keyed by the guest
 // destination (depth: native_depth_resolve); the game resolves each EDRAM tile
 // separately, so repeats with no draws in between are skipped. Flags (XDK):
@@ -4129,6 +4343,8 @@ void native_resolve_copy(uint32_t dest, uint32_t flags, uint32_t src_rect) {
     sx = std::min(uint32_t(std::max(0, int32_t(g32(src_rect)))) * g_scene_scale, g_scene_w - dw);
     sy = std::min(uint32_t(std::max(0, int32_t(g32(src_rect + 4)))) * g_scene_scale, g_scene_h - dh);
   }
+  // TEMP_LIGHT: the lighting probe's pass over the finished 3D scene.
+  if (g.bound_scene && dw == g_scene_w && dh == g_scene_h) probe_light_pass(dest);
   ResolvedTexture& r = g.resolved[dest];
   if (r.texture && r.span == 0 && (r.w != dw || r.h != dh) && !g.depth_sets.count(dest)) {
     g.retired_textures.push_back({g.frames, std::move(r.texture), 0});

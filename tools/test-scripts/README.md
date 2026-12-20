@@ -165,6 +165,9 @@ current menu, and the selected option of an open dropdown.
 - `bots-handson` (2 copies + 3 simulants, `-ExtraArgs pd_file_override`): the game's
   weapon slots are the custom weapons, so the simulants fetch and use them; both players
   get all four, then play by hand.
+- `light-probe` (2 copies; lighting research, `docs/research/lighting.md`): the host
+  screenshots the client and a wall with each mode of the renderer's TEMP_LIGHT probe
+  (`gpu_native_probe_light` 1 tint, 2 depth, 3 ambient occlusion, 4 a light at the camera).
 - The Swap Mine (0x50, `src/pd_swap.h`):
   - `swap-handson` (2 copies, `-ExtraArgs pd_file_override`, make_swapmine.py's files
     installed): no simulants; both players get Swap Mines and a Falcon 2, with Swap Mine

@@ -1,0 +1,51 @@
+# Scenario "light-probe" (lighting research, TEMP_LIGHT): 2 copies, Felicity (the lobby's
+# arena). Runs after lobby-host.txt. The host stands a few metres from the client and takes
+# a screenshot with each mode of the renderer's lighting probe (gpu_native_probe_light):
+#   off, 1 red tint (is the HUD inside the copied scene?), 2 depth, 3 ambient occlusion
+#   (strength 1 and 2), 4 a light at the camera; then the same at a wall, close up.
+# What to read: the log's "TEMP_LIGHT probe" lines (the copy and the draw it ran at) and
+# screenshots light-*.png. Plume only (gpu_native = true).
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+tp near Zqclient 400
+wait 1000
+face Zqclient
+wait 500
+pos light
+shot light-off
+cvar gpu_native_probe_light 1
+wait 500
+shot light-tint
+cvar gpu_native_probe_light 2
+wait 500
+shot light-depth
+cvar gpu_native_probe_light 3
+wait 500
+shot light-ao
+cvar gpu_native_probe_light_strength 2
+wait 500
+shot light-ao-strong
+cvar gpu_native_probe_light_strength 1
+cvar gpu_native_probe_light 4
+wait 500
+shot light-flash
+# A wall close up (corners and edges are where ambient occlusion shows).
+face Zqclient 0 180
+wait 500
+cvar gpu_native_probe_light 0
+wait 300
+shot light-wall-off
+cvar gpu_native_probe_light 3
+wait 500
+shot light-wall-ao
+cvar gpu_native_probe_light 4
+wait 500
+shot light-wall-flash
+cvar gpu_native_probe_light 0
+log light-probe: done
+signal light-done
