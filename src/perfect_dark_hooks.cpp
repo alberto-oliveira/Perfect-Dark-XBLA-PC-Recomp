@@ -30,8 +30,6 @@
 #include "pd_waypoints.h"       // rooms with more than 255 bot waypoints
 #include "pd_ragdoll.h"         // ragdolls
 #include "pd_sim_profiles.h"    // character customization: simulant names
-#include "pd_net_msg.h"         // the custom network message
-#include "pd_status.h"          // status effects on a player
 
 // main.cpp
 bool PdSkipArcadeLogo();
@@ -109,8 +107,6 @@ double PdPhantomDamage(uint8_t* base, uint32_t chr, uint32_t gset, uint32_t atta
 bool PdPhantomBlastImmune(const uint8_t* base, uint32_t chr);
 int32_t PdPhantomAlpha(const uint8_t* base, uint32_t chr, int32_t alpha);
 bool PdPhantomOnRadar(const uint8_t* base, uint32_t chr);
-uint32_t PdRadarDecoys(PPCContext& ctx, uint8_t* base, uint32_t gdl);
-void PdDroneFiring(uint8_t* base, uint32_t obj);  // TEMP_DRONE
 uint32_t PdPhantomBlastColour(const uint8_t* base, uint32_t exp, uint32_t colour);
 uint32_t PdPhantomFireTable(PPCContext& ctx, uint8_t* base, uint32_t exp, uint32_t table);
 void PdPhantomWantFire(PPCContext& ctx, uint8_t* base);
@@ -1518,16 +1514,6 @@ void PdHookChamAttack(PPCRegister& r26, PPCRegister& r27, PPCRegister& r31) {
 // The radar (sub_821F5D10) where it skips a cloaked player (0x821F5FBC; r9 = the cloak
 // bit): during this PC's Sonar Pulse every player shows on the radar, cloaked or not.
 // r11 = the chr: the Phantom's ghost always shows (main.cpp PdPhantomOnRadar).
-// The radar's end (0x821F6314, after it drew this PC's own dot; r3 = the gdl): decoy
-// dots (pd_zones.h kBlip, main.cpp PdRadarDecoys).
-void PdHookRadarDecoys(PPCRegister& r3) {
-  r3.u64 = PdRadarDecoys(HookContext(), HookBase(), r3.u32);
-}
-
-// TEMP_DRONE: autogun_tick before the owner sends its sentry's firing (0x82207B08, r31 =
-// the object): a drone's sentry does not fire its own bullets (main.cpp PdDroneFiring).
-void PdHookDroneFiring(PPCRegister& r31) { PdDroneFiring(HookBase(), r31.u32); }
-
 void PdHookChamRadar(PPCRegister& r9, PPCRegister& r11) {
   if (pd::cham::g_sonar_left60 > 0.0f || PdPhantomOnRadar(HookBase(), r11.u32)) r9.u64 = 0;
 }
@@ -1651,32 +1637,6 @@ void PdHookSnipeShotSound(PPCRegister& r3, PPCRegister& r31) {
 }
 void PdHookSnipeRemoteShotSound(PPCRegister& r3, PPCRegister& r31) {
   PdSnipeShotSound(HookContext(), HookBase(), r31.u32, r3.u32);
-}
-
-// ---- The custom network message (pd_net_msg.h) ---------------------------------------
-// The Lift call message's write (sub_822B04C8), read (sub_822B0418) and handle
-// (sub_822B0368), at their entries: r3 = the message, r4 = the bit stream.
-bool PdHookNetMsgWrite(PPCRegister& r3, PPCRegister& r4) {
-  bool ok = false;
-  if (!pd::netmsg::OnWrite(HookContext(), HookBase(), r3.u32, r4.u32, &ok)) return false;
-  r3.u64 = ok ? 1 : 0;
-  return true;
-}
-bool PdHookNetMsgRead(PPCRegister& r3, PPCRegister& r4) {
-  pd::netmsg::OnRead(HookContext(), HookBase(), r3.u32, r4.u32);
-  r3.u64 = 1;
-  return true;  // the game's read is always replaced (OnRead repeats it for a real lift call)
-}
-bool PdHookNetMsgHandle(PPCRegister& r3) {
-  if (!pd::netmsg::OnHandle(HookBase(), r3.u32)) return false;
-  r3.u64 = 1;
-  return true;
-}
-
-// The player input step's call to bgun_tick_gameplay (0x820F4190; r3 = the trigger, just
-// loaded): a jammed player's gun gets no trigger (pd_status.h).
-void PdHookStatusJam(PPCRegister& r3) {
-  if (pd::status::g_jammed.load()) r3.u64 = 0;
 }
 
 // ---- Test tools (pd_player.h) ------------------------------------------------------

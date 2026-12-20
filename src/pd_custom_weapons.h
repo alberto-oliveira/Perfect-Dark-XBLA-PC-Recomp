@@ -281,25 +281,8 @@ inline uint32_t g_left_model[kCount] = {};
 inline uint32_t g_left_cmds[kCount] = {};
 constexpr uint32_t kLeftCmdsSize = 0x10000;
 
-// ---- The shared function bit (docs/research/mechanics-probes.md, probe 5) ----------
-// Only 13 spare bits exist (weapons 36-48), but the game only ever reads the bit of the
-// weapon a player HOLDS. So any number of custom weapons can share one bit: each keeps
-// its own choice in g_shared_choice, and when the local player's held weapon changes the
-// choice of the weapon put away is saved from the bit and the new one's is loaded into it
-// (main.cpp PdSharedBitTick). Other PCs only see the held weapon's function anyway (the
-// gun tick sends it, PdHookGunFuncSyncWeapon writes it into the held weapon's bit).
-constexpr int kSharedFuncBitWeapon = kLastSpareFuncBitWeapon;  // weapon 48's bit
-// Which custom weapons are on the shared bit. TEMP_SHAREDBIT: set from the probe switch;
-// a new weapon will be put on it here.
-inline bool g_on_shared_bit[kCount] = {};
-// Each custom weapon's choice while it is put away (1 = the secondary function).
-inline uint8_t g_shared_choice[kCount] = {};
-
 // The weapon number whose primary/secondary bit a custom weapon uses (a spare one).
-inline int FuncBitWeapon(int custom_index) {
-  if (custom_index >= 0 && custom_index < kCount && g_on_shared_bit[custom_index]) return kSharedFuncBitWeapon;
-  return kFirstSpareFuncBitWeapon + custom_index;
-}
+inline int FuncBitWeapon(int custom_index) { return kFirstSpareFuncBitWeapon + custom_index; }
 
 // The multiplayer table index of the custom weapon at `custom_index` (47, 48...).
 inline uint8_t TableIndex(int custom_index) { return uint8_t(pd::weapons::kWeaponTableCount + custom_index); }

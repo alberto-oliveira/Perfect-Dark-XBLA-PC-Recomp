@@ -7,6 +7,11 @@ been tried in game yet: every "open" item needs an in-game probe later.
 Order of the research: 1 custom network message, 5 more second-function slots,
 2 vertical motion and per-player gravity, 3 zones each player applies to itself.
 
+**2026-12-20:** every mechanic below was then probed in game (the "In-game result"
+sections). The probe code was moved to `tools/debug-bank/mechanics-probes/` and its
+scenarios to `tools/debug-bank/mechanics-probes-scenarios/` (last in place at 129e86c):
+`src/...` paths and scenario names below refer to it there.
+
 ---
 
 ## 1. A custom network message

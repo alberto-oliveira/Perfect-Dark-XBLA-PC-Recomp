@@ -7,6 +7,12 @@ themselves are designed later, together.
 
 The static research behind steps 1-4 is in `docs/research/mechanics-probes.md`.
 
+**Status (2026-12-20): parked.** All probes passed and the hands-on tour was OKed. The
+code is not in `dev`: the headers, the main.cpp probes, the hooks and the scenarios are in
+`tools/debug-bank/mechanics-probes/` and `tools/debug-bank/mechanics-probes-scenarios/`
+(or at 129e86c on this branch), to be brought back when a weapon uses them. Paths like
+`src/pd_status.h` below refer to that code.
+
 ## Rules for this branch
 
 - Claude builds, runs the copies and scripted scenarios itself, and commits each step

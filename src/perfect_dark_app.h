@@ -72,7 +72,6 @@
 #include "pd_sim_roster.h"     // character customization: saved simulants and squads
 #include "pd_weapon_settings.h"  // the custom weapons' settings, commented, in perfect_dark.toml
 #include "pd_mod_menu.h"       // the mod menu: those settings changed in game (PdModMenuDialog)
-#include "pd_status.h"         // status effects on a player (invert, blind)
 #include <rex/input/sdl/sdl_input_driver.h>
 #include <rex/cvar.h>
 #include <rex/diag_timing.h>
@@ -4686,9 +4685,7 @@ class PerfectDarkApp : public rex::ReXApp {
     // Aiming and zoomed views turn slower too (pd_aim_sens.h: Aim Sensitivity, zoom
     // matching; 1 when neither applies).
     const pd::aimsens::Parts aim = pd::aimsens::Compute(mem->virtual_membase());
-    // A player under the Invert status turns the other way (pd_status.h; 1 otherwise).
-    const float step =
-        kMouseLookDegreesPerCount * sens * pd::slow::g_aim_factor.load() * aim.factor * pd::status::LookSign();
+    const float step = kMouseLookDegreesPerCount * sens * pd::slow::g_aim_factor.load() * aim.factor;
     // In a networked match the turn is sent with this PC's input and applied
     // by every PC (NetLookSend). A direct write here would change only this
     // PC's game, so never do one while a session exists - also in the moments
@@ -6966,16 +6963,6 @@ class PerfectDarkApp : public rex::ReXApp {
   // The sniper's hit punch (pd_sniper.h "Hit punch"): a red flash over the picture after this
   // PC's player is hit by the sniper, fading out over the rules' flash_ms. Its edges are
   // stronger than its middle, so the player still sees where they are.
-  // The Blind status (pd_status.h): a white flash over the picture, fading out.
-  static void DrawStatusBlind() {
-    const float alpha = pd::status::g_blind_alpha.load();
-    if (alpha <= 0.0f) return;
-    ImGuiIO& io = ImGui::GetIO();
-    const PictureRect pic = PicturePixels(io);
-    ImGui::GetForegroundDrawList()->AddRectFilled(ImVec2(pic.x, pic.y), ImVec2(pic.x + pic.w, pic.y + pic.h),
-                                                   IM_COL32(255, 255, 250, int(255 * alpha)));
-  }
-
   static void DrawSniperFlash() {
     const float alpha = pd::sniper::FlashAlpha();
     if (alpha <= 0.0f) return;
@@ -11446,7 +11433,6 @@ inline void PerfectDarkInputTracker::OnDraw(ImGuiIO& /*io*/) {
   PerfectDarkApp::DrawChronosCountdown();
   PerfectDarkApp::DrawSniperTrails();
   PerfectDarkApp::DrawSniperFlash();
-  PerfectDarkApp::DrawStatusBlind();
   PerfectDarkApp::DrawChameleonSonar();
   PerfectDarkApp::TickGiveUpKey(app_ && app_->HasWindowFocus());
   PerfectDarkApp::DrawSwap();
