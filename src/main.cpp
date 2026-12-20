@@ -52,6 +52,8 @@
 // never need these; set pd_dev_hotkeys = true in perfect_dark.toml to enable.
 REXCVAR_DEFINE_BOOL(pd_dev_hotkeys, false, "PerfectDark",
                     "Enable developer diagnostic hotkeys (F1, F2, F5, F6, F8, F10-F12, End)");
+// TEMP_SHAREDBIT: puts Chronos (0x44) and the Chameleon (0x4F) on the shared function bit.
+REXCVAR_DEFINE_BOOL(pd_temp_sharedbit, false, "PerfectDark", "TEMP_SHAREDBIT: Chronos and the Chameleon share one bit");
 // TEMP_NETMSG: the custom network message probe (pd_net_msg.h). Changing
 // pd_temp_netmsg_send to N > 0 (test pipe `cvar`) sends one packet of N bytes from this PC;
 // pd_temp_netmsg_id is this PC's sender number in it.
@@ -6960,6 +6962,50 @@ void PdSnipeTrailTick(PPCContext& ctx, uint8_t* base) {
   sniper::BuildTrailDots(base, r, frame, me, thermal);
 }
 
+// The shared function bit (pd_custom_weapons.h): when this PC's player's held weapon
+// changes, the weapon put away keeps its choice and the new one's goes into the bit. Runs
+// at the start of the player's input step, before the gun tick of the same frame reads
+// the bit. The choices are forgotten at each new level, as the game's own bits are.
+void PdSharedBitTick(uint8_t* base) {
+  namespace pl = pd::player;
+  namespace cw = pd::custom;
+  // TEMP_SHAREDBIT: the probe's two weapons.
+  const bool probe = REXCVAR_GET(pd_temp_sharedbit);
+  for (uint8_t w : {uint8_t(0x44), uint8_t(0x4F)}) {
+    const int i = cw::IndexOf(w);
+    if (i >= 0) cw::g_on_shared_bit[i] = probe;
+  }
+
+  static uint32_t last_frame = 0;
+  static int last_held = -1;
+  const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
+  if (frame < last_frame) {  // a new level
+    std::memset(cw::g_shared_choice, 0, sizeof(cw::g_shared_choice));
+    last_held = -1;
+  }
+  last_frame = frame;
+
+  const uint32_t player = pl::Player(base, 0);
+  const uint32_t stats = pl::LoadU32(base, pl::kGVars + 1188 + 4);  // currentplayerstats
+  if (!player || !stats) return;
+  const int held = int8_t(base[player + 5544]);
+  if (held == last_held) return;
+  const uint32_t mpindex = pl::LoadU32(base, stats + 112);  // the player's config
+  const int bitpos = cw::kSharedFuncBitWeapon - 1;
+  const uint32_t at = pl::kConfigs + mpindex * pl::kConfigSize + 199 + uint32_t(bitpos >> 3);
+  const uint8_t mask = uint8_t(1u << (bitpos & 7));
+  const int put_away = last_held >= 0 ? cw::IndexOf(uint32_t(last_held)) : -1;
+  const int taken = cw::IndexOf(uint32_t(held));
+  if (put_away >= 0 && cw::g_on_shared_bit[put_away]) cw::g_shared_choice[put_away] = (base[at] & mask) ? 1 : 0;
+  if (taken >= 0 && cw::g_on_shared_bit[taken]) {
+    base[at] = cw::g_shared_choice[taken] ? uint8_t(base[at] | mask) : uint8_t(base[at] & ~mask);
+  }
+  if ((put_away >= 0 && cw::g_on_shared_bit[put_away]) || (taken >= 0 && cw::g_on_shared_bit[taken])) {
+    REXLOG_INFO("[sharedbit] TEMP held {:#x} -> {:#x}: bit now {}", last_held, held, (base[at] & mask) ? 1 : 0);
+  }
+  last_held = held;
+}
+
 // TEMP_NETMSG: the custom network message probe. Sends a packet when pd_temp_netmsg_send
 // changes (bytes i * 7 + id), and logs every packet that comes in, with a check of its bytes.
 void PdNetMsgProbeTick(PPCContext& ctx, uint8_t* base) {
@@ -7005,6 +7051,7 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   PdSnipeTrailTick(ctx, base);  // the sniper's heat trails (Thermal)
   PdMapMechanicsTick(ctx, base);  // custom maps: teleporters, jump pads, zones
   PdNetMsgProbeTick(ctx, base);   // TEMP_NETMSG
+  PdSharedBitTick(base);          // custom weapons sharing one function bit
 
   if (pl::g_track_frames > 0) {
     const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);

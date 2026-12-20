@@ -193,6 +193,20 @@ sent function into its copy of the held weapon's bit (PdHookGunFuncSyncWeapon,
 
 This gives as many custom weapons as we want for the cost of one bit.
 
+### In-game result (2026-12-20): WORKS (scenario `sharedbit-probe`)
+
+`pd_custom_weapons.h` (g_on_shared_bit, g_shared_choice; FuncBitWeapon answers weapon
+48's bit for weapons on it) and main.cpp PdSharedBitTick (at the start of the local
+player's input step: when the held weapon changes, the old one's choice is saved from
+the bit and the new one's loaded). With Chronos and the Chameleon on the shared bit
+(byte 5 of gunfuncs, 0x80), the host's choices stayed separate through every switch
+(2nd, other weapon 1st, back = 2nd, ...), and the client's copy of the host's bits
+matched each time. To put a new weapon on it: set its g_on_shared_bit entry.
+
+Left for the real use: inv_remove_item's clear (0x82107044) would clear the HELD
+weapon's choice when a different shared weapon is removed (only with
+pd_keep_gun_function off, which skips that clear).
+
 ### Open
 
 - Whether any game code reads the bit in the frame the held weapon changes,
