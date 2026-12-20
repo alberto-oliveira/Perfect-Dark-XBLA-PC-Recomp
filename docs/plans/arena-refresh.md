@@ -164,3 +164,17 @@ You check the look, the feel and the fun.
 - **Every step:** build with `"tools\Build and Test.bat"` from `pd-wt`, then run that step's scenario with `-Copies 2 -Monitors 2,3 -Mute -Clients ...pd-wt-client,...pd-wt-client-2 -Scenario <name>`. The results are read from both logs (`[stages]`, `[maps]`, `[atmo]`, fingerprints, no crash) and from screenshots.
 - **Regression:** `basic`, `custom-atrium`, `custom-spires` and `custom-quit` pass after steps 1 and 5.
 - **End:** your hands-on round (step 7).
+
+## Outcome (2026-12-20)
+
+- **Solo list:** Villa, Chicago, Area 51 Infiltration (0x2F) and Carrington Institute. Scenarios pick stages with `choosestage`.
+- **Villa:** all 29 of its doors are left out. Three teleporters go up to the roof, each with a CI hub marker. A fall catch puts a player who drops off the north edge (no floor below) back on a path. Simulants don't take the teleporters.
+- **Custom maps:** the Atrium and Spires; the Tower and the Sniper Range are parked in `custom_maps_off`.
+- **Atmospheres:** Time (Normal/Dusk/Night), Lights (Normal/Blackout), Fog (Off/On) and a fog amount (10-100%, default 60), all host settings in the F9 Arena Modifiers panel.
+  - Fog does the work: our own fog table entry at level load, and the live fog every frame.
+  - Each atmosphere borrows another stage's skybox: Dusk the sunset (0x1C), Night and Blackout the starfield (0x34), Fog the grey storm (0x21). The clear starry night (0x30) was dropped because of its skyline.
+  - Objects are blended toward a shade colour.
+  - Blackout also turns the rooms' own light down to a tenth; gunfire thins the fog for a moment.
+  - What didn't work: the room light tint and the room colour floats don't change the remastered walls and floors.
+- **Found on the way:** a client crash on leaving a match while wearing a custom outfit (the outfits' model cache, PR #34), fixed by also clearing it at lv_init.
+- Debug code: `tools/debug-bank/arena-refresh.cpp` and `tools/debug-bank/arena-refresh-scenarios/`.

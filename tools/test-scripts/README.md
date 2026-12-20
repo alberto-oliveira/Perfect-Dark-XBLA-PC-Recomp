@@ -295,8 +295,7 @@ current menu, and the selected option of an open dropdown.
   - `villa-roof` (2 copies, no `-Vars`): Villa's three roof teleporters (`[maps] teleport:
     player to ...`, `pos tpN-arrived` in room 101 on the roof), then a walk off each roof
     edge: north (the fall catch puts the player on the north path), west (lands in the
-    garden), the inner side (down into the courtyard), south (a wall). `villa-roof-probe`
-    is the development probe that measured the roof.
+    garden), the inner side (down into the courtyard), south (a wall).
   - `solo-handson` (2 copies): start a match on the stage, then play by hand.
 - Map atmospheres (`src/pd_atmosphere.h`, docs/research/stage-files.md "Atmosphere"):
   - `atmo` (2 copies): `-Vars stage=<n>,time=<0-3>,lights=<0-2>,fog=<0-2>,amount=<10-100>` plus two spots,
@@ -307,10 +306,9 @@ current menu, and the selected option of an open dropdown.
   - `arena-mods` (2 copies): the Arena Modifiers panel's keys set Night + Blackout + Fog 30% in
     the lobby; the match on Villa starts with it on both PCs; "Randomise all" in a match saves
     3/2/2 (the amount stays 30); the client's change is refused. It leaves the host's toml on Random.
-    `arena-mods-look` holds the mod menu and the panel open (overlays are in neither `shot`
-    nor a window capture: their look is checked by hand).
-  - `atmo-handson` (2 copies): `-Vars stage,time,lights,fog` as `atmo`, then play by hand.
-  - `atmo-probe`, `atmo-live`, `atmo-flash`: the step 4 probes (TEMP_ATMO cvars).
+  - `atmo-handson` (2 copies): `-Vars stage,time,lights,fog` as `atmo` (the fog amount is
+    the toml's), then play by hand.
+  - The development probes are in `tools/debug-bank/arena-refresh-scenarios/`.
 - Custom maps (the Atrium is the Arena list's first custom map, stage 0x3A; scenarios find
   its row with `choosestage 825DDF58 0x3A`):
   - `atrium-handson` (2+ copies): start a match on the Atrium, then play by hand.

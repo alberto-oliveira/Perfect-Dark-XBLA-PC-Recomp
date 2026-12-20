@@ -134,6 +134,8 @@ This file describes the workflow for perfect dark modding using Claude Code. Som
   - Solo Missions: Carrington Villa (no doors, roof teleporters if possible), Chicago, Area 51 Infiltration, Carrington Institute.
   - Custom maps: only the Atrium and Spires. The Tower and the Sniper Range are parked in `game\DataFiles\custom_maps_off`.
   - Map atmospheres (Dusk, Night, Blackout, Fog, each can be Random) for any arena, picked in their own panel (not F8) that opens outside a match.
+  - After my hands-on (2026-12-20): a Fog amount setting (10-100%, default 60), and Night/Blackout on a starfield sky (the starry night's skyline looked out of place on Villa).
+- Done 2026-12-20: cleanup (TEMP_ATMO to `tools/debug-bank/arena-refresh.cpp`) and PR to `dev`.
 - Same testing rules as the aim sensitivity mod: Claude builds, runs test copies and scripted scenarios without asking, closes them with `Stop-Process -Name perfect_dark -Force`, commits each step once its scripted test passes, and goes through the steps without waiting for me. All my hands-on tests come at the end, before cleanup and the PR.
 - Before a run, Claude checks that no `perfect_dark` process is running (the main clone shares the addresses).
 
