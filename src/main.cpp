@@ -7275,6 +7275,38 @@ void PdDronePlace(PPCContext& ctx, uint8_t* base, uint32_t prop, uint32_t obj, c
   ctx.r5.u64 = 1;
   sub_822123D0(ctx, base);  // obj_onmoved(obj, update_geometry, update_rooms)
   ctx = saved;
+  // obj_onmoved's rooms lag behind a flying object (the rooms probe: registered [15] over
+  // rooms 13 and 15), and the game draws a prop only when one of its rooms is on screen:
+  // seen from another room, the drone vanished (the user's hands-on). So when the rooms at
+  // its spot aren't all registered, it is registered in exactly those, as the game does on
+  // a move (prop_deregister_rooms, the new list at prop +58, prop_register_rooms).
+  const uint32_t here = RicoSafeRooms(base, s, RicoRoomsAt(ctx, base, s, {at.x, at.y, at.z}));
+  bool missing = false;
+  for (int i = 0; i < 8 && !missing; ++i) {
+    const int16_t r = pl::LoadS16(base, here + uint32_t(i) * 2);
+    if (r < 0) break;
+    bool found = false;
+    for (int j = 0; j < 8; ++j) {
+      const int16_t q = pl::LoadS16(base, prop + pl::kPropRooms + uint32_t(j) * 2);
+      if (q < 0) break;
+      if (q == r) found = true;
+    }
+    missing = !found;
+  }
+  if (!missing) return;
+  PPCContext call = ctx;
+  call.r1.u64 = s.Stack() - 0x200;
+  call.r3.u64 = prop;
+  sub_821FA2F8(call, base);  // prop_deregister_rooms
+  for (int i = 0; i < 8; ++i) {
+    const int16_t r = pl::LoadS16(base, here + uint32_t(i) * 2);
+    pl::StoreS16(base, prop + pl::kPropRooms + uint32_t(i) * 2, r);
+    if (r < 0) break;
+  }
+  call = ctx;
+  call.r1.u64 = s.Stack() - 0x200;
+  call.r3.u64 = prop;
+  sub_821FA350(call, base);  // prop_register_rooms
 }
 
 float PdDroneDist(const pd::player::Vec& a, const pd::player::Vec& b);
@@ -7671,6 +7703,25 @@ void PdDroneLookProbe(PPCContext& ctx, uint8_t* base) {
     const pl::Vec at = chr ? PdDroneAimPoint(base, chr) : pl::Vec{};
     REXLOG_INFO("[drone] TEMP shows {}'s stream to {} at {:.0f} {:.0f} {:.0f}", owner, sh.stream_target, at.x, at.y, at.z);
   }
+  // TEMP_DRONE rooms probe: the rooms the prop is registered in, and the rooms at its
+  // position (the game draws a prop only when one of its rooms is on screen).
+  dr::ForEachDrone(base, [&](uint32_t prop, uint32_t obj, int slot) {
+    const pl::Vec p = pl::LoadVec(base, prop + pl::kPropPos);
+    const RicoScratch s(ctx);
+    const uint32_t at = RicoRoomsAt(ctx, base, s, {p.x, p.y, p.z});
+    std::string has, here;
+    for (int i = 0; i < 8; ++i) {
+      const int16_t r = pl::LoadS16(base, prop + pl::kPropRooms + uint32_t(i) * 2);
+      if (r < 0) break;
+      has += std::to_string(r) + " ";
+    }
+    for (int i = 0; i < 8; ++i) {
+      const int16_t r = pl::LoadS16(base, at + uint32_t(i) * 2);
+      if (r < 0) break;
+      here += std::to_string(r) + " ";
+    }
+    REXLOG_INFO("[drone] TEMP rooms of {}'s drone: registered [{}] at its spot [{}]", dr::NameOf(base, slot), has, here);
+  });
   dr::ForEachDrone(base, [&](uint32_t prop, uint32_t obj, int slot) {
     const pl::Vec p = pl::LoadVec(base, prop + pl::kPropPos);
     const pl::Vec r0 = pl::LoadVec(base, obj + dr::kObjRealRot);
