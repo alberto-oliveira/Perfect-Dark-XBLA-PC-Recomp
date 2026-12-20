@@ -54,6 +54,10 @@ bool PdSimsRandomLook();
 bool PdSimsRandomBehaviours();
 bool PdDefaultAutoAim();
 uint32_t PdRoomBrightnessFloor(uint32_t brightness);
+uint32_t PdTempAtmoBrightness(uint8_t* base, uint32_t brightness, int32_t room);  // TEMP_ATMO
+void PdTempAtmoTint(uint8_t* base, uint32_t lights);                              // TEMP_ATMO
+bool PdTempAtmoObjects(uint8_t* base, uint32_t r9);                               // TEMP_ATMO
+void PdTempAtmoEnv(uint8_t* base, uint32_t& stage, uint32_t& allowoverride);      // TEMP_ATMO
 bool PdAspect43();
 float PdDarkRoomObjectVisibility();
 void PdViewBobHold(uint8_t* base, uint32_t sp);
@@ -657,8 +661,21 @@ bool PdHookScreenRatio(PPCRegister& r3) {
   return true;
 }
 
-void PdHookRoomBrightness(PPCRegister& r3) {
-  r3.u64 = PdRoomBrightnessFloor(r3.u32);
+// r29 = the room (lights_set_for_room's second argument).
+void PdHookRoomBrightness(PPCRegister& r3, PPCRegister& r29) {
+  r3.u64 = PdTempAtmoBrightness(HookBase(), r3.u32, int16_t(r29.u32));
+}
+
+// TEMP_ATMO: before lights_set_for_room hands its Lights1 (r31) on.
+void PdHookTempAtmoTint(PPCRegister& r31) { PdTempAtmoTint(HookBase(), r31.u32); }
+
+// TEMP_ATMO: env_choose_and_apply (sub_820DCE20), before `mr r31,r3`: r3 = the stage,
+// r4 = allowoverride (the table's stage + 900 entries first).
+void PdHookTempAtmoEnv(PPCRegister& r3, PPCRegister& r4) {
+  uint32_t stage = r3.u32, over = r4.u32;
+  PdTempAtmoEnv(HookBase(), stage, over);
+  r3.u64 = stage;
+  r4.u64 = over;
 }
 
 // After `stfs f9,6092(r9)` (FogCol.a): the stored alpha goes through the dark-room
@@ -673,6 +690,7 @@ void PdHookShadeAlpha(PPCRegister& r9, PPCRegister& f9, PPCRegister& f10, PPCReg
     const float darkest = 1.0f - PdDarkRoomObjectVisibility();
     a = remapped < 0.0f ? 0.0f : (remapped > darkest ? darkest : remapped);
   }
+  if (PdTempAtmoObjects(HookBase(), r9.u32)) return;  // TEMP_ATMO
   uint32_t bits;
   std::memcpy(&bits, &a, 4);
   bits = __builtin_bswap32(bits);

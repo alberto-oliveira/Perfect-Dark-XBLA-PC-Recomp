@@ -221,3 +221,23 @@ Map scripts pick one with `MAP.sky = "<name>"` (pdmap/geom.py SKIES).
 - **The bots ride a sideways platform, but players aren't carried sideways.** A tracked player on it rose with it (the stops were at different heights) but kept the same x while it slid away, then fell. The engine only carries a player up and down. With both stops at the same height, the bots also walked into the gap while the platform was away.
 - **A lift in a gap** works for both: a platform as big as the gap, rising between the heights of the two bridge halves. In 10 walk-on tries, 7 ended on the far deck; the rest walked in while the platform was up, or had just died. In 90 s of bots, one bot fell once.
 - **Drop links** (`Map.drop`, a one-way waypoint link off an edge, like a teleporter's): the bots spawned on a ledge whose only way down is the drop, and they came down onto the deck.
+
+## Atmosphere (arena refresh step 4, 2026-12-19)
+
+Probes (TEMP_ATMO, scenarios atmo-probe, atmo-live, atmo-flash) on Villa (0x2C) and Complex (0x1F) for the map atmospheres. What changes how a stage looks:
+
+| Lever | Where | Verdict |
+|---|---|---|
+| Room brightness | `lights_set_for_room` sub_821519C8, the brightness (r3) at 0x821519F0; the room is r29 | Darkens only LIT geometry (the Villa cellar's rock), not the vertex-coloured BG (the house): no use for a whole-map darkness |
+| Room light colour | the Lights1 it builds at r31 (ambient bytes 0-2/4-6, diffuse 8-10/12-14), before 0x82151AA0 | No visible change |
+| Room colour floats | room+116/120/124 (`g_Rooms` at *0x82629620, 140 B a room), set by lights_tick sub_821529D8 from the brightness | No visible change on the BG |
+| Object shade colour | FogCol (r9+6080..6092, RGBA floats), written by sub_822653B8 before 0x822672C4 | **Works**: objects, characters' guns, pickups and the first-person gun blend toward the RGB by A |
+| Sky | `PdMapSky` (0x8223AFC8): any stage takes a donor stage's skybox | **Works** on vanilla and solo stages |
+| Fog at level load | env_choose_and_apply sub_820DCE20(stage r3, allowoverride r4); fog table 0x825C1288, 44 B entries | **Works**: a donor stage's env, or our own entry |
+| Live fog | the live env at 0x825C1180 | **Works, read every frame**: fog can change during a match |
+
+- **Fog table entry** (N64 envtype1): s16 stage at +0, s16 near/far at +2/+4, s16 fogmin/fogmax (0-1000) at +0x0C/+0x0E, u8 r, g, b at +0x10. A fogmax past 1000 means no visible fog (Villa: 981..1047, sky blue). Entries with stage + 900 (0x3A5, 0x3AF) are override variants, found only with allowoverride set. Deep Sea's override entry (0x3AF, entry 6 at 0x825C1390) is never used in multiplayer, so it can hold our own values: write it, then call with stage 0x2B and allowoverride 1. That works on stages with no fog entry too (Complex).
+- **Live env** (0x825C1180): f32 fog min/max at +0/+4, as (table value + 1000) / 2 (Villa 990.5/1023.5), u8 r, g, b at +8. Min 978 = light distance fog, 900 = heavy, 700 = very heavy, 0 = the whole view in the fog colour.
+- **The fog is distance fog on the BG only.** The skybox isn't fogged (an atmosphere swaps it too), and objects aren't fogged: they keep their own shading (a couch glows in black fog). An atmosphere darkens them with the object shade colour.
+- **Gunfire light:** the s16 `br_flash` of a room (room+82) jumps to about 57 at a shot and falls by 8 a frame; an explosion gives more. Thinning the fog of the player's room by it lights the room for a moment (Blackout).
+- **Skyboxes for the presets** (table above): orange sunset (0x1C) for Dusk, clear starry night (0x30) for Night, dark reddish night (0x19) for Blackout, grey storm clouds (0x21) for Fog.

@@ -557,8 +557,20 @@ return_on_true = true
 [[midasm_hook]]
 address = 0x821519EC
 name = "PdHookRoomBrightness"
-registers = ["r3"]
+registers = ["r3", "r29"]
 after_instruction = true
+
+# TEMP_ATMO (arena refresh step 4): the room lights' colour, before lights_set_for_room
+# hands its Lights1 (r31) on; the env/fog donor at env_choose_and_apply's `mr r31,r3`.
+[[midasm_hook]]
+address = 0x82151AA0
+name = "PdHookTempAtmoTint"
+registers = ["r31"]
+
+[[midasm_hook]]
+address = 0x820DCE2C
+name = "PdHookTempAtmoEnv"
+registers = ["r3", "r4"]
 
 [[midasm_hook]]
 address = 0x822672C4
