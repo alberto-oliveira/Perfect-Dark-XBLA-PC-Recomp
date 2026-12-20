@@ -1,14 +1,16 @@
 # Scenario "arena-mods" (2 copies, no simulants): the Arena Modifiers panel (F9,
-# PdArenaModsDialog). In the lobby the host sets Night, Blackout and Fog with the panel's
-# keys and closes it (the toml is saved); the match on Villa must start with that
-# atmosphere on both PCs ("[atmo] stage 0x2C ...: Night + Blackout + Fog"). In the match
-# the host opens the panel again and picks "Randomise all": the toml then holds 3, 2, 2.
+# PdArenaModsDialog). In the lobby the host sets Night, Blackout, Fog and a fog amount of
+# 30% with the panel's keys and closes it (the toml is saved); the match on Villa must
+# start with that atmosphere on both PCs ("[atmo] stage 0x2C ...: Night + Blackout + Fog
+# 30%"). In the match the host opens the panel again and picks "Randomise all": the toml
+# then holds 3, 2, 2 and still 30 (the amount has no Random).
 # The client opens the panel in the lobby: its rows say "host decides" and a change is
 # refused. Runs after lobby-host.txt.
 
 cvar pd_atmo_time 0
 cvar pd_atmo_lights 0
 cvar pd_atmo_fog 0
+cvar pd_atmo_fog_amount 60
 wait 500
 arenamods open
 wait 800
@@ -18,6 +20,10 @@ arenamods down
 arenamods right             # Lights: Blackout
 arenamods down
 arenamods right             # Fog: On
+arenamods down
+arenamods left 3            # Fog amount: 60% -> 30%
+arenamods left 5            # stops at 10%
+arenamods right 2           # 30%
 wait 300
 shot arena-mods-host-set
 arenamods back
@@ -42,7 +48,7 @@ wait 4000
 shot arena-mods-host-match
 arenamods open
 wait 800
-arenamods down 3            # Randomise all
+arenamods down 4            # Randomise all
 arenamods confirm
 wait 300
 shot arena-mods-host-random

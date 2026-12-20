@@ -142,6 +142,10 @@ REXCVAR_DEFINE_INT32(pd_atmo_lights, 0, "PerfectDark",
     .range(0, 2);
 REXCVAR_DEFINE_INT32(pd_atmo_fog, 0, "PerfectDark", "Arena atmosphere, fog: 0 Off, 1 On, 2 Random [host]")
     .range(0, 2);
+REXCVAR_DEFINE_INT32(pd_atmo_fog_amount, 60, "PerfectDark",
+                     "Arena atmosphere, how thick the fog is when it is on, %: 100 the heaviest, 10 a light "
+                     "haze, in steps of 10 [host]")
+    .range(10, 100);
 
 // ---- TEMP_ATMO: atmosphere probes (arena refresh step 4) ------------------------------
 // Go/no-go checks for the map atmospheres; replaced by pd_atmosphere.h in step 5.
@@ -7210,7 +7214,7 @@ void PdAtmoLevelStart(uint8_t* base) {
     atmo_used_seq = blob.seq;
   } else {
     atmo::g_choice = atmo::Resolve(REXCVAR_GET(pd_atmo_time), REXCVAR_GET(pd_atmo_lights), REXCVAR_GET(pd_atmo_fog),
-                                   [] { return pd::sims::Random(); });
+                                   REXCVAR_GET(pd_atmo_fog_amount), [] { return pd::sims::Random(); });
     if (netplay::IsHostingSession()) {
       source = "own settings, sent to the joined PCs";
       const std::vector<uint8_t> blob = atmo::EncodeBlob(atmo::g_choice);
@@ -7218,9 +7222,11 @@ void PdAtmoLevelStart(uint8_t* base) {
     }
   }
   atmo::g_look = atmo::LookOf(atmo::g_choice);
-  atmo::g_panel_match = atmo::g_choice.time | atmo::g_choice.lights << 4 | atmo::g_choice.fog << 8 | 0x1000;
-  REXLOG_INFO("[atmo] stage 0x{:02X} ({}): {} (time {}, lights {}, fog {})", pl::LoadU32(base, kSkyStage), source,
-              atmo::Describe(atmo::g_choice), atmo::g_choice.time, atmo::g_choice.lights, atmo::g_choice.fog);
+  atmo::g_panel_match = atmo::g_choice.time | atmo::g_choice.lights << 4 | atmo::g_choice.fog << 8 | 0x1000 |
+                        atmo::g_choice.fog_amount << 16;
+  REXLOG_INFO("[atmo] stage 0x{:02X} ({}): {} (time {}, lights {}, fog {}, amount {})", pl::LoadU32(base, kSkyStage),
+              source, atmo::Describe(atmo::g_choice), atmo::g_choice.time, atmo::g_choice.lights, atmo::g_choice.fog,
+              atmo::g_choice.fog_amount);
   if (atmo::g_look.active) netplay::ShowNotice("Atmosphere: " + atmo::Describe(atmo::g_choice));
 }
 
@@ -7228,7 +7234,7 @@ uint32_t PdMapSky(PPCContext& ctx, uint8_t* base, uint32_t skybox) {
   const uint32_t stage = pd::player::LoadU32(base, kSkyStage);
   PdAtmoLevelStart(base);
   int32_t atmo_sky = REXCVAR_GET(pd_temp_atmo_sky);  // TEMP_ATMO
-  if (pd::atmo::g_look.sky) atmo_sky = int32_t(pd::atmo::g_look.sky);  // the atmosphere's sky
+  if (pd::atmo::g_look.sky && atmo_sky <= 0) atmo_sky = int32_t(pd::atmo::g_look.sky);  // the atmosphere's sky
   if (atmo_sky > 0) {
     PPCContext call = ctx;
     call.r3.u64 = uint32_t(atmo_sky);

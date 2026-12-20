@@ -9,12 +9,12 @@ waitsignal host-out 1 30
 tp {ix} {iy} {iz} {ith}
 wait 1500
 look {ith} -5
-shot atmo-{stage}-t{time}l{lights}f{fog}-client-in
+shot atmo-{stage}-t{time}l{lights}f{fog}a{amount}-client-in
 signal client-in
 wait 2000
 tp {ox} {oy} {oz} {oth}
 wait 1500
 look {oth} -5
-shot atmo-{stage}-t{time}l{lights}f{fog}-client-out
+shot atmo-{stage}-t{time}l{lights}f{fog}a{amount}-client-out
 wait 3000
 log atmo: client done

@@ -595,14 +595,15 @@ class PdArenaModsDialog : public rex::ui::ImGuiDialog {
   int ValueOf(int row) const;  // a change not yet published, else the game thread's value
   void Set(int row, int value);
   void Change(int row, int delta);
+  void RandomiseAll();
 
   PerfectDarkApp* app_;
   bool opened_ = false;
   bool primed_ = false;
   bool closing_ = false;
   int selected_ = 0;
-  int pending_[3] = {-1, -1, -1};      // a value pushed, shown until the game thread has it
-  int64_t pending_at_ms_[3] = {};
+  int pending_[pd::atmo::kSettingRows] = {-1, -1, -1, -1};      // a value pushed, shown until the game thread has it
+  int64_t pending_at_ms_[pd::atmo::kSettingRows] = {};
   bool dirty_ = false;
   std::string prev_mnk_;
   bool was_down_[kActionCount] = {};
@@ -12606,10 +12607,22 @@ inline void PdArenaModsDialog::Set(int row, int value) {
   dirty_ = true;
 }
 
-// Left/Right: the next value, wrapping round (Random comes after the last).
+// Left/Right: the next value. A choice wraps round (Random comes after the last); a
+// number (the fog amount) stops at its ends.
 inline void PdArenaModsDialog::Change(int row, int delta) {
   const int n = pd::atmo::kPanelRows[row].count;
+  if (!pd::atmo::HasRandom(row)) {
+    Set(row, std::clamp(ValueOf(row) + delta, 0, n - 1));
+    return;
+  }
   Set(row, ((ValueOf(row) + delta) % n + n) % n);
+}
+
+// "Randomise all": every row that has a Random on it.
+inline void PdArenaModsDialog::RandomiseAll() {
+  for (int r = 0; r < pd::atmo::kSettingRows; ++r) {
+    if (pd::atmo::HasRandom(r)) Set(r, pd::atmo::kPanelRows[r].count - 1);
+  }
 }
 
 inline void PdArenaModsDialog::OnDraw(ImGuiIO& io) {
@@ -12626,12 +12639,12 @@ inline void PdArenaModsDialog::OnDraw(ImGuiIO& io) {
   if (!closing_) {
     if (edges[kUp]) selected_ = (selected_ + atmo::kPanelRowCount - 1) % atmo::kPanelRowCount;
     if (edges[kDown]) selected_ = (selected_ + 1) % atmo::kPanelRowCount;
-    if (selected_ < 3) {
+    if (selected_ < atmo::kSettingRows) {
       if (edges[kLeft]) Change(selected_, -1);
       if (edges[kRight] || edges[kConfirm]) Change(selected_, 1);
-      if (edges[kReset]) Set(selected_, 0);
+      if (edges[kReset]) Set(selected_, atmo::kPanelRows[selected_].def);
     } else if (edges[kConfirm] || edges[kRight] || edges[kLeft]) {
-      for (int r = 0; r < 3; ++r) Set(r, atmo::kPanelRows[r].count - 1);  // every row on Random
+      RandomiseAll();
     }
     if (edges[kBack]) closing_ = true;
   }
@@ -12704,14 +12717,12 @@ inline void PdArenaModsDialog::OnDraw(ImGuiIO& io) {
         const char* label = "Randomise all";
         const ImVec2 size = ImGui::CalcTextSize(label);
         draw->AddText(ImVec2(pos.x + (row_w - size.x) * 0.5f, text_y), colour, label);
-        if (clicked && !joined) {
-          for (int r = 0; r < 3; ++r) Set(r, atmo::kPanelRows[r].count - 1);
-        }
+        if (clicked && !joined) RandomiseAll();
         continue;
       }
       draw->AddText(ImVec2(pos.x + 22.0f, text_y), colour, atmo::kPanelRows[i].label);
       const int value = ValueOf(i);
-      if (!joined && value != 0) {
+      if (!joined && value != atmo::kPanelRows[i].def) {
         draw->AddCircleFilled(ImVec2(pos.x + 11.0f, pos.y + kRowHeight * 0.5f), 3.0f, kAccentCyan);
       }
       const std::string shown = joined ? "host decides" : atmo::ValueName(i, value);
@@ -12731,7 +12742,8 @@ inline void PdArenaModsDialog::OnDraw(ImGuiIO& io) {
 
     // The selected value's description, wrapped.
     const float desc_y = list_top + list_height + 12.0f;
-    const char* desc = selected_ < 3 ? atmo::ValueHelp(selected_, ValueOf(selected_)) : atmo::ValueHelp(3, 0);
+    const char* desc = selected_ < atmo::kSettingRows ? atmo::ValueHelp(selected_, ValueOf(selected_))
+                                                      : atmo::ValueHelp(atmo::kRandomiseRow, 0);
     draw->AddText(ImGui::GetFont(), font, ImVec2(win.x + kSide, desc_y), kTextNormal, desc, nullptr, row_w);
 
     // The role, the match under way, and the keys.
@@ -12743,6 +12755,7 @@ inline void PdArenaModsDialog::OnDraw(ImGuiIO& io) {
     if (match & 0x1000) {
       atmo::Choice now;
       now.time = uint8_t(match & 0xF), now.lights = uint8_t((match >> 4) & 0xF), now.fog = uint8_t((match >> 8) & 0xF);
+      now.fog_amount = uint8_t((match >> 16) & 0xFF);
       role += "  This match: " + atmo::Describe(now) + ".";
     }
     draw->AddText(ImVec2(win.x + kSide, foot_y), kAccentCyan, role.c_str());

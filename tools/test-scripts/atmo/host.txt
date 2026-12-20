@@ -1,5 +1,6 @@
 # Scenario "atmo" (2 copies, no simulants): a map atmosphere (pd_atmosphere.h) from the
-# host's settings, -Vars stage=<n>,time=<0-3>,lights=<0-2>,fog=<0-2> (3/2/2 = Random)
+# host's settings, -Vars stage=<n>,time=<0-3>,lights=<0-2>,fog=<0-2>,amount=<10-100>
+# (3/2/2 = Random; amount = the fog amount, %)
 # plus two spots: ox,oy,oz,oth (outdoors) and ix,iy,iz,ith (indoors; tp coordinates,
 # theta; a spot outside any room leaves the player at the spawn).
 # Read in the logs: "[atmo] stage ...: <choice>" the same on both PCs (the client's says
@@ -9,6 +10,7 @@
 cvar pd_atmo_time {time}
 cvar pd_atmo_lights {lights}
 cvar pd_atmo_fog {fog}
+cvar pd_atmo_fog_amount {amount}
 pick 825FA258             # Game Settings
 waitmenu 825F9FA4
 pick 58B9                 # Advanced Setup
@@ -32,18 +34,18 @@ equip 2
 tp {ox} {oy} {oz} {oth}
 wait 1500
 look {oth} -5
-shot atmo-{stage}-t{time}l{lights}f{fog}-host-out
+shot atmo-{stage}-t{time}l{lights}f{fog}a{amount}-host-out
 trig 0 255 50
 wait 60
-shot atmo-{stage}-t{time}l{lights}f{fog}-host-out-fire
+shot atmo-{stage}-t{time}l{lights}f{fog}a{amount}-host-out-fire
 signal host-out
 waitsignal client-in 1 30
 tp {ix} {iy} {iz} {ith}
 wait 1500
 look {ith} -5
-shot atmo-{stage}-t{time}l{lights}f{fog}-host-in
+shot atmo-{stage}-t{time}l{lights}f{fog}a{amount}-host-in
 trig 0 255 50
 wait 60
-shot atmo-{stage}-t{time}l{lights}f{fog}-host-in-fire
+shot atmo-{stage}-t{time}l{lights}f{fog}a{amount}-host-in-fire
 wait 1000
 log atmo: done

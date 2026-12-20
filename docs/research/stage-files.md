@@ -204,13 +204,13 @@ Experiments (Villa's own files as a custom map, from the same open-air point):
 | Skybox | Look | Stages |
 |---|---|---|
 | 0x825E9F58 | bright day: sun glare, blue, a few stars (one model) | 0x16 0x2A 0x32 |
-| 0x825E9F60 | space night, green aurora | 0x34 |
+| 0x825E9F60 | space night: a dark starfield, faint green aurora and nebula, nothing on the horizon | 0x34 |
 | 0x825E9F68 | orange sunset clouds | 0x1C |
 | 0x825E9F70 | storm clouds with a break of light | 0x31 |
 | 0x825E9F78 | grey storm clouds | 0x21 0x27 |
 | 0x825E9F80 | dark reddish night clouds | 0x09 0x19 0x2F 0x35 0x3B |
 | 0x825E9F88 | brown smoggy overcast | 0x17 0x1D 0x1F 0x20 0x29 0x39 0x3C 0x3D 0x41-0x44 0x47 |
-| 0x825E9F90 | clear starry night | 0x22 0x30 0x37 |
+| 0x825E9F90 | clear starry night, with a moon and a city skyline in its texture | 0x22 0x30 0x37 |
 | 0x825E9F98 | blue day with clouds | 0x25 0x26 0x2C 0x2D 0x45 0x4F |
 
 Map scripts pick one with `MAP.sky = "<name>"` (pdmap/geom.py SKIES).
@@ -240,4 +240,4 @@ Probes (TEMP_ATMO, scenarios atmo-probe, atmo-live, atmo-flash) on Villa (0x2C) 
 - **Live env** (0x825C1180): f32 fog min/max at +0/+4, as (table value + 1000) / 2 (Villa 990.5/1023.5), u8 r, g, b at +8. Min 978 = light distance fog, 900 = heavy, 700 = very heavy, 0 = the whole view in the fog colour.
 - **The fog is distance fog on the BG only.** The skybox isn't fogged (an atmosphere swaps it too), and objects aren't fogged: they keep their own shading (a couch glows in black fog). An atmosphere darkens them with the object shade colour.
 - **Gunfire light:** the s16 `br_flash` of a room (room+82) jumps to about 57 at a shot and falls by 8 a frame; an explosion gives more. Thinning the fog of the player's room by it lights the room for a moment (Blackout).
-- **Skyboxes for the presets** (table above): orange sunset (0x1C) for Dusk, clear starry night (0x30) for Night, dark reddish night (0x19) for Blackout, grey storm clouds (0x21) for Fog.
+- **Skyboxes for the presets** (table above): orange sunset (0x1C) for Dusk, the space night (0x34) for Night and Blackout, grey storm clouds (0x21) for Fog. The clear starry night (0x30) was used at first, but its skyline looks out of place on Villa. The skyline is in its texture: blanking its second model (0x825E9F94) leaves it. The dark reddish night (0x19) has a bright red horizon. A skybox entry is two pointers to model descriptions (the bright day's second is 0), 0x825E9F58 to 0x825E9F98.
