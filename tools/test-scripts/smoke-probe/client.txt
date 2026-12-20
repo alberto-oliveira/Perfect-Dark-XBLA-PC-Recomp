@@ -1,0 +1,20 @@
+# Scenario "smoke-probe", the client: stands in Felicity room 15, faces the host and
+# screenshots the smoke between them. Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+tp -1055 -150 -1035 0
+wait 300
+signal placed
+waitsignal faced 1 30
+face Zqhost 0
+wait 2000
+shot client-smoke-01
+wait 10000
+shot client-smoke-05
+wait 12500
+shot client-smoke-10
+waitsignal done 1 90
+log smoke-probe: END

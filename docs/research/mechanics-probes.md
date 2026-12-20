@@ -553,3 +553,40 @@ point's rooms (RicoRoomsAt) and calls ps_create on the real context.
 
 - A table of useful sound numbers (footsteps, gunshots, a reload) for decoys (13).
 - Sounds that follow a prop (r4 = the prop, no pos) for something moving.
+
+## Smoke (11)
+
+### In-game result (2026-12-20): WORKS (`src/pd_smoke.h`, main.cpp PdSmokeAt, scenario `smoke-probe`)
+
+`smoke_create_simple(pos, rooms, type)` is **sub_821601C0** (a jump to smoke_create
+sub_8215FC78; explosion_create calls it with prop+8, prop+58 and the explosion type's
+smoke byte). Smoke is only drawn, and each PC makes its own. Smoke for every PC is a
+packet on channel 6, {u8 type, f32 x y z}. Each PC finds the point's rooms and calls it
+on the real context.
+
+The tables:
+
+- 60 smokes of 1612 bytes (count at 0x8262E2C8, the array's pointer at 0x8262E2CC);
+- the smoke types: 36-byte rows at 0x825CD3E8.
+
+In a type's row, u16 +0 looks like the lifetime in 60ths, and the bytes at +12 are the
+colour (RGBA). From the table and the screenshots (smoke-NN, 150 in front of the host):
+
+| Type | Lifetime | Colour | Look |
+|---|---|---|---|
+| 1, 2 | 220 | dark / mid grey | small puffs |
+| 3 | 280 | light grey | a pale plume rising from the point |
+| 4, 5, 6 | 280-380 | dark grey | bigger and bigger: **6 fills a corridor** (players hidden) |
+| 10 | 900 (15 s) | dark grey | the longest: a haze over the whole corridor |
+| 7-9, 11-19 | 12-60 | white, yellow, fire colours | short sparks and impact puffs |
+| 20-22 | 180-220 | | not looked at closely |
+
+- Both PCs made every type at the same point. In the client's view of type 6 the host
+  is hidden; **the name tag shows through the smoke**.
+
+### Open
+
+- Name tags: a smoke weapon needs them hidden while the line of sight crosses the smoke.
+- Simulants and auto-aim: does smoke block their sight? Probably not (the game's smoke
+  is only drawn).
+- Looked at in the hands-on: types 5/6/10 as a smoke screen, and how long they last.

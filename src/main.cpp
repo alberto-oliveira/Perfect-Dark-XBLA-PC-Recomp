@@ -31,6 +31,7 @@
 #include "pd_zones.h"           // zones each PC applies to its own player
 #include "pd_status.h"          // status effects on a player
 #include "pd_sound.h"           // sounds at a point, on every PC
+#include "pd_smoke.h"           // smoke at a point, on every PC
 
 #include <bit>
 #include <rex/chrono/clock.h>
@@ -68,6 +69,7 @@ REXCVAR_DEFINE_STRING(pd_temp_zone, "", "PerfectDark", "TEMP_ZONE: type,radius,s
 REXCVAR_DEFINE_STRING(pd_temp_status, "", "PerfectDark", "TEMP_STATUS: type,seconds,amount,gamertag");
 REXCVAR_DEFINE_STRING(pd_temp_chain, "", "PerfectDark", "TEMP_CHAIN: gamertag hit,radius,damage,jumps");
 REXCVAR_DEFINE_STRING(pd_temp_sound, "", "PerfectDark", "TEMP_SOUND: sound,gamertag[,dx,dz]");
+REXCVAR_DEFINE_STRING(pd_temp_smoke, "", "PerfectDark", "TEMP_SMOKE: type,gamertag,ahead[,dy]");
 // TEMP_NETMSG: the custom network message probe (pd_net_msg.h). Changing
 // pd_temp_netmsg_send to N > 0 (test pipe `cvar`) sends one packet of N bytes from this PC;
 // pd_temp_netmsg_id is this PC's sender number in it.
@@ -7546,6 +7548,32 @@ void PdSoundSend(PPCContext& ctx, uint8_t* base, const pd::sound::At& a) {
               peers);
 }
 
+// Make smoke at a point on this PC (pd_smoke.h): smoke_create_simple (sub_821601C0) with
+// the point and the rooms it is in. On the thread's REAL context, its stack pointer moved
+// under scratch memory. Returns the smoke (0 when there is no free one).
+uint32_t PdSmokeAt(PPCContext& ctx, uint8_t* base, const pd::smoke::At& a) {
+  const RicoScratch s(ctx);
+  const uint32_t rooms = RicoRoomsAt(ctx, base, s, {a.x, a.y, a.z});  // s.from = the point
+  const PPCContext saved = ctx;
+  ctx.r1.u64 = s.Stack() - 0x200;
+  ctx.r3.u64 = s.from;
+  ctx.r4.u64 = rooms;
+  ctx.r5.u64 = a.type;
+  sub_821601C0(ctx, base);  // smoke_create_simple(pos, rooms, type)
+  const uint32_t smoke = ctx.r3.u32;
+  ctx = saved;
+  return smoke;
+}
+
+// Smoke at a point for every PC: made here, and sent to the others.
+void PdSmokeSend(PPCContext& ctx, uint8_t* base, const pd::smoke::At& a) {
+  const uint32_t smoke = PdSmokeAt(ctx, base, a);
+  const std::vector<uint8_t> data = pd::smoke::Encode(a);
+  const int peers = pd::netmsg::Send(ctx, base, pd::smoke::kChannel, data.data(), data.size());
+  REXLOG_INFO("[smoke] type {} at {:.0f} {:.0f} {:.0f}: {:08x} here (smokes {}), sent to {} peer(s)", a.type, a.x, a.y,
+              a.z, smoke, pd::player::LoadU32(base, pd::smoke::kCount), peers);
+}
+
 // TEMP_NETMSG: the custom network message probe. Sends a packet when pd_temp_netmsg_send
 // changes (bytes i * 7 + id), and logs every packet that comes in, with a check of its bytes.
 void PdNetMsgProbeTick(PPCContext& ctx, uint8_t* base) {
@@ -7584,6 +7612,40 @@ void PdNetMsgProbeTick(PPCContext& ctx, uint8_t* base) {
       }
     }
   }
+  {  // TEMP_SMOKE: the probe's switch (smoke `ahead` units in front of a named player)
+    static std::string last_smoke;
+    const std::string want = REXCVAR_GET(pd_temp_smoke);
+    if (want != last_smoke) {
+      last_smoke = want;
+      std::string spaced = want;
+      std::replace(spaced.begin(), spaced.end(), ',', ' ');
+      std::istringstream in(spaced);
+      int type = 0;
+      std::string who;
+      float ahead = 0, dy = 0;
+      if (in >> type >> who >> ahead) {
+        in >> dy;
+        const int n = pd::player::PlayerByName(base, who);
+        const uint32_t player = n >= 0 ? pd::player::Player(base, n) : 0;
+        const uint32_t prop = pd::player::PropOf(base, player);
+        if (prop) {
+          static bool dumped = false;  // the smoke types' table, once
+          if (!dumped) {
+            dumped = true;
+            for (uint32_t t = 0; t < 24; ++t) {
+              std::string row;
+              for (uint32_t o = 0; o < pd::smoke::kTypeSize; o += 2)
+                row += fmt::format(" {:04x}", uint16_t(pd::player::LoadS16(base, pd::smoke::kTypes + t * pd::smoke::kTypeSize + o)));
+              REXLOG_INFO("[smoke] TEMP type {:2}:{}", t, row);
+            }
+          }
+          const pd::player::Vec p = pd::player::LoadVec(base, prop + pd::player::kPropPos);
+          const float theta = pd::player::LoadF32(base, player + pd::player::kTheta) * 3.14159265f / 180.0f;
+          PdSmokeSend(ctx, base, {uint8_t(type), p.x - std::sin(theta) * ahead, p.y + dy, p.z + std::cos(theta) * ahead});
+        }
+      }
+    }
+  }
   nm::Drain([&](const nm::Packet& p) {
     if (p.channel == pd::motion::kChannel) {
       std::string target;
@@ -7600,6 +7662,13 @@ void PdNetMsgProbeTick(PPCContext& ctx, uint8_t* base) {
       pd::zones::g_zones.push_back(z);
       REXLOG_INFO("[zones] zone from {}: type {} at {:.0f} {:.0f} {:.0f} radius {:.0f} for {:.1f} s, strength {:.2f}",
                   z.owner, z.type, z.x, z.y, z.z, z.radius, z.life60 / 60.0f, z.strength);
+      return;
+    }
+    if (p.channel == pd::smoke::kChannel) {
+      pd::smoke::At a;
+      if (!pd::smoke::Decode(p.data, &a)) return;
+      const uint32_t smoke = PdSmokeAt(ctx, base, a);
+      REXLOG_INFO("[smoke] type {} at {:.0f} {:.0f} {:.0f} from id {}: {:08x}", a.type, a.x, a.y, a.z, p.sender, smoke);
       return;
     }
     if (p.channel == pd::sound::kChannel) {
