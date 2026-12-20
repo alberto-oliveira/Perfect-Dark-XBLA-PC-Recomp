@@ -2264,8 +2264,10 @@ void PdRicoTick(PPCContext& ctx, uint8_t* base);
 void PdSlowShotHit(PPCContext& ctx, uint8_t* base);
 void PdChamShotHit(PPCContext& ctx, uint8_t* base);
 void PdSwapShotHit(PPCContext& ctx, uint8_t* base);
+void PdDroneShotHit(PPCContext& ctx, uint8_t* base);
 void PdRicoShot(PPCContext& ctx, uint8_t* base) {
   PdSwapShotHit(ctx, base);  // the Swap Mine: a shot at someone else's mine destroys it
+  PdDroneShotHit(ctx, base);  // the Drone: a shot at someone else's drone
   PdSlowShotHit(ctx, base);  // the Slow Gun: who its shot hit (the tint)
   PdChamShotHit(ctx, base);  // the Chameleon: a hit through walls the game's test missed
   namespace pl = pd::player;
@@ -7473,6 +7475,44 @@ uint32_t PdDroneRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   return gdl;
 }
 
+// Shooting drones. shot_create's hook (PdRicoShot, every PC, every player's shot; r1 frame:
+// the start at 144(r1), r31 = the hand): on the shooter's own PC, a shot whose line passes
+// within kHitRadius of another player's drone hits it, for the shot function's own damage
+// (funcdef +0x1C, N64 funcdef_shoot.damage: the Falcon's 1). As the Swap Mine's test
+// (PdSwapShotHit). The hit is sent to the drone's owner at the next tick.
+void PdDroneShotHit(PPCContext& ctx, uint8_t* base) {
+  namespace pl = pd::player;
+  namespace dr = pd::drone;
+  const uint32_t player = pl::LoadU32(base, pl::kGVars + 1188);  // g_Vars.currentplayer: the shooter
+  if (!player || player != pl::Player(base, 0)) return;          // decided on the shooter's PC
+  const uint32_t hand = player + pd::custom::kPlayerHands + ctx.r31.u32 * pd::custom::kHandSize;
+  const pl::Vec from = pl::LoadVec(base, ctx.r1.u32 + 144);
+  const pl::Vec end = pl::LoadVec(base, hand + pd::ricochet::kHandHitPos);  // where the shot ended
+  const float sx = end.x - from.x, sy = end.y - from.y, sz = end.z - from.z;
+  const float len2 = sx * sx + sy * sy + sz * sz;
+  if (len2 < 1.0f) return;
+  const float len = std::sqrt(len2);
+  const float reach = (len + dr::kHitRadius) / len;  // a drone against the wall it hit
+  float damage = 1.0f;
+  {
+    const uint8_t weapon = base[hand], function = base[hand + 3] & 1;
+    const uint32_t def = pl::LoadU32(base, pd::custom::kWeapons + uint32_t(weapon) * 4);
+    const uint32_t func = def ? pl::LoadU32(base, def + 0x14 + uint32_t(function) * 4) : 0;
+    const float d = func ? pl::LoadF32(base, func + 0x1C) : 1.0f;
+    if (d > 0.0f && d < 100.0f) damage = d;
+  }
+  dr::ForEachDrone(base, [&](uint32_t prop, uint32_t obj, int slot) {
+    if (slot == 0) return;  // this PC's player's own drone
+    const pl::Vec at = pl::LoadVec(base, prop + pl::kPropPos);
+    const float t = std::clamp(((at.x - from.x) * sx + (at.y - from.y) * sy + (at.z - from.z) * sz) / len2, 0.0f, reach);
+    const pl::Vec p{from.x + sx * t, from.y + sy * t, from.z + sz * t};
+    const float dx = p.x - at.x, dy = p.y - at.y, dz = p.z - at.z;
+    if (dx * dx + dy * dy + dz * dz > dr::kHitRadius * dr::kHitRadius) return;
+    dr::g_hits_out.push_back({dr::NameOf(base, slot), dr::NameOf(base, 0), damage});
+    dr::g_sparks.push_back({p, {sx / len, sy / len, sz / len}});
+  });
+}
+
 // A move, here: where this PC's copy of the owner's drone heads (PdDroneMoveCopies).
 void PdDroneSetGoal(const pd::drone::Move& m) {
   pd::drone::Goal& g = pd::drone::g_goal[m.owner];
@@ -7502,6 +7542,13 @@ void PdDroneOnPacket(const pd::netmsg::Packet& p) {
   } else if (p.data[0] == dr::kAttack) {
     dr::Attack a;
     if (dr::DecodeAttack(p.data, &a)) PdDroneAttackSet(a);
+  } else if (p.data[0] == dr::kHit) {
+    dr::Hit h;
+    if (dr::DecodeHit(p.data, &h)) dr::g_hits_in.push_back(h);  // the owner's PC applies it (brain)
+  } else if (p.data[0] == dr::kDestroyed) {
+    size_t at = 1;
+    std::string owner;
+    if (pd::netmsg::GetName(p.data, &at, &owner)) dr::g_destroyed_in.push_back(owner);  // freed at the tick
   }
 }
 
@@ -7639,6 +7686,28 @@ void PdDroneOwnerTick(uint8_t* base, float dt60) {
   dr::g_hud_cooldown = m.cooldown_left;
   const float flash = dr::g_hud_flash.load();
   if (flash > 0.0f) dr::g_hud_flash = std::max(0.0f, flash - dt60 / 60.0f);
+  const float destroyed = dr::g_hud_destroyed.load();
+  if (destroyed > 0.0f) dr::g_hud_destroyed = std::max(0.0f, destroyed - dt60 / 60.0f);
+}
+
+// Frees this PC's copy of `owner`'s drone as laptop_deploy frees the old sentry:
+// obj_free_permanently (sub_822129C8: r3 obj, r4 1, r5 0). The copy on each PC is freed by
+// that PC (the kDestroyed message); the explosion comes separately (PdDroneShotDown).
+void PdDroneFreeCopy(PPCContext& ctx, uint8_t* base, const std::string& owner) {
+  namespace dr = pd::drone;
+  uint32_t found = 0;
+  dr::ForEachDrone(base, [&](uint32_t prop, uint32_t obj, int slot) {
+    if (!found && dr::NameOf(base, slot) == owner) found = obj;
+  });
+  if (!found) return;
+  PPCContext call = ctx;
+  call.r1.u64 = ctx.r1.u32 - 0x600;
+  call.r3.u64 = found;
+  call.r4.u64 = 1;
+  call.r5.u64 = 0;
+  sub_822129C8(call, base);  // obj_free_permanently
+  dr::g_shown.erase(owner);
+  REXLOG_INFO("[drone] {}'s drone freed here (shot down)", owner);
 }
 
 // ---- The drone's targets (the owner's PC) ----
@@ -7789,6 +7858,7 @@ void PdDroneBrainTick(PPCContext& ctx, uint8_t* base, float dt60) {
       pl::StoreU32(base, m.obj + dr::kObjHidden, pl::LoadU32(base, m.obj + dr::kObjHidden) & ~0x80u);
     }
     b.pos = pl::LoadVec(base, m.prop + pl::kPropPos);
+    b.hp = dr::g_rules.health;
     const TestGround g = TestFindGround(ctx, base, b.pos, pl::LoadS16(base, m.prop + pl::kPropRooms), 0);
     b.anchor_ground = g.room >= 0 ? g.ground : b.pos.y - dr::kHover;
     b.anchor = {b.pos.x, b.anchor_ground + dr::kHover, b.pos.z};
@@ -7804,6 +7874,41 @@ void PdDroneBrainTick(PPCContext& ctx, uint8_t* base, float dt60) {
   }
   const float dt = dt60 / 60.0f;
   b.age += dt;
+
+  // Toughness: the hits other PCs sent; at no health left it blows up (prop_explode, the
+  // Laptop's explosion credited to the owner: every PC's copy goes with it), and the
+  // cooldown starts (PdDroneOwnerTick sees it gone).
+  for (const dr::Hit& h : dr::g_hits_in) {
+    if (h.owner != me) continue;
+    b.hp -= h.damage;
+    REXLOG_INFO("[drone] hit by {} for {:.2f}: {:.2f} left", h.shooter, h.damage, b.hp);
+  }
+  dr::g_hits_in.clear();
+  for (const dr::Boom& e : dr::g_booms) {
+    const float d = PdDroneDist(pl::LoadVec(base, m.prop + pl::kPropPos), e.at);
+    if (e.radius <= 0.0f || d >= e.radius || e.damage <= 0.0f) continue;
+    const float hurt = e.damage * dr::kBoomScale * (1.0f - d / e.radius);
+    b.hp -= hurt;
+    REXLOG_INFO("[drone] explosion (type {}) {:.0f} away: {:.2f} damage, {:.2f} left", e.type, d, hurt, b.hp);
+  }
+  if (b.blown) return;
+  if (b.hp <= 0.0f) {
+    // The Laptop's explosion where it is, credited to the owner (the game sends it to every
+    // PC; a source id no prop has), then every PC frees its copy (kDestroyed; this PC's at
+    // once). PdDroneOwnerTick then sees it gone and starts the cooldown.
+    const uint32_t owner_chr = ChrOfProp(base, pl::PropOf(base, pl::Player(base, 0)));
+    PdPhantomExplode(ctx, base, pl::LoadVec(base, m.prop + pl::kPropPos), m.prop, dr::kExplosionLaptop,
+                     PdDroneMpNumber(base, owner_chr), kPhantomNoSource);
+    b.blown = true;
+    REXLOG_INFO("[drone] shot down: blown up");
+    if (b.streaming >= 0) PdDroneAttackSend(ctx, base, {me, dr::kStop, -1});
+    b.streaming = -1;
+    const std::vector<uint8_t> data = dr::EncodeDestroyed(me);
+    pd::netmsg::Send(ctx, base, dr::kChannel, data.data(), data.size());
+    PdDroneFreeCopy(ctx, base, me);
+    dr::g_hud_destroyed = 3.0f;
+    return;
+  }
 
   const uint32_t owner = pl::Player(base, 0);
   const uint32_t owner_chr = owner ? ChrOfProp(base, pl::PropOf(base, owner)) : 0;
@@ -8054,7 +8159,22 @@ void PdDroneTick(PPCContext& ctx, uint8_t* base) {
   last_frame = frame;
   const float dt60 = pl::LoadF32(base, pl::kGVars + 76);  // 60ths of a second this frame
   PdDroneOwnerTick(base, dt60);
+  // This PC's shots that hit drones: sparks there, and the hits to their owners.
+  for (const pd::drone::Spark& sp : pd::drone::g_sparks) {
+    RicoSparks(ctx, base, {sp.at.x, sp.at.y, sp.at.z}, {sp.dir.x, sp.dir.y, sp.dir.z},
+               {-sp.dir.x, -sp.dir.y, -sp.dir.z});
+  }
+  pd::drone::g_sparks.clear();
+  for (const pd::drone::Hit& h : pd::drone::g_hits_out) {
+    const std::vector<uint8_t> data = pd::drone::EncodeHit(h);
+    pd::netmsg::Send(ctx, base, pd::drone::kChannel, data.data(), data.size());
+    REXLOG_INFO("[drone] my shot hit {}'s drone for {:.2f}", h.owner, h.damage);
+  }
+  pd::drone::g_hits_out.clear();
+  for (const std::string& owner : pd::drone::g_destroyed_in) PdDroneFreeCopy(ctx, base, owner);
+  pd::drone::g_destroyed_in.clear();
   PdDroneBrainTick(ctx, base, dt60);
+  pd::drone::g_booms.clear();  // the explosions noted this frame (only the owner's brain uses them)
   PdDroneShowTick(ctx, base, dt60);
   PdDroneLookProbe(ctx, base);  // TEMP_DRONE
   PdDroneMoveCopies(ctx, base, dt60);

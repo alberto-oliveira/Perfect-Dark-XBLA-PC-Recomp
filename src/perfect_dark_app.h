@@ -7370,9 +7370,11 @@ class PerfectDarkApp : public rex::ReXApp {
   //   - A note under the box for a moment ("Haunted by ...", "SOUL 1/2", "CURED!").
   // The Drone's HUD line (pd_drone.h), while this PC's player holds it: the selected function
   // and whether a drone is out, or the seconds until a new one. A refused deploy flashes it.
+  // For 3 s after its drone is shot down: "DRONE DESTROYED" in red, whatever is held.
   static void DrawDrone() {
     namespace dr = pd::drone;
-    if (!dr::g_hud_on.load()) return;
+    const bool destroyed = dr::g_hud_destroyed.load() > 0.0f;  // shown whatever is held
+    if (!dr::g_hud_on.load() && !destroyed) return;
     ImGuiIO& io = ImGui::GetIO();
     const PictureRect pic = PicturePixels(io);
     const float scale = pic.h / 720.0f;
@@ -7380,10 +7382,12 @@ class PerfectDarkApp : public rex::ReXApp {
     ImDrawList* draw = ImGui::GetForegroundDrawList();
     const float cooldown = dr::g_hud_cooldown.load();
     const bool out = dr::g_hud_out.load();
-    const bool flash = dr::g_hud_flash.load() > 0.0f && std::fmod(float(ImGui::GetTime()), 0.3f) < 0.15f;
+    const bool flash = destroyed || (dr::g_hud_flash.load() > 0.0f && std::fmod(float(ImGui::GetTime()), 0.3f) < 0.15f);
     char text[96];
     const char* mode = dr::g_hud_mode.load() ? "GUARD" : "PATROL";
-    if (out) {
+    if (destroyed) {
+      std::snprintf(text, sizeof(text), "DRONE DESTROYED");
+    } else if (out) {
       std::snprintf(text, sizeof(text), "DRONE  %s  -  OUT", mode);
     } else if (cooldown > 0.0f) {
       std::snprintf(text, sizeof(text), "DRONE  %s  -  READY IN %.0f s", mode, std::ceil(cooldown));

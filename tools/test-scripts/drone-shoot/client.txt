@@ -1,0 +1,39 @@
+# Scenario "drone-shoot", the client: owns the Drone (Guard), stands still. Runs after
+# lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+tp -1055 -150 -1035 90
+waitsignal placed 1 30
+give 0x46                    # the Drone
+equip 0x46
+wait 2500
+btn rb                       # Guard
+wait 1000
+look 90 -45
+trig 0 255 300               # deploy
+wait 1500
+look 90 0
+wait 2000
+signal deployed
+waitsignal shotdone 1 90
+wait 6000                    # the cooldown (5 s)
+look 90 -45
+trig 0 255 300               # a new drone
+wait 1500
+look 90 0
+wait 2500
+signal redeployed
+waitsignal done 1 60
+btn a 200                    # respawn (the rocket)
+wait 7000                    # the cooldown
+equip 0x46
+wait 2000
+look 90 -45
+trig 0 255 300               # a new drone after the shot-down one
+wait 2500
+pos end
+signal final
+log drone-shoot: END

@@ -1714,6 +1714,17 @@ void PdHookDroneMatrices(PPCRegister& r11, PPCRegister& r31) {
 // a drone never fires the sentry's own bullets (main.cpp PdDroneFiring).
 void PdHookDroneFiring(PPCRegister& r31) { PdDroneFiring(HookBase(), r31.u32); }
 
+// explosion_create_complex (sub_8214A048) after its prologue (0x8214A0A0): r31 = the source
+// prop or 0, r30 = the position (used when there is no prop), r29 = the type, r26 = the
+// type's entry. Every explosion is noted; the owner's PC checks its drone against it.
+void PdHookDroneExplosion(PPCRegister& r26, PPCRegister& r29, PPCRegister& r30, PPCRegister& r31) {
+  namespace pl = pd::player;
+  uint8_t* base = HookBase();
+  const pl::Vec at = pl::LoadVec(base, r31.u32 ? r31.u32 + pl::kPropPos : r30.u32);
+  pd::drone::g_booms.push_back({at, pl::LoadF32(base, r26.u32 + pd::drone::kExplosionRadius),
+                                pl::LoadF32(base, r26.u32 + pd::drone::kExplosionDamage), int(r29.s32)});
+}
+
 // The thrown-projectile maker sub_821709E8 (this PC's throws, other PCs' replayed throws) at
 // its Laptop check (`cmplwi cr6,r11,14` at 0x82170B28; r11 = the weapon): the Drone makes a
 // sentry too (laptop_deploy builds it with the model its throw names: the CamSpy's).

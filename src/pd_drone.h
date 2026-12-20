@@ -104,6 +104,8 @@ inline void ForEachDrone(const uint8_t* base, Fn fn) {
 enum Kind : uint8_t {
   kMove = 1,    // {owner, snap, x y z, speed, yaw}: every PC moves its copy toward the point
   kAttack = 2,  // {owner, what, target}: every PC draws (and hears) the drone's fire
+  kHit = 3,     // {owner, damage, shooter}: a shot at the owner's drone (to its owner's PC)
+  kDestroyed = 4,  // {owner}: the owner's drone was shot down: every PC frees its copy
 };
 
 // A move. The owner's PC sends one every few frames: a point a little ahead on the drone's
@@ -162,6 +164,54 @@ inline bool DecodeAttack(const std::vector<uint8_t>& in, Attack* a) {
   a->target = int8_t(in[at + 1]);
   return true;
 }
+
+// A hit on a drone. The game registers no shot on a flying sentry, so the shooter's PC tests
+// each of its shots against every other player's drone (a sphere of kHitRadius at its copy)
+// and sends the hit to the drone's owner, whose PC keeps its health.
+constexpr float kHitRadius = 28.0f;     // the CamSpy at scale 1.5 is about 40 across (a little generous)
+struct Hit {
+  std::string owner, shooter;
+  float damage = 0;
+};
+inline std::vector<uint8_t> EncodeHit(const Hit& h) {
+  std::vector<uint8_t> out{kHit};
+  netmsg::PutName(out, h.owner);
+  netmsg::PutF32(out, h.damage);
+  netmsg::PutName(out, h.shooter);
+  return out;
+}
+inline bool DecodeHit(const std::vector<uint8_t>& in, Hit* h) {
+  size_t at = 1;
+  if (!netmsg::GetName(in, &at, &h->owner) || in.size() < at + 4) return false;
+  h->damage = netmsg::GetF32(in.data() + at);
+  at += 4;
+  return netmsg::GetName(in, &at, &h->shooter);
+}
+inline std::vector<uint8_t> EncodeDestroyed(const std::string& owner) {
+  std::vector<uint8_t> out{kDestroyed};
+  netmsg::PutName(out, owner);
+  return out;
+}
+inline std::vector<std::string> g_destroyed_in;  // owners whose drone was shot down (freed at the next tick)
+inline std::vector<Hit> g_hits_out;    // this PC's shots that hit a drone, sent at the next tick
+inline std::vector<Hit> g_hits_in;     // hits on this PC's own drone, applied at the next tick
+struct Spark {
+  pl::Vec at{}, dir{};
+};
+inline std::vector<Spark> g_sparks;    // where this PC's shots hit drones (sparks at the next tick)
+constexpr uint32_t kExplosionLaptop = 3;  // the Laptop sentry's own (EXPLOSIONTYPE_LAPTOP)
+// Explosions (noted by the explosion hook on every PC; the owner's PC checks its drone):
+// the type's damage x kBoomScale at the centre, falling to 0 at the type's damage radius
+// (g_ExplosionTypes: a rocket's 4 within 280 kills it; the Laptop's 0.5 within 100 wounds).
+constexpr uint32_t kExplosionRadius = 0x18;  // f32 damageradius
+constexpr uint32_t kExplosionDamage = 0x28;  // f32 damage
+constexpr float kBoomScale = 4.0f;
+struct Boom {
+  pl::Vec at{};
+  float radius = 0, damage = 0;
+  int type = 0;
+};
+inline std::vector<Boom> g_booms;  // this frame's new explosions
 
 // ---- State on every PC -----------------------------------------------------------------
 // Where each owner's drone is heading on this PC, and the way it should face.
@@ -382,6 +432,9 @@ struct Brain {
   float stream_resend = 0.0f;
   float damage_due = 0.0f;    // seconds until the stream's next damage
   float blast_due = 0.0f;     // seconds until Guard may blast again
+  // Toughness
+  float hp = 0.0f;            // health left (the host's pd_drone_health at take-off)
+  bool blown = false;         // prop_explode made: it goes (PdDroneOwnerTick sees it gone)
 };
 inline Brain g_brain;
 
@@ -441,11 +494,17 @@ inline std::atomic<int> g_hud_mode{0};            // the selected function (Mode
 inline std::atomic<bool> g_hud_out{false};        // its drone is out
 inline std::atomic<float> g_hud_cooldown{0.0f};   // seconds until a new one (0 = ready)
 inline std::atomic<float> g_hud_flash{0.0f};      // seconds left to show the "not ready" flash
+inline std::atomic<float> g_hud_destroyed{0.0f};  // seconds left to show "DRONE DESTROYED"
 
 // Forget everything (a new level).
 inline void Reset() {
   g_goal.clear();
   g_shown.clear();
+  g_hits_out.clear();
+  g_hits_in.clear();
+  g_sparks.clear();
+  g_booms.clear();
+  g_destroyed_in.clear();
   g_mine = {};
   g_brain = {};
 }
