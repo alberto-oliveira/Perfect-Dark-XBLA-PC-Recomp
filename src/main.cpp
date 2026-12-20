@@ -55,10 +55,8 @@
 // never need these; set pd_dev_hotkeys = true in perfect_dark.toml to enable.
 REXCVAR_DEFINE_BOOL(pd_dev_hotkeys, false, "PerfectDark",
                     "Enable developer diagnostic hotkeys (F1, F2, F5, F6, F8, F10-F12, End)");
-// TEMP_DRONE: the drone look probe (docs/plans/drone.md step 1). pd_temp_drone_model: every
-// Laptop sentry thrown from now on wears the CamSpy's model (a drone); pd_temp_drone_lift:
-// the owner's PC moves its landed drone by "dx,dy,dz" (every PC's copy follows).
-REXCVAR_DEFINE_BOOL(pd_temp_drone_model, false, "PerfectDark", "TEMP_DRONE: Laptop sentries wear the CamSpy model");
+// TEMP_DRONE: the drone probes (docs/plans/drone.md). pd_temp_drone_lift: the owner's PC
+// moves its landed drone by "dx,dy,dz" (every PC's copy follows).
 REXCVAR_DEFINE_STRING(pd_temp_drone_lift, "", "PerfectDark", "TEMP_DRONE: move the landed drone by dx,dy,dz");
 REXCVAR_DEFINE_BOOL(pd_frame_stats, false, "PerfectDark",
                     "Log presented frame rate and slow frames every five seconds (developer "
@@ -6496,6 +6494,9 @@ void PdCustomInstall(uint8_t* base) {
   // The Phantom's Haunt throw and Exorcise shot, and the Wraith Hands' punch.
   pd::phantom::InstallFunctions(base, pd::custom::kWeapons, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
   pd::phantom::InstallImpact(base);  // the orb's harmless cyan burst (explosion type 2)
+  // The Drone's Patrol and Guard: copies of the Laptop's deploy throw (pd_drone.h).
+  pd::drone::InstallFunctions(base, pd::custom::kWeapons, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
+  REXLOG_INFO("[drone] functions: Patrol {:08X}, Guard {:08X}", pd::drone::g_func_patrol, pd::drone::g_func_guard);
   {
     // The orbs' own model, when make_phantom.py's files are in the override folder.
     const auto& files = pd::fileoverride::Get().files;
@@ -6521,7 +6522,10 @@ void PdCustomInstall(uint8_t* base) {
   for (const pd::custom::Weapon& w : pd::custom::kList) {
     // The Phantom's throw and the Hands' punch are their own copies already, with nothing to
     // tune (Apply writes shot timings: in a throw or a melee function those bytes are others).
-    if (w.number != pd::phantom::kWeapon && w.number != pd::phantom::kHands) pd::tuning::OwnFunction(base, w.number, 0, alloc);
+    // The Drone's are throws too.
+    if (w.number != pd::phantom::kWeapon && w.number != pd::phantom::kHands && w.number != pd::drone::kWeapon) {
+      pd::tuning::OwnFunction(base, w.number, 0, alloc);
+    }
     pd::tuning::OwnAmmo(base, w.number, alloc);
   }
   pd::tuning::OwnFunction(base, pd::slow::kWeaponSlow, 1, alloc);
@@ -7179,6 +7183,81 @@ void PdSnipeTrailTick(PPCContext& ctx, uint8_t* base) {
 }
 
 // ---- The Drone (pd_drone.h) -------------------------------------------------------------
+// The settings (host's, sent to the joined PCs; pd_weapon_settings.h lists them for the toml
+// and the mod menu).
+REXCVAR_DEFINE_DOUBLE(pd_drone_cooldown, 20.0, "PerfectDark", "Drone: seconds before a new drone after the last one went");
+REXCVAR_DEFINE_DOUBLE(pd_drone_health, 6.0, "PerfectDark", "Drone: its hit points (8 = a player's full health)");
+REXCVAR_DEFINE_INT32(pd_drone_patrol_radius, 500, "PerfectDark", "Drone: how far from its deploy point it patrols");
+REXCVAR_DEFINE_INT32(pd_drone_lock_range, 700, "PerfectDark", "Drone: enemies this close (and in sight) are locked on");
+REXCVAR_DEFINE_INT32(pd_drone_lose_range, 1100, "PerfectDark", "Drone: a locked enemy this far away is lost");
+REXCVAR_DEFINE_DOUBLE(pd_drone_chase_speed, 4.0, "PerfectDark", "Drone: chase speed, units a 60th (a running player: ~6)");
+REXCVAR_DEFINE_DOUBLE(pd_drone_patrol_speed, 8.0, "PerfectDark", "Drone: patrol speed, units a 60th");
+REXCVAR_DEFINE_INT32(pd_drone_guard_radius, 700, "PerfectDark", "Drone: Guard attacks enemies this close to its owner");
+REXCVAR_DEFINE_DOUBLE(pd_drone_stream_damage, 2.0, "PerfectDark", "Drone: Patrol's stream, damage a second");
+REXCVAR_DEFINE_DOUBLE(pd_drone_blast_damage, 1.0, "PerfectDark", "Drone: Guard's blast, damage a pulse");
+REXCVAR_DEFINE_DOUBLE(pd_drone_blast_interval, 0.8, "PerfectDark", "Drone: Guard's blast, seconds between pulses");
+
+namespace {
+
+pd::drone::Rules PdDroneOwnRules() {
+  pd::drone::Rules r;
+  r.cooldown = float(std::clamp(REXCVAR_GET(pd_drone_cooldown), 0.0, 300.0));
+  r.health = float(std::clamp(REXCVAR_GET(pd_drone_health), 0.5, 100.0));
+  r.patrol_radius = std::clamp(REXCVAR_GET(pd_drone_patrol_radius), 100, 3000);
+  r.lock_range = std::clamp(REXCVAR_GET(pd_drone_lock_range), 100, 5000);
+  r.lose_range = std::clamp(REXCVAR_GET(pd_drone_lose_range), 100, 8000);
+  r.chase_speed = float(std::clamp(REXCVAR_GET(pd_drone_chase_speed), 0.5, 20.0));
+  r.patrol_speed = float(std::clamp(REXCVAR_GET(pd_drone_patrol_speed), 0.5, 30.0));
+  r.guard_radius = std::clamp(REXCVAR_GET(pd_drone_guard_radius), 100, 5000);
+  r.stream_damage = float(std::clamp(REXCVAR_GET(pd_drone_stream_damage), 0.0, 50.0));
+  r.blast_damage = float(std::clamp(REXCVAR_GET(pd_drone_blast_damage), 0.0, 50.0));
+  r.blast_interval = float(std::clamp(REXCVAR_GET(pd_drone_blast_interval), 0.1, 10.0));
+  return r;
+}
+
+void PdDroneLogRules(const char* who, const pd::drone::Rules& r) {
+  REXLOG_INFO("[drone] {}: cooldown {:.1f} s, health {:.1f}, patrol radius {} at {:.1f}, lock {} lose {}, chase {:.1f}, "
+              "guard radius {}, stream {:.1f}/s, blast {:.1f} every {:.1f} s",
+              who, r.cooldown, r.health, r.patrol_radius, r.patrol_speed, r.lock_range, r.lose_range, r.chase_speed,
+              r.guard_radius, r.stream_damage, r.blast_damage, r.blast_interval);
+}
+
+// The host sends its rules; a joined PC uses the host's (as the other custom weapons).
+bool drone_hosting = false;
+pd::drone::Rules drone_sent;
+uint32_t drone_poll_frames = 0;
+
+}  // namespace
+
+// Once a frame (game thread, PdNoteGameFrame).
+void PdDroneRulesFrame() {
+  namespace netplay = rex::kernel::xam::netplay;
+  namespace dr = pd::drone;
+  const dr::Rules own = PdDroneOwnRules();
+  if (netplay::IsHostingSession()) {
+    if (!drone_hosting || own != drone_sent) {
+      const std::vector<uint8_t> blob = dr::EncodeBlob(own);
+      netplay::SetHostBlob(dr::kBlobKey, blob.data(), blob.size());
+      PdDroneLogRules("hosting: rules sent to the joined PCs", own);
+      drone_hosting = true;
+      drone_sent = own;
+    }
+    dr::g_rules = own;
+    return;
+  }
+  drone_hosting = false;
+  if (!netplay::IsJoinedSession()) {
+    dr::g_rules = own;
+    return;
+  }
+  if (++drone_poll_frames % 30 != 0) return;
+  netplay::HostBlob blob;
+  dr::Rules host;
+  const bool heard = netplay::LatestHostBlob(dr::kBlobKey, &blob) && dr::DecodeBlob(blob.data, &host);
+  if (host != dr::g_rules) PdDroneLogRules(heard ? "joined: the host's rules" : "joined: default rules (nothing heard)", host);
+  dr::g_rules = host;
+}
+
 // Moves a drone to `at`: its position, then obj_onmoved(obj, 1, 1) (sub_822123D0: the
 // geometry used for hits, then the rooms from the position). On the REAL context (moving
 // an object can reach proxies, so mines and our own hooks), with the stack pointer moved
@@ -7259,24 +7338,11 @@ void PdDroneFiring(uint8_t* base, uint32_t obj) {
   if (pd::drone::IsDrone(base, obj)) base[obj + pd::drone::kGunFiring] = 0;
 }
 
-// TEMP_DRONE: the look probe. While pd_temp_drone_model is on, the Laptop's throw names
-// the CamSpy's model; the owner's PC moves its landed drone by pd_temp_drone_lift; every
-// second each PC logs its drones.
+// TEMP_DRONE: the look probe. The owner's PC moves its landed drone by pd_temp_drone_lift;
+// every second each PC logs its drones.
 void PdDroneLookProbe(PPCContext& ctx, uint8_t* base) {
   namespace pl = pd::player;
   namespace dr = pd::drone;
-  constexpr uint32_t kWeaponsTable = 0x825D32C0, kLaptop = 14, kDefSecondary = 0x18, kThrowModel = 0x14;
-  static int32_t original = -1;
-  const uint32_t laptop = pl::LoadU32(base, kWeaponsTable + kLaptop * 4);
-  const uint32_t deploy = laptop ? pl::LoadU32(base, laptop + kDefSecondary) : 0;
-  if (deploy) {
-    if (original < 0) original = int32_t(pl::LoadU32(base, deploy + kThrowModel));
-    const uint32_t want = REXCVAR_GET(pd_temp_drone_model) ? dr::kModel : uint32_t(original);
-    if (pl::LoadU32(base, deploy + kThrowModel) != want) {
-      pl::StoreU32(base, deploy + kThrowModel, want);
-      REXLOG_INFO("[drone] TEMP the Laptop's throw now makes model {:03X}", want);
-    }
-  }
   static std::map<uint32_t, bool> lifted;
   const std::string lift = REXCVAR_GET(pd_temp_drone_lift);
   float dx = 0, dy = 0, dz = 0;
@@ -7288,6 +7354,19 @@ void PdDroneLookProbe(PPCContext& ctx, uint8_t* base) {
     PdDroneSend(ctx, base, {dr::NameOf(base, 0), 1, at.x + dx, at.y + dy, at.z + dz, 10.0f});
   });
   if (pl::LoadU32(base, pl::kLevelFrames) % 60 != 0) return;
+  // Plain Laptop sentries (not drones), to check they are left alone.
+  {
+    uint32_t prop = pl::LoadU32(base, dr::kPropList);
+    for (int i = 0; prop && i < 4000; ++i, prop = pl::LoadU32(base, prop + dr::kPropNext)) {
+      if (base[prop] != dr::kPropTypeObj) continue;
+      const uint32_t obj = pl::LoadU32(base, prop + 4);
+      if (!obj || base[obj + dr::kObjType] != dr::kObjTypeAutogun || dr::IsDrone(base, obj)) continue;
+      if (!(pl::LoadU32(base, obj + dr::kObjFlags) & dr::kFlagThrownLaptop)) continue;
+      const pl::Vec p = pl::LoadVec(base, prop + pl::kPropPos);
+      REXLOG_INFO("[drone] TEMP plain sentry of {} at {:.0f} {:.0f} {:.0f}, model {:03X}", dr::NameOf(base, dr::OwnerSlot(base, obj)),
+                  p.x, p.y, p.z, uint16_t(pl::LoadS16(base, obj + dr::kObjModelNum)));
+    }
+  }
   dr::ForEachDrone(base, [&](uint32_t prop, uint32_t obj, int slot) {
     const pl::Vec p = pl::LoadVec(base, prop + pl::kPropPos);
     const pl::Vec r0 = pl::LoadVec(base, obj + dr::kObjRealRot);
@@ -7299,6 +7378,75 @@ void PdDroneLookProbe(PPCContext& ctx, uint8_t* base) {
                 pl::LoadS16(base, obj + dr::kObjDamage), pl::LoadS16(base, obj + dr::kObjMaxDamage));
   });
 }
+
+// This PC's own drone, on its player's turn (the owner's side): notice a new drone and a lost
+// one (the cooldown starts), follow the selected function (the mode), keep a round in the
+// clip (a throw takes one), and fill in the HUD line.
+void PdDroneOwnerTick(uint8_t* base, float dt60) {
+  namespace pl = pd::player;
+  namespace dr = pd::drone;
+  namespace cw = pd::custom;
+  const uint32_t me = pl::Player(base, 0);
+  if (!me) return;
+  dr::Mine& m = dr::g_mine;
+  uint32_t prop = 0, obj = 0;
+  dr::ForEachDrone(base, [&](uint32_t p, uint32_t o, int slot) {
+    if (slot == 0 && !obj) prop = p, obj = o;
+  });
+  if (obj && obj != m.obj) {
+    REXLOG_INFO("[drone] {}'s drone deployed (object {:08X}), mode {}", dr::NameOf(base, 0), obj,
+                m.mode == dr::Mode::kGuard ? "Guard" : "Patrol");
+  } else if (!obj && m.obj) {
+    m.cooldown_left = dr::g_rules.cooldown;
+    REXLOG_INFO("[drone] {}'s drone is gone: a new one in {:.1f} s", dr::NameOf(base, 0), m.cooldown_left);
+  }
+  m.prop = prop;
+  m.obj = obj;
+  if (!obj && m.cooldown_left > 0.0f) m.cooldown_left = std::max(0.0f, m.cooldown_left - dt60 / 60.0f);
+
+  const uint32_t hand = me + cw::kPlayerHands;
+  const bool holding = int8_t(base[me + cw::kPlayerWeapon]) == dr::kWeapon;
+  if (holding) {
+    const dr::Mode mode = base[hand + 3] ? dr::Mode::kGuard : dr::Mode::kPatrol;  // gset.weaponfunc
+    if (mode != m.mode) {
+      REXLOG_INFO("[drone] mode: {}", mode == dr::Mode::kGuard ? "Guard" : "Patrol");
+      m.mode = mode;
+    }
+    // A throw takes a round from the clip (loadedammo[0], hand +544): keep one there, so the
+    // gun never runs dry and is never put away for being empty.
+    constexpr uint32_t kHandLoadedAmmo = 544;
+    if (int32_t(pl::LoadU32(base, hand + kHandLoadedAmmo)) < 1) pl::StoreU32(base, hand + kHandLoadedAmmo, 1);
+  }
+  dr::g_hud_on = holding && GuestU32(base, me + pd::phantom::kPlayerIsDead) == 0;
+  dr::g_hud_mode = int(m.mode);
+  dr::g_hud_out = obj != 0;
+  dr::g_hud_cooldown = m.cooldown_left;
+  const float flash = dr::g_hud_flash.load();
+  if (flash > 0.0f) dr::g_hud_flash = std::max(0.0f, flash - dt60 / 60.0f);
+}
+
+// The trigger on its way to the gun (PdHookDroneTrigger, this PC's player): while its drone is
+// out or the cooldown runs, the Drone does not deploy (the HUD line flashes instead).
+uint32_t PdDroneTrigger(uint8_t* base, uint32_t trigger) {
+  namespace pl = pd::player;
+  namespace dr = pd::drone;
+  const uint32_t me = pl::Player(base, 0);
+  dr::Mine& m = dr::g_mine;
+  if (!me || int8_t(base[me + pd::custom::kPlayerWeapon]) != dr::kWeapon || (!m.obj && m.cooldown_left <= 0.0f)) {
+    m.refused = false;
+    return trigger;
+  }
+  if (trigger && !m.refused) {
+    dr::g_hud_flash = 1.5f;
+    REXLOG_INFO("[drone] deploy refused: {}", m.obj ? "the drone is out" : "cooling down");
+  }
+  m.refused = trigger != 0;
+  return 0;
+}
+
+// The thrown-projectile maker's Laptop check (PdHookDroneDeployCheck): the Drone throws a
+// sentry too.
+uint32_t PdDroneDeployCheck(uint32_t weapon) { return weapon == pd::drone::kWeapon ? pd::drone::kLaptop : weapon; }
 
 // The custom network message's inbox, once a frame on the game thread: each packet to its
 // mod by channel.
@@ -7315,8 +7463,10 @@ void PdDroneTick(PPCContext& ctx, uint8_t* base) {
   const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
   if (frame < last_frame) pd::drone::Reset();  // a new level
   last_frame = frame;
+  const float dt60 = pl::LoadF32(base, pl::kGVars + 76);  // 60ths of a second this frame
+  PdDroneOwnerTick(base, dt60);
   PdDroneLookProbe(ctx, base);  // TEMP_DRONE
-  PdDroneMoveCopies(ctx, base, pl::LoadF32(base, pl::kGVars + 76));  // 60ths of a second this frame
+  PdDroneMoveCopies(ctx, base, dt60);
 }
 
 void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
@@ -7753,6 +7903,7 @@ void PdNoteGameFrame(uint8_t* base) {
   PdChamFrame(base);
   PdSwapFrame(base);
   PdPhantomFrame(base);
+  PdDroneRulesFrame();
   PdSnipeFrame(base);
   PdTuningFrame(base);
   PdFileOverrideNetFrame();

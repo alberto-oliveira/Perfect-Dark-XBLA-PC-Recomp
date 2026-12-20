@@ -1,0 +1,49 @@
+# Scenario "drone-deploy", the client: owns the Drone. Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+tp -1055 -150 -1035 90       # facing the host
+waitsignal placed 1 30
+log drone A deploy
+give 0x46                    # the Drone
+equip 0x46
+wait 2500
+shot deploy-ready-client
+look 90 -60
+trig 0 255 300               # deploy (Patrol)
+wait 3000
+shot deploy-out-client
+trig 0 255 300               # refused: it is out
+wait 1000
+btn rb                       # the function toggle: Guard
+wait 1500
+shot deploy-guard-client
+signal deployed
+waitsignal away 1 60
+log drone B client throws a plain sentry: its drone goes
+give 0x0E                    # Laptop Gun
+equip 0x0E
+wait 2500
+btn rb
+wait 1500
+trig 0 255 300
+wait 2000
+equip 0x46
+wait 1500
+trig 0 255 300               # refused: cooling down
+wait 500
+shot deploy-cooldown-client
+wait 6000
+trig 0 255 300               # a new drone
+wait 3000
+shot deploy-again-client
+tp -1431 -620 180 0          # the next room: out of the host's sentry's sight
+wait 300
+signal redeployed
+waitsignal plain 1 60
+wait 2000
+pos end
+signal done
+log drone-deploy: END

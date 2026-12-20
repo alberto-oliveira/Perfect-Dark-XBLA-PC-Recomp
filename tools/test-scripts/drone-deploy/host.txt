@@ -1,0 +1,44 @@
+# Scenario "drone-deploy" (docs/plans/drone.md step 2): 2 copies, Felicity room 15. Runs
+# after lobby-host.txt. The client owns a Drone (weapon 0x46):
+#   A. deploy: a drone (model 1A0) on both PCs; a second pull is refused (it is out);
+#      the function toggle switches the mode to Guard.
+#   B. the client throws a plain Laptop sentry (the host is out of its sight, in the next
+#      room): the game blows up its drone (one sentry a player); the drone is gone and the
+#      cooldown starts (5 s, the host's pd_drone_cooldown); a pull is refused while it
+#      runs; after it, a new drone (which blows up the plain sentry in turn).
+#   C. the client leaves for the next room; the host throws a plain Laptop sentry: both
+#      PCs see a plain sentry (model not 1A0), the client's drone is untouched.
+# Logs: [drone] lines (deployed, refused, mode, gone) and TEMP lines (every drone and
+# plain sentry, each second, on both PCs). Screenshots of the HUD line on the client.
+
+cvar pd_drone_cooldown 5
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+signal inmatch
+tp -1272 -20 -1035 270       # facing the client along the corridor
+wait 300
+signal placed
+waitsignal deployed 1 60
+tp -1431 -620 180 0          # the next room: out of the client's sentry's sight
+wait 300
+signal away
+waitsignal redeployed 1 60
+tp -1272 -20 -1035 270
+wait 300
+log drone C host throws a plain sentry
+give 0x0E                    # Laptop Gun
+equip 0x0E
+wait 2500
+btn rb                       # 2nd function: deploy as a sentry
+wait 1500
+look 270 -60
+trig 0 255 300
+wait 3000
+pos plain
+signal plain
+waitsignal done 1 120
+log drone-deploy: END

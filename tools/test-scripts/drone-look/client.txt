@@ -1,18 +1,14 @@
-# Scenario "drone-look", the client: throws a Laptop sentry (a drone, pd_temp_drone_model)
-# and lifts it. Runs after lobby-client.txt.
+# Scenario "drone-look", the client: deploys a Drone and lifts it. Runs after lobby-client.txt.
 
 pick 825FA2F8                # Ready
 signal ready-{copy}
 waitmenu none 120
 waitsignal inmatch 1 60
-cvar pd_temp_drone_model true
 tp -1055 -150 -1035 90       # facing the host
 waitsignal placed 1 30
-give 0x0E                    # Laptop Gun
-equip 0x0E
+give 0x46                    # the Drone
+equip 0x46
 wait 2500
-btn rb                       # 2nd function: deploy as a sentry
-wait 1500
 look 90 -75                  # steeply: it lands near the client, in the corridor
 trig 0 255 300               # throw it at the floor ahead
 wait 3000

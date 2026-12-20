@@ -86,6 +86,8 @@ bool PdXbowBoltTick(PPCContext& ctx, uint8_t* base, uint32_t prop, uint32_t obj)
 void PdTestPlayerTick(PPCContext& ctx, uint8_t* base);
 bool PdDroneMatrices(const uint8_t* base, uint32_t obj);
 void PdDroneFiring(uint8_t* base, uint32_t obj);
+uint32_t PdDroneTrigger(uint8_t* base, uint32_t trigger);
+uint32_t PdDroneDeployCheck(uint32_t weapon);
 void PdRicoShot(PPCContext& ctx, uint8_t* base);
 uint32_t PdRicoRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 double PdRicoStreamRange(const uint8_t* base, double range);
@@ -1699,6 +1701,15 @@ void PdHookDroneMatrices(PPCRegister& r11, PPCRegister& r31) {
 // autogun_tick before the owner sends its sentry's firing (0x82207B08, r31 = the object):
 // a drone never fires the sentry's own bullets (main.cpp PdDroneFiring).
 void PdHookDroneFiring(PPCRegister& r31) { PdDroneFiring(HookBase(), r31.u32); }
+
+// The thrown-projectile maker sub_821709E8 (this PC's throws, other PCs' replayed throws) at
+// its Laptop check (`cmplwi cr6,r11,14` at 0x82170B28; r11 = the weapon): the Drone makes a
+// sentry too (laptop_deploy builds it with the model its throw names: the CamSpy's).
+void PdHookDroneDeployCheck(PPCRegister& r11) { r11.u64 = PdDroneDeployCheck(r11.u32); }
+
+// bmove_process_input's call of bgun_tick_gameplay (0x820F4190; r3 = the trigger, just
+// loaded): the Drone's trigger is held back while its drone is out or cooling down.
+void PdHookDroneTrigger(PPCRegister& r3) { r3.u64 = PdDroneTrigger(HookBase(), r3.u32); }
 
 // ---- Test tools (pd_player.h) ------------------------------------------------------
 

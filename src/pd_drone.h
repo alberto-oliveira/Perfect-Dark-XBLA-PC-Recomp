@@ -30,8 +30,11 @@
 // name it in a packet.
 #pragma once
 
+#include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <map>
 #include <string>
 #include <vector>
@@ -136,7 +139,144 @@ struct Goal {
 };
 inline std::map<std::string, Goal> g_goal;
 
+// ---- The weapon ------------------------------------------------------------------------
+// Weapon 0x46 (a key card's number, solo only), made from the Laptop Gun (14: its model,
+// hand position, animations and ammo). Both its functions are our own copies of the
+// Laptop's deploy throw (its secondary), which
+//   - make the sentry with the CamSpy's model (projectilemodelnum = kModel),
+//   - keep the gun in the hand (no FUNCFLAG_DISCARDWEAPON: the Remote Turret's finding:
+//     the throw then takes one round from the clip, loadedammo[ammoindex]),
+//   - are named Patrol (primary) and Guard (secondary).
+// The chosen function is the drone's mode: only the owner's PC needs it (it alone decides
+// the moves), so it is never sent.
+// The game's throw code only makes a sentry for weapon 14: its Laptop check sees 14 for the
+// Drone (PdHookDroneDeployCheck), on every PC (a remote throw is replayed with the
+// thrower's weapon number and function).
+constexpr uint8_t kWeapon = 0x46;
+constexpr uint8_t kLaptop = 14;
+constexpr uint16_t kTextName = 0x4CDE;    // L_GUN_222 "Comms Rider" (solo only)
+constexpr uint16_t kTextPatrol = 0x4CDA;  // L_GUN_218 "Data Uplink" (solo only)
+constexpr uint16_t kTextGuard = 0x4CDB;   // L_GUN_219 "President Scanner" (solo only)
+inline const char* const kName = "Drone";
+inline const char* const kPatrolName = "Patrol";
+inline const char* const kGuardName = "Guard";
+
+constexpr uint32_t kDefPrimary = 0x14;     // weapondef functions[0]
+constexpr uint32_t kDefSecondary = 0x18;   // weapondef functions[1]
+constexpr uint32_t kFuncCopySize = 0x70;
+constexpr uint32_t kFuncName = 0x04;       // u16 text id
+constexpr uint32_t kFuncAmmoIndex = 0x07;  // s8
+constexpr uint32_t kFuncFlags = 0x10;      // u32
+constexpr uint32_t kThrowModel = 0x14;     // s32 funcdef_throw.projectilemodelnum
+constexpr uint32_t kFlagDiscardWeapon = 0x00040000;
+
+inline uint32_t g_func_patrol = 0;
+inline uint32_t g_func_guard = 0;
+
+template <typename Alloc>
+inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, Alloc alloc) {
+  const uint32_t def = pl::LoadU32(base, weapons_table + kWeapon * 4);
+  const uint32_t laptop = pl::LoadU32(base, weapons_table + kLaptop * 4);
+  const uint32_t deploy = laptop ? pl::LoadU32(base, laptop + kDefSecondary) : 0;
+  if (!def || !deploy) return;
+  const auto make = [&](uint16_t text) {
+    const uint32_t f = alloc(kFuncCopySize);
+    if (!f) return 0u;
+    std::memcpy(base + f, base + deploy, kFuncCopySize);
+    base[f + kFuncName] = uint8_t(text >> 8);
+    base[f + kFuncName + 1] = uint8_t(text);
+    base[f + kFuncAmmoIndex] = 0;  // the Laptop's bullets (ammos[0]): one round a throw, kept topped up
+    pl::StoreU32(base, f + kFuncFlags, pl::LoadU32(base, f + kFuncFlags) & ~kFlagDiscardWeapon);
+    pl::StoreU32(base, f + kThrowModel, kModel);
+    return f;
+  };
+  g_func_patrol = make(kTextPatrol);
+  g_func_guard = make(kTextGuard);
+  if (g_func_patrol) pl::StoreU32(base, def + kDefPrimary, g_func_patrol);
+  if (g_func_guard) pl::StoreU32(base, def + kDefSecondary, g_func_guard);
+}
+
+// ---- The rules (host settings, pd_drone_* in perfect_dark.toml) ------------------------
+// Distances in units (a player is ~200 tall), speeds in units a 60th of a second (a
+// running player covers ~6), damage in the game's units (8 = a player's full health).
+struct Rules {
+  float cooldown = 20.0f;        // seconds before a new drone after the last one went
+  float health = 6.0f;           // the drone's hit points
+  int patrol_radius = 500;       // how far from where it was deployed it patrols
+  int lock_range = 700;          // an enemy this close (and in sight) is locked on
+  int lose_range = 1100;         // a locked enemy this far away is lost
+  float chase_speed = 4.0f;      // while chasing
+  float patrol_speed = 8.0f;     // between patrol points
+  int guard_radius = 700;        // Guard: enemies this close to the owner are attacked
+  float stream_damage = 2.0f;    // Patrol's stream: damage a second
+  float blast_damage = 1.0f;     // Guard's blast: damage a pulse
+  float blast_interval = 0.8f;   // seconds between pulses
+};
+inline bool operator==(const Rules& a, const Rules& b) {
+  return std::memcmp(&a, &b, sizeof(Rules)) == 0;
+}
+inline bool operator!=(const Rules& a, const Rules& b) { return !(a == b); }
+inline Rules g_rules;
+
+// The host blob: [version], then u16s (big-endian) in the order of Rules; seconds, speeds
+// and damage x10.
+constexpr uint32_t kBlobKey = 0x44524E45;  // "DRNE"
+constexpr uint8_t kBlobVersion = 1;
+constexpr int kBlobValues = 11;
+
+inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
+  const auto x10 = [](float v) { return int32_t(v * 10.0f + 0.5f); };
+  const int32_t values[kBlobValues] = {x10(r.cooldown),     x10(r.health),       r.patrol_radius, r.lock_range,
+                                       r.lose_range,        x10(r.chase_speed),  x10(r.patrol_speed),
+                                       r.guard_radius,      x10(r.stream_damage), x10(r.blast_damage),
+                                       x10(r.blast_interval)};
+  std::vector<uint8_t> blob{kBlobVersion};
+  for (const int32_t v : values) {
+    const uint32_t u = uint32_t(std::clamp(v, 0, 0xFFFF));
+    blob.push_back(uint8_t(u >> 8));
+    blob.push_back(uint8_t(u));
+  }
+  return blob;
+}
+inline bool DecodeBlob(const std::vector<uint8_t>& blob, Rules* r) {
+  if (blob.size() < 1 + kBlobValues * 2 || blob[0] != kBlobVersion) return false;
+  const auto at = [&](int i) { return int32_t(blob[1 + i * 2] << 8 | blob[2 + i * 2]); };
+  r->cooldown = float(at(0)) / 10.0f;
+  r->health = float(at(1)) / 10.0f;
+  r->patrol_radius = at(2);
+  r->lock_range = at(3);
+  r->lose_range = at(4);
+  r->chase_speed = float(at(5)) / 10.0f;
+  r->patrol_speed = float(at(6)) / 10.0f;
+  r->guard_radius = at(7);
+  r->stream_damage = float(at(8)) / 10.0f;
+  r->blast_damage = float(at(9)) / 10.0f;
+  r->blast_interval = float(at(10)) / 10.0f;
+  return true;
+}
+
+// ---- This PC's own drone (the owner's side) --------------------------------------------
+enum class Mode : uint8_t { kPatrol = 0, kGuard = 1 };
+
+struct Mine {
+  uint32_t prop = 0, obj = 0;  // 0 = no drone out
+  Mode mode = Mode::kPatrol;
+  float cooldown_left = 0.0f;  // seconds until a new drone may be deployed
+  bool refused = false;        // the trigger is held on a refused deploy (one message a press)
+};
+inline Mine g_mine;
+
+// The HUD line (drawn on the UI thread: perfect_dark_app.h DrawDrone).
+inline std::atomic<bool> g_hud_on{false};         // this PC's player holds the Drone
+inline std::atomic<int> g_hud_mode{0};            // the selected function (Mode)
+inline std::atomic<bool> g_hud_out{false};        // its drone is out
+inline std::atomic<float> g_hud_cooldown{0.0f};   // seconds until a new one (0 = ready)
+inline std::atomic<float> g_hud_flash{0.0f};      // seconds left to show the "not ready" flash
+
 // Forget everything (a new level).
-inline void Reset() { g_goal.clear(); }
+inline void Reset() {
+  g_goal.clear();
+  g_mine = {};
+}
 
 }  // namespace pd::drone

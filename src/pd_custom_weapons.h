@@ -152,6 +152,13 @@ inline constexpr Weapon kList[] = {
     // model (make_phantom.py): first person 0x28F (mesh 0x290), third person and pickup 0x291
     // (mesh 0x292) as model 0x1A4 (a solo-only object, scale 409).
     {0x43, 0x18, 0x4CDC, "Phantom", 0, 0, 0, 0x18, 0x28F, 0x28F, 0x1A4, 0x291},
+    // The Drone (pd_drone.h): deploys a small flying drone (a Laptop sentry wearing the CamSpy's
+    // model) that patrols where it was deployed (primary, Patrol) or escorts its owner
+    // (secondary, Guard), and fires Laser-like beams at enemies. The Laptop Gun underneath
+    // (weapon 14: its model, animations and ammo), with two functions of its own
+    // (pd::drone::InstallFunctions). Number: a key card's (0x46, solo only); name: the Comms
+    // Rider's text (0x4CDE, solo only). Simulants don't use it (BotNever).
+    {0x46, 14, 0x4CDE, "Drone", 0, 0, 0, 14},
     // The Wraith Hands: what the ghost holds (pd_phantom.h), never a pickup and not in the
     // weapon slots. The Combat Knife underneath (0x1A): its slash, made the ghost's strong
     // punch. Number: a key card's (0x45, solo only); name: the Skedar Bomb's text (0x4CDD, solo
@@ -194,6 +201,10 @@ constexpr uint16_t kBotSecondaryGoal = 0x4000;
 inline bool BotPrimaryOnly(uint32_t number) {
   return number == 0x51 || number == 0x4F || number == 0x50 || number == 0x42 || number == 0x43 || number == 0x45;
 }
+
+// Simulants never use these (their row has no ammo goals, so botinv_tick never picks
+// either function): the Drone flies by its owner's PC only (pd_drone.h).
+inline bool BotNever(uint32_t number) { return number == 0x46; }
 
 // The weapon a simulant's code should take a custom weapon for (PdHookBotAs, at the
 // weapon checks of the simulant fire path: bot_tick_unpaused, chr_shoot). Not always the
@@ -573,6 +584,7 @@ inline void Install(uint8_t* base, Alloc alloc) {
       const uint16_t goals = uint16_t((base[bot_row + kBotAmmoGoals] << 8) | base[bot_row + kBotAmmoGoals + 1]);
       pd::weapons::StoreU16(base, bot_row + kBotAmmoGoals, uint16_t(goals & ~kBotSecondaryGoal));
     }
+    if (BotNever(w.number)) pd::weapons::StoreU16(base, bot_row + kBotAmmoGoals, 0);
     const int base_index = TableIndexOf(base, w.base);
     const uint32_t entry = g_entries + uint32_t(i) * pd::weapons::kWeaponEntrySize;
     if (g_entries && base_index >= 0) {

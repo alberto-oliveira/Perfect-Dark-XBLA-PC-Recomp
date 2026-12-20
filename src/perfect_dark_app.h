@@ -62,6 +62,7 @@
 #include "pd_swap.h"           // the Swap Mine: its charge and markers
 #include "pd_sniper.h"         // the sniper: its secondary's name
 #include "pd_phantom.h"        // the Phantom: the ghost's clock and souls, the soul sight
+#include "pd_drone.h"          // the Drone: its HUD line
 #include "pd_aim_sens.h"       // aim sensitivity: slower mouse turn while aiming / zoomed
 #include "pd_stages.h"         // pd_solo_stages: the solo mission stages as arenas
 #include "pd_custom_maps.h"    // custom maps: new stages in free test slots
@@ -5579,6 +5580,17 @@ class PerfectDarkApp : public rex::ReXApp {
       REXLOG_INFO("[custom] Phantom function: text 0x{:04X} = \"{}\"{}", t.tid, t.name,
                   ok ? "" : " FAILED (text id not loaded)");
     }
+    // The Drone's two functions (pd_drone.h): solo-only texts.
+    static const struct {
+      uint16_t tid;
+      const char* name;
+    } kDroneTexts[] = {{pd::drone::kTextPatrol, pd::drone::kPatrolName}, {pd::drone::kTextGuard, pd::drone::kGuardName}};
+    for (const auto& t : kDroneTexts) {
+      const std::string text = std::string(t.name) + "\n";
+      const bool ok = OverrideText(mem, t.tid, text.c_str());
+      REXLOG_INFO("[custom] Drone function: text 0x{:04X} = \"{}\"{}", t.tid, t.name,
+                  ok ? "" : " FAILED (text id not loaded)");
+    }
   }
 
   static void OverrideLobbyLabels(rex::memory::Memory* mem) {
@@ -7356,6 +7368,39 @@ class PerfectDarkApp : public rex::ReXApp {
   //     a small mark over every other player, through walls.
   //   - Everyone else sees "A GHOST WALKS: <name>  42 s" and a mark over the ghost.
   //   - A note under the box for a moment ("Haunted by ...", "SOUL 1/2", "CURED!").
+  // The Drone's HUD line (pd_drone.h), while this PC's player holds it: the selected function
+  // and whether a drone is out, or the seconds until a new one. A refused deploy flashes it.
+  static void DrawDrone() {
+    namespace dr = pd::drone;
+    if (!dr::g_hud_on.load()) return;
+    ImGuiIO& io = ImGui::GetIO();
+    const PictureRect pic = PicturePixels(io);
+    const float scale = pic.h / 720.0f;
+    ImFont* font = ImGui::GetFont();
+    ImDrawList* draw = ImGui::GetForegroundDrawList();
+    const float cooldown = dr::g_hud_cooldown.load();
+    const bool out = dr::g_hud_out.load();
+    const bool flash = dr::g_hud_flash.load() > 0.0f && std::fmod(float(ImGui::GetTime()), 0.3f) < 0.15f;
+    char text[96];
+    const char* mode = dr::g_hud_mode.load() ? "GUARD" : "PATROL";
+    if (out) {
+      std::snprintf(text, sizeof(text), "DRONE  %s  -  OUT", mode);
+    } else if (cooldown > 0.0f) {
+      std::snprintf(text, sizeof(text), "DRONE  %s  -  READY IN %.0f s", mode, std::ceil(cooldown));
+    } else {
+      std::snprintf(text, sizeof(text), "DRONE  %s  -  READY", mode);
+    }
+    const float size = 20.0f * scale;
+    const ImU32 amber = IM_COL32(255, 190, 70, 240), dusk = IM_COL32(30, 20, 8, 190), red = IM_COL32(255, 90, 80, 255);
+    const ImVec2 extent = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text);
+    const ImVec2 pad(12.0f * scale, 5.0f * scale);
+    const ImVec2 min(pic.x + (pic.w - extent.x) * 0.5f - pad.x, pic.y + pic.h - 110.0f * scale);
+    const ImVec2 max(min.x + extent.x + pad.x * 2.0f, min.y + extent.y + pad.y * 2.0f);
+    draw->AddRectFilled(min, max, dusk, 5.0f * scale);
+    draw->AddRect(min, max, flash ? red : amber, 5.0f * scale, 0, 2.0f * scale);
+    draw->AddText(font, size, ImVec2(min.x + pad.x, min.y + pad.y), flash ? red : amber, text);
+  }
+
   static void DrawPhantom() {
     namespace ph = pd::phantom;
     const float left = ph::g_hud_left.load();
@@ -11548,6 +11593,7 @@ inline void PerfectDarkInputTracker::OnDraw(ImGuiIO& /*io*/) {
   PerfectDarkApp::TickGiveUpKey(app_ && app_->HasWindowFocus());
   PerfectDarkApp::DrawSwap();
   PerfectDarkApp::DrawPhantom();
+  PerfectDarkApp::DrawDrone();
   PerfectDarkApp::TickFacePick(app_ && app_->HasWindowFocus());
   PerfectDarkApp::DrawFacePick();
   PerfectDarkApp::TickControllerPrompts();

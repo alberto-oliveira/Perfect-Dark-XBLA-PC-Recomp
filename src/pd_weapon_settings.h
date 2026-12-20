@@ -234,6 +234,20 @@ inline const std::vector<Section>& Sections() {
            {"pd_phantom_ray_length", "The length of an orb's ray, units (this PC only).", false, {"Ray length", 20, 2000, 20, ""}},
            {"pd_phantom_ray_width", "The width of an orb's ray, % of the Laser's beam (this PC only).", false, {"Ray width", 50, 2000, 25, "%"}},
        }},
+      {"Drone",
+       {
+           {"pd_drone_cooldown", "Seconds before a new drone can be deployed after the last one went.", true, {"Cooldown", 0, 300, 1, "s"}},
+           {"pd_drone_health", "The drone's hit points (8 = a player's full health).", true, {"Drone health", 0.5, 100, 0.5, ""}},
+           {"pd_drone_patrol_radius", "Patrol: how far from where it was deployed the drone patrols, units.", true, {"Patrol radius", 100, 3000, 50, ""}},
+           {"pd_drone_lock_range", "An enemy this close (and in sight) is locked on, units.", true, {"Lock range", 100, 5000, 50, ""}},
+           {"pd_drone_lose_range", "A locked enemy this far away is lost, units.", true, {"Lose range", 100, 8000, 50, ""}},
+           {"pd_drone_chase_speed", "Chase speed, units a 60th of a second (a running player: about 6).", true, {"Chase speed", 0.5, 20, 0.5, ""}},
+           {"pd_drone_patrol_speed", "Patrol speed between its points, units a 60th of a second.", true, {"Patrol speed", 0.5, 30, 0.5, ""}},
+           {"pd_drone_guard_radius", "Guard: enemies this close to the drone's owner are attacked, units.", true, {"Guard radius", 100, 5000, 50, ""}},
+           {"pd_drone_stream_damage", "Patrol fires a stream (as the Laser's): damage a second (8 = full health; the Laser's: 6).", true, {"Stream damage", 0, 50, 0.5, "/s"}},
+           {"pd_drone_blast_damage", "Guard fires blasts (as the Laser's pulse): damage a pulse (the Laser's: 1).", true, {"Blast damage", 0, 50, 0.5, ""}},
+           {"pd_drone_blast_interval", "Seconds between Guard's blasts.", true, {"Blast interval", 0.1, 10, 0.1, "s"}},
+       }},
       // Not a weapon, but host settings of the same kind (src/pd_sims.h).
       {"Simulant behaviours",
        {
