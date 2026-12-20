@@ -1,0 +1,114 @@
+# Scenario "mechanics-handson" (the mechanics probes, steps 3-13: the user's check by hand):
+# 2 copies, Felicity. Runs after lobby-host.txt. The user plays the HOST (monitor 2); the
+# client (monitor 3) is only a target and a shooter. Nothing waits for a key: the effects
+# come on a timer, in this order (about 4 minutes, a gap of a few seconds between them).
+# The host is moved by `tp` before the steps that need a place (size, homing, seal).
+#
+#   1  launch you (vy 12)                        2  low gravity x0.3 for 10 s, launched inside
+#   3  slow x0.4 for 8 s (walk around)           4  inverted mouse for 6 s
+#   5  gun jam for 5 s (hold fire)               6  blind for 4 s
+#   7  shield +2                                 8  hurt zone for 6 s
+#   9  blackout of the rooms around you, 10 s   10  three ricochets: on you, right, behind
+#  11  smoke types 5, 6, 10 in front of you     12  the client small, then big (you face it)
+#  13  the client launched                      14  chain hit: you -> the client (its window flashes red)
+#  15  radar decoy where the client stood       16  two homing bolts at you (stand still): the
+#      shooter's PC decides the hit; on yours the bolt swerves near you and flies off (known)
+#  17  doors sealed for 10 s (press Use on them), then they open
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+give 2                       # Falcon 2, for the jam
+equip 2
+signal inmatch
+waitsignal placed 1 30
+wait 5000
+
+log mh 1 launch
+cvar pd_temp_launch Zqhost,12
+wait 6000
+log mh 2 low gravity
+cvar pd_temp_zone 1,300,10,0.3,Zqhost
+wait 1000
+cvar pd_temp_launch Zqhost,8
+wait 12000
+log mh 3 slow
+cvar pd_temp_zone 2,300,8,0.4,Zqhost
+wait 12000
+log mh 4 invert
+cvar pd_temp_status 1,6,0,Zqhost
+wait 10000
+log mh 5 jam
+cvar pd_temp_status 2,5,0,Zqhost
+wait 9000
+log mh 6 blind
+cvar pd_temp_status 3,4,0,Zqhost
+wait 8000
+log mh 7 shield
+cvar pd_temp_status 4,0,2,Zqhost
+wait 6000
+log mh 8 hurt
+cvar pd_temp_zone 3,300,6,0.5,Zqhost
+wait 10000
+pos after-hurt
+log mh 9 blackout
+cvar pd_temp_zone 4,300,10,1,Zqhost
+wait 14000
+log mh 10 sounds
+cvar pd_temp_sound 0x80B0,Zqhost
+wait 2500
+cvar pd_temp_sound 0x80B1,Zqhost,200,0
+wait 2500
+cvar pd_temp_sound 0x80B2,Zqhost,0,-200
+wait 5000
+log mh 11 smoke 5
+cvar pd_temp_smoke 5,Zqhost,150
+wait 9000
+log mh 11 smoke 6
+cvar pd_temp_smoke 6,Zqhost,150
+wait 9000
+log mh 11 smoke 10
+cvar pd_temp_smoke 10,Zqhost,150
+wait 16000
+
+log mh 12 size
+tp near Zqclient 300
+wait 1500
+cvar pd_temp_status 5,6,0.5,Zqclient
+wait 7000
+cvar pd_temp_status 5,6,1.5,Zqclient
+wait 8000
+log mh 13 launch the client
+cvar pd_temp_launch Zqclient,12
+wait 7000
+log mh 14 chain
+tp near Zqclient 300
+wait 1000
+cvar pd_temp_chain Zqhost,500,1,3   # the chain starts at you (this PC never hits its own player) and jumps to the client
+wait 5000
+pos after-chain
+log mh 15 decoy
+cvar pd_temp_zone 6,50,12,1,Zqclient
+wait 300
+signal decoy
+wait 14000
+
+log mh 16 homing
+tp -1272 -20 -1035 0
+cvar pd_temp_homing Zqhost,8,30
+signal homing
+waitsignal shot 1 60
+wait 4000
+pos after-homing
+cvar pd_temp_homing Zqhost,0
+
+log mh 17 seal
+tp -1431 -620 180 0
+wait 500
+cvar pd_temp_zone 5,400,10,1,Zqhost
+wait 12000
+signal done
+log mechanics-handson: END of the tour, play freely
