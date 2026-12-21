@@ -7,6 +7,8 @@
 #   the TEMP positions keep a room (never -1) and heights that vary (patrol in X/Y/Z).
 #   Then the client comes into the corridor: "locks on", "blast at <client's gamertag>",
 #   and the blasts drawn on both PCs at the same spot (screenshots).
+# Walls: every "TEMP gap" (the nearest wall each second) 20 or more: the body never sinks
+#   into a wall (pd_drone_temp_noclear true shows the old flight: gaps under 10).
 
 cvar pd_drone_lock_range 2000
 cvar pd_drone_lose_range 2500

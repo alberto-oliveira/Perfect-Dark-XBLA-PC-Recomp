@@ -7216,6 +7216,7 @@ REXCVAR_DEFINE_DOUBLE(pd_drone_blast_interval, 1.5, "PerfectDark", "Drone: Guard
 REXCVAR_DEFINE_BOOL(pd_drone_sees_cloaked, true, "PerfectDark",
                     "Drone: it sees cloaked players (a Chameleon holder); false = they are hidden from it");
 REXCVAR_DEFINE_INT32(pd_drone_blast_accuracy, 60, "PerfectDark", "Drone: % of Guard's blasts that hit");
+REXCVAR_DEFINE_BOOL(pd_drone_temp_noclear, false, "PerfectDark", "TEMP_DRONE: no push out of walls (to compare)");
 REXCVAR_DEFINE_BOOL(pd_drone_temp_sweep, false, "PerfectDark", "TEMP_DRONE: log one-way sight lines around the drone every 5 s");
 
 namespace {
@@ -7914,6 +7915,68 @@ bool PdDroneSees(PPCContext& ctx, uint8_t* base, const pd::player::Vec& from, co
   return PdSwapLineClear(ctx, base, from, to, kSwapCdWalls) && PdSwapLineClear(ctx, base, to, from, kSwapCdWalls);
 }
 
+// How far from `from` along the unit direction `dir` the first wall or door is, up to
+// `reach` (reach = none that close). Tested both ways, as PdDroneSees: from the drone's side
+// the game's test can miss a wall of the rooms beyond. The hit point is the game's
+// (cd_get_obstacle_pos); an end point in no room at all counts as a wall at `reach`.
+float PdDroneWallDist(PPCContext& ctx, uint8_t* base, const pd::player::Vec& from, const pd::player::Vec& dir,
+                      float reach) {
+  namespace pl = pd::player;
+  const pl::Vec to{from.x + dir.x * reach, from.y + dir.y * reach, from.z + dir.z * reach};
+  for (int way = 0; way < 2; ++way) {
+    const pl::Vec& a = way == 0 ? from : to;
+    const pl::Vec& b = way == 0 ? to : from;
+    const RicoScratch s(ctx);
+    const uint32_t rooms = RicoSafeRooms(base, s, RicoRoomsAt(ctx, base, s, {a.x, a.y, a.z}));
+    if (pl::LoadS16(base, rooms) < 0) {
+      if (way == 0) return 0.0f;  // the drone itself in no room: inside a wall
+      return reach * 0.999f;      // the far end in no room: a wall just about there
+    }
+    RicoStoreVec(base, s.from, {a.x, a.y, a.z});
+    RicoStoreVec(base, s.to, {b.x, b.y, b.z});
+    PPCContext call = ctx;
+    call.r1.u64 = s.Stack();
+    call.r3.u64 = s.from;
+    call.r4.u64 = rooms;
+    call.r5.u64 = s.to;
+    call.r6.u64 = kSwapCdWalls;
+    sub_820E4E88(call, base);  // cd_test_los_oobok_findclosest_autoflags: 0 = it hit something
+    if (call.r3.s32 != 0) continue;
+    call.r3.u64 = s.hit;
+    call.r4.u64 = 0;
+    call.r5.u64 = 0;
+    sub_820DDDC0(call, base);  // cd_get_obstacle_pos
+    const pl::Vec hit = pl::LoadVec(base, s.hit);
+    const float d = (hit.x - from.x) * dir.x + (hit.y - from.y) * dir.y + (hit.z - from.z) * dir.z;
+    return std::clamp(d, 0.0f, reach);
+  }
+  return reach;
+}
+
+// Keeps the drone's body out of walls and doors: in 10 directions around its centre (the 4
+// sides, the 4 diagonals, up, down) a wall closer than its radius pushes it back out, as
+// far as it went in. The flight's own step test only looks ahead of the centre, so its
+// sides (the CamSpy is ~50 across at kDrawScale) and its bob could sink into a wall.
+pd::player::Vec PdDroneKeepClear(PPCContext& ctx, uint8_t* base, const pd::player::Vec& pos) {
+  namespace pl = pd::player;
+  namespace dr = pd::drone;
+  static const float kD = 0.7071068f;
+  static const pl::Vec dirs[10] = {{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}, {kD, 0, kD},
+                                   {kD, 0, -kD}, {-kD, 0, kD}, {-kD, 0, -kD}, {0, 1, 0}, {0, -1, 0}};
+  if (REXCVAR_GET(pd_drone_temp_noclear)) return pos;  // TEMP_DRONE: the old flight, to compare
+  pl::Vec push{};
+  for (const pl::Vec& dir : dirs) {
+    const float radius = dir.y != 0.0f ? dr::kClearUpDown : dr::kClearSide;
+    const float d = PdDroneWallDist(ctx, base, pos, dir, radius);
+    if (d >= radius) continue;
+    push = {push.x - dir.x * (radius - d), push.y - dir.y * (radius - d), push.z - dir.z * (radius - d)};
+  }
+  // At most kClearSide a frame: a drone wedged between two walls is not thrown across a room.
+  const float n = std::sqrt(push.x * push.x + push.y * push.y + push.z * push.z);
+  if (n > dr::kClearSide) push = {push.x / n * dr::kClearSide, push.y / n * dr::kClearSide, push.z / n * dr::kClearSide};
+  return {pos.x + push.x, pos.y + push.y, pos.z + push.z};
+}
+
 // Where the drone keeps itself in Guard: above the owner's head (kGuardHeight over their
 // floor, lower under a low ceiling), a little behind them.
 pd::player::Vec PdDroneGuardPoint(PPCContext& ctx, uint8_t* base, uint32_t owner_chr) {
@@ -7927,9 +7990,14 @@ pd::player::Vec PdDroneGuardPoint(PPCContext& ctx, uint8_t* base, uint32_t owner
   const pl::Vec chest{feet.x, feet.y + 120.0f, feet.z};
   for (const float h : {dr::kGuardHeight, dr::kGuardHeight - 30.0f, dr::kGuardHeight - 60.0f}) {
     // Room for the drone there (its top 30 above): the line from the chest stays clear.
-    if (PdDroneSees(ctx, base, chest, {x, feet.y + h + 30.0f, z})) return {x, feet.y + h, z};
+    // Out of the walls too: behind an owner backed up to a wall, the point is in the wall.
+    if (PdDroneSees(ctx, base, chest, {x, feet.y + h + 30.0f, z})) {
+      pl::Vec p{x, feet.y + h, z};
+      for (int i = 0; i < 3; ++i) p = PdDroneKeepClear(ctx, base, p);
+      return p;
+    }
   }
-  return {feet.x, feet.y + dr::kGuardHeight - 60.0f, feet.z};
+  return PdDroneKeepClear(ctx, base, {feet.x, feet.y + dr::kGuardHeight - 60.0f, feet.z});
 }
 
 // Is a chr dying or dead? A simulant's action says so (pd_chr.h IsDown); a player's chr
@@ -8305,6 +8373,27 @@ void PdDroneBrainTick(PPCContext& ctx, uint8_t* base, float dt60) {
       }
     }
     b.pos = {b.pos.x + b.vel.x * dt60, b.pos.y + b.vel.y * dt60, b.pos.z + b.vel.z * dt60};
+    const pl::Vec kept = PdDroneKeepClear(ctx, base, b.pos);
+    if (PdDroneDist(kept, b.pos) > 0.5f) {
+      static float said = 0.0f;  // TEMP_DRONE: pushes out of walls, at most one line a second
+      if ((said -= dt) <= 0.0f) {
+        said = 1.0f;
+        REXLOG_INFO("[drone] TEMP kept clear: {:.0f} {:.0f} {:.0f} -> {:.0f} {:.0f} {:.0f}", b.pos.x, b.pos.y,
+                    b.pos.z, kept.x, kept.y, kept.z);
+      }
+      b.pos = kept;
+    }
+    static float gap_due = 1.0f;  // TEMP_DRONE: the nearest wall each second (under ~20: in it)
+    static float gap_min = 1e9f;
+    static const float kD = 0.7071068f;
+    static const pl::Vec gap_dirs[10] = {{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}, {kD, 0, kD},
+                                         {kD, 0, -kD}, {-kD, 0, kD}, {-kD, 0, -kD}, {0, 1, 0}, {0, -1, 0}};
+    for (const pl::Vec& dir : gap_dirs) gap_min = std::min(gap_min, PdDroneWallDist(ctx, base, b.pos, dir, 60.0f));
+    if ((gap_due -= dt) <= 0.0f) {
+      gap_due = 1.0f;
+      REXLOG_INFO("[drone] TEMP gap {:.0f} (nearest wall over the last second)", gap_min);
+      gap_min = 1e9f;
+    }
   }
   // Face its target; else the way it flies, when it flies; else (Guard) where the owner looks.
   if (b.target) {

@@ -507,6 +507,8 @@ constexpr float kScanSeconds = 0.25f;    // how often it looks for a target
 constexpr float kLoseSeconds = 3.0f;     // a target out of sight this long is lost
 constexpr float kKeepAway = 150.0f;      // the distance it keeps from its target
 constexpr float kBody = 25.0f;          // how far ahead of a step it must be clear (its size)
+constexpr float kClearSide = 32.0f;     // PdDroneKeepClear: walls kept this far from its centre, sideways
+constexpr float kClearUpDown = 24.0f;   // and above and below (its bob is kBobHeight)
 constexpr float kAimHeight = 0.7f;       // of a body's height: where it looks at (the chest)
 // Guard: it follows its owner, just above their head and a little behind them. While the
 // owner is out of sight it flies along the trail of where they went (a point every

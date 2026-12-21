@@ -283,3 +283,13 @@ The user liked the drone's look. Found:
 
 Open: the drone-walls lock 1400 away from room 13 down into room 11 is clear both ways too:
 probably a real view across Felicity's hall.
+
+### Fourth hands-on (2026-12-20): it clipped into walls
+
+All good but for the drone sinking into walls. Its flight line-tested only one line ahead
+of its centre (its sides, ~50 across, and its bob were not), and from its own side only.
+Now `PdDroneKeepClear` (main.cpp) measures the nearest wall in 10 directions (4 sides, 4
+diagonals, up, down; each line both ways, the hit from cd_get_obstacle_pos) and pushes it
+out to kClearSide 32 / kClearUpDown 24, every frame and on the Guard point (behind an owner
+backed up to a wall). drone-walls with a TEMP nearest-wall log: old flight 9 s of 54 within
+20 of a wall (3 under 10), new flight none.
