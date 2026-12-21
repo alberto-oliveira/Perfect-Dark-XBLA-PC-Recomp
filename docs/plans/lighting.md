@@ -221,6 +221,32 @@ The probe's mode 3 grown into a real pass:
   - the Longshot's scope and the pause menu, with AO on (both must be unchanged);
   - the GPU-time lines read for the cost at Render Scale 1 and 2.
 
+**Done 2026-12-21.**
+- **Built:** `src/pd_lighting.h` (the levels, and the strength handed from the game thread
+  to the renderer), `ao_pass` in `pd_native_gpu.cpp`, `pd_light_ao` with a Settings >
+  Graphics row after Black Level, and `PdLightFrame` in `main.cpp`.
+- **Pass A** (half size, R16G16 float): the occlusion and the distance.
+- **Pass B** (full size): a depth-aware 4x4 blur of A, multiplied onto the world just
+  before the depth-clearing quad.
+- **Guards** (game thread): none outside a match, in a zoomed view (fovy < 59) or a vision
+  mode; half under Night/Blackout. A value older than 250 ms counts as Off, so the menus
+  and lobby get none.
+- **Tuned on Villa:** radius 2 near-plane units (about 60 world units), at most 40 pixels
+  (at 720p, scaled with the Render Scale), factor 3 (High) / 1.8 (Low), bias 0.1.
+  - It gives soft lines in corners and creases, under eaves, and around crates and a
+    character standing at a wall.
+  - With a 64-pixel cap and a looser falloff, a character got a body-wide halo on the wall.
+- **Cost:** 0.28 ms GPU at 1280x720 with 4x MSAA (A 0.14, B 0.135). With the wide
+  64-pixel radius it was 1 ms: the texture cache suffers.
+- **Special views:** the scope and the Farsight log "zoomed" / "vision mode" and look as
+  without AO; the pause menu is clean.
+- **Not done:**
+  - Render Scale 2 was not measured.
+  - Vulkan is untested; its shader goes through the same compile path as the probe's.
+  - The new Settings row's look is left for the hands-on (no scenario opens that menu).
+- **TEMP_LIGHT:** `gpu_native_ao_radius/_power/_bias/_show`, the `light ao A/B` profile
+  marks, and the `[light] ao:` and `ao pass` lines.
+
 ### 5. Shadow Lift (output pass, local setting)
 - The output pass already does Vivid Colours and Black Level (which crushes blacks). A
   "lift" is the other way: it raises the dark end with a soft curve, so muddy rooms read

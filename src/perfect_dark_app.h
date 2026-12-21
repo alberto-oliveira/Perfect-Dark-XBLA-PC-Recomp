@@ -53,6 +53,7 @@
 #include "pd_test_script.h"  // test pipe: signals between copies, wait timeouts
 #include "pd_native_vk_out.h"  // Graphics API: pd::native_vk::VulkanUsable
 #include "pd_update.h"         // Check for Updates
+#include "pd_lighting.h"       // Settings > Graphics: Ambient Occlusion
 #include "pd_handicap.h"       // pd_handicaps: online handicaps by gamertag
 #include "pd_weapons.h"        // pd_mp_weapons: weapon slots 7-16, shuffled respawns
 #include "pd_custom_weapons.h"  // new weapons under borrowed weapon numbers
@@ -9346,12 +9347,17 @@ class PerfectDarkApp : public rex::ReXApp {
           WriteGuestBytes(mem, aim_sens_strings_ + 32 + uint32_t(i) * 16, text.c_str(), text.size() + 1);
         }
       }
-      if (!color_strings_) color_strings_ = mem->SystemHeapAlloc(64 + kColorLevels * 16);
+      if (!color_strings_) color_strings_ = mem->SystemHeapAlloc(kColorValues + kColorLevels * 16 + pd::light::kAoLevels * 16);
       if (color_strings_) {
         WriteGuestBytes(mem, color_strings_, "Vivid Colours\n", 15);
         WriteGuestBytes(mem, color_strings_ + 32, "Black Level\n", 13);
+        WriteGuestBytes(mem, color_strings_ + 64, "Ambient Occlusion\n", 19);
+        for (int i = 0; i < pd::light::kAoLevels; ++i) {
+          const std::string text = std::string(pd::light::kAoNames[i]) + "\n";
+          WriteGuestBytes(mem, color_strings_ + kAoValues + uint32_t(i) * 16, text.c_str(), text.size() + 1);
+        }
         for (int i = 0; i < kColorLevels; ++i) {
-          WriteGuestBytes(mem, color_strings_ + 64 + uint32_t(i) * 16, kColorLevelNames[i],
+          WriteGuestBytes(mem, color_strings_ + kColorValues + uint32_t(i) * 16, kColorLevelNames[i],
                           strlen(kColorLevelNames[i]) + 1);
         }
       }
@@ -9634,6 +9640,7 @@ class PerfectDarkApp : public rex::ReXApp {
         {"Sharpness", &PdLabelSharpness, &PdSharpnessMenuHandler, 0, 0},
         {"Vivid Colours", &PdColorLabel<0>, &PdColorMenuHandler<0>, 0, 0},
         {"Black Level", &PdColorLabel<1>, &PdColorMenuHandler<1>, 0, 0},
+        {"Ambient Occlusion", &PdColorLabel<2>, &PdColorMenuHandler<2>, 0, 0},
         {"Show FPS", &PdLabelShowFps, &PdShowFpsMenuHandler, 0, 0},
         {"Graphics API", &PdLabelApi, &PdApiMenuHandler, 0, 0},
     };
@@ -11338,7 +11345,10 @@ class PerfectDarkApp : public rex::ReXApp {
   static constexpr double kBlackLevel[kColorLevels] = {0.0, 0.02, 0.04, 0.07};
   static constexpr const char* kColorLevelNames[kColorLevels] = {"Off\n", "Light\n", "Normal\n",
                                                                  "Heavy\n"};
-  static inline uint32_t color_strings_ = 0;  // guest: 2 labels (32 bytes), 4 values (16 bytes)
+  // Also here: Ambient Occlusion (pd_light_ao, pd_lighting.h), Off / Low / High, this PC only.
+  static inline uint32_t color_strings_ = 0;  // guest: 3 labels (32 bytes), 4 + 3 values (16 bytes)
+  static constexpr uint32_t kColorValues = 96;                     // the colour levels' names
+  static constexpr uint32_t kAoValues = kColorValues + 4 * 16;     // the AO levels' names
 
   static double CvarDouble(const char* name, double fallback) {
     const std::string v = rex::cvar::GetFlagByName(name);
@@ -11376,7 +11386,17 @@ class PerfectDarkApp : public rex::ReXApp {
     REXLOG_INFO("[color] Black Level {}", index);
   }
 
-  // Same op protocol as PdResolutionMenuHandler; which = 0 Vivid, 1 Black Level.
+  static int AoIndex() {
+    return std::clamp(std::atoi(rex::cvar::GetFlagByName("pd_light_ao").c_str()), 0, pd::light::kAoLevels - 1);
+  }
+  static void ApplyAoIndex(int index) {
+    if (index < 0 || index >= pd::light::kAoLevels) return;
+    rex::cvar::SetFlagByName("pd_light_ao", std::to_string(index));
+    SavePcSettings();
+    REXLOG_INFO("[light] Ambient Occlusion {}", pd::light::kAoNames[index]);
+  }
+
+  // Same op protocol as PdResolutionMenuHandler; which = 0 Vivid, 1 Black Level, 2 Ambient Occlusion.
   template <int which>
   static void PdColorLabel(PPCContext& ctx, uint8_t*) {
     ctx.r3.u64 = color_strings_ + uint32_t(which) * 32;
@@ -11390,25 +11410,28 @@ class PerfectDarkApp : public rex::ReXApp {
     uint32_t ret = 0;
     switch (op) {
       case 1:
-        if (mem) WriteGuestU32(mem, data, uint32_t(kColorLevels));
+        if (mem) WriteGuestU32(mem, data, uint32_t(which == 2 ? pd::light::kAoLevels : kColorLevels));
         break;
       case 3: {
         uint32_t i = mem ? ReadGuestU32(mem, data) : 0;
-        if (i >= uint32_t(kColorLevels)) i = 0;
-        ret = color_strings_ + 64 + i * 16;
+        if (i >= uint32_t(which == 2 ? pd::light::kAoLevels : kColorLevels)) i = 0;
+        ret = color_strings_ + (which == 2 ? kAoValues : kColorValues) + i * 16;
         break;
       }
       case 6: {
         const int i = mem ? int(ReadGuestU32(mem, data)) : 0;
         if (which == 0) {
           ApplyVividIndex(i);
-        } else {
+        } else if (which == 1) {
           ApplyBlackLevelIndex(i);
+        } else {
+          ApplyAoIndex(i);
         }
         break;
       }
       case 7:
-        if (mem) WriteGuestU32(mem, data, uint32_t(which == 0 ? VividIndex() : BlackLevelIndex()));
+        if (mem)
+          WriteGuestU32(mem, data, uint32_t(which == 0 ? VividIndex() : which == 1 ? BlackLevelIndex() : AoIndex()));
         break;
       default:
         break;

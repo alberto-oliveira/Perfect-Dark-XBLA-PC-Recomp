@@ -1,0 +1,97 @@
+# Scenario "light-ao" (2 copies, no simulants; lighting step 4): the Ambient Occlusion.
+# -Vars stage=<n>,x,y,z,th,verta (a spot and a view: corners, the ground under a crate;
+# 0,0,0,0 keeps the spawn). The host shoots that view with pd_light_ao Off, Low and High
+# and the occlusion itself (TEMP gpu_native_ao_show), GPU-times one frame, then shoots the
+# client against a wall (Off / High), the Longshot's scope, the Farsight and the pause menu
+# (all with High: the scope and the Farsight must look as with Off).
+# Read: "[light] ao ready", "[light] ao: drawn / zoomed / vision mode", "[light] ao pass",
+# the profile's "light ao" op; shots ao-<stage>-*.png. Runs after lobby-host.txt.
+
+cvar pd_light_ao 0
+cvar gpu_native_ao_show 0
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 {stage}
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 90
+waitstage {stage} 60
+wait 3000
+tp {x} {y} {z} {th}
+wait 1500
+look {th} {verta}
+wait 500
+shot ao-{stage}-view-off
+cvar pd_light_ao 1
+wait 400
+shot ao-{stage}-view-low
+cvar pd_light_ao 2
+wait 400
+shot ao-{stage}-view-high
+cvar gpu_native_ao_show 1
+wait 400
+shot ao-{stage}-view-show
+# TEMP_LIGHT: the radius and the darkening, swept (shown as grey).
+cvar gpu_native_ao_radius 3
+wait 300
+shot ao-{stage}-view-show-r3
+cvar gpu_native_ao_radius 2
+cvar gpu_native_ao_power 4
+wait 300
+shot ao-{stage}-view-show-p4
+cvar gpu_native_ao_show 0
+wait 300
+shot ao-{stage}-view-high-p4
+cvar gpu_native_ao_power 3
+cvar gpu_native_ao_show 0
+cvar gpu_native_profile_frame -1
+wait 1000
+# The client against a wall.
+signal host-look
+waitsignal client-placed 1 30
+tp near Zqclient 220
+face Zqclient
+wait 800
+cvar pd_light_ao 0
+wait 400
+shot ao-{stage}-chr-off
+cvar pd_light_ao 2
+wait 400
+shot ao-{stage}-chr-high
+cvar gpu_native_ao_show 1
+wait 300
+shot ao-{stage}-chr-show
+cvar gpu_native_ao_show 0
+# Special views, with High on.
+give 0x42                        # the Longshot
+equip 0x42
+wait 2500
+trig 255 0 2500                  # its scope
+wait 1500
+shot ao-{stage}-scope
+wait 1500
+give 0x16                        # the Farsight
+equip 0x16
+wait 2500
+trig 255 0 2500
+wait 1500
+shot ao-{stage}-farsight
+wait 1500
+btn start 200                    # the pause menu
+wait 1500
+shot ao-{stage}-pause
+btn start 200
+wait 1000
+cvar pd_light_ao 0
+log light-ao: done
+signal ao-done
+wait 1500

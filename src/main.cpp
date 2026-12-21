@@ -29,6 +29,7 @@
 #include "pd_net_msg.h"         // the custom network message
 #include "pd_drone.h"           // the Drone
 #include "pd_atmosphere.h"      // map atmospheres: Dusk, Night, Blackout, Fog
+#include "pd_lighting.h"        // lighting: ambient occlusion (renderer settings)
 
 #include <bit>
 #include <rex/chrono/clock.h>
@@ -156,6 +157,10 @@ REXCVAR_DEFINE_INT32(pd_light_looks, 0, "PerfectDark",
                      "Stage Looks: 0 Classic, 1 Enhanced (each arena gets a far haze in its sky's colour; only "
                      "with no atmosphere on) [host]")
     .range(0, 1);
+REXCVAR_DEFINE_INT32(pd_light_ao, 0, "PerfectDark",
+                     "Ambient Occlusion: corners and the ground under things darkened a little: 0 Off, 1 Low, "
+                     "2 High (this PC only)")
+    .range(0, 2);
 // TEMP_LIGHT: a Stage Look's tuning, live, over the stage's line in pd::atmo::kStageLooks
 // (-1 = the line's own value).
 REXCVAR_DEFINE_INT32(pd_temp_light_look_rgb, -1, "PerfectDark", "TEMP_LIGHT: the Stage Look's haze colour, 0xRRGGBB");
@@ -7115,6 +7120,32 @@ bool MechBotTeleport(PPCContext& ctx, uint8_t* base, uint32_t chr, const pd::mec
 }
 }  // namespace
 
+// Once a frame in a match, on this PC's player's turn: how strong the renderer's ambient
+// occlusion may be this frame (pd_lighting.h). None in a zoomed view (its radius is made
+// for the normal field of view, and a scope is a picture of its own) or a vision mode
+// (night vision, IR, the X-ray); half under Night or Blackout, which stay dark.
+void PdLightFrame(uint8_t* base) {
+  namespace pl = pd::player;
+  namespace light = pd::light;
+  float strength = light::AoStrength(REXCVAR_GET(pd_light_ao));
+  int why = strength > 0.0f ? light::kAoDrawn : light::kAoOff;
+  const uint32_t me = pl::Player(base, 0);
+  if (why == light::kAoDrawn && (pl::LoadU32(base, pl::kGVars + 1336) == 0 || !me)) why = light::kAoNoMatch;
+  if (why == light::kAoDrawn && pd::sniper::ViewFovY(base, me) < 59.0f) why = light::kAoZoomed;
+  if (why == light::kAoDrawn && pl::LoadS16(base, me + pd::swap::kPlayerVisionMode) != 0) why = light::kAoVision;
+  if (why != light::kAoDrawn) strength = 0.0f;
+  const pd::atmo::Choice& c = pd::atmo::g_choice;
+  if (c.time == pd::atmo::kTimeNight || c.lights == pd::atmo::kLightsBlackout) strength *= 0.5f;
+  light::SetAo(strength);
+  // TEMP_LIGHT: a line when the reason changes.
+  static int last_why = -1;
+  if (why != last_why) {
+    REXLOG_INFO("[light] ao: {} (strength {:.2f})", light::AoSkipName(why), strength);
+    last_why = why;
+  }
+  light::g_ao_skip = why;
+}
+
 // Once a frame, on this PC's player's turn (PdTestPlayerTick).
 void PdMapMechanicsTick(PPCContext& ctx, uint8_t* base) {
   namespace pl = pd::player;
@@ -7122,6 +7153,7 @@ void PdMapMechanicsTick(PPCContext& ctx, uint8_t* base) {
   mech::g_gravity_factor = 1.0f;
   mech::g_speed_factor = 1.0f;
   PdAtmoTick(base);  // the map atmosphere (its fog; Blackout's gunfire light)
+  PdLightFrame(base);  // the renderer's ambient occlusion: how strong this frame
   const mech::Mechanics& m = mech::For(base[pd::stages::kMpSetupStage]);
   mech::Flight& f = mech::g_flight;
   if (!m.any || pl::LoadU32(base, kMechMatchRunning) == 0) {
