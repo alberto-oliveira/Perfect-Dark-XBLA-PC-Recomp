@@ -30,6 +30,8 @@
 #include "pd_waypoints.h"       // rooms with more than 255 bot waypoints
 #include "pd_ragdoll.h"         // ragdolls
 #include "pd_sim_profiles.h"    // character customization: simulant names
+#include "pd_drone.h"            // the Drone
+#include "pd_net_msg.h"         // the custom network message
 
 // main.cpp
 bool PdSkipArcadeLogo();
@@ -83,6 +85,10 @@ void PdXbowBoltCreated(uint8_t* base, uint32_t obj);
 bool PdXbowBoltTick(PPCContext& ctx, uint8_t* base, uint32_t prop, uint32_t obj);
 
 void PdTestPlayerTick(PPCContext& ctx, uint8_t* base);
+bool PdDroneMatrices(const uint8_t* base, uint32_t obj);
+void PdDroneFiring(uint8_t* base, uint32_t obj);
+uint32_t PdDroneDeployCheck(uint32_t weapon);
+void PdDroneReplaceBlast(PPCContext& ctx, uint8_t* base, PPCRegister& pos, PPCRegister& rooms, uint32_t prop);
 void PdRicoShot(PPCContext& ctx, uint8_t* base);
 uint32_t PdRicoRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 double PdRicoStreamRange(const uint8_t* base, double range);
@@ -114,6 +120,7 @@ uint32_t PdPhantomBlastColour(const uint8_t* base, uint32_t exp, uint32_t colour
 uint32_t PdPhantomFireTable(PPCContext& ctx, uint8_t* base, uint32_t exp, uint32_t table);
 void PdPhantomWantFire(PPCContext& ctx, uint8_t* base);
 uint32_t PdSwapPickupAmount(const uint8_t* base, uint32_t obj, uint32_t rounds);
+bool PdDronePress(uint8_t* base, uint32_t player);
 uint32_t PdSlowChargeDrain(uint8_t* base, uint32_t hand, uint32_t loaded, uint32_t level);
 void PdSlowMoveClock(uint8_t* base);
 void PdSlowGunClock(uint8_t* base);
@@ -1263,6 +1270,17 @@ void PdHookRicoBeamColour(PPCRegister& r25, PPCRegister& r29, PPCRegister& f29) 
     f29.f64 = f29.f64 * width;
     return;
   }
+  // A drone's blast (pd_drone.h, "How its fire looks"): orange-red, opaque, wider.
+  if (pd::drone::IsBeam(r29.u32)) {
+    namespace dr = pd::drone;
+    base[r25.u32] = uint8_t(dr::kBeamColour >> 16);
+    base[r25.u32 + 1] = uint8_t(dr::kBeamColour >> 8);
+    base[r25.u32 + 2] = uint8_t(dr::kBeamColour);
+    base[r25.u32 + 3] = 0xFF;
+    const int i = int((r29.u32 - dr::g_beam_pool) / dr::kBeamSize);
+    f29.f64 = f29.f64 * double(dr::kPulseWidth) / 100.0;
+    return;
+  }
   // A Phantom orb's ray (pd_phantom.h, "The ray"): the Phantom's cyan, opaque, and wide.
   if (pd::phantom::IsRay(r29.u32)) {
     base[r25.u32] = uint8_t(pd::phantom::kRayColour >> 16);
@@ -1384,6 +1402,10 @@ void PdHookPickupAmount(PPCRegister& r3, PPCRegister& r31) {
   }
   if (r31.u32 != 0 && HookBase()[r31.u32 + 92] == pd::phantom::kWeapon) {
     r3.u64 = uint32_t(pd::phantom::g_rules.pickup_orbs);  // a Phantom pickup: pd_phantom_pickup_orbs
+    return;
+  }
+  if (r31.u32 != 0 && HookBase()[r31.u32 + 92] == pd::drone::kWeapon) {
+    r3.u64 = 1;  // a Drone pickup: one drone (its own ammo type, unknown to the game's table)
     return;
   }
   r3.u64 = PdSwapPickupAmount(HookBase(), r31.u32, r3.u32);  // unchanged unless a Swap Mine
@@ -1664,6 +1686,62 @@ void PdHookSnipeRemoteShotSound(PPCRegister& r3, PPCRegister& r31) {
   PdSnipeShotSound(HookContext(), HookBase(), r31.u32, r3.u32);
 }
 
+// ---- The custom network message (pd_net_msg.h) ---------------------------------------
+// The Lift call message's write (sub_822B04C8), read (sub_822B0418) and handle
+// (sub_822B0368), at their entries: r3 = the message, r4 = the bit stream.
+bool PdHookNetMsgWrite(PPCRegister& r3, PPCRegister& r4) {
+  bool ok = false;
+  if (!pd::netmsg::OnWrite(HookContext(), HookBase(), r3.u32, r4.u32, &ok)) return false;
+  r3.u64 = ok ? 1 : 0;
+  return true;
+}
+bool PdHookNetMsgRead(PPCRegister& r3, PPCRegister& r4) {
+  pd::netmsg::OnRead(HookContext(), HookBase(), r3.u32, r4.u32);
+  r3.u64 = 1;
+  return true;  // the game's read is always replaced (OnRead repeats it for a real lift call)
+}
+bool PdHookNetMsgHandle(PPCRegister& r3) {
+  if (!pd::netmsg::OnHandle(HookBase(), r3.u32)) return false;
+  r3.u64 = 1;
+  return true;
+}
+
+// ---- The Drone (pd_drone.h) ------------------------------------------------------------
+// obj_init_matrices sub_82219560 at its autogun check (`cmplwi cr6,r11,13` at 0x822195DC;
+// r11 = the object type, r31 = the object): a drone wears the CamSpy's model, which has
+// none of the parts autogun_init_matrices reads, so it is shown type 0 and takes the
+// generic path (model_set_matrices). r11 is only compared after this.
+void PdHookDroneMatrices(PPCRegister& r11, PPCRegister& r31) {
+  if (PdDroneMatrices(HookBase(), r31.u32)) r11.u64 = 0;
+}
+
+// autogun_tick before the owner sends its sentry's firing (0x82207B08, r31 = the object):
+// a drone never fires the sentry's own bullets (main.cpp PdDroneFiring).
+void PdHookDroneFiring(PPCRegister& r31) { PdDroneFiring(HookBase(), r31.u32); }
+
+// explosion_create_complex (sub_8214A048) after its prologue (0x8214A0A0): r31 = the source
+// prop or 0, r30 = the position (used when there is no prop), r29 = the type, r26 = the
+// type's entry. Every explosion is noted; the owner's PC checks its drone against it.
+void PdHookDroneExplosion(PPCRegister& r26, PPCRegister& r29, PPCRegister& r30, PPCRegister& r31) {
+  namespace pl = pd::player;
+  uint8_t* base = HookBase();
+  const pl::Vec at = pl::LoadVec(base, r31.u32 ? r31.u32 + pl::kPropPos : r30.u32);
+  pd::drone::g_booms.push_back({at, pl::LoadF32(base, r26.u32 + pd::drone::kExplosionRadius),
+                                pl::LoadF32(base, r26.u32 + pd::drone::kExplosionDamage), int(r29.s32)});
+}
+
+// The thrown-projectile maker sub_821709E8 (this PC's throws, other PCs' replayed throws) at
+// its Laptop check (`cmplwi cr6,r11,14` at 0x82170B28; r11 = the weapon): the Drone makes a
+// sentry too (laptop_deploy builds it with the model its throw names: the CamSpy's).
+void PdHookDroneDeployCheck(PPCRegister& r11) { r11.u64 = PdDroneDeployCheck(r11.u32); }
+
+// laptop_deploy's explosion of the old sentry (the call at 0x8221E678; r4 pos, r5 rooms,
+// r11 the old prop): a drone's goes where this PC last drew it (main.cpp PdDroneReplaceBlast).
+void PdHookDroneReplaceBlast(PPCRegister& r4, PPCRegister& r5, PPCRegister& r11) {
+  PdDroneReplaceBlast(HookContext(), HookBase(), r4, r5, r11.u32);
+}
+
+
 // ---- Test tools (pd_player.h) ------------------------------------------------------
 
 // The player input step sub_820F2988, after its stack frame is made: the test
@@ -1835,8 +1913,9 @@ void PdHookCustomFireLocal(PPCRegister& r11) {
 // The Detonate press sub_8220D220 at `or r11,r7,r11` (r7 = the player's mine bit, r31 =
 // the player): a Swap Mine holder's press is a teleport (main.cpp PdSwapPress), not a
 // detonation.
+// A Drone holder's press is Change Mode (main.cpp PdDronePress), not a detonation either.
 void PdHookSwapPress(PPCRegister& r7, PPCRegister& r31) {
-  if (PdSwapPress(HookBase(), r31.u32)) r7.u64 = 0;
+  if (PdDronePress(HookBase(), r31.u32) || PdSwapPress(HookBase(), r31.u32)) r7.u64 = 0;
 }
 
 // player_die_by_shooter at `mr r28,r3` (r3 = the shooter): the swap credit.

@@ -1,0 +1,56 @@
+# Scenario "drone-attack" (docs/plans/drone.md step 5): 2 copies, Felicity. Runs after
+# lobby-host.txt. The client owns a Drone; the host is its target.
+# A Patrol: the host stands in the corridor near the drone: it blasts (red-orange streaks,
+#   Patrol's own settings: 2 damage every 0.5 s, all hit) and the host dies (a kill for the
+#   client).
+# B Guard: after the host respawns, the client presses Change Mode (Guard); the host comes
+#   near the client: blasts at Guard's rate (1.5 s), damage again.
+# Pass: client log "blast at ... Patrol" every 0.5 s, then "mode: Guard" and "blast at ...
+# Guard" every 1.5 s; host "TEMP my health" falling, then dead; screenshots show the streaks
+# on both PCs. No stream anywhere.
+
+cvar pd_drone_patrol_damage 2
+cvar pd_drone_patrol_interval 0.5
+cvar pd_drone_patrol_accuracy 100
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+signal inmatch
+tp -1431 -620 180 0          # the next room, out of the drone's sight
+wait 300
+signal placed
+waitsignal thrown 1 60
+wait 2000
+log drone A host comes near the drone
+tp -1200 -20 -1035 270
+wait 1500
+shot patrol-host
+wait 1500
+shot patrol-host-2
+signal patrolshot
+wait 12000
+pos dead
+btn a 200                    # respawn
+wait 3000
+tp -1431 -620 180 0
+wait 2000
+signal respawned
+waitsignal guard 1 60
+log drone B host comes near the client
+tp near 1 350
+wait 2000
+shot blast-host
+wait 1000
+shot blast-host-2
+signal blastshot
+wait 6000
+tp -1431 -620 180 0
+wait 2000
+signal guarddone
+waitsignal done 1 60
+peek 82641974 4 kills-by-player0
+peek 82641A4C 4 kills-by-player1
+log drone-attack: END

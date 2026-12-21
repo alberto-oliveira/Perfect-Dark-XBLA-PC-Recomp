@@ -193,6 +193,12 @@ current menu, and the selected option of an open dropdown.
     -rocket, -doors, -step, -impact) used the removed test switches and TEMP logs; they are in
     `tools/debug-bank/phantom-scenarios/`. The Cuckoo's (the weapon the Phantom replaced) are
     in the history at b82488c.
+- The Drone (0x46, `src/pd_drone.h`; docs/plans/drone.md):
+  - `drone-handson` (2 copies): no simulants; both players get the Drone with 3 drones, a
+    Falcon 2, a Rocket Launcher and the Chameleon, then play by hand. The development
+    scenarios (`drone-look`, `-mode`, `-walls`, `-shoot`, `-edge`, ...; `give 0x46` gives one
+    drone, Change Mode is `btn rb` then `trig`, or `trig` alone with none left) read the
+    removed TEMP lines and are kept in `tools/debug-bank/drone-scenarios/`.
 - Aim sensitivity (`src/pd_aim_sens.h`):
   - `aim-sens` (2 copies): each copy measures its own mouse turn (`mouse 100 0`) with
     `pd_aim_sensitivity 50`: not aiming (12° at sensitivity 1.5), aiming the Falcon 2 (6°),

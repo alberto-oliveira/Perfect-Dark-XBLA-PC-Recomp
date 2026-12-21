@@ -1,0 +1,27 @@
+# Scenario "drone-replace-near", the client: owns the Drone. Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+tp -1055 -150 -1035 90
+waitsignal placed 1 30
+log drone A first drone
+give 0x46
+give 0x46                    # two drones
+equip 0x46
+wait 3000
+look 90 -20
+trig 0 255 300               # Deploy
+wait 1800                    # the reload; the first drone still hovers by the launch point
+pos first
+log drone B a second drone, from the same spot (the first one close by)
+trig 0 255 300               # Deploy again: the first one blows up where it is
+wait 300
+shot replacenear-launch-client
+wait 3000
+pos second
+shot replacenear-after-client
+wait 2000
+signal done
+log drone-replace-near: END

@@ -1,0 +1,30 @@
+# Scenario "drone-chase", the client: owns the Drone. Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+tp -1055 -150 -1035 90
+waitsignal placed 1 30
+give 0x46                    # the Drone
+equip 0x46
+wait 2500
+look 90 -45
+trig 0 255 300               # deploy (Patrol)
+wait 2000
+look 270 0
+signal thrown
+waitsignal patroldone 1 90
+log drone B client: Change Mode (Guard)
+trig 0 255 300               # Change Mode: Guard (no drones left: the trigger is Change Mode by
+wait 2000                    # itself, as the remote mines' detonator; Deploy again once one comes)
+wait 2000
+shot guard-follow-client
+stick 0 32767 1500           # run ahead
+wait 2500
+pos walked
+signal walked
+waitsignal guarddone 1 60
+pos end
+signal done
+log drone-chase: END

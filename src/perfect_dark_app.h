@@ -62,6 +62,7 @@
 #include "pd_swap.h"           // the Swap Mine: its charge and markers
 #include "pd_sniper.h"         // the sniper: its secondary's name
 #include "pd_phantom.h"        // the Phantom: the ghost's clock and souls, the soul sight
+#include "pd_drone.h"          // the Drone: its HUD line
 #include "pd_aim_sens.h"       // aim sensitivity: slower mouse turn while aiming / zoomed
 #include "pd_stages.h"         // pd_solo_stages: the solo mission stages as arenas
 #include "pd_custom_maps.h"    // custom maps: new stages in free test slots
@@ -5579,6 +5580,19 @@ class PerfectDarkApp : public rex::ReXApp {
       REXLOG_INFO("[custom] Phantom function: text 0x{:04X} = \"{}\"{}", t.tid, t.name,
                   ok ? "" : " FAILED (text id not loaded)");
     }
+    // The Drone's two functions (pd_drone.h): solo-only texts.
+    static const struct {
+      uint16_t tid;
+      const char* name;
+    } kDroneTexts[] = {{pd::drone::kTextDeploy, pd::drone::kDeployName},
+                       {pd::drone::kTextMode, pd::drone::kModeName},
+                       {pd::drone::kTextDrones, pd::drone::kDronesName}};
+    for (const auto& t : kDroneTexts) {
+      const std::string text = std::string(t.name) + "\n";
+      const bool ok = OverrideText(mem, t.tid, text.c_str());
+      REXLOG_INFO("[custom] Drone function: text 0x{:04X} = \"{}\"{}", t.tid, t.name,
+                  ok ? "" : " FAILED (text id not loaded)");
+    }
   }
 
   static void OverrideLobbyLabels(rex::memory::Memory* mem) {
@@ -7356,6 +7370,55 @@ class PerfectDarkApp : public rex::ReXApp {
   //     a small mark over every other player, through walls.
   //   - Everyone else sees "A GHOST WALKS: <name>  42 s" and a mark over the ghost.
   //   - A note under the box for a moment ("Haunted by ...", "SOUL 1/2", "CURED!").
+  // The Drone's HUD (pd_drone.h): a small tag on the left of the picture, at mid height,
+  // while this PC's player holds the Drone or has a drone out.
+  //   - "DRONE  PATROL" / "DRONE  GUARD": the drone out and its mode (Patrol amber, Guard
+  //     cyan), with a bar in the mode's colour on its left.
+  //   - "DRONE  NOT DEPLOYED" (dim): holding it, none out.
+  //   - "NO DRONE OUT" for 2 s after a Change Mode press with none out.
+  //   - "DRONE DESTROYED" in red for 3 s after it is shot down, whatever is held.
+  static void DrawDrone() {
+    namespace dr = pd::drone;
+    const bool destroyed = dr::g_hud_destroyed.load() > 0.0f;  // shown whatever is held
+    if (!dr::g_hud_on.load() && !destroyed) return;
+    ImGuiIO& io = ImGui::GetIO();
+    const PictureRect pic = PicturePixels(io);
+    const float scale = pic.h / 720.0f;
+    ImFont* font = ImGui::GetFont();
+    ImDrawList* draw = ImGui::GetForegroundDrawList();
+    const bool out = dr::g_hud_out.load();
+    const bool guard = dr::g_hud_mode.load() != 0;
+    const ImU32 amber = IM_COL32(255, 190, 70, 240), cyan = IM_COL32(110, 215, 255, 240);
+    const ImU32 red = IM_COL32(255, 90, 80, 255), dim = IM_COL32(200, 200, 200, 170);
+    const ImU32 pale = IM_COL32(235, 235, 235, 230), dusk = IM_COL32(12, 12, 16, 170);
+    // The tag's two parts: a label and a state, each in its own colour.
+    const char* label = "DRONE";
+    const char* state;
+    ImU32 colour;
+    if (destroyed) {
+      label = "", state = "DRONE DESTROYED", colour = red;
+    } else if (dr::g_hud_none.load() > 0.0f) {
+      label = "", state = "NO DRONE OUT", colour = red;
+    } else if (out) {
+      state = guard ? "GUARD" : "PATROL", colour = guard ? cyan : amber;
+    } else {
+      state = "NOT DEPLOYED", colour = dim;
+    }
+    const float size = 16.0f * scale;
+    const float gap = *label ? 8.0f * scale : 0.0f;
+    const ImVec2 label_size = font->CalcTextSizeA(size, FLT_MAX, 0.0f, label);
+    const ImVec2 state_size = font->CalcTextSizeA(size, FLT_MAX, 0.0f, state);
+    const ImVec2 pad(10.0f * scale, 4.0f * scale);
+    const float bar = 4.0f * scale;
+    const ImVec2 min(pic.x + 24.0f * scale, pic.y + pic.h * 0.5f);
+    const ImVec2 max(min.x + bar + pad.x * 2.0f + label_size.x + gap + state_size.x, min.y + state_size.y + pad.y * 2.0f);
+    draw->AddRectFilled(min, max, dusk, 3.0f * scale);
+    draw->AddRectFilled(min, ImVec2(min.x + bar, max.y), colour, 3.0f * scale, ImDrawFlags_RoundCornersLeft);
+    const float x = min.x + bar + pad.x, y = min.y + pad.y;
+    draw->AddText(font, size, ImVec2(x, y), pale, label);
+    draw->AddText(font, size, ImVec2(x + label_size.x + gap, y), colour, state);
+  }
+
   static void DrawPhantom() {
     namespace ph = pd::phantom;
     const float left = ph::g_hud_left.load();
@@ -11548,6 +11611,7 @@ inline void PerfectDarkInputTracker::OnDraw(ImGuiIO& /*io*/) {
   PerfectDarkApp::TickGiveUpKey(app_ && app_->HasWindowFocus());
   PerfectDarkApp::DrawSwap();
   PerfectDarkApp::DrawPhantom();
+  PerfectDarkApp::DrawDrone();
   PerfectDarkApp::TickFacePick(app_ && app_->HasWindowFocus());
   PerfectDarkApp::DrawFacePick();
   PerfectDarkApp::TickControllerPrompts();

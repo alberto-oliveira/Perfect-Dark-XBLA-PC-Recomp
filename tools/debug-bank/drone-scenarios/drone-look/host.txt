@@ -1,0 +1,35 @@
+# Scenario "drone-look" (how easy the drone is to see): 2 copies, Felicity room 15 (the
+# corridor). Runs after lobby-host.txt. The client deploys a Drone (Patrol) beside itself,
+# with the smallest lock range and patrol radius (100: it hovers near and attacks nobody
+# farther). Patrol speed 0.5: it hardly moves. The client leaves for the next room;
+# the host looks at it from about 240 and 440 units away. Screenshots on both PCs; both log their copy every second
+# ([drone] TEMP lines).
+
+cvar pd_drone_lock_range 100
+cvar pd_drone_patrol_radius 100
+cvar pd_drone_patrol_speed 0.5
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+signal inmatch
+tp -1431 -620 180 0          # the next room while the client deploys
+wait 300
+signal placed
+waitsignal thrown 1 60
+wait 4000
+# It takes off at about -1030 -69 -1052 and rises to its hover (~-66), barely moving at
+# patrol speed 0.5. From the corridor's middle (~240 away) and near its west end (~370 away):
+tp -1272 -20 -1035 270
+look 270 -9
+wait 1500
+shot look-240-host
+tp -1400 -20 -1035 270
+look 270 -6
+wait 1500
+shot look-370-host
+signal done
+waitsignal end 1 60
+log drone-look: END

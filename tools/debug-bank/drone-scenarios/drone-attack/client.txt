@@ -1,0 +1,33 @@
+# Scenario "drone-attack", the client: owns the Drone. Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+tp -1055 -150 -1035 90
+waitsignal placed 1 30
+give 0x46                    # the Drone
+equip 0x46
+wait 2500
+look 90 -45
+trig 0 255 300               # deploy (Patrol)
+wait 1500
+look 270 0
+signal thrown
+waitsignal patrolshot 1 60
+shot patrol-client
+waitsignal respawned 1 60
+log drone B client: Change Mode (Guard)
+trig 0 255 300               # Change Mode: Guard (empty: the trigger is Change Mode by itself)
+wait 1500
+look 270 0
+wait 1000
+signal guard
+waitsignal blastshot 1 60
+shot blast-client
+waitsignal guarddone 1 60
+pos end
+peek 82641974 4 kills-by-player0
+peek 82641A4C 4 kills-by-player1
+signal done
+log drone-attack: END
