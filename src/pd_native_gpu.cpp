@@ -126,6 +126,12 @@ REXCVAR_DEFINE_INT32(gpu_native_probe_light, 0, "GPU",
                      "1 red tint (where the 3D ends), 2 depth view, 3 ambient occlusion, 4 gunfire light");
 REXCVAR_DEFINE_DOUBLE(gpu_native_probe_light_strength, 1.0, "GPU",
                       "TEMP_LIGHT: how strong the probe's effect is (0-4)");
+// Shadow Lift (lighting step 5; Settings > Graphics, beside the SDK's colour settings):
+// the dark tones raised in the output pass (kOutputShader).
+REXCVAR_DEFINE_DOUBLE(color_shadow_lift, 0.0, "GPU",
+                      "Shadow Lift: the dark tones of the finished frame raised along a soft curve (0 = unchanged; "
+                      "0.2 Light, 0.35 Normal, 0.55 Heavy)")
+    .lifecycle(rex::cvar::Lifecycle::kHotReload);
 // TEMP_LIGHT: the ambient occlusion's tuning (pd_lighting.h, ao_pass).
 REXCVAR_DEFINE_DOUBLE(gpu_native_ao_power, 3.0, "GPU", "TEMP_LIGHT: the ambient occlusion's darkening factor");
 REXCVAR_DEFINE_DOUBLE(gpu_native_ao_bias, 0.1, "GPU",
@@ -784,7 +790,7 @@ std::string sdk_adapter_name() {
 
 // The output pass on the presenter's device: converts a shared B8G8R8A8 frame
 // into its R10G10B10A2 guest output, applying the gamma ramp and then Vivid
-// Colours / Black Level (as the Xenos path's apply_gamma_color does). GoldenEye's
+// Colours / Black Level / Shadow Lift (as the Xenos path's apply_gamma_color does). GoldenEye's
 // version also drew its menu backdrop here; the bindings are kept as they were
 // (t1 unused). On Vulkan (pd_native_vk_out.cpp) the same pass runs with push
 // constants and bindings 0-4.
@@ -796,7 +802,7 @@ struct PushConsts {
   float key_r, key_g, key_b, key_tolerance;
   uint layout_4x3;
   uint mode;
-  float black_level, contrast, saturation, vibrance, temperature, gamma_;
+  float black_level, contrast, saturation, shadow_lift, temperature, gamma_;
   float tint_r, tint_g, tint_b, tint_strength;
 };
 [[vk::push_constant]] ConstantBuffer<PushConsts> pc;
@@ -805,6 +811,7 @@ struct PushConsts {
 #define black_level pc.black_level
 #define contrast pc.contrast
 #define saturation pc.saturation
+#define shadow_lift pc.shadow_lift
 [[vk::binding(0)]] Texture2D<float4> src;
 [[vk::binding(1)]] Texture2D<float4> image;
 [[vk::binding(2)]] Texture2D<float4> ramp;
@@ -817,7 +824,7 @@ cbuffer push_consts : register(b0) {
   float key_r, key_g, key_b, key_tolerance;
   uint layout_4x3;
   uint mode;  // 8 gamma ramp, 16 colour adjustment
-  float black_level, contrast, saturation, vibrance, temperature, gamma_;
+  float black_level, contrast, saturation, shadow_lift, temperature, gamma_;
   float tint_r, tint_g, tint_b, tint_strength;
 };
 Texture2D<float4> src : register(t0);
@@ -836,6 +843,13 @@ RWTexture2D<float4> dst : register(u0);
   }
   [branch] if (mode & 16u) {
     c = saturate((c - black_level) / (1.0 - black_level));
+    // Shadow Lift (lighting step 5): the dark tones raised along a soft curve, by their
+    // brightness so the hue stays; black stays black and the highlights barely move.
+    [branch] if (shadow_lift > 0.0) {
+      const float y = dot(c, float3(0.299, 0.587, 0.114));
+      const float lifted = y + shadow_lift * (sqrt(y) - y) * (1.0 - y);
+      c = saturate(c * (lifted / max(y, 1e-4)));
+    }
     float luma = dot(c, float3(0.299, 0.587, 0.114));
     c = luma + (c - luma) * saturation;
     c = saturate((c - 0.25) * contrast + 0.25);  // pivot on a dark grey: the game is dark
@@ -857,7 +871,7 @@ struct OutputConstants {  // kOutputShader's push_consts
   float uv_scale[2], uv_offset[2];
   float key[3], key_tolerance;
   uint32_t layout_4x3, mode;
-  float black_level, contrast, saturation, vibrance, temperature, gamma;
+  float black_level, contrast, saturation, shadow_lift, temperature, gamma;
   float tint_r, tint_g, tint_b, tint_strength;
 };
 
@@ -980,7 +994,9 @@ void output_constants(OutputConstants& c) {
   c.saturation = std::clamp(cvar_float("color_saturation", 1.0f), 0.0f, 3.0f);
   c.contrast = std::clamp(cvar_float("color_contrast", 1.0f), 0.5f, 2.0f);
   c.black_level = std::clamp(cvar_float("color_black_level", 0.0f), 0.0f, 0.25f);
-  if (c.saturation != 1.0f || c.contrast != 1.0f || c.black_level != 0.0f) c.mode |= 16;
+  // Shadow Lift: a quarter as much under Night or Blackout, which stay dark (pd_lighting.h).
+  c.shadow_lift = std::clamp(cvar_float("color_shadow_lift", 0.0f), 0.0f, 1.0f) * pd::light::LiftScaleNow();
+  if (c.saturation != 1.0f || c.contrast != 1.0f || c.black_level != 0.0f || c.shadow_lift != 0.0f) c.mode |= 16;
 }
 
 // The 360's D3D adjusts every gamma ramp for the display it is told about

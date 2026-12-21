@@ -6,7 +6,9 @@
 //     that reaches them is partly blocked. It is computed from the scene's depth alone
 //     (screen-space ambient occlusion): half size, then blurred and multiplied onto the 3D
 //     world just before the first-person gun and the HUD are drawn.
-//   Shadow Lift (lighting plan step 5)
+//   Shadow Lift (color_shadow_lift: Off / Light / Normal / Heavy)
+//     The dark tones raised along a soft curve in the output pass (the opposite of Black
+//     Level, beside which it sits), so dark corners show more without greying the blacks.
 //
 // The game thread decides each frame how strong the AO may be (PdLightFrame in main.cpp):
 // none outside a match, in a zoomed view (scopes) or a vision mode (night vision, IR,
@@ -45,6 +47,11 @@ inline void SetAo(float strength) {
 }
 // The renderer's read.
 inline float AoNow() { return NowMs() - g_ao_set_ms.load() > kAoFreshMs ? 0.0f : g_ao_strength.load(); }
+
+// Shadow Lift: how much of it applies this frame (game thread -> renderer): a quarter under
+// Night or Blackout in a match, all of it otherwise (menus included).
+inline std::atomic<float> g_lift_scale{1.0f};
+inline float LiftScaleNow() { return NowMs() - g_ao_set_ms.load() > kAoFreshMs ? 1.0f : g_lift_scale.load(); }
 
 // Why the AO isn't drawn this frame (for the TEMP_LIGHT log), 0 when it is.
 enum AoSkip : int { kAoDrawn = 0, kAoOff, kAoNoMatch, kAoZoomed, kAoVision };

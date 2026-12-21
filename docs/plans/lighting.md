@@ -259,6 +259,20 @@ The probe's mode 3 grown into a real pass:
 - **New scenario `light-lift` (1 copy):** screenshots at Off, Normal and Heavy in a dark corner of
   Complex, then under Night.
 
+**Done 2026-12-21.**
+- **Built:** in `kOutputShader`, `Y + L * (sqrt(Y) - Y) * (1 - Y)` on the brightness, with
+  the colour scaled to keep its hue, after Black Level. One shader serves D3D12 and Vulkan
+  (the unused `vibrance` constant became `shadow_lift`).
+- **Settings:** the cvar `color_shadow_lift` is ours (in `pd_native_gpu.cpp`; the SDK's
+  colour cvars stay untouched). The Settings > Graphics row "Shadow Lift" sits after Black
+  Level: Light 0.2, Normal 0.35, Heavy 0.55.
+- **Night / Blackout:** a quarter as much in a match (`pd::light::g_lift_scale` from
+  `PdLightFrame`); all of it in the menus.
+- **Scenario `light-lift`:** 2 copies, since a single copy's lobby has no Start. On
+  Complex, the mean brightness was 68 Off, 78 / 85 / 95 at the first levels (0.25 / 0.45 /
+  0.7; those looked washed out, so the levels went down). Under Night: 23 to 31, about a
+  quarter. Screenshots include the output pass.
+
 ### 6. Better bake for the custom maps (offline, no game code)
 - **The bake:** `tools/maps/pdmap/build.py` gets a sun (direction and colour per map) and
   shadows. Shadows are a ray test from each vertex toward each light and the sun, against

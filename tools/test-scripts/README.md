@@ -190,6 +190,10 @@ current menu, and the selected option of an open dropdown.
   radius and factor sweep), GPU-times a frame (`light ao A` / `B`), then the client backed
   against a wall (Off / High / shown), the Longshot's scope, the Farsight and the pause
   menu with High on. Read `[light] ao: drawn / zoomed / vision mode` and `[light] ao ready`.
+- `light-lift` (2 copies; lighting step 5, Shadow Lift): `-Vars stage=<n>,time=<0-2>,x,y,z,th,verta`
+  (Complex's spawn: `stage=0x1F,x=0,y=0,z=0,th=90,verta=-5`). The host shoots the view with
+  `color_shadow_lift` Off / Light / Normal / Heavy (`lift-<stage>-t<time>-<level>`); under
+  Night (`time=2`) the change must be about a quarter.
 - The Swap Mine (0x50, `src/pd_swap.h`):
   - `swap-handson` (2 copies, `-ExtraArgs pd_file_override`, make_swapmine.py's files
     installed): no simulants; both players get Swap Mines and a Falcon 2, with Swap Mine

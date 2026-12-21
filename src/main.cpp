@@ -7135,7 +7135,9 @@ void PdLightFrame(uint8_t* base) {
   if (why == light::kAoDrawn && pl::LoadS16(base, me + pd::swap::kPlayerVisionMode) != 0) why = light::kAoVision;
   if (why != light::kAoDrawn) strength = 0.0f;
   const pd::atmo::Choice& c = pd::atmo::g_choice;
-  if (c.time == pd::atmo::kTimeNight || c.lights == pd::atmo::kLightsBlackout) strength *= 0.5f;
+  const bool dark = c.time == pd::atmo::kTimeNight || c.lights == pd::atmo::kLightsBlackout;
+  if (dark) strength *= 0.5f;
+  light::g_lift_scale = dark ? 0.25f : 1.0f;  // Shadow Lift: a quarter (output pass)
   light::SetAo(strength);
   // TEMP_LIGHT: a line when the reason changes.
   static int last_why = -1;
