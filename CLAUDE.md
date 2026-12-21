@@ -150,7 +150,7 @@ This file describes the workflow for perfect dark modding using Claude Code. Som
 ## Drone weapon (2026-12-20)
 
 - Plan: `docs/plans/drone.md`, branch `drone` from `dev`, worked on in the git worktree `F:\Workspace\git\pd-wt` (host `pd-wt\out\build\win-amd64-release`, clients given with `-Clients F:\Workspace\pd-clients\pd-wt-client,F:\Workspace\pd-clients\pd-wt-client-2`).
-- Design: autonomous only. Primary = Patrol (zips around where it was deployed, locks on, chases, fires the Laser's stream), secondary = Guard (escorts its owner, fires the Laser's blast); its own beam colour; one drone per player, a new one after a cooldown; the CamSpy's look on the Laptop sentry carrier.
+- Design (final, 2026-12-21): autonomous only, the CamSpy on a Laptop sentry. The weapon is the Slayer recoloured (make_drone.py) with the remote mine's detonator in the left hand: 1st function Deploy, 2nd Change Mode (Patrol / Guard, only with a drone out). Patrol zips around where it was deployed, Guard escorts its owner; both fire the Laser's shot (own damage/rate/accuracy settings). Own ammo (1 a pickup), a new drone blows up the old one, `pd_drone_sees_cloaked` toggle, small HUD tag on the left. COMPLETE: PR to dev 2026-12-21; debug code in `tools/debug-bank/drone.cpp`.
 - Same testing rules as the aim sensitivity mod: Claude builds, runs test copies and scripted scenarios without asking, closes them with `Stop-Process -Name perfect_dark -Force`, commits each step once its scripted test passes, and goes through the steps without waiting for me. All my hands-on tests come at the end, before cleanup and the PR.
 - Before a run, Claude checks that no `perfect_dark` process is running (the main clone shares the addresses).
 
