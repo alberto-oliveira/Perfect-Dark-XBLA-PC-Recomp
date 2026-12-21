@@ -415,6 +415,19 @@ address = 0x820F6B5C
 name = "PdHookPlayerPerfectHead"
 registers = ["r1", "r29"]
 
+# The player's chr head (chr +6, which picks a man's or a woman's pain grunts): after
+# player spawn stores it, and after player init stores it (as the face's slot): a face's
+# voice head.
+[[midasm_hook]]
+address = 0x820F6F34
+name = "PdHookPlayerSpawnFaceVoice"
+registers = ["r29"]
+
+[[midasm_hook]]
+address = 0x821021BC
+name = "PdHookPlayerInitFaceVoice"
+registers = ["r4"]
+
 # Simulant spawn: after its g_MpHeads lookup, and after it stores the head in the chr.
 [[midasm_hook]]
 address = 0x820CA080
