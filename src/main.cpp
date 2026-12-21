@@ -7303,22 +7303,21 @@ void PdDronePlace(PPCContext& ctx, uint8_t* base, uint32_t prop, uint32_t obj, c
   // obj_onmoved's rooms lag behind a flying object (the rooms probe: registered [15] over
   // rooms 13 and 15), and the game draws a prop only when one of its rooms is on screen:
   // seen from another room, the drone vanished (the user's hands-on). So when the rooms at
-  // its spot aren't all registered, it is registered in exactly those, as the game does on
-  // a move (prop_deregister_rooms, the new list at prop +58, prop_register_rooms).
+  // its spot differ from the registered ones, it is registered in exactly those, as the game
+  // does on a move (prop_deregister_rooms, the new list at prop +58, prop_register_rooms).
+  // Rooms it left must go too: obj_onmoved only adds them ([1 3 23 24] over room 24), and an
+  // explosion made with that list (shot down: its first room, 1) went off rooms away (the
+  // sixth hands-on).
   const uint32_t here = RicoSafeRooms(base, s, RicoRoomsAt(ctx, base, s, {at.x, at.y, at.z}));
-  bool missing = false;
-  for (int i = 0; i < 8 && !missing; ++i) {
+  if (pl::LoadS16(base, here) < 0) return;  // in no room (a wall's edge): keep the last list
+  bool same = true;
+  for (int i = 0; i < 8 && same; ++i) {
     const int16_t r = pl::LoadS16(base, here + uint32_t(i) * 2);
+    const int16_t q = pl::LoadS16(base, prop + pl::kPropRooms + uint32_t(i) * 2);
+    same = r == q;
     if (r < 0) break;
-    bool found = false;
-    for (int j = 0; j < 8; ++j) {
-      const int16_t q = pl::LoadS16(base, prop + pl::kPropRooms + uint32_t(j) * 2);
-      if (q < 0) break;
-      if (q == r) found = true;
-    }
-    missing = !found;
   }
-  if (!missing) return;
+  if (same) return;
   PPCContext call = ctx;
   call.r1.u64 = s.Stack() - 0x200;
   call.r3.u64 = prop;

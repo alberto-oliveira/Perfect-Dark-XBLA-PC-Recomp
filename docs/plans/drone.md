@@ -308,3 +308,13 @@ backed up to a wall). drone-walls with a TEMP nearest-wall log: old flight 9 s o
   up by itself, wherever its copy was. It is kept at 0 on every PC; the drone's health is
   the owner's brain's.
 - Copies of a moving drone differ by a few frames of network lag (~25 units at patrol speed).
+
+### Sixth hands-on (2026-12-20): the shot-down blast rooms away
+
+The replacement blast was right. The shot-down blast still went off elsewhere after a chase
+across rooms: the explosion's position was right (both PCs logged it at the drone), but its
+rooms were the prop's registered list, which only grew ([1 3 23 24] over room 24:
+obj_onmoved adds rooms, and PdDronePlace re-registered only when one was missing). The
+game placed the blast by the list's first room, 1. PdDronePlace now re-registers whenever
+the list differs from the rooms at the drone's spot (drone-walls: 56 of 56 TEMP room lines
+match).
