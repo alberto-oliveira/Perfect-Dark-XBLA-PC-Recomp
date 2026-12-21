@@ -8378,7 +8378,7 @@ void PdNetMsgTick(PPCContext& ctx, uint8_t* base) {
 // there (each PC makes its own: smoke is only drawn; mechanics probes item 11).
 constexpr uint32_t kDroneObjFlags2 = 0x0C;
 constexpr uint32_t kDroneInvisible = 0x80000;  // OBJFLAG2_INVISIBLE
-constexpr uint32_t kDroneLaunchSmoke = 3;      // a pale plume (smoke type 3)
+constexpr uint32_t kDroneLaunchSmoke = 1;      // small dark-grey puffs (smoke type 1; the hands-on found type 3, a pale plume, too big)
 void PdDroneLaunchFx(PPCContext& ctx, uint8_t* base, float dt60) {
   namespace pl = pd::player;
   namespace dr = pd::drone;
