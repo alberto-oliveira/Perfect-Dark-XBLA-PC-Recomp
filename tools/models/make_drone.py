@@ -50,6 +50,25 @@ LAUNCHER_TP = dict(n64=0x35D, mesh=0x85D, tex=0xFE2, new_n64=0x273, new_mesh=0x2
 DETONATOR = dict(n64=0x393, mesh=0xA26, tex=0x15A0, new_n64=0x275, new_mesh=0x276, slot=0xD1C)
 ALL = (DRONE, LAUNCHER_FP, LAUNCHER_TP, DETONATOR)
 ROCKET_BONE = 35  # the launcher's first person: the rocket's part (its second sub-mesh)
+# The first-person launcher is drawn smaller (the third hands-on): the gun and the rocket
+# scaled together about the right hand's grip, in model space (XBLA mesh units, a tenth of
+# the N64 file's; a vertex is relative to its joint, at the joint's absolute N64 position
+# / 10). The hand's joints stay, so the grip still fits; the reload moves the rocket's
+# joint as before, from a rocket now seated in the smaller barrel.
+FP_SCALE = 0.85
+FP_PIVOT = (0.0, -2.2, 5.0)  # N64 (0, -22, 50): between the right hand's fingers
+FP_JOINTS = {33: (0.0, -9.07, 2.82), 35: (0.0, 0.0, -10.32)}  # gun, rocket
+
+
+def shrink_fp(mesh):
+    n = 0
+    for v in mesh['verts']:
+        j = FP_JOINTS.get(v['bones'][0])
+        if j is None: continue
+        model = [p + o for p, o in zip(v['pos'], j)]
+        v['pos'] = tuple(c + FP_SCALE * (m - c) - o for m, c, o in zip(model, FP_PIVOT, j))
+        n += 1
+    print(f'first person: {n} of {len(mesh["verts"])} vertices scaled by {FP_SCALE}')
 NODE_GUNDL = 0x04
 
 COLOURS = dict(
@@ -123,37 +142,53 @@ def box_blur(vals, w, h, r):
     return res
 
 
+def ramp(x, lo, hi):
+    """0 below lo, 1 above hi, a smooth step between."""
+    t = clamp((x - lo) / (hi - lo))
+    return t * t * (3 - 2 * t)
+
+
 def green_glass(hh, s, v):
-    """The Slayer's glowing green glass."""
-    return s > 0.28 and v > 0.08 and 50 / 360 < hh < 170 / 360
+    """How much a texel is the Slayer's glowing green glass, 0..1 (soft edges: a hard cut on
+    its noisy texture made blocky orange patches, the third hands-on)."""
+    deg = hh * 360
+    return ramp(s, 0.18, 0.38) * ramp(v, 0.04, 0.12) * ramp(deg, 40, 60) * (1 - ramp(deg, 160, 180))
 
 
 def red_light(hh, s, v):
-    """The detonator's red buttons and display."""
-    return s > 0.45 and v > 0.25 and (hh < 25 / 360 or hh > 340 / 360)
+    """How much a texel is the detonator's red buttons and display, 0..1."""
+    deg = (hh * 360 + 180) % 360  # red around 180
+    return ramp(s, 0.35, 0.55) * ramp(v, 0.18, 0.32) * ramp(deg, 145, 165) * (1 - ramp(deg, 195, 215))
 
 
 def paint_metal(src, dst, glows_at, dark, light, smooth=0.55, gain=1.6):
     """An atlas in the drone's colours: the texels `glows_at` picks glow red-orange (white-hot
     where they were brightest); the rest is metal from `dark` to `light` by its brightness,
     `smooth` of its fine detail (scratches, the Skedar veins) blurred away so the panels read
-    plain, as the CamSpy's. Returns a 512 x 512 mask of the glowing texels."""
+    plain, as the CamSpy's. The glow is a blurred mask blended over the metal, its colour from
+    the blurred brightness: per texel, the source's noise gave blocky patches. Returns a
+    512 x 512 mask of the glowing texels."""
     w, h, px = read_png(src)
-    vals = [max(px[i], px[i + 1], px[i + 2]) / 255 for i in range(0, len(px), 4)]
+    hsv = [colorsys.rgb_to_hsv(px[i] / 255, px[i + 1] / 255, px[i + 2] / 255) for i in range(0, len(px), 4)]
+    vals = [v for _, _, v in hsv]
     soft = box_blur(vals, w, h, max(1, w // 128))
+    r = max(1, w // 256)
+    weight = box_blur(box_blur([glows_at(*c) for c in hsv], w, h, r), w, h, r)  # ~ a soft Gaussian
+    bright = box_blur(vals, w, h, r)
     out = bytearray(px)
     glows = bytearray(512 * 512)
     for n in range(w * h):
         i = n * 4
-        hh, s, v = colorsys.rgb_to_hsv(px[i] / 255, px[i + 1] / 255, px[i + 2] / 255)
-        if glows_at(hh, s, v):
+        vv = smooth * soft[n] + (1 - smooth) * vals[n]
+        new = mix(dark, light, clamp(vv * gain) ** 0.9)
+        a = ramp(weight[n], 0.25, 0.6)
+        if a > 0:
             # brighter than the drone's lens (paint_camspy): a gun's glass is lit by its room
-            new = mix(COLOURS['glow'], COLOURS['hot'], clamp(0.25 + (v - 0.4) * 1.6))
-            new = tuple(c * (0.9 + 0.3 * v) for c in new)
-            glows[min(511, (n // w) * 512 // h) * 512 + min(511, (n % w) * 512 // w)] = 1
-        else:
-            vv = smooth * soft[n] + (1 - smooth) * v
-            new = mix(dark, light, clamp(vv * gain) ** 0.9)
+            b = bright[n]
+            glow = mix(COLOURS['glow'], COLOURS['hot'], clamp(0.25 + (b - 0.4) * 1.6))
+            glow = tuple(c * (0.9 + 0.3 * b) for c in glow)
+            new = mix(new, glow, a)
+            if a > 0.5: glows[min(511, (n // w) * 512 // h) * 512 + min(511, (n % w) * 512 // w)] = 1
         out[i], out[i + 1], out[i + 2] = (int(clamp(c) * 255 + 0.5) for c in new)
     write_png(dst, w, h, bytes(out))
     return glows
@@ -205,6 +240,7 @@ def main():
             glows = paint_metal(src, new, red_light if d is DETONATOR else green_glass,
                                 COLOURS['gun_dark'], COLOURS['gun_light'])
             light_glowing(mesh, glows, f'mesh 0x{d["new_mesh"]:04X}')
+        if d is LAUNCHER_FP: shrink_fp(mesh)
         for sub in mesh['subs']:
             sub['texture'] = (sub['texture'] & 0x8000) | d['slot']
             sub['env'] = min(sub['env'], 12)

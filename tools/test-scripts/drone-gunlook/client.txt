@@ -16,5 +16,15 @@ shot gunlook-fp-down-client
 look 90 0
 signal holding
 waitsignal looked 1 60
+give 0x46                    # a second drone: the launcher reloads after the Deploy
+wait 500
+look 90 -10
+trig 0 255 300               # Deploy
+wait 500
+shot gunlook-reload1-client
+wait 500
+shot gunlook-reload2-client
+wait 1500
+shot gunlook-reloaded-client
 signal done
 log drone-gunlook: END
