@@ -169,7 +169,15 @@ current menu, and the selected option of an open dropdown.
   get all four, then play by hand.
 - `light-probe` (2 copies; lighting research, `docs/research/lighting.md`): the host
   screenshots the client and a wall with each mode of the renderer's TEMP_LIGHT probe
-  (`gpu_native_probe_light` 1 tint, 2 depth, 3 ambient occlusion, 4 a light at the camera).
+  (`gpu_native_probe_light` 1 tint, 2 depth, 3 ambient occlusion, 4 a light at the camera,
+  5 what the depth read gives), at the game's copy and before the depth-clearing quad
+  (`gpu_native_probe_light_at` 0/1); traces and GPU-times one frame; then the Longshot's
+  scope, the Farsight and the pause menu with the tint.
+- `light-gunfire` (2 copies; lighting step 2, the Gunfire Light): `-Vars
+  stage=<n>,time=<0-2>,lights=<0-1>,gunfire=<0-1>`. The host fires a Falcon burst at a wall
+  (shots before, during, after, and at the TEMP reaches 800 and 1400), then watches while
+  the client fires. Read `[light]` (fog turned on, the stage's own fog, a `flash` line per
+  shot on both PCs: other players' shots light the room too) and `[atmo] ... gunfire light`.
 - The Swap Mine (0x50, `src/pd_swap.h`):
   - `swap-handson` (2 copies, `-ExtraArgs pd_file_override`, make_swapmine.py's files
     installed): no simulants; both players get Swap Mines and a Falcon 2, with Swap Mine
@@ -312,9 +320,10 @@ current menu, and the selected option of an open dropdown.
     Both PCs log `[atmo] stage ...: <choice>` (the client's "host's choice") and shoot both
     spots; under Blackout the host fires a Falcon 2 shot. Villa's spots:
     `ix=-1820,iy=111,iz=1350,ith=0,ox=300,oy=120,oz=1700,oth=90`.
-  - `arena-mods` (2 copies): the Arena Modifiers panel's keys set Night + Blackout + Fog 30% in
-    the lobby; the match on Villa starts with it on both PCs; "Randomise all" in a match saves
-    3/2/2 (the amount stays 30); the client's change is refused. It leaves the host's toml on Random.
+  - `arena-mods` (2 copies): the Arena Modifiers panel's keys set Night + Blackout + Fog 30% and
+    the Gunfire light Off in the lobby; the match on Villa starts with it on both PCs; "Randomise
+    all" in a match saves 3/2/2 (the amount stays 30, the gunfire light Off); the client's change
+    is refused. It leaves the host's toml on Random and the gunfire light Off: put them back.
   - `atmo-handson` (2 copies): `-Vars stage,time,lights,fog` as `atmo` (the fog amount is
     the toml's), then play by hand.
   - The development probes are in `tools/debug-bank/arena-refresh-scenarios/`.

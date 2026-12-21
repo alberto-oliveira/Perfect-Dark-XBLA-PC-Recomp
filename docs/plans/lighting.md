@@ -132,6 +132,8 @@ Blackout's trick, generalised:
     today);
   - from the logs: `[light] flash` on both PCs, and the ATMO blob v3 decoded on the client.
 
+**Done 2026-12-21.** On a stage with no visible fog, the flash is the BG fog turned round (start 1000, end 1000 - 700 / flash: full light right in front, none from depth 1000) in warm (255, 196, 140), and objects go 15% toward it. Where a fog shows (Dusk, Night, Fog) the flash moves its start a fifth of the way toward its end. Blackout is unchanged. Our fog entry is turned on at level load with a copy of the stage's own entry (or none to see), so the stage looks as before between flashes. **Other players' shots light the room on every PC** (br_flash is the game's own, so no message is needed). Panel row "Gunfire light" (no Random), ATMO blob v3 (v2 still read, as Off). Scenario `light-gunfire`; `arena-mods` updated; `atmo` regression passed (Villa Dusk + Fog).
+
 ### 3. Stage Looks: a gentle per-stage grade (host setting)
 - A table in `pd_atmosphere.h`, one line per stage: haze colour and range, a slight object
   shade, and optionally a sky.
