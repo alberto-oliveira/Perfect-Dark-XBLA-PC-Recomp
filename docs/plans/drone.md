@@ -263,3 +263,23 @@ Open points for the third hands-on:
 - A team match (not tried).
 - After that: TEMP_DRONE code to tools/debug-bank/drone.cpp, PR to dev.
 
+
+### Third hands-on (2026-12-20) and its fixes
+
+The user liked the drone's look. Found:
+
+- **It still shot through walls** (a Guard drone in Felicity's room 1, the client in the
+  corridor next to it). The game's line test (cd_test_los_oobok_findclosest_autoflags) only
+  checks the walls of the rooms it walks through from its start, so from the drone's side
+  it missed walls of the rooms beyond. A TEMP sweep (`pd_drone_temp_sweep`,
+  drone-sightprobe) found 261 of 418 lines around that spot clear one way only.
+  `PdDroneSees` now needs a clear line both ways: no lock from behind the wall, a lock in
+  the open room (drone-sightprobe).
+- **The launch smoke**: darker and smaller (smoke type 1, small dark-grey puffs, was 3).
+- **Blocky orange on the launcher**: make_drone.py's glow is now a blurred, soft-edged mask
+  blended over the metal (it was a per-texel cut on the Slayer's noisy texture).
+- **The launcher smaller**: the first-person gun and rocket are scaled by 0.85 about the
+  right hand's grip (the rocket stays seated, the reload fits: drone-gunlook reload shots).
+
+Open: the drone-walls lock 1400 away from room 13 down into room 11 is clear both ways too:
+probably a real view across Felicity's hall.
