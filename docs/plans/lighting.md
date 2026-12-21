@@ -1,0 +1,279 @@
+# Lighting: plan
+
+Draft 2026-12-21, waiting for approval. Research: `docs/research/lighting.md`. Branch
+`lighting` (dev merged in at 443b460, so the atmospheres, the Drone and the Phantom are in).
+Worked on in the main clone `F:\Workspace\git\pd` (test clients
+`F:\Workspace\pd-clients\pd-client`, `F:\Workspace\pd-clients\pd-client-2`).
+
+## Context
+
+The research found two kinds of lever:
+
+- **The game's own levers**, which the arena refresh (PR #36) proved in game:
+  - the live fog (0x825C1180), which is a distance-based colour grade of walls and floors;
+  - the objects' shade colour (FogCol, `PdHookShadeAlpha`);
+  - the sky donor (`PdMapSky`);
+  - the room's gunfire flash (`br_flash`), already used by Blackout.
+
+  They are cheap and already synced through the atmosphere's `ATMO` blob, but they can only
+  blend toward a colour. They can't add real light.
+- **Our renderer** (Plume, `pd_native_gpu.cpp`), where a pass over the 3D scene can add
+  ambient occlusion or light. The TEMP_LIGHT probe is built for it (775aaeb), but hasn't
+  been run yet.
+
+This plan takes the cheap, proven levers first. It adds one renderer feature (ambient
+occlusion) only if the probe shows it can be done cleanly. Bloom, grading LUTs, an HDR
+scene, re-baking vanilla stages, per-pixel lighting and shadows stay parked (research
+B3-B8). They are each a project of their own, with a worse cost-to-gain ratio.
+
+### What the last PRs mean for this work
+
+- **Arena refresh (#36):**
+  - Every lighting look must respect the atmospheres. Night and Blackout are dark on
+    purpose. Dusk and Fog have their own fog colour, sky and shade.
+  - The new looks reuse its code: `pd::atmo::Look`, `PdAtmoTick`, `PdAtmoObjects`, the
+    `ATMO` blob and the F9 Arena Modifiers panel. They are not a second system beside it.
+  - The fog lever is fully used under an atmosphere. So the new looks apply to **Normal**
+    time with **Lights Normal** and **Fog Off**, and step aside otherwise.
+  - The one exception is the gunfire light, which joins in everywhere except Blackout.
+    Blackout keeps its own flash.
+- **The Drone (#39), the Phantom (#35), the Longshot (#22):**
+  - These have their own glows, fires and special views: the launcher's orange glow, the
+    Phantom's cyan fire and ghost, the Longshot's thermal scope.
+  - Any renderer pass must leave special views alone: scopes, night vision, IR, the
+    Farsight, and the Perfect Menu's blurred background.
+  - The shade-colour changes must not undo the Chameleon's or the Phantom's own tints.
+    The game's darker shade already wins in `PdAtmoObjects`; the same rule applies here.
+- **Mechanics probes (#37):** the dark zones and the light switch are parked in the debug
+  bank. Nothing here depends on them. A dark room (lights switched off) must stay dark:
+  the gunfire light may light it for a moment, as the game itself does, and nothing more.
+- **Fairness (online):** anything that changes what a player can see goes in the host's
+  settings, as the atmospheres do. Purely cosmetic and personal settings (a brightness
+  curve, ambient occlusion) are local, like Vivid Colours.
+
+## Settings at a glance
+
+| Setting | Where | Kind | Default |
+|---|---|---|---|
+| Gunfire Light: Off / On | F9 Arena Modifiers | host (ATMO blob v3) | On? (decision 1) |
+| Stage Looks: Classic / Enhanced | F9 Arena Modifiers | host (ATMO blob v3) | Classic? (decision 1) |
+| Ambient Occlusion: Off / Low / High | Settings > Graphics | local | Off |
+| Shadow Lift: Off / Light / Normal / Heavy | Settings > Graphics, beside Black Level | local | Off |
+
+## Steps
+
+### 0. Setup (no build)
+- Add a CLAUDE.md section, "Lighting (2026-12-21)", with the usual testing rules and the
+  plan's path, and update the memory.
+- dev is already merged into `lighting`.
+
+### 1. Run the probes (P1, P2, P3): the go/no-go for the renderer track
+- **P1:** run `light-probe`, the scenario already committed. Its screenshots answer four
+  questions:
+  - Mode 1 (red tint): **is the HUD drawn after our pass?** A red world under a clean HUD
+    means yes.
+  - Mode 2: can the depth be read there (4x MSAA), with near white and the sky black?
+  - Mode 3: what a crude AO looks like on PD's geometry.
+  - Mode 4: what a light at the camera looks like.
+- **New:** the probe pass also logs its GPU time (a timestamp query pair, `[light] pass
+  N us` every 600 frames), so step 4's cost is known.
+- **P3:** `gpu_native_trace_frame` on one frame in the match. It shows the draws after the
+  copy (the HUD) and the game's post pass.
+- **P2:** one run with `gpu_native_keep_hlsl = true` and the shader cache moved aside. We
+  read the post-pass shader and one lit-object shader. This is just reading: it decides
+  nothing in this plan, but it is cheap while we're there.
+- **Special views:** a second part of the scenario equips the Longshot (thermal) and the
+  Farsight, opens the pause menu, and takes a shot of each with mode 1. This shows which
+  of them our pass would touch.
+- **Results:** they go into `docs/research/lighting.md`.
+- **Go/no-go:** if mode 1 shows the HUD is already in the scene at that point, step 4 is
+  dropped (or rethought around the first HUD draw) and I report it. Steps 2, 3, 5 and 6
+  don't depend on it.
+
+### 2. Gunfire Light: shots and explosions light the room (host setting)
+Blackout's trick, generalised:
+- While the player's room has a flash (`br_flash` > 0), the BG is blended a little toward
+  a warm bright colour through the live fog: a low start, a short range, so near walls
+  light up most. Objects' shade colour is blended toward warm white at the same time.
+- **Code:**
+  - The flash read, now in Blackout's branch of `PdAtmoTick`, becomes a small function
+    used by both.
+  - A new `pd::atmo::GunfireLook(look, flash)` in `pd_atmosphere.h` gives that frame's
+    fog and shade, from the stage's own fog when there is no atmosphere fog.
+- **The stage's own fog:** with no atmosphere, the stage's own fog values are read at level
+  load from the live env, kept, and put back when the flash ends.
+- **Stepping aside:**
+  - under Blackout it does nothing (Blackout keeps its own flash);
+  - under Night, Dusk and Fog it blends from that atmosphere's look, so a shot in the fog
+    lights the fog warm;
+  - in a switched-off room it is kept to the game's own flash size.
+- **Settings:** host setting `pd_light_gunfire` (0 Off, 1 On), a new row in the F9 panel
+  (Lights section), sent in the `ATMO` blob (version 3; the decoder keeps reading v2).
+  Clients show it read-only.
+- **The open question from the research:** do other players' shots raise `br_flash` on
+  this PC? The scenario checks it.
+  - If they do, this PC's light follows everyone's gunfire, and nothing goes on the network.
+  - If they don't, I report it. The fallback is to raise the flash ourselves from the
+    shots the game already shows (gun flashes on remote players), still with no message.
+- **Risk:** a blend toward a colour may read as a "flash of fog" rather than light. The
+  scenario's screenshots decide, and I'll tune the colour and range from them. If it can't
+  be made to look like light, I report and offer the renderer version (mode 4 grown up)
+  instead, as a separate step.
+- **Debug:**
+  - TEMP_LIGHT cvars `pd_temp_light_gunfire_lo`, `_hi` and `_rgb` to tune live;
+  - a `[light] flash` log line (room, flash, fog values) every 30 frames while a flash is up.
+- **New scenario `light-gunfire` (2 copies, Felicity and Complex):**
+  - the host faces a wall and fires a burst (`trig 0 255 600`), taking screenshots at
+    0, 2, 6 and 12 frames;
+  - the client fires while the host watches, which answers the remote-flash question;
+  - the same again with Night, and with Blackout (where the shots must look the same as
+    today);
+  - from the logs: `[light] flash` on both PCs, and the ATMO blob v3 decoded on the client.
+
+### 3. Stage Looks: a gentle per-stage grade (host setting)
+- A table in `pd_atmosphere.h`, one line per stage: haze colour and range, a slight object
+  shade, and optionally a sky.
+- **The stages:** the arenas we play and the solo ones: Skedar, Area 52, Warehouse, Car
+  Park, Ravine, Complex, Temple, G5, Felicity, Grid, Fortress, Villa (arena), and the solo
+  Villa, Chicago, Area 51 and CI.
+- **The intent:** a far haze in the sky's colour, so distance reads (aerial perspective).
+  For example, a warmer Villa and Felicity, a colder Area 51, Complex and G5, and a dusty
+  Ravine. It stays subtle, about the strength of Fog On at 10-20% and far away only.
+- **Custom maps** (Atrium, Spires) get no line: their bake does that job (step 6).
+- **When it applies:** only with Time Normal, Lights Normal and Fog Off. Any atmosphere
+  overrides it.
+- **Settings:** host setting `pd_light_looks` (0 Classic, 1 Enhanced), an F9 row, in the
+  ATMO blob v3.
+- **Code:** a `StageLook` table plus a branch in `LookOf` when no atmosphere is chosen.
+  The rest (fog entry at load, live fog, shade, sky) is already in place.
+- **Debug:** the TEMP cvars from step 2 also take a stage look's values (`pd_temp_light_look
+  = <stage>` applies that stage's line live), so I can tune each stage without a rebuild.
+- **New scenario `light-looks` (2 copies, one run per stage, the stage as an argument, like
+  `solo-pick`):**
+  - Classic and Enhanced screenshots from the same spot;
+  - matching `[atmo]` lines on host and client.
+- Each stage's line is picked from those screenshots, and you get the final say at the
+  hands-on.
+
+### 4. Ambient Occlusion (renderer, local setting; only if step 1 says go)
+The probe's mode 3 grown into a real pass:
+- **The pass:**
+  - half resolution (a resolve of the depth into a half-size R16F target);
+  - normals rebuilt from the depth;
+  - 8 to 12 samples in a hemisphere, with a radius in world units, so it doesn't shrink
+    with distance (the near plane and FOV come from the camera; see risk below);
+  - a depth-aware blur, then a multiply onto the scene before the game's copy.
+- **The sky and far pixels** (depth 0, cleared) are skipped.
+- **Guards** (it runs only in a normal view in a match):
+  - a match is in progress;
+  - no menu is open;
+  - no scope, night vision, IR, thermal or Farsight view, using the flags step 1 found;
+  - the frame's copy is the full-size scene;
+  - Blackout and Night get half strength (corners are already black there).
+- **Settings:** `pd_light_ao` (0 Off, 1 Low, 2 High), a row in Settings > Graphics, local,
+  off by default. Off costs nothing (the pass isn't recorded).
+- **Both APIs:**
+  - D3D12 is tested by the scenario.
+  - Vulkan compiles (the shader is checked offline as the probe's was) but stays untested,
+    as for every mod. I'll say so.
+- **Risk: the camera's projection.**
+  - The pass needs the near plane and the FOV to turn depth into distance. The game hands
+    its projection to the GPU in a shader constant; P2/P3 show which one.
+  - If it can't be found reliably, the AO works in screen space with a fixed radius:
+    worse at distance, still a gain up close.
+- **Risk: halos** around characters against far walls. Handled by the depth-aware blur and
+  a range check; tuned from screenshots.
+- **Debug:**
+  - `gpu_native_probe_light` stays as TEMP until cleanup, with a mode 5 that shows the raw
+    AO term;
+  - the GPU-time log from step 1;
+  - a `[light] ao skipped: <why>` line when a guard trips (rate-limited).
+- **New scenario `light-ao` (2 copies, Felicity, Complex, the solo Villa):**
+  - Off / Low / High screenshots at a wall corner, a character against a wall, and an
+    outdoor view;
+  - the Longshot's scope and the pause menu, with AO on (both must be unchanged);
+  - the GPU-time lines read for the cost at Render Scale 1 and 2.
+
+### 5. Shadow Lift (output pass, local setting)
+- The output pass already does Vivid Colours and Black Level (which crushes blacks). A
+  "lift" is the other way: it raises the dark end with a soft curve, so muddy rooms read
+  better on PC monitors without washing out the bright end.
+- **Code:** one more term in `kOutputShader` (D3D12) and its Vulkan copy, and a setting
+  beside Black Level (`color_shadow_lift`, Off / Light / Normal / Heavy like its neighbours).
+- **Atmospheres:** under Night and Blackout, the lift is scaled down to a quarter, so the
+  darkness stays the host's choice. The output pass reads `pd::atmo::g_look` (same process).
+- **Note:** it lifts the HUD too, harmlessly: the HUD is bright.
+- **New scenario `light-lift` (1 copy):** screenshots at Off, Normal and Heavy in a dark corner of
+  Complex, then under Night.
+
+### 6. Better bake for the custom maps (offline, no game code)
+- **The bake:** `tools/maps/pdmap/build.py` gets a sun (direction and colour per map) and
+  shadows. Shadows are a ray test from each vertex toward each light and the sun, against
+  the map's own faces.
+- **Corner occlusion:** a few rays into the hemisphere per vertex. This adds dark corners
+  and contact shadows where walls meet floors.
+- **The map files:**
+  - The map file format doesn't change.
+  - The Atrium and Spires are rebuilt. Their old builds are kept beside them as
+    `*_classic` until you OK the new ones.
+  - Both are in the friends release (packaging/modpack.txt), so the next friends ZIP must
+    carry them.
+- **Risk:** sparse vertices on big faces make blobby shadows. The builder can subdivide
+  large faces before baking, which raises the vertex count. The 64 colours per load limit
+  is already handled by the builder.
+- **The `[maps]` fingerprints:** both PCs must have the same build. The fingerprint already
+  covers the map file, so a mismatch shows up in the log.
+- **New scenario run:** `custom-atrium` and `custom-spires` (existing), plus screenshots
+  before and after.
+
+### 7. Your hands-on round (at the end)
+I'll send the build command, player count, instructions and the summary of the changes,
+with a `light-handson` scenario that stops at the match start (no simulants):
+- the Gunfire Light on and off;
+- Stage Looks Classic and Enhanced on a few stages you pick in F9;
+- AO and Shadow Lift in Settings > Graphics;
+- the rebaked Atrium and Spires.
+
+You judge the look and feel, and whether each stays (and with what default).
+
+### 8. Cleanup and PR
+- TEMP_LIGHT code (the probe pass, the tuning cvars, the debug logs) goes to
+  `tools/debug-bank/lighting.cpp`, and the development scenarios to
+  `tools/debug-bank/lighting-scenarios/`.
+- Docs: `docs/research/lighting.md` (results), `docs/research/stage-files.md`
+  ("Atmosphere": the Gunfire Light and the Stage Looks), the test-scripts README, and
+  `tools/maps/README.md` (the bake).
+- Memory and CLAUDE.md are updated.
+- PR to the fork's `dev`: `gh pr create --repo alberto-oliveira/Perfect-Dark-XBLA-PC-Recomp --base dev`.
+
+## Decisions for you
+
+1. **Gunfire Light and Stage Looks as host settings in F9** (recommended, for fairness and
+   because they share the atmospheres' levers), or local settings? And their defaults: I'd
+   put Gunfire Light **On** and Stage Looks **Classic** until you've seen them.
+2. **Ambient Occlusion and Shadow Lift as local settings** (recommended: they don't really
+   change what you can see, and players already have monitor brightness).
+3. **Step 6 (custom map bake): in this mod or later?** It touches the friends release's
+   maps, so it could be its own small PR.
+
+## Critical files
+- `src/pd_atmosphere.h`: GunfireLook, the StageLook table, LookOf, the ATMO blob v3, the
+  panel rows.
+- `src/main.cpp`: PdAtmoTick (the flash read, the stage's own fog kept), PdAtmoObjects,
+  cvars.
+- `src/pd_native_gpu.cpp`: the AO pass (from the TEMP_LIGHT probe), the shadow lift in
+  `kOutputShader`; `src/pd_native_vk_out.cpp` for Vulkan's copy.
+- `src/perfect_dark_app.h`: the F9 rows, the Settings > Graphics rows.
+- `perfect_dark_config.toml`: new cvars.
+- `tools/maps/pdmap/build.py`: the bake.
+- `tools/test-scripts/`: `light-probe` (exists), `light-gunfire`, `light-looks`,
+  `light-ao`, `light-lift`, `light-handson`.
+
+## Verification
+- **Each step:** build with `"tools\Build and Test.bat"`, then the step's scenario, e.g.
+  `"tools\Build and Test.bat" -Copies 2 -Monitors 2,3 -Mute -Scenario light-gunfire`.
+  Results come from both logs (`[light]`, `[atmo]`, no crash) and the game's own
+  screenshots (`shot`; no desktop capture).
+- **Regression:** `atmo` and `arena-mods` (the atmospheres still look as before, and the
+  ATMO blob still syncs), plus `basic`.
+- **End:** your hands-on round (step 7).
