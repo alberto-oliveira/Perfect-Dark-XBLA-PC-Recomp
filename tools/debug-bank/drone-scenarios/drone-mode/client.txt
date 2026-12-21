@@ -1,0 +1,50 @@
+# Scenario "drone-mode", the client: owns the Drone. Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+tp -1055 -150 -1035 90
+waitsignal placed 1 30
+log drone A a remote mine, then the Drone
+give 34                      # remote mines
+equip 34
+wait 2500
+look 90 -80
+trig 0 255 300               # one at the feet
+wait 2000
+give 0x46                    # the Drone
+equip 0x46
+wait 3000
+look 90 0
+pos held
+shot mode-hand-client
+btn rb                       # Change Mode
+wait 1500
+trig 0 255 300               # no drone out
+wait 500
+shot mode-none-client
+wait 1000
+btn rb                       # Deploy
+wait 1500
+look 90 -20
+trig 0 255 300
+wait 300
+shot mode-launch-client
+wait 500
+shot mode-launch-smoke-client
+wait 2000
+pos launched
+shot mode-launched-client
+btn rb                       # Change Mode
+wait 1500
+trig 0 255 300               # Guard
+wait 1500
+shot mode-guard-client
+look 90 0
+signal guard
+waitsignal shotdone 1 120
+wait 3000
+pos end
+signal done
+log drone-mode: END

@@ -1,0 +1,7 @@
+# Scenario "arena-mods-look": the client opens its panel too (read-only).
+
+wait 1500
+arenamods open
+wait 20000
+arenamods back
+log arena-mods-look: client done

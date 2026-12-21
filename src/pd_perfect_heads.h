@@ -19,6 +19,12 @@
 //   [[face]]
 //   name = "Alberto"
 //   donor = 63        # the donor head (an index into g_HeadsAndBodies)
+//   female = true     # optional: a woman's voice (default: a man's)
+//
+// The voice: in a match the pain grunts are a man's or a woman's by the "male" bit of
+// the head the chr keeps (chr +6, sub_82116290). A face's chr keeps a head of the
+// face's own sex (VoiceHead): its donor when the donor's bit agrees, else a stand-in
+// (some donors are flagged female, e.g. head 56).
 //
 // Every PC in a match needs the same faces (the friends release ships them): only the
 // head number travels. A PC without face i's files shows its donor head instead, and a
@@ -27,6 +33,8 @@
 // Hooks (perfect_dark_hooks.cpp, toml "Perfect Heads"):
 //   mp_get_phead_modeldef entry     fill the slot when first asked (FillSlot)
 //   player spawn 0x820F6B5C         the player's head number = the donor's
+//   player spawn 0x820F6F34         the chr's head = the voice head
+//   player init 0x821021BC          the same (it set the chr's head to the face's slot)
 //   simulant spawn 0x820CA080/170   simulants get the Perfect Head path too
 //   head count sub_821CD950         the head carousel offers the faces
 //   head carousel 0x821D6E7C/F24    preview and "allowed" for a face
@@ -51,10 +59,25 @@ constexpr uint32_t kSlotTable = 0x82641908;
 constexpr uint32_t kHeadsAndBodies = 0x825F53B0;  // 20 bytes each: +2 u16 N64 file
 constexpr uint32_t kFirstFile = 0x2A0;
 constexpr uint8_t kDefaultDonor = 63;  // the generic male head, file 0x7C5
+// A generic woman's head (from the game's random female list at 0x825DD118, not
+// Joanna's: her heads have her own grunts): the voice head of a female face whose donor
+// is flagged male.
+constexpr uint8_t kFemaleVoiceHead = 32;
+
+// g_Vars (0x82648BF8): +1188 the current player, +1336 nonzero in a multiplayer match.
+// A player's +112 is its player config index (configs 216 bytes, +15 the MP head).
+constexpr uint32_t kVars = 0x82648BF8;
+constexpr uint32_t kCurrentPlayer = kVars + 1188;
+constexpr uint32_t kMpRunning = kVars + 1336;
+constexpr uint32_t kPlayerConfigIndex = 112;
+constexpr uint32_t kPlayerConfigs = 0x82641950;
+constexpr uint32_t kPlayerConfigSize = 216;
+constexpr uint32_t kConfigHead = 15;
 
 struct Face {
   std::string name;
   uint8_t donor = kDefaultDonor;
+  bool female = false;
 };
 
 inline std::mutex g_mutex;
@@ -79,6 +102,7 @@ inline void Load(const std::filesystem::path& folder, bool enabled) {
         Face f;
         f.name = (*t)["name"].value_or<std::string>("Face " + std::to_string(g_faces.size() + 1));
         f.donor = uint8_t((*t)["donor"].value_or<int64_t>(kDefaultDonor));
+        f.female = (*t)["female"].value_or(false);
         g_faces.push_back(f);
       }
     }
@@ -157,6 +181,31 @@ inline uint32_t FileOf(const uint8_t* base, int slot) {
 inline uint32_t LoadU32(const uint8_t* base, uint32_t a) {
   return uint32_t(base[a]) << 24 | uint32_t(base[a + 1]) << 16 | uint32_t(base[a + 2]) << 8 | base[a + 3];
 }
+
+// A g_HeadsAndBodies entry's "male" bit (bit 15 of its first u16), as the game's voice
+// code tests it.
+inline bool IsMaleHead(const uint8_t* base, uint32_t head) {
+  return (base[kHeadsAndBodies + head * 20] & 0x80) != 0;
+}
+
+// The head a face's chr keeps (chr +6) so that it sounds like the face: its donor when
+// the donor is of the face's sex, else a stand-in of that sex.
+inline uint8_t VoiceHead(const uint8_t* base, int slot) {
+  const Face f = FaceOf(slot);
+  if (IsMaleHead(base, f.donor) != f.female) return f.donor;
+  return f.female ? kFemaleVoiceHead : kDefaultDonor;
+}
+
+// The face slot the current player wears in a multiplayer match, else -1. (A slot past
+// the faces listed is the default donor's, and FaceOf/VoiceHead answer for it.)
+inline int CurrentPlayerFace(const uint8_t* base) {
+  if (LoadU32(base, kMpRunning) == 0) return -1;
+  const uint32_t player = LoadU32(base, kCurrentPlayer);
+  if (player == 0) return -1;
+  const uint32_t config = LoadU32(base, player + kPlayerConfigIndex);
+  return SlotOfHead(base[kPlayerConfigs + config * kPlayerConfigSize + kConfigHead]);
+}
+
 inline void StoreU32(uint8_t* base, uint32_t a, uint32_t v) {
   base[a] = uint8_t(v >> 24);
   base[a + 1] = uint8_t(v >> 16);

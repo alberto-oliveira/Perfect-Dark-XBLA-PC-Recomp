@@ -94,6 +94,9 @@ struct Weapon {
   // are only ever forced into the ghost's hands (pd_phantom.h). Weapons that aren't
   // offered come last in kList, so the dropdown's options stay kList's first kOfferedCount.
   bool offered = true;
+  // The left hand's own model file, used with the weapon's own models (HasOwnModels) when it
+  // is in the override too: the Drone's detonator repainted (make_drone.py). 0 = none.
+  uint16_t left_own_file = 0;
 };
 
 // The custom weapons. The order gives their virtual table indices (the first is
@@ -152,6 +155,18 @@ inline constexpr Weapon kList[] = {
     // model (make_phantom.py): first person 0x28F (mesh 0x290), third person and pickup 0x291
     // (mesh 0x292) as model 0x1A4 (a solo-only object, scale 409).
     {0x43, 0x18, 0x4CDC, "Phantom", 0, 0, 0, 0x18, 0x28F, 0x28F, 0x1A4, 0x291},
+    // The Drone (pd_drone.h): launches a small flying drone (a Laptop sentry wearing the
+    // CamSpy's model) that patrols where it was deployed or escorts its owner, and fires
+    // Laser-like pulses at enemies. The Slayer underneath (weapon 25: its model, animations and
+    // clip of one), with the remote mine's detonator in the left hand (as the Detonator
+    // Crossbow: model file 0x393); functions of its own (pd::drone::InstallFunctions): Deploy
+    // (the Laptop's deploy throw) and Change Mode (the remote mine's Detonate). Its ammo is a
+    // type of its own: one drone a pickup. Number: a key card's (0x46, solo only); name: the
+    // Comms Rider's text (0x4CDE, solo only). Simulants don't use it (BotNever). Its own model
+    // (make_drone.py): the Slayer in the CamSpy's colours, first person 0x271 (mesh 0x272),
+    // third person and pickup 0x273 (mesh 0x274) as model 0x1B1 (a solo-only object, scale
+    // 409); the detonator repainted, 0x275 (mesh 0x276).
+    {0x46, 25, 0x4CDE, "Drone", kFuncMineDetonate, 34, 0x393, 25, 0x271, 0x271, 0x1B1, 0x273, true, 0x275},
     // The Wraith Hands: what the ghost holds (pd_phantom.h), never a pickup and not in the
     // weapon slots. The Combat Knife underneath (0x1A): its slash, made the ghost's strong
     // punch. Number: a key card's (0x45, solo only); name: the Skedar Bomb's text (0x4CDD, solo
@@ -194,6 +209,10 @@ constexpr uint16_t kBotSecondaryGoal = 0x4000;
 inline bool BotPrimaryOnly(uint32_t number) {
   return number == 0x51 || number == 0x4F || number == 0x50 || number == 0x42 || number == 0x43 || number == 0x45;
 }
+
+// Simulants never use these (their row has no ammo goals, so botinv_tick never picks
+// either function): the Drone flies by its owner's PC only (pd_drone.h).
+inline bool BotNever(uint32_t number) { return number == 0x46; }
 
 // The weapon a simulant's code should take a custom weapon for (PdHookBotAs, at the
 // weapon checks of the simulant fire path: bot_tick_unpaused, chr_shoot). Not always the
@@ -515,6 +534,7 @@ inline bool HasOwnModels(const Weapon& w) {
 // remote mine, whose first-person file holds the detonator too) and has its own model files
 // draws the left hand from its own file.
 inline uint16_t LeftModelFile(const Weapon& w) {
+  if (w.left_own_file && HasOwnModels(w) && pd::fileoverride::Get().files.count(w.left_own_file)) return w.left_own_file;
   return w.left_weapon && w.left_weapon == w.look && HasOwnModels(w) ? w.model_hi : w.left_model_file;
 }
 inline uint32_t OwnModelNumber(uint32_t number) {
@@ -573,6 +593,7 @@ inline void Install(uint8_t* base, Alloc alloc) {
       const uint16_t goals = uint16_t((base[bot_row + kBotAmmoGoals] << 8) | base[bot_row + kBotAmmoGoals + 1]);
       pd::weapons::StoreU16(base, bot_row + kBotAmmoGoals, uint16_t(goals & ~kBotSecondaryGoal));
     }
+    if (BotNever(w.number)) pd::weapons::StoreU16(base, bot_row + kBotAmmoGoals, 0);
     const int base_index = TableIndexOf(base, w.base);
     const uint32_t entry = g_entries + uint32_t(i) * pd::weapons::kWeaponEntrySize;
     if (g_entries && base_index >= 0) {

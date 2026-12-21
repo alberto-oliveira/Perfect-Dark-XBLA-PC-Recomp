@@ -1,0 +1,41 @@
+# Scenario "night-sky" (2 copies, no simulants, TEMP_ATMO): Night on Villa with another
+# stage's skybox, -Vars sky=<stage, decimal> (pd_temp_atmo_sky wins over the preset's).
+# Shots from the roof in four directions, looking a little up. Runs after lobby-host.txt.
+cvar pd_atmo_time 2
+cvar pd_atmo_lights 0
+cvar pd_atmo_fog 0
+cvar pd_temp_atmo_sky {sky}
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x2C # Carrington Villa
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 90
+waitstage 0x2C 60
+wait 3000
+tp -1200 377 300 0
+wait 1500
+look 0 8
+wait 500
+shot night-sky-{sky}-a
+look 90 8
+wait 500
+shot night-sky-{sky}-b
+look 180 8
+wait 500
+shot night-sky-{sky}-c
+look 270 8
+wait 500
+shot night-sky-{sky}-d
+cvar pd_temp_atmo_sky 0
+wait 500
+log night-sky: done

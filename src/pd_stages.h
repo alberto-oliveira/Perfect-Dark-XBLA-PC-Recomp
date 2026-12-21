@@ -154,19 +154,16 @@ constexpr int kMpArenaCount = 17;
 constexpr int kMpArenaGroups = 3;
 constexpr int kMpArenaRandomIndex = 16;  // "Random": stage 1, picked when the match starts
 
-// The solo stages the Arena menu offers, in menu order. Ported so far: the others
-// still load (pd_solo_stages builds any solo stage), they just are not listed.
+// The solo stages the Arena menu offers, in mission order. The others still load
+// (pd_solo_stages builds any solo stage), they just are not listed. Until the arena
+// refresh (2026-12-19, docs/plans/arena-refresh.md) the list also had Defection 0x30,
+// Investigation 0x33, Air Base 0x27, Air Force One 0x31, Crash Site 0x1C, Pelagic II
+// 0x21 and Attack Ship 0x34.
 inline constexpr uint8_t kSoloArenas[] = {
-    0x30,  // dataDyne Central - Defection
-    0x33,  // dataDyne Research - Investigation
     0x2C,  // Carrington Villa - Hostage One
     0x1D,  // Chicago - Stealth
-    0x27,  // Air Base - Espionage
-    0x31,  // Air Force One - Antiterrorism
-    0x1C,  // Crash Site - Confrontation
-    0x21,  // Pelagic II - Exploration
+    0x2F,  // Area 51 - Infiltration (g_SoloStages entry 6)
     0x2D,  // Carrington Institute - Defense
-    0x34,  // Attack Ship - Covert Assault
 };
 constexpr int kSoloArenaCount = int(sizeof(kSoloArenas));
 
@@ -467,10 +464,13 @@ struct CopiedProps {
   int unlocked = 0;       // doors that needed a key or were locked one way
   int still_closed = 0;   // doors the player cannot open (left as they are)
   int unlinked = 0;       // links cleared because their target was left out
+  std::vector<int> dropped_doors;  // with drop_doors: the pads of the doors left out
 };
 
+// drop_doors: leave every door out (pd_stage_layouts.h no_doors). A doorway with no
+// door is open: its portal stays open, so the rooms behind it are drawn.
 inline CopiedProps CopySoloProps(const uint8_t* setup, uint32_t size, const std::vector<SoloCommand>& cmds,
-                                 const std::vector<LiftActivation>& solo_lifts) {
+                                 const std::vector<LiftActivation>& solo_lifts, bool drop_doors = false) {
   CopiedProps out;
   const size_t n = cmds.size();
   const auto type_of = [&](size_t i) { return setup[cmds[i].offset + 3]; };
@@ -491,6 +491,10 @@ inline CopiedProps CopySoloProps(const uint8_t* setup, uint32_t size, const std:
     if (flags2 & kFlag2ExcludeA) continue;  // another difficulty's copy of the object
     if (flags & kFlagAssignedToChr) continue;
     if (type == kTypeSingleMonitor && S16(at(i, kObjPad)) < 0 && !(flags & kFlagInside)) continue;  // hangs off something
+    if (drop_doors && type == kTypeDoor) {
+      out.dropped_doors.push_back(S16(at(i, kObjPad)));
+      continue;
+    }
     keep[i] = true;
   }
   // 2. An object inside another one goes only with its owner (repeated, as an
@@ -791,15 +795,16 @@ constexpr uint32_t kObjFlagFall = 0x00000001;  // drops to the floor below its p
 constexpr uint16_t kModelMultiAmmoCrate = 0x00C1;
 
 inline void AppendGenericObject(std::vector<uint8_t>& out, uint8_t type, uint16_t model, int pad,
-                                uint32_t maxdamage) {
+                                uint32_t maxdamage, uint32_t flags = kObjFlagFall, uint32_t flags2 = 0,
+                                uint32_t flags3 = 0) {
   const auto word = [&](uint32_t v) {
     out.insert(out.end(), {uint8_t(v >> 24), uint8_t(v >> 16), uint8_t(v >> 8), uint8_t(v)});
   };
   word(0x0100u << 16 | type);  // scale 0x100 = 1.0
   word(uint32_t(model) << 16 | (uint32_t(pad) & 0xFFFF));
-  word(kObjFlagFall);
-  word(0);  // flags2
-  word(0);  // flags3
+  word(flags);
+  word(flags2);
+  word(flags3);
   for (int i = 0; i < 14; ++i) word(0);
   word(maxdamage);
   word(0);
@@ -822,6 +827,20 @@ inline void AppendWeaponSpawn(std::vector<uint8_t>& out, int pad, int location) 
 inline void AppendAmmoCrate(std::vector<uint8_t>& out, int pad) {
   AppendGenericObject(out, 0x14, kModelMultiAmmoCrate, pad, 1000);
   for (int i = 0; i < 19; ++i) out.insert(out.end(), {0xFF, 0xFF, 0x00, 0x00});
+}
+
+// A teleporter's marker (pd_stage_layouts.h marker_pad): a basic object (type 3, the
+// generic words only) on the pad that nothing can hurt, that players and bots walk
+// through, and that the game draws with the shield's shimmer around it.
+constexpr uint32_t kObjFlagInvincible = 0x00020000;   // OBJFLAG_INVINCIBLE
+constexpr uint32_t kObjFlag2NoGunfire = 0x00004000;   // OBJFLAG2_IMMUNETOGUNFIRE
+constexpr uint32_t kObjFlag3WalkThrough = 0x00000400;  // OBJFLAG3_WALKTHROUGH
+constexpr uint32_t kObjFlag3ShowShield = 0x00001000;  // OBJFLAG3_SHOWSHIELD
+constexpr uint16_t kModelTeleportMarker = 0x01AA;     // MODEL_CIHUB
+
+inline void AppendMarker(std::vector<uint8_t>& out, int pad, uint16_t model = kModelTeleportMarker) {
+  AppendGenericObject(out, 0x03, model, pad, 1000, kObjFlagFall | kObjFlagInvincible, kObjFlag2NoGunfire,
+                      kObjFlag3WalkThrough | kObjFlag3ShowShield);
 }
 
 // All the weapon spawns and their crates as object commands, in location order.

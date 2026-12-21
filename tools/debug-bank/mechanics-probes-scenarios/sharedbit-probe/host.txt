@@ -1,0 +1,50 @@
+# Scenario "sharedbit-probe" (the shared function bit, TEMP_SHAREDBIT): 2 copies. Runs
+# after lobby-host.txt. Chronos (0x44) and the Chameleon (0x4F) share weapon 48's bit
+# (byte 5 of gunfuncs, 0x80). The host picks Chronos' 2nd function, switches to the
+# Chameleon (expect 00: its own choice is primary), back to Chronos (expect 80), picks
+# the Chameleon's 2nd too, and back again. Bytes: the host's config 0x82641A17 (6 bytes),
+# the client's copy of the host's 0x82641AEF. Read the peek and [sharedbit] lines.
+
+cvar pd_temp_sharedbit true
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+give 0x44
+give 0x4F
+equip 0x44
+wait 2500
+peek 82641A17 6 chronos-start       # byte 5 = 00
+btn rb                              # 2nd function
+wait 1500
+peek 82641A17 6 chronos-2nd         # byte 5 = 80
+signal s1
+waitsignal c1 1 30
+equip 0x4F
+wait 2500
+peek 82641A17 6 chameleon-start     # byte 5 = 00
+signal s2
+waitsignal c2 1 30
+equip 0x44
+wait 2500
+peek 82641A17 6 chronos-back        # byte 5 = 80
+signal s3
+waitsignal c3 1 30
+equip 0x4F
+wait 2500
+btn rb                              # the Chameleon's 2nd
+wait 1500
+peek 82641A17 6 chameleon-2nd       # byte 5 = 80
+equip 0x44
+wait 2500
+btn rb                              # Chronos back to 1st
+wait 1500
+peek 82641A17 6 chronos-1st         # byte 5 = 00
+equip 0x4F
+wait 2500
+peek 82641A17 6 chameleon-kept-2nd  # byte 5 = 80
+signal s4
+waitsignal c4 1 30
+log sharedbit-probe: END

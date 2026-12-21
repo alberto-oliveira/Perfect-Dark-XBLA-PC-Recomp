@@ -1,0 +1,32 @@
+# Scenario "size-probe" (player size, TEMP_STATUS type 5, pd_status.h): 2 copies. Runs
+# after lobby-host.txt. The host shrinks the client to 0.5 for 6 s, then grows it to 1.5
+# for 6 s. Both PCs log the client's model scale ([status] TEMP size), the client its eye
+# height; the host screenshots the client at each size from 300 units.
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+waitsignal placed 1 30
+tp near Zqclient 300
+wait 500
+face Zqclient 0
+wait 300
+shot size-normal
+cvar pd_temp_status 5,6,0.5,Zqclient
+wait 1000
+face Zqclient 0
+wait 300
+shot size-small
+wait 6000
+cvar pd_temp_status 5,6,1.5,Zqclient
+wait 1000
+face Zqclient 0
+wait 300
+shot size-big
+wait 6500
+shot size-back
+signal done
+log size-probe: END

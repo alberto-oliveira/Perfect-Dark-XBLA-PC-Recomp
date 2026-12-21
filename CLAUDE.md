@@ -126,6 +126,34 @@ This file describes the workflow for perfect dark modding using Claude Code. Som
 - Online first; simulants are welcome but must not hold back the mechanics.
 - Before a run, Claude checks that no `perfect_dark` process is left over from its last run.
 
+## Arena refresh (2026-12-19)
+
+- The Phantom is merged (PR #35), so the pause on the other mods is over.
+- Plan: `docs/plans/arena-refresh.md`, branch `arena-refresh` from `dev`, worked on in the git worktree `F:\Workspace\git\pd-wt` (host `pd-wt\out\build\win-amd64-release`, clients given with `-Clients F:\Workspace\pd-clients\pd-wt-client,F:\Workspace\pd-clients\pd-wt-client-2`).
+- Scope:
+  - Solo Missions: Carrington Villa (no doors, roof teleporters if possible), Chicago, Area 51 Infiltration, Carrington Institute.
+  - Custom maps: only the Atrium and Spires. The Tower and the Sniper Range are parked in `game\DataFiles\custom_maps_off`.
+  - Map atmospheres (Dusk, Night, Blackout, Fog, each can be Random) for any arena, picked in their own panel (not F8) that opens outside a match.
+  - After my hands-on (2026-12-20): a Fog amount setting (10-100%, default 60), and Night/Blackout on a starfield sky (the starry night's skyline looked out of place on Villa).
+- Done 2026-12-20: cleanup (TEMP_ATMO to `tools/debug-bank/arena-refresh.cpp`) and PR to `dev`.
+- Same testing rules as the aim sensitivity mod: Claude builds, runs test copies and scripted scenarios without asking, closes them with `Stop-Process -Name perfect_dark -Force`, commits each step once its scripted test passes, and goes through the steps without waiting for me. All my hands-on tests come at the end, before cleanup and the PR.
+- Before a run, Claude checks that no `perfect_dark` process is running (the main clone shares the addresses).
+
+## Mechanics probes (2026-12-20)
+
+- Bottom-up weapon design: the mechanics are built and proven first, the weapons designed together later. Plan: `docs/plans/mechanics-probes.md` (research: `docs/research/mechanics-probes.md`), branch `mechanics-probes`, worked on in the main clone `F:\Workspace\git\pd` (test clients `F:\Workspace\pd-clients\pd-client`, `F:\Workspace\pd-clients\pd-client-2`).
+- Order: probes 1 (custom network message), 5 (shared function bit), 2 (vertical motion), 3 (zones), then the other research items in the order Claude sees fit.
+- Same testing rules as the aim sensitivity mod: Claude builds, runs test copies and scripted scenarios without asking, closes them with `Stop-Process -Name perfect_dark -Force`, commits each step once its scripted test passes, and goes through the steps without waiting for me. All my hands-on tests come at the end.
+- Parked 2026-12-20: all probes passed and my hands-on tour was OK. The probe code is in the debug bank (`tools/debug-bank/mechanics-probes/`, scenarios in `tools/debug-bank/mechanics-probes-scenarios/`), not in `dev`; it comes back when we design weapons from these mechanics.
+- Before a run, Claude checks that no `perfect_dark` process is left over from its last run.
+
+## Drone weapon (2026-12-20)
+
+- Plan: `docs/plans/drone.md`, branch `drone` from `dev`, worked on in the git worktree `F:\Workspace\git\pd-wt` (host `pd-wt\out\build\win-amd64-release`, clients given with `-Clients F:\Workspace\pd-clients\pd-wt-client,F:\Workspace\pd-clients\pd-wt-client-2`).
+- Design (final, 2026-12-21): autonomous only, the CamSpy on a Laptop sentry. The weapon is the Slayer recoloured (make_drone.py) with the remote mine's detonator in the left hand: 1st function Deploy, 2nd Change Mode (Patrol / Guard, only with a drone out). Patrol zips around where it was deployed, Guard escorts its owner; both fire the Laser's shot (own damage/rate/accuracy settings). Own ammo (1 a pickup), a new drone blows up the old one, `pd_drone_sees_cloaked` toggle, small HUD tag on the left. COMPLETE: PR to dev 2026-12-21; debug code in `tools/debug-bank/drone.cpp`.
+- Same testing rules as the aim sensitivity mod: Claude builds, runs test copies and scripted scenarios without asking, closes them with `Stop-Process -Name perfect_dark -Force`, commits each step once its scripted test passes, and goes through the steps without waiting for me. All my hands-on tests come at the end, before cleanup and the PR.
+- Before a run, Claude checks that no `perfect_dark` process is running (the main clone shares the addresses).
+
 ## Ground-rules
 
 - While this project has been forked from another repository, this project is personal and UNDER NO CIRCUMSTANCES you should do anything that affects the project it has been forked from

@@ -1,0 +1,30 @@
+# Scenario "drone-patrol" (docs/plans/drone.md step 3): 2 copies, Felicity room 15 (the
+# corridor). Runs after lobby-host.txt. The client deploys a Drone in Patrol; it takes off,
+# hovers and zips between patrol points for ~45 s. Both PCs log their copy of it every
+# second ([drone] TEMP lines) and the client's PC logs its patrol points ([drone] patrol).
+# Pass: the two PCs' positions agree, no point in a wall or out of the level. The host takes
+# screenshots for the heading.
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+signal inmatch
+tp -1272 -20 -1035 270       # facing the client along the corridor
+wait 300
+signal placed
+waitsignal thrown 1 60
+wait 3000
+shot patrol-1
+wait 8000
+shot patrol-2
+wait 8000
+shot patrol-3
+wait 8000
+shot patrol-4
+wait 15000
+pos end
+signal done
+log drone-patrol: END

@@ -1,0 +1,43 @@
+# Scenario "drone-deploy" (docs/plans/drone.md step 2): 2 copies, Felicity room 15. Runs
+# after lobby-host.txt. The client owns a Drone (weapon 0x46, one drone a pickup):
+#   A. the client deploys, then presses Change Mode (Guard): a drone (model 1A0) in Guard on
+#      both PCs; the empty Drone stays in the client's hands while its drone is out (pos:
+#      weapon 70).
+#   B. the client throws a plain Laptop sentry (the host is out of its sight, in the next
+#      room): the game blows up its drone (one sentry a player); a new Drone (given, as a
+#      pickup) thrown then replaces the plain sentry.
+#   C. the client leaves for the next room; the host throws a plain Laptop sentry: both
+#      PCs see a plain sentry (model not 1A0), the client's drone is untouched.
+# Logs: [drone] lines (deployed, mode, gone) and TEMP lines (every drone and plain sentry,
+# each second, on both PCs). Screenshots of the HUD line on the client.
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+signal inmatch
+tp -1272 -20 -1035 270       # facing the client along the corridor
+wait 300
+signal placed
+waitsignal deployed 1 60
+tp -1431 -620 180 0          # the next room: out of the client's sentry's sight
+wait 300
+signal away
+waitsignal redeployed 1 60
+tp -1272 -20 -1035 270
+wait 300
+log drone C host throws a plain sentry
+give 0x0E                    # Laptop Gun
+equip 0x0E
+wait 2500
+btn rb                       # 2nd function: deploy as a sentry
+wait 1500
+look 270 -60
+trig 0 255 300
+wait 3000
+pos plain
+signal plain
+waitsignal done 1 120
+log drone-deploy: END

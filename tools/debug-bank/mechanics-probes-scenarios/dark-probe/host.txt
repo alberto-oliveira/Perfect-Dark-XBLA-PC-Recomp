@@ -1,0 +1,28 @@
+# Scenario "dark-probe" (dark zone, TEMP_ZONE type 4, pd_zones.h kDark): 2 copies. Runs
+# after lobby-host.txt. The host places a dark zone (radius 300, 6 s) on the client, who
+# stands in Felicity room 15. Every PC logs the rooms it switches off and back on
+# ([zones] dark); the host screenshots the client before, during and after.
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+signal inmatch
+waitsignal placed 1 30
+tp near Zqclient 300
+wait 500
+face Zqclient 0
+wait 300
+shot dark-before
+cvar pd_temp_zone 4,300,6,1,Zqclient
+signal darkened
+wait 1500
+face Zqclient 0
+wait 300
+shot dark-during
+wait 6000
+shot dark-after
+signal done
+log dark-probe: END

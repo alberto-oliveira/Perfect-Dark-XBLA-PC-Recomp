@@ -1,0 +1,29 @@
+# Scenario "mechanics-handson", the client: a target (size, launch, chain, decoy) and the
+# shooter of the homing bolts. Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+tp -1055 -150 -1035 0        # Felicity room 15, the corridor
+wait 300
+signal placed
+waitsignal decoy 1 400
+wait 300
+tp -1431 -620 180 0          # away, so the decoy dot stays behind
+waitsignal homing 1 60
+tp -1055 -150 -1035 0
+give 27                      # crossbow
+equip 27
+cvar pd_temp_homing Zqhost,8,30
+wait 2500
+face Zqhost 0 20             # 20 degrees to the side: only homing hits
+trig 0 255 150
+wait 3500
+face Zqhost 0 20
+trig 0 255 150
+wait 3000
+cvar pd_temp_homing Zqhost,0
+signal shot
+waitsignal done 1 120
+log mechanics-handson: client END

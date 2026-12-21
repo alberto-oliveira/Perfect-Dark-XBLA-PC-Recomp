@@ -1,0 +1,24 @@
+# Scenario "sharedbit-probe", the client: peeks its copy of the host's bits after each of
+# the host's steps (0x82641AEF; byte 5 should follow the host's). Runs after lobby-client.txt.
+
+cvar pd_temp_sharedbit true
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal s1 1 60
+wait 1000
+peek 82641AEF 6 sees-chronos-2nd       # byte 5 = 80
+signal c1
+waitsignal s2 1 30
+wait 1000
+peek 82641AEF 6 sees-chameleon-start   # byte 5 = 00
+signal c2
+waitsignal s3 1 30
+wait 1000
+peek 82641AEF 6 sees-chronos-back      # byte 5 = 80
+signal c3
+waitsignal s4 1 60
+wait 1000
+peek 82641AEF 6 sees-chameleon-2nd     # byte 5 = 80
+signal c4
+log sharedbit-probe: END

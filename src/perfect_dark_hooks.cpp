@@ -30,6 +30,8 @@
 #include "pd_waypoints.h"       // rooms with more than 255 bot waypoints
 #include "pd_ragdoll.h"         // ragdolls
 #include "pd_sim_profiles.h"    // character customization: simulant names
+#include "pd_drone.h"            // the Drone
+#include "pd_net_msg.h"         // the custom network message
 
 // main.cpp
 bool PdSkipArcadeLogo();
@@ -54,6 +56,9 @@ bool PdSimsRandomLook();
 bool PdSimsRandomBehaviours();
 bool PdDefaultAutoAim();
 uint32_t PdRoomBrightnessFloor(uint32_t brightness);
+uint32_t PdAtmoBrightness(uint8_t* base, uint32_t brightness, int32_t room);  // map atmospheres
+bool PdAtmoObjects(uint8_t* base, uint32_t r9, float game_alpha);
+void PdAtmoEnv(uint8_t* base, uint32_t& stage, uint32_t& allowoverride);
 bool PdAspect43();
 float PdDarkRoomObjectVisibility();
 void PdViewBobHold(uint8_t* base, uint32_t sp);
@@ -80,6 +85,10 @@ void PdXbowBoltCreated(uint8_t* base, uint32_t obj);
 bool PdXbowBoltTick(PPCContext& ctx, uint8_t* base, uint32_t prop, uint32_t obj);
 
 void PdTestPlayerTick(PPCContext& ctx, uint8_t* base);
+bool PdDroneMatrices(const uint8_t* base, uint32_t obj);
+void PdDroneFiring(uint8_t* base, uint32_t obj);
+uint32_t PdDroneDeployCheck(uint32_t weapon);
+void PdDroneReplaceBlast(PPCContext& ctx, uint8_t* base, PPCRegister& pos, PPCRegister& rooms, uint32_t prop);
 void PdRicoShot(PPCContext& ctx, uint8_t* base);
 uint32_t PdRicoRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 double PdRicoStreamRange(const uint8_t* base, double range);
@@ -111,6 +120,7 @@ uint32_t PdPhantomBlastColour(const uint8_t* base, uint32_t exp, uint32_t colour
 uint32_t PdPhantomFireTable(PPCContext& ctx, uint8_t* base, uint32_t exp, uint32_t table);
 void PdPhantomWantFire(PPCContext& ctx, uint8_t* base);
 uint32_t PdSwapPickupAmount(const uint8_t* base, uint32_t obj, uint32_t rounds);
+bool PdDronePress(uint8_t* base, uint32_t player);
 uint32_t PdSlowChargeDrain(uint8_t* base, uint32_t hand, uint32_t loaded, uint32_t level);
 void PdSlowMoveClock(uint8_t* base);
 void PdSlowGunClock(uint8_t* base);
@@ -423,14 +433,31 @@ void PdHookSimPerfectHead(PPCRegister& r3, PPCRegister& r25) {
 // ... and a little later the spawn keeps that head number in the chr (chr +6, a
 // signed byte: "stb r30,6(r29)" at 0x820CA16C), where other simulant code looks it up
 // in g_HeadsAndBodies: -1 reads outside it (a crash once the simulant met a player).
-// Just after that store (r29 = the chr): the face's donor head.
+// Just after that store (r29 = the chr): the face's voice head (its donor, unless the
+// donor's "male" bit is not the face's sex: the pain grunts go by that bit).
 void PdHookSimPerfectHeadChr(PPCRegister& r29, PPCRegister& r25) {
   namespace ph = pd::perfect_heads;
   uint8_t* base = HookBase();
   const uint8_t head = base[pd::characters::kBotConfigs + r25.u32 + pd::characters::kConfigHead];
   if (head < ph::kGameHeads) return;
-  base[r29.u32 + 6] = ph::FaceOf(ph::SlotOfHead(head)).donor;
+  base[r29.u32 + 6] = ph::VoiceHead(base, ph::SlotOfHead(head));
 }
+
+// The player's chr keeps a head number too (chr +6), written twice: by player spawn
+// (0x820F6F30, from the head PdHookPlayerPerfectHead made the donor's) and, once per
+// stage, at the end of player init (sub_821016C0, 0x821021B8), straight from
+// player_choose_body_and_head, which answers a face with its slot (head - 74): the
+// pain grunts then went by g_HeadsAndBodies[slot] (slot 4 is Joanna's head). Just
+// after each store: a face's voice head, as for simulants.
+static void PdPlayerFaceVoice(uint32_t chr) {
+  namespace ph = pd::perfect_heads;
+  uint8_t* base = HookBase();
+  const int slot = ph::CurrentPlayerFace(base);
+  if (slot < 0 || chr == 0) return;
+  base[chr + 6] = ph::VoiceHead(base, slot);
+}
+void PdHookPlayerSpawnFaceVoice(PPCRegister& r29) { PdPlayerFaceVoice(r29.u32); }
+void PdHookPlayerInitFaceVoice(PPCRegister& r4) { PdPlayerFaceVoice(r4.u32); }
 
 // Leaving Player Setup reloads the player's config from the gamer profile
 // (sub_821CF4C8). At 0x821CF58C, r10 = the head just read: one past the game's heads
@@ -608,15 +635,26 @@ void PdHookOutfitModel(PPCRegister& r3, PPCRegister& r5) {
   }
 }
 
-// The Perfect Head reset (sub_821D0AE8, at its entry): the stage's model memory is
-// being reset, so the outfits' models are loaded again when next needed.
-void PdHookOutfitReset() {
+// Forgets the outfits' models: they lived in the previous stage's model memory, so they
+// are loaded again when next needed.
+static void ForgetOutfitModels(const char* why) {
   auto& defs = pd::outfits::g_modeldefs;
   int loaded = 0;
   for (uint32_t d : defs) loaded += d != 0;
-  if (loaded) REXLOG_INFO("[outfits] Perfect Head reset: {} outfit models dropped", loaded);
+  if (loaded) REXLOG_INFO("[outfits] {}: {} outfit models dropped", why, loaded);
   defs.fill(0);
 }
+
+// The Perfect Head reset (sub_821D0AE8, at its entry): the stage's model memory is
+// being reset.
+void PdHookOutfitReset() { ForgetOutfitModels("Perfect Head reset"); }
+
+// lv_init (sub_8218A528, at its entry), once per stage load, before the stage's
+// characters spawn. The Perfect Head reset alone isn't enough: leaving a match for the
+// menus spawns the menu stage's characters before that reset runs, and a model cached
+// in the match was then used from freed memory (a client crash on leaving a Villa
+// match, 2026-12-19).
+void PdHookOutfitStageLoad() { ForgetOutfitModels("stage load"); }
 
 // The menus' 3D character (sub_821C2C18), at 0x821C2F08: r26 = the body's N64 file,
 // just read from g_HeadsAndBodies for the body the getter gave (an outfit's donor);
@@ -657,8 +695,18 @@ bool PdHookScreenRatio(PPCRegister& r3) {
   return true;
 }
 
-void PdHookRoomBrightness(PPCRegister& r3) {
-  r3.u64 = PdRoomBrightnessFloor(r3.u32);
+// r29 = the room (lights_set_for_room's second argument).
+void PdHookRoomBrightness(PPCRegister& r3, PPCRegister& r29) {
+  r3.u64 = PdAtmoBrightness(HookBase(), r3.u32, int16_t(r29.u32));
+}
+
+// env_choose_and_apply (sub_820DCE20), before `mr r31,r3`: r3 = the stage, r4 =
+// allowoverride (the table's stage + 900 entries first). A map atmosphere's fog.
+void PdHookAtmoEnv(PPCRegister& r3, PPCRegister& r4) {
+  uint32_t stage = r3.u32, over = r4.u32;
+  PdAtmoEnv(HookBase(), stage, over);
+  r3.u64 = stage;
+  r4.u64 = over;
 }
 
 // After `stfs f9,6092(r9)` (FogCol.a): the stored alpha goes through the dark-room
@@ -673,6 +721,7 @@ void PdHookShadeAlpha(PPCRegister& r9, PPCRegister& f9, PPCRegister& f10, PPCReg
     const float darkest = 1.0f - PdDarkRoomObjectVisibility();
     a = remapped < 0.0f ? 0.0f : (remapped > darkest ? darkest : remapped);
   }
+  if (PdAtmoObjects(HookBase(), r9.u32, a)) return;  // a map atmosphere's shade colour
   uint32_t bits;
   std::memcpy(&bits, &a, 4);
   bits = __builtin_bswap32(bits);
@@ -1238,6 +1287,17 @@ void PdHookRicoBeamColour(PPCRegister& r25, PPCRegister& r29, PPCRegister& f29) 
     f29.f64 = f29.f64 * width;
     return;
   }
+  // A drone's blast (pd_drone.h, "How its fire looks"): orange-red, opaque, wider.
+  if (pd::drone::IsBeam(r29.u32)) {
+    namespace dr = pd::drone;
+    base[r25.u32] = uint8_t(dr::kBeamColour >> 16);
+    base[r25.u32 + 1] = uint8_t(dr::kBeamColour >> 8);
+    base[r25.u32 + 2] = uint8_t(dr::kBeamColour);
+    base[r25.u32 + 3] = 0xFF;
+    const int i = int((r29.u32 - dr::g_beam_pool) / dr::kBeamSize);
+    f29.f64 = f29.f64 * double(dr::kPulseWidth) / 100.0;
+    return;
+  }
   // A Phantom orb's ray (pd_phantom.h, "The ray"): the Phantom's cyan, opaque, and wide.
   if (pd::phantom::IsRay(r29.u32)) {
     base[r25.u32] = uint8_t(pd::phantom::kRayColour >> 16);
@@ -1359,6 +1419,10 @@ void PdHookPickupAmount(PPCRegister& r3, PPCRegister& r31) {
   }
   if (r31.u32 != 0 && HookBase()[r31.u32 + 92] == pd::phantom::kWeapon) {
     r3.u64 = uint32_t(pd::phantom::g_rules.pickup_orbs);  // a Phantom pickup: pd_phantom_pickup_orbs
+    return;
+  }
+  if (r31.u32 != 0 && HookBase()[r31.u32 + 92] == pd::drone::kWeapon) {
+    r3.u64 = 1;  // a Drone pickup: one drone (its own ammo type, unknown to the game's table)
     return;
   }
   r3.u64 = PdSwapPickupAmount(HookBase(), r31.u32, r3.u32);  // unchanged unless a Swap Mine
@@ -1639,6 +1703,62 @@ void PdHookSnipeRemoteShotSound(PPCRegister& r3, PPCRegister& r31) {
   PdSnipeShotSound(HookContext(), HookBase(), r31.u32, r3.u32);
 }
 
+// ---- The custom network message (pd_net_msg.h) ---------------------------------------
+// The Lift call message's write (sub_822B04C8), read (sub_822B0418) and handle
+// (sub_822B0368), at their entries: r3 = the message, r4 = the bit stream.
+bool PdHookNetMsgWrite(PPCRegister& r3, PPCRegister& r4) {
+  bool ok = false;
+  if (!pd::netmsg::OnWrite(HookContext(), HookBase(), r3.u32, r4.u32, &ok)) return false;
+  r3.u64 = ok ? 1 : 0;
+  return true;
+}
+bool PdHookNetMsgRead(PPCRegister& r3, PPCRegister& r4) {
+  pd::netmsg::OnRead(HookContext(), HookBase(), r3.u32, r4.u32);
+  r3.u64 = 1;
+  return true;  // the game's read is always replaced (OnRead repeats it for a real lift call)
+}
+bool PdHookNetMsgHandle(PPCRegister& r3) {
+  if (!pd::netmsg::OnHandle(HookBase(), r3.u32)) return false;
+  r3.u64 = 1;
+  return true;
+}
+
+// ---- The Drone (pd_drone.h) ------------------------------------------------------------
+// obj_init_matrices sub_82219560 at its autogun check (`cmplwi cr6,r11,13` at 0x822195DC;
+// r11 = the object type, r31 = the object): a drone wears the CamSpy's model, which has
+// none of the parts autogun_init_matrices reads, so it is shown type 0 and takes the
+// generic path (model_set_matrices). r11 is only compared after this.
+void PdHookDroneMatrices(PPCRegister& r11, PPCRegister& r31) {
+  if (PdDroneMatrices(HookBase(), r31.u32)) r11.u64 = 0;
+}
+
+// autogun_tick before the owner sends its sentry's firing (0x82207B08, r31 = the object):
+// a drone never fires the sentry's own bullets (main.cpp PdDroneFiring).
+void PdHookDroneFiring(PPCRegister& r31) { PdDroneFiring(HookBase(), r31.u32); }
+
+// explosion_create_complex (sub_8214A048) after its prologue (0x8214A0A0): r31 = the source
+// prop or 0, r30 = the position (used when there is no prop), r29 = the type, r26 = the
+// type's entry. Every explosion is noted; the owner's PC checks its drone against it.
+void PdHookDroneExplosion(PPCRegister& r26, PPCRegister& r29, PPCRegister& r30, PPCRegister& r31) {
+  namespace pl = pd::player;
+  uint8_t* base = HookBase();
+  const pl::Vec at = pl::LoadVec(base, r31.u32 ? r31.u32 + pl::kPropPos : r30.u32);
+  pd::drone::g_booms.push_back({at, pl::LoadF32(base, r26.u32 + pd::drone::kExplosionRadius),
+                                pl::LoadF32(base, r26.u32 + pd::drone::kExplosionDamage), int(r29.s32)});
+}
+
+// The thrown-projectile maker sub_821709E8 (this PC's throws, other PCs' replayed throws) at
+// its Laptop check (`cmplwi cr6,r11,14` at 0x82170B28; r11 = the weapon): the Drone makes a
+// sentry too (laptop_deploy builds it with the model its throw names: the CamSpy's).
+void PdHookDroneDeployCheck(PPCRegister& r11) { r11.u64 = PdDroneDeployCheck(r11.u32); }
+
+// laptop_deploy's explosion of the old sentry (the call at 0x8221E678; r4 pos, r5 rooms,
+// r11 the old prop): a drone's goes where this PC last drew it (main.cpp PdDroneReplaceBlast).
+void PdHookDroneReplaceBlast(PPCRegister& r4, PPCRegister& r5, PPCRegister& r11) {
+  PdDroneReplaceBlast(HookContext(), HookBase(), r4, r5, r11.u32);
+}
+
+
 // ---- Test tools (pd_player.h) ------------------------------------------------------
 
 // The player input step sub_820F2988, after its stack frame is made: the test
@@ -1810,8 +1930,9 @@ void PdHookCustomFireLocal(PPCRegister& r11) {
 // The Detonate press sub_8220D220 at `or r11,r7,r11` (r7 = the player's mine bit, r31 =
 // the player): a Swap Mine holder's press is a teleport (main.cpp PdSwapPress), not a
 // detonation.
+// A Drone holder's press is Change Mode (main.cpp PdDronePress), not a detonation either.
 void PdHookSwapPress(PPCRegister& r7, PPCRegister& r31) {
-  if (PdSwapPress(HookBase(), r31.u32)) r7.u64 = 0;
+  if (PdDronePress(HookBase(), r31.u32) || PdSwapPress(HookBase(), r31.u32)) r7.u64 = 0;
 }
 
 // player_die_by_shooter at `mr r28,r3` (r3 = the shooter): the swap credit.

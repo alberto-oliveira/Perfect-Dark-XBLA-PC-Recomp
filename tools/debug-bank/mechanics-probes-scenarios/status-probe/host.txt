@@ -1,0 +1,30 @@
+# Scenario "status-probe" (status effects, TEMP_STATUS, pd_status.h): 2 copies. Runs after
+# lobby-host.txt. The host puts each effect on the client in turn:
+#   1. invert 4 s: the client's `mouse 100 0` turns the other way (its [test] mouse lines:
+#      theta before each move), then the normal way after;
+#   2. jam 3 s: the client holds the trigger; its clip ([status] TEMP clip) stays, then
+#      drops when it fires after the jam;
+#   3. blind 2 s: screenshots status-blind (white) and status-after (normal) on the client;
+#   4. shield +2: the client's [status] shield line.
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+signal inmatch
+waitsignal armed 1 30
+cvar pd_temp_status 1,4,0,Zqclient
+signal s-invert
+waitsignal c-invert 1 30
+cvar pd_temp_status 2,3,0,Zqclient
+signal s-jam
+waitsignal c-jam 1 30
+cvar pd_temp_status 3,2,0,Zqclient
+signal s-blind
+waitsignal c-blind 1 30
+cvar pd_temp_status 4,0,2,Zqclient
+wait 1500
+signal done
+log status-probe: END

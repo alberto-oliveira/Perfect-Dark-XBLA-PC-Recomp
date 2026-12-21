@@ -1,0 +1,53 @@
+# Scenario "drone-sim" (docs/plans/drone.md step 7): 2 copies + 1 MeatSim, Felicity. Runs
+# after lobby-host.txt. The client waits in the corridor with a Drone (Patrol); the MeatSim
+# hunts players, so it comes. The host hides in the next room and logs the simulant every
+# 5 s. Pass: the client logs "locks on simulant 1" and "blast at #<its number>"; the host's
+# `bots` lines show the simulant's damage rising (the client's PC deals it; the host runs
+# the simulant).
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 0         # MeatSim
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 5000
+signal inmatch
+tp -1431 -620 180 0       # the next room
+wait 300
+signal placed
+wait 5000
+bots s1
+wait 5000
+bots s2
+wait 5000
+bots s3
+wait 5000
+bots s4
+wait 5000
+bots s5
+wait 5000
+bots s6
+wait 5000
+bots s7
+wait 5000
+bots s8
+wait 5000
+bots s9
+wait 5000
+bots s10
+signal done
+log drone-sim: END

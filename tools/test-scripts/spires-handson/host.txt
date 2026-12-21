@@ -1,5 +1,5 @@
 # Scenario "spires-handson" (2+ copies, no simulants): the host picks
-# Spires (Game Settings > Advanced Setup > Arena > Custom Maps; row 28)
+# Spires (Game Settings > Advanced Setup > Arena > Custom Maps; stage 0x3E)
 # and starts the match once every client is ready. Then it's all yours:
 # nothing else is scripted.
 
@@ -9,7 +9,7 @@ pick 58B9                 # Advanced Setup
 waitmenu 825FAF74
 pick 5014                 # Arena
 waitmenu 825DDF80
-choose 825DDF58 28        # Spires (the second custom map, after the Atrium)
+choosestage 825DDF58 0x3E # Spires (the second custom map, after the Atrium)
 waitmenu 825FAF74
 pick 58BD                 # Finished Setup
 waitmenu 825FA134

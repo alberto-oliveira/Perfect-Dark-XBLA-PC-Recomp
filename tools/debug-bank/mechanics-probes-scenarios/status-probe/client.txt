@@ -1,0 +1,36 @@
+# Scenario "status-probe", the client: receives each effect and shows it. Runs after
+# lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+give 2                       # Falcon 2
+equip 2
+wait 2500
+signal armed
+waitsignal s-invert 1 30
+wait 500
+mouse 100 0                  # inverted: theta should go the other way
+wait 300
+mouse 0 0
+wait 4000                    # the invert runs out
+mouse 100 0                  # normal
+wait 300
+mouse 0 0
+signal c-invert
+waitsignal s-jam 1 30
+wait 500
+trig 0 255 1500              # jammed: no shots
+wait 2000                    # the jam runs out
+trig 0 255 600               # shots
+wait 500
+signal c-jam
+waitsignal s-blind 1 30
+wait 300
+shot status-blind
+wait 2500
+shot status-after
+signal c-blind
+waitsignal done 1 30
+log status-probe: END

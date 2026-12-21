@@ -1,0 +1,45 @@
+# Scenario "drone-sightprobe" (TEMP_DRONE, the third hands-on's through-wall shots): 2 copies,
+# Felicity. Runs after lobby-host.txt. The host deploys a Drone where the hands-on's Guard
+# drone hovered (room 1, about -945 -520 1377), switches it to Guard and stands still; the
+# drone's PC sweeps lines around it every 5 s (pd_drone_temp_sweep: lines clear from the
+# drone only, "one-way", are the ones the old test let it shoot through). Then the client
+# stands behind room 1's west wall on a one-way spot (A), then in the open room (B).
+# Pass: no "locks on" in phase A; "locks on" and "blast at" the client in phase B.
+
+cvar pd_drone_temp_sweep true
+cvar pd_drone_blast_damage 0.1
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+signal inmatch
+tp -945 -700 1447 180
+wait 300
+give 0x46
+equip 0x46
+wait 2500
+look 180 -10
+trig 0 255 300               # Deploy (Patrol)
+wait 2000
+btn rb                       # Change Mode
+wait 1500
+trig 0 255 300               # Guard
+wait 2000
+tp -945 -700 1447 180
+pos guard
+wait 6000
+signal behind
+log drone A the client is behind the west wall
+waitsignal placedA 1 30
+wait 8000
+pos behind
+signal open
+log drone B the client is in the open room
+waitsignal placedB 1 30
+wait 8000
+pos end
+signal done
+waitsignal end 1 60
+log drone-sightprobe: END

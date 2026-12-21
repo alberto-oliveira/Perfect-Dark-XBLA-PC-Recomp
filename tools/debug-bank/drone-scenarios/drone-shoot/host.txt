@@ -1,0 +1,69 @@
+# Scenario "drone-shoot" (docs/plans/drone.md step 6): 2 copies, Felicity. Runs after
+# lobby-host.txt. The client owns a Drone in Guard, standing still; the host's guard radius
+# is tiny, so the drone only hovers behind the client's head. The host shoots it with the
+# Falcon 2 (shots well over the client's head: Guard keeps 240 over their floor, aimed again each time; its health is 3)
+# until it is shot down,
+# then (a new Drone given and deployed, in Guard: the last mode chosen) fires a rocket over the client's head.
+# Pass: the host logs "my shot hit"; the client logs "hit by" and "shot down"; both PCs
+# log "freed here" (TEMP lines stop) and the client throws a new one. The
+# rocket: the client logs "explosion ... damage" and "shot down" again.
+
+cvar pd_drone_health 3
+cvar pd_drone_guard_radius 50
+cvar pd_drone_lock_range 50
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+signal inmatch
+tp -1431 -620 180 0          # the next room, while the client deploys
+wait 300
+signal placed
+waitsignal deployed 1 60
+tp near 1 400
+give 2                       # Falcon 2
+equip 2
+wait 3000
+shot aim-host
+log drone A host shoots
+aimat 1 75
+trig 0 255 100
+wait 700
+aimat 1 85
+trig 0 255 100
+wait 700
+aimat 1 70
+trig 0 255 100
+wait 700
+aimat 1 90
+trig 0 255 100
+wait 700
+aimat 1 80
+trig 0 255 100
+wait 700
+aimat 1 75
+trig 0 255 100
+wait 700
+aimat 1 85
+trig 0 255 100
+wait 700
+aimat 1 95
+trig 0 255 100
+wait 700
+wait 1000
+shot after-host
+signal shotdone
+waitsignal redeployed 1 60
+log drone B rocket over the client's head
+give 0x18                    # Rocket Launcher
+equip 0x18
+wait 3000
+aimat 1 45
+trig 0 255 100
+wait 4000
+signal done
+waitsignal final 1 60
+pos end
+log drone-shoot: END
