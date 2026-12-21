@@ -7404,12 +7404,6 @@ class PerfectDarkApp : public rex::ReXApp {
     } else {
       state = "NOT DEPLOYED", colour = dim;
     }
-    {  // TEMP_DRONE: the tag, when it changes (screenshots don't hold the overlay)
-      static std::string last;
-      const std::string now = std::string(label) + "|" + state;
-      if (now != last) REXLOG_INFO("[drone] TEMP hud: {}", now);
-      last = now;
-    }
     const float size = 16.0f * scale;
     const float gap = *label ? 8.0f * scale : 0.0f;
     const ImVec2 label_size = font->CalcTextSizeA(size, FLT_MAX, 0.0f, label);

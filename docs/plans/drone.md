@@ -182,7 +182,11 @@ read from `[test]`/`TEMP_DRONE` log lines and screenshots.
   are unchanged.
 - Final: the user's hands-on with `drone-handson`.
 
-## Status (2026-12-20)
+## Status (2026-12-21): COMPLETE
+
+The user's seventh hands-on was OK ("perfect"). Cleanup: the TEMP_DRONE code is in
+`tools/debug-bank/drone.cpp`, the development scenarios in
+`tools/debug-bank/drone-scenarios/` (`drone-handson` stays); PR to dev.
 
 Steps 0-8 done, each with its scripted test (README: "The Drone"); step 8's scenario and
 notes are in (docs/research/custom-weapons.md "Drone").
