@@ -7216,6 +7216,7 @@ REXCVAR_DEFINE_DOUBLE(pd_drone_blast_interval, 1.5, "PerfectDark", "Drone: Guard
 REXCVAR_DEFINE_BOOL(pd_drone_sees_cloaked, true, "PerfectDark",
                     "Drone: it sees cloaked players (a Chameleon holder); false = they are hidden from it");
 REXCVAR_DEFINE_INT32(pd_drone_blast_accuracy, 60, "PerfectDark", "Drone: % of Guard's blasts that hit");
+REXCVAR_DEFINE_BOOL(pd_drone_temp_sweep, false, "PerfectDark", "TEMP_DRONE: log one-way sight lines around the drone every 5 s");
 
 namespace {
 
@@ -7905,8 +7906,12 @@ pd::player::Vec PdDroneAimPoint(const uint8_t* base, uint32_t chr) {
 // visible-geometry test used before let the drone see and fly through walls and doors (the
 // user's hands-on). Objects are left out: the drone is one itself, and a line starting
 // inside it could stop on it (so it sees through glass and over crates).
+// The test is run both ways: it only checks the walls of the rooms it walks through from
+// its start, so from one side it can miss a wall that belongs to the rooms on the other
+// (the third hands-on: a Guard drone in Felicity's room 1 shot through the wall; a sweep
+// found 261 of 418 lines around it clear one way only).
 bool PdDroneSees(PPCContext& ctx, uint8_t* base, const pd::player::Vec& from, const pd::player::Vec& to) {
-  return PdSwapLineClear(ctx, base, from, to, kSwapCdWalls);
+  return PdSwapLineClear(ctx, base, from, to, kSwapCdWalls) && PdSwapLineClear(ctx, base, to, from, kSwapCdWalls);
 }
 
 // Where the drone keeps itself in Guard: above the owner's head (kGuardHeight over their
@@ -8239,6 +8244,35 @@ void PdDroneBrainTick(PPCContext& ctx, uint8_t* base, float dt60) {
       REXLOG_INFO("[drone] TEMP state {}", dr::StateName(b.state));
     }
     logged = b.state;
+  }
+  // TEMP_DRONE sight sweep (pd_drone_temp_sweep): every 5 s, lines from the drone to a ring
+  // of points around it at a standing chest's height. Logs the points it sees while the line
+  // back from the point to the drone is blocked (or starts in no room): one-way sight, the
+  // through-wall shots of the third hands-on.
+  if (REXCVAR_GET(pd_drone_temp_sweep)) {
+    static float sweep = 3.0f;
+    if ((sweep -= dt) <= 0.0f) {
+      sweep = 5.0f;
+      int clear = 0, oneway = 0, both = 0;
+      std::string where, seen;
+      const float y = b.pos.y - dr::kGuardHeight + 126.0f;
+      for (int r = 200; r <= 1000; r += 100) {
+        for (int a = 0; a < 48; ++a) {
+          const float t = a * 6.2831853f / 48.0f;
+          const pl::Vec p{b.pos.x + std::sin(t) * r, y, b.pos.z + std::cos(t) * r};
+          if (!PdSwapLineClear(ctx, base, b.pos, p, kSwapCdWalls)) continue;
+          ++clear;
+          if (r >= 500 && PdDroneSees(ctx, base, b.pos, p) && ++both <= 8)
+            seen += fmt::format(" ({:.0f} {:.0f} {:.0f})", p.x, p.y, p.z);
+          if (PdSwapLineClear(ctx, base, p, b.pos, kSwapCdWalls)) continue;
+          const RicoScratch s(ctx);
+          const bool roomless = pl::LoadS16(base, RicoSafeRooms(base, s, RicoRoomsAt(ctx, base, s, {p.x, p.y, p.z}))) < 0;
+          if (++oneway <= 12) where += fmt::format(" ({:.0f} {:.0f} {:.0f}{})", p.x, p.y, p.z, roomless ? " noroom" : "");
+        }
+      }
+      REXLOG_INFO("[drone] TEMP sweep from {:.0f} {:.0f} {:.0f}: {} clear, {} one-way{}; seen 500+ away:{}",
+                  b.pos.x, b.pos.y, b.pos.z, clear, oneway, where, seen);
+    }
   }
 
   // Ease the velocity toward the goal (slower when close), then move.

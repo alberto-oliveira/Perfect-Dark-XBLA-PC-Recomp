@@ -224,6 +224,9 @@ current menu, and the selected option of an open dropdown.
   - `drone-walls` (2 copies): the host's drone patrols with a 2000 lock range while the
     client is next door for 40 s (no lock through walls; heights vary; `TEMP blocked`
     when a step meets a wall), then the client comes in: blasts at its gamertag.
+  - `drone-sightprobe` (2 copies, TEMP): a Guard drone where the third hands-on's one shot
+    through Felicity's room 1 wall; `TEMP sweep` lines list the one-way sight lines around
+    it. The client stands behind the west wall (no lock), then in the open room (locks on).
   - `drone-shoot` (2 copies): Falcon shots bring it down (health 3), freed on both PCs, a
     new Drone deployed, then a rocket's explosion brings it down; one more after the respawn.
   - `drone-edge` (3 copies + 1 MeatSim; client1.txt / client2.txt): two drones at once
