@@ -1,6 +1,6 @@
 # Lighting: plan
 
-Draft 2026-12-21, waiting for approval. Research: `docs/research/lighting.md`. Branch
+Approved 2026-12-21 (Claude's plan file immutable-prancing-meteor-of-121b411c-c47e-45f8-9eb7-fc2a5849bf72.md). Status notes are added under each step as the work goes. Research: `docs/research/lighting.md`. Branch
 `lighting` (dev merged in at 443b460, so the atmospheres, the Drone and the Phantom are in).
 Worked on in the main clone `F:\Workspace\git\pd` (test clients
 `F:\Workspace\pd-clients\pd-client`, `F:\Workspace\pd-clients\pd-client-2`).
@@ -55,8 +55,8 @@ B3-B8). They are each a project of their own, with a worse cost-to-gain ratio.
 
 | Setting | Where | Kind | Default |
 |---|---|---|---|
-| Gunfire Light: Off / On | F9 Arena Modifiers | host (ATMO blob v3) | On? (decision 1) |
-| Stage Looks: Classic / Enhanced | F9 Arena Modifiers | host (ATMO blob v3) | Classic? (decision 1) |
+| Gunfire Light: Off / On | F9 Arena Modifiers | host (ATMO blob v3) | On |
+| Stage Looks: Classic / Enhanced | F9 Arena Modifiers | host (ATMO blob v3) | Classic |
 | Ambient Occlusion: Off / Low / High | Settings > Graphics | local | Off |
 | Shadow Lift: Off / Light / Normal / Heavy | Settings > Graphics, beside Black Level | local | Off |
 
@@ -246,15 +246,11 @@ You judge the look and feel, and whether each stays (and with what default).
 - Memory and CLAUDE.md are updated.
 - PR to the fork's `dev`: `gh pr create --repo alberto-oliveira/Perfect-Dark-XBLA-PC-Recomp --base dev`.
 
-## Decisions for you
+## Decisions (2026-12-21)
 
-1. **Gunfire Light and Stage Looks as host settings in F9** (recommended, for fairness and
-   because they share the atmospheres' levers), or local settings? And their defaults: I'd
-   put Gunfire Light **On** and Stage Looks **Classic** until you've seen them.
-2. **Ambient Occlusion and Shadow Lift as local settings** (recommended: they don't really
-   change what you can see, and players already have monitor brightness).
-3. **Step 6 (custom map bake): in this mod or later?** It touches the friends release's
-   maps, so it could be its own small PR.
+1. Gunfire Light and Stage Looks are host settings in the F9 panel: Gunfire Light On, Stage Looks Classic by default.
+2. Ambient Occlusion and Shadow Lift are local settings in Settings > Graphics, Off by default.
+3. The custom-map bake (step 6) is part of this mod.
 
 ## Critical files
 - `src/pd_atmosphere.h`: GunfireLook, the StageLook table, LookOf, the ATMO blob v3, the

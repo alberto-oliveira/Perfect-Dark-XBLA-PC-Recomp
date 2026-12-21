@@ -154,6 +154,14 @@ This file describes the workflow for perfect dark modding using Claude Code. Som
 - Same testing rules as the aim sensitivity mod: Claude builds, runs test copies and scripted scenarios without asking, closes them with `Stop-Process -Name perfect_dark -Force`, commits each step once its scripted test passes, and goes through the steps without waiting for me. All my hands-on tests come at the end, before cleanup and the PR.
 - Before a run, Claude checks that no `perfect_dark` process is running (the main clone shares the addresses).
 
+## Lighting (2026-12-21)
+
+- Plan: `docs/plans/lighting.md` (research: `docs/research/lighting.md`), branch `lighting` from `dev`, worked on in the main clone `F:\Workspace\git\pd` (test clients `F:\Workspace\pd-clients\pd-client`, `F:\Workspace\pd-clients\pd-client-2`).
+- Scope: probes first (go/no-go for ambient occlusion), Gunfire Light and Stage Looks (host settings in the F9 panel, default On and Classic), Ambient Occlusion and Shadow Lift (local, Settings > Graphics, default Off), a better bake for the Atrium and Spires (in this mod).
+- The new looks build on the atmospheres (`pd_atmosphere.h`): Night and Blackout stay dark, Stage Looks apply only with no atmosphere, Blackout keeps its own gunfire flash. Renderer effects leave special views (scopes, NV/IR, Farsight, menus) alone.
+- Same testing rules as the aim sensitivity mod: Claude builds, runs test copies and scripted scenarios without asking, closes them with `Stop-Process -Name perfect_dark -Force`, commits each step once its scripted test passes, and goes through the steps without waiting for me. All my hands-on tests come at the end, before cleanup and the PR.
+- Before a run, Claude checks the `perfect_dark` processes' start times and closes only its own copies (I may be playing; the worktree shares the addresses).
+
 ## Ground-rules
 
 - While this project has been forked from another repository, this project is personal and UNDER NO CIRCUMSTANCES you should do anything that affects the project it has been forked from
