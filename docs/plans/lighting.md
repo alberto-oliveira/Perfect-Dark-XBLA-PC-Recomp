@@ -159,6 +159,29 @@ Blackout's trick, generalised:
 - Each stage's line is picked from those screenshots, and you get the final say at the
   hands-on.
 
+**Done 2026-12-21.**
+- **Built:** `kStageLooks` in `pd_atmosphere.h` (16 arenas and the 4 solo ones), the
+  `pd_light_looks` F9 row (Classic/Enhanced), and byte 6 of the ATMO blob (v3 still reads 6
+  bytes).
+- **The haze:** start 972-978, end 1110-1130 (live units). It is visible on far walls of
+  big spaces (a Villa courtyard, Ravine's rock) and nothing changes within a few metres.
+  A start of 950-960 was already a fog.
+- **Found: objects have a fog of their own.** With the fog on, the game shades each
+  object toward the fog colour by its own fog amount (FogCol alpha up to 1), far stronger
+  than the walls' haze: a crate 8 m away turned solid. A Stage Look writes its light shade
+  in place of it, and the game's black shade (dark rooms, cloaks) still comes through.
+- **Gunfire Light:** a far-only haze (start ≥ 950) counts as no visible fog, so a flash
+  over a Stage Look is the turned-round light, and the haze comes back as it fades.
+- **Skipped:** a custom map, or a stage with its own fog entry (none of the table's
+  stages so far), gets no look; both are logged.
+- **Debug (TEMP_LIGHT):** `pd_temp_light_look_rgb/_lo/_hi/_shade` override the line live
+  (-1 = the line's value). Every 2 s, a `[light] tick` line logs the fog written and the
+  game's object shade.
+- **Scenario `light-looks`:** `-Vars stage,x,y,z,th,sw`. It shoots four ways, with the
+  haze off and on, then sweeps the start at way `sw`. Passed on Felicity, Villa, Complex
+  and Ravine; the `[atmo] ... looks 1` lines match on both PCs. `arena-mods` (6 rows) and
+  `light-gunfire` (with `looks=1`) also passed.
+
 ### 4. Ambient Occlusion (renderer, local setting; only if step 1 says go)
 The probe's mode 3 grown into a real pass:
 - **The pass:**

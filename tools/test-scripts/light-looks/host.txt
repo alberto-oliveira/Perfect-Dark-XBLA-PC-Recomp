@@ -1,0 +1,113 @@
+# Scenario "light-looks" (2 copies, no simulants; lighting step 3): the Stage Looks.
+# -Vars stage=<n>,x,y,z,th,sw (sw: the way, 0/90/180/270, swept with TEMP haze starts
+# 900/930/950/960, end 1060: shots look-<stage>-sw<start>; a spot with a long view, tp coordinates; 0,0,0,0 keeps the
+# spawn). The host plays the stage on Enhanced (pd_light_looks 1, atmospheres off)
+# and, from the spot, looks four ways (theta 0, 90, 180, 270); each way is shot with the haze off (TEMP_LIGHT
+# tuning: fog start 1000, no shade, which is Classic) and on (the stage's own line).
+# Read: "[atmo] ... looks 1" on both PCs (the client's "host's choice"), "[light] stage
+# look: haze rgb ..." (or "has its own fog ... kept"); shots look-<stage>-<way>-classic/-enh.
+# Runs after lobby-host.txt.
+
+cvar pd_atmo_time 0
+cvar pd_atmo_lights 0
+cvar pd_atmo_fog 0
+cvar pd_light_looks 1
+cvar pd_temp_light_look_lo -1
+cvar pd_temp_light_look_hi -1
+cvar pd_temp_light_look_shade -1
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 {stage}
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 90
+waitstage {stage} 60
+wait 3000
+peek 825C1180 12 live-env
+tp {x} {y} {z} {th}
+wait 1500
+look 0 2
+wait 400
+cvar pd_temp_light_look_lo 1000
+cvar pd_temp_light_look_hi 2000
+cvar pd_temp_light_look_shade 0
+wait 300
+shot look-{stage}-0-classic
+cvar pd_temp_light_look_lo -1
+cvar pd_temp_light_look_hi -1
+cvar pd_temp_light_look_shade -1
+wait 300
+shot look-{stage}-0-enh
+look 90 2
+wait 400
+cvar pd_temp_light_look_lo 1000
+cvar pd_temp_light_look_hi 2000
+cvar pd_temp_light_look_shade 0
+wait 300
+shot look-{stage}-90-classic
+cvar pd_temp_light_look_lo -1
+cvar pd_temp_light_look_hi -1
+cvar pd_temp_light_look_shade -1
+wait 300
+shot look-{stage}-90-enh
+look 180 2
+wait 400
+cvar pd_temp_light_look_lo 1000
+cvar pd_temp_light_look_hi 2000
+cvar pd_temp_light_look_shade 0
+wait 300
+shot look-{stage}-180-classic
+cvar pd_temp_light_look_lo -1
+cvar pd_temp_light_look_hi -1
+cvar pd_temp_light_look_shade -1
+wait 300
+shot look-{stage}-180-enh
+look 270 2
+wait 400
+cvar pd_temp_light_look_lo 1000
+cvar pd_temp_light_look_hi 2000
+cvar pd_temp_light_look_shade 0
+wait 300
+shot look-{stage}-270-classic
+cvar pd_temp_light_look_lo -1
+cvar pd_temp_light_look_hi -1
+cvar pd_temp_light_look_shade -1
+wait 300
+shot look-{stage}-270-enh
+# TEMP_LIGHT: the haze start swept at one way.
+look {sw} 2
+wait 400
+cvar pd_temp_light_look_lo 900
+cvar pd_temp_light_look_hi 1060
+wait 300
+shot look-{stage}-sw900
+cvar pd_temp_light_look_lo 930
+cvar pd_temp_light_look_hi 1060
+wait 300
+shot look-{stage}-sw930
+cvar pd_temp_light_look_lo 950
+cvar pd_temp_light_look_hi 1060
+wait 300
+shot look-{stage}-sw950
+cvar pd_temp_light_look_lo 960
+cvar pd_temp_light_look_hi 1060
+wait 300
+shot look-{stage}-sw960
+cvar pd_temp_light_look_shade 0
+wait 300
+shot look-{stage}-sw960s0
+cvar pd_temp_light_look_shade -1
+cvar pd_temp_light_look_lo -1
+cvar pd_temp_light_look_hi -1
+log light-looks: done
+signal looks-done
+wait 1500

@@ -603,7 +603,7 @@ class PdArenaModsDialog : public rex::ui::ImGuiDialog {
   bool primed_ = false;
   bool closing_ = false;
   int selected_ = 0;
-  int pending_[pd::atmo::kSettingRows] = {-1, -1, -1, -1, -1};  // a value pushed, shown until the game thread has it
+  int pending_[pd::atmo::kSettingRows] = {-1, -1, -1, -1, -1, -1};  // a value pushed, shown until the game thread has it
   int64_t pending_at_ms_[pd::atmo::kSettingRows] = {};
   bool dirty_ = false;
   std::string prev_mnk_;

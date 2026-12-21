@@ -1,0 +1,9 @@
+# Scenario "light-looks": the client joins, takes one shot from its spawn and waits.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 3500
+shot look-{stage}-client
+waitsignal looks-done 1 60
+log light-looks: client done

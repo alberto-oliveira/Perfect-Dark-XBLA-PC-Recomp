@@ -174,10 +174,16 @@ current menu, and the selected option of an open dropdown.
   (`gpu_native_probe_light_at` 0/1); traces and GPU-times one frame; then the Longshot's
   scope, the Farsight and the pause menu with the tint.
 - `light-gunfire` (2 copies; lighting step 2, the Gunfire Light): `-Vars
-  stage=<n>,time=<0-2>,lights=<0-1>,gunfire=<0-1>`. The host fires a Falcon burst at a wall
+  stage=<n>,time=<0-2>,lights=<0-1>,gunfire=<0-1>,looks=<0-1>`. The host fires a Falcon burst at a wall
   (shots before, during, after, and at the TEMP reaches 800 and 1400), then watches while
   the client fires. Read `[light]` (fog turned on, the stage's own fog, a `flash` line per
   shot on both PCs: other players' shots light the room too) and `[atmo] ... gunfire light`.
+- `light-looks` (2 copies; lighting step 3, the Stage Looks): `-Vars stage=<n>,x,y,z,th,sw`
+  (a spot with a long view, `0,0,0,0` keeps the spawn; `sw` one of 0/90/180/270). The host
+  plays on Enhanced and shoots four ways with the haze off and on (`look-<stage>-<way>-classic`
+  / `-enh`), then sweeps the haze start at way `sw` (`-sw900` .. `-sw960`, `-sw960s0` without
+  the object shade). Read `[atmo] ... looks 1` on both PCs and `[light] stage look`.
+  Villa's courtyard: `x=300,y=120,z=1700,th=90,sw=180`.
 - The Swap Mine (0x50, `src/pd_swap.h`):
   - `swap-handson` (2 copies, `-ExtraArgs pd_file_override`, make_swapmine.py's files
     installed): no simulants; both players get Swap Mines and a Falcon 2, with Swap Mine

@@ -2,9 +2,10 @@
 # PdArenaModsDialog). In the lobby the host sets Night, Blackout, Fog and a fog amount of
 # 30% with the panel's keys and closes it (the toml is saved); the match on Villa must
 # start with that atmosphere on both PCs ("[atmo] stage 0x2C ...: Night + Blackout + Fog
-# 30%", gunfire light 0). In the match the host opens the panel again and picks "Randomise all": the toml
-# then holds 3, 2, 2 and still 30 and gunfire 0 (they have no Random). Afterwards, set the
-# toml's pd_atmo_* back to 0 (pd_atmo_fog_amount 60) and pd_light_gunfire back to 1.
+# 30%", gunfire light 0, looks 1). In the match the host opens the panel again and picks "Randomise all": the toml
+# then holds 3, 2, 2 and still 30, gunfire 0 and looks 1 (they have no Random). Afterwards, set the
+# toml's pd_atmo_* back to 0 (pd_atmo_fog_amount 60), pd_light_gunfire back to 1
+# and pd_light_looks back to 0.
 # The client opens the panel in the lobby: its rows say "host decides" and a change is
 # refused. Runs after lobby-host.txt.
 
@@ -13,6 +14,7 @@ cvar pd_atmo_lights 0
 cvar pd_atmo_fog 0
 cvar pd_atmo_fog_amount 60
 cvar pd_light_gunfire 1
+cvar pd_light_looks 0
 wait 500
 arenamods open
 wait 800
@@ -29,6 +31,9 @@ arenamods right 2           # 30%
 arenamods down
 arenamods left              # Gunfire light: On -> Off
 arenamods left              # stays Off (no Random)
+arenamods down
+arenamods right             # Stage looks: Classic -> Enhanced
+arenamods right             # stays Enhanced
 wait 300
 shot arena-mods-host-set
 arenamods back
@@ -53,7 +58,7 @@ wait 4000
 shot arena-mods-host-match
 arenamods open
 wait 800
-arenamods down 5            # Randomise all
+arenamods down 6            # Randomise all
 arenamods confirm
 wait 300
 shot arena-mods-host-random

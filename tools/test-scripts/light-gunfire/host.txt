@@ -1,5 +1,5 @@
 # Scenario "light-gunfire" (2 copies, no simulants; lighting step 2): the Gunfire Light.
-# -Vars stage=<n>,time=<0-2>,lights=<0-1>,gunfire=<0-1>. The host fires a Falcon burst at a
+# -Vars stage=<n>,time=<0-2>,lights=<0-1>,gunfire=<0-1>,looks=<0-1> (Stage Looks). The host fires a Falcon burst at a
 # wall and takes shots right before, during and after it; then the client fires (away from
 # the host) while the host watches: does another player's shot light the host's room?
 # Read: "[light]" lines (fog turned on, the stage's own fog, a flash per shot) and "[atmo]"
@@ -10,6 +10,7 @@ cvar pd_atmo_time {time}
 cvar pd_atmo_lights {lights}
 cvar pd_atmo_fog 0
 cvar pd_light_gunfire {gunfire}
+cvar pd_light_looks {looks}
 pick 825FA258             # Game Settings
 waitmenu 825F9FA4
 pick 58B9                 # Advanced Setup
