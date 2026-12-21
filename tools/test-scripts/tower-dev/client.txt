@@ -1,9 +1,0 @@
-# Scenario "tower-dev": the client presses Ready and waits in Hall 1.
-pick 825FA2F8                # Ready
-signal ready-{copy}
-waitmenu none 120
-log tower-dev: client in the match
-wait 3000
-tp -1200 1250 -1200 0
-waitsignal host-done 1 900
-log tower-dev: client END
