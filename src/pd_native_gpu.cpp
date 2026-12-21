@@ -125,6 +125,9 @@ REXCVAR_DEFINE_INT32(gpu_native_probe_light, 0, "GPU",
                      "1 red tint (where the 3D ends), 2 depth view, 3 ambient occlusion, 4 gunfire light");
 REXCVAR_DEFINE_DOUBLE(gpu_native_probe_light_strength, 1.0, "GPU",
                       "TEMP_LIGHT: how strong the probe's effect is (0-4)");
+REXCVAR_DEFINE_INT32(gpu_native_probe_light_at, 1, "GPU",
+                     "TEMP_LIGHT: where the probe's pass runs: 0 before the game's copy of the scene (the HUD is "
+                     "already in it), 1 before the first draw without depth after the 3D world (the HUD's first)");
 // 4 by default: the game draws its scene 4x multisampled, and the Xenos path
 // keeps that (native at 1x showed stair-stepped edges Xenos doesn't have).
 REXCVAR_DEFINE_INT32(gpu_native_msaa, 4, "GPU",
@@ -1412,7 +1415,9 @@ RenderSampleCounts pick_msaa() {
 }
 
 // The scene colour and depth targets at the current size and sample count.
+uint32_t g_scene_targets_gen = 0;  // TEMP_LIGHT: bumped when the scene targets are made again
 void create_scene_targets() {
+  ++g_scene_targets_gen;
   g.scene = g.device->createTexture(RenderTextureDesc::ColorTarget(g_scene_w, g_scene_h, kSceneFormat, g.msaa));
   // Typeless so the depth resolve can read it (D32_FLOAT depth view, R32_FLOAT shader view).
   // (Vulkan samples a D32 depth image directly.)
@@ -2335,6 +2340,7 @@ bool hash_bytes_seh(uint32_t addr, uint32_t bytes, uint64_t* out);
 
 void copy_pending_depth(uint32_t dest, ResolvedTexture& r);
 void depth_will_change();
+void probe_light_before_draw(bool z_enable, bool z_write, uint32_t z_func, uint32_t write_mask);  // TEMP_LIGHT
 
 // The slot of a colour resolve as `tex` samples it: its own, or a view whose
 // components follow the constant selectors (0 / 1) of tex's fetch swizzle.
@@ -3568,6 +3574,7 @@ void native_draw(uint32_t dev, uint32_t prim, uint32_t count, const uint32_t* in
   g_draw_state = read_state(dev);
   bind_target();
   if (g.bound_scene) apply_pending_clears();
+  probe_light_before_draw(g_draw_state.z_enable, g_draw_state.z_write, g_draw_state.z_func, g_draw_state.write_mask);  // TEMP_LIGHT
   g.draws_since_resolve = true;
   if (g.bound_scene && g_draw_state.z_enable && g_draw_state.z_write) {
     depth_will_change();
@@ -3748,6 +3755,8 @@ void present_frame() {
   NTRACE("---- end of frame {} ({} draws)", g.frames + 1, g.draws);
   if (REXCVAR_GET(gpu_native_trace_frame) == -1)  // the test pipe's TRACE: the next frame
     rex::cvar::SetFlagByName("gpu_native_trace_frame", std::to_string(g.frames + 2));
+  if (REXCVAR_GET(gpu_native_profile_frame) == -1)  // TEMP_LIGHT: -1 = profile the next frame (scenarios)
+    rex::cvar::SetFlagByName("gpu_native_profile_frame", std::to_string(g.frames + 2));
   begin_frame();
   const int32_t debug = REXCVAR_GET(gpu_native_debug_clear);
   if (g.draws == 0 && debug) {
@@ -4156,6 +4165,27 @@ float4 main(float4 pos : SV_Position) : SV_Target {
   const uint mode = M.x;
   if (mode == 1) return float4(1.0, 0.0, 0.0, saturate(0.25 * s));
   const float d = depth_at(p);
+  // 5: what the depth read gives: green 0, blue NaN, red > 0 (brighter = nearer), white < 0.
+  if (mode == 5) {
+    uint w = 0, h = 0;
+#ifdef MSAA
+    uint n = 0;
+    depth_tex.GetDimensions(w, h, n);
+#else
+    depth_tex.GetDimensions(w, h);
+#endif
+    if (w == 0) return float4(1.0, 0.0, 1.0, 1.0);  // magenta: nothing bound
+    if (w != uint(P.y)) return float4(1.0, 1.0, 0.0, 1.0);  // yellow: a texture of another size
+    if (isnan(d)) return float4(0.0, 0.0, 1.0, 1.0);
+#ifdef MSAA
+    // Sample 0 is 0: cyan if another sample isn't (the depth is there, sample 0 isn't).
+    if (d == 0.0 && max(max(depth_tex.Load(p, 1), depth_tex.Load(p, 2)), depth_tex.Load(p, 3)) != 0.0)
+      return float4(0.0, 1.0, 1.0, 1.0);
+#endif
+    if (d == 0.0) return float4(0.0, 1.0, 0.0, 1.0);
+    if (d < 0.0) return float4(1.0, 1.0, 1.0, 1.0);
+    return float4(0.25 + 0.75 * saturate(d), 0.0, 0.0, 1.0);
+  }
   if (mode == 2) {
     const float g = pow(saturate(d), 0.25);  // spreads the reversed depth: near is white
     return float4(g, g, g, saturate(s));
@@ -4191,7 +4221,7 @@ float4 main(float4 pos : SV_Position) : SV_Target {
 )";
 
 struct ProbeLight {
-  RenderTexture* scene = nullptr;  // what the objects below were made for
+  uint32_t scene_gen = UINT32_MAX;  // the scene targets the objects below were made for
   RenderSampleCounts samples = RenderSampleCount::COUNT_1;
   bool failed = false;
   std::unique_ptr<RenderPipelineLayout> layout;
@@ -4199,16 +4229,17 @@ struct ProbeLight {
   std::unique_ptr<RenderTextureView> depth_view;
   std::unique_ptr<RenderDescriptorSet> set;
   std::unique_ptr<RenderFramebuffer> fb;  // the scene's colour without its depth
-  std::unique_ptr<RenderPipeline> pipe[5];  // by mode
+  std::unique_ptr<RenderPipeline> pipe[6];  // by mode
   uint64_t done_frame = UINT64_MAX;
   uint32_t passes = 0;
 } g_probe_light;
 
 bool probe_light_ready(uint32_t mode) {
   ProbeLight& p = g_probe_light;
-  if (p.scene != g.scene.get() || p.samples != g.msaa.sampleCount) {  // new scene targets: start again
+  // New scene targets (a resize can put them at the same address): start again.
+  if (p.scene_gen != g_scene_targets_gen || p.samples != g.msaa.sampleCount) {
     p = ProbeLight{};
-    p.scene = g.scene.get();
+    p.scene_gen = g_scene_targets_gen;
     p.samples = g.msaa.sampleCount;
   }
   if (p.failed) return false;
@@ -4279,9 +4310,12 @@ bool probe_light_ready(uint32_t mode) {
 void probe_light_pass(uint32_t dest) {
   const int32_t mode = REXCVAR_GET(gpu_native_probe_light);
   ProbeLight& p = g_probe_light;
-  if (mode < 1 || mode > 4 || p.done_frame == g.frames) return;
+  if (mode < 1 || mode > 5 || p.done_frame == g.frames) return;
   p.done_frame = g.frames;  // once a frame: the game copies the scene more than once
   if (!probe_light_ready(uint32_t(mode))) return;
+  // With gpu_native_profile_frame, the pass's GPU time is the "TEMP_LIGHT pass" op (the
+  // mark before it closes the game's last draw).
+  prof_mark("TEMP_LIGHT before");
   // The depth leaves the target to be read; the colour stays a render target.
   g.cmd->barriers(RenderBarrierStage::GRAPHICS, {RenderTextureBarrier(g.scene.get(), RenderTextureLayout::COLOR_WRITE),
                                                  RenderTextureBarrier(g.scene_depth.get(), RenderTextureLayout::SHADER_READ)});
@@ -4300,6 +4334,7 @@ void probe_light_pass(uint32_t dest) {
   const RenderRect scissor(0, 0, int32_t(g_scene_w), int32_t(g_scene_h));
   g.cmd->setScissors(&scissor, 1);
   g.cmd->drawInstanced(3, 1, 0, 0);
+  prof_mark("TEMP_LIGHT pass");
   // Back as the game left it: depth bound for writing, and our own layout gone
   // (the next draw binds the game's layout, viewport, scissor and pipeline again).
   g.cmd->barriers(RenderBarrierStage::GRAPHICS, RenderTextureBarrier(g.scene_depth.get(), RenderTextureLayout::DEPTH_WRITE));
@@ -4307,8 +4342,28 @@ void probe_light_pass(uint32_t dest) {
   g.bound_fb = nullptr;
   bind_target();
   if (p.passes++ % 600 == 0)
-    REXKRNL_INFO("TEMP_LIGHT probe mode {} before the copy to {:08X}: frame {}, after draw {} ({} passes)", mode, dest,
-                 g.frames + 1, g.draws, p.passes);
+    REXKRNL_INFO("TEMP_LIGHT probe mode {} at {} (copy to {:08X}): frame {}, after draw {} ({} passes), depth written {} "
+                 "clear {} gen {}", mode, REXCVAR_GET(gpu_native_probe_light_at), dest, g.frames + 1, g.draws, p.passes,
+                 g.depth_written, g.depth_clear, g.depth_gen);
+}
+
+// gpu_native_probe_light_at 1: where the 3D world ends. The frame goes: the sky
+// (no depth), the world (rooms, props, characters: depth written), the glows (depth
+// tested), then a full-screen quad that CLEARS the depth (written with ALWAYS, colour
+// off), the first-person gun, and the HUD (no depth). The pass runs just before that
+// depth-clearing quad: the world's depth is complete, and the gun and the HUD come
+// after it. If a frame has no such quad, it runs before the first draw without depth
+// after the world (the HUD's first).
+uint64_t g_probe_z_frame = UINT64_MAX;  // the frame in which a draw wrote depth
+void probe_light_before_draw(bool z_enable, bool z_write, uint32_t z_func, uint32_t write_mask) {
+  if (REXCVAR_GET(gpu_native_probe_light) == 0 || REXCVAR_GET(gpu_native_probe_light_at) != 1 || !g.bound_scene)
+    return;
+  const bool depth_clear_quad = z_enable && z_write && z_func == 7 && write_mask == 0;
+  if (depth_clear_quad || (!z_enable && g_probe_z_frame == g.frames)) {
+    if (g_probe_z_frame == g.frames) probe_light_pass(depth_clear_quad ? 1 : 0);  // once a frame (done_frame)
+    return;
+  }
+  if (z_enable && z_write) g_probe_z_frame = g.frames;
 }
 
 // Resolve: the bound target's colour into a texture keyed by the guest
@@ -4344,7 +4399,8 @@ void native_resolve_copy(uint32_t dest, uint32_t flags, uint32_t src_rect) {
     sy = std::min(uint32_t(std::max(0, int32_t(g32(src_rect + 4)))) * g_scene_scale, g_scene_h - dh);
   }
   // TEMP_LIGHT: the lighting probe's pass over the finished 3D scene.
-  if (g.bound_scene && dw == g_scene_w && dh == g_scene_h) probe_light_pass(dest);
+  if (g.bound_scene && dw == g_scene_w && dh == g_scene_h && REXCVAR_GET(gpu_native_probe_light_at) == 0)
+    probe_light_pass(dest);
   ResolvedTexture& r = g.resolved[dest];
   if (r.texture && r.span == 0 && (r.w != dw || r.h != dh) && !g.depth_sets.count(dest)) {
     g.retired_textures.push_back({g.frames, std::move(r.texture), 0});

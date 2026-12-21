@@ -90,6 +90,8 @@ B3-B8). They are each a project of their own, with a worse cost-to-gain ratio.
   dropped (or rethought around the first HUD draw) and I report it. Steps 2, 3, 5 and 6
   don't depend on it.
 
+**Done 2026-12-21: go.** The HUD is drawn before the game's copy, and the depth is cleared for the gun just before it, so the pass moved to just before the depth-clearing quad (`gpu_native_probe_light_at 1`): the world's depth is complete there, and the gun and HUD come after. It costs 0.17 ms. The projection is in the VS constants c2-c5 (near about 3, far about 1000, 60 degree vertical FOV). Details: `docs/research/lighting.md` "Probe results". P2 skipped (nothing depends on it).
+
 ### 2. Gunfire Light: shots and explosions light the room (host setting)
 Blackout's trick, generalised:
 - While the player's room has a flash (`br_flash` > 0), the BG is blended a little toward

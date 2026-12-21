@@ -139,7 +139,50 @@ original look by default.
   switches) is already the game's own, and the effects are cosmetic. A setting that must
   match (fairness) goes in the host's settings blob as the other host settings do.
 
-## The probe (code only, not run yet)
+## Probe results (2026-12-21, scenario `light-probe`, D3D12, 1280x720, 4x MSAA)
+
+**The frame, as traced (`gpu_native_trace_frame`, Felicity):**
+
+| Draws | What | Depth |
+|---|---|---|
+| 0 | a full-screen quad of last frame's copy (40037E90) | off |
+| 1-7 | the sky | off |
+| 8-29 | the world: rooms, props, characters | tested, written (GREATER_EQUAL, reversed) |
+| 30-32 | glows and sprites | tested, not written |
+| 33 | **a full-screen quad that clears the depth**: written with ALWAYS, colour mask 0 | ALWAYS, written |
+| 34-37 | the first-person gun | tested, written |
+| 38-58 | the HUD (radar, name tags, crosshair, ammo) | off |
+| then | the game's copy (resolve to 40037E90), its post pass into 40037F60, the swap | |
+
+- **The HUD is drawn before the game's copy.** At the copy, the red tint covered the
+  HUD too, and the depth read 0 everywhere, because draw 33 had already cleared it for
+  the gun. The pass was therefore moved to **just before the depth-clearing quad**
+  (`gpu_native_probe_light_at 1`, the default). It finds the quad by its state: depth
+  written, compare ALWAYS, colour mask 0. If a frame has none, the pass runs before the
+  first draw without depth after the world.
+- **At that point** the world's depth is complete and readable (MSAA, sample 0; reversed:
+  near is high, the sky and cleared pixels are 0). The gun and the HUD are drawn after the
+  pass, so they are left alone. The pause menu's own drawing is also clean (the world
+  behind it is affected).
+- **Special views:** the Longshot's scope is the world zoomed, so the pass applies to it,
+  which is fine for AO. The Farsight's X-ray view showed no tint. The thermal view
+  (the Longshot's second function) wasn't tested.
+- **Cost:** the probe's AO (12 depth reads a pixel, full resolution) took **0.17 ms** of
+  GPU time (`gpu_native_profile_frame`, op "TEMP_LIGHT pass"), with a whole frame at
+  1.7-2.5 ms.
+- **The camera:** the projection is in the vertex shader constants **c2-c5**:
+  c2.x = 0.974 (x scale), c3.y = 1.732 (y scale: a 60 degree vertical FOV),
+  c4.z = -1.003 and c5.z = -3.0045. That gives a **near plane of about 3 and a far plane
+  of about 1000** (view units; c6-c8 show a world-to-view scale of 0.1). The view
+  distance of a pixel is near / depth for the reversed depth (the viewport is
+  MinZ 1, MaxZ 0). Step 4 can use world-sized radii.
+- **AO look (crude probe):** at strength 2 it darkens the corners and the edges of the
+  panels and outlines a character slightly against the wall behind. It's subtle and
+  without obvious halos in Felicity's corridors.
+- **P2 (the game's HLSL)** wasn't run: nothing in the plan depends on it (per-pixel
+  lighting, B6, is parked).
+
+## The probe
 
 ### P1: TEMP_LIGHT, a pass of our own over the 3D scene (`src/pd_native_gpu.cpp`)
 

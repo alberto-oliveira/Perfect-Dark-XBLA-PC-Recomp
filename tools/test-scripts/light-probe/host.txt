@@ -18,15 +18,30 @@ face Zqclient
 wait 500
 pos light
 shot light-off
+# The pass at the game's copy (the HUD is already drawn there), then before the HUD's first draw.
+cvar gpu_native_probe_light_at 0
+cvar gpu_native_probe_light 1
+wait 500
+shot light-tint-copy
+cvar gpu_native_probe_light 5
+wait 500
+shot light-diag-copy
+cvar gpu_native_probe_light_at 1
+wait 500
+shot light-diag
 cvar gpu_native_probe_light 1
 wait 500
 shot light-tint
+cvar gpu_native_trace_frame -1   # P3: the next frame's draws, clears, copies and targets
+wait 500
 cvar gpu_native_probe_light 2
 wait 500
 shot light-depth
 cvar gpu_native_probe_light 3
 wait 500
 shot light-ao
+cvar gpu_native_profile_frame -1 # the pass's GPU time (profile op "TEMP_LIGHT pass")
+wait 500
 cvar gpu_native_probe_light_strength 2
 wait 500
 shot light-ao-strong
@@ -46,6 +61,28 @@ shot light-wall-ao
 cvar gpu_native_probe_light 4
 wait 500
 shot light-wall-flash
+# Special views with the red tint: which of them does the pass touch?
+cvar gpu_native_probe_light 1
+face Zqclient
+give 0x42                        # the Longshot
+equip 0x42
+wait 2500
+trig 255 0 2500                  # its scope
+wait 1500
+shot light-scope
+wait 1500
+give 0x16                        # the Farsight
+equip 0x16
+wait 2500
+trig 255 0 2500
+wait 1500
+shot light-farsight
+wait 1500
+btn start 200                    # the pause menu
+wait 1500
+shot light-pause
+btn start 200
+wait 1000
 cvar gpu_native_probe_light 0
 log light-probe: done
 signal light-done
