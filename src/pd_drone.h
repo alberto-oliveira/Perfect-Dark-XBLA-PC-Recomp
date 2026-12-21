@@ -591,6 +591,10 @@ struct Shown {
   std::vector<Due> pulses_due;  // blasts still to be made (at the next tick: it needs the drone)
 };
 inline std::map<std::string, Shown> g_shown;  // by owner
+// Where each drone object was at the end of this PC's last frame (PdDroneTick). A new drone
+// blows up the old one in laptop_deploy, and on the owner's PC the throw has already moved
+// the old object to the launch point by then: the blast goes here instead.
+inline std::map<uint32_t, pl::Vec> g_last_pos;  // by object
 
 constexpr int kBeams = 24;
 constexpr uint32_t kBeamSize = 44;       // struct beam (pd_ricochet.h kBeamSize)

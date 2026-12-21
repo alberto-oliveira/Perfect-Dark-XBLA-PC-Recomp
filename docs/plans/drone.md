@@ -293,3 +293,18 @@ diagonals, up, down; each line both ways, the hit from cd_get_obstacle_pos) and 
 out to kClearSide 32 / kClearUpDown 24, every frame and on the Guard point (behind an owner
 backed up to a wall). drone-walls with a TEMP nearest-wall log: old flight 9 s of 54 within
 20 of a wall (3 under 10), new flight none.
+
+### Fifth hands-on (2026-12-20): explosions in the wrong place
+
+- **Two explosions when a new drone replaces the old one.** laptop_deploy (sub_8221E5C8)
+  blows up the old sentry at its prop's position (the explosion call at 0x8221E678, r4 pos,
+  r5 rooms, r11 prop), but on the thrower's PC the new throw has sometimes already moved the
+  old object to the launch point: a blast at the new drone and its owner
+  (drone-replace-near: host at the old drone, owner at the launch point). The hook
+  `PdHookDroneReplaceBlast` puts a drone's blast where that PC last drew it (`g_last_pos`,
+  recorded each frame) in that spot's rooms.
+- **The game's own damage count** (obj+0x4C, limit 1000) rose on every PC's copy when a
+  blast went off near it (247 on a copy): at the limit that PC's game would blow the drone
+  up by itself, wherever its copy was. It is kept at 0 on every PC; the drone's health is
+  the owner's brain's.
+- Copies of a moving drone differ by a few frames of network lag (~25 units at patrol speed).

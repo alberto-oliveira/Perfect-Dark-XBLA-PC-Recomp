@@ -8449,6 +8449,34 @@ void PdDroneBrainTick(PPCContext& ctx, uint8_t* base, float dt60) {
 
 // The thrown-projectile maker's Laptop check (PdHookDroneDeployCheck): the Drone throws a
 // sentry too.
+// laptop_deploy (sub_8221E5C8) blows up a player's old sentry when they throw a new one, at
+// the old prop's position (prop+8, its rooms prop+58: r4 and r5 of the explosion call at
+// 0x8221E678; r11 = that prop). On the thrower's PC the throw has already moved a drone's
+// object to the launch point (the fifth hands-on: a blast at the new drone and its owner),
+// so a drone's blast is put where this PC last drew it, in that spot's rooms.
+void PdDroneReplaceBlast(PPCContext& ctx, uint8_t* base, PPCRegister& pos, PPCRegister& rooms, uint32_t prop) {
+  namespace pl = pd::player;
+  namespace dr = pd::drone;
+  const uint32_t obj = prop ? pl::LoadU32(base, prop + 4) : 0;  // prop->obj
+  if (!dr::IsDrone(base, obj)) return;
+  const auto it = dr::g_last_pos.find(obj);
+  if (it == dr::g_last_pos.end()) return;
+  const pl::Vec at = it->second;
+  const pl::Vec was = pl::LoadVec(base, pos.u32);
+  // Scratch well below the game's stack (the explosion call's own frame goes below r1).
+  const uint32_t scratch = ctx.r1.u32 - 0x800;
+  const RicoScratch s(ctx);
+  const uint32_t found = RicoSafeRooms(base, s, RicoRoomsAt(ctx, base, s, {at.x, at.y, at.z}));
+  if (pl::LoadS16(base, found) < 0) return;  // no room there: keep the game's
+  pl::StoreVec(base, scratch, at);
+  for (int i = 0; i < 8; ++i) pl::StoreS16(base, scratch + 16 + uint32_t(i) * 2, pl::LoadS16(base, found + uint32_t(i) * 2));
+  pl::StoreS16(base, scratch + 32, -1);
+  pos.u64 = scratch;
+  rooms.u64 = scratch + 16;
+  REXLOG_INFO("[drone] the old drone blows up where it was: {:.0f} {:.0f} {:.0f} (the game had {:.0f} {:.0f} {:.0f})",
+              at.x, at.y, at.z, was.x, was.y, was.z);
+}
+
 uint32_t PdDroneDeployCheck(uint32_t weapon) { return weapon == pd::drone::kWeapon ? pd::drone::kLaptop : weapon; }
 
 // The custom network message's inbox, once a frame on the game thread: each packet to its
@@ -8552,6 +8580,15 @@ void PdDroneTick(PPCContext& ctx, uint8_t* base) {
   }
   PdDroneBrainTick(ctx, base, dt60);
   pd::drone::g_booms.clear();  // the explosions noted this frame (only the owner's brain uses them)
+  pd::drone::g_last_pos.clear();
+  pd::drone::ForEachDrone(base, [&](uint32_t prop, uint32_t obj, int) {
+    pd::drone::g_last_pos[obj] = pd::player::LoadVec(base, prop + pd::player::kPropPos);
+    // The game's own damage count on the object: blasts near a drone add to it on every PC
+    // (the fifth hands-on: 247 of 1000 on a copy), and at its limit that PC's game would blow
+    // the drone up by itself, wherever its copy is. Its health is the owner's brain's
+    // (b.hp), so the game's count is kept at 0.
+    pd::player::StoreS16(base, obj + pd::drone::kObjDamage, 0);
+  });
   PdDroneShowTick(ctx, base, dt60);
   PdDroneLookProbe(ctx, base);  // TEMP_DRONE
   PdDroneMoveCopies(ctx, base, dt60);

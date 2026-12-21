@@ -2212,3 +2212,10 @@ address = 0x82170B28
 name = "PdHookDroneDeployCheck"
 registers = ["r11"]
 
+# laptop_deploy's explosion of a player's old sentry (bl explosion at 0x8221E678): a drone's
+# goes where this PC last drew it, not where the new throw moved its object.
+[[midasm_hook]]
+address = 0x8221E678
+name = "PdHookDroneReplaceBlast"
+registers = ["r4", "r5", "r11"]
+

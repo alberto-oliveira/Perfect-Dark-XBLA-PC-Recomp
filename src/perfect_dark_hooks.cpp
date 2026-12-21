@@ -88,6 +88,7 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base);
 bool PdDroneMatrices(const uint8_t* base, uint32_t obj);
 void PdDroneFiring(uint8_t* base, uint32_t obj);
 uint32_t PdDroneDeployCheck(uint32_t weapon);
+void PdDroneReplaceBlast(PPCContext& ctx, uint8_t* base, PPCRegister& pos, PPCRegister& rooms, uint32_t prop);
 void PdRicoShot(PPCContext& ctx, uint8_t* base);
 uint32_t PdRicoRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 double PdRicoStreamRange(const uint8_t* base, double range);
@@ -1733,6 +1734,12 @@ void PdHookDroneExplosion(PPCRegister& r26, PPCRegister& r29, PPCRegister& r30, 
 // its Laptop check (`cmplwi cr6,r11,14` at 0x82170B28; r11 = the weapon): the Drone makes a
 // sentry too (laptop_deploy builds it with the model its throw names: the CamSpy's).
 void PdHookDroneDeployCheck(PPCRegister& r11) { r11.u64 = PdDroneDeployCheck(r11.u32); }
+
+// laptop_deploy's explosion of the old sentry (the call at 0x8221E678; r4 pos, r5 rooms,
+// r11 the old prop): a drone's goes where this PC last drew it (main.cpp PdDroneReplaceBlast).
+void PdHookDroneReplaceBlast(PPCRegister& r4, PPCRegister& r5, PPCRegister& r11) {
+  PdDroneReplaceBlast(HookContext(), HookBase(), r4, r5, r11.u32);
+}
 
 
 // ---- Test tools (pd_player.h) ------------------------------------------------------
