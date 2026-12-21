@@ -426,14 +426,31 @@ void PdHookSimPerfectHead(PPCRegister& r3, PPCRegister& r25) {
 // ... and a little later the spawn keeps that head number in the chr (chr +6, a
 // signed byte: "stb r30,6(r29)" at 0x820CA16C), where other simulant code looks it up
 // in g_HeadsAndBodies: -1 reads outside it (a crash once the simulant met a player).
-// Just after that store (r29 = the chr): the face's donor head.
+// Just after that store (r29 = the chr): the face's voice head (its donor, unless the
+// donor's "male" bit is not the face's sex: the pain grunts go by that bit).
 void PdHookSimPerfectHeadChr(PPCRegister& r29, PPCRegister& r25) {
   namespace ph = pd::perfect_heads;
   uint8_t* base = HookBase();
   const uint8_t head = base[pd::characters::kBotConfigs + r25.u32 + pd::characters::kConfigHead];
   if (head < ph::kGameHeads) return;
-  base[r29.u32 + 6] = ph::FaceOf(ph::SlotOfHead(head)).donor;
+  base[r29.u32 + 6] = ph::VoiceHead(base, ph::SlotOfHead(head));
 }
+
+// The player's chr keeps a head number too (chr +6), written twice: by player spawn
+// (0x820F6F30, from the head PdHookPlayerPerfectHead made the donor's) and, once per
+// stage, at the end of player init (sub_821016C0, 0x821021B8), straight from
+// player_choose_body_and_head, which answers a face with its slot (head - 74): the
+// pain grunts then went by g_HeadsAndBodies[slot] (slot 4 is Joanna's head). Just
+// after each store: a face's voice head, as for simulants.
+static void PdPlayerFaceVoice(uint32_t chr) {
+  namespace ph = pd::perfect_heads;
+  uint8_t* base = HookBase();
+  const int slot = ph::CurrentPlayerFace(base);
+  if (slot < 0 || chr == 0) return;
+  base[chr + 6] = ph::VoiceHead(base, slot);
+}
+void PdHookPlayerSpawnFaceVoice(PPCRegister& r29) { PdPlayerFaceVoice(r29.u32); }
+void PdHookPlayerInitFaceVoice(PPCRegister& r4) { PdPlayerFaceVoice(r4.u32); }
 
 // Leaving Player Setup reloads the player's config from the gamer profile
 // (sub_821CF4C8). At 0x821CF58C, r10 = the head just read: one past the game's heads

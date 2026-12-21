@@ -177,7 +177,9 @@ points are cached in `tools\faces\cache\front_<head>.json`.
 
 ## Sharing faces
 
-`faces.toml` lists the faces in slot order (`name`, `donor`). **Every PC in a match needs
+`faces.toml` lists the faces in slot order (`name`, `donor`, and `female = true` for a
+face that should have a woman's voice in a match; without it a face sounds like a man,
+whatever its donor head). **Every PC in a match needs
 the same `faces.toml` and the same files**: a head number travels online, not the face.
 A PC that lacks a face's files draws its donor head instead (never a crash).
 

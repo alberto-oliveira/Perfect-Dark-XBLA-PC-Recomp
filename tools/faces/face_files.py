@@ -52,12 +52,14 @@ def donors():
 
 
 def write_faces_toml(path, faces):
-    """faces.toml at `path`: the list of faces ({name, donor}) in slot order."""
+    """faces.toml at `path`: the list of faces ({name, donor[, female]}) in slot order.
+    `female = true` gives a face a woman's voice in the game (default: a man's)."""
     lines = ["# Photo faces (tools/faces/README.md): face i is head 74 + i, after the game's heads.",
              '# Every PC in a match needs the same list and the same face files.']
     for f in faces:
         text = str(f['name']).replace(chr(92), '').replace('"', "'")  # no backslashes or quotes
         lines += ['', '[[face]]', f'name = "{text}"', f'donor = {int(f["donor"])}']
+        if f.get('female'): lines.append('female = true')
     with open(path, 'w', encoding='utf-8', newline='\n') as out:
         out.write('\n'.join(lines) + '\n')
 
@@ -69,7 +71,7 @@ def update_faces_toml(folder, slot, name, donor):
     path = os.path.join(folder, 'faces.toml')
     faces = tomllib.load(open(path, 'rb')).get('face', []) if os.path.exists(path) else []
     while len(faces) <= slot: faces.append({'name': f'Face {len(faces) + 1}', 'donor': 17})
-    faces[slot] = {'name': name, 'donor': donor}
+    faces[slot] = {'name': name, 'donor': donor, 'female': faces[slot].get('female', False)}
     write_faces_toml(path, faces)
 
 
