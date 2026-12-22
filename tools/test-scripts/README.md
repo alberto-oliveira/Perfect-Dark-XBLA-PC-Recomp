@@ -194,6 +194,8 @@ current menu, and the selected option of an open dropdown.
   (Complex's spawn: `stage=0x1F,x=0,y=0,z=0,th=90,verta=-5`). The host shoots the view with
   `color_shadow_lift` Off / Light / Normal / Heavy (`lift-<stage>-t<time>-<level>`); under
   Night (`time=2`) the change must be about a quarter.
+- `light-handson` (2 copies, no simulants): `-Vars stage=<n>,looks=<0-1>,gunfire=<0-1>,ao=<0-2>,lift=<0..0.55>`;
+  the atmospheres Off, AO and Shadow Lift set on both copies; up to the match start, then play by hand.
 - The Swap Mine (0x50, `src/pd_swap.h`):
   - `swap-handson` (2 copies, `-ExtraArgs pd_file_override`, make_swapmine.py's files
     installed): no simulants; both players get Swap Mines and a Falcon 2, with Swap Mine
