@@ -332,6 +332,17 @@ with a `light-handson` scenario that stops at the match start (no simulants):
 
 You judge the look and feel, and whether each stays (and with what default).
 
+**Done 2026-12-21/22.**
+- The Settings > Graphics rows look fine.
+- Every enhancement starts Off, so anyone who wants one picks what they like.
+- The Gunfire Light couldn't be told from the game's own flash, so it was removed (step 2).
+- The Phantom's black square at a burst's end was found with the `light-phantom` scenario.
+  It appeared with every enhancement Off too: texpack wrote the fully transparent DXT1
+  frames as solid black. It is fixed in `tools/models/texpack.py` (c857484), and
+  `tex_0D82`/`tex_0D83` are reinstalled.
+- Stage Looks, AO, Shadow Lift and the rebaked Atrium and Spires stay as built, all Off by
+  default.
+
 ### 8. Cleanup and PR
 - TEMP_LIGHT code (the probe pass, the tuning cvars, the debug logs) goes to
   `tools/debug-bank/lighting.cpp`, and the development scenarios to
@@ -342,9 +353,25 @@ You judge the look and feel, and whether each stays (and with what default).
 - Memory and CLAUDE.md are updated.
 - PR to the fork's `dev`: `gh pr create --repo alberto-oliveira/Perfect-Dark-XBLA-PC-Recomp --base dev`.
 
+**Done 2026-12-22.**
+- **Moved to `tools/debug-bank/lighting.cpp`:**
+  - the probe pass and its cvars;
+  - the AO tuning cvars, whose values are now the constants `kAoPower`, `kAoRadius` and
+    `kAoBias`;
+  - `gpu_native_ao_show`;
+  - `gpu_native_profile_frame -1`;
+  - the Stage Look tuning cvars;
+  - the `[light] flash / tick / ao / ao pass` logs.
+- **Hook rename:** `probe_light_before_draw` is now `ao_before_draw`.
+- **Scenarios:** `light-probe`, `-looks`, `-ao` and `-phantom` joined `light-gunfire` in
+  `tools/debug-bank/lighting-scenarios/`. `light-handson` and `light-lift` stay.
+- **Kept logs:** `[light] ao ready` and `[light] stage look`, once a match.
+- **Regression:** `light-handson` on Complex with Enhanced looks, AO High and lift 0.35. Both
+  PCs log the same `[atmo] ... looks 1` and stage look, and `[light] ao ready`.
+
 ## Decisions (2026-12-21)
 
-1. Gunfire Light and Stage Looks are host settings in the F9 panel: Gunfire Light On, Stage Looks Classic by default.
+1. Gunfire Light and Stage Looks are host settings in the F9 panel: Gunfire Light On, Stage Looks Classic by default. (2026-12-22: the Gunfire Light was removed, and every enhancement starts Off.)
 2. Ambient Occlusion and Shadow Lift are local settings in Settings > Graphics, Off by default.
 3. The custom-map bake (step 6) is part of this mod.
 

@@ -161,6 +161,7 @@ This file describes the workflow for perfect dark modding using Claude Code. Som
 - The new looks build on the atmospheres (`pd_atmosphere.h`): Night and Blackout stay dark, Stage Looks apply only with no atmosphere, Blackout keeps its own gunfire flash. Renderer effects leave special views (scopes, NV/IR, Farsight, menus) alone.
 - Same testing rules as the aim sensitivity mod: Claude builds, runs test copies and scripted scenarios without asking, closes them with `Stop-Process -Name perfect_dark -Force`, commits each step once its scripted test passes, and goes through the steps without waiting for me. All my hands-on tests come at the end, before cleanup and the PR.
 - Before a run, Claude checks the `perfect_dark` processes' start times and closes only its own copies (I may be playing; the worktree shares the addresses).
+- Done 2026-12-22: everything kept, all Off by default. Cleanup (TEMP_LIGHT to `tools/debug-bank/lighting.cpp`) and PR to `dev`.
 
 ## Ground-rules
 

@@ -186,6 +186,10 @@ original look by default.
 
 ### P1: TEMP_LIGHT, a pass of our own over the 3D scene (`src/pd_native_gpu.cpp`)
 
+(Removed in the lighting cleanup, 2026-12-22. The code is in `tools/debug-bank/lighting.cpp`
+and the scenario in `tools/debug-bank/lighting-scenarios/light-probe`. The AO pass grew out
+of it and runs at the same point, `ao_before_draw`.)
+
 `probe_light_pass` draws one full-screen triangle into the scene target just before the
 game's first full-size copy of it each frame (`native_resolve_copy`). The scene's depth is
 taken off the target for that pass and read as a texture; the pass only blends onto the

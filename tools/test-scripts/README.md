@@ -167,34 +167,15 @@ current menu, and the selected option of an open dropdown.
 - `bots-handson` (2 copies + 3 simulants, `-ExtraArgs pd_file_override`): the game's
   weapon slots are the custom weapons, so the simulants fetch and use them; both players
   get all four, then play by hand.
-- `light-probe` (2 copies; lighting research, `docs/research/lighting.md`): the host
-  screenshots the client and a wall with each mode of the renderer's TEMP_LIGHT probe
-  (`gpu_native_probe_light` 1 tint, 2 depth, 3 ambient occlusion, 4 a light at the camera,
-  5 what the depth read gives), at the game's copy and before the depth-clearing quad
-  (`gpu_native_probe_light_at` 0/1); traces and GPU-times one frame; then the Longshot's
-  scope, the Farsight and the pause menu with the tint.
-- `light-looks` (2 copies; lighting step 3, the Stage Looks): `-Vars stage=<n>,x,y,z,th,sw`
-  (a spot with a long view, `0,0,0,0` keeps the spawn; `sw` one of 0/90/180/270). The host
-  plays on Enhanced and shoots four ways with the haze off and on (`look-<stage>-<way>-classic`
-  / `-enh`), then sweeps the haze start at way `sw` (`-sw900` .. `-sw960`, `-sw960s0` without
-  the object shade). Read `[atmo] ... looks 1` on both PCs and `[light] stage look`.
-  Villa's courtyard: `x=300,y=120,z=1700,th=90,sw=180`.
-- `light-ao` (2 copies; lighting step 4, Ambient Occlusion): `-Vars stage=<n>,x,y,z,th,verta`
-  (a view; Villa's courtyard `x=300,y=120,z=1700,th=180,verta=-8`). The host shoots the view
-  with `pd_light_ao` Off / Low / High and the occlusion itself (`gpu_native_ao_show`, with a
-  radius and factor sweep), GPU-times a frame (`light ao A` / `B`), then the client backed
-  against a wall (Off / High / shown), the Longshot's scope, the Farsight and the pause
-  menu with High on. Read `[light] ao: drawn / zoomed / vision mode` and `[light] ao ready`.
-- `light-lift` (2 copies; lighting step 5, Shadow Lift): `-Vars stage=<n>,time=<0-2>,x,y,z,th,verta`
-  (Complex's spawn: `stage=0x1F,x=0,y=0,z=0,th=90,verta=-5`). The host shoots the view with
-  `color_shadow_lift` Off / Light / Normal / Heavy (`lift-<stage>-t<time>-<level>`); under
-  Night (`time=2`) the change must be about a quarter.
-- `light-handson` (2 copies, no simulants): `-Vars stage=<n>,looks=<0-1>,ao=<0-2>,lift=<0..0.55>`;
-  the atmospheres Off, AO and Shadow Lift set on both copies; up to the match start, then play by hand.
-- `light-phantom` (2 copies, `-ExtraArgs pd_file_override`, make_phantom.py's files): `-Vars
-  ao=<0-2>,looks=<0-1>,tag=<name>`. The host fires a Haunt orb at the floor; the client, beside
-  it, takes 12 quick shots across the burst's end (`phantom-<tag>-1..12`). Found the black square
-  at a burst's end (texpack's DXT1 frames, not the lighting).
+- The lighting mod (docs/plans/lighting.md); its development scenarios (light-probe,
+  -looks, -ao, -phantom, -gunfire) are in `tools/debug-bank/lighting-scenarios/`:
+  - `light-handson` (2 copies, no simulants): `-Vars stage=<n>,looks=<0-1>,ao=<0-2>,lift=<0..0.55>`;
+    the atmospheres Off, AO and Shadow Lift set on both copies; up to the match start, then
+    play by hand.
+  - `light-lift` (2 copies; Shadow Lift): `-Vars stage=<n>,time=<0-2>,x,y,z,th,verta`
+    (Complex's spawn: `stage=0x1F,x=0,y=0,z=0,th=90,verta=-5`). The host shoots the view with
+    `color_shadow_lift` Off / Light / Normal / Heavy (`lift-<stage>-t<time>-<level>`); under
+    Night (`time=2`) the change must be about a quarter.
 - The Swap Mine (0x50, `src/pd_swap.h`):
   - `swap-handson` (2 copies, `-ExtraArgs pd_file_override`, make_swapmine.py's files
     installed): no simulants; both players get Swap Mines and a Falcon 2, with Swap Mine

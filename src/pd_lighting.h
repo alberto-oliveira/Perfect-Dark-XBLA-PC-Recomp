@@ -53,12 +53,4 @@ inline float AoNow() { return NowMs() - g_ao_set_ms.load() > kAoFreshMs ? 0.0f :
 inline std::atomic<float> g_lift_scale{1.0f};
 inline float LiftScaleNow() { return NowMs() - g_ao_set_ms.load() > kAoFreshMs ? 1.0f : g_lift_scale.load(); }
 
-// Why the AO isn't drawn this frame (for the TEMP_LIGHT log), 0 when it is.
-enum AoSkip : int { kAoDrawn = 0, kAoOff, kAoNoMatch, kAoZoomed, kAoVision };
-inline std::atomic<int> g_ao_skip{kAoOff};
-inline const char* AoSkipName(int why) {
-  static const char* const kNames[] = {"drawn", "off", "no match", "zoomed", "vision mode"};
-  return kNames[std::clamp(why, 0, 4)];
-}
-
 }  // namespace pd::light
