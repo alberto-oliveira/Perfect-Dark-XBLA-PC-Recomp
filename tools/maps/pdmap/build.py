@@ -16,6 +16,7 @@ import math
 from collections import defaultdict
 
 from . import materials as materials_mod
+from . import bake as bake_mod
 from .bg import BgFile, BgRoom, Portal, VBASE, G_VTX, G_COL, G_TRI4, G_ENDDL, G_TEXCMD
 from .binio import Writer
 from .geom import FLOOR, WALL, LADDER, BARRIER, Face
@@ -217,6 +218,30 @@ def build(m, report=None, mats=None):
     # Room positions: the centre of each room's box.
     pos = {r.index: tuple(round((r.lo[k] + r.hi[k]) / 2) for k in range(3)) for r in rooms}
 
+    # ---- the bake (Map.bake): every room's vertex colours at once, with ray tests ----
+    baked = {}   # (room index, point, normal) -> colour
+    if m.bake is not None:
+        occ = bake_mod.Occluders(faces)
+        plain_sum = baked_sum = 0
+        for r in rooms:
+            near = [r] + sorted(neighbours[r.index], key=lambda x: x.index)
+            keys = []
+            for f in faces:
+                if f.room is r and f.tex is not None:
+                    for poly in pieces(f, m.cell):
+                        keys.extend((tuple(p), tuple(f.normal)) for p in poly)
+            keys = list(dict.fromkeys(keys))
+            cols = bake_mod.bake_room(m.bake, occ, r, near, keys)
+            for k, c in zip(keys, cols):
+                baked[(r.index,) + k] = c
+            # The plain bake's colours, to compare the brightness.
+            plain_sum += sum(sum(light_vertex(r, near, p, n)) for p, n in keys)
+            baked_sum += sum(sum(c) for c in cols)
+        report.info(f"bake: {len(baked)} vertices, {len(occ)} occluding triangles, sun {m.bake.sun}, "
+                    f"ao {m.bake.ao} over {m.bake.ao_dist} units, shadows keep {m.bake.shadow_keep}, "
+                    f"ambient x{m.bake.ambient_gain}; average brightness {baked_sum / max(1, len(baked)) / 3:.1f} "
+                    f"(plain bake {plain_sum / max(1, len(baked)) / 3:.1f})")
+
     # ---- render data per room ----
     room_data = {}
     textures_used = set()
@@ -236,7 +261,7 @@ def build(m, report=None, mats=None):
             for poly in pieces(f, m.cell):
                 vs_ = []
                 for p in poly:
-                    col = light_vertex(r, near, p, f.normal)
+                    col = baked[(r.index, tuple(p), tuple(f.normal))] if baked else light_vertex(r, near, p, f.normal)
                     raw_cols.add(col)
                     if f.uv:      # mapped on its own (a ladder)
                         dens, o = f.uv

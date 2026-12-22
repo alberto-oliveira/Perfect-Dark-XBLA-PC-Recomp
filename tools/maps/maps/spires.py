@@ -34,6 +34,7 @@ side = -1 (West) or +1 (East).
 Coordinates: 1 unit = 1 cm, +x = east, +z = north, y up; facing 0 = +z, 90 = +x.
 """
 from pdmap.geom import Map, subtract
+from pdmap.bake import Bake
 
 T = 40                                          # wall and slab thickness
 Z = 2000                                        # everything's half length (z)
@@ -64,6 +65,11 @@ TEX = dict(
 
 MAP = Map("Spires", cell=360)                   # bigger lighting pieces: every room under the 64 KB of vertices
 MAP.sky = "aurora"
+# The bake (pdmap/bake.py): shadows from every light, corner occlusion, and the
+# aurora's faint glow from high above, down into the chasms; lighter than the Atrium's,
+# as Spires is a dark map already (a stronger glow tinted the roofs teal).
+MAP.bake = Bake(sun=(0.15, 1.0, 0.1), sun_colour=(120, 230, 200), sun_strength=0.12, shadow_keep=0.4, ao=0.45,
+                ambient_gain=1.5)
 
 WARM, COLD, LAB = (255, 236, 205), (200, 225, 255), (225, 255, 240)
 # coloured lamps: the dark rooms' only light, and accents here and there
