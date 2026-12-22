@@ -149,10 +149,6 @@ REXCVAR_DEFINE_INT32(pd_atmo_fog_amount, 60, "PerfectDark",
                      "Arena atmosphere, how thick the fog is when it is on, %: 100 the heaviest, 10 a light "
                      "haze, in steps of 10 [host]")
     .range(10, 100);
-REXCVAR_DEFINE_INT32(pd_light_gunfire, 0, "PerfectDark",
-                     "Gunfire Light: gunfire and explosions light up the room around the player for a moment "
-                     "(Blackout has its own): 0 Off, 1 On [host]")
-    .range(0, 1);
 REXCVAR_DEFINE_INT32(pd_light_looks, 0, "PerfectDark",
                      "Stage Looks: 0 Classic, 1 Enhanced (each arena gets a far haze in its sky's colour; only "
                      "with no atmosphere on) [host]")
@@ -167,13 +163,6 @@ REXCVAR_DEFINE_INT32(pd_temp_light_look_rgb, -1, "PerfectDark", "TEMP_LIGHT: the
 REXCVAR_DEFINE_DOUBLE(pd_temp_light_look_lo, -1.0, "PerfectDark", "TEMP_LIGHT: the Stage Look's haze start (live units)");
 REXCVAR_DEFINE_DOUBLE(pd_temp_light_look_hi, -1.0, "PerfectDark", "TEMP_LIGHT: the Stage Look's haze end (live units)");
 REXCVAR_DEFINE_DOUBLE(pd_temp_light_look_shade, -1.0, "PerfectDark", "TEMP_LIGHT: the Stage Look's object shade (0-1)");
-// TEMP_LIGHT: the Gunfire Light's tuning, live (pd::atmo::GunfireTuning).
-REXCVAR_DEFINE_DOUBLE(pd_temp_light_gunfire_range, 700.0, "PerfectDark",
-                      "TEMP_LIGHT: the Gunfire Light's reach at full flash, in fog depth units (1000 = far)");
-REXCVAR_DEFINE_INT32(pd_temp_light_gunfire_rgb, 0xFFC48C, "PerfectDark",
-                     "TEMP_LIGHT: the Gunfire Light's colour, 0xRRGGBB");
-REXCVAR_DEFINE_DOUBLE(pd_temp_light_gunfire_objects, 0.15, "PerfectDark",
-                      "TEMP_LIGHT: how far objects go toward warm white at full flash (0-1)");
 
 // ---- Map atmospheres: the game side (pd_atmosphere.h) -------------------------------
 
@@ -198,13 +187,9 @@ uint32_t PdAtmoBrightness(uint8_t* base, uint32_t brightness, int32_t room) {
   return uint32_t(br);
 }
 
-// The Gunfire Light's state for this match (PdAtmoEnv at level load, PdAtmoTick).
+// The lighting's state for this match (PdAtmoLevelStart, PdAtmoTick).
 namespace {
-bool g_gunfire_fog = false;        // our fog entry was put in for the Gunfire Light alone
-bool g_stage_fog_known = false;    // g_stage_fog has been read
-pd::atmo::LiveFog g_stage_fog;     // the stage's own live fog (with our copy of its entry)
-float g_gunfire = 0.0f;            // this frame's flash, 0-1 (objects use it too)
-int g_light_prev_flash = 0;        // the player's room's br_flash last frame
+int g_light_prev_flash = 0;        // TEMP_LIGHT: the player's room's br_flash last frame
 uint64_t g_light_frame = 0, g_light_logged = 0;
 const pd::atmo::StageLook* g_look_line = nullptr;  // this match's Stage Look line, if any
 float g_temp_game_alpha = 0.0f;                    // TEMP_LIGHT: the objects' own shade, last seen
@@ -213,10 +198,8 @@ uint32_t g_temp_objects = 0, g_temp_objects_high = 0;
 }  // namespace
 
 // The objects' shade colour (FogCol at r9+6080..6092): true if written here. An
-// atmosphere blends them toward its shade colour (less while gunfire lights the room);
-// a darker shade the game asked for (a room with its lights off) still wins. With no
-// atmosphere shade, the Gunfire Light blends them a little toward warm white, but only
-// when the game asks for no shade of its own (lights off, a cloak's, the Phantom's).
+// atmosphere blends them toward its shade colour (Blackout: less while gunfire lights the
+// room); a darker shade the game asked for (a room with its lights off) still wins.
 // A Stage Look replaces the game's own object fog with its light shade (see below).
 bool PdAtmoObjects(uint8_t* base, uint32_t r9, float game_alpha) {
   namespace pl = pd::player;
@@ -236,7 +219,7 @@ bool PdAtmoObjects(uint8_t* base, uint32_t r9, float game_alpha) {
     // room with its lights off, a cloak) still comes through as it is.
     const bool game_dark = pl::LoadF32(base, r9 + 6080) <= 0.004f && pl::LoadF32(base, r9 + 6084) <= 0.004f &&
                            pl::LoadF32(base, r9 + 6088) <= 0.004f;
-    const float a = look.sa * (1.0f - 0.5f * g_gunfire);
+    const float a = look.sa;
     if (game_dark && game_alpha > a) return false;
     pl::StoreF32(base, r9 + 6080, look.sr);
     pl::StoreF32(base, r9 + 6084, look.sg);
@@ -244,17 +227,8 @@ bool PdAtmoObjects(uint8_t* base, uint32_t r9, float game_alpha) {
     pl::StoreF32(base, r9 + 6092, a);
     return true;
   }
-  if (!look.shade) {
-    if (g_gunfire <= 0.0f || game_alpha > 0.02f) return false;
-    const pd::atmo::GunfireTuning& t = pd::atmo::g_gunfire_tuning;
-    pl::StoreF32(base, r9 + 6080, t.r / 255.0f);
-    pl::StoreF32(base, r9 + 6084, t.g / 255.0f);
-    pl::StoreF32(base, r9 + 6088, t.b / 255.0f);
-    pl::StoreF32(base, r9 + 6092, t.objects * g_gunfire);
-    return true;
-  }
-  const float flash = look.blackout ? pd::atmo::g_flash : g_gunfire;
-  const float a = look.sa * (1.0f - 0.5f * flash);
+  if (!look.shade) return false;
+  const float a = look.blackout ? look.sa * (1.0f - 0.5f * pd::atmo::g_flash) : look.sa;
   pl::StoreF32(base, r9 + 6080, look.sr);
   pl::StoreF32(base, r9 + 6084, look.sg);
   pl::StoreF32(base, r9 + 6088, look.sb);
@@ -282,33 +256,10 @@ uint32_t PdFogEntry(uint8_t* base, uint32_t stage) {
 // env_choose_and_apply's arguments (stage, allowoverride): with an atmosphere's fog, our
 // own entry, written over Deep Sea's override entry, which multiplayer never uses. Its
 // values: near, far, fog min/max (table units), r, g, b.
-// With no atmosphere, the Gunfire Light also needs the fog turned on (its flash is made
-// from it): our entry then gets a copy of the stage's own entry, or, for a stage with
-// none, a fog that starts at the far end of the view (none to see), so the stage looks
-// as it did between flashes.
 void PdAtmoEnv(uint8_t* base, uint32_t& stage, uint32_t& allowoverride) {
   namespace pl = pd::player;
   const pd::atmo::Look& look = pd::atmo::g_look;
-  g_gunfire_fog = false;
-  if (!look.fog) {
-    if (!pd::atmo::g_choice.gunfire) return;
-    const uint32_t own = PdFogEntry(base, stage);
-    if (own) {
-      std::memcpy(base + kFogOurs + 2, base + own + 2, kFogEntrySize - 2);  // all but the stage number
-    } else {
-      pl::StoreS16(base, kFogOurs + 2, 15);
-      pl::StoreS16(base, kFogOurs + 4, 20000);
-      pl::StoreS16(base, kFogOurs + 12, 1000);
-      pl::StoreS16(base, kFogOurs + 14, 3000);
-      base[kFogOurs + 16] = base[kFogOurs + 17] = base[kFogOurs + 18] = 0;
-    }
-    REXLOG_INFO("[light] gunfire light: fog turned on for stage 0x{:02X} ({})", stage,
-                own ? "a copy of its own entry" : "it has no fog entry: none to see");
-    stage = 0x2B;
-    allowoverride = 1;
-    g_gunfire_fog = true;
-    return;
-  }
+  if (!look.fog) return;
   pl::StoreS16(base, kFogOurs + 2, 15);
   pl::StoreS16(base, kFogOurs + 4, 20000);
   pl::StoreS16(base, kFogOurs + 12, pd::atmo::TableFog(look.fog_lo));
@@ -334,17 +285,14 @@ int PdPlayerRoomFlash(uint8_t* base, int16_t* room_out) {
 // Once a frame in a match: the fog in the live env. Our fog entry, chosen at level load,
 // turns the stage's fog on, but stages turn its values into live ones differently (Villa
 // halves the distance to 1000, Complex keeps them), so the live values are written here,
-// in their own units. Gunfire in the player's room lights it: Blackout thins its fog; the
-// Gunfire Light makes a flash of light from the fog (pd::atmo::GunfireFog).
+// in their own units. Blackout: gunfire in the player's room thins its fog.
 void PdAtmoTick(uint8_t* base) {
   namespace pl = pd::player;
   namespace atmo = pd::atmo;
   atmo::g_flash = 0.0f;
-  g_gunfire = 0.0f;
   const atmo::Look& look = atmo::g_look;
-  if ((!look.fog && !g_gunfire_fog) || pl::LoadU32(base, pl::kGVars + 1336) == 0) return;
+  if (!look.fog || pl::LoadU32(base, pl::kGVars + 1336) == 0) return;
   ++g_light_frame;
-  // TEMP_LIGHT: the tuning from its cvars.
   if (look.stage_look && g_look_line) {  // TEMP_LIGHT: a Stage Look's tuning, over its line
     atmo::Look& k = atmo::g_look;
     k = atmo::LookOfStage(*g_look_line);
@@ -360,54 +308,31 @@ void PdAtmoTick(uint8_t* base) {
       k.shade = k.sa > 0.0f;
     }
   }
-  atmo::GunfireTuning& t = atmo::g_gunfire_tuning;
-  t.range = float(std::clamp(REXCVAR_GET(pd_temp_light_gunfire_range), 50.0, 2000.0));
-  const uint32_t rgb = uint32_t(REXCVAR_GET(pd_temp_light_gunfire_rgb));
-  t.r = uint8_t(rgb >> 16), t.g = uint8_t(rgb >> 8), t.b = uint8_t(rgb);
-  t.objects = float(std::clamp(REXCVAR_GET(pd_temp_light_gunfire_objects), 0.0, 1.0));
-
-  // The fog with no flash: the atmosphere's, or the stage's own (read once, as the game set it).
-  atmo::LiveFog fog;
-  if (look.fog) {
-    fog.lo = look.fog_lo, fog.hi = look.fog_hi, fog.r = look.r, fog.g = look.g, fog.b = look.b;
-  } else {
-    if (!g_stage_fog_known) {
-      g_stage_fog.lo = pl::LoadF32(base, kLiveEnv);
-      g_stage_fog.hi = pl::LoadF32(base, kLiveEnv + 4);
-      g_stage_fog.r = base[kLiveEnv + 8], g_stage_fog.g = base[kLiveEnv + 9], g_stage_fog.b = base[kLiveEnv + 10];
-      g_stage_fog_known = true;
-      REXLOG_INFO("[light] the stage's own fog: {:.1f}..{:.1f} rgb {} {} {} ({})", g_stage_fog.lo, g_stage_fog.hi,
-                  g_stage_fog.r, g_stage_fog.g, g_stage_fog.b, atmo::FogShows(g_stage_fog) ? "it shows" : "none to see");
-    }
-    fog = g_stage_fog;
-  }
+  float lo = look.fog_lo;
   int16_t room = -1;
   const int flash = PdPlayerRoomFlash(base, &room);
   if (look.blackout) {
     // While the player's room is lit by gunfire, the fog starts further away.
     atmo::g_flash = atmo::FlashLight(flash);
-    fog.lo = look.fog_lo + (look.fog_hi - look.fog_lo) * atmo::g_flash * 0.5f;
-  } else if (atmo::g_choice.gunfire) {
-    g_gunfire = atmo::GunfireFlash(flash);
-    fog = atmo::GunfireFog(fog, g_gunfire);
+    lo = look.fog_lo + (look.fog_hi - look.fog_lo) * atmo::g_flash * 0.5f;
   }
-  pl::StoreF32(base, kLiveEnv, fog.lo);
-  pl::StoreF32(base, kLiveEnv + 4, fog.hi);
-  base[kLiveEnv + 8] = fog.r;
-  base[kLiveEnv + 9] = fog.g;
-  base[kLiveEnv + 10] = fog.b;
+  pl::StoreF32(base, kLiveEnv, lo);
+  pl::StoreF32(base, kLiveEnv + 4, look.fog_hi);
+  base[kLiveEnv + 8] = look.r;
+  base[kLiveEnv + 9] = look.g;
+  base[kLiveEnv + 10] = look.b;
   // TEMP_LIGHT: a line when a flash starts (a new shot), at most every 15 frames.
   if (flash > g_light_prev_flash && g_light_frame - g_light_logged >= 15) {
     g_light_logged = g_light_frame;
-    REXLOG_INFO("[light] flash: room {} br_flash {} -> {:.2f}, fog {:.1f}..{:.1f} rgb {} {} {}", room, flash,
-                look.blackout ? atmo::g_flash : g_gunfire, fog.lo, fog.hi, fog.r, fog.g, fog.b);
+    REXLOG_INFO("[light] flash: room {} br_flash {} -> {:.2f}, fog {:.1f}..{:.1f}", room, flash, atmo::g_flash, lo,
+                look.fog_hi);
   }
   g_light_prev_flash = flash;
   // TEMP_LIGHT: every 2 s, the fog written and the highest shade the game asked for objects.
   if (g_light_frame % 120 == 0) {
     REXLOG_INFO("[light] tick: fog {:.1f}..{:.1f} rgb {} {} {}, shade {} {:.2f}, game shade max {:.2f} rgb {:.2f} {:.2f} "
                 "{:.2f}, objects {} ({} over 0.5)",
-                fog.lo, fog.hi, fog.r, fog.g, fog.b, look.shade ? "on" : "off", look.sa, g_temp_game_alpha,
+                lo, look.fog_hi, look.r, look.g, look.b, look.shade ? "on" : "off", look.sa, g_temp_game_alpha,
                 g_temp_game_rgb[0], g_temp_game_rgb[1], g_temp_game_rgb[2], g_temp_objects, g_temp_objects_high);
     g_temp_game_alpha = 0.0f;
     g_temp_objects = g_temp_objects_high = 0;
@@ -7281,12 +7206,9 @@ void PdAtmoLevelStart(uint8_t* base) {
   namespace atmo = pd::atmo;
   namespace pl = pd::player;
   atmo::g_choice = {};
-  atmo::g_choice.gunfire = 0;  // until this PC's settings or the host's choice say so
   atmo::g_look = {};
   atmo::g_flash = 0.0f;
   atmo::g_panel_match = 0;
-  g_gunfire_fog = g_stage_fog_known = false;  // the Gunfire Light's state (PdAtmoTick)
-  g_gunfire = 0.0f;
   g_light_prev_flash = 0;
   if (pl::LoadU32(base, pl::kGVars + 1336) == 0 && pl::LoadU32(base, pl::kGVars + 1344) == 0) return;  // no match
   const char* source = "own settings";
@@ -7315,8 +7237,7 @@ void PdAtmoLevelStart(uint8_t* base) {
     atmo_used_seq = blob.seq;
   } else {
     atmo::g_choice = atmo::Resolve(REXCVAR_GET(pd_atmo_time), REXCVAR_GET(pd_atmo_lights), REXCVAR_GET(pd_atmo_fog),
-                                   REXCVAR_GET(pd_atmo_fog_amount), REXCVAR_GET(pd_light_gunfire),
-                                   REXCVAR_GET(pd_light_looks), [] { return pd::sims::Random(); });
+                                   REXCVAR_GET(pd_atmo_fog_amount), REXCVAR_GET(pd_light_looks), [] { return pd::sims::Random(); });
     if (netplay::IsHostingSession()) {
       source = "own settings, sent to the joined PCs";
       const std::vector<uint8_t> blob = atmo::EncodeBlob(atmo::g_choice);
@@ -7341,10 +7262,10 @@ void PdAtmoLevelStart(uint8_t* base) {
   atmo::g_look = atmo::LookOf(atmo::g_choice, look_stage);
   g_look_line = atmo::g_look.stage_look ? atmo::FindStageLook(look_stage) : nullptr;
   atmo::g_panel_match = atmo::g_choice.time | atmo::g_choice.lights << 4 | atmo::g_choice.fog << 8 | 0x1000 |
-                        atmo::g_choice.gunfire << 13 | atmo::g_choice.looks << 14 | atmo::g_choice.fog_amount << 16;
-  REXLOG_INFO("[atmo] stage 0x{:02X} ({}): {} (time {}, lights {}, fog {}, amount {}, gunfire light {}, looks {})",
-              stage, source, atmo::Describe(atmo::g_choice), atmo::g_choice.time, atmo::g_choice.lights,
-              atmo::g_choice.fog, atmo::g_choice.fog_amount, atmo::g_choice.gunfire, atmo::g_choice.looks);
+                        atmo::g_choice.looks << 14 | atmo::g_choice.fog_amount << 16;
+  REXLOG_INFO("[atmo] stage 0x{:02X} ({}): {} (time {}, lights {}, fog {}, amount {}, looks {})", stage, source,
+              atmo::Describe(atmo::g_choice), atmo::g_choice.time, atmo::g_choice.lights, atmo::g_choice.fog,
+              atmo::g_choice.fog_amount, atmo::g_choice.looks);
   if (atmo::g_look.stage_look) {
     const atmo::Look& k = atmo::g_look;
     REXLOG_INFO("[light] stage look: haze rgb {} {} {}, fog {:.0f}..{:.0f}, shade {:.2f}", k.r, k.g, k.b, k.fog_lo,

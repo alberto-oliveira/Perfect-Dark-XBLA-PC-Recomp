@@ -20,9 +20,8 @@
 //   - Blackout's gunfire light. A room's br_flash jumps when a gun fires there; while
 //     it lasts, the fog in the player's room thins and objects brighten.
 // Simulants see as usual: their AI doesn't use lighting.
-// Also here, for its panel row and its byte in the blob: the Gunfire Light (pd_light_gunfire,
-// lighting plan step 2), which lights the player's room for a moment at each shot, and the
-// Stage Looks (pd_light_looks, step 3), a far haze per arena when no atmosphere is on.
+// Also here, for its panel row and its byte in the blob: the Stage Looks (pd_light_looks,
+// lighting plan step 3), a far haze per arena when no atmosphere is on.
 #pragma once
 
 #include <algorithm>
@@ -54,11 +53,8 @@ struct Choice {
   uint8_t lights = kLightsNormal;
   uint8_t fog = kFogOff;
   uint8_t fog_amount = kFogAmountDefault;  // %, used when fog is On
-  // Lighting (docs/plans/lighting.md): gunfire and explosions light the room for a moment
-  // (pd_light_gunfire). Not part of the atmosphere itself: Any() doesn't count it.
-  uint8_t gunfire = 0;
   // Stage Looks (pd_light_looks): 0 Classic, 1 Enhanced (a far haze per stage, see
-  // kStageLooks). Used only when the atmosphere is all Normal; not counted by Any() either.
+  // kStageLooks). Used only when the atmosphere is all Normal; not counted by Any().
   uint8_t looks = 0;
   bool Any() const { return time != kTimeNormal || lights != kLightsNormal || fog != kFogOff; }
 };
@@ -89,10 +85,9 @@ inline std::string Describe(const Choice& c) {
 // The settings with each Random replaced by one of its choices. `random` gives a number
 // (any 32 bits) on each call. The fog amount and the lighting settings have no Random.
 template <typename Rng>
-Choice Resolve(int time, int lights, int fog, int fog_amount, int gunfire, int looks, Rng&& random) {
+Choice Resolve(int time, int lights, int fog, int fog_amount, int looks, Rng&& random) {
   Choice c;
   c.fog_amount = uint8_t(FogAmount(fog_amount));
-  c.gunfire = uint8_t(gunfire != 0);
   c.looks = uint8_t(looks != 0);
   c.time = uint8_t(time >= kTimeRandom ? random() % 3 : std::clamp(time, 0, 2));
   c.lights = uint8_t(lights >= kLightsRandom ? random() % 2 : std::clamp(lights, 0, 1));
@@ -238,65 +233,14 @@ inline Look LookOf(const Choice& c, uint32_t stage = 0) {
 // at a shot, falling by 8 a frame; more for an explosion).
 inline float FlashLight(int flash) { return flash <= 0 ? 0.0f : std::min(1.0f, float(flash) / 96.0f); }
 
-// ---- Gunfire Light (pd_light_gunfire) ------------------------------------------------
-// Outside Blackout, a shot or an explosion in the player's room lights it for a moment.
-// The only light we can add to walls and floors is the BG's fog (see LookOf), so the
-// flash is made from it:
-//   - On a stage whose fog doesn't show (most arenas, and Normal time), the fog is turned
-//     round: with its start PAST its end, the blend (depth - start) / (end - start) is
-//     strongest right in front and fades to nothing a few metres away, as a light near
-//     the player would. Its colour is a warm, bright one.
-//   - Where a fog shows (Dusk, Night, Fog, a foggy stage), the flash thins it instead,
-//     as Blackout's does: what's near comes out of the fog for a moment.
-// Objects (characters, guns) are blended a little toward warm white with the same flash,
-// unless the game already shades them (a room with its lights off, a cloak).
-
-// The live fog's values (the live env at 0x825C1180).
-struct LiveFog {
-  float lo = 1000.0f, hi = 2000.0f;
-  uint8_t r = 0, g = 0, b = 0;
-};
-
-// How lit the player's room is, 0-1, from its br_flash (about 57 at a shot).
-inline float GunfireFlash(int flash) { return flash <= 0 ? 0.0f : std::min(1.0f, float(flash) / 57.0f); }
-
-// The flash's tuning (TEMP_LIGHT cvars set them while it is tuned).
-struct GunfireTuning {
-  float range = 700.0f;               // depth units: full light at 1000 - range, none at 1000
-  uint8_t r = 255, g = 196, b = 140;  // the light's colour
-  float objects = 0.15f;              // how far objects go toward warm white at full flash
-  float thin = 0.2f;                  // a visible fog: how far its start moves toward its end
-};
-inline GunfireTuning g_gunfire_tuning;
-
-// Is a fog visible up close on this stage? (It starts before about 5 m, depth 970: a far-only
-// haze, such as a Stage Look or a light Fog On, counts as none, and the flash is the
-// turned-round light; the haze comes back as the flash fades.)
-inline bool FogShows(const LiveFog& f) { return f.lo < 950.0f && f.hi > f.lo; }
-
-// This frame's fog for a flash of `flash` (0-1) over the stage's fog `base`.
-inline LiveFog GunfireFog(const LiveFog& base, float flash) {
-  if (flash <= 0.0f) return base;
-  LiveFog out = base;
-  if (FogShows(base)) {  // thin it: the start moves part of the way to the end
-    out.lo = base.lo + (base.hi - base.lo) * g_gunfire_tuning.thin * flash;
-    return out;
-  }
-  // Turned round: strength flash x (1000 - depth) / range, so 0 from 1000 on.
-  const GunfireTuning& t = g_gunfire_tuning;
-  out.lo = 1000.0f;
-  out.hi = 1000.0f - t.range / flash;
-  out.r = t.r, out.g = t.g, out.b = t.b;
-  return out;
-}
-
-// The host blob: version, time, lights, fog, fog amount (%), gunfire light, stage looks.
-// Version 2 (no lighting bytes) is still read: its host has no Gunfire Light nor Stage Looks.
+// The host blob: version, time, lights, fog, fog amount (%), stage looks.
+// Version 2 (no Stage Looks byte) is still read: its host has no Stage Looks. (Version 3
+// had a Gunfire Light byte before the looks: a v3 host is from a test build, so it isn't read.)
 constexpr uint32_t kBlobKey = 0x41544D4F;  // "ATMO"
-constexpr uint8_t kBlobVersion = 3;
+constexpr uint8_t kBlobVersion = 4;
 
 inline std::vector<uint8_t> EncodeBlob(const Choice& c) {
-  return {kBlobVersion, c.time, c.lights, c.fog, c.fog_amount, c.gunfire, c.looks};
+  return {kBlobVersion, c.time, c.lights, c.fog, c.fog_amount, c.looks};
 }
 
 inline bool DecodeBlob(const std::vector<uint8_t>& data, Choice* out) {
@@ -306,8 +250,7 @@ inline bool DecodeBlob(const std::vector<uint8_t>& data, Choice* out) {
   out->lights = std::min<uint8_t>(data[2], kLightsBlackout);
   out->fog = std::min<uint8_t>(data[3], kFogOn);
   out->fog_amount = uint8_t(FogAmount(data[4]));
-  out->gunfire = data[0] == kBlobVersion ? uint8_t(data[5] != 0) : 0;
-  out->looks = data[0] == kBlobVersion && data.size() >= 7 ? uint8_t(data[6] != 0) : 0;
+  out->looks = data[0] == kBlobVersion ? uint8_t(data[5] != 0) : 0;
   return true;
 }
 
@@ -333,13 +276,12 @@ struct PanelRow {
   int def;  // the default's index
   bool random;  // the last value is Random (Randomise all sets it)
 };
-constexpr int kSettingRows = 6;
+constexpr int kSettingRows = 5;
 inline constexpr PanelRow kPanelRows[kSettingRows] = {
     {"Time of day", "pd_atmo_time", 4, 0, 0, true},
     {"Lights", "pd_atmo_lights", 3, 0, 0, true},
     {"Fog", "pd_atmo_fog", 3, 0, 0, true},
     {"Fog amount", "pd_atmo_fog_amount", 10, 10, kFogAmountDefault / 10 - 1, false},  // 10-100%
-    {"Gunfire light", "pd_light_gunfire", 2, 0, 1, false},                           // Off / On
     {"Stage looks", "pd_light_looks", 2, 0, 0, false},                               // Classic / Enhanced
 };
 constexpr int kRandomiseRow = kSettingRows;  // the row after the settings
@@ -357,8 +299,7 @@ inline int CvarToIndex(int row, int value) {
 
 inline std::string ValueName(int row, int value) {
   if (row == 3) return std::to_string(IndexToCvar(row, value)) + "%";
-  if (row == 4) return value ? "On" : "Off";
-  if (row == 5) return value ? "Enhanced" : "Classic";
+  if (row == 4) return value ? "Enhanced" : "Classic";
   return row == 0 ? TimeName(value) : row == 1 ? LightsName(value) : FogName(value);
 }
 
@@ -387,9 +328,6 @@ inline const char* ValueHelp(int row, int value) {
   if (row == 2) return kFog[std::clamp(value, 0, 2)];
   if (row == 3) return "How thick the fog is when Fog is on: 100% is the heaviest, 10% a light haze.";
   if (row == 4)
-    return value ? "Gunfire and explosions light up the room around you for a moment (Blackout has its own)."
-                 : "Gunfire doesn't light the room (as the game was).";
-  if (row == 5)
     return value ? "Each arena gets a light haze in its sky's colour far away, so big spaces look deeper "
                    "(only with Time, Lights and Fog on Normal and Off)."
                  : "The arenas' lighting as the game had it.";

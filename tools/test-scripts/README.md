@@ -173,11 +173,6 @@ current menu, and the selected option of an open dropdown.
   5 what the depth read gives), at the game's copy and before the depth-clearing quad
   (`gpu_native_probe_light_at` 0/1); traces and GPU-times one frame; then the Longshot's
   scope, the Farsight and the pause menu with the tint.
-- `light-gunfire` (2 copies; lighting step 2, the Gunfire Light): `-Vars
-  stage=<n>,time=<0-2>,lights=<0-1>,gunfire=<0-1>,looks=<0-1>`. The host fires a Falcon burst at a wall
-  (shots before, during, after, and at the TEMP reaches 800 and 1400), then watches while
-  the client fires. Read `[light]` (fog turned on, the stage's own fog, a `flash` line per
-  shot on both PCs: other players' shots light the room too) and `[atmo] ... gunfire light`.
 - `light-looks` (2 copies; lighting step 3, the Stage Looks): `-Vars stage=<n>,x,y,z,th,sw`
   (a spot with a long view, `0,0,0,0` keeps the spawn; `sw` one of 0/90/180/270). The host
   plays on Enhanced and shoots four ways with the haze off and on (`look-<stage>-<way>-classic`
@@ -194,8 +189,12 @@ current menu, and the selected option of an open dropdown.
   (Complex's spawn: `stage=0x1F,x=0,y=0,z=0,th=90,verta=-5`). The host shoots the view with
   `color_shadow_lift` Off / Light / Normal / Heavy (`lift-<stage>-t<time>-<level>`); under
   Night (`time=2`) the change must be about a quarter.
-- `light-handson` (2 copies, no simulants): `-Vars stage=<n>,looks=<0-1>,gunfire=<0-1>,ao=<0-2>,lift=<0..0.55>`;
+- `light-handson` (2 copies, no simulants): `-Vars stage=<n>,looks=<0-1>,ao=<0-2>,lift=<0..0.55>`;
   the atmospheres Off, AO and Shadow Lift set on both copies; up to the match start, then play by hand.
+- `light-phantom` (2 copies, `-ExtraArgs pd_file_override`, make_phantom.py's files): `-Vars
+  ao=<0-2>,looks=<0-1>,tag=<name>`. The host fires a Haunt orb at the floor; the client, beside
+  it, takes 12 quick shots across the burst's end (`phantom-<tag>-1..12`). Found the black square
+  at a burst's end (texpack's DXT1 frames, not the lighting).
 - The Swap Mine (0x50, `src/pd_swap.h`):
   - `swap-handson` (2 copies, `-ExtraArgs pd_file_override`, make_swapmine.py's files
     installed): no simulants; both players get Swap Mines and a Falcon 2, with Swap Mine
@@ -339,9 +338,9 @@ current menu, and the selected option of an open dropdown.
     spots; under Blackout the host fires a Falcon 2 shot. Villa's spots:
     `ix=-1820,iy=111,iz=1350,ith=0,ox=300,oy=120,oz=1700,oth=90`.
   - `arena-mods` (2 copies): the Arena Modifiers panel's keys set Night + Blackout + Fog 30% and
-    the Gunfire light Off in the lobby; the match on Villa starts with it on both PCs; "Randomise
-    all" in a match saves 3/2/2 (the amount stays 30, the gunfire light Off); the client's change
-    is refused. It leaves the host's toml on Random and the gunfire light Off: put them back.
+    Stage looks Enhanced in the lobby; the match on Villa starts with it on both PCs; "Randomise
+    all" in a match saves 3/2/2 (the amount stays 30, the looks Enhanced); the client's change
+    is refused. It leaves the host's toml on Random and the looks Enhanced: put them back.
   - `atmo-handson` (2 copies): `-Vars stage,time,lights,fog` as `atmo` (the fog amount is
     the toml's), then play by hand.
   - The development probes are in `tools/debug-bank/arena-refresh-scenarios/`.

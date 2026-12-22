@@ -1,6 +1,6 @@
 # Scenario "light-handson" (2 copies, no simulants): hands-on for the lighting mod, up to the
-# start of a match. -Vars stage=<number>,looks=<0-1>,gunfire=<0-1>,ao=<0-2>,lift=<0..0.55>
-# (looks: Stage Looks Classic / Enhanced; gunfire: the Gunfire Light Off / On; ao: Ambient
+# start of a match. -Vars stage=<number>,looks=<0-1>,ao=<0-2>,lift=<0..0.55>
+# (looks: Stage Looks Classic / Enhanced; ao: Ambient
 # Occlusion Off / Low / High; lift: Shadow Lift, 0.2 Light, 0.35 Normal, 0.55 Heavy). The
 # atmospheres are set Off, so the Stage Looks show. AO and the lift are set on both copies
 # for this run; Settings > Graphics changes them live, F9 changes the host settings for the
@@ -10,7 +10,6 @@ cvar pd_atmo_time 0
 cvar pd_atmo_lights 0
 cvar pd_atmo_fog 0
 cvar pd_light_looks {looks}
-cvar pd_light_gunfire {gunfire}
 cvar pd_light_ao {ao}
 cvar color_shadow_lift {lift}
 pick 825FA258             # Game Settings

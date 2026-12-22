@@ -55,7 +55,7 @@ B3-B8). They are each a project of their own, with a worse cost-to-gain ratio.
 
 | Setting | Where | Kind | Default |
 |---|---|---|---|
-| Gunfire Light: Off / On | F9 Arena Modifiers | host (ATMO blob v3) | Off (the user's call after the hands-on, 2026-12-21: every enhancement starts Off) |
+| ~~Gunfire Light: Off / On~~ | removed after the hands-on (step 2) | | |
 | Stage Looks: Classic / Enhanced | F9 Arena Modifiers | host (ATMO blob v3) | Classic |
 | Ambient Occlusion: Off / Low / High | Settings > Graphics | local | Off |
 | Shadow Lift: Off / Light / Normal / Heavy | Settings > Graphics, beside Black Level | local | Off |
@@ -92,7 +92,12 @@ B3-B8). They are each a project of their own, with a worse cost-to-gain ratio.
 
 **Done 2026-12-21: go.** The HUD is drawn before the game's copy, and the depth is cleared for the gun just before it, so the pass moved to just before the depth-clearing quad (`gpu_native_probe_light_at 1`): the world's depth is complete there, and the gun and HUD come after. It costs 0.17 ms. The projection is in the VS constants c2-c5 (near about 3, far about 1000, 60 degree vertical FOV). Details: `docs/research/lighting.md` "Probe results". P2 skipped (nothing depends on it).
 
-### 2. Gunfire Light: shots and explosions light the room (host setting)
+### 2. Gunfire Light: shots and explosions light the room (host setting) — REMOVED
+
+**Removed 2026-12-22, after the user's first hands-on:** no difference could be seen from the game's own flash. The fog depth climbs steeply (about 970 at 5 m), so the turned-round fog at range 700 gave only about 4% at 5 m. Shorter ranges (200, 80) were visible but read as a flat beige wash, not light, and the game's own `br_flash` already brightens the room at each shot. The code is in `tools/debug-bank/lighting-gunfire.cpp`, and the scenario in `tools/debug-bank/lighting-scenarios/light-gunfire`. The ATMO blob is v4 (version, time, lights, fog, amount, looks), with v2 still read. A real muzzle light belongs in our renderer later: a pass that brightens pixels near the shot, from the depth. Every enhancement now starts Off (the user's call).
+
+The original step, for the record:
+
 Blackout's trick, generalised:
 - While the player's room has a flash (`br_flash` > 0), the BG is blended a little toward
   a warm bright colour through the live fog: a low start, a short range, so near walls
