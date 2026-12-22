@@ -322,6 +322,7 @@ class Map:
         self.drops = []        # one-way waypoint links off an edge (Map.drop)
         self.zones = []
         self.sky = None        # a SKIES name: the sky seen through open roofs (None = black)
+        self.bake = None       # a bake.Bake: shadows, a sun and corner occlusion in the vertex colours
 
     def room(self, name, lo, hi, floor, wall, ceiling=None, ambient=(70, 70, 76), floortype=2, lit=1.0,
              wall_lower=None, open_sides=""):

@@ -48,6 +48,7 @@
 #include "generated/default/perfect_dark_init.h"  // PPCContext, generated function declarations
 #include "pd_native_shaders.h"
 #include "pd_native_vk_out.h"
+#include "pd_lighting.h"  // the ambient occlusion's strength, from the game thread
 #include <rex/cvar.h>
 #include <rex/hook.h>
 #include <rex/logging/api.h>
@@ -118,6 +119,12 @@ REXCVAR_DEFINE_BOOL(gpu_native_half_pixel, true, "GPU",
                     "Native renderer: shift geometry half a pixel to match the 360's pixel centres");
 REXCVAR_DEFINE_BOOL(gpu_native_all_mips, false, "GPU",
                     "Native renderer test: build a full mip chain for every texture");
+// Shadow Lift (lighting step 5; Settings > Graphics, beside the SDK's colour settings):
+// the dark tones raised in the output pass (kOutputShader).
+REXCVAR_DEFINE_DOUBLE(color_shadow_lift, 0.0, "GPU",
+                      "Shadow Lift: the dark tones of the finished frame raised along a soft curve (0 = unchanged; "
+                      "0.2 Light, 0.35 Normal, 0.55 Heavy)")
+    .lifecycle(rex::cvar::Lifecycle::kHotReload);
 // 4 by default: the game draws its scene 4x multisampled, and the Xenos path
 // keeps that (native at 1x showed stair-stepped edges Xenos doesn't have).
 REXCVAR_DEFINE_INT32(gpu_native_msaa, 4, "GPU",
@@ -766,7 +773,7 @@ std::string sdk_adapter_name() {
 
 // The output pass on the presenter's device: converts a shared B8G8R8A8 frame
 // into its R10G10B10A2 guest output, applying the gamma ramp and then Vivid
-// Colours / Black Level (as the Xenos path's apply_gamma_color does). GoldenEye's
+// Colours / Black Level / Shadow Lift (as the Xenos path's apply_gamma_color does). GoldenEye's
 // version also drew its menu backdrop here; the bindings are kept as they were
 // (t1 unused). On Vulkan (pd_native_vk_out.cpp) the same pass runs with push
 // constants and bindings 0-4.
@@ -778,7 +785,7 @@ struct PushConsts {
   float key_r, key_g, key_b, key_tolerance;
   uint layout_4x3;
   uint mode;
-  float black_level, contrast, saturation, vibrance, temperature, gamma_;
+  float black_level, contrast, saturation, shadow_lift, temperature, gamma_;
   float tint_r, tint_g, tint_b, tint_strength;
 };
 [[vk::push_constant]] ConstantBuffer<PushConsts> pc;
@@ -787,6 +794,7 @@ struct PushConsts {
 #define black_level pc.black_level
 #define contrast pc.contrast
 #define saturation pc.saturation
+#define shadow_lift pc.shadow_lift
 [[vk::binding(0)]] Texture2D<float4> src;
 [[vk::binding(1)]] Texture2D<float4> image;
 [[vk::binding(2)]] Texture2D<float4> ramp;
@@ -799,7 +807,7 @@ cbuffer push_consts : register(b0) {
   float key_r, key_g, key_b, key_tolerance;
   uint layout_4x3;
   uint mode;  // 8 gamma ramp, 16 colour adjustment
-  float black_level, contrast, saturation, vibrance, temperature, gamma_;
+  float black_level, contrast, saturation, shadow_lift, temperature, gamma_;
   float tint_r, tint_g, tint_b, tint_strength;
 };
 Texture2D<float4> src : register(t0);
@@ -818,6 +826,13 @@ RWTexture2D<float4> dst : register(u0);
   }
   [branch] if (mode & 16u) {
     c = saturate((c - black_level) / (1.0 - black_level));
+    // Shadow Lift (lighting step 5): the dark tones raised along a soft curve, by their
+    // brightness so the hue stays; black stays black and the highlights barely move.
+    [branch] if (shadow_lift > 0.0) {
+      const float y = dot(c, float3(0.299, 0.587, 0.114));
+      const float lifted = y + shadow_lift * (sqrt(y) - y) * (1.0 - y);
+      c = saturate(c * (lifted / max(y, 1e-4)));
+    }
     float luma = dot(c, float3(0.299, 0.587, 0.114));
     c = luma + (c - luma) * saturation;
     c = saturate((c - 0.25) * contrast + 0.25);  // pivot on a dark grey: the game is dark
@@ -839,7 +854,7 @@ struct OutputConstants {  // kOutputShader's push_consts
   float uv_scale[2], uv_offset[2];
   float key[3], key_tolerance;
   uint32_t layout_4x3, mode;
-  float black_level, contrast, saturation, vibrance, temperature, gamma;
+  float black_level, contrast, saturation, shadow_lift, temperature, gamma;
   float tint_r, tint_g, tint_b, tint_strength;
 };
 
@@ -962,7 +977,9 @@ void output_constants(OutputConstants& c) {
   c.saturation = std::clamp(cvar_float("color_saturation", 1.0f), 0.0f, 3.0f);
   c.contrast = std::clamp(cvar_float("color_contrast", 1.0f), 0.5f, 2.0f);
   c.black_level = std::clamp(cvar_float("color_black_level", 0.0f), 0.0f, 0.25f);
-  if (c.saturation != 1.0f || c.contrast != 1.0f || c.black_level != 0.0f) c.mode |= 16;
+  // Shadow Lift: a quarter as much under Night or Blackout, which stay dark (pd_lighting.h).
+  c.shadow_lift = std::clamp(cvar_float("color_shadow_lift", 0.0f), 0.0f, 1.0f) * pd::light::LiftScaleNow();
+  if (c.saturation != 1.0f || c.contrast != 1.0f || c.black_level != 0.0f || c.shadow_lift != 0.0f) c.mode |= 16;
 }
 
 // The 360's D3D adjusts every gamma ramp for the display it is told about
@@ -1405,7 +1422,9 @@ RenderSampleCounts pick_msaa() {
 }
 
 // The scene colour and depth targets at the current size and sample count.
+uint32_t g_scene_targets_gen = 0;  // bumped when the scene targets are made again (the AO remakes its own)
 void create_scene_targets() {
+  ++g_scene_targets_gen;
   g.scene = g.device->createTexture(RenderTextureDesc::ColorTarget(g_scene_w, g_scene_h, kSceneFormat, g.msaa));
   // Typeless so the depth resolve can read it (D32_FLOAT depth view, R32_FLOAT shader view).
   // (Vulkan samples a D32 depth image directly.)
@@ -2328,6 +2347,7 @@ bool hash_bytes_seh(uint32_t addr, uint32_t bytes, uint64_t* out);
 
 void copy_pending_depth(uint32_t dest, ResolvedTexture& r);
 void depth_will_change();
+void ao_before_draw(bool z_enable, bool z_write, uint32_t z_func, uint32_t write_mask);  // lighting: the AO
 
 // The slot of a colour resolve as `tex` samples it: its own, or a view whose
 // components follow the constant selectors (0 / 1) of tex's fetch swizzle.
@@ -3561,6 +3581,7 @@ void native_draw(uint32_t dev, uint32_t prim, uint32_t count, const uint32_t* in
   g_draw_state = read_state(dev);
   bind_target();
   if (g.bound_scene) apply_pending_clears();
+  ao_before_draw(g_draw_state.z_enable, g_draw_state.z_write, g_draw_state.z_func, g_draw_state.write_mask);
   g.draws_since_resolve = true;
   if (g.bound_scene && g_draw_state.z_enable && g_draw_state.z_write) {
     depth_will_change();
@@ -4095,6 +4116,278 @@ void depth_will_change() {
     else
       ++i;
   }
+}
+
+// --- Ambient Occlusion (lighting plan step 4; pd_lighting.h) -----------------
+//
+// Two passes over the finished 3D world (just before the depth-clearing quad, so the
+// first-person gun and the HUD come after; see ao_before_draw):
+//   A. Half size, into an R16G16F texture (the occlusion and the distance): for each pixel, its position in view space is made
+//      from the depth, and its surface's normal from its neighbours' positions. Eight
+//      points around it on the screen (a spiral, turned by a 4x4 pattern so neighbouring
+//      pixels sample differently) are checked: a point that lies above the surface (in
+//      the normal's direction) and close to it blocks some of the light. The radius is a
+//      fixed size in the world, so it covers fewer pixels far away.
+//   B. Full size: a 4x4 blur of A that only mixes pixels at about the same depth (so the
+//      darkening doesn't bleed over an edge onto what is behind), multiplied onto the
+//      scene (dst * ao).
+// Distances are in units of the near plane: the game's depth is reversed (1 at the near
+// plane, 0 far), and 1 / depth is about the view distance over the near plane's.
+constexpr char kAoShader[] = R"(
+#ifdef __spirv__
+struct Consts { float4 p; float4 q; uint4 m; };
+[[vk::push_constant]] ConstantBuffer<Consts> pc;
+#define P pc.p
+#define Q pc.q
+#define M pc.m
+#else
+// P: strength, full width, full height, scene scale. Q: focal length (full-size pixels),
+// radius (near-plane units), most pixels for the radius, bias. M.x: 0 pass A, 1 pass B.
+cbuffer Consts : register(b0) { float4 P; float4 Q; uint4 M; };
+#endif
+
+#ifdef VS
+float4 main(uint id : SV_VertexID) : SV_Position {
+  float2 uv = float2((id << 1) & 2, id & 2);
+  return float4(uv * 2.0 - 1.0, 0.0, 1.0);
+}
+#else
+#ifdef MSAA
+Texture2DMS<float> depth_tex : register(t0);
+float depth_at(int2 p) { return depth_tex.Load(clamp(p, int2(0, 0), int2(P.yz) - 1), 0); }
+#else
+Texture2D<float> depth_tex : register(t0);
+float depth_at(int2 p) { return depth_tex.Load(int3(clamp(p, int2(0, 0), int2(P.yz) - 1), 0)); }
+#endif
+Texture2D<float4> ao_tex : register(t1);  // A's output: r the occlusion, g the distance (0: the sky)
+
+// The view-space position of full-size pixel p at depth d (x right, y down, z forward).
+float3 view_pos(float2 p, float d) {
+  const float z = 1.0 / max(d, 1e-6);
+  return float3((p - 0.5 * P.yz) / Q.x * z, z);
+}
+float3 view_at(int2 p) { return view_pos(float2(p) + 0.5, depth_at(p)); }
+
+float4 main(float4 pos : SV_Position) : SV_Target {
+  if (M.x == 0) {  // ---- A: the occlusion, half size
+    const int2 q = int2(pos.xy);
+    const int2 p = q * 2;
+    const float d = depth_at(p);
+    if (d <= 0.0) return float4(1.0, 0.0, 0.0, 1.0);  // the sky: nothing to occlude
+    const float3 c = view_pos(float2(p) + 0.5, d);
+    // The normal: from the neighbour on each axis that is nearer in depth (not across an edge).
+    const float3 l = view_at(p - int2(2, 0)), r = view_at(p + int2(2, 0));
+    const float3 u = view_at(p - int2(0, 2)), b = view_at(p + int2(0, 2));
+    const float3 dx = abs(r.z - c.z) < abs(c.z - l.z) ? r - c : c - l;
+    const float3 dy = abs(b.z - c.z) < abs(c.z - u.z) ? b - c : c - u;
+    float3 n = normalize(cross(dx, dy));
+    if (dot(n, c) > 0.0) n = -n;  // facing the camera
+    const float radius = Q.y;
+    const float px = clamp(radius * Q.x / c.z, 2.0 * P.w, Q.z * P.w);  // the radius on the screen
+    const uint k = uint(q.x & 3) * 4u + uint(q.y & 3);
+    const float turn = float(k) * 0.3927 + 0.2;  // 16 turns, 22.5 degrees apart
+    float occlusion = 0.0;
+    [unroll] for (int i = 0; i < 8; ++i) {
+      const float a = turn + float(i) * 2.39996;  // the golden angle: a spiral
+      const float t = (float(i) + 0.5) / 8.0;
+      const float2 o = float2(cos(a), sin(a)) * px * (0.2 + 0.8 * t);
+      const float3 s = view_at(p + int2(o));
+      const float3 v = s - c;
+      const float dist = length(v);
+      // Above the surface (bias against flat ground darkening itself), and fading out
+      // past the radius (a far object in front casts no occlusion here).
+      const float fall = saturate(1.0 - (dist * dist) / (radius * radius));
+      occlusion += max(0.0, dot(n, v) / max(dist, 1e-4) - Q.w) * fall;
+    }
+    const float ao = saturate(1.0 - P.x * occlusion / 8.0);
+    return float4(ao, min(c.z, 60000.0), 0.0, 1.0);  // (half floats end at 65504)
+  }
+  // ---- B: the depth-aware blur, full size
+  const int2 p = int2(pos.xy);
+  const float d = depth_at(p);
+  if (d <= 0.0) return float4(1.0, 1.0, 1.0, 1.0);
+  const float z = 1.0 / d;
+  const int2 q0 = p / 2 - 1;
+  float sum = 0.0, weight = 0.0;
+  [unroll] for (int y = 0; y < 4; ++y) {
+    [unroll] for (int x = 0; x < 4; ++x) {
+      const float2 a = ao_tex.Load(int3(clamp(q0 + int2(x, y), int2(0, 0), int2(P.yz) / 2 - 1), 0)).rg;
+      const float w = (a.y > 0.0 ? 1.0 : 0.0) * exp(-abs(a.y - z) / (0.04 * z)) + 1e-4;
+      sum += a.x * w;
+      weight += w;
+    }
+  }
+  const float ao = sum / weight;
+  return float4(ao, ao, ao, 1.0);
+}
+#endif
+)";
+
+// The AO's tuning (found with the TEMP_LIGHT cvars, now in tools/debug-bank/lighting.cpp).
+constexpr float kAoPower = 3.0f;   // how strongly the occlusion darkens (times the level's strength)
+constexpr float kAoRadius = 2.0f;  // in near-plane units (about 30 world units each)
+constexpr float kAoBias = 0.1f;    // how far above a surface a point must be to occlude it
+
+struct AoPass {
+  uint32_t scene_gen = UINT32_MAX;
+  RenderSampleCounts samples = RenderSampleCount::COUNT_1;
+  bool failed = false;
+  std::unique_ptr<RenderPipelineLayout> layout;
+  std::unique_ptr<RenderShader> vs, ps;
+  std::unique_ptr<RenderTextureView> depth_view;
+  std::unique_ptr<RenderTexture> ao;         // the half-size occlusion and distance
+  std::unique_ptr<RenderDescriptorSet> set_a, set_b;
+  std::unique_ptr<RenderFramebuffer> fb_ao;  // A draws into the occlusion
+  std::unique_ptr<RenderFramebuffer> fb_scene;  // B: the scene's colour without its depth
+  std::unique_ptr<RenderPipeline> pipe_a, pipe_b;
+  uint64_t done_frame = UINT64_MAX;
+} g_ao;
+
+bool ao_ready() {
+  AoPass& p = g_ao;
+  if (p.scene_gen != g_scene_targets_gen || p.samples != g.msaa.sampleCount) {
+    p = AoPass{};
+    p.scene_gen = g_scene_targets_gen;
+    p.samples = g.msaa.sampleCount;
+  }
+  if (p.failed) return false;
+  if (p.layout) return true;
+  p.failed = true;  // until it is up
+  const std::string msaa = g.msaa.sampleCount > 1 ? "#define MSAA 1\n" : "";
+  std::vector<uint8_t> vs, ps;
+  std::string errors;
+  if (!pd::native_shaders::CompileDxil("#define VS 1\n" + std::string(kAoShader), L"vs_6_0", vs, errors) ||
+      !pd::native_shaders::CompileDxil(msaa + kAoShader, L"ps_6_0", ps, errors)) {
+    REXKRNL_WARN("[light] ao shader: {}", errors.substr(0, 400));
+    return false;
+  }
+  const RenderShaderFormat format = g_vulkan ? RenderShaderFormat::SPIRV : RenderShaderFormat::DXIL;
+  p.vs = g.device->createShader(vs.data(), vs.size(), "main", format);
+  p.ps = g.device->createShader(ps.data(), ps.size(), "main", format);
+  RenderDescriptorSetBuilder sb;
+  sb.begin();
+  sb.addTexture(0);
+  sb.addTexture(1);
+  sb.end();
+  RenderPipelineLayoutBuilder lb;
+  lb.begin();
+  lb.addPushConstant(0, 0, 48, RenderShaderStageFlag::VERTEX | RenderShaderStageFlag::PIXEL);
+  lb.addDescriptorSet(sb);
+  lb.end();
+  p.layout = lb.create(g.device.get());
+  const uint32_t aw = std::max(1u, g_scene_w / 2), ah = std::max(1u, g_scene_h / 2);
+  p.ao = g.device->createTexture(RenderTextureDesc::ColorTarget(aw, ah, RenderFormat::R16G16_FLOAT));
+  p.depth_view = g.scene_depth->createTextureView(
+      RenderTextureViewDesc::Texture2D(g_vulkan ? RenderFormat::D32_FLOAT : RenderFormat::R32_FLOAT));
+  // A reads the depth (t1 is a stand-in: the occlusion is its target); B reads both.
+  p.set_a = sb.create(g.device.get());
+  p.set_b = sb.create(g.device.get());
+  if (!p.vs || !p.ps || !p.layout || !p.ao || !p.depth_view || !p.set_a || !p.set_b) return false;
+  p.set_a->setTexture(0, g.scene_depth.get(), RenderTextureLayout::SHADER_READ, p.depth_view.get());
+  p.set_a->setTexture(1, g.white.get(), RenderTextureLayout::SHADER_READ);
+  p.set_b->setTexture(0, g.scene_depth.get(), RenderTextureLayout::SHADER_READ, p.depth_view.get());
+  p.set_b->setTexture(1, p.ao.get(), RenderTextureLayout::SHADER_READ);
+  const RenderTexture* ao_target = p.ao.get();
+  p.fb_ao = g.device->createFramebuffer(RenderFramebufferDesc(&ao_target, 1));
+  const RenderTexture* color = g.scene.get();
+  p.fb_scene = g.device->createFramebuffer(RenderFramebufferDesc(&color, 1));
+  if (!p.fb_ao || !p.fb_scene) return false;
+  RenderGraphicsPipelineDesc d;
+  d.pipelineLayout = p.layout.get();
+  d.vertexShader = p.vs.get();
+  d.pixelShader = p.ps.get();
+  d.renderTargetCount = 1;
+  d.renderTargetFormat[0] = RenderFormat::R16G16_FLOAT;
+  d.renderTargetBlend[0] = RenderBlendDesc::Copy();
+  p.pipe_a = g.device->createGraphicsPipeline(d);
+  d.multisampling = g.msaa;  // must match the scene target
+  d.renderTargetFormat[0] = kSceneFormat;
+  RenderBlendDesc b = RenderBlendDesc::Copy();
+  b.blendEnabled = true;
+  b.srcBlend = RenderBlend::ZERO;  // dst * src
+  b.dstBlend = RenderBlend::SRC_COLOR;
+  b.renderTargetWriteMask = uint8_t(RenderColorWriteEnable::RED) | uint8_t(RenderColorWriteEnable::GREEN) |
+                            uint8_t(RenderColorWriteEnable::BLUE);  // the scene's alpha stays the game's
+  d.renderTargetBlend[0] = b;
+  p.pipe_b = g.device->createGraphicsPipeline(d);
+  if (!p.pipe_a || !p.pipe_b) {
+    REXKRNL_WARN("[light] ao pipelines failed");
+    return false;
+  }
+  p.failed = false;
+  REXKRNL_INFO("[light] ao ready: {}x{} occlusion (R16G16F) for a {}x{} scene ({} samples)", aw, ah, g_scene_w, g_scene_h,
+               uint32_t(g.msaa.sampleCount));
+  return true;
+}
+
+// Once a frame, with the scene bound and the 3D world drawn.
+void ao_pass() {
+  AoPass& p = g_ao;
+  const float strength = pd::light::AoNow();
+  if (strength <= 0.0f || p.done_frame == g.frames) return;
+  p.done_frame = g.frames;
+  if (!ao_ready()) return;
+  prof_mark("light ao before");
+  struct {
+    float strength, width, height, scale;
+    float focal, radius, max_px, pad0;
+    uint32_t mode, pad[3];
+  } consts = {strength * kAoPower, float(g_scene_w), float(g_scene_h), float(g_scene_scale),
+              0.5f * float(g_scene_h) * 1.7320508f,  // the 60-degree view: 1 / tan(30 degrees)
+              kAoRadius, 40.0f, kAoBias, 0, {}};
+  // A: the depth leaves the scene target to be read; the occlusion is drawn.
+  g.cmd->barriers(RenderBarrierStage::GRAPHICS, {RenderTextureBarrier(g.scene_depth.get(), RenderTextureLayout::SHADER_READ),
+                                                 RenderTextureBarrier(p.ao.get(), RenderTextureLayout::COLOR_WRITE)});
+  g.cmd->setFramebuffer(p.fb_ao.get());
+  g.cmd->setGraphicsPipelineLayout(p.layout.get());
+  g.cmd->setPipeline(p.pipe_a.get());
+  g.cmd->setGraphicsDescriptorSet(p.set_a.get(), 0);
+  g.cmd->setGraphicsPushConstants(0, &consts, 0, sizeof(consts));
+  const uint32_t aw = std::max(1u, g_scene_w / 2), ah = std::max(1u, g_scene_h / 2);
+  const RenderViewport va(0.0f, 0.0f, float(aw), float(ah), 0.0f, 1.0f);
+  g.cmd->setViewports(&va, 1);
+  const RenderRect sa(0, 0, int32_t(aw), int32_t(ah));
+  g.cmd->setScissors(&sa, 1);
+  g.cmd->drawInstanced(3, 1, 0, 0);
+  prof_mark("light ao A");
+  // B: blurred and multiplied onto the scene.
+  g.cmd->barriers(RenderBarrierStage::GRAPHICS, {RenderTextureBarrier(p.ao.get(), RenderTextureLayout::SHADER_READ),
+                                                 RenderTextureBarrier(g.scene.get(), RenderTextureLayout::COLOR_WRITE)});
+  g.cmd->setFramebuffer(p.fb_scene.get());
+  g.cmd->setPipeline(p.pipe_b.get());
+  g.cmd->setGraphicsDescriptorSet(p.set_b.get(), 0);
+  consts.mode = 1;
+  g.cmd->setGraphicsPushConstants(0, &consts, 0, sizeof(consts));
+  const RenderViewport vb(0.0f, 0.0f, float(g_scene_w), float(g_scene_h), 0.0f, 1.0f);
+  g.cmd->setViewports(&vb, 1);
+  const RenderRect sb(0, 0, int32_t(g_scene_w), int32_t(g_scene_h));
+  g.cmd->setScissors(&sb, 1);
+  g.cmd->drawInstanced(3, 1, 0, 0);
+  prof_mark("light ao B");
+  // Back as the game left it: depth bound for writing, and our own layout gone (the next
+  // draw binds the game's layout, viewport, scissor and pipeline again).
+  g.cmd->barriers(RenderBarrierStage::GRAPHICS, RenderTextureBarrier(g.scene_depth.get(), RenderTextureLayout::DEPTH_WRITE));
+  g.layout_bound = false;
+  g.bound_fb = nullptr;
+  bind_target();
+}
+
+// Before each draw: where the 3D world ends, the AO's moment. The frame goes: the sky (no
+// depth), the world (rooms, props, characters: depth written), the glows (depth tested),
+// then a full-screen quad that CLEARS the depth (written with ALWAYS, colour off), the
+// first-person gun, and the HUD (no depth). The AO runs just before that depth-clearing
+// quad: the world's depth is complete, and the gun and the HUD come after it. If a frame
+// has no such quad, it runs before the first draw without depth after the world (the
+// HUD's first).
+uint64_t g_ao_z_frame = UINT64_MAX;  // the frame in which a draw wrote depth
+void ao_before_draw(bool z_enable, bool z_write, uint32_t z_func, uint32_t write_mask) {
+  if (!g.bound_scene || g_ao.done_frame == g.frames || pd::light::AoNow() <= 0.0f) return;
+  const bool depth_clear_quad = z_enable && z_write && z_func == 7 && write_mask == 0;
+  if (depth_clear_quad || (!z_enable && g_ao_z_frame == g.frames)) {
+    if (g_ao_z_frame == g.frames) ao_pass();  // once a frame (done_frame)
+    return;
+  }
+  if (z_enable && z_write) g_ao_z_frame = g.frames;
 }
 
 // Resolve: the bound target's colour into a texture keyed by the guest

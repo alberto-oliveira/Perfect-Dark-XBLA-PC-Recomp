@@ -1,0 +1,30 @@
+# Scenario "light-phantom" (2 copies, -ExtraArgs pd_file_override, make_phantom.py's files in
+# game\DataFiles\override): the Phantom's cyan burst under the lighting settings, for the black
+# artefact the user saw. -Vars ao=<0-2>,looks=<0-1>,tag=<name>. The host fires a
+# Haunt orb at the floor; the client, beside the landing spot, takes quick screenshots through
+# the burst (phantom-<tag>-1..12, from 0.65 s on: the burst's end).
+# Runs after lobby-host.txt (the same stage and spot as the parked phantom-impact).
+
+cvar pd_atmo_time 0
+cvar pd_atmo_lights 0
+cvar pd_atmo_fog 0
+cvar pd_light_looks {looks}
+cvar pd_light_ao {ao}
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+give 0x43
+equip 0x43
+wait 2500
+waitsignal placed 1 60
+tp -423 -600 603
+look 90 -25
+wait 1500
+log light-phantom: floor shot ({tag})
+signal fire-floor
+trig 0 255 60
+waitsignal done 1 60
+log light-phantom: END

@@ -32,6 +32,7 @@ x along it), and placed four times by rotating that frame 90 degrees at a time
 0 = +z, 90 = +x.
 """
 from pdmap.geom import Map
+from pdmap.bake import Bake
 
 T = 40              # wall and slab thickness
 C = 1000            # the courtyard's half width
@@ -54,6 +55,9 @@ TEX = dict(
 
 MAP = Map("Atrium")
 MAP.sky = "sunset"
+# The bake (pdmap/bake.py): shadows from every light, corner occlusion, and the low
+# sunset sun from the west through the open roof.
+MAP.bake = Bake(sun=(-0.7, 0.5, -0.25), sun_colour=(255, 196, 140), sun_strength=0.45, ambient_gain=1.4)
 
 
 # ---- rotating the north frame ------------------------------------------------------

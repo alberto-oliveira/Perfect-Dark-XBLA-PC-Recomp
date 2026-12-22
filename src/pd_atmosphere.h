@@ -20,6 +20,8 @@
 //   - Blackout's gunfire light. A room's br_flash jumps when a gun fires there; while
 //     it lasts, the fog in the player's room thins and objects brighten.
 // Simulants see as usual: their AI doesn't use lighting.
+// Also here, for its panel row and its byte in the blob: the Stage Looks (pd_light_looks,
+// lighting plan step 3), a far haze per arena when no atmosphere is on.
 #pragma once
 
 #include <algorithm>
@@ -51,6 +53,9 @@ struct Choice {
   uint8_t lights = kLightsNormal;
   uint8_t fog = kFogOff;
   uint8_t fog_amount = kFogAmountDefault;  // %, used when fog is On
+  // Stage Looks (pd_light_looks): 0 Classic, 1 Enhanced (a far haze per stage, see
+  // kStageLooks). Used only when the atmosphere is all Normal; not counted by Any().
+  uint8_t looks = 0;
   bool Any() const { return time != kTimeNormal || lights != kLightsNormal || fog != kFogOff; }
 };
 
@@ -78,11 +83,12 @@ inline std::string Describe(const Choice& c) {
 }
 
 // The settings with each Random replaced by one of its choices. `random` gives a number
-// (any 32 bits) on each call. The fog amount has no Random.
+// (any 32 bits) on each call. The fog amount and the lighting settings have no Random.
 template <typename Rng>
-Choice Resolve(int time, int lights, int fog, int fog_amount, Rng&& random) {
+Choice Resolve(int time, int lights, int fog, int fog_amount, int looks, Rng&& random) {
   Choice c;
   c.fog_amount = uint8_t(FogAmount(fog_amount));
+  c.looks = uint8_t(looks != 0);
   c.time = uint8_t(time >= kTimeRandom ? random() % 3 : std::clamp(time, 0, 2));
   c.lights = uint8_t(lights >= kLightsRandom ? random() % 2 : std::clamp(lights, 0, 1));
   c.fog = uint8_t(fog >= kFogRandom ? random() % 2 : std::clamp(fog, 0, 1));
@@ -106,16 +112,76 @@ struct Look {
   bool shade = false;
   float sr = 0, sg = 0, sb = 0, sa = 0;
   bool blackout = false;
+  bool stage_look = false;  // a Stage Look (Enhanced), not an atmosphere: no notice
 };
 
 // The fog table's value for a live one.
 inline int16_t TableFog(float live) { return int16_t(std::lround(2.0f * live - 1000.0f)); }
 
-// The values below were picked from screenshots on Villa, Complex, Area 51 and the
-// Atrium (scenario atmo).
-inline Look LookOf(const Choice& c) {
+// ---- Stage Looks (pd_light_looks, lighting plan step 3) -------------------------------
+// Enhanced gives each arena a far haze in its own sky's colour: what is far away fades a
+// little toward the sky, as in real air (aerial perspective), so the depth of a big room
+// or a valley reads better. It is far-only and light, about Fog On at 15-20%: nothing up
+// close changes. Objects get a slight shade of the same colour, so players sit in it.
+// The custom maps have none (their light is baked, step 6); nor has a stage whose own fog
+// entry already gives it a fog (main.cpp checks).
+struct StageLook {
+  uint16_t stage;
+  uint8_t r, g, b;  // the haze's colour (the sky's, near the horizon)
+  float lo, hi;     // the fog, live units: none before lo, (1000 - lo) / (hi - lo) at the far end
+  float sa;         // the objects' shade toward the haze colour
+};
+// lo 975 / hi 1120 is about 17% at the far end and nothing from 5 m in (depth 970).
+inline constexpr StageLook kStageLooks[] = {
+    {0x17, 205, 175, 135, 972.0f, 1110.0f, 0.06f},  // Ravine: desert canyon, warm sand
+    {0x1F, 150, 162, 178, 975.0f, 1120.0f, 0.05f},  // Complex
+    {0x20, 40, 48, 78, 975.0f, 1120.0f, 0.05f},     // G5 Building: night city
+    {0x25, 175, 150, 120, 975.0f, 1120.0f, 0.05f},  // Temple
+    {0x29, 110, 108, 98, 978.0f, 1130.0f, 0.04f},   // Pipes
+    {0x32, 130, 85, 60, 972.0f, 1110.0f, 0.06f},    // Skedar
+    {0x39, 135, 145, 158, 978.0f, 1130.0f, 0.04f},  // Base
+    {0x3B, 60, 72, 96, 975.0f, 1120.0f, 0.05f},     // Area 52: night
+    {0x3C, 105, 98, 86, 978.0f, 1130.0f, 0.04f},    // Warehouse
+    {0x3D, 92, 97, 104, 978.0f, 1130.0f, 0.04f},    // Car Park
+    {0x41, 112, 132, 100, 972.0f, 1110.0f, 0.06f},  // Ruins: jungle
+    {0x42, 72, 82, 62, 978.0f, 1130.0f, 0.04f},     // Sewers
+    {0x43, 195, 180, 155, 975.0f, 1120.0f, 0.05f},  // Felicity
+    {0x44, 105, 115, 135, 975.0f, 1120.0f, 0.05f},  // Fortress
+    {0x45, 172, 188, 208, 972.0f, 1110.0f, 0.05f},  // Villa: sea air
+    {0x47, 40, 62, 84, 975.0f, 1120.0f, 0.05f},     // Grid
+    {0x2C, 172, 188, 208, 972.0f, 1110.0f, 0.05f},  // Carrington Villa (solo)
+    {0x1D, 52, 58, 78, 975.0f, 1120.0f, 0.05f},     // Chicago (solo): night, rain
+    {0x2F, 52, 62, 84, 975.0f, 1120.0f, 0.05f},     // Area 51 Infiltration (solo): night
+    {0x2D, 160, 170, 186, 975.0f, 1120.0f, 0.05f},  // Carrington Institute (solo)
+};
+
+inline const StageLook* FindStageLook(uint32_t stage) {
+  for (const StageLook& s : kStageLooks)
+    if (s.stage == stage) return &s;
+  return nullptr;
+}
+
+// The look of a Stage Look line.
+inline Look LookOfStage(const StageLook& s) {
   Look k;
-  if (!c.Any()) return k;
+  k.stage_look = true;
+  k.fog = true;
+  k.fog_lo = s.lo, k.fog_hi = s.hi;
+  k.r = s.r, k.g = s.g, k.b = s.b;
+  k.shade = s.sa > 0.0f;
+  k.sr = s.r / 255.0f, k.sg = s.g / 255.0f, k.sb = s.b / 255.0f, k.sa = s.sa;
+  return k;
+}
+
+// The values below were picked from screenshots on Villa, Complex, Area 51 and the
+// Atrium (scenario atmo). `stage` is the stage being loaded, 0 for one with no Stage Look
+// to use (a custom map, or a stage whose own fog shows).
+inline Look LookOf(const Choice& c, uint32_t stage = 0) {
+  Look k;
+  if (!c.Any()) {
+    const StageLook* s = c.looks ? FindStageLook(stage) : nullptr;
+    return s ? LookOfStage(*s) : k;
+  }
   k.active = true;
   k.blackout = c.lights == kLightsBlackout;
   struct Tint {
@@ -167,20 +233,24 @@ inline Look LookOf(const Choice& c) {
 // at a shot, falling by 8 a frame; more for an explosion).
 inline float FlashLight(int flash) { return flash <= 0 ? 0.0f : std::min(1.0f, float(flash) / 96.0f); }
 
-// The host blob: version, time, lights, fog, fog amount (%).
+// The host blob: version, time, lights, fog, fog amount (%), stage looks.
+// Version 2 (no Stage Looks byte) is still read: its host has no Stage Looks. (Version 3
+// had a Gunfire Light byte before the looks: a v3 host is from a test build, so it isn't read.)
 constexpr uint32_t kBlobKey = 0x41544D4F;  // "ATMO"
-constexpr uint8_t kBlobVersion = 2;
+constexpr uint8_t kBlobVersion = 4;
 
 inline std::vector<uint8_t> EncodeBlob(const Choice& c) {
-  return {kBlobVersion, c.time, c.lights, c.fog, c.fog_amount};
+  return {kBlobVersion, c.time, c.lights, c.fog, c.fog_amount, c.looks};
 }
 
 inline bool DecodeBlob(const std::vector<uint8_t>& data, Choice* out) {
-  if (data.size() < 5 || data[0] != kBlobVersion) return false;
+  if (data.size() < 5 || (data[0] != 2 && data[0] != kBlobVersion)) return false;
+  if (data[0] == kBlobVersion && data.size() < 6) return false;
   out->time = std::min<uint8_t>(data[1], kTimeNight);
   out->lights = std::min<uint8_t>(data[2], kLightsBlackout);
   out->fog = std::min<uint8_t>(data[3], kFogOn);
   out->fog_amount = uint8_t(FogAmount(data[4]));
+  out->looks = data[0] == kBlobVersion ? uint8_t(data[5] != 0) : 0;
   return true;
 }
 
@@ -190,32 +260,34 @@ inline Look g_look;
 inline float g_flash = 0.0f;  // Blackout: the player's room's gunfire light this frame
 
 // ---- The Arena Modifiers panel (PdArenaModsDialog in perfect_dark_app.h) -----------
-// Its rows are the four settings, then "Randomise all". As for the mod menu (see
+// Its rows are the settings, then "Randomise all". As for the mod menu (see
 // pd_mod_menu.h), the panel runs on the UI thread and never sets a cvar itself: it queues
 // its changes, and PanelFrame, on the game thread once a frame, applies them, publishes
 // the values for the panel to show, and saves perfect_dark.toml when the panel asks.
 
 // A row's value is an index 0..count-1. For a choice (step 0) the cvar holds the index
-// and the last value is Random; for a number (step > 0) the cvar holds (index + 1) * step
-// and there is no Random.
+// (with `random`, the last value is Random); for a number (step > 0) the cvar holds
+// (index + 1) * step and there is no Random.
 struct PanelRow {
   const char* label;
   const char* cvar;
   int count;
   int step;
   int def;  // the default's index
+  bool random;  // the last value is Random (Randomise all sets it)
 };
-constexpr int kSettingRows = 4;
+constexpr int kSettingRows = 5;
 inline constexpr PanelRow kPanelRows[kSettingRows] = {
-    {"Time of day", "pd_atmo_time", 4, 0, 0},
-    {"Lights", "pd_atmo_lights", 3, 0, 0},
-    {"Fog", "pd_atmo_fog", 3, 0, 0},
-    {"Fog amount", "pd_atmo_fog_amount", 10, 10, kFogAmountDefault / 10 - 1},  // 10-100%
+    {"Time of day", "pd_atmo_time", 4, 0, 0, true},
+    {"Lights", "pd_atmo_lights", 3, 0, 0, true},
+    {"Fog", "pd_atmo_fog", 3, 0, 0, true},
+    {"Fog amount", "pd_atmo_fog_amount", 10, 10, kFogAmountDefault / 10 - 1, false},  // 10-100%
+    {"Stage looks", "pd_light_looks", 2, 0, 0, false},                               // Classic / Enhanced
 };
 constexpr int kRandomiseRow = kSettingRows;  // the row after the settings
 constexpr int kPanelRowCount = kSettingRows + 1;
 
-inline bool HasRandom(int row) { return kPanelRows[row].step == 0; }
+inline bool HasRandom(int row) { return kPanelRows[row].random; }
 inline int IndexToCvar(int row, int index) {
   const PanelRow& r = kPanelRows[row];
   return r.step ? (index + 1) * r.step : index;
@@ -227,6 +299,7 @@ inline int CvarToIndex(int row, int value) {
 
 inline std::string ValueName(int row, int value) {
   if (row == 3) return std::to_string(IndexToCvar(row, value)) + "%";
+  if (row == 4) return value ? "Enhanced" : "Classic";
   return row == 0 ? TimeName(value) : row == 1 ? LightsName(value) : FogName(value);
 }
 
@@ -254,7 +327,11 @@ inline const char* ValueHelp(int row, int value) {
   if (row == 1) return kLights[std::clamp(value, 0, 2)];
   if (row == 2) return kFog[std::clamp(value, 0, 2)];
   if (row == 3) return "How thick the fog is when Fog is on: 100% is the heaviest, 10% a light haze.";
-  return "Every modifier on Random: each match gets its own atmosphere.";
+  if (row == 4)
+    return value ? "Each arena gets a light haze in its sky's colour far away, so big spaces look deeper "
+                   "(only with Time, Lights and Fog on Normal and Off)."
+                 : "The arenas' lighting as the game had it.";
+  return "Time, Lights and Fog on Random: each match gets its own atmosphere.";
 }
 
 struct PanelEdit {
@@ -267,7 +344,7 @@ inline std::vector<PanelEdit> g_panel_edits;  // UI -> game thread, under g_pane
 inline bool g_panel_save = false;             // UI -> game thread, under g_panel_mutex
 // Game -> UI thread: the settings' indexes, this PC's role, and the match's atmosphere
 // (time | lights << 4 | fog << 8 | fog amount << 16, with bit 12 while a match runs).
-inline std::atomic<int> g_panel_values[kSettingRows] = {0, 0, 0, 0};
+inline std::atomic<int> g_panel_values[kSettingRows] = {};
 inline std::atomic<bool> g_panel_joined{false};
 inline std::atomic<bool> g_panel_hosting{false};
 inline std::atomic<int> g_panel_match{0};

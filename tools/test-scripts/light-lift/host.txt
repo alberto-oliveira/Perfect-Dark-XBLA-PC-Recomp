@@ -1,0 +1,47 @@
+# Scenario "light-lift" (2 copies, no simulants; lighting step 5): the Shadow Lift.
+# -Vars stage=<n>,time=<0-2>,x,y,z,th,verta (a dark view; 0,0,0,0 keeps the spawn). The
+# host starts the stage at that time of day and shoots the view with color_shadow_lift
+# Off / Light / Normal / Heavy (0 / 0.2 / 0.35 / 0.55); under Night it must be about a
+# quarter as strong. Shots lift-<stage>-t<time>-<level>.png. Runs after lobby-host.txt.
+
+cvar pd_atmo_time {time}
+cvar pd_atmo_lights 0
+cvar pd_atmo_fog 0
+cvar color_shadow_lift 0
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 {stage}
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 90
+waitstage {stage} 60
+wait 3000
+tp {x} {y} {z} {th}
+wait 1500
+look {th} {verta}
+wait 500
+cvar color_shadow_lift 0
+wait 300
+shot lift-{stage}-t{time}-off
+cvar color_shadow_lift 0.2
+wait 300
+shot lift-{stage}-t{time}-light
+cvar color_shadow_lift 0.35
+wait 300
+shot lift-{stage}-t{time}-normal
+cvar color_shadow_lift 0.55
+wait 300
+shot lift-{stage}-t{time}-heavy
+cvar color_shadow_lift 0
+log light-lift: done
+signal lift-done
+wait 1000

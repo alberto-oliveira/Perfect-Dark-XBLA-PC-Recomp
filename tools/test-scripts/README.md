@@ -167,6 +167,15 @@ current menu, and the selected option of an open dropdown.
 - `bots-handson` (2 copies + 3 simulants, `-ExtraArgs pd_file_override`): the game's
   weapon slots are the custom weapons, so the simulants fetch and use them; both players
   get all four, then play by hand.
+- The lighting mod (docs/plans/lighting.md); its development scenarios (light-probe,
+  -looks, -ao, -phantom, -gunfire) are in `tools/debug-bank/lighting-scenarios/`:
+  - `light-handson` (2 copies, no simulants): `-Vars stage=<n>,looks=<0-1>,ao=<0-2>,lift=<0..0.55>`;
+    the atmospheres Off, AO and Shadow Lift set on both copies; up to the match start, then
+    play by hand.
+  - `light-lift` (2 copies; Shadow Lift): `-Vars stage=<n>,time=<0-2>,x,y,z,th,verta`
+    (Complex's spawn: `stage=0x1F,x=0,y=0,z=0,th=90,verta=-5`). The host shoots the view with
+    `color_shadow_lift` Off / Light / Normal / Heavy (`lift-<stage>-t<time>-<level>`); under
+    Night (`time=2`) the change must be about a quarter.
 - The Swap Mine (0x50, `src/pd_swap.h`):
   - `swap-handson` (2 copies, `-ExtraArgs pd_file_override`, make_swapmine.py's files
     installed): no simulants; both players get Swap Mines and a Falcon 2, with Swap Mine
@@ -309,9 +318,10 @@ current menu, and the selected option of an open dropdown.
     Both PCs log `[atmo] stage ...: <choice>` (the client's "host's choice") and shoot both
     spots; under Blackout the host fires a Falcon 2 shot. Villa's spots:
     `ix=-1820,iy=111,iz=1350,ith=0,ox=300,oy=120,oz=1700,oth=90`.
-  - `arena-mods` (2 copies): the Arena Modifiers panel's keys set Night + Blackout + Fog 30% in
-    the lobby; the match on Villa starts with it on both PCs; "Randomise all" in a match saves
-    3/2/2 (the amount stays 30); the client's change is refused. It leaves the host's toml on Random.
+  - `arena-mods` (2 copies): the Arena Modifiers panel's keys set Night + Blackout + Fog 30% and
+    Stage looks Enhanced in the lobby; the match on Villa starts with it on both PCs; "Randomise
+    all" in a match saves 3/2/2 (the amount stays 30, the looks Enhanced); the client's change
+    is refused. It leaves the host's toml on Random and the looks Enhanced: put them back.
   - `atmo-handson` (2 copies): `-Vars stage,time,lights,fog` as `atmo` (the fog amount is
     the toml's), then play by hand.
   - The development probes are in `tools/debug-bank/arena-refresh-scenarios/`.

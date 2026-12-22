@@ -1,0 +1,16 @@
+# Scenario "light-gunfire": the client joins, then fires a burst (away from the host) when
+# the host is watching.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal host-watch 1 90
+face Zqhost 0 90             # sideways, not at the host
+give 2
+equip 2
+wait 1500
+trig 0 255 600
+wait 700
+signal client-fired
+waitsignal gunfire-done 1 30
+log light-gunfire: client done

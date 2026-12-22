@@ -1,0 +1,13 @@
+# Scenario "light-ao": the client readies up, then stands with its back to a wall (it walks
+# back from its spawn until it stops) for the host's character shots.
+# Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready (lobby row 10)
+signal ready-{copy}
+waitmenu none 120            # the match has started
+waitsignal host-look 1 60
+stick 0 -32000 1500           # back until a wall stops it
+wait 300
+signal client-placed
+waitsignal ao-done 1 120
+log light-ao: client done

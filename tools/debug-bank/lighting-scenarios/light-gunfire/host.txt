@@ -1,0 +1,67 @@
+# Scenario "light-gunfire" (2 copies, no simulants; lighting step 2): the Gunfire Light.
+# -Vars stage=<n>,time=<0-2>,lights=<0-1>,gunfire=<0-1>,looks=<0-1> (Stage Looks). The host fires a Falcon burst at a
+# wall and takes shots right before, during and after it; then the client fires (away from
+# the host) while the host watches: does another player's shot light the host's room?
+# Read: "[light]" lines (fog turned on, the stage's own fog, a flash per shot) and "[atmo]"
+# (gunfire light 0/1, the same on both PCs); shots gf-<stage>-<time><lights><gunfire>-*.png.
+# Runs after lobby-host.txt.
+
+cvar pd_atmo_time {time}
+cvar pd_atmo_lights {lights}
+cvar pd_atmo_fog 0
+cvar pd_light_gunfire {gunfire}
+cvar pd_light_looks {looks}
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 {stage}
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 90
+waitstage {stage} 60
+wait 3000
+tp near Zqclient 350
+face Zqclient 0 150       # a wall, away from the client
+give 2
+equip 2
+wait 1500
+pos gunfire
+shot gf-{stage}-{time}{lights}{gunfire}-before
+trig 0 255 40
+shot gf-{stage}-{time}{lights}{gunfire}-fire0
+wait 30
+shot gf-{stage}-{time}{lights}{gunfire}-fire1
+wait 90
+shot gf-{stage}-{time}{lights}{gunfire}-fire2
+wait 400
+shot gf-{stage}-{time}{lights}{gunfire}-after
+# Tuning (TEMP_LIGHT): the same burst at shorter ranges (stronger: the light is
+# flash x (1000 - depth) / range, and the fog depth is about 970 at 5 m), shot where the flash is strongest.
+cvar pd_temp_light_gunfire_range 200
+wait 600
+trig 0 255 40
+wait 120
+shot gf-{stage}-{time}{lights}{gunfire}-r200
+cvar pd_temp_light_gunfire_range 80
+wait 800
+trig 0 255 40
+wait 120
+shot gf-{stage}-{time}{lights}{gunfire}-r80
+cvar pd_temp_light_gunfire_range 700
+wait 800
+log light-gunfire: own shots done
+# The client fires; the host only watches.
+signal host-watch
+waitsignal client-fired 1 30
+wait 1500
+log light-gunfire: done
+signal gunfire-done
+wait 1500
