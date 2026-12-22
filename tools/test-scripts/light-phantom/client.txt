@@ -1,0 +1,41 @@
+# Scenario "light-phantom", client: beside the host's floor shot, looking across it, with quick
+# screenshots through the burst. Runs after lobby-client.txt.
+
+cvar pd_light_ao {ao}
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 5000
+tp -780 -600 900
+look 180 -15
+wait 800
+signal placed
+waitsignal fire-floor 1 60
+wait 650
+shot phantom-{tag}-1
+wait 70
+shot phantom-{tag}-2
+wait 70
+shot phantom-{tag}-3
+wait 70
+shot phantom-{tag}-4
+wait 70
+shot phantom-{tag}-5
+wait 70
+shot phantom-{tag}-6
+wait 70
+shot phantom-{tag}-7
+wait 70
+shot phantom-{tag}-8
+wait 70
+shot phantom-{tag}-9
+wait 70
+shot phantom-{tag}-10
+wait 70
+shot phantom-{tag}-11
+wait 70
+shot phantom-{tag}-12
+wait 70
+wait 1500
+signal done
+log light-phantom: END

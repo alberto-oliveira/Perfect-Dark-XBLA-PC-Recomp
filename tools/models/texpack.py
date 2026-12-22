@@ -61,8 +61,29 @@ def checker(w, h):
 def to565(c): return (c[0] * 31 // 255) << 11 | (c[1] * 63 // 255) << 5 | (c[2] * 31 // 255)
 
 
+def dxt1_block(px):
+    """8 bytes of DXT1 for 16 RGBA texels. DXT1 keeps its 1-bit alpha in the colour block: with
+    the first colour not above the second, index 3 is transparent black. A block with any
+    texel under alpha 128 is written that way (else the transparent texels come out opaque:
+    the Phantom's last fire frames, 0xE4F-0xE50, all transparent, drew as black squares)."""
+    if all(p[3] >= 128 for p in px): return dxt_colour_block(px)
+    solid = [p for p in px if p[3] >= 128]
+    if not solid: return struct.pack('<HHI', 0, 0, 0xFFFFFFFF)  # every texel transparent
+    lum = [p[0] * 3 + p[1] * 6 + p[2] for p in solid]
+    c0, c1 = to565(solid[lum.index(min(lum))]), to565(solid[lum.index(max(lum))])
+    if c0 > c1: c0, c1 = c1, c0                                  # c0 <= c1: the 3-colour mode
+    p0, p1 = textures.rgb565(c0), textures.rgb565(c1)
+    pal = [p0, p1, [(p0[k] + p1[k]) // 2 for k in range(3)]]
+    bits = 0
+    for t, p in enumerate(px):
+        best = 3 if p[3] < 128 else min(range(3), key=lambda i: sum((p[k] - pal[i][k]) ** 2 for k in range(3)))
+        bits |= best << (2 * t)
+    return struct.pack('<HHI', c0, c1, bits)
+
+
 def dxt_colour_block(px):
-    """8 bytes of DXT colour data (little-endian, as decode_block reads them) for 16 RGBA texels."""
+    """8 bytes of DXT colour data (little-endian, as decode_block reads them) for 16 RGBA texels.
+    Always the 4-colour mode (DXT3 and DXT5 use no other; DXT1 goes through dxt1_block)."""
     lum = [p[0] * 3 + p[1] * 6 + p[2] for p in px]
     hi, lo = px[lum.index(max(lum))], px[lum.index(min(lum))]
     c0, c1 = to565(hi), to565(lo)
@@ -116,7 +137,7 @@ def place_level(out, offset, info, rgba, w, h, pitch_blocks, xoff=0, yoff=0):
                 o = (y * w + x) * 4
                 px.append(list(rgba[o:o + 4]))
             if fmt == 6: data = bytes(source(px[0]))
-            elif fmt == 18: data = dxt_colour_block(px)
+            elif fmt == 18: data = dxt1_block(px)
             elif fmt == 19: data = dxt3_alpha_block(px) + dxt_colour_block(px)
             elif fmt == 20: data = dxt5_alpha_block(px) + dxt_colour_block(px)
             else: sys.exit(f'format {fmt} not supported')
