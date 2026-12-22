@@ -293,6 +293,30 @@ The probe's mode 3 grown into a real pass:
 - **New scenario run:** `custom-atrium` and `custom-spires` (existing), plus screenshots
   before and after.
 
+**Done 2026-12-21.**
+- **Built:** `tools/maps/pdmap/bake.py`, `Map.bake = Bake(...)`, used in `build.py` when set
+  (the other maps bake as before).
+  - numpy Moller-Trumbore ray tests against the drawn triangles near each batch of rays.
+  - Shadows from every light (a shadowed vertex keeps `shadow_keep` of it).
+  - An optional sun.
+  - 12 hemisphere rays of 160 units for corner occlusion.
+  - Baking takes 7 s for the Atrium and 22 s for Spires.
+- **No subdivision:** the big rooms are already at the 64 KB vertex limit (court 62 KB,
+  chasm-W 64 KB), so shadows and corners are soft over a lighting piece (2.4 m / 3.6 m).
+- **First bake:** about 20% darker on average, since light no longer goes through walls.
+  `ambient_gain` gives it back: the report compares the average with the plain bake's.
+- **Atrium:** a low sunset sun from the west (0.45), ambient x1.4. Average 139.9 (plain
+  139.4).
+- **Spires:**
+  - The aurora's glow from above (0.12), shadows keep 0.4, corners 0.45, ambient x1.5.
+    Average 119.0 (plain 120.1).
+  - A stronger glow (0.25) tinted the roofs teal and darkened the walls.
+- **Classic builds:** kept in `game/DataFiles/custom_maps_off/atrium_classic` and
+  `spires_classic` (built maps aren't in git).
+- **Checks:** `custom-atrium` and `custom-spires` load, with the same `[maps]` fingerprint on
+  both PCs; side-by-side shots against the classic builds.
+- **The friends ZIP:** must be rebuilt with the new maps once you OK them.
+
 ### 7. Your hands-on round (at the end)
 I'll send the build command, player count, instructions and the summary of the changes,
 with a `light-handson` scenario that stops at the match start (no simulants):
