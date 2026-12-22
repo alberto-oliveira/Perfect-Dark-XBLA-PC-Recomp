@@ -55,7 +55,7 @@ B3-B8). They are each a project of their own, with a worse cost-to-gain ratio.
 
 | Setting | Where | Kind | Default |
 |---|---|---|---|
-| Gunfire Light: Off / On | F9 Arena Modifiers | host (ATMO blob v3) | On |
+| Gunfire Light: Off / On | F9 Arena Modifiers | host (ATMO blob v3) | Off (the user's call after the hands-on, 2026-12-21: every enhancement starts Off) |
 | Stage Looks: Classic / Enhanced | F9 Arena Modifiers | host (ATMO blob v3) | Classic |
 | Ambient Occlusion: Off / Low / High | Settings > Graphics | local | Off |
 | Shadow Lift: Off / Light / Normal / Heavy | Settings > Graphics, beside Black Level | local | Off |

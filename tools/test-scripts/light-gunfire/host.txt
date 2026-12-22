@@ -43,17 +43,18 @@ wait 90
 shot gf-{stage}-{time}{lights}{gunfire}-fire2
 wait 400
 shot gf-{stage}-{time}{lights}{gunfire}-after
-# Tuning (TEMP_LIGHT): the same burst at other reaches, shot where the flash is strongest.
-cvar pd_temp_light_gunfire_range 800
+# Tuning (TEMP_LIGHT): the same burst at shorter ranges (stronger: the light is
+# flash x (1000 - depth) / range, and the fog depth is about 970 at 5 m), shot where the flash is strongest.
+cvar pd_temp_light_gunfire_range 200
 wait 600
 trig 0 255 40
 wait 120
-shot gf-{stage}-{time}{lights}{gunfire}-r800
-cvar pd_temp_light_gunfire_range 1400
+shot gf-{stage}-{time}{lights}{gunfire}-r200
+cvar pd_temp_light_gunfire_range 80
 wait 800
 trig 0 255 40
 wait 120
-shot gf-{stage}-{time}{lights}{gunfire}-r1400
+shot gf-{stage}-{time}{lights}{gunfire}-r80
 cvar pd_temp_light_gunfire_range 700
 wait 800
 log light-gunfire: own shots done

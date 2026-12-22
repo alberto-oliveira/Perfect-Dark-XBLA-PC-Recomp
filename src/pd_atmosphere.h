@@ -56,7 +56,7 @@ struct Choice {
   uint8_t fog_amount = kFogAmountDefault;  // %, used when fog is On
   // Lighting (docs/plans/lighting.md): gunfire and explosions light the room for a moment
   // (pd_light_gunfire). Not part of the atmosphere itself: Any() doesn't count it.
-  uint8_t gunfire = 1;
+  uint8_t gunfire = 0;
   // Stage Looks (pd_light_looks): 0 Classic, 1 Enhanced (a far haze per stage, see
   // kStageLooks). Used only when the atmosphere is all Normal; not counted by Any() either.
   uint8_t looks = 0;

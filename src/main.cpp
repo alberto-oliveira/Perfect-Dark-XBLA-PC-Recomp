@@ -149,7 +149,7 @@ REXCVAR_DEFINE_INT32(pd_atmo_fog_amount, 60, "PerfectDark",
                      "Arena atmosphere, how thick the fog is when it is on, %: 100 the heaviest, 10 a light "
                      "haze, in steps of 10 [host]")
     .range(10, 100);
-REXCVAR_DEFINE_INT32(pd_light_gunfire, 1, "PerfectDark",
+REXCVAR_DEFINE_INT32(pd_light_gunfire, 0, "PerfectDark",
                      "Gunfire Light: gunfire and explosions light up the room around the player for a moment "
                      "(Blackout has its own): 0 Off, 1 On [host]")
     .range(0, 1);

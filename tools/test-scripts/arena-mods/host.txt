@@ -4,7 +4,7 @@
 # start with that atmosphere on both PCs ("[atmo] stage 0x2C ...: Night + Blackout + Fog
 # 30%", gunfire light 0, looks 1). In the match the host opens the panel again and picks "Randomise all": the toml
 # then holds 3, 2, 2 and still 30, gunfire 0 and looks 1 (they have no Random). Afterwards, set the
-# toml's pd_atmo_* back to 0 (pd_atmo_fog_amount 60), pd_light_gunfire back to 1
+# toml's pd_atmo_* back to 0 (pd_atmo_fog_amount 60), pd_light_gunfire back to 0
 # and pd_light_looks back to 0.
 # The client opens the panel in the lobby: its rows say "host decides" and a change is
 # refused. Runs after lobby-host.txt.
