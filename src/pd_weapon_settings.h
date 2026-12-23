@@ -38,6 +38,7 @@
 #include <filesystem>
 #include <fstream>
 #include <set>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -87,9 +88,18 @@ inline const std::vector<Section>& Sections() {
            {"pd_xbow_bolt_tint", "Its bolts' colour: the same choices (off = like the crossbow's bolts).", false, {"Bolt colour"}},
            {"pd_xbow_bolt_blink", "true = the bolts blink, false = they keep their colour steady.", false, {"Bolts blink"}},
            {"pd_xbow_explosion",
-            "The bolts' explosions: small (the Phoenix's), medium (a SuperDragon grenade's), large (a rocket's), "
-            "or an explosion type 1-25.",
-            true, {"Explosion", 0, 0, 0, "", "small medium large"}},
+            "The bolts' explosions' look (flames, smoke, sound, how long they last): small (the Phoenix's), medium "
+            "(a SuperDragon grenade's), large (a rocket's), or an explosion type 1-25. Their strength is the next three.",
+            true, {"Explosion look", 0, 0, 0, "", "small medium large"}},
+           {"pd_xbow_blast_radius",
+            "The blast's reach as it goes off, units (100 = 1 m; small 100, medium 140, large 200; 0 = the look's own).",
+            true, {"Blast radius", 0, 1000, 10, ""}},
+           {"pd_xbow_damage_radius",
+            "The reach it grows to as it burns, units (small 200, medium 270, large 400; 0 = the look's own).",
+            true, {"Damage radius", 0, 2000, 10, ""}},
+           {"pd_xbow_damage",
+            "The blast's damage, less further out (small 0.25, medium 3.5, large 4; 0 = the look's own).",
+            true, {"Blast damage", 0, 10, 0.1, ""}},
            {"pd_xbow_power", "Its bolts' own hit, % (the blast is pd_xbow_explosion).", true, {"Power", 0, 500, 10, "%"}},
            {"pd_xbow_fire_rate", "How soon it fires again, % (100 = as made; 200 = twice as often).", true, {"Fire rate", 10, 500, 10, "%"}},
            {"pd_xbow_clip", "Its clip, bolts (5 = the crossbow's).", true, {"Clip", 1, 50, 1, ""}},
@@ -432,6 +442,25 @@ inline LoadResult LoadModFile(const std::filesystem::path& file) {
     rex::cvar::SetFlagByName(name, value);
   }
   return r;
+}
+
+// A mod setting given when the game was started (`--pd_xbow_damage=3`, or a bare
+// `--name` for true; a test copy's -ExtraArgs) wins over the file for that run.
+// `args` is the command line after the exe. Returns the settings it set, by name.
+inline std::vector<std::string> ApplyCommandLine(const std::string& args) {
+  const std::set<std::string> names = Names();
+  std::vector<std::string> applied;
+  std::istringstream words(args);
+  std::string word;
+  while (words >> word) {
+    if (word.rfind("--", 0) != 0) continue;
+    const size_t eq = word.find('=');
+    const std::string name = word.substr(2, eq == std::string::npos ? std::string::npos : eq - 2);
+    if (!names.count(name)) continue;
+    rex::cvar::SetFlagByName(name, eq == std::string::npos ? "true" : word.substr(eq + 1));
+    applied.push_back(name);
+  }
+  return applied;
 }
 
 // Writes the block (every setting's current value) to `mod_file`, and takes the listed

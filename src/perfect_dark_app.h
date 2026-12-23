@@ -10754,6 +10754,12 @@ class PerfectDarkApp : public rex::ReXApp {
       }
       // A file that could not be read is left as it is (the player may be fixing it).
       if (!r.found || r.read) pd::weapon_settings::Write(config_path(), mod_file);
+      // Then the mod settings given on the command line, for this run only: after the
+      // write, so the file keeps the player's own values.
+      for (const std::string& name : pd::weapon_settings::ApplyCommandLine(CommandLineArgsText())) {
+        REXLOG_INFO("[settings] {} = {} from the command line (this run only)", name,
+                    rex::cvar::GetFlagByName(name));
+      }
     }
     running_language_ = ConfiguredLanguage();
     REXLOG_INFO("[system] game text language {}{}", running_language_,

@@ -96,6 +96,20 @@ before and after (`peek`). Defaults: hurt at 100 and 200, not at 300 (beyond 230
 `pd_xbow_damage_radius 400` hurts at 300, `pd_xbow_damage 3` hurts about twice as much.
 The TEMP log shows type 20 with the host's values on both PCs.
 
+**Result (2026-12-22): passed.** The distances became 300, 200, 140 (nearest last, as it may
+kill): a player within about 100 units of a lodged bolt picks it up as ammo, on the owner's
+PC, so the host steps away at once after firing and the client starts parked away. Damage
+is read from bondhealth (player+228; chr damage stays 0 for players). The hit follows the
+N64 formula: on the first frame, per axis `1 - |d| / damageradius`, the smallest squared,
+times `damage * 8` (1 = 0.125 health); then a small extra each frame while the blast lasts
+(the radius grows from `blastradius` to `damageradius`). Measured (the bolt 150 below the
+client's centre): defaults none at 300, +0.027 at 200, +0.176 at 140 (about 0.33 in all);
+radius 400 + damage 3: +0.195 at 300, a kill at 200. For comparison, the vanilla medium
+(140/270/3.5) kills at 140. The host's own explosion goes through explosion_create, not
+the complex one, so only the other PCs log it in the hook (the owner logs prop_explode).
+Mod settings given on the command line (`-ExtraArgs`) now win over `mod_settings.toml` for
+that run.
+
 ## After the user's review
 
 Cleanup (TEMP_XBOWCAL to `tools/debug-bank/pre-release-fixes.cpp`), PR to `dev`. Then the
