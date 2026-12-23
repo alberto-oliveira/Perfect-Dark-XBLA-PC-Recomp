@@ -136,6 +136,20 @@ current menu, and the selected option of an open dropdown.
   `pd_handicaps`, 3 taps right on the client's slider and 2 left on the host's must give
   175% and 80% (`[handicap] slider` lines, then bytes 0x8F and 0x70 on both PCs).
   `handicap-slider-handson`: the host stops in that dialog once the client is Ready.
+- `mod-settings` (2 copies): the mod settings in `mod_settings.toml` beside the exe (pre-release
+  fixes, step 1). No `cvar` lines: the host logs where its mod settings came from
+  (`[settings]`) and its Carom/Crossbow rules, then raises Carom LX Bounces by 2 in the F8
+  panel; read both files of the host's build folder afterwards (the new value must be in
+  `mod_settings.toml`, no mod key left in `perfect_dark.toml`).
+  A mod setting given with `-ExtraArgs` (`pd_xbow_damage=3`) wins over the file for that run
+  only (`[settings] ... from the command line`), and is not written to the file at start.
+- `xbow-blast` (2 copies): the Detonator Crossbow's own blast (pre-release fixes, step 3). The
+  host lodges a bolt in the floor on Felicity and steps away; the client stands 300, 200 and then
+  140 units from it (not closer: a player near a lodged bolt picks it up), and the host
+  detonates. It read the removed `[xbowcal]` lines (TEMP_XBOWCAL), so it is kept in
+  `tools/debug-bank/pre-release-fixes-scenarios/` with that code. The client's damage per round, with
+  the defaults (120/230/1.5): none, +0.027, +0.176 (then a little more while the blast lasts);
+  with `-ExtraArgs "pd_xbow_damage_radius=400,pd_xbow_damage=3"`: +0.195, then a kill.
 - `detonator`: as `basic`, with the host's weapon slots 7-16 all Detonator
   Crossbows (`pd_mp_weapons`), for playing the Detonator Crossbow by hand.
 - `ricochet-handson` (2 copies): both players get the Carom LX, the Laser and the

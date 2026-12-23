@@ -110,6 +110,7 @@ struct Rules {
   bool wall_sight = true;      // the ghost sees the others through walls
   int32_t orb_speed = 700;     // how fast an orb flies, units a second (straight: no gravity)
   float step_cooldown = 4.0f;  // seconds between phase steps
+  uint32_t view = 2;           // how the ghost sees: 0 off, 1 slayer, 2 xray ("The ghost's view")
 };
 inline Rules g_rules;
 
@@ -118,15 +119,17 @@ inline bool operator==(const Rules& a, const Rules& b) {
          a.punch_damage == b.punch_damage && a.punch_range == b.punch_range && a.punch_blast == b.punch_blast &&
          a.cloak == b.cloak && a.shield == b.shield && a.pickup_orbs == b.pickup_orbs &&
          a.applier_kills == b.applier_kills && a.pass_doors == b.pass_doors && a.step == b.step &&
-         a.wall_sight == b.wall_sight && a.orb_speed == b.orb_speed && a.step_cooldown == b.step_cooldown;
+         a.wall_sight == b.wall_sight && a.orb_speed == b.orb_speed && a.step_cooldown == b.step_cooldown &&
+         a.view == b.view;
 }
 inline bool operator!=(const Rules& a, const Rules& b) { return !(a == b); }
 
 // The host blob: [version], then u16s (big-endian) in the order of Rules; seconds, damage and
 // shield x10.
 constexpr uint32_t kBlobKey = 0x50484E54;  // "PHNT"
-constexpr uint8_t kBlobVersion = 3;  // 2: orb_speed; 3: pass_doors, step, step_cooldown (no wall phasing)
-constexpr int kBlobValues = 16;
+// 2: orb_speed; 3: pass_doors, step, step_cooldown (no wall phasing); 4: view (the host's since 2026-12-22)
+constexpr uint8_t kBlobVersion = 4;
+constexpr int kBlobValues = 17;
 
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
   const auto x10 = [](float v) { return int32_t(v * 10.0f + 0.5f); };
@@ -135,7 +138,8 @@ inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
                                        int32_t(r.punch_blast), r.cloak,   x10(r.shield),
                                        r.pickup_orbs,      r.applier_kills ? 1 : 0, r.pass_doors ? 1 : 0,
                                        r.step,             r.wall_sight ? 1 : 0,
-                                       r.orb_speed,        x10(r.step_cooldown)};
+                                       r.orb_speed,        x10(r.step_cooldown),
+                                       int32_t(r.view)};
   std::vector<uint8_t> blob{kBlobVersion};
   for (const int32_t v : values) {
     const uint32_t u = uint32_t(std::clamp(v, 0, 0xFFFF));
@@ -163,6 +167,7 @@ inline bool DecodeBlob(const std::vector<uint8_t>& blob, Rules* r) {
   r->wall_sight = at(13) != 0;
   r->orb_speed = at(14);
   r->step_cooldown = float(at(15)) / 10.0f;
+  r->view = uint32_t(std::min(at(16), 2));
   return true;
 }
 
@@ -418,7 +423,8 @@ constexpr uint32_t kRayColour = 0x70E8FF;  // the Phantom's cyan (as its blasts)
 // ---- The ghost's view ------------------------------------------------------------------------
 //
 // So the ghost sees at once that it is not like the others (and walks through walls), its own
-// PC draws its picture differently (pd_phantom_ghost_view, this PC's choice):
+// PC draws its picture differently. Which picture is a rule (pd_phantom_ghost_view, the host's
+// online, Rules::view: each view plays very differently):
 //   - xray (default): the X-ray view (the Chameleon's hooks: perfect_dark_hooks.cpp
 //     PdHookChamXray...), in cyan and blue, seeing through walls only as far as
 //     pd_phantom_xray_range (shorter than the Chameleon's; PdHookChamXrayRange).
@@ -430,7 +436,7 @@ constexpr uint32_t kRayColour = 0x70E8FF;  // the Phantom's cyan (as its blasts)
 //     0xFFFF00FF, pale yellow 0xFFFFBFFF) just before gDPSetEnvColor at 0x82156A60: a hook
 //     there makes them cyan and pale cyan while it draws for the ghost.
 //   - off: the normal picture (the HUD's cold vignette still shows).
-enum class GhostView { kOff, kSlayer, kXray };
+enum class GhostView { kOff, kSlayer, kXray };  // = Rules::view 0, 1, 2
 inline GhostView g_ghost_view = GhostView::kXray;
 inline int g_xray_range = 1000;      // units the ghost's X-ray sees through walls (pd_phantom_xray_range)
 inline bool g_view_drawing = false;  // the interlace now drawing is the ghost's (its colours)

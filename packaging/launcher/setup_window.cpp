@@ -41,7 +41,7 @@ constexpr int kExtraCount = 6;
 constexpr float kLanguageY = kExtraFirst + kExtraCount * kExtraPitch;  // the row after the extras
 
 // kExtra0-5 and kLanguage are the options card's seven rows: on the MODS page they are
-// the six mod checkboxes and the weapon tuning pill. kRow0 stays last (candidate rows).
+// the six mod checkboxes and a note on the mod settings. kRow0 stays last (candidate rows).
 enum Control {
   kNone = -1, kBrowse, kLeft, kPlay, kExtra0, kExtra1, kExtra2, kExtra3, kExtra4, kExtra5, kLanguage,
   kPageExtras, kPageMods, kRow0
@@ -111,7 +111,6 @@ const ExtraDef kModDefs[kExtraCount] = {
     {L"Solo stages in Random", L"Host: the Random arena can also pick the solo mission stages."},
     {L"Skip the legal screen", L"No legal notice when the game starts."},
 };
-const wchar_t* const kTuningNames[3] = {L"Defaults", L"Yours", L"Custom"};  // by Mods::Tuning
 
 class SetupWindow {
  public:
@@ -266,7 +265,7 @@ bool SetupWindow::Enabled(Control id) const {
     case kExtra3:
     case kExtra4:
     case kExtra5:
-    case kLanguage: return true;
+    case kLanguage: return page_ != Page::Mods;  // on the MODS page, a note
     case kPageExtras: return page_ != Page::Extras;
     case kPageMods: return page_ != Page::Mods;
     default: return mode_ == Mode::Choosing && id - kRow0 < static_cast<int>(candidates_.size());
@@ -537,16 +536,10 @@ void SetupWindow::Paint(HDC dc) {
       PaintText(g, defs[i].detail, row_detail_.get(), tone::Muted, RectF(92, y + 17, 500, 16));
     }
 
-    // MODS page, last row: the host's weapon tuning, picked by clicking (Yours / Defaults).
+    // MODS page, last row: a note. The weapon, simulant and ragdoll settings are in
+    // resources\runtime\mod_settings.toml, which every release replaces; F8 changes them in game.
     if (mods_page) {
       const float y = kLanguageY;
-      const RectL r = ControlRect(kLanguage);
-      if (hover_ == kLanguage) {
-        GraphicsPath hoverShape;
-        RoundedPath(hoverShape, r.x, r.y, r.w, r.h, 6);
-        SolidBrush hover(Hex(tone::Cyan, 22));
-        g.FillPath(&hover, &hoverShape);
-      }
       // A small slider icon in the checkbox column: three lines, each with a knob.
       Pen line(Hex(tone::Cyan, 200), 1.3f);
       SolidBrush knob(Hex(tone::Cyan));
@@ -556,17 +549,10 @@ void SetupWindow::Paint(HDC dc) {
         g.DrawLine(&line, 62.0f, ly, 80.0f, ly);
         g.FillEllipse(&knob, knobs[k] - 2, ly - 2, 4.0f, 4.0f);
       }
-      PaintText(g, L"Host weapon tuning", row_title_.get(), tone::Text, RectF(92, y - 1, 300, 20));
-      PaintText(g, L"Yours: 15 Carom bounces, large Detonator blast. Defaults: 3, medium.", row_detail_.get(),
-                tone::Muted, RectF(92, y + 17, 380, 16));
-      GraphicsPath pill;
-      RoundedPath(pill, 478, y + 2, 110, 24, 12);
-      SolidBrush pillFill(Hex(tone::Field));
-      g.FillPath(&pillFill, &pill);
-      Pen pillEdge(Hex(tone::Cyan, hover_ == kLanguage ? 230 : 130), 1.2f);
-      g.DrawPath(&pillEdge, &pill);
-      PaintText(g, std::wstring(L"‹  ") + kTuningNames[want_mods_.tuning] + L"  ›", row_title_.get(),
-                tone::Cyan, RectF(478, y + 4, 110, 20), StringAlignmentCenter);
+      PaintText(g, L"Weapons, simulants and ragdolls: F8 in the game", row_title_.get(), tone::Text,
+                RectF(92, y - 1, 490, 20));
+      PaintText(g, L"Each release brings its own values (resources\\runtime\\mod_settings.toml).",
+                row_detail_.get(), tone::Muted, RectF(92, y + 17, 500, 16));
     }
 
     // Language: the game's text, picked by clicking through the five.
@@ -882,12 +868,7 @@ void SetupWindow::Click(Control id) {
       break;
     }
     case kLanguage:
-      if (page_ == Page::Mods) {
-        // Yours <-> Defaults; a hand-edited (Custom) tuning goes to Yours first.
-        want_mods_.tuning = want_mods_.tuning == Mods::kYours ? Mods::kDefaults : Mods::kYours;
-      } else {
-        want_.language = kLanguages[(LanguageIndex(want_.language) + 1) % 5].id;
-      }
+      if (page_ != Page::Mods) want_.language = kLanguages[(LanguageIndex(want_.language) + 1) % 5].id;
       break;
     default:
       if (id >= kRow0 && id - kRow0 < static_cast<int>(candidates_.size())) StartImport(candidates_[id - kRow0]);

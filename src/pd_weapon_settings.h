@@ -1,22 +1,34 @@
-// Perfect Dark XBLA PC Recomp - the custom weapons' settings, written into perfect_dark.toml.
+// Perfect Dark XBLA PC Recomp - the mod settings, in their own file: mod_settings.toml.
 //
 // Every setting of the custom weapons (the Detonator Crossbow, the Carom LX, Chronos, the
 // Chameleon, the Swap Mine, the sniper, the Phantom), each with a comment saying what it does and its default, so they can be
 // changed by hand in one place. The block looks like:
 //
-//   # ==== Custom weapons ==== ...
+//   # ==== Mod settings ==== ...
 //   # ---- Chronos ----
 //   # How long a plain shot slows, seconds. [host] (default 15)
 //   pd_slow_seconds = 15
 //   ...
-//   # ==== End of custom weapons ====
+//   # ==== End of the mod settings ====
 //
-// The game's own save (rex::cvar::SaveConfig, from PerfectDarkApp::SavePcSettings) rewrites
-// the whole file: it keeps only the settings that differ from their defaults, and no
-// comments. So the block is written again after each save, and once at start-up:
-// Write() takes the old block out, and any line the save wrote for one of these settings
-// (a key may appear only once in a TOML file), then adds the block with every setting's
-// current value.
+// Where they live (docs/plans/pre-release-fixes.md, step 1): mod_settings.toml, BESIDE THE
+// GAME'S EXE (resources\runtime in a release, a folder every release ZIP replaces; the build
+// folder in a dev build). A release ships its own copy, so a new release replaces the
+// friends' mod settings: that is how the settings are rebalanced between releases. The
+// PC's own settings (keys, graphics, sensitivity...) stay in perfect_dark.toml, which a
+// release never touches.
+//
+// At start-up (PerfectDarkApp::OnPreSetup, after the SDK has read perfect_dark.toml):
+//   - LoadModFile(): when mod_settings.toml exists, every setting listed here goes back to
+//     its default, then takes the file's value. The file is the whole truth: a mod value
+//     still in perfect_dark.toml (from a release before this file) is ignored.
+//     With no file (a dev build or a test copy from before), the values stay what
+//     perfect_dark.toml gave, so nothing is lost; the next Write() makes the file.
+//   - Write(): the block below, with every setting's current value, into mod_settings.toml,
+//     and the listed settings (and the old block) out of perfect_dark.toml.
+// The game's own save (rex::cvar::SaveConfig, from PerfectDarkApp::SavePcSettings) writes
+// every setting that differs from its default into perfect_dark.toml, mod settings too, so
+// Write() runs again after each save.
 //
 // Header-only, C++17.
 #pragma once
@@ -26,10 +38,12 @@
 #include <filesystem>
 #include <fstream>
 #include <set>
+#include <sstream>
 #include <string>
 #include <vector>
 
 #include <rex/cvar.h>
+#include <toml++/toml.hpp>
 
 namespace pd::weapon_settings {
 
@@ -74,10 +88,19 @@ inline const std::vector<Section>& Sections() {
            {"pd_xbow_bolt_tint", "Its bolts' colour: the same choices (off = like the crossbow's bolts).", false, {"Bolt colour"}},
            {"pd_xbow_bolt_blink", "true = the bolts blink, false = they keep their colour steady.", false, {"Bolts blink"}},
            {"pd_xbow_explosion",
-            "The bolts' explosions: small (the Phoenix's), medium (a SuperDragon grenade's), large (a rocket's), "
-            "or an explosion type 1-25.",
-            true, {"Explosion", 0, 0, 0, "", "small medium large"}},
-           {"pd_xbow_power", "Its bolts' own hit, % (the blast is pd_xbow_explosion).", true, {"Power", 0, 500, 10, "%"}},
+            "The bolts' explosions' look (flames, smoke, sound, how long they last): small (the Phoenix's), medium "
+            "(a SuperDragon grenade's), large (a rocket's), or an explosion type 1-25. Their strength is the next three.",
+            true, {"Explosion look", 0, 0, 0, "", "small medium large"}},
+           {"pd_xbow_blast_radius",
+            "The blast's reach as it goes off, units (100 = 1 m; small 100, medium 140, large 200; 0 = the look's own).",
+            true, {"Blast radius", 0, 1000, 10, ""}},
+           {"pd_xbow_damage_radius",
+            "The reach it grows to as it burns, units (small 200, medium 270, large 400; 0 = the look's own).",
+            true, {"Damage radius", 0, 2000, 10, ""}},
+           {"pd_xbow_damage",
+            "The blast's damage, less further out (small 0.25, medium 3.5, large 4; 0 = the look's own).",
+            true, {"Blast damage", 0, 10, 0.1, ""}},
+           {"pd_xbow_power", "Its bolts' own hit, % (the blast: pd_xbow_damage and its radii).", true, {"Power", 0, 500, 10, "%"}},
            {"pd_xbow_fire_rate", "How soon it fires again, % (100 = as made; 200 = twice as often).", true, {"Fire rate", 10, 500, 10, "%"}},
            {"pd_xbow_clip", "Its clip, bolts (5 = the crossbow's).", true, {"Clip", 1, 50, 1, ""}},
        }},
@@ -228,7 +251,7 @@ inline const std::vector<Section>& Sections() {
            {"pd_phantom_step_cooldown", "Seconds between the ghost's phase steps.", true, {"Step cooldown", 0.5, 60, 0.5, "s"}},
            {"pd_phantom_wall_sight", "true = the ghost sees the others marked through walls.", true, {"Soul sight"}},
            {"pd_phantom_orb_speed", "How fast a Haunt orb flies, units a second (it flies straight; the remote mine's throw: 1300).", true, {"Orb speed", 200, 3000, 50, ""}},
-           {"pd_phantom_ghost_view", "How the ghost sees (this PC only): xray (the X-ray view, in cyan), slayer (the Slayer rocket's picture, in cyan) or off.", false, {"Ghost view", 0, 0, 0, "", "xray slayer off"}},
+           {"pd_phantom_ghost_view", "How the ghost sees: xray (the X-ray view, in cyan), slayer (the Slayer rocket's picture, in cyan) or off.", true, {"Ghost view", 0, 0, 0, "", "xray slayer off"}},
            {"pd_phantom_xray_range", "How far the ghost's X-ray sees through walls, units (this PC only; the Chameleon's: 2000).", false, {"Ghost X-ray range", 200, 20000, 100, ""}},
            {"pd_phantom_exorcise_width", "The width of Exorcise's cyan tracer, % of the Laser's beam (this PC only).", false, {"Exorcise tracer", 25, 2000, 25, "%"}},
            {"pd_phantom_ray_length", "The length of an orb's ray, units (this PC only).", false, {"Ray length", 20, 2000, 20, ""}},
@@ -296,8 +319,11 @@ inline const std::vector<Section>& Sections() {
   return sections;
 }
 
-constexpr const char* kBegin = "# ==== Custom weapons ====";
-constexpr const char* kEnd = "# ==== End of custom weapons ====";
+constexpr const char* kBegin = "# ==== Mod settings ====";
+constexpr const char* kEnd = "# ==== End of the mod settings ====";
+// The markers of the block perfect_dark.toml held before mod_settings.toml (Write() takes it out).
+constexpr const char* kOldBegin = "# ==== Custom weapons ====";
+constexpr const char* kOldEnd = "# ==== End of custom weapons ====";
 
 // A value as TOML wants it: a string in quotes; a number with no trailing zeros
 // ("15", not "15.000000"); anything else (true/false) as it is.
@@ -323,10 +349,11 @@ inline std::string TomlValue(rex::cvar::FlagType type, const std::string& value)
 inline std::string Block() {
   std::string out;
   out += kBegin;
-  out += "\n# Every setting of the custom weapons, with what it does and its default. Change the values\n"
-         "# freely: the game writes this part again (with your values) when it starts and when it\n"
-         "# saves its settings. [host] = in an online match, the host's value counts for everybody;\n"
-         "# the others (the look) are each player's own.\n";
+  out += "\n# The mod settings (the custom weapons, the simulants, the ragdolls, the characters), with\n"
+         "# what each does and its default. The F8 panel changes them in a match; they can also be\n"
+         "# changed here while the game is closed. A new release REPLACES this file with its own\n"
+         "# values. [host] = in an online match, the host's value counts for everybody; the others\n"
+         "# (the look) are each player's own.\n";
   for (const Section& section : Sections()) {
     out += "\n# ---- ";
     out += section.title;
@@ -355,31 +382,114 @@ inline std::string KeyOf(const std::string& line) {
   return a == std::string::npos || b == std::string::npos || b < a ? "" : line.substr(a, b - a + 1);
 }
 
-// Rewrites the file at `path` with the block at its end (see the top of this file).
-inline void Write(const std::filesystem::path& path) {
+// The names of every setting listed here.
+inline std::set<std::string> Names() {
   std::set<std::string> names;
   for (const Section& section : Sections()) {
     for (const Setting& s : section.settings) names.insert(s.name);
   }
+  return names;
+}
+
+// A TOML value as the cvar wants it ("true", "15", "0.3", the text of a string); "" when
+// the node is none of those.
+inline std::string CvarText(const toml::node& node) {
+  if (const auto* v = node.as_boolean()) return v->get() ? "true" : "false";
+  if (const auto* v = node.as_integer()) return std::to_string(v->get());
+  if (const auto* v = node.as_floating_point()) {
+    char text[32];
+    std::snprintf(text, sizeof(text), "%g", v->get());
+    return text;
+  }
+  if (const auto* v = node.as_string()) return v->get();
+  return "";
+}
+
+// What LoadModFile did, for the log.
+struct LoadResult {
+  bool found = false;   // the file exists
+  bool read = false;    // and could be read (false: a TOML error, in `error`)
+  int applied = 0;      // settings it gave a value
+  std::string error;
+};
+
+// Applies mod_settings.toml (see the top of this file). A file that can't be read changes
+// nothing (the values stay perfect_dark.toml's), and the error is returned for the log.
+inline LoadResult LoadModFile(const std::filesystem::path& file) {
+  LoadResult r;
+  std::error_code ec;
+  if (!std::filesystem::exists(file, ec)) return r;
+  r.found = true;
+  toml::table table;
+  try {
+    table = toml::parse_file(file.string());
+  } catch (const toml::parse_error& err) {
+    r.error = std::string(err.description());
+    return r;
+  }
+  r.read = true;
+  for (const std::string& name : Names()) {
+    const rex::cvar::FlagEntry* flag = rex::cvar::GetFlagInfo(name);
+    if (!flag) continue;  // not in this build
+    std::string value = flag->default_value;  // not in the file: the default
+    if (const toml::node* node = table.get(name)) {
+      const std::string text = CvarText(*node);
+      if (!text.empty() || node->is_string()) {
+        value = text;
+        ++r.applied;
+      }
+    }
+    rex::cvar::SetFlagByName(name, value);
+  }
+  return r;
+}
+
+// A mod setting given when the game was started (`--pd_xbow_damage=3`, or a bare
+// `--name` for true; a test copy's -ExtraArgs) wins over the file for that run.
+// `args` is the command line after the exe. Returns the settings it set, by name.
+inline std::vector<std::string> ApplyCommandLine(const std::string& args) {
+  const std::set<std::string> names = Names();
+  std::vector<std::string> applied;
+  std::istringstream words(args);
+  std::string word;
+  while (words >> word) {
+    if (word.rfind("--", 0) != 0) continue;
+    const size_t eq = word.find('=');
+    const std::string name = word.substr(2, eq == std::string::npos ? std::string::npos : eq - 2);
+    if (!names.count(name)) continue;
+    rex::cvar::SetFlagByName(name, eq == std::string::npos ? "true" : word.substr(eq + 1));
+    applied.push_back(name);
+  }
+  return applied;
+}
+
+// Writes the block (every setting's current value) to `mod_file`, and takes the listed
+// settings and the old block out of `config` (perfect_dark.toml).
+inline void Write(const std::filesystem::path& config, const std::filesystem::path& mod_file) {
+  const std::set<std::string> names = Names();
   std::vector<std::string> kept;
   {
-    std::ifstream in(path);
+    std::ifstream in(config);
     std::string line;
     bool in_block = false;
     while (std::getline(in, line)) {
       if (!line.empty() && line.back() == '\r') line.pop_back();
-      if (line.rfind(kBegin, 0) == 0) in_block = true;
+      if (line.rfind(kBegin, 0) == 0 || line.rfind(kOldBegin, 0) == 0) in_block = true;
       const bool was_in_block = in_block;
-      if (line.rfind(kEnd, 0) == 0) in_block = false;
+      if (line.rfind(kEnd, 0) == 0 || line.rfind(kOldEnd, 0) == 0) in_block = false;
       if (was_in_block || names.count(KeyOf(line))) continue;  // the old block, or one of its settings
       kept.push_back(line);
     }
   }
   while (!kept.empty() && kept.back().empty()) kept.pop_back();
-  std::ofstream out(path);
-  if (!out) return;
-  for (const std::string& line : kept) out << line << "\n";
-  out << "\n" << Block();
+  {
+    std::ofstream out(config);
+    if (out) {
+      for (const std::string& line : kept) out << line << "\n";
+    }
+  }
+  std::ofstream out(mod_file);
+  if (out) out << Block();
 }
 
 }  // namespace pd::weapon_settings

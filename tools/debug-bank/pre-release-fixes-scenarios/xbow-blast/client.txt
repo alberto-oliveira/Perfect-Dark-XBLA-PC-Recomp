@@ -1,0 +1,30 @@
+# Scenario "xbow-blast", the client: stands 300, 200 and 140 units (the nearest last: it may kill) west of the host's bolt.
+# Runs after lobby-client.txt.
+# (Not closer: a player within about 100 units picks a lodged bolt up as ammo, on the bolt owner's PC.)
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 2000
+tp 2708 -587 1136 90          # parked away from the bolt's spot (a spawn there picks the bolt up)
+
+waitsignal r300 1 90
+tp 2908 -587 1136 90
+wait 800
+pos r300-client
+signal r300-in
+
+waitsignal r200 1 90
+tp 3008 -587 1136 90
+wait 800
+pos r200-client
+signal r200-in
+
+waitsignal r140 1 90
+tp 3068 -587 1136 90
+wait 800
+pos r140-client
+signal r140-in
+
+waitsignal done 1 90
+log xbow-blast: END

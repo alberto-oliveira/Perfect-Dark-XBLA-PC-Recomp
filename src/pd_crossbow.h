@@ -86,24 +86,31 @@ inline uint32_t ParseExplosion(const std::string& text) {
 // sends it as a host blob (netplay::SetHostBlob, the channel the weapons mod's
 // slots use) under its own key, and each joined PC uses what it last heard.
 // The Detonator's power, fire rate and clip (pd_weapon_tuning.h) travel with it.
-// Blob: [version][explosion type], then u16s (big-endian): power %, fire rate %, clip.
+// The blast's strength travels with it (see "The bolts' own blast" below).
+// Blob: [version][explosion type], then u16s (big-endian): power %, fire rate %, clip, blast
+// radius, damage radius, damage x100.
 constexpr uint32_t kBlobKey = 0x58424F57;  // "XBOW"
-constexpr uint8_t kBlobVersion = 2;  // 2: power, fire rate and clip
+constexpr uint8_t kBlobVersion = 3;  // 2: power, fire rate and clip; 3: the blast's strength
 constexpr int32_t kClip = 5;         // its clip as made (the crossbow's)
 
 struct Rules {
-  uint32_t explosion = kExplosionMedium;
+  uint32_t explosion = kExplosionMedium;  // the blast's look (its row is copied into kOwnType)
   int32_t power = 100;      // its bolts' own hit, % (the explosion is `explosion`)
   int32_t fire_rate = 100;  // %
   int32_t clip = kClip;
+  int32_t blast_radius = 120;   // units the damage reaches at once (0 = the look's own)
+  int32_t damage_radius = 230;  // units it grows to over the blast (0 = the look's own)
+  float damage = 1.5f;          // the blast's damage, as the table's (0 = the look's own)
   bool operator!=(const Rules& o) const {
-    return explosion != o.explosion || power != o.power || fire_rate != o.fire_rate || clip != o.clip;
+    return explosion != o.explosion || power != o.power || fire_rate != o.fire_rate || clip != o.clip ||
+           blast_radius != o.blast_radius || damage_radius != o.damage_radius || damage != o.damage;
   }
 };
 
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
   std::vector<uint8_t> blob{kBlobVersion, uint8_t(r.explosion)};
-  for (const int32_t v : {r.power, r.fire_rate, r.clip}) {
+  for (const int32_t v : {r.power, r.fire_rate, r.clip, r.blast_radius, r.damage_radius,
+                          int32_t(r.damage * 100.0f + 0.5f)}) {
     const uint32_t u = uint32_t(std::clamp(v, 0, 0xFFFF));
     blob.push_back(uint8_t(u >> 8));
     blob.push_back(uint8_t(u));
@@ -112,13 +119,69 @@ inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
 }
 
 inline bool DecodeBlob(const std::vector<uint8_t>& blob, Rules* r) {
-  if (blob.size() < 8 || blob[0] != kBlobVersion) return false;
+  if (blob.size() < 14 || blob[0] != kBlobVersion) return false;
   if (blob[1] < 1 || blob[1] >= kExplosionTypeCount) return false;
   r->explosion = blob[1];
   r->power = (blob[2] << 8) | blob[3];
   r->fire_rate = (blob[4] << 8) | blob[5];
   r->clip = (blob[6] << 8) | blob[7];
+  r->blast_radius = (blob[8] << 8) | blob[9];
+  r->damage_radius = (blob[10] << 8) | blob[11];
+  r->damage = float((blob[12] << 8) | blob[13]) / 100.0f;
   return true;
+}
+
+// ---- The bolts' own blast ---------------------------------------------------------
+// An explosion's strength is its row in g_ExplosionTypes (44 bytes a row, = the N64's
+// struct explosiontype, explosions.c): at +0x14 blastradius, the radius the damage reaches
+// at once; at +0x18 damageradius, the radius it grows to over the blast's duration (+0x1C,
+// s16 frames); at +0x28 damage (the hit, with less further out). The look (flames, smoke,
+// sound, duration) is the rest of the row.
+// The Detonator's blast has a row of its own, kOwnType: a copy of the look's row (small,
+// medium, large or a type) with the rules' three values written over it. Its own, because
+// rewriting row 21 or 13 would change SuperDragon grenades and rockets too. Row 20 is a big
+// blast no code of the game makes (in the N64 source, rows 10, 15, 19 and 20 have no name
+// and no user). Every PC builds the row the same way from the rules in force (the host's
+// online), so a bolt's explosion, made on its owner's PC and sent to the others by type,
+// looks and hurts the same everywhere. (The Phantom made row 2 harmless the same way.)
+constexpr uint32_t kOwnType = 20;
+constexpr uint32_t kExplosionTable = 0x825CBC70;  // g_ExplosionTypes
+constexpr uint32_t kExplosionRowSize = 44;
+constexpr uint32_t kRowBlastRadius = 0x14;   // f32
+constexpr uint32_t kRowDamageRadius = 0x18;  // f32
+constexpr uint32_t kRowDamage = 0x28;        // f32
+
+inline void StoreRowF32(uint8_t* base, uint32_t address, float value) {
+  uint32_t bits;
+  std::memcpy(&bits, &value, 4);
+  for (int i = 0; i < 4; ++i) base[address + i] = uint8_t(bits >> (24 - 8 * i));  // big-endian
+}
+inline float LoadRowF32(const uint8_t* base, uint32_t address) {
+  uint32_t bits = 0;
+  for (int i = 0; i < 4; ++i) bits = (bits << 8) | base[address + i];
+  float value;
+  std::memcpy(&value, &bits, 4);
+  return value;
+}
+
+// Writes kOwnType's row from the rules: the look's row, then the strength over it. Row 20's
+// own bytes are kept from the first call, for a look of type 20 itself.
+inline uint8_t g_own_row_original[kExplosionRowSize];
+inline bool g_own_row_saved = false;
+inline void InstallOwnRow(uint8_t* base, const Rules& r) {
+  const uint32_t own = kExplosionTable + kOwnType * kExplosionRowSize;
+  if (!g_own_row_saved) {
+    std::memcpy(g_own_row_original, base + own, kExplosionRowSize);
+    g_own_row_saved = true;
+  }
+  if (r.explosion == kOwnType) {
+    std::memcpy(base + own, g_own_row_original, kExplosionRowSize);
+  } else {
+    std::memcpy(base + own, base + kExplosionTable + r.explosion * kExplosionRowSize, kExplosionRowSize);
+  }
+  if (r.blast_radius > 0) StoreRowF32(base, own + kRowBlastRadius, float(r.blast_radius));
+  if (r.damage_radius > 0) StoreRowF32(base, own + kRowDamageRadius, float(r.damage_radius));
+  if (r.damage > 0.0f) StoreRowF32(base, own + kRowDamage, r.damage);
 }
 inline Rules g_rules;  // the rules in use (this PC's, or the host's online)
 

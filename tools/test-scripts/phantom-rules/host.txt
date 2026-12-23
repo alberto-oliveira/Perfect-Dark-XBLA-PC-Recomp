@@ -1,6 +1,8 @@
 # Scenario "phantom-rules" (2 copies): the host sets every pd_phantom_* setting away from its
 # default; the client must log the same values ("[phantom] joined: the host's rules"), and the
 # Wraith Strike's reach and damage are the host's on both PCs. Runs after lobby-host.txt.
+# The ghost's view is a rule too (pre-release fixes, step 2): the host's slayer must reach the
+# client (whose own setting is xray), then the host's switch back to xray mid-match.
 
 cvar pd_phantom_time 45
 cvar pd_phantom_souls 3
@@ -18,6 +20,7 @@ cvar pd_phantom_step 260
 cvar pd_phantom_step_cooldown 6.5
 cvar pd_phantom_orb_speed 900
 cvar pd_phantom_wall_sight false
+cvar pd_phantom_ghost_view slayer
 waitplayers {players} 120
 waitsignal ready {clients} 120
 wait 1000
@@ -25,5 +28,10 @@ pick 825FA2F8                # Ready / Start
 waitmenu none 60
 wait 6000
 signal done
+wait 1000
+log phantom-rules: the host's view back to xray
+cvar pd_phantom_ghost_view xray
+wait 3000
+signal viewback
 wait 2000
 log phantom-rules: END

@@ -1558,8 +1558,16 @@ REXCVAR_DEFINE_BOOL(pd_xbow_bolt_blink, true, "PerfectDark",
 REXCVAR_DEFINE_STRING(pd_xbow_explosion, "medium", "PerfectDark",
                       "The Detonator Crossbow's bolt explosions: small (the Phoenix's), medium (a "
                       "SuperDragon grenade's), large (a rocket's), or an explosion type 1-25");
+REXCVAR_DEFINE_INT32(pd_xbow_blast_radius, 120, "PerfectDark",
+                     "Detonator Crossbow: its blast's reach as it goes off, units (0 = the explosion look's own). "
+                     "Online, the host's");
+REXCVAR_DEFINE_INT32(pd_xbow_damage_radius, 230, "PerfectDark",
+                     "Detonator Crossbow: the reach its blast grows to, units (0 = the explosion look's own). "
+                     "Online, the host's");
+REXCVAR_DEFINE_DOUBLE(pd_xbow_damage, 1.5, "PerfectDark",
+                      "Detonator Crossbow: its blast's damage (0 = the explosion look's own). Online, the host's");
 REXCVAR_DEFINE_INT32(pd_xbow_power, 100, "PerfectDark",
-                     "Detonator Crossbow: its bolts' own hit, % (the blast is pd_xbow_explosion). Online, the host's");
+                     "Detonator Crossbow: its bolts' own hit, % (the blast: pd_xbow_damage and its radii). Online, the host's");
 REXCVAR_DEFINE_INT32(pd_xbow_fire_rate, 100, "PerfectDark",
                      "Detonator Crossbow: how soon it fires again, % (200 = twice as often). Online, the host's");
 REXCVAR_DEFINE_INT32(pd_xbow_clip, 5, "PerfectDark", "Detonator Crossbow: its clip, bolts. Online, the host's");
@@ -1588,16 +1596,23 @@ void PdXbowNetFrame() {
   own.power = std::clamp(REXCVAR_GET(pd_xbow_power), 0, 1000);
   own.fire_rate = std::clamp(REXCVAR_GET(pd_xbow_fire_rate), 10, 1000);
   own.clip = std::clamp(REXCVAR_GET(pd_xbow_clip), 1, 255);
+  own.blast_radius = std::clamp(REXCVAR_GET(pd_xbow_blast_radius), 0, 1000);
+  own.damage_radius = std::clamp(REXCVAR_GET(pd_xbow_damage_radius), 0, 2000);
+  own.damage = float(std::clamp(REXCVAR_GET(pd_xbow_damage), 0.0, 10.0));
+  // The bolts explode as their own row (pd_crossbow.h "The bolts' own blast"), written from the
+  // rules in force each frame (44 bytes; it also follows a change at once).
   const auto use = [](const xbow::Rules& r) {
     xbow::g_rules = r;
-    xbow::g_explosion = r.explosion;
+    xbow::InstallOwnRow(rex::system::kernel_state()->memory()->virtual_membase(), r);
+    xbow::g_explosion = xbow::kOwnType;
   };
   if (netplay::IsHostingSession()) {
     if (!xbow_hosting || own != xbow_sent) {
       const std::vector<uint8_t> blob = xbow::EncodeBlob(own);
       netplay::SetHostBlob(xbow::kBlobKey, blob.data(), blob.size());
-      REXLOG_INFO("[xbow] hosting: Detonator explosion type {}, power {}%, fire rate {}%, clip {} sent to the "
-                  "joined PCs", own.explosion, own.power, own.fire_rate, own.clip);
+      REXLOG_INFO("[xbow] hosting: Detonator explosion type {}, power {}%, fire rate {}%, clip {}, blast radius {}, "
+                  "damage radius {}, damage {:.2f} sent to the joined PCs", own.explosion, own.power, own.fire_rate,
+                  own.clip, own.blast_radius, own.damage_radius, own.damage);
       xbow_hosting = true;
       xbow_sent = own;
     }
@@ -1615,8 +1630,10 @@ void PdXbowNetFrame() {
   const bool heard = netplay::LatestHostBlob(xbow::kBlobKey, &blob) && xbow::DecodeBlob(blob.data, &host);
   if (!heard) host = xbow::Rules{};
   if (host != xbow::g_rules) {
-    REXLOG_INFO("[xbow] joined: Detonator explosion type {}, power {}%, fire rate {}%, clip {} ({})", host.explosion,
-                host.power, host.fire_rate, host.clip, heard ? "the host's" : "defaults, nothing heard from the host yet");
+    REXLOG_INFO("[xbow] joined: Detonator explosion type {}, power {}%, fire rate {}%, clip {}, blast radius {}, "
+                "damage radius {}, damage {:.2f} ({})", host.explosion, host.power, host.fire_rate, host.clip,
+                host.blast_radius, host.damage_radius, host.damage,
+                heard ? "the host's" : "defaults, nothing heard from the host yet");
   }
   use(host);
 }
@@ -5329,7 +5346,8 @@ REXCVAR_DEFINE_BOOL(pd_phantom_wall_sight, true, "PerfectDark", "Phantom: the gh
 REXCVAR_DEFINE_INT32(pd_phantom_orb_speed, 700, "PerfectDark",
                      "Phantom: how fast a Haunt orb flies, units a second (straight; the remote mine's throw: 1300)");
 REXCVAR_DEFINE_STRING(pd_phantom_ghost_view, "xray", "PerfectDark",
-                      "Phantom: how the ghost sees (this PC): xray (in cyan), slayer (the Slayer rocket's picture, in cyan), off");
+                      "Phantom: how the ghost sees: xray (in cyan), slayer (the Slayer rocket's picture, in cyan) or "
+                      "off. Online, the host's");
 REXCVAR_DEFINE_INT32(pd_phantom_xray_range, 1000, "PerfectDark",
                      "Phantom: how far the ghost's X-ray sees through walls, units (this PC; the Chameleon's: 2000)");
 REXCVAR_DEFINE_INT32(pd_phantom_exorcise_width, 200, "PerfectDark",
@@ -5359,16 +5377,18 @@ pd::phantom::Rules PdPhantomOwnRules() {
   r.step_cooldown = float(std::clamp(REXCVAR_GET(pd_phantom_step_cooldown), 0.5, 60.0));
   r.wall_sight = REXCVAR_GET(pd_phantom_wall_sight);
   r.orb_speed = std::clamp(REXCVAR_GET(pd_phantom_orb_speed), 200, 3000);
+  const std::string view = REXCVAR_GET(pd_phantom_ghost_view);
+  r.view = view == "off" ? 0 : view == "slayer" ? 1 : 2;  // anything else: xray
   return r;
 }
 
 void PdPhantomLogRules(const char* who, const pd::phantom::Rules& r) {
   REXLOG_INFO("[phantom] {}: {:.0f} s, {} soul(s) (+{:.0f} s each), speed {}%, punch {:.1f} reach {} blast {}, cloak {}%, "
               "shield {:.1f}, {} orb(s) a pickup, applier kills {}, through doors {}, phase step {} (every {:.1f} s), "
-              "wall sight {}, orbs at {}/s",
+              "wall sight {}, orbs at {}/s, view {}",
               who, r.time, r.souls, r.soul_time, r.speed, r.punch_damage, r.punch_range, r.punch_blast, r.cloak, r.shield,
               r.pickup_orbs, r.applier_kills ? "on" : "off", r.pass_doors ? "on" : "off", r.step, r.step_cooldown,
-              r.wall_sight ? "on" : "off", r.orb_speed);
+              r.wall_sight ? "on" : "off", r.orb_speed, r.view == 0 ? "off" : r.view == 1 ? "slayer" : "xray");
 }
 
 // The host sends its rules; a joined PC uses the host's (as the other custom weapons).
@@ -5383,8 +5403,8 @@ void PdPhantomRulesFrame() {
   // This PC's own look of the rays.
   ph::g_ray_length = float(std::clamp(REXCVAR_GET(pd_phantom_ray_length), 20, 2000));
   ph::g_ray_width = std::clamp(REXCVAR_GET(pd_phantom_ray_width), 50, 2000);
-  const std::string view = REXCVAR_GET(pd_phantom_ghost_view);
-  ph::g_ghost_view = view == "off" ? ph::GhostView::kOff : view == "slayer" ? ph::GhostView::kSlayer : ph::GhostView::kXray;
+  // The ghost's view is a rule: the one in force (the host's online; set at the end of the last frame's call).
+  ph::g_ghost_view = ph::GhostView(ph::g_rules.view);
   ph::g_xray_range = std::clamp(REXCVAR_GET(pd_phantom_xray_range), 200, 20000);
   ph::g_tracer_width = std::clamp(REXCVAR_GET(pd_phantom_exorcise_width), 25, 2000);
   if (netplay::IsHostingSession()) {
