@@ -1,0 +1,8 @@
+# The mod settings of this release (the custom weapons, the simulants, the ragdolls, the
+# characters). The game reads this file beside its exe; every release replaces it, and the
+# game writes the full commented list back here when it starts. Settings not listed here
+# start at their defaults. Change them in the game with F8.
+
+# The Carom LX: 15 bounces, and a pulse kills after its 15th.
+pd_rico_bounces = 15
+pd_rico_kill_bounce = 15

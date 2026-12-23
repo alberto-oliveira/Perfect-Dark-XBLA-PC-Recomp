@@ -10285,6 +10285,14 @@ class PerfectDarkApp : public rex::ReXApp {
     }
   }
 
+  // mod_settings.toml, beside the game's exe (resources\runtime in a release: every release
+  // ZIP replaces it, docs/plans/pre-release-fixes.md step 1).
+  static std::filesystem::path ModSettingsPath() {
+    wchar_t exe[MAX_PATH];
+    const DWORD n = GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    return std::filesystem::path(std::wstring(exe, n)).parent_path() / L"mod_settings.toml";
+  }
+
   static void SavePcSettings() {
     PerfectDarkApp* app = current_instance_;
     if (!app || app->config_path().empty()) {
@@ -10315,7 +10323,7 @@ class PerfectDarkApp : public rex::ReXApp {
     if (gpu_forced_) rex::cvar::SetFlagByName("gpu", config_gpu_);
     rex::cvar::SaveConfig(app->config_path());
     // The save drops comments and default values: the custom weapons' block goes back in.
-    pd::weapon_settings::Write(app->config_path());
+    pd::weapon_settings::Write(app->config_path(), ModSettingsPath());
     if (gpu_forced_) rex::cvar::SetFlagByName("gpu", forced_gpu_);
     if (pending_language_) {
       rex::cvar::SetFlagByName("user_language", std::to_string(running_language_));
@@ -10730,8 +10738,23 @@ class PerfectDarkApp : public rex::ReXApp {
     }
     SyncPresentAspect();
     config_resolution_scale_ = ReadConfigResolutionScale(config_path());
-    // The custom weapons' settings, each with a comment, at the end of perfect_dark.toml.
-    if (!config_path().empty()) pd::weapon_settings::Write(config_path());
+    // The mod settings, each with a comment, in mod_settings.toml beside the exe (a release
+    // ships its own, which replaces the player's): applied over what perfect_dark.toml gave,
+    // then both files written again (pd_weapon_settings.h).
+    if (!config_path().empty()) {
+      const std::filesystem::path mod_file = ModSettingsPath();
+      const pd::weapon_settings::LoadResult r = pd::weapon_settings::LoadModFile(mod_file);
+      if (!r.found) {
+        REXLOG_INFO("[settings] no {}: the mod settings come from perfect_dark.toml", mod_file.string());
+      } else if (!r.read) {
+        REXLOG_WARN("[settings] {} could not be read ({}): the mod settings come from perfect_dark.toml",
+                    mod_file.string(), r.error);
+      } else {
+        REXLOG_INFO("[settings] mod settings from {}: {} value(s), the rest default", mod_file.string(), r.applied);
+      }
+      // A file that could not be read is left as it is (the player may be fixing it).
+      if (!r.found || r.read) pd::weapon_settings::Write(config_path(), mod_file);
+    }
     running_language_ = ConfiguredLanguage();
     REXLOG_INFO("[system] game text language {}{}", running_language_,
                 GameTextIsEnglish() ? " (English)" : "");

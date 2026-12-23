@@ -1,0 +1,24 @@
+# Scenario "mod-settings" (pre-release fixes, step 1): the mod settings in their own file,
+# mod_settings.toml beside the exe. 2 copies. Runs after lobby-host.txt.
+# Read: the host's "[settings]" line (where the mod settings came from), its "[rico] hosting:"
+# and "[xbow] hosting:" rules lines, and afterwards both files of the host's build folder.
+# Mid-match the host raises Carom LX Bounces by 2 in the F8 panel and closes it (saves): the
+# new value must land in mod_settings.toml, not in perfect_dark.toml.
+# No cvar lines here on purpose: the values must come from the files.
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Ready / Start
+waitmenu none 60
+wait 3000
+log mod-settings: in the match
+
+modmenu open
+wait 500
+modmenu next 2            # section 3: Carom LX
+modmenu down 4            # its 5th row: Bounces
+modmenu right 2           # +2
+modmenu back              # closes and saves
+wait 1500
+log mod-settings: done

@@ -7,7 +7,8 @@
 #     resources\
 #       runtime\                  the game (Perfect Dark.exe, rexruntime.dll,
 #                                 rexgpu-xenos.dll, VC++ runtime DLLs, and for
-#                                 Plume dxcompiler.dll, dxil.dll, native_pipelines.bin)
+#                                 Plume dxcompiler.dll, dxil.dll, native_pipelines.bin,
+#                                 and mod_settings.toml, this release's mod settings)
 #       modpack\                  friends release: the custom gun models
 #                                 (game\DataFiles\override), read by the game
 #                                 from here (src/main.cpp PdFileOverrideStartup)
@@ -250,6 +251,18 @@ foreach ($file in @($runtimeFiles | Where-Object { $_ -ne "perfect_dark.exe" }))
 foreach ($file in $vcRuntimeFiles) { Copy-Item -LiteralPath (Join-Path $VcRedistDir $file) -Destination $runtimeStage }
 [System.IO.File]::WriteAllText((Join-Path $runtimeStage "version.txt"),
     "Perfect Dark XBLA PC Recomp v$Version`r`n", (New-Object System.Text.UTF8Encoding($false)))
+# The mod settings (weapons, simulants, ragdolls): this release's values. The game reads
+# mod_settings.toml beside its exe, so every release replaces the player's copy (that is
+# how the settings are rebalanced; src/pd_weapon_settings.h). Only "key = value" lines and
+# comments: anything else would make the game ignore the file.
+$modSettings = Join-Path $projectRoot "packaging\mod_settings.toml"
+foreach ($line in [System.IO.File]::ReadAllLines($modSettings)) {
+    $t = $line.Trim()
+    if ($t -and -not $t.StartsWith("#") -and $t -notmatch '^pd_[a-z0-9_]+\s*=\s*("[^"]*"|true|false|-?[0-9.]+)$') {
+        throw "packaging\mod_settings.toml: can't read the line '$line'."
+    }
+}
+Copy-Item -LiteralPath $modSettings -Destination (Join-Path $runtimeStage "mod_settings.toml")
 
 # resources\modpack: what packaging\modpack.txt lists, nothing else. The custom gun
 # models' override files (file_XXXX.bin models, tex_XXXX.bin/.hdr texture slots) go in

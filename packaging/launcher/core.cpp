@@ -1021,24 +1021,6 @@ const ModKey kModKeys[] = {
     {&Mods::skip_legal, "pd_legal_screen_ticks", "0", "180", false, L"skip the legal screen"},
 };
 
-// The host's weapon tuning: {key, the code's default, this build's value}.
-struct TuningKey {
-  const char* key;
-  const char* defaults;
-  const char* yours;
-};
-const TuningKey kTuningKeys[] = {
-    {"pd_xbow_explosion", "medium", "large"},
-    {"pd_rico_bounces", "3", "15"},
-    {"pd_rico_kill_bounce", "3", "15"},
-};
-
-// The value for `key` in `text`, or `fallback` when it is not there.
-std::string ConfigOr(const std::string& text, const char* key, const char* fallback) {
-  std::string value;
-  return FindConfigValue(text, key, &value) ? value : std::string(fallback);
-}
-
 }  // namespace
 
 Mods CurrentMods(const Paths& p) {
@@ -1051,13 +1033,6 @@ Mods CurrentMods(const Paths& p) {
     std::string value;
     m.*k.field = FindConfigValue(text, k.key, &value) ? value == k.on : k.on_when_missing;
   }
-  bool all_yours = true, all_defaults = true;
-  for (const TuningKey& k : kTuningKeys) {
-    const std::string value = ConfigOr(text, k.key, k.defaults);
-    all_yours = all_yours && value == k.yours;
-    all_defaults = all_defaults && value == k.defaults;
-  }
-  m.tuning = all_yours ? Mods::kYours : all_defaults ? Mods::kDefaults : Mods::kCustom;
   return m;
 }
 
@@ -1067,16 +1042,6 @@ void ApplyMods(const Paths& p, const Mods& want, const Mods& was) {
     if (want.*k.field == was.*k.field) continue;
     WriteConfig(p, k.key, want.*k.field ? k.on : k.off);
     Log(std::wstring(L"Mod ") + k.name + L": " + (want.*k.field ? L"on" : L"off"));
-  }
-  // Custom is only ever shown, never written: it keeps the player's own values.
-  if (want.tuning != was.tuning && want.tuning != Mods::kCustom) {
-    const bool yours = want.tuning == Mods::kYours;
-    for (const TuningKey& k : kTuningKeys) {
-      // The explosion is a string setting, so it is written in quotes.
-      const std::string value = yours ? k.yours : k.defaults;
-      WriteConfig(p, k.key, std::isdigit(static_cast<unsigned char>(value[0])) ? value : "\"" + value + "\"");
-    }
-    Log(std::wstring(L"Mod host weapon tuning: ") + (yours ? L"yours" : L"defaults"));
   }
 }
 

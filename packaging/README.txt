@@ -26,7 +26,7 @@ window and in the game's Settings).
   - The mods' options are on the MODS page of the setup window (click MODS
     above the options): online play, the custom gun models, N64 knife
     poison, shuffled weapon respawns, solo stages in the Random arena,
-    skipping the legal screen, ragdolls, and the host's weapon tuning. "Host" options
+    and skipping the legal screen. "Host" options
     only count on the copy that hosts the match. To open the setup window
     again later, hold Shift while opening "Perfect Dark.exe".
   - In the game, F8 opens MOD SETTINGS: the custom weapons' and simulants'
@@ -270,7 +270,7 @@ RAGDOLLS
   creatures keep their usual death animations. Each PC works the bodies out by
   itself, so a body may lie a little differently on each player's screen; the
   match itself is not affected.
-  On the MODS page, under "Ragdolls (each PC its own)": ragdolls on or off, the
+  In the F8 panel (MOD SETTINGS), under "Ragdolls (each PC its own)": on or off, the
   push (how much of the death's speed the body keeps), the gravity, and how
   many bodies can move at once (beyond it, the oldest stop where they are).
   Bodies can still clip a little into walls, and they don't collide with each
@@ -288,7 +288,12 @@ MOD SETTINGS (F8)
   one, every player gets it within a second. When you have joined someone
   else's match, those rows say "host decides"; the look (colours, beam
   widths) stays each player's own.
-  A changed clip size takes effect from the next reload. Another key: set
+  A changed clip size takes effect from the next reload.
+  These settings are kept in resources\runtime\mod_settings.toml, and every
+  new version of this build REPLACES that file with its own values (that is
+  how the weapons get rebalanced): after an update, set your own choices
+  again. Your other settings (keys, graphics, mouse) are never touched.
+  Another key: set
   pd_mod_menu_key = "F8" in resources\userdata\perfect_dark.toml to F1-F12
   (not F4, F7, F9 or F12), a letter or a digit ("" turns it off).
 

@@ -53,8 +53,5 @@ pd_n64_poison = true
 # Stuck somewhere? Hold this key for 1.5 s in a match to give up (a suicide).
 # One letter or digit; "" turns it off.
 pd_giveup_key = "K"
-# The host's custom weapon settings (the game adds the full list, with
-# comments, the first time it starts). These differ from the defaults.
-pd_xbow_explosion = "large"
-pd_rico_bounces = 15
-pd_rico_kill_bounce = 15
+# The weapon, simulant and ragdoll settings are not here: they are in
+# resources\runtime\mod_settings.toml, which every release replaces.
