@@ -10,6 +10,10 @@
 #                files from game\DataFiles\override, plus faces.toml (which names every
 #                face; face i = head 74 + i). Photo faces are of real people: they ship only
 #                in this private ZIP. Make them with tools\faces\make_face.py --install.
+#   outfit <file> a custom outfit's file from game\DataFiles\override (outfit i: N64 body
+#                file_<2D0 + 2i>, mesh <2D1 + 2i>, hands <2F0 + 2i>/<2F1 + 2i>, and the
+#                textures its meshes draw, from tex_0D40 up), plus outfits.toml (which names
+#                every outfit; outfit i = MP body 64 + i). Make them with tools\outfits\make_*.py.
 #
 # A listed file that is missing stops the release, and anything not listed stays out
 # (the override folder can also hold files of weapons still in development).
@@ -219,3 +223,47 @@ map atrium
 map spires
 
 # Photo faces (make_face.py): one line per face slot, e.g. "face 0". faces.toml ships with them.
+face 0
+face 1
+face 2
+face 3
+
+# Custom outfits (tools/outfits): 0 Judge, 1 Navy Suit, 2 Grey Suit, 3 Tan Suit
+outfit file_02D0.bin
+outfit file_02D1.bin
+outfit file_02F0.bin
+outfit file_02F1.bin
+outfit tex_0D40.bin
+outfit tex_0D40.hdr
+outfit tex_0D41.bin
+outfit tex_0D41.hdr
+outfit file_02D2.bin
+outfit file_02D3.bin
+outfit file_02F2.bin
+outfit file_02F3.bin
+outfit tex_0D45.bin
+outfit tex_0D45.hdr
+outfit tex_0D46.bin
+outfit tex_0D46.hdr
+outfit tex_0D47.bin
+outfit tex_0D47.hdr
+outfit file_02D4.bin
+outfit file_02D5.bin
+outfit file_02F4.bin
+outfit file_02F5.bin
+outfit tex_0D49.bin
+outfit tex_0D49.hdr
+outfit tex_0D4A.bin
+outfit tex_0D4A.hdr
+outfit tex_0D4B.bin
+outfit tex_0D4B.hdr
+outfit file_02D6.bin
+outfit file_02D7.bin
+outfit file_02F6.bin
+outfit file_02F7.bin
+outfit tex_0D4D.bin
+outfit tex_0D4D.hdr
+outfit tex_0D4E.bin
+outfit tex_0D4E.hdr
+outfit tex_0D4F.bin
+outfit tex_0D4F.hdr

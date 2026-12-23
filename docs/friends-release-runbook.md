@@ -42,7 +42,9 @@ local changes, **STOP** and report the message.
 ## 3. Check whether the mod pack changed
 
 The mod pack is listed in `packaging\modpack.txt`: `gun <file>` lines (files in
-`game\DataFiles\override`) and `map <name>` lines (folders in `game\DataFiles\custom_maps`).
+`game\DataFiles\override`), `map <name>` lines (folders in `game\DataFiles\custom_maps`),
+`face <slot>` lines (photo faces, with `faces.toml`) and `outfit <file>` lines (custom
+outfits, with `outfits.toml`).
 
 ```powershell
 $last = Get-ChildItem out\release\*.zip | Sort-Object LastWriteTime | Select-Object -Last 1
@@ -52,7 +54,8 @@ git diff --stat "$(git log -1 --format=%H --grep='friends-release' origin/dev)" 
 ```
 
 - No files listed and no diff: nothing to do, go to step 4.
-- Ask the user whether a new weapon model or a new map must ship. If yes, its lines go in
+- Ask the user whether a new weapon model, map, face or outfit must ship. `faces.toml` is
+  positional (face i = head 74 + i): every face slot it lists must ship, test faces included. If yes, its lines go in
   `packaging\modpack.txt` (follow the existing blocks: one comment line naming the weapon or
   map, then its files). Don't add `zz_range` or the Remote Turret files (027B-027E,
   tex_0D05/0D06): they are left out on purpose.
@@ -81,8 +84,8 @@ Get-Content "$env:TEMP\friends-release.log" -Tail 25
 Check the end of the log:
 - `exit 0`
 - `ZIP:      ...\out\release\Perfect-Dark-Mods-v<VERSION>.zip` with the new version
-- `Mod pack: 46 gun model files and 2 custom maps (atrium, spires)`: the counts change only
-  if step 3 changed `modpack.txt`
+- `Mod pack: 184 gun model files, 2 custom maps (atrium, spires), 4 photo faces and 38 outfit
+  files` (mods.5): the counts change only if step 3 changed `modpack.txt`
 - `Audit:` with `no forbidden items`, `none identical` and `no personal data`
 - `Copied to F:\share\Perfect-Dark-Mods-v<VERSION>.zip`
 
@@ -92,28 +95,35 @@ missing file) means **STOP**: report the last 40 lines of the log.
 ## 6. Make the test install
 
 Copy the previous release's test install and extract the new ZIP over it, the same way a
-friend updates. `<OLD>` is the previous version, `<NEW>` the new one.
+friend updates. `<OLD>` is the previous version, `<NEW>` the new one. Check first that the
+old install has `Perfect Dark\resources\assets` (an imported game) and that its
+`resources\runtime\version.txt` names `<OLD>`: the mods.4 folder in `F:\share` is empty, and
+the mods.4 install was `F:\share\Perfect-Dark-mods-v0.9.1-full\Perfect-Dark-mods-v0.9.1`.
 
 ```powershell
 $old = 'F:\share\Perfect-Dark-mods-v<OLD>'
 $new = 'F:\share\Perfect-Dark-mods-v<NEW>'
 if (Test-Path $new) { throw "$new already exists" }
 Copy-Item -LiteralPath $old -Destination $new -Recurse
+Remove-Item -LiteralPath "$new\Perfect Dark\resources\modpack" -Recurse -Force
 Expand-Archive -LiteralPath "F:\share\Perfect-Dark-Mods-v<NEW>.zip" -DestinationPath $new -Force
 (Get-ChildItem "$new\Perfect Dark\resources\modpack" -Recurse -File).Count
 Select-String -Path "$new\Perfect Dark\resources\userdata\perfect_dark.toml" -Pattern '^pd_file_override'
 ```
 
-- The file count is the gun files plus 5 per map (46 + 2 x 5 = 56 today).
+- The file count is the gun files, 5 per map, 4 per face plus `faces.toml`, and the outfit
+  files plus `outfits.toml` (mods.5: 184 + 10 + 17 + 39 = 250).
+- The mod pack is deleted before extracting, as friends do: an old install can keep files a
+  release no longer ships (the mods.4 install still had mods.2's Remote Turret files).
 - `pd_file_override = true` must be printed.
 
-If `modpack.txt` dropped a file since the previous release, delete
-`$new\Perfect Dark\resources\modpack` before `Expand-Archive`, and remember to tell the user
-(their friends must do the same).
+Tell the user that friends should delete `resources\modpack` before extracting, above all when
+`modpack.txt` dropped a file since the previous release.
 
 ## 7. Commit and push
 
-Commit only `VERSION` and, if changed, `packaging\modpack.txt`:
+Commit `VERSION` and whatever else the release changed (`packaging\modpack.txt`,
+`packaging\README.txt`, `tools\Make-Release.ps1`, this runbook):
 
 ```powershell
 git add VERSION packaging/modpack.txt
