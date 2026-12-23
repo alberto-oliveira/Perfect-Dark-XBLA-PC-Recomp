@@ -1745,10 +1745,6 @@ void PdHookDroneExplosion(PPCRegister& r26, PPCRegister& r29, PPCRegister& r30, 
   const pl::Vec at = pl::LoadVec(base, r31.u32 ? r31.u32 + pl::kPropPos : r30.u32);
   pd::drone::g_booms.push_back({at, pl::LoadF32(base, r26.u32 + pd::drone::kExplosionRadius),
                                 pl::LoadF32(base, r26.u32 + pd::drone::kExplosionDamage), int(r29.s32)});
-  // TEMP_XBOWCAL (pre-release fixes step 3): every explosion's type and strength, on every PC.
-  REXLOG_INFO("[xbowcal] explosion type {} at ({:.0f}, {:.0f}, {:.0f}): blast radius {:.0f}, damage radius {:.0f}, "
-              "damage {:.2f}", r29.s32, at.x, at.y, at.z, pl::LoadF32(base, r26.u32 + 0x14),
-              pl::LoadF32(base, r26.u32 + 0x18), pl::LoadF32(base, r26.u32 + 0x28));
 }
 
 // The thrown-projectile maker sub_821709E8 (this PC's throws, other PCs' replayed throws) at

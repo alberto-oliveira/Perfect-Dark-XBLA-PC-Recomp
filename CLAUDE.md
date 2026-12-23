@@ -168,6 +168,7 @@ This file describes the workflow for perfect dark modding using Claude Code. Som
 - Plan: `docs/plans/pre-release-fixes.md`, branch `pre-release-fixes` from `dev`, worked on in the git worktree `F:\Workspace\git\pd-wt` (host `pd-wt\out\build\win-amd64-release`, clients given with `-Clients F:\Workspace\pd-clients\pd-wt-client,F:\Workspace\pd-clients\pd-wt-client-2`).
 - Three fixes before friends release mods.5: the mod settings in their own `mod_settings.toml` that every release replaces (friends' own mod values may be lost), the Phantom's ghost view decided by the host (default X-ray), and the Detonator Crossbow's own blast strength (blast radius 120, damage radius 230, damage 1.5).
 - Claude builds, tests everything itself with scripted scenarios, closes copies with `Stop-Process -Name perfect_dark -Force`, and commits each step once its test passes. Then my review, cleanup, PR to `dev`, and after the merge the friends release.
+- Done 2026-12-23: cleanup (TEMP_XBOWCAL to `tools/debug-bank/pre-release-fixes.cpp`, scenario `xbow-blast` to `tools/debug-bank/pre-release-fixes-scenarios/`) and PR to `dev`.
 - Before a run, Claude checks the `perfect_dark` processes' start times and closes only its own copies (the main clone shares the addresses).
 
 ## Ground-rules

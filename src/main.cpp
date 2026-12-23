@@ -1567,7 +1567,7 @@ REXCVAR_DEFINE_INT32(pd_xbow_damage_radius, 230, "PerfectDark",
 REXCVAR_DEFINE_DOUBLE(pd_xbow_damage, 1.5, "PerfectDark",
                       "Detonator Crossbow: its blast's damage (0 = the explosion look's own). Online, the host's");
 REXCVAR_DEFINE_INT32(pd_xbow_power, 100, "PerfectDark",
-                     "Detonator Crossbow: its bolts' own hit, % (the blast is pd_xbow_explosion). Online, the host's");
+                     "Detonator Crossbow: its bolts' own hit, % (the blast: pd_xbow_damage and its radii). Online, the host's");
 REXCVAR_DEFINE_INT32(pd_xbow_fire_rate, 100, "PerfectDark",
                      "Detonator Crossbow: how soon it fires again, % (200 = twice as often). Online, the host's");
 REXCVAR_DEFINE_INT32(pd_xbow_clip, 5, "PerfectDark", "Detonator Crossbow: its clip, bolts. Online, the host's");
@@ -2469,7 +2469,6 @@ void PdXbowBoltCreated(uint8_t* base, uint32_t obj) {
   const bool detonator = xbow::g_firing_weapon == xbow::kWeaponDetonator;
   xbow::g_firing_weapon = 0;
   if (!obj) return;
-  REXLOG_INFO("[xbowcal] bolt {:08X} made, detonator {}", obj, detonator);  // TEMP_XBOWCAL
   if (detonator) {
     xbow::g_detonator_bolts.insert(obj);
   } else {
@@ -2592,15 +2591,6 @@ void XbowAlignScorch(PPCContext& ctx, uint8_t* base, uint32_t prop, uint32_t obj
 // True = done: the hook jumps past the rest of the bolt branch.
 bool PdXbowBoltTick(PPCContext& ctx, uint8_t* base, uint32_t prop, uint32_t obj) {
   namespace xbow = pd::crossbow;
-  {  // TEMP_XBOWCAL: the detonate bits as each bolt ticks, when they change
-    static uint32_t last = 0xFFFFFFFF;
-    const uint32_t bits = xbow::LoadU32(base, xbow::kDetonatingMines);
-    if (bits != last) {
-      REXLOG_INFO("[xbowcal] bolt tick {:08X}: detonating bits {:X}, detonator bolt {}, timer {}", obj, bits,
-                  xbow::g_detonator_bolts.count(obj), base[obj + xbow::kObjTimer240] * 256 + base[obj + xbow::kObjTimer240 + 1]);
-      last = bits;
-    }
-  }
   if (!xbow::g_detonator_bolts.count(obj)) return false;  // only the Detonator Crossbow's bolts
 
   const int owner = xbow::OwnerPlayer(base, obj);
@@ -2636,8 +2626,6 @@ bool PdXbowBoltTick(PPCContext& ctx, uint8_t* base, uint32_t prop, uint32_t obj)
   call.r3.u64 = prop;
   call.r4.u64 = xbow::g_explosion;  // this PC's, or the host's online (PdXbowNetFrame)
   sub_82205A18(call, base);  // prop_explode: false if no explosion slot is free
-  REXLOG_INFO("[xbowcal] bolt {:08X} prop_explode type {} -> {}, tries {}, parent {:08X}", obj, xbow::g_explosion,
-              call.r3.u32, tries, xbow::LoadU32(base, prop + xbow::kPropParent));  // TEMP_XBOWCAL
   if (!call.r3.u32) {
     xbow::g_pending[prop] = obj;  // try again next tick, as the game does for a mine
     return false;
@@ -8999,28 +8987,7 @@ void PdArenaModsFrame() {
   }
 }
 
-// TEMP_XBOWCAL (pre-release fixes step 3): every player's damage taken (1 - bondhealth:
-// chr damage stays 0 for players), logged when it changes, to measure the Detonator's blast (with the explosion log in PdHookDroneExplosion).
-float xbowcal_damage[8] = {};
-void PdXbowCalFrame(uint8_t* base) {
-  namespace pl = pd::player;
-  for (int n = 0; n < 8; ++n) {
-    const uint32_t player = pl::Player(base, n);
-    if (!player) continue;
-    const uint32_t prop = pl::PropOf(base, player);
-    if (!prop) continue;
-    const float damage = 1.0f - pl::LoadF32(base, player + 228);  // 1 - bondhealth
-    if (damage != xbowcal_damage[n]) {
-      const pl::Vec at = pl::LoadVec(base, prop + pl::kPropPos);
-      REXLOG_INFO("[xbowcal] player {} damage {:.3f} -> {:.3f} ({:+.3f}) at ({:.0f}, {:.0f}, {:.0f})", n,
-                  xbowcal_damage[n], damage, damage - xbowcal_damage[n], at.x, at.y, at.z);
-      xbowcal_damage[n] = damage;
-    }
-  }
-}
-
 void PdNoteGameFrame(uint8_t* base) {
-  PdXbowCalFrame(base);  // TEMP_XBOWCAL
   PdModMenuFrame();  // first: this frame's weapon frames below already see the changes
   PdArenaModsFrame();
   PdCustomInstall(base);

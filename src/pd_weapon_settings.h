@@ -100,7 +100,7 @@ inline const std::vector<Section>& Sections() {
            {"pd_xbow_damage",
             "The blast's damage, less further out (small 0.25, medium 3.5, large 4; 0 = the look's own).",
             true, {"Blast damage", 0, 10, 0.1, ""}},
-           {"pd_xbow_power", "Its bolts' own hit, % (the blast is pd_xbow_explosion).", true, {"Power", 0, 500, 10, "%"}},
+           {"pd_xbow_power", "Its bolts' own hit, % (the blast: pd_xbow_damage and its radii).", true, {"Power", 0, 500, 10, "%"}},
            {"pd_xbow_fire_rate", "How soon it fires again, % (100 = as made; 200 = twice as often).", true, {"Fire rate", 10, 500, 10, "%"}},
            {"pd_xbow_clip", "Its clip, bolts (5 = the crossbow's).", true, {"Clip", 1, 50, 1, ""}},
        }},

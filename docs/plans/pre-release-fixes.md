@@ -112,6 +112,9 @@ that run.
 
 ## After the user's review
 
+**Cleanup done 2026-12-23:** TEMP_XBOWCAL in `tools/debug-bank/pre-release-fixes.cpp`, the
+`xbow-blast` scenario in `tools/debug-bank/pre-release-fixes-scenarios/`; PR to `dev`.
+
 Cleanup (TEMP_XBOWCAL to `tools/debug-bank/pre-release-fixes.cpp`), PR to `dev`. Then the
 friends release: rebase `friends-release-5` on `dev`, drop its settings-revision-2
 migration (the shipped `mod_settings.toml` replaces it), rebuild the ZIP, update the
