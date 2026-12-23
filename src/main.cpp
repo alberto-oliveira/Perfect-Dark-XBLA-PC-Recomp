@@ -5329,7 +5329,8 @@ REXCVAR_DEFINE_BOOL(pd_phantom_wall_sight, true, "PerfectDark", "Phantom: the gh
 REXCVAR_DEFINE_INT32(pd_phantom_orb_speed, 700, "PerfectDark",
                      "Phantom: how fast a Haunt orb flies, units a second (straight; the remote mine's throw: 1300)");
 REXCVAR_DEFINE_STRING(pd_phantom_ghost_view, "xray", "PerfectDark",
-                      "Phantom: how the ghost sees (this PC): xray (in cyan), slayer (the Slayer rocket's picture, in cyan), off");
+                      "Phantom: how the ghost sees: xray (in cyan), slayer (the Slayer rocket's picture, in cyan) or "
+                      "off. Online, the host's");
 REXCVAR_DEFINE_INT32(pd_phantom_xray_range, 1000, "PerfectDark",
                      "Phantom: how far the ghost's X-ray sees through walls, units (this PC; the Chameleon's: 2000)");
 REXCVAR_DEFINE_INT32(pd_phantom_exorcise_width, 200, "PerfectDark",
@@ -5359,16 +5360,18 @@ pd::phantom::Rules PdPhantomOwnRules() {
   r.step_cooldown = float(std::clamp(REXCVAR_GET(pd_phantom_step_cooldown), 0.5, 60.0));
   r.wall_sight = REXCVAR_GET(pd_phantom_wall_sight);
   r.orb_speed = std::clamp(REXCVAR_GET(pd_phantom_orb_speed), 200, 3000);
+  const std::string view = REXCVAR_GET(pd_phantom_ghost_view);
+  r.view = view == "off" ? 0 : view == "slayer" ? 1 : 2;  // anything else: xray
   return r;
 }
 
 void PdPhantomLogRules(const char* who, const pd::phantom::Rules& r) {
   REXLOG_INFO("[phantom] {}: {:.0f} s, {} soul(s) (+{:.0f} s each), speed {}%, punch {:.1f} reach {} blast {}, cloak {}%, "
               "shield {:.1f}, {} orb(s) a pickup, applier kills {}, through doors {}, phase step {} (every {:.1f} s), "
-              "wall sight {}, orbs at {}/s",
+              "wall sight {}, orbs at {}/s, view {}",
               who, r.time, r.souls, r.soul_time, r.speed, r.punch_damage, r.punch_range, r.punch_blast, r.cloak, r.shield,
               r.pickup_orbs, r.applier_kills ? "on" : "off", r.pass_doors ? "on" : "off", r.step, r.step_cooldown,
-              r.wall_sight ? "on" : "off", r.orb_speed);
+              r.wall_sight ? "on" : "off", r.orb_speed, r.view == 0 ? "off" : r.view == 1 ? "slayer" : "xray");
 }
 
 // The host sends its rules; a joined PC uses the host's (as the other custom weapons).
@@ -5383,8 +5386,8 @@ void PdPhantomRulesFrame() {
   // This PC's own look of the rays.
   ph::g_ray_length = float(std::clamp(REXCVAR_GET(pd_phantom_ray_length), 20, 2000));
   ph::g_ray_width = std::clamp(REXCVAR_GET(pd_phantom_ray_width), 50, 2000);
-  const std::string view = REXCVAR_GET(pd_phantom_ghost_view);
-  ph::g_ghost_view = view == "off" ? ph::GhostView::kOff : view == "slayer" ? ph::GhostView::kSlayer : ph::GhostView::kXray;
+  // The ghost's view is a rule: the one in force (the host's online; set at the end of the last frame's call).
+  ph::g_ghost_view = ph::GhostView(ph::g_rules.view);
   ph::g_xray_range = std::clamp(REXCVAR_GET(pd_phantom_xray_range), 200, 20000);
   ph::g_tracer_width = std::clamp(REXCVAR_GET(pd_phantom_exorcise_width), 25, 2000);
   if (netplay::IsHostingSession()) {

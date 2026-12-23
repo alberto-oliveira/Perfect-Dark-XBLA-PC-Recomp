@@ -1,8 +1,10 @@
 # Scenario "phantom-rules", client: logs the host's rules once they arrive. Runs after
 # lobby-client.txt.
 
+cvar pd_phantom_ghost_view xray  # this PC's own setting: the host's must win
 pick 825FA2F8                # Ready
 signal ready-{copy}
 waitmenu none 120
 waitsignal done 1 90
+waitsignal viewback 1 90
 log phantom-rules: END

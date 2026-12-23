@@ -241,7 +241,7 @@ inline const std::vector<Section>& Sections() {
            {"pd_phantom_step_cooldown", "Seconds between the ghost's phase steps.", true, {"Step cooldown", 0.5, 60, 0.5, "s"}},
            {"pd_phantom_wall_sight", "true = the ghost sees the others marked through walls.", true, {"Soul sight"}},
            {"pd_phantom_orb_speed", "How fast a Haunt orb flies, units a second (it flies straight; the remote mine's throw: 1300).", true, {"Orb speed", 200, 3000, 50, ""}},
-           {"pd_phantom_ghost_view", "How the ghost sees (this PC only): xray (the X-ray view, in cyan), slayer (the Slayer rocket's picture, in cyan) or off.", false, {"Ghost view", 0, 0, 0, "", "xray slayer off"}},
+           {"pd_phantom_ghost_view", "How the ghost sees: xray (the X-ray view, in cyan), slayer (the Slayer rocket's picture, in cyan) or off.", true, {"Ghost view", 0, 0, 0, "", "xray slayer off"}},
            {"pd_phantom_xray_range", "How far the ghost's X-ray sees through walls, units (this PC only; the Chameleon's: 2000).", false, {"Ghost X-ray range", 200, 20000, 100, ""}},
            {"pd_phantom_exorcise_width", "The width of Exorcise's cyan tracer, % of the Laser's beam (this PC only).", false, {"Exorcise tracer", 25, 2000, 25, "%"}},
            {"pd_phantom_ray_length", "The length of an orb's ray, units (this PC only).", false, {"Ray length", 20, 2000, 20, ""}},
