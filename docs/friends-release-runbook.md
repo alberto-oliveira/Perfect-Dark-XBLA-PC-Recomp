@@ -97,14 +97,18 @@ missing file) means **STOP**: report the last 40 lines of the log.
 Copy the previous release's test install and extract the new ZIP over it, the same way a
 friend updates. `<OLD>` is the previous version, `<NEW>` the new one. Check first that the
 old install has `Perfect Dark\resources\assets` (an imported game) and that its
-`resources\runtime\version.txt` names `<OLD>`: the mods.4 folder in `F:\share` is empty, and
-the mods.4 install was `F:\share\Perfect-Dark-mods-v0.9.1-full\Perfect-Dark-mods-v0.9.1`.
+`resources\runtime\version.txt` names `<OLD>`. `$old` is the folder that holds
+`Perfect Dark.exe` and `resources`: the mods.4 folder in `F:\share` is empty, and the mods.4
+install is `F:\share\Perfect-Dark-mods-v0.9.1-full\Perfect-Dark-mods-v0.9.1` (its files at
+the top, no `Perfect Dark` folder); the mods.5 install is
+`F:\share\Perfect-Dark-mods-v0.9.1-mods.5\Perfect Dark`.
 
 ```powershell
-$old = 'F:\share\Perfect-Dark-mods-v<OLD>'
+$old = '<the folder holding the old Perfect Dark.exe>'
 $new = 'F:\share\Perfect-Dark-mods-v<NEW>'
 if (Test-Path $new) { throw "$new already exists" }
-Copy-Item -LiteralPath $old -Destination $new -Recurse
+New-Item -ItemType Directory $new | Out-Null
+Copy-Item -LiteralPath $old -Destination "$new\Perfect Dark" -Recurse
 Remove-Item -LiteralPath "$new\Perfect Dark\resources\modpack" -Recurse -Force
 Expand-Archive -LiteralPath "F:\share\Perfect-Dark-Mods-v<NEW>.zip" -DestinationPath $new -Force
 (Get-ChildItem "$new\Perfect Dark\resources\modpack" -Recurse -File).Count
@@ -116,6 +120,8 @@ Select-String -Path "$new\Perfect Dark\resources\userdata\perfect_dark.toml" -Pa
 - The mod pack is deleted before extracting, as friends do: an old install can keep files a
   release no longer ships (the mods.4 install still had mods.2's Remote Turret files).
 - `pd_file_override = true` must be printed.
+- `resources\runtime\mod_settings.toml` must be there (since mods.5): the release's mod
+  settings, which replace the friend's own on the first start.
 
 Tell the user that friends should delete `resources\modpack` before extracting, above all when
 `modpack.txt` dropped a file since the previous release.
