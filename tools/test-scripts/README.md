@@ -211,7 +211,7 @@ current menu, and the selected option of an open dropdown.
     scenarios (`drone-look`, `-mode`, `-walls`, `-shoot`, `-edge`, ...; `give 0x46` gives one
     drone, Change Mode is `btn rb` then `trig`, or `trig` alone with none left) read the
     removed TEMP lines and are kept in `tools/debug-bank/drone-scenarios/`.
-- Charge Dart Rifle (0x48, `src/pd_dart.h`; docs/plans/charge-dart.md), all with 2 copies and
+- Charge Dart Rifle (0x48, `src/pd_dart.h`; docs/plans/charge-dart.md), with 2 copies and
   `-ExtraArgs pd_file_override`, with make_dart.py's files installed:
   - `dart-handson`: no simulants; everyone gets the rifle, a SuperDragon, a Shredder and a
     Chameleon, and plays by hand (what to look at is at the top of its host.txt).
@@ -359,6 +359,10 @@ current menu, and the selected option of an open dropdown.
 
 `face` and `tp near` also take a simulant, written `bot0` .. `bot7` (the host's order;
 joined PCs list simulants in another order).
+
+The Charge Dart Rifle's development scenarios (base, charge, stun, levels, coil, simulants, host
+rules, model, strafing) need its debug code back: they are in
+`tools/debug-bank/charge-dart-scenarios/`.
 
 The Shredder's development scenarios (shells and functions, reload, bounces, the split, look,
 flash, model, simulants) need its debug code back: they are in

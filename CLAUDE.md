@@ -201,6 +201,7 @@ This file describes the workflow for perfect dark modding using Claude Code. Som
 - Same testing rules as the aim sensitivity mod: Claude builds, runs test copies and scripted scenarios without asking, commits each step once its scripted test passes, and goes through the steps without waiting for me. All my hands-on tests come at the end, before cleanup and the PR.
 - That PC has 6 GB of RAM: 2 copies, 3 build jobs, no build while copies run.
 - Before a run, Claude checks the `perfect_dark` processes' start times and closes only its own copies (I may be playing).
+- Done 2026-12-25: hands-on tests OK, cleanup (TEMP_DART to `tools/debug-bank/charge-dart.cpp`, its scenarios to `tools/debug-bank/charge-dart-scenarios/`) and PR to `dev`.
 
 ## Ground-rules
 

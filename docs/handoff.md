@@ -15,10 +15,10 @@ clone). Snapshot of 2026-12-24, `dev` at 14f52d3 (PRs #44 and #45).
 
 | Item | State | Next action |
 |---|---|---|
-| `dev` | Everything merged, up to the Shredder (PR #45). No mod is in progress | Ask the user what is next (ideas in section 10); new mods branch from `dev` |
+| `dev` | Everything merged, up to the Charge Dart Rifle (PR #48). No mod is in progress | Ask the user what is next (ideas in section 10); new mods branch from `dev` |
 | Tower map (branch `tower`, 11 commits not in `dev`) | Parked by the user, playable. Holds fixes to the map tools that `dev` lacks (section 9, Maps) | Only if the user resumes it |
 | Remote Turret (branch `remote-turret`, 7 commits not in `dev`) | On hold: engine limits on sloped surfaces | Only if the user resumes it |
-| Friends release | `0.9.1-mods.5` sent 2026-12-23. It lacks Gemini, the Shredder (it still has the Carom LX) and the texture fix 82b76a7 (custom textures drawn 8-16 rows off) | Next release: `docs/friends-release-runbook.md` |
+| Friends release | `0.9.1-mods.5` sent 2026-12-23. It lacks Gemini, the Shredder (it still has the Carom LX), the Charge Dart Rifle and the texture fix 82b76a7 (custom textures drawn 8-16 rows off) | Next release: `docs/friends-release-runbook.md` |
 
 ## 2. Setting up another machine
 
@@ -52,7 +52,7 @@ Prefer passing arguments. If a script must change, make it look for both paths, 
 | What | Needed for | How to get it |
 |---|---|---|
 | `game/` (the user's own extracted package, 272 MB) | building at all (`default.xex`) and running | **Best: copy the main PC's `game/` folder**, it includes the next two rows. Otherwise `tools/Extract-STFS.ps1` |
-| `game/DataFiles/override/` | custom weapon models, faces, outfits | in the copy; or `resources\modpack` of the mods.5 friends ZIP (without Gemini and the Shredder); or run the `tools/models/make_*.py --install` scripts (need `pd-unpack`, some need Blender). Faces can't be rebuilt from git |
+| `game/DataFiles/override/` | custom weapon models, faces, outfits | in the copy; or `resources\modpack` of the mods.5 friends ZIP (without Gemini, the Shredder and the Charge Dart Rifle); or run the `tools/models/make_*.py --install` scripts (need `pd-unpack`, some need Blender). Faces can't be rebuilt from git |
 | `game/DataFiles/custom_maps/` (`atrium`, `spires`) | custom arenas | in the copy; or `tools/maps/export.py` (README there) |
 | `generated/` | building | the codegen step |
 | `pd-unpack/` (797 MB) | model, map and face tools | `tools/models/README.md`, "pdunpack" commands |
@@ -189,7 +189,7 @@ All merged into `dev`. "Bank" = its debug code is in `tools/debug-bank/`.
 | Handicaps (#2, #17) | per player, online, 25-step sliders; optional N64 poison | `pd_handicap.h`; bank |
 | Solo stages (#3, #36) | Villa, Chicago, Area 51, Carrington Institute as arenas (built from the solo setup) | `pd_stages.h`, `pd_stage_layouts.h` |
 | Test pipeline (#4) | scripted copies | `tools/test-scripts/` |
-| Detonator Crossbow (#5), Carom LX (#7, #9; replaced by the Shredder, #45), Chronos (#11), Chameleon (#12), Swap Mine (#20), Longshot (#22), Phantom (#35), Drone (#39), Gemini (#43), Shredder (#45) | custom weapons | own header each; `docs/research/custom-weapons.md`; plans for the last four |
+| Detonator Crossbow (#5), Carom LX (#7, #9; replaced by the Shredder, #45), Chronos (#11), Chameleon (#12), Swap Mine (#20), Longshot (#22), Phantom (#35), Drone (#39), Gemini (#43), Shredder (#45), Charge Dart Rifle (#48) | custom weapons | own header each; `docs/research/custom-weapons.md`; plans for the last five |
 | Custom gun models (#8) | Blender to game, loose files, texture slots | `pd_file_override.h`; `docs/research/gun-models.md`, `tools/models/README.md` |
 | Friends release (#13, #23, #26, #42) | private ZIP, updates off, MODS page | `packaging/`; `docs/friends-release*.md` |
 | Weapon fixes and tuning (#14), simulants use custom guns (#15) | | `pd_weapon_tuning.h`, `pd_chr.h` |
@@ -202,7 +202,7 @@ All merged into `dev`. "Bank" = its debug code is in `tools/debug-bank/`.
 | Atmospheres (#36), lighting (#40) | Dusk/Night/Blackout/Fog; stage looks, ambient occlusion, shadow lift, baked maps | `pd_atmosphere.h`, `pd_lighting.h`; `docs/research/lighting.md` |
 | Mechanics probes (#37) | **parked parts for future weapons**: launch a player, zones, status effects, size, chain hits, smoke, sounds, door seals, radar decoys, homing | only in the bank (`mechanics-probes/`, last in place at 129e86c); `docs/research/mechanics-probes.md` |
 
-**Recipe for a new custom weapon:** pick the base for how it *behaves* and the look for its skeleton -> row in `kList` -> own function copies -> rules blob + `pd_weapon_settings.h` rows + `packaging/mod_settings.toml` if the release differs -> effects -> model (`make_<name>.py`, `packaging/modpack.txt` lines) -> simulants (`BotAs...`/`BotNever` in the registry) -> hands-on scenario. Gemini and the Shredder are the most complete recent examples.
+**Recipe for a new custom weapon:** pick the base for how it *behaves* and the look for its skeleton (the base's flags come along: clear 0x8 one-handed and 0x1000 pairs for a two-handed gun) -> row in `kList` -> own function copies -> rules blob + `pd_weapon_settings.h` rows + `packaging/mod_settings.toml` if the release differs -> effects -> model (`make_<name>.py`, `packaging/modpack.txt` lines) -> simulants (`BotAs...`/`BotNever` in the registry) -> hands-on scenario. Gemini and the Shredder are the most complete recent examples.
 
 ## 9. Traps that cost us time
 

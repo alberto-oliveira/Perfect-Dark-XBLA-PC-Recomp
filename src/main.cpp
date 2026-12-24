@@ -9521,17 +9521,8 @@ REXCVAR_DEFINE_INT32(pd_dart_beam_width, 100, "PerfectDark", "Charge Dart Rifle:
 REXCVAR_DEFINE_INT32(pd_dart_beam_jagged, 100, "PerfectDark", "Charge Dart Rifle: how jagged its beams are, %");
 REXCVAR_DEFINE_INT32(pd_dart_beam_time, 100, "PerfectDark", "Charge Dart Rifle: how long its beams are seen, % (100 = 0.35 seconds)");
 REXCVAR_DEFINE_INT32(pd_dart_glow, 100, "PerfectDark", "Charge Dart Rifle: how much it glows as it charges, %");
-// TEMP_DART: debug settings (moved to tools/debug-bank/charge-dart.cpp at cleanup).
-REXCVAR_DEFINE_BOOL(pd_temp_dart_log, false, "PerfectDark", "TEMP_DART: log the charge, hits, stuns and ticks");
-REXCVAR_DEFINE_INT32(pd_temp_dart_level, 0, "PerfectDark", "TEMP_DART: every shot is of this level (0 = as charged)");
-REXCVAR_DEFINE_INT32(pd_temp_dart_self, 0, "PerfectDark", "TEMP_DART: a hit of this level on this PC's player, once");
-REXCVAR_DEFINE_BOOL(pd_temp_dart_shield, false, "PerfectDark", "TEMP_DART: a full shield and the cloak for this PC's player, once");
-REXCVAR_DEFINE_BOOL(pd_temp_dart_joints, false, "PerfectDark", "TEMP_DART: log where the held gun's moving parts are during a reload");
-REXCVAR_DEFINE_BOOL(pd_temp_dart_hold, false, "PerfectDark", "TEMP_DART: shots stay on screen, for pictures");
 
 namespace {
-bool DartLog() { return REXCVAR_GET(pd_temp_dart_log); }  // TEMP_DART
-
 bool dart_hosting = false;
 pd::dart::Rules dart_sent;
 uint32_t dart_poll_frames = 0;
@@ -9681,14 +9672,7 @@ uint32_t PdDartTrigger(uint8_t* base, uint32_t trigger) {
     return loaded > 0 ? 0 : trigger;  // empty: the gun's own way to reload
   }
   da::g_coil.held = false;
-  const int was = da::g_charge.level;
-  const bool press = da::ChargeTrigger(trigger != 0, idle, loaded, pd::phantom::g_dt60);
-  if (DartLog() && da::g_charge.level != was) {
-    REXLOG_INFO("[dart] charge level {} -> {}{} (held {:.2f} s, {} cells)", was, da::g_charge.level,
-                press ? ", fires" : "", da::g_charge.held60 / 60.0f, loaded);
-  }
-  if (press && REXCVAR_GET(pd_temp_dart_level) > 0) da::g_fired_level = std::min(REXCVAR_GET(pd_temp_dart_level), 5);
-  return press ? 1 : 0;
+  return da::ChargeTrigger(trigger != 0, idle, loaded, pd::phantom::g_dt60) ? 1 : 0;  // 1 = one press, to fire
 }
 
 // The walk step (0x820F4498, r3 = its input): a stunned player's is empty.
@@ -9749,7 +9733,6 @@ void PdDartShot(PPCContext& ctx, uint8_t* base, uint32_t player, uint32_t hand) 
   m.a = pl::LoadVec(base, hand + rico::kHandMuzzlePos);
   if (PdDroneDist(m.a, eye) > 200.0f) m.a = {eye.x + dir.x * 40.0f, eye.y + dir.y * 40.0f, eye.z + dir.z * 40.0f};
   m.b = pl::LoadVec(base, hand + rico::kHandHitPos);
-  if (DartLog()) REXLOG_INFO("[dart] I fire level {}: {} -> {} cells", level, loaded, left);
   PdDartSend(ctx, base, m);
 }
 
@@ -9787,10 +9770,9 @@ void PdDartHit(PPCContext& ctx, uint8_t* base, const std::string& who, float dam
   const uint32_t chr = PdGeminiChr(base, who);
   if (!chr || damage <= 0.0f) return;
   const float shield = std::max(0.0f, LoadF32(base, chr + pd::gemini::kChrShield));
-  const float taken = std::min(shield, damage), before = PdGeminiReadLife(base, who).value;
+  const float taken = std::min(shield, damage);
   if (taken > 0.0f) PdDartSetShield(ctx, base, chr, shield - taken);
   PdDartHurt(ctx, base, who, damage - taken, by);
-  if (DartLog()) REXLOG_INFO("[dart] {:.2f} damage to {}: shield {:.2f} -> {:.2f}, life {:.3f} -> {:.3f}", damage, who, shield, shield - taken, before, PdGeminiReadLife(base, who).value);
 }
 
 void PdDartSetShield(PPCContext& ctx, uint8_t* base, uint32_t chr, float shield) {
@@ -9824,7 +9806,6 @@ void PdDartShortCircuit(PPCContext& ctx, uint8_t* base, const std::string& who) 
     sub_82108B90(call, base);  // chr_uncloak_temporarily
   }
   if (me) da::g_static60 = da::g_rules.short_static * 60.0f;
-  if (DartLog()) REXLOG_INFO("[dart] short circuit on {}: shield {:.2f} -> {:.2f}, cloaked {}", who, shield, left, cloaked);
 }
 
 // Is there a wall between two points?
@@ -9894,12 +9875,6 @@ void PdDartHits(PPCContext& ctx, uint8_t* base) {
   }
 }
 
-// TEMP_DART: this PC's player's clip, to see whether a stunned one's shots were held back.
-std::string DartMyClip(const uint8_t* base) {
-  const uint32_t player = pd::player::Player(base, 0);
-  return player ? fmt::format(" (my clip {})", GuestU32(base, player + pd::custom::kPlayerHands + pd::dart::kHandLoadedAmmo)) : "";
-}
-
 // One message, on every PC (the sender handles its own too).
 void PdDartHandle(PPCContext& ctx, uint8_t* base, const pd::dart::Message& m) {
   namespace da = pd::dart;
@@ -9908,12 +9883,10 @@ void PdDartHandle(PPCContext& ctx, uint8_t* base, const pd::dart::Message& m) {
     da::g_shots.push_back({from, to, m.level, da::g_look.beams[m.level - 1], 0.0f, uint32_t(m.number) * 7919u + 1u, mine});
   };
   if (m.kind == da::kCharging) {
-    if (DartLog()) REXLOG_INFO("[dart] {} charges: level {}", m.owner, m.level);
     if (m.level > 0) da::g_charging[m.owner] = m.level;
     else da::g_charging.erase(m.owner);
     if (m.level > 0) PdGeminiSoundAt(ctx, base, pd::gemini::kSoundEcho, m.owner);
   } else if (m.kind == da::kShot && m.level > 0) {
-    if (DartLog()) REXLOG_INFO("[dart] {} fires level {}", m.owner, m.level);
     da::g_charging.erase(m.owner);
     beams(m.a, m.b, PdGeminiNumber(base, m.owner) == 0);
   } else if (m.kind == da::kRing) {
@@ -9923,18 +9896,12 @@ void PdDartHandle(PPCContext& ctx, uint8_t* base, const pd::dart::Message& m) {
     if (m.who.empty()) da::g_coils.erase(m.owner);
     else da::g_coils[m.owner] = m.who;
     if (!m.who.empty()) PdGeminiSoundAt(ctx, base, pd::gemini::kSoundShock, m.who);  // it bites
-    if (DartLog()) REXLOG_INFO("[dart] {}'s coil: {}", m.owner, m.who.empty() ? "off" : "on " + m.who);
   } else if (m.kind == da::kHit && m.level > 0) {
     pd::player::Vec chest;
     if ((m.flags & da::kFlagArc) && PdGeminiChest(base, m.who, &chest)) beams(m.a, chest);
     const bool runs = PdGeminiRuns(base, m.who), alive = PdPhantomAlive(base, PdGeminiNumber(base, m.who));
     const bool stunned = alive && da::StartStun(m.who, m.level);
     if (stunned) PdGeminiSoundAt(ctx, base, pd::gemini::kSoundShock, m.who);
-    if (DartLog()) {
-      REXLOG_INFO("[dart] {} hits {} with level {}{}: {}{}{}", m.owner, m.who, m.level,
-                  m.flags & da::kFlagArc ? " (arc)" : m.flags & da::kFlagBurst ? " (burst)" : "",
-                  stunned ? "stunned" : "not stunned", runs ? ", run here" + DartMyClip(base) : "", alive ? "" : ", dead already");
-    }
     if (!runs || !alive || m.flags) return;  // an arc or a burst only stuns
     const int i = m.level - 1;
     if (da::g_rules.short_level > 0 && m.level >= da::g_rules.short_level) PdDartShortCircuit(ctx, base, m.who);
@@ -9954,7 +9921,6 @@ void PdDartAilments(PPCContext& ctx, uint8_t* base, float dt60) {
     const bool was = s.left60 > 0.0f;
     if (was) s.left60 = std::max(0.0f, s.left60 - dt60);
     else s.immune60 -= dt60;
-    if (DartLog() && (was && (s.left60 <= 0.0f || !alive))) REXLOG_INFO("[dart] {} is free{}{}", it->first, alive ? "" : " (died)", DartMyClip(base));
     it = !alive || (s.left60 <= 0.0f && s.immune60 <= 0.0f) ? da::g_stuns.erase(it) : std::next(it);
   }
   for (auto it = da::g_poisons.begin(); it != da::g_poisons.end();) {
@@ -9964,9 +9930,7 @@ void PdDartAilments(PPCContext& ctx, uint8_t* base, float dt60) {
     if (p.ticks > 0 && (p.next60 -= dt60) <= 0.0f) {
       p.next60 += 60.0f;
       --p.ticks;
-      const float before = PdGeminiReadLife(base, who).value;
       PdDartHurt(ctx, base, who, p.damage, p.by);
-      if (DartLog()) REXLOG_INFO("[dart] poison on {}: {:.3f} -> {:.3f}, {} left", who, before, PdGeminiReadLife(base, who).value, p.ticks);
     }
     it = p.ticks <= 0 ? da::g_poisons.erase(it) : std::next(it);
   }
@@ -10026,9 +9990,8 @@ void PdDartCoilTick(PPCContext& ctx, uint8_t* base, float dt60, int number, pd::
   const std::string me = PdGeminiName(base, number);
   const uint32_t player = simulant ? 0 : pl::Player(base, 0), my_chr = PdGeminiChr(base, me);
   const uint32_t aibot = simulant && my_chr ? pd::chr::AibotOf(base, my_chr) : 0;
-  const auto let_go = [&](const char* why) {
+  const auto let_go = [&] {
     if (c.target.empty()) return;
-    if (DartLog()) REXLOG_INFO("[dart] {}'s coil off {}: {} ({:.2f} s, {} ticks)", me, c.target, why, c.on60 / 60.0f, c.ticks);
     c = {c.held};
     da::Message m;
     m.kind = da::kCoilOn;
@@ -10037,7 +10000,7 @@ void PdDartCoilTick(PPCContext& ctx, uint8_t* base, float dt60, int number, pd::
   };
   const uint32_t weapon = aibot ? pl::LoadU32(base, aibot + pd::chr::kAibotWeapon) : player ? base[player + pd::custom::kPlayerWeapon] : 0;
   if (!my_chr || !PdPhantomAlive(base, number) || weapon != da::kWeapon) c.held = false;
-  if (!c.held) return let_go("released");
+  if (!c.held) return let_go();
   const uint32_t my_prop = pd::chr::PropOfChr(base, my_chr);
   const pl::Vec eye = pl::LoadVec(base, my_prop + pl::kPropPos);
   const pl::Vec look = simulant ? pl::Vec{} : pl::LoadVec(base, player + pl::kCamLook);
@@ -10076,11 +10039,11 @@ void PdDartCoilTick(PPCContext& ctx, uint8_t* base, float dt60, int number, pd::
     PdDartSend(ctx, base, m);
     return;
   }
-  if (!where(c.target, &at, &dist, &off)) return let_go("dead or gone");
-  if (dist > float(da::g_rules.coil_break_range)) return let_go("too far");
-  if (off > float(da::g_rules.coil_break_angle)) return let_go("off the sight");
+  if (!where(c.target, &at, &dist, &off)) return let_go();  // dead or gone
+  if (dist > float(da::g_rules.coil_break_range)) return let_go();
+  if (off > float(da::g_rules.coil_break_angle)) return let_go();
   c.hidden60 = PdDartWall(ctx, base, eye, at) ? c.hidden60 + dt60 : 0.0f;
-  if (c.hidden60 > da::g_rules.coil_break_wall * 60.0f) return let_go("behind a wall");
+  if (c.hidden60 > da::g_rules.coil_break_wall * 60.0f) return let_go();
   c.on60 += dt60;
   if ((c.next60 -= dt60) > 0.0f) return;
   c.next60 += 60.0f / float(da::g_rules.coil_rate);
@@ -10088,7 +10051,7 @@ void PdDartCoilTick(PPCContext& ctx, uint8_t* base, float dt60, int number, pd::
   const int loaded = int(pl::LoadU32(base, clip));
   if (loaded <= 0) {
     c.held = false;  // a simulant goes on to its next shot (a player's is asked for again each frame)
-    return let_go("no cells");
+    return let_go();
   }
   if (c.ticks++ % da::g_rules.coil_ticks_cell == 0) pl::StoreU32(base, clip, uint32_t(loaded - 1));
   const float damage = da::CoilDamage(c.on60);
@@ -10096,7 +10059,6 @@ void PdDartCoilTick(PPCContext& ctx, uint8_t* base, float dt60, int number, pd::
   const float had = std::max(0.0f, pl::LoadF32(base, my_chr + pd::gemini::kChrShield));
   const float has = std::max(had, std::min(da::g_rules.coil_shield, had + damage * float(da::g_rules.coil_leech) / 100.0f));
   if (has > had) PdDartSetShield(ctx, base, my_chr, has);
-  if (DartLog()) REXLOG_INFO("[dart] {}'s coil tick {} on {}: {:.3f}, own shield {:.3f} -> {:.3f}, {} cells", me, c.ticks, c.target, damage, had, has, int(pl::LoadU32(base, clip)));
 }
 
 // The coil's sound, on every PC: the buzz of the Laser's stream, for as long as a coil is on. As the
@@ -10135,7 +10097,6 @@ void PdDartCoilSounds(PPCContext& ctx, uint8_t* base) {
       }
     }
     ctx = saved;
-    if (DartLog()) REXLOG_INFO("[dart] {}'s coil sound {}: handle {:08X} -> {:08X}", who, on ? "on" : "off", sound, pl::LoadU32(base, handle));
   }
 }
 
@@ -10162,7 +10123,6 @@ void PdDartBotsTick(PPCContext& ctx, uint8_t* base, float dt60) {
     if (b.fired) {  // what next: one time in four the coil (level 0), else what the clip can pay for
       b.fired = false;
       b.level = std::rand() % 4 ? da::LevelOf(float(std::rand() % (int(da::g_rules.charge[4] * 60.0f) + 60)), int(pd::player::LoadU32(base, aibot + pd::chr::kAibotLoadedAmmo))) : 0;
-      if (DartLog()) REXLOG_INFO("[dart] {} goes for {}", PdGeminiName(base, 8 + n), b.level ? fmt::format("level {}", b.level) : "the coil");
     }
     const bool charging = holds && !b.coil.held && b.since60 < 480.0f;  // not one that has no one to shoot
     const auto stun = da::g_stuns.find(PdGeminiName(base, 8 + n));
@@ -10232,21 +10192,6 @@ void PdDartTick(PPCContext& ctx, uint8_t* base) {
     }
     told_level = da::g_charge.level;
   }
-  if (const int level = REXCVAR_GET(pd_temp_dart_self); level > 0) {  // TEMP_DART
-    REXCVAR_SET(pd_temp_dart_self, 0);
-    da::Message m;
-    m.kind = da::kHit;
-    m.level = std::min(level, 5);
-    m.owner = m.who = PdGeminiName(base, 0);
-    PdDartSend(ctx, base, m);
-  }
-  if (REXCVAR_GET(pd_temp_dart_shield)) {  // TEMP_DART
-    REXCVAR_SET(pd_temp_dart_shield, false);
-    const uint32_t player = pl::Player(base, 0);
-    PdDartSetShield(ctx, base, PdGeminiChr(base, PdGeminiName(base, 0)), 8.0f);
-    pl::StoreU32(base, player + pd::cham::kPlayerDevices, pl::LoadU32(base, player + pd::cham::kPlayerDevices) | 0x40u);
-    REXLOG_INFO("[dart] test: a full shield and the cloak on");
-  }
   PdDartHits(ctx, base);
   PdDartCoilTick(ctx, base, dt60, 0, da::g_coil);
   PdDartBotsTick(ctx, base, dt60);
@@ -10255,7 +10200,7 @@ void PdDartTick(PPCContext& ctx, uint8_t* base) {
   inbox.swap(da::g_inbox);
   for (const da::Message& m : inbox) PdDartHandle(ctx, base, m);
   PdDartAilments(ctx, base, dt60);
-  if (!REXCVAR_GET(pd_temp_dart_hold)) for (da::Shot& s : da::g_shots) s.age60 += dt60;
+  for (da::Shot& s : da::g_shots) s.age60 += dt60;
   for (da::Ring& r : da::g_rings) r.age60 += dt60;
   std::erase_if(da::g_shots, [](const da::Shot& s) { return s.age60 >= da::kShot60 * da::g_look.time; });
   std::erase_if(da::g_rings, [](const da::Ring& r) { return r.age60 >= da::kRing60; });
@@ -10447,27 +10392,6 @@ rico::Vec DartGunPoint(float x, float y, float z) {
   return g.body[3] + g.body[0] * (x * 10.0f) + g.body[1] * ((y - 9.69f) * 10.0f) + g.body[2] * ((z - 3.26f) * 10.0f);
 }
 
-// TEMP_DART: the held gun's moving parts during a reload, in the gun's own (mesh) coordinates. Its
-// matrices (hand+912, one per joint) are 4x4 floats with the position in the last row; joint 33 is
-// the gun's body, whose place in the mesh is (0, 9.69, 3.26). The mesh's units are 10 of theirs.
-void DartLogJoints(const uint8_t* base, uint32_t hand) {
-  const uint32_t matrices = GuestU32(base, hand + 912);
-  if (!matrices || GuestU32(base, hand + 1540) != 1) return;  // hand state 1 = reloading
-  const auto row = [&](uint32_t joint, uint32_t r) { return RicoLoadVec(base, matrices + joint * 64 + r * 16); };
-  const auto dot = [](rico::Vec a, rico::Vec b) { return a.x * b.x + a.y * b.y + a.z * b.z; };
-  std::string text;
-  for (const uint32_t joint : {47u, 43u, 44u}) {
-    const rico::Vec d = row(joint, 3) - row(33, 3);
-    float in_gun[3];
-    for (uint32_t r = 0; r < 3; ++r) in_gun[r] = dot(d, row(33, r)) / std::max(dot(row(33, r), row(33, r)), 1e-9f) / 10.0f;
-    const auto turn = [&](uint32_t r) {
-      return dot(row(joint, r), row(33, r)) / std::max(rico::Length(row(joint, r)) * rico::Length(row(33, r)), 1e-9f);
-    };
-    text += fmt::format("  {}: {:.1f} {:.1f} {:.1f} turned {:.2f} {:.2f} {:.2f}", joint, in_gun[0], in_gun[1] + 9.69f,
-                        in_gun[2] + 3.26f, turn(0), turn(1), turn(2));
-  }
-  REXLOG_INFO("[dart] joints frame {}{}", GuestU32(base, pd::player::kLevelFrames), text);
-}
 // One set of beams: every beam's glow, then every beam's white core.
 uint32_t DartBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl, uint32_t texture, rico::Vec camera,
                    const std::vector<std::vector<rico::Vec>>& lines, uint32_t rgb, float width, float alpha) {
@@ -10500,7 +10424,6 @@ uint32_t PdDartRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   const uint32_t player = pl::LoadU32(base, pl::kGVars + 1188);
   const bool held = player && base[player + rico::kPlayerWeapon] == da::kWeapon;
   if (held && player == pl::Player(base, 0)) DartNoteGun(base, player);
-  if (held && REXCVAR_GET(pd_temp_dart_joints)) DartLogJoints(base, player + pd::custom::kPlayerHands);  // TEMP_DART
   if (!held && da::g_shots.empty() && da::g_rings.empty() && da::g_stuns.empty() && da::g_coils.empty() &&
       da::g_charging.empty()) {
     return gdl;

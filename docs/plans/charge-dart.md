@@ -162,7 +162,7 @@ the intake goes there.
 
 ## Findings (2026-12-25)
 
-Steps 0-10 are done and their scripted tests pass. Left: the user's hands-on (`dart-handson`), then fixes, cleanup and the PR.
+All steps are done: the scripted tests pass, both hands-on tests were OK, the debug code is in `tools/debug-bank/charge-dart.cpp`, and the PR is #48.
 
 - **The walk hook** goes on the call itself, 0x820F4498: a hook runs before the instruction at its address, and 0x820F4494 still sets r3. Stick turning is at movedata +160/+164, not only +112.
 - **A level's damage is dealt by the victim's PC.** The game doubles a hit in the body and a hit message can't carry a kill, so the shot itself only touches (0.03).
