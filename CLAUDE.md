@@ -2,6 +2,11 @@
 
 This file describes the workflow for perfect dark modding using Claude Code. Some instructions within this file may contradict the current project memory; since this file is more recent, update the memory to consider changes in workflow.
 
+## Starting on a new machine, or with no memory
+
+- Read `docs/handoff.md` first: state of the work, machine setup, map of the code, IDs in use, lessons. Addresses are in `docs/research/re-findings.md` (grep it, don't read it whole).
+- If something in them turns out wrong or out of date, fix it in the same PR.
+
 ## General Instructions
 - Every mod will start with a thorough planning.
 - The initial planning stage should try to anticipate all in-game testing that will be carried-out by me; however, I understand that new tests may be needed as development proceeds.
