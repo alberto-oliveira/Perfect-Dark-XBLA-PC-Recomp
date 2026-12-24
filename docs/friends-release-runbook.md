@@ -143,7 +143,11 @@ Tell the user:
 - the ZIP path (`F:\share\Perfect-Dark-Mods-v<NEW>.zip`), its size and SHA256 (from the log)
 - the test install: `F:\share\Perfect-Dark-mods-v<NEW>\Perfect Dark\Perfect Dark.exe`
 - the test to run: start it, check that Settings shows the new version, then host from the
-  dev build and join from the test install (2 players). Close the test install when done:
+  dev build and join from the test install (2 players). On the same PC the test install needs
+  its own address: `net_address = "127.0.0.2"` in its `resources\userdata\perfect_dark.toml`
+  (the dev host is `127.0.0.1`), set before both copies start (a host started while the other
+  copy had no address can fail the join: restart the host), then Join Match > Direct Connect
+  to `127.0.0.1`. Close the test install when done:
   its exe is `Perfect Dark.exe`, so `Stop-Process -Name perfect_dark` doesn't close it, and
   a stray copy blocks the dev host's ports 1000/1001.
 - anything friends must do by hand (delete `resources\modpack` before extracting; client-side
