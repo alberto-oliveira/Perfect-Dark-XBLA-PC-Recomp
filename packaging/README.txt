@@ -12,15 +12,16 @@ THIS IS A MODDED BUILD
 
 This copy was made by a friend and sent to you privately. It adds mods to the
 port: new custom weapons with their own models (the Detonator Crossbow, the
-Carom LX, Chronos, the Chameleon, the Swap Mine and the Longshot sniper
-rifle), two new arenas (the Atrium and Spires, in the Arena list's "Custom
-Maps" group), handicaps, smarter simulants (they sidestep, retreat, fight
-back and can lose track of you), ragdolls (characters who die fall as limp
-bodies), simulants you can name, tune and save, any head on any body, solo
-missions as multiplayer arenas and more. The custom gun models, maps and any
-photo faces are in resources\modpack; the models are made from the game's
-own and the faces are of real people, so please do not upload or pass on
-this ZIP. Everyone in a match needs the same version (shown in the setup
+Carom LX, Chronos, the Chameleon, the Swap Mine, the Longshot sniper rifle,
+the Phantom and the Drone), two new arenas (the Atrium and Spires, in the
+Arena list's "Custom Maps" group), map atmospheres (dusk, night, blackout,
+fog), handicaps, smarter simulants (they sidestep, retreat, fight back and
+can lose track of you), ragdolls (characters who die fall as limp bodies),
+simulants you can name, tune and save, any head on any body, photo faces and
+new outfits, solo missions as multiplayer arenas, lighting options and more.
+The custom gun models, maps, faces and outfits are in resources\modpack; the
+models are made from the game's own and the faces are of real people, so
+please do not upload or pass on this ZIP. Everyone in a match needs the same version (shown in the setup
 window and in the game's Settings).
 
   - The mods' options are on the MODS page of the setup window (click MODS
@@ -31,6 +32,8 @@ window and in the game's Settings).
     again later, hold Shift while opening "Perfect Dark.exe".
   - In the game, F8 opens MOD SETTINGS: the custom weapons' and simulants'
     settings, changed during a match (see MOD SETTINGS below).
+  - F9 opens ARENA MODIFIERS: the map atmosphere and the Stage Looks, set
+    by the host (see ARENA MODIFIERS below).
   - It does not update itself. For a new version, ask whoever sent it to you
     and extract the new ZIP over this folder: your imported game data, saves
     and settings are kept.
@@ -240,6 +243,12 @@ DISPLAY
   without losing the shadows above it. Each is Off, Light, Normal or Heavy,
   both start Off, and changes apply at once.
 
+  Ambient Occlusion (Off, Low or High) and Shadow Lift (Off, Light, Normal or
+  Heavy), also in Settings > Graphics, are this PC's own: Ambient Occlusion
+  shades corners and creases a little, Shadow Lift raises the darkest tones
+  so dark rooms are easier to see. Both start Off and leave scopes, night
+  vision and the menus alone.
+
   F12 saves a screenshot to resources\userdata\screenshots.
 
   The graphics API is chosen automatically: Direct3D 12 on NVIDIA cards,
@@ -296,6 +305,18 @@ MOD SETTINGS (F8)
   Another key: set
   pd_mod_menu_key = "F8" in resources\userdata\perfect_dark.toml to F1-F12
   (not F4, F7, F9 or F12), a letter or a digit ("" turns it off).
+
+ARENA MODIFIERS (F9)
+  F9 opens a panel, in the menus, the lobby or a match, that the host uses
+  to set the look of the arena:
+    Time         Normal, Dusk or Night (with its own sky)
+    Lights       Normal or Blackout (the rooms go dark; gunfire lights them
+                 up for a moment)
+    Fog          Off or On, and how thick it is (10-100%)
+    Stage Looks  Classic (the game's own) or Enhanced (a far haze in the
+                 sky's colour, used only with no atmosphere on)
+  Time, Lights and Fog can each be Random: a new pick for every match. The
+  host's choice counts for everyone in the match.
 
 LEADERBOARDS
   Leaderboards on the main menu shows your own times and scores: an overall
@@ -395,10 +416,14 @@ MULTIPLAYER
   simulants count. Saved simulants and squads are in simulants.toml in
   resources\userdata.
 
-  Photo faces: whoever made this copy may have added faces of your group.
-  They are the last heads in every head carousel, after the game's own, and
-  need the "custom gun models" option (MODS page). Everyone in a match needs
-  the same copy, or the others see a plain head instead.
+  Photo faces: this copy adds faces made from photos. They are the last
+  heads in every head carousel, after the game's own, and need the "custom
+  gun models" option (MODS page). Everyone in a match needs the same copy,
+  or the others see a plain head instead.
+
+  Outfits: new bodies (the Judge and the Navy, Grey and Tan Suits) at the end
+  of the body carousel, each with its own first-person hands. They need the
+  same option, and everyone in a match needs the same copy.
 
   Optional settings in resources\userdata\perfect_dark.toml:
     pd_mix_heads               any head with any body (default: true)
