@@ -31,6 +31,7 @@
 #include "pd_ragdoll.h"         // ragdolls
 #include "pd_sim_profiles.h"    // character customization: simulant names
 #include "pd_drone.h"            // the Drone
+#include "pd_gemini.h"           // Gemini
 #include "pd_net_msg.h"         // the custom network message
 
 // main.cpp
@@ -1186,7 +1187,13 @@ void PdHookCustomObjectColour(PPCRegister& r3, PPCRegister& r4) {
   const uint32_t prop = r3.u32;
   if (!prop) return;
   uint32_t tint, strength;
-  if (base[prop] == 6) {  // prop type 6 = a player: the chr renderer calls this too
+  const auto bound = base[prop] == 6 || base[prop] == 3  // a player or a simulant, bound or marked by Gemini
+                         ? pd::gemini::g_tints.find(pd::custom::LoadU32(base, prop + 4))
+                         : pd::gemini::g_tints.end();
+  if (bound != pd::gemini::g_tints.end()) {
+    tint = bound->second.colour;
+    strength = bound->second.strength;
+  } else if (base[prop] == 6) {  // prop type 6 = a player: the chr renderer calls this too
     // A player this PC sees slowed by the Slow Gun (pd_slow.h, "Who is slowed").
     if (pd::slow::g_player_tint == pd::custom::kNoTint) return;
     const int player = pd::crossbow::PlayerOfProp(base, prop);
@@ -1296,6 +1303,17 @@ void PdHookRicoBeamColour(PPCRegister& r25, PPCRegister& r29, PPCRegister& f29) 
     base[r25.u32 + 3] = 0xFF;
     const int i = int((r29.u32 - dr::g_beam_pool) / dr::kBeamSize);
     f29.f64 = f29.f64 * double(dr::kPulseWidth) / 100.0;
+    return;
+  }
+  // Gemini's cord (pd_gemini.h): an amber and a cyan strand.
+  if (pd::gemini::IsBeam(r29.u32)) {
+    const int i = pd::gemini::BeamIndex(r29.u32);
+    const uint32_t colour = pd::gemini::BeamColour(i);
+    base[r25.u32] = uint8_t(colour >> 16);
+    base[r25.u32 + 1] = uint8_t(colour >> 8);
+    base[r25.u32 + 2] = uint8_t(colour);
+    base[r25.u32 + 3] = 0xFF;
+    f29.f64 = f29.f64 * double(pd::gemini::g_beam_width[i]) / 100.0;
     return;
   }
   // A Phantom orb's ray (pd_phantom.h, "The ray"): the Phantom's cyan, opaque, and wide.
@@ -1412,6 +1430,7 @@ void PdHookSlowAsMauler(PPCRegister& weapon) {
 //   - Chronos: one clip of its own ammo type.
 //   - Swap Mine: pd_swap_pickup_mines (main.cpp PdSwapPickupAmount).
 //   - Phantom: pd_phantom_pickup_orbs (its orbs are rockets, whose pickup gives more).
+//   - Drone: one drone. Gemini: pd_gemini_pickup_cells, two rounds each.
 void PdHookPickupAmount(PPCRegister& r3, PPCRegister& r31) {
   if (r31.u32 != 0 && HookBase()[r31.u32 + 92] == pd::slow::kWeaponSlow) {
     r3.u64 = uint32_t(pd::slow::g_rules.clip);  // a Chronos pickup gives one clip
@@ -1423,6 +1442,10 @@ void PdHookPickupAmount(PPCRegister& r3, PPCRegister& r31) {
   }
   if (r31.u32 != 0 && HookBase()[r31.u32 + 92] == pd::drone::kWeapon) {
     r3.u64 = 1;  // a Drone pickup: one drone (its own ammo type, unknown to the game's table)
+    return;
+  }
+  if (r31.u32 != 0 && HookBase()[r31.u32 + 92] == pd::gemini::kWeapon) {
+    r3.u64 = uint32_t(pd::gemini::g_rules.pickup_cells * pd::gemini::kClip);  // a Gemini pickup: its twin cells
     return;
   }
   r3.u64 = PdSwapPickupAmount(HookBase(), r31.u32, r3.u32);  // unchanged unless a Swap Mine

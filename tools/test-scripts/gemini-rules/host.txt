@@ -1,0 +1,61 @@
+# Scenario "gemini-rules" (Gemini's death shock, snap, credit and leavers): 3 copies, no
+# simulants. Runs after lobby-host.txt, Felicity. Bonds are made with pd_temp_gemini_bind.
+#   (1) shock 4: client 1 dies; client 2 gets half of the 8 at once, the shock half a second
+#       later, and dies of it. The kill is the host's.
+#   (2) Self-Bind's rule: the host, bound to client 2, dies of an echo: the kill is client 2's.
+#   (3) snap 600: client 2 teleports away; the bond snaps on every PC.
+#   (4) client 2 has a shield of 1, client 1 takes 3: the echo of 1.5 takes the shield, then 0.5 health.
+#   (5) client 2's game is closed mid-bond: the bond ends on the others.
+# "[gemini] kills" lines give each player's kill count on each PC. After each respawn there is
+# a wait: a player just back can't be hurt.
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 4000
+tp -1272 -20 -1035 270
+signal inmatch
+waitsignal placed {clients} 60
+log gemini-rules: (1) death and shock
+cvar pd_gemini_shock 4
+wait 1000
+cvar pd_temp_gemini_bind Zqclient,Zqclient2
+wait 500
+signal die1
+wait 2000
+cvar pd_temp_gemini_kills true
+waitsignal back {clients} 40
+wait 4000
+log gemini-rules: (2) the owner dies of an echo
+cvar pd_temp_gemini_hurt 7.5
+wait 300
+cvar pd_temp_gemini_bind Zqhost,Zqclient2
+wait 500
+signal hurt2
+wait 1500
+cvar pd_temp_gemini_kills true
+log gemini-rules: (3) snap
+cvar pd_gemini_snap 600
+wait 1000
+cvar pd_temp_gemini_bind Zqclient,Zqclient2
+wait 1000
+signal away
+wait 1000
+cvar pd_gemini_snap 4000
+wait 1000
+log gemini-rules: (4) a shield
+signal shield
+wait 500
+cvar pd_temp_gemini_bind Zqclient,Zqclient2
+wait 700
+signal hurt4
+wait 1500
+log gemini-rules: (5) a leaver
+cvar pd_temp_gemini_bind Zqclient,Zqclient2
+wait 700
+signal leave
+wait 12000
+signal done
+log gemini-rules: END

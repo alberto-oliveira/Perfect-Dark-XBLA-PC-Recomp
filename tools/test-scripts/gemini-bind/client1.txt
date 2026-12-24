@@ -1,0 +1,18 @@
+# Scenario "gemini-bind", client 1: bound first, and hurt. Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+tp -1055 -150 -1075 90
+signal placed-{copy}
+waitsignal bound 1 60
+face Zqclient2
+wait 300
+shot gb-c1-bound
+waitsignal hurt 1 30
+cvar pd_temp_gemini_hurt 2   # client 2 must get 1
+wait 500
+signal seen-{copy}
+waitsignal done 1 90
+log gemini-bind: END

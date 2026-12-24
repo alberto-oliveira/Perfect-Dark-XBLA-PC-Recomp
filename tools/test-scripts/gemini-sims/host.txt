@@ -1,0 +1,70 @@
+# Scenario "gemini-sims" (2 copies + 4 MeatSims): Gemini and simulants (the host runs them).
+#   (1) the client and simulant "#8" are bound: damage to either echoes to the other.
+#   (2) the simulant is killed: the shock reaches the client.
+#   (3) every weapon lying around is a Gemini: the simulants fetch and fire it, 40 s of play
+#       ("#8 marks ...", "#8 binds ... and ...").
+# Read: the [gemini] lines of both logs, and `bots` on the host. Runs after lobby-host.txt.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 0         # MeatSim
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 0
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 0
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 0
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+cvar pd_mp_weapons 55,55,55,55,55,55,55,55,55,55
+pokeb 826418B0 37         # the 6 weapon slots: Gemini (table index 55 = 0x37)
+pokeb 826418B1 37
+pokeb 826418B2 37
+pokeb 826418B3 37
+pokeb 826418B4 37
+pokeb 826418B5 37
+waitplayers {players} 120
+waitsignal ready {clients} 120
+cvar pd_gemini_mark_seconds 60   # few meet: a mark waits longer for its second hit
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4500
+signal inmatch
+bots start
+log gemini-sims: (1) echoes
+cvar pd_temp_gemini_hurt_who ~8
+cvar pd_temp_gemini_bind Zqclient,~8
+wait 500
+signal hurt
+wait 1000
+cvar pd_temp_gemini_hurt 2
+wait 1000
+log gemini-sims: (2) the simulant dies
+cvar pd_temp_gemini_hurt 100
+wait 2000
+signal play
+log gemini-sims: (3) simulants with Geminis
+wait 15000
+bots p1
+wait 15000
+bots p2
+wait 10000
+bots p3
+signal done
+log gemini-sims: END

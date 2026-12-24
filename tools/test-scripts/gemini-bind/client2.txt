@@ -1,0 +1,15 @@
+# Scenario "gemini-bind", client 2: bound second. Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+tp -1055 -150 -995 90
+signal placed-{copy}
+waitsignal bound 1 60
+face Zqhost
+wait 300
+shot gb-c2-bound
+signal seen-{copy}
+waitsignal done 1 90
+log gemini-bind: END

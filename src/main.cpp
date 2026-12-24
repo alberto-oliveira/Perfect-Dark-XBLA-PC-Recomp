@@ -2426,6 +2426,7 @@ void PdRicoTick(PPCContext& ctx, uint8_t* base) {
 // drones' fire ("The drone").
 uint32_t PdPhantomRenderRays(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdDroneRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl);
+uint32_t PdGeminiRenderCords(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 
 // The player's render (sub_820FC6E0) just after the crossbow bolt trails, before
 // the gun (0x820FC7A4; r3 = the display list): the bounce beams are drawn into
@@ -2460,7 +2461,8 @@ uint32_t PdRicoRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
     gdl = call.r3.u32;
   }
   gdl = PdPhantomRenderRays(ctx, base, gdl);  // the Phantom's orbs (main.cpp, "The Phantom")
-  return PdDroneRenderBeams(ctx, base, gdl);   // the drones' fire (main.cpp, "The drone")
+  gdl = PdDroneRenderBeams(ctx, base, gdl);    // the drones' fire (main.cpp, "The drone")
+  return PdGeminiRenderCords(ctx, base, gdl);  // Gemini's cords (main.cpp, "Gemini")
 }
 
 // A fire path just made a bolt (`obj`, 0 if it could not): it is a Detonator bolt
@@ -2693,6 +2695,7 @@ constexpr uint8_t kPropTypePlayer = 6;                       // prop->type (N64 
 // (pd_slow.h); any other hit goes as the game made it. chr_damage runs on the shooter's
 // PC: this PC's player's, or, for a simulant's shot, the host.
 bool PdSwapHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4);
+void PdGeminiHitSend(const uint8_t* base, uint32_t gset, uint32_t attacker, uint32_t victim);
 bool PdSwapHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4);
 bool PdSnipeHitSend(const uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code);
 bool PdPhantomHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4);
@@ -2700,6 +2703,7 @@ bool PdPhantomHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3
 bool PdSnipeHitEntry(const uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4);
 void PdSlowHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4) {
   namespace slow = pd::slow;
+  PdGeminiHitSend(base, gset, r3, r4);  // Gemini: a mark or a bond (pd_gemini.h); the hit itself goes on as it is
   if (PdPhantomHitSend(base, gset, disarm, blur_code, r3, r4)) return;  // Exorcise on the ghost (pd_phantom.h)
   if (PdSnipeHitSend(base, gset, disarm, blur_code)) return;  // the sniper's marked hit (pd_sniper.h)
   if (PdSwapHitSend(base, gset, disarm, blur_code, r3, r4)) return;  // the Swap Mine's marked hit (pd_swap.h)
@@ -6562,6 +6566,9 @@ void PdCustomInstall(uint8_t* base) {
   pd::phantom::InstallImpact(base);  // the orb's harmless cyan burst (explosion type 2)
   // The Drone's Patrol and Guard: copies of the Laptop's deploy throw (pd_drone.h).
   pd::drone::InstallFunctions(base, pd::custom::kWeapons, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
+  // Gemini's Bind and Self-Bind: copies of the Phoenix's shot (pd_gemini.h).
+  pd::gemini::InstallFunctions(base, pd::custom::kWeapons, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
+  REXLOG_INFO("[gemini] functions: Bind {:08X}, Self-Bind {:08X}", pd::gemini::g_func_bind, pd::gemini::g_func_self);
   REXLOG_INFO("[drone] functions: Deploy {:08X}, Change Mode {:08X}", pd::drone::g_func_deploy, pd::drone::g_func_mode);
   {
     // The orbs' own model, when make_phantom.py's files are in the override folder.
@@ -6599,6 +6606,7 @@ void PdCustomInstall(uint8_t* base) {
     pd::tuning::OwnAmmo(base, w.number, alloc);
   }
   pd::tuning::OwnFunction(base, pd::slow::kWeaponSlow, 1, alloc);
+  pd::tuning::OwnFunction(base, pd::gemini::kWeapon, 1, alloc);  // Self-Bind
   pd::tuning::OwnFunction(base, pd::sniper::kWeapon, 1, alloc);  // the sniper's Thermal Imager shot
   // The Swap Mine's ammo (now its own copy): a type of its own (pd_swap.h InstallAmmo).
   const int swap_index = pd::custom::IndexOf(pd::swap::kWeapon);
@@ -6622,6 +6630,15 @@ void PdCustomInstall(uint8_t* base) {
                              : 0);
   if (pd::swap::g_ammo_names) {
     pd::swap::g_ammo_names = pd::drone::AddAmmoName(base, alloc, pd::swap::g_ammo_names);
+  }
+  // Gemini's twin cells: the same.
+  const int gemini_index = pd::custom::IndexOf(pd::gemini::kWeapon);
+  pd::gemini::InstallAmmo(base, pd::custom::kWeapons,
+                          gemini_index >= 0 && pd::custom::g_entries
+                              ? pd::custom::g_entries + uint32_t(gemini_index) * pd::weapons::kWeaponEntrySize
+                              : 0);
+  if (pd::swap::g_ammo_names) {
+    pd::swap::g_ammo_names = pd::gemini::AddAmmoName(base, alloc, pd::swap::g_ammo_names);
   }
   for (int i = 0; i < pd::custom::kCount; ++i) {
     const pd::tuning::Weapon& t = pd::tuning::g_weapons[i];
@@ -6648,6 +6665,7 @@ void PdTuningFrame(uint8_t* base) {
   set(pd::sniper::kWeapon, pd::sniper::g_rules.power, pd::sniper::g_rules.fire_rate, pd::sniper::g_rules.clip);
   set(pd::phantom::kWeapon, 100, 100, 1);  // the Phantom: one orb in the clip (hard to land on purpose)
   set(pd::phantom::kHands, 100, 100, 0);   // the Hands: as made
+  set(pd::gemini::kWeapon, 100, pd::gemini::g_rules.fire_rate, pd::gemini::kClip);  // its damage: ApplyDamage
   if (pd::custom::g_installed) tuning::Apply(base);
 }
 
@@ -8455,9 +8473,82 @@ void PdDroneReplaceBlast(PPCContext& ctx, uint8_t* base, PPCRegister& pos, PPCRe
 uint32_t PdDroneDeployCheck(uint32_t weapon) { return weapon == pd::drone::kWeapon ? pd::drone::kLaptop : weapon; }
 
 // ---- Gemini (pd_gemini.h) ---------------------------------------------------------------
+REXCVAR_DEFINE_INT32(pd_gemini_share, 50, "PerfectDark", "Gemini: how much of the damage taken the other one also gets, %");
+REXCVAR_DEFINE_INT32(pd_gemini_seconds, 15, "PerfectDark", "Gemini: how long a bond lasts, seconds");
+REXCVAR_DEFINE_INT32(pd_gemini_mark_seconds, 12, "PerfectDark", "Gemini: Bind, how long the first enemy stays marked, seconds");
+REXCVAR_DEFINE_INT32(pd_gemini_snap, 4000, "PerfectDark", "Gemini: farther apart than this the bond snaps, units");
+REXCVAR_DEFINE_DOUBLE(pd_gemini_shock, 3.0, "PerfectDark", "Gemini: the damage the other takes when one dies (8 = full health)");
+REXCVAR_DEFINE_DOUBLE(pd_gemini_damage, 0.5, "PerfectDark", "Gemini: a direct hit's damage");
+REXCVAR_DEFINE_INT32(pd_gemini_fire_rate, 100, "PerfectDark", "Gemini: how soon it fires again, %");
+REXCVAR_DEFINE_INT32(pd_gemini_pickup_cells, 1, "PerfectDark", "Gemini: twin cells (two shots each) in a pickup");
 REXCVAR_DEFINE_STRING(pd_temp_gemini_bind, "", "PerfectDark",
                       "TEMP_GEMINI: bind two fighters, \"<name>,<name>\" (this PC's player owns the bond)");
 REXCVAR_DEFINE_DOUBLE(pd_temp_gemini_hurt, 0.0, "PerfectDark", "TEMP_GEMINI: deals this damage to this PC's player");
+REXCVAR_DEFINE_STRING(pd_temp_gemini_hurt_who, "", "PerfectDark",
+                      "TEMP_GEMINI: pd_temp_gemini_hurt goes to this fighter this PC runs (\"~8\" = the first simulant: # starts a comment in scripts)");
+REXCVAR_DEFINE_DOUBLE(pd_temp_gemini_shield, 0.0, "PerfectDark", "TEMP_GEMINI: gives this PC's player a shield (8 = full)");
+REXCVAR_DEFINE_BOOL(pd_temp_gemini_kills, false, "PerfectDark", "TEMP_GEMINI: logs who killed whom, how often, as this PC counts it");
+REXCVAR_DEFINE_BOOL(pd_temp_gemini_quit, false, "PerfectDark", "TEMP_GEMINI: closes this copy at once, as if its game had crashed");
+
+namespace {
+bool gemini_hosting = false;
+pd::gemini::Rules gemini_sent;
+uint32_t gemini_poll_frames = 0;
+
+pd::gemini::Rules PdGeminiOwnRules() {
+  pd::gemini::Rules r;
+  r.share_pct = std::clamp(REXCVAR_GET(pd_gemini_share), 0, 200);
+  r.seconds = std::clamp(REXCVAR_GET(pd_gemini_seconds), 1, 300);
+  r.mark_seconds = std::clamp(REXCVAR_GET(pd_gemini_mark_seconds), 1, 300);
+  r.snap = std::clamp(REXCVAR_GET(pd_gemini_snap), 200, 60000);
+  r.shock = float(std::clamp(REXCVAR_GET(pd_gemini_shock), 0.0, 50.0));
+  r.damage = float(std::clamp(REXCVAR_GET(pd_gemini_damage), 0.0, 50.0));
+  r.fire_rate = std::clamp(REXCVAR_GET(pd_gemini_fire_rate), 10, 400);
+  r.pickup_cells = std::clamp(REXCVAR_GET(pd_gemini_pickup_cells), 1, 3);
+  return r;
+}
+void PdGeminiLogRules(const char* who, const pd::gemini::Rules& r) {
+  REXLOG_INFO("[gemini] {}: share {}%, bond {} s, mark {} s, snap {}, shock {:.2f}, hit {:.2f}, fire rate {}%, {} cells a pickup",
+              who, r.share_pct, r.seconds, r.mark_seconds, r.snap, r.shock, r.damage, r.fire_rate, r.pickup_cells);
+}
+}  // namespace
+
+// Once a frame (game thread, PdNoteGameFrame): the host sends its rules, a joined PC uses them.
+void PdGeminiRulesFrame() {
+  namespace netplay = rex::kernel::xam::netplay;
+  namespace gm = pd::gemini;
+  const gm::Rules own = PdGeminiOwnRules();
+  if (netplay::IsHostingSession()) {
+    if (!gemini_hosting || own != gemini_sent) {
+      const std::vector<uint8_t> blob = gm::EncodeBlob(own);
+      netplay::SetHostBlob(gm::kBlobKey, blob.data(), blob.size());
+      PdGeminiLogRules("hosting: rules sent to the joined PCs", own);
+      gemini_hosting = true;
+      gemini_sent = own;
+    }
+    gm::g_rules = own;
+    return;
+  }
+  gemini_hosting = false;
+  if (!netplay::IsJoinedSession()) {
+    gm::g_rules = own;
+    return;
+  }
+  if (++gemini_poll_frames % 30 != 0) return;
+  netplay::HostBlob blob;
+  gm::Rules host;
+  const bool heard = netplay::LatestHostBlob(gm::kBlobKey, &blob) && gm::DecodeBlob(blob.data, &host);
+  if (host != gm::g_rules) PdGeminiLogRules(heard ? "joined: the host's rules" : "joined: default rules (nothing heard)", host);
+  gm::g_rules = host;
+}
+
+// chr_damage just before it sends a hit (PdSlowHitSend; r3/r4 = the attacker's and the
+// victim's multiplayer numbers), on the shooter's PC: a Gemini hit waits for this frame's
+// tick. The damage of echoes and shocks isn't Gemini's own (its gset says weapon 31).
+void PdGeminiHitSend(const uint8_t* base, uint32_t gset, uint32_t attacker, uint32_t victim) {
+  if (base[gset] != pd::gemini::kWeapon) return;
+  pd::gemini::g_hits.push_back({int(attacker), int(victim), (base[gset + 3] & 1) != 0});
+}
 
 // A fighter's name in the messages, from their multiplayer number on this PC, and back (-1).
 std::string PdGeminiName(const uint8_t* base, int n) {
@@ -8467,6 +8558,14 @@ std::string PdGeminiName(const uint8_t* base, int n) {
 int PdGeminiNumber(const uint8_t* base, const std::string& name) {
   if (name.empty()) return -1;
   return name[0] == '#' ? std::atoi(name.c_str() + 1) : pd::player::PlayerByName(base, name);
+}
+
+// A fighter's name as the players know it: a simulant's own name instead of "#8".
+std::string PdGeminiShown(const uint8_t* base, const std::string& name) {
+  const int n = PdGeminiNumber(base, name);
+  if (n < 8) return name;
+  const std::string shown = pd::characters::ConfigName(base, pd::chr::kBotConfigs + uint32_t(n - 8) * pd::chr::kBotConfigSize);
+  return shown.empty() ? "simulant" : shown;
 }
 
 // The chr of a fighter, 0 if they are not in the match (any more).
@@ -8552,9 +8651,41 @@ void PdGeminiOnPacket(const pd::netmsg::Packet& p) {
   if (pd::gemini::Decode(p.data, &m)) pd::gemini::g_inbox.push_back(m);
 }
 
-// One message (a PC handles its own too): a new bond, or an echo.
+// Where a fighter's end of the cord is: their chest.
+bool PdGeminiChest(const uint8_t* base, const std::string& name, pd::player::Vec* at) {
+  const uint32_t chr = PdGeminiChr(base, name);
+  if (!chr || !pd::chr::IsLiveChr(base, chr)) return false;
+  *at = PdDroneAimPoint(base, chr);
+  return true;
+}
+void PdGeminiSoundAt(PPCContext& ctx, uint8_t* base, uint16_t sound, const std::string& name) {
+  pd::player::Vec at;
+  if (PdGeminiChest(base, name, &at)) PdPlaySoundAt(ctx, base, sound, at);
+}
+
+// Damage that comes from a bond, to a fighter this PC runs. What it takes is not a new drop.
+void PdGeminiBondDamage(PPCContext& ctx, uint8_t* base, const pd::gemini::Bond& bond, const std::string& who,
+                        float damage, const char* what) {
+  namespace gm = pd::gemini;
+  const gm::Life before = PdGeminiReadLife(base, who);
+  if (!before.alive) return;
+  PdGeminiDamage(ctx, base, who, damage, bond.Credit(who));
+  const gm::Life after = PdGeminiReadLife(base, who);
+  gm::g_lives[who].value -= before.value - after.value;
+  REXLOG_INFO("[gemini] {}: {:.3f} to {} ({:.3f} -> {:.3f}{}), credit {}", what, damage, who, before.value, after.value,
+              after.alive ? "" : ", dead", bond.Credit(who));
+}
+
+// One message, on every PC (the sender handles its own too).
 void PdGeminiHandle(PPCContext& ctx, uint8_t* base, const pd::gemini::Message& m) {
   namespace gm = pd::gemini;
+  const std::string me = PdGeminiName(base, 0);
+  if (m.kind == gm::kMark) {
+    if (gm::g_marks[m.owner].who != m.a) PdGeminiSoundAt(ctx, base, gm::kSoundMark, m.a);
+    gm::g_marks[m.owner] = {m.a, m.value * 60.0f};
+    REXLOG_INFO("[gemini] {} marks {}", m.owner, m.a);
+    return;
+  }
   if (m.kind == gm::kBond) {
     gm::Bond& bond = gm::g_bonds[m.owner];
     if (bond.id == m.bond) return;  // the message came twice
@@ -8564,6 +8695,11 @@ void PdGeminiHandle(PPCContext& ctx, uint8_t* base, const pd::gemini::Message& m
     bond.a = m.a;
     bond.b = m.b;
     bond.left60 = m.value * 60.0f;
+    gm::g_marks.erase(m.owner);
+    for (const std::string& who : {m.a, m.b}) {  // their lives are watched from here on
+      if (PdGeminiRuns(base, who)) gm::g_lives[who] = PdGeminiReadLife(base, who);
+      PdGeminiSoundAt(ctx, base, gm::kSoundBind, who);
+    }
     REXLOG_INFO("[gemini] {} binds {} and {} for {:.1f} s", m.owner, m.a, m.b, m.value);
     return;
   }
@@ -8571,16 +8707,94 @@ void PdGeminiHandle(PPCContext& ctx, uint8_t* base, const pd::gemini::Message& m
   if (it == gm::g_bonds.end() || it->second.id != m.bond) return;  // that bond is over here
   gm::Bond& bond = it->second;
   if (m.kind == gm::kEcho) {
-    if (!PdGeminiRuns(base, m.b)) return;                       // another PC's to deal
-    if (!bond.dealt.insert({m.a, m.number}).second) return;     // the message came twice
-    const gm::Life before = PdGeminiReadLife(base, m.b);
-    if (!before.alive) return;
-    PdGeminiDamage(ctx, base, m.b, m.value, m.owner);
-    const gm::Life after = PdGeminiReadLife(base, m.b);
-    gm::g_lives[m.b].value -= before.value - after.value;  // what the echo took is not a new drop
-    REXLOG_INFO("[gemini] echo {} of {}: {:.3f} to {} ({:.3f} -> {:.3f})", m.number, m.a, m.value, m.b, before.value,
-                after.value);
+    if (!bond.dealt.insert({m.a, m.number}).second) return;  // the message came twice
+    bond.pulse60 = 15.0f;
+    if (!PdGeminiRuns(base, m.b)) return;                    // another PC's to deal
+    PdGeminiBondDamage(ctx, base, bond, m.b, m.value, "echo");
+    PdGeminiSoundAt(ctx, base, gm::kSoundEcho, m.b);
+  } else if (m.kind == gm::kDeath) {
+    if (!bond.dead.empty()) return;
+    bond.dead = m.a;
+    if (!PdGeminiChest(base, m.a, &bond.from)) PdGeminiChest(base, m.b, &bond.from);
+    REXLOG_INFO("[gemini] {} died: the shock runs to {}", m.a, m.b);
+  } else if (m.kind == gm::kEnd && bond.dead.empty()) {
+    static const char* const kWhy[] = {"time", "snapped", "one is gone"};
+    REXLOG_INFO("[gemini] {}'s bond is over: {}", m.owner, kWhy[std::min<int>(m.number, 2)]);
+    if (m.number == gm::kSnapped) {
+      PdGeminiSoundAt(ctx, base, gm::kSoundSnap, bond.a);
+      PdGeminiSoundAt(ctx, base, gm::kSoundSnap, bond.b);
+      if (bond.Has(me) || m.owner == me) gm::Note("THE BOND SNAPPED");
+    }
+    gm::g_bonds.erase(it);
   }
+}
+
+// This PC's Gemini hits: a mark, or a bond (pd_gemini.h, the two functions).
+void PdGeminiHits(PPCContext& ctx, uint8_t* base) {
+  namespace gm = pd::gemini;
+  std::vector<gm::Hit> hits;
+  hits.swap(gm::g_hits);
+  for (const gm::Hit& h : hits) {
+    const std::string owner = PdGeminiName(base, h.attacker), who = PdGeminiName(base, h.victim);
+    const uint32_t owner_chr = PdGeminiChr(base, owner), who_chr = PdGeminiChr(base, who);
+    if (!owner_chr || !who_chr || owner == who || !PdGeminiRuns(base, owner)) continue;
+    if (!PdPhantomAlive(base, h.victim)) continue;  // the hit killed them
+    if (!SimsEnemies(ctx, base, ctx.r1.u32 - 0x400, owner_chr, who_chr)) continue;  // a teammate
+    const gm::Bond* tied = gm::BondOf(who);
+    if (tied) {  // one bond per fighter
+      if (h.attacker == 0) gm::Note("ALREADY BOUND");
+      continue;
+    }
+    if (h.self) {
+      if (gm::BondOf(owner) && gm::BondOf(owner)->owner != owner) continue;  // someone else's bond holds us
+      PdGeminiSend(ctx, base, {gm::kBond, gm::g_next_bond++, owner, owner, who, 0, float(gm::g_rules.seconds)});
+      continue;
+    }
+    const auto mark = gm::g_marks.find(owner);
+    const bool second = mark != gm::g_marks.end() && mark->second.who != who && !gm::BondOf(mark->second.who) &&
+                        PdPhantomAlive(base, PdGeminiNumber(base, mark->second.who));
+    if (second) {
+      PdGeminiSend(ctx, base, {gm::kBond, gm::g_next_bond++, owner, mark->second.who, who, 0, float(gm::g_rules.seconds)});
+    } else {
+      PdGeminiSend(ctx, base, {gm::kMark, 0, owner, who, "", 0, float(gm::g_rules.mark_seconds)});
+    }
+  }
+}
+
+// The bodies' colours and the HUD box, from the bonds and marks (every PC).
+void PdGeminiShow(uint8_t* base, float dt60) {
+  namespace gm = pd::gemini;
+  namespace pl = pd::player;
+  const std::string me = PdGeminiName(base, 0);
+  gm::g_tints.clear();
+  const auto tint = [&](const std::string& who, uint32_t colour, uint32_t strength) {
+    if (const uint32_t chr = PdGeminiChr(base, who)) gm::g_tints[chr] = {colour, strength};
+  };
+  for (const auto& [owner, mark] : gm::g_marks) tint(mark.who, gm::kAmber, gm::kTintMarked);
+  gm::Hud hud;
+  for (const auto& [owner, bond] : gm::g_bonds) {
+    if (!bond.dead.empty()) continue;
+    tint(bond.a, gm::kAmber, gm::kTintBound);
+    tint(bond.b, gm::kCyan, gm::kTintBound);
+    const bool bound = bond.Has(me);
+    if (!bound && owner != me) continue;
+    if (!bound && hud.danger) continue;  // the bond this PC's player is in comes first
+    pl::Vec a, b;
+    const bool seen = PdGeminiChest(base, bond.a, &a) && PdGeminiChest(base, bond.b, &b);
+    hud.text = bound ? "BOUND TO " + PdGeminiShown(base, bond.Other(me))
+                     : PdGeminiShown(base, bond.a) + "  =  " + PdGeminiShown(base, bond.b);
+    hud.seconds = std::max(0.0f, bond.left60 / 60.0f);
+    hud.stretch = seen ? std::min(1.0f, PdDroneDist(a, b) / float(gm::g_rules.snap)) : -1.0f;
+    hud.danger = bound;
+  }
+  if (const auto mark = gm::g_marks.find(me); hud.text.empty() && mark != gm::g_marks.end()) {
+    hud.text = PdGeminiShown(base, mark->second.who) + "  =  ?";
+    hud.seconds = mark->second.left60 / 60.0f;
+  }
+  std::lock_guard lock(gm::g_hud_mutex);
+  if (hud.text != gm::g_hud.text) REXLOG_INFO("[gemini] HUD: \"{}\"", hud.text);
+  gm::g_hud = hud;
+  gm::g_hud_note60 = std::max(0.0f, gm::g_hud_note60 - dt60);
 }
 
 // Once a frame on every PC.
@@ -8591,61 +8805,186 @@ void PdGeminiTick(PPCContext& ctx, uint8_t* base) {
   const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
   if (frame < last_frame) gm::Reset();  // a new level
   last_frame = frame;
+  if (GuestU32(base, kGVarsMpRunning) == 0) return;
+  gm::ApplyDamage(base);
   const float dt60 = pd::phantom::g_dt60;  // the frame's real time (this tick's own clock is slowed by Chronos)
+  gm::g_clock60 += dt60;
 
-  // The damage taken since the last frame by the bound fighters this PC runs: sent on.
-  std::vector<gm::Message> echoes;
+  // What happened to the bound fighters this PC runs since the last frame: damage, a death.
+  std::vector<gm::Message> out;
   for (auto& [owner, bond] : gm::g_bonds) {
+    if (!bond.dead.empty()) continue;
     for (const std::string& who : {bond.a, bond.b}) {
       if (!PdGeminiRuns(base, who)) continue;
       const gm::Life now = PdGeminiReadLife(base, who);
-      gm::Life& last = gm::g_lives[who];
+      const gm::Life last = gm::g_lives[who];
+      gm::g_lives[who] = now;
+      if (last.chr != now.chr || !last.alive) {
+        // Dead already when the bond closed (they died as the shot was on its way), or back from
+        // the dead: no bond for them.
+        out.push_back({gm::kEnd, bond.id, owner, "", "", uint16_t(gm::kGone), 0.0f});
+        continue;
+      }
       const float drop = last.value - now.value;
-      if (last.chr == now.chr && last.alive && drop > gm::kSmallest) {
+      if (drop > gm::kSmallest) {
         REXLOG_INFO("[gemini] {} took {:.3f} ({:.3f} -> {:.3f}{})", who, drop, last.value, now.value,
                     now.alive ? "" : ", dead");
-        echoes.push_back({gm::kEcho, bond.id, owner, who, bond.Other(who), gm::g_next_echo++, drop * gm::g_rules.share});
+        out.push_back({gm::kEcho, bond.id, owner, who, bond.Other(who), gm::g_next_echo++,
+                       drop * float(gm::g_rules.share_pct) / 100.0f});
       }
-      last = now;
+      if (!now.alive) out.push_back({gm::kDeath, bond.id, owner, who, bond.Other(who), 0, 0.0f});
     }
   }
-  for (const gm::Message& m : echoes) PdGeminiSend(ctx, base, m);
+  // The bonds this PC's owners made: their time, and how far apart the two are.
+  for (auto& [owner, bond] : gm::g_bonds) {
+    bond.left60 -= dt60;
+    bond.pulse60 = std::max(0.0f, bond.pulse60 - dt60);
+    if (!bond.dead.empty() || !PdGeminiRuns(base, owner)) continue;
+    pl::Vec a, b;
+    int why = -1;
+    if (!PdGeminiChest(base, bond.a, &a) || !PdGeminiChest(base, bond.b, &b)) why = gm::kGone;
+    else if (PdDroneDist(a, b) > float(gm::g_rules.snap)) why = gm::kSnapped;
+    else if (bond.left60 <= 0.0f) why = gm::kTimeUp;
+    if (why >= 0) out.push_back({gm::kEnd, bond.id, owner, "", "", uint16_t(why), 0.0f});
+  }
+  for (const gm::Message& m : out) PdGeminiSend(ctx, base, m);
+  PdGeminiHits(ctx, base);
 
   // The messages, this PC's own among them.
   std::vector<gm::Message> inbox;
   inbox.swap(gm::g_inbox);
-  for (const gm::Message& m : inbox) {
-    PdGeminiHandle(ctx, base, m);
-    if (m.kind != gm::kBond) continue;
-    for (const std::string& who : {m.a, m.b}) {  // a new bond: their lives are watched from here on
-      if (PdGeminiRuns(base, who)) gm::g_lives[who] = PdGeminiReadLife(base, who);
-    }
-  }
+  for (const gm::Message& m : inbox) PdGeminiHandle(ctx, base, m);
 
+  // The shocks on their way, and bonds whose owner never ended them (they left the match).
   for (auto it = gm::g_bonds.begin(); it != gm::g_bonds.end();) {
-    it->second.left60 -= dt60;
-    if (it->second.left60 > 0.0f) {
-      ++it;
-      continue;
+    gm::Bond& bond = it->second;
+    bool over = bond.dead.empty() && bond.left60 < -gm::kGrace60;
+    if (over) REXLOG_INFO("[gemini] {}'s bond is over: its owner is silent", bond.owner);
+    if (!bond.dead.empty() && (bond.shock60 += dt60) >= gm::kShock60) {
+      const std::string other = bond.Other(bond.dead);
+      PdGeminiSoundAt(ctx, base, gm::kSoundShock, other);
+      if (PdGeminiRuns(base, other)) PdGeminiBondDamage(ctx, base, bond, other, gm::g_rules.shock, "shock");
+      over = true;
     }
-    REXLOG_INFO("[gemini] {}'s bond is over: time", it->first);
-    it = gm::g_bonds.erase(it);
+    it = over ? gm::g_bonds.erase(it) : std::next(it);
   }
+  for (auto it = gm::g_marks.begin(); it != gm::g_marks.end();) {
+    it->second.left60 -= dt60;
+    const bool over = it->second.left60 <= 0.0f || !PdPhantomAlive(base, PdGeminiNumber(base, it->second.who));
+    if (over) REXLOG_INFO("[gemini] {}'s mark on {} is over", it->first, it->second.who);
+    it = over ? gm::g_marks.erase(it) : std::next(it);
+  }
+  PdGeminiShow(base, dt60);
 
   // TEMP_GEMINI: a bond or damage asked for by a test script.
-  if (const std::string bind = REXCVAR_GET(pd_temp_gemini_bind); !bind.empty()) {
+  if (std::string bind = REXCVAR_GET(pd_temp_gemini_bind); !bind.empty()) {
+    std::replace(bind.begin(), bind.end(), '~', '#');
     rex::cvar::SetFlagByName("pd_temp_gemini_bind", "");
     const size_t comma = bind.find(',');
     if (comma != std::string::npos) {
       PdGeminiSend(ctx, base, {gm::kBond, gm::g_next_bond++, PdGeminiName(base, 0), bind.substr(0, comma),
-                               bind.substr(comma + 1), 0, gm::g_rules.seconds});
+                               bind.substr(comma + 1), 0, float(gm::g_rules.seconds)});
     }
   }
   if (const float hurt = float(REXCVAR_GET(pd_temp_gemini_hurt)); hurt > 0.0f) {
     rex::cvar::SetFlagByName("pd_temp_gemini_hurt", "0");
     REXLOG_INFO("[gemini] TEMP hurt {:.3f}", hurt);
-    PdGeminiDamage(ctx, base, PdGeminiName(base, 0), hurt, PdGeminiName(base, 0));
+    std::string who = REXCVAR_GET(pd_temp_gemini_hurt_who);
+    std::replace(who.begin(), who.end(), '~', '#');
+    PdGeminiDamage(ctx, base, who.empty() ? PdGeminiName(base, 0) : who, hurt, PdGeminiName(base, 0));
   }
+  if (const float shield = float(REXCVAR_GET(pd_temp_gemini_shield)); shield > 0.0f) {
+    rex::cvar::SetFlagByName("pd_temp_gemini_shield", "0");
+    const PPCContext saved = ctx;
+    ctx.r1.u64 = saved.r1.u32 - 0x400;
+    ctx.r3.u64 = PdGeminiChr(base, PdGeminiName(base, 0));
+    ctx.f1.f64 = shield;
+    sub_821169C0(ctx, base);  // chr_set_shield
+    ctx = saved;
+    REXLOG_INFO("[gemini] TEMP shield {:.3f}", shield);
+  }
+  if (REXCVAR_GET(pd_temp_gemini_kills)) {
+    rex::cvar::SetFlagByName("pd_temp_gemini_kills", "false");
+    for (int killer = 0; killer < 12; ++killer) {
+      const int kslot = PdPhantomSlotOfChrIndex(ctx, base, pd::chr::ChrIndexOfMpNumber(base, killer));
+      const uint32_t config = PdPhantomConfigOfSlot(kslot);
+      if (!config || !PdGeminiChr(base, PdGeminiName(base, killer))) continue;
+      for (int victim = 0; victim < 12; ++victim) {
+        const int vslot = PdPhantomSlotOfChrIndex(ctx, base, pd::chr::ChrIndexOfMpNumber(base, victim));
+        const int count = vslot >= 0 && vslot < 16 ? pl::LoadS16(base, config + 36 + uint32_t(vslot) * 2) : 0;
+        if (count) REXLOG_INFO("[gemini] kills: {} killed {} x{}", PdGeminiName(base, killer), PdGeminiName(base, victim), count);
+      }
+    }
+  }
+  if (REXCVAR_GET(pd_temp_gemini_quit)) TerminateProcess(GetCurrentProcess(), 0);
+}
+
+// The player's render, after the drones' fire (r3 = the display list): the cords, for every
+// player to see. Two strands, amber and cyan, turn round each other from chest to chest,
+// sagging a little; walls hide them. An echo makes the cord thicker for a moment. After a
+// death only the stretch the shock is running through is drawn, thick, from the body on.
+uint32_t PdGeminiRenderCords(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
+  namespace gm = pd::gemini;
+  namespace pl = pd::player;
+  if (gm::g_bonds.empty()) return gdl;
+  if (!gm::g_beam_pool) {
+    gm::g_beam_pool = rex::system::kernel_state()->memory()->SystemHeapAlloc(gm::kBeams * gm::kBeamSize);
+    if (!gm::g_beam_pool) return gdl;
+  }
+  int cord = 0;
+  for (const auto& [owner, bond] : gm::g_bonds) {
+    if (cord >= gm::kCords) break;
+    pl::Vec a, b;
+    const bool shock = !bond.dead.empty();
+    if (shock) a = bond.from;
+    if (!PdGeminiChest(base, shock ? bond.Other(bond.dead) : bond.b, &b)) continue;
+    if (!shock && !PdGeminiChest(base, bond.a, &a)) continue;
+    const float length = PdDroneDist(a, b);
+    if (length < 20.0f) continue;
+    const pl::Vec d{(b.x - a.x) / length, (b.y - a.y) / length, (b.z - a.z) / length};
+    // Two directions across the cord: `side` level, `up` square to both.
+    const float flat = std::max(0.001f, std::sqrt(d.x * d.x + d.z * d.z));
+    const pl::Vec side{-d.z / flat, 0.0f, d.x / flat};
+    const pl::Vec up{-side.z * d.y, side.z * d.x - side.x * d.z, side.x * d.y};
+    const float sag = std::min(60.0f, length * 0.06f);
+    const float turns = std::clamp(length / 220.0f, 1.0f, 3.0f);
+    const auto point = [&](float t, int strand) {
+      const float angle = 6.2831853f * (t * turns + gm::g_clock60 / 90.0f) + (strand ? 3.1415927f : 0.0f);
+      const float ends = std::sin(3.1415927f * t);  // the strands meet at both chests
+      const float r = (bond.pulse60 > 0.0f ? 16.0f : 9.0f) * std::sqrt(std::max(0.0f, ends));
+      const float s = std::cos(angle) * r, u = std::sin(angle) * r - sag * ends;
+      return pl::Vec{a.x + d.x * length * t + side.x * s + up.x * u, a.y + d.y * length * t + side.y * s + up.y * u,
+                     a.z + d.z * length * t + side.z * s + up.z * u};
+    };
+    // The shock: the lit stretch moves from one end to the other.
+    const float head = shock ? bond.shock60 / gm::kShock60 : 1.0f;
+    for (int i = 0; i < gm::kPieces; ++i) {
+      const float t0 = float(i) / gm::kPieces, t1 = float(i + 1) / gm::kPieces;
+      if (shock && (t0 > head || t1 < head - 0.35f)) continue;
+      for (int strand = 0; strand < 2; ++strand) {
+        const int index = (cord * gm::kPieces + i) * 2 + strand;
+        const pl::Vec p = point(t0, strand), q = point(t1, strand);
+        const float piece = PdDroneDist(p, q);
+        if (piece < 1.0f) continue;
+        gm::g_beam_width[index] = shock ? 250 : bond.pulse60 > 0.0f ? 160 : 70;
+        const uint32_t beam = gm::BeamAt(index);
+        RicoBeamCreate(ctx, base, beam, int8_t(rico::kWeaponLaser), {p.x, p.y, p.z}, {q.x, q.y, q.z});
+        pl::StoreF32(base, beam + rico::kBeamMaxDist, piece);  // the whole piece at once
+        pl::StoreF32(base, beam + rico::kBeamMinDist, piece);
+        pl::StoreF32(base, beam + rico::kBeamDist, 0.0f);
+        PPCContext call = ctx;
+        call.r1.u64 = ctx.r1.u32 - 0x600;
+        call.r3.u64 = gdl;
+        call.r4.u64 = beam;
+        call.r5.u64 = 1;  // depth-tested
+        call.r6.u64 = 0;
+        sub_82182A30(call, base);  // beam_render
+        gdl = call.r3.u32;
+      }
+    }
+    ++cord;
+  }
+  return gdl;
 }
 
 // The custom network message's inbox, once a frame on the game thread: each packet to its
@@ -9195,6 +9534,7 @@ void PdNoteGameFrame(uint8_t* base) {
   PdSwapFrame(base);
   PdPhantomFrame(base);
   PdDroneRulesFrame();
+  PdGeminiRulesFrame();
   PdSnipeFrame(base);
   PdTuningFrame(base);
   PdFileOverrideNetFrame();

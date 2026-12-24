@@ -274,6 +274,17 @@ inline const std::vector<Section>& Sections() {
            {"pd_drone_blast_interval", "Seconds between Guard's blasts.", true, {"Guard interval", 0.1, 10, 0.1, "s"}},
            {"pd_drone_blast_accuracy", "How many of Guard's blasts hit, %; the others fly by the target.", true, {"Guard accuracy", 0, 100, 5, "%"}},
        }},
+      {"Gemini",
+       {
+           {"pd_gemini_share", "How much of the damage one bound fighter takes the other also gets, %.", true, {"Shared damage", 0, 200, 5, "%"}},
+           {"pd_gemini_seconds", "How long a bond lasts, seconds.", true, {"Bond time", 1, 300, 1, "s"}},
+           {"pd_gemini_mark_seconds", "Bind: how long the first enemy hit stays marked, waiting for the second, seconds.", true, {"Mark time", 1, 300, 1, "s"}},
+           {"pd_gemini_snap", "The bond snaps when the two are farther apart than this, units.", true, {"Snap distance", 200, 60000, 100, ""}},
+           {"pd_gemini_shock", "When one of the two dies: the damage the other takes (8 = full health).", true, {"Death shock", 0, 50, 0.5, ""}},
+           {"pd_gemini_damage", "A direct hit's damage (8 = full health).", true, {"Hit damage", 0, 50, 0.25, ""}},
+           {"pd_gemini_fire_rate", "How soon it fires again, %.", true, {"Fire rate", 10, 400, 10, "%"}},
+           {"pd_gemini_pickup_cells", "Twin cells (two shots each) in a pickup.", true, {"Cells per pickup", 1, 3, 1, ""}},
+       }},
       // Not a weapon, but host settings of the same kind (src/pd_sims.h).
       {"Simulant behaviours",
        {
