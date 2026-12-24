@@ -222,13 +222,12 @@ current menu, and the selected option of an open dropdown.
     scenarios (`drone-look`, `-mode`, `-walls`, `-shoot`, `-edge`, ...; `give 0x46` gives one
     drone, Change Mode is `btn rb` then `trig`, or `trig` alone with none left) read the
     removed TEMP lines and are kept in `tools/debug-bank/drone-scenarios/`.
-- Gemini (0x47, `src/pd_gemini.h`; docs/plans/gemini.md). All need `-ExtraArgs pd_file_override`
-  (make_gemini.py's files installed):
-  - `gemini-handson` (3 copies): no simulants; everyone gets Gemini, a Falcon 2, a Phoenix and a
-    Rocket Launcher, then play by hand. The rules are in the host script's comments.
-  - `gemini-immune` (3 copies): real shots between bound fighters: a Bind's immunity on and
-    off, a Self-Bind's immunity and shield, and the settings that undo them.
-  - `gemini-look` (3 copies): screenshots of its shot, the cord, an echo and the shock.
+- Gemini (0x47, `src/pd_gemini.h`; docs/plans/gemini.md):
+  - `gemini-handson` (3 copies, `-ExtraArgs pd_file_override`, with make_gemini.py's files
+    installed): no simulants; everyone gets Gemini, a Falcon 2, a Phoenix and a Rocket
+    Launcher, then play by hand. The rules are in the host script's comments. The development
+    scenarios (`gemini-rules`, `-echo`, `-bind`, `-immune`, `-look`, `-model`, `-ammo`,
+    `-sims`) used the removed test switches and are kept in `tools/debug-bank/gemini-scenarios/`.
 - Aim sensitivity (`src/pd_aim_sens.h`):
   - `aim-sens` (2 copies): each copy measures its own mouse turn (`mouse 100 0`) with
     `pd_aim_sensitivity 50`: not aiming (12° at sensitivity 1.5), aiming the Falcon 2 (6°),

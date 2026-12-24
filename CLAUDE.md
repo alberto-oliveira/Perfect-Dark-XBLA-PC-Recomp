@@ -179,6 +179,7 @@ This file describes the workflow for perfect dark modding using Claude Code. Som
 - Steps 1 (shared damage) and 2 (rough model on the Phoenix's skeleton) are go/no-go probes: if one fails, Claude stops and reports.
 - Claude does all the development and testing itself: it builds, starts and stops test copies without asking, commits each step once its scripted test passes, and goes through the steps without waiting for me. Every test that needs me comes at the end, before cleanup and the PR.
 - Before a run, Claude checks the `perfect_dark` processes' start times and closes only its own copies (I may be playing; the main clone shares the addresses).
+- Done 2026-12-24: both hands-on tests OK, cleanup (TEMP_GEMINI to `tools/debug-bank/gemini.cpp`, its scenarios to `tools/debug-bank/gemini-scenarios/`) and PR to `dev`.
 
 ## Ground-rules
 

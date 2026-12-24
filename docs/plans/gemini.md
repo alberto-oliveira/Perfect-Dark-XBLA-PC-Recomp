@@ -127,7 +127,7 @@ Branch `gemini` from `dev`, in the worktree `F:\Workspace\git\pd-wt` (the main c
 
 If probe 1 or 2 fails, I stop and report.
 
-**Debug planned (`TEMP_GEMINI`):** `pd_temp_gemini_bind` (bind two named players), `pd_temp_gemini_log` (every drop, echo, shock and end), `pd_temp_gemini_hurt` (a set damage to a player).
+**Debug planned (`TEMP_GEMINI`):** `pd_temp_gemini_bind` (bind two named players), `pd_temp_gemini_log` (every drop, echo, shock and end), `pd_temp_gemini_hurt` (a set damage to a player). Removed in the cleanup (2026-12-24): the code is in `tools/debug-bank/gemini.cpp`, the scenarios in `tools/debug-bank/gemini-scenarios/`.
 
 **Working rules (your instructions, 2026-12-23):**
 - **All work happens in the worktree `F:\Workspace\git\pd-wt`** (host `pd-wt\out\build\win-amd64-release`, clients `pd-wt-client` and `pd-wt-client-2`, always given with `-Clients`). The main clone is in use for the friends release v5: I don't switch its branch, edit, build or commit there.
