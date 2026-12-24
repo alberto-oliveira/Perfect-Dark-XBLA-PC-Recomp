@@ -1,0 +1,115 @@
+# Scenario "dart-strafe": pictures of the Charge Shot's beams while strafing left and right, levels
+# 1 and 3, along a roof of Spires (far) and across it (near). 2 copies, no simulants.
+cvar pd_temp_dart_log true
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x3E # Spires
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Start
+waitmenu none 60
+waitstage 62 30
+wait 2500
+signal inmatch
+wait 1000
+give 0x48
+equip 0x48
+wait 2500
+cvar pd_temp_dart_level 1
+tp 0 2050 1700 180
+look 180 -4
+wait 1200
+stick -32767 0 350
+trig 0 255 60
+stick -32767 0 270
+shot st-l1-far
+wait 700
+btn x
+wait 2600
+cvar pd_temp_dart_level 1
+tp 0 2050 1700 90
+look 90 -4
+wait 1200
+stick -32767 0 350
+trig 0 255 60
+stick -32767 0 270
+shot st-l1-near
+wait 700
+btn x
+wait 2600
+cvar pd_temp_dart_level 3
+tp 0 2050 1700 180
+look 180 -4
+wait 1200
+stick -32767 0 350
+trig 0 255 60
+stick -32767 0 270
+shot st-l3-far
+wait 700
+btn x
+wait 2600
+cvar pd_temp_dart_level 3
+tp 0 2050 1700 90
+look 90 -4
+wait 1200
+stick -32767 0 350
+trig 0 255 60
+stick -32767 0 270
+shot st-l3-near
+wait 700
+btn x
+wait 2600
+cvar pd_temp_dart_level 1
+tp 0 2050 1700 180
+look 180 -4
+wait 1200
+stick 32767 0 350
+trig 0 255 60
+stick 32767 0 270
+shot st-r1-far
+wait 700
+btn x
+wait 2600
+cvar pd_temp_dart_level 1
+tp 0 2050 1700 90
+look 90 -4
+wait 1200
+stick 32767 0 350
+trig 0 255 60
+stick 32767 0 270
+shot st-r1-near
+wait 700
+btn x
+wait 2600
+cvar pd_temp_dart_level 3
+tp 0 2050 1700 180
+look 180 -4
+wait 1200
+stick 32767 0 350
+trig 0 255 60
+stick 32767 0 270
+shot st-r3-far
+wait 700
+btn x
+wait 2600
+cvar pd_temp_dart_level 3
+tp 0 2050 1700 90
+look 90 -4
+wait 1200
+stick 32767 0 350
+trig 0 255 60
+stick 32767 0 270
+shot st-r3-near
+wait 700
+btn x
+wait 2600
+signal done
+log dart-strafe: END

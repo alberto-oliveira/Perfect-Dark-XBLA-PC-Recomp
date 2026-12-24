@@ -172,3 +172,12 @@ Steps 0-10 are done and their scripted tests pass. Left: the user's hands-on (`d
 - **The reload**: the cell is joint 47; it is in the intake at mesh (4.4, 16.3, 19).
 - **Settings**: 73 rows in F8; the 58 host ones all reach a joined PC, in the lobby and during a match (`dart-rules`).
 - **Not tested**: a third PC watching (this PC has too little memory for 3 copies), and the sounds (copies are muted). The shot still has the FarSight's sound; the other sounds are Gemini's.
+
+### After the first hands-on (2026-12-25)
+
+"It looks fantastic", with four things to refine:
+
+- **The left hand held nothing.** In the FarSight's hold it grips the lower left fin, a line from about (5, 5.2, 22) to (14.6, -5.6, 19) in the mesh. The rifle now has a side handle on that line.
+- **The beams looked like one while strafing.** The shot's start stayed where it was fired, and the beams were pinched together there. This PC's own shot now starts at the gun's current muzzle. Seen along their length, beams must be sized for the eye: their spread grows with the distance up to 600 units, and their points are closer together near the muzzle (`dart-strafe`).
+- **Too rusty and worn.** Clean glossy paint, bright copper, steel, two glowing tubes, bus bars and lit strips. A strong mirror setting (`SHINE`) greys the copper and the lights in the game: they stay at 30 or less.
+- **The Shock Coil had no sound.** It is a looping sound (the Laser's stream, 0x65) at the owner's place, started and stopped by `PdDartCoilSounds` on every PC, and a shock when it locks on.

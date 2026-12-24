@@ -2,7 +2,7 @@
 #
 #   blender --background --factory-startup --python dart_model.py -- <out dir> [--quick] [--no-render]
 #
-# The design: worn industrial. Ochre plates over dark metal: a square block at the back with five
+# The design: industrial, but well kept. Glossy ochre plates over dark metal and polished copper: a square block at the back with five
 # lamps (the charge's levels), an open middle where three copper coils sit between two rails, a
 # heavy angular housing in front, four prongs at the muzzle. On the left flank is the INTAKE: an
 # open socket, ringed by copper contacts and ceramic insulators, where the reload pushes the
@@ -151,6 +151,11 @@ def build(high):
         g.detail('core', 'gap', face.shapes, [rect(4.3, 11.6, 1.6, 1.72)], 0.02)
         screws(g, 'core', face, [(2.8, 1.3), (12.3, 1.3), (12.3, 5.1)], 0.2)
 
+    # Two copper bars carry the current along the top of the core, on ceramic feet.
+    for x in (-0.85, 0.85):
+        g.add('bars', 'copper', box(x - 0.36, x + 0.36, 18.75, 19.45, -4.6, BLOCK[0] + 0.6), 0.10)
+    for z in (-2.6, 2.6, 7.8): g.add('bars', 'ceramic', box(-1.55, 1.55, 17.9, 18.95, z - 0.55, z + 0.55), 0.12)
+
     # The intake's part: armour above and below, frames before and behind, and between them the
     # dark flank with the socket (left) or a ribbed plate (right).
     z0, z1 = BLOCK
@@ -169,8 +174,9 @@ def build(high):
             g.detail('block', 'gap', f.shapes, [rect(0.3, 2.3, 3.9 + k * 0.5, 4.05 + k * 0.5) for k in range(3)])
     lid = above(2.0, 22.4, z1 - 1.0)     # 18 long, 4 wide
     g.detail('block', 'gap', lid.shapes, lid.frame(0.8, 17.2, 0.4, 3.6, 0.09))
-    g.detail('block', 'black', lid.shapes, [[(1.4 + k * 1.1, 0.7), (1.95 + k * 1.1, 0.7), (2.75 + k * 1.1, 3.3), (2.2 + k * 1.1, 3.3)] for k in range(4)], 0.022)
-    screws(g, 'block', lid, [(7.6, 0.95), (7.6, 3.05), (16.5, 0.95), (16.5, 3.05)], 0.24)
+    g.detail('block', 'steel', lid.raised, lid.frame(1.5, 13.9, 1.15, 2.85, 0.26), 0.14)     # a window on the energy running through
+    g.detail('block', 'lamp0', lid.shapes, [rect(1.85 + k * 1.52, 3.05 + k * 1.52, 1.5, 2.5) for k in range(8)], 0.03)
+    screws(g, 'block', lid, [(15.0, 0.95), (15.0, 3.05), (16.5, 0.95), (16.5, 3.05)], 0.24)
     for side in (left, right):
         f = side(4.6, 10.65, z1 - 1.0 if side is left else z0 + 1.0)
         g.detail('block', 'gap', f.shapes, [rect(0.2, 17.8, 0.42, 0.5)])
@@ -206,6 +212,12 @@ def build(high):
         for end in (-1, 1):
             g.add('coils', 'ceramic', revolve([(z + end * 2.1, 1.6), (z + end * 2.15, 3.8), (z + end * 2.65, 3.8), (z + end * 2.7, 1.6)], r(64, 12), (0, AXIS, 0)), 0.08)
         g.add('coils', 'steel', box(-0.9, 0.9, AXIS + 3.2, 19.8, z - 0.7, z + 0.7), 0.10)         # its clamp
+    # Beside the upper rail, two glass tubes in steel caps that glow.
+    for x in (-2.7, 2.7):
+        g.add('tubes', 'tube', revolve([(z1 + 1.5, 0.78), (HOUSE[0] - 1.6, 0.78)], r(32, 8), (x, 19.4, 0), closed=False), 0)
+        for za, zb in ((z1 - 0.6, z1 + 2.2), (HOUSE[0] - 2.4, HOUSE[0] + 0.6)):
+            g.add('tubes', 'steel', revolve([(za, 0.7), (za, 1.05), (zb, 1.05), (zb, 0.7)], r(32, 8), (x, 19.4, 0)), 0.08)
+        g.add('tubes', 'copper', revolve([(COILS[1] - 0.5, 0.8), (COILS[1] - 0.4, 1.0), (COILS[1] + 0.4, 1.0), (COILS[1] + 0.5, 0.8)], r(32, 8), (x, 19.4, 0)), 0.05)
     # A cable on the left, from the block to the front housing.
     g.add('cable', 'rubber', pipe([(3.4, 10.2, z1 - 1.2), (4.4, 9.0, z1 + 3), (3.6, 7.0, 40), (3.7, 7.4, 47), (4.0, 9.6, HOUSE[0] + 0.6)], 0.62, r(20, 6), r(40, 8)), 0)
     for p in ((3.75, 9.9, z1 - 0.6), (3.95, 9.2, HOUSE[0] - 0.3)):
@@ -214,9 +226,10 @@ def build(high):
     # The front housing: heavy and angular, ochre between a heat-stained frame and a steel nose.
     middle = (0.0, AXIS)
     z0, z1 = HOUSE
-    g.add('front', 'stained', shell(FRONT, [(z0, 0.74), (z0 + 0.9, 1.0), (z0 + 2.8, 1.0), (z0 + 2.8, 0.93)], middle), 0.18)
+    g.add('front', 'blued', shell(FRONT, [(z0, 0.74), (z0 + 0.9, 1.0), (z0 + 2.8, 1.0), (z0 + 2.8, 0.93)], middle), 0.18)
     g.add('front', 'ochre', shell(FRONT, [(z0 + 2.7, 0.95), (z1 - 4.0, 0.95)], middle, False), 0.12)
-    g.add('front', 'steel', shell(FRONT, [(z1 - 4.1, 0.93), (z1 - 4.1, 1.0), (z1 - 1.6, 0.90), (z1, 0.55)], middle), 0.18)
+    g.add('front', 'lamp0', shell(FRONT, [(z1 - 4.05, 0.935), (z1 - 3.45, 0.935)], middle, False), 0)     # a lit ring
+    g.add('front', 'steel', shell(FRONT, [(z1 - 3.5, 0.90), (z1 - 3.5, 1.0), (z1 - 1.6, 0.90), (z1, 0.55)], middle), 0.18)
     long = z1 - 4.0 - (z0 + 2.8)    # the ochre part's length: 12.7
     for side in (1, -1):
         inner = [(x * 0.95, AXIS + (y - AXIS) * 0.95) for x, y in FRONT[:5]]
@@ -262,6 +275,24 @@ def build(high):
     g.add('guard', 'metal', bar([(10.6, 10.0, 1, 0), (10.2, 7.6, 0.8, 0.6), (8.8, 6.6, 0.2, 1), (5.2, 6.5, 0, 1), (2.6, 7.0, -0.3, 1)], 0.75, 0.3), 0.07)
     g.add('guard', 'steel', bar([(6.6, 10.2, 1, 0), (6.2, 8.8, 1, 0.1), (6.8, 7.7, 1, 0.3)], 0.36, 0.32), 0.05)
 
+    # The side handle, for the left hand: the FarSight's lower left fin, which it holds, ran along
+    # this line. Rubber with ribs, on a steel bracket under the intake.
+    a, b = Vector((5.0, 5.2, 22.1)), Vector((14.6, -5.6, 18.7))
+    along = (b - a).normalized()
+    across = Vector((0, 0, 1)).cross(along).normalized()
+    deep = along.cross(across).normalized()         # along the gun, about
+    def oval(t, w, d, sides):       # a ring round the handle's line: t = 0 at its top, 1 at its end
+        c = a + (b - a) * t
+        return [tuple(c + across * (w * math.cos(2 * math.pi * k / sides)) + deep * (d * math.sin(2 * math.pi * k / sides))) for k in range(sides)]
+    n = r(32, 10)
+    ribs = []
+    for k in range(9): ribs += [oval(0.13 + k * 0.085, 1.22 - 0.01 * k, 2.55 - 0.08 * k, n), oval(0.175 + k * 0.085, 1.42 - 0.01 * k, 2.8 - 0.08 * k, n)]
+    g.add('handle', 'rubber', rings(ribs if high else [oval(0.13, 1.35, 2.7, n), oval(0.5, 1.33, 2.45, n), oval(0.9, 1.28, 2.1, n)]), 0)
+    g.add('handle', 'steel', rings([oval(-0.24, 1.9, 3.3, n), oval(-0.02, 1.75, 3.1, n), oval(0.10, 1.65, 3.0, n), oval(0.14, 1.35, 2.7, n)]), 0.10)
+    g.add('handle', 'copper', rings([oval(0.115, 1.3, 2.6, n), oval(0.12, 1.55, 2.9, n), oval(0.155, 1.55, 2.9, n), oval(0.16, 1.3, 2.6, n)]), 0.03)
+    g.add('handle', 'steel', rings([oval(0.88, 1.3, 2.1, n), oval(0.90, 1.6, 2.4, n), oval(0.98, 1.55, 2.3, n), oval(1.02, 1.0, 1.6, n)]), 0.08)
+    g.add('handle', 'metal', box(0.6, 5.4, 7.0, 9.4, 18.2, 25.8), 0.25)       # the bracket's foot, under the gun
+
     # The energy cell the left hand brings: a glowing ball in a copper cage.
     g.add('cell', 'plasma', revolve([(-2.72, 0.3), (-2.0, 1.9), (0.0, 2.75), (2.0, 1.9), (2.72, 0.3)], r(40, 10), CELL, 'y'), 0)
     for axis in ('x', 'y', 'z'): g.add('cell', 'copper', hoop(3.0, 0.34, r(48, 12), CELL, axis), 0.04)
@@ -272,9 +303,11 @@ def build(high):
 PRONGS = {'base_top': 35, 'tip_top': 36, 'base_bottom': 37, 'tip_bottom': 38, 'base_left': 39, 'tip_left': 40, 'base_right': 41, 'tip_right': 42}
 JOINT = {**{part: f'g0_bone{n}' for part, n in PRONGS.items()},
          'ring': 'g0_bone43', 'studs': 'g0_bone44', 'cell': 'g1_bone47'}  # all other parts: g0_bone33
-SHINE = {'coils': 40, 'port': 10, 'ring': 40, 'muzzle': 30, 'rails': 25, 'core': 20, 'guard': 10, 'front': 12, 'rear': 10, 'block': 12, 'cell': 25,
+# How much of the room each part mirrors. More than this greys the copper and the tubes' light.
+SHINE = {'coils': 30, 'port': 15, 'ring': 30, 'muzzle': 45, 'rails': 40, 'core': 25, 'guard': 25, 'front': 25, 'rear': 22, 'block': 25, 'cell': 40, 'bars': 28,
+         'tubes': 15, 'handle': 15,
          **{part: 35 for part in PRONGS}}
-DETAIL = {'rear': 1.45, 'block': 1.25, 'port': 1.3, 'ring': 1.5, 'studs': 1.3, 'coils': 1.0, 'front': 0.95, 'muzzle': 0.7, 'grip': 0.7, 'guard': 0.7, 'cable': 0.7,
+DETAIL = {'rear': 1.45, 'block': 1.25, 'port': 1.3, 'ring': 1.5, 'studs': 1.3, 'coils': 1.0, 'front': 0.95, 'muzzle': 0.7, 'grip': 0.7, 'guard': 0.7, 'cable': 0.7, 'bars': 1.1, 'tubes': 0.9, 'handle': 0.9,
           **{part: 0.7 for part in PRONGS}}
 
 
@@ -312,61 +345,38 @@ def socket():
     return n.done(n('Emission', {'Color': c, 'Strength': 1.0}))
 
 
-def old_paint(name, colour, light):
-    """Paint that has seen years of work: chipped back to the steel along the edges and here and
-    there on the flat, rust at the rim of each chip, grime that ran down the sides, and brown and
-    violet heat stains towards the copper coils."""
+def clean_paint(name, colour, light):
+    """Paint that is looked after: glossy and even, a little lighter where the sun gets, with thin
+    bright lines where the edges are touched, and hardly any dirt."""
     n = Nodes(name)
     soft = n('Bevel', {'Radius': 0.75}, samples=8)
-    pos, edge, dirt, broad, fine, streaks = sh.wear(n, 0.55)
-    c = n.mix(n.ramp(broad, 0.35, 0.68), colour, light)
-    c = n.mix(n.math('MULTIPLY', n.ramp(fine, 0.40, 0.62), 0.45), c, tuple(v * 0.55 for v in colour))
-    # Grime: streaks from top to bottom (Blender's z is up), stronger in some places than others.
-    runs = n('TexNoise', {'Vector': n('Mapping', {'Vector': pos, 'Scale': (2.6, 2.6, 0.22)}), 'Scale': 1.0, 'Detail': 5.0})
-    c = n.mix(n.math('MULTIPLY', n.math('MULTIPLY', n.ramp(runs, 0.48, 0.70), n.ramp(broad, 0.36, 0.60)), 0.62), c, (0.045, 0.028, 0.010))
-    # Heat: how far along the gun (Blender's -y) from the coils' part.
-    along = n('SeparateXYZ', {'Vector': pos}, out=1)
-    off = n.math('SUBTRACT', n.math('ABSOLUTE', n.math('ADD', along, sum(COILS) / 3)), (COILS[2] - COILS[0]) / 2)
-    off = n.math('ADD', off, n.math('MULTIPLY', n.math('SUBTRACT', broad, 0.5), 9.0))
-    c = n.mix(n.math('MULTIPLY', n.ramp(off, 11.0, 5.5), 0.70), c, (0.120, 0.045, 0.014))
-    c = n.mix(n.math('MULTIPLY', n.ramp(off, 7.0, 3.5), 0.60), c, (0.040, 0.018, 0.040))
-    # Chips: the worn edges, and small islands on the flat.
-    islands = n('TexNoise', {'Vector': pos, 'Scale': 1.5, 'Detail': 7.0, 'Roughness': 0.62})
-    spots = n.math('MULTIPLY', n.ramp(islands, 0.625, 0.665), n.ramp(broad, 0.40, 0.56))
-    chip = n.math('MAXIMUM', edge, spots)
-    c = n.mix(n.math('MULTIPLY', n.ramp(chip, 0.04, 0.35), 0.9), c, (0.075, 0.026, 0.008))
-    bare = n.ramp(chip, 0.45, 0.72)
-    c = n.mix(bare, c, n.mix(n.ramp(fine, 0.40, 0.62), (0.42, 0.42, 0.43), (0.12, 0.10, 0.09)))
-    c = n.mix(n.math('MULTIPLY', n.ramp(streaks, 0.665, 0.70), 0.5), c, tuple(min(1.0, v * 2.0 + 0.05) for v in light))
-    c = n.mix(n.math('MULTIPLY', dirt, 0.92), c, (0.012, 0.010, 0.007))
-    bump = n('Bump', {'Height': n.math('SUBTRACT', n.math('MULTIPLY', fine, 0.35), bare), 'Strength': 0.6, 'Distance': 0.09, 'Normal': soft})
-    return n.done(n('BsdfPrincipled', {'Base Color': c, 'Roughness': 0.55, 'Metallic': n.math('MULTIPLY', bare, 0.5), 'Normal': bump}))
+    pos, edge, dirt, broad, fine, streaks = sh.wear(n, 0.22)
+    c = n.mix(n.ramp(broad, 0.30, 0.72), colour, light)
+    c = n.mix(n.math('MULTIPLY', n.ramp(fine, 0.45, 0.65), 0.10), c, tuple(v * 0.7 for v in colour))
+    c = n.mix(n.math('MULTIPLY', n.ramp(edge, 0.45, 0.80), 0.55), c, tuple(min(1.0, v * 1.5 + 0.10) for v in light))
+    c = n.mix(n.math('MULTIPLY', dirt, 0.60), c, tuple(v * 0.14 for v in colour))
+    return n.done(n('BsdfPrincipled', {'Base Color': c, 'Roughness': 0.30, 'Coat Weight': 0.5, 'Normal': soft}))
 
 
-def old_copper():
-    """Copper that has run hot for years: dark brown with bright rubbed edges, some green in the
-    corners."""
-    n = Nodes('copper')
-    soft = n('Bevel', {'Radius': 0.5}, samples=8)
-    pos, edge, dirt, broad, fine, streaks = sh.wear(n)
-    c = n.mix(n.ramp(streaks, 0.30, 0.70), (0.26, 0.078, 0.030), (0.52, 0.185, 0.075))
-    c = n.mix(n.math('MULTIPLY', n.ramp(broad, 0.42, 0.62), 0.75), c, (0.095, 0.036, 0.024))
-    c = n.mix(n.math('MULTIPLY', n.ramp(fine, 0.52, 0.66), 0.45), c, (0.060, 0.026, 0.020))
-    c = n.mix(n.math('MULTIPLY', edge, 0.85), c, (0.95, 0.58, 0.36))
-    c = n.mix(n.math('MULTIPLY', dirt, 0.85), c, n.mix(n.ramp(fine, 0.45, 0.60), (0.012, 0.009, 0.008), (0.045, 0.130, 0.100)))
-    bump = n('Bump', {'Height': streaks, 'Strength': 0.25, 'Distance': 0.04, 'Normal': soft})
-    return n.done(n('BsdfPrincipled', {'Base Color': c, 'Roughness': n.math('ADD', n.math('MULTIPLY', fine, 0.3), 0.18), 'Metallic': 1.0, 'Normal': bump}))
+def clean_metal(name, colour, light, rough, edges):
+    """Machined metal, wiped clean: finely brushed, with bright edges."""
+    n = Nodes(name)
+    soft = n('Bevel', {'Radius': 0.9}, samples=8)
+    pos, edge, dirt, broad, fine, streaks = sh.wear(n, 0.25)
+    c = n.mix(n.ramp(streaks, 0.25, 0.75), colour, light)
+    c = n.mix(n.math('MULTIPLY', edge, 0.75), c, edges)
+    c = n.mix(n.math('MULTIPLY', dirt, 0.65), c, tuple(v * 0.12 for v in colour))
+    return n.done(n('BsdfPrincipled', {'Base Color': c, 'Roughness': rough, 'Metallic': 1.0, 'Normal': soft}))
 
 
 def materials():
-    ochre, light_ochre = (0.36, 0.175, 0.018), (0.52, 0.285, 0.045)
-    steel_edges = (0.95, 0.96, 0.97)
-    return {'ochre': old_paint('ochre', ochre, light_ochre), 'black': sh.flat('black', (0.012, 0.011, 0.010)),
-            'metal': sh.metal('metal', (0.028, 0.028, 0.030), (0.060, 0.059, 0.060), 0.20, (0.50, 0.50, 0.50)),
-            'steel': sh.metal('steel', (0.095, 0.096, 0.100), (0.185, 0.186, 0.190), 0.18, steel_edges),
-            'stained': sh.metal('stained', (0.085, 0.050, 0.085), (0.21, 0.125, 0.065), 0.18, (0.80, 0.72, 0.60)),
-            'copper': old_copper(),
-            'ceramic': sh.paint('ceramic', (0.34, 0.31, 0.245), (0.50, 0.47, 0.385), 0.25),
+    ochre, light_ochre = (0.50, 0.235, 0.014), (0.66, 0.345, 0.030)
+    return {'ochre': clean_paint('ochre', ochre, light_ochre), 'black': sh.flat('black', (0.012, 0.011, 0.010)),
+            'metal': clean_metal('metal', (0.040, 0.042, 0.047), (0.070, 0.073, 0.080), 0.30, (0.42, 0.44, 0.47)),
+            'steel': clean_metal('steel', (0.30, 0.31, 0.33), (0.45, 0.46, 0.48), 0.24, (0.95, 0.96, 0.98)),
+            'blued': clean_metal('blued', (0.035, 0.050, 0.085), (0.065, 0.090, 0.145), 0.22, (0.50, 0.58, 0.70)),
+            'copper': clean_metal('copper', (0.80, 0.235, 0.050), (1.0, 0.390, 0.110), 0.16, (1.0, 0.74, 0.42)),
+            'ceramic': clean_paint('ceramic', (0.26, 0.26, 0.25), (0.36, 0.36, 0.35)), 'tube': light('tube', (0.30, 0.85, 1.0), 0.75),
             'rubber': sh.rubber(), 'gap': sh.flat('gap', (0.006, 0.006, 0.007)), 'plasma': plasma(), 'socket': socket(),
             'lamp0': light('lamp0', (0.10, 0.45, 1.0)), **{f'lamp{k + 1}': light(f'lamp{k + 1}', c) for k, c in enumerate(LAMPS)}}
 

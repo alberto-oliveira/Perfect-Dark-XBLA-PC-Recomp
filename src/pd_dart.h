@@ -351,6 +351,8 @@ struct Coil {
   float hidden60 = 0.0f; // behind a wall for this long
   int ticks = 0;
 };
+constexpr uint16_t kSoundCoil = 0x65;           // the Laser's stream: an electric buzz that loops
+constexpr uint32_t kSoundSystem = 0x82644C40;  // what the game hands snd_start first
 inline Coil g_coil;  // this PC's player's
 inline std::map<std::string, std::string> g_coils;  // owner -> target, on every PC (to draw)
 
@@ -465,6 +467,7 @@ struct Shot {  // the beams of one shot, or an arc
   int level = 1, beams = 1;
   float age60 = 0.0f;
   uint32_t seed = 0;
+  bool mine = false;  // this PC's player's: its start stays at the muzzle
 };
 struct Ring {
   pl::Vec at{};

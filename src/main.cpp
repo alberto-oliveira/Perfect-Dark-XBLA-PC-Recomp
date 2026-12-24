@@ -9904,8 +9904,8 @@ std::string DartMyClip(const uint8_t* base) {
 void PdDartHandle(PPCContext& ctx, uint8_t* base, const pd::dart::Message& m) {
   namespace da = pd::dart;
   if (!da::g_seen.insert({m.from, m.number}).second) return;  // it came twice
-  const auto beams = [&](const pd::player::Vec& from, const pd::player::Vec& to) {
-    da::g_shots.push_back({from, to, m.level, da::g_look.beams[m.level - 1], 0.0f, uint32_t(m.number) * 7919u + 1u});
+  const auto beams = [&](const pd::player::Vec& from, const pd::player::Vec& to, bool mine = false) {
+    da::g_shots.push_back({from, to, m.level, da::g_look.beams[m.level - 1], 0.0f, uint32_t(m.number) * 7919u + 1u, mine});
   };
   if (m.kind == da::kCharging) {
     if (DartLog()) REXLOG_INFO("[dart] {} charges: level {}", m.owner, m.level);
@@ -9915,13 +9915,14 @@ void PdDartHandle(PPCContext& ctx, uint8_t* base, const pd::dart::Message& m) {
   } else if (m.kind == da::kShot && m.level > 0) {
     if (DartLog()) REXLOG_INFO("[dart] {} fires level {}", m.owner, m.level);
     da::g_charging.erase(m.owner);
-    beams(m.a, m.b);
+    beams(m.a, m.b, PdGeminiNumber(base, m.owner) == 0);
   } else if (m.kind == da::kRing) {
     da::g_rings.push_back({m.a, 0.0f});
     PdPlaySoundAt(ctx, base, pd::gemini::kSoundShock, m.a);
   } else if (m.kind == da::kCoilOn) {
     if (m.who.empty()) da::g_coils.erase(m.owner);
     else da::g_coils[m.owner] = m.who;
+    if (!m.who.empty()) PdGeminiSoundAt(ctx, base, pd::gemini::kSoundShock, m.who);  // it bites
     if (DartLog()) REXLOG_INFO("[dart] {}'s coil: {}", m.owner, m.who.empty() ? "off" : "on " + m.who);
   } else if (m.kind == da::kHit && m.level > 0) {
     pd::player::Vec chest;
@@ -10098,6 +10099,46 @@ void PdDartCoilTick(PPCContext& ctx, uint8_t* base, float dt60, int number, pd::
   if (DartLog()) REXLOG_INFO("[dart] {}'s coil tick {} on {}: {:.3f}, own shield {:.3f} -> {:.3f}, {} cells", me, c.ticks, c.target, damage, had, has, int(pl::LoadU32(base, clip)));
 }
 
+// The coil's sound, on every PC: the buzz of the Laser's stream, for as long as a coil is on. As the
+// game does for the Laser (sub_82173FF8): a looping sound started with a handle, which the sound
+// system sets back to 0 once it ends, and stopped by it. One handle for each multiplayer number.
+void PdDartCoilSounds(PPCContext& ctx, uint8_t* base) {
+  namespace da = pd::dart;
+  namespace pl = pd::player;
+  static uint32_t handles = 0;
+  if (!handles) {
+    handles = rex::system::kernel_state()->memory()->SystemHeapAlloc(16 * 4);
+    if (!handles) return;
+    std::memset(base + handles, 0, 16 * 4);
+  }
+  for (int n = 0; n < 16; ++n) {
+    const uint32_t handle = handles + uint32_t(n) * 4, sound = pl::LoadU32(base, handle);
+    const std::string who = PdGeminiName(base, n);
+    // One's own also buzzes with no target, as its arcs show.
+    const bool on = PdPhantomAlive(base, n) && (da::g_coils.count(who) != 0 || (n == 0 && da::g_coil.held));
+    if (on == (sound != 0)) continue;
+    const PPCContext saved = ctx;
+    ctx.r1.u64 = saved.r1.u32 - 0x400;
+    if (on) {
+      ctx.r3.u64 = pl::LoadU32(base, da::kSoundSystem);
+      ctx.r4.u64 = da::kSoundCoil;
+      ctx.r5.u64 = handle;
+      ctx.r6.u64 = pd::chr::PropOfChr(base, PdGeminiChr(base, who)) + pl::kPropPos;
+      ctx.r7.u64 = pl::LoadU32(base, pl::kGVars + 1196);  // the player this PC plays for
+      sub_82242028(ctx, base);  // snd_start
+    } else {
+      ctx.r3.u64 = sound;
+      sub_8224E3B8(ctx, base);  // is it still playing?
+      if (ctx.r3.u32 != 0) {
+        ctx.r3.u64 = sound;
+        sub_8224E310(ctx, base);  // stop it
+      }
+    }
+    ctx = saved;
+    if (DartLog()) REXLOG_INFO("[dart] {}'s coil sound {}: handle {:08X} -> {:08X}", who, on ? "on" : "off", sound, pl::LoadU32(base, handle));
+  }
+}
+
 // ---- Simulants with the rifle, on the host ----------------------------------------------------
 
 // Once a frame. A simulant picks a level (or the coil) after each shot and waits as long as a
@@ -10209,6 +10250,7 @@ void PdDartTick(PPCContext& ctx, uint8_t* base) {
   PdDartHits(ctx, base);
   PdDartCoilTick(ctx, base, dt60, 0, da::g_coil);
   PdDartBotsTick(ctx, base, dt60);
+  PdDartCoilSounds(ctx, base);
   std::vector<da::Message> inbox;
   inbox.swap(da::g_inbox);
   for (const da::Message& m : inbox) PdDartHandle(ctx, base, m);
@@ -10311,9 +10353,13 @@ ShredQuad DartBillboard(rico::Vec at, rico::Vec camera, float size, float turn =
 
 // The points of beam `k` of `beams` along the curve `middle(t)` (t from 0 to 1): it winds round
 // the curve and is knocked about by up to `rough` units; both ends stay where they are. A new
-// `shape` is a new set of knocks.
+// `shape` is a new set of knocks. A shot's beams give an `eye`: a shooter looks along them, so near
+// the eye they are thin and close together, a little further they are as far apart as `wind` says,
+// and they close in on the hit. Their points are closer together near the muzzle, as the first few
+// steps fill most of the screen.
 template <typename Curve>
-std::vector<rico::Vec> DartLightning(Curve middle, int points, int k, int beams, float wind, float rough, uint32_t shape) {
+std::vector<rico::Vec> DartLightning(Curve middle, int points, int k, int beams, float wind, float rough, uint32_t shape,
+                                     const rico::Vec* eye = nullptr) {
   namespace da = pd::dart;
   namespace sh = pd::shredder;
   const float length = rico::Length(middle(1.0f) - middle(0.0f));
@@ -10326,15 +10372,22 @@ std::vector<rico::Vec> DartLightning(Curve middle, int points, int k, int beams,
   };
   std::vector<rico::Vec> out;
   for (int i = 0; i <= points; ++i) {
-    const float t = float(i) / float(points);
+    const float step = float(i) / float(points);
+    const float t = eye ? step * step : step;
     const rico::Vec at = middle(t);
     rico::Vec u, v;
     sh::Across(sh::Unit(middle(std::min(1.0f, t + 0.02f)) - middle(std::max(0.0f, t - 0.02f))), &u, &v);
-    const float ends = std::min(1.0f, std::min(t, 1.0f - t) * 6.0f);  // 0 at both ends
-    const float round = 6.2831853f * float(k) / float(beams) + t * length / 170.0f + da::g_clock60 * 0.05f;
-    const float x = std::cos(round) * wind + knock(i, uint32_t(k) * 2u) * rough;
-    const float y = std::sin(round) * wind + knock(i, uint32_t(k) * 2u + 1u) * rough;
-    out.push_back(at + (u * x + v * y) * (ends * near_by));
+    float ends = std::min(1.0f, std::min(t, 1.0f - t) * 6.0f);  // 0 at both ends
+    float size = near_by, turned = t * length / 170.0f;
+    if (eye) {
+      ends = std::min({1.0f, 0.3f + step * 5.0f, (1.0f - step) * 2.0f});
+      size = std::min(near_by, rico::Length(at - *eye) / 600.0f);  // the same size on the screen up to 600 units away
+      turned = step * 9.0f;  // about one and a half turns, so they cross and don't run side by side
+    }
+    const float round = 6.2831853f * float(k) / float(beams) + turned + da::g_clock60 * 0.05f;
+    const float x = (std::cos(round) * wind + knock(i, uint32_t(k) * 2u) * rough) * size;
+    const float y = (std::sin(round) * wind + knock(i, uint32_t(k) * 2u + 1u) * rough) * size;
+    out.push_back(at + (u * x + v * y) * ends);
   }
   return out;
 }
@@ -10464,7 +10517,11 @@ uint32_t PdDartRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   for (const da::Shot& s : da::g_shots) {
     const float age = s.age60 / (da::kShot60 * look.time);
     const float alpha = std::clamp(1.0f - age * age, 0.0f, 1.0f);
-    const rico::Vec from{s.from.x, s.from.y, s.from.z}, to{s.to.x, s.to.y, s.to.z};
+    rico::Vec from{s.from.x, s.from.y, s.from.z};
+    const rico::Vec to{s.to.x, s.to.y, s.to.z};
+    // This PC's own shot stays at its muzzle: left where it was fired, it would drift across the
+    // view of a player who strafes.
+    if (rico::Vec muzzle; s.mine && held && player == pl::Player(base, 0) && DartMuzzle(base, PdGeminiName(base, 0), &muzzle)) from = muzzle;
     const float length = rico::Length(to - from);
     if (length < 1.0f) continue;
     const uint32_t rgb = look.colour[s.level - 1];
@@ -10474,7 +10531,7 @@ uint32_t PdDartRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
     const int points = std::clamp(int(length / 22.0f), 8, 48);
     for (int k = 0; k < s.beams; ++k) {
       lines.push_back(DartLightning([&](float t) { return from + (to - from) * t; }, points, k, s.beams,
-                                    6.0f + 1.5f * float(s.beams), 16.0f * look.jagged, shape));
+                                    7.0f + 1.0f * float(s.beams), 9.0f * look.jagged, shape, &camera));
     }
     beams(lines, rgb, 0.9f * strong * look.width, alpha);
     const float turn = float(shape % 7u);
