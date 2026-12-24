@@ -8797,7 +8797,6 @@ void PdGeminiHandle(PPCContext& ctx, uint8_t* base, const pd::gemini::Message& m
     if (!bond.dead.empty()) return;
     bond.dead = m.a;
     if (!PdGeminiChest(base, m.a, &bond.from)) PdGeminiChest(base, m.b, &bond.from);
-    gm::g_bursts.push_back({"", bond.from, false});
     REXLOG_INFO("[gemini] {} died: the shock runs to {}", m.a, m.b);
   } else if (m.kind == gm::kEnd && bond.dead.empty()) {
     static const char* const kWhy[] = {"time", "snapped", "one is gone"};
@@ -8907,7 +8906,6 @@ void PdGeminiTick(PPCContext& ctx, uint8_t* base) {
     list.erase(std::remove_if(list.begin(), list.end(), [&](const auto& e) { return e.age60 >= most; }), list.end());
   };
   grow_old(gm::g_shots, gm::kShotFlight60 + gm::kShotFade60);
-  grow_old(gm::g_bursts, gm::kBurst60);
 
   // What happened to the bound fighters this PC runs since the last frame: damage, a death.
   std::vector<gm::Message> out;
@@ -8975,7 +8973,6 @@ void PdGeminiTick(PPCContext& ctx, uint8_t* base) {
     if (!bond.dead.empty() && (bond.shock60 += dt60) >= gm::kShock60) {
       const std::string other = bond.Other(bond.dead);
       PdGeminiSoundAt(ctx, base, gm::kSoundShock, other);
-      gm::g_bursts.push_back({other, {}, true});
       const float shock = bond.Self() && other == bond.owner ? gm::g_rules.self_shock : gm::g_rules.shock;
       if (PdGeminiRuns(base, other)) PdGeminiBondDamage(ctx, base, bond, other, shock, "shock");
       if (PdGeminiNumber(base, other) == 0) gm::Note(PdGeminiShown(base, bond.dead) + " DIED: THE SHOCK HIT YOU");
@@ -9040,7 +9037,7 @@ void PdGeminiTick(PPCContext& ctx, uint8_t* base) {
 uint32_t PdGeminiRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   namespace gm = pd::gemini;
   namespace pl = pd::player;
-  if (gm::g_bonds.empty() && gm::g_shots.empty() && gm::g_bursts.empty()) return gdl;
+  if (gm::g_bonds.empty() && gm::g_shots.empty()) return gdl;
   if (!gm::g_beam_pool) {
     gm::g_beam_pool = rex::system::kernel_state()->memory()->SystemHeapAlloc(gm::kBeams * gm::kBeamSize);
     if (!gm::g_beam_pool) return gdl;
@@ -9110,22 +9107,6 @@ uint32_t PdGeminiRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
 
   const std::string me = PdGeminiName(base, 0);
   // What only lasts a moment comes first: with too many beams, the cords go without.
-  for (const gm::Burst& burst : gm::g_bursts) {
-    pl::Vec at = burst.at;
-    if (!burst.who.empty() && !PdGeminiChest(base, burst.who, &at)) continue;
-    const float k = burst.age60 / gm::kBurst60, open = 1.0f - (1.0f - k) * (1.0f - k);  // fast, then slower
-    const float r = burst.big ? 25.0f + 170.0f * open : 15.0f + 60.0f * open;
-    const float fade = 255.0f * (1.0f - k), width = burst.big ? 110.0f : 60.0f;
-    const pl::Vec x{1, 0, 0}, y{0, 1, 0}, z{0, 0, 1};
-    ring(along(at, y, 30.0f * k), x, z, r, gm::kAmber, width, fade, false);  // two level ones, parting
-    ring(along(at, y, -30.0f * k), x, z, r, gm::kCyan, width, fade, false);
-    // And two upright ones across each other, but not round this PC's own player: from inside
-    // they are a bar down the middle of the view.
-    if (burst.big && burst.who != me) {
-      ring(at, x, y, r * 0.8f, gm::kCyan, width * 0.7f, fade, false);
-      ring(at, z, y, r * 0.8f, gm::kAmber, width * 0.7f, fade, false);
-    }
-  }
   for (const gm::Shot& shot : gm::g_shots) {
     const Line l = line(shot.from, shot.to);
     if (l.length < 5.0f) continue;

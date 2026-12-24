@@ -67,7 +67,7 @@ The user's notes on the first version, and what came of them. Every rule is a ho
 | The body sags where the barrel starts | The shell and the horns now run level |
 | The shot looks like any gun's | Two sparks, amber and cyan, wind round each other, leave a trail, and open into a ring where they hit |
 | The cord hides too much | Thinner, tighter, see-through (`pd_gemini_cord`, 45%, each PC's own), and it starts below the bound player's own view |
-| The shock couldn't be seen | A bright surge through walls, rings where it starts and lands, the picture's edges light up, and a note in the HUD. An echo is a bead running down the cord |
+| The shock couldn't be seen | A bright surge through walls, the picture's edges light up, and a note in the HUD. An echo is a bead running down the cord. (It also had rings bursting out where it started and landed; removed after the 2nd hands-on, 2026-12-24) |
 
 The first Self-Bind comes back with: immunity off, shield 0, their damage 50%, their shock 3.
 

@@ -321,16 +321,6 @@ inline void NoteShot(const pl::Vec& from, const pl::Vec& to) {
   g_shots.push_back({from, to});
 }
 
-// Rings bursting out of a fighter: where a shock starts (small) and where it arrives (big).
-struct Burst {
-  std::string who;                          // follows them; empty = stays at `at`
-  pl::Vec at{};
-  bool big = false;
-  float age60 = 0.0f;
-};
-constexpr float kBurst60 = 36.0f;
-inline std::vector<Burst> g_bursts;
-
 // The HUD box (perfect_dark_app.h DrawGemini), written by the game thread each frame.
 struct Hud {
   std::string text;       // empty = no box
@@ -364,7 +354,6 @@ inline void Reset() {
   g_tints.clear();
   g_blame.clear();
   g_shots.clear();
-  g_bursts.clear();
   std::lock_guard lock(g_hud_mutex);
   g_hud = {};
   g_hud_note60 = g_hud_flash = 0.0f;
