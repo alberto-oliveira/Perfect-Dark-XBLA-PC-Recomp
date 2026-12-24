@@ -96,7 +96,9 @@ foreach ($pair in @(($Vars -join ',') -split '[,\s]+' | Where-Object { $_ -ne ''
     $varTable[$name] = $value
 }
 if ($Folders.Count -eq 0) {
-    $Folders = @((Join-Path $repo 'out\build\win-amd64-release'), 'F:\Workspace\pd-clients\pd-client', 'F:\Workspace\pd-clients\pd-client-2')
+    # <workspace>\git\pd -> <workspace>\pd-clients, as in Copy-TestCopies.ps1.
+    $clientsDir = Join-Path (Split-Path -Parent (Split-Path -Parent $repo)) 'pd-clients'
+    $Folders = @((Join-Path $repo 'out\build\win-amd64-release'), (Join-Path $clientsDir 'pd-client'), (Join-Path $clientsDir 'pd-client-2'))
 }
 
 # "1,2,2", "1 2 2" or 1,2,2 -> 1, 2, 2
