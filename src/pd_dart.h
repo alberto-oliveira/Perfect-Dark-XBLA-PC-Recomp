@@ -464,12 +464,21 @@ struct CellIn {
 };
 inline CellIn g_cell_in;
 
+// The rifles in the hands of the characters in view, by chr: where each one's muzzle is.
+struct SeenMuzzle {
+  pl::Vec at{};
+  uint32_t frame = 0;  // the level frame it was noted in
+};
+inline std::map<uint32_t, SeenMuzzle> g_seen_muzzles;
+// The third-person mesh's muzzle (make_dart.py, TP_SCALE and TP_AT: the middle of the prongs).
+inline constexpr pl::Vec kSeenMuzzle{-652.6f, -13.0f, -24.0f};
+
 struct Shot {  // the beams of one shot, or an arc
   pl::Vec from{}, to{};
   int level = 1, beams = 1;
   float age60 = 0.0f;
   uint32_t seed = 0;
-  bool mine = false;  // this PC's player's: its start stays at the muzzle
+  std::string owner;  // whose gun its start stays on (an arc: nobody's)
 };
 struct Ring {
   pl::Vec at{};
@@ -500,6 +509,7 @@ inline void Reset() {
   g_inbox.clear();
   g_hits.clear();
   g_shots.clear();
+  g_seen_muzzles.clear();
   g_rings.clear();
   g_charging.clear();
   g_static60 = 0.0f;

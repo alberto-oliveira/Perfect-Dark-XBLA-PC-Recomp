@@ -2186,6 +2186,14 @@ address = 0x82112DE4
 name = "PdHookRagdollPose"
 registers = ["r1", "r22", "r29"]
 
+# The Charge Dart Rifle: chr_tick_child sub_821086D8 after the held gun's matrices are made (bl at
+# 0x8210889C): r27 = the chr, r31 = the gun's object, r28 = its model. Its muzzle is noted for the
+# charge's light and the beams.
+[[midasm_hook]]
+address = 0x821088A0
+name = "PdHookDartSeenGun"
+registers = ["r27", "r31", "r28"]
+
 # Ragdolls: chr_tick sub_82111FE0 just after its stack frame is made (0x82111FF4). chr_tick
 # runs for every character every frame, on screen or not, and while this PC's player is
 # dead (the player input step does not), so the ragdolls' once-a-frame work starts here.

@@ -9879,8 +9879,8 @@ void PdDartHits(PPCContext& ctx, uint8_t* base) {
 void PdDartHandle(PPCContext& ctx, uint8_t* base, const pd::dart::Message& m) {
   namespace da = pd::dart;
   if (!da::g_seen.insert({m.from, m.number}).second) return;  // it came twice
-  const auto beams = [&](const pd::player::Vec& from, const pd::player::Vec& to, bool mine = false) {
-    da::g_shots.push_back({from, to, m.level, da::g_look.beams[m.level - 1], 0.0f, uint32_t(m.number) * 7919u + 1u, mine});
+  const auto beams = [&](const pd::player::Vec& from, const pd::player::Vec& to, const std::string& owner = {}) {
+    da::g_shots.push_back({from, to, m.level, da::g_look.beams[m.level - 1], 0.0f, uint32_t(m.number) * 7919u + 1u, owner});
   };
   if (m.kind == da::kCharging) {
     if (m.level > 0) da::g_charging[m.owner] = m.level;
@@ -9888,7 +9888,7 @@ void PdDartHandle(PPCContext& ctx, uint8_t* base, const pd::dart::Message& m) {
     if (m.level > 0) PdGeminiSoundAt(ctx, base, pd::gemini::kSoundEcho, m.owner);
   } else if (m.kind == da::kShot && m.level > 0) {
     da::g_charging.erase(m.owner);
-    beams(m.a, m.b, PdGeminiNumber(base, m.owner) == 0);
+    beams(m.a, m.b, m.owner);
   } else if (m.kind == da::kRing) {
     da::g_rings.push_back({m.a, 0.0f});
     PdPlaySoundAt(ctx, base, pd::gemini::kSoundShock, m.a);
@@ -10309,6 +10309,9 @@ std::vector<rico::Vec> DartLightning(Curve middle, int points, int k, int beams,
   namespace sh = pd::shredder;
   const float length = rico::Length(middle(1.0f) - middle(0.0f));
   const float near_by = std::clamp(length / 600.0f, 0.2f, 1.0f);  // a short beam moves less
+  // How much closer together an eye's points are near the muzzle: half of them in the first quarter of
+  // the way, and never past 750 units, or a shot at the sky would be a straight line.
+  const float crowd = 2.0f + std::log2(std::max(1.0f, length / 3000.0f));
   // One knock, -1 to 1: big bends (one every 4 points, straight between them) with small kinks.
   const auto knock = [&](int i, uint32_t which) {
     const float a = da::Noise(shape, uint32_t(i / 4), which), b = da::Noise(shape, uint32_t(i / 4) + 1u, which);
@@ -10318,7 +10321,7 @@ std::vector<rico::Vec> DartLightning(Curve middle, int points, int k, int beams,
   std::vector<rico::Vec> out;
   for (int i = 0; i <= points; ++i) {
     const float step = float(i) / float(points);
-    const float t = eye ? step * step : step;
+    const float t = eye ? std::pow(step, crowd) : step;
     const rico::Vec at = middle(t);
     rico::Vec u, v;
     sh::Across(sh::Unit(middle(std::min(1.0f, t + 0.02f)) - middle(std::max(0.0f, t - 0.02f))), &u, &v);
@@ -10337,13 +10340,33 @@ std::vector<rico::Vec> DartLightning(Curve middle, int points, int k, int beams,
   return out;
 }
 
-// Where a fighter's gun ends, near enough: this PC's player's own muzzle, or in front of a chest.
+// A place or direction as the camera sees it (x right, y up, z backwards) in the world's axes; a
+// place also needs the camera's own position added.
+rico::Vec DartFromView(const uint8_t* base, uint32_t player, rico::Vec seen) {
+  namespace pl = pd::player;
+  const rico::Vec look = RicoLoadVec(base, player + pl::kCamLook), up = RicoLoadVec(base, player + pl::kCamUp);
+  const rico::Vec right{look.y * up.z - look.z * up.y, look.z * up.x - look.x * up.z, look.x * up.y - look.y * up.x};
+  return right * seen.x + up * seen.y - look * seen.z;
+}
+
+// The muzzle of the rifle others see a fighter hold (PdDartSeenGun). False: not in view.
+bool DartSeenMuzzle(const uint8_t* base, const std::string& name, rico::Vec* at) {
+  const auto it = pd::dart::g_seen_muzzles.find(PdGeminiChr(base, name));
+  if (it == pd::dart::g_seen_muzzles.end()) return false;
+  if (GuestU32(base, pd::player::kLevelFrames) - it->second.frame > 1) return false;
+  *at = {it->second.at.x, it->second.at.y, it->second.at.z};
+  return true;
+}
+
+// Where a fighter's gun ends: this PC's player's own muzzle, the one seen in another's hands, or for
+// someone out of view a guess in front of the chest.
 bool DartMuzzle(const uint8_t* base, const std::string& name, rico::Vec* at) {
   namespace pl = pd::player;
   const int n = PdGeminiNumber(base, name);
   pl::Vec chest;
   if (!PdGeminiChest(base, name, &chest)) return false;
   *at = {chest.x, chest.y, chest.z};
+  if (n != 0 && DartSeenMuzzle(base, name, at)) return true;
   if (n < 0 || n >= 8) return true;
   const uint32_t player = pl::Player(base, n);
   const float theta = pl::LoadF32(base, player + pl::kTheta) * 3.14159265f / 180.0f;
@@ -10373,12 +10396,9 @@ void DartNoteGun(const uint8_t* base, uint32_t player) {
   dart_gun.known = false;
   const uint32_t matrices = GuestU32(base, player + pd::custom::kPlayerHands + 912);
   if (!matrices) return;
-  const rico::Vec look = RicoLoadVec(base, player + pl::kCamLook), up = RicoLoadVec(base, player + pl::kCamUp);
-  const rico::Vec right{look.y * up.z - look.z * up.y, look.z * up.x - look.x * up.z, look.x * up.y - look.y * up.x};
   const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
   const auto world = [&](uint32_t joint, uint32_t row) {
-    const rico::Vec seen = RicoLoadVec(base, matrices + joint * 64 + row * 16);
-    return right * seen.x + up * seen.y - look * seen.z;
+    return DartFromView(base, player, RicoLoadVec(base, matrices + joint * 64 + row * 16));
   };
   for (uint32_t r = 0; r < 4; ++r) dart_gun.body[r] = world(33, r);
   dart_gun.body[3] = dart_gun.body[3] + camera;
@@ -10417,6 +10437,21 @@ uint32_t DartChargeBall(PPCContext& ctx, uint8_t* base, uint32_t gdl, uint32_t t
 }
 }  // namespace
 
+// chr_tick_child, once it has posed a character's held gun (0x821088A0): notes where a rifle's muzzle
+// is. Like the first-person gun's, its matrix is as the camera sees it, and only good until it is drawn.
+void PdDartSeenGun(const uint8_t* base, uint32_t chr, uint32_t obj, uint32_t model) {
+  namespace da = pd::dart;
+  namespace pl = pd::player;
+  constexpr uint32_t kObjType = 3, kTypeWeapon = 8, kWeaponNumber = 92, kModelMatrices = 12;
+  if (!chr || base[obj + kObjType] != kTypeWeapon || base[obj + kWeaponNumber] != da::kWeapon) return;
+  const uint32_t matrix = pl::LoadU32(base, model + kModelMatrices), player = pl::LoadU32(base, pl::kGVars + 1188);
+  if (!matrix || !player) return;
+  const rico::Vec x = RicoLoadVec(base, matrix), y = RicoLoadVec(base, matrix + 16), z = RicoLoadVec(base, matrix + 32);
+  const rico::Vec seen = RicoLoadVec(base, matrix + 48) + x * da::kSeenMuzzle.x + y * da::kSeenMuzzle.y + z * da::kSeenMuzzle.z;
+  const rico::Vec at = RicoLoadVec(base, player + rico::kPlayerCamera) + DartFromView(base, player, seen);
+  da::g_seen_muzzles[chr] = {{at.x, at.y, at.z}, GuestU32(base, pl::kLevelFrames)};
+}
+
 // In the player's render (PdRenderBeams): shots, coils, sparks on the stunned, charges, rings.
 uint32_t PdDartRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   namespace da = pd::dart;
@@ -10442,9 +10477,12 @@ uint32_t PdDartRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
     const float alpha = std::clamp(1.0f - age * age, 0.0f, 1.0f);
     rico::Vec from{s.from.x, s.from.y, s.from.z};
     const rico::Vec to{s.to.x, s.to.y, s.to.z};
-    // This PC's own shot stays at its muzzle: left where it was fired, it would drift across the
-    // view of a player who strafes.
-    if (rico::Vec muzzle; s.mine && held && player == pl::Player(base, 0) && DartMuzzle(base, PdGeminiName(base, 0), &muzzle)) from = muzzle;
+    // A shot stays on its gun: left where it was fired, this PC's own would drift across the view of
+    // a player who strafes, and another's would start at that PC's first-person muzzle.
+    const bool mine = !s.owner.empty() && PdGeminiNumber(base, s.owner) == 0;
+    rico::Vec muzzle;
+    if (mine ? held && player == pl::Player(base, 0) && DartMuzzle(base, s.owner, &muzzle)
+             : !s.owner.empty() && DartSeenMuzzle(base, s.owner, &muzzle)) from = muzzle;
     const float length = rico::Length(to - from);
     if (length < 1.0f) continue;
     const uint32_t rgb = look.colour[s.level - 1];

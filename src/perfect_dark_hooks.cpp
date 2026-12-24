@@ -120,6 +120,7 @@ bool PdGeminiStops(const uint8_t* base, int attacker, int victim);
 uint32_t PdDartTrigger(uint8_t* base, uint32_t trigger);
 void PdDartNoPush(uint8_t* base, uint32_t sp, int attacker);
 void PdDartWalk(uint8_t* base, uint32_t move);
+void PdDartSeenGun(const uint8_t* base, uint32_t chr, uint32_t obj, uint32_t model);
 double PdGeminiImmune(const uint8_t* base, uint32_t chr, uint32_t attacker_prop, double damage);
 bool PdPhantomBlastImmune(const uint8_t* base, uint32_t chr);
 int32_t PdPhantomAlpha(const uint8_t* base, uint32_t chr, int32_t alpha);
@@ -2051,6 +2052,8 @@ void PdHookPhantomViewColour(PPCRegister& r4) {
 void PdHookDartTrigger(PPCRegister& r3) { r3.u64 = PdDartTrigger(HookBase(), r3.u32); }
 // The same step as it walks (`bl bwalk_apply_move_data` at 0x820F4498; r3 = the input).
 void PdHookDartWalk(PPCRegister& r3) { PdDartWalk(HookBase(), r3.u32); }
+// chr_tick_child, once a held gun is posed (0x821088A0): the muzzle others see.
+void PdHookDartSeenGun(PPCRegister& r27, PPCRegister& r31, PPCRegister& r28) { PdDartSeenGun(HookBase(), r27.u32, r31.u32, r28.u32); }
 
 void PdHookPhantomKeepFunction() {
   namespace pl = pd::player;

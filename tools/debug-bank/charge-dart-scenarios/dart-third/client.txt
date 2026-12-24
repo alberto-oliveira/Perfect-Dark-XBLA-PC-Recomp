@@ -1,0 +1,36 @@
+# Scenario "dart-third", client: takes the pictures.
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+wait 1000
+tp 0 2050 1610 180
+give 0x48
+equip 0x48
+wait 1000
+signal placed-{copy}
+waitsignal front 1 60
+face Zqhost
+shot d3-front
+signal front-seen
+waitsignal side 1 60
+face Zqhost
+shot d3-side
+wait 480
+shot d3-shot1
+wait 60
+shot d3-shot2
+wait 60
+shot d3-shot3
+wait 60
+shot d3-shot4
+signal side-seen
+waitsignal back 1 60
+face Zqhost
+shot d3-back
+signal back-seen
+waitsignal coil 1 60
+shot d3-coil
+signal coil-seen
+waitsignal done 1 60
+log dart-third client: END

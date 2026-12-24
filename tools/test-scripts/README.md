@@ -361,7 +361,8 @@ current menu, and the selected option of an open dropdown.
 joined PCs list simulants in another order).
 
 The Charge Dart Rifle's development scenarios (base, charge, stun, levels, coil, simulants, host
-rules, model, strafing) need its debug code back: they are in
+rules, model, strafing; `dart-third`, the light and beams on a rifle seen in another's hands, works
+without) need its debug code back: they are in
 `tools/debug-bank/charge-dart-scenarios/`.
 
 The Shredder's development scenarios (shells and functions, reload, bounces, the split, look,
