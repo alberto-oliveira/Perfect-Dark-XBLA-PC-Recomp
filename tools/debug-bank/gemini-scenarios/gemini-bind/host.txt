@@ -1,0 +1,72 @@
+# Scenario "gemini-bind" (Gemini's two functions, src/pd_gemini.h): 3 copies, no simulants,
+# -ExtraArgs pd_file_override. Runs after lobby-host.txt, Felicity's corridor (room 15).
+#   (1) Bind: the host hits client 1 (a mark), then client 2 (the bond): the same bond on every
+#       PC; a hit on client 1 while bound is refused. The cord, from the host and from inside.
+#   (2) client 1 is hurt by 2: client 2 gets 1.
+#   (3) the bond ends by itself after 8 s.
+#   (4) Self-Bind (2nd function): the host and client 1; the host is hurt by 1, client 1 gets 0.5.
+#   (5) a mark that runs out (3 s): the next hit is a mark again.
+# Read the [gemini] lines of the three logs.
+
+cvar pd_gemini_seconds 8
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 4000
+signal inmatch
+waitsignal placed {clients} 60
+tp -1272 -20 -1035 270
+give 0x47
+equip 0x47
+wait 2500
+log gemini-bind: (1) Bind
+face Zqclient
+wait 300
+shot gb-1-aim
+trig 0 255 100
+wait 900
+shot gb-2-marked
+face Zqclient2
+wait 300
+trig 0 255 100
+wait 500
+look 270 -4
+wait 300
+shot gb-3-cord
+signal bound
+wait 700
+log gemini-bind: (2) echo
+signal hurt
+wait 200
+shot gb-4-echo
+waitsignal seen {clients} 20
+wait 6500
+log gemini-bind: (4) Self-Bind
+btn rb
+wait 1200
+face Zqclient
+wait 300
+trig 0 255 100
+wait 800
+shot gb-5-self
+cvar pd_temp_gemini_hurt 1
+wait 8500
+log gemini-bind: (5) a mark runs out
+cvar pd_gemini_mark_seconds 3
+give 0x47
+btn rb
+wait 1800
+face Zqclient
+wait 300
+trig 0 255 100
+wait 300
+shot gb-6-expiry
+wait 3700
+face Zqclient2
+wait 300
+trig 0 255 100
+wait 1000
+signal done
+log gemini-bind: END

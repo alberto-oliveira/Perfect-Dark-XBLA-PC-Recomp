@@ -1,0 +1,54 @@
+# Scenario "gemini-ammo" (2 copies, no simulants): a mark runs out, and what happens to Gemini
+# as its ammo does. Runs after lobby-host.txt, Felicity. Read the "[gemini] ... mark ... is over"
+# line and the `pos` lines (the weapon held; 71 = Gemini). At the end
+# both take damage from the bond's code: they must keep their guns.
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 4000
+signal inmatch
+waitsignal placed {clients} 60
+tp -1272 -20 -1035 270
+give 0x47
+equip 0x47
+cvar pd_gemini_mark_seconds 3
+wait 2500
+face Zqclient
+wait 300
+trig 0 255 100               # shot 1: the mark
+wait 4500
+log gemini-ammo: the mark must be over
+trig 0 255 100               # shot 2, then a reload
+wait 3500
+pos after2
+trig 0 255 100               # shot 3
+wait 1000
+pos after3
+wait 1000
+btn rb                       # to Self-Bind
+wait 1000
+pos rb1
+btn rb                       # and back
+wait 1500
+pos rb2
+shot ga-one-left
+wait 5000
+pos waited
+trig 0 255 100               # shot 4: the last
+wait 2500
+pos empty
+shot ga-empty
+log gemini-ammo: does the bond's damage take the gun away?
+cvar pd_temp_gemini_hurt 0.5
+wait 1500
+pos hurt
+cvar pd_temp_gemini_bind Zqhost,Zqclient
+wait 500
+cvar pd_temp_gemini_hurt 1
+wait 1500
+pos echoed
+signal done
+log gemini-ammo: END

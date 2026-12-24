@@ -171,6 +171,16 @@ This file describes the workflow for perfect dark modding using Claude Code. Som
 - Done 2026-12-23: cleanup (TEMP_XBOWCAL to `tools/debug-bank/pre-release-fixes.cpp`, scenario `xbow-blast` to `tools/debug-bank/pre-release-fixes-scenarios/`) and PR to `dev`.
 - Before a run, Claude checks the `perfect_dark` processes' start times and closes only its own copies (the main clone shares the addresses).
 
+## Gemini weapon (2026-12-23)
+
+- Plan: `docs/plans/gemini.md`, branch `gemini` from `dev`, worked on in the git worktree `F:\Workspace\git\pd-wt` only (host `pd-wt\out\build\win-amd64-release`, clients given with `-Clients F:\Workspace\pd-clients\pd-wt-client,F:\Workspace\pd-clients\pd-wt-client-2`). The main clone is in use for the friends release v5: no branch switch, edit, build or commit there.
+- Claude's design: a Maian instrument that binds two lives. Half the damage one bound player takes also reaches the other; a death sends a shock down the cord. Its model and textures are made from scratch in Blender.
+- The `game` folder is shared with the main clone: only new override files are added, existing ones are never changed.
+- Steps 1 (shared damage) and 2 (rough model on the Phoenix's skeleton) are go/no-go probes: if one fails, Claude stops and reports.
+- Claude does all the development and testing itself: it builds, starts and stops test copies without asking, commits each step once its scripted test passes, and goes through the steps without waiting for me. Every test that needs me comes at the end, before cleanup and the PR.
+- Before a run, Claude checks the `perfect_dark` processes' start times and closes only its own copies (I may be playing; the main clone shares the addresses).
+- Done 2026-12-24: both hands-on tests OK, cleanup (TEMP_GEMINI to `tools/debug-bank/gemini.cpp`, its scenarios to `tools/debug-bank/gemini-scenarios/`) and PR to `dev`.
+
 ## Ground-rules
 
 - While this project has been forked from another repository, this project is personal and UNDER NO CIRCUMSTANCES you should do anything that affects the project it has been forked from

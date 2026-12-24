@@ -1,0 +1,35 @@
+# Scenario "gemini-rules", client 2: takes the shocks; at the end it leaves the match (its
+# game is closed). Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+tp -1055 -150 -995 90
+signal placed-{copy}
+waitsignal die1 1 60
+wait 2000
+cvar pd_temp_gemini_kills true
+wait 2500
+btn a
+wait 1000
+btn a
+wait 1000
+btn a
+wait 1000
+btn a
+wait 1000
+tp -1055 -150 -995 90        # waits until the player is back
+signal back-{copy}
+waitsignal hurt2 1 60
+cvar pd_temp_gemini_hurt 2
+wait 1500
+cvar pd_temp_gemini_kills true
+waitsignal away 1 60
+tp -1431 -620 180 0
+waitsignal shield 1 60
+cvar pd_temp_gemini_shield 1
+waitsignal leave 1 60
+log gemini-rules: END
+wait 300
+cvar pd_temp_gemini_quit true

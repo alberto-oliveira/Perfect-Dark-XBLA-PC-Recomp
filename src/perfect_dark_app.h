@@ -64,6 +64,7 @@
 #include "pd_sniper.h"         // the sniper: its secondary's name
 #include "pd_phantom.h"        // the Phantom: the ghost's clock and souls, the soul sight
 #include "pd_drone.h"          // the Drone: its HUD line
+#include "pd_gemini.h"         // Gemini: its HUD box
 #include "pd_aim_sens.h"       // aim sensitivity: slower mouse turn while aiming / zoomed
 #include "pd_stages.h"         // pd_solo_stages: the solo mission stages as arenas
 #include "pd_custom_maps.h"    // custom maps: new stages in free test slots
@@ -5594,6 +5595,18 @@ class PerfectDarkApp : public rex::ReXApp {
       REXLOG_INFO("[custom] Drone function: text 0x{:04X} = \"{}\"{}", t.tid, t.name,
                   ok ? "" : " FAILED (text id not loaded)");
     }
+    // Gemini's two functions and its ammo (pd_gemini.h): solo-only texts.
+    static const struct {
+      uint16_t tid;
+      const char* name;
+    } kGeminiTexts[] = {{pd::gemini::kTextBind, pd::gemini::kBindName},
+                        {pd::gemini::kTextSelf, pd::gemini::kSelfName},
+                        {pd::gemini::kTextCells, pd::gemini::kCellsName}};
+    for (const auto& t : kGeminiTexts) {
+      const bool ok = OverrideText(mem, t.tid, (std::string(t.name) + "\n").c_str());
+      REXLOG_INFO("[custom] Gemini function: text 0x{:04X} = \"{}\"{}", t.tid, t.name,
+                  ok ? "" : " FAILED (text id not loaded)");
+    }
   }
 
   static void OverrideLobbyLabels(rex::memory::Memory* mem) {
@@ -7418,6 +7431,73 @@ class PerfectDarkApp : public rex::ReXApp {
     const float x = min.x + bar + pad.x, y = min.y + pad.y;
     draw->AddText(font, size, ImVec2(x, y), pale, label);
     draw->AddText(font, size, ImVec2(x + label_size.x + gap, y), colour, state);
+  }
+
+  // Gemini's HUD (pd_gemini.h): one box near the top of the picture.
+  //   - A bound player: "BOUND TO <name>  12 s", and a bar that fills as the two get farther
+  //     apart: full, the bond snaps (it turns pale as it gets close).
+  //   - The bond's owner: "<name>  =  <name>  12 s"; after Bind's first hit "<name>  =  ?  9 s".
+  //   - Under it, for a moment: "THE BOND SNAPPED", "ALREADY BOUND".
+  static void DrawGemini() {
+    namespace gm = pd::gemini;
+    gm::Hud hud;
+    std::string note;
+    float flash = 0.0f;
+    {
+      std::lock_guard<std::mutex> lock(gm::g_hud_mutex);
+      hud = gm::g_hud;
+      if (gm::g_hud_note60 > 0.0f) note = gm::g_hud_note;
+      flash = gm::g_hud_flash;
+    }
+    if (hud.text.empty() && note.empty() && flash <= 0.0f) return;
+    ImGuiIO& io = ImGui::GetIO();
+    const PictureRect pic = PicturePixels(io);
+    const float scale = pic.h / 720.0f;
+    ImFont* font = ImGui::GetFont();
+    ImDrawList* draw = ImGui::GetForegroundDrawList();
+    const ImU32 amber = IM_COL32(255, 170, 50, 240), cyan = IM_COL32(70, 205, 255, 240);
+    const ImU32 pale = IM_COL32(245, 238, 250, 255), dusk = IM_COL32(26, 16, 32, 190);
+    if (flash > 0.0f) {  // an echo or a shock hit this player: the edges light up, amber and cyan
+      const int alpha = int(150.0f * std::min(1.0f, flash));
+      const float reach = pic.w * 0.22f;
+      const ImU32 left = IM_COL32(255, 154, 32, alpha), left0 = IM_COL32(255, 154, 32, 0);
+      const ImU32 right = IM_COL32(48, 200, 255, alpha), right0 = IM_COL32(48, 200, 255, 0);
+      draw->AddRectFilledMultiColor(ImVec2(pic.x, pic.y), ImVec2(pic.x + reach, pic.y + pic.h), left, left0, left0, left);
+      draw->AddRectFilledMultiColor(ImVec2(pic.x + pic.w - reach, pic.y), ImVec2(pic.x + pic.w, pic.y + pic.h), right0,
+                                    right, right, right0);
+    }
+    // Below the Chronos and Phantom boxes' line (90), so they can show at the same time.
+    float y = pic.y + 134.0f * scale;
+    const auto box = [&](const std::string& text, float size, float stretch) {
+      const ImVec2 extent = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text.c_str());
+      const ImVec2 pad(14.0f * scale, 6.0f * scale);
+      const float bar = stretch >= 0.0f ? 7.0f * scale : 0.0f;
+      const ImVec2 min(pic.x + (pic.w - extent.x) * 0.5f - pad.x, y);
+      const ImVec2 max(min.x + extent.x + pad.x * 2.0f, min.y + extent.y + pad.y * 2.0f + bar);
+      const float mid = (min.x + max.x) * 0.5f;
+      draw->AddRectFilled(min, max, dusk, 4.0f * scale);
+      // The border's two halves: the bond's two colours.
+      draw->PushClipRect(ImVec2(min.x - 4, min.y - 4), ImVec2(mid, max.y + 4));
+      draw->AddRect(min, max, amber, 4.0f * scale, 0, 2.0f * scale);
+      draw->PopClipRect();
+      draw->PushClipRect(ImVec2(mid, min.y - 4), ImVec2(max.x + 4, max.y + 4));
+      draw->AddRect(min, max, cyan, 4.0f * scale, 0, 2.0f * scale);
+      draw->PopClipRect();
+      draw->AddText(font, size, ImVec2(min.x + pad.x, min.y + pad.y), pale, text.c_str());
+      if (bar > 0.0f) {  // the stretch: from the middle to both ends
+        const float half = (max.x - min.x) * 0.5f - pad.x, reach = half * stretch;
+        const float top = max.y - pad.y * 0.5f - 4.0f * scale;
+        const bool close = stretch > 0.8f;
+        draw->AddRectFilled(ImVec2(mid - reach, top), ImVec2(mid, top + 4.0f * scale), close ? pale : amber);
+        draw->AddRectFilled(ImVec2(mid, top), ImVec2(mid + reach, top + 4.0f * scale), close ? pale : cyan);
+      }
+      y = max.y + 6.0f * scale;
+    };
+    if (!hud.text.empty()) {
+      box(hud.text + "   " + std::to_string(int(std::ceil(hud.seconds))) + " s", (hud.danger ? 24.0f : 18.0f) * scale, hud.stretch);
+      if (!hud.detail.empty()) box(hud.detail, 15.0f * scale, -1.0f);
+    }
+    if (!note.empty()) box(note, 18.0f * scale, -1.0f);
   }
 
   static void DrawPhantom() {
@@ -11684,6 +11764,7 @@ inline void PerfectDarkInputTracker::OnDraw(ImGuiIO& /*io*/) {
   PerfectDarkApp::DrawSwap();
   PerfectDarkApp::DrawPhantom();
   PerfectDarkApp::DrawDrone();
+  PerfectDarkApp::DrawGemini();
   PerfectDarkApp::TickFacePick(app_ && app_->HasWindowFocus());
   PerfectDarkApp::DrawFacePick();
   PerfectDarkApp::TickControllerPrompts();

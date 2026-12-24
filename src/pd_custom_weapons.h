@@ -167,6 +167,12 @@ inline constexpr Weapon kList[] = {
     // third person and pickup 0x273 (mesh 0x274) as model 0x1B1 (a solo-only object, scale
     // 409); the detonator repainted, 0x275 (mesh 0x276).
     {0x46, 25, 0x4CDE, "Drone", kFuncMineDetonate, 34, 0x393, 25, 0x271, 0x271, 0x1B1, 0x273, true, 0x275},
+    // Gemini (pd_gemini.h): binds two lives, which then share the damage they take. The Phoenix
+    // underneath (weapon 7: its skeleton, animations and shot). Number and name: a key card's
+    // (0x47, text 0x4CE4, solo only). Its own model, made from scratch (make_gemini.py): first
+    // person 0x29B (mesh 0x29C), third person and pickup 0x29D (mesh 0x29E) as model 0x1B5 (Air
+    // Force One's rubble, solo only).
+    {0x47, 7, 0x4CE4, "Gemini", 0, 0, 0, 7, 0x29B, 0x29B, 0x1B5, 0x29D},
     // The Wraith Hands: what the ghost holds (pd_phantom.h), never a pickup and not in the
     // weapon slots. The Combat Knife underneath (0x1A): its slash, made the ghost's strong
     // punch. Number: a key card's (0x45, solo only); name: the Skedar Bomb's text (0x4CDD, solo
@@ -204,10 +210,11 @@ constexpr uint16_t kBotSecondaryGoal = 0x4000;
 
 // Simulants use only the primary of these: the Detonator's Detonate, the Chameleon's
 // Sonar Pulse (user's decision, 2026-11-30), the Swap Mine's Teleport (the host
-// teleports simulants itself: main.cpp PdSwapBotsTick) and the sniper's Thermal Imager
-// (a view for players) are player-only.
+// teleports simulants itself: main.cpp PdSwapBotsTick), the sniper's Thermal Imager
+// (a view for players) and Gemini's Self-Bind are player-only.
 inline bool BotPrimaryOnly(uint32_t number) {
-  return number == 0x51 || number == 0x4F || number == 0x50 || number == 0x42 || number == 0x43 || number == 0x45;
+  return number == 0x51 || number == 0x4F || number == 0x50 || number == 0x42 || number == 0x43 || number == 0x45 ||
+         number == 0x47;
 }
 
 // Simulants never use these (their row has no ammo goals, so botinv_tick never picks
@@ -229,6 +236,7 @@ inline uint32_t BotAs(uint32_t number) {
     case 0x50: return 34;  // Swap Mine: thrown as a remote mine
     case 0x42: return 21;  // the sniper: the Sniper Rifle (no zoom, camo or thermal for them)
     case 0x43: return 34;  // the Phantom: its orb thrown as a remote mine is
+    case 0x47: return 7;   // Gemini: the Phoenix's shot (Bind)
     case 0x45: return 1;   // the Wraith Hands: punches, as unarmed
     default: return number;
   }

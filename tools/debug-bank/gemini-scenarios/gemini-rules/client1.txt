@@ -1,0 +1,30 @@
+# Scenario "gemini-rules", client 1: dies once. Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+tp -1055 -150 -1075 90
+signal placed-{copy}
+waitsignal die1 1 60
+cvar pd_temp_gemini_hurt 100
+wait 2000
+cvar pd_temp_gemini_kills true
+wait 2500
+btn a
+wait 1000
+btn a
+wait 1000
+btn a
+wait 1000
+btn a
+wait 1000
+tp -1055 -150 -1075 90       # waits until the player is back
+signal back-{copy}
+waitsignal hurt2 1 60
+wait 1500
+cvar pd_temp_gemini_kills true
+waitsignal hurt4 1 60
+cvar pd_temp_gemini_hurt 3
+waitsignal done 1 90
+log gemini-rules: END

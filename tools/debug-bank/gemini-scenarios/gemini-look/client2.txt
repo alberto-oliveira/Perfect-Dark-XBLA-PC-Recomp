@@ -1,0 +1,58 @@
+# Scenario "gemini-look", client 2: sees the shots, is bound, survives. Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+tp -700 -150 -1035 90
+face Zqhost
+wait 500
+face Zqhost
+signal placed-{copy}
+waitsignal fire 1 60
+shot gl-c-shot-a
+wait 45
+shot gl-c-shot-b
+wait 45
+shot gl-c-shot-c
+wait 45
+shot gl-c-shot-d
+waitsignal echo 1 60
+face Zqclient
+wait 200
+shot gl-c-cord
+waitsignal die 1 60
+wait 60
+shot gl-c-shock-a
+wait 45
+shot gl-c-shock-b
+wait 45
+shot gl-c-shock-c
+wait 45
+shot gl-c-shock-d
+wait 45
+shot gl-c-shock-e
+wait 45
+shot gl-c-shock-f
+wait 45
+shot gl-c-shock-g
+wait 45
+shot gl-c-shock-h
+wait 45
+shot gl-c-shock-i
+wait 45
+shot gl-c-shock-j
+wait 45
+shot gl-c-shock-k
+wait 45
+shot gl-c-shock-l
+wait 45
+shot gl-c-shock-m
+wait 45
+shot gl-c-shock-n
+wait 45
+shot gl-c-shock-o
+wait 45
+shot gl-c-shock-p
+waitsignal done 1 60
+log gemini-look: END

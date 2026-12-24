@@ -26,6 +26,7 @@
 #include <vector>
 
 #include <rex/logging.h>
+#include <rex/system/xmemory.h>
 
 namespace pd::fileoverride {
 
@@ -230,7 +231,10 @@ inline void ServeTexture(uint8_t* base, uint32_t record_offset, uint32_t texels)
   const auto it = s.textures.find(number);
   if (it == s.textures.end()) return;
   const size_t n = std::min<size_t>(it->second.size(), inflated_size);
-  std::memcpy(base + texels, it->second.data(), n);
+  // Textures live in physical memory (0xE0000000 and up), which on Windows lies 0x1000 further in
+  // the host's memory than the address says (the recompiled code adds it on every access). Without
+  // it the texels land a page early: a 512-wide DXT1 texture showed 16 rows out of place.
+  std::memcpy(base + texels + rex::memory::detail::PhysicalHostOffset(texels), it->second.data(), n);
   REXLOG_INFO("[gunmodel] served texture 0x{:04X} ({} of {} bytes) to 0x{:08X}", number, n, inflated_size, texels);
 }
 

@@ -1,0 +1,74 @@
+# Scenario "gemini-echo" (Gemini step 1, TEMP_GEMINI): 3 copies, Felicity. Runs after
+# lobby-host.txt. The host binds client 1 (in the corridor, room 15) and client 2 (in the next
+# room) with pd_temp_gemini_bind, then hurts client 1 in different ways. Read, on client 1's log,
+# "[gemini] Zqclient took X", and on client 2's, "[gemini] echo N of Zqclient: X/2": one echo
+# for each drop, and client 2 never logs a "took" of its own (an echo of an echo).
+#   (1) set damage, each way   (2) Falcon 2 bullets   (3) a punch   (4) Chronos's poison
+#   (5) the host itself bound to client 2   (6) a rocket: client 1 dies.
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+signal inmatch
+waitsignal placed {clients} 60
+tp -1272 -20 -1035 270
+give 2                       # Falcon 2
+give 0x44                    # Chronos
+give 0x18                    # Rocket Launcher
+wait 1000
+
+log gemini-echo: (1) set damage
+cvar pd_temp_gemini_bind Zqclient,Zqclient2
+wait 1000
+signal go1
+wait 5000
+
+log gemini-echo: (2) bullets
+cvar pd_temp_gemini_bind Zqclient,Zqclient2
+equip 2
+wait 2500
+face Zqclient
+wait 400
+trig 0 255 100
+wait 1500
+
+log gemini-echo: (3) a punch
+cvar pd_temp_gemini_bind Zqclient,Zqclient2
+equip 1
+wait 2500
+tp near Zqclient 70
+face Zqclient
+wait 500
+trig 0 255 200
+wait 2000
+
+log gemini-echo: (4) poison
+cvar pd_temp_gemini_bind Zqclient,Zqclient2
+tp -1272 -20 -1035 270
+equip 0x44
+wait 2500
+face Zqclient
+wait 400
+trig 0 255 100
+wait 9500
+
+log gemini-echo: (5) the host and client 2
+cvar pd_temp_gemini_bind Zqhost,Zqclient2
+wait 1000
+cvar pd_temp_gemini_hurt 1
+wait 2000
+
+log gemini-echo: (6) a rocket
+cvar pd_temp_gemini_bind Zqclient,Zqclient2
+equip 0x18
+wait 3000
+face Zqclient
+wait 400
+trig 0 255 150
+wait 4000
+signal done
+wait 1000
+log gemini-echo: END

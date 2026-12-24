@@ -1,0 +1,28 @@
+# Scenario "gemini-model", the client: looks at the host's Gemini. Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal armed 1 90
+give 0x47
+equip 0x47
+tp -1155 -20 -1035 90
+face Zqhost -8
+wait 2500
+face Zqhost -8
+shot gm-front
+signal placed
+waitsignal side 1 30
+wait 300
+shot gm-side
+signal side-seen
+waitsignal back 1 30
+wait 300
+shot gm-behind
+signal back-seen
+waitsignal die 1 60
+cvar pd_temp_gemini_hurt 100
+wait 1200
+signal dead
+waitsignal done 1 30
+log gemini-model: END

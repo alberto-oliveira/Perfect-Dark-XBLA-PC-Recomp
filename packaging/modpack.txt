@@ -218,6 +218,14 @@ gun tex_0D1B.hdr
 gun tex_0D1C.bin
 gun tex_0D1C.hdr
 
+# Gemini: made from scratch (make_gemini.py)
+gun file_029B.bin
+gun file_029C.bin
+gun file_029D.bin
+gun file_029E.bin
+gun tex_0D1D.bin
+gun tex_0D1D.hdr
+
 # Custom maps: they take free stage slots in folder order, so keep this order.
 map atrium
 map spires
