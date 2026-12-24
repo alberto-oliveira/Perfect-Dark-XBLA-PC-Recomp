@@ -215,10 +215,11 @@ constexpr uint16_t kBotSecondaryGoal = 0x4000;
 // Simulants use only the primary of these: the Detonator's Detonate, the Chameleon's
 // Sonar Pulse (user's decision, 2026-11-30), the Swap Mine's Teleport (the host
 // teleports simulants itself: main.cpp PdSwapBotsTick), the sniper's Thermal Imager
-// (a view for players) and Gemini's Self-Bind are player-only.
+// (a view for players) and Gemini's Self-Bind are player-only. The Charge Dart Rifle's Shock
+// Coil starts from a primary shot (main.cpp PdDartBotShot).
 inline bool BotPrimaryOnly(uint32_t number) {
   return number == 0x51 || number == 0x4F || number == 0x50 || number == 0x42 || number == 0x43 || number == 0x45 ||
-         number == 0x47;
+         number == 0x47 || number == 0x48;
 }
 
 // Simulants never use these (their row has no ammo goals, so botinv_tick never picks
@@ -235,6 +236,7 @@ inline uint32_t BotAs(uint32_t number) {
   switch (number) {
     case 0x51: return 27;  // Detonator Crossbow: the crossbow's bolt
     case 0x52: return 2;   // the Shredder: a plain gun that reloads and draws a tracer (PdBotShot needs it)
+    case 0x48: return 2;   // the Charge Dart Rifle: the same (its charge and coil are ours: PdDartBotShot)
     case 0x44: return 6;   // Chronos: the Mauler's charge
     case 0x4F: return 22;  // Chameleon: the Farsight's shots through walls
     case 0x50: return 34;  // Swap Mine: thrown as a remote mine

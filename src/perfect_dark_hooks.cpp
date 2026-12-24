@@ -94,6 +94,7 @@ uint32_t PdDroneDeployCheck(uint32_t weapon);
 void PdDroneReplaceBlast(PPCContext& ctx, uint8_t* base, PPCRegister& pos, PPCRegister& rooms, uint32_t prop);
 void PdShotCreated(PPCContext& ctx, uint8_t* base);
 uint32_t PdRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl);
+uint32_t PdDartGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 double PdCustomPower(const uint8_t* base, uint32_t gset, double damage);
 double PdSnipeDamage(const uint8_t* base, uint32_t gset, uint32_t hitpart, uint32_t* damage_shield, double damage);
 double PdSnipeShotSpread(const uint8_t* base, uint32_t player, double spread);
@@ -116,6 +117,9 @@ uint32_t PdPhantomWalkTypes(uint8_t* base, uint32_t types);
 void PdPhantomDeathRecord(uint8_t* base, int32_t attacker, int32_t victim);
 double PdPhantomDamage(uint8_t* base, uint32_t chr, uint32_t gset, uint32_t attacker_prop, double damage);
 bool PdGeminiStops(const uint8_t* base, int attacker, int victim);
+uint32_t PdDartTrigger(uint8_t* base, uint32_t trigger);
+void PdDartNoPush(uint8_t* base, uint32_t sp, int attacker);
+void PdDartWalk(uint8_t* base, uint32_t move);
 double PdGeminiImmune(const uint8_t* base, uint32_t chr, uint32_t attacker_prop, double damage);
 bool PdPhantomBlastImmune(const uint8_t* base, uint32_t chr);
 int32_t PdPhantomAlpha(const uint8_t* base, uint32_t chr, int32_t alpha);
@@ -1306,10 +1310,11 @@ void PdHookBeamColour(PPCRegister& r25, PPCRegister& r29, PPCRegister& f29) {
     f29.f64 = f29.f64 * double(paint.width) / 100.0;
     return;
   }
-  // The game's own tracer of a Gemini or a Shredder shot: not seen, the twin sparks (the bolt)
-  // stand for it.
+  // The game's own tracer of a Gemini, a Shredder or a Charge Dart Rifle shot: not seen, the twin
+  // sparks (the bolt, the beams) stand for it.
   if (base[r29.u32 + rico::kBeamWeapon] == pd::gemini::kWeapon ||
-      base[r29.u32 + rico::kBeamWeapon] == pd::shredder::kWeapon) {
+      base[r29.u32 + rico::kBeamWeapon] == pd::shredder::kWeapon ||
+      base[r29.u32 + rico::kBeamWeapon] == pd::dart::kWeapon) {
     base[r25.u32 + 3] = 0;
     f29.f64 = f29.f64 * 0.01;
     return;
@@ -1352,6 +1357,7 @@ void PdHookShotCreated() { PdShotCreated(HookContext(), HookBase()); }
 // it reloads. The Shredder's Ricochet needs pd_shred_shells.
 void PdHookShredShells(PPCRegister& r10, PPCRegister& r11, PPCRegister& r28) {
   if (r10.u32 == pd::shredder::kWeapon && r28.u32 == pd::shredder::kRicochet) r11.u64 = uint32_t(pd::shredder::g_rules.shells);
+  if (r10.u32 == pd::dart::kWeapon && r28.u32 == pd::dart::kCharge) r11.u64 = uint32_t(pd::dart::g_rules.cells[0]);
 }
 
 // Checks for the Shotgun (19) about its model and its pump: the Shredder answers as it does.
@@ -1362,6 +1368,8 @@ void PdHookShredAsShotgun(PPCRegister& weapon) {
 // The player's render (sub_820FC6E0) after the crossbow bolt trails (r3 = the
 // display list): the custom weapons' bolts and beams are drawn into it.
 void PdHookRenderBeams(PPCRegister& r3) { r3.u64 = PdRenderBeams(HookContext(), HookBase(), r3.u32); }
+// ... and just after the gun renderer: the Charge Dart Rifle's sparks and glow, over the gun.
+void PdHookRenderOnGun(PPCRegister& r3) { r3.u64 = PdDartGunRender(HookContext(), HookBase(), r3.u32); }
 
 // chr_damage's entry (sub_82128200; r3 chr, f1 damage, r6 gset, r7 the attacker's prop):
 // a custom weapon's hit is scaled by its power (main.cpp PdCustomPower), and a hit on a
@@ -1647,7 +1655,8 @@ bool PdHookSnipeZoom(PPCRegister& r1, PPCRegister& r27) { return PdSnipeZoom(Hoo
 // The player-hit function (the victim's PC replaying a hit) at its shield check
 // (0x821276EC; r28 = the chr, f29 = the hit's shield damage, f30 = the health it takes): a
 // sniper's killing head shot jumps past the shield (0x82127730).
-bool PdHookSnipePierceShield(PPCRegister& r1, PPCRegister& r28, PPCRegister& f29, PPCRegister& f30) {
+bool PdHookSnipePierceShield(PPCRegister& r1, PPCRegister& r25, PPCRegister& r28, PPCRegister& f29, PPCRegister& f30) {
+  PdDartNoPush(HookBase(), r1.u32, r25.s32);
   return PdSnipePierceShield(HookBase(), r1.u32, r28.u32, f29.f64, f30.f64);
 }
 
@@ -1724,6 +1733,10 @@ void PdHookSnipeLensColour(PPCRegister& r4) {
 void PdHookSnipeBotInterval(PPCRegister& r3, PPCRegister& r30) {
   if (r30.u32 == pd::shredder::kWeapon) {  // the Shredder's adds its pump
     r3.u64 = uint32_t(pd::shredder::BotShotInterval(int32_t(r3.u32)));
+    return;
+  }
+  if (r30.u32 == pd::dart::kWeapon) {  // the Charge Dart Rifle's, its charge
+    r3.u64 = uint32_t(pd::dart::BotShotInterval(int32_t(r3.u32)));
     return;
   }
   if (r30.u32 != pd::sniper::kWeapon) return;
@@ -2031,6 +2044,13 @@ void PdHookPhantomViewColour(PPCRegister& r4) {
   if (!pd::phantom::g_view_drawing) return;
   r4.u64 = r4.u32 == pd::phantom::kSlayerBandA ? pd::phantom::kViewBandA : pd::phantom::kViewBandB;
 }
+
+// ---- The Charge Dart Rifle (pd_dart.h) ---------------------------------------------------------
+// The player's input step (sub_820F2988) as it hands the trigger to the gun (`bl
+// bgun_tick_gameplay` at 0x820F4190; r3 = is it pressed): the charge, the coil and the stun.
+void PdHookDartTrigger(PPCRegister& r3) { r3.u64 = PdDartTrigger(HookBase(), r3.u32); }
+// The same step as it walks (`bl bwalk_apply_move_data` at 0x820F4498; r3 = the input).
+void PdHookDartWalk(PPCRegister& r3) { PdDartWalk(HookBase(), r3.u32); }
 
 void PdHookPhantomKeepFunction() {
   namespace pl = pd::player;
