@@ -119,44 +119,46 @@ def join(objs, name):
 
 
 # The parts' curves: (x, y, z, radius sideways, radius up).
-SHELL = [(0, 4.9, -17.6, 0.3, 0.3), (0, 5.1, -15.5, 1.5, 1.1), (0, 4.8, -11.5, 2.2, 1.8), (0, 4.4, -6.5, 2.5, 2.3),
-         (0, 3.6, -1.0, 3.2, 2.5), (0, 2.9, 3.5, 3.3, 1.9), (0, 2.4, 7.5, 2.2, 1.1), (0, 2.2, 10.0, 0.5, 0.4)]
-RIDGE = [(0, 5.6, -18.6, 0.2, 0.2), (0, 6.6, -13.0, 0.55, 0.6), (0, 6.7, -7.0, 0.75, 0.8), (0, 6.0, -2.0, 0.6, 0.6),
-         (0, 4.6, 1.0, 0.2, 0.2)]
+# The gun's line is level from the back to the horns: the shell's top stays near y 6.5, then
+# rounds off between them (the first version sloped down there, and looked bent).
+SHELL = [(0, 5.0, -17.6, 0.3, 0.3), (0, 5.2, -15.5, 1.5, 1.1), (0, 4.9, -11.5, 2.2, 1.8), (0, 4.6, -6.5, 2.5, 2.2),
+         (0, 4.3, -1.0, 3.2, 2.2), (0, 4.1, 3.5, 3.3, 1.9), (0, 4.0, 7.5, 2.2, 1.2), (0, 4.0, 10.0, 0.5, 0.4)]
+RIDGE = [(0, 5.7, -18.6, 0.2, 0.2), (0, 6.6, -13.0, 0.55, 0.6), (0, 6.7, -7.0, 0.75, 0.8), (0, 6.4, -2.0, 0.6, 0.6),
+         (0, 5.6, 1.0, 0.2, 0.2)]
 # the grip, in the Phoenix's place: the same slant, a little thicker in the palm
 GRIP = [(0, 3.2, -9.0, 1.25, 2.0), (0, 0.5, -10.0, 1.15, 1.75), (0, -2.8, -11.2, 1.35, 1.75), (0, -5.6, -12.6, 1.2, 1.6),
         (0, -7.6, -14.4, 0.75, 1.3), (0, -8.2, -15.4, 0.2, 0.3)]
 # a thin guard growing from the shell's belly to the grip, round the trigger finger
-GUARD = [(0, 1.6, -1.0, 0.7, 0.5), (0, -0.4, -2.6, 0.5, 0.35), (0, -1.6, -5.0, 0.45, 0.3), (0, -1.9, -7.6, 0.45, 0.35),
+GUARD = [(0, 2.4, -1.0, 0.7, 0.5), (0, -0.4, -2.6, 0.5, 0.35), (0, -1.6, -5.0, 0.45, 0.3), (0, -1.9, -7.6, 0.45, 0.35),
          (0, -1.6, -10.0, 0.6, 0.5)]
 TRIGGER = [(0, 2.4, -5.6, 0.35, 0.45), (0, 1.0, -5.9, 0.35, 0.4), (0, 0.0, -5.2, 0.2, 0.25)]
 
 
 def root(s):  # the socket on the body that a horn grows from
-    return [(s * 0.8, 3.4, -3.5, 1.0, 1.0), (s * 2.3, 3.3, -0.5, 1.9, 1.9), (s * 3.5, 3.2, 2.6, 1.75, 1.75),
-            (s * 4.1, 3.3, 4.2, 1.2, 1.2)]
+    return [(s * 0.8, 4.4, -3.5, 1.0, 1.0), (s * 2.3, 4.3, -0.5, 1.9, 1.9), (s * 3.5, 4.3, 2.6, 1.75, 1.75),
+            (s * 4.1, 4.3, 4.2, 1.2, 1.2)]
 
 
 def horn(s):
-    return [(s * 2.7, 3.2, 0.5, 1.2, 1.2), (s * 4.2, 3.3, 4.5, 1.35, 1.45), (s * 5.0, 3.8, 8.5, 1.2, 1.3),
-            (s * 4.7, 4.5, 12.2, 0.95, 1.05), (s * 3.7, 5.0, 15.0, 0.75, 0.85)]
+    return [(s * 2.7, 4.3, 0.5, 1.2, 1.2), (s * 4.2, 4.3, 4.5, 1.35, 1.45), (s * 5.0, 4.45, 8.5, 1.2, 1.3),
+            (s * 4.7, 4.75, 12.2, 0.95, 1.05), (s * 3.7, 5.05, 15.0, 0.75, 0.85)]
 
 
 def collar(s):  # the ring that hides where a horn enters its socket
-    return [(s * 3.88, 3.26, 3.3, 1.72, 1.72), (s * 3.98, 3.28, 3.7, 1.92, 1.92), (s * 4.12, 3.31, 4.3, 1.86, 1.86),
-            (s * 4.24, 3.34, 4.7, 1.5, 1.52)]
+    return [(s * 3.88, 4.3, 3.3, 1.72, 1.72), (s * 3.98, 4.3, 3.7, 1.92, 1.92), (s * 4.12, 4.3, 4.3, 1.86, 1.86),
+            (s * 4.24, 4.31, 4.7, 1.5, 1.52)]
 
 
 def crystal(s):
-    return [(s * 4.1, 4.85, 14.0, 0.35, 0.35), (s * 3.3, 5.1, 15.9, 0.95, 1.0), (s * 2.2, 5.35, 17.9, 0.6, 0.65),
+    return [(s * 4.1, 4.9, 14.0, 0.35, 0.35), (s * 3.3, 5.1, 15.9, 0.95, 1.0), (s * 2.2, 5.35, 17.9, 0.6, 0.65),
             (s * 0.9, 5.5, 19.8, 0.04, 0.04)]
 
 
 def lobe(s, at=(0.0, 0.0, 0.0), k=1.0):  # one half of the twin cell
     x, y, z = at
     return [(x + s * 0.75 * k, y + 5.1 * k, z + 0.2 * k, 0.1, 0.1), (x + s * 0.8 * k, y + 5.0 * k, z + 1.2 * k, 0.75 * k, 0.8 * k),
-            (x + s * 0.85 * k, y + 4.8 * k, z + 3.6 * k, 0.95 * k, 1.0 * k), (x + s * 0.8 * k, y + 4.5 * k, z + 6.0 * k, 0.75 * k, 0.8 * k),
-            (x + s * 0.7 * k, y + 4.35 * k, z + 7.0 * k, 0.1, 0.1)]
+            (x + s * 0.85 * k, y + 5.05 * k, z + 3.6 * k, 0.95 * k, 1.0 * k), (x + s * 0.8 * k, y + 5.05 * k, z + 6.0 * k, 0.75 * k, 0.8 * k),
+            (x + s * 0.7 * k, y + 5.05 * k, z + 7.0 * k, 0.1, 0.1)]
 
 
 def band(y, z, r, at=(0.0, 0.0, 0.0)):  # the ring that holds the cell's two halves together
@@ -287,7 +289,7 @@ def plain_mat(name, colour, rough=0.35):
 
 # ---- The two versions ----------------------------------------------------------------------
 
-ORB_AT = (6.45, 2.5 - 4.75 * 0.85, 5.85 - 3.6 * 0.85)  # the spare cell, where the left hand holds the Phoenix's orb
+ORB_AT = (6.45, 2.5 - 5.05 * 0.85, 5.85 - 3.6 * 0.85)  # the spare cell, where the left hand holds the Phoenix's orb
 
 
 def make_parts(high):
@@ -298,8 +300,8 @@ def make_parts(high):
     pieces = [loft('p', c, 40, 24) for c in (SHELL, RIDGE, GRIP, GUARD, root(LEFT), root(RIGHT))]
     body = join(pieces, 'body')
     modify(body, 'REMESH', mode='VOXEL', voxel_size=0.25)  # finer leaves a slit along the ridge
-    cutter = loft('cutter', [(0, 5.6, -0.8, 0.3, 0.3), (0, 5.3, 1.0, 1.9, 1.2), (0, 5.0, 3.6, 2.15, 1.45),
-                             (0, 4.7, 6.6, 1.9, 1.2), (0, 4.6, 9.5, 1.5, 1.0)], 24, 24)
+    cutter = loft('cutter', [(0, 5.9, -0.8, 0.3, 0.3), (0, 5.5, 1.0, 1.9, 1.2), (0, 5.3, 3.6, 2.15, 1.45),
+                             (0, 5.3, 6.6, 1.9, 1.2), (0, 5.3, 9.5, 1.5, 1.0)], 24, 24)
     b = body.modifiers.new('cut', 'BOOLEAN')
     b.operation, b.object, b.solver = 'DIFFERENCE', cutter, 'EXACT'
     select([body])
@@ -319,8 +321,8 @@ def make_parts(high):
         parts['crystal_' + side] = loft('crystal_' + side, crystal(s), 4, 6, smooth=False)
         parts['cell_' + side] = loft('cell_' + side, lobe(s), r(24, 7), r(24, 8))
         parts['spare_' + side] = loft('spare_' + side, lobe(s, ORB_AT, 0.85), r(24, 6), r(24, 8))
-    parts['band'] = loft('band', band(4.8, 3.6, 1.12), r(8, 4), r(32, 12))
-    parts['spareband'] = loft('spareband', band(4.8 * 0.85, 3.6 * 0.85, 0.96, ORB_AT), r(8, 4), r(32, 12))
+    parts['band'] = loft('band', band(5.05, 3.6, 1.12), r(8, 4), r(32, 12))
+    parts['spareband'] = loft('spareband', band(5.05 * 0.85, 3.6 * 0.85, 0.96, ORB_AT), r(8, 4), r(32, 12))
     return parts
 
 
