@@ -66,6 +66,7 @@
 #include "pd_drone.h"          // the Drone: its HUD line
 #include "pd_gemini.h"         // Gemini: its HUD box
 #include "pd_shredder.h"       // the Shredder: its functions' names
+#include "pd_dart.h"           // the Charge Dart Rifle: its functions' names
 #include "pd_aim_sens.h"       // aim sensitivity: slower mouse turn while aiming / zoomed
 #include "pd_stages.h"         // pd_solo_stages: the solo mission stages as arenas
 #include "pd_custom_maps.h"    // custom maps: new stages in free test slots
@@ -5621,6 +5622,18 @@ class PerfectDarkApp : public rex::ReXApp {
       }
       const bool ok = OverrideText(mem, t.tid, (std::string(t.name) + "\n").c_str());
       REXLOG_INFO("[custom] Shredder function: text 0x{:04X} = \"{}\" (was \"{}\"){}", t.tid, t.name, was,
+                  ok ? "" : " FAILED (text id not loaded)");
+    }
+    // The Charge Dart Rifle's two functions and its cells (pd_dart.h): solo-only texts.
+    static const struct {
+      uint16_t tid;
+      const char* name;
+    } kDartTexts[] = {{pd::dart::kTextCharge, pd::dart::kChargeName},
+                      {pd::dart::kTextCoil, pd::dart::kCoilName},
+                      {pd::dart::kTextCells, pd::dart::kCellsName}};
+    for (const auto& t : kDartTexts) {
+      const bool ok = OverrideText(mem, t.tid, (std::string(t.name) + "\n").c_str());
+      REXLOG_INFO("[custom] Charge Dart Rifle: text 0x{:04X} = \"{}\"{}", t.tid, t.name,
                   ok ? "" : " FAILED (text id not loaded)");
     }
   }

@@ -170,6 +170,13 @@ inline constexpr Weapon kList[] = {
     // person 0x29B (mesh 0x29C), third person and pickup 0x29D (mesh 0x29E) as model 0x1B5 (Air
     // Force One's rubble, solo only).
     {0x47, 7, 0x4CE4, "Gemini", 0, 0, 0, 7, 0x29B, 0x29B, 0x1B5, 0x29D},
+    // The Charge Dart Rifle (pd_dart.h), after Turok 2's: a shot charged through five levels, and
+    // the Shock Coil. The FarSight's body (weapon 22: its skeleton, animations and the reload
+    // that swallows an orb) on the DY357's rules (weapon 8), so nothing of the FarSight's walls or
+    // X-ray comes along. Number: a key card's (0x48, solo only); name: the text 0x4CE9 (solo
+    // only). Its own model (make_dart.py): first person 0x2C0 (mesh 0x2C1), third person and
+    // pickup 0x2C2 (mesh 0x2C3) as model 0x1B8 (a solo-only object, scale 409).
+    {0x48, 8, 0x4CE9, "Charge Dart Rifle", 0, 0, 0, 22, 0x2C0, 0x2C0, 0x1B8, 0x2C2},
     // The Wraith Hands: what the ghost holds (pd_phantom.h), never a pickup and not in the
     // weapon slots. The Combat Knife underneath (0x1A): its slash, made the ghost's strong
     // punch. Number: a key card's (0x45, solo only); name: the Skedar Bomb's text (0x4CDD, solo

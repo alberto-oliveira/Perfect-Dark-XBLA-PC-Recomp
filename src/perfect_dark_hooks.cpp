@@ -19,6 +19,7 @@
 #include "pd_custom_weapons.h"
 #include "pd_ricochet.h"        // geometry of a shot, struct beam
 #include "pd_shredder.h"        // the Shredder
+#include "pd_dart.h"            // the Charge Dart Rifle
 #include "pd_slow.h"            // the Slow Gun
 #include "pd_chameleon.h"       // the Chameleon
 #include "pd_sniper.h"          // the sniper's camo (it shares the Chameleon's cloak hooks)
@@ -1450,6 +1451,10 @@ void PdHookPickupAmount(PPCRegister& r3, PPCRegister& r31) {
   }
   if (r31.u32 != 0 && HookBase()[r31.u32 + 92] == pd::gemini::kWeapon) {
     r3.u64 = uint32_t(pd::gemini::g_rules.pickup_cells * pd::gemini::kClip);  // a Gemini pickup: its twin cells
+    return;
+  }
+  if (r31.u32 != 0 && HookBase()[r31.u32 + 92] == pd::dart::kWeapon) {
+    r3.u64 = uint32_t(pd::dart::g_rules.pickup_cells);  // a Charge Dart Rifle pickup: its cells
     return;
   }
   r3.u64 = PdSwapPickupAmount(HookBase(), r31.u32, r3.u32);  // unchanged unless a Swap Mine

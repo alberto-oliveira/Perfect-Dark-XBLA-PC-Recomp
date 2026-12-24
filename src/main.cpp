@@ -10,6 +10,7 @@
 #include "pd_custom_weapons.h"  // new weapons under borrowed weapon numbers
 #include "pd_ricochet.h"        // geometry of a shot: reflections, walls, bodies
 #include "pd_shredder.h"        // the Shredder
+#include "pd_dart.h"            // the Charge Dart Rifle
 #include "pd_slow.h"            // the Slow Gun
 #include "pd_chameleon.h"       // the Chameleon
 #include "pd_swap.h"            // the Swap Mine
@@ -6867,6 +6868,19 @@ void PdCustomInstall(uint8_t* base) {
   pd::gemini::InstallFunctions(base, pd::custom::kWeapons, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
   // The Shredder's two shells: copies of the Shotgun's single shot (pd_shredder.h).
   pd::shredder::InstallFunctions(base, pd::custom::kWeapons, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
+  // The Charge Dart Rifle's functions (copies of the FarSight's shot) and its cells (pd_dart.h).
+  {
+    const auto dart_alloc = [memory](uint32_t size) { return memory->SystemHeapAlloc(size); };
+    const int dart_index = pd::custom::IndexOf(pd::dart::kWeapon);
+    pd::dart::InstallFunctions(base, pd::custom::kWeapons, dart_alloc);
+    pd::dart::InstallAmmo(base, pd::custom::kWeapons,
+                          dart_index >= 0 && pd::custom::g_entries
+                              ? pd::custom::g_entries + uint32_t(dart_index) * pd::weapons::kWeaponEntrySize
+                              : 0,
+                          dart_alloc);
+    REXLOG_INFO("[dart] functions: Charge Shot {:08X}, Shock Coil {:08X}", pd::dart::g_func_charge,
+                pd::dart::g_func_coil);
+  }
   REXLOG_INFO("[shred] functions: Ricochet {:08X}, Scatter {:08X}", pd::shredder::g_func_ricochet,
               pd::shredder::g_func_scatter);
   REXLOG_INFO("[gemini] functions: Bind {:08X}, Self-Bind {:08X}", pd::gemini::g_func_bind, pd::gemini::g_func_self);
@@ -6909,6 +6923,7 @@ void PdCustomInstall(uint8_t* base) {
   pd::tuning::OwnFunction(base, pd::slow::kWeaponSlow, 1, alloc);
   pd::tuning::OwnFunction(base, pd::gemini::kWeapon, 1, alloc);  // Self-Bind
   pd::tuning::OwnFunction(base, pd::shredder::kWeapon, 1, alloc);  // Ricochet
+  pd::tuning::OwnFunction(base, pd::dart::kWeapon, 1, alloc);  // Shock Coil
   pd::tuning::OwnFunction(base, pd::sniper::kWeapon, 1, alloc);  // the sniper's Thermal Imager shot
   // The Swap Mine's ammo (now its own copy): a type of its own (pd_swap.h InstallAmmo).
   const int swap_index = pd::custom::IndexOf(pd::swap::kWeapon);
@@ -6941,6 +6956,7 @@ void PdCustomInstall(uint8_t* base) {
                               : 0);
   if (pd::swap::g_ammo_names) {
     pd::swap::g_ammo_names = pd::gemini::AddAmmoName(base, alloc, pd::swap::g_ammo_names);
+    pd::swap::g_ammo_names = pd::dart::AddAmmoName(base, alloc, pd::swap::g_ammo_names);
   }
   for (int i = 0; i < pd::custom::kCount; ++i) {
     const pd::tuning::Weapon& t = pd::tuning::g_weapons[i];
@@ -6968,6 +6984,7 @@ void PdTuningFrame(uint8_t* base) {
   set(pd::phantom::kWeapon, 100, 100, 1);  // the Phantom: one orb in the clip (hard to land on purpose)
   set(pd::phantom::kHands, 100, 100, 0);   // the Hands: as made
   set(pd::gemini::kWeapon, 100, pd::gemini::g_rules.fire_rate, pd::gemini::kClip);  // its damage: ApplyDamage
+  set(pd::dart::kWeapon, 100, pd::dart::g_rules.fire_rate, pd::dart::g_rules.clip);  // its damage: ApplyDamage
   if (pd::custom::g_installed) tuning::Apply(base);
 }
 
@@ -9958,12 +9975,19 @@ void PdArenaModsFrame() {
   }
 }
 
+void PdDartFrame(uint8_t* base) {
+  if (!pd::custom::g_installed) return;
+  pd::dart::ApplyDamage(base);
+  pd::dart::ApplyCapacity(base);
+}
+
 void PdNoteGameFrame(uint8_t* base) {
   PdModMenuFrame();  // first: this frame's weapon frames below already see the changes
   PdArenaModsFrame();
   PdCustomInstall(base);
   PdXbowNetFrame();
   PdShredFrame(base);
+  PdDartFrame(base);
   PdSlowFrame(base);
   PdChamFrame(base);
   PdSwapFrame(base);

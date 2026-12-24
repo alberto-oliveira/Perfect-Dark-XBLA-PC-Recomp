@@ -151,3 +151,11 @@ I read both PCs' logs: level, stun length, poison ticks, damage, shield gained, 
 5. Shock Coil: does the lock feel right, can the victim escape, is the shield too generous?
 6. The model: in hand, held by the other player, as a pickup. The reload: does the orb look absorbed by the intake, and is it satisfying to watch?
 7. Sounds (my copies are muted).
+
+## Findings
+
+**Step 1 (2026-12-25, passed).** Numbers: model 0x1B8, ammo type 0x1A, texts 0x4CE9 (name), 0x4CEA/0x4CEB (functions), 0x4CEE (cells).
+The orb is the first-person model's part 0x28 (its own small mesh, node 0x150 of file 0x4CE). In the reload script it is
+shown at frame 1, the sound plays at frame 72, the round is loaded at 76 and the orb is hidden at 82 (animation 0x3EB).
+The left hand comes up from below and pushes it into the gun's LEFT flank, near the front of the body, about 0.6 s after it shows:
+the intake goes there.
