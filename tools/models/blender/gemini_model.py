@@ -529,4 +529,4 @@ def main():
     export(objs, os.path.join(OUT, 'gemini_fp.glb'))
 
 
-main()
+if __name__ == '__main__': main()  # shredder_model.py borrows the helpers above

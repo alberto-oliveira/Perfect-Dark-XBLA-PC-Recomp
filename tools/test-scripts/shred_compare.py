@@ -31,12 +31,12 @@ for key, (function, mine) in logs[0].items():
     results = []
     for other in logs[1:]:
         if key not in other: results.append('NOT HEARD'); continue
-        left = list(other[key][1])
+        left, missing = list(other[key][1]), 0
         for s in mine:
             near = [t for t in left if t[:2] == s[:2] and all(abs(a - b) <= 1.01 for a, b in zip(t[2:5], s[2:5]))]
             if near: left.remove(near[0])
-            else: left.append(None)
-        results.append('same' if not left else f'{len(left)} DIFFERENT')
+            else: missing += 1
+        results.append('same' if not left and not missing else f'{missing} missing, {len(left)} extra')
     bad += any(r != 'same' for r in results)
     most = max((s[1] for s in mine), default=0)
     energy = sorted({s[5] for s in mine}, reverse=True)
