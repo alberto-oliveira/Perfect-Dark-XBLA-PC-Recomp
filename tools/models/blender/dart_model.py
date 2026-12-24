@@ -406,6 +406,8 @@ def main():
         c = o.copy()
         c.data = c.data.copy()
         bpy.context.scene.collection.objects.link(c)
+        if name == 'handle':
+            for v in c.data.vertices: v.co += to_blender(TP_HANDLE)
         copies.append(c)
     tp = join(copies, 'g0_bone0')
     modify(tp, 'DECIMATE', ratio=0.6)
@@ -432,5 +434,8 @@ def pictures(low):
 
 # Measured from the FarSight's two meshes: its ends and its barrel's axis fall together.
 TP_SCALE, TP_AT = 9.12, (113.5, -13.0, -149.0)
+# The left hand of the game's two-handed pose is further back, and closer to the gun, than the
+# first-person one: there the handle moves to it.
+TP_HANDLE = (-3.0, 0.0, -11.0)
 
 if __name__ == '__main__': main()

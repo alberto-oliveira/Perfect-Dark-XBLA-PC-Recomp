@@ -5,7 +5,7 @@ signal ready-{copy}
 waitmenu none 120
 waitsignal inmatch 1 60
 wait 1000
-tp 0 2050 1530 180
+tp 0 2050 1610 180
 give 0x48
 equip 0x48
 wait 1000

@@ -159,6 +159,7 @@ constexpr uint32_t kDefPrimary = 0x14;    // weapondef functions[0]
 constexpr uint32_t kDefSecondary = 0x18;  // weapondef functions[1]
 constexpr uint32_t kDefAmmo = 0x1C;       // weapondef ammos[0]
 constexpr uint32_t kDefFlags = 0x4C;      // weapondef flags
+constexpr uint32_t kWeaponFlagOneHanded = 0x8;  // others see it held in one hand (0x820FA278 picks the pose)
 constexpr uint32_t kWeaponFlagDualWield = 0x1000;
 constexpr uint32_t kFuncSize = 0x70;
 constexpr uint32_t kFuncName = 0x04;      // u16 text id
@@ -179,8 +180,9 @@ inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, Alloc alloc)
     pl::StoreU32(base, def + slot, func);
     return func;
   };
-  // Two rifles don't make a pair (the DY357 underneath can be held in both hands).
-  pl::StoreU32(base, def + kDefFlags, pl::LoadU32(base, def + kDefFlags) & ~kWeaponFlagDualWield);
+  // The DY357 underneath is a one-handed gun that can be held in pairs. The rifle takes both hands,
+  // and two rifles don't make a pair.
+  pl::StoreU32(base, def + kDefFlags, pl::LoadU32(base, def + kDefFlags) & ~(kWeaponFlagOneHanded | kWeaponFlagDualWield));
   g_func_charge = copy(kDefPrimary, kTextCharge);
   g_func_coil = copy(kDefSecondary, kTextCoil);
 }
