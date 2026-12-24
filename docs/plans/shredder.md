@@ -100,6 +100,20 @@ Third person and pickup: a lighter version with the same texture.
 - a clear view of the red lettering
 - a frame of each shot in flight, and of the wave
 
+## Status (2026-12-24)
+
+Steps 0-7 are done and tested with scripted copies; step 8 (the hands-on, scenario `shred-handson`) waits for the user, then step 9 (cleanup, PR).
+
+What came out differently from the plan, or was learned on the way:
+- The bolt is the Mauler's comet painted electric blue (`pd_shred_beam_look` 1; 0 = the Cyclone's, 2 = a whiter core). Our own drawing works, so no fallback was needed.
+- The marking is "S-52" (0x52 is the gun's number). The texture took three rounds, the last against the SuperDragon in the game.
+- With one shell left, the reload loads two and stops when the trigger forced it: the Shotgun's double shot does the same.
+- An override texture smaller than the slot's old picture needs the old one's room (`src/pd_file_override.h`): the game unpacks the old one first.
+- A gun's flash textures must also be in its model file's texture list, or they are never loaded.
+- Simulants pick a shell at random for each shot, pay for it, and wait as long as a player's pump. The game's simulant tick sometimes runs twice a frame, which halves that wait, as with every gun.
+- Now and then one PC draws a shard differently, when it passes very close to someone moving. Only the shooter's PC decides damage.
+- Cost with three players firing (30 bolts): at most about 3.3 ms a frame to move them, 0.5 ms to draw them.
+
 ## Steps
 
 Branch `shredder` from `origin/dev` (79d2e27, with Gemini merged), in the main clone. Each step is committed once its scripted test passes.

@@ -2406,6 +2406,17 @@ void ShredMove(PPCContext& ctx, uint8_t* base, pd::shredder::Bolt& b, float step
 
 // Once a level frame, from the player input step (game logic, before the render): the bolts
 // move, the waves grow.
+// TEMP_SHRED: the longest a frame's work on the bolts took, in milliseconds.
+static float shred_move_ms = 0.0f, shred_draw_ms = 0.0f;
+struct ShredTimer {
+  float& most;
+  std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+  explicit ShredTimer(float& m) : most(m) {}
+  ~ShredTimer() {
+    most = std::max(most, std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count());
+  }
+};
+
 void PdShredTick(PPCContext& ctx, uint8_t* base) {
   namespace pl = pd::player;
   namespace sh = pd::shredder;
@@ -2427,18 +2438,22 @@ void PdShredTick(PPCContext& ctx, uint8_t* base) {
     const int32_t shells = int32_t(pl::LoadU32(base, player + pd::custom::kPlayerHands + sh::kHandLoadedAmmo));
     if (shells != last_shells) REXLOG_INFO("[shred] clip {} -> {} (weapon {:#x})", last_shells, shells, base[player + rico::kPlayerWeapon]);
     last_shells = shells;
-    // The slowest frame while bolts fly.
-    static float slowest = 0.0f;
+    // The slowest frame while bolts fly, and the most time their own code took in one frame.
+    static float slowest = 0.0f, since = 0.0f;
     static size_t most = 0;
     if (!sh::g_bolts.empty()) {
       slowest = std::max(slowest, pd::phantom::g_dt60);
       most = std::max(most, sh::g_bolts.size());
-    } else if (most) {
-      REXLOG_INFO("[shred] all bolts gone: at most {} at once, slowest frame {:.2f} (60ths)", most, slowest);
-      slowest = 0.0f;
+    }
+    since += pd::phantom::g_dt60;
+    if (most && (sh::g_bolts.empty() || since > 120.0f)) {
+      REXLOG_INFO("[shred] {}: at most {} at once, slowest frame {:.2f} (60ths), moving them {:.2f} ms, drawing them {:.2f} ms",
+                  sh::g_bolts.empty() ? "all bolts gone" : "bolts flying", most, slowest, shred_move_ms, shred_draw_ms);
+      slowest = since = shred_move_ms = shred_draw_ms = 0.0f;
       most = 0;
     }
   }
+  const ShredTimer timer(shred_move_ms);  // TEMP_SHRED
   shred_shard_sounds = 0;
   std::vector<sh::Bolt> born;
   for (sh::Bolt& b : sh::g_bolts) {
@@ -2663,6 +2678,7 @@ uint32_t PdShredRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   const uint32_t player = pl::LoadU32(base, pl::kGVars + 1188);
   const bool held = player && base[player + rico::kPlayerWeapon] == sh::kWeapon;
   if (!held && sh::g_bolts.empty() && sh::g_waves.empty()) return gdl;
+  const ShredTimer timer(shred_draw_ms);  // TEMP_SHRED
   const ShredTextures textures = ShredTexturesFor(base);
   if (!textures.bolt) return gdl;
   ShredWantTextures(ctx, base, textures);
@@ -3597,7 +3613,12 @@ void PdBotShot(PPCContext& ctx, uint8_t* base, uint32_t sp, uint32_t chr) {
   }
   if (weapon != pd::shredder::kWeapon || netplay::IsJoinedSession()) return;  // the host's to start
   pd::shredder::Launch l;
-  l.function = base[sp + 147] & 1;
+  // Either shell, at random (left to the game, a simulant hardly ever takes the second function).
+  // The Explosive Shell needs its shells loaded; the game takes one of them itself.
+  const uint32_t clip = pl::LoadU32(base, chr + pd::chr::kChrAibot) + pd::chr::kAibotLoadedAmmo;
+  const int32_t loaded = int32_t(pl::LoadU32(base, clip)), cost = pd::shredder::g_rules.shells;
+  l.function = loaded >= cost && std::rand() % 2 ? pd::shredder::kExplosive : pd::shredder::kNormal;
+  if (l.function == pd::shredder::kExplosive) pl::StoreU32(base, clip, uint32_t(loaded - (cost - 1)));
   l.muzzle = RicoLoadVec(base, sp + 152);
   l.at = RicoLoadVec(base, sp + 200);
   if (rico::Length(l.at - l.muzzle) < 1.0f) return;
@@ -3608,6 +3629,10 @@ void PdBotShot(PPCContext& ctx, uint8_t* base, uint32_t sp, uint32_t chr) {
     l.wall = RicoFirstWall(ctx, base, s, shooter_prop, l.muzzle, l.dir, l.at, rico::kReach, &l.at, &l.normal, &l.room);
   }
   ShredFire(ctx, base, l, shooter_prop);
+  if (ShredLog()) {  // TEMP_SHRED: what a simulant fires, and what it costs
+    REXLOG_INFO("[shred] simulant {:08X} fired function {}, clip {} -> {}", chr, l.function, loaded,
+                int32_t(pl::LoadU32(base, clip)) - 1);
+  }
 }
 
 // ---- Chronos and the simulants (pd_slow.h, "Simulants") --------------------------------

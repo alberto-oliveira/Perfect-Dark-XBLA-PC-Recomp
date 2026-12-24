@@ -1719,6 +1719,10 @@ void PdHookSnipeLensColour(PPCRegister& r4) {
 // botact_get_shoot_interval60 (0x820CD5A8; r3 = the frames between a simulant's shots so
 // far, r30 = the weapon): the sniper's adds its recovery, as a player waits.
 void PdHookSnipeBotInterval(PPCRegister& r3, PPCRegister& r30) {
+  if (r30.u32 == pd::shredder::kWeapon) {  // the Shredder's adds its pump
+    r3.u64 = uint32_t(pd::shredder::BotShotInterval(int32_t(r3.u32)));
+    return;
+  }
   if (r30.u32 != pd::sniper::kWeapon) return;
   r3.u64 = uint32_t(pd::sniper::BotShotInterval(HookBase(), int32_t(r3.u32)));
 }

@@ -134,6 +134,12 @@ inline void ApplyDamage(uint8_t* base) {
   if (g_func_normal) pl::StoreF32(base, g_func_normal + kFuncDamage, g_rules.split_damage);
 }
 
+// A simulant only waits a shot's recoil before the next one (48 frames: no pump). A player with the
+// trigger held fires every 75 frames, pump included: the same for them.
+inline int32_t BotShotInterval(int32_t recoil) {
+  return std::max(recoil, 75 * 100 / std::max(1, int(g_rules.fire_rate)));
+}
+
 // The sounds at a surface: the Laser's two wall-hit sounds (bgun_play_bg_hit_sound sub_821771C8).
 constexpr uint16_t kSoundRicochet = 0x5B, kSoundShard = 0x5C;
 constexpr int kShardSoundsMost = 2;  // in one frame: eight at once are only a noise

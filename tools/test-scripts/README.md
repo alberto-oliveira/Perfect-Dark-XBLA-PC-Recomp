@@ -168,6 +168,14 @@ current menu, and the selected option of an open dropdown.
   Carom LX's own model in first and third person, its flash, side views, and a real Mauler.
 - `ricochet-func` (2 copies): the client's copy of the host's primary/secondary
   bits (`peek`) after each toggle, for the Carom LX and the Laser.
+- The Shredder (`-ExtraArgs pd_file_override`, make_shredder.py's files installed):
+  - `shred-handson` (3 copies): everyone gets the Shredder, the Shotgun, the SuperDragon and
+    the Mauler, then play by hand.
+  - `shred-base` (2; shells, functions, reload), `shred-reload` (2; beside the real Shotgun),
+    `shred-look` (2; the bolts slowed down), `shred-flash` (2; muzzle flashes), `shred-model`
+    (2; the gun in every view), `shred-bounce` and `shred-split` (3; damage, and the same
+    paths on every PC), `shred-sims` (2 + 4 MeatSims). `shred_compare.py log0 log1 ...`
+    compares the PCs' paths.
 - `slow-handson` (2 copies, `-ExtraArgs pd_file_override`, make_slowgun.py's files
   installed): both players get Chronos (the Slow Gun, 0x44), the Reaper and a real DY357
   Magnum, with Chronos pickups in the extra slots, then play by hand.

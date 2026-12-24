@@ -1,0 +1,58 @@
+# Scenario "shred-sims" (the Shredder and simulants): 2 copies + 4 MeatSims, -ExtraArgs
+# pd_file_override. Every weapon lying around is a Shredder: the simulants fetch it and fight for
+# 40 s, while the two players stand apart. Read the [shred] lines on the host: "simulant ...
+# fired function N, clip ..." (both functions, 2 shells or 1, reloads), and with
+# shred_compare.py that the client drew the same bolts. Runs after lobby-host.txt.
+
+cvar pd_temp_shred_log true
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 0         # MeatSim
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 0
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 0
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 0
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+cvar pd_mp_weapons 48,48,48,48,48,48,48,48,48,48
+pokeb 826418B0 30         # the 6 weapon slots: the Shredder (table index 48 = 0x30)
+pokeb 826418B1 30
+pokeb 826418B2 30
+pokeb 826418B3 30
+pokeb 826418B4 30
+pokeb 826418B5 30
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4500
+signal inmatch
+bots start
+wait 15000
+shot ss-1
+bots p1
+wait 15000
+shot ss-2
+bots p2
+wait 12000
+bots p3
+signal done
+log shred-sims: END
