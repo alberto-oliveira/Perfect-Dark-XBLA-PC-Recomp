@@ -1,0 +1,257 @@
+# Handoff: the state of the Perfect Dark mods
+
+For a Claude Code session that starts with no memory of this project (a new machine, a fresh
+clone). Snapshot of 2026-12-24, `dev` at 79d2e27 (PR #43).
+
+**How to use this file**
+- `CLAUDE.md` has the workflow rules and wins over this file. This file has the state, the map of the code and the lessons.
+- Read sections 1-6 once. Use sections 7-11 as lookup tables. Don't read the big docs whole; grep them:
+  - `docs/research/re-findings.md`: every guest address and struct offset we know.
+  - `docs/research/custom-weapons.md` (100 KB): one section per weapon, `grep -n '^## '` first.
+- Check a claim against the code before building on it: names and line numbers move.
+- When something here becomes wrong, fix it in the same PR. It is how the next machine learns about it.
+
+## 1. Where things stand
+
+| Item | State | Next action |
+|---|---|---|
+| `dev` | Everything merged, up to Gemini (PR #43). No open PRs before this one | New mods branch from `dev` |
+| **The Shredder** (branch `shredder`, weapon 0x52, replaces the Carom LX) | Steps 0-7 of `docs/plans/shredder.md` (on that branch) done and pushed (a9b548c). On 2026-12-24 another session on the main PC was changing it: the functions swap and are renamed, 1st **Scatter** (splits into shards), 2nd **Ricochet** (strong bolt, 2 shells) | `git fetch`, then read `git log origin/dev..origin/shredder`. If those commits are missing, the work was never pushed: **ask the user before touching the branch**. Then step 9: cleanup, PR |
+| Tower map (branch `tower`, 11 commits not in `dev`) | Parked by the user, playable. Holds fixes to the map tools that `dev` lacks (section 9, Maps) | Only if the user resumes it |
+| Remote Turret (branch `remote-turret`, 7 commits not in `dev`) | On hold: engine limits on sloped surfaces | Only if the user resumes it |
+| Friends release | `0.9.1-mods.5` sent 2026-12-23. It lacks Gemini and the texture fix 82b76a7 (custom textures drawn 8-16 rows off) | Next release: `docs/friends-release-runbook.md` |
+
+## 2. Setting up another machine
+
+Build steps are in `README.md` "For Developers". Clone the **fork**, not the upstream repository the README names:
+
+```powershell
+git -c core.longpaths=true clone --recurse-submodules --shallow-submodules https://github.com/alberto-oliveira/Perfect-Dark-XBLA-PC-Recomp.git pd
+```
+
+`gh pr create` on a fork defaults to the parent: always pass `--repo alberto-oliveira/Perfect-Dark-XBLA-PC-Recomp --base dev`.
+
+**Paths that are the main PC's.** On another machine these scripts stop or look in the wrong place:
+
+| Where | Path it expects |
+|---|---|
+| `tools/Build-AndTest.ps1`, `tools/Make-FriendsRelease.ps1` | `$vcvars` = `F:\Workspace\VisualStudio\BuildTools\VC\Auxiliary\Build\vcvars64.bat` (stops if missing) |
+| `tools/Copy-TestCopies.ps1`, `tools/Run-TestCopies.ps1` | clients in `F:\Workspace\pd-clients\...`: give `-Clients` to Build-AndTest, `-Targets` to Copy, `-Folders host,c1,c2` to Run |
+| `tools/models/pdunpack/build.bat` | `F:\Workspace\LLVM\bin\clang.exe` |
+| `tools/maps/*.py`, `tools/faces/*.py`, `tools/models/*` | `F:/Workspace/pd-unpack` (mostly an argument), Blender in `F:\Apps\Blender Foundation\Blender 5.2` |
+| `-Monitors 2,3,3` in every command | the main PC's three monitors; use what the machine has (`1`, or `0` = Windows decides) |
+
+Prefer passing arguments. If a script must change, make it look for both paths, so the main PC keeps working.
+
+**Not in git, so a clone doesn't have it:**
+
+| What | Needed for | How to get it |
+|---|---|---|
+| `game/` (the user's own extracted package, 272 MB) | building at all (`default.xex`) and running | **Best: copy the main PC's `game/` folder**, it includes the next two rows. Otherwise `tools/Extract-STFS.ps1` |
+| `game/DataFiles/override/` | custom weapon models, faces, outfits | in the copy; or `resources\modpack` of the friends ZIP (without the Shredder); or run the `tools/models/make_*.py --install` scripts (need `pd-unpack`, some need Blender). Faces can't be rebuilt from git |
+| `game/DataFiles/custom_maps/` (`atrium`, `spires`) | custom arenas | in the copy; or `tools/maps/export.py` (README there) |
+| `generated/` | building | the codegen step |
+| `pd-unpack/` (797 MB) | model, map and face tools | `tools/models/README.md`, "pdunpack" commands |
+| `tools/re/out/` (`image.bin`, `asm.txt`) | finding addresses | `tools/re/README.md` (needs `cryptography`) |
+| N64 decomp | names and logic of the game | `git clone --depth 1 https://github.com/n64decomp/perfect_dark`, outside this repo, read only |
+| `perfect_dark.toml` of each test copy | running | below |
+
+A dev build reads `perfect_dark.toml` beside the exe. Useful minimum:
+
+```toml
+gpu_plugin = "xenos"        # without it a dev build stays black (Plume, the renderer, runs on top of it)
+pd_file_override = true     # custom models, faces, outfits; every copy needs it
+pd_unlock_all_multiplayer = true
+pd_dev_hotkeys = true       # F3 = dump the open menu to the log
+net_private_match = true
+net_player_name = "Zqhost"      # clients: Zqclient, Zqclient2 (the scripts use these names)
+net_address = "127.0.0.1"       # clients: 127.0.0.2, 127.0.0.3, plus net_join_address = "127.0.0.1"
+```
+
+Also: `out\build\win-amd64-release\assets` must be a junction to `game\`. Copy-TestCopies makes the clients' own.
+
+**Without the game files** you can still do research, plans, docs, Python tools and code edits, but not build or test. Say so plainly, and don't push untested game code as finished.
+
+## 3. How the port and the mods fit together
+
+The Xbox 360 game was translated to C++ (`generated/`, never edited, never committed). Guest memory is big-endian. Mods act in three ways:
+1. **Midasm hooks**: `perfect_dark_config.toml` (about 320) names a guest address and a C++ function in `src/perfect_dark_hooks.cpp`, usually a thin wrapper around a `Pd...` function in `src/main.cpp`.
+2. **Guest memory patches** at startup or per frame: weapon definitions, menu lists, tables. Lists that grow are copied to new guest memory and the pointer is changed.
+3. **Loose files** replacing packed ones (`pd_file_override`).
+
+| File | What it holds |
+|---|---|
+| `src/main.cpp` (9.8k lines) | the settings (`REXCVAR_DEFINE_*`), most mods' glue code, per-match and per-frame ticks |
+| `src/perfect_dark_app.h` (13k lines) | menus, HUD overlays (ImGui), keyboard/mouse, the test pipe |
+| `src/pd_<mod>.h` | one mod each: constants, rules, network packing, helpers; a header comment explains it |
+| `src/pd_custom_weapons.h` | the weapon registry `kList` and how a borrowed weapon number becomes a gun |
+| `src/pd_weapon_settings.h` | every mod setting: text, `[host]` flag, F8 panel row. Written to `mod_settings.toml` |
+| `src/pd_weapon_tuning.h` | power / fire rate / clip for each custom gun; copies a gun's function or ammo so the vanilla gun keeps its own |
+| `src/pd_player.h`, `src/pd_chr.h` | players (position, give, teleport, look) and simulants |
+| `src/pd_net_msg.h` | custom messages between PCs |
+| `src/pd_native_gpu.cpp` | the Plume renderer (D3D12 default, Vulkan never tested with the mods) |
+| `tools/debug-bank/` | removed `TEMP_*` debug code and old scenarios, by mod: look here before writing a probe |
+
+### Hook recipes
+- **After editing the toml**, codegen must run (Build-AndTest does it when the toml is newer).
+- **One hook per address.** Codegen silently keeps the later of two. Grep the toml for the address first.
+- **Pass** a check: `bool` hook + `jump_address_on_true` to the accepted path; no register changes. Safest.
+- **AsBase**: the hook replaces the compared register with the base weapon's number. Only where the register is dead afterwards.
+- Look for every form of a range check (`cmpwi 34`, `35`, `36`), and for inlined copies of small getters.
+- `HookContext()` is the guest *thread's* registers. A hook that can be reached from inside our own native call must take its registers as arguments (`registers = [...]`), or it reads stale ones.
+- Calling a game function whose call chain reaches one of our hooks: use the thread's REAL context and save/restore it, not a `PPCContext call = ctx` copy.
+- A float argument uses up a GPR slot: with f1 as the 2nd argument, the next integer is r5.
+- Find a hook address with `tools/re/fnaddr.py asm.txt sub_X --grep ... --ctx N`.
+
+## 4. How netplay behaves (what designs must respect)
+
+- Combat Simulator online is **not lockstep**. Every PC runs the world and corrects positions from the others.
+- **Each PC puts itself first**: player 0 / config 0 is always the local player. Never send player numbers; send gamertags (`pd_net_msg.h` `PutName`).
+- **The shooter's PC decides gun damage.** Other PCs replay the shot (from the hand, slightly off), without damage. Player health and shield are only right on the victim's own PC (`player+228`).
+- Melee runs `chr_damage` on both the attacker's and the victim's PC. Explosions hurt a player only on that player's own PC.
+- The hit message carries no weapon number. It has a disarm bit and a 2-bit blur code; Chronos, Swap Mine and the sniper use unusual combinations as marks.
+- **The host runs the simulants**; clients show puppets. At most 12 characters in all (engine limit).
+- Bolts and mines get identical addresses on every PC. A thrown Laptop sentry's landing spot differs by 200-300 units.
+- Three ways to send our own data:
+  - `netplay::SetHostBlob` / `LatestHostBlob`: host to clients, at most 192 bytes per key, for rules and settings. Version byte first.
+  - `pd::netmsg::Send(channel, bytes)`: any PC to all others, for events (200 bytes tested). Must be safe to apply twice.
+  - Letting every PC compute the same thing from a seed (weapon respawns, Shredder shards).
+- Everyone needs the same build. Nothing checks it; override files only log a warning.
+
+## 5. The test loop
+
+The commands, the script language and the scenarios are in `tools/test-scripts/README.md`. What it doesn't stress:
+
+1. **Before anything**, list running copies with start times (`Get-Process perfect_dark | select Id,StartTime,Path`). A copy you didn't start is the user playing: don't close it, don't start or build, ask. Both checkouts use the same addresses.
+2. Build only: `powershell -NoProfile -ExecutionPolicy Bypass -File tools/Build-AndTest.ps1 -NoRun` (add `-Clients`). Never a bare `cmake --build` in a shell without vcvars: it can rewrite the ninja rules and then fail oddly (`-Configure -NoRun` repairs it). The `.bat` pauses on failure: feed it `</dev/null`.
+3. Run detached, then wait on the **new** log with a bounded loop for `END`, `FAILED` or `crash`. Logs: `<copy>\logs\perfect_dark_NNN.log`. Read the client logs too: some crashes only happen there.
+4. Close only the copies you started, then report.
+5. Always `-MuteAll`. No simulants unless the test needs them; then MeatSims.
+6. Hands-on tests get a `<name>-handson` scenario that ends at the start of the match. Run it once yourself first.
+7. **Never capture the desktop.** Use the script's `shot`. It shows the game frame only, without ImGui (HUD tags, F8/F9 panels, countdowns): check those through log lines and leave their look to the user.
+8. The F8/F9 panels save the toml when they close, and the copies hold the user's own tuning: back the tomls up around such a run.
+
+Script traps: `btn y` next weapon, `btn b` previous, `btn rb` switches function (or detonates), `btn x` reload, `btn a` use. The first switch after `give` is ignored. `give` before `equip`, or the HUD says "Unarmed". `stick` blocks the script while it lasts and a player pushing on a door blocks it. Don't press Start until about 12 s after a death. Fire rockets away from walls. `cvar` takes one word and no hex. Test arena is Felicity (stage 0x43); its best clear line is the room 15 corridor (z -1035).
+
+## 6. Working with the user
+
+- They learn from the code: simple code, comments on the hard parts. They often ask what a C++ construct does; explain it plainly.
+- Say which claims are verified (image, log, test) and which are guesses. If they report something that contradicts you, re-check the data.
+- Weapon design is **theirs, or done together from mechanics**. A whole concept from Claude alone failed once on theme (the Cuckoo: "too silly"); Gemini, also Claude's, worked. Serious tone, readable effects, textures matter most, and hitting must feel rewarding.
+- For a small side request, look for an existing setting first. If it needs new code, say what it takes and ask.
+- Usual rhythm: plan in `docs/plans/<mod>.md` -> their approval -> steps, each committed after its scripted test -> one hands-on at the end -> fixes -> cleanup (`TEMP_*` to the debug bank, dev scenarios too) -> PR to `dev`. Whether Claude may run copies without asking is set per mod in `CLAUDE.md`; for a new mod, ask.
+- Never touch the upstream repository. **The fork is public**: no game data, photos, face files, names of the people in the faces, or friends' details in git, PRs or commit messages.
+- New visual features default to Off or to the vanilla look.
+
+## 7. IDs in use (check here before picking a new one)
+
+**Custom weapons** (order in `kList` = table index and function bit; `pd_mp_weapons` takes the index):
+
+| No. | Name | Index | Base | Name text | Files | Model | Textures | Rules blob |
+|---|---|---|---|---|---|---|---|---|
+| 0x51 | Detonator Crossbow | 47 | 27 crossbow | 4CE6 | none (tint) | - | - | XBOW |
+| 0x52 | Carom LX; the Shredder on `shredder` | 48 | 29 Laser; 19 Shotgun | 4CE5 | 277-27A; 2A8-2AB | 0x116 | D02-D04; D24-D26, D28-D2D | RICO; SHRD |
+| 0x44 | Chronos | 49 | 8 Magnum | 4CE3 | 27F-282 | 0x1A1 | D07-D0A | SLOW |
+| 0x4F | Chameleon | 50 | 3 silenced Falcon | 4CF0 | 283-286 | 0x19E | D0B-D0C | CHAM |
+| 0x50 | Swap Mine | 51 | 34 remote mine | 4CE2 | 287-28A | 0x111 | D0D, D0F | SWAP |
+| 0x42 | Longshot (sniper) | 52 | 21 sniper | 4CE1 | 28B-28E | 0x19F | D11-D12 | SNIP |
+| 0x43 | Phantom | 53 | 24 Rocket Launcher | 4CDC | 28F-294 | 0x1A4 | D13-D17, D50-D83 (fire) | PHNT |
+| 0x46 | Drone | 54 | 25 Slayer | 4CDE | 271-276, 299-29A | 0x1B1 | D18-D1C | DRNE |
+| 0x47 | Gemini | 55 | 7 Phoenix | 4CE4 | 29B-29E | 0x1B5 | D1D | GEMI |
+| 0x45 | Wraith Hands (not offered) | 56 | 26 knife | 4CDD | 295-298 | 0x1A2 | with the Phantom's | - |
+
+- **Function bits:** 10 of 13 used, so **3 more weapons fit**. After that, the shared-bit method (probe 5, in the debug bank).
+- **Faces**: slot i uses files 2A0+2i / 2A1+2i and texture D20+i; slots 0-3 are taken. **Conflict:** slots 4 and 5 are the Shredder's files 2A8-2AB, and slots 4 and up run into its textures. Move one of them before adding a fifth face.
+- **Outfits**: slot i uses files 2D0+2i, 2D1+2i, hands 2F0+2i, 2F1+2i, textures from D40; slots 0-3 are taken.
+- **Remote Turret** (branch only): files 27B-27E, textures D05-D06, and the sniper's number and model.
+- **Resident textures can't be taken over**: D42, D72, D74, DA0-DA5, DB7-E9C (between D00 and FFF).
+- **Function and other texts taken**: 4C8A-4C90, 4CDA, 4CDB, 4CDF, 4CE0, 4CE7, 4CF5, 4CF6; 4CF3 and 4CF4 on `shredder`.
+- **Ammo types taken**: 0x11 Chronos, 0x1C Gemini, 0x1D Drone, 0x1F Swap Mine. Only types 1-19 can come in crates.
+- **Other blob keys**: WEAP, HCAP, STGE, MAPS, GUNM, SIMN, ATMO.
+- **Message channels** (`pd_net_msg.h`): 1-6 kept for the parked mechanics, 7 Drone, 8 Gemini, 9 Shredder (branch).
+- **Map slots**: Atrium stage 0x3A, Spires 0x3E; free: 0x3F, 0x40, 0x46, 0x48-0x4B. Don't use 0x24, 0x2B, 0x36, 0x4C.
+- **Keys**: F3 menu dump (dev), F8 mod menu, F9 arena modifiers, F12 screenshot, K held = give up, P in a Character dialog = pick a face donor.
+
+## 8. What has been built
+
+All merged into `dev`. "Bank" = its debug code is in `tools/debug-bank/`.
+
+| Mod (PR) | In short | Code; details |
+|---|---|---|
+| Weapon slots (#1) | 16 slots, pickups respawn as another weapon of the match, Weapons menu rows | `pd_weapons.h`; bank |
+| Handicaps (#2, #17) | per player, online, 25-step sliders; optional N64 poison | `pd_handicap.h`; bank |
+| Solo stages (#3, #36) | Villa, Chicago, Area 51, Carrington Institute as arenas (built from the solo setup) | `pd_stages.h`, `pd_stage_layouts.h` |
+| Test pipeline (#4) | scripted copies | `tools/test-scripts/` |
+| Detonator Crossbow (#5), Carom LX (#7, #9), Chronos (#11), Chameleon (#12), Swap Mine (#20), Longshot (#22), Phantom (#35), Drone (#39), Gemini (#43) | custom weapons | own header each; `docs/research/custom-weapons.md`; plans for the last three |
+| Custom gun models (#8) | Blender to game, loose files, texture slots | `pd_file_override.h`; `docs/research/gun-models.md`, `tools/models/README.md` |
+| Friends release (#13, #23, #26, #42) | private ZIP, updates off, MODS page | `packaging/`; `docs/friends-release*.md` |
+| Weapon fixes and tuning (#14), simulants use custom guns (#15) | | `pd_weapon_tuning.h`, `pd_chr.h` |
+| Custom maps (#16, #18, #19) | Atrium, Spires; Python map scripts, Blender mockups | `pd_custom_maps.h`, `pd_map_mechanics.h`; `tools/maps/README.md`, `BLENDER.md` |
+| Simulant behaviours (#21), inventory crash (#27), 8 simulants (#32) | retaliate, sidestep, retreat, lose track... | `pd_sims.h`, `pd_waypoints.h`; `docs/research/simulants.md` |
+| Keep gun function (#25), aim sensitivity (#28) | small comforts | plans |
+| Ragdolls (#30) | cosmetic, each PC its own | `pd_ragdoll.h`; plan "Findings" |
+| Mod menu (#31), `mod_settings.toml` (#41) | F8 panel; settings file replaced by each release | `pd_mod_menu.h`, `pd_weapon_settings.h` |
+| Character customization (#33), faces and outfits (#34), voice fix (#38) | any head on any body, simulant profiles and roster, photo faces, new outfits | `pd_characters.h`, `pd_sim_profiles.h`, `pd_sim_roster.h`, `pd_perfect_heads.h`, `pd_outfits.h`; `tools/faces`, `tools/outfits` |
+| Atmospheres (#36), lighting (#40) | Dusk/Night/Blackout/Fog; stage looks, ambient occlusion, shadow lift, baked maps | `pd_atmosphere.h`, `pd_lighting.h`; `docs/research/lighting.md` |
+| Mechanics probes (#37) | **parked parts for future weapons**: launch a player, zones, status effects, size, chain hits, smoke, sounds, door seals, radar decoys, homing | only in the bank (`mechanics-probes/`, last in place at 129e86c); `docs/research/mechanics-probes.md` |
+
+**Recipe for a new custom weapon:** pick the base for how it *behaves* and the look for its skeleton -> row in `kList` -> own function copies -> rules blob + `pd_weapon_settings.h` rows + `packaging/mod_settings.toml` if the release differs -> effects -> model (`make_<name>.py`, `packaging/modpack.txt` lines) -> simulants (`BotAs...`/`BotNever` in the registry) -> hands-on scenario. Gemini is the most complete recent example.
+
+## 9. Traps that cost us time
+
+**Weapons and effects**
+- Bullets hit the *visible* geometry; the `cd_*` collision functions miss high walls and ceilings. For ricochets use `portal_find_rooms` + `bg_test_hit_in_room`, with at most 7 valid rooms in the list.
+- The game's own hit test only sees on-screen players. Off screen, do your own line test + `chr_damage_by_laser`.
+- Combat boost slows the clock for everyone in the match. Don't use it as a "haste" effect.
+- Timers of a slowed or boosted player must use the unscaled frame time (`pd::phantom::g_dt60`).
+- Damage dealt as weapon 31 (N-Bomb) disarms the victim. Use the custom weapon's own number.
+- A tint is laid over the model (colour + amount), not multiplied. A green beam texture can't be tinted blue: put the colour in the texture.
+- An explosion needs a room; it is drawn in the prop's *first* room. Re-register a moving prop's rooms exactly. Six explosions at once, at most.
+- A stuck mine's parent is the door or object it is on. Freed object slots are reused: check flags before trusting an address.
+- Clear caches of loaded models when a stage loads (`lv_init`): models of the last match are freed memory. Leaving a match also leaves stale simulant pointers (`IsLiveChr`).
+
+**Models and textures**
+- Matches draw the remastered mesh linked from the N64 file (u16 at the node's +2), and use the *lo* first-person file.
+- The game's triangles are clockwise and its v runs upwards; glTF and Blender differ in both.
+- Texture alpha is a cut-out, not a blend. Fill empty texture space with nearby colour, or small mips darken the seams.
+- New parts painted from a tiny patch turn black (tiny mip): one constant UV per part.
+- A slot's new texture needs the donor's N64 size in its record, or UVs tile. One smaller than the old picture still needs the old one's room.
+- A gun's flash textures must be in its model file's texture list, or they never load.
+- A borrowed model number must be in neither the third-person table nor the pickup table.
+
+**Maps**
+- `dev`'s map tools lack three fixes that are only on `tower`: rooms for glass floor pads, "light-pad" rooms (without them a map where every room sees every other can crash, lr 820D179C / 820D8644, mostly on clients), and `Map.tex_wrap`. Bring them over before making another open map.
+- A room holds at most 5461 vertices (64 KB), or it draws garbage. A map with glass needs at least one portal.
+- One-way waypoint links must be written at both ends with their flags, or simulants crash the game.
+- Spawn degrees and the test pipe's angle differ: facing north, +x is on your left.
+- Export a baked map without `python -I` (it hides numpy). Run the face and outfit tools without `-I` too.
+
+**Settings, git, Windows**
+- A saved setting keeps its old value. When a *default* changes, rename the setting.
+- Two equal keys in a toml make the SDK drop the whole file and rewrite it almost empty.
+- Player health is `player+228`; simulants use the character's own damage field.
+- Submodules always show as modified (patches are applied to them): never commit them. After changing the SDK, regenerate `patches/rexglue.patch`.
+- `git add` exact paths. Leave out untracked files you didn't make.
+- PowerShell 5.1's `-Encoding utf8` adds a BOM: write commit messages with the Write tool to a new file, then `git commit -F`.
+- Bash eats the backslashes in `-Clients F:\...`: quote them, or launch from PowerShell.
+- `*.obj` is ignored repo-wide: a mockup needs `git add -f`.
+
+## 10. Ideas and to-dos, none started
+
+- **Weapons:** Push Gun (knockback measured, see custom-weapons.md; the open question is which arenas have deadly drops). More weapons built from the parked mechanics. Simulants detonating their Detonator bolts.
+- **Look:** glow on a gun's coloured parts, through N64 display lists as the muzzle flash does. A real muzzle light in the renderer. A strafe animation for simulants.
+- **Bugs known and left:** a Resolution other than 1280x720 crops the picture (upstream bug, wants its own branch). Crates of weapons without ammo are drawn but can't be taken. Simulants stall at Spires' east roof ladder. After losing track, a simulant picks the same target again. A joined PC's Weapons menu shows its own slots, not the host's.
+- **Never tested:** Vulkan with the mods; ambient occlusion at Render Scale 2.
+- **Gemini's defaults** (bond 15 s, mark 12 s, Self-Bind 10 s): the user will tune them. Leave them.
+- **Mods platform** (splitting the code into `core` + one folder per mod): studied, parked by the user. Conclusion: do it in the source tree, not as DLL plugins. The study is an untracked file on the main PC.
+
+## 11. Where to look
+
+| Question | Place |
+|---|---|
+| What does this address do? | `grep` in `docs/research/re-findings.md`, then `perfect_dark_config.toml`, then `tools/re` |
+| How did we build X, and why this way? | `docs/plans/<x>.md` (outcome at the end), `git log --grep`, the PR text |
+| How does the original game do X? | the N64 decomp; offsets often carry over, but verify each one (the player struct is shifted by 8 from about +0xD0) |
+| Which hook runs at X? | `perfect_dark_config.toml`, each with a comment |
+| How do I drive a menu in a script? | `tools/test-scripts/README.md`, "Recording a new menu path" |
+| Rules for this mod | its section in `CLAUDE.md` |
