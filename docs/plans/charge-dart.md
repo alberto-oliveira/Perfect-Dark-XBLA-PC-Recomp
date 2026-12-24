@@ -159,3 +159,16 @@ The orb is the first-person model's part 0x28 (its own small mesh, node 0x150 of
 shown at frame 1, the sound plays at frame 72, the round is loaded at 76 and the orb is hidden at 82 (animation 0x3EB).
 The left hand comes up from below and pushes it into the gun's LEFT flank, near the front of the body, about 0.6 s after it shows:
 the intake goes there.
+
+## Findings (2026-12-25)
+
+Steps 0-10 are done and their scripted tests pass. Left: the user's hands-on (`dart-handson`), then fixes, cleanup and the PR.
+
+- **The walk hook** goes on the call itself, 0x820F4498: a hook runs before the instruction at its address, and 0x820F4494 still sets r3. Stick turning is at movedata +160/+164, not only +112.
+- **A level's damage is dealt by the victim's PC.** The game doubles a hit in the body and a hit message can't carry a kill, so the shot itself only touches (0.03).
+- **The Shock Coil pushed its target** about 270 units in 2 s: the victim's PC works a push out of every hit, from where the attacker stands. `PdDartNoPush` clears it at 0x821276EC while that attacker's coil is on this player.
+- **Two rifles made a pair** (the DY357 underneath can be held in both hands), so simulants fired twice at once. The weapon's WEAPONFLAG_DUALWIELD is cleared.
+- **Anything drawn on the held gun must come after it**: the gun renderer returns at 0x820FC7B4 (`PdHookRenderOnGun`). By then the gun's matrices (hand+912) are in the GPU's format, so `DartNoteGun` keeps a copy from the pass before.
+- **The reload**: the cell is joint 47; it is in the intake at mesh (4.4, 16.3, 19).
+- **Settings**: 73 rows in F8; the 58 host ones all reach a joined PC, in the lobby and during a match (`dart-rules`).
+- **Not tested**: a third PC watching (this PC has too little memory for 3 copies), and the sounds (copies are muted). The shot still has the FarSight's sound; the other sounds are Gemini's.

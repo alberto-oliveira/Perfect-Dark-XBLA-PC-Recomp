@@ -312,14 +312,60 @@ def socket():
     return n.done(n('Emission', {'Color': c, 'Strength': 1.0}))
 
 
+def old_paint(name, colour, light):
+    """Paint that has seen years of work: chipped back to the steel along the edges and here and
+    there on the flat, rust at the rim of each chip, grime that ran down the sides, and brown and
+    violet heat stains towards the copper coils."""
+    n = Nodes(name)
+    soft = n('Bevel', {'Radius': 0.75}, samples=8)
+    pos, edge, dirt, broad, fine, streaks = sh.wear(n, 0.55)
+    c = n.mix(n.ramp(broad, 0.35, 0.68), colour, light)
+    c = n.mix(n.math('MULTIPLY', n.ramp(fine, 0.40, 0.62), 0.45), c, tuple(v * 0.55 for v in colour))
+    # Grime: streaks from top to bottom (Blender's z is up), stronger in some places than others.
+    runs = n('TexNoise', {'Vector': n('Mapping', {'Vector': pos, 'Scale': (2.6, 2.6, 0.22)}), 'Scale': 1.0, 'Detail': 5.0})
+    c = n.mix(n.math('MULTIPLY', n.math('MULTIPLY', n.ramp(runs, 0.48, 0.70), n.ramp(broad, 0.36, 0.60)), 0.62), c, (0.045, 0.028, 0.010))
+    # Heat: how far along the gun (Blender's -y) from the coils' part.
+    along = n('SeparateXYZ', {'Vector': pos}, out=1)
+    off = n.math('SUBTRACT', n.math('ABSOLUTE', n.math('ADD', along, sum(COILS) / 3)), (COILS[2] - COILS[0]) / 2)
+    off = n.math('ADD', off, n.math('MULTIPLY', n.math('SUBTRACT', broad, 0.5), 9.0))
+    c = n.mix(n.math('MULTIPLY', n.ramp(off, 11.0, 5.5), 0.70), c, (0.120, 0.045, 0.014))
+    c = n.mix(n.math('MULTIPLY', n.ramp(off, 7.0, 3.5), 0.60), c, (0.040, 0.018, 0.040))
+    # Chips: the worn edges, and small islands on the flat.
+    islands = n('TexNoise', {'Vector': pos, 'Scale': 1.5, 'Detail': 7.0, 'Roughness': 0.62})
+    spots = n.math('MULTIPLY', n.ramp(islands, 0.625, 0.665), n.ramp(broad, 0.40, 0.56))
+    chip = n.math('MAXIMUM', edge, spots)
+    c = n.mix(n.math('MULTIPLY', n.ramp(chip, 0.04, 0.35), 0.9), c, (0.075, 0.026, 0.008))
+    bare = n.ramp(chip, 0.45, 0.72)
+    c = n.mix(bare, c, n.mix(n.ramp(fine, 0.40, 0.62), (0.42, 0.42, 0.43), (0.12, 0.10, 0.09)))
+    c = n.mix(n.math('MULTIPLY', n.ramp(streaks, 0.665, 0.70), 0.5), c, tuple(min(1.0, v * 2.0 + 0.05) for v in light))
+    c = n.mix(n.math('MULTIPLY', dirt, 0.92), c, (0.012, 0.010, 0.007))
+    bump = n('Bump', {'Height': n.math('SUBTRACT', n.math('MULTIPLY', fine, 0.35), bare), 'Strength': 0.6, 'Distance': 0.09, 'Normal': soft})
+    return n.done(n('BsdfPrincipled', {'Base Color': c, 'Roughness': 0.55, 'Metallic': n.math('MULTIPLY', bare, 0.5), 'Normal': bump}))
+
+
+def old_copper():
+    """Copper that has run hot for years: dark brown with bright rubbed edges, some green in the
+    corners."""
+    n = Nodes('copper')
+    soft = n('Bevel', {'Radius': 0.5}, samples=8)
+    pos, edge, dirt, broad, fine, streaks = sh.wear(n)
+    c = n.mix(n.ramp(streaks, 0.30, 0.70), (0.26, 0.078, 0.030), (0.52, 0.185, 0.075))
+    c = n.mix(n.math('MULTIPLY', n.ramp(broad, 0.42, 0.62), 0.75), c, (0.095, 0.036, 0.024))
+    c = n.mix(n.math('MULTIPLY', n.ramp(fine, 0.52, 0.66), 0.45), c, (0.060, 0.026, 0.020))
+    c = n.mix(n.math('MULTIPLY', edge, 0.85), c, (0.95, 0.58, 0.36))
+    c = n.mix(n.math('MULTIPLY', dirt, 0.85), c, n.mix(n.ramp(fine, 0.45, 0.60), (0.012, 0.009, 0.008), (0.045, 0.130, 0.100)))
+    bump = n('Bump', {'Height': streaks, 'Strength': 0.25, 'Distance': 0.04, 'Normal': soft})
+    return n.done(n('BsdfPrincipled', {'Base Color': c, 'Roughness': n.math('ADD', n.math('MULTIPLY', fine, 0.3), 0.18), 'Metallic': 1.0, 'Normal': bump}))
+
+
 def materials():
     ochre, light_ochre = (0.36, 0.175, 0.018), (0.52, 0.285, 0.045)
     steel_edges = (0.95, 0.96, 0.97)
-    return {'ochre': sh.paint('ochre', ochre, light_ochre), 'black': sh.flat('black', (0.012, 0.011, 0.010)),
+    return {'ochre': old_paint('ochre', ochre, light_ochre), 'black': sh.flat('black', (0.012, 0.011, 0.010)),
             'metal': sh.metal('metal', (0.028, 0.028, 0.030), (0.060, 0.059, 0.060), 0.20, (0.50, 0.50, 0.50)),
             'steel': sh.metal('steel', (0.095, 0.096, 0.100), (0.185, 0.186, 0.190), 0.18, steel_edges),
             'stained': sh.metal('stained', (0.085, 0.050, 0.085), (0.21, 0.125, 0.065), 0.18, (0.80, 0.72, 0.60)),
-            'copper': sh.metal('copper', (0.34, 0.105, 0.040), (0.62, 0.235, 0.100), 0.20, (1.0, 0.66, 0.44)),
+            'copper': old_copper(),
             'ceramic': sh.paint('ceramic', (0.34, 0.31, 0.245), (0.50, 0.47, 0.385), 0.25),
             'rubber': sh.rubber(), 'gap': sh.flat('gap', (0.006, 0.006, 0.007)), 'plasma': plasma(), 'socket': socket(),
             'lamp0': light('lamp0', (0.10, 0.45, 1.0)), **{f'lamp{k + 1}': light(f'lamp{k + 1}', c) for k, c in enumerate(LAMPS)}}
