@@ -8544,9 +8544,9 @@ void PdGeminiRulesFrame() {
 
 // chr_damage just before it sends a hit (PdSlowHitSend; r3/r4 = the attacker's and the
 // victim's multiplayer numbers), on the shooter's PC: a Gemini hit waits for this frame's
-// tick. The damage of echoes and shocks isn't Gemini's own (its gset says weapon 31).
+// tick. The damage of echoes and shocks is dealt under g_dealing: not a hit.
 void PdGeminiHitSend(const uint8_t* base, uint32_t gset, uint32_t attacker, uint32_t victim) {
-  if (base[gset] != pd::gemini::kWeapon) return;
+  if (base[gset] != pd::gemini::kWeapon || pd::gemini::g_dealing) return;
   pd::gemini::g_hits.push_back({int(attacker), int(victim), (base[gset + 3] & 1) != 0});
 }
 
@@ -8618,7 +8618,9 @@ void PdGeminiDamage(PPCContext& ctx, uint8_t* base, const std::string& name, flo
   const PPCContext saved = ctx;
   const uint32_t scratch = ctx.r1.u32 - 0x400;  // under the game's stack
   pl::StoreVec(base, scratch, {0.0f, 0.0f, 0.0f});
-  SetGuestU32(base, scratch + 16, uint32_t(31) << 24);  // gset {weapon 31, 0, 0, primary}
+  // The weapon it counts as: Gemini. (Not just any number: the N-Bomb's, 31, made the hurt drop
+  // their gun.) g_dealing: this is no new Gemini hit (PdGeminiHitSend).
+  SetGuestU32(base, scratch + 16, uint32_t(gm::kWeapon) << 24);  // gset {weapon, 0, 0, primary}
   const float shield = std::max(0.0f, pl::LoadF32(base, chr + gm::kChrShield));
   const float soaked = std::min(shield, damage);
   if (soaked > 0.0f) {
@@ -8635,7 +8637,9 @@ void PdGeminiDamage(PPCContext& ctx, uint8_t* base, const std::string& name, flo
     ctx.r5.u64 = scratch;
     ctx.r6.u64 = scratch + 16;
     ctx.r7.u64 = attacker_prop;
+    gm::g_dealing = true;
     sub_8212DD90(ctx, base);  // chr_damage_by_dizziness
+    gm::g_dealing = false;
     ctx = saved;
   }
 }

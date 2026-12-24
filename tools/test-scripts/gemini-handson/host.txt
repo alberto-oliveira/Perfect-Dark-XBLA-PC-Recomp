@@ -1,0 +1,29 @@
+# Scenario "gemini-handson" (Gemini: the user's check by hand): 3 copies (no simulants), left
+# in the match. Runs after lobby-host.txt; the lobby's arena (Felicity). Needs the model files:
+# start it with -ExtraArgs pd_file_override. Everyone gets Gemini (weapon 0x47) with its 3
+# cells, a Falcon 2, a Phoenix (to compare the models) and a Rocket Launcher.
+# How it plays (default rules; F8 > Gemini, or pd_gemini_* in the settings file, to change them):
+#   - Bind (fire): the 1st enemy hit is MARKED (amber), the 2nd one hit within 12 s is bound to
+#     them. Half of the damage one takes, from anyone and anything, also hits the other.
+#   - Self-Bind (2nd function): one hit binds that enemy to YOU, both ways.
+#   - If one of the two dies, a shock runs down the cord (0.6 s): 3 damage (full health = 8).
+#   - Echo and shock kills are the Gemini owner's. If your own Self-Bind kills you, the partner
+#     gets the kill.
+#   - The bond lasts 15 s, and snaps when the two are more than 4000 units apart.
+#   - The HUD box: MARKED / BOUND TO name, the time left, and how near the cord is to snapping.
+# To look at: 1. the gun in your hand, in others' hands, dropped, beside the Phoenix.
+#   2. Bind two players and shoot one. 3. Kill one of them. 4. Self-Bind in a 1v1. 5. Run apart.
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+give 2                       # Falcon 2
+give 7                       # Phoenix
+give 0x18                    # Rocket Launcher
+give 0x47                    # Gemini
+equip 0x47
+log gemini-handson: host ready, play by hand
+log gemini-handson: END

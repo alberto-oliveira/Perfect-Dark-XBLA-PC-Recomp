@@ -229,6 +229,7 @@ struct Hit {
   bool self = false;               // Self-Bind
 };
 inline std::vector<Hit> g_hits;
+inline bool g_dealing = false;  // an echo or a shock is being dealt (PdGeminiDamage)
 
 // ---- The lives this PC runs ----------------------------------------------------------
 struct Life {
