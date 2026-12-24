@@ -59,8 +59,8 @@ git diff --stat "$(git log -1 --format=%H --grep='friends-release' origin/dev)" 
   `packaging\modpack.txt` (follow the existing blocks: one comment line naming the weapon or
   map, then its files). Don't add `zz_range` or the Remote Turret files (027B-027E,
   tex_0D05/0D06): they are left out on purpose.
-- Don't rerun `make_carom.py`: the installed Carom files come from a Blender build and must
-  be kept as they are.
+- The Carom LX's old files (0277-027A, tex_0D02-0D04) are no longer shipped: the Shredder
+  replaced it.
 
 ## 4. Check that no game copy is running
 

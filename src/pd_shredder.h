@@ -156,7 +156,6 @@ inline float PitchOf(uint8_t function) { return g_pitch * (function == kRicochet
 
 // ---- Bolts ---------------------------------------------------------------------------
 struct Bolt {
-  uint32_t shot = 0;         // which shot it belongs to (for the log)
   bool shard = false;
   uint8_t function = 0;      // the shot's
   bool heard = false;        // its shot's sound has been played (a shard has none)
@@ -182,7 +181,6 @@ struct Bolt {
 };
 constexpr size_t kBoltsMost = 256;  // more shots than anyone can fire at once
 inline std::vector<Bolt> g_bolts;
-inline uint32_t g_next_shot = 1;
 
 inline float Energy(int loss_pct, int bounces) {
   return std::pow(1.0f - float(std::clamp(loss_pct, 0, 100)) / 100.0f, float(bounces));

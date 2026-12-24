@@ -1679,10 +1679,6 @@ REXCVAR_DEFINE_INT32(pd_shred_sound, 1, "PerfectDark",
                      "2 the Mauler, 3 the Phoenix, 4 the Callisto");
 REXCVAR_DEFINE_INT32(pd_shred_pitch, 115, "PerfectDark",
                      "The Shredder: the pitch of the blast in its shots, % of the Shotgun's (Ricochet's is lower still)");
-// TEMP_SHRED: debug settings (moved to tools/debug-bank/shredder.cpp at cleanup).
-REXCVAR_DEFINE_BOOL(pd_temp_shred_log, false, "PerfectDark", "TEMP_SHRED: log every shot, bounce, split and hit");
-REXCVAR_DEFINE_INT32(pd_temp_shred_slow, 100, "PerfectDark",
-                     "TEMP_SHRED: the speed of this PC's bolts and waves, % (0 = frozen, for screenshots)");
 // Custom gun models: loose files over packed ones (pd_file_override.h).
 REXCVAR_DEFINE_BOOL(pd_file_override, false, "PerfectDark",
                     "Custom gun models: use the override folder's file_XXXX.bin instead of packed file XXXX "
@@ -2172,8 +2168,6 @@ void RicoSparks(PPCContext& ctx, uint8_t* base, rico::Vec at, rico::Vec dir, ric
 int PdPlaySoundAt(PPCContext& ctx, uint8_t* base, uint16_t sound, const pd::player::Vec& at);
 
 namespace {
-bool ShredLog() { return REXCVAR_GET(pd_temp_shred_log); }  // TEMP_SHRED
-
 // Finds the next surface of `b`, which flies from `start` along b.dir: fills to_go, wall,
 // normal and room. `room` = the room `start` is in (-1 = look it up). First as the game's
 // bullets do (the visible walls, floors and ceilings), else the collision geometry; then a
@@ -2218,8 +2212,7 @@ void ShredShotSound(PPCContext& ctx, uint8_t* base, const pd::shredder::Bolt& b)
   const uint32_t func = def ? pl::LoadU32(base, def + sh::kDefPrimary) : 0;
   if (!func) return;
   const uint16_t sound = uint16_t(pl::LoadS16(base, func + sh::kFuncSound));
-  const int id = PdPlaySoundAt(ctx, base, sound, {b.pos.x, b.pos.y, b.pos.z});
-  if (ShredLog()) REXLOG_INFO("[shred] shot sound {:04X} (look {}): {}", sound, sh::g_sound, id);
+  PdPlaySoundAt(ctx, base, sound, {b.pos.x, b.pos.y, b.pos.z});
 }
 
 // A shot starts: its bolt leaves the muzzle for where the shot ended. Every PC makes the same
@@ -2228,7 +2221,6 @@ void ShredLaunch(const pd::shredder::Launch& l, bool deals_damage, uint32_t shoo
   namespace sh = pd::shredder;
   if (sh::g_bolts.size() >= sh::kBoltsMost) return;
   sh::Bolt b;
-  b.shot = sh::g_next_shot++;
   b.function = l.function;
   b.splits = l.function == sh::kScatter;
   b.most_bounces = sh::g_rules.bounces;
@@ -2254,12 +2246,7 @@ void ShredFire(PPCContext& ctx, uint8_t* base, pd::shredder::Launch l, uint32_t 
   l.number = sh::g_next_launch++;
   ShredLaunch(l, true, shooter_prop);
   const std::vector<uint8_t> data = sh::Encode(l);
-  const int peers = pd::netmsg::Send(ctx, base, sh::kChannel, data.data(), data.size());
-  if (ShredLog()) {
-    REXLOG_INFO("[shred] {} fired {} (function {}): from {:.0f} {:.0f} {:.0f} to {:.0f} {:.0f} {:.0f}, {}, room {}; sent to {}",
-                l.from, l.number, l.function, l.muzzle.x, l.muzzle.y, l.muzzle.z, l.at.x, l.at.y, l.at.z,
-                l.wall ? "a surface" : "no surface", l.room, peers);
-  }
+  pd::netmsg::Send(ctx, base, sh::kChannel, data.data(), data.size());
 }
 
 // A bolt hit `chr` (a player or a simulant): its damage through chr_damage_by_laser (sub_8212DDE0:
@@ -2295,7 +2282,6 @@ void PdShredShot(PPCContext& ctx, uint8_t* base, uint32_t player, uint32_t hand)
     // The game takes one shell for a shot; Ricochet costs more.
     const int32_t loaded = int32_t(pl::LoadU32(base, hand + sh::kHandLoadedAmmo));
     pl::StoreU32(base, hand + sh::kHandLoadedAmmo, uint32_t(std::max(0, loaded - (sh::g_rules.shells - 1))));
-    if (ShredLog()) REXLOG_INFO("[shred] shells in the clip: {} -> {}", loaded, std::max(0, loaded - (sh::g_rules.shells - 1)));
   }
   const uint32_t shooter = pl::PropOf(base, player);
   const rico::Vec eye = RicoLoadVec(base, ctx.r1.u32 + 144);
@@ -2325,19 +2311,11 @@ void PdShredShot(PPCContext& ctx, uint8_t* base, uint32_t player, uint32_t hand)
   ShredFire(ctx, base, l, shooter);
 }
 
-// TEMP_SHRED: chr_damage's entry (PdHookCustomPower): a Shredder's hit and the body part it met.
-void PdShredLogHit(const uint8_t* base, uint32_t gset, uint32_t part, double damage) {
-  if (gset && base[gset] == pd::shredder::kWeapon && ShredLog()) {
-    REXLOG_INFO("[shred] chr_damage: {:.3f}, function {}, hit part {}", damage, base[gset + 3], int32_t(part));
-  }
-}
-
 // The message from another PC: a shot of its player's (or, from the host, a simulant's).
 void PdShredOnPacket(const pd::netmsg::Packet& p) {
   namespace sh = pd::shredder;
   sh::Launch l;
   if (!sh::Decode(p.data, &l) || !sh::g_seen.insert({l.from, l.number}).second) return;
-  if (ShredLog()) REXLOG_INFO("[shred] {} fired {} (function {}), heard here", l.from, l.number, l.function);
   ShredLaunch(l, false, 0);
 }
 
@@ -2356,10 +2334,6 @@ void ShredContact(PPCContext& ctx, uint8_t* base, pd::shredder::Bolt& b, std::ve
   if (!b.shard || shred_shard_sounds++ < sh::kShardSoundsMost) {
     PdPlaySoundAt(ctx, base, b.shard ? sh::kSoundShard : sh::kSoundRicochet, {b.pos.x, b.pos.y, b.pos.z});
   }
-  if (ShredLog()) {
-    REXLOG_INFO("[shred] shot {}{} surface {}: at {:.0f} {:.0f} {:.0f}, normal {:.2f} {:.2f} {:.2f}, energy {:.3f}", b.shot,
-                b.shard ? " (shard)" : "", b.bounce, b.pos.x, b.pos.y, b.pos.z, b.normal.x, b.normal.y, b.normal.z, b.energy);
-  }
   const rico::Vec out = rico::Reflect(came, b.normal);
   const rico::Vec start = b.pos + b.normal * rico::kOffWall;
   const int16_t room = b.room;
@@ -2367,7 +2341,6 @@ void ShredContact(PPCContext& ctx, uint8_t* base, pd::shredder::Bolt& b, std::ve
     b.ended = true;
     for (int i = 0; i < sh::g_rules.shards && sh::g_bolts.size() + born.size() < sh::kBoltsMost; ++i) {
       sh::Bolt s;
-      s.shot = b.shot;
       s.shard = true;
       s.deals_damage = b.deals_damage;
       s.shooter = b.shooter;
@@ -2404,10 +2377,6 @@ void ShredMove(PPCContext& ctx, uint8_t* base, pd::shredder::Bolt& b, float step
       if (victim) {
         b.pos = b.pos + (next - b.pos) * along;
         b.ended = true;
-        if (ShredLog()) {
-          REXLOG_INFO("[shred] shot {}{} hits chr {:08X} after {} bounces: damage {:.2f}{}", b.shot, b.shard ? " (shard)" : "",
-                      victim, b.bounce, sh::DamageOf(b), b.deals_damage ? "" : " (dealt by the shooter's PC)");
-        }
         if (b.deals_damage) ShredDamage(ctx, base, b, victim);
         return;
       }
@@ -2427,17 +2396,6 @@ void ShredMove(PPCContext& ctx, uint8_t* base, pd::shredder::Bolt& b, float step
 
 // Once a level frame, from the player input step (game logic, before the render): the bolts
 // move, the waves grow.
-// TEMP_SHRED: the longest a frame's work on the bolts took, in milliseconds.
-static float shred_move_ms = 0.0f, shred_draw_ms = 0.0f;
-struct ShredTimer {
-  float& most;
-  std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
-  explicit ShredTimer(float& m) : most(m) {}
-  ~ShredTimer() {
-    most = std::max(most, std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count());
-  }
-};
-
 void PdShredTick(PPCContext& ctx, uint8_t* base) {
   namespace pl = pd::player;
   namespace sh = pd::shredder;
@@ -2447,34 +2405,7 @@ void PdShredTick(PPCContext& ctx, uint8_t* base) {
   if (frame < ticked_frame) sh::Reset();  // another match
   ticked_frame = frame;
   // The frame's real time, in 60ths of a second (the tick's own clock can be slowed by Chronos).
-  const float dt60 = std::min(pd::phantom::g_dt60, 10.0f) * float(REXCVAR_GET(pd_temp_shred_slow)) / 100.0f;
-  if (ShredLog()) {  // TEMP_SHRED: this PC's player's health and shield, in damage, when they change
-    static float last = -1.0f;
-    const uint32_t player = pl::Player(base, 0), prop = pl::PropOf(base, player), chr = ChrOfProp(base, prop);
-    const float now = pl::LoadF32(base, player + pd::gemini::kPlayerHealth) * pd::gemini::kFullHealth +
-                      (chr ? pl::LoadF32(base, chr + pd::gemini::kChrShield) : 0.0f);
-    if (std::abs(now - last) > 0.005f) REXLOG_INFO("[shred] my health {:.2f} -> {:.2f}, frame time {:.2f}", last, now, pd::phantom::g_dt60);
-    last = now;
-    static int32_t last_shells = -1;
-    const int32_t shells = int32_t(pl::LoadU32(base, player + pd::custom::kPlayerHands + sh::kHandLoadedAmmo));
-    if (shells != last_shells) REXLOG_INFO("[shred] clip {} -> {} (weapon {:#x})", last_shells, shells, base[player + rico::kPlayerWeapon]);
-    last_shells = shells;
-    // The slowest frame while bolts fly, and the most time their own code took in one frame.
-    static float slowest = 0.0f, since = 0.0f;
-    static size_t most = 0;
-    if (!sh::g_bolts.empty()) {
-      slowest = std::max(slowest, pd::phantom::g_dt60);
-      most = std::max(most, sh::g_bolts.size());
-    }
-    since += pd::phantom::g_dt60;
-    if (most && (sh::g_bolts.empty() || since > 120.0f)) {
-      REXLOG_INFO("[shred] {}: at most {} at once, slowest frame {:.2f} (60ths), moving them {:.2f} ms, drawing them {:.2f} ms",
-                  sh::g_bolts.empty() ? "all bolts gone" : "bolts flying", most, slowest, shred_move_ms, shred_draw_ms);
-      slowest = since = shred_move_ms = shred_draw_ms = 0.0f;
-      most = 0;
-    }
-  }
-  const ShredTimer timer(shred_move_ms);  // TEMP_SHRED
+  const float dt60 = std::min(pd::phantom::g_dt60, 10.0f);
   shred_shard_sounds = 0;
   std::vector<sh::Bolt> born;
   for (sh::Bolt& b : sh::g_bolts) {
@@ -2703,7 +2634,6 @@ uint32_t PdShredRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   const uint32_t player = pl::LoadU32(base, pl::kGVars + 1188);
   const bool held = player && base[player + rico::kPlayerWeapon] == sh::kWeapon;
   if (!held && sh::g_bolts.empty() && sh::g_waves.empty()) return gdl;
-  const ShredTimer timer(shred_draw_ms);  // TEMP_SHRED
   const ShredTextures textures = ShredTexturesFor(base);
   if (!textures.bolt) return gdl;
   ShredWantTextures(ctx, base, textures);
@@ -3654,10 +3584,6 @@ void PdBotShot(PPCContext& ctx, uint8_t* base, uint32_t sp, uint32_t chr) {
     l.wall = RicoFirstWall(ctx, base, s, shooter_prop, l.muzzle, l.dir, l.at, rico::kReach, &l.at, &l.normal, &l.room);
   }
   ShredFire(ctx, base, l, shooter_prop);
-  if (ShredLog()) {  // TEMP_SHRED: what a simulant fires, and what it costs
-    REXLOG_INFO("[shred] simulant {:08X} fired function {}, clip {} -> {}", chr, l.function, loaded,
-                int32_t(pl::LoadU32(base, clip)) - 1);
-  }
 }
 
 // ---- Chronos and the simulants (pd_slow.h, "Simulants") --------------------------------

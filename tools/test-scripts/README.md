@@ -110,8 +110,7 @@ join order (the local player is always 0), so scripts are safer with names.
 
 Weapon numbers (N64 order): 1 Unarmed, 2 Falcon 2, 6 Mauler, 14 Laptop Gun, 19 Shotgun,
 20 Reaper, 24 Rocket Launcher, 25 Slayer, 27 Crossbow, 28 Tranquilizer, 29 Laser,
-30 Grenade, 31 N-Bomb, 35 Combat Boost, 0x51 Detonator Crossbow, 0x52 Carom LX (the
-Ricochet Laser), 0x44 Chronos, 0x4F Chameleon, 0x50 Swap Mine.
+30 Grenade, 31 N-Bomb, 35 Combat Boost, 0x51 Detonator Crossbow, 0x52 Shredder, 0x44 Chronos, 0x4F Chameleon, 0x50 Swap Mine.
 
 Every waiting command gives up after `[sec]` seconds (default 60). It then logs
 `[test] FAILED <command> (stage, menu)` and drops the rest of the script, so a
@@ -138,7 +137,7 @@ current menu, and the selected option of an open dropdown.
   `handicap-slider-handson`: the host stops in that dialog once the client is Ready.
 - `mod-settings` (2 copies): the mod settings in `mod_settings.toml` beside the exe (pre-release
   fixes, step 1). No `cvar` lines: the host logs where its mod settings came from
-  (`[settings]`) and its Carom/Crossbow rules, then raises Carom LX Bounces by 2 in the F8
+  (`[settings]`) and its Shredder/Crossbow rules, then raises the Shredder's Bounces by 2 in the F8
   panel; read both files of the host's build folder afterwards (the new value must be in
   `mod_settings.toml`, no mod key left in `perfect_dark.toml`).
   A mod setting given with `-ExtraArgs` (`pd_xbow_damage=3`) wins over the file for that run
@@ -152,30 +151,15 @@ current menu, and the selected option of an open dropdown.
   with `-ExtraArgs "pd_xbow_damage_radius=400,pd_xbow_damage=3"`: +0.195, then a kill.
 - `detonator`: as `basic`, with the host's weapon slots 7-16 all Detonator
   Crossbows (`pd_mp_weapons`), for playing the Detonator Crossbow by hand.
-- `ricochet-handson` (2 copies): both players get the Carom LX, the Laser and the
-  Mauler, then play by hand.
-- `ricochet-look` (2 copies): screenshots of the Carom LX (white Mauler, red
-  pulse and Stream) from the host and the client, and a switch away and back.
-- `ricochet-flash` (2 copies): the Carom LX's red muzzle flash, then a real
-  Mauler's green one.
 - `gunmodel` (2 copies, start with `-ExtraArgs pd_file_override`): both players hold the
   Falcon 2; first-person screenshots (idle, firing, reloading, after a switch away and
   back) and each player's view of the other. With files in `game\DataFiles\override`
   (gun model research, `docs/research/gun-models.md`).
 - `gunfar` (2 copies, `-ExtraArgs pd_file_override`): the client screenshots the host's
   third-person Falcon 2 from 250, 700 and 1500 units (texture mip levels).
-- `carom-skin` (2 copies, `-ExtraArgs pd_file_override`, make_carom.py's files installed): the
-  Carom LX's own model in first and third person, its flash, side views, and a real Mauler.
-- `ricochet-func` (2 copies): the client's copy of the host's primary/secondary
-  bits (`peek`) after each toggle, for the Carom LX and the Laser.
-- The Shredder (`-ExtraArgs pd_file_override`, make_shredder.py's files installed):
-  - `shred-handson` (3 copies): everyone gets the Shredder, the Shotgun, the SuperDragon and
-    the Mauler, then play by hand.
-  - `shred-base` (2; shells, functions, reload), `shred-reload` (2; beside the real Shotgun),
-    `shred-look` (2; the bolts slowed down), `shred-flash` (2; muzzle flashes), `shred-model`
-    (2; the gun in every view), `shred-bounce` and `shred-split` (3; damage, and the same
-    paths on every PC), `shred-sims` (2 + 4 MeatSims). `shred_compare.py log0 log1 ...`
-    compares the PCs' paths.
+- `shred-handson` (3 copies, `-ExtraArgs pd_file_override`, make_shredder.py's files
+  installed): everyone gets the Shredder (0x52), the Shotgun, the SuperDragon and the Mauler,
+  then play by hand.
 - `slow-handson` (2 copies, `-ExtraArgs pd_file_override`, make_slowgun.py's files
   installed): both players get Chronos (the Slow Gun, 0x44), the Reaper and a real DY357
   Magnum, with Chronos pickups in the extra slots, then play by hand.
@@ -183,9 +167,6 @@ current menu, and the selected option of an open dropdown.
 - `cham-handson` (2 copies, `-ExtraArgs pd_file_override`, make_chameleon.py's files
   installed): both players get the Chameleon (0x4F), a silenced Falcon 2 and the Phoenix,
   with Chameleon pickups in the extra slots, then play by hand.
-- `weapon-fixes-handson` (2 copies, `-ExtraArgs pd_file_override`): both players get the
-  Carom LX, Chronos and the Chameleon, with their pickups in the weapon slots, then play
-  by hand (the fixes after the friends' playtest).
 - `bots-handson` (2 copies + 3 simulants, `-ExtraArgs pd_file_override`): the game's
   weapon slots are the custom weapons, so the simulants fetch and use them; both players
   get all four, then play by hand.
@@ -375,8 +356,10 @@ current menu, and the selected option of an open dropdown.
 `face` and `tp near` also take a simulant, written `bot0` .. `bot7` (the host's order;
 joined PCs list simulants in another order).
 
-The Carom LX's development scenarios (bounces, hits, Stream, wall sweeps) need
-its debug code back: they are in `tools/debug-bank/ricochet-laser-scenarios/`. So do
+The Shredder's development scenarios (shells and functions, reload, bounces, the split, look,
+flash, model, simulants) need its debug code back: they are in
+`tools/debug-bank/shredder-scenarios/`, with the script that compares the PCs' paths. The Carom
+LX's (the weapon it replaced) are in `tools/debug-bank/ricochet-laser-scenarios/`. So do
 Chronos's (probe, fire rate, slow, poison, tint, model, temporal effects):
 `tools/debug-bank/slow-gun-scenarios/`. The Chameleon's (fire rate, through walls, cloak seen by
 bystanders, Sonar Pulse and host rules, model) are in `tools/debug-bank/chameleon-scenarios/`.

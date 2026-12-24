@@ -1,7 +1,7 @@
 # The Slow Gun's own model: the DY357 Magnum in deep violet with acid-green details, a fatter
 # cylinder (a "canister" drum), a longer barrel, and a violet muzzle flash in both views (the
 # colour of its shots). docs/research/custom-weapons.md, "Slow Gun"; the method is the Carom LX's
-# (make_carom.py), except that the mesh edits are done here in Python, straight on the XBLA
+# (tools/debug-bank/make_carom.py), except that the mesh edits are done here in Python, straight on the XBLA
 # meshes (xbla_format.py), so no Blender is needed.
 #
 #   python -I make_slowgun.py <work dir> --install <override folder> [--data <DataFiles folder>]

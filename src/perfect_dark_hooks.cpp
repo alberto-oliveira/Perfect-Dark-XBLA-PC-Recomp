@@ -92,7 +92,6 @@ void PdDroneFiring(uint8_t* base, uint32_t obj);
 uint32_t PdDroneDeployCheck(uint32_t weapon);
 void PdDroneReplaceBlast(PPCContext& ctx, uint8_t* base, PPCRegister& pos, PPCRegister& rooms, uint32_t prop);
 void PdShotCreated(PPCContext& ctx, uint8_t* base);
-void PdShredLogHit(const uint8_t* base, uint32_t gset, uint32_t part, double damage);  // TEMP_SHRED
 uint32_t PdRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 double PdCustomPower(const uint8_t* base, uint32_t gset, double damage);
 double PdSnipeDamage(const uint8_t* base, uint32_t gset, uint32_t hitpart, uint32_t* damage_shield, double damage);
@@ -1372,7 +1371,6 @@ void PdHookRenderBeams(PPCRegister& r3) { r3.u64 = PdRenderBeams(HookContext(), 
 // shield takes it first", cleared for a killing head shot: main.cpp PdSnipeDamage).
 void PdHookCustomPower(PPCRegister& r3, PPCRegister& r6, PPCRegister& r7, PPCRegister& r8, PPCRegister& r9,
                        PPCRegister& f1) {
-  PdShredLogHit(HookBase(), r6.u32, r8.u32, f1.f64);  // TEMP_SHRED
   uint32_t damage_shield = r9.u32;
   f1.f64 = PdSnipeDamage(HookBase(), r6.u32, r8.u32, &damage_shield, f1.f64);
   r9.u64 = damage_shield;

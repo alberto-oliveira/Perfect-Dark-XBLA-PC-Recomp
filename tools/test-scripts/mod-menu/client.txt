@@ -1,9 +1,9 @@
 # Scenario "mod-menu", a client. Runs after lobby-client.txt.
 # Once the host has changed its rules, the client opens the panel:
-#   - Carom LX Bounces is a [host] row: Right must change nothing (no [modmenu] line for it);
-#   - Beam colour is its own: red -> orange, then reset back to red.
+#   - the Shredder's Bounces is a [host] row: Right must change nothing (no [modmenu] line for it);
+#   - Bolt colour is its own: red -> orange, then reset to white.
 
-cvar pd_rico_beam_tint red  # a known starting value
+cvar pd_shred_beam_tint red  # a known starting value
 
 pick 825FA2F8             # Ready
 signal ready-{copy}
@@ -14,10 +14,10 @@ wait 2500                 # the host's rules arrive within about 1 s
 log mod-menu: client tries a [host] row, changes its beam colour
 modmenu open
 wait 500
-modmenu next 2            # Carom LX
-modmenu down 4            # Bounces (host decides)
+modmenu next 2            # Shredder
+modmenu down 14           # Bounces (host decides)
 modmenu right 2           # refused by the panel
-modmenu up 2              # Beam colour
+modmenu up 13             # Bolt colour
 modmenu right             # red -> orange
 modmenu back
 wait 1500
@@ -26,8 +26,8 @@ log mod-menu: client resets its beam colour
 modmenu open
 wait 500
 modmenu next 2
-modmenu down 2            # Beam colour
-modmenu reset             # orange -> red
+modmenu down 1            # Bolt colour
+modmenu reset             # orange -> white
 modmenu back
 wait 1000
 signal clientdone-{copy}

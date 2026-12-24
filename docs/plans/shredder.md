@@ -102,7 +102,7 @@ Third person and pickup: a lighter version with the same texture.
 
 ## Status (2026-12-24)
 
-Steps 0-7 are done and tested with scripted copies; step 8 (the hands-on, scenario `shred-handson`) was OK with a few changes (below), which wait for a second hands-on. Then step 9 (cleanup, PR).
+Steps 0-7 are done and tested with scripted copies; step 8 (the hands-on, scenario `shred-handson`) was OK with a few changes (below), and the second one was OK as it was. Step 9 (cleanup, PR) done: the mod is complete.
 
 What came out differently from the plan, or was learned on the way:
 - The bolt is the Mauler's comet painted electric blue (`pd_shred_beam_look` 1; 0 = the Cyclone's, 2 = a whiter core). Our own drawing works, so no fallback was needed.

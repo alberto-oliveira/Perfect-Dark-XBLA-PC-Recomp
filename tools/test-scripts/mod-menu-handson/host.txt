@@ -1,6 +1,6 @@
 # Scenario "mod-menu-handson" (the mod menu: the user's check by hand): 2 copies left in the
-# match. Runs after lobby-host.txt. Both players get the Carom LX (0x52), Chronos (0x44) and
-# the sniper (0x42), Carom LX in hand. Then F8 opens the panel, on either copy.
+# match. Runs after lobby-host.txt. Both players get the Shredder (0x52), Chronos (0x44) and
+# the sniper (0x42), the Shredder in hand. Then F8 opens the panel, on either copy.
 # No "cvar" lines here on purpose: the panel saves perfect_dark.toml when it closes, and that
 # save would also keep anything a cvar line set for the run.
 
@@ -10,7 +10,7 @@ wait 1000
 pick 825FA2F8                # Ready / Start
 waitmenu none 60
 wait 5000
-give 0x52                    # Carom LX
+give 0x52                    # the Shredder
 give 0x44                    # Chronos
 give 0x42                    # the sniper
 equip 0x52
