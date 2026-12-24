@@ -1,0 +1,67 @@
+# Scenario "shred-bounce" (the Explosive Shell's ricochets): 3 copies, no simulants, -ExtraArgs
+# pd_file_override. Runs after lobby-host.txt, the Atrium's courtyard.
+#   (1) three shots with no one in the way: every PC must log the same surfaces, each bounce's
+#       energy x0.75, at most 8 bounces.
+#   (2) a direct hit on client 1: 4.5 of its health.
+#   (3) client 2 stands where the first bounce goes: 3.375 of its health.
+# Compare the three logs with tools/test-scripts/shred_compare.py.
+
+pick 825FA258                # Game Settings
+waitmenu 825F9FA4
+pick 58B9                    # Advanced Setup
+waitmenu 825FAF74
+pick 5014                    # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x3A    # the Atrium
+waitmenu 825FAF74
+pick 58BD                    # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 4000
+signal inmatch
+waitsignal placed {clients} 60
+tp -600 50 -900 225
+give 0x52
+equip 0x52
+cvar pd_temp_shred_log true
+look 225 -4
+wait 2500
+log shred-bounce: (1)
+trig 0 255 100
+wait 1800
+look 240 12
+wait 300
+trig 0 255 100
+wait 1800
+look 200 -20
+wait 300
+trig 0 255 100
+wait 1800
+log shred-bounce: (2) a direct hit
+btn x
+wait 6000
+signal stand
+waitsignal standing 2 30
+wait 300
+tp near Zqclient 250
+wait 500
+face Zqclient
+wait 400
+pos direct
+trig 0 255 100
+wait 1500
+log shred-bounce: (3) a hit after one bounce
+tp -600 50 -900 225
+wait 400
+look 225 0
+wait 400
+pos bounce
+trig 0 255 100
+wait 2000
+signal done
+wait 500
+log shred-bounce: END

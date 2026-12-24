@@ -1,0 +1,69 @@
+# Scenario "shred-base" (the Shredder's Shotgun side, src/pd_shredder.h): 2 copies, no simulants,
+# -ExtraArgs pd_file_override. Runs after lobby-host.txt, Felicity's corridor.
+#   (1) Explosive Shell: two shells a shot (9, 7, 5, 3, 1), then the trigger reloads.
+#   (2) Normal Shell: one shell a shot.
+#   (3) a direct hit of each on the client: 4.5 and 3.
+# Read the [shred] lines ("shells in the clip") and the pictures.
+
+cvar pd_temp_shred_log true
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 4000
+signal inmatch
+waitsignal placed {clients} 60
+tp -1272 -20 -1035 270
+give 0x52
+equip 0x52
+look 300 -25                 # at an angle: square at a wall, the bolt comes straight back
+wait 2500
+shot sb-1-held
+log shred-base: (1) Explosive Shell
+trig 0 255 100
+wait 60
+shot sb-1-fired
+wait 1500
+trig 0 255 100
+wait 400
+shot sb-1-pump
+wait 1200
+trig 0 255 100
+wait 1600
+trig 0 255 100
+wait 1600
+shot sb-1-one-left
+log shred-base: one shell left, the trigger must reload
+trig 0 255 100
+wait 900
+shot sb-1-reloading
+wait 7000
+shot sb-1-reloaded
+log shred-base: (2) Normal Shell
+btn rb
+wait 1500
+shot sb-2-function
+trig 0 255 100
+wait 60
+shot sb-2-fired
+wait 1500
+trig 0 255 100
+wait 2000
+shot sb-2-two-fired
+log shred-base: (3) direct hits
+tp -1272 -20 -1035 270
+wait 300
+face Zqclient
+wait 400
+shot sb-3-aim
+trig 0 255 100               # Normal: 3
+wait 2500
+pos normalhit
+btn rb
+wait 1500
+trig 0 255 100               # Explosive: 4.5
+wait 2500
+pos explosivehit
+signal done
+log shred-base: END

@@ -65,6 +65,7 @@
 #include "pd_phantom.h"        // the Phantom: the ghost's clock and souls, the soul sight
 #include "pd_drone.h"          // the Drone: its HUD line
 #include "pd_gemini.h"         // Gemini: its HUD box
+#include "pd_shredder.h"       // the Shredder: its functions' names
 #include "pd_aim_sens.h"       // aim sensitivity: slower mouse turn while aiming / zoomed
 #include "pd_stages.h"         // pd_solo_stages: the solo mission stages as arenas
 #include "pd_custom_maps.h"    // custom maps: new stages in free test slots
@@ -516,7 +517,7 @@ class PerfectDarkSettingsDialog : public rex::ui::ImGuiDialog {
 
 // The mod menu (pd_mod_menu.h): the custom weapons' and simulants' settings, changed in a
 // match. Opened with pd_mod_menu_key (F8), by everyone; styled like the F9 settings panel.
-//   - The header shows the section ("< Carom LX >"): Q/E, LB/RB or a click change it.
+//   - The header shows the section ("< Shredder >"): Q/E, LB/RB or a click change it.
 //   - Each row is "label  < value >": Up/Down choose, Left/Right change (held keys repeat).
 //   - On a joined PC the [host] rows say "host decides" and can't be changed.
 //   - Backspace / X resets the row to its default; Shift+Backspace / Y the whole section.
@@ -5605,6 +5606,21 @@ class PerfectDarkApp : public rex::ReXApp {
     for (const auto& t : kGeminiTexts) {
       const bool ok = OverrideText(mem, t.tid, (std::string(t.name) + "\n").c_str());
       REXLOG_INFO("[custom] Gemini function: text 0x{:04X} = \"{}\"{}", t.tid, t.name,
+                  ok ? "" : " FAILED (text id not loaded)");
+    }
+    // The Shredder's two functions (pd_shredder.h): solo-only texts.
+    static const struct {
+      uint16_t tid;
+      const char* name;
+    } kShredderTexts[] = {{pd::shredder::kTextExplosive, pd::shredder::kExplosiveName},
+                          {pd::shredder::kTextNormal, pd::shredder::kNormalName}};
+    for (const auto& t : kShredderTexts) {
+      std::string was;
+      for (uint32_t a = GuestTextAddress(mem, t.tid); a && was.size() < 40 && ReadGuestU8(mem, a) >= ' '; ++a) {
+        was += char(ReadGuestU8(mem, a));
+      }
+      const bool ok = OverrideText(mem, t.tid, (std::string(t.name) + "\n").c_str());
+      REXLOG_INFO("[custom] Shredder function: text 0x{:04X} = \"{}\" (was \"{}\"){}", t.tid, t.name, was,
                   ok ? "" : " FAILED (text id not loaded)");
     }
   }

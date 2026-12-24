@@ -1,0 +1,68 @@
+# Scenario "shred-split" (the Normal Shell's split): 3 copies, no simulants, -ExtraArgs
+# pd_file_override. Runs after lobby-host.txt, the Atrium's courtyard.
+#   (1) three shots with no one in the way: 8 shards each, the same on every PC, energy x0.65 a
+#       bounce, at most 5 bounces.
+#   (2) a direct hit on client 1: 3 of its health, and no split.
+#   (3) all three fire Normal Shells at once for a while: the "all bolts gone" lines give the
+#       most bolts and the slowest frame.
+# Compare the three logs with tools/test-scripts/shred_compare.py.
+
+pick 825FA258                # Game Settings
+waitmenu 825F9FA4
+pick 58B9                    # Advanced Setup
+waitmenu 825FAF74
+pick 5014                    # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x3A    # the Atrium
+waitmenu 825FAF74
+pick 58BD                    # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 4000
+signal inmatch
+waitsignal placed {clients} 60
+tp -600 50 -900 225
+give 0x52
+equip 0x52
+cvar pd_temp_shred_log true
+look 225 -4
+wait 2500
+btn rb
+wait 1500
+log shred-split: (1)
+trig 0 255 100
+wait 2500
+look 240 12
+wait 300
+trig 0 255 100
+wait 2500
+look 200 -20
+wait 300
+trig 0 255 100
+wait 2500
+log shred-split: (2) a direct hit
+signal stand
+waitsignal standing 1 30
+tp near Zqclient 250
+wait 500
+face Zqclient
+wait 400
+pos direct
+trig 0 255 100
+wait 1500
+tp -600 50 -900 225
+wait 500
+log shred-split: (3) all fire at once
+cvar pd_shred_shard_damage 0
+wait 1000
+signal all
+look 225 -4
+trig 0 255 7000
+wait 5000
+signal done
+wait 500
+log shred-split: END

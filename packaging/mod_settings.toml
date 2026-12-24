@@ -3,10 +3,6 @@
 # game writes the full commented list back here when it starts. Settings not listed here
 # start at their defaults. Change them in the game with F8.
 
-# The Carom LX: 15 bounces, and a pulse kills after its 15th.
-pd_rico_bounces = 15
-pd_rico_kill_bounce = 15
-
 # The Detonator Crossbow's blast: weaker than a normal explosion, as its bolts lodge in
 # players easily (a lodged bolt must not kill in one go).
 pd_xbow_damage_radius = 220

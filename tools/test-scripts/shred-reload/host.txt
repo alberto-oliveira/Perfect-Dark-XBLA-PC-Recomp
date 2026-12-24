@@ -1,0 +1,53 @@
+# Scenario "shred-reload" (the Shredder's reload beside the Shotgun's): 2 copies, no simulants,
+# -ExtraArgs pd_file_override. Runs after lobby-host.txt, Felicity's corridor. Read the "clip" lines.
+
+cvar pd_temp_shred_log true
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 4000
+signal inmatch
+waitsignal placed {clients} 60
+tp -1272 -20 -1035 270
+cvar pd_shred_damage 0
+cvar pd_shred_shard_damage 0
+cvar pd_shred_split_damage 0
+look 300 -25
+give 19
+equip 19
+wait 2500
+log shred-reload: Shotgun, two shots, then the reload button
+trig 0 255 100
+wait 1500
+trig 0 255 100
+wait 1500
+btn x
+wait 5000
+log shred-reload: Shotgun, double shots down to 1, then the trigger
+btn rb
+wait 1500
+until x > 99999 4
+trig 0 255 100
+wait 1800
+end
+trig 0 255 100
+wait 9000
+give 0x52
+equip 0x52
+wait 2500
+log shred-reload: Shredder, one Explosive Shell, then the reload button
+trig 0 255 100
+wait 1500
+btn x
+wait 5000
+log shred-reload: Shredder, down to 1, then the trigger
+until x > 99999 4
+trig 0 255 100
+wait 1600
+end
+trig 0 255 100
+wait 9000
+signal done
+log shred-reload: END

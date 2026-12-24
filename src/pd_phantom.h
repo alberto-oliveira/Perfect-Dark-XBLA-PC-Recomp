@@ -388,7 +388,7 @@ inline void DeleteOrbCopy(uint8_t* base, const Orb& o) {
 //     (OBJFLAG2_INVISIBLE, this PC only: each PC sets it on its own copy).
 //   - The streak: a Laser beam of our own per live orb, rebuilt each frame from the orb back
 //     along its flight (pd_phantom_ray_length units, shorter at first, never behind the
-//     muzzle) and drawn with the Carom's beams (main.cpp PdPhantomRenderRays); the beam colour
+//     muzzle) and drawn with the Shredder's bolts (main.cpp PdPhantomRenderRays); the beam colour
 //     hook paints it cyan and widens it (pd_phantom_ray_width).
 constexpr uint32_t kObjFlags2 = 12;
 constexpr uint32_t kObjFlag2Invisible = 0x80000;

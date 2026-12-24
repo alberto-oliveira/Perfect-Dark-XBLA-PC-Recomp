@@ -1,6 +1,6 @@
 // Perfect Dark XBLA PC Recomp - the mod settings, in their own file: mod_settings.toml.
 //
-// Every setting of the custom weapons (the Detonator Crossbow, the Carom LX, Chronos, the
+// Every setting of the custom weapons (the Detonator Crossbow, the Shredder, Chronos, the
 // Chameleon, the Swap Mine, the sniper, the Phantom), each with a comment saying what it does and its default, so they can be
 // changed by hand in one place. The block looks like:
 //
@@ -104,23 +104,29 @@ inline const std::vector<Section>& Sections() {
            {"pd_xbow_fire_rate", "How soon it fires again, % (100 = as made; 200 = twice as often).", true, {"Fire rate", 10, 500, 10, "%"}},
            {"pd_xbow_clip", "Its clip, bolts (5 = the crossbow's).", true, {"Clip", 1, 50, 1, ""}},
        }},
-      {"Carom LX (the Ricochet Laser)",
+      {"Shredder",
        {
-           {"pd_rico_tint",
-            "The gun's colour when it is drawn as a Mauler (no effect while its own model files are used, "
-            "pd_file_override).",
-            false, {"Gun colour"}},
-           {"pd_rico_flash_tint", "Its muzzle flash colour, also only when drawn as a Mauler.", false, {"Flash colour"}},
-           {"pd_rico_beam_tint", "The beams' colour: a colour name, #RRGGBB, or off (the Laser's own).", false, {"Beam colour"}},
-           {"pd_rico_beam_width", "The beams' width, in % of the Laser's.", false, {"Beam width", 10, 1000, 10, "%"}},
-           {"pd_rico_bounces", "How many times a shot bounces off walls: 0-10.", true, {"Bounces", 0, 10, 1, ""}},
-           {"pd_rico_damage_growth", "The damage each bounce adds, in % of the shot's own.", true, {"Damage per bounce", 0, 255, 5, "%"}},
-           {"pd_rico_kill_bounce",
-            "A pulse that hits a player after this many bounces kills (0 = never; not the Stream).", true, {"Kill after bounces", 0, 10, 1, ""}},
-           {"pd_rico_power", "Its hits' damage, % (bounces included).", true, {"Power", 0, 500, 10, "%"}},
-           {"pd_rico_fire_rate", "How soon its pulse fires again, % (200 = twice as often; not the Stream).", true, {"Fire rate", 10, 500, 10, "%"}},
-           {"pd_rico_stream_range", "How far the Stream (secondary) reaches, bounces included, units (the Laser's: 300).",
-            true, {"Stream range", 100, 5000, 50, ""}},
+           {"pd_shred_beam_look",
+            "Its bolts' look: 0 the Cyclone's blue comet, 1 the Mauler's comet in electric blue, 2 the same with a "
+            "longer, whiter core.",
+            false, {"Bolt look", 0, 2, 1, ""}},
+           {"pd_shred_beam_tint", "A colour laid over its bolts and waves (white = their own blue).", false, {"Bolt colour"}},
+           {"pd_shred_beam_width", "Its bolts' width, %.", false, {"Bolt width", 10, 1000, 10, "%"}},
+           {"pd_shred_beam_length", "Its bolts' length, %.", false, {"Bolt length", 10, 400, 10, "%"}},
+           {"pd_shred_wave_size", "The size of the energy waves its ricochets make, % (0 = none).", false,
+            {"Wave size", 0, 1000, 10, "%"}},
+           {"pd_shred_damage", "Explosive Shell: a direct hit's damage (full health is 8).", true, {"Explosive damage", 0, 20, 0.5, ""}},
+           {"pd_shred_loss", "Explosive Shell: the damage lost at each bounce, %.", true, {"Loss per bounce", 0, 100, 5, "%"}},
+           {"pd_shred_bounces", "Explosive Shell: how many times it bounces: 0-20.", true, {"Bounces", 0, 20, 1, ""}},
+           {"pd_shred_shells", "Explosive Shell: how many shells it costs.", true, {"Shells a shot", 1, 9, 1, ""}},
+           {"pd_shred_split_damage", "Normal Shell: a direct hit's damage, before it splits.", true, {"Normal damage", 0, 20, 0.5, ""}},
+           {"pd_shred_shards", "Normal Shell: how many shards it splits into: 1-16.", true, {"Shards", 1, 16, 1, ""}},
+           {"pd_shred_shard_damage", "Normal Shell: a shard's damage.", true, {"Shard damage", 0, 8, 0.1, ""}},
+           {"pd_shred_shard_loss", "Normal Shell: the damage a shard loses at each bounce, %.", true, {"Shard loss", 0, 100, 5, "%"}},
+           {"pd_shred_shard_bounces", "Normal Shell: how many times a shard bounces: 0-20.", true, {"Shard bounces", 0, 20, 1, ""}},
+           {"pd_shred_speed", "How fast its bolts fly, units in a 60th of a second.", true, {"Bolt speed", 20, 1000, 10, ""}},
+           {"pd_shred_fire_rate", "How soon it fires again, % (200 = twice as often).", true, {"Fire rate", 10, 500, 10, "%"}},
+           {"pd_shred_clip", "Its clip, shells.", true, {"Clip", 1, 50, 1, ""}},
        }},
       {"Chronos (the Slow Gun): its look",
        {

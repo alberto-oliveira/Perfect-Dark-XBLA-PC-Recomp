@@ -23,6 +23,7 @@
 // way host blobs pick a key. Channels in use:
 //   7  the drone (pd_drone.h): moves, beams, hits, destruction
 //   8  Gemini (pd_gemini.h): bonds, echoes
+//   9  the Shredder (pd_shredder.h): shots
 // (1-6 were the mechanics probes' own, kept free for when they come back:
 // tools/debug-bank/mechanics-probes/.)
 //

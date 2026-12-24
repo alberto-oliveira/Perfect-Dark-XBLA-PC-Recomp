@@ -1,0 +1,66 @@
+# Scenario "shred-look", client: photographs the host's bolts from the side.
+cvar pd_temp_shred_slow 10
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+tp -100 50 -500 163
+wait 500
+look 163 0
+signal placed-{copy}
+cvar pd_shred_beam_look 0
+waitsignal look0 1 60
+wait 450
+wait 120
+shot sl-c-look0-0
+wait 120
+shot sl-c-look0-1
+wait 120
+shot sl-c-look0-2
+wait 120
+shot sl-c-look0-3
+wait 120
+shot sl-c-look0-4
+cvar pd_shred_beam_look 1
+waitsignal look1 1 60
+wait 450
+wait 120
+shot sl-c-look1-0
+wait 120
+shot sl-c-look1-1
+wait 120
+shot sl-c-look1-2
+wait 120
+shot sl-c-look1-3
+wait 120
+shot sl-c-look1-4
+cvar pd_shred_beam_look 2
+waitsignal look2 1 60
+wait 450
+wait 120
+shot sl-c-look2-0
+wait 120
+shot sl-c-look2-1
+wait 120
+shot sl-c-look2-2
+wait 120
+shot sl-c-look2-3
+wait 120
+shot sl-c-look2-4
+cvar pd_shred_beam_look 1
+waitsignal split 1 60
+wait 450
+wait 150
+shot sl-c-split-0
+wait 150
+shot sl-c-split-1
+wait 150
+shot sl-c-split-2
+wait 150
+shot sl-c-split-3
+wait 150
+shot sl-c-split-4
+wait 150
+shot sl-c-split-5
+waitsignal done 1 60
+log shred-look: END
