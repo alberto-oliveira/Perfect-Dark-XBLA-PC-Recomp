@@ -1,0 +1,62 @@
+# Scenario "gemini-model" (Gemini's own model): 2 copies, -ExtraArgs pd_file_override, with
+# make_gemini.py's files in game\DataFiles\override. Runs after lobby-host.txt, Felicity.
+# The host holds Gemini: idle, a shot, the reload (the spare cell in the left hand), and a
+# switch away and back. The client looks at it from the front, the side and behind. Then the
+# client, holding one too, dies: its Gemini lies on the floor as a pickup.
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 4000
+tp -1272 -20 -1035 270
+give 0x47
+equip 0x47
+wait 2500
+look 270 0
+wait 300
+shot gm-idle
+signal armed
+waitsignal placed 1 60
+face Zqclient 0 90
+wait 400
+signal side
+waitsignal side-seen 1 30
+face Zqclient 0 180
+wait 400
+signal back
+waitsignal back-seen 1 30
+look 270 -25
+trig 0 255 100
+wait 60
+shot gm-shot
+wait 1200
+trig 0 255 100
+wait 1200
+btn x
+wait 350
+shot gm-reload1
+wait 350
+shot gm-reload2
+wait 350
+shot gm-reload3
+wait 500
+shot gm-reload4
+wait 1500
+equip 1
+wait 1500
+equip 0x47
+wait 2000
+look 270 0
+shot gm-back
+signal die
+waitsignal dead 1 30
+wait 1500
+face Zqclient -25
+wait 500
+shot gm-pickup
+wait 700
+shot gm-pickup2
+signal done
+log gemini-model: END
