@@ -1,0 +1,28 @@
+# Scenario "dart-coil", client: the coil's target; it takes a picture of the beam on itself.
+cvar pd_temp_dart_log true
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+wait 1000
+tp 0 2050 1700 180
+look 180 0
+wait 500
+signal placed-{copy}
+waitsignal coil 1 90
+pos c-before
+wait 700
+shot dco-c
+wait 1500
+pos c-after
+waitsignal away 1 60
+tp 450 2050 -1100 0
+waitsignal back 1 60
+tp 0 2050 1700 180
+look 180 0
+give 0x4F
+equip 0x4F
+wait 4000
+signal cloaked
+waitsignal done 1 120
+log dart-coil client: END

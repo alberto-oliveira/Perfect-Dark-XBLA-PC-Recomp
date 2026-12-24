@@ -211,6 +211,10 @@ current menu, and the selected option of an open dropdown.
     scenarios (`drone-look`, `-mode`, `-walls`, `-shoot`, `-edge`, ...; `give 0x46` gives one
     drone, Change Mode is `btn rb` then `trig`, or `trig` alone with none left) read the
     removed TEMP lines and are kept in `tools/debug-bank/drone-scenarios/`.
+- Charge Dart Rifle (0x48, `src/pd_dart.h`; docs/plans/charge-dart.md), all with 2 copies and
+  `-ExtraArgs pd_file_override`, with make_dart.py's files installed:
+  - `dart-handson`: no simulants; everyone gets the rifle, a SuperDragon, a Shredder and a
+    Chameleon, and plays by hand (what to look at is at the top of its host.txt).
 - Gemini (0x47, `src/pd_gemini.h`; docs/plans/gemini.md):
   - `gemini-handson` (3 copies, `-ExtraArgs pd_file_override`, with make_gemini.py's files
     installed): no simulants; everyone gets Gemini, a Falcon 2, a Phoenix and a Rocket

@@ -1,0 +1,77 @@
+# Scenario "dart-coil" (the Shock Coil, src/pd_dart.h): 2 copies, no simulants, on a roof of Spires.
+#   (1) 2 s on the client: ticks, growing damage, the shield, a cell every 2 ticks. The client's
+#       `pos` lines show whether it is pushed.
+#   (2) turned away 40 degrees while holding: it lets go; back again: it locks on again.
+#   (3) the client goes far away while held: it lets go.
+#   (4) a level 2 shot on a cloaked client (the Chameleon): the short circuit shows it.
+#   (5) held until the client dies: the kill is the host's.
+cvar pd_temp_dart_log true
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x3E # Spires
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Start
+waitmenu none 60
+waitstage 62 30
+wait 2500
+signal inmatch
+waitsignal placed {clients} 60
+tp 0 2050 1440 0
+give 0x48
+equip 0x48
+face Zqclient
+wait 2500
+btn rb
+wait 1000
+pos before
+log dart-coil: (1) two seconds
+signal coil
+trig 0 255 2000
+wait 900
+shot dco-1
+wait 2000
+pos after
+log dart-coil: (2) off the sight and back
+trig 0 255 2200
+wait 700
+face Zqclient 0 40
+wait 700
+face Zqclient
+wait 1300
+btn x
+wait 3000
+log dart-coil: (3) too far
+trig 0 255 2000
+wait 700
+signal away
+wait 2000
+signal back
+waitsignal cloaked 1 30
+face Zqclient
+btn rb
+wait 1000
+log dart-coil: (4) level 2 on a cloaked client
+cvar pd_temp_dart_level 2
+shot dco-4a
+trig 0 255 60
+wait 700
+shot dco-4b
+wait 4000
+btn rb
+wait 800
+log dart-coil: (5) to the end
+face Zqclient
+trig 0 255 7000
+wait 7500
+pos end
+signal done
+log dart-coil: END

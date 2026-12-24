@@ -587,7 +587,7 @@ unless marked otherwise.
 - `player_tick`'s normal branch places the camera at 0x821005E0: r3 = the position (a
   stack copy), r6/r7 = the position and rooms it is checked from. The look and up stay
   the player's.
-- The walk call `bwalk_apply_move_data` is at 0x820F4494 (skip to 0x820F449C to freeze
+- The walk call `bwalk_apply_move_data` is at 0x820F4498 (its `addi r3` at 0x820F4494; skip from there to 0x820F449C to freeze
   the body; the view still turns).
 - The first-person gun renderer sub_821761F8 is called once a frame with &gdl. It draws
   the hands at 0x821769A8..0x821769EC. The gun's place in the view comes from weapondef

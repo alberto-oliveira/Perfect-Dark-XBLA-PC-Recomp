@@ -1,0 +1,34 @@
+# Scenario "dart-handson" (the Charge Dart Rifle: the user's check by hand): 2 or 3 copies (no
+# simulants), left in the match. The lobby's arena (Felicity). Needs the model files: start it
+# with -ExtraArgs pd_file_override. Everyone gets the rifle (weapon 0x48) with its cells, a
+# Shredder and a SuperDragon (to compare the models) and a Chameleon.
+# How it plays (default rules; F8 > Charge Dart Rifle to change them):
+#   - Charge Shot: hold to charge, let go to fire. The colour is the level:
+#       1 orange (a tap): a stun of 1.5 s                      1 cell
+#       2 yellow (1 s): stun 2.5 s, poison, short circuit      2 cells
+#       3 red (2.25 s): stun 3.5 s, more poison, and an arc    3 cells
+#       4 blue (3.5 s): stun 4.5 s, poison, 3 damage, an arc   4 cells
+#       5 violet (5 s): kills, and stuns everyone near (you too) 6 cells
+#     Short circuit: takes shield, switches a cloak off, static on the victim's screen.
+#     After a stun, no new one for 3 s. Stunned: you can only look round, slowly
+#     (F8 > "Stunned can": 0 nothing, 1 look, 2 look and fire).
+#   - Shock Coil (2nd function): hold with an enemy near the sight. It hurts 5 times a second,
+#     more and more, and half of that is shield for you. To escape: distance, a wall, or get out
+#     of the owner's view.
+# To look at: 1. can you tell the level from the gun alone? 2. do the hits feel rewarding?
+#   3. being stunned in the three modes: which is fair? 4. is level 5 worth 5 s and 6 cells?
+#   5. the coil: lock, escape, shield. 6. the gun in hand, on another player, on the floor; the
+#   reload. 7. the sounds.
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+give 0x12                    # SuperDragon
+give 0x52                    # Shredder
+give 0x4F                    # Chameleon
+give 0x48                    # the Charge Dart Rifle
+equip 0x48
+log dart-handson: host ready, play by hand
+log dart-handson: END

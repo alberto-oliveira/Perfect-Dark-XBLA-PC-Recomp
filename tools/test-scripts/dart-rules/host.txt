@@ -1,0 +1,84 @@
+# Scenario "dart-rules" (the rifle's settings, src/pd_dart.h): 2 copies, no simulants. The host
+# changes every [host] setting of the rifle one step in the lobby; the client's
+# "[dart] joined: the host's rules" lines must then be the host's "rules sent" ones, and again
+# after one more change in the match.
+cvar pd_temp_dart_log true
+waitplayers {players} 120
+waitsignal ready {clients} 120
+cvar pd_dart_charge1 0.25
+cvar pd_dart_charge2 1.25
+cvar pd_dart_charge3 2.5
+cvar pd_dart_charge4 3.75
+cvar pd_dart_charge5 5.25
+cvar pd_dart_cells1 2
+cvar pd_dart_cells2 3
+cvar pd_dart_cells3 4
+cvar pd_dart_cells4 5
+cvar pd_dart_cells5 7
+cvar pd_dart_stun1 2
+cvar pd_dart_stun2 3
+cvar pd_dart_stun3 4
+cvar pd_dart_stun4 5
+cvar pd_dart_stun5 0.5
+cvar pd_dart_poison_ticks1 1
+cvar pd_dart_poison_ticks2 4
+cvar pd_dart_poison_ticks3 6
+cvar pd_dart_poison_ticks4 7
+cvar pd_dart_poison_ticks5 1
+cvar pd_dart_poison_damage1 0.05
+cvar pd_dart_poison_damage2 0.3
+cvar pd_dart_poison_damage3 0.35
+cvar pd_dart_poison_damage4 0.35
+cvar pd_dart_poison_damage5 0.05
+cvar pd_dart_damage1 0.5
+cvar pd_dart_damage2 0.5
+cvar pd_dart_damage3 0.5
+cvar pd_dart_damage4 3.5
+cvar pd_dart_damage5 99.5
+cvar pd_dart_stun_mode 2
+cvar pd_dart_stun_view 45
+cvar pd_dart_immunity 3.5
+cvar pd_dart_short_level 3
+cvar pd_dart_short_shield 2.5
+cvar pd_dart_short_cloak false
+cvar pd_dart_short_static 0.6
+cvar pd_dart_arc_level 4
+cvar pd_dart_arc_range 550
+cvar pd_dart_burst_level 4
+cvar pd_dart_burst_range 450
+cvar pd_dart_burst_self false
+cvar pd_dart_coil_range 950
+cvar pd_dart_coil_angle 13
+cvar pd_dart_coil_break_range 1250
+cvar pd_dart_coil_break_angle 26
+cvar pd_dart_coil_break_wall 0.4
+cvar pd_dart_coil_rate 6
+cvar pd_dart_coil_start 0.25
+cvar pd_dart_coil_end 0.55
+cvar pd_dart_coil_ramp 3.5
+cvar pd_dart_coil_leech 55
+cvar pd_dart_coil_shield 4.5
+cvar pd_dart_coil_ticks_cell 3
+cvar pd_dart_fire_rate 110
+cvar pd_dart_clip 13
+cvar pd_dart_max_ammo 52
+cvar pd_dart_pickup_cells 26
+wait 1500
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 4000
+signal inmatch
+wait 2000
+log dart-rules: a change in the match
+cvar pd_dart_clip 20
+cvar pd_dart_stun_mode 0
+wait 3000
+give 0x48
+equip 0x48
+wait 2500
+btn x
+wait 4000
+trig 0 255 60
+wait 1500
+signal done
+log dart-rules: END
