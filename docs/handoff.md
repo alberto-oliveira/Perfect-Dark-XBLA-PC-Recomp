@@ -34,11 +34,14 @@ git -c core.longpaths=true clone --recurse-submodules --shallow-submodules https
 
 | Where | Path it expects |
 |---|---|
-| `tools/Build-AndTest.ps1`, `tools/Make-FriendsRelease.ps1` | `$vcvars` = `F:\Workspace\VisualStudio\BuildTools\VC\Auxiliary\Build\vcvars64.bat` (stops if missing) |
-| `tools/Copy-TestCopies.ps1`, `tools/Run-TestCopies.ps1` | clients in `F:\Workspace\pd-clients\...`: give `-Clients` to Build-AndTest, `-Targets` to Copy, `-Folders host,c1,c2` to Run |
+| `tools/Make-FriendsRelease.ps1` | `$vcvars` = `F:\Workspace\VisualStudio\BuildTools\VC\Auxiliary\Build\vcvars64.bat` (stops if missing). `Build-AndTest.ps1` tries it too, then finds Visual Studio with `vswhere` |
+| `tools/Copy-TestCopies.ps1`, `tools/Run-TestCopies.ps1` | clients in `<workspace>\pd-clients\`, for a checkout in `<workspace>\git\pd`. Another layout: give `-Clients` to Build-AndTest, `-Targets` to Copy, `-Folders host,c1,c2` to Run |
 | `tools/models/pdunpack/build.bat` | `F:\Workspace\LLVM\bin\clang.exe` |
 | `tools/maps/*.py`, `tools/faces/*.py`, `tools/models/*` | `F:/Workspace/pd-unpack` (mostly an argument), Blender in `F:\Apps\Blender Foundation\Blender 5.2` |
 | `-Monitors 2,3,3` in every command | the main PC's three monitors; use what the machine has (`1`, or `0` = Windows decides) |
+
+The LLVM installer doesn't put `C:\Program Files\LLVM\bin` on the PATH: add it, the presets call plain `clang`.
+With little RAM (the second PC has 6 GB), set `$env:CMAKE_BUILD_PARALLEL_LEVEL = 3` before a build.
 
 Prefer passing arguments. If a script must change, make it look for both paths, so the main PC keeps working.
 
@@ -59,6 +62,7 @@ A dev build reads `perfect_dark.toml` beside the exe. Useful minimum:
 
 ```toml
 gpu_plugin = "xenos"        # without it a dev build stays black (Plume, the renderer, runs on top of it)
+license_mask = 1            # without it the game is a trial: no Advanced Setup, scripts stop there
 pd_file_override = true     # custom models, faces, outfits; every copy needs it
 pd_unlock_all_multiplayer = true
 pd_dev_hotkeys = true       # F3 = dump the open menu to the log

@@ -29,7 +29,7 @@
   Stop after the copy: don't start the game.
 
 .PARAMETER Clients
-  The client copies' folders (default F:\Workspace\pd-clients\pd-client, F:\Workspace\pd-clients\pd-client-2). The build is
+  The client copies' folders (default: pd-client and pd-client-2 in <workspace>\pd-clients, where the checkout is <workspace>\git\pd). The build is
   copied there, and the copies run from this checkout's build plus these folders.
   A second checkout (a git worktree) uses its own clients so the two don't
   overwrite each other's copies, e.g. -Clients F:\Workspace\pd-clients\pd-wt-client,F:\Workspace\pd-clients\pd-wt-client-2.
@@ -51,7 +51,14 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
+# vcvars64.bat: the main PC's Build Tools if they are there, otherwise whatever
+# Visual Studio with the C++ tools the installer's own finder (vswhere) reports.
 $vcvars = 'F:\Workspace\VisualStudio\BuildTools\VC\Auxiliary\Build\vcvars64.bat'
+$vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+if (-not (Test-Path -LiteralPath $vcvars) -and (Test-Path -LiteralPath $vswhere)) {
+    $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    if ($vs) { $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat' }
+}
 $buildDir = Join-Path $repo 'out\build\win-amd64-release'
 
 if (-not (Test-Path -LiteralPath $vcvars)) { throw "vcvars64.bat not found at $vcvars" }

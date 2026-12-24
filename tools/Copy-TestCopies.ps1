@@ -11,7 +11,7 @@
   copy that has no assets junction yet gets one pointing to the repo's game folder.
 
 .PARAMETER Targets
-  Folders to copy to. Default: F:\Workspace\pd-clients\pd-client, F:\Workspace\pd-clients\pd-client-2.
+  Folders to copy to. Default: pd-client and pd-client-2 in <workspace>\pd-clients, where the checkout is <workspace>\git\pd.
 
 .EXAMPLE
   .\tools\Copy-TestCopies.ps1
@@ -19,13 +19,18 @@
   .\tools\Copy-TestCopies.ps1 -Targets F:\Workspace\pd-clients\pd-client
 #>
 param(
-    [string[]]$Targets = @('F:\Workspace\pd-clients\pd-client', 'F:\Workspace\pd-clients\pd-client-2')
+    [string[]]$Targets = @()
 )
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $source = Join-Path $repo 'out\build\win-amd64-release'
 $game = Join-Path $repo 'game'
+if ($Targets.Count -eq 0) {
+    # <workspace>\git\pd -> <workspace>\pd-clients, so any PC with the same layout works.
+    $clientsDir = Join-Path (Split-Path -Parent (Split-Path -Parent $repo)) 'pd-clients'
+    $Targets = @((Join-Path $clientsDir 'pd-client'), (Join-Path $clientsDir 'pd-client-2'))
+}
 
 # The game and its DLLs, as in Make-Release.ps1's $runtimeFiles (the Visual C++
 # runtime DLLs it also ships are already installed on a PC that builds the game).
