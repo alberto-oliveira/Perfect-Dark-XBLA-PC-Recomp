@@ -14,6 +14,7 @@
 #                                 from here (src/main.cpp PdFileOverrideStartup)
 #         custom_maps\<name>\     and the custom maps (game\DataFiles\custom_maps)
 #         file/tex + faces.toml   and the photo faces (tools\faces, faces.toml)
+#         file/tex + outfits.toml and the custom outfits (tools\outfits, outfits.toml)
 #       What goes in modpack is listed in packaging\modpack.txt.
 #
 # The first time the launcher runs it imports the game data from the player's
@@ -93,11 +94,13 @@ if ($newestSource.LastWriteTimeUtc -gt $exeTime) {
     throw "perfect_dark.exe is older than src\$($newestSource.Name). Rebuild before packaging."
 }
 
-# The mod pack list: "gun <file>", "map <name>" and "face <slot>" lines. Every listed
-# item must exist, so a weapon, map or face whose files were never made stops the release here.
+# The mod pack list: "gun <file>", "map <name>", "face <slot>" and "outfit <file>" lines.
+# Every listed item must exist, so a weapon, map, face or outfit whose files were never made
+# stops the release here.
 $modPackGuns = @()
 $modPackMaps = @()
 $modPackFaces = @()  # the files of the listed photo faces (faces.toml goes with them)
+$modPackOutfits = @()  # the files of the custom outfits (outfits.toml goes with them)
 if (-not $NoModPack) {
     foreach ($line in [System.IO.File]::ReadAllLines($modPackList)) {
         $line = ($line -replace '#.*$', '').Trim()
@@ -127,6 +130,13 @@ if (-not $NoModPack) {
                 }
             }
             $modPackFaces += $faceFiles
+        } elseif ($kind -eq "outfit" -and $name -match '^(file|tex)_[0-9A-Fa-f]{4}\.(bin|hdr)$') {
+            # An outfit's files are listed one by one, as a gun's: how many textures an
+            # outfit has depends on its donor body (tools/outfits/outfit_files.py).
+            if (-not (Test-Path -LiteralPath (Join-Path $modPackSource $name) -PathType Leaf)) {
+                throw "Outfit file $name is missing from $modPackSource (make it with tools\outfits\make_*.py)."
+            }
+            $modPackOutfits += $name
         } else {
             throw "packaging\modpack.txt: can't read the line '$line'."
         }
@@ -134,6 +144,9 @@ if (-not $NoModPack) {
     if ($modPackGuns.Count -eq 0) { throw "packaging\modpack.txt lists no gun files; pass -NoModPack to leave the mod pack out." }
     if ($modPackFaces.Count -gt 0 -and -not (Test-Path -LiteralPath (Join-Path $modPackSource "faces.toml") -PathType Leaf)) {
         throw "packaging\modpack.txt lists faces, but $modPackSource has no faces.toml."
+    }
+    if ($modPackOutfits.Count -gt 0 -and -not (Test-Path -LiteralPath (Join-Path $modPackSource "outfits.toml") -PathType Leaf)) {
+        throw "packaging\modpack.txt lists outfit files, but $modPackSource has no outfits.toml."
     }
 }
 
@@ -275,6 +288,9 @@ if (-not $NoModPack) {
     # The photo faces: their files and the list that names them (face i = head 74 + i).
     foreach ($name in $modPackFaces) { Copy-Item -LiteralPath (Join-Path $modPackSource $name) -Destination $modPackStage }
     if ($modPackFaces.Count -gt 0) { Copy-Item -LiteralPath (Join-Path $modPackSource "faces.toml") -Destination $modPackStage }
+    # The custom outfits: their files and the list that names them (outfit i = MP body 64 + i).
+    foreach ($name in $modPackOutfits) { Copy-Item -LiteralPath (Join-Path $modPackSource $name) -Destination $modPackStage }
+    if ($modPackOutfits.Count -gt 0) { Copy-Item -LiteralPath (Join-Path $modPackSource "outfits.toml") -Destination $modPackStage }
     foreach ($map in $modPackMaps) {
         $mapStage = Join-Path $mapsStage $map
         New-Item -ItemType Directory -Path $mapStage -Force | Out-Null
@@ -391,7 +407,7 @@ Write-Host "ZIP:      $zipPath"
 Write-Host "Root:     $(@(Get-ChildItem -LiteralPath $stageRoot | ForEach-Object Name) -join ', ')"
 Write-Host "Runtime:  $(@(Get-ChildItem -LiteralPath $runtimeStage -File -Recurse).Count) files in resources\runtime"
 if (-not $NoModPack) {
-    Write-Host "Mod pack: $($modPackGuns.Count) gun model files, $($modPackMaps.Count) custom maps ($($modPackMaps -join ', ')) and $($modPackFaces.Count / 4) photo faces in resources\modpack (PRIVATE: never upload this ZIP)"
+    Write-Host "Mod pack: $($modPackGuns.Count) gun model files, $($modPackMaps.Count) custom maps ($($modPackMaps -join ', ')), $($modPackFaces.Count / 4) photo faces and $($modPackOutfits.Count) outfit files in resources\modpack (PRIVATE: never upload this ZIP)"
 }
 Write-Host "GPU ABI:  $gpuPluginAbi"
 Write-Host "VC++ CRT: $VcRedistDir"
