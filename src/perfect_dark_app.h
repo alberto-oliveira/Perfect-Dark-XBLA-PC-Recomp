@@ -5612,8 +5612,8 @@ class PerfectDarkApp : public rex::ReXApp {
     static const struct {
       uint16_t tid;
       const char* name;
-    } kShredderTexts[] = {{pd::shredder::kTextExplosive, pd::shredder::kExplosiveName},
-                          {pd::shredder::kTextNormal, pd::shredder::kNormalName}};
+    } kShredderTexts[] = {{pd::shredder::kTextRicochet, pd::shredder::kRicochetName},
+                          {pd::shredder::kTextScatter, pd::shredder::kScatterName}};
     for (const auto& t : kShredderTexts) {
       std::string was;
       for (uint32_t a = GuestTextAddress(mem, t.tid); a && was.size() < 40 && ReadGuestU8(mem, a) >= ' '; ++a) {

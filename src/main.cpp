@@ -1644,17 +1644,17 @@ void PdXbowNetFrame() {
 // A custom weapon (0x52): a Shotgun whose shots ricochet and lose energy. The rules are the
 // host's; how it looks is each PC's own.
 REXCVAR_DEFINE_DOUBLE(pd_shred_damage, 4.5, "PerfectDark",
-                      "The Shredder: the Explosive Shell's damage on a direct hit (full health = 8). Host's setting");
+                      "The Shredder: Ricochet's damage on a direct hit (full health = 8). Host's setting");
 REXCVAR_DEFINE_INT32(pd_shred_loss, 25, "PerfectDark",
-                     "The Shredder: how much of its damage the Explosive Shell's bolt loses at each bounce, %. Host's setting");
+                     "The Shredder: how much of its damage Ricochet's bolt loses at each bounce, %. Host's setting");
 REXCVAR_DEFINE_INT32(pd_shred_bounces, 8, "PerfectDark",
-                     "The Shredder: how many times the Explosive Shell's bolt bounces, 0-20. Host's setting");
+                     "The Shredder: how many times Ricochet's bolt bounces, 0-20. Host's setting");
 REXCVAR_DEFINE_INT32(pd_shred_shells, 2, "PerfectDark",
-                     "The Shredder: how many shells the Explosive Shell costs. Host's setting");
+                     "The Shredder: how many shells Ricochet costs. Host's setting");
 REXCVAR_DEFINE_DOUBLE(pd_shred_split_damage, 3.0, "PerfectDark",
-                      "The Shredder: the Normal Shell's damage on a direct hit, before it splits. Host's setting");
+                      "The Shredder: Scatter's damage on a direct hit, before it splits. Host's setting");
 REXCVAR_DEFINE_INT32(pd_shred_shards, 8, "PerfectDark",
-                     "The Shredder: how many shards the Normal Shell splits into. Host's setting");
+                     "The Shredder: how many shards Scatter splits into. Host's setting");
 REXCVAR_DEFINE_DOUBLE(pd_shred_shard_damage, 1.0, "PerfectDark", "The Shredder: a shard's damage. Host's setting");
 REXCVAR_DEFINE_INT32(pd_shred_shard_loss, 35, "PerfectDark",
                      "The Shredder: how much of its damage a shard loses at each bounce, %. Host's setting");
@@ -1674,6 +1674,11 @@ REXCVAR_DEFINE_INT32(pd_shred_beam_width, 100, "PerfectDark", "The Shredder: its
 REXCVAR_DEFINE_INT32(pd_shred_beam_length, 100, "PerfectDark", "The Shredder: its bolts' length, %");
 REXCVAR_DEFINE_INT32(pd_shred_wave_size, 100, "PerfectDark",
                      "The Shredder: the size of the energy waves its ricochets make, % (0 = none)");
+REXCVAR_DEFINE_INT32(pd_shred_sound, 1, "PerfectDark",
+                     "The Shredder: the energy gun heard with the Shotgun's blast in its shots: 0 none, 1 the Laser, "
+                     "2 the Mauler, 3 the Phoenix, 4 the Callisto");
+REXCVAR_DEFINE_INT32(pd_shred_pitch, 115, "PerfectDark",
+                     "The Shredder: the pitch of the blast in its shots, % of the Shotgun's (Ricochet's is lower still)");
 // TEMP_SHRED: debug settings (moved to tools/debug-bank/shredder.cpp at cleanup).
 REXCVAR_DEFINE_BOOL(pd_temp_shred_log, false, "PerfectDark", "TEMP_SHRED: log every shot, bounce, split and hit");
 REXCVAR_DEFINE_INT32(pd_temp_shred_slow, 100, "PerfectDark",
@@ -1831,12 +1836,12 @@ pd::shredder::Rules PdShredOwnRules() {
   r.speed = std::clamp(REXCVAR_GET(pd_shred_speed), 20, 1000);
   r.fire_rate = std::clamp(REXCVAR_GET(pd_shred_fire_rate), 10, 1000);
   r.clip = std::clamp(REXCVAR_GET(pd_shred_clip), 1, 100);
-  // A clip that can't hold one Explosive Shell would never fire it.
+  // A clip that can't hold one Ricochet shot would never fire it.
   r.shells = std::min(r.shells, r.clip);
   return r;
 }
 void PdShredLogRules(const char* who, const pd::shredder::Rules& r) {
-  REXLOG_INFO("[shred] {}: Explosive {:.2f}, -{}% a bounce, {} bounces, {} shells; Normal {:.2f}, {} shards of {:.2f}, "
+  REXLOG_INFO("[shred] {}: Ricochet {:.2f}, -{}% a bounce, {} bounces, {} shells; Scatter {:.2f}, {} shards of {:.2f}, "
               "-{}% a bounce, {} bounces; speed {}, fire rate {}%, clip {}",
               who, r.damage, r.loss, r.bounces, r.shells, r.split_damage, r.shards, r.shard_damage, r.shard_loss,
               r.shard_bounces, r.speed, r.fire_rate, r.clip);
@@ -1877,6 +1882,8 @@ void PdShredFrame(uint8_t* base) {
   sh::g_look = std::clamp(REXCVAR_GET(pd_shred_beam_look), 0, sh::kLooks - 1);
   sh::g_width = 18.0f * float(std::clamp(REXCVAR_GET(pd_shred_beam_width), 10, 1000)) / 100.0f;
   sh::g_length = 700.0f * float(std::clamp(REXCVAR_GET(pd_shred_beam_length), 10, 400)) / 100.0f;
+  sh::g_sound = std::clamp(REXCVAR_GET(pd_shred_sound), 0, sh::kSoundLooks - 1);
+  sh::g_pitch = float(std::clamp(REXCVAR_GET(pd_shred_pitch), 25, 200)) / 100.0f;
   sh::g_wave_scale = float(std::clamp(REXCVAR_GET(pd_shred_wave_size), 0, 1000)) / 100.0f;
   const uint32_t tint = pd::custom::ParseTint(REXCVAR_GET(pd_shred_beam_tint));
   sh::g_tint = tint == pd::custom::kNoTint ? 0xFFFFFF : tint;
@@ -2202,6 +2209,19 @@ void ShredNextSurface(PPCContext& ctx, uint8_t* base, pd::shredder::Bolt& b, ric
   b.to_go = rico::Length(at - start);
 }
 
+// The energy gun's shot over the Shotgun's blast, where the new bolt `b` starts.
+void ShredShotSound(PPCContext& ctx, uint8_t* base, const pd::shredder::Bolt& b) {
+  namespace pl = pd::player;
+  namespace sh = pd::shredder;
+  if (!sh::kSoundGuns[sh::g_sound]) return;
+  const uint32_t def = pl::LoadU32(base, pd::custom::kWeapons + uint32_t(sh::kSoundGuns[sh::g_sound]) * 4);
+  const uint32_t func = def ? pl::LoadU32(base, def + sh::kDefPrimary) : 0;
+  if (!func) return;
+  const uint16_t sound = uint16_t(pl::LoadS16(base, func + sh::kFuncSound));
+  const int id = PdPlaySoundAt(ctx, base, sound, {b.pos.x, b.pos.y, b.pos.z});
+  if (ShredLog()) REXLOG_INFO("[shred] shot sound {:04X} (look {}): {}", sound, sh::g_sound, id);
+}
+
 // A shot starts: its bolt leaves the muzzle for where the shot ended. Every PC makes the same
 // one, from the shooter's PC's message. `deals_damage`: this is the shooter's PC.
 void ShredLaunch(const pd::shredder::Launch& l, bool deals_damage, uint32_t shooter_prop) {
@@ -2209,7 +2229,8 @@ void ShredLaunch(const pd::shredder::Launch& l, bool deals_damage, uint32_t shoo
   if (sh::g_bolts.size() >= sh::kBoltsMost) return;
   sh::Bolt b;
   b.shot = sh::g_next_shot++;
-  b.splits = l.function == sh::kNormal;
+  b.function = l.function;
+  b.splits = l.function == sh::kScatter;
   b.most_bounces = sh::g_rules.bounces;
   b.deals_damage = deals_damage;
   b.shooter = shooter_prop;
@@ -2248,7 +2269,7 @@ void ShredDamage(PPCContext& ctx, uint8_t* base, const pd::shredder::Bolt& b, ui
   namespace sh = pd::shredder;
   const RicoScratch s(ctx);
   RicoStoreVec(base, s.from, b.dir);
-  const uint8_t function = b.shard ? sh::kNormal : sh::kExplosive;
+  const uint8_t function = b.shard ? sh::kScatter : sh::kRicochet;
   pd::player::StoreU32(base, s.to, (uint32_t(sh::kWeapon) << 24) | function);  // gset {weapon, 0, 0, function}
   PPCContext call = ctx;
   call.r1.u64 = s.Stack();
@@ -2270,8 +2291,8 @@ void PdShredShot(PPCContext& ctx, uint8_t* base, uint32_t player, uint32_t hand)
   if (player != pl::Player(base, 0)) return;  // someone else's shot, replayed: their message starts it
   sh::Launch l;
   l.function = base[hand + 3] & 1;  // the hand's gset: +3 = the function
-  if (l.function == sh::kExplosive && sh::g_rules.shells > 1) {
-    // The game takes one shell for a shot; the Explosive Shell costs more.
+  if (l.function == sh::kRicochet && sh::g_rules.shells > 1) {
+    // The game takes one shell for a shot; Ricochet costs more.
     const int32_t loaded = int32_t(pl::LoadU32(base, hand + sh::kHandLoadedAmmo));
     pl::StoreU32(base, hand + sh::kHandLoadedAmmo, uint32_t(std::max(0, loaded - (sh::g_rules.shells - 1))));
     if (ShredLog()) REXLOG_INFO("[shred] shells in the clip: {} -> {}", loaded, std::max(0, loaded - (sh::g_rules.shells - 1)));
@@ -2457,6 +2478,10 @@ void PdShredTick(PPCContext& ctx, uint8_t* base) {
   shred_shard_sounds = 0;
   std::vector<sh::Bolt> born;
   for (sh::Bolt& b : sh::g_bolts) {
+    if (!b.shard && !b.heard) {  // here, not in ShredLaunch: a message has no game context to play it with
+      b.heard = true;
+      ShredShotSound(ctx, base, b);
+    }
     const float step = float(sh::g_rules.speed) * dt60;
     if (b.ended) {
       b.caught_up += step;
@@ -3614,11 +3639,11 @@ void PdBotShot(PPCContext& ctx, uint8_t* base, uint32_t sp, uint32_t chr) {
   if (weapon != pd::shredder::kWeapon || netplay::IsJoinedSession()) return;  // the host's to start
   pd::shredder::Launch l;
   // Either shell, at random (left to the game, a simulant hardly ever takes the second function).
-  // The Explosive Shell needs its shells loaded; the game takes one of them itself.
+  // Ricochet needs its shells loaded; the game takes one of them itself.
   const uint32_t clip = pl::LoadU32(base, chr + pd::chr::kChrAibot) + pd::chr::kAibotLoadedAmmo;
   const int32_t loaded = int32_t(pl::LoadU32(base, clip)), cost = pd::shredder::g_rules.shells;
-  l.function = loaded >= cost && std::rand() % 2 ? pd::shredder::kExplosive : pd::shredder::kNormal;
-  if (l.function == pd::shredder::kExplosive) pl::StoreU32(base, clip, uint32_t(loaded - (cost - 1)));
+  l.function = loaded >= cost && std::rand() % 2 ? pd::shredder::kRicochet : pd::shredder::kScatter;
+  if (l.function == pd::shredder::kRicochet) pl::StoreU32(base, clip, uint32_t(loaded - (cost - 1)));
   l.muzzle = RicoLoadVec(base, sp + 152);
   l.at = RicoLoadVec(base, sp + 200);
   if (rico::Length(l.at - l.muzzle) < 1.0f) return;
@@ -6916,8 +6941,8 @@ void PdCustomInstall(uint8_t* base) {
   pd::gemini::InstallFunctions(base, pd::custom::kWeapons, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
   // The Shredder's two shells: copies of the Shotgun's single shot (pd_shredder.h).
   pd::shredder::InstallFunctions(base, pd::custom::kWeapons, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
-  REXLOG_INFO("[shred] functions: Explosive Shell {:08X}, Normal Shell {:08X}", pd::shredder::g_func_explosive,
-              pd::shredder::g_func_normal);
+  REXLOG_INFO("[shred] functions: Ricochet {:08X}, Scatter {:08X}", pd::shredder::g_func_ricochet,
+              pd::shredder::g_func_scatter);
   REXLOG_INFO("[gemini] functions: Bind {:08X}, Self-Bind {:08X}", pd::gemini::g_func_bind, pd::gemini::g_func_self);
   REXLOG_INFO("[drone] functions: Deploy {:08X}, Change Mode {:08X}", pd::drone::g_func_deploy, pd::drone::g_func_mode);
   {
@@ -6957,7 +6982,7 @@ void PdCustomInstall(uint8_t* base) {
   }
   pd::tuning::OwnFunction(base, pd::slow::kWeaponSlow, 1, alloc);
   pd::tuning::OwnFunction(base, pd::gemini::kWeapon, 1, alloc);  // Self-Bind
-  pd::tuning::OwnFunction(base, pd::shredder::kWeapon, 1, alloc);  // the Normal Shell
+  pd::tuning::OwnFunction(base, pd::shredder::kWeapon, 1, alloc);  // Ricochet
   pd::tuning::OwnFunction(base, pd::sniper::kWeapon, 1, alloc);  // the sniper's Thermal Imager shot
   // The Swap Mine's ammo (now its own copy): a type of its own (pd_swap.h InstallAmmo).
   const int swap_index = pd::custom::IndexOf(pd::swap::kWeapon);
@@ -9953,11 +9978,18 @@ double PdSnipeShotSpread(const uint8_t* base, uint32_t player, double spread) {
   return pd::sniper::ShotSpread(base, player, spread);
 }
 
-// Just after a shot's sound started (r3 = its handle, `gset` = the gun's): a sniper shot is
-// pitched as the game pitches the Mauler's charged shot, sub_8224E368(handle, 16, pitch).
+// Just after a shot's sound started (r3 = its handle, `gset` = the gun's; +3 = the function): a
+// sniper's shot and the Shredder's are pitched as the game pitches the Mauler's charged shot, sub_8224E368(handle, 16, pitch).
 void PdSnipeShotSound(PPCContext& ctx, uint8_t* base, uint32_t gset, uint32_t handle) {
-  if (!gset || !handle || base[gset] != pd::sniper::kWeapon) return;
-  const float pitch = pd::sniper::g_rules.pitch;
+  if (!gset || !handle) return;
+  float pitch;
+  if (base[gset] == pd::sniper::kWeapon) {
+    pitch = pd::sniper::g_rules.pitch;
+  } else if (base[gset] == pd::shredder::kWeapon) {
+    pitch = pd::shredder::PitchOf(base[gset + 3] & 1);
+  } else {
+    return;
+  }
   uint32_t bits;
   std::memcpy(&bits, &pitch, 4);
   PPCContext call = ctx;

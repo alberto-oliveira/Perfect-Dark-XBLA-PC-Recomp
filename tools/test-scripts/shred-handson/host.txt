@@ -3,16 +3,14 @@
 # start it with -ExtraArgs pd_file_override. Everyone gets the Shredder, and a Shotgun, a
 # SuperDragon and a Mauler to compare its model, its texture and its shot with.
 # How it plays (default rules; F8 > Shredder, or pd_shred_* in the settings file, to change them):
-#   - Explosive Shell (1st function, 2 shells): one strong bolt that bounces up to 8 times.
-#     A direct hit does 4.5 (full health = 8), 25% less after each bounce.
-#   - Normal Shell (2nd function, 1 shell): a direct hit does 3. On a wall it splits into 8
-#     shards of 1.0 each, 35% less after each bounce, up to 5 bounces.
+#   - Scatter (1st function, 1 shell): a direct hit does 3 (full health = 8). On a wall it splits
+#     into 8 shards of 1.0 each, 35% less after each bounce, up to 5 bounces.
+#   - Ricochet (2nd function, 2 shells): one strong bolt that bounces up to 8 times. A direct hit
+#     does 4.5, 25% less after each bounce. With one shell left it reloads instead of firing.
 #   - The energy waves are only for show. Your own bolts can hit you when they come back.
-#   - With one shell left, the Explosive Shell reloads instead of firing.
-# To look at: 1. the model and its texture: in hand, pumping, reloading, on another player, as a
-#   pickup. 2. Explosive Shell in a corridor and in the big room: the bolt (F8, "Bolt look": 0, 1
-#   and 2) and the waves. 3. Normal Shell at a wall near a player. 4. The damage lost per bounce
-#   and the price of 2 shells. 5. All three firing at once: smooth, and readable?
+# To look at (second round): 1. the muzzle flash, in your hands and on another player: is the bolt
+#   clear now? 2. the shot's sound, of both functions, near and far (F8 > Shredder: "Shot sound" 0-4
+#   and "Shot pitch"). 3. the functions' new places, names and prices (the shells in the clip).
 
 waitplayers {players} 120
 waitsignal ready {clients} 120

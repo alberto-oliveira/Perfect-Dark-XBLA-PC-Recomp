@@ -1,9 +1,9 @@
-# Scenario "shred-split" (the Normal Shell's split): 3 copies, no simulants, -ExtraArgs
+# Scenario "shred-split" (Scatter's split): 3 copies, no simulants, -ExtraArgs
 # pd_file_override. Runs after lobby-host.txt, the Atrium's courtyard.
 #   (1) three shots with no one in the way: 8 shards each, the same on every PC, energy x0.65 a
 #       bounce, at most 5 bounces.
 #   (2) a direct hit on client 1: 3 of its health, and no split.
-#   (3) all three fire Normal Shells at once for a while: the "all bolts gone" lines give the
+#   (3) all three fire Scatter at once for a while: the "all bolts gone" lines give the
 #       most bolts and the slowest frame.
 # Compare the three logs with tools/test-scripts/shred_compare.py.
 
@@ -31,8 +31,6 @@ equip 0x52
 cvar pd_temp_shred_log true
 look 225 -4
 wait 2500
-btn rb
-wait 1500
 log shred-split: (1)
 trig 0 255 100
 wait 2500

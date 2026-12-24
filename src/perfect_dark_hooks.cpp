@@ -1349,9 +1349,9 @@ void PdHookShotCreated() { PdShotCreated(HookContext(), HookBase()); }
 
 // The gun's "can it fire?" check (sub_82178B28) just before it compares the shells in the clip
 // (r9) with the least a shot needs (r11, 1): r10 = the weapon, r28 = the function. Fewer and
-// it reloads. The Shredder's Explosive Shell needs pd_shred_shells.
+// it reloads. The Shredder's Ricochet needs pd_shred_shells.
 void PdHookShredShells(PPCRegister& r10, PPCRegister& r11, PPCRegister& r28) {
-  if (r10.u32 == pd::shredder::kWeapon && r28.u32 == pd::shredder::kExplosive) r11.u64 = uint32_t(pd::shredder::g_rules.shells);
+  if (r10.u32 == pd::shredder::kWeapon && r28.u32 == pd::shredder::kRicochet) r11.u64 = uint32_t(pd::shredder::g_rules.shells);
 }
 
 // Checks for the Shotgun (19) about its model and its pump: the Shredder answers as it does.

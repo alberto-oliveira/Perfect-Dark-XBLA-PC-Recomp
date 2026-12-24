@@ -1616,7 +1616,7 @@ registers = ["r3"]
 # ---- The Shredder (src/pd_shredder.h) --------------------------------------------------
 # The gun's "can it fire?" check sub_82178B28 at loc_82178BDC, before `cmpw r9,r11` (r9 = the
 # shells in the clip, r11 = the least a shot needs, r10 = the weapon, r28 = the function): the
-# Explosive Shell needs pd_shred_shells.
+# Ricochet needs pd_shred_shells.
 [[midasm_hook]]
 address = 0x82178BDC
 name = "PdHookShredShells"

@@ -1,11 +1,12 @@
-# Scenario "shred-flash" (the muzzle flash, and the bolt beside the game's own): 2 copies, no
+# Scenario "shred-flash" (the muzzle flash, and the shot's sound in the log): 2 copies, no
 # simulants, -ExtraArgs pd_file_override. Runs after lobby-host.txt, Felicity.
-# The host fires the Shredder, then a Mauler, a Callisto and a Shotgun, each photographed many
-# times just after the trigger; the client photographs the Shredder's flash from the side.
+# The host fires the Shredder, then a Shotgun, each photographed many times just after the
+# trigger; the client photographs the Shredder's flash from the side.
 
 cvar pd_shred_damage 0
 cvar pd_shred_split_damage 0
 cvar pd_shred_shard_damage 0
+cvar pd_temp_shred_log true
 waitplayers {players} 120
 waitsignal ready {clients} 120
 wait 1000
@@ -21,7 +22,7 @@ look 285 -8
 wait 2000
 signal fire
 trig 0 255 100
-wait 120
+wait 150
 shot sf-shred-0a
 shot sf-shred-0b
 shot sf-shred-0c
@@ -33,42 +34,12 @@ shot sf-shred-1b
 shot sf-shred-1c
 wait 1600
 trig 0 255 100
-wait 220
+wait 180
 shot sf-shred-2a
 shot sf-shred-2b
 shot sf-shred-2c
 wait 1600
 signal fired
-give 6
-equip 6
-wait 2500
-trig 0 255 100
-wait 100
-shot sf-mauler-0a
-shot sf-mauler-0b
-shot sf-mauler-0c
-wait 1600
-trig 0 255 100
-wait 170
-shot sf-mauler-1a
-shot sf-mauler-1b
-shot sf-mauler-1c
-wait 1600
-give 12
-equip 12
-wait 2500
-trig 0 255 100
-wait 100
-shot sf-callisto-0a
-shot sf-callisto-0b
-shot sf-callisto-0c
-wait 1600
-trig 0 255 100
-wait 170
-shot sf-callisto-1a
-shot sf-callisto-1b
-shot sf-callisto-1c
-wait 1600
 give 19
 equip 19
 wait 2500

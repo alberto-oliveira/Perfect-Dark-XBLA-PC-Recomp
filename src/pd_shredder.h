@@ -1,10 +1,10 @@
 // Perfect Dark XBLA PC Recomp - the Shredder (after Turok 2's), custom weapon 0x52.
 //
 // A Shotgun underneath (its pump, reload, shells and animations) with two shells of its own:
-//   - 1st function, Explosive Shell: one strong bolt that ricochets off walls, losing energy at
-//     each bounce, until its energy is gone. It costs two shells of the clip.
-//   - 2nd function, Normal Shell: one bolt that splits into smaller, weaker shards where it hits
-//     a surface; each shard then ricochets on its own.
+//   - 1st function, Scatter: one bolt that splits into smaller, weaker shards where it hits a
+//     surface; each shard then ricochets on its own.
+//   - 2nd function, Ricochet: one strong bolt that ricochets off walls, losing energy at each
+//     bounce, until its energy is gone. It costs two shells of the clip.
 // Every ricochet sends a round energy wave over the surface. The wave is only seen: the bolts
 // do the damage.
 //
@@ -43,21 +43,21 @@ using ricochet::Vec;
 
 constexpr uint8_t kWeapon = 0x52;     // pd_custom_weapons.h: the Screwdriver's number (solo only)
 constexpr uint8_t kChannel = 9;       // pd_net_msg.h
-constexpr uint8_t kExplosive = 0, kNormal = 1;  // its functions
+constexpr uint8_t kScatter = 0, kRicochet = 1;  // its functions
 
 // Texts of solo-only items, replaced at startup.
-constexpr uint16_t kTextExplosive = 0x4CF3;
-constexpr uint16_t kTextNormal = 0x4CF4;
-inline const char* const kExplosiveName = "Explosive Shell";
-inline const char* const kNormalName = "Normal Shell";
+constexpr uint16_t kTextScatter = 0x4CF3;
+constexpr uint16_t kTextRicochet = 0x4CF4;
+inline const char* const kScatterName = "Scatter";
+inline const char* const kRicochetName = "Ricochet";
 
 // ---- The rules (the host's, pd_shred_* in mod_settings.toml) ------------------------------
 struct Rules {
-  float damage = 4.5f;        // Explosive Shell: a direct hit's (full health = 8)
+  float damage = 4.5f;        // Ricochet: a direct hit's (full health = 8)
   int loss = 25;              // the damage each bounce takes away, % of what was left
   int bounces = 8;            // how many times it bounces
   int shells = 2;             // how many shells it costs
-  float split_damage = 3.0f;  // Normal Shell: a direct hit's
+  float split_damage = 3.0f;  // Scatter: a direct hit's
   int shards = 8;             // how many shards it splits into
   float shard_damage = 1.0f;  // each shard's, before its first bounce
   int shard_loss = 35;        // as `loss`
@@ -99,7 +99,7 @@ inline bool DecodeBlob(const std::vector<uint8_t>& blob, Rules* r) {
 // Both are copies of the Shotgun's single shot, with a name and damage of their own and no
 // spread: one bolt that goes where the sight points. (The Shotgun fires six pellets only when
 // the weapon's number is exactly 19, so the Shredder fires one.) Its second function is not the
-// Shotgun's double blast, so the mod asks for the Explosive Shell's two shells itself
+// Shotgun's double blast, so the mod asks for Ricochet's two shells itself
 // (perfect_dark_hooks.cpp PdHookShredShells, main.cpp PdShredShot).
 constexpr uint32_t kDefPrimary = 0x14;    // weapondef functions[0]
 constexpr uint32_t kDefSecondary = 0x18;  // weapondef functions[1]
@@ -108,7 +108,7 @@ constexpr uint32_t kFuncName = 0x04;      // u16 text id
 constexpr uint32_t kFuncDamage = 0x1C;    // f32
 constexpr uint32_t kFuncSpread = 0x20;    // f32
 constexpr uint32_t kHandLoadedAmmo = 544; // s32 the hand's loadedammo[0]: the shells in the clip
-inline uint32_t g_func_explosive = 0, g_func_normal = 0;
+inline uint32_t g_func_ricochet = 0, g_func_scatter = 0;
 
 template <typename Alloc>
 inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, Alloc alloc) {
@@ -124,14 +124,14 @@ inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, Alloc alloc)
     pl::StoreU32(base, def + slot, func);
     return func;
   };
-  g_func_explosive = copy(kDefPrimary, kTextExplosive);
-  g_func_normal = copy(kDefSecondary, kTextNormal);
+  g_func_scatter = copy(kDefPrimary, kTextScatter);
+  g_func_ricochet = copy(kDefSecondary, kTextRicochet);
 }
 
 // The rules' direct damage, into the functions (each frame).
 inline void ApplyDamage(uint8_t* base) {
-  if (g_func_explosive) pl::StoreF32(base, g_func_explosive + kFuncDamage, g_rules.damage);
-  if (g_func_normal) pl::StoreF32(base, g_func_normal + kFuncDamage, g_rules.split_damage);
+  if (g_func_ricochet) pl::StoreF32(base, g_func_ricochet + kFuncDamage, g_rules.damage);
+  if (g_func_scatter) pl::StoreF32(base, g_func_scatter + kFuncDamage, g_rules.split_damage);
 }
 
 // A simulant only waits a shot's recoil before the next one (48 frames: no pump). A player with the
@@ -144,11 +144,23 @@ inline int32_t BotShotInterval(int32_t recoil) {
 constexpr uint16_t kSoundRicochet = 0x5B, kSoundShard = 0x5C;
 constexpr int kShardSoundsMost = 2;  // in one frame: eight at once are only a noise
 
+// The shot's sound: the Shotgun's blast (the game plays it, it only gets a pitch) with an energy
+// gun's shot laid over it (played where the bolt starts). Each PC's own choice.
+constexpr uint32_t kFuncSound = 0x3A;  // s16, in a function: its shot's sound
+constexpr int kSoundLooks = 5;         // pd_shred_sound: 0 = the blast alone, else one of these guns'
+constexpr uint8_t kSoundGuns[kSoundLooks] = {0, 29, 6, 7, 12};  // -, Laser, Mauler, Phoenix, Callisto
+constexpr float kRicochetPitch = 0.85f;  // Ricochet's two shells sound heavier than Scatter's one
+inline int g_sound = 1;
+inline float g_pitch = 1.15f;
+inline float PitchOf(uint8_t function) { return g_pitch * (function == kRicochet ? kRicochetPitch : 1.0f); }
+
 // ---- Bolts ---------------------------------------------------------------------------
 struct Bolt {
   uint32_t shot = 0;         // which shot it belongs to (for the log)
   bool shard = false;
-  bool splits = false;       // a Normal Shell on its way to its first surface
+  uint8_t function = 0;      // the shot's
+  bool heard = false;        // its shot's sound has been played (a shard has none)
+  bool splits = false;       // a Scatter shot on its way to its first surface
   bool deals_damage = false; // launched by this PC
   uint32_t shooter = 0;      // the shooter's prop on this PC (0 = not known here)
   int bounce = 0;            // how many surfaces it left (0 = still on its way from the muzzle)

@@ -11,6 +11,20 @@ signal placed-{copy}
 face Zqhost
 wait 3500
 shot sb-c-held
-waitsignal done 1 180
+waitsignal client 1 180
+give 0x52
+equip 0x52
+look 300 -25
+wait 2500
+trig 0 255 100
+wait 1500
+btn rb
+wait 1500
+trig 0 255 100
+wait 1500
+trig 0 255 100
+wait 1500
+signal clientdone
+waitsignal done 1 60
 pos end
 log shred-base client: END

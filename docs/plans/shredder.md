@@ -102,7 +102,7 @@ Third person and pickup: a lighter version with the same texture.
 
 ## Status (2026-12-24)
 
-Steps 0-7 are done and tested with scripted copies; step 8 (the hands-on, scenario `shred-handson`) waits for the user, then step 9 (cleanup, PR).
+Steps 0-7 are done and tested with scripted copies; step 8 (the hands-on, scenario `shred-handson`) was OK with a few changes (below), which wait for a second hands-on. Then step 9 (cleanup, PR).
 
 What came out differently from the plan, or was learned on the way:
 - The bolt is the Mauler's comet painted electric blue (`pd_shred_beam_look` 1; 0 = the Cyclone's, 2 = a whiter core). Our own drawing works, so no fallback was needed.
@@ -113,6 +113,11 @@ What came out differently from the plan, or was learned on the way:
 - Simulants pick a shell at random for each shot, pay for it, and wait as long as a player's pump. The game's simulant tick sometimes runs twice a frame, which halves that wait, as with every gun.
 - Now and then one PC draws a shard differently, when it passes very close to someone moving. Only the shooter's PC decides damage.
 - Cost with three players firing (30 bolts): at most about 3.3 ms a frame to move them, 0.5 ms to draw them.
+
+**After the first hands-on (2026-12-24):** "overall, fantastic work", with these changes:
+- The functions swapped places and got new names: the 1st is **Scatter** (the "normal shell" of this plan, 1 shell), the 2nd is **Ricochet** (its "explosive shell", 2 shells). The rest of the plan keeps the old names.
+- A flash of its own, a flat round burst facing the player. The Shotgun's is a cone 575 units long that comes out along the bolt, so the two were hard to tell apart. In the slots 0xD2A-0xD2D the game takes a 32-high texture as 64 high, so the flash's vertical texture coordinates are doubled.
+- A sound of its own: the Shotgun's blast at a higher pitch (`pd_shred_pitch`; Ricochet's is 15% lower than Scatter's) with an energy gun's shot over it (`pd_shred_sound`: 0 none, 1 the Laser, 2 the Mauler, 3 the Phoenix, 4 the Callisto). Both are each player's own, in F8.
 
 ## Steps
 

@@ -18,9 +18,9 @@
 #      first person             0x2A8 (0x386)     0x2A9 (0xA28)
 #      third person, pickup     0x2AA (0x359)     0x2AB (0x85A)    0x116 (a solo-only object)
 #    Its texture is slot 0xD28 (like the Shotgun's 0x15C9: 1024 x 1024).
-# 3. Blue muzzle flashes: the Shotgun's flash textures turned blue, 0xD29 for the third person
-#    (0x96A) and 0xD2A-0xD2D for the first person's four petals (0x3AD, 0x3AB, 0x3AC, 0x3AE);
-#    the N64 copies point at them, at the Shredder's own muzzle.
+# 3. The muzzle flash: a flat, round, blue burst (`burst`), 0xD29 for the third person (in a slot
+#    like 0x96A) and 0xD2A-0xD2D for its four quarters in the first person (like 0x3AD, 0x3AB,
+#    0x3AC, 0x3AE); the N64 copies point at them, at the Shredder's own muzzle.
 #
 # Files whose names start with tex_ go into the override folder (assets\DataFiles\override);
 # nothing that is there already is touched (the Carom LX's old files stay too).
@@ -105,29 +105,71 @@ FP = dict(glb='shredder_fp.glb', n64=0x386, mesh=0xA28, new_n64=0x2A8, new_mesh=
 TP = dict(glb='shredder_tp.glb', n64=0x359, mesh=0x85A, new_n64=0x2AA, new_mesh=0x2AB)
 GUN_SLOT, GUN_DONOR = 0xD28, 0x15C9
 TP_FLASH, PETALS = (0x96A, 0xD29), {0x3AD: 0xD2A, 0x3AB: 0xD2B, 0x3AC: 0xD2C, 0x3AE: 0xD2D}
-FLASH_PART = 90
+TP_FLASH_SIZE = (130, 130, 130)  # the Shotgun's is longer than wide: 180, 138, 142
 MUZZLE_AHEAD = 33  # how much further forward than the Shotgun's our muzzle is, in N64 units (1/10 of the mesh's)
 
 
 def tool(script, *args): subprocess.run([sys.executable, '-I', os.path.join(HERE, script), *map(str, args)], check=True)
 
 
+# The first person's flash: four squares side by side, one for each quarter of the burst.
+# For each: its texture, the way it lies from the middle (x, y), and the corner of its texture
+# that is in the middle (0 = the first texel, 1 = the last), as in the Shotgun's four petals.
+QUARTERS = [(0xD2A, (1, -1), (1, 1)), (0xD2B, (1, 1), (1, 0)), (0xD2C, (-1, 1), (0, 0)), (0xD2D, (-1, -1), (0, 1))]
+FLASH_VERTICES = 0x2F00   # in the first person's N64 file: 16 of 12 bytes (x y z, 2 flags, s t)
+FLASH_RADIUS = 88         # N64 units: a little wider than the gun's front, so it shows around it
+
+
+def burst(x, y):
+    """The burst's picture at x, y (-1 to 1): a white-hot middle, short uneven rays, a thin ring
+    (a small copy of the energy waves) and a soft glow."""
+    r, angle = np.hypot(x, y), np.arctan2(y, x)
+    # The rays: a direction, a length and a width each.
+    rays = np.zeros_like(r)
+    for at, length, width in ((0.35, 0.95, 0.10), (1.20, 0.70, 0.13), (1.95, 0.90, 0.09), (2.85, 0.75, 0.12),
+                              (-2.65, 0.95, 0.10), (-1.85, 0.68, 0.14), (-1.15, 0.92, 0.09), (-0.40, 0.72, 0.12)):
+        off = np.abs(np.angle(np.exp(1j * (angle - at))))          # how far from the ray's direction
+        side = off * np.maximum(r, 0.05) / (width * np.clip(1 - r / length, 1e-3, 1))
+        rays = np.maximum(rays, np.clip(1 - side, 0, 1) * np.clip(1.4 * (1 - r / length), 0, 1))
+    core = np.exp(-(r / 0.24) ** 2)
+    ring_ = np.exp(-((r - 0.58) / 0.045) ** 2) * 0.42
+    glow = np.clip(1 - r, 0, 1) ** 2 * 0.42
+    alpha = np.clip(core + rays * 0.9 + ring_ + glow, 0, 1) * (1 - smooth(0.88, 1.0, r))
+    return np.dstack([blend(np.clip(core * 1.3 + rays * 0.75 + ring_ * 0.4, 0, 1)), alpha])
+
+
 def make_flashes(work, out):
-    unpack = os.path.join(HERE, 'pdunpack', 'pdunpack.exe')
-    pairs = [TP_FLASH, *PETALS.items()]
-    ids = ','.join(f'{old:X}' for old, _ in pairs)
-    subprocess.run([unpack, 'tex', RAW, ids, work], check=True)
-    tool('textures.py', RAW, work, work, ids)
-    for old, new in pairs:
-        w, h, data = read_png(os.path.join(work, f'tex_{old:04X}.png'))
-        image = np.frombuffer(bytes(data), np.uint8).reshape(h, w, 4) / 255.0
-        bright = image[..., :3].max(-1)
-        # its brightness decides the colour: white-hot where it was yellow-white, blue elsewhere
-        heat = np.clip(image[..., :3].min(-1) * 1.4, 0, 1)
-        blue = blend(heat) * bright[..., None]
-        png = os.path.join(work, f'shredder_{new:04X}.png')
-        save(png, np.dstack([blue, image[..., 3]]))
-        pack(new, png, old, out)
+    # The third person's: the whole burst, in the middle of its picture as the Shotgun's is.
+    y, x = np.mgrid[0:256, 0:256]
+    png = os.path.join(work, f'shredder_{TP_FLASH[1]:04X}.png')
+    save(png, burst((x + 0.5) / 128 - 1, (y + 0.5) / 128 - 1))
+    pack(TP_FLASH[1], png, TP_FLASH[0], out)
+    donors = {new: old for old, new in PETALS.items()}
+    v, u = np.mgrid[0:32, 0:32]
+    for slot, (qx, qy), (mid_u, mid_v) in QUARTERS:
+        # how far each texel is from the texture's corner that lies in the middle, 0 to 1
+        across, along = np.abs(u - mid_u * 31) / 31, np.abs(v - mid_v * 31) / 31
+        png = os.path.join(work, f'shredder_{slot:04X}.png')
+        save(png, burst(across * qx, along * qy))
+        pack(slot, png, donors[slot], out)
+
+
+def flat_flash(path):
+    """The Shotgun's four petals make a cone 575 units long, out of the muzzle: along the bolt, so
+    the two were hard to tell apart. Ours are four squares that make one flat burst at the muzzle."""
+    d = bytearray(open(path, 'rb').read())
+    for i, (_, (qx, qy), (mid_u, mid_v)) in enumerate(QUARTERS):
+        # Each petal's vertices: the middle, the outer corner, its end on the y axis or the x
+        # axis, its end on the other. Which is which is read from where they are.
+        for k in range(4):
+            o = FLASH_VERTICES + (i * 4 + k) * 12
+            x, y, z = struct.unpack_from('>3h', d, o)
+            out_x, out_y = int(abs(x) > 5), int(abs(y) > 5)
+            s = 992 * abs(mid_u - out_x)
+            t = 1984 * abs(mid_v - out_y)  # twice: the game takes these slots' height as 64, not 32
+            struct.pack_into('>3h', d, o, out_x * qx * FLASH_RADIUS, out_y * qy * FLASH_RADIUS, MUZZLE_AHEAD + 4)
+            struct.pack_into('>2h', d, o + 8, s, t)
+    open(path, 'wb').write(d)
 
 
 def blue_first_person_flash(path):
@@ -165,6 +207,7 @@ def blue_third_person_flash(path):
                 struct.pack_into('>i', d, u32(node + 24) - base, TP_FLASH[1])
                 x, y, z = struct.unpack_from('>3f', d, node)
                 struct.pack_into('>3f', d, node, x - MUZZLE_AHEAD, y, z)
+                struct.pack_into('>3f', d, node + 12, *TP_FLASH_SIZE)
                 done = True
             if u32(o + 0x14): stack.append(u32(o + 0x14))
             p = u32(o + 0x0C)
@@ -184,7 +227,7 @@ def make_model(work, out, blender, quick, bake):
         tool('glb2xbla.py', os.path.join(model, d['glb']), '--template-n64', file(d['n64']), '--template-mesh', file(d['mesh']),
              '--mesh-id', f'{d["new_mesh"]:X}', '--file-id', f'{d["new_n64"]:X}', '-o', out)
     fp, tp = (os.path.join(out, f'file_{d["new_n64"]:04X}.bin') for d in (FP, TP))
-    tool('patch_model.py', fp, fp, '--offset', FLASH_PART, 0, 0, MUZZLE_AHEAD)
+    flat_flash(fp)
     blue_first_person_flash(fp)
     blue_third_person_flash(tp)
     # The third person's picture is the same one: no second texture to load.

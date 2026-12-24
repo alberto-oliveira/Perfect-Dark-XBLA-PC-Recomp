@@ -1,8 +1,9 @@
 # Scenario "shred-base" (the Shredder's Shotgun side, src/pd_shredder.h): 2 copies, no simulants,
 # -ExtraArgs pd_file_override. Runs after lobby-host.txt, Felicity's corridor.
-#   (1) Explosive Shell: two shells a shot (9, 7, 5, 3, 1), then the trigger reloads.
-#   (2) Normal Shell: one shell a shot.
-#   (3) a direct hit of each on the client: 4.5 and 3.
+#   (1) Scatter: one shell a shot.
+#   (2) Ricochet: two shells a shot (9, 7, 5, 3, 1), then the trigger reloads.
+#   (3) the client's own shots: Scatter costs one shell, Ricochet two.
+#   (4) a direct Ricochet hit on the client: 4.5 (Scatter's is in shred-split).
 # Read the [shred] lines ("shells in the clip") and the pictures.
 
 cvar pd_temp_shred_log true
@@ -20,27 +21,15 @@ equip 0x52
 look 300 -25                 # at an angle: square at a wall, the bolt comes straight back
 wait 2500
 shot sb-1-held
-log shred-base: (1) Explosive Shell
+log shred-base: (1) Scatter
 trig 0 255 100
-wait 60
-shot sb-1-fired
 wait 1500
 trig 0 255 100
-wait 400
-shot sb-1-pump
-wait 1200
-trig 0 255 100
-wait 1600
-trig 0 255 100
-wait 1600
-shot sb-1-one-left
-log shred-base: one shell left, the trigger must reload
-trig 0 255 100
-wait 900
-shot sb-1-reloading
-wait 7000
-shot sb-1-reloaded
-log shred-base: (2) Normal Shell
+wait 1500
+shot sb-1-two-fired
+btn x
+wait 5000
+log shred-base: (2) Ricochet
 btn rb
 wait 1500
 shot sb-2-function
@@ -49,21 +38,26 @@ wait 60
 shot sb-2-fired
 wait 1500
 trig 0 255 100
-wait 2000
-shot sb-2-two-fired
-log shred-base: (3) direct hits
+wait 1500
+trig 0 255 100
+wait 1600
+trig 0 255 100
+wait 1600
+shot sb-2-one-left
+log shred-base: one shell left, the trigger must reload
+trig 0 255 100
+wait 7000
+shot sb-2-reloaded
+log shred-base: (3) the client's shells
+signal client
+waitsignal clientdone 1 60
+log shred-base: (4) a direct hit
 tp -1272 -20 -1035 270
 wait 300
 face Zqclient
 wait 400
-shot sb-3-aim
-trig 0 255 100               # Normal: 3
+trig 0 255 100               # Ricochet: 4.5
 wait 2500
-pos normalhit
-btn rb
-wait 1500
-trig 0 255 100               # Explosive: 4.5
-wait 2500
-pos explosivehit
+pos ricochethit
 signal done
 log shred-base: END

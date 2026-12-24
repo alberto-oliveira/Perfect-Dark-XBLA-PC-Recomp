@@ -1,4 +1,4 @@
-# Scenario "shred-bounce" (the Explosive Shell's ricochets): 3 copies, no simulants, -ExtraArgs
+# Scenario "shred-bounce" (Ricochet's bolts): 3 copies, no simulants, -ExtraArgs
 # pd_file_override. Runs after lobby-host.txt, the Atrium's courtyard.
 #   (1) three shots with no one in the way: every PC must log the same surfaces, each bounce's
 #       energy x0.75, at most 8 bounces.
@@ -30,6 +30,8 @@ equip 0x52
 cvar pd_temp_shred_log true
 look 225 -4
 wait 2500
+btn rb                       # Ricochet
+wait 1500
 log shred-bounce: (1)
 trig 0 255 100
 wait 1800

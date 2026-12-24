@@ -37,7 +37,9 @@ wait 9000
 give 0x52
 equip 0x52
 wait 2500
-log shred-reload: Shredder, one Explosive Shell, then the reload button
+btn rb                       # Ricochet
+wait 1500
+log shred-reload: Shredder, one Ricochet shot, then the reload button
 trig 0 255 100
 wait 1500
 btn x

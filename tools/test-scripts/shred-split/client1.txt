@@ -12,8 +12,6 @@ waitsignal stand 1 60
 tp 500 50 -700 90
 wait 500
 signal standing-{copy}
-wait 1000
-btn rb
 waitsignal all 1 60
 look 170 10
 trig 0 255 7000

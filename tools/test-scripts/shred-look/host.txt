@@ -32,6 +32,8 @@ cvar pd_shred_split_damage 0
 cvar pd_temp_shred_slow 10
 look 225 -4
 wait 2500
+btn rb                       # Ricochet
+wait 1500
 cvar pd_shred_beam_look 0
 signal look0
 wait 300
@@ -78,7 +80,7 @@ wait 120
 shot sl-look2-4
 wait 2500
 cvar pd_shred_beam_look 1
-btn rb                       # the Normal Shell: the split
+btn rb                       # Scatter: the split
 wait 1500
 signal split
 wait 300
