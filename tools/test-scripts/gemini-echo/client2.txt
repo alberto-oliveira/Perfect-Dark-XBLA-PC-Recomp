@@ -1,0 +1,13 @@
+# Scenario "gemini-echo", client 2: the other bound player, out of the way. Runs after
+# lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+tp -1431 -620 180 0
+signal placed-{copy}
+waitsignal hurt1 1 60
+cvar pd_temp_gemini_hurt 0.5 # client 1 must get 0.25
+waitsignal done 1 120
+log gemini-echo: END
