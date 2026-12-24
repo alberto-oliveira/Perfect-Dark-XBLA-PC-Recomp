@@ -2,7 +2,8 @@
 # simulants. Runs after lobby-host.txt, Felicity. Bonds are made with pd_temp_gemini_bind.
 #   (1) shock 4: client 1 dies; client 2 gets half of the 8 at once, the shock half a second
 #       later, and dies of it. The kill is the host's.
-#   (2) Self-Bind's rule: the host, bound to client 2, dies of an echo: the kill is client 2's.
+#   (2) Self-Bind with echoes to its owner (pd_gemini_self_echo 50; off by default): the host,
+#       bound to client 2, dies of an echo: the kill is client 2's.
 #   (3) snap 600: client 2 teleports away; the bond snaps on every PC.
 #   (4) client 2 has a shield of 1, client 1 takes 3: the echo of 1.5 takes the shield, then 0.5 health.
 #   (5) client 2's game is closed mid-bond: the bond ends on the others.
@@ -29,6 +30,7 @@ cvar pd_temp_gemini_kills true
 waitsignal back {clients} 40
 wait 4000
 log gemini-rules: (2) the owner dies of an echo
+cvar pd_gemini_self_echo 50
 cvar pd_temp_gemini_hurt 7.5
 wait 300
 cvar pd_temp_gemini_bind Zqhost,Zqclient2

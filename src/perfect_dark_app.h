@@ -7442,12 +7442,14 @@ class PerfectDarkApp : public rex::ReXApp {
     namespace gm = pd::gemini;
     gm::Hud hud;
     std::string note;
+    float flash = 0.0f;
     {
       std::lock_guard<std::mutex> lock(gm::g_hud_mutex);
       hud = gm::g_hud;
       if (gm::g_hud_note60 > 0.0f) note = gm::g_hud_note;
+      flash = gm::g_hud_flash;
     }
-    if (hud.text.empty() && note.empty()) return;
+    if (hud.text.empty() && note.empty() && flash <= 0.0f) return;
     ImGuiIO& io = ImGui::GetIO();
     const PictureRect pic = PicturePixels(io);
     const float scale = pic.h / 720.0f;
@@ -7455,6 +7457,15 @@ class PerfectDarkApp : public rex::ReXApp {
     ImDrawList* draw = ImGui::GetForegroundDrawList();
     const ImU32 amber = IM_COL32(255, 170, 50, 240), cyan = IM_COL32(70, 205, 255, 240);
     const ImU32 pale = IM_COL32(245, 238, 250, 255), dusk = IM_COL32(26, 16, 32, 190);
+    if (flash > 0.0f) {  // an echo or a shock hit this player: the edges light up, amber and cyan
+      const int alpha = int(150.0f * std::min(1.0f, flash));
+      const float reach = pic.w * 0.22f;
+      const ImU32 left = IM_COL32(255, 154, 32, alpha), left0 = IM_COL32(255, 154, 32, 0);
+      const ImU32 right = IM_COL32(48, 200, 255, alpha), right0 = IM_COL32(48, 200, 255, 0);
+      draw->AddRectFilledMultiColor(ImVec2(pic.x, pic.y), ImVec2(pic.x + reach, pic.y + pic.h), left, left0, left0, left);
+      draw->AddRectFilledMultiColor(ImVec2(pic.x + pic.w - reach, pic.y), ImVec2(pic.x + pic.w, pic.y + pic.h), right0,
+                                    right, right, right0);
+    }
     // Below the Chronos and Phantom boxes' line (90), so they can show at the same time.
     float y = pic.y + 134.0f * scale;
     const auto box = [&](const std::string& text, float size, float stretch) {
@@ -7484,6 +7495,7 @@ class PerfectDarkApp : public rex::ReXApp {
     };
     if (!hud.text.empty()) {
       box(hud.text + "   " + std::to_string(int(std::ceil(hud.seconds))) + " s", (hud.danger ? 24.0f : 18.0f) * scale, hud.stretch);
+      if (!hud.detail.empty()) box(hud.detail, 15.0f * scale, -1.0f);
     }
     if (!note.empty()) box(note, 18.0f * scale, -1.0f);
   }

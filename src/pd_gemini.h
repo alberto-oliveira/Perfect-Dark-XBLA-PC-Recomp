@@ -6,7 +6,15 @@
 // runs down the cord between them and hits the other.
 //
 //   1st function, Bind:      the first hit marks an enemy, a hit on another one ties the two.
-//   2nd function, Self-Bind: one hit ties the enemy to the shooter, both ways.
+//   2nd function, Self-Bind: one hit ties the enemy to the shooter.
+//
+// The two kinds of bond (each rule below is a host setting):
+//   - A BIND's two fighters can't hurt each other while it lasts (pair_immune): each can die
+//     through the other, so they are better off protecting one another.
+//   - A SELF-BIND favours its owner: the partner can't hurt them (self_immune), nothing that
+//     hurts the partner reaches them (self_echo, self_shock), and hurting the partner gives
+//     them a shield (self_leech). The partner still gets a share of whatever hurts the owner.
+//     Its price: it is shorter (self_seconds), and the partner can run to snap it.
 //
 // Who does what (online every player's health lives on their own PC, and the simulants' on
 // the host):
@@ -56,6 +64,7 @@ constexpr uint32_t kPlayerHealth = 228;   // f32 player->bondhealth (1 = full)
 constexpr float kFullHealth = 8.0f;       // a full health, in damage
 constexpr float kSmallest = 0.01f;        // a smaller drop is rounding, not damage
 constexpr float kShock60 = 36.0f;         // the shock's way down the cord, 60ths of a second (0.6 s)
+constexpr float kPulse60 = 18.0f;         // an echo's bead on its way down the cord
 constexpr float kGrace60 = 90.0f;         // how much longer than its owner the other PCs keep a bond
 
 // Texts of solo-only items, replaced at startup.
@@ -84,18 +93,26 @@ struct Rules {
   float damage = 0.5f;     // a direct hit's damage
   int fire_rate = 100;     // %
   int pickup_cells = 1;    // twin cells (one = a clip of two shots) in a pickup
+  int pair_immune = 1;     // Bind: the two can't hurt each other
+  int self_immune = 1;     // Self-Bind: the partner can't hurt the owner
+  int self_leech = 50;     // Self-Bind: the shield the owner gets, % of the damage they do to the partner
+  int self_echo = 0;       // Self-Bind: how much of the partner's damage reaches the owner, %
+  float self_shock = 0.0f; // Self-Bind: the shock's damage to the owner when the partner dies
+  int self_seconds = 10;   // Self-Bind: how long it lasts
 };
 inline bool operator==(const Rules& a, const Rules& b) { return std::memcmp(&a, &b, sizeof(Rules)) == 0; }
 inline bool operator!=(const Rules& a, const Rules& b) { return !(a == b); }
 inline Rules g_rules;
 
-// The host blob: [version], then u16s (big-endian) in the order of Rules; damage x100.
+// The host blob: [version], then u16s (big-endian) in the order of Rules; damages x100.
 constexpr uint32_t kBlobKey = 0x47454D49;  // "GEMI"
-constexpr uint8_t kBlobVersion = 1;
-constexpr int kBlobValues = 8;
+constexpr uint8_t kBlobVersion = 2;
+constexpr int kBlobValues = 14;
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
   const int values[kBlobValues] = {r.share_pct, r.seconds, r.mark_seconds, r.snap, int(r.shock * 100.0f + 0.5f),
-                                   int(r.damage * 100.0f + 0.5f), r.fire_rate, r.pickup_cells};
+                                   int(r.damage * 100.0f + 0.5f), r.fire_rate, r.pickup_cells,
+                                   r.pair_immune, r.self_immune, r.self_leech, r.self_echo,
+                                   int(r.self_shock * 100.0f + 0.5f), r.self_seconds};
   std::vector<uint8_t> blob{kBlobVersion};
   for (const int v : values) {
     const int u = std::clamp(v, 0, 0xFFFF);
@@ -107,7 +124,8 @@ inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
 inline bool DecodeBlob(const std::vector<uint8_t>& blob, Rules* r) {
   if (blob.size() < 1 + kBlobValues * 2 || blob[0] != kBlobVersion) return false;
   const auto at = [&](int i) { return int(blob[1 + i * 2] << 8 | blob[2 + i * 2]); };
-  *r = {at(0), at(1), at(2), at(3), float(at(4)) / 100.0f, float(at(5)) / 100.0f, at(6), at(7)};
+  *r = {at(0), at(1), at(2), at(3), float(at(4)) / 100.0f, float(at(5)) / 100.0f, at(6), at(7),
+        at(8), at(9), at(10), at(11), float(at(12)) / 100.0f, at(13)};
   return true;
 }
 
@@ -199,8 +217,11 @@ struct Bond {
   std::string dead;       // empty = both live
   float shock60 = 0.0f;   // how long it has been travelling
   pl::Vec from{};         // where the dead one fell (they may respawn before it arrives)
-  float pulse60 = 0.0f;   // the last echo's flash on the cord, 60ths left
+  // The last echo (or the shield the owner drew): a bright bead runs down the cord.
+  float pulse60 = 0.0f;   // 60ths left
+  bool pulse_to_a = false;
 
+  bool Self() const { return owner == a; }  // a Self-Bind: its owner is one of the two
   bool Has(const std::string& who) const { return who == a || who == b; }
   const std::string& Other(const std::string& who) const { return who == a ? b : a; }
   // Whose kill it is when this bond kills `victim`: its owner's; an owner dying of their own
@@ -231,6 +252,16 @@ struct Hit {
 inline std::vector<Hit> g_hits;
 inline bool g_dealing = false;  // an echo or a shock is being dealt (PdGeminiDamage)
 
+// Who last hurt a bound fighter, noted on the PC that runs them just before the damage lands:
+// a drop seen within kBlame60 of it is theirs (the shield a Self-Bind gives its owner).
+struct Blame {
+  std::string attacker;
+  float at60 = 0.0f;  // g_clock60 then
+};
+constexpr float kBlame60 = 10.0f;
+inline std::map<std::string, Blame> g_blame;  // by victim
+constexpr float kMostShield = 8.0f;           // a full shield
+
 // ---- The lives this PC runs ----------------------------------------------------------
 struct Life {
   uint32_t chr = 0;     // whose reading this is (another chr = start afresh)
@@ -250,24 +281,60 @@ struct Tint {
 };
 inline std::map<uint32_t, Tint> g_tints;  // by chr: set each frame, used by PdHookCustomObjectColour
 
-// The cord: two strands twisting round each other, drawn as short beams (main.cpp
-// PdGeminiRenderCords). The pool holds every strand's pieces; a piece's place in it says
-// which strand it belongs to, for its colour (PdHookRicoBeamColour).
-constexpr int kPieces = 14;                 // per strand
-constexpr int kCords = 6;                   // drawn at once
+// Everything Gemini draws is made of short beams of our own (main.cpp PdGeminiRender): the
+// cords, its shots, the shock. The pool is filled again for each picture; a beam's place in it
+// says how PdHookRicoBeamColour paints it.
 constexpr uint32_t kBeamSize = 44;          // struct beam (pd_ricochet.h)
-constexpr int kBeams = kCords * kPieces * 2;
+constexpr int kBeams = 480;                 // in one picture; past that nothing more is drawn
+constexpr int kPiecesMost = 80;             // of one strand
+struct Paint {
+  uint32_t colour = 0;
+  uint8_t alpha = 255;
+  uint8_t width = 100;                      // % of the Laser's beam
+};
 inline uint32_t g_beam_pool = 0;
-inline uint8_t g_beam_width[kBeams] = {};   // % of the Laser's beam
+inline Paint g_paint[kBeams];
 inline uint32_t BeamAt(int i) { return g_beam_pool + uint32_t(i) * kBeamSize; }
 inline bool IsBeam(uint32_t beam) { return g_beam_pool && beam >= g_beam_pool && beam < BeamAt(kBeams); }
-inline int BeamIndex(uint32_t beam) { return int((beam - g_beam_pool) / kBeamSize); }
-inline uint32_t BeamColour(int i) { return i % 2 ? kCyan : kAmber; }  // the strands' pieces alternate
-inline float g_clock60 = 0.0f;              // turns the twist
+inline const Paint& PaintOf(uint32_t beam) { return g_paint[(beam - g_beam_pool) / kBeamSize]; }
+inline float g_clock60 = 0.0f;              // real time: turns the twist
+inline int g_cord_opacity = 45;             // % (pd_gemini_cord, this PC's own setting)
+
+// A shot of Gemini's: two sparks, amber and cyan, wind round each other from the muzzle to
+// where it hit, leave a fading trail, and open into a ring there. The game makes a tracer beam
+// for every shot it shows (anyone's, on every PC): PdHookRicoBeamCreate notes its two ends
+// here, and PdHookRicoBeamColour hides the game's own.
+struct Shot {
+  pl::Vec from{}, to{};
+  float age60 = 0.0f;
+};
+constexpr size_t kShotsMost = 8;
+constexpr float kShotSpeed = 110.0f;        // units a 60th
+constexpr float kShotFlight60 = 9.0f;       // but never longer than this on its way
+constexpr float kShotFade60 = 20.0f;        // the trail and the ring after it arrived
+inline std::vector<Shot> g_shots;
+inline void NoteShot(const pl::Vec& from, const pl::Vec& to) {
+  for (const Shot& s : g_shots) {           // one shot fills two beams (its hand's, its fireslot's)
+    if (s.age60 < 1.0f && std::abs(s.to.x - to.x) + std::abs(s.to.y - to.y) + std::abs(s.to.z - to.z) < 5.0f) return;
+  }
+  if (g_shots.size() >= kShotsMost) g_shots.erase(g_shots.begin());
+  g_shots.push_back({from, to});
+}
+
+// Rings bursting out of a fighter: where a shock starts (small) and where it arrives (big).
+struct Burst {
+  std::string who;                          // follows them; empty = stays at `at`
+  pl::Vec at{};
+  bool big = false;
+  float age60 = 0.0f;
+};
+constexpr float kBurst60 = 36.0f;
+inline std::vector<Burst> g_bursts;
 
 // The HUD box (perfect_dark_app.h DrawGemini), written by the game thread each frame.
 struct Hud {
   std::string text;       // empty = no box
+  std::string detail;     // under it, small: what this bond means for this player
   float seconds = 0.0f;
   float stretch = -1.0f;  // how close the bond is to snapping, 0-1; -1 = no bar
   bool danger = false;    // this PC's player is one of the bound
@@ -276,6 +343,13 @@ inline std::mutex g_hud_mutex;
 inline Hud g_hud;
 inline std::string g_hud_note;        // for a moment under the box ("THE BOND SNAPPED")
 inline float g_hud_note60 = 0.0f;
+// The picture's edges light up (left amber, right cyan) when an echo or a shock hits this PC's
+// player: 1 = full, fades out.
+inline float g_hud_flash = 0.0f;
+inline void Flash(float strength) {
+  std::lock_guard lock(g_hud_mutex);
+  g_hud_flash = std::max(g_hud_flash, strength);
+}
 inline void Note(const std::string& text) {
   std::lock_guard lock(g_hud_mutex);
   g_hud_note = text;
@@ -288,13 +362,16 @@ inline void Reset() {
   g_lives.clear();
   g_hits.clear();
   g_tints.clear();
+  g_blame.clear();
+  g_shots.clear();
+  g_bursts.clear();
   std::lock_guard lock(g_hud_mutex);
   g_hud = {};
-  g_hud_note60 = 0.0f;
+  g_hud_note60 = g_hud_flash = 0.0f;
 }
 
 // ---- Messages ------------------------------------------------------------------------
-enum Kind : uint8_t { kBond = 1, kEcho = 2, kMark = 3, kEnd = 4, kDeath = 5 };
+enum Kind : uint8_t { kBond = 1, kEcho = 2, kMark = 3, kEnd = 4, kDeath = 5, kLeech = 6 };
 enum Why : uint16_t { kTimeUp = 0, kSnapped = 1, kGone = 2 };  // an End's `number`
 
 struct Message {
@@ -303,8 +380,9 @@ struct Message {
   std::string owner;      // the bond's (or mark's) owner
   std::string a, b;       // Bond: the two fighters. Echo: a = who was hurt, b = who gets the echo.
                           // Mark: a = who. Death: a = who died, b = the other
-  uint16_t number = 0;    // Echo: its number, counted by the PC that runs `a`. End: why
-  float value = 0.0f;     // Bond, Mark: seconds. Echo: the damage
+                          // Leech: a = who was hurt (the partner), b = who gets the shield (the owner)
+  uint16_t number = 0;    // Echo, Leech: its number, counted by the PC that runs `a`. End: why
+  float value = 0.0f;     // Bond, Mark: seconds. Echo: the damage. Leech: the shield
 };
 
 inline std::vector<uint8_t> Encode(const Message& m) {

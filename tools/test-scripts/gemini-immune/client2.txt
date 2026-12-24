@@ -1,0 +1,14 @@
+# Scenario "gemini-immune", client 2: owns the Bind of (1) and (2). Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+tp -1055 -150 -955 90
+signal placed-{copy}
+waitsignal pair1 1 60
+cvar pd_temp_gemini_bind Zqhost,Zqclient
+waitsignal pair2 1 60
+cvar pd_temp_gemini_bind Zqhost,Zqclient
+waitsignal done 1 150
+log gemini-immune: END

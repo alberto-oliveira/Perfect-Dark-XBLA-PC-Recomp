@@ -114,6 +114,8 @@ bool PdPhantomBotInvLocked(const uint8_t* base, uint32_t chr);
 uint32_t PdPhantomWalkTypes(uint8_t* base, uint32_t types);
 void PdPhantomDeathRecord(uint8_t* base, int32_t attacker, int32_t victim);
 double PdPhantomDamage(uint8_t* base, uint32_t chr, uint32_t gset, uint32_t attacker_prop, double damage);
+bool PdGeminiStops(const uint8_t* base, int attacker, int victim);
+double PdGeminiImmune(const uint8_t* base, uint32_t chr, uint32_t attacker_prop, double damage);
 bool PdPhantomBlastImmune(const uint8_t* base, uint32_t chr);
 int32_t PdPhantomAlpha(const uint8_t* base, uint32_t chr, int32_t alpha);
 bool PdPhantomOnRadar(const uint8_t* base, uint32_t chr);
@@ -1261,9 +1263,13 @@ void PdHookRicoHandBeamsDone() {
 }
 
 // beam_create (sub_82182130) after its stack frame (r3 = the beam being filled):
-// noted as a Ricochet Laser or a Slow Gun beam, or no longer one.
-void PdHookRicoBeamCreate(PPCRegister& r3) {
+// noted as a Ricochet Laser or a Slow Gun beam, or no longer one. A Gemini shot's beam (r4 =
+// the weapon, r5/r6 = its two ends) becomes a shot of our own to draw (pd_gemini.h NoteShot).
+void PdHookRicoBeamCreate(PPCRegister& r3, PPCRegister& r4, PPCRegister& r5, PPCRegister& r6) {
   namespace rico = pd::ricochet;
+  if (r4.u32 == pd::gemini::kWeapon) {
+    pd::gemini::NoteShot(pd::player::LoadVec(HookBase(), r5.u32), pd::player::LoadVec(HookBase(), r6.u32));
+  }
   pd::slow::NoteBeam(r3.u32);
   pd::cham::NoteBeam(r3.u32);
   pd::phantom::NoteTracer(r3.u32);
@@ -1305,15 +1311,20 @@ void PdHookRicoBeamColour(PPCRegister& r25, PPCRegister& r29, PPCRegister& f29) 
     f29.f64 = f29.f64 * double(dr::kPulseWidth) / 100.0;
     return;
   }
-  // Gemini's cord (pd_gemini.h): an amber and a cyan strand.
+  // What Gemini draws (pd_gemini.h): each piece with its own colour, width and transparency.
   if (pd::gemini::IsBeam(r29.u32)) {
-    const int i = pd::gemini::BeamIndex(r29.u32);
-    const uint32_t colour = pd::gemini::BeamColour(i);
-    base[r25.u32] = uint8_t(colour >> 16);
-    base[r25.u32 + 1] = uint8_t(colour >> 8);
-    base[r25.u32 + 2] = uint8_t(colour);
-    base[r25.u32 + 3] = 0xFF;
-    f29.f64 = f29.f64 * double(pd::gemini::g_beam_width[i]) / 100.0;
+    const pd::gemini::Paint& paint = pd::gemini::PaintOf(r29.u32);
+    base[r25.u32] = uint8_t(paint.colour >> 16);
+    base[r25.u32 + 1] = uint8_t(paint.colour >> 8);
+    base[r25.u32 + 2] = uint8_t(paint.colour);
+    base[r25.u32 + 3] = paint.alpha;
+    f29.f64 = f29.f64 * double(paint.width) / 100.0;
+    return;
+  }
+  // The game's own tracer of a Gemini shot: not seen, the twin sparks stand for it.
+  if (base[r29.u32 + rico::kBeamWeapon] == pd::gemini::kWeapon) {
+    base[r25.u32 + 3] = 0;
+    f29.f64 = f29.f64 * 0.01;
     return;
   }
   // A Phantom orb's ray (pd_phantom.h, "The ray"): the Phantom's cyan, opaque, and wide.
@@ -1375,6 +1386,7 @@ void PdHookCustomPower(PPCRegister& r3, PPCRegister& r6, PPCRegister& r7, PPCReg
   f1.f64 = PdCustomPower(HookBase(), r6.u32, f1.f64);
   PdSimsNoteDamage(HookBase(), r3.u32, r7.u32);
   f1.f64 = PdPhantomDamage(HookBase(), r3.u32, r6.u32, r7.u32, f1.f64);  // Exorcise; a ghost's punch
+  f1.f64 = PdGeminiImmune(HookBase(), r3.u32, r7.u32, f1.f64);  // fighters a Gemini bond makes immune
 }
 
 // shot_calculate_hits (sub_821FBAA8) on a Laser Stream's path, just after it loaded the
@@ -1396,7 +1408,11 @@ void PdHookSlowHitSend(PPCRegister& r3, PPCRegister& r4, PPCRegister& r9, PPCReg
 
 // The start of the player-hit function sub_821274A0 (r10 = the disarm flag, the blur
 // code at 87(r1)): a Slow Gun hit's mark is noted and cleared.
-void PdHookSlowHitEntry(PPCRegister& r1, PPCRegister& r3, PPCRegister& r4, PPCRegister& r10) {
+// f1/f2 = the damage to the shield / the health: none between fighters a Gemini bond makes
+// immune (the shooter's PC stops it too, but the message can't say 0: it arrives as 1/32).
+void PdHookSlowHitEntry(PPCRegister& r1, PPCRegister& r3, PPCRegister& r4, PPCRegister& r10, PPCRegister& f1,
+                        PPCRegister& f2) {
+  if (PdGeminiStops(HookBase(), int(r3.u32), int(r4.u32))) f1.f64 = f2.f64 = 0.0;
   uint32_t disarm = r10.u32;
   PdSlowHitEntry(HookBase(), r1.u32, &disarm, r3.u32, r4.u32);
   r10.u64 = disarm;

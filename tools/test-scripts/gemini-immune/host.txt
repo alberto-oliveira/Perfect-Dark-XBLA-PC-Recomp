@@ -1,0 +1,77 @@
+# Scenario "gemini-immune" (who can hurt whom in a Gemini bond, src/pd_gemini.h): 3 copies, no
+# simulants. Runs after lobby-host.txt, Felicity. Real gunfire (Falcon 2): the host and client 1
+# shoot each other; client 2 only owns the Bind.
+#   (1) Bind, host + client 1: the host's shot does nothing ("can't hurt").
+#   (2) the same with pd_gemini_pair_immune false: the shot hurts client 1, the echo the host.
+#   (3) Self-Bind, host -> client 1: the host's shot hurts client 1 and gives the host a shield of
+#       half of it, and no echo; client 1's shot does nothing; the host hurt by 1 = 0.5 to client 1.
+#   (4) client 1 dies: no shock to the host, the bond just ends.
+#   (5) the old Self-Bind by settings (no immunity, no shield, echo 50%, shock 2): client 1's shot
+#       hurts the host, client 1's damage echoes to the host.
+# Read the [gemini] lines of the three logs.
+
+cvar pd_gemini_seconds 6
+cvar pd_gemini_self_seconds 9
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 4000
+signal inmatch
+waitsignal placed {clients} 60
+tp -1272 -20 -1035 270
+give 2
+equip 2
+wait 2000
+log gemini-immune: (1) a Bind's two are immune
+signal pair1
+wait 700
+face Zqclient
+wait 200
+trig 0 255 100
+wait 6000
+log gemini-immune: (2) not immune
+cvar pd_gemini_pair_immune false
+wait 800
+signal pair2
+wait 700
+face Zqclient
+wait 200
+trig 0 255 100
+wait 6000
+log gemini-immune: (3) Self-Bind
+cvar pd_temp_gemini_bind Zqhost,Zqclient
+wait 700
+face Zqclient
+wait 200
+trig 0 255 100
+wait 900
+signal shoot3
+wait 1500
+cvar pd_temp_gemini_hurt 1
+wait 800
+signal hurt3
+wait 6500
+log gemini-immune: (4) the partner dies
+cvar pd_temp_gemini_bind Zqhost,Zqclient
+wait 700
+signal die4
+waitsignal back 1 40
+wait 4500
+log gemini-immune: (5) the old Self-Bind
+cvar pd_gemini_self_immune false
+cvar pd_gemini_self_leech 0
+cvar pd_gemini_self_echo 50
+cvar pd_gemini_self_shock 2
+wait 1000
+cvar pd_temp_gemini_bind Zqhost,Zqclient
+wait 700
+signal shoot5
+wait 1500
+signal hurt5
+wait 1200
+signal die5
+wait 2000
+signal done
+log gemini-immune: END

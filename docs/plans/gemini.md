@@ -56,6 +56,21 @@ New `src/pd_gemini.h` (rules, bond state, messages, commented for reading), tick
 - **Weapon entry** in `src/pd_custom_weapons.h`: number 0x47 (a solo key card), base and skeleton the **Phoenix** (7), function bit of weapon 45 (free).
 - **Settings** `pd_gemini_*` in `src/pd_weapon_settings.h` (so also in F8) and the release's `mod_settings.toml`; host values sent as a blob, as the other weapons do.
 
+## After the first hands-on (2026-12-23)
+
+The user's notes on the first version, and what came of them. Every rule is a host setting (F8).
+
+| Note | Now |
+|---|---|
+| Two bound enemies should be immune to each other, so they band together | `pd_gemini_pair_immune` (on): neither can hurt the other while bound |
+| Self-Bind harms its user too much | It is its own kind of bond. The partner can't hurt the owner (`pd_gemini_self_immune`, on), hurting the partner gives the owner a shield (`pd_gemini_self_leech`, 50% of the damage), and the partner's damage and death don't reach the owner (`pd_gemini_self_echo` 0%, `pd_gemini_self_shock` 0). What hurts the owner still reaches the partner. It lasts `pd_gemini_self_seconds` (10), and running still snaps it |
+| The body sags where the barrel starts | The shell and the horns now run level |
+| The shot looks like any gun's | Two sparks, amber and cyan, wind round each other, leave a trail, and open into a ring where they hit |
+| The cord hides too much | Thinner, tighter, see-through (`pd_gemini_cord`, 45%, each PC's own), and it starts below the bound player's own view |
+| The shock couldn't be seen | A bright surge through walls, rings where it starts and lands, the picture's edges light up, and a note in the HUD. An echo is a bead running down the cord |
+
+The first Self-Bind comes back with: immunity off, shield 0, their damage 50%, their shock 3.
+
 ## The model
 
 **Nothing to install.** Blender 5.2, already here, does modelling, baking and renders headless.

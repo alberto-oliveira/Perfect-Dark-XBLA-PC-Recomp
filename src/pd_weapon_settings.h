@@ -284,6 +284,13 @@ inline const std::vector<Section>& Sections() {
            {"pd_gemini_damage", "A direct hit's damage (8 = full health).", true, {"Hit damage", 0, 50, 0.25, ""}},
            {"pd_gemini_fire_rate", "How soon it fires again, %.", true, {"Fire rate", 10, 400, 10, "%"}},
            {"pd_gemini_pickup_cells", "Twin cells (two shots each) in a pickup.", true, {"Cells per pickup", 1, 3, 1, ""}},
+           {"pd_gemini_pair_immune", "Bind: true = the two bound fighters can't hurt each other while bound.", true, {"Bind: immune to each other"}},
+           {"pd_gemini_self_immune", "Self-Bind: true = the enemy tied to you can't hurt you.", true, {"Self-Bind: immune to them"}},
+           {"pd_gemini_self_leech", "Self-Bind: the shield you get for hurting the enemy tied to you, % of the damage (0 = none).", true, {"Self-Bind: shield gained", 0, 200, 5, "%"}},
+           {"pd_gemini_self_echo", "Self-Bind: how much of the damage they take also hits you, % (what hits you reaches them by \"Shared damage\").", true, {"Self-Bind: their damage to you", 0, 200, 5, "%"}},
+           {"pd_gemini_self_shock", "Self-Bind: the damage you take when they die (8 = full health).", true, {"Self-Bind: their death shock", 0, 50, 0.5, ""}},
+           {"pd_gemini_self_seconds", "How long a Self-Bind lasts, seconds.", true, {"Self-Bind time", 1, 300, 1, "s"}},
+           {"pd_gemini_cord", "How solid the cord between two bound fighters looks, % (only on this PC).", false, {"Cord opacity", 5, 100, 5, "%"}},
        }},
       // Not a weapon, but host settings of the same kind (src/pd_sims.h).
       {"Simulant behaviours",
