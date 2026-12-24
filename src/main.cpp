@@ -2659,11 +2659,14 @@ uint32_t ShredColour(float alpha) {
 uint32_t PdShredRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   namespace pl = pd::player;
   namespace sh = pd::shredder;
-  if (sh::g_bolts.empty() && sh::g_waves.empty()) return gdl;
+  // Holding the gun is enough to load its textures: they are there for the first shot.
+  const uint32_t player = pl::LoadU32(base, pl::kGVars + 1188);
+  const bool held = player && base[player + rico::kPlayerWeapon] == sh::kWeapon;
+  if (!held && sh::g_bolts.empty() && sh::g_waves.empty()) return gdl;
   const ShredTextures textures = ShredTexturesFor(base);
   if (!textures.bolt) return gdl;
   ShredWantTextures(ctx, base, textures);
-  const rico::Vec camera = RicoLoadVec(base, pl::LoadU32(base, pl::kGVars + 1188) + rico::kPlayerCamera);
+  const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
 
   std::vector<ShredQuad> quads;
   for (const sh::Wave& w : sh::g_waves) {
@@ -2686,7 +2689,7 @@ uint32_t PdShredRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   }
 
   for (const sh::Bolt& b : sh::g_bolts) {
-    const float length = sh::g_length * (b.shard ? sh::kShardLength : 1.0f);
+    float length = sh::g_length * (b.shard ? sh::kShardLength : 1.0f);
     const float width = sh::g_width * (b.shard ? sh::kShardWidth : 1.0f) * (0.6f + 0.4f * b.energy);
     const float alpha = 0.35f + 0.65f * b.energy;
     // From the head back along its path, one quad a stretch. `gone`: how far from the head the
@@ -2696,6 +2699,15 @@ uint32_t PdShredRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
     const float head_gone = gone;
     rico::Vec to = b.pos;
     quads.clear();
+    // A bolt just out of the muzzle hasn't room for all of it yet: the whole comet, shorter (cut
+    // off instead, its tail would end in a hard edge).
+    float flown = gone;
+    rico::Vec last = b.pos;
+    for (size_t i = b.path.size(); i-- > 0 && flown < length;) {
+      flown += rico::Length(last - b.path[i]);
+      last = b.path[i];
+    }
+    length = std::min(length, flown);
     for (size_t i = b.path.size(); i-- > 0 && gone < length;) {
       rico::Vec from = b.path[i];
       const float stretch = rico::Length(to - from);

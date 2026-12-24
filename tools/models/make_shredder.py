@@ -139,6 +139,12 @@ def blue_first_person_flash(path):
         if mark == 0xC0580004 and number in PETALS:
             struct.pack_into('>I', d, o + 4, PETALS[number])
             changed += 1
+    # The model's own texture list (12 bytes each, the number first) tells the game what to load.
+    count = struct.unpack_from('>h', d, 0x16)[0]
+    first = struct.unpack_from('>I', d, 0x18)[0] - 0x05000000
+    for o in range(first, first + count * 12, 12):
+        number = struct.unpack_from('>I', d, o)[0]
+        if number in PETALS: struct.pack_into('>I', d, o, PETALS[number])
     if changed != len(PETALS): sys.exit(f'first-person flash: {changed} textures found, {len(PETALS)} expected')
     open(path, 'wb').write(d)
 

@@ -270,10 +270,10 @@ inline void Reset() {
 //   0  the Cyclone's comet (0x0007), blue already;
 //   1  the Mauler's comet painted electric blue (tools/models/make_shredder.py, slot 0xD24);
 //   2  the same with a longer, whiter core (slot 0xD25).
-// The waves' ring and the glow at a bolt's head: slots 0xD26 and 0xD27.
+// The waves' ring: slot 0xD26. (The glow at a bolt's head is the game's own.)
 constexpr int kLooks = 3;
 constexpr uint32_t kTexCyclone = 0x0007;
-constexpr uint32_t kTexBlue = 0xD24, kTexCore = 0xD25, kTexRing = 0xD26, kTexGlow = 0xD27;
+constexpr uint32_t kTexBlue = 0xD24, kTexCore = 0xD25, kTexRing = 0xD26;
 inline int g_look = 0;
 inline float g_width = 18.0f;    // half the bolt's width, units
 inline float g_length = 700.0f;  // units
