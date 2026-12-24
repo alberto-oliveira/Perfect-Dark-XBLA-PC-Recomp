@@ -1,0 +1,83 @@
+# Scenario "shred-model" (the Shredder's own model): 2 copies, no simulants, -ExtraArgs
+# pd_file_override, with make_shredder.py's files in game\DataFiles\override. Runs after
+# lobby-host.txt, Felicity.
+# The host holds the Shotgun and the SuperDragon (to compare), then the Shredder: idle, a shot
+# with its flash, the pump, the reload. The client looks at it from the front, the side and
+# behind. Then the client, holding one too, is shot: its Shredder lies on the floor as a pickup.
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 4000
+tp -1272 -20 -1035 270
+give 19
+equip 19
+wait 2500
+look 270 0
+wait 300
+shot sm-shotgun
+btn x
+wait 300
+give 18
+equip 18
+wait 2500
+shot sm-superdragon
+give 0x52
+equip 0x52
+wait 2500
+shot sm-idle
+signal armed
+waitsignal placed 1 60
+face Zqclient 0 90
+wait 400
+signal side
+waitsignal side-seen 1 30
+face Zqclient 0 180
+wait 400
+signal back
+waitsignal back-seen 1 30
+look 300 -25
+wait 300
+trig 0 255 100
+wait 90
+shot sm-shot1
+shot sm-shot2
+shot sm-shot3
+wait 280
+shot sm-pump1
+wait 120
+shot sm-pump2
+wait 120
+shot sm-pump3
+wait 120
+shot sm-pump4
+wait 900
+trig 0 255 100
+wait 1500
+btn x
+wait 450
+shot sm-reload1
+wait 350
+shot sm-reload2
+wait 350
+shot sm-reload3
+wait 350
+shot sm-reload4
+wait 4500
+signal die
+waitsignal standing 1 30
+face Zqclient
+wait 400
+trig 0 255 100
+wait 1500
+trig 0 255 100
+wait 1500
+face Zqclient -25
+wait 300
+shot sm-pickup
+wait 700
+shot sm-pickup2
+signal done
+log shred-model: END

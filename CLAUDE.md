@@ -181,6 +181,14 @@ This file describes the workflow for perfect dark modding using Claude Code. Som
 - Before a run, Claude checks the `perfect_dark` processes' start times and closes only its own copies (I may be playing; the main clone shares the addresses).
 - Done 2026-12-24: both hands-on tests OK, cleanup (TEMP_GEMINI to `tools/debug-bank/gemini.cpp`, its scenarios to `tools/debug-bank/gemini-scenarios/`) and PR to `dev`.
 
+## The Shredder (2026-12-24)
+
+- Plan: `docs/plans/shredder.md`, branch `shredder` from `dev`, worked on in the main clone `F:\Workspace\git\pd` (test clients `F:\Workspace\pd-clients\pd-client`, `F:\Workspace\pd-clients\pd-client-2`).
+- Turok 2's Shredder replaces the Carom LX (weapon 0x52): Shotgun underneath, blue Mauler-like bolts that ricochet and lose energy, an energy wave at each ricochet; 1st function Scatter (1 shell, splits into shards), 2nd Ricochet (2 shells, one strong bolt). The model is the Shredder in Perfect Dark's style, not a copy; the texture matters most.
+- Same testing rules as the aim sensitivity mod: Claude builds, runs test copies and scripted scenarios without asking, commits each step once its scripted test passes, and goes through the steps without waiting for me. All my hands-on tests come at the end, before cleanup and the PR.
+- Before a run, Claude checks the `perfect_dark` processes' start times and closes only its own copies (I may be playing; the worktree shares the addresses).
+- Done 2026-12-24: both hands-on tests OK, cleanup (TEMP_SHRED to `tools/debug-bank/shredder.cpp`, its scenarios to `tools/debug-bank/shredder-scenarios/`, the Carom LX's script and scenarios to the debug bank) and PR to `dev`.
+
 ## Ground-rules
 
 - While this project has been forked from another repository, this project is personal and UNDER NO CIRCUMSTANCES you should do anything that affects the project it has been forked from

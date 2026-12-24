@@ -1,14 +1,14 @@
 # Scenario "mod-menu" (the in-game settings panel): 3 copies (2 also works). Runs after lobby-host.txt.
-# Mid-match the host opens the panel and raises Carom LX bounces 3 -> 5 and Chronos's slow
-# 15 -> 20 s, then closes it (saves). The clients must hear the new rules ("[rico] joined:"
-# / "[slow] joined:"). After the clients' turn the host resets the Carom LX section.
-# Read: the [modmenu] lines, the [rico] / [slow] rules lines, and the host's toml
-# (pd_slow_seconds = 20 in the commented block, pd_rico_bounces back to 3).
+# Mid-match the host opens the panel and raises the Shredder's bounces 3 -> 5 and Chronos's slow
+# 15 -> 20 s, then closes it (saves). The clients must hear the new rules ("[shred] joined:"
+# / "[slow] joined:"). After the clients' turn the host resets the Shredder's section.
+# Read: the [modmenu] lines, the [shred] / [slow] rules lines, and the host's toml
+# (pd_slow_seconds = 20 in the commented block, pd_shred_bounces back to 8).
 # The panel saves perfect_dark.toml: back up every copy's toml before a run and restore it after,
-# or the copies keep the scenario's values (the reset puts the Carom LX settings at their defaults).
+# or the copies keep the scenario's values (the reset puts the Shredder's settings at their defaults).
 
 # Known starting values, whatever the copy's toml holds.
-cvar pd_rico_bounces 3
+cvar pd_shred_bounces 3
 cvar pd_slow_seconds 15
 
 waitplayers {players} 120
@@ -21,8 +21,8 @@ wait 3000
 log mod-menu: host changes
 modmenu open
 wait 500
-modmenu next 2            # section 3: Carom LX
-modmenu down 4            # its 5th row: Bounces
+modmenu next 2            # section 3: Shredder
+modmenu down 14           # its 15th row: Bounces
 modmenu right 2           # 3 -> 5
 modmenu next 2            # section 5: Chronos: the slow (first row: Slow length)
 modmenu right 5           # 15 -> 20 s
@@ -31,11 +31,11 @@ wait 1500
 signal changed
 
 waitsignal clientdone {clients} 90
-log mod-menu: host resets Carom LX
+log mod-menu: host resets the Shredder
 modmenu open
 wait 500
 modmenu next 2
-modmenu resetsection      # Bounces 5 -> 3
+modmenu resetsection      # Bounces 5 -> 8, the default
 modmenu back
 wait 1500
 log mod-menu: END

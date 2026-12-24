@@ -1,0 +1,102 @@
+# Scenario "shred-look" (the look of the Shredder's shot): 2 copies, no simulants, -ExtraArgs
+# pd_file_override. Runs after lobby-host.txt, the Atrium's courtyard.
+# The bolts are slowed to 10% (pd_temp_shred_slow) and photographed from the gun and, by the
+# client, from the side: each bolt look (0 Cyclone, 1 electric blue, 2 whiter core), a ricochet with
+# its wave, a split. Then a real Cyclone, Mauler and Laser.
+
+pick 825FA258                # Game Settings
+waitmenu 825F9FA4
+pick 58B9                    # Advanced Setup
+waitmenu 825FAF74
+pick 5014                    # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x3A    # the Atrium
+waitmenu 825FAF74
+pick 58BD                    # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 4000
+signal inmatch
+waitsignal placed {clients} 60
+tp -600 50 -900 225
+give 0x52
+equip 0x52
+cvar pd_temp_shred_log true
+cvar pd_shred_shard_damage 0   # nobody must die here
+cvar pd_shred_damage 0
+cvar pd_shred_split_damage 0
+cvar pd_temp_shred_slow 10
+look 225 -4
+wait 2500
+btn rb                       # Ricochet
+wait 1500
+cvar pd_shred_beam_look 0
+signal look0
+wait 300
+trig 0 255 100
+wait 120
+shot sl-look0-0
+wait 120
+shot sl-look0-1
+wait 120
+shot sl-look0-2
+wait 120
+shot sl-look0-3
+wait 120
+shot sl-look0-4
+wait 2500
+cvar pd_shred_beam_look 1
+signal look1
+wait 300
+trig 0 255 100
+wait 120
+shot sl-look1-0
+wait 120
+shot sl-look1-1
+wait 120
+shot sl-look1-2
+wait 120
+shot sl-look1-3
+wait 120
+shot sl-look1-4
+wait 2500
+cvar pd_shred_beam_look 2
+signal look2
+wait 300
+trig 0 255 100
+wait 120
+shot sl-look2-0
+wait 120
+shot sl-look2-1
+wait 120
+shot sl-look2-2
+wait 120
+shot sl-look2-3
+wait 120
+shot sl-look2-4
+wait 2500
+cvar pd_shred_beam_look 1
+btn rb                       # Scatter: the split
+wait 1500
+signal split
+wait 300
+trig 0 255 100
+wait 150
+shot sl-split-0
+wait 150
+shot sl-split-1
+wait 150
+shot sl-split-2
+wait 150
+shot sl-split-3
+wait 150
+shot sl-split-4
+wait 150
+shot sl-split-5
+signal done
+wait 500
+log shred-look: END

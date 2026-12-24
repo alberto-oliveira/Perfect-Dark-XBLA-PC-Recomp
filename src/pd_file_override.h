@@ -187,7 +187,7 @@ inline void PatchTextureSlots(uint8_t* base) {
   const uint32_t records = LoadBE32(base, kTextureRecords);
   const uint32_t headers = LoadBE32(base, kTextureHeaders), pristine = LoadBE32(base, kTextureHeadersPristine);
   if (!records || !headers || !pristine) return;
-  for (const auto& [number, slot] : s.texture_slots) {
+  for (auto& [number, slot] : s.texture_slots) {
     const uint32_t record = records + number * 52;
     const uint16_t state = uint16_t(base[record + 50] << 8 | base[record + 51]);
     if (state == 1) {
@@ -198,6 +198,10 @@ inline void PatchTextureSlots(uint8_t* base) {
     std::memcpy(&size, slot.data(), 4);
     size = __builtin_bswap32(size);
     const uint32_t old_size = LoadBE32(base, record + 20);
+    // The game unpacks the slot's old texture there first, so a smaller new one still needs the
+    // old one's room: without it, the end of the old picture lands on the texture that follows.
+    size = std::max(size, old_size);
+    StoreBE32(slot.data(), 0, size);
     StoreBE32(base, record + 20, size);
     std::memcpy(base + headers + number * 52, slot.data() + 4, 52);
     std::memcpy(base + pristine + number * 52, slot.data() + 4, 52);

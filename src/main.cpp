@@ -8,7 +8,8 @@
 #include "pd_stage_layouts.h"  // their hand-picked spawn and weapon pads
 #include "pd_crossbow.h"  // the detonator crossbow
 #include "pd_custom_weapons.h"  // new weapons under borrowed weapon numbers
-#include "pd_ricochet.h"        // the Ricochet Laser
+#include "pd_ricochet.h"        // geometry of a shot: reflections, walls, bodies
+#include "pd_shredder.h"        // the Shredder
 #include "pd_slow.h"            // the Slow Gun
 #include "pd_chameleon.h"       // the Chameleon
 #include "pd_swap.h"            // the Swap Mine
@@ -1639,36 +1640,45 @@ void PdXbowNetFrame() {
   use(host);
 }
 
-// ---- The Ricochet Laser (pd_ricochet.h) --------------------------------------------
-// A custom weapon (pd_custom_weapons.h): the Laser drawn as a Mauler, whose shots
-// bounce off walls. Its colours are cosmetic: each PC uses its own settings.
-// pd_rico_tint / pd_rico_flash_tint: only when the Carom LX's own model files are not in
-// the override folder (make_carom.py); with them, its colours come from its textures.
-REXCVAR_DEFINE_STRING(pd_rico_tint, "white", "PerfectDark",
-                      "The Ricochet Laser's colour (it looks like a Mauler): white, red, orange, yellow, "
-                      "green, cyan, blue, purple, pink, #RRGGBB, or off");
-REXCVAR_DEFINE_STRING(pd_rico_beam_tint, "red", "PerfectDark",
-                      "The Ricochet Laser's beams' colour: red, orange, yellow, green, cyan, blue, purple, "
-                      "pink, white, #RRGGBB, or off (the Laser's own)");
-REXCVAR_DEFINE_STRING(pd_rico_flash_tint, "red", "PerfectDark",
-                      "The Ricochet Laser's (Carom LX's) muzzle flash colour: red, orange, yellow, green, cyan, "
-                      "blue, purple, pink, white, #RRGGBB, or off (the gun's tint)");
-REXCVAR_DEFINE_INT32(pd_rico_bounces, 3, "PerfectDark",
-                     "How many times a Ricochet Laser shot bounces off walls: 0-10. Online, the host's counts");
-REXCVAR_DEFINE_INT32(pd_rico_damage_growth, 50, "PerfectDark",
-                     "Ricochet Laser: how much damage each bounce adds, in percent of the shot's own. Online, "
-                     "the host's counts");
-REXCVAR_DEFINE_INT32(pd_rico_kill_bounce, 3, "PerfectDark",
-                     "Ricochet Laser: a pulse that hits a player after this many bounces kills (0 = never; "
-                     "not the Stream). Online, the host's counts");
-REXCVAR_DEFINE_INT32(pd_rico_power, 100, "PerfectDark",
-                     "Carom LX: its hits' damage, % (bounces included). Online, the host's counts");
-REXCVAR_DEFINE_INT32(pd_rico_fire_rate, 100, "PerfectDark",
-                     "Carom LX: how soon its pulse fires again, % (200 = twice as often; not the Stream). Online, "
-                     "the host's counts");
-REXCVAR_DEFINE_INT32(pd_rico_stream_range, 900, "PerfectDark",
-                     "Carom LX: how far its Stream (secondary) reaches, bounces included, units (the Laser's: "
-                     "300). Online, the host's counts");
+// ---- The Shredder (pd_shredder.h) ----------------------------------------------------
+// A custom weapon (0x52): a Shotgun whose shots ricochet and lose energy. The rules are the
+// host's; how it looks is each PC's own.
+REXCVAR_DEFINE_DOUBLE(pd_shred_damage, 4.5, "PerfectDark",
+                      "The Shredder: Ricochet's damage on a direct hit (full health = 8). Host's setting");
+REXCVAR_DEFINE_INT32(pd_shred_loss, 25, "PerfectDark",
+                     "The Shredder: how much of its damage Ricochet's bolt loses at each bounce, %. Host's setting");
+REXCVAR_DEFINE_INT32(pd_shred_bounces, 8, "PerfectDark",
+                     "The Shredder: how many times Ricochet's bolt bounces, 0-20. Host's setting");
+REXCVAR_DEFINE_INT32(pd_shred_shells, 2, "PerfectDark",
+                     "The Shredder: how many shells Ricochet costs. Host's setting");
+REXCVAR_DEFINE_DOUBLE(pd_shred_split_damage, 3.0, "PerfectDark",
+                      "The Shredder: Scatter's damage on a direct hit, before it splits. Host's setting");
+REXCVAR_DEFINE_INT32(pd_shred_shards, 8, "PerfectDark",
+                     "The Shredder: how many shards Scatter splits into. Host's setting");
+REXCVAR_DEFINE_DOUBLE(pd_shred_shard_damage, 1.0, "PerfectDark", "The Shredder: a shard's damage. Host's setting");
+REXCVAR_DEFINE_INT32(pd_shred_shard_loss, 35, "PerfectDark",
+                     "The Shredder: how much of its damage a shard loses at each bounce, %. Host's setting");
+REXCVAR_DEFINE_INT32(pd_shred_shard_bounces, 5, "PerfectDark",
+                     "The Shredder: how many times a shard bounces, 0-20. Host's setting");
+REXCVAR_DEFINE_INT32(pd_shred_speed, 100, "PerfectDark",
+                     "The Shredder: how fast its bolts fly, units in a 60th of a second. Host's setting");
+REXCVAR_DEFINE_INT32(pd_shred_fire_rate, 100, "PerfectDark",
+                     "The Shredder: how soon it fires again, % (200 = twice as often). Host's setting");
+REXCVAR_DEFINE_INT32(pd_shred_clip, 9, "PerfectDark", "The Shredder: its clip, shells. Host's setting");
+REXCVAR_DEFINE_INT32(pd_shred_beam_look, 1, "PerfectDark",
+                     "The Shredder: its bolts' look: 0 the Cyclone's blue comet, 1 the Mauler's comet in electric blue, "
+                     "2 the same with a longer, whiter core");
+REXCVAR_DEFINE_STRING(pd_shred_beam_tint, "white", "PerfectDark",
+                      "The Shredder: a colour laid over its bolts and waves (white = their own blue): a colour name or #RRGGBB");
+REXCVAR_DEFINE_INT32(pd_shred_beam_width, 100, "PerfectDark", "The Shredder: its bolts' width, %");
+REXCVAR_DEFINE_INT32(pd_shred_beam_length, 100, "PerfectDark", "The Shredder: its bolts' length, %");
+REXCVAR_DEFINE_INT32(pd_shred_wave_size, 100, "PerfectDark",
+                     "The Shredder: the size of the energy waves its ricochets make, % (0 = none)");
+REXCVAR_DEFINE_INT32(pd_shred_sound, 1, "PerfectDark",
+                     "The Shredder: the energy gun heard with the Shotgun's blast in its shots: 0 none, 1 the Laser, "
+                     "2 the Mauler, 3 the Phoenix, 4 the Callisto");
+REXCVAR_DEFINE_INT32(pd_shred_pitch, 115, "PerfectDark",
+                     "The Shredder: the pitch of the blast in its shots, % of the Shotgun's (Ricochet's is lower still)");
 // Custom gun models: loose files over packed ones (pd_file_override.h).
 REXCVAR_DEFINE_BOOL(pd_file_override, false, "PerfectDark",
                     "Custom gun models: use the override folder's file_XXXX.bin instead of packed file XXXX "
@@ -1800,97 +1810,81 @@ void PdCustomMapsNetFrame() {
   }
 }
 
-REXCVAR_DEFINE_INT32(pd_rico_beam_width, 200, "PerfectDark",
-                     "The Ricochet Laser's beam width, in percent of the Laser's (a red beam looks thinner)");
-
-// Each frame (game thread): the rules this PC's Ricochet Lasers use. The host
-// sends its own whenever it starts hosting or they change; a joined PC asks
-// twice a second for the host's latest (the defaults until it has them); with
-// no session, its own settings. As PdXbowNetFrame does.
+// Each frame (game thread): the rules this PC's Shredders use. The host sends its own whenever
+// it starts hosting or they change; a joined PC asks twice a second for the host's latest (the
+// defaults until it has them); with no session, its own settings. As PdXbowNetFrame does.
 namespace {
-bool rico_hosting = false;
-pd::ricochet::Rules rico_sent;
-int rico_poll_frames = 0;
+bool shred_hosting = false;
+pd::shredder::Rules shred_sent;
+uint32_t shred_poll_frames = 0;
 
-void RicoApply(const pd::ricochet::Rules& r) {
-  pd::ricochet::g_bounces = r.bounces;
-  pd::ricochet::g_growth = r.growth;
-  pd::ricochet::g_kill_bounce = r.kill_bounce;
-  pd::ricochet::g_stream_range = float(r.stream_range);
-  pd::ricochet::g_power = r.power;
-  pd::ricochet::g_fire_rate = r.fire_rate;
+pd::shredder::Rules PdShredOwnRules() {
+  pd::shredder::Rules r;
+  r.damage = float(std::clamp(REXCVAR_GET(pd_shred_damage), 0.0, 100.0));
+  r.loss = std::clamp(REXCVAR_GET(pd_shred_loss), 0, 100);
+  r.bounces = std::clamp(REXCVAR_GET(pd_shred_bounces), 0, 20);
+  r.shells = std::clamp(REXCVAR_GET(pd_shred_shells), 1, 9);
+  r.split_damage = float(std::clamp(REXCVAR_GET(pd_shred_split_damage), 0.0, 100.0));
+  r.shards = std::clamp(REXCVAR_GET(pd_shred_shards), 1, 16);
+  r.shard_damage = float(std::clamp(REXCVAR_GET(pd_shred_shard_damage), 0.0, 100.0));
+  r.shard_loss = std::clamp(REXCVAR_GET(pd_shred_shard_loss), 0, 100);
+  r.shard_bounces = std::clamp(REXCVAR_GET(pd_shred_shard_bounces), 0, 20);
+  r.speed = std::clamp(REXCVAR_GET(pd_shred_speed), 20, 1000);
+  r.fire_rate = std::clamp(REXCVAR_GET(pd_shred_fire_rate), 10, 1000);
+  r.clip = std::clamp(REXCVAR_GET(pd_shred_clip), 1, 100);
+  // A clip that can't hold one Ricochet shot would never fire it.
+  r.shells = std::min(r.shells, r.clip);
+  return r;
+}
+void PdShredLogRules(const char* who, const pd::shredder::Rules& r) {
+  REXLOG_INFO("[shred] {}: Ricochet {:.2f}, -{}% a bounce, {} bounces, {} shells; Scatter {:.2f}, {} shards of {:.2f}, "
+              "-{}% a bounce, {} bounces; speed {}, fire rate {}%, clip {}",
+              who, r.damage, r.loss, r.bounces, r.shells, r.split_damage, r.shards, r.shard_damage, r.shard_loss,
+              r.shard_bounces, r.speed, r.fire_rate, r.clip);
 }
 
-void PdRicoRulesFrame() {
+void PdShredRulesFrame() {
   namespace netplay = rex::kernel::xam::netplay;
-  namespace rico = pd::ricochet;
-  rico::Rules own;
-  own.bounces = std::clamp(REXCVAR_GET(pd_rico_bounces), 0, rico::kMaxBounces);
-  own.growth = std::clamp(REXCVAR_GET(pd_rico_damage_growth), 0, 255);
-  own.kill_bounce = std::clamp(REXCVAR_GET(pd_rico_kill_bounce), 0, rico::kMaxBounces);
-  own.stream_range = std::clamp(REXCVAR_GET(pd_rico_stream_range), 100, 5000);
-  own.power = std::clamp(REXCVAR_GET(pd_rico_power), 0, 1000);
-  own.fire_rate = std::clamp(REXCVAR_GET(pd_rico_fire_rate), 10, 1000);
+  namespace sh = pd::shredder;
+  const sh::Rules own = PdShredOwnRules();
   if (netplay::IsHostingSession()) {
-    if (!rico_hosting || own != rico_sent) {
-      const std::vector<uint8_t> blob = rico::EncodeBlob(own);
-      netplay::SetHostBlob(rico::kBlobKey, blob.data(), blob.size());
-      REXLOG_INFO("[rico] hosting: rules sent to the joined PCs: {} bounces, +{}% damage per bounce, kill after {}, "
-                  "Stream range {}, power {}%, fire rate {}%",
-                  own.bounces, own.growth, own.kill_bounce, own.stream_range, own.power, own.fire_rate);
-      rico_hosting = true;
-      rico_sent = own;
+    if (!shred_hosting || own != shred_sent) {
+      const std::vector<uint8_t> blob = sh::EncodeBlob(own);
+      netplay::SetHostBlob(sh::kBlobKey, blob.data(), blob.size());
+      PdShredLogRules("hosting: rules sent to the joined PCs", own);
+      shred_hosting = true;
+      shred_sent = own;
     }
-    RicoApply(own);
+    sh::g_rules = own;
     return;
   }
-  rico_hosting = false;
+  shred_hosting = false;
   if (!netplay::IsJoinedSession()) {
-    RicoApply(own);
+    sh::g_rules = own;
     return;
   }
-  if (++rico_poll_frames % 30 != 0) return;
+  if (++shred_poll_frames % 30 != 0) return;
   netplay::HostBlob blob;
-  rico::Rules host;  // the defaults until the host's are heard
-  const bool heard = netplay::LatestHostBlob(rico::kBlobKey, &blob) && rico::DecodeBlob(blob.data, &host);
-  const rico::Rules current{rico::g_bounces, rico::g_growth, rico::g_kill_bounce, int(rico::g_stream_range),
-                            rico::g_power, rico::g_fire_rate};
-  if (host != current) {
-    REXLOG_INFO("[rico] joined: {} rules: {} bounces, +{}% damage per bounce, kill after {}, Stream range {}, "
-                "power {}%, fire rate {}%",
-                heard ? "the host's" : "default (nothing heard from the host yet)", host.bounces, host.growth,
-                host.kill_bounce, host.stream_range, host.power, host.fire_rate);
-  }
-  RicoApply(host);
+  sh::Rules host;  // the defaults until the host's are heard
+  const bool heard = netplay::LatestHostBlob(sh::kBlobKey, &blob) && sh::DecodeBlob(blob.data, &host);
+  if (host != sh::g_rules) PdShredLogRules(heard ? "joined: the host's rules" : "joined: default rules (nothing heard)", host);
+  sh::g_rules = host;
 }
 }  // namespace
 
-// shot_calculate_hits (sub_821FBAA8) on a Laser Stream's path only (0x821FBC74), just
-// after it loaded the Stream's range (300.0) into f27: a Carom LX's Stream reaches
-// g_stream_range instead. f27 is the Stream's length there and in its two later distance
-// checks (0x821FC048, 0x821FC6E0); g_Vars.currentplayer is the shooter.
-double PdRicoStreamRange(const uint8_t* base, double range) {
-  const uint32_t shooter = GuestU32(base, pd::player::kGVars + 1188);  // g_Vars.currentplayer
-  if (!shooter || int8_t(base[shooter + pd::ricochet::kPlayerWeapon]) != int8_t(pd::ricochet::kWeaponRicochet)) {
-    return range;
-  }
-  return pd::ricochet::g_stream_range;
-}
-
-// Each frame (game thread): the settings.
-void PdRicoFrame() {
-  namespace rico = pd::ricochet;
-  const int index = pd::custom::IndexOf(rico::kWeaponRicochet);
-  // With its own model files (make_carom.py) the colours are in its textures and the red
-  // flash in its files; the tint and the runtime flash colour are only the fallback for a
-  // PC without them.
-  const bool own_model = pd::custom::HasOwnModels(pd::custom::kList[index]);
-  pd::custom::g_tint[index] = own_model ? pd::custom::kNoTint : pd::custom::ParseTint(REXCVAR_GET(pd_rico_tint));
-  pd::custom::g_flash[index].rgb =
-      own_model ? pd::custom::kNoTint : pd::custom::ParseTint(REXCVAR_GET(pd_rico_flash_tint));
-  rico::g_beam_tint = pd::custom::ParseTint(REXCVAR_GET(pd_rico_beam_tint));
-  rico::g_beam_width = std::clamp(REXCVAR_GET(pd_rico_beam_width), 10, 1000);
-  PdRicoRulesFrame();
+// Each frame (game thread): the rules and this PC's own look.
+void PdShredFrame(uint8_t* base) {
+  namespace sh = pd::shredder;
+  sh::g_look = std::clamp(REXCVAR_GET(pd_shred_beam_look), 0, sh::kLooks - 1);
+  sh::g_width = 18.0f * float(std::clamp(REXCVAR_GET(pd_shred_beam_width), 10, 1000)) / 100.0f;
+  sh::g_length = 700.0f * float(std::clamp(REXCVAR_GET(pd_shred_beam_length), 10, 400)) / 100.0f;
+  sh::g_sound = std::clamp(REXCVAR_GET(pd_shred_sound), 0, sh::kSoundLooks - 1);
+  sh::g_pitch = float(std::clamp(REXCVAR_GET(pd_shred_pitch), 25, 200)) / 100.0f;
+  sh::g_wave_scale = float(std::clamp(REXCVAR_GET(pd_shred_wave_size), 0, 1000)) / 100.0f;
+  const uint32_t tint = pd::custom::ParseTint(REXCVAR_GET(pd_shred_beam_tint));
+  sh::g_tint = tint == pd::custom::kNoTint ? 0xFFFFFF : tint;
+  PdShredRulesFrame();
+  if (pd::custom::g_installed) sh::ApplyDamage(base);
 }
 
 namespace {
@@ -1976,10 +1970,10 @@ uint32_t RicoRoomsAt(PPCContext& ctx, uint8_t* base, const RicoScratch& s, rico:
 }
 
 // Follows the line from `from` to `to` (starting in `rooms`) to the first wall
-// or door it meets. True with the wall's point and unit normal (facing back
+// or door (`types`: rico::kCdType*) it meets. True with the wall's point and unit normal (facing back
 // along the line) if it meets one.
 bool RicoFindWall(PPCContext& ctx, uint8_t* base, const RicoScratch& s, rico::Vec from, rico::Vec to,
-                  uint32_t rooms, rico::Vec* at, rico::Vec* normal) {
+                  uint32_t rooms, rico::Vec* at, rico::Vec* normal, uint32_t types = rico::kCdTypeWalls) {
   RicoStoreVec(base, s.from, from);
   RicoStoreVec(base, s.to, to);
   rooms = RicoSafeRooms(base, s, rooms);
@@ -1989,7 +1983,7 @@ bool RicoFindWall(PPCContext& ctx, uint8_t* base, const RicoScratch& s, rico::Ve
   call.r3.u64 = s.from;
   call.r4.u64 = rooms;
   call.r5.u64 = s.to;
-  call.r6.u64 = rico::kCdTypeWalls;
+  call.r6.u64 = types;
   sub_820E4E88(call, base);  // cd_test_los_oobok_findclosest_autoflags: 0 = it hit something
   if (call.r3.s32 != 0) return false;
   call.r3.u64 = s.hit;
@@ -2129,69 +2123,6 @@ bool RicoFirstWall(PPCContext& ctx, uint8_t* base, const RicoScratch& s, uint32_
          RicoFindWall(ctx, base, s, pos, pos + dir * range, shooter_prop + pd::player::kPropRooms, at, n);
 }
 
-// The path of a shot fired from `pos` along `dir` (unit) whose own segment ended
-// at the game's hit point `hitpos`: the bounce segments after it, at most
-// `bounces`. The Stream's whole path is g_stream_range long; each segment of a
-// pulse kPulseRange. Each bounce's wall is found as the game's bullets find
-// walls (RicoFindWallVisible), starting in the room of the wall it left; else
-// with the collision geometry. With `test_players` (the Stream) a player before
-// the wall ends the shot there at once; a pulse's players are tested as its
-// streak travels (PdRicoTick).
-std::vector<rico::Segment> RicoBounces(PPCContext& ctx, uint8_t* base, uint32_t shooter_prop, rico::Vec pos,
-                                       rico::Vec dir, rico::Vec hitpos, bool stream, int bounces,
-                                       bool test_players) {
-  namespace pl = pd::player;
-  std::vector<rico::Segment> path;
-  const RicoScratch s(ctx);
-  float left = stream ? rico::g_stream_range : rico::kPulseRange;
-  rico::Vec at, n;
-  int16_t room = -1;
-  if (!RicoFirstWall(ctx, base, s, shooter_prop, pos, dir, hitpos, left, &at, &n, &room)) return path;
-  if (stream) left -= rico::Length(at - pos);
-  for (int k = 1; k <= bounces && left > 1.0f; ++k) {
-    dir = rico::Reflect(dir, n);
-    const rico::Vec start = at + n * rico::kOffWall;
-    const float reach = stream ? left : rico::kPulseRange;
-    const rico::Vec reach_end = start + dir * reach;
-    // The rooms the bounce starts in: the room of the wall it left, else the
-    // rooms its start point is in.
-    uint32_t rooms;
-    if (RicoValidRoom(base, room)) {
-      pl::StoreS16(base, s.room_list, room);
-      pl::StoreS16(base, s.room_list + 2, -1);
-      rooms = s.room_list;
-    } else {
-      rooms = RicoRoomsAt(ctx, base, s, start);
-    }
-    bool wall = RicoFindWallVisible(ctx, base, s, start, reach_end, rooms, &at, &n, &room);
-    if (!wall) {
-      room = -1;
-      wall = RicoFindWall(ctx, base, s, start, reach_end, RicoRoomsAt(ctx, base, s, start), &at, &n);
-    }
-    rico::Segment seg;
-    seg.from = start;
-    seg.to = wall ? at : reach_end;
-    seg.bounce = k;
-    seg.wall_end = wall;
-    seg.normal = n;
-    if (test_players) {  // a player before the wall ends the shot there
-      float along = 0.0f;
-      const uint32_t victim = FirstChr(base, seg.from, seg.to, 0, &along);
-      if (victim) {
-        seg.to = seg.from + (seg.to - seg.from) * along;
-        seg.victim = victim;
-        seg.wall_end = false;
-        path.push_back(seg);
-        break;
-      }
-    }
-    path.push_back(seg);
-    if (!wall) break;
-    if (stream) left -= rico::Length(seg.to - seg.from);
-  }
-  return path;
-}
-
 // beam_create(beam, weapon, from, to) on a beam of ours.
 void RicoBeamCreate(PPCContext& ctx, uint8_t* base, uint32_t beam, int8_t weapon, rico::Vec from, rico::Vec to) {
   const RicoScratch s(ctx);
@@ -2204,13 +2135,6 @@ void RicoBeamCreate(PPCContext& ctx, uint8_t* base, uint32_t beam, int8_t weapon
   call.r5.u64 = s.from;
   call.r6.u64 = s.to;
   sub_82182130(call, base);
-}
-
-// How many frames a pulse's streak takes to cross `beam`.
-float RicoCrossFrames(const uint8_t* base, uint32_t beam) {
-  namespace pl = pd::player;
-  const float speed = pl::LoadF32(base, beam + rico::kBeamSpeed);
-  return speed > 0.001f ? pl::LoadF32(base, beam + rico::kBeamMaxDist) / speed : 0.0f;
 }
 
 // Sparks where a bounce meets a wall, as the game makes them where a shot hits
@@ -2237,232 +2161,605 @@ void RicoSparks(PPCContext& ctx, uint8_t* base, rico::Vec at, rico::Vec dir, ric
   sub_8215CD58(call, base);  // sparks_create
 }
 
-// A bounce hit `chr` (a player or a simulant): its damage through chr_damage_by_laser
-// (sub_8212DDE0: r3 chr, f1 damage, r5 direction, r6 gset, r7 the attacker's prop; the
-// shield takes hits as the Laser's), which gives the shooter (`shooter_prop`) the frag
-// and reaches the victim's PC (research T3). A kill is two hits: the first takes a
-// shield, the second kills (pd_ricochet.h, Damage).
-void RicoDamage(PPCContext& ctx, uint8_t* base, uint32_t shooter_prop, uint32_t chr, int bounce, rico::Vec dir,
-                bool stream, uint8_t function) {
+}  // namespace
+
+// ---- The Shredder: its shots (pd_shredder.h) ---------------------------------------------
+
+int PdPlaySoundAt(PPCContext& ctx, uint8_t* base, uint16_t sound, const pd::player::Vec& at);
+
+namespace {
+// Finds the next surface of `b`, which flies from `start` along b.dir: fills to_go, wall,
+// normal and room. `room` = the room `start` is in (-1 = look it up). First as the game's
+// bullets do (the visible walls, floors and ceilings), else the collision geometry; then a
+// door or an object (a crate, glass) that stands before it.
+void ShredNextSurface(PPCContext& ctx, uint8_t* base, pd::shredder::Bolt& b, rico::Vec start, int16_t room) {
   namespace pl = pd::player;
-  if (!chr) return;
-  // The function's own damage: its definition's +0x1C (N64 funcdef_shoot.damage).
-  float base_damage = stream ? 0.1f : 1.0f;
-  const uint32_t def = pl::LoadU32(base, pd::custom::kWeapons + uint32_t(rico::kWeaponRicochet) * 4);
-  const uint32_t func = def ? pl::LoadU32(base, def + 0x14 + uint32_t(function & 1) * 4) : 0;
-  if (func) base_damage = pl::LoadF32(base, func + 0x1C);
-  const bool kill = rico::BounceKills(bounce, stream);
-  const float damage = kill ? rico::kKillDamage : rico::BounceDamage(base_damage, bounce);
   const RicoScratch s(ctx);
-  RicoStoreVec(base, s.from, dir);
-  pl::StoreU32(base, s.to, (uint32_t(rico::kWeaponRicochet) << 24) | (function & 1));  // gset {weapon, 0, 0, function}
-  for (int hit = 0; hit < (kill ? 2 : 1); ++hit) {
-    PPCContext call = ctx;
-    call.r1.u64 = s.Stack();
-    call.r3.u64 = chr;
-    call.f1.f64 = damage;
-    call.r5.u64 = s.from;
-    call.r6.u64 = s.to;
-    call.r7.u64 = shooter_prop;
-    sub_8212DDE0(call, base);  // chr_damage_by_laser
+  const rico::Vec reach_end = start + b.dir * rico::kReach;
+  uint32_t rooms;
+  if (RicoValidRoom(base, room)) {
+    pl::StoreS16(base, s.room_list, room);
+    pl::StoreS16(base, s.room_list + 2, -1);
+    rooms = s.room_list;
+  } else {
+    rooms = RicoRoomsAt(ctx, base, s, start);
   }
+  rico::Vec at = reach_end;
+  b.room = -1;
+  b.wall = RicoFindWallVisible(ctx, base, s, start, reach_end, rooms, &at, &b.normal, &b.room);
+  if (!b.wall) {
+    b.room = -1;
+    b.wall = RicoFindWall(ctx, base, s, start, reach_end, RicoRoomsAt(ctx, base, s, start), &at, &b.normal);
+  }
+  rico::Vec door_at, door_normal;
+  if (RicoFindWall(ctx, base, s, start, at, RicoRoomsAt(ctx, base, s, start), &door_at, &door_normal,
+                   rico::kCdTypeProps)) {
+    b.wall = true;
+    b.room = -1;
+    b.normal = door_normal;
+    at = door_at;
+  }
+  b.pos = start;
+  b.to_go = rico::Length(at - start);
 }
 
-// Puts the bounce segments of a shot fired from `pos` into beams from the pool.
-// A pulse's streaks are timed one after the other; the Stream's beams are whole
-// and get their sparks at once.
-// `shooter_prop` fired it; `deals_damage`: this PC deals its pulse's hits (PdRicoTick).
-void RicoDrawBounces(PPCContext& ctx, uint8_t* base, uint32_t shooter_prop, bool deals_damage, rico::Vec pos,
-                     const std::vector<rico::Segment>& path, bool stream, uint8_t function) {
+// The energy gun's shot over the Shotgun's blast, where the new bolt `b` starts.
+void ShredShotSound(PPCContext& ctx, uint8_t* base, const pd::shredder::Bolt& b) {
   namespace pl = pd::player;
-  if (!rico::g_pool || path.empty()) return;
-  const int8_t weapon = stream ? rico::kBeamStream : int8_t(rico::kWeaponLaser);
-  const uint32_t shot = rico::g_next_shot++;
-  // A pulse: the frames until each streak starts (the shot's own one crosses first).
-  float delay = 0.0f;
-  if (!stream) {
-    RicoBeamCreate(ctx, base, rico::ScratchBeam(), weapon, pos, path[0].from);
-    delay = RicoCrossFrames(base, rico::ScratchBeam());
+  namespace sh = pd::shredder;
+  if (!sh::kSoundGuns[sh::g_sound]) return;
+  const uint32_t def = pl::LoadU32(base, pd::custom::kWeapons + uint32_t(sh::kSoundGuns[sh::g_sound]) * 4);
+  const uint32_t func = def ? pl::LoadU32(base, def + sh::kDefPrimary) : 0;
+  if (!func) return;
+  const uint16_t sound = uint16_t(pl::LoadS16(base, func + sh::kFuncSound));
+  PdPlaySoundAt(ctx, base, sound, {b.pos.x, b.pos.y, b.pos.z});
+}
+
+// A shot starts: its bolt leaves the muzzle for where the shot ended. Every PC makes the same
+// one, from the shooter's PC's message. `deals_damage`: this is the shooter's PC.
+void ShredLaunch(const pd::shredder::Launch& l, bool deals_damage, uint32_t shooter_prop) {
+  namespace sh = pd::shredder;
+  if (sh::g_bolts.size() >= sh::kBoltsMost) return;
+  sh::Bolt b;
+  b.function = l.function;
+  b.splits = l.function == sh::kScatter;
+  b.most_bounces = sh::g_rules.bounces;
+  b.deals_damage = deals_damage;
+  b.shooter = shooter_prop;
+  b.pos = l.muzzle;
+  b.path.push_back(l.muzzle);
+  // It is drawn from the muzzle, but bounces the way the shot was aimed from the eye.
+  b.dir = sh::Unit(l.at - l.muzzle);
+  b.aimed = l.dir;
+  b.to_go = rico::Length(l.at - l.muzzle);
+  b.wall = l.wall;
+  b.normal = l.normal;
+  b.room = l.room;
+  sh::g_bolts.push_back(std::move(b));
+}
+
+// This PC's player (or, on the host, a simulant) fired: the bolt starts here, and a message
+// starts it on the other PCs.
+void ShredFire(PPCContext& ctx, uint8_t* base, pd::shredder::Launch l, uint32_t shooter_prop) {
+  namespace sh = pd::shredder;
+  l.from = pd::drone::NameOf(base, 0);
+  l.number = sh::g_next_launch++;
+  ShredLaunch(l, true, shooter_prop);
+  const std::vector<uint8_t> data = sh::Encode(l);
+  pd::netmsg::Send(ctx, base, sh::kChannel, data.data(), data.size());
+}
+
+// A bolt hit `chr` (a player or a simulant): its damage through chr_damage_by_laser (sub_8212DDE0:
+// r3 chr, f1 damage, r5 direction, r6 gset, r7 the attacker's prop), which gives the shooter the
+// frag and reaches the victim's PC.
+void ShredDamage(PPCContext& ctx, uint8_t* base, const pd::shredder::Bolt& b, uint32_t chr) {
+  namespace sh = pd::shredder;
+  const RicoScratch s(ctx);
+  RicoStoreVec(base, s.from, b.dir);
+  const uint8_t function = b.shard ? sh::kScatter : sh::kRicochet;
+  pd::player::StoreU32(base, s.to, (uint32_t(sh::kWeapon) << 24) | function);  // gset {weapon, 0, 0, function}
+  PPCContext call = ctx;
+  call.r1.u64 = s.Stack();
+  call.r3.u64 = chr;
+  call.f1.f64 = sh::DamageOf(b);
+  call.r5.u64 = s.from;
+  call.r6.u64 = s.to;
+  call.r7.u64 = b.shooter;
+  sub_8212DDE0(call, base);
+}
+}  // namespace
+
+// This PC's player's shot, from shot_create's hook (PdShotCreated; `hand` = the hand that
+// fired). r3 = the prop the shot hit (0 = none: a wall, or a player the game's own test
+// reports elsewhere); r1 = shot_create's frame: the eye at 144(r1), the direction at 112(r1).
+void PdShredShot(PPCContext& ctx, uint8_t* base, uint32_t player, uint32_t hand) {
+  namespace pl = pd::player;
+  namespace sh = pd::shredder;
+  if (player != pl::Player(base, 0)) return;  // someone else's shot, replayed: their message starts it
+  sh::Launch l;
+  l.function = base[hand + 3] & 1;  // the hand's gset: +3 = the function
+  if (l.function == sh::kRicochet && sh::g_rules.shells > 1) {
+    // The game takes one shell for a shot; Ricochet costs more.
+    const int32_t loaded = int32_t(pl::LoadU32(base, hand + sh::kHandLoadedAmmo));
+    pl::StoreU32(base, hand + sh::kHandLoadedAmmo, uint32_t(std::max(0, loaded - (sh::g_rules.shells - 1))));
   }
-  int next = 0;
-  for (const rico::Segment& seg : path) {
-    while (next < rico::kPoolBeams && int8_t(base[rico::PoolBeam(next) + rico::kBeamAge]) >= 0) ++next;
-    if (next >= rico::kPoolBeams) return;  // every beam in use: the rest of the shot is not drawn
-    const uint32_t beam = rico::PoolBeam(next);
-    RicoBeamCreate(ctx, base, beam, weapon, seg.from, seg.to);
-    rico::BeamInfo& info = rico::g_info[next];
-    info = rico::BeamInfo{};
-    info.active = true;
-    info.shot = shot;
-    info.shooter = shooter_prop;
-    info.deals_damage = deals_damage;
-    info.bounce = seg.bounce;
-    info.stream = stream;
-    info.function = function;
-    info.from = seg.from;
-    info.length = rico::Length(seg.to - seg.from);
-    info.dir = info.length > 0.001f ? (seg.to - seg.from) * (1.0f / info.length) : rico::Vec{0, 0, 1};
-    info.wall_end = seg.wall_end;
-    info.normal = seg.normal;
-    if (stream) {
-      if (seg.wall_end) RicoSparks(ctx, base, seg.to, info.dir, seg.normal);
+  const uint32_t shooter = pl::PropOf(base, player);
+  const rico::Vec eye = RicoLoadVec(base, ctx.r1.u32 + 144);
+  l.dir = sh::Unit(RicoLoadVec(base, ctx.r1.u32 + 112));
+  l.at = RicoLoadVec(base, hand + rico::kHandHitPos);
+  l.muzzle = RicoLoadVec(base, hand + rico::kHandMuzzlePos);
+  if (rico::Length(l.muzzle - eye) > 200.0f) l.muzzle = eye + l.dir * 40.0f;  // not drawn yet: no muzzle
+  // What it ended on. A player or a simulant: the bolt stops there. r3 can be 0 even then, so
+  // the body test along the shot's line decides.
+  const uint32_t hit = ctx.r3.u32;
+  const uint8_t type = hit ? base[hit] : 0;  // prop types: 1 object, 2 door, 3 chr, 4 weapon, 6 player
+  const bool someone = type == 3 || type == 6 || FirstChr(base, eye, l.at + l.dir * 20.0f, ChrOfProp(base, shooter));
+  if (!someone) {
+    const RicoScratch s(ctx);
+    if (hit) {  // a door, a crate, glass: a surface too
+      const rico::Vec before = l.at - l.dir * rico::kProbe;
+      l.wall = true;
+      rico::Vec at;
+      if (!RicoFindWall(ctx, base, s, before, l.at + l.dir * rico::kProbe, RicoRoomsAt(ctx, base, s, before), &at,
+                        &l.normal, rico::kCdTypeProps)) {
+        l.normal = l.dir * -1.0f;
+      }
     } else {
-      const float cross = RicoCrossFrames(base, beam);
-      const float speed = pl::LoadF32(base, beam + rico::kBeamSpeed);
-      // Start below 0 by the frames the streaks before it take to cross theirs.
-      pl::StoreF32(base, beam + rico::kBeamDist, pl::LoadF32(base, beam + rico::kBeamDist) - delay * speed);
-      delay += cross;
+      l.wall = RicoFirstWall(ctx, base, s, shooter, eye, l.dir, l.at, rico::kReach, &l.at, &l.normal, &l.room);
+    }
+  }
+  ShredFire(ctx, base, l, shooter);
+}
+
+// The message from another PC: a shot of its player's (or, from the host, a simulant's).
+void PdShredOnPacket(const pd::netmsg::Packet& p) {
+  namespace sh = pd::shredder;
+  sh::Launch l;
+  if (!sh::Decode(p.data, &l) || !sh::g_seen.insert({l.from, l.number}).second) return;
+  ShredLaunch(l, false, 0);
+}
+
+namespace {
+int shred_shard_sounds = 0;  // shards' sounds played this frame
+
+// `b` has reached a surface: sparks, the wave, then it splits, bounces or ends there. New
+// shards go to `born`.
+void ShredContact(PPCContext& ctx, uint8_t* base, pd::shredder::Bolt& b, std::vector<pd::shredder::Bolt>& born) {
+  namespace sh = pd::shredder;
+  const rico::Vec came = b.bounce == 0 && !b.shard ? b.aimed : b.dir;
+  RicoSparks(ctx, base, b.pos, came, b.normal);
+  const float strength = b.splits ? 0.8f : b.energy;
+  sh::AddWave(b.pos, b.normal, (b.shard ? sh::kWaveSizeShard : sh::kWaveSize) * (0.45f + 0.55f * strength),
+              0.35f + 0.65f * strength);
+  if (!b.shard || shred_shard_sounds++ < sh::kShardSoundsMost) {
+    PdPlaySoundAt(ctx, base, b.shard ? sh::kSoundShard : sh::kSoundRicochet, {b.pos.x, b.pos.y, b.pos.z});
+  }
+  const rico::Vec out = rico::Reflect(came, b.normal);
+  const rico::Vec start = b.pos + b.normal * rico::kOffWall;
+  const int16_t room = b.room;
+  if (b.splits) {
+    b.ended = true;
+    for (int i = 0; i < sh::g_rules.shards && sh::g_bolts.size() + born.size() < sh::kBoltsMost; ++i) {
+      sh::Bolt s;
+      s.shard = true;
+      s.deals_damage = b.deals_damage;
+      s.shooter = b.shooter;
+      s.most_bounces = sh::g_rules.shard_bounces;
+      s.dir = sh::ShardDirection(out, b.normal, i, sh::g_rules.shards);
+      ShredNextSurface(ctx, base, s, start, room);
+      s.path.push_back(start);
+      born.push_back(std::move(s));
+    }
+    return;
+  }
+  if (b.bounce >= b.most_bounces) {
+    b.ended = true;  // its energy is gone
+    return;
+  }
+  ++b.bounce;
+  b.energy = sh::Energy(b.shard ? sh::g_rules.shard_loss : sh::g_rules.loss, b.bounce);
+  b.dir = out;
+  b.path.push_back(b.pos);
+  ShredNextSurface(ctx, base, b, start, room);
+}
+
+// Moves one bolt on by `step` units.
+void ShredMove(PPCContext& ctx, uint8_t* base, pd::shredder::Bolt& b, float step, std::vector<pd::shredder::Bolt>& born) {
+  namespace sh = pd::shredder;
+  // Fast bolts between close walls: at most this many surfaces in one frame.
+  for (int turns = 0; step > 0.0f && !b.ended && turns < 8; ++turns) {
+    const float go = std::min(step, b.to_go);
+    const rico::Vec next = b.pos + b.dir * go;
+    // The way from the muzzle was tested by the game's own shot (its direct hit).
+    if (b.shard || b.bounce > 0) {
+      float along = 0.0f;
+      const uint32_t victim = FirstChr(base, b.pos, next, 0, &along);
+      if (victim) {
+        b.pos = b.pos + (next - b.pos) * along;
+        b.ended = true;
+        if (b.deals_damage) ShredDamage(ctx, base, b, victim);
+        return;
+      }
+    }
+    b.pos = next;
+    b.to_go -= go;
+    step -= go;
+    if (b.to_go > 0.01f) continue;
+    if (b.wall) {
+      ShredContact(ctx, base, b, born);
+    } else {
+      b.ended = true;  // on someone, or out in the sky
     }
   }
 }
 }  // namespace
 
-// shot_create (sub_821FC8C0) right after its shot_calculate_hits (0x821FC9B8):
-// r3 = the prop the shot hit (0 = none: it ended on a wall), r31 = the hand
-// number, r1 = shot_create's frame (the shot's start at 144(r1), its direction at
-// 112(r1)); g_Vars.currentplayer = the player who fired, on every PC.
-void PdRicoTick(PPCContext& ctx, uint8_t* base);
+// Once a level frame, from the player input step (game logic, before the render): the bolts
+// move, the waves grow.
+void PdShredTick(PPCContext& ctx, uint8_t* base) {
+  namespace pl = pd::player;
+  namespace sh = pd::shredder;
+  static uint32_t ticked_frame = 0;
+  const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
+  if (frame == ticked_frame) return;
+  if (frame < ticked_frame) sh::Reset();  // another match
+  ticked_frame = frame;
+  // The frame's real time, in 60ths of a second (the tick's own clock can be slowed by Chronos).
+  const float dt60 = std::min(pd::phantom::g_dt60, 10.0f);
+  shred_shard_sounds = 0;
+  std::vector<sh::Bolt> born;
+  for (sh::Bolt& b : sh::g_bolts) {
+    if (!b.shard && !b.heard) {  // here, not in ShredLaunch: a message has no game context to play it with
+      b.heard = true;
+      ShredShotSound(ctx, base, b);
+    }
+    const float step = float(sh::g_rules.speed) * dt60;
+    if (b.ended) {
+      b.caught_up += step;
+    } else {
+      ShredMove(ctx, base, b, step, born);
+    }
+  }
+  std::erase_if(sh::g_bolts, [](const sh::Bolt& b) { return b.ended && b.caught_up >= sh::g_length; });
+  for (sh::Bolt& b : born) sh::g_bolts.push_back(std::move(b));
+  for (sh::Wave& w : sh::g_waves) w.age60 += dt60;
+  std::erase_if(sh::g_waves, [](const sh::Wave& w) { return w.age60 >= sh::kWave60; });
+}
+
+// ---- The Shredder: drawing ---------------------------------------------------------------
+
+namespace {
+// Four corners in the world and where each is in the texture (0-1). Drawn as the triangles
+// (0, 2, 3) and (0, 3, 1), as beam_render draws a beam: 0/1 the tail's sides, 2/3 the head's.
+struct ShredQuad {
+  rico::Vec corner[4];
+  float s[4], t[4];
+};
+
+// Draws `quads` (all with one texture and one colour) into the display list: what beam_render
+// (sub_82182A30) does for a beam, with corners of our own. `config` = the texture's
+// description (12 bytes: number, width at +4, height at +5). The corners become whole numbers,
+// ten a unit, from the first quad's first corner: all must be within 3200 units of it.
+uint32_t ShredDrawQuads(PPCContext& ctx, uint8_t* base, uint32_t gdl, uint32_t config, uint32_t rgba,
+                        const std::vector<ShredQuad>& quads) {
+  namespace pl = pd::player;
+  if (quads.empty()) return gdl;
+  const rico::Vec origin = quads[0].corner[0];
+  constexpr float kFarthest = 30000.0f;  // of the world's middle (beam_render has the same check)
+  if (std::abs(origin.x) > kFarthest || std::abs(origin.y) > kFarthest || std::abs(origin.z) > kFarthest) return gdl;
+
+  const uint32_t frame = ctx.r1.u32 - 0x800;  // scratch under the game's stack
+  const uint32_t pos = frame + 0x200, mtx = frame + 0x220, list = frame + 0x280;
+  // Each call gets a fresh copy of the registers, with its stack under our scratch.
+  const auto fresh = [&] {
+    PPCContext call = ctx;
+    call.r1.u64 = frame;
+    return call;
+  };
+  const auto alloc = [&](auto&& function, uint32_t count) {
+    PPCContext call = fresh();
+    call.r3.u64 = count;
+    function(call, base);
+    return call.r3.u32;
+  };
+  // One command of a display list: two words.
+  const auto emit = [&](uint32_t w0, uint32_t w1) {
+    pl::StoreU32(base, gdl, w0);
+    pl::StoreU32(base, gdl + 4, w1);
+    gdl += 8;
+  };
+  // A game function that writes one command at r3.
+  const auto command = [&](auto&& function, uint32_t r4, uint32_t r5 = 0) {
+    PPCContext call = fresh();
+    call.r3.u64 = gdl;
+    call.r4.u64 = r4;
+    call.r5.u64 = r5;
+    function(call, base);
+    gdl += 8;
+  };
+
+  // The colour, and the matrix: from our whole numbers to the world, then to the camera.
+  const uint32_t colour = alloc(sub_82147310, 1);
+  pl::StoreU32(base, colour, rgba);
+  const uint32_t final_mtx = alloc(sub_821472E0, 0);
+  RicoStoreVec(base, pos, origin);
+  {
+    PPCContext call = fresh();
+    call.r3.u64 = pos;
+    call.r4.u64 = mtx;
+    sub_82244A90(call, base);  // a matrix that moves by `pos`
+    call = fresh();
+    call.f1.f64 = double(0.1f);
+    call.r4.u64 = mtx;
+    sub_822438C8(call, base);  // and scales by 0.1
+    call = fresh();
+    sub_8214B718(call, base);  // world to camera
+    const uint32_t camera = call.r3.u32;
+    call = fresh();
+    call.r3.u64 = camera;
+    call.r4.u64 = mtx;
+    sub_822449F8(call, base);  // mtx = camera * mtx
+  }
+  for (uint32_t i = 0; i < 16; ++i) {
+    if (!(std::abs(pl::LoadF32(base, mtx + i * 4)) < kFarthest)) return gdl;
+  }
+  {
+    PPCContext call = fresh();
+    call.r3.u64 = mtx;
+    call.r4.u64 = final_mtx;
+    sub_82243B08(call, base);  // in the GPU's format
+  }
+
+  // The drawing state, in beam_render's order and with its values.
+  command(sub_822500E0, 0x2000);        // both sides are seen
+  command(sub_822501B0, final_mtx, 2);  // the matrix
+  command(sub_8224FE48, 0);
+  command(sub_8224FDD8, 192);
+  command(sub_8224FEB8, 0x4049D8, 0x1049D8);  // see-through surfaces, tested against the depth
+  command(sub_8224FDB8, 0);
+  command(sub_8224FF18, 0);
+  command(sub_8224FE28, 3072);
+  {
+    PPCContext call = fresh();  // how texture and colour are combined
+    call.r3.u64 = gdl;
+    call.r4.u64 = 6;
+    call.r5.u64 = 5;
+    call.r6.u64 = 2;
+    call.r7.u64 = 5;
+    call.r8.u64 = 2;
+    call.r9.u64 = 0;
+    call.r10.u64 = 5;
+    constexpr uint32_t kRest[9] = {0, 6, 5, 2, 5, 2, 0, 5, 0};  // from 84(r1), eight bytes apart
+    for (uint32_t i = 0; i < 9; ++i) pl::StoreU32(base, frame + 84 + i * 8, kRest[i]);
+    sub_8224FF98(call, base);
+    gdl += 8;
+  }
+  emit(0x08000004, colour);
+  {
+    PPCContext call = fresh();
+    pl::StoreU32(base, list, gdl);
+    call.r3.u64 = list;
+    call.r4.u64 = config;
+    call.r5.u64 = 4;
+    call.r6.u64 = 1;  // hidden by what is in front
+    call.r7.u64 = 2;
+    call.r8.u64 = 1;
+    call.r9.u64 = 0;
+    sub_82196E58(call, base);  // tex_select
+    gdl = pl::LoadU32(base, list);
+  }
+
+  // The quads, four at a time (16 corners is the most one command loads).
+  const float width = float(base[config + 4]) * 32.0f, height = float(base[config + 5]) * 32.0f;
+  for (size_t first = 0; first < quads.size(); first += 4) {
+    const uint32_t count = uint32_t(std::min<size_t>(4, quads.size() - first));
+    const uint32_t corners = alloc(sub_821472B0, count * 4);
+    for (uint32_t i = 0; i < count * 4; ++i) {
+      const ShredQuad& q = quads[first + i / 4];
+      const rico::Vec v = (q.corner[i % 4] - origin) * 10.0f;
+      const uint32_t at = corners + i * 12;
+      const auto whole = [](float f) { return int16_t(std::clamp(f, -32000.0f, 32000.0f)); };
+      pl::StoreS16(base, at, whole(v.x));
+      pl::StoreS16(base, at + 2, whole(v.y));
+      pl::StoreS16(base, at + 4, whole(v.z));
+      pl::StoreS16(base, at + 6, 0);  // +7: which colour (the only one)
+      pl::StoreS16(base, at + 8, whole(q.s[i % 4] * width));
+      pl::StoreS16(base, at + 10, whole(q.t[i % 4] * height));
+    }
+    emit(0xA4000000 | ((count * 4 - 1) << 20), corners);
+    // Up to four triangles a command, two a quad. The first word holds each one's third
+    // corner, the second word the first two, four bits each, the first triangle lowest.
+    for (uint32_t pair = 0; pair < count; pair += 2) {
+      uint32_t w0 = 0xB1000000, w1 = 0;
+      for (uint32_t k = 0; k < 2 && pair + k < count; ++k) {
+        const uint32_t c = (pair + k) * 4, a = k * 2, b = k * 2 + 1;  // its triangles: a and b
+        w1 |= (c | (c + 2) << 4) << (a * 8);        // (0, 2, 3)
+        w0 |= (c + 3) << (a * 4);
+        w1 |= (c | (c + 3) << 4) << (b * 8);        // (0, 3, 1)
+        w0 |= (c + 1) << (b * 4);
+      }
+      emit(w0, w1);
+    }
+  }
+  return gdl;
+}
+
+// The descriptions of the textures we draw with: copies of the game's beam ones with our
+// numbers. The tables are the game's own (pointers at 0x826499A8: the beams, 12 bytes each,
+// 1 = the Cyclone's, 4 = the Mauler's; and at 0x82649990: the Laser's glow).
+struct ShredTextures {
+  uint32_t bolt = 0, ring = 0, glow = 0;
+};
+ShredTextures ShredTexturesFor(uint8_t* base) {
+  namespace pl = pd::player;
+  namespace sh = pd::shredder;
+  static uint32_t configs = 0;
+  if (!configs) configs = rex::system::kernel_state()->memory()->SystemHeapAlloc(4 * 12);
+  const uint32_t beams = pl::LoadU32(base, 0x826499A8), glow = pl::LoadU32(base, 0x82649990);
+  if (!configs || !beams || !glow) return {};
+  const auto& slots = pd::fileoverride::Get().texture_slots;
+  const auto make = [&](uint32_t i, uint32_t like, uint32_t number) {
+    std::memcpy(base + configs + i * 12, base + like, 12);
+    if (slots.count(number)) pl::StoreU32(base, configs + i * 12, number);  // else the game's own
+    return configs + i * 12;
+  };
+  const uint32_t own = sh::g_look == 2 ? sh::kTexCore : sh::kTexBlue;
+  // Without our files (pd_file_override off): the Cyclone's comet, and the glow for a wave.
+  const bool cyclone = sh::g_look == 0 || !slots.count(own);
+  return {cyclone ? beams + 12 : make(0, beams + 48, own), make(1, glow, sh::kTexRing), glow};
+}
+
+// Asks the game for the textures of a Shredder's shot (they load as anything else's; asking for
+// a loaded one does nothing).
+void ShredWantTextures(PPCContext& ctx, uint8_t* base, const ShredTextures& t) {
+  for (const uint32_t config : {t.bolt, t.ring, t.glow}) {
+    PPCContext call = ctx;
+    call.r1.u64 = ctx.r1.u32 - 0x800;
+    call.r3.u64 = pd::phantom::kTexManager;
+    call.r4.u64 = pd::player::LoadU32(base, config);
+    sub_82263688(call, base);  // tex_request
+  }
+}
+
+uint32_t ShredColour(float alpha) {
+  return pd::shredder::g_tint << 8 | uint32_t(std::clamp(alpha, 0.0f, 1.0f) * 255.0f + 0.5f);
+}
+}  // namespace
+
+// In the player's render (PdRenderBeams): the bolts, the glow at their heads and the waves.
+uint32_t PdShredRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
+  namespace pl = pd::player;
+  namespace sh = pd::shredder;
+  // Holding the gun is enough to load its textures: they are there for the first shot.
+  const uint32_t player = pl::LoadU32(base, pl::kGVars + 1188);
+  const bool held = player && base[player + rico::kPlayerWeapon] == sh::kWeapon;
+  if (!held && sh::g_bolts.empty() && sh::g_waves.empty()) return gdl;
+  const ShredTextures textures = ShredTexturesFor(base);
+  if (!textures.bolt) return gdl;
+  ShredWantTextures(ctx, base, textures);
+  const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
+
+  std::vector<ShredQuad> quads;
+  for (const sh::Wave& w : sh::g_waves) {
+    const float age = w.age60 / sh::kWave60;
+    const float radius = w.size * sh::g_wave_scale * (0.12f + 0.88f * (1.0f - (1.0f - age) * (1.0f - age)));
+    if (radius < 1.0f) continue;
+    rico::Vec u, v;
+    sh::Across(w.normal, &u, &v);
+    const rico::Vec at = w.at + w.normal * 2.5f;  // just off the surface
+    ShredQuad q;
+    q.corner[0] = at - u * radius - v * radius;
+    q.corner[1] = at + u * radius - v * radius;
+    q.corner[2] = at - u * radius + v * radius;
+    q.corner[3] = at + u * radius + v * radius;
+    for (int i = 0; i < 4; ++i) {
+      q.s[i] = float(i & 1);
+      q.t[i] = float(i >> 1);
+    }
+    gdl = ShredDrawQuads(ctx, base, gdl, textures.ring, ShredColour(w.strength * (1.0f - age * age)), {q});
+  }
+
+  for (const sh::Bolt& b : sh::g_bolts) {
+    float length = sh::g_length * (b.shard ? sh::kShardLength : 1.0f);
+    const float width = sh::g_width * (b.shard ? sh::kShardWidth : 1.0f) * (0.6f + 0.4f * b.energy);
+    const float alpha = 0.35f + 0.65f * b.energy;
+    // From the head back along its path, one quad a stretch. `gone`: how far from the head the
+    // quad is, which is where it is in the picture (t: 1 = the head, 0 = the tail's end). The
+    // tail of a bolt that ended flies on into where it ended.
+    float gone = b.ended ? b.caught_up : 0.0f;
+    const float head_gone = gone;
+    rico::Vec to = b.pos;
+    quads.clear();
+    // A bolt just out of the muzzle hasn't room for all of it yet: the whole comet, shorter (cut
+    // off instead, its tail would end in a hard edge).
+    float flown = gone;
+    rico::Vec last = b.pos;
+    for (size_t i = b.path.size(); i-- > 0 && flown < length;) {
+      flown += rico::Length(last - b.path[i]);
+      last = b.path[i];
+    }
+    length = std::min(length, flown);
+    for (size_t i = b.path.size(); i-- > 0 && gone < length;) {
+      rico::Vec from = b.path[i];
+      const float stretch = rico::Length(to - from);
+      if (stretch < 0.01f) continue;
+      const float shown = std::min(stretch, length - gone);
+      from = to + (from - to) * (shown / stretch);
+      // As wide as the bolt, at right angles to it and to the line from the camera.
+      const auto side = [&](rico::Vec at) { return sh::Unit(sh::Cross(to - from, camera - at)) * width; };
+      const rico::Vec tail_side = side(from), head_side = side(to);
+      ShredQuad q;
+      q.corner[0] = from + tail_side;
+      q.corner[1] = from - tail_side;
+      q.corner[2] = to + head_side;
+      q.corner[3] = to - head_side;
+      const float t_head = 1.0f - gone / length, t_tail = 1.0f - (gone + shown) / length;
+      for (int k = 0; k < 4; ++k) {
+        q.s[k] = k & 1 ? 0.0f : 1.0f;
+        q.t[k] = k >> 1 ? t_head : t_tail;
+      }
+      quads.push_back(q);
+      gone += shown;
+      to = b.path[i];
+    }
+    gdl = ShredDrawQuads(ctx, base, gdl, textures.bolt, ShredColour(alpha), quads);
+    // A round glow at the head, facing the camera, for whoever looks along the bolt's way: from
+    // behind or from the front the flat comet is only a line. From the side it isn't there. Not
+    // right in front of the eye.
+    const rico::Vec to_camera = camera - b.pos;
+    const float along = std::abs(rico::Dot(sh::Unit(to_camera), b.dir));
+    const float shown = std::clamp((along - 0.80f) / 0.18f, 0.0f, 1.0f);
+    if (head_gone > 0.0f || shown <= 0.0f || rico::Length(to_camera) < 60.0f) continue;
+    rico::Vec u, v;
+    sh::Across(sh::Unit(to_camera), &u, &v);
+    const float r = width * 1.1f;
+    ShredQuad q;
+    q.corner[0] = b.pos - u * r - v * r;
+    q.corner[1] = b.pos + u * r - v * r;
+    q.corner[2] = b.pos - u * r + v * r;
+    q.corner[3] = b.pos + u * r + v * r;
+    for (int i = 0; i < 4; ++i) {
+      q.s[i] = float(i & 1);
+      q.t[i] = float(i >> 1);
+    }
+    gdl = ShredDrawQuads(ctx, base, gdl, textures.glow, ShredColour(alpha * shown), {q});
+  }
+  return gdl;
+}
+
+// shot_create (sub_821FC8C0) right after its shot_calculate_hits (0x821FC9B8), on every PC for
+// every player's shot: r3 = the prop the shot hit (0 = none), r31 = the hand number, r1 =
+// shot_create's frame (the shot's start at 144(r1), its direction at 112(r1));
+// g_Vars.currentplayer = the player who fired.
 void PdSlowShotHit(PPCContext& ctx, uint8_t* base);
 void PdChamShotHit(PPCContext& ctx, uint8_t* base);
 void PdSwapShotHit(PPCContext& ctx, uint8_t* base);
 void PdDroneShotHit(PPCContext& ctx, uint8_t* base);
-void PdRicoShot(PPCContext& ctx, uint8_t* base) {
+void PdShotCreated(PPCContext& ctx, uint8_t* base) {
   PdSwapShotHit(ctx, base);  // the Swap Mine: a shot at someone else's mine destroys it
   PdDroneShotHit(ctx, base);  // the Drone: a shot at someone else's drone
   PdSlowShotHit(ctx, base);  // the Slow Gun: who its shot hit (the tint)
   PdChamShotHit(ctx, base);  // the Chameleon: a hit through walls the game's test missed
   namespace pl = pd::player;
   const uint32_t player = pl::LoadU32(base, pl::kGVars + 1188);
-  if (!player) return;
-  const uint32_t hand = player + pd::custom::kPlayerHands + ctx.r31.u32 * pd::custom::kHandSize;
-  const uint8_t function = base[hand + 3];  // the hand's gset: +3 = the function (1 = the Stream)
-  const bool stream = function == 1;
-  if (int8_t(base[player + rico::kPlayerWeapon]) != int8_t(rico::kWeaponRicochet)) return;
-  if (ctx.r3.u32 != 0) return;  // it hit a prop: no bounce
-  const rico::Vec pos = RicoLoadVec(base, ctx.r1.u32 + 144);
-  rico::Vec dir = RicoLoadVec(base, ctx.r1.u32 + 112);
-  const float len = rico::Length(dir);
-  if (len < 0.001f) return;
-  dir = dir * (1.0f / len);
-  const rico::Vec hitpos = RicoLoadVec(base, hand + rico::kHandHitPos);
-  // The game's own shot ended on a player: no bounce. r3 is 0 even then (it is not the
-  // prop hit, as Chronos's tint found), so every direct hit also bounced off the wall
-  // behind the victim and hit it again (x1.5: 2.5 times a pulse's damage; test
-  // cham-dmg3). The body capsule test (as Chronos's tint) along the game's segment, a
-  // little past where it ended, finds the player it ended on (not the shooter).
-  if (FirstChr(base, pos, hitpos + dir * 20.0f, ChrOfProp(base, pl::PropOf(base, player)))) return;
-  const std::vector<rico::Segment> path =
-      RicoBounces(ctx, base, pl::PropOf(base, player), pos, dir, hitpos, stream, rico::g_bounces, stream);
-  // Hits are dealt on the shooter's own PC only (its player is players[0] there).
-  const bool own = player == pl::Player(base, 0);
-  RicoDrawBounces(ctx, base, pl::PropOf(base, player), own, pos, path, stream, function);
-  // The Stream's hit, at once. A pulse's hits come as its streaks travel (PdRicoTick).
-  if (stream && own && !path.empty() && path.back().victim) {
-    const rico::Segment& seg = path.back();
-    const rico::Vec d = seg.to - seg.from;
-    const float l = rico::Length(d);
-    RicoDamage(ctx, base, pl::PropOf(base, player), seg.victim, seg.bounce, l > 0.001f ? d * (1.0f / l) : dir, true,
-               function);
-  }
+  if (!player || base[player + rico::kPlayerWeapon] != pd::shredder::kWeapon) return;
+  PdShredShot(ctx, base, player, player + pd::custom::kPlayerHands + ctx.r31.u32 * pd::custom::kHandSize);
 }
 
-// Once a level frame, from the player input step (game logic, before the
-// render): the bounce beams move on (beam_tick). A pulse's streak is tested
-// against the players over the stretch it newly covered; a hit damages (on the
-// shooter's PC), ends the streak there and drops the shot's later bounces. A
-// streak reaching its wall makes the sparks there.
-void PdRicoTick(PPCContext& ctx, uint8_t* base) {
-  namespace pl = pd::player;
-  if (!rico::g_pool) return;
-  static uint32_t ticked_frame = 0;
-  const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
-  if (frame == ticked_frame) return;
-  ticked_frame = frame;
-  for (int i = 0; i < rico::kPoolBeams; ++i) {
-    const uint32_t beam = rico::PoolBeam(i);
-    rico::BeamInfo& info = rico::g_info[i];
-    if (int8_t(base[beam + rico::kBeamAge]) < 0) {
-      info.active = false;
-      continue;
-    }
-    PPCContext call = ctx;
-    call.r1.u64 = ctx.r1.u32 - 0x600;
-    call.r3.u64 = beam;
-    sub_82183688(call, base);  // beam_tick
-    if (!info.active || info.stream) continue;
-    // The streak covers [dist, dist + mindist] along the beam.
-    const float lead = std::min(pl::LoadF32(base, beam + rico::kBeamDist) + pl::LoadF32(base, beam + rico::kBeamMinDist),
-                                info.length);
-    if (lead > info.tested) {
-      float along = 0.0f;
-      const uint32_t victim =
-          FirstChr(base, info.from + info.dir * info.tested, info.from + info.dir * lead, 0, &along);
-      if (victim) {
-        const float hit = info.tested + (lead - info.tested) * along;
-        if (info.deals_damage) RicoDamage(ctx, base, info.shooter, victim, info.bounce, info.dir, false, info.function);
-        // The streak ends at the player; the shot's later bounces never happen.
-        pl::StoreF32(base, beam + rico::kBeamMaxDist, hit);
-        info.length = hit;
-        info.wall_end = false;
-        for (int j = 0; j < rico::kPoolBeams; ++j) {
-          if (j != i && rico::g_info[j].active && rico::g_info[j].shot == info.shot &&
-              rico::g_info[j].bounce > info.bounce) {
-            base[rico::PoolBeam(j) + rico::kBeamAge] = 0xFF;
-            rico::g_info[j].active = false;
-          }
-        }
-      }
-      info.tested = lead;
-    }
-    if (info.wall_end && !info.sparked && lead >= info.length - 1.0f) {
-      RicoSparks(ctx, base, info.from + info.dir * info.length, info.dir, info.normal);
-      info.sparked = true;
-    }
-    if (int8_t(base[beam + rico::kBeamAge]) < 0) info.active = false;
-  }
-}
-
-// The Phantom's orbs' rays ("The Phantom" below), drawn after the Carom's beams, then the
-// drones' fire ("The drone").
+// The Phantom's orbs' rays ("The Phantom" below), the drones' fire ("The drone") and
+// Gemini's cords, shots and shocks ("Gemini").
 uint32_t PdPhantomRenderRays(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdDroneRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdGeminiRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 
-// The player's render (sub_820FC6E0) just after the crossbow bolt trails, before
-// the gun (0x820FC7A4; r3 = the display list): the bounce beams are drawn into
+// The player's render (sub_820FC6E0) just after the crossbow bolt trails, before the gun
+// (0x820FC7A4; r3 = the display list): what the custom weapons draw in the world is drawn into
 // it. Returns the display list.
-uint32_t PdRicoRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
-  namespace pl = pd::player;
-  if (!rico::g_pool) {
-    rico::g_pool = rex::system::kernel_state()->memory()->SystemHeapAlloc((rico::kPoolBeams + 1) * rico::kBeamSize);
-    if (!rico::g_pool) return gdl;
-    for (int i = 0; i <= rico::kPoolBeams; ++i) base[rico::PoolBeam(i) + rico::kBeamAge] = 0xFF;  // free
-  }
-  for (int i = 0; i < rico::kPoolBeams; ++i) {
-    const uint32_t beam = rico::PoolBeam(i);
-    if (int8_t(base[beam + rico::kBeamAge]) < 0) continue;
-    // A pulse's streak waiting for the ones before it: not drawn until its tail
-    // has left the wall (beam_render would draw it backwards).
-    if (int8_t(base[beam + rico::kBeamWeapon]) != rico::kBeamStream &&
-        pl::LoadF32(base, beam + rico::kBeamDist) + pl::LoadF32(base, beam + rico::kBeamMinDist) <= 0.0f) {
-      continue;
-    }
-    PPCContext call = ctx;
-    call.r1.u64 = ctx.r1.u32 - 0x600;
-    call.r3.u64 = gdl;
-    call.r4.u64 = beam;
-    // beam_render(gdl, beam, zbuffer, texture). Its third argument goes on to tex_select
-    // as the z-buffer flag: with 0 (as the gun renderer draws the hand's own beam, over
-    // everything) a bounce showed through walls. 1 = depth-tested, as the game draws the
-    // other players' beams (props_render_beams).
-    call.r5.u64 = 1;
-    call.r6.u64 = 0;
-    sub_82182A30(call, base);
-    gdl = call.r3.u32;
-  }
-  gdl = PdPhantomRenderRays(ctx, base, gdl);  // the Phantom's orbs (main.cpp, "The Phantom")
-  gdl = PdDroneRenderBeams(ctx, base, gdl);    // the drones' fire (main.cpp, "The drone")
-  return PdGeminiRender(ctx, base, gdl);  // Gemini's cords, shots and shocks (main.cpp, "Gemini")
+uint32_t PdRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
+  gdl = PdShredRender(ctx, base, gdl);
+  gdl = PdPhantomRenderRays(ctx, base, gdl);
+  gdl = PdDroneRenderBeams(ctx, base, gdl);
+  return PdGeminiRender(ctx, base, gdl);
 }
 
 // A fire path just made a bolt (`obj`, 0 if it could not): it is a Detonator bolt
@@ -3198,7 +3495,7 @@ void PdSlowShotHit(PPCContext& ctx, uint8_t* base) {
 // players it counts as on screen) is tested again here, along its whole line up to the
 // X-ray distance, walls or not: the first player or simulant on it (FirstChr, the body capsule)
 // takes the shot's damage through chr_damage_by_laser (sub_8212DDE0: r3 chr, f1 damage, r5
-// direction, r6 gset, r7 the attacker's prop), as a Carom LX bounce does. Other PCs replay
+// direction, r6 gset, r7 the attacker's prop), as a Shredder's bolt does. Other PCs replay
 // the shot too, but only the shooter's PC deals its damage, as the game does.
 void PdChamShotHit(PPCContext& ctx, uint8_t* base) {
   namespace cham = pd::cham;
@@ -3253,8 +3550,8 @@ void PdSlowMoveClock(uint8_t* base) {
 // 144(r1) {weapon, ..., function at 147}, the gun's position at 152(r1), where the shot
 // ended at 200(r1); r28 = the chr). Every PC runs it for every simulant's shot (the host
 // for real, the others to show it). For a simulant:
-//   - a Carom LX shot that ended on a wall bounces as a player's does (RicoBounces);
-//     the host deals the bounces' hits;
+//   - a Shredder's shot starts its bolt, as a player's does (ShredFire): on the host, which
+//     tells the other PCs;
 //   - a cloaked Chameleon holder is shown for a moment (chr_uncloak_temporarily
 //     sub_82108B90; its length is the Chameleon's reveal, PdHookChamReveal).
 void PdBotShot(PPCContext& ctx, uint8_t* base, uint32_t sp, uint32_t chr) {
@@ -3269,27 +3566,24 @@ void PdBotShot(PPCContext& ctx, uint8_t* base, uint32_t sp, uint32_t chr) {
     sub_82108B90(call, base);  // chr_uncloak_temporarily
     return;
   }
-  if (weapon != rico::kWeaponRicochet) return;
-  const uint8_t function = base[sp + 147] & 1;
-  const bool stream = function == 1;
-  const rico::Vec from = RicoLoadVec(base, sp + 152);
-  const rico::Vec to = RicoLoadVec(base, sp + 200);
-  rico::Vec dir = to - from;
-  const float len = rico::Length(dir);
-  if (len < 0.001f) return;
-  dir = dir * (1.0f / len);
-  if (FirstChr(base, from, to + dir * 20.0f, chr)) return;  // it ended on someone: no bounce
+  if (weapon != pd::shredder::kWeapon || netplay::IsJoinedSession()) return;  // the host's to start
+  pd::shredder::Launch l;
+  // Either shell, at random (left to the game, a simulant hardly ever takes the second function).
+  // Ricochet needs its shells loaded; the game takes one of them itself.
+  const uint32_t clip = pl::LoadU32(base, chr + pd::chr::kChrAibot) + pd::chr::kAibotLoadedAmmo;
+  const int32_t loaded = int32_t(pl::LoadU32(base, clip)), cost = pd::shredder::g_rules.shells;
+  l.function = loaded >= cost && std::rand() % 2 ? pd::shredder::kRicochet : pd::shredder::kScatter;
+  if (l.function == pd::shredder::kRicochet) pl::StoreU32(base, clip, uint32_t(loaded - (cost - 1)));
+  l.muzzle = RicoLoadVec(base, sp + 152);
+  l.at = RicoLoadVec(base, sp + 200);
+  if (rico::Length(l.at - l.muzzle) < 1.0f) return;
+  l.dir = pd::shredder::Unit(l.at - l.muzzle);
   const uint32_t shooter_prop = pd::chr::PropOfChr(base, chr);
-  const bool host = !netplay::IsJoinedSession();
-  const std::vector<rico::Segment> path =
-      RicoBounces(ctx, base, shooter_prop, from, dir, to, stream, rico::g_bounces, stream);
-  RicoDrawBounces(ctx, base, shooter_prop, host, from, path, stream, function);
-  if (stream && host && !path.empty() && path.back().victim) {
-    const rico::Segment& seg = path.back();
-    const rico::Vec d = seg.to - seg.from;
-    const float l = rico::Length(d);
-    RicoDamage(ctx, base, shooter_prop, seg.victim, seg.bounce, l > 0.001f ? d * (1.0f / l) : dir, true, function);
+  if (!FirstChr(base, l.muzzle, l.at + l.dir * 20.0f, chr)) {  // it ended on no one: a surface
+    const RicoScratch s(ctx);
+    l.wall = RicoFirstWall(ctx, base, s, shooter_prop, l.muzzle, l.dir, l.at, rico::kReach, &l.at, &l.normal, &l.room);
   }
+  ShredFire(ctx, base, l, shooter_prop);
 }
 
 // ---- Chronos and the simulants (pd_slow.h, "Simulants") --------------------------------
@@ -4713,8 +5007,8 @@ bool PdSwapExplode(PPCContext& ctx, uint8_t* base, const pd::swap::Blast& b) {
 // PdSwapFindSpot checks the landing spot and, if it is blocked, looks around it for the
 // nearest spot with room for a standing player; with none, the teleport is refused. After
 // the move, PdSwapGuardTick watches the player for 2 s. The checks are line tests, the
-// game's own (cd_test_los_oobok_findclosest_autoflags sub_820E4E88, as the Carom LX finds
-// walls), with the room lookups of the Carom's helpers (RicoScratch, RicoRoomsAt).
+// game's own (cd_test_los_oobok_findclosest_autoflags sub_820E4E88, as the Shredder finds
+// walls), with the room lookups of its helpers (RicoScratch, RicoRoomsAt).
 constexpr uint32_t kSwapCdWalls = 0x20 | 0x02;         // CDTYPE_BG | CDTYPE_DOORS
 constexpr uint32_t kSwapCdSolid = 0x20 | 0x02 | 0x01;  // and CDTYPE_OBJS (crates, glass, machines)
 constexpr float kSwapSpotReach = 32.0f;   // a landing spot: nothing this close (a player's radius is 30)
@@ -5214,7 +5508,7 @@ void PdSwapBotsTick(PPCContext& ctx, uint8_t* base) {
   }
 }
 
-// Shooting mines (pd_swap_shootable). shot_create's hook (PdRicoShot, every PC, every
+// Shooting mines (pd_swap_shootable). shot_create's hook (PdShotCreated, every PC, every
 // player's shot; r1 frame: the start at 144(r1), r31 = the hand): on the shooter's own PC, a
 // shot whose line passes within kShotRadius of another player's (or simulant's) placed mine
 // destroys it. Mines stuck in players are left out (that shot is at the player). The mine is
@@ -5818,7 +6112,7 @@ void PdPhantomOrbMoved(uint8_t* base, uint32_t obj) {
 }
 
 
-// The player's render, after the Carom's beams (PdRicoRenderBeams, r3 = the display list): each
+// The player's render, after the Shredder's bolts (PdRenderBeams, r3 = the display list): each
 // live orb in flight is drawn as a ray, a beam of our own from the orb back along its flight
 // (pd_phantom.h, "The ray"). Returns the display list.
 uint32_t PdPhantomRenderRays(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
@@ -5856,7 +6150,7 @@ uint32_t PdPhantomRenderRays(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
     call.r1.u64 = ctx.r1.u32 - 0x600;
     call.r3.u64 = gdl;
     call.r4.u64 = beam;
-    call.r5.u64 = 1;  // depth-tested, as the Carom's (beam_render's z-buffer flag)
+    call.r5.u64 = 1;  // depth-tested, tested against the depth (beam_render's z-buffer flag)
     call.r6.u64 = 0;
     sub_82182A30(call, base);  // beam_render
     gdl = call.r3.u32;
@@ -6571,6 +6865,10 @@ void PdCustomInstall(uint8_t* base) {
   pd::drone::InstallFunctions(base, pd::custom::kWeapons, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
   // Gemini's Bind and Self-Bind: copies of the Phoenix's shot (pd_gemini.h).
   pd::gemini::InstallFunctions(base, pd::custom::kWeapons, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
+  // The Shredder's two shells: copies of the Shotgun's single shot (pd_shredder.h).
+  pd::shredder::InstallFunctions(base, pd::custom::kWeapons, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
+  REXLOG_INFO("[shred] functions: Ricochet {:08X}, Scatter {:08X}", pd::shredder::g_func_ricochet,
+              pd::shredder::g_func_scatter);
   REXLOG_INFO("[gemini] functions: Bind {:08X}, Self-Bind {:08X}", pd::gemini::g_func_bind, pd::gemini::g_func_self);
   REXLOG_INFO("[drone] functions: Deploy {:08X}, Change Mode {:08X}", pd::drone::g_func_deploy, pd::drone::g_func_mode);
   {
@@ -6610,6 +6908,7 @@ void PdCustomInstall(uint8_t* base) {
   }
   pd::tuning::OwnFunction(base, pd::slow::kWeaponSlow, 1, alloc);
   pd::tuning::OwnFunction(base, pd::gemini::kWeapon, 1, alloc);  // Self-Bind
+  pd::tuning::OwnFunction(base, pd::shredder::kWeapon, 1, alloc);  // Ricochet
   pd::tuning::OwnFunction(base, pd::sniper::kWeapon, 1, alloc);  // the sniper's Thermal Imager shot
   // The Swap Mine's ammo (now its own copy): a type of its own (pd_swap.h InstallAmmo).
   const int swap_index = pd::custom::IndexOf(pd::swap::kWeapon);
@@ -6661,7 +6960,7 @@ void PdTuningFrame(uint8_t* base) {
   };
   set(pd::crossbow::kWeaponDetonator, pd::crossbow::g_rules.power, pd::crossbow::g_rules.fire_rate,
       pd::crossbow::g_rules.clip);
-  set(pd::ricochet::kWeaponRicochet, pd::ricochet::g_power, pd::ricochet::g_fire_rate, 0);  // no ammo
+  set(pd::shredder::kWeapon, 100, pd::shredder::g_rules.fire_rate, pd::shredder::g_rules.clip);  // its damage: ApplyDamage
   set(pd::slow::kWeaponSlow, pd::slow::g_rules.power, pd::slow::g_rules.fire_rate, pd::slow::g_rules.clip);
   set(pd::cham::kWeapon, pd::cham::g_rules.power, pd::cham::g_rules.fire_rate, pd::cham::g_rules.clip);
   set(pd::swap::kWeapon, 100, 100, 0);  // the Swap Mine: as made (a throw has nothing to tune)
@@ -7515,7 +7814,7 @@ int PdDroneMpNumber(const uint8_t* base, uint32_t chr) {
 
 // The drone's damage to `chr`, credited to its owner (this PC's player): chr_damage_by_laser
 // (sub_8212DDE0: r3 chr, f1 damage, r5 direction, r6 gset, r7 the attacker's prop), as the
-// Carom deals its hits (RicoDamage); the game sends the hit on to the victim's PC. The gset
+// Shredder deals its hits (ShredDamage); the game sends the hit on to the victim's PC. The gset
 // names the Drone {0x46, 0, 0, function}, so a kill reads as the Drone's.
 void PdDroneDamage(PPCContext& ctx, uint8_t* base, uint32_t chr, float damage, const pd::player::Vec& dir,
                    int function) {
@@ -7620,7 +7919,7 @@ void PdDroneShowTick(PPCContext& ctx, uint8_t* base, float dt60) {
 }
 
 // The player's render, after the Phantom's rays (r3 = the display list): each drone's
-// blasts, as beams of our own coloured by PdHookRicoBeamColour (pd::drone::IsBeam).
+// blasts, as beams of our own coloured by PdHookBeamColour (pd::drone::IsBeam).
 uint32_t PdDroneRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   namespace pl = pd::player;
   namespace dr = pd::drone;
@@ -7661,7 +7960,7 @@ uint32_t PdDroneRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   return gdl;
 }
 
-// Shooting drones. shot_create's hook (PdRicoShot, every PC, every player's shot; r1 frame:
+// Shooting drones. shot_create's hook (PdShotCreated, every PC, every player's shot; r1 frame:
 // the start at 144(r1), r31 = the hand): on the shooter's own PC, a shot whose line passes
 // within kHitRadius of another player's drone hits it, for the shot function's own damage
 // (funcdef +0x1C, N64 funcdef_shoot.damage: the Falcon's 1). As the Swap Mine's test
@@ -9121,6 +9420,7 @@ void PdNetMsgTick(PPCContext& ctx, uint8_t* base) {
   pd::netmsg::Drain([&](const pd::netmsg::Packet& p) {
     if (p.channel == pd::drone::kChannel) PdDroneOnPacket(p);
     if (p.channel == pd::gemini::kChannel) PdGeminiOnPacket(p);
+    if (p.channel == pd::shredder::kChannel) PdShredOnPacket(p);
   });
 }
 
@@ -9225,7 +9525,7 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   namespace pl = pd::player;
   const uint32_t player = pl::Player(base, 0);
   if (!player || pl::LoadU32(base, 0x82648BF8 + 1188) != player) return;  // not the local player's turn
-  PdRicoTick(ctx, base);  // the Ricochet Laser's bounce beams (once a level frame)
+  PdShredTick(ctx, base);  // the Shredder's bolts and waves (once a level frame)
   PdSlowPlayerTick(ctx, base);  // Chronos: stolen time, aged clip, rewind, poison
   PdSlowBotsTick(ctx, base);    // Chronos on simulants (host)
   PdSimsBotsTick(ctx, base);    // simulant behaviours (host)
@@ -9604,11 +9904,18 @@ double PdSnipeShotSpread(const uint8_t* base, uint32_t player, double spread) {
   return pd::sniper::ShotSpread(base, player, spread);
 }
 
-// Just after a shot's sound started (r3 = its handle, `gset` = the gun's): a sniper shot is
-// pitched as the game pitches the Mauler's charged shot, sub_8224E368(handle, 16, pitch).
+// Just after a shot's sound started (r3 = its handle, `gset` = the gun's; +3 = the function): a
+// sniper's shot and the Shredder's are pitched as the game pitches the Mauler's charged shot, sub_8224E368(handle, 16, pitch).
 void PdSnipeShotSound(PPCContext& ctx, uint8_t* base, uint32_t gset, uint32_t handle) {
-  if (!gset || !handle || base[gset] != pd::sniper::kWeapon) return;
-  const float pitch = pd::sniper::g_rules.pitch;
+  if (!gset || !handle) return;
+  float pitch;
+  if (base[gset] == pd::sniper::kWeapon) {
+    pitch = pd::sniper::g_rules.pitch;
+  } else if (base[gset] == pd::shredder::kWeapon) {
+    pitch = pd::shredder::PitchOf(base[gset + 3] & 1);
+  } else {
+    return;
+  }
   uint32_t bits;
   std::memcpy(&bits, &pitch, 4);
   PPCContext call = ctx;
@@ -9656,7 +9963,7 @@ void PdNoteGameFrame(uint8_t* base) {
   PdArenaModsFrame();
   PdCustomInstall(base);
   PdXbowNetFrame();
-  PdRicoFrame();
+  PdShredFrame(base);
   PdSlowFrame(base);
   PdChamFrame(base);
   PdSwapFrame(base);

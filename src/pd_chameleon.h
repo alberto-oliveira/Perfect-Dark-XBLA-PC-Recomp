@@ -33,7 +33,7 @@
 // with the X-ray range at 2000. So when a Chameleon shot hits no player in the game's own
 // test (g_shot_hit_player: no hit was sent), the shooter's PC finds the first player on
 // the shot's line within the X-ray distance itself (main.cpp PdChamShotHit, the body
-// capsule the Carom LX and Chronos use) and damages them with chr_damage_by_laser,
+// capsule the Shredder and Chronos use) and damages them with chr_damage_by_laser,
 // which gives the shooter the frag and reaches the victim's PC.
 //
 // X-ray. bgun_tick_gameplay2 (sub_8217CD40) sets the player's view (player+16, u16

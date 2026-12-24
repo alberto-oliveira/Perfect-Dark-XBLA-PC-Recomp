@@ -18,17 +18,29 @@
 # A listed file that is missing stops the release, and anything not listed stays out
 # (the override folder can also hold files of weapons still in development).
 
-# Carom LX (make_carom.py, with Blender for the longer front)
-gun file_0277.bin
-gun file_0278.bin
-gun file_0279.bin
-gun file_027A.bin
-gun tex_0D02.bin
-gun tex_0D02.hdr
-gun tex_0D03.bin
-gun tex_0D03.hdr
-gun tex_0D04.bin
-gun tex_0D04.hdr
+# The Shredder: made from scratch, with its bolts, energy wave and flash (make_shredder.py)
+gun file_02A8.bin
+gun file_02A9.bin
+gun file_02AA.bin
+gun file_02AB.bin
+gun tex_0D24.bin
+gun tex_0D24.hdr
+gun tex_0D25.bin
+gun tex_0D25.hdr
+gun tex_0D26.bin
+gun tex_0D26.hdr
+gun tex_0D28.bin
+gun tex_0D28.hdr
+gun tex_0D29.bin
+gun tex_0D29.hdr
+gun tex_0D2A.bin
+gun tex_0D2A.hdr
+gun tex_0D2B.bin
+gun tex_0D2B.hdr
+gun tex_0D2C.bin
+gun tex_0D2C.hdr
+gun tex_0D2D.bin
+gun tex_0D2D.hdr
 
 # Chronos (make_slowgun.py)
 gun file_027F.bin

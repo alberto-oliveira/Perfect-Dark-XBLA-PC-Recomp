@@ -17,7 +17,8 @@
 
 #include "pd_crossbow.h"        // the Detonator Crossbow
 #include "pd_custom_weapons.h"
-#include "pd_ricochet.h"        // the Ricochet Laser
+#include "pd_ricochet.h"        // geometry of a shot, struct beam
+#include "pd_shredder.h"        // the Shredder
 #include "pd_slow.h"            // the Slow Gun
 #include "pd_chameleon.h"       // the Chameleon
 #include "pd_sniper.h"          // the sniper's camo (it shares the Chameleon's cloak hooks)
@@ -90,9 +91,8 @@ bool PdDroneMatrices(const uint8_t* base, uint32_t obj);
 void PdDroneFiring(uint8_t* base, uint32_t obj);
 uint32_t PdDroneDeployCheck(uint32_t weapon);
 void PdDroneReplaceBlast(PPCContext& ctx, uint8_t* base, PPCRegister& pos, PPCRegister& rooms, uint32_t prop);
-void PdRicoShot(PPCContext& ctx, uint8_t* base);
-uint32_t PdRicoRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl);
-double PdRicoStreamRange(const uint8_t* base, double range);
+void PdShotCreated(PPCContext& ctx, uint8_t* base);
+uint32_t PdRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 double PdCustomPower(const uint8_t* base, uint32_t gset, double damage);
 double PdSnipeDamage(const uint8_t* base, uint32_t gset, uint32_t hitpart, uint32_t* damage_shield, double damage);
 double PdSnipeShotSpread(const uint8_t* base, uint32_t player, double spread);
@@ -1224,19 +1224,15 @@ void PdHookCustomObjectColour(PPCRegister& r3, PPCRegister& r4) {
   for (uint32_t i = 0; i < 4; ++i) pd::custom::StoreU32(base, r4.u32 + i * 4, (rgba >> (24 - i * 8)) & 0xFF);
 }
 
-// ---- The Ricochet Laser (pd_ricochet.h) ---------------------------------------------
+// ---- The game's beams (tracers) -------------------------------------------------------
 
-// beam_create_for_hand (sub_821823A8) at 0x82182440, just before it fills the
-// hand's beam: r25 = the weapon number the beams get (the player's weapon, or -2
-// for the Laser's Stream), r28 = the player. For a Ricochet Laser the beams are
-// noted (PdHookRicoBeamCreate) and get the Laser's number, so beam_render draws
-// them as Laser beams.
-void PdHookRicoHandBeams(PPCRegister& r25, PPCRegister& r28, PPCRegister& r30) {
-  namespace rico = pd::ricochet;
+// beam_create_for_hand (sub_821823A8) at 0x82182440, just before it fills the hand's beam:
+// r25 = the weapon number the beams get, r28 = the player. The beams of a custom weapon that
+// has tracers of its own are noted (PdHookBeamCreate) and get the number of a weapon whose
+// tracer's texture suits them.
+void PdHookHandBeams(PPCRegister& r25, PPCRegister& r28, PPCRegister& r30) {
   namespace slow = pd::slow;
   uint8_t* base = HookBase();
-  rico::g_filling = int8_t(base[r28.u32 + rico::kPlayerWeapon]) == int8_t(rico::kWeaponRicochet);
-  if (r25.u32 == rico::kWeaponRicochet) r25.u64 = rico::kWeaponLaser;
   // A Chameleon shot: its beams are noted and drawn as Laser beams (pd_chameleon.h, "Tracers").
   pd::cham::g_filling = r25.u32 == pd::cham::kWeapon;
   if (pd::cham::g_filling) r25.u64 = pd::cham::kBeamTextureWeapon;
@@ -1255,40 +1251,28 @@ void PdHookRicoHandBeams(PPCRegister& r25, PPCRegister& r28, PPCRegister& r30) {
 }
 
 // beam_create_for_hand's exit (loc_82182618): its beams are filled.
-void PdHookRicoHandBeamsDone() {
-  pd::ricochet::g_filling = false;
+void PdHookHandBeamsDone() {
   pd::slow::g_filling = false;
   pd::cham::g_filling = false;
   pd::phantom::g_tracer_filling = false;
 }
 
 // beam_create (sub_82182130) after its stack frame (r3 = the beam being filled):
-// noted as a Ricochet Laser or a Slow Gun beam, or no longer one. A Gemini shot's beam (r4 =
+// noted as a custom weapon's, or no longer one. A Gemini shot's beam (r4 =
 // the weapon, r5/r6 = its two ends) becomes a shot of our own to draw (pd_gemini.h NoteShot).
-void PdHookRicoBeamCreate(PPCRegister& r3, PPCRegister& r4, PPCRegister& r5, PPCRegister& r6) {
-  namespace rico = pd::ricochet;
+void PdHookBeamCreate(PPCRegister& r3, PPCRegister& r4, PPCRegister& r5, PPCRegister& r6) {
   if (r4.u32 == pd::gemini::kWeapon) {
     pd::gemini::NoteShot(pd::player::LoadVec(HookBase(), r5.u32), pd::player::LoadVec(HookBase(), r6.u32));
   }
   pd::slow::NoteBeam(r3.u32);
   pd::cham::NoteBeam(r3.u32);
   pd::phantom::NoteTracer(r3.u32);
-  if (rico::g_filling) {
-    rico::g_beams.insert(r3.u32);
-  } else {
-    rico::g_beams.erase(r3.u32);
-  }
 }
 
 // beam_render (sub_82182A30) where its colour branches join (0x82182C90):
 // r25 = the address of the beam's colour (RGBA) in the display list, r29 = the
-// beam. A Ricochet Laser beam gets its own colour; its alpha is kept (the Stream
-// flickers through it).
-// f29 = the beam's width (50 for a pulse, 10 for the Stream): widened by
-// pd_rico_beam_width percent, since a red beam keeps only the Laser texture's
-// bright core (its glow is blue, which the red takes out) and looks thin (the
-// user's check; the game's other beam textures were thinner still).
-void PdHookRicoBeamColour(PPCRegister& r25, PPCRegister& r29, PPCRegister& f29) {
+// beam, f29 = its width. The custom weapons' beams get their own colour and width.
+void PdHookBeamColour(PPCRegister& r25, PPCRegister& r29, PPCRegister& f29) {
   namespace rico = pd::ricochet;
   uint8_t* base = HookBase();
   // A Slow Gun tracer gets its colour, opaque, wider the more it was charged.
@@ -1321,8 +1305,10 @@ void PdHookRicoBeamColour(PPCRegister& r25, PPCRegister& r29, PPCRegister& f29) 
     f29.f64 = f29.f64 * double(paint.width) / 100.0;
     return;
   }
-  // The game's own tracer of a Gemini shot: not seen, the twin sparks stand for it.
-  if (base[r29.u32 + rico::kBeamWeapon] == pd::gemini::kWeapon) {
+  // The game's own tracer of a Gemini or a Shredder shot: not seen, the twin sparks (the bolt)
+  // stand for it.
+  if (base[r29.u32 + rico::kBeamWeapon] == pd::gemini::kWeapon ||
+      base[r29.u32 + rico::kBeamWeapon] == pd::shredder::kWeapon) {
     base[r25.u32 + 3] = 0;
     f29.f64 = f29.f64 * 0.01;
     return;
@@ -1354,27 +1340,33 @@ void PdHookRicoBeamColour(PPCRegister& r25, PPCRegister& r29, PPCRegister& f29) 
     f29.f64 = f29.f64 * double(pd::cham::g_beam_width) / 100.0;
     return;
   }
-  if (!rico::IsRicochetBeam(r29.u32)) return;
-  f29.f64 = f29.f64 * double(rico::g_beam_width) / 100.0;
-  if (rico::g_beam_tint == pd::custom::kNoTint) return;
-  base[r25.u32] = uint8_t(rico::g_beam_tint >> 16);
-  base[r25.u32 + 1] = uint8_t(rico::g_beam_tint >> 8);
-  base[r25.u32 + 2] = uint8_t(rico::g_beam_tint);
 }
 
-// shot_create (sub_821FC8C0) right after its shot_calculate_hits: the shot's
-// bounces (main.cpp, PdRicoShot).
-void PdHookRicoShot() { PdRicoShot(HookContext(), HookBase()); }
+// shot_create (sub_821FC8C0) right after its shot_calculate_hits: what the custom weapons'
+// shots do besides the game's own hit (main.cpp, PdShotCreated).
+void PdHookShotCreated() { PdShotCreated(HookContext(), HookBase()); }
+
+// The gun's "can it fire?" check (sub_82178B28) just before it compares the shells in the clip
+// (r9) with the least a shot needs (r11, 1): r10 = the weapon, r28 = the function. Fewer and
+// it reloads. The Shredder's Ricochet needs pd_shred_shells.
+void PdHookShredShells(PPCRegister& r10, PPCRegister& r11, PPCRegister& r28) {
+  if (r10.u32 == pd::shredder::kWeapon && r28.u32 == pd::shredder::kRicochet) r11.u64 = uint32_t(pd::shredder::g_rules.shells);
+}
+
+// Checks for the Shotgun (19) about its model and its pump: the Shredder answers as it does.
+void PdHookShredAsShotgun(PPCRegister& weapon) {
+  if (weapon.u32 == pd::shredder::kWeapon) weapon.u64 = 19;
+}
 
 // The player's render (sub_820FC6E0) after the crossbow bolt trails (r3 = the
-// display list): the bounce beams are drawn into it.
-void PdHookRicoRenderBeams(PPCRegister& r3) { r3.u64 = PdRicoRenderBeams(HookContext(), HookBase(), r3.u32); }
+// display list): the custom weapons' bolts and beams are drawn into it.
+void PdHookRenderBeams(PPCRegister& r3) { r3.u64 = PdRenderBeams(HookContext(), HookBase(), r3.u32); }
 
 // chr_damage's entry (sub_82128200; r3 chr, f1 damage, r6 gset, r7 the attacker's prop):
 // a custom weapon's hit is scaled by its power (main.cpp PdCustomPower), and a hit on a
 // simulant notes who made it (PdSimsNoteDamage, for retaliation). The registers come as
 // arguments: HookContext() is the OUTER hook's context when our own code calls chr_damage
-// (a Carom bounce, the poison).
+// (a Shredder's bolt, the poison).
 // A sniper shot first gets the damage for the part it hit (r8 = the hit part; r9 = "the
 // shield takes it first", cleared for a killing head shot: main.cpp PdSnipeDamage).
 void PdHookCustomPower(PPCRegister& r3, PPCRegister& r6, PPCRegister& r7, PPCRegister& r8, PPCRegister& r9,
@@ -1388,10 +1380,6 @@ void PdHookCustomPower(PPCRegister& r3, PPCRegister& r6, PPCRegister& r7, PPCReg
   f1.f64 = PdPhantomDamage(HookBase(), r3.u32, r6.u32, r7.u32, f1.f64);  // Exorcise; a ghost's punch
   f1.f64 = PdGeminiImmune(HookBase(), r3.u32, r7.u32, f1.f64);  // fighters a Gemini bond makes immune
 }
-
-// shot_calculate_hits (sub_821FBAA8) on a Laser Stream's path, just after it loaded the
-// Stream's range into f27: a Carom LX's Stream reaches further (main.cpp).
-void PdHookRicoStreamRange(PPCRegister& f27) { f27.f64 = PdRicoStreamRange(HookBase(), f27.f64); }
 
 // ---- The Slow Gun (pd_slow.h) ---------------------------------------------------------
 
@@ -1729,6 +1717,10 @@ void PdHookSnipeLensColour(PPCRegister& r4) {
 // botact_get_shoot_interval60 (0x820CD5A8; r3 = the frames between a simulant's shots so
 // far, r30 = the weapon): the sniper's adds its recovery, as a player waits.
 void PdHookSnipeBotInterval(PPCRegister& r3, PPCRegister& r30) {
+  if (r30.u32 == pd::shredder::kWeapon) {  // the Shredder's adds its pump
+    r3.u64 = uint32_t(pd::shredder::BotShotInterval(int32_t(r3.u32)));
+    return;
+  }
   if (r30.u32 != pd::sniper::kWeapon) return;
   r3.u64 = uint32_t(pd::sniper::BotShotInterval(HookBase(), int32_t(r3.u32)));
 }
@@ -1861,7 +1853,7 @@ void PdHookSimsScoreWeaponEarly(PPCRegister& r25, PPCRegister& r26, PPCRegister&
 }
 
 // chr_shoot (sub_8212EEF0) just before chr_create_fireslot (0x82130288; r1 = chr_shoot's
-// frame, r28 = the chr): a simulant's Carom LX shot bounces, a Chameleon holder is shown
+// frame, r28 = the chr): a simulant's Shredder starts its bolt, a Chameleon holder is shown
 // (main.cpp PdBotShot).
 void PdHookBotShot(PPCRegister& r1, PPCRegister& r28) { PdBotShot(HookContext(), HookBase(), r1.u32, r28.u32); }
 
@@ -1900,7 +1892,7 @@ void PdHookBeamAsBase(PPCRegister& weapon) {
 // A weapon check on the simulants' fire path (bot_tick_unpaused, chr_shoot,
 // botact_shoot_farsight; perfect_dark_config.toml "Simulants"), on a register that is
 // not used afterwards: a custom weapon is taken for the weapon whose simulant behaviour
-// it has (pd::custom::BotAs: the Carom LX for the Laser, the Chronos for the Mauler...).
+// it has (pd::custom::BotAs: the Chronos for the Mauler...).
 void PdHookBotAs(PPCRegister& weapon) {
   if (!pd::custom::IsCustom(weapon.u32)) return;
   weapon.u64 = pd::custom::BotAs(weapon.u32);

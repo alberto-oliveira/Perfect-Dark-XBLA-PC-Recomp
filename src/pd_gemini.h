@@ -283,7 +283,7 @@ inline std::map<uint32_t, Tint> g_tints;  // by chr: set each frame, used by PdH
 
 // Everything Gemini draws is made of short beams of our own (main.cpp PdGeminiRender): the
 // cords, its shots, the shock. The pool is filled again for each picture; a beam's place in it
-// says how PdHookRicoBeamColour paints it.
+// says how PdHookBeamColour paints it.
 constexpr uint32_t kBeamSize = 44;          // struct beam (pd_ricochet.h)
 constexpr int kBeams = 480;                 // in one picture; past that nothing more is drawn
 constexpr int kPiecesMost = 80;             // of one strand
@@ -302,8 +302,8 @@ inline int g_cord_opacity = 45;             // % (pd_gemini_cord, this PC's own 
 
 // A shot of Gemini's: two sparks, amber and cyan, wind round each other from the muzzle to
 // where it hit, leave a fading trail, and open into a ring there. The game makes a tracer beam
-// for every shot it shows (anyone's, on every PC): PdHookRicoBeamCreate notes its two ends
-// here, and PdHookRicoBeamColour hides the game's own.
+// for every shot it shows (anyone's, on every PC): PdHookBeamCreate notes its two ends
+// here, and PdHookBeamColour hides the game's own.
 struct Shot {
   pl::Vec from{}, to{};
   float age60 = 0.0f;

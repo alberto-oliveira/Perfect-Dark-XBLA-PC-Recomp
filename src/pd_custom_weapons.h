@@ -108,15 +108,12 @@ inline constexpr Weapon kList[] = {
     // left hand: the remote mine's detonator (weapon 34, which the game turns
     // into the detonator in a left hand) from the mine's model file 0x393
     {0x51, 27, 0x4CE6, "Detonator Crossbow", kFuncMineDetonate, 34, 0x393, 0},
-    // The Ricochet Laser, named the Carom LX (a carom: a shot that rebounds, in
-    // billiards). base: the Laser (its pulse and Stream, whose shots bounce off
-    // walls: pd_ricochet.h); looks like the Mauler (weapon 6), its muzzle flash
-    // drawn red (pd_rico_flash_tint); name: the text of solo item 0x4E (0x4CE5).
-    // Its own model (tools/models/make_carom.py, in the override folder): the Mauler white
-    // with blue details, a red flash in both views and a longer front; first person 0x277
-    // (mesh 0x278), third person and pickup 0x279 (mesh 0x27A) as model 0x116
-    // (MODEL_CHRECMMINE, solo only). Without those files it is the tinted Mauler as before.
-    {0x52, 29, 0x4CE5, "Carom LX", 0, 0, 0, 6, 0x277, 0x277, 0x116, 0x279},
+    // The Shredder (pd_shredder.h), after Turok 2's: the Shotgun underneath (weapon 19: its
+    // skeleton, animations, pump and shells) with two shells of its own, one that ricochets
+    // and one that splits. Name: the text of solo item 0x4E (0x4CE5). Its own model, made from
+    // scratch (make_shredder.py): first person 0x2A8 (mesh 0x2A9), third person and pickup 0x2AA
+    // (mesh 0x2AB) as model 0x116 (MODEL_CHRECMMINE, solo only).
+    {0x52, 19, 0x4CE5, "Shredder", 0, 0, 0, 19, 0x2A8, 0x2A8, 0x116, 0x2AA},
     // Chronos, the "Slow Gun" (pd_slow.h): a temporal gun; the DY357 Magnum (weapon 8: its model, animations and
     // ammo) with a laser-like shot, and the Mauler's charge (drawing the whole clip) as its
     // secondary; its hits slow the victim down, make them dizzy and poison them. Number and
@@ -230,7 +227,7 @@ inline bool BotNever(uint32_t number) { return number == 0x46; }
 inline uint32_t BotAs(uint32_t number) {
   switch (number) {
     case 0x51: return 27;  // Detonator Crossbow: the crossbow's bolt
-    case 0x52: return 29;  // Carom LX: the Laser (no reload, always a beam)
+    case 0x52: return 2;   // the Shredder: a plain gun that reloads and draws a tracer (PdBotShot needs it)
     case 0x44: return 6;   // Chronos: the Mauler's charge
     case 0x4F: return 22;  // Chameleon: the Farsight's shots through walls
     case 0x50: return 34;  // Swap Mine: thrown as a remote mine
@@ -327,7 +324,7 @@ inline uint8_t TableIndex(int custom_index) { return uint8_t(pd::weapons::kWeapo
 // scaled by the tint strength (TintRgba), only for that weapon (hooks in
 // perfect_dark_hooks.cpp); no model or texture data changes.
 // "No tint": a value no 0xRRGGBB colour can have, so that white (0xFFFFFF) can
-// be a tint of its own (the Ricochet Laser is tinted white).
+// be a tint of its own.
 constexpr uint32_t kNoTint = 0xFFFFFFFF;
 
 // Each custom weapon's tint (0xRRGGBB), set from its setting every frame.
