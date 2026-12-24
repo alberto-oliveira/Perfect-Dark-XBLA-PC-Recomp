@@ -499,12 +499,12 @@ def unwrap(low):
     bpy.ops.object.mode_set(mode='OBJECT')
 
 
-def bake(high, low):
+def bake(high, low, picture='shredder'):
     scene = bpy.context.scene
     scene.render.engine = 'CYCLES'
     scene.cycles.samples = 12 if QUICK else 40
     scene.cycles.use_denoising = False
-    image = bpy.data.images.new('shredder', TEX, TEX, alpha=True)
+    image = bpy.data.images.new(picture, TEX, TEX, alpha=True)
     image.generated_color = (0, 0, 0, 0)
     target = bpy.data.materials.new('target')
     target.use_nodes = True
@@ -530,7 +530,7 @@ def bake(high, low):
         bpy.ops.object.bake(type='COMBINED')
     kit.TEX = TEX
     kit.fill_gaps(image)
-    image.filepath_raw = os.path.join(OUT, 'shredder.png')
+    image.filepath_raw = os.path.join(OUT, f'{picture}.png')
     image.file_format = 'PNG'
     image.save()
     for o in low.values(): o.hide_render = False
