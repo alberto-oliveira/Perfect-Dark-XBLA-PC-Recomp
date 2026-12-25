@@ -1,0 +1,71 @@
+# Scenario "dart-levels" (what each level's hit does, src/pd_dart.h): 2 copies, no simulants.
+# pd_temp_dart_level sets the level, so nothing has to be held. Pictures of each level's beams
+# (pd_temp_dart_hold keeps them there). The client's log has the stuns, poison and lives.
+cvar pd_temp_dart_log true
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 4000
+signal inmatch
+waitsignal placed {clients} 60
+tp -1272 -20 -1035 270
+give 0x48
+equip 0x48
+face Zqclient
+wait 2500
+log dart-levels: level 1
+cvar pd_temp_dart_level 1
+cvar pd_temp_dart_hold true
+trig 0 255 60
+wait 600
+shot dl-1
+cvar pd_temp_dart_hold false
+wait 5500
+log dart-levels: level 2
+face Zqclient
+cvar pd_temp_dart_level 2
+cvar pd_temp_dart_hold true
+trig 0 255 60
+wait 600
+shot dl-2
+cvar pd_temp_dart_hold false
+wait 6500
+signal shield3
+wait 700
+log dart-levels: level 3
+face Zqclient
+cvar pd_temp_dart_level 3
+cvar pd_temp_dart_hold true
+trig 0 255 60
+wait 600
+shot dl-3
+cvar pd_temp_dart_hold false
+wait 7500
+signal shield4
+wait 700
+log dart-levels: level 4
+face Zqclient
+cvar pd_temp_dart_level 4
+cvar pd_temp_dart_hold true
+trig 0 255 60
+wait 600
+shot dl-4
+cvar pd_temp_dart_hold false
+wait 8500
+signal shield5
+wait 700
+log dart-levels: level 5
+face Zqclient
+cvar pd_temp_dart_level 5
+cvar pd_temp_dart_hold true
+trig 0 255 60
+wait 600
+shot dl-5
+wait 100
+shot dl-5-ring
+cvar pd_temp_dart_hold false
+wait 3000
+signal done
+log dart-levels: END

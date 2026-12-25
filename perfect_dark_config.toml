@@ -1613,6 +1613,13 @@ address = 0x820FC7A4
 name = "PdHookRenderBeams"
 registers = ["r3"]
 
+# ... and just after the gun renderer (`bl 0x821761f8` at 0x820FC7AC, then the display list back
+# in r3): the Charge Dart Rifle's glow and sparks, drawn over the gun.
+[[midasm_hook]]
+address = 0x820FC7B4
+name = "PdHookRenderOnGun"
+registers = ["r3"]
+
 # ---- The Shredder (src/pd_shredder.h) --------------------------------------------------
 # The gun's "can it fire?" check sub_82178B28 at loc_82178BDC, before `cmpw r9,r11` (r9 = the
 # shells in the clip, r11 = the least a shot needs, r10 = the weapon, r28 = the function): the
@@ -2018,6 +2025,20 @@ registers = ["r4"]
 address = 0x820F418C
 name = "PdHookPhantomKeepFunction"
 
+# ---- The Charge Dart Rifle (src/pd_dart.h) ----------------------------------------------
+# The same step at the call itself (r3 = is the trigger pressed): the charge holds it back.
+[[midasm_hook]]
+address = 0x820F4190
+name = "PdHookDartTrigger"
+registers = ["r3"]
+
+# And at its walk (`bl bwalk_apply_move_data`; r3 = the input, struct movedata): a stunned
+# player's is empty.
+[[midasm_hook]]
+address = 0x820F4498
+name = "PdHookDartWalk"
+registers = ["r3"]
+
 # ---- Custom map mechanics (src/pd_map_mechanics.h) ------------------------------------
 # The walk tick's fall step (sub_821032A0): f13 = the gravity (0.2778, from
 # 0x82002C7C), r11 = the player, just before the new fall speed is worked out
@@ -2101,14 +2122,14 @@ name = "PdHookSnipeRemoteShotSound"
 registers = ["r3", "r31"]
 
 # The player-hit function sub_821274A0 (the victim's PC replaying a hit) at its shield check
-# (0x821276EC; r1 = its stack, r28 = the chr, f29 = the hit's shield damage, f30 = the health
+# (0x821276EC; r1 = its stack, r25 = the attacker's number, r28 = the chr, f29 = the hit's shield damage, f30 = the health
 # it takes): a sniper's marked hit (marked at the entry, main.cpp PdSnipeHitEntry) punches the
 # player (push, blur, view kick, red flash); a killing head shot jumps past the shield to the
-# health part (0x82127730).
+# health part (0x82127730). A Shock Coil's tick (pd_dart.h) loses its push here.
 [[midasm_hook]]
 address = 0x821276EC
 name = "PdHookSnipePierceShield"
-registers = ["r1", "r28", "f29", "f30"]
+registers = ["r1", "r25", "r28", "f29", "f30"]
 jump_address_on_true = 0x82127730
 
 # chr_render sub_821130D8 on its IR path: with the IR scanner on (device 0x08 in player+196,
@@ -2164,6 +2185,14 @@ registers = ["r1"]
 address = 0x82112DE4
 name = "PdHookRagdollPose"
 registers = ["r1", "r22", "r29"]
+
+# The Charge Dart Rifle: chr_tick_child sub_821086D8 after the held gun's matrices are made (bl at
+# 0x8210889C): r27 = the chr, r31 = the gun's object, r28 = its model. Its muzzle is noted for the
+# charge's light and the beams.
+[[midasm_hook]]
+address = 0x821088A0
+name = "PdHookDartSeenGun"
+registers = ["r27", "r31", "r28"]
 
 # Ragdolls: chr_tick sub_82111FE0 just after its stack frame is made (0x82111FF4). chr_tick
 # runs for every character every frame, on screen or not, and while this PC's player is

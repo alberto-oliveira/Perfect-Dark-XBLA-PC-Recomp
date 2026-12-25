@@ -10,6 +10,7 @@
 #include "pd_custom_weapons.h"  // new weapons under borrowed weapon numbers
 #include "pd_ricochet.h"        // geometry of a shot: reflections, walls, bodies
 #include "pd_shredder.h"        // the Shredder
+#include "pd_dart.h"            // the Charge Dart Rifle
 #include "pd_slow.h"            // the Slow Gun
 #include "pd_chameleon.h"       // the Chameleon
 #include "pd_swap.h"            // the Swap Mine
@@ -2735,6 +2736,7 @@ void PdSlowShotHit(PPCContext& ctx, uint8_t* base);
 void PdChamShotHit(PPCContext& ctx, uint8_t* base);
 void PdSwapShotHit(PPCContext& ctx, uint8_t* base);
 void PdDroneShotHit(PPCContext& ctx, uint8_t* base);
+void PdDartShot(PPCContext& ctx, uint8_t* base, uint32_t player, uint32_t hand);
 void PdShotCreated(PPCContext& ctx, uint8_t* base) {
   PdSwapShotHit(ctx, base);  // the Swap Mine: a shot at someone else's mine destroys it
   PdDroneShotHit(ctx, base);  // the Drone: a shot at someone else's drone
@@ -2742,6 +2744,10 @@ void PdShotCreated(PPCContext& ctx, uint8_t* base) {
   PdChamShotHit(ctx, base);  // the Chameleon: a hit through walls the game's test missed
   namespace pl = pd::player;
   const uint32_t player = pl::LoadU32(base, pl::kGVars + 1188);
+  if (player && base[player + rico::kPlayerWeapon] == pd::dart::kWeapon) {
+    PdDartShot(ctx, base, player, player + pd::custom::kPlayerHands + ctx.r31.u32 * pd::custom::kHandSize);
+    return;
+  }
   if (!player || base[player + rico::kPlayerWeapon] != pd::shredder::kWeapon) return;
   PdShredShot(ctx, base, player, player + pd::custom::kPlayerHands + ctx.r31.u32 * pd::custom::kHandSize);
 }
@@ -2751,6 +2757,7 @@ void PdShotCreated(PPCContext& ctx, uint8_t* base) {
 uint32_t PdPhantomRenderRays(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdDroneRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdGeminiRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
+uint32_t PdDartRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 
 // The player's render (sub_820FC6E0) just after the crossbow bolt trails, before the gun
 // (0x820FC7A4; r3 = the display list): what the custom weapons draw in the world is drawn into
@@ -2759,6 +2766,7 @@ uint32_t PdRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   gdl = PdShredRender(ctx, base, gdl);
   gdl = PdPhantomRenderRays(ctx, base, gdl);
   gdl = PdDroneRenderBeams(ctx, base, gdl);
+  gdl = PdDartRender(ctx, base, gdl);
   return PdGeminiRender(ctx, base, gdl);
 }
 
@@ -2993,6 +3001,7 @@ constexpr uint8_t kPropTypePlayer = 6;                       // prop->type (N64 
 // PC: this PC's player's, or, for a simulant's shot, the host.
 bool PdSwapHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4);
 void PdGeminiHitSend(const uint8_t* base, uint32_t gset, uint32_t attacker, uint32_t victim);
+void PdDartHitSend(const uint8_t* base, uint32_t gset, uint32_t attacker, uint32_t victim);
 bool PdSwapHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4);
 bool PdSnipeHitSend(const uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code);
 bool PdPhantomHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4);
@@ -3001,6 +3010,7 @@ bool PdSnipeHitEntry(const uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_
 void PdSlowHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4) {
   namespace slow = pd::slow;
   PdGeminiHitSend(base, gset, r3, r4);  // Gemini: a mark or a bond (pd_gemini.h); the hit itself goes on as it is
+  PdDartHitSend(base, gset, r3, r4);  // the Charge Dart Rifle: a stun, by its level (pd_dart.h)
   if (PdPhantomHitSend(base, gset, disarm, blur_code, r3, r4)) return;  // Exorcise on the ghost (pd_phantom.h)
   if (PdSnipeHitSend(base, gset, disarm, blur_code)) return;  // the sniper's marked hit (pd_sniper.h)
   if (PdSwapHitSend(base, gset, disarm, blur_code, r3, r4)) return;  // the Swap Mine's marked hit (pd_swap.h)
@@ -3552,8 +3562,10 @@ void PdSlowMoveClock(uint8_t* base) {
 // for real, the others to show it). For a simulant:
 //   - a Shredder's shot starts its bolt, as a player's does (ShredFire): on the host, which
 //     tells the other PCs;
+//   - a Charge Dart Rifle's shot draws its beams (PdDartBotShot), or starts the Shock Coil;
 //   - a cloaked Chameleon holder is shown for a moment (chr_uncloak_temporarily
 //     sub_82108B90; its length is the Chameleon's reveal, PdHookChamReveal).
+void PdDartBotShot(PPCContext& ctx, uint8_t* base, uint32_t chr, pd::player::Vec from, pd::player::Vec to);
 void PdBotShot(PPCContext& ctx, uint8_t* base, uint32_t sp, uint32_t chr) {
   namespace pl = pd::player;
   namespace netplay = rex::kernel::xam::netplay;
@@ -3564,6 +3576,10 @@ void PdBotShot(PPCContext& ctx, uint8_t* base, uint32_t sp, uint32_t chr) {
     call.r1.u64 = ctx.r1.u32 - 0x400;
     call.r3.u64 = chr;
     sub_82108B90(call, base);  // chr_uncloak_temporarily
+    return;
+  }
+  if (weapon == pd::dart::kWeapon && !netplay::IsJoinedSession()) {
+    PdDartBotShot(ctx, base, chr, pl::LoadVec(base, sp + 152), pl::LoadVec(base, sp + 200));
     return;
   }
   if (weapon != pd::shredder::kWeapon || netplay::IsJoinedSession()) return;  // the host's to start
@@ -3702,6 +3718,7 @@ void PdSlowBotsTick(PPCContext& ctx, uint8_t* base) {
 // and 0x821FB27C, r31 = the simulant's prop; after it 0x821FB0C8 / 0x821FB280): a
 // slowed or hasted simulant's whole tick (its AI, timers, movement and shots) runs on
 // a scaled clock, as the local player's move and gun ticks do (pd_slow.h ScaleClock).
+float PdDartBotClock(const uint8_t* base, uint32_t chr);
 void PdSlowBotClock(uint8_t* base, uint32_t prop) {
   namespace slow = pd::slow;
   slow::g_bot_clock_scaled = -1;
@@ -3709,8 +3726,9 @@ void PdSlowBotClock(uint8_t* base, uint32_t prop) {
   const int n = pd::chr::BotNumber(base, chr);
   if (n < 0 || n >= 8 || pd::chr::IsDown(base, chr)) return;  // not while dead (the respawn)
   slow::BotState& b = slow::g_bots[n];
-  if (b.chr != chr || (b.st.left60 <= 0.0f && b.haste60 <= 0.0f)) return;
-  slow::ScaleClock(base, slow::ClockFactorOn(b.st, b.haste60, slow::g_rules.move), &b.clock);
+  const float stun = PdDartBotClock(base, chr);  // stopped while stunned by a Charge Dart Rifle
+  if (b.chr != chr || (b.st.left60 <= 0.0f && b.haste60 <= 0.0f && stun == 1.0f)) return;
+  slow::ScaleClock(base, slow::ClockFactorOn(b.st, b.haste60, slow::g_rules.move) * stun, &b.clock);
   slow::g_bot_clock_scaled = n;
 }
 void PdSlowBotClockDone(uint8_t* base) {
@@ -6867,6 +6885,19 @@ void PdCustomInstall(uint8_t* base) {
   pd::gemini::InstallFunctions(base, pd::custom::kWeapons, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
   // The Shredder's two shells: copies of the Shotgun's single shot (pd_shredder.h).
   pd::shredder::InstallFunctions(base, pd::custom::kWeapons, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
+  // The Charge Dart Rifle's functions (copies of the FarSight's shot) and its cells (pd_dart.h).
+  {
+    const auto dart_alloc = [memory](uint32_t size) { return memory->SystemHeapAlloc(size); };
+    const int dart_index = pd::custom::IndexOf(pd::dart::kWeapon);
+    pd::dart::InstallFunctions(base, pd::custom::kWeapons, dart_alloc);
+    pd::dart::InstallAmmo(base, pd::custom::kWeapons,
+                          dart_index >= 0 && pd::custom::g_entries
+                              ? pd::custom::g_entries + uint32_t(dart_index) * pd::weapons::kWeaponEntrySize
+                              : 0,
+                          dart_alloc);
+    REXLOG_INFO("[dart] functions: Charge Shot {:08X}, Shock Coil {:08X}", pd::dart::g_func_charge,
+                pd::dart::g_func_coil);
+  }
   REXLOG_INFO("[shred] functions: Ricochet {:08X}, Scatter {:08X}", pd::shredder::g_func_ricochet,
               pd::shredder::g_func_scatter);
   REXLOG_INFO("[gemini] functions: Bind {:08X}, Self-Bind {:08X}", pd::gemini::g_func_bind, pd::gemini::g_func_self);
@@ -6909,6 +6940,7 @@ void PdCustomInstall(uint8_t* base) {
   pd::tuning::OwnFunction(base, pd::slow::kWeaponSlow, 1, alloc);
   pd::tuning::OwnFunction(base, pd::gemini::kWeapon, 1, alloc);  // Self-Bind
   pd::tuning::OwnFunction(base, pd::shredder::kWeapon, 1, alloc);  // Ricochet
+  pd::tuning::OwnFunction(base, pd::dart::kWeapon, 1, alloc);  // Shock Coil
   pd::tuning::OwnFunction(base, pd::sniper::kWeapon, 1, alloc);  // the sniper's Thermal Imager shot
   // The Swap Mine's ammo (now its own copy): a type of its own (pd_swap.h InstallAmmo).
   const int swap_index = pd::custom::IndexOf(pd::swap::kWeapon);
@@ -6941,6 +6973,7 @@ void PdCustomInstall(uint8_t* base) {
                               : 0);
   if (pd::swap::g_ammo_names) {
     pd::swap::g_ammo_names = pd::gemini::AddAmmoName(base, alloc, pd::swap::g_ammo_names);
+    pd::swap::g_ammo_names = pd::dart::AddAmmoName(base, alloc, pd::swap::g_ammo_names);
   }
   for (int i = 0; i < pd::custom::kCount; ++i) {
     const pd::tuning::Weapon& t = pd::tuning::g_weapons[i];
@@ -6968,6 +7001,7 @@ void PdTuningFrame(uint8_t* base) {
   set(pd::phantom::kWeapon, 100, 100, 1);  // the Phantom: one orb in the clip (hard to land on purpose)
   set(pd::phantom::kHands, 100, 100, 0);   // the Hands: as made
   set(pd::gemini::kWeapon, 100, pd::gemini::g_rules.fire_rate, pd::gemini::kClip);  // its damage: ApplyDamage
+  set(pd::dart::kWeapon, 100, pd::dart::g_rules.fire_rate, pd::dart::g_rules.clip);  // its damage: ApplyDamage
   if (pd::custom::g_installed) tuning::Apply(base);
 }
 
@@ -9414,6 +9448,1209 @@ uint32_t PdGeminiRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   return gdl;
 }
 
+// ---- The Charge Dart Rifle (pd_dart.h) ------------------------------------------------------
+// By level: five settings each, pd_dart_<name>1 to 5.
+#define DART_DOUBLES(name, a, b, c, d, e, help)                                    \
+  REXCVAR_DEFINE_DOUBLE(name##1, a, "PerfectDark", "Charge Dart Rifle: level 1, " help); \
+  REXCVAR_DEFINE_DOUBLE(name##2, b, "PerfectDark", "Charge Dart Rifle: level 2, " help); \
+  REXCVAR_DEFINE_DOUBLE(name##3, c, "PerfectDark", "Charge Dart Rifle: level 3, " help); \
+  REXCVAR_DEFINE_DOUBLE(name##4, d, "PerfectDark", "Charge Dart Rifle: level 4, " help); \
+  REXCVAR_DEFINE_DOUBLE(name##5, e, "PerfectDark", "Charge Dart Rifle: level 5, " help)
+#define DART_INTS(name, a, b, c, d, e, help)                                      \
+  REXCVAR_DEFINE_INT32(name##1, a, "PerfectDark", "Charge Dart Rifle: level 1, " help); \
+  REXCVAR_DEFINE_INT32(name##2, b, "PerfectDark", "Charge Dart Rifle: level 2, " help); \
+  REXCVAR_DEFINE_INT32(name##3, c, "PerfectDark", "Charge Dart Rifle: level 3, " help); \
+  REXCVAR_DEFINE_INT32(name##4, d, "PerfectDark", "Charge Dart Rifle: level 4, " help); \
+  REXCVAR_DEFINE_INT32(name##5, e, "PerfectDark", "Charge Dart Rifle: level 5, " help)
+#define DART_COLOURS(name, a, b, c, d, e, help)                                    \
+  REXCVAR_DEFINE_STRING(name##1, a, "PerfectDark", "Charge Dart Rifle: level 1, " help); \
+  REXCVAR_DEFINE_STRING(name##2, b, "PerfectDark", "Charge Dart Rifle: level 2, " help); \
+  REXCVAR_DEFINE_STRING(name##3, c, "PerfectDark", "Charge Dart Rifle: level 3, " help); \
+  REXCVAR_DEFINE_STRING(name##4, d, "PerfectDark", "Charge Dart Rifle: level 4, " help); \
+  REXCVAR_DEFINE_STRING(name##5, e, "PerfectDark", "Charge Dart Rifle: level 5, " help)
+// One of those settings for each level, into an array.
+#define DART_READ(out, name, low, high)                                  \
+  do {                                                                   \
+    out[0] = decltype(+out[0])(std::clamp(REXCVAR_GET(name##1), low, high)); \
+    out[1] = decltype(+out[0])(std::clamp(REXCVAR_GET(name##2), low, high)); \
+    out[2] = decltype(+out[0])(std::clamp(REXCVAR_GET(name##3), low, high)); \
+    out[3] = decltype(+out[0])(std::clamp(REXCVAR_GET(name##4), low, high)); \
+    out[4] = decltype(+out[0])(std::clamp(REXCVAR_GET(name##5), low, high)); \
+  } while (0)
+
+DART_DOUBLES(pd_dart_charge, 0.0, 1.0, 2.25, 3.5, 5.0, "how long the trigger is held for it, seconds");
+DART_INTS(pd_dart_cells, 1, 2, 3, 4, 6, "the energy cells a shot costs");
+DART_DOUBLES(pd_dart_stun, 1.5, 2.5, 3.5, 4.5, 0.0, "how long it stuns, seconds");
+DART_INTS(pd_dart_poison_ticks, 0, 3, 5, 6, 0, "how many times its poison hurts, once a second");
+DART_DOUBLES(pd_dart_poison_damage, 0.0, 0.25, 0.3, 0.3, 0.0, "the damage each time its poison hurts (8 = full health)");
+DART_DOUBLES(pd_dart_damage, 0.0, 0.0, 0.0, 3.0, 100.0, "its hit's damage (8 = full health; 50 or more always kills)");
+REXCVAR_DEFINE_INT32(pd_dart_stun_mode, 1, "PerfectDark",
+                     "Charge Dart Rifle: what a stunned player can do: 0 nothing, 1 look around slowly, 2 look and fire");
+REXCVAR_DEFINE_INT32(pd_dart_stun_view, 40, "PerfectDark", "Charge Dart Rifle: how fast a stunned player turns, %");
+REXCVAR_DEFINE_DOUBLE(pd_dart_immunity, 3.0, "PerfectDark", "Charge Dart Rifle: after a stun, no new one for this long, seconds");
+REXCVAR_DEFINE_INT32(pd_dart_short_level, 2, "PerfectDark", "Charge Dart Rifle: Short circuit from this level up (0 = never)");
+REXCVAR_DEFINE_DOUBLE(pd_dart_short_shield, 2.0, "PerfectDark", "Charge Dart Rifle: Short circuit, the shield it takes (8 = a full one)");
+REXCVAR_DEFINE_BOOL(pd_dart_short_cloak, true, "PerfectDark", "Charge Dart Rifle: Short circuit switches a cloak off");
+REXCVAR_DEFINE_DOUBLE(pd_dart_short_static, 0.5, "PerfectDark", "Charge Dart Rifle: Short circuit, static on the victim's screen, seconds");
+REXCVAR_DEFINE_INT32(pd_dart_arc_level, 3, "PerfectDark", "Charge Dart Rifle: Arc (jumps to another enemy) from this level up (0 = never)");
+REXCVAR_DEFINE_INT32(pd_dart_arc_range, 500, "PerfectDark", "Charge Dart Rifle: how far the arc jumps, units");
+REXCVAR_DEFINE_INT32(pd_dart_burst_level, 5, "PerfectDark", "Charge Dart Rifle: Death burst (stuns everyone near the victim) from this level up (0 = never)");
+REXCVAR_DEFINE_INT32(pd_dart_burst_range, 400, "PerfectDark", "Charge Dart Rifle: how far a death burst reaches, units");
+REXCVAR_DEFINE_BOOL(pd_dart_burst_self, true, "PerfectDark", "Charge Dart Rifle: a death burst stuns the shooter too");
+REXCVAR_DEFINE_INT32(pd_dart_coil_range, 900, "PerfectDark", "Shock Coil: locks on to an enemy this near, units");
+REXCVAR_DEFINE_INT32(pd_dart_coil_angle, 12, "PerfectDark", "Shock Coil: locks on this close to the sight, degrees");
+REXCVAR_DEFINE_INT32(pd_dart_coil_break_range, 1200, "PerfectDark", "Shock Coil: lets go when the target is farther than this, units");
+REXCVAR_DEFINE_INT32(pd_dart_coil_break_angle, 25, "PerfectDark", "Shock Coil: lets go this far off the sight, degrees");
+REXCVAR_DEFINE_DOUBLE(pd_dart_coil_break_wall, 0.3, "PerfectDark", "Shock Coil: lets go after this long behind a wall, seconds");
+REXCVAR_DEFINE_INT32(pd_dart_coil_rate, 5, "PerfectDark", "Shock Coil: how many times a second it hurts");
+REXCVAR_DEFINE_DOUBLE(pd_dart_coil_start, 0.2, "PerfectDark", "Shock Coil: the damage each time, at first");
+REXCVAR_DEFINE_DOUBLE(pd_dart_coil_end, 0.5, "PerfectDark", "Shock Coil: the damage each time, after pd_dart_coil_ramp seconds");
+REXCVAR_DEFINE_DOUBLE(pd_dart_coil_ramp, 3.0, "PerfectDark", "Shock Coil: how long its damage grows for, seconds");
+REXCVAR_DEFINE_INT32(pd_dart_coil_leech, 50, "PerfectDark", "Shock Coil: the shield its owner gets, % of the damage");
+REXCVAR_DEFINE_DOUBLE(pd_dart_coil_shield, 4.0, "PerfectDark", "Shock Coil: the most shield it gives (8 = a full one)");
+REXCVAR_DEFINE_INT32(pd_dart_coil_ticks_cell, 2, "PerfectDark", "Shock Coil: how many times it hurts for one cell");
+REXCVAR_DEFINE_INT32(pd_dart_fire_rate, 100, "PerfectDark", "Charge Dart Rifle: how soon it fires again, %");
+REXCVAR_DEFINE_INT32(pd_dart_clip, 12, "PerfectDark", "Charge Dart Rifle: its clip, cells");
+REXCVAR_DEFINE_INT32(pd_dart_max_ammo, 48, "PerfectDark", "Charge Dart Rifle: the most cells a player carries, the clip's included");
+REXCVAR_DEFINE_INT32(pd_dart_pickup_cells, 24, "PerfectDark", "Charge Dart Rifle: cells in a pickup");
+// Each player's own.
+DART_INTS(pd_dart_beams, 2, 3, 4, 5, 6, "how many beams its shot has");
+DART_COLOURS(pd_dart_colour, "#FF8A1E", "#FFE040", "#FF3A28", "#4080FF", "#B058FF", "its colour: a name or #RRGGBB");
+REXCVAR_DEFINE_STRING(pd_dart_coil_colour, "#9FD8FF", "PerfectDark", "Shock Coil: its beam's colour: a name or #RRGGBB");
+REXCVAR_DEFINE_INT32(pd_dart_beam_width, 100, "PerfectDark", "Charge Dart Rifle: how thick its beams are, %");
+REXCVAR_DEFINE_INT32(pd_dart_beam_jagged, 100, "PerfectDark", "Charge Dart Rifle: how jagged its beams are, %");
+REXCVAR_DEFINE_INT32(pd_dart_beam_time, 100, "PerfectDark", "Charge Dart Rifle: how long its beams are seen, % (100 = 0.35 seconds)");
+REXCVAR_DEFINE_INT32(pd_dart_glow, 100, "PerfectDark", "Charge Dart Rifle: how much it glows as it charges, %");
+
+namespace {
+bool dart_hosting = false;
+pd::dart::Rules dart_sent;
+uint32_t dart_poll_frames = 0;
+
+pd::dart::Rules PdDartOwnRules() {
+  const auto number = [](double v, double low, double high) { return float(std::clamp(v, low, high)); };
+  pd::dart::Rules r;
+  DART_READ(r.charge, pd_dart_charge, 0.0, 60.0);
+  DART_READ(r.cells, pd_dart_cells, 1, 100);
+  DART_READ(r.stun, pd_dart_stun, 0.0, 60.0);
+  DART_READ(r.poison_ticks, pd_dart_poison_ticks, 0, 60);
+  DART_READ(r.poison_damage, pd_dart_poison_damage, 0.0, 50.0);
+  DART_READ(r.damage, pd_dart_damage, 0.0, 100.0);
+  r.stun_mode = std::clamp(REXCVAR_GET(pd_dart_stun_mode), 0, 2);
+  r.stun_view = std::clamp(REXCVAR_GET(pd_dart_stun_view), 0, 100);
+  r.immunity = number(REXCVAR_GET(pd_dart_immunity), 0.0, 60.0);
+  r.short_level = std::clamp(REXCVAR_GET(pd_dart_short_level), 0, 5);
+  r.short_shield = number(REXCVAR_GET(pd_dart_short_shield), 0.0, 8.0);
+  r.short_cloak = REXCVAR_GET(pd_dart_short_cloak) ? 1 : 0;
+  r.short_static = number(REXCVAR_GET(pd_dart_short_static), 0.0, 5.0);
+  r.arc_level = std::clamp(REXCVAR_GET(pd_dart_arc_level), 0, 5);
+  r.arc_range = std::clamp(REXCVAR_GET(pd_dart_arc_range), 0, 5000);
+  r.burst_level = std::clamp(REXCVAR_GET(pd_dart_burst_level), 0, 5);
+  r.burst_range = std::clamp(REXCVAR_GET(pd_dart_burst_range), 0, 5000);
+  r.burst_self = REXCVAR_GET(pd_dart_burst_self) ? 1 : 0;
+  r.coil_range = std::clamp(REXCVAR_GET(pd_dart_coil_range), 50, 10000);
+  r.coil_angle = std::clamp(REXCVAR_GET(pd_dart_coil_angle), 1, 90);
+  r.coil_break_range = std::max(r.coil_range, std::clamp(REXCVAR_GET(pd_dart_coil_break_range), 50, 10000));
+  r.coil_break_angle = std::max(r.coil_angle, std::clamp(REXCVAR_GET(pd_dart_coil_break_angle), 1, 180));
+  r.coil_break_wall = number(REXCVAR_GET(pd_dart_coil_break_wall), 0.0, 10.0);
+  r.coil_rate = std::clamp(REXCVAR_GET(pd_dart_coil_rate), 1, 20);
+  r.coil_start = number(REXCVAR_GET(pd_dart_coil_start), 0.0, 20.0);
+  r.coil_end = number(REXCVAR_GET(pd_dart_coil_end), 0.0, 20.0);
+  r.coil_ramp = number(REXCVAR_GET(pd_dart_coil_ramp), 0.0, 60.0);
+  r.coil_leech = std::clamp(REXCVAR_GET(pd_dart_coil_leech), 0, 200);
+  r.coil_shield = number(REXCVAR_GET(pd_dart_coil_shield), 0.0, 8.0);
+  r.coil_ticks_cell = std::clamp(REXCVAR_GET(pd_dart_coil_ticks_cell), 1, 100);
+  r.fire_rate = std::clamp(REXCVAR_GET(pd_dart_fire_rate), 10, 1000);
+  r.clip = std::clamp(REXCVAR_GET(pd_dart_clip), 1, 100);
+  r.carry_most = std::max(r.clip, std::clamp(REXCVAR_GET(pd_dart_max_ammo), 1, 1000));
+  r.pickup_cells = std::clamp(REXCVAR_GET(pd_dart_pickup_cells), 1, 1000);
+  r.cells[0] = std::min(r.cells[0], r.clip);  // or it could never fire
+  return r;
+}
+void PdDartLogRules(const char* who, const pd::dart::Rules& r) {
+  for (int i = 0; i < pd::dart::kLevels; ++i) {
+    REXLOG_INFO("[dart] {}: level {}: {:.2f} s, {} cells, stun {:.2f} s, poison {} x {:.2f}, damage {:.2f}", who, i + 1,
+                r.charge[i], r.cells[i], r.stun[i], r.poison_ticks[i], r.poison_damage[i], r.damage[i]);
+  }
+  REXLOG_INFO("[dart] {}: stun mode {}, view {}%, immunity {:.2f} s; short circuit {}+: shield {:.2f}, cloak {}, static "
+              "{:.2f} s; arc {}+, {} units; burst {}+, {} units, self {}", who, r.stun_mode, r.stun_view, r.immunity,
+              r.short_level, r.short_shield, r.short_cloak, r.short_static, r.arc_level, r.arc_range, r.burst_level,
+              r.burst_range, r.burst_self);
+  REXLOG_INFO("[dart] {}: coil {} units {} deg, breaks {} units {} deg {:.2f} s; {} a second of {:.2f}-{:.2f} over {:.2f} s, "
+              "shield {}% to {:.2f}, {} ticks a cell; fire rate {}%, clip {}, carries {}, pickup {}", who, r.coil_range,
+              r.coil_angle, r.coil_break_range, r.coil_break_angle, r.coil_break_wall, r.coil_rate, r.coil_start,
+              r.coil_end, r.coil_ramp, r.coil_leech, r.coil_shield, r.coil_ticks_cell, r.fire_rate, r.clip, r.carry_most,
+              r.pickup_cells);
+}
+
+// The host sends its rules, a joined PC uses them (as PdGeminiRulesFrame).
+void PdDartRulesFrame() {
+  namespace netplay = rex::kernel::xam::netplay;
+  namespace da = pd::dart;
+  const da::Rules own = PdDartOwnRules();
+  if (netplay::IsHostingSession()) {
+    if (!dart_hosting || own != dart_sent) {
+      const std::vector<uint8_t> blob = da::EncodeBlob(own);
+      netplay::SetHostBlob(da::kBlobKey, blob.data(), blob.size());
+      PdDartLogRules("hosting: rules sent to the joined PCs", own);
+      dart_hosting = true;
+      dart_sent = own;
+    }
+    da::g_rules = own;
+    return;
+  }
+  dart_hosting = false;
+  if (!netplay::IsJoinedSession()) {
+    da::g_rules = own;
+    return;
+  }
+  if (++dart_poll_frames % 30 != 0) return;
+  netplay::HostBlob blob;
+  da::Rules host;
+  const bool heard = netplay::LatestHostBlob(da::kBlobKey, &blob) && da::DecodeBlob(blob.data, &host);
+  if (host != da::g_rules) PdDartLogRules(heard ? "joined: the host's rules" : "joined: default rules (nothing heard)", host);
+  da::g_rules = host;
+}
+
+void PdDartReadLook() {
+  pd::dart::Look& l = pd::dart::g_look;
+  DART_READ(l.beams, pd_dart_beams, 1, 12);
+  const auto colour = [](const std::string& text, uint32_t* out) {
+    const uint32_t c = pd::custom::ParseTint(text);
+    *out = c == pd::custom::kNoTint ? 0xFFFFFF : c;
+  };
+  colour(REXCVAR_GET(pd_dart_colour1), &l.colour[0]);
+  colour(REXCVAR_GET(pd_dart_colour2), &l.colour[1]);
+  colour(REXCVAR_GET(pd_dart_colour3), &l.colour[2]);
+  colour(REXCVAR_GET(pd_dart_colour4), &l.colour[3]);
+  colour(REXCVAR_GET(pd_dart_colour5), &l.colour[4]);
+  colour(REXCVAR_GET(pd_dart_coil_colour), &l.coil_colour);
+  l.width = float(std::clamp(REXCVAR_GET(pd_dart_beam_width), 10, 1000)) / 100.0f;
+  l.jagged = float(std::clamp(REXCVAR_GET(pd_dart_beam_jagged), 0, 500)) / 100.0f;
+  l.time = float(std::clamp(REXCVAR_GET(pd_dart_beam_time), 10, 1000)) / 100.0f;
+  l.glow = float(std::clamp(REXCVAR_GET(pd_dart_glow), 0, 300)) / 100.0f;
+}
+}  // namespace
+
+// Each frame (game thread, PdNoteGameFrame): the rules and this PC's own look.
+void PdDartFrame(uint8_t* base) {
+  PdDartReadLook();
+  PdDartRulesFrame();
+  if (!pd::custom::g_installed) return;
+  pd::dart::ApplyDamage(base);
+  pd::dart::ApplyCapacity(base);
+}
+
+// ---- The Charge Dart Rifle: the trigger, a shot and its hit --------------------------------
+
+// The level of the shot a fighter just fired (multiplayer number, on the PC that runs them).
+// 0 = a simulant's shot that only starts its Shock Coil.
+int PdDartLevelOf(int number) {
+  if (number >= 8 && number < 16) return pd::dart::g_bots[number - 8].level;
+  return number == 0 ? pd::dart::g_fired_level : 1;
+}
+
+// The player's input step just before it hands the trigger to the gun (0x820F4190): what the gun
+// is told. Only this PC's player: the others' shots come as the game's own messages.
+uint32_t PdDartTrigger(uint8_t* base, uint32_t trigger) {
+  namespace da = pd::dart;
+  namespace pl = pd::player;
+  const uint32_t player = pl::LoadU32(base, kGVarsCurrentPlayer);
+  if (!player || player != pl::Player(base, 0) || GuestU32(base, kGVarsMpRunning) == 0) return trigger;
+  const uint32_t hand = player + pd::custom::kPlayerHands;
+  const bool holds = base[player + pd::custom::kPlayerWeapon] == da::kWeapon && GuestU32(base, player + kPlayerIsDead) == 0;
+  if (!holds || da::HoldsFire()) {
+    da::g_charge = {};
+    da::g_coil.held = false;
+    return holds || da::HoldsFire() ? 0 : trigger;
+  }
+  const bool idle = pl::LoadU32(base, hand + da::kHandState) == 0;
+  const int loaded = int(pl::LoadU32(base, hand + da::kHandLoadedAmmo));
+  if (base[hand + da::kHandFunction] & 1) {  // the Shock Coil: the gun itself never fires
+    da::g_charge = {};
+    da::g_coil.held = trigger != 0 && idle && loaded > 0;
+    return loaded > 0 ? 0 : trigger;  // empty: the gun's own way to reload
+  }
+  da::g_coil.held = false;
+  return da::ChargeTrigger(trigger != 0, idle, loaded, pd::phantom::g_dt60) ? 1 : 0;  // 1 = one press, to fire
+}
+
+// The walk step (0x820F4498, r3 = its input): a stunned player's is empty.
+void PdDartWalk(uint8_t* base, uint32_t move) {
+  namespace da = pd::dart;
+  namespace pl = pd::player;
+  if (!da::g_me_stunned || pl::LoadU32(base, kGVarsCurrentPlayer) != pl::Player(base, 0)) return;
+  for (const uint32_t at : da::kMoveInput) pl::StoreU32(base, move + at, 0);
+  const auto slow = [&](uint32_t at, float factor) {
+    pl::StoreU32(base, move + at, uint32_t(int32_t(float(int32_t(pl::LoadU32(base, move + at))) * factor)));
+  };
+  slow(da::kMoveAimTurn, da::g_view_factor);
+  slow(da::kMoveStickTurn, da::g_view_factor);
+  slow(da::kMoveStickPitch, std::sqrt(da::g_view_factor.load()));
+  if (!da::HoldsFire()) return;
+  pl::StoreU32(base, move + da::kMoveWeaponBack, 0);
+  pl::StoreU32(base, move + da::kMoveWeaponForward, 0);
+}
+
+// chr_damage just before it sends a hit (PdSlowHitSend), on the shooter's PC.
+void PdDartHitSend(const uint8_t* base, uint32_t gset, uint32_t attacker, uint32_t victim) {
+  namespace da = pd::dart;
+  if (base[gset] != da::kWeapon || da::g_dealing || (base[gset + 3] & 1)) return;
+  const int level = PdDartLevelOf(int(attacker));
+  if (level > 0) da::g_hits.push_back({int(attacker), int(victim), level});
+}
+
+namespace {
+void PdDartSend(PPCContext& ctx, uint8_t* base, pd::dart::Message m) {
+  namespace da = pd::dart;
+  m.from = PdGeminiName(base, 0);
+  m.number = da::g_next_message++;
+  const std::vector<uint8_t> data = da::Encode(m);
+  pd::netmsg::Send(ctx, base, da::kChannel, data.data(), data.size());
+  da::g_inbox.push_back(m);
+}
+}  // namespace
+void PdDartOnPacket(const pd::netmsg::Packet& p) {
+  pd::dart::Message m;
+  if (pd::dart::Decode(p.data, &m)) pd::dart::g_inbox.push_back(m);
+}
+
+// shot_create's hook (PdShotCreated), this PC's player's shot: the cells it costs beyond the one
+// the game took, and its beams, here and on the other PCs.
+void PdDartShot(PPCContext& ctx, uint8_t* base, uint32_t player, uint32_t hand) {
+  namespace da = pd::dart;
+  namespace pl = pd::player;
+  if (player != pl::Player(base, 0)) return;
+  const int level = da::g_fired_level;
+  const int loaded = int(pl::LoadU32(base, hand + da::kHandLoadedAmmo));
+  const int left = std::max(0, loaded - (da::g_rules.cells[level - 1] - 1));
+  pl::StoreU32(base, hand + da::kHandLoadedAmmo, uint32_t(left));
+  da::Message m;
+  m.kind = da::kShot;
+  m.level = level;
+  m.owner = PdGeminiName(base, 0);
+  const pl::Vec eye = pl::LoadVec(base, ctx.r1.u32 + 144), dir = pl::LoadVec(base, ctx.r1.u32 + 112);
+  m.a = pl::LoadVec(base, hand + rico::kHandMuzzlePos);
+  if (PdDroneDist(m.a, eye) > 200.0f) m.a = {eye.x + dir.x * 40.0f, eye.y + dir.y * 40.0f, eye.z + dir.z * 40.0f};
+  m.b = pl::LoadVec(base, hand + rico::kHandHitPos);
+  PdDartSend(ctx, base, m);
+}
+
+// ---- The Charge Dart Rifle: what a hit does --------------------------------------------------
+
+namespace {
+// Damage to a fighter this PC runs, past the shield (chr_damage_by_dizziness, as Chronos's
+// poison), the kill going to `by`. On the thread's real context: a death reaches our own hooks.
+void PdDartHurt(PPCContext& ctx, uint8_t* base, const std::string& who, float damage, const std::string& by) {
+  namespace da = pd::dart;
+  const uint32_t chr = PdGeminiChr(base, who);
+  if (!chr || damage <= 0.0f) return;
+  const PPCContext saved = ctx;
+  const uint32_t scratch = ctx.r1.u32 - 0x400;  // under the game's stack
+  pd::player::StoreVec(base, scratch, {0.0f, 0.0f, 0.0f});
+  SetGuestU32(base, scratch + 16, uint32_t(da::kWeapon) << 24);  // gset {weapon, 0, 0, primary}
+  ctx.r1.u64 = scratch - 0x200;
+  ctx.r3.u64 = chr;
+  ctx.f1.f64 = damage;
+  ctx.r5.u64 = scratch;
+  ctx.r6.u64 = scratch + 16;
+  ctx.r7.u64 = pd::chr::PropOfChr(base, PdGeminiChr(base, by));
+  da::g_dealing = true;
+  sub_8212DD90(ctx, base);
+  da::g_dealing = false;
+  ctx = saved;
+}
+
+void PdDartSetShield(PPCContext& ctx, uint8_t* base, uint32_t chr, float shield);
+
+// A level's damage to a fighter this PC runs: the shield takes it first, unless it kills.
+void PdDartHit(PPCContext& ctx, uint8_t* base, const std::string& who, float damage, const std::string& by) {
+  namespace da = pd::dart;
+  if (damage >= da::kKills) return PdDartHurt(ctx, base, who, 1000.0f, by);
+  const uint32_t chr = PdGeminiChr(base, who);
+  if (!chr || damage <= 0.0f) return;
+  const float shield = std::max(0.0f, LoadF32(base, chr + pd::gemini::kChrShield));
+  const float taken = std::min(shield, damage);
+  if (taken > 0.0f) PdDartSetShield(ctx, base, chr, shield - taken);
+  PdDartHurt(ctx, base, who, damage - taken, by);
+}
+
+void PdDartSetShield(PPCContext& ctx, uint8_t* base, uint32_t chr, float shield) {
+  const PPCContext saved = ctx;
+  ctx.r1.u64 = saved.r1.u32 - 0x600;
+  ctx.r3.u64 = chr;
+  ctx.f1.f64 = shield;
+  sub_821169C0(ctx, base);  // chr_set_shield
+  ctx = saved;
+}
+
+// Short circuit, on a fighter this PC runs: shield, cloak, static.
+void PdDartShortCircuit(PPCContext& ctx, uint8_t* base, const std::string& who) {
+  namespace da = pd::dart;
+  namespace pl = pd::player;
+  const uint32_t chr = PdGeminiChr(base, who);
+  if (!chr) return;
+  const float shield = pl::LoadF32(base, chr + pd::gemini::kChrShield);
+  const float left = std::max(0.0f, shield - da::g_rules.short_shield);
+  if (shield > 0.0f && left != shield) PdDartSetShield(ctx, base, chr, left);
+  const bool cloaked = (pl::LoadU32(base, chr + kChrHidden) & pd::cham::kChrHiddenCloaked) != 0;
+  const bool me = PdGeminiNumber(base, who) == 0;
+  if (cloaked && da::g_rules.short_cloak) {
+    if (me) {  // the cloaking device, off
+      const uint32_t at = pl::Player(base, 0) + pd::cham::kPlayerDevices;
+      pl::StoreU32(base, at, pl::LoadU32(base, at) & ~0x40u);
+    }
+    PPCContext call = ctx;
+    call.r1.u64 = ctx.r1.u32 - 0x400;
+    call.r3.u64 = chr;
+    sub_82108B90(call, base);  // chr_uncloak_temporarily
+  }
+  if (me) da::g_static60 = da::g_rules.short_static * 60.0f;
+}
+
+// Is there a wall between two points?
+bool PdDartWall(PPCContext& ctx, uint8_t* base, const pd::player::Vec& a, const pd::player::Vec& b) {
+  const RicoScratch s(ctx);
+  rico::Vec at, normal;
+  const rico::Vec from{a.x, a.y, a.z}, to{b.x, b.y, b.z};
+  return RicoFindWall(ctx, base, s, from, to, RicoRoomsAt(ctx, base, s, from), &at, &normal);
+}
+
+// This PC's hits, once a frame: a message for each, and for the ones they jump to.
+void PdDartHits(PPCContext& ctx, uint8_t* base) {
+  namespace da = pd::dart;
+  namespace pl = pd::player;
+  std::vector<da::Hit> hits;
+  hits.swap(da::g_hits);
+  for (const da::Hit& h : hits) {
+    da::Message m;
+    m.kind = da::kHit;
+    m.level = h.level;
+    m.owner = PdGeminiName(base, h.attacker);
+    m.who = PdGeminiName(base, h.victim);
+    const uint32_t owner_chr = PdGeminiChr(base, m.owner), who_chr = PdGeminiChr(base, m.who);
+    const uint32_t scratch = ctx.r1.u32 - 0x400;
+    if (!owner_chr || !who_chr || h.attacker == h.victim) continue;
+    if (!SimsEnemies(ctx, base, scratch, owner_chr, who_chr)) continue;  // a teammate
+    PdDartSend(ctx, base, m);
+    pl::Vec from;
+    if (!PdGeminiChest(base, m.who, &from)) continue;
+    const bool arcs = da::g_rules.arc_level > 0 && h.level >= da::g_rules.arc_level && h.level < da::kLevels;
+    const bool bursts = da::g_rules.burst_level > 0 && h.level >= da::g_rules.burst_level;
+    std::string nearest;
+    float nearest_at = float(da::g_rules.arc_range);
+    for (int n = 0; n < 16; ++n) {  // everyone else: near enough, and no wall between
+      if (n == h.victim || !PdPhantomAlive(base, n)) continue;
+      const std::string name = PdGeminiName(base, n);
+      pl::Vec at;
+      if (!PdGeminiChest(base, name, &at)) continue;
+      const float dist = PdDroneDist(from, at);
+      if (dist > float(std::max(da::g_rules.arc_range, da::g_rules.burst_range)) || PdDartWall(ctx, base, from, at)) continue;
+      if (bursts && dist <= float(da::g_rules.burst_range) && (n != h.attacker || da::g_rules.burst_self)) {
+        da::Message b = m;
+        b.who = name;
+        b.level = 1;
+        b.flags = da::kFlagBurst;
+        PdDartSend(ctx, base, b);
+      }
+      if (arcs && dist <= nearest_at && n != h.attacker && SimsEnemies(ctx, base, scratch, owner_chr, PdGeminiChr(base, name))) {
+        nearest = name;
+        nearest_at = dist;
+      }
+    }
+    if (bursts) {
+      da::Message ring = m;
+      ring.kind = da::kRing;
+      ring.a = from;
+      PdDartSend(ctx, base, ring);
+    }
+    if (!nearest.empty()) {
+      da::Message arc = m;
+      arc.who = nearest;
+      arc.level = 1;
+      arc.flags = da::kFlagArc;
+      arc.a = from;
+      PdDartSend(ctx, base, arc);
+    }
+  }
+}
+
+// One message, on every PC (the sender handles its own too).
+void PdDartHandle(PPCContext& ctx, uint8_t* base, const pd::dart::Message& m) {
+  namespace da = pd::dart;
+  if (!da::g_seen.insert({m.from, m.number}).second) return;  // it came twice
+  const auto beams = [&](const pd::player::Vec& from, const pd::player::Vec& to, const std::string& owner = {}) {
+    da::g_shots.push_back({from, to, m.level, da::g_look.beams[m.level - 1], 0.0f, uint32_t(m.number) * 7919u + 1u, owner});
+  };
+  if (m.kind == da::kCharging) {
+    if (m.level > 0) da::g_charging[m.owner] = m.level;
+    else da::g_charging.erase(m.owner);
+    if (m.level > 0) PdGeminiSoundAt(ctx, base, pd::gemini::kSoundEcho, m.owner);
+  } else if (m.kind == da::kShot && m.level > 0) {
+    da::g_charging.erase(m.owner);
+    beams(m.a, m.b, m.owner);
+  } else if (m.kind == da::kRing) {
+    da::g_rings.push_back({m.a, 0.0f});
+    PdPlaySoundAt(ctx, base, pd::gemini::kSoundShock, m.a);
+  } else if (m.kind == da::kCoilOn) {
+    if (m.who.empty()) da::g_coils.erase(m.owner);
+    else da::g_coils[m.owner] = m.who;
+    if (!m.who.empty()) PdGeminiSoundAt(ctx, base, pd::gemini::kSoundShock, m.who);  // it bites
+  } else if (m.kind == da::kHit && m.level > 0) {
+    pd::player::Vec chest;
+    if ((m.flags & da::kFlagArc) && PdGeminiChest(base, m.who, &chest)) beams(m.a, chest);
+    const bool runs = PdGeminiRuns(base, m.who), alive = PdPhantomAlive(base, PdGeminiNumber(base, m.who));
+    const bool stunned = alive && da::StartStun(m.who, m.level);
+    if (stunned) PdGeminiSoundAt(ctx, base, pd::gemini::kSoundShock, m.who);
+    if (!runs || !alive || m.flags) return;  // an arc or a burst only stuns
+    const int i = m.level - 1;
+    if (da::g_rules.short_level > 0 && m.level >= da::g_rules.short_level) PdDartShortCircuit(ctx, base, m.who);
+    if (da::g_rules.poison_ticks[i] > 0) {
+      da::g_poisons[m.who] = {da::g_rules.poison_ticks[i], 60.0f, da::g_rules.poison_damage[i], m.owner};
+    }
+    PdDartHit(ctx, base, m.who, da::g_rules.damage[i], m.owner);
+  }
+}
+
+// Time passes for the stuns and poisons.
+void PdDartAilments(PPCContext& ctx, uint8_t* base, float dt60) {
+  namespace da = pd::dart;
+  for (auto it = da::g_stuns.begin(); it != da::g_stuns.end();) {
+    da::Stun& s = it->second;
+    const bool alive = PdPhantomAlive(base, PdGeminiNumber(base, it->first));
+    const bool was = s.left60 > 0.0f;
+    if (was) s.left60 = std::max(0.0f, s.left60 - dt60);
+    else s.immune60 -= dt60;
+    it = !alive || (s.left60 <= 0.0f && s.immune60 <= 0.0f) ? da::g_stuns.erase(it) : std::next(it);
+  }
+  for (auto it = da::g_poisons.begin(); it != da::g_poisons.end();) {
+    da::Poison& p = it->second;
+    const std::string who = it->first;
+    if (!PdPhantomAlive(base, PdGeminiNumber(base, who))) p.ticks = 0;
+    if (p.ticks > 0 && (p.next60 -= dt60) <= 0.0f) {
+      p.next60 += 60.0f;
+      --p.ticks;
+      PdDartHurt(ctx, base, who, p.damage, p.by);
+    }
+    it = p.ticks <= 0 ? da::g_poisons.erase(it) : std::next(it);
+  }
+  // This PC's player.
+  const auto mine = da::g_stuns.find(PdGeminiName(base, 0));
+  const bool stunned = mine != da::g_stuns.end() && mine->second.left60 > 0.0f;
+  da::g_me_stunned = stunned;
+  da::g_view_factor = !stunned ? 1.0f : da::g_rules.stun_mode == da::kStunFrozen ? 0.0f : float(da::g_rules.stun_view) / 100.0f;
+  da::g_hud_seconds = stunned ? mine->second.left60 / 60.0f : 0.0f;
+  if (stunned) da::g_hud_colour = da::g_look.colour[mine->second.level - 1];
+  if (da::g_static60 > 0.0f) {
+    da::g_static60 -= dt60;
+    const uint32_t player = pd::player::Player(base, 0);
+    pd::player::StoreS16(base, player + 16, 3);  // visionmode 3: a frame of static
+  }
+}
+
+// ---- The Shock Coil, for this PC's player and, on the host, the simulants ----------------------
+
+// A tick on `who`: through chr_damage_by_laser (as ShredDamage), so the shooter gets the frag.
+void PdDartCoilHurt(PPCContext& ctx, uint8_t* base, uint32_t chr, float damage, uint32_t owner_prop) {
+  namespace da = pd::dart;
+  const PPCContext saved = ctx;
+  const RicoScratch s(ctx);
+  RicoStoreVec(base, s.from, {0.0f, 0.0f, 0.0f});  // no push
+  pd::player::StoreU32(base, s.to, uint32_t(da::kWeapon) << 24 | da::kCoil);
+  ctx.r1.u64 = s.Stack();
+  ctx.r3.u64 = chr;
+  ctx.f1.f64 = damage;
+  ctx.r5.u64 = s.from;
+  ctx.r6.u64 = s.to;
+  ctx.r7.u64 = owner_prop;
+  da::g_dealing = true;
+  sub_8212DDE0(ctx, base);
+  da::g_dealing = false;
+  ctx = saved;
+}
+
+}  // namespace
+// A hit on this PC's player, just before the game adds its push (0x821276EC; the push is a vector
+// at 88(sp)): a coil's ticks don't push, or five a second would carry the target out of the beam.
+void PdDartNoPush(uint8_t* base, uint32_t sp, int attacker) {
+  if (attacker < 0) return;
+  const auto coil = pd::dart::g_coils.find(PdGeminiName(base, attacker));
+  if (coil == pd::dart::g_coils.end() || coil->second != PdGeminiName(base, 0)) return;
+  pd::player::StoreF32(base, sp + 88, 0.0f);
+  pd::player::StoreF32(base, sp + 96, 0.0f);
+}
+namespace {
+
+// The coil of fighter `number` (0 = this PC's player). A simulant's holds on by itself: it isn't
+// asked how far off the sight its target is, only for how far and for walls.
+void PdDartCoilTick(PPCContext& ctx, uint8_t* base, float dt60, int number, pd::dart::Coil& c) {
+  namespace da = pd::dart;
+  namespace pl = pd::player;
+  const bool simulant = number >= 8;
+  const std::string me = PdGeminiName(base, number);
+  const uint32_t player = simulant ? 0 : pl::Player(base, 0), my_chr = PdGeminiChr(base, me);
+  const uint32_t aibot = simulant && my_chr ? pd::chr::AibotOf(base, my_chr) : 0;
+  const auto let_go = [&] {
+    if (c.target.empty()) return;
+    c = {c.held};
+    da::Message m;
+    m.kind = da::kCoilOn;
+    m.owner = me;
+    PdDartSend(ctx, base, m);
+  };
+  const uint32_t weapon = aibot ? pl::LoadU32(base, aibot + pd::chr::kAibotWeapon) : player ? base[player + pd::custom::kPlayerWeapon] : 0;
+  if (!my_chr || !PdPhantomAlive(base, number) || weapon != da::kWeapon) c.held = false;
+  if (!c.held) return let_go();
+  const uint32_t my_prop = pd::chr::PropOfChr(base, my_chr);
+  const pl::Vec eye = pl::LoadVec(base, my_prop + pl::kPropPos);
+  const pl::Vec look = simulant ? pl::Vec{} : pl::LoadVec(base, player + pl::kCamLook);
+  // How far a fighter is, and how far off the sight, in degrees. False if not there.
+  const auto where = [&](const std::string& name, pl::Vec* at, float* dist, float* off) {
+    if (!PdPhantomAlive(base, PdGeminiNumber(base, name)) || !PdGeminiChest(base, name, at)) return false;
+    *dist = PdDroneDist(eye, *at);
+    *off = 0.0f;
+    if (simulant) return true;
+    const float along = ((at->x - eye.x) * look.x + (at->y - eye.y) * look.y + (at->z - eye.z) * look.z) / std::max(*dist, 1.0f);
+    *off = std::acos(std::clamp(along, -1.0f, 1.0f)) * 180.0f / 3.14159265f;
+    return true;
+  };
+  pl::Vec at;
+  float dist = 0.0f, off = 0.0f;
+  if (c.target.empty()) {  // the enemy closest to the sight
+    float best = simulant ? float(da::g_rules.coil_range) : float(da::g_rules.coil_angle);  // a simulant's: the closest
+    std::string found;
+    for (int n = 0; n < 16; ++n) {
+      if (n == number) continue;
+      const std::string name = PdGeminiName(base, n);
+      if (!PdPhantomAlive(base, n) || !where(name, &at, &dist, &off)) continue;
+      const float how = simulant ? dist : off;
+      if (dist > float(da::g_rules.coil_range) || how > best || PdDartWall(ctx, base, eye, at)) continue;
+      if (!SimsEnemies(ctx, base, ctx.r1.u32 - 0x400, my_chr, PdGeminiChr(base, name))) continue;
+      best = how;
+      found = name;
+    }
+    if (found.empty()) return;
+    c.target = found;
+    c.next60 = 60.0f / float(da::g_rules.coil_rate);
+    da::Message m;
+    m.kind = da::kCoilOn;
+    m.owner = me;
+    m.who = found;
+    PdDartSend(ctx, base, m);
+    return;
+  }
+  if (!where(c.target, &at, &dist, &off)) return let_go();  // dead or gone
+  if (dist > float(da::g_rules.coil_break_range)) return let_go();
+  if (off > float(da::g_rules.coil_break_angle)) return let_go();
+  c.hidden60 = PdDartWall(ctx, base, eye, at) ? c.hidden60 + dt60 : 0.0f;
+  if (c.hidden60 > da::g_rules.coil_break_wall * 60.0f) return let_go();
+  c.on60 += dt60;
+  if ((c.next60 -= dt60) > 0.0f) return;
+  c.next60 += 60.0f / float(da::g_rules.coil_rate);
+  const uint32_t clip = aibot ? aibot + pd::chr::kAibotLoadedAmmo : player + pd::custom::kPlayerHands + da::kHandLoadedAmmo;
+  const int loaded = int(pl::LoadU32(base, clip));
+  if (loaded <= 0) {
+    c.held = false;  // a simulant goes on to its next shot (a player's is asked for again each frame)
+    return let_go();
+  }
+  if (c.ticks++ % da::g_rules.coil_ticks_cell == 0) pl::StoreU32(base, clip, uint32_t(loaded - 1));
+  const float damage = da::CoilDamage(c.on60);
+  PdDartCoilHurt(ctx, base, PdGeminiChr(base, c.target), damage, my_prop);
+  const float had = std::max(0.0f, pl::LoadF32(base, my_chr + pd::gemini::kChrShield));
+  const float has = std::max(had, std::min(da::g_rules.coil_shield, had + damage * float(da::g_rules.coil_leech) / 100.0f));
+  if (has > had) PdDartSetShield(ctx, base, my_chr, has);
+}
+
+// The coil's sound, on every PC: the buzz of the Laser's stream, for as long as a coil is on. As the
+// game does for the Laser (sub_82173FF8): a looping sound started with a handle, which the sound
+// system sets back to 0 once it ends, and stopped by it. One handle for each multiplayer number.
+void PdDartCoilSounds(PPCContext& ctx, uint8_t* base) {
+  namespace da = pd::dart;
+  namespace pl = pd::player;
+  static uint32_t handles = 0;
+  if (!handles) {
+    handles = rex::system::kernel_state()->memory()->SystemHeapAlloc(16 * 4);
+    if (!handles) return;
+    std::memset(base + handles, 0, 16 * 4);
+  }
+  for (int n = 0; n < 16; ++n) {
+    const uint32_t handle = handles + uint32_t(n) * 4, sound = pl::LoadU32(base, handle);
+    const std::string who = PdGeminiName(base, n);
+    // One's own also buzzes with no target, as its arcs show.
+    const bool on = PdPhantomAlive(base, n) && (da::g_coils.count(who) != 0 || (n == 0 && da::g_coil.held));
+    if (on == (sound != 0)) continue;
+    const PPCContext saved = ctx;
+    ctx.r1.u64 = saved.r1.u32 - 0x400;
+    if (on) {
+      ctx.r3.u64 = pl::LoadU32(base, da::kSoundSystem);
+      ctx.r4.u64 = da::kSoundCoil;
+      ctx.r5.u64 = handle;
+      ctx.r6.u64 = pd::chr::PropOfChr(base, PdGeminiChr(base, who)) + pl::kPropPos;
+      ctx.r7.u64 = pl::LoadU32(base, pl::kGVars + 1196);  // the player this PC plays for
+      sub_82242028(ctx, base);  // snd_start
+    } else {
+      ctx.r3.u64 = sound;
+      sub_8224E3B8(ctx, base);  // is it still playing?
+      if (ctx.r3.u32 != 0) {
+        ctx.r3.u64 = sound;
+        sub_8224E310(ctx, base);  // stop it
+      }
+    }
+    ctx = saved;
+  }
+}
+
+// ---- Simulants with the rifle, on the host ----------------------------------------------------
+
+// Once a frame. A simulant picks a level (or the coil) after each shot and waits as long as a
+// player charges for it (BotShotInterval); meanwhile everyone sees its rifle charge.
+void PdDartBotsTick(PPCContext& ctx, uint8_t* base, float dt60) {
+  namespace da = pd::dart;
+  if (!pd::chr::RunsSimulants(base)) return;
+  for (int n = 0; n < 8; ++n) {
+    da::Bot& b = da::g_bots[n];
+    const uint32_t chr = pd::chr::ChrOfMpNumber(base, 8 + n);
+    const uint32_t aibot = pd::chr::AibotOf(base, chr);
+    const bool holds = aibot && pd::player::LoadU32(base, aibot + pd::chr::kAibotWeapon) == da::kWeapon && PdPhantomAlive(base, 8 + n);
+    if (!holds && b.shown == 0 && !b.coil.held) {
+      b = {};
+      continue;
+    }
+    b.since60 += dt60;
+    if ((b.coil60 -= dt60) <= 0.0f || !holds) b.coil.held = false;
+    PdDartCoilTick(ctx, base, dt60, 8 + n, b.coil);
+    if (!b.coil.held) b.coil60 = 0.0f;
+    if (b.fired) {  // what next: one time in four the coil (level 0), else what the clip can pay for
+      b.fired = false;
+      b.level = std::rand() % 4 ? da::LevelOf(float(std::rand() % (int(da::g_rules.charge[4] * 60.0f) + 60)), int(pd::player::LoadU32(base, aibot + pd::chr::kAibotLoadedAmmo))) : 0;
+    }
+    const bool charging = holds && !b.coil.held && b.since60 < 480.0f;  // not one that has no one to shoot
+    const auto stun = da::g_stuns.find(PdGeminiName(base, 8 + n));
+    if (stun != da::g_stuns.end() && stun->second.left60 > 0.0f) b.since60 = 0.0f;  // a stun loses the charge
+    const int shown = b.since60 <= 0.0f ? 0 : charging ? std::min(b.level, da::LevelOf(b.since60, 99)) : 0;
+    if (shown == b.shown) continue;
+    b.shown = shown;
+    da::Message m;
+    m.kind = da::kCharging;
+    m.level = shown;
+    m.owner = PdGeminiName(base, 8 + n);
+    PdDartSend(ctx, base, m);
+  }
+}
+}  // namespace
+
+// A simulant's shot, on the host (PdBotShot): its beams and cells, or its coil for 2.5 s.
+void PdDartBotShot(PPCContext& ctx, uint8_t* base, uint32_t chr, pd::player::Vec from, pd::player::Vec to) {
+  namespace da = pd::dart;
+  const int n = PdPhantomNumberOfChr(base, chr) - 8;
+  if (n < 0 || n >= 8) return;
+  da::Bot& b = da::g_bots[n];
+  b.fired = true;  // a new choice, once this shot's hit is done (PdDartTick)
+  b.since60 = 0.0f;
+  if (b.level == 0) {
+    b.coil60 = 150.0f;
+    b.coil.held = true;
+    return;
+  }
+  const uint32_t clip = pd::chr::AibotOf(base, chr) + pd::chr::kAibotLoadedAmmo;
+  const int loaded = int(pd::player::LoadU32(base, clip));
+  pd::player::StoreU32(base, clip, uint32_t(std::max(0, loaded - (da::g_rules.cells[b.level - 1] - 1))));
+  da::Message m;
+  m.kind = da::kShot;
+  m.level = b.level;
+  m.owner = PdGeminiName(base, 8 + n);
+  m.a = from;
+  m.b = to;
+  PdDartSend(ctx, base, m);
+}
+
+// Once a frame on every PC (PdTestPlayerTick).
+void PdDartTick(PPCContext& ctx, uint8_t* base) {
+  namespace da = pd::dart;
+  namespace pl = pd::player;
+  static uint32_t last_frame = 0;
+  static int told_level = 0;  // the charge the other PCs know of
+  const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
+  if (frame < last_frame) da::Reset();  // a new level
+  last_frame = frame;
+  if (GuestU32(base, kGVarsMpRunning) == 0) {
+    da::g_me_stunned = false;
+    da::g_view_factor = 1.0f;
+    da::g_hud_seconds = 0.0f;
+    return;
+  }
+  const float dt60 = pd::phantom::g_dt60;
+  da::g_clock60 += dt60;
+  if (da::g_charge.level != told_level) {
+    // Letting go isn't told: the shot says it.
+    if (da::g_charge.level > 0 || da::g_charge.press60 <= 0.0f) {
+      da::Message m;
+      m.kind = da::kCharging;
+      m.level = da::g_charge.level;
+      m.owner = PdGeminiName(base, 0);
+      PdDartSend(ctx, base, m);
+    }
+    told_level = da::g_charge.level;
+  }
+  PdDartHits(ctx, base);
+  PdDartCoilTick(ctx, base, dt60, 0, da::g_coil);
+  PdDartBotsTick(ctx, base, dt60);
+  PdDartCoilSounds(ctx, base);
+  std::vector<da::Message> inbox;
+  inbox.swap(da::g_inbox);
+  for (const da::Message& m : inbox) PdDartHandle(ctx, base, m);
+  PdDartAilments(ctx, base, dt60);
+  for (da::Shot& s : da::g_shots) s.age60 += dt60;
+  for (da::Ring& r : da::g_rings) r.age60 += dt60;
+  std::erase_if(da::g_shots, [](const da::Shot& s) { return s.age60 >= da::kShot60 * da::g_look.time; });
+  std::erase_if(da::g_rings, [](const da::Ring& r) { return r.age60 >= da::kRing60; });
+}
+
+// A stunned simulant's clock runs at this rate (PdSlowBotClock, on the host).
+// Its tick follows, so this is also where we learn whose shot interval is asked for next.
+float PdDartBotClock(const uint8_t* base, uint32_t chr) {
+  const int n = PdPhantomNumberOfChr(base, chr);
+  pd::dart::g_bot_now = n - 8;
+  if (pd::dart::g_stuns.empty()) return 1.0f;
+  return n >= 8 && pd::dart::Stunned(PdGeminiName(base, n)) ? 0.0f : 1.0f;
+}
+
+// ---- The Charge Dart Rifle: drawing ----------------------------------------------------------
+namespace {
+struct DartTextures {
+  uint32_t beam = 0, ring = 0, spark = 0;
+};
+// Descriptions of our three white textures (make_dart.py), like the Laser's glow. Without our
+// files the glow itself stands in for them.
+DartTextures DartTexturesFor(uint8_t* base) {
+  namespace pl = pd::player;
+  static uint32_t configs = 0;
+  if (!configs) configs = rex::system::kernel_state()->memory()->SystemHeapAlloc(3 * 12);
+  const uint32_t glow = pl::LoadU32(base, 0x82649990);
+  if (!configs || !glow) return {};
+  const auto& slots = pd::fileoverride::Get().texture_slots;
+  const auto make = [&](uint32_t i, uint32_t number) {
+    std::memcpy(base + configs + i * 12, base + glow, 12);
+    if (slots.count(number)) pl::StoreU32(base, configs + i * 12, number);
+    return configs + i * 12;
+  };
+  return {make(0, pd::dart::kTexBeam), make(1, pd::dart::kTexRing), make(2, pd::dart::kTexSpark)};
+}
+
+uint32_t DartColour(uint32_t rgb, float alpha) {
+  return rgb << 8 | uint32_t(std::clamp(alpha, 0.0f, 1.0f) * 255.0f + 0.5f);
+}
+
+// A line through `points` as flat strips that face the camera, `width` either side of it.
+void DartStrip(const std::vector<rico::Vec>& points, rico::Vec camera, float width, std::vector<ShredQuad>& out) {
+  namespace sh = pd::shredder;
+  std::vector<rico::Vec> side(points.size());
+  for (size_t i = 0; i < points.size(); ++i) {  // across the line at each point, so the strips meet
+    const rico::Vec along = points[std::min(i + 1, points.size() - 1)] - points[i ? i - 1 : 0];
+    side[i] = sh::Unit(sh::Cross(along, camera - points[i])) * width;
+  }
+  for (size_t i = 0; i + 1 < points.size(); ++i) {
+    ShredQuad q;
+    q.corner[0] = points[i] + side[i];
+    q.corner[1] = points[i] - side[i];
+    q.corner[2] = points[i + 1] + side[i + 1];
+    q.corner[3] = points[i + 1] - side[i + 1];
+    for (int k = 0; k < 4; ++k) {
+      q.s[k] = k & 1 ? 1.0f : 0.0f;
+      q.t[k] = k >> 1 ? 0.75f : 0.25f;
+    }
+    out.push_back(q);
+  }
+}
+
+// Draws the strips: a wide glow in `rgb`, or a thin core. ShredDrawQuads wants everything within
+// 3200 units of its first corner, so a long beam goes in parts.
+uint32_t DartDraw(PPCContext& ctx, uint8_t* base, uint32_t gdl, uint32_t texture, uint32_t colour,
+                  const std::vector<ShredQuad>& quads) {
+  std::vector<ShredQuad> part;
+  for (const ShredQuad& q : quads) {
+    if (!part.empty() && (rico::Length(q.corner[2] - part[0].corner[0]) > 2800.0f || part.size() >= 64)) {
+      gdl = ShredDrawQuads(ctx, base, gdl, texture, colour, part);
+      part.clear();
+    }
+    part.push_back(q);
+  }
+  return ShredDrawQuads(ctx, base, gdl, texture, colour, part);
+}
+
+// A square that faces the camera.
+ShredQuad DartBillboard(rico::Vec at, rico::Vec camera, float size, float turn = 0.0f) {
+  namespace sh = pd::shredder;
+  rico::Vec u, v;
+  sh::Across(sh::Unit(camera - at), &u, &v);
+  const rico::Vec a = (u * std::cos(turn) + v * std::sin(turn)) * size, b = (v * std::cos(turn) - u * std::sin(turn)) * size;
+  ShredQuad q;
+  q.corner[0] = at - a - b;
+  q.corner[1] = at + a - b;
+  q.corner[2] = at - a + b;
+  q.corner[3] = at + a + b;
+  for (int i = 0; i < 4; ++i) {
+    q.s[i] = float(i & 1);
+    q.t[i] = float(i >> 1);
+  }
+  return q;
+}
+
+// The points of beam `k` of `beams` along the curve `middle(t)` (t from 0 to 1): it winds round
+// the curve and is knocked about by up to `rough` units; both ends stay where they are. A new
+// `shape` is a new set of knocks. A shot's beams give an `eye`: a shooter looks along them, so near
+// the eye they are thin and close together, a little further they are as far apart as `wind` says,
+// and they close in on the hit. Their points are closer together near the muzzle, as the first few
+// steps fill most of the screen.
+template <typename Curve>
+std::vector<rico::Vec> DartLightning(Curve middle, int points, int k, int beams, float wind, float rough, uint32_t shape,
+                                     const rico::Vec* eye = nullptr) {
+  namespace da = pd::dart;
+  namespace sh = pd::shredder;
+  const float length = rico::Length(middle(1.0f) - middle(0.0f));
+  const float near_by = std::clamp(length / 600.0f, 0.2f, 1.0f);  // a short beam moves less
+  // How much closer together an eye's points are near the muzzle: half of them in the first quarter of
+  // the way, and never past 750 units, or a shot at the sky would be a straight line.
+  const float crowd = 2.0f + std::log2(std::max(1.0f, length / 3000.0f));
+  // One knock, -1 to 1: big bends (one every 4 points, straight between them) with small kinks.
+  const auto knock = [&](int i, uint32_t which) {
+    const float a = da::Noise(shape, uint32_t(i / 4), which), b = da::Noise(shape, uint32_t(i / 4) + 1u, which);
+    const float bend = a + (b - a) * float(i % 4) / 4.0f;
+    return (bend - 0.5f) * 1.5f + (da::Noise(shape, uint32_t(i) + 100u, which) - 0.5f) * 0.7f;
+  };
+  std::vector<rico::Vec> out;
+  for (int i = 0; i <= points; ++i) {
+    const float step = float(i) / float(points);
+    const float t = eye ? std::pow(step, crowd) : step;
+    const rico::Vec at = middle(t);
+    rico::Vec u, v;
+    sh::Across(sh::Unit(middle(std::min(1.0f, t + 0.02f)) - middle(std::max(0.0f, t - 0.02f))), &u, &v);
+    float ends = std::min(1.0f, std::min(t, 1.0f - t) * 6.0f);  // 0 at both ends
+    float size = near_by, turned = t * length / 170.0f;
+    if (eye) {
+      ends = std::min({1.0f, 0.3f + step * 5.0f, (1.0f - step) * 2.0f});
+      size = std::min(near_by, rico::Length(at - *eye) / 600.0f);  // the same size on the screen up to 600 units away
+      turned = step * 9.0f;  // about one and a half turns, so they cross and don't run side by side
+    }
+    const float round = 6.2831853f * float(k) / float(beams) + turned + da::g_clock60 * 0.05f;
+    const float x = (std::cos(round) * wind + knock(i, uint32_t(k) * 2u) * rough) * size;
+    const float y = (std::sin(round) * wind + knock(i, uint32_t(k) * 2u + 1u) * rough) * size;
+    out.push_back(at + (u * x + v * y) * ends);
+  }
+  return out;
+}
+
+// A place or direction as the camera sees it (x right, y up, z backwards) in the world's axes; a
+// place also needs the camera's own position added.
+rico::Vec DartFromView(const uint8_t* base, uint32_t player, rico::Vec seen) {
+  namespace pl = pd::player;
+  const rico::Vec look = RicoLoadVec(base, player + pl::kCamLook), up = RicoLoadVec(base, player + pl::kCamUp);
+  const rico::Vec right{look.y * up.z - look.z * up.y, look.z * up.x - look.x * up.z, look.x * up.y - look.y * up.x};
+  return right * seen.x + up * seen.y - look * seen.z;
+}
+
+// The muzzle of the rifle others see a fighter hold (PdDartSeenGun). False: not in view.
+bool DartSeenMuzzle(const uint8_t* base, const std::string& name, rico::Vec* at) {
+  const auto it = pd::dart::g_seen_muzzles.find(PdGeminiChr(base, name));
+  if (it == pd::dart::g_seen_muzzles.end()) return false;
+  if (GuestU32(base, pd::player::kLevelFrames) - it->second.frame > 1) return false;
+  *at = {it->second.at.x, it->second.at.y, it->second.at.z};
+  return true;
+}
+
+// Where a fighter's gun ends: this PC's player's own muzzle, the one seen in another's hands, or for
+// someone out of view a guess in front of the chest.
+bool DartMuzzle(const uint8_t* base, const std::string& name, rico::Vec* at) {
+  namespace pl = pd::player;
+  const int n = PdGeminiNumber(base, name);
+  pl::Vec chest;
+  if (!PdGeminiChest(base, name, &chest)) return false;
+  *at = {chest.x, chest.y, chest.z};
+  if (n != 0 && DartSeenMuzzle(base, name, at)) return true;
+  if (n < 0 || n >= 8) return true;
+  const uint32_t player = pl::Player(base, n);
+  const float theta = pl::LoadF32(base, player + pl::kTheta) * 3.14159265f / 180.0f;
+  const rico::Vec ahead{-std::sin(theta), 0.0f, std::cos(theta)};
+  if (n == 0) {
+    const rico::Vec muzzle = RicoLoadVec(base, player + pd::custom::kPlayerHands + rico::kHandMuzzlePos);
+    if (rico::Length(muzzle - *at) < 200.0f) {
+      *at = muzzle;
+      return true;
+    }
+  }
+  *at = *at + ahead * 55.0f;
+  return true;
+}
+
+// Where the held gun is, noted before the game draws it: drawing turns its matrices (hand+912, one
+// per joint) into the GPU's format. They are 4x4 floats with the position in the last row, seen from
+// the camera: x right, y up, z backwards. Joint 33 is the gun's body, at (0, 9.69, 3.26) in the mesh.
+struct DartGun {
+  bool known = false;
+  rico::Vec body[4];  // joint 33's rows, in the world
+  rico::Vec cell;     // the reload's cell (joint 47)
+  float unit = 1.0f;  // one of the mesh's units in the world
+} dart_gun;
+void DartNoteGun(const uint8_t* base, uint32_t player) {
+  namespace pl = pd::player;
+  dart_gun.known = false;
+  const uint32_t matrices = GuestU32(base, player + pd::custom::kPlayerHands + 912);
+  if (!matrices) return;
+  const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
+  const auto world = [&](uint32_t joint, uint32_t row) {
+    return DartFromView(base, player, RicoLoadVec(base, matrices + joint * 64 + row * 16));
+  };
+  for (uint32_t r = 0; r < 4; ++r) dart_gun.body[r] = world(33, r);
+  dart_gun.body[3] = dart_gun.body[3] + camera;
+  dart_gun.cell = world(pd::dart::kCellJoint, 3) + camera;
+  dart_gun.unit = rico::Length(dart_gun.body[0]) * 10.0f;  // the mesh's units are 10 of the matrices'
+  dart_gun.known = dart_gun.unit > 0.01f && dart_gun.unit < 100.0f;  // (false for not-a-number too)
+}
+// Where a point of the gun's mesh is in the world.
+rico::Vec DartGunPoint(float x, float y, float z) {
+  const DartGun& g = dart_gun;
+  return g.body[3] + g.body[0] * (x * 10.0f) + g.body[1] * ((y - 9.69f) * 10.0f) + g.body[2] * ((z - 3.26f) * 10.0f);
+}
+
+// One set of beams: every beam's glow, then every beam's white core.
+uint32_t DartBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl, uint32_t texture, rico::Vec camera,
+                   const std::vector<std::vector<rico::Vec>>& lines, uint32_t rgb, float width, float alpha) {
+  std::vector<ShredQuad> glow, core;
+  for (const auto& line : lines) {
+    DartStrip(line, camera, width * 3.4f, glow);
+    DartStrip(line, camera, width, core);
+  }
+  gdl = DartDraw(ctx, base, gdl, texture, DartColour(rgb, alpha * 0.75f), glow);
+  return DartDraw(ctx, base, gdl, texture, DartColour(0xFFFFFF, alpha), core);
+}
+
+// The light at the muzzle of a rifle that charges: it grows and quickens with the level.
+uint32_t DartChargeBall(PPCContext& ctx, uint8_t* base, uint32_t gdl, uint32_t texture, rico::Vec at, rico::Vec camera, int level, float scale) {
+  namespace da = pd::dart;
+  const da::Look& look = da::g_look;
+  if (look.glow <= 0.0f || level < 1) return gdl;
+  const float beat = 0.8f + 0.2f * std::sin(da::g_clock60 * (0.12f + 0.07f * float(level)));
+  const float size = (3.0f + 2.2f * float(level)) * beat * std::sqrt(look.glow) * scale;
+  const float alpha = std::min(1.0f, 0.8f * look.glow);
+  gdl = DartDraw(ctx, base, gdl, texture, DartColour(look.colour[level - 1], alpha), {DartBillboard(at, camera, size, da::g_clock60 * 0.06f)});
+  return DartDraw(ctx, base, gdl, texture, DartColour(0xFFFFFF, alpha * 0.9f), {DartBillboard(at, camera, size * 0.45f, da::g_clock60 * -0.1f)});
+}
+}  // namespace
+
+// chr_tick_child, once it has posed a character's held gun (0x821088A0): notes where a rifle's muzzle
+// is. Like the first-person gun's, its matrix is as the camera sees it, and only good until it is drawn.
+void PdDartSeenGun(const uint8_t* base, uint32_t chr, uint32_t obj, uint32_t model) {
+  namespace da = pd::dart;
+  namespace pl = pd::player;
+  constexpr uint32_t kObjType = 3, kTypeWeapon = 8, kWeaponNumber = 92, kModelMatrices = 12;
+  if (!chr || base[obj + kObjType] != kTypeWeapon || base[obj + kWeaponNumber] != da::kWeapon) return;
+  const uint32_t matrix = pl::LoadU32(base, model + kModelMatrices), player = pl::LoadU32(base, pl::kGVars + 1188);
+  if (!matrix || !player) return;
+  const rico::Vec x = RicoLoadVec(base, matrix), y = RicoLoadVec(base, matrix + 16), z = RicoLoadVec(base, matrix + 32);
+  const rico::Vec seen = RicoLoadVec(base, matrix + 48) + x * da::kSeenMuzzle.x + y * da::kSeenMuzzle.y + z * da::kSeenMuzzle.z;
+  const rico::Vec at = RicoLoadVec(base, player + rico::kPlayerCamera) + DartFromView(base, player, seen);
+  da::g_seen_muzzles[chr] = {{at.x, at.y, at.z}, GuestU32(base, pl::kLevelFrames)};
+}
+
+// In the player's render (PdRenderBeams): shots, coils, sparks on the stunned, charges, rings.
+uint32_t PdDartRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
+  namespace da = pd::dart;
+  namespace pl = pd::player;
+  const uint32_t player = pl::LoadU32(base, pl::kGVars + 1188);
+  const bool held = player && base[player + rico::kPlayerWeapon] == da::kWeapon;
+  if (held && player == pl::Player(base, 0)) DartNoteGun(base, player);
+  if (!held && da::g_shots.empty() && da::g_rings.empty() && da::g_stuns.empty() && da::g_coils.empty() &&
+      da::g_charging.empty()) {
+    return gdl;
+  }
+  const DartTextures tex = DartTexturesFor(base);
+  if (!tex.beam) return gdl;
+  ShredWantTextures(ctx, base, {tex.beam, tex.ring, tex.spark});
+  const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
+  const da::Look& look = da::g_look;
+  const auto beams = [&](const std::vector<std::vector<rico::Vec>>& lines, uint32_t rgb, float width, float alpha) {
+    gdl = DartBeams(ctx, base, gdl, tex.beam, camera, lines, rgb, width, alpha);
+  };
+
+  for (const da::Shot& s : da::g_shots) {
+    const float age = s.age60 / (da::kShot60 * look.time);
+    const float alpha = std::clamp(1.0f - age * age, 0.0f, 1.0f);
+    rico::Vec from{s.from.x, s.from.y, s.from.z};
+    const rico::Vec to{s.to.x, s.to.y, s.to.z};
+    // A shot stays on its gun: left where it was fired, this PC's own would drift across the view of
+    // a player who strafes, and another's would start at that PC's first-person muzzle.
+    const bool mine = !s.owner.empty() && PdGeminiNumber(base, s.owner) == 0;
+    rico::Vec muzzle;
+    if (mine ? held && player == pl::Player(base, 0) && DartMuzzle(base, s.owner, &muzzle)
+             : !s.owner.empty() && DartSeenMuzzle(base, s.owner, &muzzle)) from = muzzle;
+    const float length = rico::Length(to - from);
+    if (length < 1.0f) continue;
+    const uint32_t rgb = look.colour[s.level - 1];
+    const float strong = 0.8f + 0.12f * float(s.level);
+    const uint32_t shape = s.seed + uint32_t(s.age60 / 3.0f);  // a new shape every 3 60ths
+    std::vector<std::vector<rico::Vec>> lines;
+    const int points = std::clamp(int(length / 22.0f), 8, 48);
+    for (int k = 0; k < s.beams; ++k) {
+      lines.push_back(DartLightning([&](float t) { return from + (to - from) * t; }, points, k, s.beams,
+                                    7.0f + 1.0f * float(s.beams), 9.0f * look.jagged, shape, &camera));
+    }
+    beams(lines, rgb, 0.9f * strong * look.width, alpha);
+    const float turn = float(shape % 7u);
+    gdl = DartDraw(ctx, base, gdl, tex.spark, DartColour(rgb, alpha), {DartBillboard(to, camera, 26.0f * strong * (1.0f + age), turn)});
+    gdl = DartDraw(ctx, base, gdl, tex.spark, DartColour(0xFFFFFF, alpha), {DartBillboard(to, camera, 13.0f * strong, turn + 0.5f)});
+  }
+
+  // The Shock Coil: thick strands that leave the muzzle the way the gun points and bend to the
+  // target, and a green-white pulse that runs back to the owner.
+  for (const auto& [owner, who] : da::g_coils) {
+    rico::Vec from;
+    pl::Vec chest;
+    if (!DartMuzzle(base, owner, &from) || !PdGeminiChest(base, who, &chest)) continue;
+    const rico::Vec to{chest.x, chest.y, chest.z};
+    const int n = PdGeminiNumber(base, owner);
+    const float length = rico::Length(to - from);
+    rico::Vec aim = to - from;
+    if (n == 0) aim = RicoLoadVec(base, player + pl::kCamLook) * length;
+    const rico::Vec bend = from + aim * 0.5f;
+    const auto curve = [&](float t) { return from * ((1 - t) * (1 - t)) + bend * (2 * t * (1 - t)) + to * (t * t); };
+    const uint32_t shape = 77u + uint32_t(da::g_clock60 / 4.0f);
+    const int points = std::clamp(int(length / 25.0f), 8, 40);
+    std::vector<std::vector<rico::Vec>> lines;
+    for (int k = 0; k < 3; ++k) lines.push_back(DartLightning(curve, points, k, 3, 9.0f, 9.0f * look.jagged, shape));
+    beams(lines, look.coil_colour, 1.7f * look.width, 0.95f);
+    const float back = 1.0f - std::fmod(da::g_clock60 * float(da::g_rules.coil_rate) / 60.0f, 1.0f);
+    gdl = DartDraw(ctx, base, gdl, tex.spark, DartColour(0xB8FFC8, 0.95f), {DartBillboard(curve(back), camera, 16.0f * look.width)});
+    gdl = DartDraw(ctx, base, gdl, tex.spark, DartColour(look.coil_colour, 0.9f), {DartBillboard(to, camera, 24.0f, da::g_clock60 * 0.3f)});
+  }
+
+  // Sparks crawling over the stunned (not over this PC's own eyes).
+  for (const auto& [who, stun] : da::g_stuns) {
+    pl::Vec chest;
+    if (stun.left60 <= 0.0f || PdGeminiNumber(base, who) == 0 || !PdGeminiChest(base, who, &chest)) continue;
+    const uint32_t shape = 991u + uint32_t(da::g_clock60 / 4.0f);
+    std::vector<std::vector<rico::Vec>> lines;
+    for (uint32_t k = 0; k < 4; ++k) {
+      // A short arc round the body: from an angle and a height to others.
+      const float a = 6.2831853f * da::Noise(shape, k, 1u), y = -85.0f + 125.0f * da::Noise(shape, k, 2u);
+      const float turn = 0.8f + 1.4f * da::Noise(shape, k, 3u), climb = -30.0f + 60.0f * da::Noise(shape, k, 4u);
+      std::vector<rico::Vec> line;
+      for (int i = 0; i <= 5; ++i) {
+        const float t = float(i) / 5.0f;
+        const float r = 21.0f + 9.0f * da::Noise(shape, k * 8u + uint32_t(i), 5u);
+        line.push_back({chest.x + std::cos(a + turn * t) * r, chest.y + y + climb * t + 10.0f * da::Noise(shape, k * 8u + uint32_t(i), 6u),
+                        chest.z + std::sin(a + turn * t) * r});
+      }
+      lines.push_back(line);
+    }
+    beams(lines, look.colour[stun.level - 1], 1.0f * look.width, std::min(1.0f, stun.left60 / 20.0f));
+  }
+
+  // Charging: a ball of light at the muzzle (this PC's own is drawn over its gun: PdDartGunRender).
+  for (const auto& [who, level] : da::g_charging) {
+    rico::Vec at;
+    if (PdGeminiNumber(base, who) != 0 && DartMuzzle(base, who, &at)) gdl = DartChargeBall(ctx, base, gdl, tex.spark, at, camera, level, 1.8f);
+  }
+
+  for (const da::Ring& r : da::g_rings) {  // the death burst: flat, and one that faces the camera
+    const float age = r.age60 / da::kRing60, grown = 1.0f - (1.0f - age) * (1.0f - age);
+    const float size = std::max(5.0f, float(da::g_rules.burst_range) * grown), alpha = 1.0f - age * age;
+    const rico::Vec at{r.at.x, r.at.y, r.at.z};
+    ShredQuad flat;
+    for (int i = 0; i < 4; ++i) {
+      flat.corner[i] = at + rico::Vec{i & 1 ? size : -size, -40.0f, i >> 1 ? size : -size};
+      flat.s[i] = float(i & 1);
+      flat.t[i] = float(i >> 1);
+    }
+    gdl = DartDraw(ctx, base, gdl, tex.ring, DartColour(look.colour[4], alpha), {flat});
+    gdl = DartDraw(ctx, base, gdl, tex.ring, DartColour(look.colour[4], alpha * 0.6f), {DartBillboard(at, camera, size * 0.7f)});
+    gdl = DartDraw(ctx, base, gdl, tex.spark, DartColour(0xFFFFFF, alpha), {DartBillboard(at, camera, 60.0f + 60.0f * age)});
+  }
+  return gdl;
+}
+
+// Right after the game drew the held gun (0x820FC7B4): what lies on it, or the gun would hide it.
+uint32_t PdDartGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
+  namespace da = pd::dart;
+  namespace pl = pd::player;
+  const uint32_t player = pl::LoadU32(base, pl::kGVars + 1188);
+  if (!player || player != pl::Player(base, 0) || base[player + rico::kPlayerWeapon] != da::kWeapon) return gdl;
+  if (GuestU32(base, player + kPlayerIsDead) != 0) return gdl;
+  const DartTextures tex = DartTexturesFor(base);
+  if (!tex.beam) return gdl;
+  ShredWantTextures(ctx, base, {tex.beam, tex.ring, tex.spark});
+  const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
+  const da::Look& look = da::g_look;
+  const auto beams = [&](const std::vector<std::vector<rico::Vec>>& lines, uint32_t rgb, float width, float alpha) {
+    gdl = DartBeams(ctx, base, gdl, tex.beam, camera, lines, rgb, width, alpha);
+  };
+
+  // The coil held with no one near the sight: short arcs that lick out of the muzzle.
+  if (rico::Vec at; da::g_coil.held && da::g_coil.target.empty() && DartMuzzle(base, PdGeminiName(base, 0), &at)) {
+    const uint32_t shape = 505u + uint32_t(da::g_clock60 / 4.0f);
+    const rico::Vec look_at = RicoLoadVec(base, player + pl::kCamLook), up = RicoLoadVec(base, player + pl::kCamUp);
+    const rico::Vec right{look_at.y * up.z - look_at.z * up.y, look_at.z * up.x - look_at.x * up.z, look_at.x * up.y - look_at.y * up.x};
+    std::vector<std::vector<rico::Vec>> lines;
+    for (int k = 0; k < 3; ++k) {
+      const float side = 24.0f * da::Noise(shape, uint32_t(k), 1u) - 12.0f, high = 24.0f * da::Noise(shape, uint32_t(k), 2u) - 12.0f;
+      const rico::Vec to = at + look_at * (14.0f + 18.0f * da::Noise(shape, uint32_t(k), 3u)) + right * side + up * high;
+      lines.push_back(DartLightning([&](float t) { return at + (to - at) * t; }, 7, k, 3, 1.0f, 4.0f * look.jagged, shape));
+    }
+    beams(lines, look.coil_colour, 0.5f * look.width, 0.8f);
+  }
+
+  // The held gun: its three copper coils glow while it charges, while the Shock Coil is on, and when
+  // a reload's cell goes in: sparks jump from the intake to it, the intake flashes, and the glow runs
+  // along the coils to the front.
+  {
+    const uint32_t hand = player + pd::custom::kPlayerHands;
+    const auto mine = da::g_charging.find(PdGeminiName(base, 0));
+    const int level = mine == da::g_charging.end() ? 0 : mine->second;
+    const bool coil = da::g_coils.count(PdGeminiName(base, 0)) != 0;
+    const bool there = dart_gun.known;
+    const float unit = dart_gun.unit;
+    const rico::Vec port = DartGunPoint(da::kPort.x, da::kPort.y, da::kPort.z), cell = dart_gun.cell;
+    da::CellIn& in = da::g_cell_in;
+    if (there && pl::LoadU32(base, hand + da::kHandState) == 1) {
+      const float far_off = rico::Length(cell - port) / unit;
+      if (!in.done && far_off < 1.5f) in = {true, 0.0f};
+      if (!in.done && far_off < da::kSparkReach) {
+        const uint32_t shape = 313u + uint32_t(da::g_clock60 / 3.0f);
+        std::vector<std::vector<rico::Vec>> lines;
+        for (int k = 0; k < 4; ++k) {  // from the contact ring to the cell
+          const float a = 6.2831853f * (float(k) + da::Noise(shape, uint32_t(k), 3u)) / 4.0f;
+          const rico::Vec contact = DartGunPoint(da::kPort.x, da::kPort.y + 4.0f * std::sin(a), da::kPort.z + 4.0f * std::cos(a));
+          lines.push_back(DartLightning([&](float t) { return contact + (cell - contact) * t; }, 7, k, 4, 0.6f * unit, 1.6f * unit * look.jagged, shape));
+        }
+        beams(lines, look.coil_colour, 0.22f * unit * look.width, 1.0f);
+      }
+    } else if (in.age60 > da::kCellIn60) {
+      in = {};
+    }
+    if (in.done) in.age60 += pd::phantom::g_dt60;
+    if (rico::Vec muzzle; level > 0 && DartMuzzle(base, PdGeminiName(base, 0), &muzzle)) {
+      gdl = DartChargeBall(ctx, base, gdl, tex.spark, muzzle, camera, level, 1.0f);
+    }
+    const float since = in.done ? in.age60 / da::kCellIn60 : 1.0f;  // 0 = just in, 1 = settled
+    if (there && since < 0.4f) {
+      const float a = 1.0f - since / 0.4f;
+      gdl = DartDraw(ctx, base, gdl, tex.spark, DartColour(look.coil_colour, a), {DartBillboard(port, camera, unit * (6.0f + 8.0f * since))});
+      gdl = DartDraw(ctx, base, gdl, tex.spark, DartColour(0xFFFFFF, a), {DartBillboard(port, camera, unit * 4.0f)});
+    }
+    for (int i = 0; there && i < 3; ++i) {
+      const rico::Vec at = DartGunPoint(0.0f, da::kCoilHeight, da::kCoilsAt[i]);
+      const float beat = std::sin(da::g_clock60 * (0.12f + 0.07f * float(level)) - float(i) * 1.3f);
+      float bright = coil ? 0.8f + 0.2f * beat : level > 0 ? (0.3f + 0.12f * float(level)) * (0.8f + 0.2f * beat) : 0.0f;
+      bright = std::max(bright, 1.0f - std::abs(since * 4.0f - 1.0f - float(i)));  // the glow running by
+      if (bright <= 0.02f) continue;
+      const uint32_t rgb = level > 0 ? look.colour[level - 1] : look.coil_colour;
+      const float alpha = std::min(1.0f, bright * look.glow);
+      gdl = DartDraw(ctx, base, gdl, tex.spark, DartColour(rgb, alpha), {DartBillboard(at, camera, unit * 7.5f)});
+      gdl = DartDraw(ctx, base, gdl, tex.spark, DartColour(0xFFFFFF, alpha * 0.5f), {DartBillboard(at, camera, unit * 3.0f)});
+    }
+  }
+  return gdl;
+}
+
 // The custom network message's inbox, once a frame on the game thread: each packet to its
 // mod by channel.
 void PdNetMsgTick(PPCContext& ctx, uint8_t* base) {
@@ -9421,6 +10658,7 @@ void PdNetMsgTick(PPCContext& ctx, uint8_t* base) {
     if (p.channel == pd::drone::kChannel) PdDroneOnPacket(p);
     if (p.channel == pd::gemini::kChannel) PdGeminiOnPacket(p);
     if (p.channel == pd::shredder::kChannel) PdShredOnPacket(p);
+    if (p.channel == pd::dart::kChannel) PdDartOnPacket(p);
   });
 }
 
@@ -9536,6 +10774,7 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   PdNetMsgTick(ctx, base);        // the custom network message's inbox
   PdDroneTick(ctx, base);         // the Drone
   PdGeminiTick(ctx, base);        // Gemini: the bonds and their echoes
+  PdDartTick(ctx, base);          // the Charge Dart Rifle: hits, stuns, the coil
 
   if (pl::g_track_frames > 0) {
     const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
@@ -9964,6 +11203,7 @@ void PdNoteGameFrame(uint8_t* base) {
   PdCustomInstall(base);
   PdXbowNetFrame();
   PdShredFrame(base);
+  PdDartFrame(base);
   PdSlowFrame(base);
   PdChamFrame(base);
   PdSwapFrame(base);

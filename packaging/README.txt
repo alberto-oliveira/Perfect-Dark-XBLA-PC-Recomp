@@ -10,18 +10,19 @@ legally obtained package; the launcher imports the game data from it.
 THIS IS A MODDED BUILD
 ----------------------
 
-This copy was made by a friend and sent to you privately. It adds mods to the
-port: new custom weapons with their own models (the Detonator Crossbow, the
-Shredder, Chronos, the Chameleon, the Swap Mine, the Longshot sniper rifle,
-the Phantom, the Drone and Gemini), two new arenas (the Atrium and Spires, in the
-Arena list's "Custom Maps" group), map atmospheres (dusk, night, blackout,
-fog), handicaps, smarter simulants (they sidestep, retreat, fight back and
-can lose track of you), ragdolls (characters who die fall as limp bodies),
-simulants you can name, tune and save, any head on any body, photo faces and
-new outfits, solo missions as multiplayer arenas, lighting options and more.
-The custom gun models, maps, faces and outfits are in resources\modpack; the
-models are made from the game's own and the faces are of real people, so
-please do not upload or pass on this ZIP. Everyone in a match needs the same version (shown in the setup
+This copy was made by a friend and sent to you privately. It adds mods to
+the port: new custom weapons with their own models (the Detonator Crossbow,
+the Shredder, Chronos, the Chameleon, the Swap Mine, the Longshot sniper
+rifle, the Phantom, the Drone, Gemini and the Charge Dart Rifle), two new
+arenas (the Atrium and Spires, in the Arena list's "Custom Maps" group), map
+atmospheres (dusk, night, blackout, fog), handicaps, smarter simulants (they
+sidestep, retreat, fight back and can lose track of you), ragdolls
+(characters who die fall as limp bodies), simulants you can name, tune and
+save, any head on any body, photo faces and new outfits, solo missions as
+multiplayer arenas, lighting options and more. The custom gun models, maps,
+faces and outfits are in resources\modpack; the models are made from the
+game's own and the faces are of real people, so please do not upload or pass
+on this ZIP. Everyone in a match needs the same version (shown in the setup
 window and in the game's Settings).
 
   - The mods' options are on the MODS page of the setup window (click MODS

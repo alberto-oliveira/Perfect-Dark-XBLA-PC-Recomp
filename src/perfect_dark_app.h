@@ -66,6 +66,7 @@
 #include "pd_drone.h"          // the Drone: its HUD line
 #include "pd_gemini.h"         // Gemini: its HUD box
 #include "pd_shredder.h"       // the Shredder: its functions' names
+#include "pd_dart.h"           // the Charge Dart Rifle: its functions' names
 #include "pd_aim_sens.h"       // aim sensitivity: slower mouse turn while aiming / zoomed
 #include "pd_stages.h"         // pd_solo_stages: the solo mission stages as arenas
 #include "pd_custom_maps.h"    // custom maps: new stages in free test slots
@@ -4748,7 +4749,8 @@ class PerfectDarkApp : public rex::ReXApp {
     // Aiming and zoomed views turn slower too (pd_aim_sens.h: Aim Sensitivity, zoom
     // matching; 1 when neither applies).
     const pd::aimsens::Parts aim = pd::aimsens::Compute(mem->virtual_membase());
-    const float step = kMouseLookDegreesPerCount * sens * pd::slow::g_aim_factor.load() * aim.factor;
+    const float step = kMouseLookDegreesPerCount * sens * pd::slow::g_aim_factor.load() * aim.factor *
+                       pd::dart::g_view_factor.load();  // stunned by a Charge Dart Rifle (pd_dart.h)
     // In a networked match the turn is sent with this PC's input and applied
     // by every PC (NetLookSend). A direct write here would change only this
     // PC's game, so never do one while a session exists - also in the moments
@@ -5621,6 +5623,18 @@ class PerfectDarkApp : public rex::ReXApp {
       }
       const bool ok = OverrideText(mem, t.tid, (std::string(t.name) + "\n").c_str());
       REXLOG_INFO("[custom] Shredder function: text 0x{:04X} = \"{}\" (was \"{}\"){}", t.tid, t.name, was,
+                  ok ? "" : " FAILED (text id not loaded)");
+    }
+    // The Charge Dart Rifle's two functions and its cells (pd_dart.h): solo-only texts.
+    static const struct {
+      uint16_t tid;
+      const char* name;
+    } kDartTexts[] = {{pd::dart::kTextCharge, pd::dart::kChargeName},
+                      {pd::dart::kTextCoil, pd::dart::kCoilName},
+                      {pd::dart::kTextCells, pd::dart::kCellsName}};
+    for (const auto& t : kDartTexts) {
+      const bool ok = OverrideText(mem, t.tid, (std::string(t.name) + "\n").c_str());
+      REXLOG_INFO("[custom] Charge Dart Rifle: text 0x{:04X} = \"{}\"{}", t.tid, t.name,
                   ok ? "" : " FAILED (text id not loaded)");
     }
   }
@@ -7447,6 +7461,36 @@ class PerfectDarkApp : public rex::ReXApp {
     const float x = min.x + bar + pad.x, y = min.y + pad.y;
     draw->AddText(font, size, ImVec2(x, y), pale, label);
     draw->AddText(font, size, ImVec2(x + label_size.x + gap, y), colour, state);
+  }
+
+  // Stunned by a Charge Dart Rifle (pd_dart.h): "STUNNED 1.4" under the sight, in the level's
+  // colour, and a bar that runs out.
+  static void DrawDartStun() {
+    const float seconds = pd::dart::g_hud_seconds.load();
+    static float most = 1.0f;  // this stun's length, for the bar
+    if (seconds <= 0.0f) {
+      most = 0.0f;
+      return;
+    }
+    most = std::max(most, seconds);
+    char text[32];
+    std::snprintf(text, sizeof(text), "STUNNED  %.1f", seconds);
+    const uint32_t rgb = pd::dart::g_hud_colour.load();
+    const ImU32 colour = IM_COL32(rgb >> 16 & 0xFF, rgb >> 8 & 0xFF, rgb & 0xFF, 240);
+    ImGuiIO& io = ImGui::GetIO();
+    const PictureRect pic = PicturePixels(io);
+    const float scale = pic.h / 720.0f;
+    ImFont* font = ImGui::GetFont();
+    const float size = 24.0f * scale;
+    const ImVec2 extent = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text);
+    const ImVec2 pad(14.0f * scale, 6.0f * scale);
+    const float width = 150.0f * scale + pad.x * 2.0f, bar = 4.0f * scale;
+    const ImVec2 min(pic.x + (pic.w - width) * 0.5f, pic.y + pic.h * 0.62f);
+    const ImVec2 max(min.x + width, min.y + extent.y + pad.y * 2.0f + bar);
+    ImDrawList* draw = ImGui::GetForegroundDrawList();
+    draw->AddRectFilled(min, max, IM_COL32(12, 14, 20, 190), 3.0f * scale);
+    draw->AddRectFilled(ImVec2(min.x, max.y - bar), ImVec2(min.x + width * seconds / most, max.y), colour, 2.0f * scale);
+    draw->AddText(font, size, ImVec2(min.x + pad.x, min.y + pad.y), colour, text);
   }
 
   // Gemini's HUD (pd_gemini.h): one box near the top of the picture.
@@ -11781,6 +11825,7 @@ inline void PerfectDarkInputTracker::OnDraw(ImGuiIO& /*io*/) {
   PerfectDarkApp::DrawPhantom();
   PerfectDarkApp::DrawDrone();
   PerfectDarkApp::DrawGemini();
+  PerfectDarkApp::DrawDartStun();
   PerfectDarkApp::TickFacePick(app_ && app_->HasWindowFocus());
   PerfectDarkApp::DrawFacePick();
   PerfectDarkApp::TickControllerPrompts();

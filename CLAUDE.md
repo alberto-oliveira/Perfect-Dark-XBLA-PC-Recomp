@@ -194,6 +194,15 @@ This file describes the workflow for perfect dark modding using Claude Code. Som
 - Before a run, Claude checks the `perfect_dark` processes' start times and closes only its own copies (I may be playing; the worktree shares the addresses).
 - Done 2026-12-24: both hands-on tests OK, cleanup (TEMP_SHRED to `tools/debug-bank/shredder.cpp`, its scenarios to `tools/debug-bank/shredder-scenarios/`, the Carom LX's script and scenarios to the debug bank) and PR to `dev`.
 
+## Charge Dart Rifle (2026-12-25)
+
+- Plan: `docs/plans/charge-dart.md`, branch `charge-dart` from `dev`, worked on in the second PC's clone `D:\Workspace\git\pd` (test clients `D:\Workspace\pd-clients\pd-client`, `pd-client-2`).
+- Turok 2's Charge Dart Rifle: hold to charge through five levels (stun, poison, damage, kill); 2nd function the Shock Coil from Metroid Prime Hunters (a beam that hurts in ticks and gives shield). A new weapon on the FarSight's body: its reload absorbs an orb, so the model has an electrical intake for it.
+- Same testing rules as the aim sensitivity mod: Claude builds, runs test copies and scripted scenarios without asking, commits each step once its scripted test passes, and goes through the steps without waiting for me. All my hands-on tests come at the end, before cleanup and the PR.
+- That PC has 6 GB of RAM: 2 copies, 3 build jobs, no build while copies run.
+- Before a run, Claude checks the `perfect_dark` processes' start times and closes only its own copies (I may be playing).
+- Done 2026-12-25: hands-on tests OK, cleanup (TEMP_DART to `tools/debug-bank/charge-dart.cpp`, its scenarios to `tools/debug-bank/charge-dart-scenarios/`) and PR to `dev`.
+
 ## Ground-rules
 
 - While this project has been forked from another repository, this project is personal and UNDER NO CIRCUMSTANCES you should do anything that affects the project it has been forked from

@@ -238,6 +238,20 @@ gun file_029E.bin
 gun tex_0D1D.bin
 gun tex_0D1D.hdr
 
+# The Charge Dart Rifle: made from scratch, with its cell and glow (make_dart.py)
+gun file_02C0.bin
+gun file_02C1.bin
+gun file_02C2.bin
+gun file_02C3.bin
+gun tex_0D84.bin
+gun tex_0D84.hdr
+gun tex_0D85.bin
+gun tex_0D85.hdr
+gun tex_0D86.bin
+gun tex_0D86.hdr
+gun tex_0D87.bin
+gun tex_0D87.hdr
+
 # Custom maps: they take free stage slots in folder order, so keep this order.
 map atrium
 map spires

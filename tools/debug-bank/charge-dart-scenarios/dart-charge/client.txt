@@ -1,0 +1,23 @@
+# Scenario "dart-charge", client: watches, then fires twice itself.
+cvar pd_temp_dart_log true
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+wait 1000
+tp -1055 -150 -1075 90
+wait 500
+signal placed-{copy}
+face Zqhost
+waitsignal client 1 120
+give 0x48
+equip 0x48
+look 100 0
+wait 2500
+trig 0 255 100
+wait 2500
+trig 0 255 1200
+wait 2700
+signal clientdone
+waitsignal done 1 60
+log dart-charge client: END

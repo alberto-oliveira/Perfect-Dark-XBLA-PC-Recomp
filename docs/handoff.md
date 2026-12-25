@@ -15,10 +15,10 @@ clone). Snapshot of 2026-12-24, `dev` at 14f52d3 (PRs #44 and #45).
 
 | Item | State | Next action |
 |---|---|---|
-| `dev` | Everything merged, up to the Shredder (PR #45). No mod is in progress | Ask the user what is next (ideas in section 10); new mods branch from `dev` |
+| `dev` | Everything merged, up to the Charge Dart Rifle (PR #48). No mod is in progress | Ask the user what is next (ideas in section 10); new mods branch from `dev` |
 | Tower map (branch `tower`, 11 commits not in `dev`) | Parked by the user, playable. Holds fixes to the map tools that `dev` lacks (section 9, Maps) | Only if the user resumes it |
 | Remote Turret (branch `remote-turret`, 7 commits not in `dev`) | On hold: engine limits on sloped surfaces | Only if the user resumes it |
-| Friends release | `0.9.1-mods.5` sent 2026-12-23. It lacks Gemini, the Shredder (it still has the Carom LX) and the texture fix 82b76a7 (custom textures drawn 8-16 rows off) | Next release: `docs/friends-release-runbook.md` |
+| Friends release | `0.9.1-mods.5` sent 2026-12-23. It lacks Gemini, the Shredder (it still has the Carom LX), the Charge Dart Rifle and the texture fix 82b76a7 (custom textures drawn 8-16 rows off) | Next release: `docs/friends-release-runbook.md` |
 
 ## 2. Setting up another machine
 
@@ -43,6 +43,8 @@ git -c core.longpaths=true clone --recurse-submodules --shallow-submodules https
 The LLVM installer doesn't put `C:\Program Files\LLVM\bin` on the PATH: add it, the presets call plain `clang`.
 With little RAM (the second PC has 6 GB), set `$env:CMAKE_BUILD_PARALLEL_LEVEL = 3` before a build.
 
+On the second PC: Blender 5.2 is `D:\Apps\blender-5.2.6-windows-x64\blender.exe` (portable), the model work folders are in `D:\Workspace\pd-models`, and `tools/models/pdunpack/build.bat` builds pdunpack with the `clang` on the PATH when Visual Studio's isn't found.
+
 Prefer passing arguments. If a script must change, make it look for both paths, so the main PC keeps working.
 
 **Not in git, so a clone doesn't have it:**
@@ -50,7 +52,7 @@ Prefer passing arguments. If a script must change, make it look for both paths, 
 | What | Needed for | How to get it |
 |---|---|---|
 | `game/` (the user's own extracted package, 272 MB) | building at all (`default.xex`) and running | **Best: copy the main PC's `game/` folder**, it includes the next two rows. Otherwise `tools/Extract-STFS.ps1` |
-| `game/DataFiles/override/` | custom weapon models, faces, outfits | in the copy; or `resources\modpack` of the mods.5 friends ZIP (without Gemini and the Shredder); or run the `tools/models/make_*.py --install` scripts (need `pd-unpack`, some need Blender). Faces can't be rebuilt from git |
+| `game/DataFiles/override/` | custom weapon models, faces, outfits | in the copy; or `resources\modpack` of the mods.5 friends ZIP (without Gemini, the Shredder and the Charge Dart Rifle); or run the `tools/models/make_*.py --install` scripts (need `pd-unpack`, some need Blender). Faces can't be rebuilt from git |
 | `game/DataFiles/custom_maps/` (`atrium`, `spires`) | custom arenas | in the copy; or `tools/maps/export.py` (README there) |
 | `generated/` | building | the codegen step |
 | `pd-unpack/` (797 MB) | model, map and face tools | `tools/models/README.md`, "pdunpack" commands |
@@ -161,18 +163,19 @@ Script traps: `btn y` next weapon, `btn b` previous, `btn rb` switches function 
 | 0x43 | Phantom | 53 | 24 Rocket Launcher | 4CDC | 28F-294 | 0x1A4 | D13-D17, D50-D83 (fire) | PHNT |
 | 0x46 | Drone | 54 | 25 Slayer | 4CDE | 271-276, 299-29A | 0x1B1 | D18-D1C | DRNE |
 | 0x47 | Gemini | 55 | 7 Phoenix | 4CE4 | 29B-29E | 0x1B5 | D1D | GEMI |
-| 0x45 | Wraith Hands (not offered) | 56 | 26 knife | 4CDD | 295-298 | 0x1A2 | with the Phantom's | - |
+| 0x48 | Charge Dart Rifle | 56 | 8 DY357 (body: 22 FarSight) | 4CE9 | 2C0-2C3 | 0x1B8 | D84-D87 | DART |
+| 0x45 | Wraith Hands (not offered) | 57 | 26 knife | 4CDD | 295-298 | 0x1A2 | with the Phantom's | - |
 
-- **Function bits:** 10 of 13 used, so **3 more weapons fit**. After that, the shared-bit method (probe 5, in the debug bank).
+- **Function bits:** 11 of 13 used, so **2 more weapons fit**. After that, the shared-bit method (probe 5, in the debug bank).
 - **Faces**: slot i uses files 2A0+2i / 2A1+2i and texture D20+i; slots 0-3 are taken. **Conflict:** slots 4 and 5 are the Shredder's files 2A8-2AB, and slots 4 and up run into its textures. Move one of them before adding a fifth face.
 - **Outfits**: slot i uses files 2D0+2i, 2D1+2i, hands 2F0+2i, 2F1+2i, textures from D40; slots 0-3 are taken.
 - **The Carom LX's old files** (277-27A, textures D02-D04) still sit in override folders and in mods.5: don't reuse them yet.
 - **Remote Turret** (branch only): files 27B-27E, textures D05-D06, and the sniper's number and model.
 - **Resident textures can't be taken over**: D42, D72, D74, DA0-DA5, DB7-E9C (between D00 and FFF).
-- **Function and other texts taken**: 4C8A-4C90, 4CDA, 4CDB, 4CDF, 4CE0, 4CE7, 4CF3-4CF6.
-- **Ammo types taken**: 0x11 Chronos, 0x1C Gemini, 0x1D Drone, 0x1F Swap Mine. Only types 1-19 can come in crates.
+- **Function and other texts taken**: 4C8A-4C90, 4CDA, 4CDB, 4CDF, 4CE0, 4CE7, 4CEA, 4CEB, 4CEE, 4CF3-4CF6.
+- **Ammo types taken**: 0x11 Chronos, 0x1A Charge Dart Rifle, 0x1C Gemini, 0x1D Drone, 0x1F Swap Mine. Only types 1-19 can come in crates.
 - **Other blob keys**: WEAP, HCAP, STGE, MAPS, GUNM, SIMN, ATMO.
-- **Message channels** (`pd_net_msg.h`): 1-6 kept for the parked mechanics, 7 Drone, 8 Gemini, 9 Shredder.
+- **Message channels** (`pd_net_msg.h`): 1-6 kept for the parked mechanics, 7 Drone, 8 Gemini, 9 Shredder, 10 Charge Dart Rifle.
 - **Map slots**: Atrium stage 0x3A, Spires 0x3E; free: 0x3F, 0x40, 0x46, 0x48-0x4B. Don't use 0x24, 0x2B, 0x36, 0x4C.
 - **Keys**: F3 menu dump (dev), F8 mod menu, F9 arena modifiers, F12 screenshot, K held = give up, P in a Character dialog = pick a face donor.
 
@@ -186,7 +189,7 @@ All merged into `dev`. "Bank" = its debug code is in `tools/debug-bank/`.
 | Handicaps (#2, #17) | per player, online, 25-step sliders; optional N64 poison | `pd_handicap.h`; bank |
 | Solo stages (#3, #36) | Villa, Chicago, Area 51, Carrington Institute as arenas (built from the solo setup) | `pd_stages.h`, `pd_stage_layouts.h` |
 | Test pipeline (#4) | scripted copies | `tools/test-scripts/` |
-| Detonator Crossbow (#5), Carom LX (#7, #9; replaced by the Shredder, #45), Chronos (#11), Chameleon (#12), Swap Mine (#20), Longshot (#22), Phantom (#35), Drone (#39), Gemini (#43), Shredder (#45) | custom weapons | own header each; `docs/research/custom-weapons.md`; plans for the last four |
+| Detonator Crossbow (#5), Carom LX (#7, #9; replaced by the Shredder, #45), Chronos (#11), Chameleon (#12), Swap Mine (#20), Longshot (#22), Phantom (#35), Drone (#39), Gemini (#43), Shredder (#45), Charge Dart Rifle (#48) | custom weapons | own header each; `docs/research/custom-weapons.md`; plans for the last five |
 | Custom gun models (#8) | Blender to game, loose files, texture slots | `pd_file_override.h`; `docs/research/gun-models.md`, `tools/models/README.md` |
 | Friends release (#13, #23, #26, #42) | private ZIP, updates off, MODS page | `packaging/`; `docs/friends-release*.md` |
 | Weapon fixes and tuning (#14), simulants use custom guns (#15) | | `pd_weapon_tuning.h`, `pd_chr.h` |
@@ -199,7 +202,7 @@ All merged into `dev`. "Bank" = its debug code is in `tools/debug-bank/`.
 | Atmospheres (#36), lighting (#40) | Dusk/Night/Blackout/Fog; stage looks, ambient occlusion, shadow lift, baked maps | `pd_atmosphere.h`, `pd_lighting.h`; `docs/research/lighting.md` |
 | Mechanics probes (#37) | **parked parts for future weapons**: launch a player, zones, status effects, size, chain hits, smoke, sounds, door seals, radar decoys, homing | only in the bank (`mechanics-probes/`, last in place at 129e86c); `docs/research/mechanics-probes.md` |
 
-**Recipe for a new custom weapon:** pick the base for how it *behaves* and the look for its skeleton -> row in `kList` -> own function copies -> rules blob + `pd_weapon_settings.h` rows + `packaging/mod_settings.toml` if the release differs -> effects -> model (`make_<name>.py`, `packaging/modpack.txt` lines) -> simulants (`BotAs...`/`BotNever` in the registry) -> hands-on scenario. Gemini and the Shredder are the most complete recent examples.
+**Recipe for a new custom weapon:** pick the base for how it *behaves* and the look for its skeleton (the base's flags come along: clear 0x8 one-handed and 0x1000 pairs for a two-handed gun) -> row in `kList` -> own function copies -> rules blob + `pd_weapon_settings.h` rows + `packaging/mod_settings.toml` if the release differs -> effects -> model (`make_<name>.py`, `packaging/modpack.txt` lines) -> simulants (`BotAs...`/`BotNever` in the registry) -> hands-on scenario. Gemini and the Shredder are the most complete recent examples.
 
 ## 9. Traps that cost us time
 

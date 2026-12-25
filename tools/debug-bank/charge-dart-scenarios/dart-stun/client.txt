@@ -1,0 +1,82 @@
+# Scenario "dart-stun", client: the victim. It tries to walk, turn, look up and fire while stunned.
+cvar pd_temp_dart_log true
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+wait 1000
+give 2
+equip 2
+wait 2000
+track 6
+tp 0 2050 1700 180
+look 180 0
+wait 400
+log dart-stun client: (0) free: walks, turns, looks up, fires
+wait 100
+stick 0 32767 500
+rstick 20000 0 300
+rstick 0 20000 200
+trig 0 255 200
+wait 500
+tp 0 2050 1700 180
+look 180 0
+wait 400
+log dart-stun client: (1) mode 1: turns slowly, nothing else
+cvar pd_temp_dart_self 1
+wait 100
+stick 0 32767 500
+rstick 20000 0 300
+rstick 0 20000 200
+trig 0 255 200
+wait 500
+log dart-stun client: (2) a second hit while immune: no stun
+cvar pd_temp_dart_self 3
+wait 300
+stick 0 32767 400
+wait 3500
+signal mode0
+waitsignal mode0ok 1 20
+wait 1200
+tp 0 2050 1700 180
+look 180 0
+wait 400
+log dart-stun client: (3) mode 0: nothing at all
+cvar pd_temp_dart_self 1
+wait 100
+stick 0 32767 500
+rstick 20000 0 300
+rstick 0 20000 200
+trig 0 255 200
+wait 500
+wait 3500
+signal mode2
+waitsignal mode2ok 1 20
+wait 1200
+tp 0 2050 1700 180
+look 180 0
+wait 400
+log dart-stun client: (4) mode 2: turns slowly and fires
+cvar pd_temp_dart_self 1
+wait 100
+stick 0 32767 500
+rstick 20000 0 300
+rstick 0 20000 200
+trig 0 255 200
+wait 500
+wait 3500
+log dart-stun client: (5) stunned in the air: falls on
+tp -820 1750 1480 90
+look 90 0
+wait 400
+stick 0 32000 1000
+look 180 0
+track 3
+wait 200
+stick 0 32000 350
+cvar pd_temp_dart_self 1
+wait 2500
+track off
+signal victim
+waitsignal done 1 60
+log dart-stun client: END

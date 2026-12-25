@@ -1,0 +1,64 @@
+# Scenario "dart-base" (the Charge Dart Rifle's base, src/pd_dart.h): 2 copies, no simulants.
+# Runs after lobby-host.txt, Felicity's corridor.
+#   (1) the gun in hand, both functions' names.
+#   (2) one shot, then the reload frame by frame: 0.1 s apart, where the orb is and goes.
+#   (3) a shot at the client.
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 4000
+signal inmatch
+waitsignal placed {clients} 60
+tp -1272 -20 -1035 270
+give 0x48
+equip 0x48
+look 300 0
+wait 2500
+signal held
+shot db-1-held
+btn rb
+wait 1000
+shot db-1-second
+btn rb
+wait 1000
+log dart-base: (2) a shot and the reload
+trig 0 255 100
+wait 80
+shot db-2-fired
+wait 1800
+btn x 60
+shot db-2-r00
+wait 100
+shot db-2-r01
+wait 100
+shot db-2-r02
+wait 100
+shot db-2-r03
+wait 100
+shot db-2-r04
+wait 100
+shot db-2-r05
+wait 100
+shot db-2-r06
+wait 100
+shot db-2-r07
+wait 100
+shot db-2-r08
+wait 100
+shot db-2-r09
+wait 100
+shot db-2-r10
+wait 100
+shot db-2-r11
+wait 2500
+shot db-2-after
+log dart-base: (3) a shot at the client
+face Zqclient
+wait 600
+trig 0 255 100
+wait 1500
+pos hit
+signal done
+log dart-base: END

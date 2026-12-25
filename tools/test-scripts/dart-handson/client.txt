@@ -1,0 +1,12 @@
+# Scenario "dart-handson", client: the same guns, then left to the player.
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 5000
+give 0x12                    # SuperDragon
+give 0x52                    # Shredder
+give 0x4F                    # Chameleon
+give 0x48                    # the Charge Dart Rifle
+equip 0x48
+log dart-handson: client ready, play by hand
+log dart-handson client: END

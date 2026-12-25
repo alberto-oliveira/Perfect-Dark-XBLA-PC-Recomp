@@ -1,0 +1,49 @@
+# Scenario "dart-charge" (the Charge Dart Rifle's charge, src/pd_dart.h): 2 copies, no simulants.
+#   (1) a tap, then 1.2, 2.5, 3.7 s: levels 1 to 4, one shot each, 1 + 2 + 3 + 4 cells.
+#   (2) two cells left: 3 s must stay at level 2; then the trigger reloads.
+#   (3) 5.3 s: level 5, 6 cells.
+#   (4) a charge lost by switching the function, and by reloading: no cells, no shot.
+#   (5) the client fires levels 1 and 2: each PC counts them once.
+cvar pd_temp_dart_log true
+cvar pd_temp_dart_joints true  # the reload's moving parts, for the model
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 4000
+signal inmatch
+waitsignal placed {clients} 60
+tp -1272 -20 -1035 270
+give 0x48
+equip 0x48
+look 300 0
+wait 2500
+log dart-charge: (1) levels 1 to 4
+trig 0 255 100
+wait 2300
+trig 0 255 1200
+wait 3500
+trig 0 255 2500
+wait 4800
+trig 0 255 3700
+wait 6000
+log dart-charge: (2) two cells left
+trig 0 255 3000
+wait 5300
+trig 0 255 100
+wait 3000
+log dart-charge: (3) level 5
+trig 0 255 5300
+wait 7800
+log dart-charge: (4) lost charges
+btn x
+wait 3000
+btn rb
+wait 800
+btn rb
+wait 800
+signal client
+waitsignal clientdone 1 60
+signal done
+log dart-charge: END
