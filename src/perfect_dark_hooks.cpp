@@ -96,6 +96,7 @@ void PdShotCreated(PPCContext& ctx, uint8_t* base);
 uint32_t PdRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdDartGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdPhantomGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
+uint32_t PdSlowGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 double PdCustomPower(const uint8_t* base, uint32_t gset, double damage);
 double PdSnipeDamage(const uint8_t* base, uint32_t gset, uint32_t hitpart, uint32_t* damage_shield, double damage);
 double PdSnipeShotSpread(const uint8_t* base, uint32_t player, double spread);
@@ -1361,11 +1362,12 @@ void PdHookShredAsShotgun(PPCRegister& weapon) {
 // The player's render (sub_820FC6E0) after the crossbow bolt trails (r3 = the
 // display list): the custom weapons' bolts and beams are drawn into it.
 void PdHookRenderBeams(PPCRegister& r3) { r3.u64 = PdRenderBeams(HookContext(), HookBase(), r3.u32); }
-// ... and just after the gun renderer: the Charge Dart Rifle's sparks and glow, and the light on the
-// Phantom's ribs, over the gun.
+// ... and just after the gun renderer: the Charge Dart Rifle's sparks and glow, the light on the
+// Phantom's ribs and Chronos's charge, over the gun.
 void PdHookRenderOnGun(PPCRegister& r3) {
   r3.u64 = PdDartGunRender(HookContext(), HookBase(), r3.u32);
   r3.u64 = PdPhantomGunRender(HookContext(), HookBase(), r3.u32);
+  r3.u64 = PdSlowGunRender(HookContext(), HookBase(), r3.u32);
 }
 
 // chr_damage's entry (sub_82128200; r3 chr, f1 damage, r6 gset, r7 the attacker's prop):

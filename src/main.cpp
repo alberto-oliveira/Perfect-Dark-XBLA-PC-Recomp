@@ -2759,11 +2759,13 @@ uint32_t PdPhantomRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdDroneRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdGeminiRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdDartRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
+void PdSlowNoteGun(const uint8_t* base);
 
 // The player's render (sub_820FC6E0) just after the crossbow bolt trails, before the gun
 // (0x820FC7A4; r3 = the display list): what the custom weapons draw in the world is drawn into
 // it. Returns the display list.
 uint32_t PdRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
+  PdSlowNoteGun(base);
   gdl = PdShredRender(ctx, base, gdl);
   gdl = PdPhantomRender(ctx, base, gdl);
   gdl = PdDroneRenderBeams(ctx, base, gdl);
@@ -10951,6 +10953,84 @@ uint32_t PdPhantomGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
     const float bright = 0.20f + 0.06f * std::sin(ph::g_clock60 * 0.07f - t * 4.0f) + 0.35f * flash;
     const rico::Vec at = PhantomGunPoint(ph::kSeat.x, ph::kSeat.y, ph::kSeat.z + 24.0f * t);
     gdl = DartDraw(ctx, base, gdl, tex.soul, DartColour(ph::kSpiritColour, bright), {DartBillboard(at, camera, dart_gun.unit * (7.0f + 3.0f * flash))});
+  }
+  return gdl;
+}
+
+// ---- Chronos: the light of its charge (pd_slow.h, "Colours") -----------------------------------
+// Before the gun is drawn, while its matrices are good: where it is.
+void PdSlowNoteGun(const uint8_t* base) {
+  const uint32_t player = GuestU32(base, pd::player::kGVars + 1188);
+  if (player && player == pd::player::Player(base, 0) && base[player + rico::kPlayerWeapon] == pd::slow::kWeaponSlow) DartNoteGun(base, player);
+}
+
+// Right after the game drew the held gun.
+uint32_t PdSlowGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
+  namespace slow = pd::slow;
+  namespace pl = pd::player;
+  const uint32_t player = pl::LoadU32(base, pl::kGVars + 1188);
+  if (!player || player != pl::Player(base, 0)) return gdl;
+  if (base[player + rico::kPlayerWeapon] != slow::kWeaponSlow || GuestU32(base, player + kPlayerIsDead) != 0) {
+    slow::g_shown_charge = 0.0f;
+    return gdl;
+  }
+  const float dt = pd::phantom::g_dt60, clock = pd::phantom::g_clock60;
+  const float charge = std::clamp(pl::LoadF32(base, player + pd::custom::kPlayerHands + slow::kHandCharge), 0.0f, slow::kMaxCharge);
+  slow::g_shown_charge = std::max(charge, slow::g_shown_charge - 0.25f * dt);  // gone a third of a second after the shot
+  const float full = slow::g_shown_charge / slow::kMaxCharge;  // 0 to 1
+  slow::g_mote_clock += dt * (1.0f - full);
+  if (REXCVAR_GET(pd_temp_visuals_log) && pl::LoadU32(base, pl::kLevelFrames) % 20 == 0) {  // TEMP_VISUALS
+    REXLOG_INFO("[visuals] Chronos: charge {:.2f}, shown {:.2f}, gun known {}, unit {:.3f}, dt {:.2f}, soul {:08X}", charge, slow::g_shown_charge, dart_gun.known, dart_gun.unit, dt, PhantomTexturesFor(base).soul);
+  }
+  if (full <= 0.01f || !dart_gun.known) return gdl;
+  const PhantomTextures tex = PhantomTexturesFor(base);
+  if (!tex.soul) return gdl;
+  ShredWantTextures(ctx, base, {tex.ribbon, tex.soul, tex.soul});
+  const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
+  const uint32_t rgb = slow::g_charge_colour >> 8;
+  const float unit = dart_gun.unit;
+  // A point of the gun's mesh, `x` and `y` measured from the barrel's middle.
+  const auto point = [&](float x, float y, float z) {
+    const pl::Vec o = slow::kGunBodyOrigin;
+    return dart_gun.body[3] + (dart_gun.body[0] * (x - o.x) + dart_gun.body[1] * (y + slow::kGunBore - o.y) + dart_gun.body[2] * (z - o.z)) * 10.0f;
+  };
+  const auto light = [&](rico::Vec at, uint32_t colour, float alpha, float size, float turn) {
+    gdl = DartDraw(ctx, base, gdl, tex.soul, DartColour(colour, std::min(alpha, 1.0f)), {DartBillboard(at, camera, unit * size, turn)});
+  };
+
+  // The core fills from the drum to the muzzle, a white-hot front ahead of it.
+  constexpr int kLights = 9;
+  const float reach = full * float(kLights);
+  for (int i = 0; i < kLights; ++i) {
+    const float lit = std::clamp(reach - float(i), 0.0f, 1.0f);
+    if (lit <= 0.0f) break;
+    const float z = slow::kGunDrumZ + (slow::kGunMuzzleZ - slow::kGunDrumZ) * (float(i) + 0.5f) / float(kLights);
+    const float beat = 0.85f + 0.15f * std::sin(clock * (0.10f + 0.25f * full) - float(i) * 0.8f);
+    light(point(0.0f, 0.0f, z), rgb, (0.20f + 0.16f * full) * lit * beat, 2.6f + 1.0f * full, 0.0f);
+    if (reach - float(i) <= 1.0f || full >= 1.0f) light(point(0.0f, 0.0f, z), 0xFFFFFF, 0.55f * lit * beat, 1.5f, 0.0f);
+  }
+  // The motes: each comes in from its own side, over and over; more of them the fuller it is.
+  constexpr int kMotes = 18;
+  for (int i = 0; i < kMotes; ++i) {
+    const float strong = std::clamp(full * 1.4f * float(kMotes) - float(i), 0.0f, 1.0f);
+    if (strong <= 0.0f) break;
+    const float life = slow::g_mote_clock / 40.0f + pd::dart::Noise(71u, uint32_t(i), 1u);
+    const uint32_t round = uint32_t(life);
+    const float t = life - float(round);  // 0 = just appeared, 1 = in the barrel
+    const float angle = 6.2831853f * pd::dart::Noise(round, uint32_t(i), 2u) + 0.8f * t;
+    const float off = (4.5f + 7.0f * pd::dart::Noise(round, uint32_t(i), 3u)) * std::pow(1.0f - t, 1.2f) + 0.8f;
+    const float z = -4.0f + 18.0f * pd::dart::Noise(round, uint32_t(i), 4u) + 3.0f * t;
+    const float shine = strong * std::min(1.0f, 5.0f * t) * (0.8f + 0.2f * std::sin(clock * 0.2f + float(i)));
+    const rico::Vec at = point(std::cos(angle) * off, std::sin(angle) * off, z);
+    light(at, rgb, shine, 1.5f, 0.0f);
+    light(at, 0xFFFFFF, shine, 0.55f, 0.0f);
+  }
+  // Nearly full: a light grows at the muzzle.
+  if (const float ball = std::clamp((full - 0.6f) / 0.4f, 0.0f, 1.0f); ball > 0.0f) {
+    const float beat = 0.88f + 0.12f * std::sin(clock * 0.35f);
+    const rico::Vec at = point(0.0f, 0.0f, slow::kGunMuzzleZ + 0.6f);
+    light(at, rgb, 0.75f * ball, 5.0f * ball * beat, clock * 0.03f);
+    light(at, 0xFFFFFF, 0.9f * ball, 2.4f * ball * beat, clock * -0.05f);
   }
   return gdl;
 }

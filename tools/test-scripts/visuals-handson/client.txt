@@ -5,6 +5,8 @@ waitmenu none 120
 wait 5000
 give 0x02                    # Falcon
 give 0x08                    # Magnum
+give 0x06                    # Mauler
+give 0x19                    # Slayer
 give 0x4F                    # Chameleon
 give 0x43                    # the Phantom
 give 0x44                    # Chronos

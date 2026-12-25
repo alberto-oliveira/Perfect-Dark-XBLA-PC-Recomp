@@ -1,17 +1,14 @@
 # Scenario "visuals-handson" (the new looks of Chronos, the Chameleon and the Phantom: the user's
 # check by hand): 2 copies (no simulants), left in the match. The lobby's arena (Felicity). Needs
 # the model files: start it with -ExtraArgs pd_file_override. Everyone gets the three guns, and
-# a Falcon and a Magnum to compare them with.
-# To look at:
-#   1. Chronos: does it read as time stood still, without looking silly? In hand, firing, with a
-#      full charge, and the drum in the reload.
-#   2. The Chameleon: can you tell it from a Falcon in X-ray at a glance? And in the hands of a
-#      player whose cloak is off?
-#   3. The Phantom, the gun: the shape, the texture, the reload. Does the capsule sit well in the
-#      chamber, and stay until you fire?
-#   4. The Phantom, the shot: from behind, from the side, coming at you. Is it too fast, too slow,
-#      or right (F8 > Shot speed)? The spirit's length and size are in F8 too.
-#   5. All three on the floor (die with them) and held by the other player.
+# a Falcon, a Magnum, a Mauler and a Slayer to compare them with.
+# To look at (second round):
+#   1. Chronos: the barrel's plain end, and the charge's light (its second function charges by itself
+#      while it is selected, full after 1.7 s; the trigger fires it).
+#   2. The Chameleon: is it a Skedar pistol, next to the Mauler? Its greens, the plain silencer, and
+#      still not a Falcon in X-ray.
+#   3. The Phantom, the gun: does it fit beside the Slayer? The reload is as before.
+#   4. On the floor (die with them, once in the middle of the Phantom's reload) and held by the other.
 waitplayers {players} 120
 waitsignal ready {clients} 120
 wait 1000
@@ -20,6 +17,8 @@ waitmenu none 60
 wait 5000
 give 0x02                    # Falcon
 give 0x08                    # Magnum
+give 0x06                    # Mauler
+give 0x19                    # Slayer
 give 0x4F                    # Chameleon
 give 0x44                    # Chronos
 give 0x43                    # the Phantom

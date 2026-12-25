@@ -162,7 +162,7 @@ current menu, and the selected option of an open dropdown.
   then play by hand.
 - `visuals-handson` (2 copies, `-ExtraArgs pd_file_override`, the files of make_slowgun.py,
   make_chameleon.py and make_phantom.py installed): the 2026-12 looks of Chronos, the Chameleon
-  and the Phantom, with a Falcon and a Magnum to compare. No simulants; left in the match.
+  and the Phantom, with a Falcon, a Magnum, a Mauler and a Slayer to compare. No simulants; left in the match.
 - `slow-handson` (2 copies, `-ExtraArgs pd_file_override`, make_slowgun.py's files
   installed): both players get Chronos (the Slow Gun, 0x44), the Reaper and a real DY357
   Magnum, with Chronos pickups in the extra slots, then play by hand.

@@ -26,10 +26,10 @@ wait 250
 shot cm-shot
 wait 800
 btn rb
-wait 600
-trig 0 255 2500
-wait 2200
+wait 2600
 shot cm-charged
+trig 0 255 60
+wait 1500
 wait 1500
 btn rb
 wait 300

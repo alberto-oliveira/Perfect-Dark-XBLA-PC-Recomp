@@ -98,6 +98,62 @@ def place(obj, matrix, gun_x=0.0):
     return obj
 
 
+# ---- The Skedar style (the Mauler, the Slayer, the Reaper): plates of dark slate with flat facets, few
+# and long, that end in points; green panels let into them -------------------------------------------
+
+def hard(obj, angle=16):
+    """Flat facets: every edge sharper than `angle` shows (the other shapes' limit is 40)."""
+    obj.data.set_sharp_from_angle(angle=math.radians(angle))
+    return obj
+
+
+def facet(side, outline, x0, x1, shrink=0.7, slide=(0.0, 0.0)):
+    """An armour plate on the gun's side (1 = left, -1 = right): the outline [(z, y), ...] at x0, and
+    smaller (`shrink`) and moved by `slide` at x1, its outer face."""
+    n = len(outline)
+    cz, cy = sum(p[0] for p in outline) / n, sum(p[1] for p in outline) / n
+    return hard(rings([[(side * x0, y, z) for z, y in outline],
+                       [(side * x1, cy + (y - cy) * shrink + slide[1], cz + (z - cz) * shrink + slide[0]) for z, y in outline]]))
+
+
+def on_side(side, x):
+    """The face at x on a side, to draw on with the gun's own (z, y)."""
+    f = sh.Face((side * x, 0, 0), (0, 0, 1), (0, 1, 0))
+    f.n = Vector((side, 0, 0))
+    return f
+
+
+def on_top(y):
+    """The level face at y, to draw on with the gun's own (z, x)."""
+    f = sh.Face((0, y, 0), (0, 0, 1), (1, 0, 0))
+    f.n = Vector((0, 1, 0))
+    return f
+
+
+def inlay(g, part, face, outline, material='green', rim=0.16, lift=0.03):
+    """A panel let into a face: a dark joint round it."""
+    n = len(outline)
+    cu, cv = sum(p[0] for p in outline) / n, sum(p[1] for p in outline) / n
+    out = [(u + rim * (1 if u > cu else -1), v + rim * (1 if v > cv else -1)) for u, v in outline]
+    g.detail(part, 'gap', face.shapes, [out], lift)
+    g.detail(part, material, face.shapes, [outline], lift + 0.02)
+
+
+def studs(g, part, face, start, step, count, r=0.16):
+    """A row of small raised studs."""
+    g.detail(part, 'steel', face.raised, [sh.circle(start[0] + step[0] * k, start[1] + step[1] * k, r, 6) for k in range(count)], 0.09)
+
+
+def skedar_materials():
+    from dart_model import clean_metal, light
+    return {'gap': sh.flat('gap', (0.006, 0.008, 0.009)), 'rubber': sh.rubber(),
+            'metal': clean_metal('metal', (0.011, 0.015, 0.018), (0.024, 0.031, 0.036), 0.26, (0.13, 0.17, 0.19)),
+            'slate': clean_metal('slate', (0.018, 0.024, 0.028), (0.038, 0.049, 0.056), 0.26, (0.19, 0.24, 0.265)),
+            'steel': clean_metal('steel', (0.13, 0.155, 0.17), (0.24, 0.28, 0.30), 0.22, (0.75, 0.84, 0.88)),
+            'green': clean_metal('green', (0.030, 0.085, 0.006), (0.075, 0.19, 0.014), 0.26, (0.34, 0.58, 0.10)),
+            'lamp': light('lamp', (0.34, 0.85, 0.04), 0.6)}
+
+
 # ---- The steps every gun goes through ----------------------------------------------------------------
 
 def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, tp_at, tp_ratio=0.6, spare=(), hidden=(), pose=None):
@@ -176,4 +232,5 @@ def shape_pictures(name, build, leave_out, pose):
     kit.pictures(seen, os.path.join(OUT, 'shape'))
 
 
-SHAPE_COLOURS = {'bone': (0.6, 0.57, 0.48), 'soul': (0.3, 0.9, 1.0), 'violet': (0.4, 0.1, 0.9), 'armour': (0.16, 0.15, 0.20), 'metal': (0.06, 0.065, 0.075), 'steel': (0.35, 0.37, 0.40), 'rubber': (0.02, 0.02, 0.022), 'gap': (0.005, 0.005, 0.005)}
+SHAPE_COLOURS = {'bone': (0.6, 0.57, 0.48), 'soul': (0.3, 0.9, 1.0), 'violet': (0.4, 0.1, 0.9), 'armour': (0.16, 0.15, 0.20), 'metal': (0.06, 0.065, 0.075), 'steel': (0.35, 0.37, 0.40), 'rubber': (0.02, 0.02, 0.022), 'gap': (0.005, 0.005, 0.005),
+                 'slate': (0.12, 0.15, 0.17), 'green': (0.12, 0.30, 0.03), 'green2': (0.04, 0.20, 0.07), 'lamp': (0.35, 0.9, 0.05)}

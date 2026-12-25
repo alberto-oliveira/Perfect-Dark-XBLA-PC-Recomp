@@ -2,10 +2,10 @@
 #
 #   blender --background --factory-startup --python phantom_model.py -- <out dir> [--quick] [--no-render] [--shape]
 #
-# The design, "Soul cage": dark metal and pale, bone-like ceramic. A spine of vertebrae runs over the
-# back; behind it an open chamber; from there long curved ribs form a cage that opens into a flared
-# mouth of claws. The ammo is a capsule: a glowing soul in a small cage of its own. The light in the
-# chamber and on the ribs is not painted: the game code draws it while the gun is loaded
+# The design: a Skedar launcher that holds a soul. Dark slate armour with long flat facets, green panels let
+# into it, and a mouth of four metal blades, like the Reaper's claws. Bone is only where the soul is:
+# the ribs that close over the open chamber, and the small cage of its capsule. The light in the
+# chamber and in the mouth is not painted: the game code draws it while the gun is loaded
 # (pd_phantom.h, "The capsule"), so an empty Phantom is dark.
 #
 # How it is made: with gun_kit.py's steps. The Rocket Launcher's skeleton animates it:
@@ -16,12 +16,14 @@ import math
 import os
 import sys
 
+from mathutils import Vector
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gun_kit as gun
 import shredder_model as sh
-from dart_model import above, clean_metal, left, light, pipe, revolve, right
-from gun_kit import bar, grip_ring, loft, plate, rib
-from shredder_model import Face, Gun, rect, rings, screws, slab
+from dart_model import revolve
+from gun_kit import bar, facet, grip_ring, hard, inlay, loft, plate, rib, studs
+from shredder_model import Face, Gun, rings
 
 AXIS = 3.25                    # the height of the barrel and of the capsule in the chamber
 MID = (0.0, AXIS)
@@ -29,42 +31,35 @@ GUN_X = 8.7                    # the middle of the launcher's body, across
 CHAMBER = (13.0, 32.6)         # from and to
 CAPSULE = (29.4, AXIS, 23.1)   # its middle in the hand; pd_phantom.h kCapsuleMiddle is this + GUN_X
 
-# The cage: a rib's way from the chamber to the mouth: z, radius, half width, half thickness.
-UPPER = [(31.0, 4.0, 1.15, 0.60), (35.0, 5.2, 1.15, 0.65), (39.5, 6.0, 1.05, 0.65), (44.0, 6.0, 0.95, 0.60), (48.0, 5.9, 0.70, 0.55), (51.6, 6.9, 0.14, 0.18)]
-LOWER = [(9.0, 4.6, 1.1, 0.6), (15.0, 5.9, 1.15, 0.65), (25.0, 6.0, 1.15, 0.65), (35.0, 6.1, 1.15, 0.65), (43.0, 6.1, 1.0, 0.6), (48.0, 5.9, 0.7, 0.55), (52.0, 6.9, 0.14, 0.18)]
-UPPER_AT, LOWER_AT = (28, 76, 284, 332), (124, 160, 200, 236)
-
-
 def build(high):
     g = Gun(high)
     r = lambda h, l: h if high else l
 
-    # The back: a dark body, narrow at the shoulder, with ceramic shells on its flanks.
-    back = [(-7.0, 1.9, -1.4, 4.2, 0.9), (-6.0, 2.7, -2.4, 5.4, 1.3), (-3.6, 3.7, -4.0, 7.4, 1.7), (2.0, 4.3, -4.8, 8.6, 1.9), (8.0, 4.6, -4.6, 8.4, 1.9), (13.0, 4.7, -3.6, 7.4, 1.6)]
-    g.add('back', 'metal', loft(*back), 0.18)
-    for z in (-2.6, 11.4): g.detail('back', 'gap', gun.seam, back, z)
-    # Three shells a side, like shoulder blades: each lies over the next, its raised edge to the player.
+    # The back: a slate body, narrow at the shoulder, with two armour plates on each flank.
+    back = [(-7.0, 1.8, -0.8, 4.6, 0.8), (-5.0, 3.3, -2.8, 6.8, 1.7), (1.5, 4.3, -4.8, 8.6, 2.5), (8.0, 4.6, -4.6, 8.4, 2.5), (13.0, 4.6, -3.6, 7.4, 2.1)]
+    g.add('back', 'metal', hard(loft(*back)), 0.18)
+    g.detail('back', 'gap', gun.seam, back, 11.8)
     for s in (1, -1):
-        for k, (za, zb, big, low, high_y) in enumerate(((-5.4, 1.0, 0.0, -1.6, 5.6), (-0.6, 6.4, 0.62, -2.3, 6.4), (4.8, 12.6, 0.78, -1.8, 5.8))):
-            ring = lambda z, out, lift, cut: [(s * (3.55 + big + out + lift), high_y - cut, z + 0.8), (s * (4.25 + big + out + lift), 2.6, z - (0.9 if cut == 0 else 0)),
-                                              (s * (3.75 + big + out + lift), low + cut, z + 0.6), (s * (2.9 + big), low + cut + 0.4, z + 0.6), (s * (2.9 + big), high_y - cut - 0.4, z + 0.8)]
-            g.add('shells', 'bone', rings([ring(za, 0.0, 0.55, 0.0), ring(za + 0.7, 0.0, 0.62, 0.0), ring((za + zb) / 2, 0.1, 0.42, 0.25), ring(zb, -0.05, -0.25, 1.2)]), 0.13)
-        f = (left if s > 0 else right)(5.4, 0.6, 11.4 if s > 0 else 6.8)
-        g.detail('shells', 'gap', f.shapes, [rect(0.6 + k * 0.95, 0.95 + k * 0.95, 0.3 + 0.12 * k, 3.4 - 0.12 * k) for k in range(4)], 0.35)
-    # The spine: vertebrae, each a pale arch with a crest that leans back, smaller to the shoulder.
-    for k in range(6):
-        z, high_y, w = -3.4 + k * 2.7, 7.5 + 1.5 * math.sin((k + 0.6) * 0.52), 1.25 + 0.17 * k
-        g.add('spine', 'bone', rings([[(sx * w * a, high_y + dy, z + dz) for sx, a, dy in ((1, 1.45, -1.2), (1, 1.0, 0.2), (1, 0.35, 0.75), (-1, 0.35, 0.75), (-1, 1.0, 0.2), (-1, 1.45, -1.2))]
-                                      for dz in (-0.80, 0.95)]), 0.16)
-        g.add('spine', 'bone', rings([[(sx * 0.34, high_y + 0.5, z + dz) for sx, dz in ((1, -0.7), (1, 0.9), (-1, 0.9), (-1, -0.7))],
-                                      [(sx * 0.12, high_y + 2.0, z + dz) for sx, dz in ((1, -1.5), (1, -0.8), (-1, -0.8), (-1, -1.5))]]), 0.08)
-        g.detail('spine', 'gap', loft, (z + 1.0, w * 1.2, high_y - 1.0, high_y + 0.25, 0.4), (z + 1.75, w * 1.2, high_y - 1.0, high_y + 0.25, 0.4))
-    # The shoulder's end plate, which the player sees: two dark hollows, like a skull's back.
-    f = Face((-2.4, -1.8, -7.0), (1, 0, 0), (0, 1, 0))
+        g.add('plates', 'slate', facet(s, [(-8.0, 4.0), (-3.0, 6.5), (12.6, 6.2), (14.6, 3.2), (-2.0, 2.6)], 3.0, 5.2, 0.82, (0.3, 0.0)), 0.14)
+        g.add('plates', 'slate', facet(s, [(-5.0, 1.0), (-0.5, 2.3), (15.6, 2.5), (13.0, -3.0), (4.0, -4.0)], 3.2, 5.4, 0.82, (0.0, 0.0)), 0.14)
+        f = gun.on_side(s, 5.2)
+        inlay(g, 'plates', f, [(-2.4, 4.0), (-0.4, 5.5), (5.6, 5.5), (4.2, 4.0)])
+        g.detail('plates', 'gap', f.shapes, [[(-0.4 + k * 1.3, 3.9), (-0.1 + k * 1.3, 3.9), (1.2 + k * 1.3, 5.6), (0.9 + k * 1.3, 5.6)] for k in range(3)], 0.07)
+        studs(g, 'plates', f, (6.9, 4.7), (1.2, 0.0), 4, 0.24)
+        f = gun.on_side(s, 5.4)
+        g.detail('plates', 'gap', f.shapes, [[(-0.6 + k * 1.1, -0.9), (0.0 + k * 1.1, -0.9), (0.7 + k * 1.1, 1.1), (0.1 + k * 1.1, 1.1)] for k in range(5)], 0.03)
+        inlay(g, 'plates', f, [(6.0, 1.2), (12.8, 1.2), (11.4, -1.9), (7.4, -2.2)])
+        g.detail('plates', 'gap', f.shapes, [[(7.6 + k * 1.4, -2.2), (7.9 + k * 1.4, -2.2), (8.6 + k * 1.4, 1.3), (8.3 + k * 1.4, 1.3)] for k in range(3)], 0.07)
+    # The ridge on top, under the player's eyes: three low plates, each over the next.
+    for k, (za, zb) in enumerate(((-5.6, 1.4), (0.2, 7.4), (6.2, 13.4))):
+        base, w = (6.3, 8.1, 7.6)[k], (1.7, 2.1, 2.2)[k]
+        g.add('ridge', 'slate', hard(loft((za - 1.4, 0.3, base - 0.6, base + 0.7, 0.12), (za + 1.2, w, base - 0.8, base + 1.25, 0.7), (zb, w * 0.8, base - 0.8, base + (1.7, 0.6, 0.5)[k], 0.5))), 0.12)
+        for s in (1, -1): g.detail('ridge', 'lamp' if k == 0 else 'green', gun.on_top(base + (1.33, 1.02, 0.92)[k]).shapes, [[(za + 2.6, s * 0.30), (za + 4.6, s * 0.30), (za + 4.2, s * 0.62), (za + 3.0, s * 0.62)]], 0.12)
+    # The shoulder's end plate, which the player sees: a dark hollow with two lamps.
+    f = Face((-1.6, -0.6, -7.0), (1, 0, 0), (0, 1, 0))
     f.n = -f.n
-    g.detail('back', 'steel', f.raised, f.frame(0.8, 4.0, 0.7, 5.6, 0.25), 0.10)
-    g.detail('back', 'gap', f.shapes, [[(1.0, 3.2), (2.1, 2.7), (2.1, 4.6), (1.3, 5.0)], [(3.8, 3.2), (2.7, 2.7), (2.7, 4.6), (3.5, 5.0)]], 0.05)
-    g.detail('back', 'dim', f.shapes, [rect(1.2, 3.6, 1.3, 1.6)], 0.05)
+    g.detail('back', 'gap', f.shapes, [[(0.5, 0.6), (2.7, 0.6), (3.0, 3.4), (1.6, 4.6), (0.2, 3.4)]], 0.05)
+    g.detail('back', 'lamp', f.shapes, [[(0.8, 2.2), (1.3, 1.9), (1.3, 3.1), (0.8, 3.3)], [(2.4, 2.2), (1.9, 1.9), (1.9, 3.1), (2.4, 3.3)]], 0.08)
 
     # The chamber's bed: an open trough of dark metal with steel ends, open above.
     z0, z1 = CHAMBER
@@ -77,7 +72,7 @@ def build(high):
     # so it is modelled round that axis, from 45 to 135 degrees, outside the bed.
     for part, s in (('jaw_left', 1), ('jaw_right', -1)):
         turn = lambda a, b: (a, b) if s > 0 else (360 - b, 360 - a)
-        g.add(part, 'bone', plate(*turn(121, 135), [(z0 + 0.4, 4.4), (z1 - 0.4, 4.4), (z1 - 0.4, 5.2), (z0 + 0.4, 5.2)], r(8, 2), MID), 0.14)
+        g.add(part, 'slate', plate(*turn(121, 135), [(z0 + 0.4, 4.4), (z1 - 0.4, 4.4), (z1 - 0.4, 5.2), (z0 + 0.4, 5.2)], r(8, 2), MID), 0.14)
         for z in (z0 + 0.4, z1 - 1.5): g.add(part, 'steel', plate(*turn(60, 126), [(z, 4.4), (z + 1.1, 4.4), (z + 1.1, 5.0), (z, 5.0)], r(24, 5), MID), 0.08)
         for k in range(5):      # the ribs: they thin out to their tips and lean forward
             z, out = z0 + 3.6 + k * 2.75, []
@@ -89,42 +84,47 @@ def build(high):
                 out.append([((rad + dr) * math.sin(a), AXIS + (rad + dr) * math.cos(a), z + lean + dz) for dr, dz in ((-h, -w * 0.6), (-h, w * 0.6), (0, w), (h, w * 0.6), (h, -w * 0.6), (0, -w))])
             g.add(part, 'bone', rings(out), 0.07)
 
-    # The cage: two hoops of steel, four ribs above and four longer ones below, all a little twisted.
-    g.add('hoops', 'steel', plate(0, 360, [(32.6, 3.7), (34.2, 3.9), (34.2, 4.7), (32.6, 4.6)], r(64, 14), MID), 0.10)
-    g.add('hoops', 'metal', plate(0, 360, [(45.4, 4.7), (46.8, 4.6), (46.8, 5.35), (45.4, 5.4)], r(64, 14), MID), 0.10)
-    g.detail('hoops', 'steel', plate, 0, 360, [(45.9, 5.3), (46.3, 5.3), (46.3, 5.52), (45.9, 5.52)], 64, MID)
-    for a in UPPER_AT: g.add('cage', 'bone', rib(UPPER, a, MID, r(40, 7), 16), 0.10)
-    for a in LOWER_AT: g.add('cage', 'bone', rib(LOWER, a, MID, r(48, 9), 16), 0.10)
-    # What the soul leaves through: a throat of dark metal with two rings, thin enough to see past.
-    g.add('throat', 'metal', revolve([(32.8, 2.3), (36.0, 1.5), (37.0, 0.9), (36.8, 0.5), (33.0, 1.6)], r(40, 10), (0, AXIS, 0)), 0.08)
-    for a in (90, 210, 330):
-        s, c = math.sin(math.radians(a)), math.cos(math.radians(a))
-        g.add('throat', 'steel', rings([[(s * q + c * w, AXIS + c * q - s * w, z + h) for w, h in ((-0.18, -0.3), (0.18, -0.3), (0.18, 0.3), (-0.18, 0.3))] for q, z in ((1.6, 34.5), (4.8, 41.0))]), 0.05)
-
-    # The keel under the cage, where the other hand could hold it, and two cables.
-    keel = [(14.0, 1.6, -5.0, -1.6, 0.6), (24.0, 2.3, -6.4, -1.4, 0.9), (34.0, 2.6, -7.6, -1.8, 1.0), (41.0, 2.0, -7.0, -2.4, 0.9), (44.0, 1.1, -5.2, -3.0, 0.5)]
-    g.add('keel', 'metal', loft(*keel), 0.16)
-    for z in (27.0, 38.4): g.detail('keel', 'gap', gun.seam, keel, z)
-    for side in (left, right):
-        f = side(2.5, -6.2, 37.0 if side is left else 28.5)
-        g.detail('keel', 'steel', f.raised, f.frame(0.4, 7.9, 0.4, 3.3, 0.28), 0.12)
-        g.detail('keel', 'gap', f.shapes, [rect(1.0 + k * 1.1, 1.6 + k * 1.1, 0.9, 2.8) for k in range(6)], 0.06)
-        screws(g, 'keel', f, [(0.0, 1.8), (8.4, 1.8)], 0.3)
+    # The mouth: a steel hoop, a barrel with a plain bore, and four blades round it that reach past
+    # its end and bend in: one above, one below (it runs back under the chamber), one on each side.
+    g.add('hoops', 'steel', plate(0, 360, [(32.4, 3.7), (34.0, 3.9), (34.0, 4.8), (32.4, 4.7)], r(64, 14), MID), 0.10)
+    g.add('barrel', 'metal', plate(0, 360, [(33.8, 2.6), (33.8, 3.9), (43.6, 3.5), (44.6, 3.1), (44.6, 2.4), (36.0, 2.2)], 8, MID), 0.12)
+    for z in (37.2, 40.6): g.detail('barrel', 'gap', plate, 0, 360, [(z, 3.5), (z, 3.84 - (z - 33.8) * 0.02), (z + 0.5, 3.84 - (z - 33.8) * 0.02), (z + 0.5, 3.5)], 8, MID)
+    top = [(31.4, 2.6, 6.9, 8.4, 0.7), (35.0, 3.4, 6.7, 9.3, 1.2), (42.0, 3.0, 6.4, 8.9, 1.1), (48.0, 1.5, 5.9, 7.4, 0.6), (52.4, 0.22, 5.0, 5.4, 0.1)]
+    g.add('blades', 'slate', hard(loft(*top)), 0.13)
+    g.detail('blades', 'gap', gun.seam, top, 36.4)
+    low = [(12.0, 1.6, -5.0, -1.6, 0.6), (22.0, 2.4, -6.6, -1.4, 1.0), (33.0, 3.4, -6.4, -1.0, 1.5), (41.0, 3.0, -4.6, -0.6, 1.2), (47.5, 1.5, -1.9, 0.0, 0.6), (52.4, 0.22, 0.6, 1.0, 0.1)]
+    g.add('blades', 'slate', hard(loft(*low)), 0.15)
+    for z in (24.6, 37.0): g.detail('blades', 'gap', gun.seam, low, z)
     for s in (1, -1):
-        g.add('cables', 'rubber', pipe([(s * 4.4, 6.0, 6.0), (s * 6.0, 3.4, 9.0), (s * 6.0, -1.0, 14.0), (s * 5.0, -3.0, 21.0), (s * 2.6, -4.2, 27.5)], 0.42, r(16, 5), r(40, 9)), 0)
-
-    # The grip, where the launcher's is, with a pale backbone, and the bar the reload's left hand
+        cheek = [(30.6, 1.0), (32.4, 5.6), (40.0, 5.9), (47.0, 4.5), (52.4, 2.6), (45.0, 1.4), (38.0, 0.6)]
+        claw = facet(s, cheek, 4.1, 5.6, 0.72, (-1.4, 0.0))
+        for v in claw.data.vertices:    # its point bends in, towards the axis
+            z = -v.co.y
+            if z > 41.0: v.co.x -= s * 0.022 * (z - 41.0) ** 2 * 0.8
+        g.add('blades', 'slate', claw, 0.13)
+        f = gun.on_side(s, 5.6)
+        inlay(g, 'blades', f, [(33.2, 2.4), (34.2, 4.6), (39.4, 4.7), (38.4, 2.4)])
+        g.detail('blades', 'gap', f.shapes, [[(34.6 + k * 1.2, 2.3), (34.9 + k * 1.2, 2.3), (35.6 + k * 1.2, 4.8), (35.3 + k * 1.2, 4.8)] for k in range(3)], 0.07)
+        # On the lower blade's flank, which widens to the front: u runs along it from z 24.
+        f = Face((s * 2.58, 0, 24.0), (s * 0.73, 0, 8.0), (0, 1, 0))
+        f.n = Vector((s * 8.0, 0, -0.73)).normalized()
+        inlay(g, 'blades', f, [(1.4, -4.4), (2.6, -2.8), (7.6, -2.8), (6.4, -4.4)])
+        g.detail('blades', 'gap', f.shapes, [[(2.6 + k * 1.2, -4.5), (2.9 + k * 1.2, -4.5), (4.1 + k * 1.2, -2.7), (3.8 + k * 1.2, -2.7)] for k in range(3)], 0.07)
+    # On the upper blade, under the player's eyes: two slanted panels and a lamp.
+    f = gun.on_top(9.12)
+    for s in (1, -1): inlay(g, 'blades', f, [(37.4, s * 0.45), (41.4, s * 0.45), (40.2, s * 1.55), (38.0, s * 1.55)], 'green', 0.13, 0.06)
+    # The grip, where the launcher's is, ending in a hook, and the bar the reload's left hand
     # steadies it by; the trigger and its guard.
     g.add('grip', 'rubber', rings([grip_ring(*p) for p in ((14.9, -3.6, 2.9, 1.5, 0.0), (14.4, -6.6, 2.0, 1.25, 0.0), (14.4, -11.0, 1.85, 1.25, 0.0), (14.5, -16.6, 2.05, 1.3, 0.0))]), 0.2)
-    g.add('grip', 'bone', rings([grip_ring(*p) for p in ((14.5, -16.5, 2.4, 1.55, 0.0), (14.7, -18.2, 2.7, 1.7, 0.0), (14.7, -19.2, 2.3, 1.4, 0.0))]), 0.16)
-    for k in range(5):
-        g.add('grip', 'bone', rings([[(sx * w, y + dy, z) for sx, z in ((1, 13.0), (1, 12.1), (-1, 12.1), (-1, 13.0))] for y, w, dy in ((-6.6 - k * 2.0, 0.75, 0.0), (-8.1 - k * 2.0, 0.55, 0.0))]), 0.1)
+    g.add('grip', 'slate', rings([[(sx * w, y, z) for sx, z in ((1, z0), (1, z1), (-1, z1), (-1, z0))]
+                                  for w, y, z0, z1 in ((1.45, -15.6, 12.1, 16.9), (1.6, -17.6, 11.8, 17.6), (1.1, -19.0, 12.4, 18.6), (0.25, -20.0, 17.2, 19.8))]), 0.14)
+    g.add('grip', 'slate', rings([[(sx * w, y, z) for sx, z in ((1, 13.2), (1, z), (-1, z), (-1, 13.2))] for y, w, z in ((-5.0, 1.0, 11.4), (-9.6, 0.95, 12.0), (-15.8, 1.05, 11.8))]), 0.12)
     g.add('grip', 'metal', bar([(17.0, -4.0, 0.2, 1), (20.6, -5.6, 0.9, 0.5), (20.8, -8.2, 1, -0.2), (18.6, -9.8, 0.2, -1), (16.0, -9.9, 0, -1)], 0.6, 0.3), 0.08)
     g.add('grip', 'steel', bar([(18.2, -4.4, 1, 0), (18.4, -6.4, 1, 0.1), (17.8, -8.0, 1, 0.3)], 0.32, 0.32), 0.05)
     g.add('handle', 'metal', revolve([(4.4, 0.75), (10.6, 0.75)], r(24, 7), (0, -0.4, 14.2), 'x'), 0)
     g.add('handle', 'rubber', revolve([(9.8, 0.9), (10.4, 1.25), (20.0, 1.25), (20.6, 1.0)], r(24, 8), (0, -0.4, 14.2), 'x'), 0.12)
     for k in range(6): g.detail('handle', 'gap', revolve, [(11.2 + k * 1.5, 1.27), (11.6 + k * 1.5, 1.27)], 24, (0, -0.4, 14.2), 'x', False)
-    g.add('handle', 'bone', revolve([(20.3, 1.0), (20.6, 1.5), (21.4, 1.5), (21.9, 0.9)], r(24, 8), (0, -0.4, 14.2), 'x'), 0.1)
+    g.add('handle', 'slate', revolve([(20.3, 1.0), (20.6, 1.5), (21.4, 1.5), (21.9, 0.9)], r(24, 8), (0, -0.4, 14.2), 'x'), 0.1)
 
     # The capsule: a soul between two caps, held by five small ribs.
     cx, cy, cz = CAPSULE
@@ -140,8 +140,8 @@ def build(high):
 
 
 JOINTS = {'jaw_left': 'g0_bone34', 'jaw_right': 'g0_bone36', 'capsule': 'g1_bone37', 'soul': 'g1_bone37'}  # all other parts: g0_bone33
-SHINE = {'back': 12, 'shells': 14, 'spine': 14, 'bed': 28, 'jaw_left': 14, 'jaw_right': 14, 'hoops': 30, 'cage': 14, 'throat': 30, 'keel': 12, 'capsule': 22}
-DETAIL = {'back': 0.9, 'shells': 1.1, 'spine': 1.7, 'jaw_left': 1.3, 'jaw_right': 1.2, 'cage': 1.0, 'hoops': 0.9, 'keel': 0.6, 'cables': 0.6, 'grip': 0.6, 'handle': 0.5, 'bed': 0.7, 'throat': 0.7,
+SHINE = {'back': 12, 'plates': 14, 'ridge': 14, 'bed': 28, 'jaw_left': 14, 'jaw_right': 14, 'hoops': 30, 'barrel': 24, 'blades': 14, 'capsule': 22}
+DETAIL = {'back': 0.8, 'plates': 1.1, 'ridge': 1.5, 'jaw_left': 1.3, 'jaw_right': 1.2, 'blades': 1.0, 'barrel': 0.8, 'hoops': 0.9, 'grip': 0.6, 'handle': 0.5, 'bed': 0.7,
           'capsule': 1.0, 'soul': 1.2}
 
 
@@ -170,10 +170,7 @@ def soul():
     return n.done(n('Emission', {'Color': c, 'Strength': 1.0}))
 
 
-def materials():
-    return {'bone': bone(), 'soul': soul(), 'dim': light('dim', (0.01, 0.10, 0.13)), 'gap': sh.flat('gap', (0.007, 0.008, 0.010)), 'rubber': sh.rubber(),
-            'metal': clean_metal('metal', (0.014, 0.018, 0.024), (0.032, 0.038, 0.048), 0.26, (0.26, 0.31, 0.36)),
-            'steel': clean_metal('steel', (0.15, 0.17, 0.19), (0.27, 0.30, 0.33), 0.22, (0.85, 0.92, 0.96))}
+def materials(): return {**gun.skedar_materials(), 'bone': bone(), 'soul': soul()}
 
 
 def pose(part, o):
