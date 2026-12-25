@@ -110,60 +110,201 @@ def hard(obj, angle=16):
 def facet(side, outline, x0, x1, shrink=0.7, slide=(0.0, 0.0)):
     """An armour plate on the gun's side (1 = left, -1 = right): the outline [(z, y), ...] at x0, and
     smaller (`shrink`) and moved by `slide` at x1, its outer face."""
+    return hard(rings([[(side * x, y, z) for z, y in o] for x, o in ((x0, outline), (x1, facet_face(outline, shrink, slide)))]))
+
+
+def facet_face(outline, shrink=0.7, slide=(0.0, 0.0)):
     n = len(outline)
     cz, cy = sum(p[0] for p in outline) / n, sum(p[1] for p in outline) / n
-    return hard(rings([[(side * x0, y, z) for z, y in outline],
-                       [(side * x1, cy + (y - cy) * shrink + slide[1], cz + (z - cz) * shrink + slide[0]) for z, y in outline]]))
+    return [(cz + (z - cz) * shrink + slide[0], cy + (y - cy) * shrink + slide[1]) for z, y in outline]
 
 
 def on_side(side, x):
     """The face at x on a side, to draw on with the gun's own (z, y)."""
-    f = sh.Face((side * x, 0, 0), (0, 0, 1), (0, 1, 0))
-    f.n = Vector((side, 0, 0))
-    return f
+    return drawing((side * x, 0, 0), (0, 0, 1), (0, 1, 0), (side, 0, 0))
 
 
 def on_top(y):
     """The level face at y, to draw on with the gun's own (z, x)."""
-    f = sh.Face((0, y, 0), (0, 0, 1), (1, 0, 0))
-    f.n = Vector((0, 1, 0))
+    return drawing((0, y, 0), (0, 0, 1), (1, 0, 0), (0, 1, 0))
+
+
+def drawing(at, u, v, out):
+    """A Face whose outside is towards `out`."""
+    f = sh.Face(at, u, v)
+    if f.n.dot(Vector(out)) < 0: f.n = -f.n
     return f
 
 
-def inlay(g, part, face, outline, material='green', rim=0.16, lift=0.03):
-    """A panel let into a face: a dark joint round it."""
+def between(a, b, v, out):
+    """The face from point a to point b (both on its lower edge), to draw on with (z, up along v)."""
+    a, b = Vector(a), Vector(b)
+    along = (b - a) / (b.z - a.z)
+    return drawing(a - along * a.z, along, v, out)
+
+
+# Faces of a loft between two of its sections (as `section` takes them): its side, the cut corner
+# above that, its top. On the side the second coordinate is y, on the corner it starts at its lower
+# edge, on the top it is x.
+def flank(side, a, b): return between((side * a[1], 0, a[0]), (side * b[1], 0, b[0]), (0, 1, 0), (side, 0, 0))
+def corner(side, a, b): return between((side * a[1], a[3] - a[4], a[0]), (side * b[1], b[3] - b[4], b[0]), (-side, 1, 0), (side, 1, 0))
+def crown(a, b): return between((0, a[3], a[0]), (0, b[3], b[0]), (1, 0, 0), (0, 1, 0))
+
+
+def grow(outline, by):
+    """A convex outline with every edge moved out by `by` (in, if negative)."""
     n = len(outline)
-    cu, cv = sum(p[0] for p in outline) / n, sum(p[1] for p in outline) / n
-    out = [(u + rim * (1 if u > cu else -1), v + rim * (1 if v > cv else -1)) for u, v in outline]
-    g.detail(part, 'gap', face.shapes, [out], lift)
-    g.detail(part, material, face.shapes, [outline], lift + 0.02)
+    turn = 1 if sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(outline, outline[1:] + outline[:1])) > 0 else -1
+    lines = []
+    for a, b in zip(outline, outline[1:] + outline[:1]):
+        du, dv = b[0] - a[0], b[1] - a[1]
+        size = math.hypot(du, dv)
+        lines.append((a[0] + turn * dv / size * by, a[1] - turn * du / size * by, du / size, dv / size))
+    out = []
+    for i in range(n):      # where each moved edge meets the one before it
+        (x0, y0, a0, b0), (x1, y1, a1, b1) = lines[i - 1], lines[i]
+        t = ((x1 - x0) * b1 - (y1 - y0) * a1) / (a0 * b1 - b0 * a1)
+        out.append((x0 + a0 * t, y0 + b0 * t))
+    return out
 
 
-def studs(g, part, face, start, step, count, r=0.16):
-    """A row of small raised studs."""
-    g.detail(part, 'steel', face.raised, [sh.circle(start[0] + step[0] * k, start[1] + step[1] * k, r, 6) for k in range(count)], 0.09)
+def glass(face, cells, lift):
+    """The panes of a green panel: each is dark at its edge, and all together brighter to one end.
+    The material reads both from the vertex colour `glass`."""
+    lo, hi = min(p[0] for c in cells for p in c), max(p[0] for c in cells for p in c)
+    verts, faces, shade = [], [], []
+    for cell in cells:
+        n, k = len(cell), len(verts)
+        area = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(cell, cell[1:] + cell[:1]))
+        if (area > 0) != (face.u.cross(face.v).dot(face.n) > 0): cell = cell[::-1]
+        cu, cv = sum(p[0] for p in cell) / n, sum(p[1] for p in cell) / n
+        for size, depth in ((1.0, 0.0), (0.72, 0.6), (0.38, 0.95)):
+            for u, v in cell:
+                u, v = cu + (u - cu) * size, cv + (v - cv) * size
+                verts.append(face.point(u, v, lift))
+                shade.append((depth, (u - lo) / max(hi - lo, 1e-6), 0.0, 1.0))
+        for r in range(2):
+            faces += [(k + r * n + i, k + r * n + (i + 1) % n, k + (r + 1) * n + (i + 1) % n, k + (r + 1) * n + i) for i in range(n)]
+        faces.append(tuple(k + 2 * n + i for i in range(n)))
+    mesh = bpy.data.meshes.new('glass')
+    mesh.from_pydata([to_blender(p) for p in verts], [], faces)
+    colours = mesh.color_attributes.new('glass', 'FLOAT_COLOR', 'POINT')
+    for i, c in enumerate(shade): colours.data[i].color = c
+    obj = bpy.data.objects.new('glass', mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    return obj
+
+
+def inlay(g, part, face, outline, cells=1, rim=0.14, bar=0.26, high=0.10):
+    """A green panel: glass let into the metal behind a raised rim. An outline of four points can be
+    cut into `cells` panes along its length, with bars of metal between them."""
+    panes = [outline]
+    if len(outline) == 4 and cells > 1:
+        a, b, c, d = outline
+        if math.dist(a, b) < math.dist(b, c): a, b, c, d = b, c, d, a   # a-b and d-c: its long edges
+        at = lambda p, q, t: (p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t)
+        half = bar / 2 / math.dist(a, b)
+        panes = []
+        for k in range(cells):
+            t0, t1 = k / cells + (half if k else 0), (k + 1) / cells - (half if k < cells - 1 else 0)
+            panes.append([at(a, b, t0), at(a, b, t1), at(d, c, t1), at(d, c, t0)])
+    g.detail(part, 'gap', face.shapes, [grow(outline, rim * 1.7)], 0.015)
+    g.detail(part, 'green', glass, face, panes, 0.03)
+    strips = []
+    for pane in panes:
+        out = grow(pane, rim if len(panes) == 1 else min(rim, bar / 2))
+        strips += [[out[i], out[(i + 1) % len(out)], pane[(i + 1) % len(out)], pane[i]] for i in range(len(out))]
+    g.detail(part, 'slate', face.raised, strips, high)
+
+
+def lines(g, part, face, paths, wide=0.22):
+    """Engraved lines along paths of points: a dark groove with a lit lip on its upper side."""
+    dark, lit = [], []
+    for path in paths:
+        for a, b in zip(path, path[1:]):
+            size = math.dist(a, b)
+            du, dv = (b[0] - a[0]) / size, (b[1] - a[1]) / size
+            nu, nv = (-dv, du) if du > 0 or (du == 0 and dv < 0) else (dv, -du)
+            strip = lambda e0, e1: [(p[0] + du * t + nu * e, p[1] + dv * t + nv * e) for p, t, e in ((a, -wide * 0.4, e0), (b, wide * 0.4, e0), (b, wide * 0.4, e1), (a, -wide * 0.4, e1))]
+            dark.append(strip(-wide / 2, wide / 2))
+            lit.append(strip(wide / 2, wide * 1.0))
+    g.detail(part, 'lip', face.shapes, lit, 0.018)
+    g.detail(part, 'gap', face.shapes, dark, 0.024)
+
+
+def border(g, part, face, outline, inside, wide=0.22):
+    """A line that follows an outline, `inside` it."""
+    path = grow(outline, -inside)
+    lines(g, part, face, [path + path[:1]], wide)
+
+
+def circuit(g, part, face, u0, u1, v0, step, rows, jog=1, wide=0.22, dots=0.3):
+    """Traces side by side, `step` apart, which all bend up (jog 1) or down (-1) by one step and end
+    in small round lights."""
+    paths, ends = [], []
+    for k in range(rows):
+        v = v0 + k * step
+        start, turn = u0 + (0.5 * step if k % 2 else 0), u0 + (u1 - u0) * 0.42 - jog * k * step * 0.42
+        end = u1 - (k * 1.7 % rows) / rows * (u1 - u0) * 0.30
+        paths.append([(start, v), (turn, v), (turn + step, v + jog * step), (end, v + jog * step)])
+        ends.append((end + dots * 0.8, v + jog * step))
+    lines(g, part, face, paths, wide)
+    if dots:
+        for ring, material, lift in ((1.45, 'lip', 0.026), (1.2, 'gap', 0.030)): g.detail(part, material, face.shapes, [sh.circle(u, v, dots * ring, 10) for u, v in ends], lift)
+        g.detail(part, 'green', glass, face, [sh.circle(u, v, dots, 10) for u, v in ends], 0.036)
+
+
+def skedar_metal(name, colour, light, edges):
+    """Dark blue-grey metal: brushed, cloudy, scratched in two directions, bright on its edges."""
+    n = sh.Nodes(name)
+    soft = n('Bevel', {'Radius': 0.45}, samples=8)
+    pos, edge, dirt, broad, fine, streaks = sh.wear(n, 0.20)
+    c = n.mix(n.ramp(streaks, 0.30, 0.70), colour, light)
+    c = n.mix(n.math('MULTIPLY', n.ramp(broad, 0.42, 0.66), 0.55), c, tuple(v * 0.45 for v in colour))
+    for turn, seed in (((0.25, 0.0, 0.5), 1.0), ((-0.5, 0.3, -0.9), 7.0)):
+        thin = n('TexNoise', {'Vector': n('Mapping', {'Vector': pos, 'Rotation': turn, 'Location': (seed, seed, seed), 'Scale': (7.0, 0.30, 7.0)}), 'Scale': 1.3, 'Detail': 3.0})
+        c = n.mix(n.math('MULTIPLY', n.ramp(thin, 0.665, 0.69), 0.45), c, edges)
+    c = n.mix(n.math('MULTIPLY', edge, 0.85), c, edges)
+    c = n.mix(n.math('MULTIPLY', dirt, 0.85), c, tuple(v * 0.10 for v in colour))
+    return n.done(n('BsdfPrincipled', {'Base Color': c, 'Roughness': 0.24, 'Metallic': 1.0, 'Normal': soft}))
+
+
+def skedar_green():
+    """The panes: deep green at the rim, lime where the light gathers, clouded and scratched."""
+    n = sh.Nodes('green')
+    parts = n.tree.nodes.new('ShaderNodeSeparateColor')
+    n.tree.links.new(n('Attribute', attribute_name='glass'), parts.inputs[0])
+    depth, along = parts.outputs[0], parts.outputs[1]
+    pos = n('NewGeometry')
+    cloud = n('TexNoise', {'Vector': pos, 'Scale': 0.9, 'Detail': 5.0, 'Roughness': 0.65})
+    thin = n('TexNoise', {'Vector': n('Mapping', {'Vector': pos, 'Rotation': (0.4, 0.0, 0.6), 'Scale': (6.0, 0.4, 6.0)}), 'Scale': 1.5, 'Detail': 3.0})
+    gather = n.math('ADD', n.math('MULTIPLY', along, 0.75), n.math('MULTIPLY', n.math('SUBTRACT', cloud, 0.5), 0.9))
+    t = n.math('MULTIPLY', depth, n.math('ADD', gather, 0.30), clamp=True)
+    c = n.mix(n.ramp(t, 0.0, 0.45), (0.003, 0.010, 0.001), (0.040, 0.105, 0.004))
+    c = n.mix(n.ramp(t, 0.40, 1.0), c, (0.200, 0.400, 0.014))
+    c = n.mix(n.math('MULTIPLY', n.ramp(thin, 0.66, 0.70), 0.35), c, (0.30, 0.48, 0.08))
+    return n.done(n('Emission', {'Color': c, 'Strength': 1.0}))
 
 
 def skedar_materials():
     from dart_model import clean_metal, light
-    return {'gap': sh.flat('gap', (0.006, 0.008, 0.009)), 'rubber': sh.rubber(),
-            'metal': clean_metal('metal', (0.011, 0.015, 0.018), (0.024, 0.031, 0.036), 0.26, (0.13, 0.17, 0.19)),
-            'slate': clean_metal('slate', (0.018, 0.024, 0.028), (0.038, 0.049, 0.056), 0.26, (0.19, 0.24, 0.265)),
-            'steel': clean_metal('steel', (0.13, 0.155, 0.17), (0.24, 0.28, 0.30), 0.22, (0.75, 0.84, 0.88)),
-            'green': clean_metal('green', (0.030, 0.085, 0.006), (0.075, 0.19, 0.014), 0.26, (0.34, 0.58, 0.10)),
-            'lamp': light('lamp', (0.34, 0.85, 0.04), 0.6)}
+    return {'gap': sh.flat('gap', (0.004, 0.006, 0.007)), 'lip': sh.flat('lip', (0.075, 0.105, 0.118)), 'rubber': sh.rubber(),
+            'metal': skedar_metal('metal', (0.0060, 0.0100, 0.0125), (0.017, 0.026, 0.031), (0.12, 0.16, 0.18)),
+            'slate': skedar_metal('slate', (0.0082, 0.0140, 0.0172), (0.024, 0.037, 0.045), (0.17, 0.225, 0.25)),
+            'steel': clean_metal('steel', (0.075, 0.09, 0.10), (0.15, 0.175, 0.19), 0.22, (0.62, 0.70, 0.74)),
+            'green': skedar_green(), 'lamp': light('lamp', (0.34, 0.85, 0.04), 0.4)}
 
 
 # ---- The steps every gun goes through ----------------------------------------------------------------
 
-def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, tp_at, tp_ratio=0.6, spare=(), hidden=(), pose=None):
+def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, tp_at, tp_ratio=0.6, spare=(), hidden=(), pose=None, fine=False):
     """Makes <name>_fp.glb, <name>_tp.glb and <name>.png in the out folder.
     build(high) -> the Gun; slot = 'tex_XXXX'; joints = the object name of each part that is not on
     the body (g0_bone33); shine = how strongly a part mirrors; detail = how much texture it gets;
     gun_x = the middle of the game's gun, across; tp_* = how the third-person model lies (muzzle
     along -x, up +z); spare = parts only the first person has (what the hand brings); hidden = parts
     left out of the pictures; pose(part, obj) puts a part where it is in the game's hands, for the
-    --shape pictures."""
+    --shape pictures; fine = bakes at twice the size and shrinks it, which keeps thin lines whole."""
     os.makedirs(OUT, exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     if '--shape' in ARGS:       # a quick look at the shape: no texture
@@ -178,7 +319,12 @@ def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, t
     high, low = sh.by_part(guns[0], materials()), sh.by_part(guns[1])
     print(f'[{name}] {triangles(low.values())} triangles:', {n: triangles([o]) for n, o in low.items()})
     sh.unwrap(low)
+    size = sh.TEX
+    if fine: sh.TEX, sh.SAMPLES = size * 2, max(8, sh.SAMPLES // 3)
     image = sh.bake(high, low, name)
+    if fine:
+        image.scale(size, size)
+        image.save()
     for o in high.values(): bpy.data.objects.remove(o)
     for part, o in low.items():  # one material for each reflection strength, all with the one texture
         look = slot + (f'_e{shine[part]}_m0' if shine.get(part) else '')
@@ -233,4 +379,4 @@ def shape_pictures(name, build, leave_out, pose):
 
 
 SHAPE_COLOURS = {'bone': (0.6, 0.57, 0.48), 'soul': (0.3, 0.9, 1.0), 'violet': (0.4, 0.1, 0.9), 'armour': (0.16, 0.15, 0.20), 'metal': (0.06, 0.065, 0.075), 'steel': (0.35, 0.37, 0.40), 'rubber': (0.02, 0.02, 0.022), 'gap': (0.005, 0.005, 0.005),
-                 'slate': (0.12, 0.15, 0.17), 'green': (0.12, 0.30, 0.03), 'green2': (0.04, 0.20, 0.07), 'lamp': (0.35, 0.9, 0.05)}
+                 'lip': (0.35, 0.42, 0.45), 'slate': (0.12, 0.15, 0.17), 'green': (0.12, 0.30, 0.03), 'green2': (0.04, 0.20, 0.07), 'lamp': (0.35, 0.9, 0.05)}

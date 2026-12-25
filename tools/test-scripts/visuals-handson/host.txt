@@ -2,13 +2,11 @@
 # check by hand): 2 copies (no simulants), left in the match. The lobby's arena (Felicity). Needs
 # the model files: start it with -ExtraArgs pd_file_override. Everyone gets the three guns, and
 # a Falcon, a Magnum, a Mauler and a Slayer to compare them with.
-# To look at (second round):
-#   1. Chronos: the barrel's plain end, and the charge's light (its second function charges by itself
-#      while it is selected, full after 1.7 s; the trigger fires it).
-#   2. The Stalker (once the Chameleon): is it a Skedar pistol, next to the Mauler? Its greens, the plain silencer, and
-#      still not a Falcon in X-ray.
-#   3. The Phantom, the gun: does it fit beside the Slayer? The reload is as before.
-#   4. On the floor (die with them, once in the middle of the Phantom's reload) and held by the other.
+# To look at (third round; Chronos and the Phantom's shot are approved and unchanged):
+#   1. The Stalker, next to the Mauler: is its grey dark and metallic enough, and are the lines enough? It
+#      cloaks its holder and shows X-ray, so look at the other player's too.
+#   2. The Phantom, next to the Slayer: the same, and do its green panels have enough shading?
+#   3. On the floor (die with them, once in the middle of the Phantom's reload) and held by the other.
 waitplayers {players} 120
 waitsignal ready {clients} 120
 wait 1000

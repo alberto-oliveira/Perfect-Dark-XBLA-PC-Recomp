@@ -97,6 +97,14 @@ Every model gets at least two texture rounds, and is checked in hand, held by ot
 - **Phantom:** a Skedar launcher: slate armour with green panels and four metal blades round the mouth. Bone only at the ribs over the chamber and in the capsule. The reload and the shot are unchanged.
 - The Skedar look (`facet`, `inlay`, `skedar_materials` in `gun_kit.py`) was matched against renders of the game's own Mauler, Reaper and Slayer meshes (0xA2D, 0xA2A, 0xA2F).
 
+## Third round (2026-12-26), after the second hands-on
+
+Chronos is approved and stays as it is, like the Phantom's shot. The Stalker and the Phantom, with the Slayer's own texture as the guide:
+- **Metal:** darker blue-grey slate, scratched, with bright edges and a stronger reflection.
+- **Lines:** engraved grooves with a lit lip: borders that follow the plates, circuit traces that bend and end in small lights, chevrons. On the Stalker also on its back end, which is what the player sees.
+- **Green:** glass panes let into the metal behind raised bars, dark at the rim and brighter towards one end.
+- These are shared tools in `gun_kit.py` (`inlay`, `lines`, `border`, `circuit`). The two guns are baked at twice the texture's size and shrunk (`fine`), which keeps thin lines whole.
+
 ## Working rules
 
 - As in the last mods: I build, start and close my own copies without asking, go through the steps without waiting, and leave everything that needs you to step 8. Approving this plan approves that.

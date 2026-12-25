@@ -30,6 +30,7 @@ import gemini_model as kit
 from gemini_model import ARGS, OUT, QUICK, Nodes, fix_normals, join, modify, select, to_blender, triangles
 
 TEX = 512 if QUICK else 1024
+SAMPLES = 12 if QUICK else 40
 SLOT = 'tex_0D28'
 AXIS = 13.4  # the barrel's height
 
@@ -502,7 +503,7 @@ def unwrap(low):
 def bake(high, low, picture='shredder'):
     scene = bpy.context.scene
     scene.render.engine = 'CYCLES'
-    scene.cycles.samples = 12 if QUICK else 40
+    scene.cycles.samples = SAMPLES
     scene.cycles.use_denoising = False
     image = bpy.data.images.new(picture, TEX, TEX, alpha=True)
     image.generated_color = (0, 0, 0, 0)

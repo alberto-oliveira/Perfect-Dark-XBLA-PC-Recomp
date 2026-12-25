@@ -22,7 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gun_kit as gun
 import shredder_model as sh
 from dart_model import revolve
-from gun_kit import bar, facet, grip_ring, hard, inlay, loft, plate, rib, studs
+from gun_kit import bar, border, circuit, facet, grip_ring, hard, inlay, lines, loft, plate, rib
 from shredder_model import Face, Gun, rings
 
 AXIS = 3.25                    # the height of the barrel and of the capsule in the chamber
@@ -39,22 +39,33 @@ def build(high):
     back = [(-7.0, 1.8, -0.8, 4.6, 0.8), (-5.0, 3.3, -2.8, 6.8, 1.7), (1.5, 4.3, -4.8, 8.6, 2.5), (8.0, 4.6, -4.6, 8.4, 2.5), (13.0, 4.6, -3.6, 7.4, 2.1)]
     g.add('back', 'metal', hard(loft(*back)), 0.18)
     g.detail('back', 'gap', gun.seam, back, 11.8)
+    upper, lower = [(-8.0, 4.0), (-3.0, 6.5), (12.6, 6.2), (14.6, 3.2), (-2.0, 2.6)], [(-5.0, 1.0), (-0.5, 2.3), (15.6, 2.5), (13.0, -3.0), (4.0, -4.0)]
     for s in (1, -1):
-        g.add('plates', 'slate', facet(s, [(-8.0, 4.0), (-3.0, 6.5), (12.6, 6.2), (14.6, 3.2), (-2.0, 2.6)], 3.0, 5.2, 0.82, (0.3, 0.0)), 0.14)
-        g.add('plates', 'slate', facet(s, [(-5.0, 1.0), (-0.5, 2.3), (15.6, 2.5), (13.0, -3.0), (4.0, -4.0)], 3.2, 5.4, 0.82, (0.0, 0.0)), 0.14)
+        g.add('plates', 'slate', facet(s, upper, 3.0, 5.2, 0.82, (0.3, 0.0)), 0.14)
+        g.add('plates', 'slate', facet(s, lower, 3.2, 5.4, 0.82), 0.14)
         f = gun.on_side(s, 5.2)
-        inlay(g, 'plates', f, [(-2.4, 4.0), (-0.4, 5.5), (5.6, 5.5), (4.2, 4.0)])
-        g.detail('plates', 'gap', f.shapes, [[(-0.4 + k * 1.3, 3.9), (-0.1 + k * 1.3, 3.9), (1.2 + k * 1.3, 5.6), (0.9 + k * 1.3, 5.6)] for k in range(3)], 0.07)
-        studs(g, 'plates', f, (6.9, 4.7), (1.2, 0.0), 4, 0.24)
+        border(g, 'plates', f, gun.facet_face(upper, 0.82, (0.3, 0.0)), 0.28)
+        inlay(g, 'plates', f, [(-2.0, 3.9), (-0.2, 5.3), (5.4, 5.3), (4.2, 3.9)], 4)
+        circuit(g, 'plates', f, 6.4, 11.4, 3.95, 0.62, 2, 1, dots=0.2)
         f = gun.on_side(s, 5.4)
-        g.detail('plates', 'gap', f.shapes, [[(-0.6 + k * 1.1, -0.9), (0.0 + k * 1.1, -0.9), (0.7 + k * 1.1, 1.1), (0.1 + k * 1.1, 1.1)] for k in range(5)], 0.03)
-        inlay(g, 'plates', f, [(6.0, 1.2), (12.8, 1.2), (11.4, -1.9), (7.4, -2.2)])
-        g.detail('plates', 'gap', f.shapes, [[(7.6 + k * 1.4, -2.2), (7.9 + k * 1.4, -2.2), (8.6 + k * 1.4, 1.3), (8.3 + k * 1.4, 1.3)] for k in range(3)], 0.07)
-    # The ridge on top, under the player's eyes: three low plates, each over the next.
+        border(g, 'plates', f, gun.facet_face(lower, 0.82), 0.28)
+        inlay(g, 'plates', f, [(6.2, 0.9), (12.6, 0.9), (11.0, -1.8), (7.4, -2.0)], 4)
+        circuit(g, 'plates', f, -1.2, 4.8, -0.8, 0.62, 3, 1, dots=0.2)
+        # The slopes between these plates and the ridge, under the player's eyes.
+        circuit(g, 'back', gun.corner(s, back[2], back[3]), 1.8, 7.2, 0.5, 0.62, 3, 1, dots=0.2)
+        lines(g, 'back', gun.corner(s, back[1], back[2]), [[(-4.4, 0.6 + k * 0.62), (-1.6 - k * 0.6, 0.6 + k * 0.62), (-1.0 - k * 0.6, 1.2 + k * 0.62), (1.2, 1.2 + k * 0.62)] for k in range(2)])
+    # The ridge on top: three low plates, each over the next, with chevrons of green (the first: lamps).
     for k, (za, zb) in enumerate(((-5.6, 1.4), (0.2, 7.4), (6.2, 13.4))):
         base, w = (6.3, 8.1, 7.6)[k], (1.7, 2.1, 2.2)[k]
-        g.add('ridge', 'slate', hard(loft((za - 1.4, 0.3, base - 0.6, base + 0.7, 0.12), (za + 1.2, w, base - 0.8, base + 1.25, 0.7), (zb, w * 0.8, base - 0.8, base + (1.7, 0.6, 0.5)[k], 0.5))), 0.12)
-        for s in (1, -1): g.detail('ridge', 'lamp' if k == 0 else 'green', gun.on_top(base + (1.33, 1.02, 0.92)[k]).shapes, [[(za + 2.6, s * 0.30), (za + 4.6, s * 0.30), (za + 4.2, s * 0.62), (za + 3.0, s * 0.62)]], 0.12)
+        crest = [(za - 1.4, 0.3, base - 0.6, base + 0.7, 0.12), (za + 1.2, w, base - 0.8, base + 1.25, 0.7), (zb, w * 0.8, base - 0.8, base + (1.7, 0.6, 0.5)[k], 0.5)]
+        g.add('ridge', 'slate', hard(loft(*crest)), 0.12)
+        f = gun.crown(crest[1], crest[2])
+        for s in (1, -1):
+            if k == 0: g.detail('ridge', 'lamp', f.shapes, [[(za + 2.4, s * 0.22), (za + 4.2, s * 0.22), (za + 3.8, s * 0.55), (za + 2.8, s * 0.55)]], 0.04)
+            else:
+                for m in range(3): inlay(g, 'ridge', f, [(za + 2.6 + m * 1.35, s * 0.22), (za + 3.3 + m * 1.35, s * 0.22), (za + 2.9 + m * 1.35, s * 1.0), (za + 2.2 + m * 1.35, s * 1.0)], 1, 0.09, high=0.07)
+            f2 = gun.corner(s, crest[1], crest[2])
+            lines(g, 'ridge', f2, [[(za + 1.5, 0.4), (zb - 0.9, 0.35)]], 0.16)
     # The shoulder's end plate, which the player sees: a dark hollow with two lamps.
     f = Face((-1.6, -0.6, -7.0), (1, 0, 0), (0, 1, 0))
     f.n = -f.n
@@ -91,28 +102,32 @@ def build(high):
     for z in (37.2, 40.6): g.detail('barrel', 'gap', plate, 0, 360, [(z, 3.5), (z, 3.84 - (z - 33.8) * 0.02), (z + 0.5, 3.84 - (z - 33.8) * 0.02), (z + 0.5, 3.5)], 8, MID)
     top = [(31.4, 2.6, 6.9, 8.4, 0.7), (35.0, 3.4, 6.7, 9.3, 1.2), (42.0, 3.0, 6.4, 8.9, 1.1), (48.0, 1.5, 5.9, 7.4, 0.6), (52.4, 0.22, 5.0, 5.4, 0.1)]
     g.add('blades', 'slate', hard(loft(*top)), 0.13)
-    g.detail('blades', 'gap', gun.seam, top, 36.4)
+    f = gun.crown(top[1], top[2])
+    border(g, 'blades', f, [(35.2, -2.1), (35.2, 2.1), (41.8, 1.85), (41.8, -1.85)], 0.22)
+    for s in (1, -1):       # under the player's eyes: green like the Slayer's, wide behind and narrow in front
+        inlay(g, 'blades', f, [(36.1, s * 0.22), (40.9, s * 0.22), (39.8, s * 0.95), (36.1, s * 1.55)], 3, 0.12)
+        circuit(g, 'blades', gun.corner(s, top[1], top[2]), 35.6, 41.0, 0.35, 0.55, 2, 1, dots=0.18)
+        lines(g, 'blades', gun.corner(s, top[2], top[3]), [[(42.4, 0.4), (47.0, 0.3)], [(42.4, 0.9), (45.4, 0.7)]])
+        lines(g, 'blades', gun.crown(top[2], top[3]), [[(42.3, s * 1.2), (47.2, s * 0.35)]])
     low = [(12.0, 1.6, -5.0, -1.6, 0.6), (22.0, 2.4, -6.6, -1.4, 1.0), (33.0, 3.4, -6.4, -1.0, 1.5), (41.0, 3.0, -4.6, -0.6, 1.2), (47.5, 1.5, -1.9, 0.0, 0.6), (52.4, 0.22, 0.6, 1.0, 0.1)]
     g.add('blades', 'slate', hard(loft(*low)), 0.15)
-    for z in (24.6, 37.0): g.detail('blades', 'gap', gun.seam, low, z)
+    cheek = [(30.6, 1.0), (32.4, 5.6), (40.0, 5.9), (47.0, 4.5), (52.4, 2.6), (45.0, 1.4), (38.0, 0.6)]
     for s in (1, -1):
-        cheek = [(30.6, 1.0), (32.4, 5.6), (40.0, 5.9), (47.0, 4.5), (52.4, 2.6), (45.0, 1.4), (38.0, 0.6)]
         claw = facet(s, cheek, 4.1, 5.6, 0.72, (-1.4, 0.0))
         for v in claw.data.vertices:    # its point bends in, towards the axis
             z = -v.co.y
             if z > 41.0: v.co.x -= s * 0.022 * (z - 41.0) ** 2 * 0.8
         g.add('blades', 'slate', claw, 0.13)
         f = gun.on_side(s, 5.6)
-        inlay(g, 'blades', f, [(33.2, 2.4), (34.2, 4.6), (39.4, 4.7), (38.4, 2.4)])
-        g.detail('blades', 'gap', f.shapes, [[(34.6 + k * 1.2, 2.3), (34.9 + k * 1.2, 2.3), (35.6 + k * 1.2, 4.8), (35.3 + k * 1.2, 4.8)] for k in range(3)], 0.07)
-        # On the lower blade's flank, which widens to the front: u runs along it from z 24.
-        f = Face((s * 2.58, 0, 24.0), (s * 0.73, 0, 8.0), (0, 1, 0))
-        f.n = Vector((s * 8.0, 0, -0.73)).normalized()
-        inlay(g, 'blades', f, [(1.4, -4.4), (2.6, -2.8), (7.6, -2.8), (6.4, -4.4)])
-        g.detail('blades', 'gap', f.shapes, [[(2.6 + k * 1.2, -4.5), (2.9 + k * 1.2, -4.5), (4.1 + k * 1.2, -2.7), (3.8 + k * 1.2, -2.7)] for k in range(3)], 0.07)
-    # On the upper blade, under the player's eyes: two slanted panels and a lamp.
-    f = gun.on_top(9.12)
-    for s in (1, -1): inlay(g, 'blades', f, [(37.4, s * 0.45), (41.4, s * 0.45), (40.2, s * 1.55), (38.0, s * 1.55)], 'green', 0.13, 0.06)
+        inlay(g, 'blades', f, [(33.4, 2.5), (34.3, 4.5), (39.4, 4.6), (38.6, 2.5)], 4)
+        lines(g, 'blades', f, [[(33.0, 2.0), (37.2, 2.0), (37.6, 1.75), (39.6, 1.75)], [(33.4, 4.95), (39.8, 5.05)]])
+        # The lower blade: its flank widens to the front.
+        f = gun.flank(s, low[1], low[2])
+        inlay(g, 'blades', f, [(23.6, -4.6), (31.0, -4.6), (32.0, -3.0), (24.8, -3.0)], 5)
+        lines(g, 'blades', f, [[(22.6, -2.55), (32.6, -2.62)], [(23.4, -5.1), (31.6, -4.98)]])
+        circuit(g, 'blades', gun.flank(s, low[2], low[3]), 33.8, 40.0, -3.7, 0.62, 2, 1, dots=0.2)
+        circuit(g, 'blades', gun.flank(s, low[0], low[1]), 13.6, 21.0, -3.8, 0.62, 2, 1, dots=0.2)
+
     # The grip, where the launcher's is, ending in a hook, and the bar the reload's left hand
     # steadies it by; the trigger and its guard.
     g.add('grip', 'rubber', rings([grip_ring(*p) for p in ((14.9, -3.6, 2.9, 1.5, 0.0), (14.4, -6.6, 2.0, 1.25, 0.0), (14.4, -11.0, 1.85, 1.25, 0.0), (14.5, -16.6, 2.05, 1.3, 0.0))]), 0.2)
@@ -140,8 +155,8 @@ def build(high):
 
 
 JOINTS = {'jaw_left': 'g0_bone34', 'jaw_right': 'g0_bone36', 'capsule': 'g1_bone37', 'soul': 'g1_bone37'}  # all other parts: g0_bone33
-SHINE = {'back': 12, 'plates': 14, 'ridge': 14, 'bed': 28, 'jaw_left': 14, 'jaw_right': 14, 'hoops': 30, 'barrel': 24, 'blades': 14, 'capsule': 22}
-DETAIL = {'back': 0.8, 'plates': 1.1, 'ridge': 1.5, 'jaw_left': 1.3, 'jaw_right': 1.2, 'blades': 1.0, 'barrel': 0.8, 'hoops': 0.9, 'grip': 0.6, 'handle': 0.5, 'bed': 0.7,
+SHINE = {'back': 16, 'plates': 18, 'ridge': 18, 'bed': 28, 'jaw_left': 14, 'jaw_right': 14, 'hoops': 30, 'barrel': 24, 'blades': 18, 'capsule': 22}
+DETAIL = {'back': 1.0, 'plates': 1.3, 'ridge': 1.6, 'jaw_left': 1.3, 'jaw_right': 1.2, 'blades': 1.15, 'barrel': 0.6, 'hoops': 0.9, 'grip': 0.6, 'handle': 0.5, 'bed': 0.7,
           'capsule': 1.0, 'soul': 1.2}
 
 
@@ -179,4 +194,4 @@ def pose(part, o):
 
 
 if __name__ == '__main__':
-    gun.make('phantom', build, materials, 'tex_0D13', JOINTS, SHINE, DETAIL, GUN_X, 10.0, (197.0, 0.0, 72.0), 0.55, spare=('capsule', 'soul'), pose=pose)
+    gun.make('phantom', build, materials, 'tex_0D13', JOINTS, SHINE, DETAIL, GUN_X, 10.0, (197.0, 0.0, 72.0), 0.55, spare=('capsule', 'soul'), pose=pose, fine=True)
