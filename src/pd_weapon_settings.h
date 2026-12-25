@@ -1,7 +1,7 @@
 // Perfect Dark XBLA PC Recomp - the mod settings, in their own file: mod_settings.toml.
 //
 // Every setting of the custom weapons (the Detonator Crossbow, the Shredder, Chronos, the
-// Chameleon, the Swap Mine, the sniper, the Phantom), each with a comment saying what it does and its default, so they can be
+// Stalker, the Swap Mine, the sniper, the Phantom), each with a comment saying what it does and its default, so they can be
 // changed by hand in one place. The block looks like:
 //
 //   # ==== Mod settings ==== ...
@@ -175,15 +175,15 @@ inline const std::vector<Section>& Sections() {
            {"pd_chronos_clip", "Its clip, rounds.", true, {"Clip", 1, 50, 1, ""}},
            {"pd_chronos_max_ammo", "The most rounds a player can carry for it, its clip included.", true, {"Max ammo", 1, 999, 5, ""}},
        }},
-      {"Chameleon: its look",
+      {"Stalker: its look",
        {
            {"pd_cham_beam_colour", "The colour of its shots' tracers: a colour name or #RRGGBB.", false, {"Tracer colour"}},
            {"pd_cham_beam_width", "The tracers' width, in % of the Laser's.", false, {"Tracer width", 10, 1000, 10, "%"}},
            {"pd_cham_xray_colours", "Its X-ray view's colours: scanner (the X-ray scanner's) or farsight.", false, {"X-ray colours", 0, 0, 0, "", "scanner farsight"}},
            {"pd_cham_mutual_alpha",
-            "How visible another Chameleon holder is to you while you hold one: 0-255 (with Mutual sight).", false, {"Mutual sight alpha", 0, 255, 5, ""}},
+            "How visible another Stalker holder is to you while you hold one: 0-255 (with Mutual sight).", false, {"Mutual sight alpha", 0, 255, 5, ""}},
        }},
-      {"Chameleon: how it plays",
+      {"Stalker: how it plays",
        {
            {"pd_cham_damage", "A shot's damage (the Phoenix's is 1.1; full health is about 8).", true, {"Damage", 0, 10, 0.1, ""}},
            {"pd_cham_reveal_ms", "How long firing shows you, milliseconds (the game's own cloak: 2000).", true, {"Reveal on firing", 0, 20000, 250, "ms"}},
@@ -191,8 +191,8 @@ inline const std::vector<Section>& Sections() {
            {"pd_cham_sonar_seconds", "How long a Sonar Pulse marks the other players, seconds.", true, {"Sonar length", 0, 60, 0.5, "s"}},
            {"pd_cham_sonar_rounds", "The rounds a Sonar Pulse takes from the clip (0 = the whole clip).", true, {"Sonar rounds", 0, 8, 1, ""}},
            {"pd_cham_sonar_cooldown", "Seconds from one Sonar Pulse to the next.", true, {"Sonar cooldown", 0, 120, 1, "s"}},
-           {"pd_cham_stillness", "true = a Chameleon holder standing still is fully invisible.", true, {"Still = invisible"}},
-           {"pd_cham_mutual", "true = Chameleon holders see each other despite the cloak.", true, {"Mutual sight"}},
+           {"pd_cham_stillness", "true = a Stalker holder standing still is fully invisible.", true, {"Still = invisible"}},
+           {"pd_cham_mutual", "true = Stalker holders see each other despite the cloak.", true, {"Mutual sight"}},
            {"pd_cham_power", "Its shots' damage, % of pd_cham_damage.", true, {"Power", 0, 500, 10, "%"}},
            {"pd_cham_fire_rate", "How soon it fires again, % (100 = 2 shots a second; 200 = twice as often).", true, {"Fire rate", 10, 500, 10, "%"}},
            {"pd_cham_clip", "Its clip, rounds (8 = the Falcon 2's).", true, {"Clip", 1, 50, 1, ""}},
@@ -264,7 +264,7 @@ inline const std::vector<Section>& Sections() {
            {"pd_phantom_wall_sight", "true = the ghost sees the others marked through walls.", true, {"Soul sight"}},
            {"pd_phantom_shot_speed", "How fast a Haunt orb flies, units a second (it flies straight).", true, {"Shot speed", 200, 3000, 50, ""}},
            {"pd_phantom_ghost_view", "How the ghost sees: xray (the X-ray view, in cyan), slayer (the Slayer rocket's picture, in cyan) or off.", true, {"Ghost view", 0, 0, 0, "", "xray slayer off"}},
-           {"pd_phantom_xray_range", "How far the ghost's X-ray sees through walls, units (this PC only; the Chameleon's: 2000).", false, {"Ghost X-ray range", 200, 20000, 100, ""}},
+           {"pd_phantom_xray_range", "How far the ghost's X-ray sees through walls, units (this PC only; the Stalker's: 2000).", false, {"Ghost X-ray range", 200, 20000, 100, ""}},
            {"pd_phantom_exorcise_width", "The width of Exorcise's cyan tracer, % of the Laser's beam (this PC only).", false, {"Exorcise tracer", 25, 2000, 25, "%"}},
            {"pd_phantom_spirit_length", "How long the ribbons behind the Phantom's shot are, units (this PC only).", false, {"Spirit length", 50, 2000, 50, ""}},
            {"pd_phantom_spirit_size", "How big the Phantom's shot looks, % (this PC only).", false, {"Spirit size", 25, 300, 5, "%"}},
@@ -278,7 +278,7 @@ inline const std::vector<Section>& Sections() {
            {"pd_drone_chase_speed", "Chase speed, units a 60th of a second (a running player: about 6).", true, {"Chase speed", 0.5, 20, 0.5, ""}},
            {"pd_drone_patrol_speed", "Patrol speed between its points, units a 60th of a second.", true, {"Patrol speed", 0.5, 30, 0.5, ""}},
            {"pd_drone_guard_radius", "Guard: enemies this close to the drone's owner are attacked, units.", true, {"Guard radius", 100, 5000, 50, ""}},
-           {"pd_drone_sees_cloaked", "true = the drone sees cloaked players (a Chameleon holder, even standing still).", true, {"Sees cloaked"}},
+           {"pd_drone_sees_cloaked", "true = the drone sees cloaked players (a Stalker holder, even standing still).", true, {"Sees cloaked"}},
            {"pd_drone_patrol_damage", "Patrol fires blasts (as the Laser's pulse): damage a pulse (8 = full health; the Laser's: 1).", true, {"Patrol damage", 0, 50, 0.5, ""}},
            {"pd_drone_patrol_interval", "Seconds between Patrol's blasts.", true, {"Patrol interval", 0.1, 10, 0.1, "s"}},
            {"pd_drone_patrol_accuracy", "How many of Patrol's blasts hit, %; the others fly by the target.", true, {"Patrol accuracy", 0, 100, 5, "%"}},

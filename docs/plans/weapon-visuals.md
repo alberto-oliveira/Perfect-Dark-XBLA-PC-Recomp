@@ -93,7 +93,7 @@ Every model gets at least two texture rounds, and is checked in hand, held by ot
 ## Second round (2026-12-26), after the user's first hands-on
 
 - **Chronos:** the barrel ends in a plain sleeve with a sight and a crown; the plates hang apart only behind it. The Mauler's colour blend hardly shows on the dark metal, so our code draws the charge: light fills the core from the drum to the muzzle, and motes are drawn in, slower and slower, until they stand still at a full charge (`PdSlowGunRender`; colour: `pd_slow_charge_tint`).
-- **Chameleon:** a Skedar pistol: slate, plates in two dark metallic greens, swept blades at the back, a hooked heel, a plain angular silencer. No cage, no orange or teal.
+- **Chameleon**, renamed **Stalker** (a Skedar name, like Mauler, Slayer, Reaper; the code, settings and files keep `cham`): a Skedar pistol: slate, plates in two dark metallic greens, swept blades at the back, a hooked heel, a plain angular silencer. No cage, no orange or teal.
 - **Phantom:** a Skedar launcher: slate armour with green panels and four metal blades round the mouth. Bone only at the ribs over the chamber and in the capsule. The reload and the shot are unchanged.
 - The Skedar look (`facet`, `inlay`, `skedar_materials` in `gun_kit.py`) was matched against renders of the game's own Mauler, Reaper and Slayer meshes (0xA2D, 0xA2A, 0xA2F).
 

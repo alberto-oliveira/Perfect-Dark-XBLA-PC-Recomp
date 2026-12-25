@@ -158,7 +158,7 @@ Script traps: `btn y` next weapon, `btn b` previous, `btn rb` switches function 
 | 0x51 | Detonator Crossbow | 47 | 27 crossbow | 4CE6 | none (tint) | - | - | XBOW |
 | 0x52 | Shredder (was the Carom LX) | 48 | 19 Shotgun | 4CE5 | 2A8-2AB | 0x116 | D24-D26, D28-D2D | SHRD |
 | 0x44 | Chronos | 49 | 8 Magnum | 4CE3 | 27F-282 | 0x1A1 | D07, D09-D0A | SLOW |
-| 0x4F | Chameleon | 50 | 3 silenced Falcon | 4CF0 | 283-286 | 0x19E | D0B | CHAM |
+| 0x4F | Stalker (in the code: Chameleon) | 50 | 3 silenced Falcon | 4CF0 | 283-286 | 0x19E | D0B | CHAM |
 | 0x50 | Swap Mine | 51 | 34 remote mine | 4CE2 | 287-28A | 0x111 | D0D, D0F | SWAP |
 | 0x42 | Longshot (sniper) | 52 | 21 sniper | 4CE1 | 28B-28E | 0x19F | D11-D12 | SNIP |
 | 0x43 | Phantom | 53 | 24 Rocket Launcher | 4CDC | 28F-292 | 0x1A4 | D13, D16-D17, D50-D83 (fire), D8A-D8B (spirit) | PHNT |

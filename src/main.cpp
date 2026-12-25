@@ -4458,25 +4458,25 @@ void PdSlowGunClockDone(uint8_t* base) {
 // ---- The Chameleon (pd_chameleon.h) ---------------------------------------------------
 // Its look, this PC's own:
 REXCVAR_DEFINE_STRING(pd_cham_beam_colour, "teal", "PerfectDark",
-                      "Chameleon: the colour of its shots' tracers (a name or #RRGGBB)");
-REXCVAR_DEFINE_INT32(pd_cham_beam_width, 150, "PerfectDark", "Chameleon: its tracers' width, % of the Laser's");
+                      "Stalker: the colour of its shots' tracers (a name or #RRGGBB)");
+REXCVAR_DEFINE_INT32(pd_cham_beam_width, 150, "PerfectDark", "Stalker: its tracers' width, % of the Laser's");
 REXCVAR_DEFINE_STRING(pd_cham_xray_colours, "scanner", "PerfectDark",
-                      "Chameleon: its X-ray view's colours (scanner or farsight)");
+                      "Stalker: its X-ray view's colours (scanner or farsight)");
 REXCVAR_DEFINE_INT32(pd_cham_mutual_alpha, 150, "PerfectDark",
-                     "Chameleon: how visible another holder is while you hold one (0-255)");
+                     "Stalker: how visible another holder is while you hold one (0-255)");
 // How it plays (the host's in a match):
-REXCVAR_DEFINE_DOUBLE(pd_cham_damage, 1.1, "PerfectDark", "Chameleon: a shot's damage (full health is about 8)");
-REXCVAR_DEFINE_INT32(pd_cham_reveal_ms, 2000, "PerfectDark", "Chameleon: how long firing shows you, ms");
-REXCVAR_DEFINE_INT32(pd_cham_xray_distance, 2000, "PerfectDark", "Chameleon: X-ray range, units");
-REXCVAR_DEFINE_DOUBLE(pd_cham_sonar_seconds, 4.0, "PerfectDark", "Chameleon: how long a Sonar Pulse lasts, s");
-REXCVAR_DEFINE_INT32(pd_cham_sonar_rounds, 0, "PerfectDark", "Chameleon: the rounds a Sonar Pulse takes (0 = the whole clip)");
-REXCVAR_DEFINE_DOUBLE(pd_cham_sonar_cooldown, 8.0, "PerfectDark", "Chameleon: seconds between Sonar Pulses");
-REXCVAR_DEFINE_BOOL(pd_cham_stillness, true, "PerfectDark", "Chameleon: a holder standing still is invisible");
-REXCVAR_DEFINE_BOOL(pd_cham_mutual, true, "PerfectDark", "Chameleon: holders see each other despite the cloak");
-REXCVAR_DEFINE_INT32(pd_cham_power, 100, "PerfectDark", "Chameleon: its shots' damage, % of pd_cham_damage");
+REXCVAR_DEFINE_DOUBLE(pd_cham_damage, 1.1, "PerfectDark", "Stalker: a shot's damage (full health is about 8)");
+REXCVAR_DEFINE_INT32(pd_cham_reveal_ms, 2000, "PerfectDark", "Stalker: how long firing shows you, ms");
+REXCVAR_DEFINE_INT32(pd_cham_xray_distance, 2000, "PerfectDark", "Stalker: X-ray range, units");
+REXCVAR_DEFINE_DOUBLE(pd_cham_sonar_seconds, 4.0, "PerfectDark", "Stalker: how long a Sonar Pulse lasts, s");
+REXCVAR_DEFINE_INT32(pd_cham_sonar_rounds, 0, "PerfectDark", "Stalker: the rounds a Sonar Pulse takes (0 = the whole clip)");
+REXCVAR_DEFINE_DOUBLE(pd_cham_sonar_cooldown, 8.0, "PerfectDark", "Stalker: seconds between Sonar Pulses");
+REXCVAR_DEFINE_BOOL(pd_cham_stillness, true, "PerfectDark", "Stalker: a holder standing still is invisible");
+REXCVAR_DEFINE_BOOL(pd_cham_mutual, true, "PerfectDark", "Stalker: holders see each other despite the cloak");
+REXCVAR_DEFINE_INT32(pd_cham_power, 100, "PerfectDark", "Stalker: its shots' damage, % of pd_cham_damage");
 REXCVAR_DEFINE_INT32(pd_cham_fire_rate, 100, "PerfectDark",
-                     "Chameleon: how soon it fires again, % (100 = 2 shots a second; 200 = twice as often)");
-REXCVAR_DEFINE_INT32(pd_cham_clip, 8, "PerfectDark", "Chameleon: its clip, rounds");
+                     "Stalker: how soon it fires again, % (100 = 2 shots a second; 200 = twice as often)");
+REXCVAR_DEFINE_INT32(pd_cham_clip, 8, "PerfectDark", "Stalker: its clip, rounds");
 
 namespace {
 bool cham_hosting = false;
@@ -5672,7 +5672,7 @@ REXCVAR_DEFINE_STRING(pd_phantom_ghost_view, "xray", "PerfectDark",
                       "Phantom: how the ghost sees: xray (in cyan), slayer (the Slayer rocket's picture, in cyan) or "
                       "off. Online, the host's");
 REXCVAR_DEFINE_INT32(pd_phantom_xray_range, 1000, "PerfectDark",
-                     "Phantom: how far the ghost's X-ray sees through walls, units (this PC; the Chameleon's: 2000)");
+                     "Phantom: how far the ghost's X-ray sees through walls, units (this PC; the Stalker's: 2000)");
 REXCVAR_DEFINE_INT32(pd_phantom_exorcise_width, 200, "PerfectDark",
                      "Phantom: the width of Exorcise's cyan tracer, % of the Laser's beam (this PC)");
 REXCVAR_DEFINE_INT32(pd_phantom_spirit_length, 600, "PerfectDark",
@@ -5681,7 +5681,7 @@ REXCVAR_DEFINE_INT32(pd_phantom_spirit_size, 100, "PerfectDark", "Phantom: how b
 // TEMP_VISUALS: logs the capsule in the hand and in the chamber.
 REXCVAR_DEFINE_BOOL(pd_temp_visuals_log, false, "PerfectDark", "TEMP: logs the Phantom's capsule");
 // TEMP_VISUALS: a Chameleon holder without the cloak and the X-ray view, to see its model.
-REXCVAR_DEFINE_BOOL(pd_temp_visuals_plain, false, "PerfectDark", "TEMP: no cloak or X-ray for the Chameleon");
+REXCVAR_DEFINE_BOOL(pd_temp_visuals_plain, false, "PerfectDark", "TEMP: no cloak or X-ray for the Stalker");
 
 namespace {
 
@@ -7656,7 +7656,7 @@ REXCVAR_DEFINE_INT32(pd_drone_patrol_accuracy, 60, "PerfectDark", "Drone: % of P
 REXCVAR_DEFINE_DOUBLE(pd_drone_blast_damage, 1.0, "PerfectDark", "Drone: Guard's blast, damage a pulse");
 REXCVAR_DEFINE_DOUBLE(pd_drone_blast_interval, 1.5, "PerfectDark", "Drone: Guard's blast, seconds between pulses");
 REXCVAR_DEFINE_BOOL(pd_drone_sees_cloaked, true, "PerfectDark",
-                    "Drone: it sees cloaked players (a Chameleon holder); false = they are hidden from it");
+                    "Drone: it sees cloaked players (a Stalker holder); false = they are hidden from it");
 REXCVAR_DEFINE_INT32(pd_drone_blast_accuracy, 60, "PerfectDark", "Drone: % of Guard's blasts that hit");
 
 namespace {

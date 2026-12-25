@@ -5,7 +5,7 @@
 # To look at (second round):
 #   1. Chronos: the barrel's plain end, and the charge's light (its second function charges by itself
 #      while it is selected, full after 1.7 s; the trigger fires it).
-#   2. The Chameleon: is it a Skedar pistol, next to the Mauler? Its greens, the plain silencer, and
+#   2. The Stalker (once the Chameleon): is it a Skedar pistol, next to the Mauler? Its greens, the plain silencer, and
 #      still not a Falcon in X-ray.
 #   3. The Phantom, the gun: does it fit beside the Slayer? The reload is as before.
 #   4. On the floor (die with them, once in the middle of the Phantom's reload) and held by the other.

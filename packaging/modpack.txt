@@ -54,7 +54,7 @@ gun tex_0D09.hdr
 gun tex_0D0A.bin
 gun tex_0D0A.hdr
 
-# Chameleon (make_chameleon.py)
+# The Stalker, once the Chameleon (make_chameleon.py)
 gun file_0283.bin
 gun file_0284.bin
 gun file_0285.bin
