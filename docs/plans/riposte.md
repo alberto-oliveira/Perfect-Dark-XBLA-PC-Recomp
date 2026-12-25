@@ -96,3 +96,18 @@ empty, amber as it fills; the gun's cells show the same colour.
 | 7 | `riposte-handson`, then the user's hands-on, cleanup, PR | |
 
 Debug code: `TEMP_RIPOSTE` (`pd_temp_riposte_*`).
+
+## Results (2026-12-25)
+
+Steps 1-6 pass by script, with 2 copies. Left: the user's hands-on, cleanup, PR.
+
+| Scenario | Seen |
+|---|---|
+| `riposte-block` | 3 of 3 shots from the front stopped; side, back and punches get through |
+| `riposte-blast` | at 50%, a rocket of 13.15 is split 6.58 / 6.58; from behind it hurts in full |
+| `riposte-return` | store and send back, perfect catches, break and recovery, a lance caught and sent back |
+| `riposte-look`, `riposte-model` | screenshots: barrier from both sides, lance, reload, third person, pickup |
+| `riposte-sims` | 4 simulants stop, catch, lance, and catch each other's lances |
+| `riposte-rules` | every setting reaches the client, in the lobby and in the match |
+
+Not checked by script: the HUD bars (they aren't in the screenshots), the sounds, the feel and the balance.
