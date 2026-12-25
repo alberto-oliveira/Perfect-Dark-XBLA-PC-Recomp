@@ -5551,7 +5551,7 @@ class PerfectDarkApp : public rex::ReXApp {
     // The Chameleon's secondary function (pd_chameleon.h): the Horizon Scanner's text.
     const std::string sonar_text = std::string(pd::cham::kSonarName) + "\n";
     const bool sonar = OverrideText(mem, pd::cham::kTextSonar, sonar_text.c_str());
-    REXLOG_INFO("[custom] Chameleon secondary: text 0x{:04X} = \"{}\"{}", pd::cham::kTextSonar, pd::cham::kSonarName,
+    REXLOG_INFO("[custom] Stalker secondary: text 0x{:04X} = \"{}\"{}", pd::cham::kTextSonar, pd::cham::kSonarName,
                 sonar ? "" : " FAILED (text id not loaded)");
     // The Swap Mine's functions (pd_swap.h): the Data Uplink's "Connect" and the Jamming
     // Device's name, both solo-only.

@@ -1,6 +1,6 @@
 // Perfect Dark XBLA PC Recomp - the Phantom (weapon 0x43) and its Wraith Hands (weapon 0x45).
 //
-// The Phantom fires a slow orb. Whoever it hits becomes THE GHOST (one at a time in a match):
+// The Phantom fires an orb, a spirit. Whoever it hits becomes THE GHOST (one at a time in a match):
 //   - The ghost's hands hold the Wraith Hands (weapon 0x45, made from the Combat Knife): it
 //     can't put them away and can only punch, but its punches are strong and each one that
 //     lands sets off a small coloured blast at the victim (pd_phantom_punch_blast).
@@ -108,7 +108,7 @@ struct Rules {
   bool pass_doors = true;      // the ghost walks through doors, windows and objects
   int32_t step = 200;          // how far the phase step goes, units (0 = no phase step)
   bool wall_sight = true;      // the ghost sees the others through walls
-  int32_t orb_speed = 700;     // how fast an orb flies, units a second (straight: no gravity)
+  int32_t shot_speed = 1800;    // how fast an orb flies, units a second (straight: no gravity)
   float step_cooldown = 4.0f;  // seconds between phase steps
   uint32_t view = 2;           // how the ghost sees: 0 off, 1 slayer, 2 xray ("The ghost's view")
 };
@@ -119,7 +119,7 @@ inline bool operator==(const Rules& a, const Rules& b) {
          a.punch_damage == b.punch_damage && a.punch_range == b.punch_range && a.punch_blast == b.punch_blast &&
          a.cloak == b.cloak && a.shield == b.shield && a.pickup_orbs == b.pickup_orbs &&
          a.applier_kills == b.applier_kills && a.pass_doors == b.pass_doors && a.step == b.step &&
-         a.wall_sight == b.wall_sight && a.orb_speed == b.orb_speed && a.step_cooldown == b.step_cooldown &&
+         a.wall_sight == b.wall_sight && a.shot_speed == b.shot_speed && a.step_cooldown == b.step_cooldown &&
          a.view == b.view;
 }
 inline bool operator!=(const Rules& a, const Rules& b) { return !(a == b); }
@@ -127,7 +127,7 @@ inline bool operator!=(const Rules& a, const Rules& b) { return !(a == b); }
 // The host blob: [version], then u16s (big-endian) in the order of Rules; seconds, damage and
 // shield x10.
 constexpr uint32_t kBlobKey = 0x50484E54;  // "PHNT"
-// 2: orb_speed; 3: pass_doors, step, step_cooldown (no wall phasing); 4: view (the host's since 2026-12-22)
+// 2: shot_speed; 3: pass_doors, step, step_cooldown (no wall phasing); 4: view (the host's since 2026-12-22)
 constexpr uint8_t kBlobVersion = 4;
 constexpr int kBlobValues = 17;
 
@@ -138,7 +138,7 @@ inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
                                        int32_t(r.punch_blast), r.cloak,   x10(r.shield),
                                        r.pickup_orbs,      r.applier_kills ? 1 : 0, r.pass_doors ? 1 : 0,
                                        r.step,             r.wall_sight ? 1 : 0,
-                                       r.orb_speed,        x10(r.step_cooldown),
+                                       r.shot_speed,        x10(r.step_cooldown),
                                        int32_t(r.view)};
   std::vector<uint8_t> blob{kBlobVersion};
   for (const int32_t v : values) {
@@ -165,7 +165,7 @@ inline bool DecodeBlob(const std::vector<uint8_t>& blob, Rules* r) {
   r->pass_doors = at(11) != 0;
   r->step = at(12);
   r->wall_sight = at(13) != 0;
-  r->orb_speed = at(14);
+  r->shot_speed = at(14);
   r->step_cooldown = float(at(15)) / 10.0f;
   r->view = uint32_t(std::min(at(16), 2));
   return true;
@@ -268,51 +268,46 @@ inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, Alloc alloc)
   pl::StoreU32(base, hands + kDefAmmo + 4, 0);
 }
 
-// The orbs' own model (tools/models/make_phantom.py, in the override folder): the Rocket
-// Launcher's rocket in glowing cyan. Model number kOrbModel, a solo-only object of a gun's
-// scale, loads the orb's file. Without the files the orbs keep the remote mine's model, and
-// are hidden in flight (only their ray shows).
-constexpr uint32_t kOrbModel = 0x1A6;
-constexpr uint16_t kOrbFile = 0x293, kOrbMesh = 0x294;
-constexpr uint32_t kMineModel = 0x115;
-constexpr uint32_t kModelStates = 0x825F42E8;  // 8 bytes a model: u32 loaded, u16 file id, u16 scale
-inline bool g_orb_model = false;               // the rocket model is in use
+// ---- The capsule: the Phantom's ammo in the gun ----------------------------------------------
+//
+// The Rocket Launcher's reload script shows the rocket (gun part 0x28, joint 37) in the hand at
+// frame 24 and hides it at frame 76, when it counts as loaded: long before the chamber shuts, so
+// one sees it vanish. The Phantom has its own copy of the script without that hide, and from the
+// moment it is loaded the capsule is placed in the chamber each frame (main.cpp
+// PhantomSeatCapsule) until the shot.
+constexpr uint32_t kCapsulePart = 0x28;
+constexpr uint32_t kCapsuleJoint = 37, kBodyJoint = 33;
+constexpr uint32_t kAmmoDefSize = 0x14, kAmmoReloadScript = 0x0C;
+constexpr uint8_t kScriptEnd = 0, kScriptHide = 2;  // a script command: u8 type, u8, u16 frame, u32 what
+constexpr float kSettle60 = 9.0f;                    // how long it glides from the hand to its place
+constexpr uint32_t kHandLoadedAmmo = 544;           // a hand's s32: orbs in the gun
+// The gun's mesh (its units): where the joints stand, the capsule's middle as it is modelled (in
+// the hand, beside the gun), and the middle of the chamber it goes to.
+constexpr pl::Vec kBodyOrigin{8.7f, -4.57f, 15.77f}, kCapsuleOrigin{38.1f, 3.25f, 20.61f};
+constexpr pl::Vec kCapsuleMiddle{38.1f, 3.25f, 23.1f}, kSeat{8.7f, 3.25f, 23.0f};
 
-inline bool InstallOrbModel(uint8_t* base, bool have_files) {
-  if (!have_files || !g_func_haunt) return false;
-  pl::StoreS16(base, kModelStates + kOrbModel * 8 + 4, int16_t(kOrbFile));
-  pl::StoreS16(base, kModelStates + kOrbModel * 8 + 6, pl::LoadS16(base, kModelStates + kMineModel * 8 + 6));
-  pl::StoreU32(base, g_func_haunt + kThrowModel, kOrbModel);
-  g_orb_model = true;
-  return true;
-}
-
-// A rocket flies nose first. A thrown object turns each tick by its projectile's spin matrix
-// (propobj.c: realrot = realrot x projectile->mtx): the orb's is made the identity (no spin),
-// and its realrot (obj+0x1C, three rows: the model's x, y and z axes in the world, each as long
-// as the object's scale) is set so its z axis (the rocket's nose) points along its flight.
-constexpr uint32_t kObjRealRot = 0x1C;
-constexpr uint32_t kProjSpinMtx = 0x20;  // Mtxf (4 x 4 floats)
-
-inline void StopSpin(uint8_t* base, uint32_t proj) {
-  for (uint32_t k = 0; k < 16; ++k) pl::StoreF32(base, proj + kProjSpinMtx + k * 4, k % 5 == 0 ? 1.0f : 0.0f);
-}
-
-inline void PointAlong(uint8_t* base, uint32_t obj, pl::Vec v) {
-  const float len = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
-  if (len < 0.001f) return;
-  const pl::Vec z{v.x / len, v.y / len, v.z / len};
-  // x = up x z (level, to the side), y = z x x (up, as far as the flight allows).
-  pl::Vec x{z.z, 0.0f, -z.x};
-  const float xl = std::sqrt(x.x * x.x + x.z * x.z);
-  x = xl > 0.001f ? pl::Vec{x.x / xl, 0.0f, x.z / xl} : pl::Vec{1.0f, 0.0f, 0.0f};  // straight up or down
-  const pl::Vec y{z.y * x.z - z.z * x.y, z.z * x.x - z.x * x.z, z.x * x.y - z.y * x.x};
-  const pl::Vec row0 = pl::LoadVec(base, obj + kObjRealRot);
-  const float scale = std::sqrt(row0.x * row0.x + row0.y * row0.y + row0.z * row0.z);
-  const pl::Vec rows[3] = {x, y, z};
-  for (uint32_t r = 0; r < 3; ++r) {
-    pl::StoreVec(base, obj + kObjRealRot + r * 12, pl::Vec{rows[r].x * scale, rows[r].y * scale, rows[r].z * scale});
+// Before pd_weapon_tuning.h's OwnAmmo, which leaves a weapon with its own ammo definition alone.
+template <typename Alloc>
+inline bool InstallAmmo(uint8_t* base, uint32_t weapons_table, Alloc alloc) {
+  const uint32_t def = pl::LoadU32(base, weapons_table + kWeapon * 4);
+  const uint32_t from = def ? pl::LoadU32(base, def + kDefAmmo) : 0;
+  const uint32_t script = from ? pl::LoadU32(base, from + kAmmoReloadScript) : 0;
+  if (!script) return false;
+  uint32_t commands = 1;  // with the END
+  while (base[script + (commands - 1) * 8] != kScriptEnd && commands < 40) ++commands;
+  const uint32_t ammo = alloc(kAmmoDefSize), copy = alloc(commands * 8);
+  if (!ammo || !copy) return false;
+  uint32_t out = copy;
+  for (uint32_t i = 0; i < commands; ++i) {
+    const uint32_t command = script + i * 8;
+    if (base[command] == kScriptHide && pl::LoadU32(base, command + 4) == kCapsulePart) continue;
+    std::memcpy(base + out, base + command, 8);
+    out += 8;
   }
+  std::memcpy(base + ammo, base + from, kAmmoDefSize);
+  pl::StoreU32(base, ammo + kAmmoReloadScript, copy);
+  pl::StoreU32(base, def + kDefAmmo, ammo);
+  return true;
 }
 
 // The punch's damage and reach follow the rules (written each frame).
@@ -332,7 +327,7 @@ struct Orb {
   uint32_t frame = 0;    // level frame it was made on this PC
   float age60 = 0.0f;
   pl::Vec last_at{};
-  pl::Vec start_at{};    // where it was thrown from (its ray's tail never reaches behind it)
+  pl::Vec start_at{};    // where it was thrown from (its spirit begins there)
   int still_frames = 0;  // frames it hasn't moved
   bool popped = false;   // used here (its copy deleted)
   // Its speed after the last projectile tick (main.cpp PdPhantomOrbMoved): a change means it
@@ -370,26 +365,22 @@ inline void DeleteOrbCopy(uint8_t* base, const Orb& o) {
   pl::StoreU32(base, o.obj + kObjHidden, pl::LoadU32(base, o.obj + kObjHidden) | kHiddenDeleting);
 }
 
-// ---- The ray ----------------------------------------------------------------------------------
+// ---- The flight ----------------------------------------------------------------------------------
 //
-// An orb flies as a slow ray: a straight line at the rules' orb speed, drawn as a wide cyan
-// laser streak whose head is the orb (its ball hidden).
+// An orb flies in a straight line at the rules' shot speed. Its object is hidden: what one sees is
+// the spirit (below).
 //   - The throw: bgun_create_thrown_projectile (sub_8217EEA8) works out the velocity from the
 //     aim direction (gundir, at 96(r1)) into 112(r1) just before it makes the projectile
 //     (0x8217F328). For a Phantom, a hook there (main.cpp PdPhantomThrowVelocity) aims the orb
 //     from where it is made (the muzzle) at the crosshair's target: the first thing on the aim
 //     line from the eye (a line test, kAimCdTypes), else a point kAimFar along it. Its speed is
-//     the rules' orb speed (in units a 60th of a second), with no lob and none of the
+//     the rules' shot speed (in units a 60th of a second), with no lob and none of the
 //     thrower's own movement. This runs on the thrower's PC; the others make their copy from
 //     its message (position and velocity), so they get the same line. A simulant's throw is
 //     its own lob: it keeps it.
 //   - In flight: the projectile is POWERED (no gravity: propobj.c's projectile tick), set on
 //     every PC as the orb is made (main.cpp PdPhantomOrbMade), and its object invisible
 //     (OBJFLAG2_INVISIBLE, this PC only: each PC sets it on its own copy).
-//   - The streak: a Laser beam of our own per live orb, rebuilt each frame from the orb back
-//     along its flight (pd_phantom_ray_length units, shorter at first, never behind the
-//     muzzle) and drawn with the Shredder's bolts (main.cpp PdPhantomRenderRays); the beam colour
-//     hook paints it cyan and widens it (pd_phantom_ray_width).
 constexpr uint32_t kObjFlags2 = 12;
 constexpr uint32_t kObjFlag2Invisible = 0x80000;
 constexpr uint32_t kObjProjectile = 0x48;  // struct projectile* (a thrown object)
@@ -410,15 +401,27 @@ constexpr float kAimMinDist = 60.0f;       // a target closer to the muzzle: str
 // What the aim's line test stops at: CDTYPE_BG | DOORS | OBJS | PLAYERS | CHRS.
 constexpr uint32_t kAimCdTypes = 0x20 | 0x02 | 0x01 | 0x04 | 0x08;
 
-constexpr int kRayBeams = 8;             // one streak per live orb, at most this many drawn
-constexpr uint32_t kRayBeamSize = 44;    // struct beam (pd_ricochet.h kBeamSize)
-inline uint32_t g_ray_pool = 0;          // guest address of the ray beams
-inline uint32_t RayBeam(int i) { return g_ray_pool + uint32_t(i) * kRayBeamSize; }
-inline bool IsRay(uint32_t beam) { return g_ray_pool && beam >= g_ray_pool && beam < RayBeam(kRayBeams); }
-// This PC's look of the rays (pd_phantom_ray_length / _width; not the host's).
-inline float g_ray_length = 300.0f;
-inline int g_ray_width = 250;            // % of the Laser's beam width
-constexpr uint32_t kRayColour = 0x70E8FF;  // the Phantom's cyan (as its blasts)
+// ---- The spirit ------------------------------------------------------------------------------
+//
+// What an orb looks like: a white-hot head in a cyan glow, and wavy ribbons behind it that drift
+// apart and fade like smoke. When the orb ends, the ribbons fade where they are and wisps burst
+// from the place. Each PC keeps the way its own copy of the orb went and draws along it (main.cpp
+// PhantomSpiritsTick, PdPhantomRender); nothing is sent.
+constexpr uint32_t kTexRibbon = 0xD8A, kTexSoul = 0xD8B;  // make_phantom.py's textures
+constexpr uint32_t kSpiritColour = 0x70E8FF;              // the Phantom's cyan (as its blasts)
+constexpr float kBurst60 = 42.0f;                         // how long the burst lasts, 60ths of a second
+struct Spirit {
+  uint32_t obj = 0;
+  std::vector<pl::Vec> path;  // where it was each frame, the newest last
+  pl::Vec along{};            // the way it flies
+  float ended60 = -1.0f;      // since its end; below 0 = still flying
+  uint32_t shape = 0;         // makes each one's ribbons different
+};
+inline std::vector<Spirit> g_spirits;
+// This PC's look of it (pd_phantom_spirit_length / _size; not the host's).
+inline float g_spirit_length = 600.0f, g_spirit_size = 1.0f;
+inline float g_clock60 = 0.0f;   // runs on for the ribbons' movement
+inline float g_loaded60 = 0.0f;  // since the capsule went in (the ribs light up one after another)
 
 // ---- The ghost's view ------------------------------------------------------------------------
 //
@@ -703,6 +706,7 @@ inline void Note(const std::string& text, float seconds = 2.5f) {
 
 inline void Reset() {
   g_orbs.clear();
+  g_spirits.clear();
   std::fill(std::begin(g_bot_orbs), std::end(g_bot_orbs), 0);
   g_watch = {};
   g_heir = -1;

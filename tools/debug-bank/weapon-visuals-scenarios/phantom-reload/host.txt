@@ -1,0 +1,78 @@
+# Scenario "phantom-reload" (2 copies, -ExtraArgs pd_file_override): the Phantom's capsule. The host
+# fires, reloads (a picture every 0.12 s), turns and looks up and down with it loaded, switches weapon
+# and back, then dies and comes back. Read: "[visuals] capsule" (its place in the gun's axes, whether
+# it shows) and the pictures: it goes into the chamber and stays there until the next shot.
+# Runs after lobby-host.txt.
+cvar pd_temp_visuals_log true
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+give 0x43
+equip 0x43
+wait 2500
+tp -423 -600 603
+look 90 0
+wait 800
+shot pr-idle
+trig 0 255 60
+wait 250
+shot pr-fired
+wait 900
+wait 500
+shot pr-r01
+wait 80
+shot pr-r02
+wait 80
+shot pr-r03
+wait 80
+shot pr-r04
+wait 80
+shot pr-r05
+wait 80
+shot pr-r06
+wait 80
+shot pr-r07
+wait 80
+shot pr-r08
+wait 80
+shot pr-r09
+wait 80
+shot pr-r10
+wait 80
+shot pr-r11
+wait 80
+shot pr-r12
+wait 80
+shot pr-r13
+wait 80
+shot pr-r14
+wait 80
+shot pr-r15
+wait 80
+shot pr-r16
+wait 80
+wait 1500
+shot pr-loaded
+rstick 32767 0 300
+shot pr-turning
+look 90 35
+wait 300
+shot pr-up
+look 90 -40
+wait 300
+shot pr-down
+look 90 0
+equip 1
+wait 1500
+shot pr-other
+equip 0x43
+wait 300
+shot pr-back1
+wait 1200
+shot pr-back2
+signal done
+wait 1500
+log phantom-reload: END

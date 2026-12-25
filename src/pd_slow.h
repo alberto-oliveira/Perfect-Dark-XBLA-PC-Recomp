@@ -41,6 +41,8 @@
 #include <map>
 #include <vector>
 
+#include "pd_player.h"
+
 namespace pd::slow {
 
 constexpr uint8_t kWeaponSlow = 0x44;   // the custom weapon's number (pd_custom_weapons.h)
@@ -220,6 +222,15 @@ inline int32_t ChargeDrain(int32_t loaded, int32_t level) {
 // `colour_blend` at 0x821767D0, by charge x 50); the Slow Gun blends towards this
 // colour instead (0xRRGGBBAA).
 inline uint32_t g_charge_colour = 0x9030FF7F;
+// That blend hardly shows on Chronos's dark metal, so our code draws light over the held gun too
+// (main.cpp PdSlowGunRender): it fills the violet core from the drum to the muzzle, and motes are
+// drawn into the barrel, slower and slower: at a full charge they stand still in the air.
+// Places in the gun's own mesh units (chronos_model.py: BORE, MUZZLE; its middle is x = 0):
+constexpr pd::player::Vec kGunBodyOrigin{0.0f, -1.64f, -19.42f};  // joint 33 in the Magnum's mesh
+constexpr float kGunBore = 1.9f, kGunDrumZ = -9.0f, kGunMuzzleZ = 13.0f;
+constexpr float kMaxCharge = 5.0f;
+inline float g_shown_charge = 0.0f;  // 0-5: follows the charge up at once, and fades after the shot
+inline float g_mote_clock = 0.0f;    // runs slower the fuller the charge
 
 // ---- Tracers ------------------------------------------------------------------------------
 //

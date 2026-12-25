@@ -1,4 +1,5 @@
-// Perfect Dark XBLA PC Recomp - the Chameleon.
+// Perfect Dark XBLA PC Recomp - the Chameleon, which players see as the "Stalker" (renamed
+// 2026-12-26; the code, the pd_cham_* settings and the files keep the old name).
 //
 // A stealth gun: while you hold it you are cloaked and see the arena in X-ray, and its
 // shots go through walls.

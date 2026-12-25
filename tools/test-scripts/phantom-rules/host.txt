@@ -18,7 +18,7 @@ cvar pd_phantom_applier_kills false
 cvar pd_phantom_pass_doors false
 cvar pd_phantom_step 260
 cvar pd_phantom_step_cooldown 6.5
-cvar pd_phantom_orb_speed 900
+cvar pd_phantom_shot_speed 900
 cvar pd_phantom_wall_sight false
 cvar pd_phantom_ghost_view slayer
 waitplayers {players} 120

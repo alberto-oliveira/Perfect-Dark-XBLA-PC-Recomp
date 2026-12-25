@@ -1,0 +1,6 @@
+# Scenario "phantom-reload", client: there because a match needs two. Runs after lobby-client.txt.
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal done 1 90
+log phantom-reload client: END

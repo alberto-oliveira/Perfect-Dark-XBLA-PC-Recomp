@@ -95,6 +95,8 @@ void PdDroneReplaceBlast(PPCContext& ctx, uint8_t* base, PPCRegister& pos, PPCRe
 void PdShotCreated(PPCContext& ctx, uint8_t* base);
 uint32_t PdRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdDartGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
+uint32_t PdPhantomGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
+uint32_t PdSlowGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 double PdCustomPower(const uint8_t* base, uint32_t gset, double damage);
 double PdSnipeDamage(const uint8_t* base, uint32_t gset, uint32_t hitpart, uint32_t* damage_shield, double damage);
 double PdSnipeShotSpread(const uint8_t* base, uint32_t player, double spread);
@@ -1320,15 +1322,6 @@ void PdHookBeamColour(PPCRegister& r25, PPCRegister& r29, PPCRegister& f29) {
     f29.f64 = f29.f64 * 0.01;
     return;
   }
-  // A Phantom orb's ray (pd_phantom.h, "The ray"): the Phantom's cyan, opaque, and wide.
-  if (pd::phantom::IsRay(r29.u32)) {
-    base[r25.u32] = uint8_t(pd::phantom::kRayColour >> 16);
-    base[r25.u32 + 1] = uint8_t(pd::phantom::kRayColour >> 8);
-    base[r25.u32 + 2] = uint8_t(pd::phantom::kRayColour);
-    base[r25.u32 + 3] = 0xFF;
-    f29.f64 = f29.f64 * double(pd::phantom::g_ray_width) / 100.0;
-    return;
-  }
   // Exorcise's tracer: the Phantom's cyan, opaque, pd_phantom_exorcise_width.
   if (pd::phantom::IsTracer(r29.u32)) {
     base[r25.u32] = uint8_t(pd::phantom::kTracerColour >> 16);
@@ -1369,8 +1362,13 @@ void PdHookShredAsShotgun(PPCRegister& weapon) {
 // The player's render (sub_820FC6E0) after the crossbow bolt trails (r3 = the
 // display list): the custom weapons' bolts and beams are drawn into it.
 void PdHookRenderBeams(PPCRegister& r3) { r3.u64 = PdRenderBeams(HookContext(), HookBase(), r3.u32); }
-// ... and just after the gun renderer: the Charge Dart Rifle's sparks and glow, over the gun.
-void PdHookRenderOnGun(PPCRegister& r3) { r3.u64 = PdDartGunRender(HookContext(), HookBase(), r3.u32); }
+// ... and just after the gun renderer: the Charge Dart Rifle's sparks and glow, the light on the
+// Phantom's ribs and Chronos's charge, over the gun.
+void PdHookRenderOnGun(PPCRegister& r3) {
+  r3.u64 = PdDartGunRender(HookContext(), HookBase(), r3.u32);
+  r3.u64 = PdPhantomGunRender(HookContext(), HookBase(), r3.u32);
+  r3.u64 = PdSlowGunRender(HookContext(), HookBase(), r3.u32);
+}
 
 // chr_damage's entry (sub_82128200; r3 chr, f1 damage, r6 gset, r7 the attacker's prop):
 // a custom weapon's hit is scaled by its power (main.cpp PdCustomPower), and a hit on a

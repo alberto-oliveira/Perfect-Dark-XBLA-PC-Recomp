@@ -1,0 +1,43 @@
+# Scenario "phantom-spirit", client: beside the shot's line, looking across it, then its target.
+# Runs after lobby-client.txt.
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 5000
+tp -780 -600 820
+look 180 0
+wait 800
+signal placed
+waitsignal slow 1 60
+wait 350
+shot ps-side1
+wait 200
+shot ps-side2
+wait 200
+shot ps-side3
+wait 200
+shot ps-side4
+wait 200
+shot ps-side5
+wait 200
+shot ps-side6
+waitsignal fast 1 60
+wait 100
+shot ps-fside1
+wait 30
+shot ps-fside2
+wait 30
+shot ps-fside3
+waitsignal target 1 60
+tp -850 -600 602
+face Zqhost
+wait 500
+signal there
+wait 550
+shot ps-coming1
+wait 60
+shot ps-coming2
+wait 60
+shot ps-coming3
+waitsignal done 1 60
+log phantom-spirit client: END
