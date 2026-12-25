@@ -1,0 +1,95 @@
+# Scenario "phantom-spirit" (2 copies, -ExtraArgs pd_file_override): the Phantom's shot. The host
+# fires along -x: slowly past the client, who stands beside the line (pictures from behind and from
+# the side), at a wall (the burst), then at full speed at a wall (1800 and
+# 3000), at a door and at the client (3000).
+# Read: "[phantom] orb" lines (it hit no one / it stuck in its victim) at both speeds, on both
+# copies, and the pictures. Runs after lobby-host.txt.
+cvar pd_temp_visuals_log true
+cvar pd_phantom_shot_speed 400
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+give 0x43
+equip 0x43
+wait 2500
+waitsignal placed 1 60
+tp -423 -600 603
+look 90 0
+wait 1500
+log phantom-spirit: slow, past the client
+signal slow
+trig 0 255 60
+wait 350
+shot ps-behind1
+wait 300
+shot ps-behind2
+wait 400
+shot ps-behind3
+wait 400
+shot ps-behind4
+wait 5000
+log phantom-spirit: 1800 at a wall
+cvar pd_phantom_shot_speed 1800
+wait 300
+signal fast
+trig 0 255 60
+wait 120
+shot ps-fast1
+wait 60
+shot ps-fast2
+wait 60
+shot ps-fast3
+wait 60
+shot ps-fast4
+wait 60
+shot ps-fast5
+wait 60
+shot ps-fast6
+wait 60
+shot ps-fast7
+wait 60
+shot ps-fast8
+wait 4000
+log phantom-spirit: 3000 at a wall
+cvar pd_phantom_shot_speed 3000
+wait 300
+trig 0 255 60
+wait 4500
+log phantom-spirit: 3000 at the door behind
+give 0x43
+equip 0x43
+tp -850 -600 602
+look 261 0
+wait 3500
+trig 0 255 60
+wait 200
+shot ps-door1
+wait 60
+shot ps-door2
+wait 60
+shot ps-door3
+wait 3000
+tp -423 -600 603
+look 90 0
+give 0x43
+wait 3500                    # it reloads first
+signal target
+waitsignal there 1 30
+aimat Zqclient -40
+wait 400
+log phantom-spirit: 3000 at the client
+trig 0 255 60
+wait 200
+shot ps-hit1
+wait 60
+shot ps-hit2
+wait 60
+shot ps-hit3
+wait 2500
+pos hit
+signal done
+wait 1500
+log phantom-spirit: END

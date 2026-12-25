@@ -203,6 +203,15 @@ This file describes the workflow for perfect dark modding using Claude Code. Som
 - Before a run, Claude checks the `perfect_dark` processes' start times and closes only its own copies (I may be playing).
 - Done 2026-12-25: hands-on tests OK, cleanup (TEMP_DART to `tools/debug-bank/charge-dart.cpp`, its scenarios to `tools/debug-bank/charge-dart-scenarios/`) and PR to `dev`.
 
+## Weapon visuals (2026-12-26)
+
+- Plan: `docs/plans/weapon-visuals.md`, branch `weapon-visuals` from `dev`, worked on in the second PC's git worktree `D:\Workspace\git\pd-wt` (host `pd-wt\out\build\win-amd64-release`, clients given with `-Clients D:\Workspace\pd-clients\pd-wt-client,D:\Workspace\pd-clients\pd-wt-client-2`), because the Riposte isn't merged yet: no edit or commit in the main clone.
+- New models made from scratch for three older weapons, and a new shot for the Phantom: Chronos ("Stasis"), the Chameleon (skeleton stealth pistol, judged in X-ray), the Phantom ("Soul cage" and a spirit instead of the missile, 1800 units a second). How they play doesn't change otherwise.
+- The `game` folder is shared with the main clone. The three guns' files from before are in `D:\Workspace\pd-models\backup-weapon-visuals\`.
+- Same testing rules as the Charge Dart Rifle: Claude builds, runs test copies and scripted scenarios without asking, commits each step once its scripted test passes, and goes through the steps without waiting for me. My hands-on comes at the end, before cleanup and the PR.
+- That PC has 6 GB of RAM: 2 copies, 3 build jobs, no build or bake while copies run.
+- Before a run, Claude checks the `perfect_dark` processes' start times and closes only its own copies (the main clone shares the addresses).
+
 ## Ground-rules
 
 - While this project has been forked from another repository, this project is personal and UNDER NO CIRCUMSTANCES you should do anything that affects the project it has been forked from

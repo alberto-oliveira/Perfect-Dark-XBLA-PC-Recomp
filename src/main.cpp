@@ -2754,7 +2754,8 @@ void PdShotCreated(PPCContext& ctx, uint8_t* base) {
 
 // The Phantom's orbs' rays ("The Phantom" below), the drones' fire ("The drone") and
 // Gemini's cords, shots and shocks ("Gemini").
-uint32_t PdPhantomRenderRays(PPCContext& ctx, uint8_t* base, uint32_t gdl);
+void PhantomSpiritsTick(const uint8_t* base, float dt60);
+uint32_t PdPhantomRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdDroneRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdGeminiRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdDartRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
@@ -2764,7 +2765,7 @@ uint32_t PdDartRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 // it. Returns the display list.
 uint32_t PdRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   gdl = PdShredRender(ctx, base, gdl);
-  gdl = PdPhantomRenderRays(ctx, base, gdl);
+  gdl = PdPhantomRender(ctx, base, gdl);
   gdl = PdDroneRenderBeams(ctx, base, gdl);
   gdl = PdDartRender(ctx, base, gdl);
   return PdGeminiRender(ctx, base, gdl);
@@ -5663,7 +5664,7 @@ REXCVAR_DEFINE_INT32(pd_phantom_step, 200, "PerfectDark",
                      "Phantom: how far the ghost's phase step goes (its function button), units; 0 = none");
 REXCVAR_DEFINE_DOUBLE(pd_phantom_step_cooldown, 4.0, "PerfectDark", "Phantom: seconds between phase steps");
 REXCVAR_DEFINE_BOOL(pd_phantom_wall_sight, true, "PerfectDark", "Phantom: the ghost sees the others through walls");
-REXCVAR_DEFINE_INT32(pd_phantom_orb_speed, 700, "PerfectDark",
+REXCVAR_DEFINE_INT32(pd_phantom_shot_speed, 1800, "PerfectDark",
                      "Phantom: how fast a Haunt orb flies, units a second (straight; the remote mine's throw: 1300)");
 REXCVAR_DEFINE_STRING(pd_phantom_ghost_view, "xray", "PerfectDark",
                       "Phantom: how the ghost sees: xray (in cyan), slayer (the Slayer rocket's picture, in cyan) or "
@@ -5672,9 +5673,13 @@ REXCVAR_DEFINE_INT32(pd_phantom_xray_range, 1000, "PerfectDark",
                      "Phantom: how far the ghost's X-ray sees through walls, units (this PC; the Chameleon's: 2000)");
 REXCVAR_DEFINE_INT32(pd_phantom_exorcise_width, 200, "PerfectDark",
                      "Phantom: the width of Exorcise's cyan tracer, % of the Laser's beam (this PC)");
-REXCVAR_DEFINE_INT32(pd_phantom_ray_length, 300, "PerfectDark", "Phantom: the length of an orb's ray, units (this PC)");
-REXCVAR_DEFINE_INT32(pd_phantom_ray_width, 250, "PerfectDark",
-                     "Phantom: the width of an orb's ray, % of the Laser's beam (this PC)");
+REXCVAR_DEFINE_INT32(pd_phantom_spirit_length, 600, "PerfectDark",
+                     "Phantom: how long the ribbons behind its shot are, units (this PC)");
+REXCVAR_DEFINE_INT32(pd_phantom_spirit_size, 100, "PerfectDark", "Phantom: how big its shot looks, % (this PC)");
+// TEMP_VISUALS: logs the capsule in the hand and in the chamber.
+REXCVAR_DEFINE_BOOL(pd_temp_visuals_log, false, "PerfectDark", "TEMP: logs the Phantom's capsule");
+// TEMP_VISUALS: a Chameleon holder without the cloak and the X-ray view, to see its model.
+REXCVAR_DEFINE_BOOL(pd_temp_visuals_plain, false, "PerfectDark", "TEMP: no cloak or X-ray for the Chameleon");
 
 namespace {
 
@@ -5696,7 +5701,7 @@ pd::phantom::Rules PdPhantomOwnRules() {
   r.step = std::clamp(REXCVAR_GET(pd_phantom_step), 0, 600);
   r.step_cooldown = float(std::clamp(REXCVAR_GET(pd_phantom_step_cooldown), 0.5, 60.0));
   r.wall_sight = REXCVAR_GET(pd_phantom_wall_sight);
-  r.orb_speed = std::clamp(REXCVAR_GET(pd_phantom_orb_speed), 200, 3000);
+  r.shot_speed = std::clamp(REXCVAR_GET(pd_phantom_shot_speed), 200, 3000);
   const std::string view = REXCVAR_GET(pd_phantom_ghost_view);
   r.view = view == "off" ? 0 : view == "slayer" ? 1 : 2;  // anything else: xray
   return r;
@@ -5708,7 +5713,7 @@ void PdPhantomLogRules(const char* who, const pd::phantom::Rules& r) {
               "wall sight {}, orbs at {}/s, view {}",
               who, r.time, r.souls, r.soul_time, r.speed, r.punch_damage, r.punch_range, r.punch_blast, r.cloak, r.shield,
               r.pickup_orbs, r.applier_kills ? "on" : "off", r.pass_doors ? "on" : "off", r.step, r.step_cooldown,
-              r.wall_sight ? "on" : "off", r.orb_speed, r.view == 0 ? "off" : r.view == 1 ? "slayer" : "xray");
+              r.wall_sight ? "on" : "off", r.shot_speed, r.view == 0 ? "off" : r.view == 1 ? "slayer" : "xray");
 }
 
 // The host sends its rules; a joined PC uses the host's (as the other custom weapons).
@@ -5720,9 +5725,9 @@ void PdPhantomRulesFrame() {
   namespace netplay = rex::kernel::xam::netplay;
   namespace ph = pd::phantom;
   const ph::Rules own = PdPhantomOwnRules();
-  // This PC's own look of the rays.
-  ph::g_ray_length = float(std::clamp(REXCVAR_GET(pd_phantom_ray_length), 20, 2000));
-  ph::g_ray_width = std::clamp(REXCVAR_GET(pd_phantom_ray_width), 50, 2000);
+  // This PC's own look of the spirits.
+  ph::g_spirit_length = float(std::clamp(REXCVAR_GET(pd_phantom_spirit_length), 50, 2000));
+  ph::g_spirit_size = float(std::clamp(REXCVAR_GET(pd_phantom_spirit_size), 25, 300)) / 100.0f;
   // The ghost's view is a rule: the one in force (the host's online; set at the end of the last frame's call).
   ph::g_ghost_view = ph::GhostView(ph::g_rules.view);
   ph::g_xray_range = std::clamp(REXCVAR_GET(pd_phantom_xray_range), 200, 20000);
@@ -5927,9 +5932,6 @@ void PdPhantomFrame(uint8_t* base) {
     // a stuck object to its surface would show; its burst comes as it is popped.
     if (o.hit || o.still_frames >= 2 || ph::StuckIn(base, o)) {
       pl::StoreU32(base, o.obj + ph::kObjFlags2, pl::LoadU32(base, o.obj + ph::kObjFlags2) | ph::kObjFlag2Invisible);
-    } else if (ph::g_orb_model && o.still_frames == 0) {
-      const uint32_t proj = pl::LoadU32(base, o.obj + ph::kObjProjectile);
-      if (proj) ph::PointAlong(base, o.obj, pl::LoadVec(base, proj + ph::kProjSpeed));  // nose first
     }
     // Stuck in someone: every PC notes who would be their applier.
     const uint32_t stuck = ph::StuckIn(base, o);
@@ -5937,6 +5939,8 @@ void PdPhantomFrame(uint8_t* base) {
     if (victim >= 0 && victim != o.owner) ph::g_pending_applier[victim] = o.owner;
     ++i;
   }
+
+  PhantomSpiritsTick(base, dt60);
 
   // The HUD: this PC's player's clock and souls, or the other ghost's (this PC's guess), and
   // the marks: the ghost for everyone else; everyone else for the ghost (soul sight).
@@ -5988,8 +5992,8 @@ void PdPhantomOrbMade(uint8_t* base, uint32_t obj) {
   o.start_at = o.last_at;
   // Nobody walks over an orb and takes it (obj_test_for_pickup), as a Swap Mine.
   pl::StoreU32(base, obj + ph::kObjFlags, pl::LoadU32(base, obj + ph::kObjFlags) | ph::kObjFlagUncollectable);
-  // The ray (pd_phantom.h, "The ray"): no gravity (POWERED, for ever, with no push of its own),
-  // and the ball hidden: the ray drawn in its place is the orb.
+  // It flies straight (pd_phantom.h, "The flight"): no gravity (POWERED, for ever, with no push of
+  // its own), and the ball hidden: the spirit is drawn in its place.
   const uint32_t proj = pl::LoadU32(base, obj + ph::kObjProjectile);
   if (proj) {
     pl::StoreU32(base, proj + ph::kProjFlags, pl::LoadU32(base, proj + ph::kProjFlags) | ph::kProjFlagPowered);
@@ -5997,14 +6001,7 @@ void PdPhantomOrbMade(uint8_t* base, uint32_t obj) {
     pl::StoreVec(base, proj + ph::kProjAccel, pl::Vec{0.0f, 0.0f, 0.0f});
     pl::StoreF32(base, proj + ph::kProjMissileYAccel, 0.0f);
   }
-  if (proj && ph::g_orb_model) {
-    // The rocket (pd_phantom.h, PointAlong): no spin, nose first.
-    ph::StopSpin(base, proj);
-    ph::PointAlong(base, obj, pl::LoadVec(base, proj + ph::kProjSpeed));
-  } else {
-    // The remote mine's ball: hidden, only its ray shows.
-    pl::StoreU32(base, obj + ph::kObjFlags2, pl::LoadU32(base, obj + ph::kObjFlags2) | ph::kObjFlag2Invisible);
-  }
+  pl::StoreU32(base, obj + ph::kObjFlags2, pl::LoadU32(base, obj + ph::kObjFlags2) | ph::kObjFlag2Invisible);
   // A simulant's throw (chraction's) is a lob aimed with gravity in mind: it keeps its gravity
   // and speed (the ray follows its arc). Players' fly straight.
   if (proj && o.owner >= 8) {
@@ -6022,6 +6019,12 @@ void PdPhantomOrbMade(uint8_t* base, uint32_t obj) {
     }
   }
   ph::g_orbs.push_back(o);
+  ph::Spirit spirit;
+  spirit.obj = obj;
+  spirit.path.push_back(o.start_at);
+  spirit.shape = o.frame;
+  if (proj) spirit.along = pl::LoadVec(base, proj + ph::kProjSpeed);
+  ph::g_spirits.push_back(std::move(spirit));
   REXLOG_INFO("[phantom] orb {:08X} thrown by {} at {:.1f} {:.1f} {:.1f}", obj, PdSwapName(base, o.owner), o.last_at.x,
               o.last_at.y, o.last_at.z);
 }
@@ -6030,7 +6033,7 @@ void PdPhantomOrbMade(uint8_t* base, uint32_t obj) {
 // r1 its stack, r27 the gset), on the thrower's PC (the others make their copy from its
 // message): a Phantom orb flies straight along the crosshair's line, from the thrower's eye
 // (its prop: the line the aim goes along; from the gun's muzzle the orb would pass beside
-// whoever the crosshair is on), at the rules' speed (pd_phantom.h, "The ray").
+// whoever the crosshair is on), at the rules' speed (pd_phantom.h, "The flight").
 bool PdPhantomThrowVelocity(PPCContext& ctx, uint8_t* base, uint32_t sp, uint32_t gset, pd::player::Vec* velocity) {
   namespace ph = pd::phantom;
   namespace pl = pd::player;
@@ -6073,7 +6076,7 @@ bool PdPhantomThrowVelocity(PPCContext& ctx, uint8_t* base, uint32_t sp, uint32_
   const float dist = std::sqrt(aim.x * aim.x + aim.y * aim.y + aim.z * aim.z);
   // A target this close (a wall in one's face): straight along the aim instead.
   aim = dist > ph::kAimMinDist ? pl::Vec{aim.x / dist, aim.y / dist, aim.z / dist} : dir;
-  const float per60 = float(ph::g_rules.orb_speed) / 60.0f;  // units a 60th of a second
+  const float per60 = float(ph::g_rules.shot_speed) / 60.0f;  // units a 60th of a second
   *velocity = pl::Vec{aim.x * per60, aim.y * per60, aim.z * per60};
   pl::StoreVec(base, sp + ph::kThrowVelocity, *velocity);
   pl::StoreVec(base, sp + ph::kThrowMuzzle, spawn);
@@ -6104,7 +6107,6 @@ void PdPhantomOrbMoved(uint8_t* base, uint32_t obj) {
       if (!o.speed_known) return;
       o.hit = true;
       pl::StoreU32(base, obj + ph::kObjFlags2, pl::LoadU32(base, obj + ph::kObjFlags2) | ph::kObjFlag2Invisible);
-      if (ph::g_orb_model) ph::PointAlong(base, obj, o.speed);
       return;
     }
     const pl::Vec v = pl::LoadVec(base, proj + ph::kProjSpeed);
@@ -6124,56 +6126,37 @@ void PdPhantomOrbMoved(uint8_t* base, uint32_t obj) {
     o.speed = w;
     pl::StoreVec(base, proj + ph::kProjSpeed, pl::Vec{0.0f, 0.0f, 0.0f});
     pl::StoreU32(base, obj + ph::kObjFlags2, pl::LoadU32(base, obj + ph::kObjFlags2) | ph::kObjFlag2Invisible);
-    if (ph::g_orb_model) ph::PointAlong(base, obj, w);
     return;
   }
 }
 
-
-// The player's render, after the Shredder's bolts (PdRenderBeams, r3 = the display list): each
-// live orb in flight is drawn as a ray, a beam of our own from the orb back along its flight
-// (pd_phantom.h, "The ray"). Returns the display list.
-uint32_t PdPhantomRenderRays(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
+// Every frame, once the orbs are up to date: each spirit follows its orb, and ends with it.
+void PhantomSpiritsTick(const uint8_t* base, float dt60) {
   namespace ph = pd::phantom;
   namespace pl = pd::player;
-  if (ph::g_orbs.empty()) return gdl;
-  if (!ph::g_ray_pool) {
-    ph::g_ray_pool = rex::system::kernel_state()->memory()->SystemHeapAlloc(ph::kRayBeams * ph::kRayBeamSize);
-    if (!ph::g_ray_pool) return gdl;
+  ph::g_clock60 += dt60;
+  for (ph::Spirit& s : ph::g_spirits) {
+    if (s.ended60 >= 0.0f) {
+      s.ended60 += dt60;
+      continue;
+    }
+    const ph::Orb* orb = nullptr;
+    for (const ph::Orb& o : ph::g_orbs) {
+      if (o.obj == s.obj) orb = &o;
+    }
+    if (!orb || orb->popped || orb->hit || orb->still_frames >= 2 || ph::StuckIn(base, *orb)) {
+      if (orb && !ph::StuckIn(base, *orb)) s.path.push_back(orb->last_at);
+      s.ended60 = 0.0f;
+      continue;
+    }
+    const pl::Vec last = s.path.back(), at = orb->last_at;
+    const pl::Vec step{at.x - last.x, at.y - last.y, at.z - last.z};
+    if (step.x * step.x + step.y * step.y + step.z * step.z < 1.0f) continue;
+    s.path.push_back(at);
+    s.along = step;
+    if (s.path.size() > 200) s.path.erase(s.path.begin());
   }
-  int used = 0;
-  for (const ph::Orb& o : ph::g_orbs) {
-    if (used >= ph::kRayBeams) break;
-    if (!ph::OrbLive(base, o) || ph::StuckIn(base, o) || o.still_frames > 0) continue;
-    const uint32_t proj = pl::LoadU32(base, o.obj + ph::kObjProjectile);
-    if (!proj) continue;
-    const pl::Vec v = pl::LoadVec(base, proj + ph::kProjSpeed);
-    const float speed = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
-    if (speed < 0.5f) continue;
-    const pl::Vec head = pl::LoadVec(base, o.prop + pl::kPropPos);
-    const pl::Vec flown{head.x - o.start_at.x, head.y - o.start_at.y, head.z - o.start_at.z};
-    const float flown_len = std::sqrt(flown.x * flown.x + flown.y * flown.y + flown.z * flown.z);
-    // The ray never reaches behind where the orb left the gun.
-    const float length = std::min(ph::g_ray_length, flown_len);
-    if (length < 2.0f) continue;
-    const float k = length / speed;
-    const rico::Vec from{head.x - v.x * k, head.y - v.y * k, head.z - v.z * k};
-    const uint32_t beam = ph::RayBeam(used++);
-    RicoBeamCreate(ctx, base, beam, int8_t(rico::kWeaponLaser), from, rico::Vec{head.x, head.y, head.z});
-    // The whole beam at once: its streak as long as the beam, from its start.
-    pl::StoreF32(base, beam + rico::kBeamMaxDist, length);
-    pl::StoreF32(base, beam + rico::kBeamMinDist, length);
-    pl::StoreF32(base, beam + rico::kBeamDist, 0.0f);
-    PPCContext call = ctx;
-    call.r1.u64 = ctx.r1.u32 - 0x600;
-    call.r3.u64 = gdl;
-    call.r4.u64 = beam;
-    call.r5.u64 = 1;  // depth-tested, tested against the depth (beam_render's z-buffer flag)
-    call.r6.u64 = 0;
-    sub_82182A30(call, base);  // beam_render
-    gdl = call.r3.u32;
-  }
-  return gdl;
+  std::erase_if(ph::g_spirits, [](const ph::Spirit& s) { return s.ended60 >= ph::kBurst60; });
 }
 
 // chr_damage's entry (PdHookCustomPower: r3 the chr hit, f1 the damage, r6 the gset, r7 the
@@ -6878,6 +6861,9 @@ void PdCustomInstall(uint8_t* base) {
   pd::sniper::InstallFunctions(base, pd::custom::kWeapons, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
   // The Phantom's Haunt throw and Exorcise shot, and the Wraith Hands' punch.
   pd::phantom::InstallFunctions(base, pd::custom::kWeapons, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
+  if (!pd::phantom::InstallAmmo(base, pd::custom::kWeapons, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); })) {
+    REXLOG_INFO("[phantom] no reload script of its own: the capsule vanishes as it goes in");
+  }
   pd::phantom::InstallImpact(base);  // the orb's harmless cyan burst (explosion type 2)
   // The Drone's Patrol and Guard: copies of the Laptop's deploy throw (pd_drone.h).
   pd::drone::InstallFunctions(base, pd::custom::kWeapons, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
@@ -6903,11 +6889,7 @@ void PdCustomInstall(uint8_t* base) {
   REXLOG_INFO("[gemini] functions: Bind {:08X}, Self-Bind {:08X}", pd::gemini::g_func_bind, pd::gemini::g_func_self);
   REXLOG_INFO("[drone] functions: Deploy {:08X}, Change Mode {:08X}", pd::drone::g_func_deploy, pd::drone::g_func_mode);
   {
-    // The orbs' own model, when make_phantom.py's files are in the override folder.
     const auto& files = pd::fileoverride::Get().files;
-    const bool orb = pd::phantom::InstallOrbModel(
-        base, files.count(pd::phantom::kOrbFile) && files.count(pd::phantom::kOrbMesh));
-    REXLOG_INFO("[phantom] orbs drawn with {}", orb ? "their own model (model 0x1A6 = file 0x293)" : "the remote mine's model");
     // The drone's own look, when make_drone.py's files are in the override folder.
     const bool drone_look = pd::drone::InstallModel(
         base, files.count(pd::drone::kOwnFile) && files.count(pd::drone::kOwnMesh));
@@ -10647,6 +10629,328 @@ uint32_t PdDartGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
       gdl = DartDraw(ctx, base, gdl, tex.spark, DartColour(rgb, alpha), {DartBillboard(at, camera, unit * 7.5f)});
       gdl = DartDraw(ctx, base, gdl, tex.spark, DartColour(0xFFFFFF, alpha * 0.5f), {DartBillboard(at, camera, unit * 3.0f)});
     }
+  }
+  return gdl;
+}
+
+// ---- The Phantom: drawing (pd_phantom.h, "The spirit" and "The capsule") ---------------------
+namespace {
+constexpr float kPi2 = 6.2831853f;
+
+rico::Vec PhantomVec(pd::player::Vec v) { return {v.x, v.y, v.z}; }
+
+// Where a point of the held Phantom's mesh is in the world (DartNoteGun noted the gun).
+rico::Vec PhantomGunPoint(float x, float y, float z) {
+  const DartGun& g = dart_gun;
+  const pd::player::Vec o = pd::phantom::kBodyOrigin;
+  return g.body[3] + (g.body[0] * (x - o.x) + g.body[1] * (y - o.y) + g.body[2] * (z - o.z)) * 10.0f;
+}
+
+// The capsule in the chamber (before the gun is drawn). While the gun is loaded, its joint takes
+// the gun body's rotation and the chamber's place, so it moves with the gun and not with the hand;
+// it is shown while it is loaded, and hidden once it is fired. During a reload, until it counts
+// as loaded, the game's own animation and script have it.
+void PhantomSeatCapsule(PPCContext& ctx, uint8_t* base, uint32_t player) {
+  namespace ph = pd::phantom;
+  namespace pl = pd::player;
+  const uint32_t hand = player + pd::custom::kPlayerHands, model = hand + pd::custom::kHandGunModel;
+  const uint32_t def = pl::LoadU32(base, model + 8), matrices = GuestU32(base, hand + 912);
+  if (!pd::chr::Plausible(def) || !matrices) return;
+  // Another gun's model (a switch is under way) may not have the joint or the part.
+  constexpr uint32_t kDefParts = 8, kDefNumParts = 12, kDefNumMatrices = 14;
+  if (pl::LoadS16(base, def + kDefNumMatrices) <= int(ph::kCapsuleJoint)) return;
+  const uint32_t parts = pl::LoadU32(base, def + kDefParts), count = uint32_t(pl::LoadS16(base, def + kDefNumParts));
+  uint32_t node = 0;  // the part numbers follow the node pointers
+  for (uint32_t i = 0; parts && i < count; ++i) {
+    if (uint16_t(pl::LoadS16(base, parts + count * 4 + i * 2)) == ph::kCapsulePart) node = pl::LoadU32(base, parts + i * 4);
+  }
+  if (!node) return;
+  PPCContext call = ctx;
+  call.r1.u64 = ctx.r1.u32 - 0x800;
+  call.r3.u64 = model;
+  call.r4.u64 = node;
+  sub_8218EF30(call, base);  // model_get_node_rw_data: a toggle's first word is whether it shows
+  const uint32_t shown = call.r3.u32;
+  const bool loaded = int32_t(pl::LoadU32(base, hand + ph::kHandLoadedAmmo)) > 0;
+  const bool reloading = int32_t(pl::LoadU32(base, hand + pd::custom::kHandState)) == pd::custom::kHandStateReload;
+  const uint32_t body = matrices + ph::kBodyJoint * 64, capsule = matrices + ph::kCapsuleJoint * 64;
+  rico::Vec row[4];
+  for (uint32_t r = 0; r < 4; ++r) row[r] = RicoLoadVec(base, body + r * 16);
+  if (REXCVAR_GET(pd_temp_visuals_log) && (reloading || pl::LoadU32(base, pl::kLevelFrames) % 60 == 0)) {  // TEMP_VISUALS
+    // The capsule's middle and its nose's direction, in the gun's own mesh units and axes.
+    rico::Vec c[4];
+    for (uint32_t r = 0; r < 4; ++r) c[r] = RicoLoadVec(base, capsule + r * 16);
+    const auto along_z = ph::kCapsuleMiddle.z - ph::kCapsuleOrigin.z;
+    const rico::Vec from_body = c[3] + c[2] * (along_z * 10.0f) - row[3];
+    const float size = rico::Dot(row[0], row[0]);
+    const auto in_gun = [&](rico::Vec v, float unit) {
+      return rico::Vec{rico::Dot(v, row[0]), rico::Dot(v, row[1]), rico::Dot(v, row[2])} * (1.0f / (size * unit));
+    };
+    const rico::Vec at = in_gun(from_body, 10.0f), nose = in_gun(c[2], 1.0f);
+    REXLOG_INFO("[visuals] capsule: frame {} loaded {} reloading {} shown {} at {:.2f} {:.2f} {:.2f} nose {:.2f} {:.2f} {:.2f}",
+                pl::LoadU32(base, pl::kLevelFrames), loaded, reloading, shown ? pl::LoadU32(base, shown) : 9u,
+                at.x + ph::kBodyOrigin.x, at.y + ph::kBodyOrigin.y, at.z + ph::kBodyOrigin.z, nose.x, nose.y, nose.z);
+    for (uint32_t joint : {34u, 36u}) {  // the chamber's sides: where they are, and where their x axis points
+      const rico::Vec p = in_gun(RicoLoadVec(base, matrices + joint * 64 + 48) - row[3], 10.0f);
+      const rico::Vec x = in_gun(RicoLoadVec(base, matrices + joint * 64), 1.0f);
+      REXLOG_INFO("[visuals] joint {}: at {:.2f} {:.2f} {:.2f} x {:.2f} {:.2f} {:.2f}", joint, p.x + ph::kBodyOrigin.x,
+                  p.y + ph::kBodyOrigin.y, p.z + ph::kBodyOrigin.z, x.x, x.y, x.z);
+    }
+  }
+  if (loaded) {
+    // The joint's place that puts the capsule's middle on the seat.
+    const auto place = [](float seat, float body_at, float middle, float joint) { return (seat - body_at - middle + joint) * 10.0f; };
+    const rico::Vec at = row[3] +
+                         row[0] * place(ph::kSeat.x, ph::kBodyOrigin.x, ph::kCapsuleMiddle.x, ph::kCapsuleOrigin.x) +
+                         row[1] * place(ph::kSeat.y, ph::kBodyOrigin.y, ph::kCapsuleMiddle.y, ph::kCapsuleOrigin.y) +
+                         row[2] * place(ph::kSeat.z, ph::kBodyOrigin.z, ph::kCapsuleMiddle.z, ph::kCapsuleOrigin.z);
+    // Just let go of, it glides there from the hand: `held` is its pose as it counted as loaded, in
+    // the gun's axes (or the turning gun would leave it behind).
+    static rico::Vec held[4];
+    const float size = rico::Dot(row[0], row[0]);
+    const auto in_gun = [&](rico::Vec v) {
+      return rico::Vec{rico::Dot(v, row[0]), rico::Dot(v, row[1]), rico::Dot(v, row[2])} * (1.0f / size);
+    };
+    if (ph::g_loaded60 <= 0.0f) {
+      for (uint32_t r = 0; r < 3; ++r) held[r] = in_gun(RicoLoadVec(base, capsule + r * 16));
+      held[3] = in_gun(RicoLoadVec(base, capsule + 48) - at);
+    }
+    const float left = reloading ? std::max(0.0f, 1.0f - ph::g_loaded60 / ph::kSettle60) : 0.0f;
+    const rico::Vec seated[4] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {0, 0, 0}};
+    for (uint32_t r = 0; r < 4; ++r) {
+      rico::Vec v = seated[r] + (held[r] - seated[r]) * (left * left);
+      if (r < 3) v = pd::shredder::Unit(v);
+      v = row[0] * v.x + row[1] * v.y + row[2] * v.z;
+      RicoStoreVec(base, capsule + r * 16, r < 3 ? v : at + v);
+    }
+  }
+  if (shown && (loaded || !reloading)) pl::StoreU32(base, shown, loaded ? 1 : 0);
+}
+
+struct PhantomTextures {
+  uint32_t ribbon = 0, soul = 0;
+};
+// Descriptions of our two white textures (make_phantom.py), like the Laser's glow, which stands
+// in for them without our files (as DartTexturesFor).
+PhantomTextures PhantomTexturesFor(uint8_t* base) {
+  namespace pl = pd::player;
+  static uint32_t configs = 0;
+  if (!configs) configs = rex::system::kernel_state()->memory()->SystemHeapAlloc(2 * 12);
+  const uint32_t glow = pl::LoadU32(base, 0x82649990);
+  if (!configs || !glow) return {};
+  const auto& slots = pd::fileoverride::Get().texture_slots;
+  const uint32_t numbers[2] = {pd::phantom::kTexRibbon, pd::phantom::kTexSoul};
+  for (uint32_t i = 0; i < 2; ++i) {
+    std::memcpy(base + configs + i * 12, base + glow, 12);
+    if (slots.count(numbers[i])) pl::StoreU32(base, configs + i * 12, numbers[i]);
+  }
+  return {configs, configs + 12};
+}
+
+// One point of a ribbon: where it is, half its width there, and how solid it is.
+struct RibbonPoint {
+  rico::Vec at;
+  float width, alpha;
+};
+
+// Puts `steps` pieces between every two points, on a smooth curve through them (Catmull-Rom), so a
+// ribbon seen from close by has no corners.
+std::vector<RibbonPoint> PhantomSmooth(const std::vector<RibbonPoint>& r, int steps) {
+  std::vector<RibbonPoint> out;
+  for (size_t i = 0; i + 1 < r.size(); ++i) {
+    const rico::Vec a = r[i ? i - 1 : 0].at, b = r[i].at, c = r[i + 1].at, d = r[std::min(i + 2, r.size() - 1)].at;
+    for (int k = 0; k < steps; ++k) {
+      const float t = float(k) / float(steps), t2 = t * t, t3 = t2 * t;
+      const rico::Vec at = a * (-0.5f * t3 + t2 - 0.5f * t) + b * (1.5f * t3 - 2.5f * t2 + 1.0f) +
+                           c * (-1.5f * t3 + 2.0f * t2 + 0.5f * t) + d * (0.5f * t3 - 0.5f * t2);
+      out.push_back({at, r[i].width + (r[i + 1].width - r[i].width) * t, r[i].alpha + (r[i + 1].alpha - r[i].alpha) * t});
+    }
+  }
+  if (!r.empty()) out.push_back(r.back());
+  return out;
+}
+
+// Draws ribbons that face the camera. A draw has one colour, so the pieces are gathered by how
+// solid they are, in kFades steps: not too many draws, and a fade without visible steps.
+uint32_t PhantomRibbons(PPCContext& ctx, uint8_t* base, uint32_t gdl, uint32_t texture, rico::Vec camera, uint32_t rgb,
+                        const std::vector<std::vector<RibbonPoint>>& ribbons) {
+  namespace sh = pd::shredder;
+  constexpr int kSteps = 3, kFades = 24;
+  std::vector<ShredQuad> by_alpha[kFades];
+  for (const auto& rough : ribbons) {
+    const std::vector<RibbonPoint> r = PhantomSmooth(rough, kSteps);
+    std::vector<rico::Vec> side(r.size());
+    for (size_t i = 0; i < r.size(); ++i) {
+      const rico::Vec along = r[std::min(i + 1, r.size() - 1)].at - r[i ? i - 1 : 0].at;
+      side[i] = sh::Unit(sh::Cross(along, camera - r[i].at)) * r[i].width;
+    }
+    for (size_t i = 0; i + 1 < r.size(); ++i) {
+      const int solid = int((r[i].alpha + r[i + 1].alpha) * 0.5f * kFades + 0.5f);
+      if (solid < 1) continue;
+      ShredQuad q;
+      q.corner[0] = r[i].at + side[i];
+      q.corner[1] = r[i].at - side[i];
+      q.corner[2] = r[i + 1].at + side[i + 1];
+      q.corner[3] = r[i + 1].at - side[i + 1];
+      // The texture's smoke runs down and up along the ribbon in turn, so the pieces join. It
+      // stays clear of the texture's ends, where the filter would mix in the other end.
+      constexpr int kRun = 4 * kSteps;  // pieces from one end of the texture to the other
+      for (int k = 0; k < 4; ++k) {
+        const int n = int(i % (2 * kRun)) + (k >> 1);
+        q.s[k] = k & 1 ? 1.0f : 0.0f;
+        q.t[k] = 0.03f + 0.94f * float(n <= kRun ? n : 2 * kRun - n) / float(kRun);
+      }
+      by_alpha[std::min(solid, kFades) - 1].push_back(q);
+    }
+  }
+  for (int i = 0; i < kFades; ++i) {
+    if (!by_alpha[i].empty()) gdl = DartDraw(ctx, base, gdl, texture, DartColour(rgb, float(i + 1) / float(kFades)), by_alpha[i]);
+  }
+  return gdl;
+}
+
+// Things right at the camera would fill the screen: they fade out from 260 units to 60.
+float PhantomNearFade(rico::Vec at, rico::Vec camera) {
+  return std::clamp((rico::Length(at - camera) - 60.0f) / 200.0f, 0.0f, 1.0f);
+}
+
+// A spirit: its ribbons, its head, and at its end the burst.
+uint32_t PhantomDrawSpirit(PPCContext& ctx, uint8_t* base, uint32_t gdl, const PhantomTextures& tex, rico::Vec camera,
+                           const pd::phantom::Spirit& s, rico::Vec head) {
+  namespace ph = pd::phantom;
+  namespace sh = pd::shredder;
+  const float size = ph::g_spirit_size, clock = ph::g_clock60;
+  const bool flying = s.ended60 < 0.0f;
+  const float age = flying ? 0.0f : s.ended60 / ph::kBurst60;  // of the burst, 0 to 1
+  rico::Vec along = PhantomVec(s.along), u, v;
+  along = rico::Length(along) > 0.001f ? sh::Unit(along) : rico::Vec{0.0f, 0.0f, 1.0f};
+  sh::Across(along, &u, &v);
+
+  // Points every 30 units back along the way it came.
+  std::vector<rico::Vec> way{head};
+  std::vector<float> back{0.0f};
+  constexpr float kStep = 30.0f;
+  float walked = 0.0f, next = kStep;
+  rico::Vec at = head;
+  for (size_t i = s.path.size(); i-- > 0 && walked < ph::g_spirit_length;) {
+    const rico::Vec to = PhantomVec(s.path[i]);
+    const float piece = rico::Length(to - at);
+    while (piece > 0.01f && next <= walked + piece && next <= ph::g_spirit_length) {
+      way.push_back(at + (to - at) * ((next - walked) / piece));
+      back.push_back(next);
+      next += kStep;
+    }
+    walked += piece;
+    at = to;
+  }
+
+  // Five ribbons wind round that way, further from it and wider the further back they are.
+  std::vector<std::vector<RibbonPoint>> smoke, cores;
+  for (int k = 0; k < 5 && way.size() > 1; ++k) {
+    const float own = pd::dart::Noise(s.shape, uint32_t(k), 7u), turn = k & 1 ? -1.0f : 1.0f;
+    std::vector<RibbonPoint> ribbon, core;
+    for (size_t i = 0; i < way.size(); ++i) {
+      const float t = back[i] / ph::g_spirit_length;  // 0 at the head, 1 at the end
+      const float angle = kPi2 * (float(k) / 5.0f + own * 0.15f) + turn * (back[i] * 0.011f - clock * 0.07f);
+      const float sway = 0.75f + 0.25f * std::sin(back[i] * 0.024f + clock * 0.09f + own * 9.0f);
+      const float off = size * (2.0f + 30.0f * std::pow(t, 0.7f) + 14.0f * age) * sway;
+      const rico::Vec p = way[i] + u * (std::cos(angle) * off) + v * (std::sin(angle) * off) + rico::Vec{0.0f, 14.0f * size * t, 0.0f};
+      const float fade = std::pow(1.0f - t, 1.3f) * (1.0f - age) * (1.0f - age) * PhantomNearFade(p, camera);
+      ribbon.push_back({p, size * (5.0f + 13.0f * t), fade * 0.75f});
+      core.push_back({p, size * (2.2f + 2.0f * t), fade * std::max(0.0f, 1.0f - 2.0f * t)});
+    }
+    smoke.push_back(std::move(ribbon));
+    cores.push_back(std::move(core));
+  }
+
+  if (!flying) {
+    // The burst: wisps that curl away from the place, mostly back the way the spirit came.
+    for (int k = 0; k < 11; ++k) {
+      const float n1 = pd::dart::Noise(s.shape, uint32_t(k), 21u), n2 = pd::dart::Noise(s.shape, uint32_t(k), 22u);
+      const float angle = kPi2 * (float(k) + 0.6f * n1) / 11.0f;
+      const rico::Vec out = u * std::cos(angle) + v * std::sin(angle), curl = sh::Cross(along, out);
+      const float reach = size * (70.0f + 70.0f * n2) * (1.0f - (1.0f - age) * (1.0f - age));
+      std::vector<RibbonPoint> wisp;
+      for (int i = 0; i <= 8; ++i) {
+        const float t = float(i) / 8.0f, r = reach * (0.35f * age + (1.0f - 0.35f * age) * t);
+        const rico::Vec p = head + out * r + curl * (std::sin(t * 4.0f + n1 * 6.0f) * 16.0f * size * t) -
+                            along * (r * (0.25f + 0.5f * n1)) + rico::Vec{0.0f, 22.0f * age * t, 0.0f};
+        const float fade = (1.0f - age) * std::sin(3.1415927f * std::clamp(0.12f + 0.88f * t, 0.0f, 1.0f)) * PhantomNearFade(p, camera);
+        wisp.push_back({p, size * 9.0f * (1.0f - 0.6f * t), fade});
+      }
+      smoke.push_back(std::move(wisp));
+    }
+  }
+  gdl = PhantomRibbons(ctx, base, gdl, tex.ribbon, camera, ph::kSpiritColour, smoke);
+  gdl = PhantomRibbons(ctx, base, gdl, tex.ribbon, camera, 0xE8FFFF, cores);
+
+  // The head: a glow and a white-hot heart that beat a little; at the end a flash.
+  const float beat = 1.0f + 0.10f * std::sin(clock * 0.5f);
+  const float fade = PhantomNearFade(head, camera) * (flying ? 1.0f : std::max(0.0f, 1.0f - 2.5f * age));
+  const float big = size * beat * (flying ? 1.0f : 1.0f + 4.0f * age);
+  if (fade > 0.02f) {
+    gdl = DartDraw(ctx, base, gdl, tex.soul, DartColour(ph::kSpiritColour, fade), {DartBillboard(head, camera, 34.0f * big, clock * 0.03f)});
+    gdl = DartDraw(ctx, base, gdl, tex.soul, DartColour(0xFFFFFF, fade), {DartBillboard(head, camera, 16.0f * big, clock * -0.05f)});
+  }
+  return gdl;
+}
+}  // namespace
+
+// In the player's render (PdRenderBeams), before the gun is drawn: the spirits, the capsule's
+// place, and the soul's light in the chamber (the gun, drawn after it, has its ribs in front).
+uint32_t PdPhantomRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
+  namespace ph = pd::phantom;
+  namespace pl = pd::player;
+  const uint32_t player = pl::LoadU32(base, pl::kGVars + 1188);
+  const bool held = player && player == pl::Player(base, 0) && base[player + rico::kPlayerWeapon] == ph::kWeapon &&
+                    GuestU32(base, player + kPlayerIsDead) == 0;
+  if (held) {
+    PhantomSeatCapsule(ctx, base, player);
+    DartNoteGun(base, player);
+  }
+  if (!player || (!held && ph::g_spirits.empty())) return gdl;
+  const PhantomTextures tex = PhantomTexturesFor(base);
+  if (!tex.ribbon) return gdl;
+  ShredWantTextures(ctx, base, {tex.ribbon, tex.soul, tex.soul});
+  const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
+  for (const ph::Spirit& s : ph::g_spirits) {
+    // Flying: where its orb is now (the path has the frames before this one).
+    rico::Vec head = PhantomVec(s.path.back());
+    for (const ph::Orb& o : ph::g_orbs) {
+      if (s.ended60 < 0.0f && o.obj == s.obj && ph::OrbLive(base, o)) head = RicoLoadVec(base, o.prop + pl::kPropPos);
+    }
+    gdl = PhantomDrawSpirit(ctx, base, gdl, tex, camera, s, head);
+  }
+  const bool loaded = held && int32_t(pl::LoadU32(base, player + pd::custom::kPlayerHands + ph::kHandLoadedAmmo)) > 0;
+  ph::g_loaded60 = loaded ? ph::g_loaded60 + ph::g_dt60 : 0.0f;
+  if (loaded && dart_gun.known) {
+    const rico::Vec soul = PhantomGunPoint(ph::kSeat.x, ph::kSeat.y, ph::kSeat.z);
+    const float unit = dart_gun.unit, beat = 0.85f + 0.15f * std::sin(ph::g_clock60 * 0.08f);
+    gdl = DartDraw(ctx, base, gdl, tex.soul, DartColour(ph::kSpiritColour, 0.6f * beat), {DartBillboard(soul, camera, unit * 11.0f)});
+  }
+  return gdl;
+}
+
+// Right after the game drew the held gun: light on the ribs. It runs from the chamber to the mouth
+// as the capsule goes in, then stays low and breathes.
+uint32_t PdPhantomGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
+  namespace ph = pd::phantom;
+  namespace pl = pd::player;
+  const uint32_t player = pl::LoadU32(base, pl::kGVars + 1188);
+  if (!player || player != pl::Player(base, 0) || base[player + rico::kPlayerWeapon] != ph::kWeapon) return gdl;
+  if (GuestU32(base, player + kPlayerIsDead) != 0 || !dart_gun.known || ph::g_loaded60 <= 0.0f) return gdl;
+  const PhantomTextures tex = PhantomTexturesFor(base);
+  if (!tex.soul) return gdl;
+  const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
+  constexpr int kLights = 6;
+  for (int i = 0; i < kLights; ++i) {
+    const float t = float(i) / float(kLights - 1);
+    const float since = ph::g_loaded60 / 7.0f - float(i);  // each a little after the one before it
+    if (since <= 0.0f) break;
+    const float flash = std::max(0.0f, 1.0f - since / 4.0f);
+    const float bright = 0.10f + 0.04f * std::sin(ph::g_clock60 * 0.07f - t * 4.0f) + 0.35f * flash;
+    const rico::Vec at = PhantomGunPoint(ph::kSeat.x, ph::kSeat.y, ph::kSeat.z + 24.0f * t);
+    gdl = DartDraw(ctx, base, gdl, tex.soul, DartColour(ph::kSpiritColour, bright), {DartBillboard(at, camera, dart_gun.unit * (7.0f + 3.0f * flash))});
   }
   return gdl;
 }
