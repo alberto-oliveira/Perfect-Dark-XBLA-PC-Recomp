@@ -49,8 +49,6 @@ gun file_0281.bin
 gun file_0282.bin
 gun tex_0D07.bin
 gun tex_0D07.hdr
-gun tex_0D08.bin
-gun tex_0D08.hdr
 gun tex_0D09.bin
 gun tex_0D09.hdr
 gun tex_0D0A.bin
@@ -63,8 +61,6 @@ gun file_0285.bin
 gun file_0286.bin
 gun tex_0D0B.bin
 gun tex_0D0B.hdr
-gun tex_0D0C.bin
-gun tex_0D0C.hdr
 
 # Swap Mine (make_swapmine.py)
 gun file_0287.bin
@@ -91,18 +87,12 @@ gun file_028F.bin
 gun file_0290.bin
 gun file_0291.bin
 gun file_0292.bin
-gun file_0293.bin
-gun file_0294.bin
 gun file_0295.bin
 gun file_0296.bin
 gun file_0297.bin
 gun file_0298.bin
 gun tex_0D13.bin
 gun tex_0D13.hdr
-gun tex_0D14.bin
-gun tex_0D14.hdr
-gun tex_0D15.bin
-gun tex_0D15.hdr
 gun tex_0D16.bin
 gun tex_0D16.hdr
 gun tex_0D17.bin
@@ -208,6 +198,10 @@ gun tex_0D82.bin
 gun tex_0D82.hdr
 gun tex_0D83.bin
 gun tex_0D83.hdr
+gun tex_0D8A.bin
+gun tex_0D8A.hdr
+gun tex_0D8B.bin
+gun tex_0D8B.hdr
 
 # Drone: the drone (the CamSpy repainted), the launcher (the Slayer in its colours) and the
 # detonator (make_drone.py)

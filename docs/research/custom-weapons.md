@@ -1376,6 +1376,21 @@ instead, with its own range. Textured see-through walls were a NO-GO (probe P3).
 0xF7E). Taken: files 0x28F-0x298, model numbers 0x1A2/0x1A4/0x1A6, texture slots 0xD13-0xD17
 and 0xD50-0xD83 (without 0xD72, 0xD74).
 
+## New looks: Chronos, the Chameleon, the Phantom (branch weapon-visuals, 2026-12-26)
+
+Plan: `docs/plans/weapon-visuals.md`. Scripts: `tools/models/blender/{gun_kit,chronos_model,
+chameleon_model,phantom_model}.py`, `tools/models/gun_build.py` and each gun's `make_*.py`.
+
+| What | Found |
+|---|---|
+| Groups are not sub-meshes | An object's `g<N>` is the N64 file's display-list group. Falcon (mesh 0x9E5): 0 gun (bone 33, slide 37), 1 magazine (38), 2 the one in the left hand (41), 3 the scope (40, shown only by the scoped Falcon), 4 the silencer (33, its sub-mesh is number 7). Magnum (0x9DA): 0 gun (33, hammer 38, drum 34), 1-6 the loose rounds (46). Rocket Launcher (0x9E0): 0 gun (33, chamber sides 34/36), 1 the rocket (37). |
+| Slide and silencer | The Falcon's reload racks the slide with the barrel, but the silencer stays: a tube on bone 33 must run back into the slide, or the silencer floats. |
+| The Rocket Launcher's reload | Script 0x825D0900 shows part 0x28 (the rocket) at frame 24 and hides it at 76. The Phantom has its own copy of the ammo definition and script without the hide (`pd::phantom::InstallAmmo`); `PhantomSeatCapsule` moves the part from the hand to the chamber until the shot. |
+| The chamber's sides | Joints 34/36 turn round the capsule's axis: shut = 45 degrees up from the bind pose, open = 45 down. |
+| The shot | Thrown at 1800 or 3000 units a second it still stops at walls, doors and players. The object is hidden; every PC draws a spirit along its path (ribbons 0xD8A, head 0xD8B). |
+| Ribbons | One draw has one colour, so a fade needs many small pieces in 24 steps, on a curve. A texture that wraps bleeds at t = 0 and 1: stay 3% clear of its ends. |
+| Shine | The game's shine makes dark metal light grey: about 12-14 for dark metal, not 26-30. |
+
 ## Drone (branch drone, 2026-12-20)
 
 Plan: docs/plans/drone.md. Built on the mechanics probes' flying sentry

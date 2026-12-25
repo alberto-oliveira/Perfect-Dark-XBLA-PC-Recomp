@@ -81,6 +81,15 @@ Every model gets at least two texture rounds, and is checked in hand, held by ot
 - `pd_temp_visuals_slow`: a slow spirit, for screenshots.
 - `pd_temp_visuals_plain`: the Chameleon without cloak and X-ray (from `tools/debug-bank/chameleon.cpp`).
 
+## Results (2026-12-26): steps 0-7 done, the user's hands-on is next
+
+- **Capsule:** stays from the reload to the next shot, through turning, looking round and switching weapon.
+- **Spirit:** at 1800 it was stopped by a wall and stuck in a player; at 3000 by a wall, a door and a player. Both PCs agree each time.
+- **Models:** each baked at full size and checked in hand, in the reload and held by the other player. The Phantom was also seen lying on the floor; Chronos and the Chameleon weren't.
+- **Old checks:** `phantom-r1`, `phantom-exorcise` and `phantom-bots` pass by their logs (in `phantom-bots` only the part where simulants throw: the first part needs a debug setting that is gone). `slow-r1` and `cham-r1` were read from pictures, since their debug lines are gone: both guns hit.
+- **Not tested:** dying in the middle of a reload.
+- The scenarios above `visuals-handson` and TEMP_VISUALS go to the debug bank in step 9.
+
 ## Working rules
 
 - As in the last mods: I build, start and close my own copies without asking, go through the steps without waiting, and leave everything that needs you to step 8. Approving this plan approves that.
