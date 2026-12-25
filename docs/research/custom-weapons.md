@@ -1389,7 +1389,8 @@ chameleon_model,phantom_model}.py`, `tools/models/gun_build.py` and each gun's `
 | The chamber's sides | Joints 34/36 turn round the capsule's axis: shut = 45 degrees up from the bind pose, open = 45 down. |
 | The shot | Thrown at 1800 or 3000 units a second it still stops at walls, doors and players. The object is hidden; every PC draws a spirit along its path (ribbons 0xD8A, head 0xD8B). |
 | Ribbons | One draw has one colour, so a fade needs many small pieces in 24 steps, on a curve. A texture that wraps bleeds at t = 0 and 1: stay 3% clear of its ends. |
-| Shine | The game's shine makes dark metal light grey: about 12-14 for dark metal, not 26-30. |
+| Shine | The game's shine makes dark metal light grey: about 12-14 for dark metal, not 26-30; 16-20 when its texture is as dark as the Skedar guns' (sRGB about 40, 53, 59). |
+| Thin lines | Engraved lines break into dashes when baked at 1024. Baking at 2048 and shrinking (`fine` in `gun_kit.make`) keeps them whole. |
 
 ## Drone (branch drone, 2026-12-20)
 

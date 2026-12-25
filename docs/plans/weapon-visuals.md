@@ -88,7 +88,7 @@ Every model gets at least two texture rounds, and is checked in hand, held by ot
 - **Models:** each baked at full size and checked in hand, in the reload and held by the other player. The Phantom was also seen lying on the floor; Chronos and the Chameleon weren't.
 - **Old checks:** `phantom-r1`, `phantom-exorcise` and `phantom-bots` pass by their logs (in `phantom-bots` only the part where simulants throw: the first part needs a debug setting that is gone). `slow-r1` and `cham-r1` were read from pictures, since their debug lines are gone: both guns hit.
 - **Not tested:** dying in the middle of a reload.
-- The scenarios above `visuals-handson` and TEMP_VISUALS go to the debug bank in step 9.
+- Done in step 9: TEMP_VISUALS is in `tools/debug-bank/weapon-visuals.cpp`, the scenarios above `visuals-handson` in `tools/debug-bank/weapon-visuals-scenarios/`.
 
 ## Second round (2026-12-26), after the user's first hands-on
 

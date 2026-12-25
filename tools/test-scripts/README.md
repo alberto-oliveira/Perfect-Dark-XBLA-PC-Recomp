@@ -368,6 +368,10 @@ rules, model, strafing; `dart-third`, the light and beams on a rifle seen in ano
 without) need its debug code back: they are in
 `tools/debug-bank/charge-dart-scenarios/`.
 
+The development scenarios of the 2026-12 looks of Chronos, the Stalker and the Phantom (models, the
+reload's capsule, the spirit, the charge light) used the removed test switches: they are in
+`tools/debug-bank/weapon-visuals-scenarios/`.
+
 The Shredder's development scenarios (shells and functions, reload, bounces, the split, look,
 flash, model, simulants) need its debug code back: they are in
 `tools/debug-bank/shredder-scenarios/`, with the script that compares the PCs' paths. The Carom

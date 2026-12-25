@@ -1499,9 +1499,7 @@ bool PdHookChamSkipWalls(PPCRegister& r1) { return HookBase()[r1.u32 + 328] == p
 bool PdPhantomGhostSees(const uint8_t* base, uint32_t player, pd::phantom::GhostView view) {
   return pd::phantom::g_ghost_view == view && pd::phantom::g_ghost.on && pd::cham::IsLocalPlayer(base, player);
 }
-REXCVAR_DECLARE(bool, pd_temp_visuals_plain);  // TEMP_VISUALS (main.cpp)
 bool PdHookChamXray(PPCRegister& r31) {
-  if (REXCVAR_GET(pd_temp_visuals_plain)) return false;  // TEMP_VISUALS
   return pd::cham::Holds(HookBase(), r31.u32) || PdPhantomGhostSees(HookBase(), r31.u32, pd::phantom::GhostView::kXray);
 }
 
@@ -1567,10 +1565,6 @@ void PdHookChamCloak(PPCRegister& r31) {
   const bool ghost = base[r31.u32 + pd::phantom::kPlayerWeapon] == pd::phantom::kHands && pd::phantom::g_rules.cloak > 0;
   if (!cham::Holds(base, r31.u32) && !camo && !ghost) return;
   const uint32_t at = r31.u32 + cham::kPlayerDevices;
-  if (cham::Holds(base, r31.u32) && REXCVAR_GET(pd_temp_visuals_plain)) {  // TEMP_VISUALS: no cloak
-    pd::player::StoreU32(base, at, pd::player::LoadU32(base, at) & ~uint32_t(cham::kDeviceCloakRcp120));
-    return;
-  }
   pd::player::StoreU32(base, at, pd::player::LoadU32(base, at) | cham::kDeviceCloakRcp120);
 }
 
