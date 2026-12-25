@@ -10,8 +10,11 @@ give 2
 equip 2
 look 180 0
 wait 2500
-face Zqhost
 signal placed-{copy}
+waitsignal here 1 60
+face Zqhost -4
+wait 300
+signal looking
 waitsignal empty 1 60
 wait 200
 shot rl-c-empty

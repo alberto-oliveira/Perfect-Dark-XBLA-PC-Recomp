@@ -1651,6 +1651,7 @@ registers = ["r10"]
 address = 0x82128200
 name = "PdHookCustomPower"
 registers = ["r3", "r6", "r7", "r8", "r9", "f1"]
+return_on_true = true  # a simulant's Riposte stopped the hit (pd_riposte.h)
 
 # ---- The Slow Gun (src/pd_slow.h) -------------------------------------------------------
 # chr_damage sub_82128200 just before it sends a player hit (`bl sub_822ABD68`; r10 =

@@ -2,6 +2,7 @@
 # -ExtraArgs pd_file_override. Every weapon lying around is a Riposte: the simulants fetch it and fight
 # for 60 s. Read the [riposte] lines: who raises the barrier, what it stops, breaks, lances and hits.
 cvar pd_temp_riposte_log true
+cvar pd_riposte_sims 100     # each time they can: more to read in a minute
 pick 825FA258             # Game Settings
 waitmenu 825F9FA4
 pick 58B9                 # Advanced Setup

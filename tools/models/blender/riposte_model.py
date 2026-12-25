@@ -60,6 +60,15 @@ def section(z, wide, low, high, cut, lean=0.0):
 def loft(*sections, closed=True): return rings([section(*s) for s in sections], closed)
 
 
+def seam(sections, z, wide=0.13):
+    """A dark joint round a loft of `sections`, at z along its middle."""
+    for a, b in zip(sections, sections[1:]):
+        if a[0] <= z <= b[0]:
+            t = (z - a[0]) / (b[0] - a[0])
+            w, low, high, cut, lean = (a[k] + (b[k] - a[k]) * t for k in range(1, 6))
+            return loft(*[(z + e * wide / 2, w + 0.025, low - 0.025, high + 0.025, cut, lean) for e in (-1, 1)], closed=False)
+
+
 def blade(a0, a1, steps, sides, centre=(0.0, AXIS)):
     """A piece of a ring round the barrel, from angle a0 to a1 (degrees, 0 = up, 90 = left):
     steps = its outline [(z, radius), ...]."""
@@ -82,7 +91,9 @@ def build(high):
     r = lambda h, l: h if high else l
 
     # The frame everything hangs on: dark metal, seen between the shells.
-    g.add('frame', 'metal', loft((-30.5, 1.9, -5.2, 2.4, 0.7), (-24, 2.2, -5.6, 2.8, 0.8), (-6, 2.2, -5.4, 2.8, 0.8), (17.5, 1.75, -3.4, 2.2, 0.7)), 0.12)
+    g.add('frame', 'metal', loft((-30.5, 1.9, -5.2, 2.4, 0.7), (-24, 2.2, -5.6, 2.8, 0.8), (-11.5, 2.2, -5.5, 2.8, 0.8)), 0.12)
+    g.add('frame', 'metal', loft((-12.0, 1.7, -5.4, -2.5, 0.5), (3.0, 1.7, -5.2, -2.5, 0.5)), 0.10)      # under the window
+    g.add('frame', 'metal', loft((2.4, 2.1, -4.6, 2.7, 0.8), (17.5, 1.75, -3.4, 2.2, 0.7)), 0.12)
 
     # The rear shell: ceramic, from the shoulder to the window; swept, wider in its middle.
     rear = [(-39.2, 1.75, -8.2, 2.0, 0.6, 0.0), (-36.5, 2.15, -8.6, 2.9, 0.8, 0.0), (-31.0, 2.35, -7.6, 3.5, 0.9, 1.0), (-26.5, 2.75, -4.2, 3.9, 1.0, 1.4),
@@ -90,13 +101,24 @@ def build(high):
     g.add('rear', 'ceramic', loft(*rear), 0.16)
     g.add('rear', 'steel', loft((WINDOW[0] - 1.2, 2.55, -2.9, 3.5, 0.9, 1.8), (WINDOW[0] - 0.4, 2.75, -3.1, 3.7, 1.0, 1.8), (WINDOW[0], 2.55, -2.9, 3.5, 0.9, 1.8)), 0.10)
     g.add('rear', 'rubber', loft((-40.1, 1.5, -8.0, 1.8, 0.6), (-39.0, 1.75, -8.3, 2.1, 0.7)), 0.18)
+    for z in (-35.0, -27.6, -15.6): g.detail('rear', 'gap', seam, rear, z)
+    # The spine: dark, down the middle of the shell to the shoulder, with a gauge under the player's
+    # eyes: five lamps from teal to amber, as the capacitor's cells.
+    g.add('spine', 'metal', slab([(-38.6, 1.6), (-38.6, 2.75), (-36.2, 3.25), (-31.0, 3.85), (-25.6, 4.3), (-24.4, 4.2), (-24.4, 3.2), (-31.0, 2.6)], 0.95), 0.12)
+    slope = Vector((0, 4.3 - 3.85, -25.6 + 31.0)).normalized()
+    f = Face((0.95, 4.3, -25.9), -slope, (-1, 0, 0))          # u runs back to the player: 0 to 5
+    g.detail('spine', 'steel', f.raised, f.frame(0.3, 4.9, 0.3, 1.6, 0.16), 0.07)
+    for k, lamp in enumerate(('cell0', 'cell2', 'cell3', 'cell4', 'cell5')):
+        g.detail('spine', lamp, f.shapes, [rect(4.05 - k * 0.85, 4.65 - k * 0.85, 0.52, 1.38)], 0.03)
+    f = Face((0.95, 3.85, -31.3), -Vector((0, 3.85 - 3.25, 36.2 - 31.0)).normalized(), (-1, 0, 0))
+    g.detail('spine', 'gap', f.shapes, [rect(0.4 + k * 0.6, 0.7 + k * 0.6, 0.35, 1.55) for k in range(7)], 0.02)
     for side in (left, right):
         f = side(2.86, -3.0, -13.6 if side is left else -25.0)      # 11.4 long, 6 high; the shell bulges a little
         g.detail('rear', 'gap', f.shapes, [[(0.2, 1.15), (10.9, 0.9), (10.9, 1.0), (0.2, 1.25)]], 0.12)
         g.detail('rear', 'blue', f.shapes, [[(0.4, 1.7), (10.4, 1.4), (10.4, 1.95), (0.4, 2.25)]], 0.12)
-        g.detail('rear', 'black', f.shapes, sh.lettering('R-49', 1.2 if side is left else 5.6, 2.9, 1.7), 0.14)
-        g.detail('rear', 'gap', f.shapes, [[(6.6 - 5.4 * (side is right) + k * 0.8, 2.9), (7.0 - 5.4 * (side is right) + k * 0.8, 2.9), (7.6 - 5.4 * (side is right) + k * 0.8, 4.6),
-                                            (7.2 - 5.4 * (side is right) + k * 0.8, 4.6)] for k in range(4)], 0.14)
+        g.detail('rear', 'black', f.shapes, sh.lettering('R-49', 0.9 if side is left else 6.0, 2.9, 1.6), 0.14)
+        g.detail('rear', 'gap', f.shapes, [[(7.0 - 6.2 * (side is right) + k * 0.8, 2.9), (7.4 - 6.2 * (side is right) + k * 0.8, 2.9), (8.0 - 6.2 * (side is right) + k * 0.8, 4.6),
+                                            (7.6 - 6.2 * (side is right) + k * 0.8, 4.6)] for k in range(4)], 0.14)
         f = side(2.2, -7.4, -31.8 if side is left else -38.4)       # the stock: 6.6 long, 9 high
         g.detail('rear', 'steel', f.raised, [[(0.8, 4.8), (5.8, 4.8), (5.8, 8.4), (2.0, 8.4), (0.8, 7.2)] if side is left else [(0.8, 4.8), (5.8, 4.8), (5.8, 7.2), (4.6, 8.4), (0.8, 8.4)]], 0.12)
         g.detail('rear', 'gap', f.shapes, [rect(1.5, 5.1, 5.4 + k * 0.62, 5.7 + k * 0.62) for k in range(4)], 0.15)
@@ -124,6 +146,7 @@ def build(high):
         g.detail('front', 'blue', f.shapes, [put([(1.6, 1.15), (8.4, 0.95), (8.4, 1.5), (1.6, 1.7)])], 0.13)
         g.detail('front', 'gap', f.shapes, [put([(2.6 + k * 0.9, 2.5), (3.0 + k * 0.9, 2.5), (3.6 + k * 0.9, 4.0), (3.2 + k * 0.9, 4.0)]) for k in range(5)], 0.10)
 
+    g.detail('front', 'gap', seam, front, 9.6)
     # The handguard the left hand holds: rubber with ribs on a metal keel, a ceramic lip in front.
     ribs = [(-4.0, 1.7, -6.0, -2.6, 0.7), (-3.2, 2.2, -6.6, -2.4, 0.8)]
     for k in range(8): ribs += [(-2.6 + k * 2.2, 2.2, -6.6, -2.2, 0.8), (-2.2 + k * 2.2, 2.42, -6.95, -2.2, 0.9), (-1.0 + k * 2.2, 2.42, -6.95, -2.2, 0.9), (-0.6 + k * 2.2, 2.2, -6.6, -2.2, 0.8)]
@@ -202,8 +225,8 @@ def place(o, matrix):
 
 
 JOINT = {'mag': 'g1_bone39', 'spare': 'g2_bone40'}  # all other parts: g0_bone33
-SHINE = {'frame': 25, 'rear': 14, 'cells': 12, 'front': 14, 'barrel': 30, 'crown': 30, 'blades': 14, 'rail': 20, 'sight': 20, 'guard': 25, 'mag': 14, 'spare': 14}
-DETAIL = {'rear': 1.3, 'cells': 1.4, 'front': 1.15, 'hold': 0.8, 'barrel': 0.7, 'crown': 0.8, 'blades': 1.1, 'rail': 1.1, 'sight': 0.9, 'grip': 0.7, 'guard': 0.7,
+SHINE = {'frame': 25, 'spine': 22, 'rear': 14, 'cells': 12, 'front': 14, 'barrel': 30, 'crown': 30, 'blades': 14, 'rail': 20, 'sight': 20, 'guard': 25, 'mag': 14, 'spare': 14}
+DETAIL = {'rear': 1.3, 'spine': 1.7, 'cells': 1.4, 'front': 1.15, 'hold': 0.8, 'barrel': 0.7, 'crown': 0.8, 'blades': 1.1, 'rail': 1.1, 'sight': 0.9, 'grip': 0.7, 'guard': 0.7,
           'frame': 0.6, 'mag': 0.8, 'spare': 0.8}
 
 

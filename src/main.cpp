@@ -11179,12 +11179,21 @@ float PdRiposteWalk() {
 
 // ---- The Riposte: stopping hits -------------------------------------------------------------------
 namespace {
+// Where fighter `n` is, and the way they face, in degrees as a player's theta. A simulant's prop
+// turns with its walk; what it aims at is its look angle, which counts the other way round.
+bool PdRipostePlaceOf(const uint8_t* base, int n, pd::player::Vec* at, int16_t* room, float* theta) {
+  if (!PdSwapPlaceOf(base, n, at, room, theta)) return false;
+  const uint32_t bot = n >= 8 ? pd::chr::AibotOf(base, pd::chr::ChrOfMpNumber(base, n)) : 0;
+  if (bot) *theta = -pd::player::LoadF32(base, bot + pd::sims::kAibotLookAngle) * 180.0f / 3.14159265f;
+  return true;
+}
+
 // Is `from` in front of fighter `n` (their multiplayer number), as their barrier covers it?
 bool PdRiposteCovers(const uint8_t* base, int n, const pd::player::Vec& from) {
   pd::player::Vec at;
   int16_t room = 0;
   float theta = 0.0f;
-  if (n < 0 || !PdSwapPlaceOf(base, n, &at, &room, &theta)) return false;
+  if (n < 0 || !PdRipostePlaceOf(base, n, &at, &room, &theta)) return false;
   const float a = theta * 3.14159265f / 180.0f;
   const float x = from.x - at.x, z = from.z - at.z, away = std::hypot(x, z);
   if (away < 1.0f) return false;
@@ -11297,11 +11306,33 @@ bool PdRiposteHitEntry(const uint8_t* base, int attacker, int victim, double hea
     return false;
   }
   if (health <= 0.0) return w->up && PdRiposteCovers(base, victim, from);
+  const bool was_up = w->up;  // (a simulant raises its barrier because of this hit)
   const bool stopped = PdRiposteStops(base, attacker, victim, from, float(health) * pd::gemini::kFullHealth);
-  if (!stopped && w->up && RiposteLog()) {
-    REXLOG_INFO("[riposte] {} is hit round the barrier: {:.3f} of {}", PdGeminiName(base, victim), health * 8.0, PdGeminiName(base, attacker));
+  if (RiposteLog()) {  // TEMP_RIPOSTE: how far each looks from the other, in degrees
+    const auto off = [&](int n, int other) {
+      pd::player::Vec at, to;
+      int16_t room = 0;
+      float theta = 0.0f, unused = 0.0f;
+      if (!PdRipostePlaceOf(base, n, &at, &room, &theta) || !PdRipostePlaceOf(base, other, &to, &room, &unused)) return -1.0f;
+      const float a = theta * 3.14159265f / 180.0f, x = to.x - at.x, z = to.z - at.z;
+      return std::acos(std::clamp((-std::sin(a) * x + std::cos(a) * z) / std::max(std::hypot(x, z), 1.0f), -1.0f, 1.0f)) * 57.29578f;
+    };
+    REXLOG_INFO("[riposte] {} {}: {:.3f} of {}; angles: victim {:.0f}, shooter {:.0f}", PdGeminiName(base, victim),
+                stopped ? "stopped" : was_up ? "is hit round the barrier" : "is hit, no barrier", health * 8.0,
+                PdGeminiName(base, attacker), off(victim, attacker), off(attacker, victim));
   }
   return stopped;
+}
+
+// The same at chr_damage's entry, for the simulants this PC runs: the game takes the health of a
+// simulant hit from this PC there, and never calls the player-hit function for it. True: the hit
+// never happened.
+bool PdRiposteSimulantStops(const uint8_t* base, uint32_t chr, uint32_t attacker_prop, uint32_t hitpart, double damage) {
+  const int victim = PdPhantomNumberOfChr(base, chr);
+  if (victim < 8 || !PdRiposteWallOf(base, victim)) return false;
+  // chr_damage does this scaling later: a hit in the head counts four times, one in the body twice.
+  const double part = hitpart == 8 ? 4.0 : hitpart == 15 || hitpart == 200 || hitpart == 201 ? 2.0 : 1.0;
+  return PdRiposteHitEntry(base, PdPhantomNumberOfProp(base, attacker_prop), victim, damage * part / pd::gemini::kFullHealth);
 }
 
 // chr_damage_by_explosion's entry (0x8212DF58; r6 = who set it off, r7 = where): the damage left,
@@ -11529,7 +11560,10 @@ void PdRiposteBotLance(PPCContext& ctx, uint8_t* base, int n, pd::riposte::Bot& 
   const std::string me = PdGeminiName(base, n);
   pd::player::Vec from, to;
   if (damage <= 0.0f || !PdGeminiChest(base, me, &from) || !PdGeminiChest(base, b.attacker, &to)) return;
-  if (!PdPhantomAlive(base, PdGeminiNumber(base, b.attacker)) || !PdRiposteCovers(base, n, to) || PdDartWall(ctx, base, from, to)) return;
+  const bool alive = PdPhantomAlive(base, PdGeminiNumber(base, b.attacker)), front = PdRiposteCovers(base, n, to);
+  const bool wall = PdDartWall(ctx, base, from, to);
+  if (RiposteLog()) REXLOG_INFO("[riposte] {} may lance {} for {:.2f}: alive {}, in front {}, wall {}", me, b.attacker, damage, alive, front, wall);
+  if (!alive || !front || wall) return;
   const bool hits = std::rand() % 100 < 65;
   if (!hits) {  // wide of them, and on past
     to.x += (to.x - from.x) * 0.5f + 70.0f;
@@ -11593,7 +11627,10 @@ void PdRiposteTick(PPCContext& ctx, uint8_t* base) {
     if (was_up) ri::g_catches = {};
   }
   ri::Pass(ri::g_wall, dt60);
-  if (ri::g_wall.up) ri::g_wall.stored = std::max(ri::g_wall.stored, float(REXCVAR_GET(pd_temp_riposte_stored)));  // TEMP_RIPOSTE
+  if (const float least = float(REXCVAR_GET(pd_temp_riposte_stored)); ri::g_wall.up && ri::g_wall.stored < least) {  // TEMP_RIPOSTE
+    ri::g_wall.stored = least;
+    ri::g_catches.any = PdGeminiChest(base, PdGeminiName(base, 0), &ri::g_catches.from);
+  }
   PdRiposteTell(ctx, base, 0, ri::g_wall, ri::g_catches, dt60);
   PdRiposteHits(ctx, base);
   PdRiposteBlasts(ctx, base, dt60);
@@ -11606,7 +11643,14 @@ void PdRiposteTick(PPCContext& ctx, uint8_t* base) {
   for (auto it = ri::g_shown.begin(); it != ri::g_shown.end();) {
     ri::Shown& s = it->second;
     s.since60 += dt60;
-    if (s.up && !PdPhantomAlive(base, PdGeminiNumber(base, it->first))) s.up = false;  // (or they left)
+    const int n = PdGeminiNumber(base, it->first);
+    if (s.up && !PdPhantomAlive(base, n)) s.up = false;  // (or they left)
+    if (const ri::Wall* w = PdRiposteWallOf(base, n); s.up && w && w->up) {  // this PC knows it exactly,
+      s.energy = std::max(0.0f, w->energy) / ri::g_rules.energy;
+      s.stored = w->stored / ri::g_rules.store;
+    } else if (s.up) {  // or follows its drain between two messages
+      s.energy = std::max(0.0f, s.energy - ri::g_rules.drain * dt60 / 60.0f / ri::g_rules.energy);
+    }
     for (ri::Ripple& r : s.ripples) r.age60 += age;
     std::erase_if(s.ripples, [](const ri::Ripple& r) { return r.age60 >= ri::kRipple60; });
     it = !s.up && s.since60 > 120.0f ? ri::g_shown.erase(it) : std::next(it);
@@ -11727,7 +11771,7 @@ uint32_t PdRiposteRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
     pl::Vec at;
     int16_t room = 0;
     float theta = 0.0f;
-    if (n < 0 || !PdSwapPlaceOf(base, n, &at, &room, &theta)) continue;
+    if (n < 0 || !PdRipostePlaceOf(base, n, &at, &room, &theta)) continue;
     RiposteShell shell;
     const bool own = n == 0;
     float alpha = (own ? ri::g_look.own : ri::g_look.barrier) * (s.up ? std::min(1.0f, t) : 1.0f - t);
@@ -11743,7 +11787,8 @@ uint32_t PdRiposteRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
       const float a = theta * 3.14159265f / 180.0f;
       pl::Vec chest;
       if (!PdGeminiChest(base, name, &chest)) continue;
-      shell.middle = {chest.x, chest.y - 14.0f, chest.z};
+      shell.middle = {chest.x, chest.y - 24.0f, chest.z};  // from over the head to the feet
+      shell.tall = 1.55f;
       shell.ahead = {-std::sin(a), 0.0f, std::cos(a)};
       shell.up = {0.0f, 1.0f, 0.0f};
       shell.wide = std::min(float(ri::g_rules.arc), 80.0f) * 3.14159265f / 180.0f;

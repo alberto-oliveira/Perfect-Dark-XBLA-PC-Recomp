@@ -347,6 +347,16 @@ How to read it:
 - lights_set_for_room sub_821519C8 builds the N64 lights at r31 (hook point 0x82151A9C). Room brightness sub_82151418 = br_flash (room+82) + settled (room+75).
 - sub_820C15C0 runs EVERY FRAME; lv_init sub_8218A528 is the once-per-stage-load place.
 
+## Hits, blasts and single shots (2026-12-25, the Riposte)
+
+- sub_821274A0's entry runs on the victim's PC for every gun hit from another PC. The message names no weapon and its r9 is 0 for plain shots too, so it can't tell a punch or poison from a shot. The damage arrives in 8 bits: at least 0.031.
+- A blast's damage (chr_damage_by_explosion sub_8212DF58, r7 = where it went off) is worked out on the PC of whoever set it off, for every victim; it then travels as an ordinary hit message.
+- Punches run chr_damage on both PCs.
+- Which way a simulant faces: aibot's look angle (pd_sims.h kAibotLookAngle, radians), forward = (sin, cos) on (x, z), the same on every PC. A player's theta counts the other way: forward = (-sin, cos). aibot->roty (+164) is the way it walks, and is not kept on a client.
+- A simulant hit from the host's own PC (by another simulant or the host's player) loses its health inside chr_damage; sub_821274A0 is not called. chr_damage's f1 is before the hit part's factor (head 8: x4; body 15/200/201: x2).
+- Weapon function +0x10 holds burst flags (0xF); the K7's is 0x2 (3 rounds). A copy of its function set to type "single" still fires 3 rounds until they are cleared.
+- Text 0x4CE8 is "Boost" (the Combat Boost): don't replace it. 0x4CEF is used only in the solo game.
+
 ## Odds and ends (from the per-mod notes)
 
 - bgun_get_weapon_num is also inlined, right hand only, in sub_8217BE78, sub_8217BF08, sub_8217D148, sub_8217D528; and at 0x82180F70 (statistics only).

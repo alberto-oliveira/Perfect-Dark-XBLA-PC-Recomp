@@ -69,6 +69,7 @@ a cooldown. The Riposte has all three, and a way to beat it: break it, and what 
 |---|---|
 | Stopping a gun's hit | Every hit reaches the victim's own PC through sub_821274A0. The hook at its entry returns at once: no damage, push, blur or disarm. The victim's PC decides, so what the defender saw is what counts |
 | Melee, poison | The hit message names no weapon (and its flag in r9 is 0 for plain shots too). A punch: the attacker's weapon, which every PC knows, can only punch; or it can punch too (a pistol whip) and they are within 120 units. Poison is worked out on the victim's own PC: such hits are noted at `chr_damage`'s entry |
+| Hits on simulants | The host takes a simulant's health inside `chr_damage` itself, never through sub_821274A0 (only other PCs' shots at a simulant arrive there). So the hook at `chr_damage`'s entry stops those (`PdRiposteSimulantStops`) |
 | Blasts | `chr_damage_by_explosion` sub_8212DF58 (r7 = where it went off) runs on the PC of whoever set it off. Against a raised barrier, the damage goes as our own `kBlast` message, and the victim's PC splits it |
 | Hold and release | The trigger is held back at 0x820F4190, as the Charge Dart Rifle's |
 | The lance's damage | A message names the victim and the amount; the victim's PC deals it, shield first |

@@ -124,6 +124,7 @@ uint32_t PdDartTrigger(uint8_t* base, uint32_t trigger);
 uint32_t PdRiposteTrigger(uint8_t* base, uint32_t trigger);
 void PdRiposteNote(const uint8_t* base, uint32_t chr, uint32_t gset, uint32_t attacker_prop, uint32_t shield);
 bool PdRiposteHitEntry(const uint8_t* base, int attacker, int victim, double health);
+bool PdRiposteSimulantStops(const uint8_t* base, uint32_t chr, uint32_t attacker_prop, uint32_t hitpart, double damage);
 double PdRiposteBlast(const uint8_t* base, uint32_t chr, uint32_t attacker_prop, uint32_t at, double damage);
 int32_t PdRiposteBotInterval(int32_t recoil);
 void PdDartNoPush(uint8_t* base, uint32_t sp, int attacker);
@@ -1390,7 +1391,8 @@ void PdHookRenderOnGun(PPCRegister& r3) {
 // (a Shredder's bolt, the poison).
 // A sniper shot first gets the damage for the part it hit (r8 = the hit part; r9 = "the
 // shield takes it first", cleared for a killing head shot: main.cpp PdSnipeDamage).
-void PdHookCustomPower(PPCRegister& r3, PPCRegister& r6, PPCRegister& r7, PPCRegister& r8, PPCRegister& r9,
+// True: the function returns at once, as a simulant's Riposte stopped the hit (pd_riposte.h).
+bool PdHookCustomPower(PPCRegister& r3, PPCRegister& r6, PPCRegister& r7, PPCRegister& r8, PPCRegister& r9,
                        PPCRegister& f1) {
   uint32_t damage_shield = r9.u32;
   f1.f64 = PdSnipeDamage(HookBase(), r6.u32, r8.u32, &damage_shield, f1.f64);
@@ -1401,6 +1403,7 @@ void PdHookCustomPower(PPCRegister& r3, PPCRegister& r6, PPCRegister& r7, PPCReg
   f1.f64 = PdPhantomDamage(HookBase(), r3.u32, r6.u32, r7.u32, f1.f64);  // Exorcise; a ghost's punch
   f1.f64 = PdGeminiImmune(HookBase(), r3.u32, r7.u32, f1.f64);  // fighters a Gemini bond makes immune
   PdRiposteNote(HookBase(), r3.u32, r6.u32, r7.u32, r9.u32);  // what a Riposte's barrier lets through
+  return PdRiposteSimulantStops(HookBase(), r3.u32, r7.u32, r8.u32, f1.f64);
 }
 
 // ---- The Slow Gun (pd_slow.h) ---------------------------------------------------------
