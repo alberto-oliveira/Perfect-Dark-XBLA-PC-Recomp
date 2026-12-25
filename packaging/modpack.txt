@@ -246,6 +246,16 @@ gun tex_0D86.hdr
 gun tex_0D87.bin
 gun tex_0D87.hdr
 
+# The Riposte: made from scratch, with its barrier's hexagons (make_riposte.py)
+gun file_02C4.bin
+gun file_02C5.bin
+gun file_02C6.bin
+gun file_02C7.bin
+gun tex_0D88.bin
+gun tex_0D88.hdr
+gun tex_0D89.bin
+gun tex_0D89.hdr
+
 # Custom maps: they take free stage slots in folder order, so keep this order.
 map atrium
 map spires

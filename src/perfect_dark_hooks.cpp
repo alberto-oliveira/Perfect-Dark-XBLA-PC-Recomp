@@ -20,6 +20,7 @@
 #include "pd_ricochet.h"        // geometry of a shot, struct beam
 #include "pd_shredder.h"        // the Shredder
 #include "pd_dart.h"            // the Charge Dart Rifle
+#include "pd_riposte.h"         // the Riposte
 #include "pd_slow.h"            // the Slow Gun
 #include "pd_chameleon.h"       // the Chameleon
 #include "pd_sniper.h"          // the sniper's camo (it shares the Chameleon's cloak hooks)
@@ -120,6 +121,11 @@ void PdPhantomDeathRecord(uint8_t* base, int32_t attacker, int32_t victim);
 double PdPhantomDamage(uint8_t* base, uint32_t chr, uint32_t gset, uint32_t attacker_prop, double damage);
 bool PdGeminiStops(const uint8_t* base, int attacker, int victim);
 uint32_t PdDartTrigger(uint8_t* base, uint32_t trigger);
+uint32_t PdRiposteTrigger(uint8_t* base, uint32_t trigger);
+void PdRiposteNote(const uint8_t* base, uint32_t chr, uint32_t gset, uint32_t attacker_prop, uint32_t shield);
+bool PdRiposteHitEntry(const uint8_t* base, int attacker, int victim, double health);
+double PdRiposteBlast(const uint8_t* base, uint32_t chr, uint32_t attacker_prop, uint32_t at, double damage);
+int32_t PdRiposteBotInterval(int32_t recoil);
 void PdDartNoPush(uint8_t* base, uint32_t sp, int attacker);
 void PdDartWalk(uint8_t* base, uint32_t move);
 void PdDartSeenGun(const uint8_t* base, uint32_t chr, uint32_t obj, uint32_t model);
@@ -1322,6 +1328,13 @@ void PdHookBeamColour(PPCRegister& r25, PPCRegister& r29, PPCRegister& f29) {
     f29.f64 = f29.f64 * 0.01;
     return;
   }
+  // The Riposte's tracers: a Pulse Shot's is teal; under a lance (pd_riposte.h) there is none.
+  if (base[r29.u32 + rico::kBeamWeapon] == pd::riposte::kWeapon) {
+    base[r25.u32] = uint8_t(pd::riposte::g_look.empty >> 16);
+    base[r25.u32 + 1] = uint8_t(pd::riposte::g_look.empty >> 8);
+    base[r25.u32 + 2] = uint8_t(pd::riposte::g_look.empty);
+    return;
+  }
   // Exorcise's tracer: the Phantom's cyan, opaque, pd_phantom_exorcise_width.
   if (pd::phantom::IsTracer(r29.u32)) {
     base[r25.u32] = uint8_t(pd::phantom::kTracerColour >> 16);
@@ -1387,6 +1400,7 @@ void PdHookCustomPower(PPCRegister& r3, PPCRegister& r6, PPCRegister& r7, PPCReg
   PdSimsNoteDamage(HookBase(), r3.u32, r7.u32);
   f1.f64 = PdPhantomDamage(HookBase(), r3.u32, r6.u32, r7.u32, f1.f64);  // Exorcise; a ghost's punch
   f1.f64 = PdGeminiImmune(HookBase(), r3.u32, r7.u32, f1.f64);  // fighters a Gemini bond makes immune
+  PdRiposteNote(HookBase(), r3.u32, r6.u32, r7.u32, r9.u32);  // what a Riposte's barrier lets through
 }
 
 // ---- The Slow Gun (pd_slow.h) ---------------------------------------------------------
@@ -1406,12 +1420,15 @@ void PdHookSlowHitSend(PPCRegister& r3, PPCRegister& r4, PPCRegister& r9, PPCReg
 // code at 87(r1)): a Slow Gun hit's mark is noted and cleared.
 // f1/f2 = the damage to the shield / the health: none between fighters a Gemini bond makes
 // immune (the shooter's PC stops it too, but the message can't say 0: it arrives as 1/32).
-void PdHookSlowHitEntry(PPCRegister& r1, PPCRegister& r3, PPCRegister& r4, PPCRegister& r10, PPCRegister& f1,
+// True: the function returns at once, as a Riposte's barrier stopped the hit (pd_riposte.h).
+bool PdHookSlowHitEntry(PPCRegister& r1, PPCRegister& r3, PPCRegister& r4, PPCRegister& r10, PPCRegister& f1,
                         PPCRegister& f2) {
   if (PdGeminiStops(HookBase(), int(r3.u32), int(r4.u32))) f1.f64 = f2.f64 = 0.0;
+  if (PdRiposteHitEntry(HookBase(), int(r3.u32), int(r4.u32), f2.f64)) return true;
   uint32_t disarm = r10.u32;
   PdSlowHitEntry(HookBase(), r1.u32, &disarm, r3.u32, r4.u32);
   r10.u64 = disarm;
+  return false;
 }
 
 // bgun_tick_mauler_charge (sub_82175F98) where a charge step takes a round (`addi
@@ -1738,6 +1755,10 @@ void PdHookSnipeBotInterval(PPCRegister& r3, PPCRegister& r30) {
     r3.u64 = uint32_t(pd::dart::BotShotInterval(int32_t(r3.u32)));
     return;
   }
+  if (r30.u32 == pd::riposte::kWeapon) {  // the Riposte's: none from behind its barrier
+    r3.u64 = uint32_t(PdRiposteBotInterval(int32_t(r3.u32)));
+    return;
+  }
   if (r30.u32 != pd::sniper::kWeapon) return;
   r3.u64 = uint32_t(pd::sniper::BotShotInterval(HookBase(), int32_t(r3.u32)));
 }
@@ -2010,7 +2031,14 @@ bool PdHookPhantomBotInvTick(PPCRegister& r3) { return PdPhantomBotInvLocked(Hoo
 
 // chr_damage_by_explosion's entry (sub_8212DF58, r3 = the chr): the ghost takes no harm from
 // explosions (main.cpp PdPhantomBlastImmune): true returns at once.
-bool PdHookPhantomBlast(PPCRegister& r3) { return PdPhantomBlastImmune(HookBase(), r3.u32); }
+// A Riposte's barrier stops a part of a blast from the front (r6 = who set it off, r7 = where).
+bool PdHookPhantomBlast(PPCRegister& r3, PPCRegister& r6, PPCRegister& r7, PPCRegister& f1) {
+  if (PdPhantomBlastImmune(HookBase(), r3.u32)) return true;
+  const double left = PdRiposteBlast(HookBase(), r3.u32, r6.u32, r7.u32, f1.f64);
+  if (left < 0.0) return true;  // dealt with by a message
+  f1.f64 = left;
+  return false;
+}
 
 // The input tick (sub_820F2988) just before it calls bgun_tick_gameplay (0x820F418C): while the
 // current player holds the Wraith Hands, their function bit (the player config's gunfuncs, at
@@ -2047,7 +2075,8 @@ void PdHookPhantomViewColour(PPCRegister& r4) {
 // ---- The Charge Dart Rifle (pd_dart.h) ---------------------------------------------------------
 // The player's input step (sub_820F2988) as it hands the trigger to the gun (`bl
 // bgun_tick_gameplay` at 0x820F4190; r3 = is it pressed): the charge, the coil and the stun.
-void PdHookDartTrigger(PPCRegister& r3) { r3.u64 = PdDartTrigger(HookBase(), r3.u32); }
+// Then the Riposte's barrier (pd_riposte.h), which holds the trigger back too.
+void PdHookDartTrigger(PPCRegister& r3) { r3.u64 = PdRiposteTrigger(HookBase(), PdDartTrigger(HookBase(), r3.u32)); }
 // The same step as it walks (`bl bwalk_apply_move_data` at 0x820F4498; r3 = the input).
 void PdHookDartWalk(PPCRegister& r3) { PdDartWalk(HookBase(), r3.u32); }
 // chr_tick_child, once a held gun is posed (0x821088A0): the muzzle others see.

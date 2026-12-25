@@ -1,0 +1,70 @@
+# Scenario "riposte-block" (what the Riposte's barrier stops, src/pd_riposte.h): 2 copies, no
+# simulants, on a roof of Spires. The client holds the barrier up, the host attacks it: from the
+# front, the side and behind with a pistol, then punches. (Blasts: riposte-blast.)
+# Read the client's [riposte] lines: "stops", "hit round the barrier", "lets ... through".
+cvar pd_temp_riposte_log true
+cvar pd_riposte_energy 200
+cvar pd_riposte_drain 0
+cvar pd_riposte_store 200
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x3E # Spires
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Start
+waitmenu none 60
+waitstage 62 30
+wait 2500
+signal inmatch
+waitsignal placed {clients} 60
+tp 0 2050 1440 0
+give 2
+equip 2
+face Zqclient
+wait 2500
+log riposte-block: (1) front
+trig 0 255 60
+wait 700
+trig 0 255 60
+wait 700
+trig 0 255 60
+wait 1500
+signal side
+waitsignal turned-side 1 30
+log riposte-block: (2) side
+face Zqclient
+trig 0 255 60
+wait 700
+trig 0 255 60
+wait 1500
+signal back
+waitsignal turned-back 1 30
+log riposte-block: (3) back
+face Zqclient
+trig 0 255 60
+wait 700
+trig 0 255 60
+wait 1500
+signal front
+waitsignal turned-front 1 30
+log riposte-block: (4) a punch
+give 1
+equip 1
+wait 1500
+tp near Zqclient 60
+face Zqclient
+wait 300
+trig 0 255 60
+wait 1500
+trig 0 255 60
+wait 1500
+signal done
+log riposte-block: END

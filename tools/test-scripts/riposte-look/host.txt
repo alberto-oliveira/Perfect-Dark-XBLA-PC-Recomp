@@ -1,0 +1,69 @@
+# Scenario "riposte-look" (what the barrier and the lance look like, src/pd_riposte.h): 2 copies,
+# no simulants, on a roof of Spires. The host holds the barrier, empty, half full and full, and
+# sends lances past the client; both take pictures.
+cvar pd_temp_riposte_log true
+cvar pd_riposte_drain 0
+cvar pd_riposte_damage 0.1
+cvar pd_riposte_give_back 1
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x3E # Spires
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Start
+waitmenu none 60
+waitstage 62 30
+wait 2500
+signal inmatch
+waitsignal placed {clients} 60
+tp 0 2050 1440 0
+give 0x49
+equip 0x49
+face Zqclient
+wait 2500
+btn rb
+wait 800
+trig 0 255 60000
+wait 700
+shot rl-empty
+signal empty
+waitsignal empty-seen 1 30
+cvar pd_temp_riposte_hold true
+signal shoot
+waitsignal shots-seen 1 30
+shot rl-hit
+cvar pd_temp_riposte_hold false
+cvar pd_temp_riposte_stored 8
+wait 400
+shot rl-half
+signal half
+waitsignal half-seen 1 30
+face Zqclient 0 60
+wait 300
+signal side
+waitsignal side-seen 1 30
+face Zqclient 0 12
+cvar pd_temp_riposte_stored 16
+wait 400
+shot rl-full
+signal full
+waitsignal full-seen 1 30
+cvar pd_temp_riposte_hold true
+trig 0 0 60
+wait 300
+shot rl-lance
+signal lance
+waitsignal lance-seen 1 30
+cvar pd_temp_riposte_hold false
+cvar pd_temp_riposte_stored 0
+wait 1500
+signal done
+log riposte-look: END

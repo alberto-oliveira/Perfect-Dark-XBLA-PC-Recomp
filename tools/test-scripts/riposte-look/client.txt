@@ -1,0 +1,45 @@
+# Scenario "riposte-look", client: looks at the host's barrier and shoots at it once.
+cvar pd_temp_riposte_log true
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+wait 1000
+tp 0 2050 1700 180
+give 2
+equip 2
+look 180 0
+wait 2500
+face Zqhost
+signal placed-{copy}
+waitsignal empty 1 60
+wait 200
+shot rl-c-empty
+signal empty-seen
+waitsignal shoot 1 60
+cvar pd_temp_riposte_hold true
+trig 0 255 60
+wait 500
+shot rl-c-hit
+cvar pd_temp_riposte_hold false
+signal shots-seen
+waitsignal half 1 60
+wait 200
+shot rl-c-half
+signal half-seen
+waitsignal side 1 60
+wait 300
+shot rl-c-side
+signal side-seen
+waitsignal full 1 60
+wait 200
+shot rl-c-full
+cvar pd_temp_riposte_hold true
+signal full-seen
+waitsignal lance 1 60
+wait 200
+shot rl-c-lance
+cvar pd_temp_riposte_hold false
+signal lance-seen
+waitsignal done 1 60
+log riposte-look client: END

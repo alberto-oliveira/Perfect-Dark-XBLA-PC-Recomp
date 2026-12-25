@@ -1,0 +1,98 @@
+# Scenario "riposte-model" (the Riposte's own model): 2 copies, -ExtraArgs pd_file_override, on a roof
+# of Spires (daylight). The host holds it: idle, a shot, the barrier, and the reload every 0.1 s. The
+# client looks at it from the front, the side and behind, then dies holding one: it lies on the floor.
+cvar pd_temp_riposte_log true
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x3E # Spires
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Start
+waitmenu none 60
+waitstage 62 30
+wait 2500
+signal inmatch
+waitsignal placed {clients} 60
+tp 0 2050 1440 0
+give 0x49
+equip 0x49
+look 90 0
+wait 2500
+shot rm-idle
+trig 0 255 60
+wait 60
+shot rm-shot
+wait 1200
+btn rb
+wait 900
+trig 0 255 1200
+wait 700
+shot rm-barrier
+wait 1500
+btn rb
+wait 900
+trig 0 255 60
+wait 700
+btn x
+shot rm-r00
+wait 100
+shot rm-r01
+wait 100
+shot rm-r02
+wait 100
+shot rm-r03
+wait 100
+shot rm-r04
+wait 100
+shot rm-r05
+wait 100
+shot rm-r06
+wait 100
+shot rm-r07
+wait 100
+shot rm-r08
+wait 100
+shot rm-r09
+wait 100
+shot rm-r10
+wait 100
+shot rm-r11
+wait 100
+shot rm-r12
+wait 100
+shot rm-r13
+wait 100
+shot rm-r14
+wait 100
+shot rm-r15
+wait 100
+wait 2000
+face Zqclient
+signal look-front
+waitsignal seen 1 30
+face Zqclient 0 90
+wait 500
+signal look-side
+waitsignal side-seen 1 30
+face Zqclient 0 180
+wait 500
+signal look-back
+waitsignal back-seen 1 30
+face Zqclient
+cvar pd_riposte_damage 50
+wait 500
+trig 0 255 60
+wait 2500
+face Zqclient -30
+wait 400
+shot rm-pickup
+signal done
+log riposte-model: END

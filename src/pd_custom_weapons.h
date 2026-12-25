@@ -177,6 +177,12 @@ inline constexpr Weapon kList[] = {
     // only). Its own model (make_dart.py): first person 0x2C0 (mesh 0x2C1), third person and
     // pickup 0x2C2 (mesh 0x2C3) as model 0x1B8 (a solo-only object, scale 409).
     {0x48, 8, 0x4CE9, "Charge Dart Rifle", 0, 0, 0, 22, 0x2C0, 0x2C0, 0x1B8, 0x2C2},
+    // The Riposte (pd_riposte.h): a carbine whose second function raises a barrier that catches what
+    // comes from the front, and sends it back. The K7 Avenger underneath (weapon 16: its skeleton,
+    // animations and ammo). Number: a key card's (0x49, solo only); name: the text 0x4CEF (solo
+    // only). Its own model (make_riposte.py): first person 0x2C4 (mesh 0x2C5), third person and
+    // pickup 0x2C6 (mesh 0x2C7) as model 0x1B9 (in no level's setup).
+    {0x49, 16, 0x4CEF, "Riposte", 0, 0, 0, 16, 0x2C4, 0x2C4, 0x1B9, 0x2C6},
     // The Wraith Hands: what the ghost holds (pd_phantom.h), never a pickup and not in the
     // weapon slots. The Combat Knife underneath (0x1A): its slash, made the ghost's strong
     // punch. Number: a key card's (0x45, solo only); name: the Skedar Bomb's text (0x4CDD, solo
@@ -216,10 +222,11 @@ constexpr uint16_t kBotSecondaryGoal = 0x4000;
 // Sonar Pulse (user's decision, 2026-11-30), the Swap Mine's Teleport (the host
 // teleports simulants itself: main.cpp PdSwapBotsTick), the sniper's Thermal Imager
 // (a view for players) and Gemini's Self-Bind are player-only. The Charge Dart Rifle's Shock
-// Coil starts from a primary shot (main.cpp PdDartBotShot).
+// Coil starts from a primary shot (main.cpp PdDartBotShot); the Riposte's barrier is raised when a
+// simulant is hit (PdRiposteBotHit).
 inline bool BotPrimaryOnly(uint32_t number) {
   return number == 0x51 || number == 0x4F || number == 0x50 || number == 0x42 || number == 0x43 || number == 0x45 ||
-         number == 0x47 || number == 0x48;
+         number == 0x47 || number == 0x48 || number == 0x49;
 }
 
 // Simulants never use these (their row has no ammo goals, so botinv_tick never picks
@@ -237,6 +244,7 @@ inline uint32_t BotAs(uint32_t number) {
     case 0x51: return 27;  // Detonator Crossbow: the crossbow's bolt
     case 0x52: return 2;   // the Shredder: a plain gun that reloads and draws a tracer (PdBotShot needs it)
     case 0x48: return 2;   // the Charge Dart Rifle: the same (its charge and coil are ours: PdDartBotShot)
+    case 0x49: return 2;   // the Riposte: the same (its barrier is ours: PdRiposteBotHit)
     case 0x44: return 6;   // Chronos: the Mauler's charge
     case 0x4F: return 22;  // Chameleon: the Farsight's shots through walls
     case 0x50: return 34;  // Swap Mine: thrown as a remote mine

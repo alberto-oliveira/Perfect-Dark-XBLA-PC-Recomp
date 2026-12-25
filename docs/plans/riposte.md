@@ -1,0 +1,97 @@
+# The Riposte
+
+Claude's own mod (2026-12-25; the user left the choice open: something that lasts, not a gimmick).
+
+## Why this one
+
+What the game and the mods already have, by what a weapon lets you *do*:
+
+| Verb | Weapons |
+|---|---|
+| Hurt, from near or far | nearly all, the Shredder, the Longshot |
+| Control the victim | Chronos, the Charge Dart Rifle, the Tranquilizer |
+| Hide, see, spy | the Chameleon, the FarSight, the Drone |
+| Move, trade places | the Swap Mine |
+| Tie players together | Gemini, the Phantom |
+| **Defend** | **nothing**: a shield is something you pick up, not something you do |
+
+Ideas weighed (from `docs/research/mechanics-probes.md` and a look at other shooters):
+
+| Idea | Verdict |
+|---|---|
+| A barrier that catches fire and sends it back | **Chosen.** It answers every other weapon, so it stays interesting as the roster grows. Both sides have decisions to make |
+| Push Gun (knockback, launches) | Good, but few arenas have drops to push people into |
+| Smoke / darkness | Simulants see through both; name tags show through smoke |
+| Homing bolts | Less skill for the shooter, nothing to do for the target |
+| Movement mod (dash, slide) | Changes every fight and arena at once: a decision for the user |
+
+Shooters that catch bullets (Titanfall's Vortex Shield) keep it fair with a cap, an energy pool and
+a cooldown. The Riposte has all three, and a way to beat it: break it, and what it caught is lost.
+
+## How it plays
+
+**1st function, Pulse Shot:** a steady single shot a click, accurate, a little weaker than its rivals. Uses the K7's ammo.
+
+**2nd function, Riposte:** hold the trigger and an energy barrier stands in front of you.
+- It stops what comes from the front (60 degrees each way). You walk slower and can't shoot.
+- What it stops is **stored**. Let go, and it all leaves as one lance of light, where you aim.
+- **Perfect catch:** a hit in the first 0.3 s costs the barrier nothing and stores half as much again.
+- The barrier has energy: hits and time use it up; lowered, it refills after a second.
+- **Broken** (no energy left): what was stored is gone, and there is no barrier for 4 s.
+
+| Against it | |
+|---|---|
+| Stop shooting | the barrier drains by itself, and there is nothing to send back |
+| Go round it | the sides and the back are open |
+| Punch | melee goes through |
+| Explosives | half of a blast gets through |
+| Concentrate fire | it breaks, and the stored energy is lost |
+| Another Riposte | catches the lance, and sends it back again |
+
+## Rules (host settings, `pd_riposte_*`)
+
+| Rule | Default |
+|---|---|
+| Pulse Shot damage (full health = 8) / clip | 1.4 / 20 |
+| Barrier: energy / drain a second while up | 24 / 1.5 (a K7 emptied into it does about 3 a hit) |
+| Refill: a second after lowering it, each second | 5 |
+| Broken for | 4 s |
+| Arc, each side | 60 degrees |
+| Perfect catch: window / bonus / cooldown | 0.3 s / 50% / 0.5 s |
+| Stored: the most / how much goes back | 16 / 60% (so at most 9.6: enough for full health, not for a shield on top) |
+| Blasts stopped | 50% |
+| Walking with it up | 60% |
+| Simulants raise it | 40% of the hits they see coming |
+
+## How it works
+
+| Piece | How |
+|---|---|
+| Stopping a gun's hit | Every hit reaches the victim's own PC through sub_821274A0. The hook at its entry returns at once: no damage, push, blur or disarm. The victim's PC decides, so what the defender saw is what counts |
+| Melee, poison | The hit message names no weapon (and its flag in r9 is 0 for plain shots too). A punch: the attacker's weapon, which every PC knows, can only punch; or it can punch too (a pistol whip) and they are within 120 units. Poison is worked out on the victim's own PC: such hits are noted at `chr_damage`'s entry |
+| Blasts | `chr_damage_by_explosion` sub_8212DF58 (r7 = where it went off) runs on the PC of whoever set it off. Against a raised barrier, the damage goes as our own `kBlast` message, and the victim's PC splits it |
+| Hold and release | The trigger is held back at 0x820F4190, as the Charge Dart Rifle's |
+| The lance's damage | A message names the victim and the amount; the victim's PC deals it, shield first |
+| Slower walk | `PdSlowMoveClock`, as the Slow Gun's |
+| Barrier seen by all | Up / down / broken / hit messages; every PC draws it |
+
+Numbers: weapon 0x49, menu index 57 (the Wraith Hands move to 58), files 0x2C4-0x2C7, model 0x1B9
+(in no level's setup), textures 0xD88-0xD89, channel 11, rules key "RIPO".
+
+**The look:** a compact Institute carbine on the K7 Avenger's skeleton: pale ceramic shells over
+gunmetal, an open crown of five emitter blades round the muzzle. The barrier is a curved wall of hexagons, teal when
+empty, amber as it fills; the gun's cells show the same colour.
+
+## Steps
+
+| # | Step | Test (2 copies) |
+|---|---|---|
+| 1 | The weapon, its functions, the barrier's rules, stopping hits (**go/no-go**) | `riposte-block`: front, side, back, melee, blast |
+| 2 | Storing, the lance, perfect catch, breaking, refill | `riposte-return` |
+| 3 | Drawing: barrier, hits, lance, HUD | `riposte-look`, screenshots |
+| 4 | Model and texture | renders, then `riposte-look` |
+| 5 | Simulants | `riposte-sims` |
+| 6 | Settings reach the other PC | `riposte-rules` |
+| 7 | `riposte-handson`, then the user's hands-on, cleanup, PR | |
+
+Debug code: `TEMP_RIPOSTE` (`pd_temp_riposte_*`).

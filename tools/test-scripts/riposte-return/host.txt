@@ -1,0 +1,89 @@
+# Scenario "riposte-return" (storing, the lance, perfect catches, breaking; src/pd_riposte.h): 2
+# copies, no simulants, on a roof of Spires. The host shoots, the client catches and sends it back.
+#   (1) two shots into a barrier that has been up for a while, then the lance: the host is hurt.
+#   (2) the barrier goes up just as the shot comes: a perfect catch (several tries).
+#   (3) long bursts until it breaks; raised again too early (nothing), then after 4 s (half full).
+#   (4) the host has a Riposte too and catches the client's lance.
+cvar pd_temp_riposte_log true
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x3E # Spires
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Start
+waitmenu none 60
+waitstage 62 30
+wait 2500
+signal inmatch
+waitsignal placed {clients} 60
+tp 0 2050 1440 0
+give 2
+equip 2
+look 0 0
+face Zqclient
+wait 2500
+log riposte-return: (1) store and give back
+signal up1
+wait 1200
+trig 0 255 60
+wait 700
+trig 0 255 60
+wait 700
+pos before
+signal down1
+wait 400
+shot rr-lance
+wait 1200
+pos after
+log riposte-return: (2) perfect
+signal perfect
+trig 0 255 60
+wait 1500
+face Zqclient
+signal perfect2
+wait 60
+trig 0 255 60
+wait 1500
+face Zqclient
+signal perfect3
+wait 120
+trig 0 255 60
+wait 6000
+log riposte-return: (3) break it
+give 16
+equip 16
+wait 2000
+face Zqclient
+signal up3
+wait 1000
+trig 0 255 750
+wait 10000
+log riposte-return: (4) caught by another Riposte
+tp 0 2050 1440 0
+give 0x49
+equip 0x49
+wait 2500
+btn rb
+wait 500
+signal up4
+wait 3500
+face Zqclient
+wait 300
+trig 0 255 6000
+wait 1800
+signal down4
+wait 1500
+shot rr-both
+pos end
+trig 0 0 60
+wait 2500
+signal done
+log riposte-return: END

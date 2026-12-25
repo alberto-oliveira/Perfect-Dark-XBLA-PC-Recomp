@@ -1,0 +1,59 @@
+# Scenario "riposte-return", client: catches the host's shots and sends them back.
+cvar pd_temp_riposte_log true
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+wait 1000
+tp 0 2050 1700 180
+give 0x49
+equip 0x49
+look 180 0
+wait 2500
+btn rb
+wait 800
+signal placed-{copy}
+waitsignal up1 1 60
+face Zqhost
+trig 0 255 60000
+waitsignal down1 1 60
+shot rr-c-stored
+trig 0 0 60
+wait 100
+shot rr-c-lance
+waitsignal perfect 1 60
+trig 0 255 900
+wait 1100
+face Zqhost
+waitsignal perfect2 1 60
+trig 0 255 900
+wait 1100
+face Zqhost
+waitsignal perfect3 1 60
+trig 0 255 900
+wait 1100
+waitsignal up3 1 60
+face Zqhost
+trig 0 255 2600
+wait 2900
+trig 0 255 400
+wait 3500
+pos healed
+trig 0 255 700
+wait 1200
+waitsignal up4 1 60
+tp 0 2050 1700 180
+give 0x49
+equip 0x49
+wait 2500
+pos armed
+cvar pd_temp_riposte_stored 8
+face Zqhost
+trig 0 255 60000
+waitsignal down4 1 60
+trig 0 0 60
+wait 300
+shot rr-c-both
+cvar pd_temp_riposte_stored 0
+waitsignal done 1 60
+log riposte-return client: END

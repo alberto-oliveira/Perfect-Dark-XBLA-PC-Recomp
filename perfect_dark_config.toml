@@ -1669,6 +1669,7 @@ registers = ["r3", "r4", "r9", "r10", "r22"]
 address = 0x821274A0
 name = "PdHookSlowHitEntry"
 registers = ["r1", "r3", "r4", "r10", "f1", "f2"]
+return_on_true = true  # a Riposte's barrier stopped the hit (pd_riposte.h)
 
 # The game's checks for the Mauler (weapon 6, N64 WEAPON_MAULER): the Slow Gun (a Magnum
 # underneath) answers as a Mauler, so its secondary charges as the Mauler's does
@@ -1936,7 +1937,7 @@ return_on_true = true
 [[midasm_hook]]
 address = 0x8212DF58
 name = "PdHookPhantomBlast"
-registers = ["r3"]
+registers = ["r3", "r6", "r7", "f1"]
 return_on_true = true
 
 # explosion_render sub_8214A1A8 as it stores the colour word (`stw r11,0(r30)` at 0x8214A48C,
