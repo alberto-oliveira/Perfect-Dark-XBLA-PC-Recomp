@@ -1,0 +1,31 @@
+# Scenario "chronos-model", client: looks at the host's gun, then dies holding one.
+# Runs after lobby-client.txt.
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 5000
+tp -560 -600 603
+give 0x44
+wait 500
+signal placed
+waitsignal look-front 1 90
+face Zqhost
+wait 400
+shot cm-seen-front
+signal seen-front
+waitsignal look-side 1 90
+face Zqhost
+wait 400
+shot cm-seen-side
+signal seen-side
+waitsignal look-back 1 90
+face Zqhost
+wait 400
+shot cm-seen-back
+signal seen-back
+waitsignal drop 1 30
+equip 0x44
+wait 1800
+signal dropping
+waitsignal done 1 60
+log chronos-model client: END

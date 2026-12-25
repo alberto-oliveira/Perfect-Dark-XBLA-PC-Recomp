@@ -1,0 +1,113 @@
+# Scenario "chronos-model" (2 copies, -ExtraArgs pd_file_override): Chronos's model.
+# The host holds it: idle, looking down at it, in use, and the reload every 0.15 s; then the client looks
+# at the host from the front, the side and behind, and the host looks at the client's pickup.
+# Runs after lobby-host.txt.
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+give 0x44
+equip 0x44
+wait 2500
+waitsignal placed 1 60
+tp -423 -600 603
+look 90 0
+wait 1500
+shot cm-idle
+look 90 -35
+wait 500
+shot cm-down
+look 125 0
+wait 300
+trig 0 255 60
+wait 250
+shot cm-shot
+wait 800
+btn rb
+wait 600
+trig 0 255 2500
+wait 2200
+shot cm-charged
+wait 1500
+btn rb
+wait 300
+btn x 60
+wait 200
+shot cm-r01
+wait 110
+shot cm-r02
+wait 110
+shot cm-r03
+wait 110
+shot cm-r04
+wait 110
+shot cm-r05
+wait 110
+shot cm-r06
+wait 110
+shot cm-r07
+wait 110
+shot cm-r08
+wait 110
+shot cm-r09
+wait 110
+shot cm-r10
+wait 110
+shot cm-r11
+wait 110
+shot cm-r12
+wait 110
+shot cm-r13
+wait 110
+shot cm-r14
+wait 110
+wait 1500
+face Zqclient 0 0
+wait 500
+signal look-front
+waitsignal seen-front 1 30
+face Zqclient 0 90
+wait 500
+signal look-side
+waitsignal seen-side 1 30
+face Zqclient 0 180
+wait 500
+signal look-back
+waitsignal seen-back 1 30
+signal drop
+waitsignal dropping 1 30
+give 8
+equip 8
+wait 1800
+face Zqclient
+wait 60
+trig 0 255 60
+wait 700
+face Zqclient
+wait 60
+trig 0 255 60
+wait 700
+face Zqclient
+wait 60
+trig 0 255 60
+wait 700
+face Zqclient
+wait 60
+trig 0 255 60
+wait 700
+face Zqclient
+wait 60
+trig 0 255 60
+wait 700
+face Zqclient
+wait 60
+trig 0 255 60
+wait 700
+look 90 -40
+wait 800
+shot cm-pickup
+signal done
+wait 1500
+log chronos-model: END

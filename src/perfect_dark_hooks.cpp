@@ -1564,8 +1564,11 @@ void PdHookChamCloak(PPCRegister& r31) {
   // (pd_phantom_cloak 0 = not at all).
   const bool ghost = base[r31.u32 + pd::phantom::kPlayerWeapon] == pd::phantom::kHands && pd::phantom::g_rules.cloak > 0;
   if (!cham::Holds(base, r31.u32) && !camo && !ghost) return;
-  if (cham::Holds(base, r31.u32) && REXCVAR_GET(pd_temp_visuals_plain)) return;  // TEMP_VISUALS
   const uint32_t at = r31.u32 + cham::kPlayerDevices;
+  if (cham::Holds(base, r31.u32) && REXCVAR_GET(pd_temp_visuals_plain)) {  // TEMP_VISUALS: no cloak
+    pd::player::StoreU32(base, at, pd::player::LoadU32(base, at) & ~uint32_t(cham::kDeviceCloakRcp120));
+    return;
+  }
   pd::player::StoreU32(base, at, pd::player::LoadU32(base, at) | cham::kDeviceCloakRcp120);
 }
 

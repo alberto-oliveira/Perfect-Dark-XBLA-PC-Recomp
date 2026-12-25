@@ -1,0 +1,15 @@
+# Scenario "visuals-handson", client: the same guns, then left to the player.
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 5000
+give 0x02                    # Falcon
+give 0x08                    # Magnum
+give 0x4F                    # Chameleon
+give 0x43                    # the Phantom
+give 0x44                    # Chronos
+equip 0x44
+log visuals-handson: client ready, play by hand
+wait 2500
+shot vh-client
+log visuals-handson client: END

@@ -1,61 +1,55 @@
-# The Phantom's own models (pd_phantom.h): the launcher, its orb and the Wraith Hands.
-#   - The launcher (weapon 0x43, from the Rocket Launcher): its own shape and texture detail,
-#     recoloured: cool gunmetal, its bright metal steel, and its coloured parts glowing cyan
-#     (lit from inside: full-white vertex colours): the loaded rocket's nose, the striped hose
-#     and rod, the lights; its yellow WARNING panel becomes a window of swirling cyan energy,
-#     darker at its edges.
-#   - The orb (the thrown Haunt orb, which flies nose first): the Rocket Launcher's rocket in
-#     the same colours, all of it lit from inside.
-#   - The Wraith Hands (weapon 0x45, from the Combat Knife): the knife's own shape, its blade a
-#     glowing spectral cyan (lit from inside: full-white vertex colours), its handle gunmetal.
-# The method is the sniper's and the Swap Mine's (make_sniper.py, make_swapmine.py): the edits
-# are done in Python, straight on the XBLA meshes. (The Devastator-based launcher, with added
-# parts, is in the history at bf09315; the Cuckoo's make_cuckoo.py at b82488c.)
+# The Phantom's own files (pd_phantom.h): its model, the spirit's textures, the Wraith Hands and the
+# cyan fire.
 #
-#   python -I make_phantom.py <work dir> --install <override folder> [--install <another> ...]
-#                             [--data <DataFiles folder>]
+#   python make_phantom.py <work dir> [--blender <blender.exe>] [--quick] [--no-bake] [--install <override dir>]
 #
-# What it does (every file comes from the game's data, so each PC makes its own):
-#   1. pdunpack: the Rocket Launcher's first-person file 0x388 (mesh 0x9E0, atlas 0x14C3) and
-#      third-person file 0x35B (model 0x108, mesh 0x83E, atlas 0xF7E); the rocket's file 0x372
-#      (model 0x11F, mesh 0x83F, atlas 0xF7E: the same atlas); the Combat Knife's first-person
-#      file 0x38F (mesh 0xA12, atlas 0x154D) and third-person file 0x362 (model 0x10F, mesh
-#      0x849, atlas 0xFA7).
-#   2. The atlases are repainted (paint_launcher, paint_knife); a mask of the glowing texels
-#      comes back from the painting.
-#   3. The meshes: every sub-mesh takes its new atlas's slot; the triangles textured from the
-#      glowing texels (and the whole orb) take full-white vertex colours; the knife's blade too.
-#   4. Copies of the N64 files that link the new meshes (glb2xbla.relink_n64).
-#   5. texpack.py --slot: the new atlases in texture slots 0xD13-0xD17 (slots from 0xD00 up are
-#      never loaded in a multiplayer match: docs/research/gun-models.md).
-#   6. The cyan fire: the 50 animation frames of an explosion's flames (textures 0xE1F-0xE50)
-#      turned from orange to cyan (paint_fire), in texture slots 0xD50-0xD83 (not 0xD72, 0xD74); the Phantom's
-#      explosions are drawn from them (pd_phantom.h, "Cyan fire").
+# (Without --blender the gun's model is left out. --quick: a small, coarse bake for trying things.
+# --no-bake: packs the model that is already in <work dir>.)
 #
-#   what              N64 file (from)    mesh (from)      atlas slot (like)   model number
-#   launcher, 1st     0x28F (0x388)      0x290 (0x9E0)    0xD13 (0x14C3)
-#   launcher, 3rd     0x291 (0x35B)      0x292 (0x83E)    0xD14 (0xF7E)       0x1A4
-#   orb               0x293 (0x372)      0x294 (0x83F)    0xD15 (0xF7E)       0x1A6
+# 1. The gun (weapon 0x43): blender/phantom_model.py makes it and bakes its texture; gun_build.py
+#    turns it into game meshes, linked by copies of the Rocket Launcher's N64 files (its skeleton
+#    and animations). Its texture is slot 0xD13 (like the Shotgun's 0x15C9: 1024 x 1024).
+# 2. The spirit it fires: two white textures, painted here from formulas (format and size like
+#    0x000A, the Laser's glow); the game code tints them. Transparency makes the shape.
+#      0xD8A   a ribbon of smoke: across it from left to right, along it from top to bottom
+#      0xD8B   the soul: a soft glow with a bright heart and a few curls
+# 3. The Wraith Hands (weapon 0x45, from the Combat Knife): the knife's own shape, its blade a
+#    glowing spectral cyan (full-white vertex colours: lit from inside), its handle gunmetal. The
+#    edits are done in Python, straight on the XBLA meshes.
+# 4. The cyan fire: the 50 frames of an explosion's flames (textures 0xE1F-0xE50) turned from
+#    orange to cyan (paint_fire), in texture slots 0xD50-0xD83 (not 0xD72, 0xD74); the Phantom's
+#    explosions are drawn from them (pd_phantom.h, "Cyan fire").
+#
+#   what              N64 file (from)    mesh (from)      texture slot (like)   model number
+#   gun, 1st          0x28F (0x388)      0x290 (0x9E0)    0xD13 (0x15C9)
+#   gun, 3rd          0x291 (0x35B)      0x292 (0x83E)    the same              0x1A4
 #   Hands, 1st        0x295 (0x38F)      0x296 (0xA12)    0xD16 (0x154D)
-#   Hands, 3rd        0x297 (0x362)      0x298 (0x849)    0xD17 (0xFA7)       0x1A2
+#   Hands, 3rd        0x297 (0x362)      0x298 (0x849)    0xD17 (0xFA7)         0x1A2
 # The model numbers are borrowed: solo-only objects of a gun's scale (409) that are neither a
-# weapon's third-person model nor a multiplayer pickup. src/pd_custom_weapons.h gives the
-# weapons their files; pd_phantom.h (InstallOrbModel) gives the orb its own.
+# weapon's third-person model nor a multiplayer pickup. src/pd_custom_weapons.h gives the weapons
+# their files.
+#
+# (Before 2026-12-26 the gun was a recoloured Rocket Launcher that shot a rocket model of its own,
+# files 0x293-0x294 and slots 0xD14-0xD15; that script is in the history at ffe0191.)
 
-import colorsys, math, os, random, shutil, subprocess, sys
+import colorsys, math, os, random, subprocess, sys
+
+import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import gun_build as gb            # noqa: E402
 import xbla_format as xf          # noqa: E402
 from glb2xbla import relink_n64   # noqa: E402
+from make_shredder import save, smooth  # noqa: E402
 from recolour import read_png, write_png  # noqa: E402
 
-LAUNCHER_FP = dict(n64=0x388, mesh=0x9E0, tex=0x14C3, new_n64=0x28F, new_mesh=0x290, slot=0xD13)
-LAUNCHER_TP = dict(n64=0x35B, mesh=0x83E, tex=0xF7E, new_n64=0x291, new_mesh=0x292, slot=0xD14)
-ORB = dict(n64=0x372, mesh=0x83F, tex=0xF7E, new_n64=0x293, new_mesh=0x294, slot=0xD15)
+FP = dict(n64=0x388, mesh=0x9E0, new_n64=0x28F, new_mesh=0x290)
+TP = dict(n64=0x35B, mesh=0x83E, new_n64=0x291, new_mesh=0x292)
+SLOT = 0xD13
+RIBBON, SOUL, FX_DONOR = 0xD8A, 0xD8B, 0x000A
 HANDS_FP = dict(n64=0x38F, mesh=0xA12, tex=0x154D, new_n64=0x295, new_mesh=0x296, slot=0xD16, donor=0xFC7)
 HANDS_TP = dict(n64=0x362, mesh=0x849, tex=0xFA7, new_n64=0x297, new_mesh=0x298, slot=0xD17, donor=0xFC7)
-ALL = (LAUNCHER_FP, LAUNCHER_TP, ORB, HANDS_FP, HANDS_TP)
 FIRE_FRAMES, FIRE_TEX = 50, 0xE1F   # frame i: texture FIRE_TEX + i -> slot fire_slot(i)
 def fire_slot(i):
     """0xD50-0xD83 without 0xD72 and 0xD74 (loaded at start-up: can't be taken over); as
@@ -67,11 +61,9 @@ def fire_slot(i):
 
 COLOURS = dict(
     gunmetal=(0.17, 0.19, 0.22),
-    dark=(0.06, 0.07, 0.08),
     steel=(0.50, 0.55, 0.60),
     glow=(0.45, 0.92, 1.00),   # the Phantom's cyan (pd_phantom.h kBlastColour 0x70E8FF)
     pale=(0.85, 1.00, 1.00),
-    deep=(0.10, 0.45, 0.55),
 )
 
 # Vertex colours (the game multiplies the texture by them; the meshes' own carry baked
@@ -96,30 +88,40 @@ def mix(a, b, t):
     return tuple(x * (1 - t) + y * t for x, y in zip(a, b))
 
 
-# ---- 2. The atlases -----------------------------------------------------------------------
+# ---- 2. The spirit ------------------------------------------------------------------------
 
-def brushed(x, y):
-    """Brushed metal at atlas pixel (x, y) (in 512ths): fine streaks along x, 0.9-1.06."""
-    r = random.Random(int(y * 3) * 7919)
-    return 0.95 + 0.07 * r.random() + 0.03 * math.sin(x / 9.0 + r.random() * 6.0)
+def white(alpha):
+    return np.dstack([np.ones(alpha.shape + (3,)), np.clip(alpha, 0, 1)])
 
 
-# The Rocket Launcher's yellow WARNING panel in its atlas (512ths: x0, y0, x1, y1), the side of
-# its tube: painted as a window of swirling energy.
-PANEL = (328, 263, 372, 386)
+def ribbon():
+    """Smoke: strands along the ribbon that drift from side to side, soft towards its edges."""
+    y, x = np.mgrid[0:128, 0:128]
+    x, y = (x + 0.5) / 64 - 1, (y + 0.5) / 128
+    bent = x + 0.16 * np.sin(5.0 * y + 0.6) + 0.07 * np.sin(13.0 * y + 2.0)
+    strands = 0.5 + 0.5 * np.sin(9.0 * bent + 1.5 * np.sin(4.0 * y))
+    fine = 0.5 + 0.5 * np.sin(23.0 * bent - 6.0 * y + 1.0)
+    body = np.exp(-(bent / 0.50) ** 2)
+    return white(body * (0.30 + 0.55 * strands + 0.25 * fine) * (1 - smooth(0.72, 1.0, np.abs(x))))
 
 
-def energy(x, y, box):
-    """The panel's energy at atlas pixel (x, y) (512ths): cyan swirls rising through it, paler
-    where they cross, and dimmer towards its edges (a window set into the metal)."""
-    u, v = (x - box[0]) / (box[2] - box[0]), (y - box[1]) / (box[3] - box[1])
-    swirl = 0.5 + 0.5 * math.sin(2 * math.pi * (1.5 * u + 2.0 * v) + 2.2 * math.sin(2 * math.pi * (1.2 * v - 0.4 * u)))
-    wisp = 0.5 + 0.5 * math.sin(2 * math.pi * (3.0 * v - 1.0 * u) + 1.8 * math.cos(2 * math.pi * 2.0 * u))
-    c = mix(COLOURS['glow'], COLOURS['pale'], clamp(swirl ** 3 + 0.5 * wisp ** 6))
-    c = mix(COLOURS['deep'], c, 0.55 + 0.45 * swirl)
-    edge = min(x - box[0], box[2] - x, y - box[1], box[3] - y)  # 512ths to the nearest edge
-    return tuple(ch * (0.30 + 0.70 * clamp(edge / 7.0)) for ch in c)
+def soul():
+    """A round glow, a bright heart, and faint curls that turn round it."""
+    y, x = np.mgrid[0:128, 0:128]
+    x, y = (x + 0.5) / 64 - 1, (y + 0.5) / 64 - 1
+    r, angle = np.hypot(x, y), np.arctan2(y, x)
+    curls = np.clip(np.sin(3 * angle + 7.0 * r), 0, 1) ** 2 * np.exp(-((r - 0.48) / 0.24) ** 2)
+    return white((np.exp(-(r / 0.24) ** 2) + 0.42 * np.exp(-(r / 0.50) ** 2) + 0.28 * curls) * (1 - smooth(0.80, 1.0, r)))
 
+
+def make_spirit(work, out):
+    for slot, image in ((RIBBON, ribbon()), (SOUL, soul())):
+        png = os.path.join(work, f'phantom_{slot:04X}.png')
+        save(png, image)
+        gb.pack(slot, png, FX_DONOR, out)
+
+
+# ---- 4. The cyan fire --------------------------------------------------------------------------
 
 def paint_fire(src, dst):
     """An explosion frame from orange to the Phantom's cyan. Only the hue changes (the
@@ -137,54 +139,12 @@ def paint_fire(src, dst):
     write_png(dst, w, h, bytes(out))
 
 
-def paint_launcher(src, dst, tint=0.0):
-    """The Rocket Launcher's atlas (also its rocket's), recoloured. Returns a 512 x 512 mask of
-    the glowing texels. `tint`: how far the metal leans to the deep cyan (the orb's)."""
-    w, h, px = read_png(src)
-    sx, sy = w / 512, h / 512
-    out = bytearray(px)
-    glows = bytearray(512 * 512)
-    for i in range(0, len(out), 4):
-        x, y = (i // 4) % w / sx, (i // 4) // w / sy
-        r, g, b = (out[i + k] / 255 for k in range(3))
-        hh, s, v = colorsys.rgb_to_hsv(r, g, b)
-        glow = True
-        if PANEL[0] <= x <= PANEL[2] and PANEL[1] <= y <= PANEL[3]:
-            new = energy(x, y, PANEL)
-        elif s > 0.35 and v > 0.15 and (hh < 170 / 360 or hh > 330 / 360):
-            # the coloured parts (green nose, striped hose and rod, orange cone, lights): cyan,
-            # their shading kept, pale where they were brightest
-            new = tuple(c * (0.55 + 0.55 * v) for c in mix(COLOURS['glow'], COLOURS['pale'], clamp((v - 0.6) * 2.0)))
-        else:
-            glow = False
-            if v >= 0.42:
-                new = tuple(c * (0.45 + 0.65 * v) * brushed(x, y) for c in COLOURS['steel'])
-            else:  # the dark panels: gunmetal, their rivets and panel lines kept
-                new = tuple(c * (0.35 + 2.4 * v) * brushed(x, y) for c in COLOURS['gunmetal'])
-            new = mix(new, tuple(c * (0.5 + v) for c in COLOURS['deep']), tint)
-        if glow: glows[min(511, int(y)) * 512 + min(511, int(x))] = 1
-        out[i], out[i + 1], out[i + 2] = (int(clamp(c) * 255 + 0.5) for c in new)
-    write_png(dst, w, h, bytes(out))
-    return glows
+# ---- 3. The Wraith Hands ------------------------------------------------------------------------
 
-
-def light_glowing(mesh, glows, slot, label, everything=False):
-    """Every sub-mesh takes the new atlas (and at most a little of its environment map's
-    shine); the triangles textured from glowing texels (all of them with `everything`) take
-    full-white vertex colours: no baked shade, they look lit from inside."""
-    for s in mesh['subs']:
-        s['texture'] = (s['texture'] & 0x8000) | slot
-        s['env'] = min(s['env'], 12)
-    idx, vs = mesh['indices'], mesh['verts']
-    lit = set()
-    for t in range(len(idx) // 3):
-        tri = idx[t * 3:t * 3 + 3]
-        u = sum(vs[i]['uv'][0] for i in tri) / 3
-        v = sum(vs[i]['uv'][1] for i in tri) / 3
-        m = min(511, max(0, int((1 - v) % 1.0 * 512))) * 512 + min(511, max(0, int(u % 1.0 * 512)))
-        if everything or glows[m]: lit.update(tri)
-    for i in lit: vs[i]['argb'] = BRIGHT
-    print(f'{label}: {len(lit)} of {len(vs)} vertices lit')
+def brushed(x, y):
+    """Brushed metal at atlas pixel (x, y) (in 512ths): fine streaks along x, 0.9-1.06."""
+    r = random.Random(int(y * 3) * 7919)
+    return 0.95 + 0.07 * r.random() + 0.03 * math.sin(x / 9.0 + r.random() * 6.0)
 
 
 # The knife's atlas: the blade is its lower half (rows 280 and down). Only the texels the
@@ -265,86 +225,50 @@ def light_blade(mesh, is_blade, slot, label):
 KNIFE_BLADE_Y = 280
 
 
-# The orb is drawn ORB_SCALE times the rocket's size (only drawn: the hits come from the N64
-# model's own box, which stays), with its tail on the object's origin, where its ray starts
-# (pd_phantom.h, "The ray"): the whole rocket flies ahead of its ray.
-ORB_SCALE = 2.5
-
-
-def grow_orb(mesh):
-    tail = min(v['pos'][2] for v in mesh['verts'])  # the rocket points along +z
-    for v in mesh['verts']:
-        x, y, z = v['pos']
-        v['pos'] = (x * ORB_SCALE, y * ORB_SCALE, (z - tail) * ORB_SCALE)
-    print(f'orb: {ORB_SCALE}x, its tail (z {tail:.0f}) moved to the origin')
-
-
-def main():
-    a = sys.argv[1:]
-    out = a[0]
-    opt = lambda name, default=None: a[a.index(name) + 1] if name in a else default
-    installs = [a[i + 1] for i, x in enumerate(a) if x == '--install']
-    data_dir = opt('--data', os.path.join(HERE, '..', '..', 'game', 'DataFiles'))
-    files, tex, png, game = (os.path.join(out, x) for x in ('files', 'tex', 'png', 'game'))
-    for f in (files, tex, png, game): os.makedirs(f, exist_ok=True)
-    unpack = os.path.join(HERE, 'pdunpack', 'pdunpack.exe')
-    if not os.path.exists(unpack): sys.exit(f'{unpack} is missing: run tools/models/pdunpack/build.bat first')
-    raw = os.path.join(data_dir, 'Textures.raw')
-
-    # 1: the game's files
-    ids = ','.join(f'{d[k]:X}' for d in ALL for k in ('n64', 'mesh'))
-    run(unpack, 'pack', os.path.join(data_dir, 'PackedSegFile'), ids, files)
-    textures = ','.join(f'{d["tex"]:X}' for d in ALL)
-    run(unpack, 'tex', raw, textures, tex)
+def make_hands(work, out, tex, png):
+    """The Combat Knife's own shape, its blade (first person: in front of the guard, x > 13.5; third
+    person: z < -15) a glowing spectral cyan."""
+    raw = os.path.join(gb.GAME, 'Textures.raw')
+    both = (HANDS_FP, HANDS_TP)
+    gb.unpack([d[k] for d in both for k in ('n64', 'mesh')], work)
+    textures = ','.join(f'{d["tex"]:X}' for d in both)
+    run(gb.UNPACK, 'tex', raw, textures, tex)
     py('textures.py', raw, tex, png, textures)
-    f = lambda n: os.path.join(files, f'file_{n:04X}.bin')
-    mesh = {id(d): xf.read_mesh(open(f(d['mesh']), 'rb').read()) for d in ALL}
-    M = lambda d: mesh[id(d)]
-    src_png = lambda d: os.path.join(png, f'tex_{d["tex"]:04X}.png')
-    new_png = lambda d: os.path.join(png, f'phantom_{d["slot"]:04X}.png')
-
-    # 2-3: the launcher (both views) and the orb, the rocket
-    for d, label in ((LAUNCHER_FP, 'launcher, first person'), (LAUNCHER_TP, 'launcher, third person')):
-        light_glowing(M(d), paint_launcher(src_png(d), new_png(d)), d['slot'], label)
-    light_glowing(M(ORB), paint_launcher(src_png(ORB), new_png(ORB), tint=0.35), ORB['slot'], 'orb', everything=True)
-    grow_orb(M(ORB))
-
-    # the Hands: the Combat Knife's own shape, its blade (first person: in front of the guard,
-    # x > 13.5; third person: z < -15) a glowing spectral cyan
+    read = lambda n: open(os.path.join(work, f'file_{n:04X}.bin'), 'rb').read()
     for d, is_blade in ((HANDS_FP, lambda q: q[0] > 13.5), (HANDS_TP, lambda q: q[2] < -15.0)):
-        knife = M(d)
+        knife = xf.read_mesh(read(d['mesh']))
         blade = raster_uvs(knife, lambda ps: all(is_blade(q) for q in ps))
         other = raster_uvs(knife, lambda ps: not all(is_blade(q) for q in ps))
-        paint_knife(src_png(d), new_png(d), grow(blade), other)
+        image = os.path.join(png, f'phantom_{d["slot"]:04X}.png')
+        paint_knife(os.path.join(png, f'tex_{d["tex"]:04X}.png'), image, grow(blade), other)
         light_blade(knife, is_blade, d['slot'], 'Hands, ' + ('first' if d is HANDS_FP else 'third') + ' person')
+        open(os.path.join(out, f'file_{d["new_mesh"]:04X}.bin'), 'wb').write(xf.write_mesh(knife))
+        data, changed = relink_n64(read(d['n64']), d['new_mesh'], d['mesh'])
+        open(os.path.join(out, f'file_{d["new_n64"]:04X}.bin'), 'wb').write(data)
+        gb.pack(d['slot'], image, d['donor'], out)
 
-    # write the meshes; 4: the N64 files, linking the new meshes; 5: the texture slots
-    for d in ALL:
-        open(os.path.join(game, f'file_{d["new_mesh"]:04X}.bin'), 'wb').write(xf.write_mesh(M(d)))
-        data, changed = relink_n64(open(f(d['n64']), 'rb').read(), d['new_mesh'], d['mesh'])
-        open(os.path.join(game, f'file_{d["new_n64"]:04X}.bin'), 'wb').write(data)
-        print(f'N64 file 0x{d["new_n64"]:04X} (from 0x{d["n64"]:04X}): {changed} links 0x{d["mesh"]:04X} -> '
-              f'0x{d["new_mesh"]:04X}')
-        py('texpack.py', raw, f'{d["slot"]:X}', new_png(d), '--slot', f'{d.get("donor", d["tex"]):X}',
-           '-o', os.path.join(game, f'tex_{d["slot"]:04X}.bin'))
 
-    # 6: the cyan fire
+def make_fire(out, tex, png):
+    raw = os.path.join(gb.GAME, 'Textures.raw')
     fire = ','.join(f'{FIRE_TEX + i:X}' for i in range(FIRE_FRAMES))
-    run(unpack, 'tex', raw, fire, tex)
+    run(gb.UNPACK, 'tex', raw, fire, tex)
     py('textures.py', raw, tex, png, fire)
     for i in range(FIRE_FRAMES):
         src, slot = FIRE_TEX + i, fire_slot(i)
-        dst = os.path.join(png, f'phantom_fire_{slot:04X}.png')
-        paint_fire(os.path.join(png, f'tex_{src:04X}.png'), dst)
-        py('texpack.py', raw, f'{slot:X}', dst, '--slot', f'{src:X}', '-o', os.path.join(game, f'tex_{slot:04X}.bin'))
-    print(f'cyan fire: textures 0x{FIRE_TEX:04X}-0x{FIRE_TEX + FIRE_FRAMES - 1:04X} -> slots '
-          f'0x{fire_slot(0):04X}-0x{fire_slot(FIRE_FRAMES - 1):04X}')
+        image = os.path.join(png, f'phantom_fire_{slot:04X}.png')
+        paint_fire(os.path.join(png, f'tex_{src:04X}.png'), image)
+        gb.pack(slot, image, src, out)
 
-    for override in installs:
-        os.makedirs(override, exist_ok=True)
-        for name in sorted(os.listdir(game)):
-            shutil.copy(os.path.join(game, name), os.path.join(override, name))
-        print('installed in', override)
+
+def main():
+    a, out = gb.arguments()
+    tex, png = os.path.join(a.work, 'tex'), os.path.join(a.work, 'png')
+    for f in (tex, png): os.makedirs(f, exist_ok=True)
+    make_spirit(a.work, out)
+    if a.blender or a.no_bake: gb.make_model(a, out, 'phantom', SLOT, FP, TP)
+    make_hands(a.work, out, tex, png)
+    make_fire(out, tex, png)
+    gb.install(a, out)
 
 
 if __name__ == '__main__':

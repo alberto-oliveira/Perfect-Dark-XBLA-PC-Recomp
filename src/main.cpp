@@ -10926,7 +10926,7 @@ uint32_t PdPhantomRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   if (loaded && dart_gun.known) {
     const rico::Vec soul = PhantomGunPoint(ph::kSeat.x, ph::kSeat.y, ph::kSeat.z);
     const float unit = dart_gun.unit, beat = 0.85f + 0.15f * std::sin(ph::g_clock60 * 0.08f);
-    gdl = DartDraw(ctx, base, gdl, tex.soul, DartColour(ph::kSpiritColour, 0.6f * beat), {DartBillboard(soul, camera, unit * 11.0f)});
+    gdl = DartDraw(ctx, base, gdl, tex.soul, DartColour(ph::kSpiritColour, 0.9f * beat), {DartBillboard(soul, camera, unit * 14.0f)});
   }
   return gdl;
 }
@@ -10948,7 +10948,7 @@ uint32_t PdPhantomGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
     const float since = ph::g_loaded60 / 7.0f - float(i);  // each a little after the one before it
     if (since <= 0.0f) break;
     const float flash = std::max(0.0f, 1.0f - since / 4.0f);
-    const float bright = 0.10f + 0.04f * std::sin(ph::g_clock60 * 0.07f - t * 4.0f) + 0.35f * flash;
+    const float bright = 0.20f + 0.06f * std::sin(ph::g_clock60 * 0.07f - t * 4.0f) + 0.35f * flash;
     const rico::Vec at = PhantomGunPoint(ph::kSeat.x, ph::kSeat.y, ph::kSeat.z + 24.0f * t);
     gdl = DartDraw(ctx, base, gdl, tex.soul, DartColour(ph::kSpiritColour, bright), {DartBillboard(at, camera, dart_gun.unit * (7.0f + 3.0f * flash))});
   }

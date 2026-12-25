@@ -123,7 +123,7 @@ def build(gltf, buffers, template_mesh):
             warnings.append(f'object "{name}" is not named g<group>...: skipped'); continue
         g = int(gm.group(1))
         if g >= group_count:
-            warnings.append(f'object "{name}": the template has only {group_count} groups: skipped'); continue
+            sys.exit(f'object "{name}": the template has only {group_count} groups (0-{group_count - 1})')
         bm = re.search(r'_bone(\d+)', name)
         rigid_bone = int(bm.group(1)) if bm else tm['groups'][g][2]
         skin = skins[node['skin']] if 'skin' in node else None
