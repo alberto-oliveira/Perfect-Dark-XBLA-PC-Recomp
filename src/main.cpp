@@ -3583,6 +3583,7 @@ void PdSlowMoveClock(uint8_t* base) {
 //   - a cloaked Chameleon holder is shown for a moment (chr_uncloak_temporarily
 //     sub_82108B90; its length is the Chameleon's reveal, PdHookChamReveal).
 void PdDartBotShot(PPCContext& ctx, uint8_t* base, uint32_t chr, pd::player::Vec from, pd::player::Vec to);
+void PdPsgBotShot(PPCContext& ctx, uint8_t* base, uint32_t chr, pd::player::Vec from, pd::player::Vec to);
 void PdBotShot(PPCContext& ctx, uint8_t* base, uint32_t sp, uint32_t chr) {
   namespace pl = pd::player;
   namespace netplay = rex::kernel::xam::netplay;
@@ -3597,6 +3598,10 @@ void PdBotShot(PPCContext& ctx, uint8_t* base, uint32_t sp, uint32_t chr) {
   }
   if (weapon == pd::dart::kWeapon && !netplay::IsJoinedSession()) {
     PdDartBotShot(ctx, base, chr, pl::LoadVec(base, sp + 152), pl::LoadVec(base, sp + 200));
+    return;
+  }
+  if (weapon == pd::psg::kWeapon && !netplay::IsJoinedSession()) {
+    PdPsgBotShot(ctx, base, chr, pl::LoadVec(base, sp + 152), pl::LoadVec(base, sp + 200));
     return;
   }
   if (weapon != pd::shredder::kWeapon || netplay::IsJoinedSession()) return;  // the host's to start
@@ -12051,6 +12056,22 @@ float PsgAway(const uint8_t* base, int n, pd::player::Vec a, pd::player::Vec b) 
   return std::sqrt(rico::SegmentDistance2({a.x, a.y, a.z}, {b.x, b.y, b.z}, feet, head, &along));
 }
 
+// `owner`'s orb leaves from `eye` along `dir`, as far as the first wall, door or object that way.
+void PdPsgLaunch(PPCContext& ctx, uint8_t* base, const std::string& owner, rico::Vec eye, rico::Vec dir) {
+  namespace ps = pd::psg;
+  pd::shredder::Bolt line;
+  line.dir = dir;
+  ShredNextSurface(ctx, base, line, eye, -1);
+  const float reach = std::clamp(line.to_go - ps::kRadius, 0.0f, float(ps::g_rules.range));
+  const rico::Vec a = eye + dir * std::min(reach, ps::kFirstStep), b = eye + dir * reach;
+  ps::Message m;
+  m.kind = ps::kSent;
+  m.owner = owner;
+  m.a = {a.x, a.y, a.z};
+  m.b = {b.x, b.y, b.z};
+  PdPsgSend(ctx, base, m);
+}
+
 // This PC's player sends an orb: from the eyes, exactly where the sight is.
 void PdPsgSendOrb(PPCContext& ctx, uint8_t* base) {
   namespace ps = pd::psg;
@@ -12069,20 +12090,8 @@ void PdPsgSendOrb(PPCContext& ctx, uint8_t* base) {
   call.r6.u64 = 0;  // no spread
   sub_8217BF88(call, base);
   const rico::Vec dir = pd::shredder::Unit(DartFromView(base, me, RicoLoadVec(base, scratch + 16)));
-  const rico::Vec eye = RicoLoadVec(base, me + rico::kPlayerCamera);
-  pd::shredder::Bolt line;  // the first wall, door or object that way
-  line.dir = dir;
-  ShredNextSurface(ctx, base, line, eye, -1);
-  const float reach = std::clamp(line.to_go - ps::kRadius, 0.0f, float(ps::g_rules.range));
-  const float start = std::min(reach, ps::kFirstStep);
-  const rico::Vec a = eye + dir * start, b = eye + dir * reach;
   pl::StoreU32(base, clip, uint32_t(cells - 1));
-  ps::Message m;
-  m.kind = ps::kSent;
-  m.owner = PdGeminiName(base, 0);
-  m.a = {a.x, a.y, a.z};
-  m.b = {b.x, b.y, b.z};
-  PdPsgSend(ctx, base, m);
+  PdPsgLaunch(ctx, base, PdGeminiName(base, 0), RicoLoadVec(base, me + rico::kPlayerCamera), dir);
 }
 
 // An orb came back to this PC's player: its cell goes into the clip, or to the spare ones.
@@ -12101,20 +12110,29 @@ void PdPsgGiveCell(uint8_t* base) {
   if (PsgLog()) REXLOG_INFO("[psg] TEMP a cell back: clip {} -> {}, spare {} -> {}", in_clip, int32_t(pl::LoadU32(base, clip)), in_spare, int32_t(pl::LoadU32(base, spare)));
 }
 
-// This PC's own orb, once a frame: what the trigger asked for, walls, touches, coming home.
-void PdPsgOwnOrb(PPCContext& ctx, uint8_t* base, pd::player::Vec was, float dt60) {
+// The same for a simulant.
+void PdPsgGiveBotCell(uint8_t* base, int n) {
+  const uint32_t bot = pd::chr::AibotOf(base, pd::chr::ChrOfMpNumber(base, n));
+  if (!bot || !pd::phantom::Holds(base, n, pd::psg::kWeapon)) return;
+  const uint32_t clip = bot + pd::chr::kAibotLoadedAmmo;
+  const int cells = int32_t(pd::player::LoadU32(base, clip));
+  if (cells < pd::psg::g_rules.clip) pd::player::StoreU32(base, clip, uint32_t(cells + 1));
+}
+
+// The orb of fighter `n`, whom this PC runs, once a frame: what its owner wants (`order`), walls,
+// touches, coming home.
+void PdPsgOwnOrb(PPCContext& ctx, uint8_t* base, int n, pd::psg::Order order, float dt60) {
   namespace ps = pd::psg;
   namespace pl = pd::player;
-  const std::string me = PdGeminiName(base, 0);
-  const ps::Order order = std::exchange(ps::g_trigger.order, ps::kNothing);
+  const std::string me = PdGeminiName(base, n);
   const auto it = ps::g_orbs.find(me);
   if (it == ps::g_orbs.end()) {
-    if (order == ps::kSendIt) PdPsgSendOrb(ctx, base);
+    if (order == ps::kSendIt && n == 0) PdPsgSendOrb(ctx, base);
     return;
   }
   ps::Orb& o = it->second;
   if (o.state == ps::kCollapse) return;  // nothing stops it now
-  if (!PdPhantomAlive(base, 0)) {
+  if (!PdPhantomAlive(base, n)) {
     ps::Message m;
     m.kind = ps::kGone;
     m.owner = me;
@@ -12123,15 +12141,15 @@ void PdPsgOwnOrb(PPCContext& ctx, uint8_t* base, pd::player::Vec was, float dt60
   }
   // A door that closed in front of it (the walls were looked for as it was sent).
   bool blocked = o.state == ps::kOut && o.left <= 0.0f;
-  if (o.state == ps::kOut && PdDartWall(ctx, base, was, o.at)) {
-    o.at = was;
+  if (o.state == ps::kOut && PdDartWall(ctx, base, o.was, o.at)) {
+    o.at = o.was;
     blocked = true;
   }
   // Whom it touches: each enemy once on the way out, once on the way back.
   if (o.state == ps::kOut || o.state == ps::kBack) {
-    for (int n = 1; n < 16; ++n) {
-      if (PsgAway(base, n, was, o.at) > ps::kRadius + rico::kPlayerRadius) continue;
-      const std::string who = PdGeminiName(base, n);
+    for (int other = 0; other < 16; ++other) {
+      if (other == n || PsgAway(base, other, o.was, o.at) > ps::kRadius + rico::kPlayerRadius) continue;
+      const std::string who = PdGeminiName(base, other);
       if (o.touched.count(who)) continue;
       if (!SimsEnemies(ctx, base, ctx.r1.u32 - 0x400, PdGeminiChr(base, me), PdGeminiChr(base, who))) continue;
       o.touched.insert(who);
@@ -12146,7 +12164,8 @@ void PdPsgOwnOrb(PPCContext& ctx, uint8_t* base, pd::player::Vec was, float dt60
   pl::Vec home;
   const bool here = PdGeminiChest(base, me, &home);
   if (o.state == ps::kBack && here && PdDroneDist(o.at, home) <= ps::kHome) {
-    PdPsgGiveCell(base);
+    if (n == 0) PdPsgGiveCell(base);
+    else PdPsgGiveBotCell(base, n);
     ps::Message m;
     m.kind = ps::kGone;
     m.owner = me;
@@ -12159,6 +12178,22 @@ void PdPsgOwnOrb(PPCContext& ctx, uint8_t* base, pd::player::Vec was, float dt60
   if (o.state == ps::kStopped && (o.quiet60 += dt60) >= float(ps::g_rules.idle) * 60.0f) {
     PdPsgSendState(ctx, base, me, ps::kBack, o.at);
   }
+}
+
+// What a simulant wants of its orb: it stops it beside its target. There it makes a black hole, if
+// that is what it meant to do and it stands clear itself; else it calls the orb back.
+pd::psg::Order PdPsgBotOrder(PPCContext& ctx, uint8_t* base, int n) {
+  namespace ps = pd::psg;
+  const auto it = ps::g_orbs.find(PdGeminiName(base, n));
+  if (it == ps::g_orbs.end()) return ps::kNothing;
+  const ps::Orb& o = it->second;
+  const ps::Bot& b = ps::g_bots[n - 8];
+  const float to_target = b.target >= 0 ? PsgAway(base, b.target, o.at, o.at) : 1.0e6f;
+  if (o.state == ps::kOut) return b.collapses && to_target < 90.0f ? ps::kStopIt : ps::kNothing;
+  if (o.state != ps::kStopped) return ps::kNothing;
+  const bool clear = PsgAway(base, n, o.at, o.at) > float(ps::g_rules.pull_radius);
+  if (b.collapses && clear && to_target < float(ps::g_rules.burst_radius)) return ps::kCollapseIt;
+  return o.state60 > 40.0f ? ps::kCallIt : ps::kNothing;
 }
 
 // A black hole drags this PC's own player: the game's knockback speed takes them towards it (about
@@ -12259,14 +12294,42 @@ bool PdPsgDragsBot(PPCContext& ctx, uint8_t* base, uint32_t chr, uint32_t aibot)
     const float across = std::hypot(o.at.x - at.x, o.at.z - at.z);
     const float speed = std::min(ps::PullSpeed(PsgAway(base, n, o.at, o.at)), across * 0.5f);
     if (speed <= 0.0f || across < 5.0f || PdDartWall(ctx, base, at, o.at)) continue;
+    if (PsgLog()) REXLOG_INFO("[psg] TEMP drags {}: {:.0f} across, speed {:.2f}", PdGeminiName(base, n), across, speed);
     // SideVector: roty 0 goes along +z, a quarter turn along +x. A running simulant's speed is 1.
-    constexpr float kRun = 6.0f;  // units per 60th of a second, about
+    constexpr float kRun = 8.0f;  // units per 60th of a second, about
     pl::StoreF32(base, aibot + pd::sims::kAibotRotY, std::atan2(o.at.x - at.x, o.at.z - at.z));
     pl::StoreF32(base, aibot + pd::sims::kAibotSpeedForwards, speed / kRun);
     pl::StoreF32(base, aibot + pd::sims::kAibotSpeedSideways, 0.0f);
     return true;
   }
   return false;
+}
+
+// A simulant's shot, on the host (PdBotShot): the game has taken its cell, and the orb leaves.
+void PdPsgBotShot(PPCContext& ctx, uint8_t* base, uint32_t chr, pd::player::Vec from, pd::player::Vec to) {
+  namespace ps = pd::psg;
+  const int n = PdPhantomNumberOfChr(base, chr);
+  const rico::Vec a{from.x, from.y, from.z}, b{to.x, to.y, to.z};
+  if (n < 8 || n >= 16 || rico::Length(b - a) < 1.0f) return;
+  const std::string me = PdGeminiName(base, n);
+  if (ps::g_orbs.count(me)) return PdPsgGiveBotCell(base, n);  // one orb each: the cell stays
+  ps::Bot& bot = ps::g_bots[n - 8];
+  bot.collapses = std::rand() % 100 < 60;
+  bot.target = -1;
+  float nearest = 150.0f;  // whoever stands closest to where it aims
+  const rico::Vec aim = a + pd::shredder::Unit(b - a) * 3000.0f;
+  for (int other = 0; other < 16; ++other) {
+    if (other == n) continue;
+    const float away = PsgAway(base, other, from, {aim.x, aim.y, aim.z});
+    if (away < nearest) nearest = away, bot.target = other;
+  }
+  PdPsgLaunch(ctx, base, me, a, pd::shredder::Unit(b - a));
+}
+
+// While its orb is out a simulant doesn't shoot (botact_get_shoot_interval60, as PdRiposteBotInterval).
+int32_t PdPsgBotInterval(const uint8_t* base, int32_t recoil) {
+  const int n = pd::dart::g_bot_now;
+  return n >= 0 && n < 8 && pd::psg::g_orbs.count(PdGeminiName(base, 8 + n)) ? 600 : recoil + 45;
 }
 
 // Once a frame on every PC (PdTestPlayerTick).
@@ -12279,7 +12342,6 @@ void PdPsgTick(PPCContext& ctx, uint8_t* base) {
   last_frame = frame;
   if (GuestU32(base, kGVarsMpRunning) == 0) return;
   const float dt60 = pd::phantom::g_dt60;
-  const std::string me = PdGeminiName(base, 0);
 
   if (PsgLog()) {  // TEMP_PSG: the weapon in hand, its function, clip, spare cells and hand state, when one changes
     static std::string last;
@@ -12296,15 +12358,14 @@ void PdPsgTick(PPCContext& ctx, uint8_t* base) {
   for (ps::Burst& b : ps::g_bursts) b.age60 += dt60;
   std::erase_if(ps::g_bursts, [](const ps::Burst& b) { return b.age60 >= ps::kBurst60; });
 
-  // Every PC moves every orb; then this PC decides about its own.
-  pl::Vec was{};
+  // Every PC moves every orb; then this PC decides about those of the fighters it runs.
   for (auto& [owner, o] : ps::g_orbs) {
-    if (owner == me) was = o.at;
     pl::Vec home = o.at;
     PdGeminiChest(base, owner, &home);
     ps::Move(o, dt60, home);
   }
-  PdPsgOwnOrb(ctx, base, was, dt60);
+  PdPsgOwnOrb(ctx, base, 0, std::exchange(ps::g_trigger.order, ps::kNothing), dt60);
+  for (int n = 8; n < 16 && pd::chr::RunsSimulants(base); ++n) PdPsgOwnOrb(ctx, base, n, PdPsgBotOrder(ctx, base, n), dt60);
 
   std::vector<ps::Message> inbox;
   inbox.swap(ps::g_inbox);

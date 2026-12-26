@@ -1,0 +1,36 @@
+# Scenario "psg-rules" (the PSG's settings, src/pd_psg.h): 2 copies, no simulants. The host changes every
+# [host] setting in the lobby; the client's "[psg] joined: the host's rules" line must then be the
+# host's "rules sent" one, and again after one more change in the match.
+cvar pd_temp_psg_log true
+waitplayers {players} 120
+waitsignal ready {clients} 120
+cvar pd_psg_touch 2.25
+cvar pd_psg_speed 950
+cvar pd_psg_back_speed 1450
+cvar pd_psg_range 3100
+cvar pd_psg_idle 21
+cvar pd_psg_pull_time 1.3
+cvar pd_psg_pull_radius 525
+cvar pd_psg_pull_speed 725
+cvar pd_psg_pull_edge 175
+cvar pd_psg_burst 6.5
+cvar pd_psg_burst_radius 260
+cvar pd_psg_clip 4
+cvar pd_psg_max_ammo 10
+cvar pd_psg_pickup_cells 7
+wait 1500
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 4000
+signal inmatch
+wait 2000
+log psg-rules: a change in the match
+cvar pd_psg_clip 2
+cvar pd_psg_max_ammo 5
+wait 3000
+give 0x4A
+equip 0x4A
+wait 2500
+pos end
+signal done
+log psg-rules: END

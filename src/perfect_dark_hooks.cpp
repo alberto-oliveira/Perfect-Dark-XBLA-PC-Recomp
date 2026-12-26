@@ -124,6 +124,7 @@ bool PdGeminiStops(const uint8_t* base, int attacker, int victim);
 uint32_t PdDartTrigger(uint8_t* base, uint32_t trigger);
 uint32_t PdRiposteTrigger(uint8_t* base, uint32_t trigger);
 uint32_t PdPsgTrigger(uint8_t* base, uint32_t trigger);
+int32_t PdPsgBotInterval(const uint8_t* base, int32_t recoil);
 bool PdPsgPress(const uint8_t* base, uint32_t player);
 void PdRiposteNote(const uint8_t* base, uint32_t chr, uint32_t gset, uint32_t attacker_prop, uint32_t shield);
 bool PdRiposteHitEntry(const uint8_t* base, int attacker, int victim, double health, bool here);
@@ -1326,11 +1327,12 @@ void PdHookBeamColour(PPCRegister& r25, PPCRegister& r29, PPCRegister& f29) {
     f29.f64 = f29.f64 * double(paint.width) / 100.0;
     return;
   }
-  // The game's own tracer of a Gemini, a Shredder or a Charge Dart Rifle shot: not seen, the twin
-  // sparks (the bolt, the beams) stand for it.
+  // The game's own tracer of a Gemini, a Shredder, a Charge Dart Rifle or a (simulant's) PSG shot: not
+  // seen, the twin sparks (the bolt, the beams, the orb) stand for it.
   if (base[r29.u32 + rico::kBeamWeapon] == pd::gemini::kWeapon ||
       base[r29.u32 + rico::kBeamWeapon] == pd::shredder::kWeapon ||
-      base[r29.u32 + rico::kBeamWeapon] == pd::dart::kWeapon) {
+      base[r29.u32 + rico::kBeamWeapon] == pd::dart::kWeapon ||
+      base[r29.u32 + rico::kBeamWeapon] == pd::psg::kWeapon) {
     base[r25.u32 + 3] = 0;
     f29.f64 = f29.f64 * 0.01;
     return;
@@ -1770,6 +1772,10 @@ void PdHookSnipeBotInterval(PPCRegister& r3, PPCRegister& r30) {
   }
   if (r30.u32 == pd::riposte::kWeapon) {  // the Riposte's: none from behind its barrier
     r3.u64 = uint32_t(PdRiposteBotInterval(int32_t(r3.u32)));
+    return;
+  }
+  if (r30.u32 == pd::psg::kWeapon) {  // the PSG's: none while its orb is out
+    r3.u64 = uint32_t(PdPsgBotInterval(HookBase(), int32_t(r3.u32)));
     return;
   }
   if (r30.u32 != pd::sniper::kWeapon) return;

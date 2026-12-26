@@ -112,10 +112,12 @@ constexpr uint32_t kDefAmmo = 0x1C;       // weapondef ammos[0]
 constexpr uint32_t kDefFlags = 0x4C;      // weapondef flags
 constexpr uint32_t kFuncSize = 0x70;
 constexpr uint32_t kFuncName = 0x04;      // u16 text id
+constexpr uint32_t kFuncDamage = 0x1C;    // f32
 inline uint32_t g_func_orb = 0, g_func_collapse = 0;
 
-// Both functions are copies of the DY357's shot with names of their own. They are never fired:
-// the game only needs them for the names and to know that the gun uses ammo.
+// Both functions are copies of the DY357's shot with names of their own. A player never fires them:
+// the game only needs them for the names and to know that the gun uses ammo. A simulant's shot
+// does nothing by itself, but it sends that simulant's orb (main.cpp PdPsgBotShot).
 template <typename Alloc>
 inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, Alloc alloc) {
   const uint32_t def = pl::LoadU32(base, weapons_table + kWeapon * 4);
@@ -127,6 +129,7 @@ inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, Alloc alloc)
     if (!func) return func;
     std::memcpy(base + func, base + shot, kFuncSize);
     pl::StoreS16(base, func + kFuncName, int16_t(text));
+    pl::StoreF32(base, func + kFuncDamage, 0.0f);
     pl::StoreU32(base, def + slot, func);
     return func;
   };
@@ -198,6 +201,7 @@ enum State : uint8_t {
 struct Orb {
   State state = kOut;
   pl::Vec at{}, dir{};
+  pl::Vec was{};           // where it was a frame ago
   float left = 0.0f;       // kOut: how far it may still fly
   float state60 = 0.0f;    // in this state for this long, 60ths of a second
   uint32_t seed = 0;       // for its look
@@ -213,7 +217,7 @@ constexpr float kFirstStep = 60.0f;  // it appears this far in front of the eyes
 
 inline void Enter(Orb& o, State state, pl::Vec at) {
   o.state = state;
-  o.at = at;
+  o.at = o.was = at;
   o.state60 = o.quiet60 = 0.0f;
   o.touched.clear();
 }
@@ -224,6 +228,7 @@ inline float Length(pl::Vec v) { return std::sqrt(v.x * v.x + v.y * v.y + v.z * 
 // a message from its owner's PC changes its state.)
 inline void Move(Orb& o, float dt60, pl::Vec home) {
   o.state60 += dt60;
+  o.was = o.at;
   if (o.state == kOut) {
     const float step = std::min(o.left, float(g_rules.speed) * dt60 / 60.0f);
     o.at = {o.at.x + o.dir.x * step, o.at.y + o.dir.y * step, o.at.z + o.dir.z * step};
@@ -289,6 +294,13 @@ inline bool Press(Trigger& t, bool pressed, bool collapse, const Orb* mine, int 
   return false;
 }
 
+// ---- Simulants (the host runs them) ------------------------------------------------------------------
+struct Bot {
+  bool collapses = false;  // what it means to do with this orb: a black hole, or only a pass through
+  int target = -1;         // whom it is after (their multiplayer number)
+};
+inline Bot g_bots[8];
+
 // ---- The messages --------------------------------------------------------------------------------
 enum Kind : uint8_t {
   kSent = 1,       // `owner` sent an orb from `a` towards `b` (where it would end)
@@ -350,6 +362,7 @@ inline void Reset() {
   g_orbs.clear();
   g_bursts.clear();
   g_trigger = {};
+  for (Bot& b : g_bots) b = {};
   g_seen.clear();
   g_inbox.clear();
 }

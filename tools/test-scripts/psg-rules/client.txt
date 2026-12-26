@@ -1,0 +1,9 @@
+# Scenario "psg-rules", client: only logs the rules it hears.
+cvar pd_temp_psg_log true
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+wait 1000
+waitsignal done 1 90
+log psg-rules client: END
