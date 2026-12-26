@@ -1,0 +1,84 @@
+# Scenario "pulsar-look" (how it looks): 2 copies, no simulants, -ExtraArgs pd_file_override. The Atrium's courtyard.
+# Read the pictures look-*.png.
+#   (1) the light at the gun, (2) a Timed orb near by, its beats, its burst, (3) a Proximity orb, waiting and
+#   triggered, (4) slow shards and their waves on a wall, (5) a reload: the log says how the magazines move.
+cvar pd_pulsar_blast 0
+cvar pd_pulsar_shard_damage 0
+cvar pd_temp_pulsar_log true
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x3A # the Atrium
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4000
+signal inmatch
+waitsignal placed {clients} 60
+tp -600 50 -900 225
+give 0x4E
+equip 0x4E
+wait 2500
+look 45 -12
+log pulsar-look: (1) the light at the gun
+trig 0 255 100
+wait 40
+shot look-muzzle-1
+shot look-muzzle-2
+wait 3500
+log pulsar-look: (2) a Timed orb
+cvar pd_temp_pulsar_at -790,150,-710
+trig 0 255 100
+wait 500
+shot look-timed-1
+wait 350
+shot look-timed-2
+wait 1000
+shot look-timed-3
+wait 200
+shot look-timed-4
+wait 100
+shot look-burst-1
+shot look-burst-2
+wait 100
+shot look-burst-3
+wait 100
+shot look-burst-4
+wait 2500
+log pulsar-look: (4) slow shards and their waves
+cvar pd_temp_pulsar_slow 12
+cvar pd_temp_pulsar_at -900,170,-650
+trig 0 255 100
+wait 2700
+shot look-shards-1
+wait 400
+shot look-shards-2
+wait 600
+shot look-shards-3
+wait 2500
+cvar pd_temp_pulsar_slow 100
+log pulsar-look: (3) a Proximity orb
+btn rb
+wait 800
+cvar pd_temp_pulsar_at -790,150,-710
+trig 0 255 100
+wait 1500
+shot look-proximity-1
+wait 400
+shot look-proximity-2
+signal near
+wait 3500
+shot look-green-1
+wait 1500
+log pulsar-look: (5) reload
+wait 3500
+signal done
+log pulsar-look: END

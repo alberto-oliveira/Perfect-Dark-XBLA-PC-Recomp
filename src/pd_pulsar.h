@@ -108,7 +108,9 @@ inline bool operator!=(const Rules& a, const Rules& b) { return !(a == b); }
 inline Rules g_rules;
 inline uint32_t g_func_timed = 0, g_func_proximity = 0;
 
-inline int SpareMost() { return std::max(0, g_rules.carry_most - g_rules.clip); }
+// At least a clip: every orb goes through the spares on its way into the clip, so with room for none
+// (a clip as large as all it carries) the gun could never be loaded.
+inline int SpareMost() { return std::max(g_rules.clip, g_rules.carry_most - g_rules.clip); }
 inline void ApplyCapacity(uint8_t* base) {
   pl::StoreU32(base, psg::kAmmoTypes + kAmmoType * psg::kAmmoTypeSize, uint32_t(SpareMost()));
 }
@@ -123,7 +125,9 @@ inline void InstallBlast(uint8_t* base) {
   std::copy_n(base + kBlastTable + kSmallRow * kBlastRowSize, kBlastRowSize, base + own);
   pl::StoreF32(base, own + kRowBlastRadius, float(g_rules.blast_reach) * 0.6f);
   pl::StoreF32(base, own + kRowDamageRadius, float(g_rules.blast_reach));
-  pl::StoreF32(base, own + kRowDamage, g_rules.blast);
+  // The game does up to four times this at once, and goes on hurting while the fire burns (at least 0.06
+  // a time, some 14 times): divided by 8, someone 70 units away loses about the setting in all.
+  pl::StoreF32(base, own + kRowDamage, g_rules.blast / 8.0f);
 }
 
 // ---- The orb ------------------------------------------------------------------------------------
@@ -292,6 +296,47 @@ inline std::vector<Shot> g_shots;
 // ---- How it looks --------------------------------------------------------------------------------------
 constexpr uint32_t kColour[2] = {0xFFC21A, 0x35FF5A};  // the lights of each function
 constexpr uint32_t kTexBolt[2] = {0xD98, 0xD99}, kTexRing[2] = {0xD9A, 0xD9B};  // tools/models/make_pulsar.py
+constexpr uint32_t kTexSkin[2] = {0xD9E, 0xD9F};       // the ball itself
+constexpr float kBall = 10.0f;                         // how big it is drawn (kRadius keeps it clear of walls)
+
+// How bright an orb's light is now, 0 to 1. It beats: a Timed orb's faster and faster until it goes off,
+// a Proximity orb's calmly until it has noticed somebody.
+inline float Light(const Orb& o) {
+  float beats;
+  if (o.function == kTimed) {
+    // Its beats a second are 2.5 / (seconds left + 0.2), about 1 at first and 12 at the end; this is their sum.
+    const float left = std::max(0.0f, g_rules.fuse - float(o.age60) / 60.0f);
+    beats = 2.5f * std::log((g_rules.fuse + 0.2f) / (left + 0.2f));
+  } else {
+    beats = float(o.triggered60 >= 0 ? (o.age60 - o.triggered60) * 12 : o.age60) / 60.0f;
+  }
+  return 0.5f - 0.5f * std::cos(beats * 6.2831853f);
+}
+
+// The gun in the hands: the RC-P120's joints and parts.
+constexpr uint32_t kBodyJoint = 33, kMagazineJoint = 39, kSpareJoint = 40;
+constexpr uint32_t kMagazinePart = 0x28, kSparePart = 0x29;
+constexpr float kKick60 = 16.0f;
+inline float g_kick60 = 0.0f;  // after a shot
+// Places in its mesh (tools/models/blender/pulsar_model.py): where the joints lie, the tube beside them,
+// its orbs from the first to go, its glass, the barrel's coils.
+constexpr uint32_t kTexGun = 0xD9C;
+constexpr pl::Vec kBodyOrigin{0.0f, -0.5f, -3.1f}, kTubeOrigin{0.0f, 3.7f, -21.8f}, kSpareOrigin{20.4f, 3.7f, -21.8f};
+constexpr int kSeats = 4;
+constexpr float kTubeOut = 6.1f, kTubeHigh = 5.4f, kOrbsAt[kSeats] = {9.6f, 5.1f, 0.6f, -3.9f}, kOrbInTube = 2.05f;
+constexpr float kGlassFrom = -6.0f, kGlassTo = 11.8f;
+constexpr float kBarrelHigh = 2.6f, kCoilsAt[3] = {12.3f, 16.5f, 20.7f};
+inline float g_slide = 0.0f;  // how far the orbs in the tube still have to move up
+inline bool g_full = false;   // in a reload, once the new magazine is in the hand
+
+struct Lit {  // the light at a gun that has just fired
+  std::string owner;
+  Vec at{};
+  uint8_t function = 0;
+  float age60 = 0.0f;
+};
+constexpr float kLit60 = 9.0f;
+inline std::vector<Lit> g_shots_lit;
 struct Flash {  // an orb that has just gone off
   Vec at{};
   uint8_t function = 0;
@@ -304,6 +349,7 @@ inline std::vector<Flash> g_flashes;
 inline void Reset() {
   g_orbs.clear();
   g_flashes.clear();
+  g_shots_lit.clear();
   g_shots.clear();
   g_part60 = 0.0f;
   g_trigger = {};
