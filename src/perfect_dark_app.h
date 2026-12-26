@@ -68,6 +68,7 @@
 #include "pd_shredder.h"       // the Shredder: its functions' names
 #include "pd_dart.h"           // the Charge Dart Rifle: its functions' names
 #include "pd_psg.h"            // the PSG: its texts
+#include "pd_fence.h"          // the Thunder Fence: its texts
 #include "pd_riposte.h"        // the Riposte: its functions' names, its HUD
 #include "pd_aim_sens.h"       // aim sensitivity: slower mouse turn while aiming / zoomed
 #include "pd_stages.h"         // pd_solo_stages: the solo mission stages as arenas
@@ -5641,18 +5642,21 @@ class PerfectDarkApp : public rex::ReXApp {
       const bool ok = OverrideText(mem, t.tid, (std::string(t.name) + "\n").c_str());
       REXLOG_INFO("[custom] Riposte: text 0x{:04X} = \"{}\" (was \"{}\"){}", t.tid, t.name, was, ok ? "" : ": text not loaded, not replaced");
     }
-    // The PSG's two functions and its cells (pd_psg.h): solo-only texts. What each said is logged once.
+    // The PSG's and the Thunder Fence's functions and ammo (pd_psg.h, pd_fence.h): solo-only texts. What each said is logged once.
     static const struct {
       uint32_t tid;
       const char* name;
     } kPsgTexts[] = {{pd::psg::kTextOrb, pd::psg::kOrbName},
                      {pd::psg::kTextCollapse, pd::psg::kCollapseName},
-                     {pd::psg::kTextCells, pd::psg::kCellsName}};
+                     {pd::psg::kTextCells, pd::psg::kCellsName},
+                     {pd::fence::kTextNode, pd::fence::kNodeName},
+                     {pd::fence::kTextOverload, pd::fence::kOverloadName},
+                     {pd::fence::kTextNodes, pd::fence::kNodesName}};
     for (const auto& t : kPsgTexts) {
       std::string was;
       for (uint32_t a = GuestTextAddress(mem, t.tid); a && was.size() < 40 && ReadGuestU8(mem, a) >= ' '; ++a) was += char(ReadGuestU8(mem, a));
       const bool ok = OverrideText(mem, t.tid, (std::string(t.name) + "\n").c_str());
-      REXLOG_INFO("[custom] PSG: text 0x{:04X} = \"{}\" (was \"{}\"){}", t.tid, t.name, was, ok ? "" : ": text not loaded, not replaced");
+      REXLOG_INFO("[custom] PSG/Thunder Fence: text 0x{:04X} = \"{}\" (was \"{}\"){}", t.tid, t.name, was, ok ? "" : ": text not loaded, not replaced");
     }
     // The Charge Dart Rifle's two functions and its cells (pd_dart.h): solo-only texts.
     static const struct {

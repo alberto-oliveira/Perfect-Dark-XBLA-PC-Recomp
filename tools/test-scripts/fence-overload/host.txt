@@ -1,0 +1,117 @@
+# Scenario "fence-overload" (the lightning; src/pd_fence.h): 2 copies + 2 MeatSims, Felicity.
+#   (1) the 2nd function with no node out: a node that discharges where it lands, at the client's feet.
+#   (2)-(5) the client stands next to a simulant and gets the discharge at their feet: it must jump on to
+#   the simulant, each jump 35% weaker; from (4) on up to 3000 units, so to the other one too.
+#   (6) two nodes round the client's place: a fence, then the overload along it.
+# Read the "struck" and "hurts" lines (damage 2 here, so that nobody dies).
+cvar pd_temp_fence_log true
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x43 # Felicity
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 0         # MeatSim
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 0         # MeatSim
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4500
+signal inmatch
+waitsignal placed {clients} 60
+give 0x4B
+equip 0x4B
+wait 2500
+tp near Zqclient 300
+wait 500
+log fence-overload: (1) no node out
+btn rb
+wait 500
+face Zqclient -14
+trig 0 255 100
+wait 150
+shot discharge
+wait 1000
+cvar pd_fence_overload 2
+cvar pd_fence_touch 0.1
+wait 700
+log fence-overload: (2) the client next to a simulant
+signal round1
+wait 900
+tp near Zqclient 260
+wait 250
+face Zqclient -30
+trig 0 255 100
+wait 170
+shot strike-1
+wait 1500
+log fence-overload: (3) the client next to a simulant
+signal round2
+wait 900
+tp near Zqclient 260
+wait 250
+face Zqclient -30
+trig 0 255 100
+wait 170
+shot strike-2
+wait 1500
+cvar pd_fence_jump_reach 3000
+log fence-overload: (4) the client next to a simulant
+signal round3
+wait 900
+tp near Zqclient 260
+wait 250
+face Zqclient -30
+trig 0 255 100
+wait 170
+shot strike-3
+wait 1500
+log fence-overload: (5) the client next to a simulant
+signal round4
+wait 900
+tp near Zqclient 260
+wait 250
+face Zqclient -30
+trig 0 255 100
+wait 170
+shot strike-4
+wait 1500
+log fence-overload: (6) along a fence
+btn rb
+signal round5
+wait 900
+tp near Zqclient 320
+wait 250
+face Zqclient -26 16
+trig 0 255 100
+wait 800
+face Zqclient -26 -16
+trig 0 255 100
+wait 700
+face Zqclient -8
+btn rb
+wait 300
+shot before-5
+trig 0 255 100
+wait 80
+shot strike-5
+wait 1500
+bots end
+signal done
+log fence-overload: END

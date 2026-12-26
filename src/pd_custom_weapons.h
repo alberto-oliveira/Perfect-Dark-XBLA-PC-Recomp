@@ -191,6 +191,11 @@ inline constexpr Weapon kList[] = {
     // only). Its own model (make_psg.py): first person 0x2C8 (mesh 0x2C9), third person and pickup
     // 0x2CA (mesh 0x2CB) as model 0x1BA (solo only).
     {0x4A, 8, 0x4CC8, "PSG", 0, 0, 0, 20, 0x2C8, 0x2C8, 0x1BA, 0x2CA, true, 0, true},
+    // The Thunder Fence (pd_fence.h): nodes that join into an electric fence. The Devastator's body
+    // (weapon 23: its skeleton, animations and reload) on the DY357's rules. Number: a key card's
+    // (0x4B, solo only); name: the text 0x4CCC (solo only). Its own model (make_fence.py): first
+    // person 0x2CC (mesh 0x2CD), third person and pickup 0x2CE (mesh 0x2CF) as model 0x1A8 (solo only).
+    {0x4B, 8, 0x4CCC, "Thunder Fence", 0, 0, 0, 23, 0x2CC, 0x2CC, 0x1A8, 0x2CE, true, 0, true},
     // The Wraith Hands: what the ghost holds (pd_phantom.h), never a pickup and not in the
     // weapon slots. The Combat Knife underneath (0x1A): its slash, made the ghost's strong
     // punch. Number: a key card's (0x45, solo only); name: the Skedar Bomb's text (0x4CDD, solo
@@ -234,7 +239,7 @@ constexpr uint16_t kBotSecondaryGoal = 0x4000;
 // simulant is hit (PdRiposteBotHit).
 inline bool BotPrimaryOnly(uint32_t number) {
   return number == 0x51 || number == 0x4F || number == 0x50 || number == 0x42 || number == 0x43 || number == 0x45 ||
-         number == 0x47 || number == 0x48 || number == 0x49 || number == 0x4A;
+         number == 0x47 || number == 0x48 || number == 0x49 || number == 0x4A || number == 0x4B;
 }
 
 // Simulants never use these (their row has no ammo goals, so botinv_tick never picks
@@ -254,6 +259,7 @@ inline uint32_t BotAs(uint32_t number) {
     case 0x48: return 2;   // the Charge Dart Rifle: the same (its charge and coil are ours: PdDartBotShot)
     case 0x49: return 2;   // the Riposte: the same (its barrier is ours: PdRiposteBotHit)
     case 0x4A: return 2;   // the PSG: the same (its orb is ours)
+    case 0x4B: return 2;   // the Thunder Fence: the same (its nodes are ours)
     case 0x44: return 6;   // Chronos: the Mauler's charge
     case 0x4F: return 22;  // Chameleon: the Farsight's shots through walls
     case 0x50: return 34;  // Swap Mine: thrown as a remote mine

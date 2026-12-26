@@ -1,0 +1,74 @@
+# Scenario "fence-nodes" (nodes that stick, join and break; src/pd_fence.h): 2 copies, no simulants, Spires' roof.
+# Both logs must show the same nodes and fences.
+#   (1) two nodes into the floor: one fence.
+#   (2) three more: at most 4 stay, the oldest burns out.
+#   (3) a node shot three times (the aim it was fired with hits it again): it goes, with its fences.
+#   (4) the client's two nodes: a fence that stops the host; the client shoots one.
+#   (5) the rest run out of life (6 s here).
+cvar pd_temp_fence_log true
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x3E # Spires
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Start
+waitmenu none 60
+waitstage 62 30
+wait 2500
+signal inmatch
+waitsignal placed {clients} 60
+tp 0 2050 1440 0
+give 0x4B
+equip 0x4B
+wait 2500
+pos start
+shot gun
+log fence-nodes: (1) two nodes
+look 160 -25
+trig 0 255 100
+wait 1200
+look 200 -25
+trig 0 255 100
+wait 1500
+look 180 -15
+wait 500
+shot fence
+log fence-nodes: (2) three more
+look 170 -40
+trig 0 255 100
+wait 1200
+look 190 -40
+trig 0 255 100
+wait 1200
+look 180 -30
+trig 0 255 100
+wait 1500
+shot five
+log fence-nodes: (3) shoot the last one
+give 2
+equip 2
+wait 2500
+look 180 -30
+trig 0 255 100
+wait 800
+trig 0 255 100
+wait 800
+trig 0 255 100
+wait 1200
+shot shot-away
+log fence-nodes: (4) the client's
+signal clients-turn
+waitsignal clientdone 1 60
+log fence-nodes: (5) their time runs out
+cvar pd_fence_node_life 6
+wait 4000
+signal done
+log fence-nodes: END

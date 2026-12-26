@@ -118,10 +118,13 @@ inline uint32_t g_func_orb = 0, g_func_collapse = 0;
 // Both functions are copies of the DY357's shot with names of their own. A player never fires them:
 // the game only needs them for the names and to know that the gun uses ammo. A simulant's shot
 // does nothing by itself, but it sends that simulant's orb (main.cpp PdPsgBotShot).
+// (These three steps take the weapon and the gun whose body it has: the Thunder Fence, pd_fence.h,
+// is made in the same way.)
 template <typename Alloc>
-inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, Alloc alloc) {
-  const uint32_t def = pl::LoadU32(base, weapons_table + kWeapon * 4);
-  const uint32_t reaper = pl::LoadU32(base, weapons_table + kReaper * 4);
+inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, uint8_t weapon, uint8_t body, uint16_t text_first,
+                             uint16_t text_second, uint32_t* first, uint32_t* second, Alloc alloc) {
+  const uint32_t def = pl::LoadU32(base, weapons_table + weapon * 4);
+  const uint32_t reaper = pl::LoadU32(base, weapons_table + body * 4);
   const uint32_t shot = def ? pl::LoadU32(base, def + kDefPrimary) : 0;
   if (!shot || !reaper) return;
   const auto copy = [&](uint32_t slot, uint16_t text) {
@@ -136,8 +139,8 @@ inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, Alloc alloc)
   // The Reaper's flags with its body: held in both hands, never in pairs, and drawn with its
   // animation (the DY357 skips that one; the body would stay in its rest pose, out of sight).
   pl::StoreU32(base, def + kDefFlags, pl::LoadU32(base, reaper + kDefFlags));
-  g_func_orb = copy(kDefPrimary, kTextOrb);
-  g_func_collapse = copy(kDefSecondary, kTextCollapse);
+  *first = copy(kDefPrimary, text_first);
+  *second = copy(kDefSecondary, text_second);
 }
 
 constexpr uint32_t kAmmoTypes = 0x825CDAA8;  // g_AmmoTypes, 12 bytes a type, +0 s32 capacity
@@ -151,17 +154,17 @@ constexpr uint32_t kPlayerAmmoHeld = 6096;   // the player's s32 ammoheldarr[typ
 // the canister out and puts a new one in), under a type of its own. Before pd::tuning::OwnAmmo,
 // which then keeps this copy. `entry` = its row of the multiplayer weapon table.
 template <typename Alloc>
-inline void InstallAmmo(uint8_t* base, uint32_t weapons_table, uint32_t entry, Alloc alloc) {
-  const uint32_t def = pl::LoadU32(base, weapons_table + kWeapon * 4);
-  const uint32_t reaper = pl::LoadU32(base, weapons_table + kReaper * 4);
+inline void InstallAmmo(uint8_t* base, uint32_t weapons_table, uint8_t weapon, uint8_t body, uint32_t type, uint32_t entry, Alloc alloc) {
+  const uint32_t def = pl::LoadU32(base, weapons_table + weapon * 4);
+  const uint32_t reaper = pl::LoadU32(base, weapons_table + body * 4);
   const uint32_t from = reaper ? pl::LoadU32(base, reaper + kDefAmmo) : 0;
   const uint32_t ammo = def && from ? alloc(kAmmoDefSize) : 0;
   if (!ammo) return;
   std::memcpy(base + ammo, base + from, kAmmoDefSize);
-  pl::StoreU32(base, ammo, kAmmoType);
+  pl::StoreU32(base, ammo, type);
   pl::StoreU32(base, def + kDefAmmo, ammo);
   if (!entry) return;
-  base[entry + 1] = uint8_t(kAmmoType);
+  base[entry + 1] = uint8_t(type);
   base[entry + 2] = base[entry + 4] = 0;
   base[entry + 5] |= 0x80;
 }
@@ -174,7 +177,7 @@ inline void ApplyCapacity(uint8_t* base) {
 
 // The ammo pickup message's names: a copy of `table` with the cells' row first (as pd_dart.h).
 template <typename Alloc>
-inline uint32_t AddAmmoName(uint8_t* base, Alloc alloc, uint32_t table) {
+inline uint32_t AddAmmoName(uint8_t* base, Alloc alloc, uint32_t table, uint32_t type, uint16_t text) {
   constexpr uint32_t kRow = 16;
   uint32_t rows = 0;
   while (pl::LoadU32(base, table + rows * kRow) != 0 && rows < 120) ++rows;
@@ -184,9 +187,9 @@ inline uint32_t AddAmmoName(uint8_t* base, Alloc alloc, uint32_t table) {
   for (uint32_t r = 0; r < rows; ++r) {
     if (pl::LoadU32(base, table + r * kRow) == kRemoteMineAmmo) std::memcpy(base + out, base + table + r * kRow, kRow);
   }
-  pl::StoreU32(base, out, kAmmoType);
-  pl::StoreS16(base, out + 4, int16_t(kTextCells));
-  pl::StoreS16(base, out + 6, int16_t(kTextCells));
+  pl::StoreU32(base, out, type);
+  pl::StoreS16(base, out + 4, int16_t(text));
+  pl::StoreS16(base, out + 6, int16_t(text));
   std::memcpy(base + out + kRow, base + table, rows * kRow);
   return out;
 }

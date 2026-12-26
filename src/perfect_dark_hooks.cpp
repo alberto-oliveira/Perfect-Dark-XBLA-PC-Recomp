@@ -22,6 +22,7 @@
 #include "pd_dart.h"            // the Charge Dart Rifle
 #include "pd_riposte.h"         // the Riposte
 #include "pd_psg.h"             // the PSG
+#include "pd_fence.h"           // the Thunder Fence
 #include "pd_slow.h"            // the Slow Gun
 #include "pd_chameleon.h"       // the Chameleon
 #include "pd_sniper.h"          // the sniper's camo (it shares the Chameleon's cloak hooks)
@@ -127,6 +128,10 @@ uint32_t PdRiposteTrigger(uint8_t* base, uint32_t trigger);
 uint32_t PdPsgTrigger(uint8_t* base, uint32_t trigger);
 int32_t PdPsgBotInterval(const uint8_t* base, int32_t recoil);
 bool PdPsgPress(const uint8_t* base, uint32_t player);
+uint32_t PdFenceTrigger(uint8_t* base, uint32_t trigger);
+bool PdFencePress(const uint8_t* base, uint32_t player);
+void PdFenceNoteShot(uint8_t* base, int n, const pd::player::Vec& from, const pd::player::Vec& to);
+void PdFenceWalk(uint8_t* base, uint32_t delta);
 void PdRiposteNote(const uint8_t* base, uint32_t chr, uint32_t gset, uint32_t attacker_prop, uint32_t shield);
 bool PdRiposteHitEntry(const uint8_t* base, int attacker, int victim, double health, bool here);
 bool PdRiposteStopsHere(const uint8_t* base, uint32_t chr, uint32_t attacker_prop, uint32_t hitpart, double damage);
@@ -1055,7 +1060,7 @@ void PdHookCustomAsLeftWeapon(PPCRegister& weapon) {
 // as 34 there, so the Detonator Crossbow detonates with E+R, in either function.
 void PdHookCustomDetonateShortcut(PPCRegister& r10) {
   const pd::custom::Weapon* w = pd::custom::Find(uint8_t(r10.u32));
-  if (w && (w->secondary == pd::custom::kFuncMineDetonate || w->number == pd::psg::kWeapon)) r10.u64 = 34;  // (the PSG: PdPsgPress)
+  if (w && (w->secondary == pd::custom::kFuncMineDetonate || w->number == pd::psg::kWeapon || w->number == pd::fence::kWeapon)) r10.u64 = 34;  // (PdPsgPress, PdFencePress)
 }
 
 // bgun_tick_hand (sub_82174EC8; r14 = the hand number) right after it read the
@@ -1093,7 +1098,7 @@ void PdHookCustomLeftHandTick(PPCRegister& r14, PPCRegister& r22, PPCRegister& r
 bool PdHookCustomLeftHandNoCache(PPCRegister& r14, PPCRegister& r25) {
   namespace custom = pd::custom;
   uint8_t* base = HookBase();
-  if (base[r25.u32 + custom::kPlayerWeapon] == pd::psg::kWeapon) return true;
+  if (base[r25.u32 + custom::kPlayerWeapon] == pd::psg::kWeapon || base[r25.u32 + custom::kPlayerWeapon] == pd::fence::kWeapon) return true;
   if (r14.u32 != 1) return false;  // the left hand
   const int i = custom::IndexOf(uint8_t(base[r25.u32 + custom::kPlayerWeapon]));
   return i >= 0 && custom::g_left_model[i];
@@ -1253,9 +1258,11 @@ void PdHookCustomObjectColour(PPCRegister& r3, PPCRegister& r4) {
 // r25 = the weapon number the beams get, r28 = the player. The beams of a custom weapon that
 // has tracers of its own are noted (PdHookBeamCreate) and get the number of a weapon whose
 // tracer's texture suits them.
+static uint32_t g_hand_beam_player = 0;  // whose shot is making its beams
 void PdHookHandBeams(PPCRegister& r25, PPCRegister& r28, PPCRegister& r30) {
   namespace slow = pd::slow;
   uint8_t* base = HookBase();
+  g_hand_beam_player = r28.u32;
   // A Chameleon shot: its beams are noted and drawn as Laser beams (pd_chameleon.h, "Tracers").
   pd::cham::g_filling = r25.u32 == pd::cham::kWeapon;
   if (pd::cham::g_filling) r25.u64 = pd::cham::kBeamTextureWeapon;
@@ -1275,6 +1282,7 @@ void PdHookHandBeams(PPCRegister& r25, PPCRegister& r28, PPCRegister& r30) {
 
 // beam_create_for_hand's exit (loc_82182618): its beams are filled.
 void PdHookHandBeamsDone() {
+  g_hand_beam_player = 0;
   pd::slow::g_filling = false;
   pd::cham::g_filling = false;
   pd::phantom::g_tracer_filling = false;
@@ -1286,6 +1294,9 @@ void PdHookHandBeamsDone() {
 void PdHookBeamCreate(PPCRegister& r3, PPCRegister& r4, PPCRegister& r5, PPCRegister& r6) {
   if (r4.u32 == pd::gemini::kWeapon) {
     pd::gemini::NoteShot(pd::player::LoadVec(HookBase(), r5.u32), pd::player::LoadVec(HookBase(), r6.u32));
+  }
+  if (g_hand_beam_player && g_hand_beam_player == pd::player::Player(HookBase(), 0)) {  // a Thunder Fence's node may be in its way
+    PdFenceNoteShot(HookBase(), 0, pd::player::LoadVec(HookBase(), r5.u32), pd::player::LoadVec(HookBase(), r6.u32));
   }
   pd::slow::NoteBeam(r3.u32);
   pd::cham::NoteBeam(r3.u32);
@@ -1333,7 +1344,8 @@ void PdHookBeamColour(PPCRegister& r25, PPCRegister& r29, PPCRegister& f29) {
   if (base[r29.u32 + rico::kBeamWeapon] == pd::gemini::kWeapon ||
       base[r29.u32 + rico::kBeamWeapon] == pd::shredder::kWeapon ||
       base[r29.u32 + rico::kBeamWeapon] == pd::dart::kWeapon ||
-      base[r29.u32 + rico::kBeamWeapon] == pd::psg::kWeapon) {
+      base[r29.u32 + rico::kBeamWeapon] == pd::psg::kWeapon ||
+      base[r29.u32 + rico::kBeamWeapon] == pd::fence::kWeapon) {
     base[r25.u32 + 3] = 0;
     f29.f64 = f29.f64 * 0.01;
     return;
@@ -1492,6 +1504,10 @@ void PdHookPickupAmount(PPCRegister& r3, PPCRegister& r31) {
   }
   if (r31.u32 != 0 && HookBase()[r31.u32 + 92] == pd::dart::kWeapon) {
     r3.u64 = uint32_t(pd::dart::g_rules.pickup_cells);  // a Charge Dart Rifle pickup: its cells
+    return;
+  }
+  if (r31.u32 != 0 && HookBase()[r31.u32 + 92] == pd::fence::kWeapon) {
+    r3.u64 = uint32_t(pd::fence::g_rules.pickup_nodes);  // a Thunder Fence pickup: its nodes
     return;
   }
   if (r31.u32 != 0 && HookBase()[r31.u32 + 92] == pd::psg::kWeapon) {
@@ -2022,7 +2038,7 @@ void PdHookCustomFireLocal(PPCRegister& r11) {
 // detonation.
 // A Drone holder's press is Change Mode (main.cpp PdDronePress), not a detonation either.
 void PdHookSwapPress(PPCRegister& r7, PPCRegister& r31) {
-  if (PdPsgPress(HookBase(), r31.u32) || PdDronePress(HookBase(), r31.u32) || PdSwapPress(HookBase(), r31.u32)) r7.u64 = 0;
+  if (PdFencePress(HookBase(), r31.u32) || PdPsgPress(HookBase(), r31.u32) || PdDronePress(HookBase(), r31.u32) || PdSwapPress(HookBase(), r31.u32)) r7.u64 = 0;
 }
 
 // player_die_by_shooter at `mr r28,r3` (r3 = the shooter): the swap credit.
@@ -2039,7 +2055,11 @@ bool PdHookPhantomNoDrop(PPCRegister& r31) { return PdPhantomNoDrop(r31.u32); }
 // bwalk_try_delta_nopush's entry (sub_82102520; r7 = the collision types to test a move of the
 // current player against): this PC's ghost walks through doors, windows and objects
 // (PdPhantomWalkTypes).
-void PdHookPhantomWalkTypes(PPCRegister& r7) { r7.u64 = PdPhantomWalkTypes(HookBase(), r7.u32); }
+// First the move itself (r3 = its x, y, z): an enemy's Thunder Fence takes the part that goes into it.
+void PdHookPhantomWalkTypes(PPCRegister& r3, PPCRegister& r7) {
+  PdFenceWalk(HookBase(), r3.u32);
+  r7.u64 = PdPhantomWalkTypes(HookBase(), r7.u32);
+}
 
 // mpstats_record_death's entry (sub_82181D88: r3 = the attacker's chr index, r4 = the victim's).
 void PdHookPhantomDeath(PPCRegister& r3, PPCRegister& r4) {
@@ -2098,7 +2118,7 @@ void PdHookPhantomViewColour(PPCRegister& r4) {
 // bgun_tick_gameplay` at 0x820F4190; r3 = is it pressed): the charge, the coil and the stun.
 // Then the Riposte's barrier (pd_riposte.h) and the PSG's orb (pd_psg.h), which hold the trigger back too.
 void PdHookDartTrigger(PPCRegister& r3) {
-  r3.u64 = PdPsgTrigger(HookBase(), PdRiposteTrigger(HookBase(), PdDartTrigger(HookBase(), r3.u32)));
+  r3.u64 = PdFenceTrigger(HookBase(), PdPsgTrigger(HookBase(), PdRiposteTrigger(HookBase(), PdDartTrigger(HookBase(), r3.u32))));
 }
 // The same step as it walks (`bl bwalk_apply_move_data` at 0x820F4498; r3 = the input).
 void PdHookDartWalk(PPCRegister& r3) { PdDartWalk(HookBase(), r3.u32); }

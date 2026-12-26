@@ -27,6 +27,7 @@
 //   10 the Charge Dart Rifle (pd_dart.h): charges, shots, hits, the coil
 //   11 the Riposte (pd_riposte.h): the barrier, what it caught, lances
 //   12 the PSG (pd_psg.h): orbs, what they touch, collapses
+//   13 the Thunder Fence (pd_fence.h): nodes, who runs into a fence, overloads
 // (1-6 were the mechanics probes' own, kept free for when they come back:
 // tools/debug-bank/mechanics-probes/.)
 //
