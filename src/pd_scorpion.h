@@ -312,8 +312,16 @@ inline std::vector<Blast> g_blasts;
 // What such a burst does to somebody whose chest is `away` from it (8 = full health): about as the game's.
 inline float BurstDamage(float away) {
   const float t = 1.0f - away / float(std::max(1, g_rules.reach));
-  return t > 0.0f ? g_rules.damage * 8.0f * t * t : 0.0f;
+  return t > 0.0f ? g_rules.damage * 12.0f * t * t : 0.0f;
 }
+// It is seen as a ball of light, and heard as the medium explosion.
+struct Burst {
+  Vec at{};
+  float age60 = 0.0f;
+};
+constexpr float kBurst60 = 26.0f;
+constexpr uint16_t kSoundBurst = 0x809F;
+inline std::vector<Burst> g_bursts;
 
 // ---- How it looks (each PC's own) -----------------------------------------------------------------------
 constexpr uint32_t kMissileSkin = 0xD92;  // tools/models/make_scorpion.py
@@ -361,6 +369,7 @@ inline void AgeTrail(Missile& m, float dt60) {
 inline void Reset() {
   g_salvos.clear();
   g_blasts.clear();
+  g_bursts.clear();
   g_marked.clear();
   g_trigger = {};
   g_gun = {};

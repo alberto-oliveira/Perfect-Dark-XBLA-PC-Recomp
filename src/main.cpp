@@ -14142,6 +14142,8 @@ void PdScorpHandle(PPCContext& ctx, uint8_t* base, const pd::scorpion::Message& 
   } else if (m.kind == sc::kBlown) {
     if (salvo != sc::g_salvos.end() && m.value < sc::kMissiles) salvo->m[m.value].flying = false;
   } else if (m.kind == sc::kBurst) {
+    sc::g_bursts.push_back({m.points[0], 0.0f});
+    PdPlaySoundAt(ctx, base, sc::kSoundBurst, m.points[0]);
     for (int n = 0; n < 16; ++n) {
       const std::string who = PdGeminiName(base, n);
       pd::player::Vec chest;
@@ -14294,6 +14296,8 @@ void PdScorpTick(PPCContext& ctx, uint8_t* base) {
     PdScorpSend(ctx, base, m);
   }
   PdScorpBlasts(ctx, base);
+  for (sc::Burst& b : sc::g_bursts) b.age60 += dt60;
+  std::erase_if(sc::g_bursts, [](const sc::Burst& b) { return b.age60 >= sc::kBurst60; });
   std::erase_if(sc::g_salvos, [&](const sc::Salvo& s) {
     return PdGeminiNumber(base, s.owner) < 0 || (!s.Flying() && s.m[0].trail.empty() && s.m[1].trail.empty() && s.m[2].trail.empty());
   });
@@ -14318,6 +14322,15 @@ void PdScorpTick(PPCContext& ctx, uint8_t* base) {
     if (holds && !guides && int32_t(pl::LoadU32(base, me + pd::custom::kPlayerHands + pd::psg::kHandLoadedAmmo)) > 0) {
       const rico::Vec eye = RicoLoadVec(base, me + rico::kPlayerCamera), dir = PdPlayerAim(ctx, base, me);
       sc::g_marked = sc::Share(ScorpCandidates(ctx, base, 0, {eye.x, eye.y, eye.z}, {dir.x, dir.y, dir.z}));
+    }
+    if (REXCVAR_GET(pd_temp_scorp_log)) {
+      static std::vector<std::string> logged;
+      if (sc::g_marked != logged) {
+        std::string who;
+        for (const std::string& m : sc::g_marked) who += " '" + m + "'";
+        REXLOG_INFO("[scorp] marked:{}", who.empty() ? " nobody" : who);
+      }
+      logged = sc::g_marked;
     }
   }
 }
@@ -14422,7 +14435,7 @@ uint32_t PdScorpRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   if (!player) return gdl;
   const bool held = base[player + pd::custom::kPlayerWeapon] == sc::kWeapon;
   if (held && player == pd::player::Player(base, 0) && GuestU32(base, player + kPlayerIsDead) == 0) PdScorpPoseGun(ctx, base, player);
-  if (!held && sc::g_salvos.empty()) return gdl;
+  if (!held && sc::g_salvos.empty() && sc::g_bursts.empty()) return gdl;
   const DartTextures lights = DartTexturesFor(base);
   const PhantomTextures smoke = PhantomTexturesFor(base);
   if (!lights.beam || !smoke.ribbon) return gdl;
@@ -14439,6 +14452,12 @@ uint32_t PdScorpRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
     std::map<std::string, int> marked;
     for (const std::string& who : sc::g_marked) ++marked[who];
     for (const auto& [who, missiles] : marked) gdl = ScorpDrawBracket(ctx, base, gdl, lights, camera, PdGeminiNumber(base, who), missiles);
+  }
+  for (const sc::Burst& b : sc::g_bursts) {
+    const float t = b.age60 / sc::kBurst60, left = 1.0f - t, grown = std::sqrt(t);
+    const rico::Vec at = vec(b.at);
+    gdl = DartDraw(ctx, base, gdl, smoke.soul, DartColour(0xFF6A18, left), {DartBillboard(at, camera, 50.0f + 90.0f * grown, t * 2.0f)});
+    gdl = DartDraw(ctx, base, gdl, smoke.soul, DartColour(0xFFE9A0, left * left), {DartBillboard(at, camera, 40.0f + 40.0f * grown, -t)});
   }
   for (const sc::Salvo& s : sc::g_salvos) {
     std::vector<std::vector<RibbonPoint>> trails;
