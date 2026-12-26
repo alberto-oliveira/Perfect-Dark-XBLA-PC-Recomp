@@ -331,8 +331,24 @@ inline uint16_t g_next_message = 1;
 inline std::set<std::pair<std::string, uint16_t>> g_seen;  // the messages already used here
 inline std::vector<Message> g_inbox;
 
+// ---- How it looks (each PC's own) -------------------------------------------------------------------
+constexpr uint32_t kTexCore = 0xD8C, kTexRim = 0xD8D, kTexDisc = 0xD8E;  // tools/models/make_psg.py
+constexpr float kRimScale = 2.0f;   // the rim's texture is this much wider than the core (its RIM_AT = 1 / 2)
+struct Look {
+  uint32_t colour = 0x8A5CFF;
+};
+inline Look g_look;
+struct Burst {
+  pl::Vec at{};
+  float age60 = 0.0f;
+  uint32_t seed = 0;
+};
+constexpr float kBurst60 = 34.0f;
+inline std::vector<Burst> g_bursts;
+
 inline void Reset() {
   g_orbs.clear();
+  g_bursts.clear();
   g_trigger = {};
   g_seen.clear();
   g_inbox.clear();

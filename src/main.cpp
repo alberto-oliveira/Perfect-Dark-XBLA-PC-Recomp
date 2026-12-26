@@ -11901,6 +11901,7 @@ REXCVAR_DEFINE_INT32(pd_psg_burst_radius, 250, "PerfectDark", "PSG: how far the 
 REXCVAR_DEFINE_INT32(pd_psg_clip, 3, "PerfectDark", "PSG: its clip, cells");
 REXCVAR_DEFINE_INT32(pd_psg_max_ammo, 9, "PerfectDark", "PSG: the most cells a player carries, the clip's included");
 REXCVAR_DEFINE_INT32(pd_psg_pickup_cells, 6, "PerfectDark", "PSG: cells in a pickup");
+REXCVAR_DEFINE_STRING(pd_psg_colour, "#8A5CFF", "PerfectDark", "PSG: the colour of the light round its orbs (a name or #RRGGBB)");
 REXCVAR_DEFINE_BOOL(pd_temp_psg_log, false, "PerfectDark", "TEMP_PSG: log the orb's states, touches, the pull and the burst");
 
 namespace {
@@ -11965,6 +11966,8 @@ void PdPsgRulesFrame() {
 
 // Each frame (game thread, PdNoteGameFrame): the rules.
 void PdPsgFrame(uint8_t* base) {
+  const uint32_t colour = pd::custom::ParseTint(REXCVAR_GET(pd_psg_colour));
+  pd::psg::g_look.colour = colour == pd::custom::kNoTint ? 0xFFFFFF : colour;
   PdPsgRulesFrame();
   if (pd::custom::g_installed) pd::psg::ApplyCapacity(base);
 }
@@ -12290,6 +12293,9 @@ void PdPsgTick(PPCContext& ctx, uint8_t* base) {
     last = now;
   }
 
+  for (ps::Burst& b : ps::g_bursts) b.age60 += dt60;
+  std::erase_if(ps::g_bursts, [](const ps::Burst& b) { return b.age60 >= ps::kBurst60; });
+
   // Every PC moves every orb; then this PC decides about its own.
   pl::Vec was{};
   for (auto& [owner, o] : ps::g_orbs) {
@@ -12313,6 +12319,7 @@ void PdPsgTick(PPCContext& ctx, uint8_t* base) {
       } else {
         const std::string owner = it->first;
         const pl::Vec at = o.at;
+        ps::g_bursts.push_back({at, 0.0f, o.seed});
         it = ps::g_orbs.erase(it);
         PdPlaySoundAt(ctx, base, pd::gemini::kSoundShock, at);
         PdPsgBurst(ctx, base, owner, at);
@@ -12323,20 +12330,166 @@ void PdPsgTick(PPCContext& ctx, uint8_t* base) {
   }
 }
 
-// In the player's render (PdRenderBeams): the orbs.
+// ---- The PSG: drawing ----------------------------------------------------------------------------
+namespace {
+struct PsgTextures {
+  uint32_t core = 0, rim = 0, disc = 0;
+};
+// Descriptions of the orb's three white textures (make_psg.py), as DartTexturesFor.
+PsgTextures PsgTexturesFor(uint8_t* base) {
+  namespace pl = pd::player;
+  static uint32_t configs = 0;
+  if (!configs) configs = rex::system::kernel_state()->memory()->SystemHeapAlloc(3 * 12);
+  const uint32_t glow = pl::LoadU32(base, 0x82649990);
+  if (!configs || !glow) return {};
+  const auto& slots = pd::fileoverride::Get().texture_slots;
+  const auto make = [&](uint32_t i, uint32_t number) {
+    std::memcpy(base + configs + i * 12, base + glow, 12);
+    if (slots.count(number)) pl::StoreU32(base, configs + i * 12, number);
+    return configs + i * 12;
+  };
+  return {make(0, pd::psg::kTexCore), make(1, pd::psg::kTexRim), make(2, pd::psg::kTexDisc)};
+}
+
+// Half of the disc of light round an orb: the half behind the core (drawn before it) or the one in
+// front. `u`, `v`: the disc's plane, v towards the camera. It is made of slices from the middle to
+// the edge, so its texture can turn by `spin` without its corners showing.
+std::vector<ShredQuad> PsgHalfDisc(rico::Vec at, rico::Vec u, rico::Vec v, float size, float spin, bool front) {
+  constexpr int kSlices = 8;
+  std::vector<ShredQuad> out;
+  for (int i = 0; i < kSlices; ++i) {
+    ShredQuad q;
+    for (int k = 0; k < 4; ++k) {  // corners 0, 1: near the middle; 2, 3: at the edge
+      const float a = (float(i + (k & 1)) / kSlices + (front ? 0.0f : 1.0f)) * 3.1415927f, r = k >> 1 ? 1.0f : 0.25f;
+      q.corner[k] = at + (u * std::cos(a) + v * std::sin(a)) * (r * size);
+      q.s[k] = 0.5f + 0.5f * r * std::cos(a + spin);
+      q.t[k] = 0.5f + 0.5f * r * std::sin(a + spin);
+    }
+    out.push_back(q);
+  }
+  return out;
+}
+
+// A direction that only depends on `seed` and `i`.
+rico::Vec PsgWay(uint32_t seed, uint32_t i) {
+  const float a = pd::dart::Noise(seed, i, 1u) * 6.2831853f, y = pd::dart::Noise(seed, i, 2u) * 2.0f - 1.0f;
+  const float across = std::sqrt(std::max(0.0f, 1.0f - y * y));
+  return {std::cos(a) * across, y, std::sin(a) * across};
+}
+
+// One orb of `size` (its core's radius): `wild` 0 at rest, up to 1 as the collapse peaks; `solid`
+// fades it when the camera is almost inside it.
+uint32_t PsgDrawOrb(PPCContext& ctx, uint8_t* base, uint32_t gdl, const PsgTextures& tex, const DartTextures& lights, rico::Vec camera,
+                    rico::Vec at, float size, float wild, float solid, uint32_t seed, float clock) {
+  namespace ps = pd::psg;
+  namespace sh = pd::shredder;
+  const uint32_t rgb = ps::g_look.colour, pale = pd::riposte::Mix(rgb, 0xFFFFFF, 0.65f);
+  // The disc's plane leans over, and the lean goes slowly round.
+  const float lean = 0.42f + 0.12f * std::sin(clock * 0.013f), round = clock * 0.008f + float(seed % 63u) * 0.1f;
+  const rico::Vec normal{std::sin(lean) * std::cos(round), std::cos(lean), std::sin(lean) * std::sin(round)};
+  const rico::Vec u = sh::Unit(sh::Cross(normal, camera - at)), v = sh::Cross(u, normal);
+  const rico::Vec facing = rico::Dot(v, camera - at) >= 0.0f ? v : v * -1.0f;  // towards the camera
+  const float wide = size * (2.7f + 1.6f * wild), spin = clock * (0.06f + 0.25f * wild);
+  gdl = DartDraw(ctx, base, gdl, tex.disc, DartColour(rgb, 0.95f * solid), PsgHalfDisc(at, u, facing, wide, spin, false));
+  gdl = DartDraw(ctx, base, gdl, tex.core, DartColour(0x000000, solid), {DartBillboard(at, camera, size)});
+  const float beat = 0.9f + 0.1f * std::sin(clock * 0.21f);
+  gdl = DartDraw(ctx, base, gdl, tex.rim, DartColour(rgb, solid), {DartBillboard(at, camera, size * ps::kRimScale * 1.12f * beat)});
+  gdl = DartDraw(ctx, base, gdl, tex.rim, DartColour(pale, solid), {DartBillboard(at, camera, size * ps::kRimScale)});
+  gdl = DartDraw(ctx, base, gdl, tex.disc, DartColour(pale, 0.95f * solid), PsgHalfDisc(at, u, facing, wide, spin, true));
+  // Motes that wind their way in, along the disc.
+  std::vector<ShredQuad> motes;
+  for (uint32_t i = 0; i < 7; ++i) {
+    const float t = std::fmod(clock * (0.010f + 0.03f * wild) + float(i) / 7.0f, 1.0f), r = wide * (1.15f - 0.75f * t);
+    const float a = float(i) * 2.4f + t * t * 9.0f;
+    motes.push_back(DartBillboard(at + (u * std::cos(a) + facing * std::sin(a)) * r, camera, size * 0.16f * std::sin(t * 3.1415927f)));
+  }
+  return DartDraw(ctx, base, gdl, lights.spark, DartColour(pale, solid), motes);
+}
+
+// The collapse's own light: lines rushing in from the edge of the pull and rings that close in on
+// it, so everyone sees what is happening and how far it reaches.
+uint32_t PsgDrawPull(PPCContext& ctx, uint8_t* base, uint32_t gdl, const DartTextures& lights, rico::Vec camera, const pd::psg::Orb& o) {
+  namespace ps = pd::psg;
+  const rico::Vec at{o.at.x, o.at.y, o.at.z};
+  const float reach = float(ps::g_rules.pull_radius), fade_in = std::min(1.0f, o.state60 / 8.0f);
+  std::vector<std::vector<rico::Vec>> lines;
+  for (uint32_t i = 0; i < 26; ++i) {
+    const float turn = o.state60 / 26.0f + pd::dart::Noise(o.seed, i, 3u);
+    const float t = turn - std::floor(turn);  // 0 at the edge, 1 at the hole
+    const rico::Vec way = PsgWay(o.seed + uint32_t(turn), i);
+    const float head = reach * (1.0f - t) * (1.0f - t), tail = std::min(reach, head + reach * 0.30f * t + 12.0f);
+    lines.push_back({at + way * tail, at + way * ((head + tail) * 0.5f), at + way * head});
+  }
+  gdl = DartBeams(ctx, base, gdl, lights.beam, camera, lines, ps::g_look.colour, 0.7f, 0.75f * fade_in);
+  for (int k = 0; k < 2; ++k) {
+    const float t = std::fmod(o.state60 / 30.0f + 0.5f * float(k), 1.0f), radius = reach * (1.0f - t * t);
+    ShredQuad ring;  // flat, at the hole's height
+    for (int c = 0; c < 4; ++c) {
+      ring.corner[c] = at + rico::Vec{c & 1 ? radius : -radius, 0.0f, c >> 1 ? radius : -radius};
+      ring.s[c] = float(c & 1);
+      ring.t[c] = float(c >> 1);
+    }
+    gdl = DartDraw(ctx, base, gdl, lights.ring, DartColour(ps::g_look.colour, 0.55f * std::sin(t * 3.1415927f) * fade_in), {ring});
+  }
+  return gdl;
+}
+
+// The burst: a white flash, a ring as wide as it hurts, and lines flung outwards.
+uint32_t PsgDrawBurst(PPCContext& ctx, uint8_t* base, uint32_t gdl, const DartTextures& lights, rico::Vec camera, const pd::psg::Burst& b) {
+  namespace ps = pd::psg;
+  const rico::Vec at{b.at.x, b.at.y, b.at.z};
+  const float t = std::clamp(b.age60 / ps::kBurst60, 0.0f, 1.0f), left = 1.0f - t, reach = float(ps::g_rules.burst_radius);
+  const float out = 1.0f - left * left * left;  // fast at first
+  std::vector<std::vector<rico::Vec>> lines;
+  for (uint32_t i = 0; i < 22; ++i) {
+    const rico::Vec way = PsgWay(b.seed, i);
+    const float head = reach * out * (0.6f + 0.6f * pd::dart::Noise(b.seed, i, 4u)), tail = head * (0.35f + 0.6f * t);
+    lines.push_back({at + way * tail, at + way * head});
+  }
+  gdl = DartBeams(ctx, base, gdl, lights.beam, camera, lines, ps::g_look.colour, 1.3f * left + 0.2f, left);
+  gdl = DartDraw(ctx, base, gdl, lights.ring, DartColour(ps::g_look.colour, left), {DartBillboard(at, camera, reach * out)});
+  gdl = DartDraw(ctx, base, gdl, lights.ring, DartColour(0xFFFFFF, left * left), {DartBillboard(at, camera, reach * out * 0.8f)});
+  const float flash = std::max(0.0f, 1.0f - t * 2.2f);
+  gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(ps::g_look.colour, flash), {DartBillboard(at, camera, reach * 0.95f, 0.3f)});
+  return DartDraw(ctx, base, gdl, lights.spark, DartColour(0xFFFFFF, flash), {DartBillboard(at, camera, reach * 0.65f * (0.5f + flash))});
+}
+}  // namespace
+
+// In the player's render (PdRenderBeams): the orbs, black holes and bursts.
 uint32_t PdPsgRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   namespace ps = pd::psg;
   const uint32_t player = pd::player::LoadU32(base, pd::player::kGVars + 1188);
-  const DartTextures tex = DartTexturesFor(base);
-  if (ps::g_orbs.empty() || !player || !tex.beam) return gdl;
-  ShredWantTextures(ctx, base, {tex.beam, tex.ring, tex.spark});
+  if (!player) return gdl;
+  // Holding the gun is enough to load the textures: they are there for the first orb.
+  const bool held = base[player + pd::custom::kPlayerWeapon] == ps::kWeapon;
+  if (!held && ps::g_orbs.empty() && ps::g_bursts.empty()) return gdl;
+  const DartTextures lights = DartTexturesFor(base);
+  const PsgTextures tex = PsgTexturesFor(base);
+  if (!lights.beam || !tex.core) return gdl;
+  ShredWantTextures(ctx, base, {lights.beam, lights.ring, lights.spark});
+  ShredWantTextures(ctx, base, {tex.core, tex.rim, tex.disc});
   const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
+  const float clock = pd::dart::g_clock60;
   for (const auto& [owner, o] : ps::g_orbs) {
     const rico::Vec at{o.at.x, o.at.y, o.at.z};
-    const float size = ps::kRadius * (o.state == ps::kCollapse ? 2.5f : 1.0f);
-    gdl = DartDraw(ctx, base, gdl, tex.spark, DartColour(0x9060FF, 0.9f), {DartBillboard(at, camera, size * 1.6f)});
-    gdl = DartDraw(ctx, base, gdl, tex.ring, DartColour(0xE0D0FF, 0.9f), {DartBillboard(at, camera, size)});
+    float size = ps::kRadius * 0.62f, wild = 0.0f;
+    if (o.state == ps::kCollapse) {  // it swells, and shrinks to a point just before the burst
+      const float t = std::clamp(o.state60 / std::max(1.0f, ps::g_rules.pull_time * 60.0f), 0.0f, 1.0f);
+      wild = std::min(1.0f, t * 1.6f);
+      size *= (1.0f + 1.5f * wild) * (1.0f - 0.85f * std::pow(t, 10.0f));
+      gdl = PsgDrawPull(ctx, base, gdl, lights, camera, o);
+    } else if (o.state == ps::kOut) {
+      size *= std::min(1.0f, 0.3f + o.state60 / 8.0f);  // it grows as it leaves the gun
+    }
+    // Whoever is dragged into the hole must still see something.
+    const float solid = std::clamp((rico::Length(camera - at) - size) / (size * 4.0f), 0.12f, 1.0f);
+    if (o.state == ps::kOut) {  // a short tail
+      const rico::Vec tail = at - rico::Vec{o.dir.x, o.dir.y, o.dir.z} * (size * 7.0f);
+      gdl = DartBeams(ctx, base, gdl, lights.beam, camera, {{tail, at}}, ps::g_look.colour, size * 0.22f, 0.7f * solid);
+    }
+    gdl = PsgDrawOrb(ctx, base, gdl, tex, lights, camera, at, size, wild, solid, o.seed, clock);
   }
+  for (const ps::Burst& b : ps::g_bursts) gdl = PsgDrawBurst(ctx, base, gdl, lights, camera, b);
   return gdl;
 }
 
