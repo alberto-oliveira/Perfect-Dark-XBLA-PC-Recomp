@@ -71,7 +71,7 @@ a cooldown. The Riposte has all three, and a way to beat it: break it, and what 
 |---|---|
 | Stopping a gun's hit | Every hit reaches the victim's own PC through sub_821274A0. The hook at its entry returns at once: no damage, push, blur or disarm. The victim's PC decides, so what the defender saw is what counts |
 | Melee, poison | The hit message names no weapon (and its flag in r9 is 0 for plain shots too). A punch: the attacker's weapon, which every PC knows, can only punch; or it can punch too (a pistol whip) and they are within 120 units. Poison is worked out on the victim's own PC: such hits are noted at `chr_damage`'s entry |
-| Hits on simulants | The host takes a simulant's health inside `chr_damage` itself, never through sub_821274A0 (only other PCs' shots at a simulant arrive there). So the hook at `chr_damage`'s entry stops those (`PdRiposteSimulantStops`) |
+| Hits worked out on the victim's own PC (any on a simulant; a simulant's on the host's player) | The game takes the health inside `chr_damage` itself, never through sub_821274A0 (only other PCs' shots arrive there). So the hook at `chr_damage`'s entry stops those (`PdRiposteStopsHere`) |
 | Blasts | `chr_damage_by_explosion` sub_8212DF58 (r7 = where it went off) runs on the PC of whoever set it off. Against a raised barrier, the damage goes as our own `kBlast` message, and the victim's PC splits it |
 | Hold and release | The trigger is held back at 0x820F4190, as the Charge Dart Rifle's |
 | The lance's damage | A message names the victim and the amount; the victim's PC deals it, shield first |
@@ -82,8 +82,8 @@ a cooldown. The Riposte has all three, and a way to beat it: break it, and what 
 Numbers: weapon 0x49, menu index 57 (the Wraith Hands move to 58), files 0x2C4-0x2C7, model 0x1B9
 (in no level's setup), textures 0xD88-0xD89, channel 11, rules key "RIPO".
 
-**The look:** a compact Institute carbine on the K7 Avenger's skeleton: pale ceramic shells over
-gunmetal, an open crown of emitter blades round the muzzle. The barrier is a curved wall of hexagons, teal when
+**The look:** a compact Institute carbine on the K7 Avenger's skeleton: brushed pale metal shells over
+gunmetal, four short emitter blades round the muzzle. The barrier is a curved wall of hexagons, teal when
 empty, amber as it fills; the gun's cells show the same colour.
 
 ## Steps
@@ -98,11 +98,12 @@ empty, amber as it fills; the gun's cells show the same colour.
 | 6 | Settings reach the other PC | `riposte-rules` |
 | 7 | `riposte-handson`, then the user's hands-on, cleanup, PR | |
 
-Debug code: `TEMP_RIPOSTE` (`pd_temp_riposte_*`).
+Debug code: removed at the cleanup, kept in `tools/debug-bank/riposte.cpp`, with the scenarios (all but
+`riposte-handson`) in `tools/debug-bank/riposte-scenarios/`.
 
 ## Results (2026-12-25)
 
-Steps 1-6 pass by script, with 2 copies. Left: the user's hands-on, cleanup, PR.
+Steps 1-6 pass by script, with 2 copies. The user's hands-on: OK (2026-12-26).
 
 | Scenario | Seen |
 |---|---|

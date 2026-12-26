@@ -6895,8 +6895,7 @@ void PdCustomInstall(uint8_t* base) {
   }
   // The Riposte's two functions: copies of the K7's shot, made single (pd_riposte.h).
   pd::riposte::InstallFunctions(base, pd::custom::kWeapons, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
-  REXLOG_INFO("[riposte] functions: Pulse Shot {:08X}, Riposte {:08X}; the K7's flags {:08X}", pd::riposte::g_func_pulse, pd::riposte::g_func_riposte,
-              pd::riposte::g_k7_flags);
+  REXLOG_INFO("[riposte] functions: Pulse Shot {:08X}, Barrier {:08X}", pd::riposte::g_func_pulse, pd::riposte::g_func_riposte);
   REXLOG_INFO("[shred] functions: Ricochet {:08X}, Scatter {:08X}", pd::shredder::g_func_ricochet,
               pd::shredder::g_func_scatter);
   REXLOG_INFO("[gemini] functions: Bind {:08X}, Self-Bind {:08X}", pd::gemini::g_func_bind, pd::gemini::g_func_self);
@@ -11058,12 +11057,6 @@ REXCVAR_DEFINE_STRING(pd_riposte_colour, "#38E0D0", "PerfectDark", "Warden: the 
 REXCVAR_DEFINE_STRING(pd_riposte_colour_full, "#FFA028", "PerfectDark", "Warden: the barrier's colour when it is full (a name or #RRGGBB)");
 REXCVAR_DEFINE_INT32(pd_riposte_barrier, 100, "PerfectDark", "Warden: how solid the others' barriers look, %");
 REXCVAR_DEFINE_INT32(pd_riposte_own_barrier, 100, "PerfectDark", "Warden: how solid your own barrier looks to you, %");
-// TEMP_RIPOSTE: debug settings.
-REXCVAR_DEFINE_BOOL(pd_temp_riposte_log, false, "PerfectDark", "TEMP_RIPOSTE: log the barrier, catches and lances");
-REXCVAR_DEFINE_BOOL(pd_temp_riposte_hold, false, "PerfectDark", "TEMP_RIPOSTE: lances and ripples stay on screen, for pictures");
-REXCVAR_DEFINE_DOUBLE(pd_temp_riposte_stored, 0.0, "PerfectDark", "TEMP_RIPOSTE: a raised barrier has this much stored, at least");
-
-bool RiposteLog() { return REXCVAR_GET(pd_temp_riposte_log); }  // TEMP_RIPOSTE
 
 namespace {
 bool riposte_hosting = false;
@@ -11180,17 +11173,10 @@ uint32_t PdRiposteTrigger(uint8_t* base, uint32_t trigger) {
   }
   const bool waiting = ri::g_press60 > 0.0f;
   const bool press = ri::BarrierTrigger(trigger != 0, idle, pd::phantom::g_dt60);
-  if (RiposteLog()) {  // TEMP_RIPOSTE: what the hand does as the lance leaves
-    static uint32_t last = 0;
-    const uint32_t now = pl::LoadU32(base, hand + ri::kHandState) << 16 | (pl::LoadU32(base, hand + ri::kHandLoadedAmmo) & 0xFF) << 1 | uint32_t(press);
-    if (now != last) REXLOG_INFO("[riposte] hand state {}, clip {}, pressed {}", now >> 16, now >> 1 & 0xFF, now & 1);
-    last = now;
-  }
   if (press && !waiting) ri::g_lance_due = true;
   if (press && !waiting) {  // the lance's round is a gift: an empty clip can't stop it
     const uint32_t loaded = pl::LoadU32(base, hand + ri::kHandLoadedAmmo);
     pl::StoreU32(base, hand + ri::kHandLoadedAmmo, loaded + 1);
-    if (RiposteLog()) REXLOG_INFO("[riposte] I let go: a lance of {:.2f} (clip {})", ri::g_lance, loaded);
   }
   return press ? 1 : 0;
 }
@@ -11253,7 +11239,6 @@ bool PdRiposteStops(const uint8_t* base, int attacker, int victim, const pd::pla
     if (victim >= 8) PdRiposteBotHit(base, victim, attacker);
     return false;
   }
-  const float had = w->rounds;
   const ri::Caught c = ri::Catch(*w, damage);
   ri::Catches& all = victim == 0 ? ri::g_catches : ri::g_bots[victim - 8].catches;
   all.damage += damage;
@@ -11262,10 +11247,6 @@ bool PdRiposteStops(const uint8_t* base, int attacker, int victim, const pd::pla
   all.any = true;
   all.from = from;
   if (victim >= 8) ri::g_bots[victim - 8].attacker = PdGeminiName(base, attacker);
-  if (RiposteLog()) {
-    REXLOG_INFO("[riposte] {} stops {:.3f} of {}{}{}: rounds {:.2f} -> {:.2f}, stored {:.2f}", PdGeminiName(base, victim), damage,
-                PdGeminiName(base, attacker), c.perfect ? ", perfect" : "", c.broke ? ", BROKEN" : "", had, w->rounds, w->stored);
-  }
   return true;
 }
 }  // namespace
@@ -11325,27 +11306,9 @@ bool PdRiposteHitEntry(const uint8_t* base, int attacker, int victim, double hea
   const ri::Wall* w = PdRiposteWallOf(base, victim);
   if (!w || (!w->up && victim == 0)) return false;
   pd::player::Vec from;
-  if (through || attacker < 0 || !PdGeminiChest(base, PdGeminiName(base, attacker), &from)) {
-    if (RiposteLog() && w->up) REXLOG_INFO("[riposte] {} lets {:.3f} of {} through", PdGeminiName(base, victim), health * 8.0, attacker);
-    return false;
-  }
+  if (through || attacker < 0 || !PdGeminiChest(base, PdGeminiName(base, attacker), &from)) return false;
   if (health <= 0.0) return w->up && PdRiposteCovers(base, victim, from);
-  const bool was_up = w->up;  // (a simulant raises its barrier because of this hit)
-  const bool stopped = PdRiposteStops(base, attacker, victim, from, float(health) * pd::gemini::kFullHealth);
-  if (RiposteLog()) {  // TEMP_RIPOSTE: how far each looks from the other, in degrees
-    const auto off = [&](int n, int other) {
-      pd::player::Vec at, to;
-      int16_t room = 0;
-      float theta = 0.0f, unused = 0.0f;
-      if (!PdRipostePlaceOf(base, n, &at, &room, &theta) || !PdRipostePlaceOf(base, other, &to, &room, &unused)) return -1.0f;
-      const float a = theta * 3.14159265f / 180.0f, x = to.x - at.x, z = to.z - at.z;
-      return std::acos(std::clamp((-std::sin(a) * x + std::cos(a) * z) / std::max(std::hypot(x, z), 1.0f), -1.0f, 1.0f)) * 57.29578f;
-    };
-    REXLOG_INFO("[riposte] {} {}: {:.3f} of {}; angles: victim {:.0f}, shooter {:.0f}", PdGeminiName(base, victim),
-                stopped ? "stopped" : was_up ? "is hit round the barrier" : "is hit, no barrier", health * 8.0,
-                PdGeminiName(base, attacker), off(victim, attacker), off(attacker, victim));
-  }
-  return stopped;
+  return PdRiposteStops(base, attacker, victim, from, float(health) * pd::gemini::kFullHealth);
 }
 
 // The same at chr_damage's entry, for a hit worked out on the PC that runs the victim: any hit on a
@@ -11517,12 +11480,10 @@ void PdRiposteBlasts(PPCContext& ctx, uint8_t* base, float dt60) {
 void PdRiposteHurt(PPCContext& ctx, uint8_t* base, const std::string& who, float damage, const std::string& by, uint8_t weapon) {
   const uint32_t chr = PdGeminiChr(base, who);
   if (!chr || damage <= 0.0f) return;
-  const float before = PdGeminiReadLife(base, who).value;
   const float shield = std::max(0.0f, LoadF32(base, chr + pd::gemini::kChrShield));
   const float taken = std::min(shield, damage);
   if (taken > 0.0f) PdDartSetShield(ctx, base, chr, shield - taken);
   PdDartHurt(ctx, base, who, damage - taken, by, weapon);
-  if (RiposteLog()) REXLOG_INFO("[riposte] {:.2f} by {} hits {}: life {:.3f} -> {:.3f}", damage, by, who, before, PdGeminiReadLife(base, who).value);
 }
 
 // One message, on every PC (the sender handles its own too).
@@ -11530,7 +11491,6 @@ void PdRiposteHandle(PPCContext& ctx, uint8_t* base, const pd::riposte::Message&
   namespace ri = pd::riposte;
   if (!ri::g_seen.insert({m.from, m.number}).second) return;  // it came twice
   if (m.kind == ri::kBlast) {
-    if (RiposteLog()) REXLOG_INFO("[riposte] a blast of {:.2f} by {} on {}", m.amount, m.owner, m.who);
     const int n = PdGeminiNumber(base, m.who);
     if (n < 0 || !PdGeminiRuns(base, m.who) || !PdPhantomAlive(base, n)) return;
     const float stops = m.amount * float(ri::g_rules.blast) / 100.0f;
@@ -11542,11 +11502,6 @@ void PdRiposteHandle(PPCContext& ctx, uint8_t* base, const pd::riposte::Message&
   if (m.kind != ri::kHit) {
     s.energy = m.energy;
     s.stored = m.stored;
-  }
-  if (RiposteLog() && m.kind != ri::kHit) {
-    static const char* const kNames[] = {"", "raises the barrier", "lowers it", "loses it: BROKEN", "caught", "sends back"};
-    REXLOG_INFO("[riposte] {} {} ({:.2f}{}; energy {:.2f}, stored {:.2f})", m.owner, kNames[m.kind], m.amount,
-                m.flags & ri::kFlagPerfect ? ", perfect" : "", m.energy, m.stored);
   }
   if (m.kind == ri::kUp || m.kind == ri::kDown || m.kind == ri::kBroke) {
     s.up = m.kind == ri::kUp;
@@ -11589,7 +11544,6 @@ void PdRiposteBotLance(PPCContext& ctx, uint8_t* base, int n, pd::riposte::Bot& 
   if (damage <= 0.0f || !PdGeminiChest(base, me, &from) || !PdGeminiChest(base, b.attacker, &to)) return;
   const bool alive = PdPhantomAlive(base, PdGeminiNumber(base, b.attacker)), front = PdRiposteCovers(base, n, to);
   const bool wall = PdDartWall(ctx, base, from, to);
-  if (RiposteLog()) REXLOG_INFO("[riposte] {} may lance {} for {:.2f}: alive {}, in front {}, wall {}", me, b.attacker, damage, alive, front, wall);
   if (!alive || !front || wall) return;
   const bool hits = std::rand() % 100 < 65;
   if (!hits) {  // wide of them, and on past
@@ -11662,24 +11616,6 @@ void PdRiposteTick(PPCContext& ctx, uint8_t* base) {
   else ri::g_wall.seen = -1;                           // the hand's clip is another gun's now
   ri::Pass(ri::g_wall, dt60);
   if (in_hand) PdRiposteClip(base, ri::g_wall, clip);  // what the barrier used
-  if (RiposteLog() && in_hand) {  // TEMP_RIPOSTE: shots, reloads and what the barrier uses
-    static uint32_t last = 0;
-    const uint32_t now = pl::LoadU32(base, clip), state = pl::LoadU32(base, me + pd::custom::kPlayerHands + ri::kHandState);
-    static uint32_t last_state = 0;
-    if (now != last || state != last_state) REXLOG_INFO("[riposte] TEMP clip {} -> {}, hand state {}", last, now, state);
-    last = now;
-    last_state = state;
-  }
-  if (const float least = float(REXCVAR_GET(pd_temp_riposte_stored)); ri::g_wall.up && ri::g_wall.stored < least) {  // TEMP_RIPOSTE
-    ri::g_wall.stored = least;
-    ri::g_catches.any = PdGeminiChest(base, PdGeminiName(base, 0), &ri::g_catches.from);
-  }
-  if (RiposteLog()) {  // TEMP_RIPOSTE: what this PC's player loses, and whether the barrier was up
-    static float last = 0.0f;
-    const float life = PdGeminiReadLife(base, PdGeminiName(base, 0)).value;
-    if (life < last) REXLOG_INFO("[riposte] TEMP my life {:.3f} -> {:.3f}, barrier {}", last, life, ri::g_wall.up ? "up" : "down");
-    last = life;
-  }
   PdRiposteTell(ctx, base, 0, ri::g_wall, ri::g_catches, dt60);
   PdRiposteHits(ctx, base);
   PdRiposteBlasts(ctx, base, dt60);
@@ -11688,7 +11624,6 @@ void PdRiposteTick(PPCContext& ctx, uint8_t* base) {
   inbox.swap(ri::g_inbox);
   for (const ri::Message& m : inbox) PdRiposteHandle(ctx, base, m);
 
-  const float age = REXCVAR_GET(pd_temp_riposte_hold) ? 0.0f : dt60;  // TEMP_RIPOSTE
   for (auto it = ri::g_shown.begin(); it != ri::g_shown.end();) {
     ri::Shown& s = it->second;
     s.since60 += dt60;
@@ -11700,11 +11635,11 @@ void PdRiposteTick(PPCContext& ctx, uint8_t* base) {
     } else if (s.up) {  // or follows its drain between two messages
       s.energy = std::max(0.0f, s.energy - ri::g_rules.drain * dt60 / 60.0f / float(ri::g_rules.clip));
     }
-    for (ri::Ripple& r : s.ripples) r.age60 += age;
+    for (ri::Ripple& r : s.ripples) r.age60 += dt60;
     std::erase_if(s.ripples, [](const ri::Ripple& r) { return r.age60 >= ri::kRipple60; });
     it = !s.up && s.since60 > 120.0f ? ri::g_shown.erase(it) : std::next(it);
   }
-  for (ri::Lance& l : ri::g_lances) l.age60 += age;
+  for (ri::Lance& l : ri::g_lances) l.age60 += dt60;
   std::erase_if(ri::g_lances, [](const ri::Lance& l) { return l.age60 >= ri::kLance60; });
 
   // The HUD: with the weapon in hand.

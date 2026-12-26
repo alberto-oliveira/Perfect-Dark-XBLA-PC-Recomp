@@ -210,6 +210,7 @@ This file describes the workflow for perfect dark modding using Claude Code. Som
 - After my first hands-on (2026-12-26): the game calls it the Warden (functions Pulse Shot and Barrier); its code, settings and files keep the old name. The barrier uses the clip's rounds. The model is approved.
 - Same testing rules as the Charge Dart Rifle: Claude builds, runs test copies and scripted scenarios without asking, commits each step once its scripted test passes, and goes through the steps without waiting for me. My hands-on comes at the end, before cleanup and the PR.
 - That PC has 6 GB of RAM: 2 copies, 3 build jobs, no build while copies run.
+- Done 2026-12-26: hands-on tests OK, cleanup (TEMP_RIPOSTE to `tools/debug-bank/riposte.cpp`, its scenarios to `tools/debug-bank/riposte-scenarios/`) and PR to `dev`.
 
 ## Weapon visuals (2026-12-26)
 

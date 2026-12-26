@@ -122,14 +122,12 @@ constexpr uint32_t kFuncSpread = 0x20;    // f32
 constexpr uint32_t kFuncRecoil = 0x24;    // s8 x 4: the recoil's timings, 60ths of a second
 constexpr uint32_t kTypeSingle = 1, kTypeMelee = 3;
 inline uint32_t g_func_pulse = 0, g_func_riposte = 0;
-inline uint32_t g_k7_flags = 0;  // TEMP_RIPOSTE: for the log
 
 template <typename Alloc>
 inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, Alloc alloc) {
   const uint32_t def = pl::LoadU32(base, weapons_table + kWeapon * 4);
   const uint32_t shot = def ? pl::LoadU32(base, def + kDefPrimary) : 0;
   if (!shot) return;
-  g_k7_flags = pl::LoadU32(base, shot + kFuncFlags);
   const auto copy = [&](uint32_t slot, uint16_t text, uint32_t recoil) {
     const uint32_t func = alloc(kFuncSize);
     if (!func) return func;

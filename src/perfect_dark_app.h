@@ -5628,11 +5628,6 @@ class PerfectDarkApp : public rex::ReXApp {
       REXLOG_INFO("[custom] Shredder function: text 0x{:04X} = \"{}\" (was \"{}\"){}", t.tid, t.name, was,
                   ok ? "" : " FAILED (text id not loaded)");
     }
-    for (uint32_t tid = 0x4CE7; tid <= 0x4CF6; ++tid) {  // TEMP_RIPOSTE: which texts are free?
-      std::string was;
-      for (uint32_t a = GuestTextAddress(mem, tid); a && was.size() < 60 && ReadGuestU8(mem, a) >= ' '; ++a) was += char(ReadGuestU8(mem, a));
-      REXLOG_INFO("[riposte] text 0x{:04X}: \"{}\"", tid, was);
-    }
     // The Riposte's two functions (pd_riposte.h): solo-only texts. What each said is logged once.
     static const struct {
       uint32_t tid;
