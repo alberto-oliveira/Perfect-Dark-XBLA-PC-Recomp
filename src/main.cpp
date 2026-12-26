@@ -12089,9 +12089,12 @@ void PdPsgGiveCell(uint8_t* base) {
   const uint32_t me = pl::Player(base, 0), hand = me + pd::custom::kPlayerHands;
   const uint32_t clip = hand + ps::kHandLoadedAmmo, spare = me + ps::kPlayerAmmoHeld + ps::kAmmoType * 4;
   const int in_clip = int32_t(pl::LoadU32(base, clip)), in_spare = int32_t(pl::LoadU32(base, spare));
-  const bool ready = base[me + pd::custom::kPlayerWeapon] == ps::kWeapon && pl::LoadU32(base, hand + ps::kHandState) == 0;
+  const bool held = base[me + pd::custom::kPlayerWeapon] == ps::kWeapon;
+  const bool ready = held && pl::LoadU32(base, hand + ps::kHandState) == 0;
+  // With another gun in hand the game keeps the clip's cells with the spare ones.
+  const int most = held ? ps::SpareMost() : ps::g_rules.carry_most;
   if (ready && in_clip < ps::g_rules.clip) pl::StoreU32(base, clip, uint32_t(in_clip + 1));
-  else if (in_spare < ps::SpareMost()) pl::StoreU32(base, spare, uint32_t(in_spare + 1));
+  else if (in_spare < most) pl::StoreU32(base, spare, uint32_t(in_spare + 1));
   if (PsgLog()) REXLOG_INFO("[psg] TEMP a cell back: clip {} -> {}, spare {} -> {}", in_clip, int32_t(pl::LoadU32(base, clip)), in_spare, int32_t(pl::LoadU32(base, spare)));
 }
 
@@ -12173,6 +12176,12 @@ void PdPsgPull(PPCContext& ctx, uint8_t* base, const pd::psg::Orb& o) {
   pl::StoreVec(base, me + pl::kShotSpeed, {dx / across * speed * kPush, 0.0f, dz / across * speed * kPush});
 }
 
+void PdPsgHurt(PPCContext& ctx, uint8_t* base, const std::string& who, float damage, const std::string& by) {
+  const float before = PdGeminiReadLife(base, who).value;
+  PdRiposteHurt(ctx, base, who, damage, by, pd::psg::kWeapon);
+  if (PsgLog()) REXLOG_INFO("[psg] TEMP {} hurts {}: {:.2f}, life {:.2f} -> {:.2f}", by, who, damage, before, PdGeminiReadLife(base, who).value);
+}
+
 // The collapse ends in a burst: every PC works it out for the fighters it runs.
 void PdPsgBurst(PPCContext& ctx, uint8_t* base, const std::string& owner, pd::player::Vec at) {
   namespace ps = pd::psg;
@@ -12191,7 +12200,7 @@ void PdPsgBurst(PPCContext& ctx, uint8_t* base, const std::string& owner, pd::pl
     // A Warden's barrier stops a part of it, as of any blast from the front.
     const float stops = damage * float(pd::riposte::g_rules.blast) / 100.0f;
     if (stops > 0.0f && PdRiposteStops(base, PdGeminiNumber(base, owner), n, at, stops)) damage -= stops;
-    PdRiposteHurt(ctx, base, who, damage, owner, ps::kWeapon);
+    PdPsgHurt(ctx, base, who, damage, owner);
   }
 }
 
@@ -12225,7 +12234,7 @@ void PdPsgHandle(PPCContext& ctx, uint8_t* base, const pd::psg::Message& m) {
     PdPlaySoundAt(ctx, base, pd::gemini::kSoundEcho, m.a);
     if (!PdGeminiRuns(base, m.who) || !PdPhantomAlive(base, PdGeminiNumber(base, m.who))) return;
     if (PdRiposteStopsMessage(base, m.owner, m.who, ps::g_rules.touch)) return;
-    PdRiposteHurt(ctx, base, m.who, ps::g_rules.touch, m.owner, ps::kWeapon);
+    PdPsgHurt(ctx, base, m.who, ps::g_rules.touch, m.owner);
   }
 }
 }  // namespace
