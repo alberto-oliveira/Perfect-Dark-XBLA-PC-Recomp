@@ -1,0 +1,45 @@
+# Scenario "riposte-blast" (blasts and the Riposte's barrier, src/pd_riposte.h): 2 copies, no
+# simulants, on a roof of Spires. The client holds the barrier up; the host fires a rocket at the
+# floor before it, then one from behind it. In front, the barrier must stop
+# all of the blast (set to 100% here), behind nothing.
+cvar pd_temp_riposte_log true
+cvar pd_riposte_absorb 100
+cvar pd_riposte_drain 0
+cvar pd_riposte_store 200
+cvar pd_riposte_blast 100       # so that the client lives to see the second rocket (default: 50)
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x3E # Spires
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Start
+waitmenu none 60
+waitstage 62 30
+wait 2500
+signal inmatch
+waitsignal placed {clients} 60
+log riposte-blast: (1) a rocket in front
+tp 0 2050 1100 0
+give 24
+equip 24
+wait 3500
+face Zqclient -15            # the floor just before them
+trig 0 255 60
+wait 2500
+signal behind
+waitsignal turned-behind 1 60
+wait 1500
+log riposte-blast: (2) a rocket behind
+face Zqclient -15
+trig 0 255 60
+wait 4000
+signal done
+log riposte-blast: END

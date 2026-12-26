@@ -1,0 +1,31 @@
+# Scenario "riposte-handson" (the Riposte: the user's check by hand): 2 or 3 copies (no simulants),
+# left in the match, in the lobby's arena. Needs the model files: start it with -ExtraArgs
+# pd_file_override. Everyone gets the Riposte (weapon 0x49), a K7 Avenger, a Charge Dart Rifle
+# and a Shredder (to attack the barrier with, and to compare the models).
+# How it plays (default rules; F8 > Warden to change them):
+#   - Pulse Shot: one shot a pull, 1.4 damage, 20 in the clip.
+#   - Barrier (2nd function): hold to raise the barrier. It stops gunfire from the front (60 degrees
+#     to each side) and stores it, teal to amber. Let go: it goes back as one lance, 60% of what
+#     was stored. You walk at 60% speed meanwhile.
+#   - A hit in the first 0.3 s is a PERFECT catch: it costs no rounds and stores half as much again.
+#   - The barrier uses the rounds in the clip: 1.5 a second, and one for each 1.2 damage it stops.
+#     At 0 it breaks: what was stored is lost, and the gun must be reloaded.
+#   - It doesn't stop punches, poison or anything from the side and behind, and only half a blast.
+#     Another Riposte can catch a lance.
+# To look at: 1. does the barrier feel fair to hold, and fair to shoot at? 2. can you land perfect
+#   catches on purpose? 3. is the lance worth it? 4. can you aim through your own barrier? 5. do you
+#   see on others how much they stored? 6. the gun in hand, on another player, on the floor; the
+#   reload. 7. the sounds.
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+give 0x10                    # K7 Avenger
+give 0x48                    # Charge Dart Rifle
+give 0x52                    # Shredder
+give 0x49                    # the Riposte
+equip 0x49
+log riposte-handson: host ready, play by hand
+log riposte-handson: END

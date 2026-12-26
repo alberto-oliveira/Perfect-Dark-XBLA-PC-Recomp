@@ -1,0 +1,36 @@
+# Scenario "riposte-block", client: holds the Riposte's barrier up and turns when told.
+cvar pd_temp_riposte_log true
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+wait 1000
+tp 0 2050 1700 180
+give 0x49
+equip 0x49
+look 180 0
+wait 2500
+btn rb
+wait 800
+trig 0 255 300000
+wait 500
+pos up
+shot rb-c-up
+signal placed-{copy}
+waitsignal side 1 60
+look 90 0
+wait 300
+pos side
+signal turned-side
+waitsignal back 1 60
+look 0 0
+wait 300
+pos back
+signal turned-back
+waitsignal front 1 60
+look 180 0
+wait 300
+pos front
+signal turned-front
+waitsignal done 1 120
+log riposte-block client: END

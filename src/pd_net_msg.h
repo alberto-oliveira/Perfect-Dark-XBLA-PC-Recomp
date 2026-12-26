@@ -25,6 +25,7 @@
 //   8  Gemini (pd_gemini.h): bonds, echoes
 //   9  the Shredder (pd_shredder.h): shots
 //   10 the Charge Dart Rifle (pd_dart.h): charges, shots, hits, the coil
+//   11 the Riposte (pd_riposte.h): the barrier, what it caught, lances
 // (1-6 were the mechanics probes' own, kept free for when they come back:
 // tools/debug-bank/mechanics-probes/.)
 //

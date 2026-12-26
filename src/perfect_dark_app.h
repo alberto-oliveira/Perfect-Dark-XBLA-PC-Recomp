@@ -67,6 +67,7 @@
 #include "pd_gemini.h"         // Gemini: its HUD box
 #include "pd_shredder.h"       // the Shredder: its functions' names
 #include "pd_dart.h"           // the Charge Dart Rifle: its functions' names
+#include "pd_riposte.h"        // the Riposte: its functions' names, its HUD
 #include "pd_aim_sens.h"       // aim sensitivity: slower mouse turn while aiming / zoomed
 #include "pd_stages.h"         // pd_solo_stages: the solo mission stages as arenas
 #include "pd_custom_maps.h"    // custom maps: new stages in free test slots
@@ -5521,8 +5522,10 @@ class PerfectDarkApp : public rex::ReXApp {
     done = true;
     for (const pd::custom::Weapon& w : pd::custom::kList) {
       const std::string text = std::string(w.name) + "\n";
+      std::string was;
+      for (uint32_t a = GuestTextAddress(mem, w.text_id); a && was.size() < 40 && ReadGuestU8(mem, a) >= ' '; ++a) was += char(ReadGuestU8(mem, a));
       const bool ok = OverrideText(mem, w.text_id, text.c_str());
-      REXLOG_INFO("[custom] weapon 0x{:02X}: name text 0x{:04X} = \"{}\"{}", w.number, w.text_id, w.name,
+      REXLOG_INFO("[custom] weapon 0x{:02X}: name text 0x{:04X} = \"{}\" (was \"{}\"){}", w.number, w.text_id, w.name, was,
                   ok ? "" : " FAILED (text id not loaded)");
     }
     // The custom maps' names (pd_custom_maps.h): each borrows an unused text id of
@@ -5624,6 +5627,18 @@ class PerfectDarkApp : public rex::ReXApp {
       const bool ok = OverrideText(mem, t.tid, (std::string(t.name) + "\n").c_str());
       REXLOG_INFO("[custom] Shredder function: text 0x{:04X} = \"{}\" (was \"{}\"){}", t.tid, t.name, was,
                   ok ? "" : " FAILED (text id not loaded)");
+    }
+    // The Riposte's two functions (pd_riposte.h): solo-only texts. What each said is logged once.
+    static const struct {
+      uint32_t tid;
+      const char* name;
+    } kRiposteTexts[] = {{pd::riposte::kTextPulse, pd::riposte::kPulseName},
+                         {pd::riposte::kTextRiposte, pd::riposte::kRiposteName}};
+    for (const auto& t : kRiposteTexts) {
+      std::string was;
+      for (uint32_t a = GuestTextAddress(mem, t.tid); a && was.size() < 40 && ReadGuestU8(mem, a) >= ' '; ++a) was += char(ReadGuestU8(mem, a));
+      const bool ok = OverrideText(mem, t.tid, (std::string(t.name) + "\n").c_str());
+      REXLOG_INFO("[custom] Riposte: text 0x{:04X} = \"{}\" (was \"{}\"){}", t.tid, t.name, was, ok ? "" : ": text not loaded, not replaced");
     }
     // The Charge Dart Rifle's two functions and its cells (pd_dart.h): solo-only texts.
     static const struct {
@@ -7491,6 +7506,37 @@ class PerfectDarkApp : public rex::ReXApp {
     draw->AddRectFilled(min, max, IM_COL32(12, 14, 20, 190), 3.0f * scale);
     draw->AddRectFilled(ImVec2(min.x, max.y - bar), ImVec2(min.x + width * seconds / most, max.y), colour, 2.0f * scale);
     draw->AddText(font, size, ImVec2(min.x + pad.x, min.y + pad.y), colour, text);
+  }
+
+  // The Riposte's HUD (pd_riposte.h): with the weapon in hand, a thin bar under the sight while the
+  // barrier holds something: how much. (What it can still stop is the clip, on the game's own HUD.)
+  // For a moment under it: "PERFECT", "BROKEN".
+  static void DrawRiposte() {
+    namespace ri = pd::riposte;
+    if (!ri::g_hud_on.load()) return;
+    const float stored = std::clamp(ri::g_hud_stored.load(), 0.0f, 1.0f);
+    const float broken = ri::g_hud_broken.load(), perfect = ri::g_hud_perfect.load();
+    const auto colour = [](uint32_t rgb, int alpha) { return IM_COL32(rgb >> 16 & 0xFF, rgb >> 8 & 0xFF, rgb & 0xFF, alpha); };
+    ImGuiIO& io = ImGui::GetIO();
+    const PictureRect pic = PicturePixels(io);
+    const float scale = pic.h / 720.0f;
+    const float width = 120.0f * scale, thick = 5.0f * scale, gap = 3.0f * scale;
+    const ImVec2 at(pic.x + (pic.w - width) * 0.5f, pic.y + pic.h * 0.585f);
+    ImDrawList* draw = ImGui::GetForegroundDrawList();
+    const auto bar = [&](float top, float full, ImU32 fill) {
+      draw->AddRectFilled(ImVec2(at.x - 1, top - 1), ImVec2(at.x + width + 1, top + thick + 1), IM_COL32(8, 10, 14, 170));
+      draw->AddRectFilled(ImVec2(at.x, top), ImVec2(at.x + width * full, top + thick), fill);
+    };
+    if (stored > 0.0f) bar(at.y, stored, colour(ri::ColourFor(stored), 240));
+    char text[24] = "";
+    if (broken > 0.0f) std::snprintf(text, sizeof(text), "BROKEN");
+    else if (perfect > 0.0f) std::snprintf(text, sizeof(text), "PERFECT");
+    if (!text[0]) return;
+    ImFont* font = ImGui::GetFont();
+    const float size = 20.0f * scale;
+    const ImVec2 extent = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text);
+    draw->AddText(font, size, ImVec2(pic.x + (pic.w - extent.x) * 0.5f, at.y + thick + gap),
+                  broken > 0.0f ? IM_COL32(235, 90, 75, int(240 * std::min(1.0f, broken * 2.0f))) : IM_COL32(255, 255, 255, int(240 * std::min(1.0f, perfect * 2.0f))), text);
   }
 
   // Gemini's HUD (pd_gemini.h): one box near the top of the picture.
@@ -11826,6 +11872,7 @@ inline void PerfectDarkInputTracker::OnDraw(ImGuiIO& /*io*/) {
   PerfectDarkApp::DrawDrone();
   PerfectDarkApp::DrawGemini();
   PerfectDarkApp::DrawDartStun();
+  PerfectDarkApp::DrawRiposte();
   PerfectDarkApp::TickFacePick(app_ && app_->HasWindowFocus());
   PerfectDarkApp::DrawFacePick();
   PerfectDarkApp::TickControllerPrompts();

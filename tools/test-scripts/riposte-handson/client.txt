@@ -1,0 +1,12 @@
+# Scenario "riposte-handson", client: the same guns, then left to the player.
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 5000
+give 0x10                    # K7 Avenger
+give 0x48                    # Charge Dart Rifle
+give 0x52                    # Shredder
+give 0x49                    # the Riposte
+equip 0x49
+log riposte-handson: client ready, play by hand
+log riposte-handson client: END

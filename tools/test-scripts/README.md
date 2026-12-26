@@ -218,6 +218,10 @@ current menu, and the selected option of an open dropdown.
   `-ExtraArgs pd_file_override`, with make_dart.py's files installed:
   - `dart-handson`: no simulants; everyone gets the rifle, a SuperDragon, a Shredder and a
     Chameleon, and plays by hand (what to look at is at the top of its host.txt).
+- The Warden ("Riposte" in the code; 0x49, `src/pd_riposte.h`; docs/plans/riposte.md), with 2 copies
+  and `-ExtraArgs pd_file_override`, with make_riposte.py's files installed:
+  - `riposte-handson`: no simulants; everyone gets it, a K7, a Charge Dart Rifle and a Shredder, and
+    plays by hand (what to look at is at the top of its host.txt).
 - Gemini (0x47, `src/pd_gemini.h`; docs/plans/gemini.md):
   - `gemini-handson` (3 copies, `-ExtraArgs pd_file_override`, with make_gemini.py's files
     installed): no simulants; everyone gets Gemini, a Falcon 2, a Phoenix and a Rocket
@@ -367,6 +371,10 @@ The Charge Dart Rifle's development scenarios (base, charge, stun, levels, coil,
 rules, model, strafing; `dart-third`, the light and beams on a rifle seen in another's hands, works
 without) need its debug code back: they are in
 `tools/debug-bank/charge-dart-scenarios/`.
+
+The Warden's development scenarios (what the barrier stops, blasts, the lance, simulants shooting at
+it and using it, fire rate, pictures, host rules) need its debug code back: they are in
+`tools/debug-bank/riposte-scenarios/`.
 
 The development scenarios of the 2026-12 looks of Chronos, the Stalker and the Phantom (models, the
 reload's capsule, the spirit, the charge light) used the removed test switches: they are in

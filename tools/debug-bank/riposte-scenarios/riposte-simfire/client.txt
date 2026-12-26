@@ -1,0 +1,18 @@
+# Scenario "riposte-simfire", the client: beside the host, its barrier up for 20 s.
+cvar pd_temp_riposte_log true
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+give 0x49
+equip 0x49
+wait 2000
+btn rb
+wait 500
+tp near Zqhost 150
+log riposte-simfire client: (1) barrier up
+trig 0 255 20000
+wait 20500
+log riposte-simfire client: (2) barrier down
+waitsignal done 1 90
+log riposte-simfire client: END

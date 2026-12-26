@@ -11,6 +11,7 @@
 #include "pd_ricochet.h"        // geometry of a shot: reflections, walls, bodies
 #include "pd_shredder.h"        // the Shredder
 #include "pd_dart.h"            // the Charge Dart Rifle
+#include "pd_riposte.h"         // the Riposte
 #include "pd_slow.h"            // the Slow Gun
 #include "pd_chameleon.h"       // the Chameleon
 #include "pd_swap.h"            // the Swap Mine
@@ -2737,6 +2738,7 @@ void PdChamShotHit(PPCContext& ctx, uint8_t* base);
 void PdSwapShotHit(PPCContext& ctx, uint8_t* base);
 void PdDroneShotHit(PPCContext& ctx, uint8_t* base);
 void PdDartShot(PPCContext& ctx, uint8_t* base, uint32_t player, uint32_t hand);
+void PdRiposteShot(PPCContext& ctx, uint8_t* base, uint32_t player, uint32_t hand);
 void PdShotCreated(PPCContext& ctx, uint8_t* base) {
   PdSwapShotHit(ctx, base);  // the Swap Mine: a shot at someone else's mine destroys it
   PdDroneShotHit(ctx, base);  // the Drone: a shot at someone else's drone
@@ -2746,6 +2748,10 @@ void PdShotCreated(PPCContext& ctx, uint8_t* base) {
   const uint32_t player = pl::LoadU32(base, pl::kGVars + 1188);
   if (player && base[player + rico::kPlayerWeapon] == pd::dart::kWeapon) {
     PdDartShot(ctx, base, player, player + pd::custom::kPlayerHands + ctx.r31.u32 * pd::custom::kHandSize);
+    return;
+  }
+  if (player && base[player + rico::kPlayerWeapon] == pd::riposte::kWeapon) {
+    PdRiposteShot(ctx, base, player, player + pd::custom::kPlayerHands + ctx.r31.u32 * pd::custom::kHandSize);
     return;
   }
   if (!player || base[player + rico::kPlayerWeapon] != pd::shredder::kWeapon) return;
@@ -2760,6 +2766,7 @@ uint32_t PdDroneRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdGeminiRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdDartRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 void PdSlowNoteGun(const uint8_t* base);
+uint32_t PdRiposteRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 
 // The player's render (sub_820FC6E0) just after the crossbow bolt trails, before the gun
 // (0x820FC7A4; r3 = the display list): what the custom weapons draw in the world is drawn into
@@ -2770,6 +2777,7 @@ uint32_t PdRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   gdl = PdPhantomRender(ctx, base, gdl);
   gdl = PdDroneRenderBeams(ctx, base, gdl);
   gdl = PdDartRender(ctx, base, gdl);
+  gdl = PdRiposteRender(ctx, base, gdl);
   return PdGeminiRender(ctx, base, gdl);
 }
 
@@ -3005,6 +3013,7 @@ constexpr uint8_t kPropTypePlayer = 6;                       // prop->type (N64 
 bool PdSwapHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4);
 void PdGeminiHitSend(const uint8_t* base, uint32_t gset, uint32_t attacker, uint32_t victim);
 void PdDartHitSend(const uint8_t* base, uint32_t gset, uint32_t attacker, uint32_t victim);
+void PdRiposteHitSend(const uint8_t* base, uint32_t gset, uint32_t attacker, uint32_t victim);
 bool PdSwapHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4);
 bool PdSnipeHitSend(const uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code);
 bool PdPhantomHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4);
@@ -3014,6 +3023,7 @@ void PdSlowHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blu
   namespace slow = pd::slow;
   PdGeminiHitSend(base, gset, r3, r4);  // Gemini: a mark or a bond (pd_gemini.h); the hit itself goes on as it is
   PdDartHitSend(base, gset, r3, r4);  // the Charge Dart Rifle: a stun, by its level (pd_dart.h)
+  PdRiposteHitSend(base, gset, r3, r4);  // the Riposte: its lance (pd_riposte.h)
   if (PdPhantomHitSend(base, gset, disarm, blur_code, r3, r4)) return;  // Exorcise on the ghost (pd_phantom.h)
   if (PdSnipeHitSend(base, gset, disarm, blur_code)) return;  // the sniper's marked hit (pd_sniper.h)
   if (PdSwapHitSend(base, gset, disarm, blur_code, r3, r4)) return;  // the Swap Mine's marked hit (pd_swap.h)
@@ -3544,11 +3554,12 @@ void PdChamShotHit(PPCContext& ctx, uint8_t* base) {
 // run slower (the game puts the clock back at the tick's end).
 // Also the shooter's haste (faster). Not while dead: the death screen and the respawn run
 // on this clock too, and a slowed respawn took far too long.
+float PdRiposteWalk();
 void PdSlowMoveClock(uint8_t* base) {
   namespace slow = pd::slow;
   // A custom map's speed zone (pd_map_mechanics.h) scales the same clock.
-  // So does a ghost's speed (pd_phantom.h).
-  const float zone = pd::mech::g_speed_factor * pd::phantom::g_speed_factor;
+  // So do a ghost's speed (pd_phantom.h) and a raised barrier (pd_riposte.h).
+  const float zone = pd::mech::g_speed_factor * pd::phantom::g_speed_factor * PdRiposteWalk();
   if (!slow::Active() && slow::g_haste60 <= 0.0f && zone == 1.0f) return;
   const uint32_t player = GuestU32(base, pd::player::kPlayers);
   if (!player || GuestU32(base, kGVarsCurrentPlayer) != player) return;  // only this PC's player
@@ -6882,6 +6893,9 @@ void PdCustomInstall(uint8_t* base) {
     REXLOG_INFO("[dart] functions: Charge Shot {:08X}, Shock Coil {:08X}", pd::dart::g_func_charge,
                 pd::dart::g_func_coil);
   }
+  // The Riposte's two functions: copies of the K7's shot, made single (pd_riposte.h).
+  pd::riposte::InstallFunctions(base, pd::custom::kWeapons, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
+  REXLOG_INFO("[riposte] functions: Pulse Shot {:08X}, Barrier {:08X}", pd::riposte::g_func_pulse, pd::riposte::g_func_riposte);
   REXLOG_INFO("[shred] functions: Ricochet {:08X}, Scatter {:08X}", pd::shredder::g_func_ricochet,
               pd::shredder::g_func_scatter);
   REXLOG_INFO("[gemini] functions: Bind {:08X}, Self-Bind {:08X}", pd::gemini::g_func_bind, pd::gemini::g_func_self);
@@ -6982,6 +6996,7 @@ void PdTuningFrame(uint8_t* base) {
   set(pd::phantom::kHands, 100, 100, 0);   // the Hands: as made
   set(pd::gemini::kWeapon, 100, pd::gemini::g_rules.fire_rate, pd::gemini::kClip);  // its damage: ApplyDamage
   set(pd::dart::kWeapon, 100, pd::dart::g_rules.fire_rate, pd::dart::g_rules.clip);  // its damage: ApplyDamage
+  set(pd::riposte::kWeapon, 100, pd::riposte::g_rules.fire_rate, pd::riposte::g_rules.clip);  // the same
   if (pd::custom::g_installed) tuning::Apply(base);
 }
 
@@ -9721,14 +9736,15 @@ void PdDartShot(PPCContext& ctx, uint8_t* base, uint32_t player, uint32_t hand) 
 namespace {
 // Damage to a fighter this PC runs, past the shield (chr_damage_by_dizziness, as Chronos's
 // poison), the kill going to `by`. On the thread's real context: a death reaches our own hooks.
-void PdDartHurt(PPCContext& ctx, uint8_t* base, const std::string& who, float damage, const std::string& by) {
+void PdDartHurt(PPCContext& ctx, uint8_t* base, const std::string& who, float damage, const std::string& by,
+                uint8_t weapon = pd::dart::kWeapon) {
   namespace da = pd::dart;
   const uint32_t chr = PdGeminiChr(base, who);
   if (!chr || damage <= 0.0f) return;
   const PPCContext saved = ctx;
   const uint32_t scratch = ctx.r1.u32 - 0x400;  // under the game's stack
   pd::player::StoreVec(base, scratch, {0.0f, 0.0f, 0.0f});
-  SetGuestU32(base, scratch + 16, uint32_t(da::kWeapon) << 24);  // gset {weapon, 0, 0, primary}
+  SetGuestU32(base, scratch + 16, uint32_t(weapon) << 24);  // gset {weapon, 0, 0, primary}
   ctx.r1.u64 = scratch - 0x200;
   ctx.r3.u64 = chr;
   ctx.f1.f64 = damage;
@@ -9855,6 +9871,9 @@ void PdDartHits(PPCContext& ctx, uint8_t* base) {
   }
 }
 
+}  // namespace
+bool PdRiposteStopsMessage(const uint8_t* base, const std::string& owner, const std::string& who, float damage);
+namespace {
 // One message, on every PC (the sender handles its own too).
 void PdDartHandle(PPCContext& ctx, uint8_t* base, const pd::dart::Message& m) {
   namespace da = pd::dart;
@@ -9880,6 +9899,8 @@ void PdDartHandle(PPCContext& ctx, uint8_t* base, const pd::dart::Message& m) {
     pd::player::Vec chest;
     if ((m.flags & da::kFlagArc) && PdGeminiChest(base, m.who, &chest)) beams(m.a, chest);
     const bool runs = PdGeminiRuns(base, m.who), alive = PdPhantomAlive(base, PdGeminiNumber(base, m.who));
+    // A Riposte's barrier stops a shot from the front, stun and all. (A stun alone counts for a little.)
+    if (alive && !m.flags && PdRiposteStopsMessage(base, m.owner, m.who, std::max(1.0f, da::g_rules.damage[m.level - 1]))) return;
     const bool stunned = alive && da::StartStun(m.who, m.level);
     if (stunned) PdGeminiSoundAt(ctx, base, pd::gemini::kSoundShock, m.who);
     if (!runs || !alive || m.flags) return;  // an arc or a burst only stuns
@@ -10417,19 +10438,29 @@ uint32_t DartChargeBall(PPCContext& ctx, uint8_t* base, uint32_t gdl, uint32_t t
 }
 }  // namespace
 
-// chr_tick_child, once it has posed a character's held gun (0x821088A0): notes where a rifle's muzzle
-// is. Like the first-person gun's, its matrix is as the camera sees it, and only good until it is drawn.
+// chr_tick_child, once it has posed a character's held gun (0x821088A0): notes where a Charge Dart
+// Rifle's or a Riposte's muzzle is. Like the first-person gun's, its matrix is as the camera sees it, and only good until it is drawn.
 void PdDartSeenGun(const uint8_t* base, uint32_t chr, uint32_t obj, uint32_t model) {
   namespace da = pd::dart;
   namespace pl = pd::player;
   constexpr uint32_t kObjType = 3, kTypeWeapon = 8, kWeaponNumber = 92, kModelMatrices = 12;
-  if (!chr || base[obj + kObjType] != kTypeWeapon || base[obj + kWeaponNumber] != da::kWeapon) return;
+  if (!chr || base[obj + kObjType] != kTypeWeapon) return;
+  const bool riposte = base[obj + kWeaponNumber] == pd::riposte::kWeapon;
+  if (base[obj + kWeaponNumber] != da::kWeapon && !riposte) return;
   const uint32_t matrix = pl::LoadU32(base, model + kModelMatrices), player = pl::LoadU32(base, pl::kGVars + 1188);
   if (!matrix || !player) return;
   const rico::Vec x = RicoLoadVec(base, matrix), y = RicoLoadVec(base, matrix + 16), z = RicoLoadVec(base, matrix + 32);
-  const rico::Vec seen = RicoLoadVec(base, matrix + 48) + x * da::kSeenMuzzle.x + y * da::kSeenMuzzle.y + z * da::kSeenMuzzle.z;
-  const rico::Vec at = RicoLoadVec(base, player + rico::kPlayerCamera) + DartFromView(base, player, seen);
-  da::g_seen_muzzles[chr] = {{at.x, at.y, at.z}, GuestU32(base, pl::kLevelFrames)};
+  const auto world = [&](pl::Vec p) -> pl::Vec {
+    const rico::Vec seen = RicoLoadVec(base, matrix + 48) + x * p.x + y * p.y + z * p.z;
+    const rico::Vec at = RicoLoadVec(base, player + rico::kPlayerCamera) + DartFromView(base, player, seen);
+    return {at.x, at.y, at.z};
+  };
+  const uint32_t frame = GuestU32(base, pl::kLevelFrames);
+  da::g_seen_muzzles[chr] = {world(riposte ? pd::riposte::SeenPoint(pd::riposte::kMuzzle) : da::kSeenMuzzle), frame};
+  if (!riposte) return;
+  pd::riposte::SeenBlades& blades = pd::riposte::g_seen_blades[chr];  // the Riposte: its blades too
+  for (int k = 0; k < 4; ++k) blades.at[k] = world(pd::riposte::SeenPoint(pd::riposte::kBladeTips[k]));
+  blades.frame = frame;
 }
 
 // In the player's render (PdRenderBeams): shots, coils, sparks on the stunned, charges, rings.
@@ -11007,6 +11038,835 @@ uint32_t PdSlowGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   return gdl;
 }
 
+// ---- The Riposte (pd_riposte.h) -------------------------------------------------------------
+REXCVAR_DEFINE_DOUBLE(pd_riposte_damage, 1.4, "PerfectDark", "Warden: a Pulse Shot's damage (8 = full health)");
+REXCVAR_DEFINE_INT32(pd_riposte_fire_rate, 100, "PerfectDark", "Warden: how soon it fires again, %");
+REXCVAR_DEFINE_INT32(pd_riposte_clip, 20, "PerfectDark", "Warden: its clip, rounds");
+REXCVAR_DEFINE_DOUBLE(pd_riposte_absorb, 1.2, "PerfectDark", "Warden: the damage the barrier stops for each round in the clip (8 = full health)");
+REXCVAR_DEFINE_DOUBLE(pd_riposte_drain, 1.5, "PerfectDark", "Warden: the rounds the barrier uses up a second while it is up");
+REXCVAR_DEFINE_INT32(pd_riposte_arc, 60, "PerfectDark", "Warden: how far to each side the barrier covers, degrees");
+REXCVAR_DEFINE_DOUBLE(pd_riposte_perfect, 0.3, "PerfectDark", "Warden: a hit this soon after raising the barrier is a perfect catch, seconds");
+REXCVAR_DEFINE_INT32(pd_riposte_perfect_bonus, 50, "PerfectDark", "Warden: how much more a perfect catch stores, %");
+REXCVAR_DEFINE_DOUBLE(pd_riposte_cooldown, 0.5, "PerfectDark", "Warden: the barrier can't be raised again for this long after it was lowered, seconds");
+REXCVAR_DEFINE_DOUBLE(pd_riposte_store, 16.0, "PerfectDark", "Warden: the most damage it stores");
+REXCVAR_DEFINE_INT32(pd_riposte_give_back, 60, "PerfectDark", "Warden: how much of the stored damage the lance does, %");
+REXCVAR_DEFINE_INT32(pd_riposte_blast, 50, "PerfectDark", "Warden: how much of a blast from the front the barrier stops, %");
+REXCVAR_DEFINE_INT32(pd_riposte_walk, 60, "PerfectDark", "Warden: how fast its owner walks with the barrier up, %");
+REXCVAR_DEFINE_INT32(pd_riposte_sims, 40, "PerfectDark", "Warden: how often a simulant that is hit from the front raises the barrier, %");
+REXCVAR_DEFINE_STRING(pd_riposte_colour, "#38E0D0", "PerfectDark", "Warden: the barrier's colour with nothing stored (a name or #RRGGBB)");
+REXCVAR_DEFINE_STRING(pd_riposte_colour_full, "#FFA028", "PerfectDark", "Warden: the barrier's colour when it is full (a name or #RRGGBB)");
+REXCVAR_DEFINE_INT32(pd_riposte_barrier, 100, "PerfectDark", "Warden: how solid the others' barriers look, %");
+REXCVAR_DEFINE_INT32(pd_riposte_own_barrier, 100, "PerfectDark", "Warden: how solid your own barrier looks to you, %");
+
+namespace {
+bool riposte_hosting = false;
+pd::riposte::Rules riposte_sent;
+uint32_t riposte_poll_frames = 0;
+
+pd::riposte::Rules PdRiposteOwnRules() {
+  const auto number = [](double v, double low, double high) { return float(std::clamp(v, low, high)); };
+  pd::riposte::Rules r;
+  r.damage = number(REXCVAR_GET(pd_riposte_damage), 0.0, 50.0);
+  r.fire_rate = std::clamp(REXCVAR_GET(pd_riposte_fire_rate), 10, 400);
+  r.clip = std::clamp(REXCVAR_GET(pd_riposte_clip), 1, 200);
+  r.absorb = number(REXCVAR_GET(pd_riposte_absorb), 0.1, 500.0);
+  r.drain = number(REXCVAR_GET(pd_riposte_drain), 0.0, 100.0);
+  r.arc = std::clamp(REXCVAR_GET(pd_riposte_arc), 10, 180);
+  r.perfect = number(REXCVAR_GET(pd_riposte_perfect), 0.0, 5.0);
+  r.perfect_bonus = std::clamp(REXCVAR_GET(pd_riposte_perfect_bonus), 0, 500);
+  r.cooldown = number(REXCVAR_GET(pd_riposte_cooldown), 0.0, 60.0);
+  r.store = number(REXCVAR_GET(pd_riposte_store), 0.5, 500.0);
+  r.give_back = std::clamp(REXCVAR_GET(pd_riposte_give_back), 0, 500);
+  r.blast = std::clamp(REXCVAR_GET(pd_riposte_blast), 0, 100);
+  r.walk = std::clamp(REXCVAR_GET(pd_riposte_walk), 10, 100);
+  r.sims = std::clamp(REXCVAR_GET(pd_riposte_sims), 0, 100);
+  return r;
+}
+void PdRiposteLogRules(const char* who, const pd::riposte::Rules& r) {
+  REXLOG_INFO("[riposte] {}: pulse {:.2f}, fire rate {}%, clip {}; barrier: a round stops {:.2f}, uses {:.2f} a second, "
+              "arc {}, cooldown {:.2f} s", who, r.damage, r.fire_rate, r.clip, r.absorb, r.drain, r.arc, r.cooldown);
+  REXLOG_INFO("[riposte] {}: perfect {:.2f} s +{}%, stores {:.2f}, gives back {}%, blast {}%, walk {}%, simulants {}%", who,
+              r.perfect, r.perfect_bonus, r.store, r.give_back, r.blast, r.walk, r.sims);
+}
+
+// The host sends its rules, a joined PC uses them (as PdGeminiRulesFrame).
+void PdRiposteRulesFrame() {
+  namespace netplay = rex::kernel::xam::netplay;
+  namespace ri = pd::riposte;
+  const ri::Rules own = PdRiposteOwnRules();
+  if (netplay::IsHostingSession()) {
+    if (!riposte_hosting || own != riposte_sent) {
+      const std::vector<uint8_t> blob = ri::EncodeBlob(own);
+      netplay::SetHostBlob(ri::kBlobKey, blob.data(), blob.size());
+      PdRiposteLogRules("hosting: rules sent to the joined PCs", own);
+      riposte_hosting = true;
+      riposte_sent = own;
+    }
+    ri::g_rules = own;
+    return;
+  }
+  riposte_hosting = false;
+  if (!netplay::IsJoinedSession()) {
+    ri::g_rules = own;
+    return;
+  }
+  if (++riposte_poll_frames % 30 != 0) return;
+  netplay::HostBlob blob;
+  ri::Rules host;
+  const bool heard = netplay::LatestHostBlob(ri::kBlobKey, &blob) && ri::DecodeBlob(blob.data, &host);
+  if (host != ri::g_rules) PdRiposteLogRules(heard ? "joined: the host's rules" : "joined: default rules (nothing heard)", host);
+  ri::g_rules = host;
+}
+}  // namespace
+
+// Each frame (game thread, PdNoteGameFrame): the rules and this PC's own look.
+void PdRiposteFrame(uint8_t* base) {
+  namespace ri = pd::riposte;
+  const auto colour = [](const std::string& text, uint32_t* out) {
+    const uint32_t c = pd::custom::ParseTint(text);
+    *out = c == pd::custom::kNoTint ? 0xFFFFFF : c;
+  };
+  colour(REXCVAR_GET(pd_riposte_colour), &ri::g_look.empty);
+  colour(REXCVAR_GET(pd_riposte_colour_full), &ri::g_look.full);
+  ri::g_look.barrier = float(std::clamp(REXCVAR_GET(pd_riposte_barrier), 20, 300)) / 100.0f;
+  ri::g_look.own = float(std::clamp(REXCVAR_GET(pd_riposte_own_barrier), 0, 300)) / 100.0f;
+  PdRiposteRulesFrame();
+  if (pd::custom::g_installed) ri::ApplyDamage(base);
+}
+
+// ---- The Riposte: the trigger -----------------------------------------------------------------
+
+namespace {
+// The barrier lives on the rounds in the clip (ri::Sync): `clip` = where the game keeps their number.
+void PdRiposteClip(uint8_t* base, pd::riposte::Wall& w, uint32_t clip) {
+  const int loaded = int32_t(pd::player::LoadU32(base, clip));
+  const int left = pd::riposte::Sync(w, loaded);
+  if (left != loaded) pd::player::StoreU32(base, clip, uint32_t(left));
+}
+}  // namespace
+
+// The player's input step just before it hands the trigger to the gun (0x820F4190, after the Charge
+// Dart Rifle's own): what the gun is told. Only this PC's player.
+uint32_t PdRiposteTrigger(uint8_t* base, uint32_t trigger) {
+  namespace ri = pd::riposte;
+  namespace pl = pd::player;
+  const uint32_t player = pl::LoadU32(base, kGVarsCurrentPlayer);
+  if (!player || player != pl::Player(base, 0) || GuestU32(base, kGVarsMpRunning) == 0) return trigger;
+  const uint32_t hand = player + pd::custom::kPlayerHands;
+  const bool holds = base[player + pd::custom::kPlayerWeapon] == ri::kWeapon && GuestU32(base, player + kPlayerIsDead) == 0;
+  if (!holds || pd::dart::HoldsFire() || !(base[hand + ri::kHandFunction] & 1)) {
+    ri::Lower(ri::g_wall);  // dead, stunned, another weapon or function: what it stored is lost
+    ri::g_press60 = 0.0f;
+    return trigger;
+  }
+  const bool idle = pl::LoadU32(base, hand + ri::kHandState) == 0;
+  PdRiposteClip(base, ri::g_wall, hand + ri::kHandLoadedAmmo);
+  if (!idle && ri::g_wall.up) ri::Lower(ri::g_wall);  // a reload with the barrier up: what it stored is lost
+  // Empty: the game reloads once it was told of a click and the trigger is let go. So it hears a
+  // short click, even if the trigger is still held from a barrier that broke.
+  static bool clicked = false;
+  if (trigger == 0) clicked = false;
+  if (ri::g_wall.rounds <= 0.0f && !ri::g_wall.up && ri::g_press60 <= 0.0f) {
+    const bool click = trigger != 0 && idle && !clicked;
+    clicked |= click;
+    return click ? 1 : 0;
+  }
+  const bool waiting = ri::g_press60 > 0.0f;
+  const bool press = ri::BarrierTrigger(trigger != 0, idle, pd::phantom::g_dt60);
+  if (press && !waiting) ri::g_lance_due = true;
+  if (press && !waiting) {  // the lance's round is a gift: an empty clip can't stop it
+    const uint32_t loaded = pl::LoadU32(base, hand + ri::kHandLoadedAmmo);
+    pl::StoreU32(base, hand + ri::kHandLoadedAmmo, loaded + 1);
+  }
+  return press ? 1 : 0;
+}
+
+// How fast this PC's player moves (PdSlowMoveClock).
+float PdRiposteWalk() {
+  return pd::riposte::g_wall.up ? float(pd::riposte::g_rules.walk) / 100.0f : 1.0f;
+}
+
+// ---- The Riposte: stopping hits -------------------------------------------------------------------
+namespace {
+// Where fighter `n` is, and the way they face, in degrees as a player's theta. A simulant's prop
+// turns with its walk; what it aims at is its look angle, which counts the other way round.
+bool PdRipostePlaceOf(const uint8_t* base, int n, pd::player::Vec* at, int16_t* room, float* theta) {
+  if (!PdSwapPlaceOf(base, n, at, room, theta)) return false;
+  const uint32_t bot = n >= 8 ? pd::chr::AibotOf(base, pd::chr::ChrOfMpNumber(base, n)) : 0;
+  if (bot) *theta = -pd::player::LoadF32(base, bot + pd::sims::kAibotLookAngle) * 180.0f / 3.14159265f;
+  return true;
+}
+
+// Is `from` in front of fighter `n` (their multiplayer number), as their barrier covers it?
+bool PdRiposteCovers(const uint8_t* base, int n, const pd::player::Vec& from) {
+  pd::player::Vec at;
+  int16_t room = 0;
+  float theta = 0.0f;
+  if (n < 0 || !PdRipostePlaceOf(base, n, &at, &room, &theta)) return false;
+  const float a = theta * 3.14159265f / 180.0f;
+  const float x = from.x - at.x, z = from.z - at.z, away = std::hypot(x, z);
+  if (away < 1.0f) return false;
+  const float along = (-std::sin(a) * x + std::cos(a) * z) / away;  // 1 = straight ahead
+  return along >= std::cos(float(pd::riposte::g_rules.arc) * 3.14159265f / 180.0f);
+}
+
+// The barrier a fighter this PC runs has: this PC's player's, or on the host a simulant's.
+pd::riposte::Wall* PdRiposteWallOf(const uint8_t* base, int n) {
+  namespace ri = pd::riposte;
+  if (n == 0) return &ri::g_wall;
+  return n >= 8 && n < 16 && pd::chr::RunsSimulants(base) ? &ri::g_bots[n - 8].wall : nullptr;
+}
+bool PdRiposteHolds(const uint8_t* base, int n) { return pd::phantom::Holds(base, n, pd::riposte::kWeapon); }
+
+// A simulant was hit from the front: it may raise the barrier, for what comes next.
+void PdRiposteBotHit(const uint8_t* base, int n, int attacker) {
+  namespace ri = pd::riposte;
+  ri::Bot& b = ri::g_bots[n - 8];
+  if (!PdRiposteHolds(base, n) || !PdPhantomAlive(base, n) || !ri::CanRaise(b.wall)) return;
+  if (std::rand() % 100 >= ri::g_rules.sims) return;
+  ri::Raise(b.wall);
+  b.hold60 = 60.0f + float(std::rand() % 60);
+  b.attacker = PdGeminiName(base, attacker);
+}
+
+// Does the barrier of `victim`, whom this PC runs, stop `damage` coming from `from`? (`attacker`
+// and `victim`: multiplayer numbers.) If it does, the hit is stored.
+bool PdRiposteStops(const uint8_t* base, int attacker, int victim, const pd::player::Vec& from, float damage) {
+  namespace ri = pd::riposte;
+  ri::Wall* w = PdRiposteWallOf(base, victim);
+  if (!w || attacker == victim || !PdRiposteCovers(base, victim, from)) return false;
+  if (!w->up) {
+    if (victim >= 8) PdRiposteBotHit(base, victim, attacker);
+    return false;
+  }
+  const ri::Caught c = ri::Catch(*w, damage);
+  ri::Catches& all = victim == 0 ? ri::g_catches : ri::g_bots[victim - 8].catches;
+  all.damage += damage;
+  all.perfect |= c.perfect;
+  all.broke |= c.broke;
+  all.any = true;
+  all.from = from;
+  if (victim >= 8) ri::g_bots[victim - 8].attacker = PdGeminiName(base, attacker);
+  return true;
+}
+}  // namespace
+
+// chr_damage's entry (PdHookCustomPower), on the PC that works out a hit: is it one that a barrier
+// here must let through? Its result waits for PdRiposteHitEntry, called from inside chr_damage.
+// `shield` (r9): 0 for what goes past a shield too (poison).
+void PdRiposteNote(const uint8_t* base, uint32_t chr, uint32_t gset, uint32_t attacker_prop, uint32_t shield) {
+  namespace ri = pd::riposte;
+  namespace pl = pd::player;
+  const int victim = PdPhantomNumberOfChr(base, chr);
+  const ri::Wall* w = PdRiposteWallOf(base, victim);
+  if (!w) return;
+  bool through = (shield & 0xFF) == 0 || attacker_prop == pd::chr::PropOfChr(base, chr) || !gset;  // (!gset: a blast, cut already)
+  if (gset && base[gset] < 0x5E) {
+    const uint32_t def = pl::LoadU32(base, pd::custom::kWeapons + uint32_t(base[gset]) * 4);
+    const uint32_t func = def ? pl::LoadU32(base, def + (base[gset + 3] & 1 ? ri::kDefSecondary : ri::kDefPrimary)) : 0;
+    through |= func && (pl::LoadU32(base, func + ri::kFuncType) & 0xFF) == ri::kTypeMelee;
+  }
+  ri::g_let_through = through ? GuestU32(base, pl::kLevelFrames) : ri::kNoFrame;
+}
+
+namespace {
+// A hit from another PC says nothing of its weapon. It is taken for a punch when the attacker's
+// weapon can only punch, or when they are at arm's length with one that can (a pistol whip).
+bool PdRipostePunch(const uint8_t* base, int attacker, int victim) {
+  namespace ri = pd::riposte;
+  namespace pl = pd::player;
+  for (uint32_t weapon = 1; weapon < 0x5E; ++weapon) {
+    if (!pd::phantom::Holds(base, attacker, uint8_t(weapon))) continue;
+    const uint32_t def = pl::LoadU32(base, pd::custom::kWeapons + weapon * 4);
+    int functions = 0, punches = 0;
+    for (const uint32_t slot : {ri::kDefPrimary, ri::kDefSecondary}) {
+      const uint32_t func = def ? pl::LoadU32(base, def + slot) : 0;
+      if (!func) continue;
+      ++functions;
+      punches += (pl::LoadU32(base, func + ri::kFuncType) & 0xFF) == ri::kTypeMelee;
+    }
+    if (punches == 0) return false;
+    if (punches == functions) return true;
+    pl::Vec a, b;
+    return PdGeminiChest(base, PdGeminiName(base, attacker), &a) && PdGeminiChest(base, PdGeminiName(base, victim), &b) &&
+           PdDroneDist(a, b) < ri::kArmsLength;
+  }
+  return false;
+}
+}  // namespace
+
+// The player-hit function's entry (0x821274A0; the attacker's and the victim's multiplayer numbers,
+// f2 = the health it takes, 1 = all of it). True: the hit never happened. `here`: the hit was worked
+// out on this PC, so PdRiposteNote knows its weapon and there is no need to guess at a punch.
+bool PdRiposteHitEntry(const uint8_t* base, int attacker, int victim, double health, bool here) {
+  namespace ri = pd::riposte;
+  const bool through = ri::g_let_through == GuestU32(base, pd::player::kLevelFrames) ||
+                       (!here && attacker >= 0 && PdRiposteWallOf(base, victim) && PdRipostePunch(base, attacker, victim));
+  ri::g_let_through = ri::kNoFrame;
+  const ri::Wall* w = PdRiposteWallOf(base, victim);
+  if (!w || (!w->up && victim == 0)) return false;
+  pd::player::Vec from;
+  if (through || attacker < 0 || !PdGeminiChest(base, PdGeminiName(base, attacker), &from)) return false;
+  if (health <= 0.0) return w->up && PdRiposteCovers(base, victim, from);
+  return PdRiposteStops(base, attacker, victim, from, float(health) * pd::gemini::kFullHealth);
+}
+
+// The same at chr_damage's entry, for a hit worked out on the PC that runs the victim: any hit on a
+// simulant, and on the host's own player one by a simulant. The game takes the health right there
+// and never calls the player-hit function. True: the hit never happened.
+bool PdRiposteStopsHere(const uint8_t* base, uint32_t chr, uint32_t attacker_prop, uint32_t hitpart, double damage) {
+  // A mod's own damage (a lance, what is left of a blast, poison): the barrier had its say already.
+  if (pd::dart::g_dealing || pd::gemini::g_dealing) return false;
+  const int victim = PdPhantomNumberOfChr(base, chr);
+  if (!PdRiposteWallOf(base, victim)) return false;  // another PC runs them
+  // chr_damage multiplies the damage by the part that was hit, but only later.
+  const double part = pd::sniper::PartMultiplier(hitpart);
+  return PdRiposteHitEntry(base, PdPhantomNumberOfProp(base, attacker_prop), victim, damage * part / pd::gemini::kFullHealth, true);
+}
+
+// chr_damage_by_explosion's entry (0x8212DF58; r6 = who set it off, r7 = where): the damage left,
+// below 0 when the hit is sent our own way (pd_riposte.h, g_blasts).
+double PdRiposteBlast(const uint8_t* base, uint32_t chr, uint32_t attacker_prop, uint32_t at, double damage) {
+  namespace ri = pd::riposte;
+  const int victim = PdPhantomNumberOfChr(base, chr);
+  const int attacker = PdPhantomNumberOfProp(base, attacker_prop);
+  if (!at || victim < 0 || attacker < 0) return damage;
+  pd::player::Vec from = pd::player::LoadVec(base, at), chest;
+  if (PdGeminiChest(base, PdGeminiName(base, victim), &chest) && std::hypot(from.x - chest.x, from.z - chest.z) < ri::kAtTheBody) {
+    PdGeminiChest(base, PdGeminiName(base, attacker), &from);
+  }
+  const ri::Wall* w = PdRiposteWallOf(base, victim);
+  const float stops = float(damage) * float(ri::g_rules.blast) / 100.0f;
+  if (!w) {  // someone another PC runs
+    const auto it = ri::g_shown.find(PdGeminiName(base, victim));
+    if (it == ri::g_shown.end() || !it->second.up) return damage;
+    ri::Blast& b = ri::g_blasts[victim];
+    b.damage += float(damage);
+    b.attacker = attacker;
+    b.at = from;
+    return -1.0;
+  }
+  if (!w->up || stops <= 0.0f) return damage;
+  return PdRiposteStops(base, attacker, victim, from, stops) ? damage - stops : damage;
+}
+
+// Another mod's own hit message (a Charge Dart Rifle's): does `who`'s barrier stop it? The PC that
+// runs `who` decides and stores it; the others only need to know what to draw.
+bool PdRiposteStopsMessage(const uint8_t* base, const std::string& owner, const std::string& who, float damage) {
+  namespace ri = pd::riposte;
+  pd::player::Vec from;
+  const int n = PdGeminiNumber(base, who);
+  if (n < 0 || !PdGeminiChest(base, owner, &from)) return false;
+  if (PdRiposteWallOf(base, n)) return PdRiposteStops(base, PdGeminiNumber(base, owner), n, from, damage);
+  const auto it = ri::g_shown.find(who);
+  return it != ri::g_shown.end() && it->second.up && PdRiposteCovers(base, n, from);
+}
+
+// ---- The Riposte: the lance ----------------------------------------------------------------------
+
+// chr_damage just before it sends a hit (PdSlowHitSend), on the shooter's PC.
+void PdRiposteHitSend(const uint8_t* base, uint32_t gset, uint32_t attacker, uint32_t victim) {
+  namespace ri = pd::riposte;
+  if (base[gset] != ri::kWeapon || !(base[gset + 3] & 1) || pd::dart::g_dealing || attacker != 0) return;
+  ri::g_hits.push_back({int(attacker), int(victim)});
+}
+
+namespace {
+void PdRiposteSend(PPCContext& ctx, uint8_t* base, pd::riposte::Message m) {
+  namespace ri = pd::riposte;
+  m.from = PdGeminiName(base, 0);
+  m.number = ri::g_next_message++;
+  const std::vector<uint8_t> data = ri::Encode(m);
+  pd::netmsg::Send(ctx, base, ri::kChannel, data.data(), data.size());
+  ri::g_inbox.push_back(m);
+}
+// A message about fighter `owner`, with how their barrier is now.
+pd::riposte::Message PdRiposteAbout(pd::riposte::Kind kind, const std::string& owner, const pd::riposte::Wall& w) {
+  pd::riposte::Message m;
+  m.kind = kind;
+  m.owner = owner;
+  m.energy = w.rounds / float(pd::riposte::g_rules.clip);
+  m.stored = w.stored / pd::riposte::g_rules.store;
+  return m;
+}
+}  // namespace
+void PdRiposteOnPacket(const pd::netmsg::Packet& p) {
+  pd::riposte::Message m;
+  if (pd::riposte::Decode(p.data, &m)) pd::riposte::g_inbox.push_back(m);
+}
+
+// shot_create's hook (PdShotCreated), this PC's player's shot: a lance is shown everywhere.
+void PdRiposteShot(PPCContext& ctx, uint8_t* base, uint32_t player, uint32_t hand) {
+  namespace ri = pd::riposte;
+  namespace pl = pd::player;
+  if (player != pl::Player(base, 0) || !(base[hand + ri::kHandFunction] & 1)) return;
+  if (!ri::g_lance_due) return;  // the game makes its shot more than once
+  ri::g_lance_due = false;
+  ri::Message m = PdRiposteAbout(ri::kLance, PdGeminiName(base, 0), ri::g_wall);
+  m.amount = ri::g_lance;
+  const pl::Vec eye = pl::LoadVec(base, ctx.r1.u32 + 144), dir = pl::LoadVec(base, ctx.r1.u32 + 112);
+  m.a = pl::LoadVec(base, hand + rico::kHandMuzzlePos);
+  if (PdDroneDist(m.a, eye) > 200.0f) m.a = {eye.x + dir.x * 40.0f, eye.y + dir.y * 40.0f, eye.z + dir.z * 40.0f};
+  m.b = pl::LoadVec(base, hand + rico::kHandHitPos);
+  PdRiposteSend(ctx, base, m);
+}
+
+namespace {
+// Tells the others how fighter `n`'s barrier (run here) changed, and what it caught.
+void PdRiposteTell(PPCContext& ctx, uint8_t* base, int n, const pd::riposte::Wall& w, pd::riposte::Catches& c, float dt60) {
+  namespace ri = pd::riposte;
+  const std::string name = PdGeminiName(base, n);
+  const auto it = ri::g_shown.find(name);
+  const bool shown = it != ri::g_shown.end() && it->second.up;
+  if (w.up && !shown) PdRiposteSend(ctx, base, PdRiposteAbout(ri::kUp, name, w));
+  c.wait60 -= dt60;
+  if (c.any && (c.wait60 <= 0.0f || c.broke)) {
+    ri::Message m = PdRiposteAbout(ri::kCaught, name, w);
+    m.amount = c.damage;
+    m.flags = c.perfect ? ri::kFlagPerfect : 0;
+    m.a = c.from;
+    PdRiposteSend(ctx, base, m);
+    c = {};
+    c.wait60 = 5.0f;
+  }
+  if (!w.up && shown) PdRiposteSend(ctx, base, PdRiposteAbout(w.broke ? ri::kBroke : ri::kDown, name, w));
+}
+
+// This PC's lances that hit someone, once a frame.
+void PdRiposteHits(PPCContext& ctx, uint8_t* base) {
+  namespace ri = pd::riposte;
+  std::vector<ri::Hit> hits;
+  hits.swap(ri::g_hits);
+  for (const ri::Hit& h : hits) {
+    ri::Message m;
+    m.kind = ri::kHit;
+    m.owner = PdGeminiName(base, h.attacker);
+    m.who = PdGeminiName(base, h.victim);
+    m.amount = ri::g_lance;
+    const uint32_t owner_chr = PdGeminiChr(base, m.owner), who_chr = PdGeminiChr(base, m.who);
+    if (!owner_chr || !who_chr || h.attacker == h.victim || m.amount <= 0.0f) continue;
+    if (!SimsEnemies(ctx, base, ctx.r1.u32 - 0x400, owner_chr, who_chr)) continue;  // a teammate
+    PdRiposteSend(ctx, base, m);
+    ri::g_lance = 0.0f;  // one lance hurts one fighter
+  }
+}
+
+// Explosions against a barrier on another PC: the first at once, then what adds up in 5 frames.
+void PdRiposteBlasts(PPCContext& ctx, uint8_t* base, float dt60) {
+  namespace ri = pd::riposte;
+  for (auto it = ri::g_blasts.begin(); it != ri::g_blasts.end();) {
+    ri::Blast& b = it->second;
+    b.wait60 -= dt60;
+    if (b.wait60 <= 0.0f && b.damage <= 0.0f) {
+      it = ri::g_blasts.erase(it);
+      continue;
+    }
+    if (b.wait60 <= 0.0f) {
+      ri::Message m;
+      m.kind = ri::kBlast;
+      m.owner = PdGeminiName(base, b.attacker);
+      m.who = PdGeminiName(base, it->first);
+      m.amount = b.damage;
+      m.a = b.at;
+      PdRiposteSend(ctx, base, m);
+      b.damage = 0.0f;
+      b.wait60 = 5.0f;
+    }
+    ++it;
+  }
+}
+
+// Damage to a fighter this PC runs: the shield takes it first, the kill goes to `by`.
+void PdRiposteHurt(PPCContext& ctx, uint8_t* base, const std::string& who, float damage, const std::string& by, uint8_t weapon) {
+  const uint32_t chr = PdGeminiChr(base, who);
+  if (!chr || damage <= 0.0f) return;
+  const float shield = std::max(0.0f, LoadF32(base, chr + pd::gemini::kChrShield));
+  const float taken = std::min(shield, damage);
+  if (taken > 0.0f) PdDartSetShield(ctx, base, chr, shield - taken);
+  PdDartHurt(ctx, base, who, damage - taken, by, weapon);
+}
+
+// One message, on every PC (the sender handles its own too).
+void PdRiposteHandle(PPCContext& ctx, uint8_t* base, const pd::riposte::Message& m) {
+  namespace ri = pd::riposte;
+  if (!ri::g_seen.insert({m.from, m.number}).second) return;  // it came twice
+  if (m.kind == ri::kBlast) {
+    const int n = PdGeminiNumber(base, m.who);
+    if (n < 0 || !PdGeminiRuns(base, m.who) || !PdPhantomAlive(base, n)) return;
+    const float stops = m.amount * float(ri::g_rules.blast) / 100.0f;
+    const bool stopped = stops > 0.0f && PdRiposteStops(base, PdGeminiNumber(base, m.owner), n, m.a, stops);
+    PdRiposteHurt(ctx, base, m.who, stopped ? m.amount - stops : m.amount, m.owner, ri::kBlastWeapon);
+    return;
+  }
+  ri::Shown& s = ri::g_shown[m.owner];
+  if (m.kind != ri::kHit) {
+    s.energy = m.energy;
+    s.stored = m.stored;
+  }
+  if (m.kind == ri::kUp || m.kind == ri::kDown || m.kind == ri::kBroke) {
+    s.up = m.kind == ri::kUp;
+    s.broke = m.kind == ri::kBroke;
+    s.since60 = 0.0f;
+    if (s.up) s.ripples.clear();
+    if (s.broke && PdGeminiNumber(base, m.owner) == 0) ri::g_hud_broken = 1.0f;
+    PdGeminiSoundAt(ctx, base, s.up ? pd::gemini::kSoundMark : s.broke ? pd::gemini::kSoundShock : pd::gemini::kSoundSnap, m.owner);
+  } else if (m.kind == ri::kCaught) {
+    pd::player::Vec chest;
+    if (!PdGeminiChest(base, m.owner, &chest)) return;
+    const float away = std::max(1.0f, PdDroneDist(m.a, chest));
+    ri::Ripple r;
+    r.way = {(m.a.x - chest.x) / away, (m.a.y - chest.y) / away, (m.a.z - chest.z) / away};
+    r.size = std::clamp(0.7f + m.amount * 0.12f, 0.7f, 2.0f);
+    r.perfect = (m.flags & ri::kFlagPerfect) != 0;
+    if (s.ripples.size() >= 8) s.ripples.erase(s.ripples.begin());
+    s.ripples.push_back(r);
+    PdGeminiSoundAt(ctx, base, r.perfect ? pd::gemini::kSoundBind : pd::gemini::kSoundEcho, m.owner);
+    if (r.perfect && PdGeminiNumber(base, m.owner) == 0) ri::g_hud_perfect = 1.0f;
+  } else if (m.kind == ri::kLance) {
+    ri::g_lances.push_back({m.a, m.b, m.amount, 0.0f, uint32_t(m.number) * 7919u + 1u, m.owner});
+    PdPlaySoundAt(ctx, base, pd::gemini::kSoundShock, m.a);
+  } else if (m.kind == ri::kHit) {
+    const int n = PdGeminiNumber(base, m.who);
+    if (!PdGeminiRuns(base, m.who) || !PdPhantomAlive(base, n)) return;
+    if (PdRiposteStopsMessage(base, m.owner, m.who, m.amount)) return;  // sent back at another Riposte
+    PdRiposteHurt(ctx, base, m.who, m.amount, m.owner, ri::kWeapon);
+  }
+}
+
+// ---- Simulants with the Riposte, on the host -------------------------------------------------------
+
+// A simulant lowers its barrier: what it stored goes to whoever it last caught, if it can see them.
+void PdRiposteBotLance(PPCContext& ctx, uint8_t* base, int n, pd::riposte::Bot& b) {
+  namespace ri = pd::riposte;
+  const float damage = ri::LanceDamage(ri::Lower(b.wall));
+  const std::string me = PdGeminiName(base, n);
+  pd::player::Vec from, to;
+  if (damage <= 0.0f || !PdGeminiChest(base, me, &from) || !PdGeminiChest(base, b.attacker, &to)) return;
+  const bool alive = PdPhantomAlive(base, PdGeminiNumber(base, b.attacker)), front = PdRiposteCovers(base, n, to);
+  const bool wall = PdDartWall(ctx, base, from, to);
+  if (!alive || !front || wall) return;
+  const bool hits = std::rand() % 100 < 65;
+  if (!hits) {  // wide of them, and on past
+    to.x += (to.x - from.x) * 0.5f + 70.0f;
+    to.y += (to.y - from.y) * 0.5f + 20.0f;
+    to.z += (to.z - from.z) * 0.5f - 70.0f;
+  }
+  ri::Message m = PdRiposteAbout(ri::kLance, me, b.wall);
+  m.amount = damage;
+  m.a = from;
+  m.b = to;
+  PdRiposteSend(ctx, base, m);
+  if (!hits) return;
+  m.kind = ri::kHit;
+  m.who = b.attacker;
+  PdRiposteSend(ctx, base, m);
+}
+
+void PdRiposteBotsTick(PPCContext& ctx, uint8_t* base, float dt60) {
+  namespace ri = pd::riposte;
+  if (!pd::chr::RunsSimulants(base)) return;
+  for (int n = 0; n < 8; ++n) {
+    ri::Bot& b = ri::g_bots[n];
+    const bool holds = PdRiposteHolds(base, 8 + n) && PdPhantomAlive(base, 8 + n);
+    if (!holds && !b.wall.up && !b.catches.any) {
+      b = {};
+      continue;
+    }
+    const uint32_t bot = holds ? pd::chr::AibotOf(base, pd::chr::ChrOfMpNumber(base, 8 + n)) : 0;
+    if (bot) PdRiposteClip(base, b.wall, bot + pd::chr::kAibotLoadedAmmo);  // what the game changed
+    ri::Pass(b.wall, dt60);
+    if (bot) PdRiposteClip(base, b.wall, bot + pd::chr::kAibotLoadedAmmo);  // what the barrier used
+    if (!holds) ri::Lower(b.wall);
+    // It holds on for its time, but lets go early once it has nearly all it can store.
+    if (b.wall.up && ((b.hold60 -= dt60) <= 0.0f || b.wall.stored >= ri::g_rules.store * 0.9f)) PdRiposteBotLance(ctx, base, 8 + n, b);
+    PdRiposteTell(ctx, base, 8 + n, b.wall, b.catches, dt60);
+  }
+}
+}  // namespace
+
+// A simulant behind its barrier doesn't shoot (botact_get_shoot_interval60; the simulant whose turn
+// it is was noted by PdDartBotClock).
+int32_t PdRiposteBotInterval(int32_t recoil) {
+  const int n = pd::dart::g_bot_now;
+  return n >= 0 && n < 8 && pd::riposte::g_bots[n].wall.up ? 600 : recoil + 12;
+}
+
+// Once a frame on every PC (PdTestPlayerTick).
+void PdRiposteTick(PPCContext& ctx, uint8_t* base) {
+  namespace ri = pd::riposte;
+  namespace pl = pd::player;
+  static uint32_t last_frame = 0;
+  const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
+  if (frame < last_frame) ri::Reset();  // a new level
+  last_frame = frame;
+  if (GuestU32(base, kGVarsMpRunning) == 0) {
+    ri::g_hud_on = false;
+    return;
+  }
+  const float dt60 = pd::phantom::g_dt60;
+  if (GuestU32(base, pl::Player(base, 0) + kPlayerIsDead) != 0) {  // a new life starts with a new barrier
+    const bool was_up = ri::g_wall.up;
+    ri::g_wall = {};
+    ri::g_wall.up = false;
+    if (was_up) ri::g_catches = {};
+  }
+  const uint32_t me = pl::Player(base, 0), clip = me + pd::custom::kPlayerHands + ri::kHandLoadedAmmo;
+  const bool in_hand = base[me + pd::custom::kPlayerWeapon] == ri::kWeapon && GuestU32(base, me + kPlayerIsDead) == 0;
+  if (in_hand) PdRiposteClip(base, ri::g_wall, clip);  // what the game changed
+  else ri::g_wall.seen = -1;                           // the hand's clip is another gun's now
+  ri::Pass(ri::g_wall, dt60);
+  if (in_hand) PdRiposteClip(base, ri::g_wall, clip);  // what the barrier used
+  PdRiposteTell(ctx, base, 0, ri::g_wall, ri::g_catches, dt60);
+  PdRiposteHits(ctx, base);
+  PdRiposteBlasts(ctx, base, dt60);
+  PdRiposteBotsTick(ctx, base, dt60);
+  std::vector<ri::Message> inbox;
+  inbox.swap(ri::g_inbox);
+  for (const ri::Message& m : inbox) PdRiposteHandle(ctx, base, m);
+
+  for (auto it = ri::g_shown.begin(); it != ri::g_shown.end();) {
+    ri::Shown& s = it->second;
+    s.since60 += dt60;
+    const int n = PdGeminiNumber(base, it->first);
+    if (s.up && !PdPhantomAlive(base, n)) s.up = false;  // (or they left)
+    if (const ri::Wall* w = PdRiposteWallOf(base, n); s.up && w && w->up) {  // this PC knows it exactly,
+      s.energy = w->rounds / float(ri::g_rules.clip);
+      s.stored = w->stored / ri::g_rules.store;
+    } else if (s.up) {  // or follows its drain between two messages
+      s.energy = std::max(0.0f, s.energy - ri::g_rules.drain * dt60 / 60.0f / float(ri::g_rules.clip));
+    }
+    for (ri::Ripple& r : s.ripples) r.age60 += dt60;
+    std::erase_if(s.ripples, [](const ri::Ripple& r) { return r.age60 >= ri::kRipple60; });
+    it = !s.up && s.since60 > 120.0f ? ri::g_shown.erase(it) : std::next(it);
+  }
+  for (ri::Lance& l : ri::g_lances) l.age60 += dt60;
+  std::erase_if(ri::g_lances, [](const ri::Lance& l) { return l.age60 >= ri::kLance60; });
+
+  // The HUD: with the weapon in hand.
+  ri::g_hud_on = PdRiposteHolds(base, 0) && PdPhantomAlive(base, 0);
+  ri::g_hud_stored = ri::g_wall.stored / ri::g_rules.store;
+  ri::g_hud_broken = std::max(0.0f, ri::g_hud_broken.load() - dt60 / 60.0f);
+  ri::g_hud_perfect = std::max(0.0f, ri::g_hud_perfect.load() - dt60 / 45.0f);
+}
+
+// ---- The Riposte: drawing ----------------------------------------------------------------------
+namespace {
+uint32_t RiposteHexTexture(uint8_t* base) {
+  namespace pl = pd::player;
+  static uint32_t config = 0;
+  if (!config) config = rex::system::kernel_state()->memory()->SystemHeapAlloc(12);
+  const uint32_t glow = pl::LoadU32(base, 0x82649990);
+  if (!config || !glow) return 0;
+  std::memcpy(base + config, base + glow, 12);
+  if (pd::fileoverride::Get().texture_slots.count(pd::riposte::kTexHex)) pl::StoreU32(base, config, pd::riposte::kTexHex);
+  return config;
+}
+
+// A barrier is a piece of a ball round its owner: `middle` its centre, `ahead`, `side`, `up` its
+// directions, and how far it reaches (radians) to each side and up and down.
+struct RiposteShell {
+  rico::Vec middle, ahead, side, up;
+  float radius = 62.0f, tall = 1.25f;  // tall: stretched upwards, to cover a body
+  float wide = 1.0f, high = 0.9f;
+  rico::Vec At(float yaw, float pitch, float grow = 1.0f) const {  // yaw to `side`, pitch to `up`
+    const float r = radius * grow;
+    return middle + ahead * (std::cos(yaw) * std::cos(pitch) * r) + side * (std::sin(yaw) * std::cos(pitch) * r) +
+           up * (std::sin(pitch) * r * tall);
+  }
+};
+
+// Draws one barrier. `alpha`: how solid; `grow`: 1, more as it bursts apart.
+uint32_t RiposteDrawShell(PPCContext& ctx, uint8_t* base, uint32_t gdl, const DartTextures& tex, uint32_t hex, rico::Vec camera,
+                          const RiposteShell& shell, const pd::riposte::Shown& s, float alpha, float grow, bool own) {
+  namespace ri = pd::riposte;
+  constexpr int kAcross = 10, kDown = 8;
+  const uint32_t rgb = ri::ColourFor(s.stored);
+  // The hexagons, fainter in the middle than at the rim (so its owner can aim through it).
+  std::vector<ShredQuad> bands[3];
+  for (int i = 0; i < kAcross; ++i) {
+    for (int j = 0; j < kDown; ++j) {
+      ShredQuad q;
+      for (int k = 0; k < 4; ++k) {
+        const float u = float(i + (k & 1)) / kAcross, v = float(j + (k >> 1)) / kDown;
+        q.corner[k] = shell.At((u * 2.0f - 1.0f) * shell.wide, (v * 2.0f - 1.0f) * shell.high, grow);
+        q.s[k] = float(i % 2 + (k & 1)) * 0.5f;  // the texture repeats every two squares
+        q.t[k] = own ? float(j % 4 + (k >> 1)) * 0.25f : float(j % 2 + (k >> 1)) * 0.5f;  // (its squares are lower)
+      }
+      const float out = std::max(std::abs((i + 0.5f) / kAcross * 2.0f - 1.0f), std::abs((j + 0.5f) / kDown * 2.0f - 1.0f));
+      bands[out > 0.8f ? 2 : out > 0.5f ? 1 : 0].push_back(q);
+    }
+  }
+  const float solid[3] = {own ? 0.10f : 0.34f, own ? 0.20f : 0.44f, own ? 0.42f : 0.62f};
+  for (int b = 0; b < 3; ++b) gdl = DartDraw(ctx, base, gdl, hex, DartColour(rgb, alpha * solid[b]), bands[b]);
+  // The rim: a line of light round it, flickering when few rounds are left.
+  std::vector<rico::Vec> rim;
+  for (int side = 0; side < 4; ++side) {
+    for (int k = 0; k < 10; ++k) {
+      const float t = float(k) / 10.0f * 2.0f - 1.0f;
+      const float u = side == 0 ? t : side == 1 ? 1.0f : side == 2 ? -t : -1.0f, v = side == 0 ? -1.0f : side == 1 ? t : side == 2 ? 1.0f : -t;
+      rim.push_back(shell.At(u * shell.wide, v * shell.high, grow));
+    }
+  }
+  rim.push_back(rim.front());
+  const float weak = s.energy < 0.3f ? 0.55f + 0.45f * std::sin(pd::dart::g_clock60 * 0.9f) : 1.0f;
+  gdl = DartBeams(ctx, base, gdl, tex.beam, camera, {rim}, rgb, own ? 0.55f : 0.9f, alpha * weak * 0.9f);
+  // Where it was hit: a ring that spreads over it, round a flash.
+  for (const ri::Ripple& r : s.ripples) {
+    const float x = r.way.x * shell.side.x + r.way.y * shell.side.y + r.way.z * shell.side.z;
+    const float y = r.way.x * shell.up.x + r.way.y * shell.up.y + r.way.z * shell.up.z;
+    const float z = r.way.x * shell.ahead.x + r.way.y * shell.ahead.y + r.way.z * shell.ahead.z;
+    const float yaw = std::clamp(std::atan2(x, z), -shell.wide, shell.wide), pitch = std::clamp(std::asin(std::clamp(y, -1.0f, 1.0f)), -shell.high, shell.high);
+    const rico::Vec at = shell.At(yaw, pitch, grow * 1.01f);
+    const rico::Vec du = pd::shredder::Unit(shell.At(yaw + 0.05f, pitch) - shell.At(yaw - 0.05f, pitch));
+    const rico::Vec dv = pd::shredder::Unit(shell.At(yaw, pitch + 0.05f) - shell.At(yaw, pitch - 0.05f));
+    const float t = std::clamp(r.age60 / ri::kRipple60, 0.0f, 1.0f), fade = (1.0f - t) * (1.0f - t) * alpha;
+    const float size = (own ? 9.0f : 12.0f) * r.size * (0.6f + 1.8f * t);
+    ShredQuad ring;
+    for (int k = 0; k < 4; ++k) {
+      ring.corner[k] = at + du * (k & 1 ? size : -size) + dv * (k >> 1 ? size : -size);
+      ring.s[k] = float(k & 1);
+      ring.t[k] = float(k >> 1);
+    }
+    gdl = DartDraw(ctx, base, gdl, tex.ring, DartColour(r.perfect ? 0xFFFFFF : rgb, fade), {ring});
+    gdl = DartDraw(ctx, base, gdl, tex.spark, DartColour(0xFFFFFF, fade), {DartBillboard(at, camera, size * (r.perfect ? 1.1f : 0.6f) * (1.0f - t))});
+  }
+  return gdl;
+}
+
+// Where a point of the held Riposte's mesh is in the world (DartNoteGun noted the gun).
+rico::Vec RiposteGunPoint(pd::player::Vec p) {
+  const DartGun& g = dart_gun;
+  const pd::player::Vec o = pd::riposte::kBodyOrigin;
+  return g.body[3] + (g.body[0] * (p.x - o.x) + g.body[1] * (p.y - o.y) + g.body[2] * (p.z - o.z)) * 10.0f;
+}
+
+// The gun throws the barrier: from each of its four blades a line of light, bowed a little outwards
+// and never quite still, to the barrier's corner on that side.
+uint32_t RiposteDrawLines(PPCContext& ctx, uint8_t* base, uint32_t gdl, uint32_t texture, rico::Vec camera, const RiposteShell& shell,
+                          const rico::Vec (&blades)[4], uint32_t rgb, float alpha, float grow, bool own) {
+  const rico::Vec middle = (blades[0] + blades[1] + blades[2] + blades[3]) * 0.25f;
+  const uint32_t shape = uint32_t(pd::dart::g_clock60 / 4.0f);  // a new shape every 4 60ths
+  std::vector<std::vector<rico::Vec>> lines;
+  for (int k = 0; k < 4; ++k) {
+    const rico::Vec out = blades[k] - middle;
+    const float u = rico::Dot(out, shell.side) > 0.0f ? 1.0f : -1.0f, v = rico::Dot(out, shell.up) > 0.0f ? 1.0f : -1.0f;
+    const rico::Vec from = blades[k], to = shell.At(u * shell.wide, v * shell.high, grow);
+    const rico::Vec bow = (shell.side * u + shell.up * v) * (rico::Length(to - from) * 0.10f);
+    std::vector<rico::Vec> line;
+    constexpr int kPoints = 14;
+    for (int i = 0; i <= kPoints; ++i) {
+      const float t = float(i) / kPoints, free = std::sin(t * 3.1415927f);  // 0 at both ends
+      const auto shake = [&](uint32_t which) { return (pd::dart::Noise(shape * 4u + uint32_t(k), uint32_t(i), which) - 0.5f) * (own ? 1.6f : 3.0f) * free; };
+      line.push_back(from + (to - from) * t + bow * free + shell.side * shake(1u) + shell.up * shake(2u));
+    }
+    lines.push_back(std::move(line));
+  }
+  return DartBeams(ctx, base, gdl, texture, camera, lines, rgb, own ? 0.28f : 0.55f, alpha * (own ? 0.65f : 0.85f));
+}
+}  // namespace
+
+// In the player's render (PdRenderBeams): barriers and lances.
+uint32_t PdRiposteRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
+  namespace ri = pd::riposte;
+  namespace pl = pd::player;
+  if (ri::g_shown.empty() && ri::g_lances.empty()) return gdl;
+  const uint32_t player = pl::LoadU32(base, pl::kGVars + 1188);
+  const DartTextures tex = DartTexturesFor(base);
+  const uint32_t hex = RiposteHexTexture(base);
+  if (!player || !tex.beam || !hex) return gdl;
+  const bool held = player == pl::Player(base, 0) && base[player + rico::kPlayerWeapon] == ri::kWeapon;
+  if (held) DartNoteGun(base, player);
+  ShredWantTextures(ctx, base, {tex.beam, tex.ring, tex.spark});
+  ShredWantTextures(ctx, base, {hex, hex, hex});
+  const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
+  for (const auto& [name, s] : ri::g_shown) {
+    // It opens in a few frames; lowered, it fades; broken, it bursts apart.
+    const float t = s.since60 / (s.up ? ri::kFade60 : s.broke ? ri::kShatter60 : ri::kFade60);
+    if (!s.up && t >= 1.0f) continue;
+    const int n = PdGeminiNumber(base, name);
+    pl::Vec at;
+    int16_t room = 0;
+    float theta = 0.0f;
+    if (n < 0 || !PdRipostePlaceOf(base, n, &at, &room, &theta)) continue;
+    RiposteShell shell;
+    const bool own = n == 0;
+    float alpha = (own ? ri::g_look.own : ri::g_look.barrier) * (s.up ? std::min(1.0f, t) : 1.0f - t);
+    if (own) {  // in the player's own view it frames the picture, whichever way they look
+      shell.middle = camera;
+      shell.ahead = RicoLoadVec(base, player + pl::kCamLook);
+      shell.up = RicoLoadVec(base, player + pl::kCamUp);
+      shell.radius = 70.0f;
+      shell.tall = 1.0f;
+      shell.wide = 0.62f;
+      shell.high = 0.42f;
+    } else {
+      const float a = theta * 3.14159265f / 180.0f;
+      pl::Vec chest;
+      if (!PdGeminiChest(base, name, &chest)) continue;
+      shell.middle = {chest.x, chest.y - 24.0f, chest.z};  // from over the head to the feet
+      shell.tall = 1.55f;
+      shell.ahead = {-std::sin(a), 0.0f, std::cos(a)};
+      shell.up = {0.0f, 1.0f, 0.0f};
+      shell.wide = std::min(float(ri::g_rules.arc), 80.0f) * 3.14159265f / 180.0f;
+    }
+    shell.side = pd::shredder::Cross(shell.ahead, shell.up);
+    const float grow = s.up ? 0.8f + 0.2f * std::min(1.0f, t) : s.broke ? 1.0f + 0.7f * t : 1.0f;
+    gdl = RiposteDrawShell(ctx, base, gdl, tex, hex, camera, shell, s, alpha, grow, own);
+    // The lines to its corners: from the gun in this player's hands, or the one others are seen to hold.
+    rico::Vec blades[4];
+    bool known = false;
+    if (own) {
+      known = held && dart_gun.known;
+      for (int k = 0; k < 4; ++k) blades[k] = RiposteGunPoint(ri::kBladeTips[k]);
+    } else if (const auto it = ri::g_seen_blades.find(PdGeminiChr(base, name)); it != ri::g_seen_blades.end()) {
+      known = GuestU32(base, pl::kLevelFrames) - it->second.frame <= 1;
+      for (int k = 0; k < 4; ++k) blades[k] = {it->second.at[k].x, it->second.at[k].y, it->second.at[k].z};
+    }
+    if (known && !s.broke) gdl = RiposteDrawLines(ctx, base, gdl, tex.beam, camera, shell, blades, ri::ColourFor(s.stored), alpha, grow, own);
+  }
+  for (const ri::Lance& l : ri::g_lances) {
+    const float t = l.age60 / ri::kLance60, alpha = std::clamp(1.0f - t * t, 0.0f, 1.0f);
+    const float strong = std::clamp(l.amount / std::max(0.5f, ri::LanceDamage(ri::g_rules.store)), 0.15f, 1.0f);
+    const uint32_t rgb = ri::ColourFor(strong);
+    rico::Vec from{l.from.x, l.from.y, l.from.z};
+    const rico::Vec to{l.to.x, l.to.y, l.to.z};
+    // It stays on its gun: the player's own, or the one another is seen to hold.
+    if (rico::Vec muzzle; PdGeminiNumber(base, l.owner) == 0 ? DartMuzzle(base, l.owner, &muzzle) : DartSeenMuzzle(base, l.owner, &muzzle)) from = muzzle;
+    const float length = rico::Length(to - from);
+    if (!(length > 1.0f)) continue;
+    // One thick beam, two that wind round it, rings along the way, a burst at the end.
+    const auto line = [&](float along) { return from + (to - from) * along; };
+    const int points = std::clamp(int(length / 60.0f), 8, 60);
+    std::vector<rico::Vec> core;
+    for (int i = 0; i <= points; ++i) core.push_back(line(std::pow(float(i) / float(points), 1.6f)));
+    gdl = DartBeams(ctx, base, gdl, tex.beam, camera, {core}, rgb, (1.6f + 3.4f * strong) * (1.0f - 0.6f * t), alpha);
+    std::vector<std::vector<rico::Vec>> winding;
+    for (int k = 0; k < 2; ++k) winding.push_back(DartLightning(line, points, k, 2, 7.0f + 9.0f * strong + 8.0f * t, 3.0f, l.seed, &camera));
+    gdl = DartBeams(ctx, base, gdl, tex.beam, camera, winding, rgb, 0.7f, alpha * 0.8f);
+    rico::Vec u, v;
+    const rico::Vec way = pd::shredder::Unit(to - from);
+    pd::shredder::Across(way, &u, &v);
+    for (int k = 1; k <= 3; ++k) {
+      const float far_off = 90.0f * float(k);
+      if (far_off > length) break;
+      const float size = (6.0f + 12.0f * strong) * (0.6f + 1.6f * t) / float(k);
+      const rico::Vec at = from + way * far_off;
+      ShredQuad q;
+      for (int c = 0; c < 4; ++c) {
+        q.corner[c] = at + u * (c & 1 ? size : -size) + v * (c >> 1 ? size : -size);
+        q.s[c] = float(c & 1);
+        q.t[c] = float(c >> 1);
+      }
+      gdl = DartDraw(ctx, base, gdl, tex.ring, DartColour(rgb, alpha * 0.7f), {q});
+    }
+    const float size = (22.0f + 46.0f * strong) * (0.7f + 0.6f * t);
+    gdl = DartDraw(ctx, base, gdl, tex.spark, DartColour(rgb, alpha), {DartBillboard(to, camera, size, float(l.seed % 63u) * 0.1f)});
+    gdl = DartDraw(ctx, base, gdl, tex.spark, DartColour(0xFFFFFF, alpha), {DartBillboard(to, camera, size * 0.5f, 0.5f)});
+    gdl = DartDraw(ctx, base, gdl, tex.ring, DartColour(rgb, alpha * 0.8f), {DartBillboard(to, camera, size * (0.6f + 1.2f * t))});
+  }
+  return gdl;
+}
+
 // The custom network message's inbox, once a frame on the game thread: each packet to its
 // mod by channel.
 void PdNetMsgTick(PPCContext& ctx, uint8_t* base) {
@@ -11015,6 +11875,7 @@ void PdNetMsgTick(PPCContext& ctx, uint8_t* base) {
     if (p.channel == pd::gemini::kChannel) PdGeminiOnPacket(p);
     if (p.channel == pd::shredder::kChannel) PdShredOnPacket(p);
     if (p.channel == pd::dart::kChannel) PdDartOnPacket(p);
+    if (p.channel == pd::riposte::kChannel) PdRiposteOnPacket(p);
   });
 }
 
@@ -11131,6 +11992,7 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   PdDroneTick(ctx, base);         // the Drone
   PdGeminiTick(ctx, base);        // Gemini: the bonds and their echoes
   PdDartTick(ctx, base);          // the Charge Dart Rifle: hits, stuns, the coil
+  PdRiposteTick(ctx, base);       // the Riposte: the barrier, what it caught, lances
 
   if (pl::g_track_frames > 0) {
     const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
@@ -11560,6 +12422,7 @@ void PdNoteGameFrame(uint8_t* base) {
   PdXbowNetFrame();
   PdShredFrame(base);
   PdDartFrame(base);
+  PdRiposteFrame(base);
   PdSlowFrame(base);
   PdChamFrame(base);
   PdSwapFrame(base);
