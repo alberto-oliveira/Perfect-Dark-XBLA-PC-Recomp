@@ -253,7 +253,8 @@ All merged into `dev`. "Bank" = its debug code is in `tools/debug-bank/`.
 - **Weapons:** Push Gun (knockback measured, see custom-weapons.md; the open question is which arenas have deadly drops). More weapons built from the parked mechanics. Simulants detonating their Detonator bolts.
 - **Look:** glow on a gun's coloured parts, through N64 display lists as the muzzle flash does. A real muzzle light in the renderer. A strafe animation for simulants.
 - **Bugs known and left:** a Resolution other than 1280x720 crops the picture (upstream bug, wants its own branch). Crates of weapons without ammo are drawn but can't be taken. Simulants stall at Spires' east roof ladder. After losing track, a simulant picks the same target again. A joined PC's Weapons menu shows its own slots, not the host's.
-- **Never tested:** Vulkan with the mods; ambient occlusion at Render Scale 2.
+- **Simulants can get through an Arclight MKII beam** (seen once): cause and what to try in `docs/plans/thunder-fence.md`.
+- **Never tested:** a third PC watching the Charge Dart Rifle, the Warden, the PSG or the Arclight MKII; Vulkan with the mods; ambient occlusion at Render Scale 2.
 - **Gemini's defaults** (bond 15 s, mark 12 s, Self-Bind 10 s): the user will tune them. Leave them.
 - **Mods platform** (splitting the code into `core` + one folder per mod): studied, parked by the user. Conclusion: do it in the source tree, not as DLL plugins. The study is an untracked file on the main PC.
 
