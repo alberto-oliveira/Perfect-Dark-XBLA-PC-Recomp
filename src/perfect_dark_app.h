@@ -69,6 +69,7 @@
 #include "pd_dart.h"           // the Charge Dart Rifle: its functions' names
 #include "pd_psg.h"            // the PSG: its texts
 #include "pd_fence.h"          // the Thunder Fence: its texts
+#include "pd_scorpion.h"       // the Scorpion: its texts
 #include "pd_riposte.h"        // the Riposte: its functions' names, its HUD
 #include "pd_aim_sens.h"       // aim sensitivity: slower mouse turn while aiming / zoomed
 #include "pd_stages.h"         // pd_solo_stages: the solo mission stages as arenas
@@ -5651,7 +5652,10 @@ class PerfectDarkApp : public rex::ReXApp {
                      {pd::psg::kTextCells, pd::psg::kCellsName},
                      {pd::fence::kTextNode, pd::fence::kNodeName},
                      {pd::fence::kTextOverload, pd::fence::kOverloadName},
-                     {pd::fence::kTextNodes, pd::fence::kNodesName}};
+                     {pd::fence::kTextNodes, pd::fence::kNodesName},
+                     {pd::scorpion::kTextSeeker, pd::scorpion::kSeekerName},
+                     {pd::scorpion::kTextGuided, pd::scorpion::kGuidedName},
+                     {pd::scorpion::kTextPacks, pd::scorpion::kPacksName}};
     for (const auto& t : kPsgTexts) {
       std::string was;
       for (uint32_t a = GuestTextAddress(mem, t.tid); a && was.size() < 40 && ReadGuestU8(mem, a) >= ' '; ++a) was += char(ReadGuestU8(mem, a));

@@ -14,6 +14,7 @@
 #include "pd_riposte.h"         // the Riposte
 #include "pd_psg.h"             // the PSG
 #include "pd_fence.h"           // the Thunder Fence
+#include "pd_scorpion.h"        // the Scorpion
 #include "pd_slow.h"            // the Slow Gun
 #include "pd_chameleon.h"       // the Chameleon
 #include "pd_swap.h"            // the Swap Mine
@@ -2771,6 +2772,7 @@ void PdSlowNoteGun(const uint8_t* base);
 uint32_t PdRiposteRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdPsgRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdFenceRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
+uint32_t PdScorpRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 
 // The player's render (sub_820FC6E0) just after the crossbow bolt trails, before the gun
 // (0x820FC7A4; r3 = the display list): what the custom weapons draw in the world is drawn into
@@ -2784,6 +2786,7 @@ uint32_t PdRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   gdl = PdRiposteRender(ctx, base, gdl);
   gdl = PdPsgRender(ctx, base, gdl);
   gdl = PdFenceRender(ctx, base, gdl);
+  gdl = PdScorpRender(ctx, base, gdl);
   return PdGeminiRender(ctx, base, gdl);
 }
 
@@ -3589,6 +3592,7 @@ void PdDartBotShot(PPCContext& ctx, uint8_t* base, uint32_t chr, pd::player::Vec
 void PdPsgBotShot(PPCContext& ctx, uint8_t* base, uint32_t chr, pd::player::Vec from, pd::player::Vec to);
 void PdFenceBotShot(PPCContext& ctx, uint8_t* base, uint32_t chr, pd::player::Vec from, pd::player::Vec to);
 void PdFenceNoteBotShot(uint8_t* base, uint32_t chr, const pd::player::Vec& from, const pd::player::Vec& to);
+void PdScorpBotShot(PPCContext& ctx, uint8_t* base, uint32_t chr, pd::player::Vec from, pd::player::Vec to);
 void PdBotShot(PPCContext& ctx, uint8_t* base, uint32_t sp, uint32_t chr) {
   namespace pl = pd::player;
   namespace netplay = rex::kernel::xam::netplay;
@@ -3608,6 +3612,10 @@ void PdBotShot(PPCContext& ctx, uint8_t* base, uint32_t sp, uint32_t chr) {
   }
   if (weapon == pd::dart::kWeapon && !netplay::IsJoinedSession()) {
     PdDartBotShot(ctx, base, chr, pl::LoadVec(base, sp + 152), pl::LoadVec(base, sp + 200));
+    return;
+  }
+  if (weapon == pd::scorpion::kWeapon && !netplay::IsJoinedSession()) {
+    PdScorpBotShot(ctx, base, chr, pl::LoadVec(base, sp + 152), pl::LoadVec(base, sp + 200));
     return;
   }
   if (weapon == pd::psg::kWeapon && !netplay::IsJoinedSession()) {
@@ -6941,6 +6949,17 @@ void PdCustomInstall(uint8_t* base) {
                              : 0,
                          psg_alloc);
     REXLOG_INFO("[fence] functions: Node {:08X}, Overload {:08X}", fe::g_func_node, fe::g_func_overload);
+    // The Scorpion, the same on the Rocket Launcher (pd_scorpion.h).
+    namespace sc = pd::scorpion;
+    const int scorp_index = pd::custom::IndexOf(sc::kWeapon);
+    pd::psg::InstallFunctions(base, pd::custom::kWeapons, sc::kWeapon, sc::kRocketLauncher, sc::kTextSeeker, sc::kTextGuided,
+                              &sc::g_func_seeker, &sc::g_func_guided, psg_alloc);
+    pd::psg::InstallAmmo(base, pd::custom::kWeapons, sc::kWeapon, sc::kRocketLauncher, sc::kAmmoType,
+                         scorp_index >= 0 && pd::custom::g_entries
+                             ? pd::custom::g_entries + uint32_t(scorp_index) * pd::weapons::kWeaponEntrySize
+                             : 0,
+                         psg_alloc);
+    REXLOG_INFO("[scorp] functions: Seeker {:08X}, Guided {:08X}", sc::g_func_seeker, sc::g_func_guided);
   }
   REXLOG_INFO("[shred] functions: Ricochet {:08X}, Scatter {:08X}", pd::shredder::g_func_ricochet,
               pd::shredder::g_func_scatter);
@@ -7016,6 +7035,7 @@ void PdCustomInstall(uint8_t* base) {
     pd::swap::g_ammo_names = pd::dart::AddAmmoName(base, alloc, pd::swap::g_ammo_names);
     pd::swap::g_ammo_names = pd::psg::AddAmmoName(base, alloc, pd::swap::g_ammo_names, pd::psg::kAmmoType, pd::psg::kTextCells);
     pd::swap::g_ammo_names = pd::psg::AddAmmoName(base, alloc, pd::swap::g_ammo_names, pd::fence::kAmmoType, pd::fence::kTextNodes);
+    pd::swap::g_ammo_names = pd::psg::AddAmmoName(base, alloc, pd::swap::g_ammo_names, pd::scorpion::kAmmoType, pd::scorpion::kTextPacks);
   }
   for (int i = 0; i < pd::custom::kCount; ++i) {
     const pd::tuning::Weapon& t = pd::tuning::g_weapons[i];
@@ -7047,6 +7067,7 @@ void PdTuningFrame(uint8_t* base) {
   set(pd::riposte::kWeapon, 100, pd::riposte::g_rules.fire_rate, pd::riposte::g_rules.clip);  // the same
   set(pd::psg::kWeapon, 100, 100, pd::psg::g_rules.clip);  // it never fires a shot: only its clip
   set(pd::fence::kWeapon, 100, 100, pd::fence::g_rules.clip);  // the same
+  set(pd::scorpion::kWeapon, 100, 100, pd::scorpion::g_rules.clip);  // the same
   if (pd::custom::g_installed) tuning::Apply(base);
 }
 
@@ -13785,6 +13806,515 @@ uint32_t PdFenceRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   return gdl;
 }
 
+// ---- The Scorpion (pd_scorpion.h) ---------------------------------------------------------------------
+REXCVAR_DEFINE_DOUBLE(pd_scorp_damage, 0.3, "PerfectDark", "Scorpion: one missile's damage, on the scale of pd_xbow_damage");
+REXCVAR_DEFINE_INT32(pd_scorp_blast_radius, 120, "PerfectDark", "Scorpion: how far a blast reaches at once, units");
+REXCVAR_DEFINE_INT32(pd_scorp_damage_radius, 220, "PerfectDark", "Scorpion: how far it reaches in all, units");
+REXCVAR_DEFINE_INT32(pd_scorp_speed, 1300, "PerfectDark", "Scorpion: how fast a missile flies, units a second");
+REXCVAR_DEFINE_INT32(pd_scorp_turn, 120, "PerfectDark", "Scorpion: how fast a seeking missile turns, degrees a second");
+REXCVAR_DEFINE_INT32(pd_scorp_turn_guided, 200, "PerfectDark", "Scorpion: how fast a guided missile turns, degrees a second");
+REXCVAR_DEFINE_INT32(pd_scorp_cone, 35, "PerfectDark", "Scorpion: enemies this near the sight are sought, degrees");
+REXCVAR_DEFINE_INT32(pd_scorp_range, 3000, "PerfectDark", "Scorpion: and this near, units");
+REXCVAR_DEFINE_DOUBLE(pd_scorp_life, 5.0, "PerfectDark", "Scorpion: a missile explodes after this many seconds");
+REXCVAR_DEFINE_DOUBLE(pd_scorp_wait, 1.0, "PerfectDark", "Scorpion: seconds between two salvos");
+REXCVAR_DEFINE_INT32(pd_scorp_clip, 2, "PerfectDark", "Scorpion: its clip, packs of three missiles");
+REXCVAR_DEFINE_INT32(pd_scorp_max_ammo, 8, "PerfectDark", "Scorpion: the most packs a player carries, the clip's included");
+REXCVAR_DEFINE_INT32(pd_scorp_pickup_packs, 2, "PerfectDark", "Scorpion: packs in a pickup");
+REXCVAR_DEFINE_STRING(pd_scorp_colour, "#7CFF4A", "PerfectDark", "Scorpion: the colour of its lights and brackets (a name or #RRGGBB)");
+REXCVAR_DEFINE_BOOL(pd_temp_scorp_log, false, "PerfectDark", "TEMP_SCORP: log every salvo, where its missiles are and what they hit");
+
+namespace {
+bool scorp_hosting = false;
+pd::scorpion::Rules scorp_sent;
+uint32_t scorp_poll_frames = 0;
+
+pd::scorpion::Rules PdScorpOwnRules() {
+  pd::scorpion::Rules r;
+  r.damage = float(std::clamp(REXCVAR_GET(pd_scorp_damage), 0.0, 10.0));
+  r.blast_radius = std::clamp(REXCVAR_GET(pd_scorp_blast_radius), 1, 1000);
+  r.reach = std::clamp(REXCVAR_GET(pd_scorp_damage_radius), 1, 2000);
+  r.speed = std::clamp(REXCVAR_GET(pd_scorp_speed), 50, 10000);
+  r.turn = std::clamp(REXCVAR_GET(pd_scorp_turn), 0, 2000);
+  r.turn_guided = std::clamp(REXCVAR_GET(pd_scorp_turn_guided), 0, 2000);
+  r.cone = std::clamp(REXCVAR_GET(pd_scorp_cone), 0, 180);
+  r.range = std::clamp(REXCVAR_GET(pd_scorp_range), 1, 20000);
+  r.life = float(std::clamp(REXCVAR_GET(pd_scorp_life), 0.1, 60.0));
+  r.wait = float(std::clamp(REXCVAR_GET(pd_scorp_wait), 0.0, 20.0));
+  r.clip = std::clamp(REXCVAR_GET(pd_scorp_clip), 1, 100);
+  r.carry_most = std::max(r.clip, std::clamp(REXCVAR_GET(pd_scorp_max_ammo), 1, 1000));
+  r.pickup_packs = std::clamp(REXCVAR_GET(pd_scorp_pickup_packs), 1, 1000);
+  return r;
+}
+void PdScorpLogRules(const char* who, const pd::scorpion::Rules& r) {
+  REXLOG_INFO("[scorp] {}: damage {:.2f}, blast radius {}, reach {}; speed {}, turns {} / {} (guided) a second; cone {}, range {}; lasts {:.2f} s, "
+              "{:.2f} s between salvos; clip {}, carries {}, pickup {}", who, r.damage, r.blast_radius, r.reach, r.speed, r.turn, r.turn_guided,
+              r.cone, r.range, r.life, r.wait, r.clip, r.carry_most, r.pickup_packs);
+}
+
+// The host sends its rules, a joined PC uses them (as PdPsgRulesFrame).
+void PdScorpRulesFrame() {
+  namespace netplay = rex::kernel::xam::netplay;
+  namespace sc = pd::scorpion;
+  const sc::Rules own = PdScorpOwnRules();
+  if (netplay::IsHostingSession()) {
+    if (!scorp_hosting || own != scorp_sent) {
+      const std::vector<uint8_t> blob = sc::EncodeBlob(own);
+      netplay::SetHostBlob(sc::kBlobKey, blob.data(), blob.size());
+      PdScorpLogRules("hosting: rules sent to the joined PCs", own);
+      scorp_hosting = true;
+      scorp_sent = own;
+    }
+    sc::g_rules = own;
+    return;
+  }
+  scorp_hosting = false;
+  if (!netplay::IsJoinedSession()) {
+    sc::g_rules = own;
+    return;
+  }
+  if (++scorp_poll_frames % 30 != 0) return;
+  netplay::HostBlob blob;
+  sc::Rules host;
+  const bool heard = netplay::LatestHostBlob(sc::kBlobKey, &blob) && sc::DecodeBlob(blob.data, &host);
+  if (host != sc::g_rules) PdScorpLogRules(heard ? "joined: the host's rules" : "joined: default rules (nothing heard)", host);
+  sc::g_rules = host;
+}
+}  // namespace
+
+// Each frame (game thread, PdNoteGameFrame): the rules.
+void PdScorpFrame(uint8_t* base) {
+  const uint32_t colour = pd::custom::ParseTint(REXCVAR_GET(pd_scorp_colour));
+  pd::scorpion::g_look.colour = colour == pd::custom::kNoTint ? 0xFFFFFF : colour;
+  PdScorpRulesFrame();
+  if (!pd::custom::g_installed) return;
+  pd::scorpion::ApplyCapacity(base);
+  pd::scorpion::InstallOwnRow(base);
+}
+
+// The player's trigger (0x820F4190, after the Thunder Fence's), as PdPsgTrigger.
+uint32_t PdScorpTrigger(uint8_t* base, uint32_t trigger) {
+  namespace sc = pd::scorpion;
+  namespace pl = pd::player;
+  const uint32_t player = pl::LoadU32(base, kGVarsCurrentPlayer);
+  if (!player || player != pl::Player(base, 0) || GuestU32(base, kGVarsMpRunning) == 0) return trigger;
+  if (base[player + pd::custom::kPlayerWeapon] != sc::kWeapon || GuestU32(base, player + kPlayerIsDead) != 0 || pd::dart::HoldsFire()) {
+    sc::g_trigger.was = true;  // a trigger still held when the gun comes back doesn't count
+    return trigger;
+  }
+  const uint32_t hand = player + pd::custom::kPlayerHands;
+  const bool guided = (base[hand + pd::psg::kHandFunction] & 1) != 0;
+  const int packs = int32_t(pl::LoadU32(base, hand + pd::psg::kHandLoadedAmmo));
+  const bool idle = pl::LoadU32(base, hand + pd::psg::kHandState) == 0;
+  return sc::Press(sc::g_trigger, trigger != 0, guided, packs, idle) ? 1 : 0;
+}
+
+namespace {
+void PdScorpSend(PPCContext& ctx, uint8_t* base, pd::scorpion::Message m) {
+  namespace sc = pd::scorpion;
+  m.from = PdGeminiName(base, 0);
+  m.number = sc::g_next_message++;
+  if (m.kind == sc::kFired) m.id = m.number;
+  const std::vector<uint8_t> data = sc::Encode(m);
+  pd::netmsg::Send(ctx, base, sc::kChannel, data.data(), data.size());
+  if (m.kind != sc::kWhere) sc::g_inbox.push_back(m);
+}
+
+// The enemies fighter `n` could seek from `eye` along `dir`: in the cone, near enough, in clear sight.
+// Nobody cloaked, and no teammate.
+std::vector<pd::scorpion::Candidate> ScorpCandidates(PPCContext& ctx, uint8_t* base, int n, pd::player::Vec eye, pd::player::Vec dir) {
+  namespace sc = pd::scorpion;
+  std::vector<sc::Candidate> found;
+  const uint32_t me = PdGeminiChr(base, PdGeminiName(base, n));
+  for (int i = 0; i < 16; ++i) {
+    const std::string who = PdGeminiName(base, i);
+    pd::player::Vec chest;
+    if (i == n || !PdPhantomAlive(base, i) || !PdGeminiChest(base, who, &chest)) continue;
+    const pd::player::Vec to = sc::Sub(chest, eye);
+    const float angle = std::acos(std::clamp(sc::Dot(sc::Unit(to), dir), -1.0f, 1.0f));
+    if (sc::Length(to) > float(sc::g_rules.range) || angle > float(sc::g_rules.cone) * sc::kDegree) continue;
+    const uint32_t chr = PdGeminiChr(base, who);
+    if (PdDroneCloakHides(base, chr) || !SimsEnemies(ctx, base, ctx.r1.u32 - 0x400, me, chr)) continue;
+    if (!PdDartWall(ctx, base, eye, chest)) found.push_back({who, angle});
+  }
+  return found;
+}
+
+// The point under the sight: the first body, wall or object from `eye` along `dir`.
+pd::player::Vec ScorpAimPoint(PPCContext& ctx, uint8_t* base, rico::Vec eye, rico::Vec dir, uint32_t skip_chr) {
+  pd::shredder::Bolt line;
+  line.dir = dir;
+  ShredNextSurface(ctx, base, line, eye, -1);
+  float reach = line.to_go, along = 0.0f;
+  if (FirstChr(base, eye, eye + dir * reach, skip_chr, &along)) reach *= along;
+  const rico::Vec at = eye + dir * reach;
+  return {at.x, at.y, at.z};
+}
+
+// Fighter `n` fires a salvo from `eye` along `dir`.
+void PdScorpLaunch(PPCContext& ctx, uint8_t* base, int n, rico::Vec eye, rico::Vec dir, bool guided) {
+  namespace sc = pd::scorpion;
+  sc::Message m;
+  m.kind = sc::kFired;
+  m.value = guided ? 1 : 0;
+  m.owner = PdGeminiName(base, n);
+  const pd::player::Vec from{eye.x, eye.y, eye.z}, way{dir.x, dir.y, dir.z};
+  m.points = {from, way, guided ? ScorpAimPoint(ctx, base, eye, dir, PdGeminiChr(base, m.owner)) : from};
+  if (!guided) m.names = sc::Share(ScorpCandidates(ctx, base, n, from, way));
+  m.names.resize(sc::kMissiles);
+  PdScorpSend(ctx, base, m);
+}
+
+// What this PC's player asked for with the trigger.
+void PdScorpOrder(PPCContext& ctx, uint8_t* base, pd::scorpion::Order order) {
+  namespace sc = pd::scorpion;
+  namespace pl = pd::player;
+  if (order == sc::kNothing || !PdPhantomAlive(base, 0)) return;
+  const uint32_t me = pl::Player(base, 0), clip = me + pd::custom::kPlayerHands + pd::psg::kHandLoadedAmmo;
+  const int packs = int32_t(pl::LoadU32(base, clip));
+  if (packs <= 0) return;
+  pl::StoreU32(base, clip, uint32_t(packs - 1));
+  sc::g_trigger.wait60 = sc::g_rules.wait * 60.0f;
+  PdScorpLaunch(ctx, base, 0, RicoLoadVec(base, me + rico::kPlayerCamera), PdPlayerAim(ctx, base, me), order == sc::kFireGuided);
+}
+
+// One of the game's own explosions at `at`, for `owner`'s credit (as PdPhantomExplode, which takes the
+// rooms from a prop). It is sent on to the other PCs. False: no room for another one now, or `at` is in no room.
+bool ScorpExplode(PPCContext& ctx, uint8_t* base, const std::string& owner, pd::player::Vec at) {
+  namespace pl = pd::player;
+  const int n = PdGeminiNumber(base, owner);
+  if (n < 0) return false;
+  int16_t rooms[8];
+  {
+    const RicoScratch s(ctx);
+    const uint32_t list = RicoSafeRooms(base, s, RicoRoomsAt(ctx, base, s, {at.x, at.y, at.z}));
+    for (uint32_t i = 0; i < 8; ++i) rooms[i] = pl::LoadS16(base, list + i * 2);
+  }
+  if (rooms[0] < 0) return false;
+  const uint32_t scratch = ctx.r1.u32 - 0x400;
+  pl::StoreVec(base, scratch, at);
+  for (uint32_t i = 0; i < 8; ++i) pl::StoreS16(base, scratch + 16 + i * 2, rooms[i]);
+  pl::StoreS16(base, scratch + 32, -1);
+  PPCContext call = ctx;
+  call.r1.u64 = scratch - 0x200;
+  call.r3.u64 = 0;
+  call.r4.u64 = scratch;
+  call.r5.u64 = scratch + 16;
+  call.r6.u64 = pd::scorpion::kOwnType;
+  call.r7.u64 = uint64_t(int64_t(pd::chr::ChrIndexOfMpNumber(base, n)));
+  call.r8.u64 = 0;
+  call.r9.s64 = kPhantomNoSource;
+  call.r10.u64 = 0;
+  sub_8214A048(call, base);  // explosion_create_complex
+  return call.r3.u32 != 0;
+}
+
+// The missiles of a fighter this PC runs, after they flew a frame: what did they hit?
+void PdScorpHits(PPCContext& ctx, uint8_t* base, pd::scorpion::Salvo& salvo) {
+  namespace sc = pd::scorpion;
+  const int owner = PdGeminiNumber(base, salvo.owner);
+  for (int i = 0; i < sc::kMissiles; ++i) {
+    sc::Missile& m = salvo.m[i];
+    if (!m.flying) continue;
+    const char* what = nullptr;
+    pd::player::Vec at = m.at;
+    const float step = sc::Length(sc::Sub(m.at, m.was));
+    pd::shredder::Bolt line;
+    line.dir = {m.dir.x, m.dir.y, m.dir.z};
+    ShredNextSurface(ctx, base, line, {m.was.x, m.was.y, m.was.z}, -1);
+    const float free = line.wall ? std::max(0.0f, line.to_go - sc::kMissileRadius) : 1.0e6f;
+    if (free <= step) {  // (the blast stands a little off the wall, so that it is in the room)
+      what = "a wall";
+      at = sc::Add(m.was, m.dir, free);
+    }
+    for (int n = 0; n < 16; ++n) {
+      if (n == owner || PsgAway(base, n, m.was, at) > sc::kMissileRadius + rico::kPlayerRadius) continue;
+      what = "a body";
+      break;
+    }
+    if (!what && salvo.age60 >= sc::g_rules.life * 60.0f) what = "its time was up";
+    if (!what) continue;
+    if (REXCVAR_GET(pd_temp_scorp_log)) {
+      REXLOG_INFO("[scorp] {}'s salvo {} missile {} after {:.2f} s: {}, seeking '{}', at {:.0f} {:.0f} {:.0f}", salvo.owner, salvo.id, i, salvo.age60 / 60.0f,
+                  what, m.target, at.x, at.y, at.z);
+    }
+    m.flying = false;  // (its message only comes with the next inbox)
+    sc::Message b;
+    b.kind = sc::kBlown;
+    b.owner = salvo.owner;
+    b.id = salvo.id;
+    b.value = uint8_t(i);
+    b.points = {at};
+    PdScorpSend(ctx, base, b);
+    sc::g_blasts.push_back({salvo.owner, at, 0});
+  }
+}
+
+// The blasts of the fighters this PC runs.
+void PdScorpBlasts(PPCContext& ctx, uint8_t* base) {
+  namespace sc = pd::scorpion;
+  std::vector<sc::Blast> blasts;
+  blasts.swap(sc::g_blasts);
+  for (sc::Blast& b : blasts) {
+    if (PdGeminiNumber(base, b.owner) < 0 || ScorpExplode(ctx, base, b.owner, b.at)) continue;
+    if (++b.tries < sc::kTriesMost) {
+      sc::g_blasts.push_back(b);
+      continue;
+    }
+    REXLOG_INFO("[scorp] no room for another explosion: {}'s burst goes without", b.owner);
+    sc::Message m;
+    m.kind = sc::kBurst;
+    m.owner = b.owner;
+    m.points = {b.at};
+    PdScorpSend(ctx, base, m);
+  }
+}
+
+// One message, on every PC (the sender handles its own too, except where its own missiles are).
+void PdScorpHandle(PPCContext& ctx, uint8_t* base, const pd::scorpion::Message& m) {
+  namespace sc = pd::scorpion;
+  if (m.kind != sc::kWhere && !sc::g_seen.insert({m.from, m.number}).second) return;  // it came twice
+  const auto salvo = std::find_if(sc::g_salvos.begin(), sc::g_salvos.end(), [&](const sc::Salvo& s) { return s.owner == m.owner && s.id == m.id; });
+  if (m.kind == sc::kFired) {
+    if (salvo != sc::g_salvos.end()) return;
+    sc::Salvo s;
+    s.owner = m.owner;
+    s.id = m.id;
+    s.guided = m.value == 1;
+    s.has_goal = s.guided;
+    s.heading = m.points[1];
+    s.goal = m.points[2];
+    // They fly from the eye, exactly along the sight, but are seen to leave the gun: ahead of the eye, to
+    // the right and below.
+    const pd::player::Vec eye = m.points[0], dir = sc::Unit(m.points[1]);
+    const float flat = std::max(0.01f, std::hypot(dir.x, dir.z));
+    const pd::player::Vec muzzle = sc::Add(sc::Add(dir, {-dir.z / flat, 0.0f, dir.x / flat}, 0.25f), {0.0f, -1.0f, 0.0f}, 0.25f);
+    for (int i = 0; i < sc::kMissiles; ++i) {
+      sc::Missile& one = s.m[i];
+      one.at = one.was = eye;
+      one.off = sc::Add({muzzle.x * 60.0f, muzzle.y * 60.0f, muzzle.z * 60.0f}, sc::Corner(dir, i), 5.0f);
+      one.target = m.names[i];
+      pd::player::Vec chest, to;
+      const bool seeks = !one.target.empty() && PdGeminiChest(base, one.target, &chest);
+      if (seeks) to = sc::Unit(sc::Sub(chest, eye));
+      one.dir = sc::FirstDir(dir, i, s.guided, seeks ? &to : nullptr);
+    }
+    sc::g_salvos.push_back(s);
+    const uint32_t launcher = pd::player::LoadU32(base, pd::custom::kWeapons + sc::kRocketLauncher * 4);
+    const uint32_t rocket = launcher ? pd::player::LoadU32(base, launcher + pd::shredder::kDefPrimary) : 0;
+    if (rocket) PdPlaySoundAt(ctx, base, uint16_t(pd::player::LoadS16(base, rocket + pd::shredder::kFuncSound)), sc::Add(eye, dir, 40.0f));
+    if (REXCVAR_GET(pd_temp_scorp_log)) {
+      REXLOG_INFO("[scorp] {} fires salvo {} ({}) from {:.0f} {:.0f} {:.0f}, seeking '{}' '{}' '{}'", m.owner, m.id, s.guided ? "guided" : "seeker", eye.x, eye.y,
+                  eye.z, m.names[0], m.names[1], m.names[2]);
+    }
+  } else if (m.kind == sc::kWhere) {
+    if (salvo == sc::g_salvos.end() || (salvo->last_told && int16_t(m.number - salvo->last_told) <= 0)) return;  // older than what we know
+    salvo->last_told = m.number;
+    salvo->has_goal = (m.value & 8) != 0;
+    salvo->goal = m.points[0];
+    for (int i = 0; i < sc::kMissiles; ++i) {
+      sc::Missile& one = salvo->m[i];
+      if (!(m.value & (1 << i)) || !one.flying) continue;
+      const pd::player::Vec at = m.points[1 + i * 2];
+      if (REXCVAR_GET(pd_temp_scorp_log)) {
+        REXLOG_INFO("[scorp] salvo {} missile {}: {:.0f} units off", m.id, i, sc::Length(sc::Sub(at, one.at)));
+      }
+      one.off = sc::Add(one.off, sc::Sub(one.at, at));
+      one.at = one.was = at;
+      one.dir = sc::Unit(m.points[2 + i * 2]);
+    }
+  } else if (m.kind == sc::kBlown) {
+    if (salvo != sc::g_salvos.end() && m.value < sc::kMissiles) salvo->m[m.value].flying = false;
+  } else if (m.kind == sc::kBurst) {
+    for (int n = 0; n < 16; ++n) {
+      const std::string who = PdGeminiName(base, n);
+      pd::player::Vec chest;
+      if (!PdGeminiRuns(base, who) || !PdPhantomAlive(base, n) || !PdGeminiChest(base, who, &chest)) continue;
+      const float damage = sc::BurstDamage(sc::Length(sc::Sub(chest, m.points[0])));
+      if (damage <= 0.0f || PdDartWall(ctx, base, m.points[0], chest) || PdRiposteStopsMessage(base, m.owner, who, damage)) continue;
+      PdRiposteHurt(ctx, base, who, damage, m.owner, sc::kWeapon);
+    }
+  }
+}
+}  // namespace
+
+void PdScorpOnPacket(const pd::netmsg::Packet& p) {
+  pd::scorpion::Message m;
+  if (pd::scorpion::Decode(p.data, &m)) pd::scorpion::g_inbox.push_back(m);
+}
+
+// A simulant's shot, on the host (PdBotShot): the game has taken its pack, and a seeker salvo leaves.
+void PdScorpBotShot(PPCContext& ctx, uint8_t* base, uint32_t chr, pd::player::Vec from, pd::player::Vec to) {
+  const int n = PdPhantomNumberOfChr(base, chr);
+  const rico::Vec a{from.x, from.y, from.z}, b{to.x, to.y, to.z};
+  if (n < 8 || n >= 16 || rico::Length(b - a) < 1.0f) return;
+  PdScorpLaunch(ctx, base, n, a, pd::shredder::Unit(b - a), false);
+}
+
+// Once a frame on every PC (PdTestPlayerTick).
+void PdScorpTick(PPCContext& ctx, uint8_t* base) {
+  namespace sc = pd::scorpion;
+  namespace pl = pd::player;
+  static uint32_t last_frame = 0;
+  const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
+  if (frame < last_frame) sc::Reset();  // a new level
+  last_frame = frame;
+  if (GuestU32(base, kGVarsMpRunning) == 0) return;
+  const float dt60 = pd::phantom::g_dt60;
+  sc::g_trigger.wait60 = std::max(0.0f, sc::g_trigger.wait60 - dt60);
+
+  const uint32_t me = pl::Player(base, 0);
+  const bool holds = me && base[me + pd::custom::kPlayerWeapon] == sc::kWeapon && PdPhantomAlive(base, 0);
+  const bool guides = holds && (base[me + pd::custom::kPlayerHands + pd::psg::kHandFunction] & 1);
+  const std::string name = PdGeminiName(base, 0);
+
+  for (sc::Salvo& s : sc::g_salvos) {
+    const bool ours = PdGeminiRuns(base, s.owner);
+    s.age60 += dt60;
+    if (ours && s.guided && s.Flying()) {  // its shooter steers for as long as they hold the gun in this function
+      s.has_goal = guides && s.owner == name;
+      if (s.has_goal) s.goal = ScorpAimPoint(ctx, base, RicoLoadVec(base, me + rico::kPlayerCamera), PdPlayerAim(ctx, base, me), PdGeminiChr(base, name));
+    }
+    for (int i = 0; i < sc::kMissiles; ++i) {
+      sc::Missile& m = s.m[i];
+      if (m.flying) {
+        pl::Vec goal{};
+        bool has_goal = s.guided && s.has_goal;
+        if (has_goal) goal = s.goal;
+        if (!m.target.empty()) {
+          has_goal = PdPhantomAlive(base, PdGeminiNumber(base, m.target)) && PdGeminiChest(base, m.target, &goal);
+          // A missile that has flown past its target has missed: it flies straight on.
+          if (has_goal && sc::Dot(sc::Sub(goal, m.at), m.dir) < 0.0f) has_goal = false;
+          if (!has_goal) m.target.clear();
+        }
+        if (has_goal) goal = sc::Add(goal, sc::Corner(s.heading, i), sc::kApart);
+        const bool plain = !s.guided && s.m[0].target.empty() && s.m[1].target.empty() && s.m[2].target.empty() && s.age60 < 30.0f;
+        const float turn = s.age60 < sc::kFree60 ? 0.0f : float(s.guided ? sc::g_rules.turn_guided : sc::g_rules.turn);
+        sc::Fly(m, dt60, has_goal ? &goal : nullptr, plain ? &s.heading : nullptr, turn);
+        // (Should the message that ends it get lost.)
+        if (!ours && s.age60 > (sc::g_rules.life + 1.0f) * 60.0f) m.flying = false;
+      }
+      sc::AgeTrail(m, dt60);
+    }
+    if (!ours) continue;
+    PdScorpHits(ctx, base, s);
+    if ((s.told60 += dt60) < sc::kTold60 || !s.Flying()) continue;
+    s.told60 = 0.0f;
+    sc::Message m;
+    m.kind = sc::kWhere;
+    m.owner = s.owner;
+    m.id = s.id;
+    m.value = s.has_goal ? 8 : 0;
+    m.points = {s.goal};
+    for (int i = 0; i < sc::kMissiles; ++i) {
+      if (s.m[i].flying) m.value |= uint8_t(1 << i);
+      m.points.push_back(s.m[i].at);
+      m.points.push_back(s.m[i].dir);
+    }
+    PdScorpSend(ctx, base, m);
+  }
+  PdScorpBlasts(ctx, base);
+  std::erase_if(sc::g_salvos, [&](const sc::Salvo& s) {
+    return PdGeminiNumber(base, s.owner) < 0 || (!s.Flying() && s.m[0].trail.empty() && s.m[1].trail.empty() && s.m[2].trail.empty());
+  });
+
+  PdScorpOrder(ctx, base, std::exchange(sc::g_trigger.order, sc::kNothing));
+  std::vector<sc::Message> inbox;
+  inbox.swap(sc::g_inbox);
+  for (const sc::Message& m : inbox) PdScorpHandle(ctx, base, m);
+
+  if (REXCVAR_GET(pd_temp_scorp_log)) {
+    static float had = -1.0f;
+    const pd::gemini::Life life = PdGeminiReadLife(base, name);
+    const float now = life.alive ? life.value : 0.0f;
+    if (now != had) REXLOG_INFO("[scorp] life of {}: {:.3f} -> {:.3f}", name, had, now);
+    had = now;
+  }
+
+  // Whom a salvo fired now would seek: this player sees a bracket on each.
+  if (frame % 3 == 0) {
+    sc::g_marked.clear();
+    if (holds && !guides && int32_t(pl::LoadU32(base, me + pd::custom::kPlayerHands + pd::psg::kHandLoadedAmmo)) > 0) {
+      const rico::Vec eye = RicoLoadVec(base, me + rico::kPlayerCamera), dir = PdPlayerAim(ctx, base, me);
+      sc::g_marked = sc::Share(ScorpCandidates(ctx, base, 0, {eye.x, eye.y, eye.z}, {dir.x, dir.y, dir.z}));
+    }
+  }
+}
+
+// ---- The Scorpion: drawing ------------------------------------------------------------------------------
+namespace {
+// A bracket round a fighter a salvo would seek: four corners, and under them a dot for each missile it gets.
+uint32_t ScorpDrawBracket(PPCContext& ctx, uint8_t* base, uint32_t gdl, const DartTextures& lights, rico::Vec camera, int n, int missiles) {
+  namespace sc = pd::scorpion;
+  rico::Vec feet, head;
+  if (!PsgBody(base, n, &feet, &head)) return gdl;
+  const rico::Vec middle = (feet + head) * 0.5f;
+  const float away = rico::Length(middle - camera), thin = std::max(0.5f, away / 900.0f);  // as thick on the screen from any distance
+  const float high = rico::Length(head - feet) * 0.5f + 8.0f, wide = high * 0.62f, arm = high * 0.3f;
+  const rico::Vec up{0.0f, 1.0f, 0.0f}, right = pd::shredder::Unit(pd::shredder::Cross(middle - camera, up));
+  std::vector<std::vector<rico::Vec>> lines;
+  for (const float x : {-1.0f, 1.0f}) {
+    for (const float y : {-1.0f, 1.0f}) {
+      const rico::Vec corner = middle + right * (wide * x) + up * (high * y);
+      lines.push_back({corner - right * (arm * x), corner});
+      lines.push_back({corner, corner - up * (arm * y)});
+    }
+  }
+  gdl = DartBeams(ctx, base, gdl, lights.beam, camera, lines, sc::g_look.colour, thin, 0.85f);
+  std::vector<ShredQuad> dots;
+  for (int i = 0; i < missiles; ++i) {
+    dots.push_back(DartBillboard(middle - up * (high + 9.0f * thin) + right * ((float(i) - float(missiles - 1) * 0.5f) * 11.0f * thin), camera, 6.0f * thin));
+  }
+  return DartDraw(ctx, base, gdl, lights.spark, DartColour(sc::g_look.colour, 1.0f), dots);
+}
+}  // namespace
+
+// In the player's render (PdRenderBeams): the brackets, the missiles and their smoke.
+uint32_t PdScorpRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
+  namespace sc = pd::scorpion;
+  const uint32_t player = pd::player::LoadU32(base, pd::player::kGVars + 1188);
+  if (!player) return gdl;
+  const bool held = base[player + pd::custom::kPlayerWeapon] == sc::kWeapon;
+  if (!held && sc::g_salvos.empty()) return gdl;
+  const DartTextures lights = DartTexturesFor(base);
+  const PhantomTextures smoke = PhantomTexturesFor(base);
+  if (!lights.beam || !smoke.ribbon) return gdl;
+  ShredWantTextures(ctx, base, {lights.beam, lights.ring, lights.spark});
+  ShredWantTextures(ctx, base, {smoke.ribbon, smoke.ribbon, smoke.ribbon});
+  const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
+  const auto vec = [](const pd::player::Vec& v) { return rico::Vec{v.x, v.y, v.z}; };
+  const float clock = pd::dart::g_clock60;
+  if (held && player == pd::player::Player(base, 0)) {
+    std::map<std::string, int> marked;
+    for (const std::string& who : sc::g_marked) ++marked[who];
+    for (const auto& [who, missiles] : marked) gdl = ScorpDrawBracket(ctx, base, gdl, lights, camera, PdGeminiNumber(base, who), missiles);
+  }
+  for (const sc::Salvo& s : sc::g_salvos) {
+    std::vector<std::vector<RibbonPoint>> trails;
+    std::vector<ShredQuad> glow, core;
+    for (int i = 0; i < sc::kMissiles; ++i) {
+      const sc::Missile& m = s.m[i];
+      const rico::Vec at = vec(m.at) + vec(m.off);
+      std::vector<RibbonPoint> trail;
+      for (const sc::TrailPoint& p : m.trail) {
+        const float t = p.age60 / sc::kTrail60;
+        trail.push_back({vec(p.at) + rico::Vec{0.0f, t * 6.0f, 0.0f}, 4.0f + 10.0f * t, 0.55f * (1.0f - t) * PhantomNearFade(vec(p.at), camera)});
+      }
+      if (m.flying) trail.push_back({at, 3.0f, 0.55f * PhantomNearFade(at, camera)});
+      if (trail.size() > 1) trails.push_back(trail);
+      if (!m.flying) continue;
+      const float beat = 0.85f + 0.15f * std::sin(clock * 0.9f + float(i) * 2.0f);
+      const rico::Vec tail = at - vec(m.dir) * 9.0f;
+      glow.push_back(DartBillboard(tail, camera, 15.0f * beat, clock * 0.1f + float(i)));
+      core.push_back(DartBillboard(tail, camera, 6.0f * beat, clock * -0.13f));
+    }
+    if (!trails.empty()) gdl = PhantomRibbons(ctx, base, gdl, smoke.ribbon, camera, 0xC8D0C8, trails);
+    if (glow.empty()) continue;
+    gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(sc::g_look.colour, 0.9f), glow);
+    gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(0xFFFFFF, 0.95f), core);
+  }
+  return gdl;
+}
+
 // The custom network message's inbox, once a frame on the game thread: each packet to its
 // mod by channel.
 void PdNetMsgTick(PPCContext& ctx, uint8_t* base) {
@@ -13796,6 +14326,7 @@ void PdNetMsgTick(PPCContext& ctx, uint8_t* base) {
     if (p.channel == pd::riposte::kChannel) PdRiposteOnPacket(p);
     if (p.channel == pd::psg::kChannel) PdPsgOnPacket(p);
     if (p.channel == pd::fence::kChannel) PdFenceOnPacket(p);
+    if (p.channel == pd::scorpion::kChannel) PdScorpOnPacket(p);
   });
 }
 
@@ -13948,6 +14479,7 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   PdRiposteTick(ctx, base);       // the Riposte: the barrier, what it caught, lances
   PdPsgTick(ctx, base);           // the PSG: orbs, touches, black holes
   PdFenceTick(ctx, base);         // the Thunder Fence: nodes, fences, contacts, lightning
+  PdScorpTick(ctx, base);         // the Scorpion: missiles, targets, blasts
 
   if (pl::g_track_frames > 0) {
     const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
@@ -14380,6 +14912,7 @@ void PdNoteGameFrame(uint8_t* base) {
   PdRiposteFrame(base);
   PdPsgFrame(base);
   PdFenceFrame(base);
+  PdScorpFrame(base);
   PdSlowFrame(base);
   PdChamFrame(base);
   PdSwapFrame(base);

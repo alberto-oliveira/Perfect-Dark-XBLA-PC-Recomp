@@ -196,6 +196,12 @@ inline constexpr Weapon kList[] = {
     // (0x4B, solo only); name: the text 0x4CCC (solo only). Its own model (make_fence.py): first
     // person 0x2CC (mesh 0x2CD), third person and pickup 0x2CE (mesh 0x2CF) as model 0x1A8 (solo only).
     {0x4B, 8, 0x4CCC, "Arclight MKII", 0, 0, 0, 23, 0x2CC, 0x2CC, 0x1A8, 0x2CE, true, 0, true},
+    // The Scorpion (pd_scorpion.h), after Turok 2's: a salvo of three missiles, seeking or guided. The
+    // Rocket Launcher's body (weapon 0x18: its skeleton, animations and reload) on the DY357's rules.
+    // Number: a key card's (0x4C, solo only); name: the text 0x4CD0 (solo only). Its own model
+    // (make_scorpion.py): first person 0x2B0 (mesh 0x2B1), third person and pickup 0x2B2 (mesh 0x2B3)
+    // as model 0x1B0 (the laser post, in no level's setup).
+    {0x4C, 8, 0x4CD0, "Scorpion", 0, 0, 0, 0x18, 0x2B0, 0x2B0, 0x1B0, 0x2B2, true, 0, true},
     // The Wraith Hands: what the ghost holds (pd_phantom.h), never a pickup and not in the
     // weapon slots. The Combat Knife underneath (0x1A): its slash, made the ghost's strong
     // punch. Number: a key card's (0x45, solo only); name: the Skedar Bomb's text (0x4CDD, solo
@@ -239,7 +245,7 @@ constexpr uint16_t kBotSecondaryGoal = 0x4000;
 // simulant is hit (PdRiposteBotHit).
 inline bool BotPrimaryOnly(uint32_t number) {
   return number == 0x51 || number == 0x4F || number == 0x50 || number == 0x42 || number == 0x43 || number == 0x45 ||
-         number == 0x47 || number == 0x48 || number == 0x49 || number == 0x4A || number == 0x4B;
+         number == 0x47 || number == 0x48 || number == 0x49 || number == 0x4A || number == 0x4B || number == 0x4C;
 }
 
 // Simulants never use these (their row has no ammo goals, so botinv_tick never picks
@@ -260,6 +266,7 @@ inline uint32_t BotAs(uint32_t number) {
     case 0x49: return 2;   // the Riposte: the same (its barrier is ours: PdRiposteBotHit)
     case 0x4A: return 2;   // the PSG: the same (its orb is ours)
     case 0x4B: return 2;   // the Thunder Fence: the same (its nodes are ours)
+    case 0x4C: return 2;   // the Scorpion: the same (its missiles are ours)
     case 0x44: return 6;   // Chronos: the Mauler's charge
     case 0x4F: return 22;  // Chameleon: the Farsight's shots through walls
     case 0x50: return 34;  // Swap Mine: thrown as a remote mine
