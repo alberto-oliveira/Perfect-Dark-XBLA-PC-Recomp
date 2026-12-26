@@ -1,0 +1,95 @@
+# Scenario "psg-base" (the weapon itself; src/pd_psg.h): 2 copies, no simulants, on a roof of Spires.
+#   (1) the PSG in hand, its clip and spare cells; the reload in pictures.
+#   (2) the shared function bit: each function kept while another gun is in hand.
+#   (3) other custom weapons' functions still switch (their bits did not move).
+cvar pd_temp_psg_log true
+cvar pd_psg_burst 0
+cvar pd_psg_pull_radius 1
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x3E # Spires
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Start
+waitmenu none 60
+waitstage 62 30
+wait 2500
+signal inmatch
+tp 0 2050 1440 0
+give 0x4A
+equip 0x4A
+wait 2500
+log psg-base: (1) in hand
+pos hand
+shot psg-hand
+# Three quick clicks: three orbs, each called back or collapsed, until the clip is empty.
+btn rb
+wait 800
+pos collapse-function
+trig 0 255 200
+wait 2500
+trig 0 255 200
+wait 2500
+# The clip is empty as the third orb leaves: the gun reloads at once.
+trig 0 255 200
+shot psg-reload-1
+wait 260
+shot psg-reload-2
+wait 260
+shot psg-reload-3
+wait 260
+shot psg-reload-4
+wait 260
+shot psg-reload-5
+wait 260
+shot psg-reload-6
+wait 260
+shot psg-reload-7
+wait 260
+shot psg-reload-8
+wait 260
+shot psg-reload-9
+wait 260
+shot psg-reload-10
+wait 260
+wait 1500
+pos reloaded
+log psg-base: (2) the shared bit
+give 2
+equip 2
+wait 2000
+pos falcon
+equip 0x4A
+wait 2500
+pos psg-again-secondary
+btn rb
+wait 800
+equip 2
+wait 2000
+equip 0x4A
+wait 2500
+pos psg-again-primary
+log psg-base: (3) another custom weapon
+give 0x49
+equip 0x49
+wait 2500
+btn rb
+wait 800
+pos warden-secondary
+equip 0x4A
+wait 2500
+pos psg-still-primary
+equip 0x49
+wait 2500
+pos warden-still-secondary
+signal done
+wait 1000
+log psg-base: END

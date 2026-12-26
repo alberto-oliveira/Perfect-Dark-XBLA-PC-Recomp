@@ -97,6 +97,8 @@ struct Weapon {
   // The left hand's own model file, used with the weapon's own models (HasOwnModels) when it
   // is in the override too: the Drone's detonator repainted (make_drone.py). 0 = none.
   uint16_t left_own_file = 0;
+  // Its function bit is the one several weapons share (kSharedFuncBitWeapon below).
+  bool shared_bit = false;
 };
 
 // The custom weapons. The order gives their virtual table indices (the first is
@@ -183,6 +185,12 @@ inline constexpr Weapon kList[] = {
     // only). Its own model (make_riposte.py): first person 0x2C4 (mesh 0x2C5), third person and
     // pickup 0x2C6 (mesh 0x2C7) as model 0x1B9 (in no level's setup).
     {0x49, 16, 0x4CEF, "Warden", 0, 0, 0, 16, 0x2C4, 0x2C4, 0x1B9, 0x2C6},
+    // The PSG (pd_psg.h), the name after Turok 3's: sends an orb that can be stopped, called back or
+    // made a black hole. The Reaper's body (weapon 20: its skeleton, animations and reload) on the
+    // DY357's rules (weapon 8). Number: a key card's (0x4A, solo only); name: the text 0x4CC8 (solo
+    // only). Its own model (make_psg.py): first person 0x2C8 (mesh 0x2C9), third person and pickup
+    // 0x2CA (mesh 0x2CB) as model 0x1BA (solo only).
+    {0x4A, 8, 0x4CC8, "PSG", 0, 0, 0, 20, 0x2C8, 0x2C8, 0x1BA, 0x2CA, true, 0, true},
     // The Wraith Hands: what the ghost holds (pd_phantom.h), never a pickup and not in the
     // weapon slots. The Combat Knife underneath (0x1A): its slash, made the ghost's strong
     // punch. Number: a key card's (0x45, solo only); name: the Skedar Bomb's text (0x4CDD, solo
@@ -226,7 +234,7 @@ constexpr uint16_t kBotSecondaryGoal = 0x4000;
 // simulant is hit (PdRiposteBotHit).
 inline bool BotPrimaryOnly(uint32_t number) {
   return number == 0x51 || number == 0x4F || number == 0x50 || number == 0x42 || number == 0x43 || number == 0x45 ||
-         number == 0x47 || number == 0x48 || number == 0x49;
+         number == 0x47 || number == 0x48 || number == 0x49 || number == 0x4A;
 }
 
 // Simulants never use these (their row has no ammo goals, so botinv_tick never picks
@@ -245,6 +253,7 @@ inline uint32_t BotAs(uint32_t number) {
     case 0x52: return 2;   // the Shredder: a plain gun that reloads and draws a tracer (PdBotShot needs it)
     case 0x48: return 2;   // the Charge Dart Rifle: the same (its charge and coil are ours: PdDartBotShot)
     case 0x49: return 2;   // the Riposte: the same (its barrier is ours: PdRiposteBotHit)
+    case 0x4A: return 2;   // the PSG: the same (its orb is ours)
     case 0x44: return 6;   // Chronos: the Mauler's charge
     case 0x4F: return 22;  // Chameleon: the Farsight's shots through walls
     case 0x50: return 34;  // Swap Mine: thrown as a remote mine
@@ -255,7 +264,30 @@ inline uint32_t BotAs(uint32_t number) {
     default: return number;
   }
 }
-static_assert(kFirstSpareFuncBitWeapon + kCount - 1 <= kLastSpareFuncBitWeapon, "no spare function bits left");
+
+// ---- The shared function bit ---------------------------------------------------------------
+// Only 13 spare bits exist (weapons 36-48), but the game only ever reads the bit of the weapon a
+// player HOLDS. So any number of custom weapons can share the last one (Weapon::shared_bit): each
+// keeps its choice in g_shared_choice while it is put away (main.cpp PdSharedBitTick). Other PCs
+// only see the held weapon's function anyway (PdHookGunFuncSyncWeapon).
+constexpr int kSharedFuncBitWeapon = kLastSpareFuncBitWeapon;
+inline uint8_t g_shared_choice[kCount] = {};  // 1 = the secondary function
+
+// The weapon number whose primary/secondary bit a custom weapon uses (a spare one): the weapons
+// with a bit of their own take 36, 37... in kList's order.
+constexpr int FuncBitWeapon(int custom_index) {
+  if (kList[custom_index].shared_bit) return kSharedFuncBitWeapon;
+  int bit = kFirstSpareFuncBitWeapon;
+  for (int i = 0; i < custom_index; ++i) bit += kList[i].shared_bit ? 0 : 1;
+  return bit;
+}
+constexpr bool FuncBitsFit() {
+  for (int i = 0; i < kCount; ++i) {
+    if (!kList[i].shared_bit && FuncBitWeapon(i) >= kSharedFuncBitWeapon) return false;
+  }
+  return true;
+}
+static_assert(FuncBitsFit(), "no function bits of their own left: give a new weapon the shared one");
 
 // The position of the custom weapon with weapon number `number` in kList, or -1.
 inline int IndexOf(uint32_t number) {
@@ -321,9 +353,6 @@ constexpr uint32_t kHandLeft = kPlayerHands + kHandSize;
 inline uint32_t g_left_model[kCount] = {};
 inline uint32_t g_left_cmds[kCount] = {};
 constexpr uint32_t kLeftCmdsSize = 0x10000;
-
-// The weapon number whose primary/secondary bit a custom weapon uses (a spare one).
-inline int FuncBitWeapon(int custom_index) { return kFirstSpareFuncBitWeapon + custom_index; }
 
 // The multiplayer table index of the custom weapon at `custom_index` (47, 48...).
 inline uint8_t TableIndex(int custom_index) { return uint8_t(pd::weapons::kWeaponTableCount + custom_index); }

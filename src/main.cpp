@@ -12,6 +12,7 @@
 #include "pd_shredder.h"        // the Shredder
 #include "pd_dart.h"            // the Charge Dart Rifle
 #include "pd_riposte.h"         // the Riposte
+#include "pd_psg.h"             // the PSG
 #include "pd_slow.h"            // the Slow Gun
 #include "pd_chameleon.h"       // the Chameleon
 #include "pd_swap.h"            // the Swap Mine
@@ -2767,6 +2768,7 @@ uint32_t PdGeminiRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdDartRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 void PdSlowNoteGun(const uint8_t* base);
 uint32_t PdRiposteRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
+uint32_t PdPsgRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 
 // The player's render (sub_820FC6E0) just after the crossbow bolt trails, before the gun
 // (0x820FC7A4; r3 = the display list): what the custom weapons draw in the world is drawn into
@@ -2778,6 +2780,7 @@ uint32_t PdRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   gdl = PdDroneRenderBeams(ctx, base, gdl);
   gdl = PdDartRender(ctx, base, gdl);
   gdl = PdRiposteRender(ctx, base, gdl);
+  gdl = PdPsgRender(ctx, base, gdl);
   return PdGeminiRender(ctx, base, gdl);
 }
 
@@ -4198,6 +4201,7 @@ void PdSimsBotsTick(PPCContext& ctx, uint8_t* base) {
 // speedmultsideways = ±speed, with roty (the way it moves) set to theta (the way it
 // faces) so the step is square to its aim. bot_update_lateral and the chr collision
 // then move it as they move a running simulant; the joined PCs see it move.
+bool PdPsgDragsBot(PPCContext& ctx, uint8_t* base, uint32_t chr, uint32_t aibot);
 void PdSimsMove(PPCContext& ctx, uint8_t* base, bool owner, uint32_t chr, uint32_t aibot) {
   namespace sims = pd::sims;
   namespace ch = pd::chr;
@@ -4205,6 +4209,7 @@ void PdSimsMove(PPCContext& ctx, uint8_t* base, bool owner, uint32_t chr, uint32
   if (!owner || !ch::RunsSimulants(base) || ch::AibotOf(base, chr) != aibot) return;
   const int n = ch::BotNumber(base, chr);
   if (n < 0 || n >= 8) return;
+  if (PdPsgDragsBot(ctx, base, chr, aibot)) return;  // a PSG's black hole has it
   sims::Sim& s = sims::StateOf(n, chr);
   const sims::Rules& rules = sims::g_rules;
   // bot_tick runs twice a frame for a simulant (both calls from props_tick, seen in the
@@ -6896,6 +6901,18 @@ void PdCustomInstall(uint8_t* base) {
   // The Riposte's two functions: copies of the K7's shot, made single (pd_riposte.h).
   pd::riposte::InstallFunctions(base, pd::custom::kWeapons, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
   REXLOG_INFO("[riposte] functions: Pulse Shot {:08X}, Barrier {:08X}", pd::riposte::g_func_pulse, pd::riposte::g_func_riposte);
+  // The PSG's two functions, and its cells with the Reaper's reload (pd_psg.h).
+  {
+    const auto psg_alloc = [memory](uint32_t size) { return memory->SystemHeapAlloc(size); };
+    const int psg_index = pd::custom::IndexOf(pd::psg::kWeapon);
+    pd::psg::InstallFunctions(base, pd::custom::kWeapons, psg_alloc);
+    pd::psg::InstallAmmo(base, pd::custom::kWeapons,
+                         psg_index >= 0 && pd::custom::g_entries
+                             ? pd::custom::g_entries + uint32_t(psg_index) * pd::weapons::kWeaponEntrySize
+                             : 0,
+                         psg_alloc);
+    REXLOG_INFO("[psg] functions: Orb {:08X}, Collapse {:08X}", pd::psg::g_func_orb, pd::psg::g_func_collapse);
+  }
   REXLOG_INFO("[shred] functions: Ricochet {:08X}, Scatter {:08X}", pd::shredder::g_func_ricochet,
               pd::shredder::g_func_scatter);
   REXLOG_INFO("[gemini] functions: Bind {:08X}, Self-Bind {:08X}", pd::gemini::g_func_bind, pd::gemini::g_func_self);
@@ -6968,6 +6985,7 @@ void PdCustomInstall(uint8_t* base) {
   if (pd::swap::g_ammo_names) {
     pd::swap::g_ammo_names = pd::gemini::AddAmmoName(base, alloc, pd::swap::g_ammo_names);
     pd::swap::g_ammo_names = pd::dart::AddAmmoName(base, alloc, pd::swap::g_ammo_names);
+    pd::swap::g_ammo_names = pd::psg::AddAmmoName(base, alloc, pd::swap::g_ammo_names);
   }
   for (int i = 0; i < pd::custom::kCount; ++i) {
     const pd::tuning::Weapon& t = pd::tuning::g_weapons[i];
@@ -6997,6 +7015,7 @@ void PdTuningFrame(uint8_t* base) {
   set(pd::gemini::kWeapon, 100, pd::gemini::g_rules.fire_rate, pd::gemini::kClip);  // its damage: ApplyDamage
   set(pd::dart::kWeapon, 100, pd::dart::g_rules.fire_rate, pd::dart::g_rules.clip);  // its damage: ApplyDamage
   set(pd::riposte::kWeapon, 100, pd::riposte::g_rules.fire_rate, pd::riposte::g_rules.clip);  // the same
+  set(pd::psg::kWeapon, 100, 100, pd::psg::g_rules.clip);  // it never fires a shot: only its clip
   if (pd::custom::g_installed) tuning::Apply(base);
 }
 
@@ -11867,6 +11886,451 @@ uint32_t PdRiposteRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   return gdl;
 }
 
+// ---- The PSG (pd_psg.h) -----------------------------------------------------------------------
+REXCVAR_DEFINE_DOUBLE(pd_psg_touch, 2.0, "PerfectDark", "PSG: the orb's damage to an enemy it touches, once out and once back (8 = full health)");
+REXCVAR_DEFINE_INT32(pd_psg_speed, 900, "PerfectDark", "PSG: how fast the orb flies, units a second");
+REXCVAR_DEFINE_INT32(pd_psg_back_speed, 1400, "PerfectDark", "PSG: how fast the orb comes back, units a second");
+REXCVAR_DEFINE_INT32(pd_psg_range, 3000, "PerfectDark", "PSG: the farthest the orb flies, units");
+REXCVAR_DEFINE_INT32(pd_psg_idle, 20, "PerfectDark", "PSG: an orb left alone for this long comes back by itself, seconds");
+REXCVAR_DEFINE_DOUBLE(pd_psg_pull_time, 1.2, "PerfectDark", "PSG: how long a collapse drags before it bursts, seconds");
+REXCVAR_DEFINE_INT32(pd_psg_pull_radius, 500, "PerfectDark", "PSG: how far a collapse drags from, units");
+REXCVAR_DEFINE_INT32(pd_psg_pull_speed, 700, "PerfectDark", "PSG: how fast a collapse drags at its centre, units a second");
+REXCVAR_DEFINE_INT32(pd_psg_pull_edge, 150, "PerfectDark", "PSG: how fast a collapse drags at its edge, units a second");
+REXCVAR_DEFINE_DOUBLE(pd_psg_burst, 6.0, "PerfectDark", "PSG: the burst's damage at its centre, nothing at its edge (8 = full health)");
+REXCVAR_DEFINE_INT32(pd_psg_burst_radius, 250, "PerfectDark", "PSG: how far the burst reaches, units");
+REXCVAR_DEFINE_INT32(pd_psg_clip, 3, "PerfectDark", "PSG: its clip, cells");
+REXCVAR_DEFINE_INT32(pd_psg_max_ammo, 9, "PerfectDark", "PSG: the most cells a player carries, the clip's included");
+REXCVAR_DEFINE_INT32(pd_psg_pickup_cells, 6, "PerfectDark", "PSG: cells in a pickup");
+REXCVAR_DEFINE_BOOL(pd_temp_psg_log, false, "PerfectDark", "TEMP_PSG: log the orb's states, touches, the pull and the burst");
+
+namespace {
+bool PsgLog() { return REXCVAR_GET(pd_temp_psg_log); }  // TEMP_PSG
+bool psg_hosting = false;
+pd::psg::Rules psg_sent;
+uint32_t psg_poll_frames = 0;
+
+pd::psg::Rules PdPsgOwnRules() {
+  pd::psg::Rules r;
+  r.touch = float(std::clamp(REXCVAR_GET(pd_psg_touch), 0.0, 500.0));
+  r.speed = std::clamp(REXCVAR_GET(pd_psg_speed), 50, 10000);
+  r.back_speed = std::clamp(REXCVAR_GET(pd_psg_back_speed), 50, 10000);
+  r.range = std::clamp(REXCVAR_GET(pd_psg_range), 100, 20000);
+  r.idle = std::clamp(REXCVAR_GET(pd_psg_idle), 1, 600);
+  r.pull_time = float(std::clamp(REXCVAR_GET(pd_psg_pull_time), 0.0, 20.0));
+  r.pull_radius = std::clamp(REXCVAR_GET(pd_psg_pull_radius), 1, 5000);
+  r.pull_speed = std::clamp(REXCVAR_GET(pd_psg_pull_speed), 0, 3000);
+  r.pull_edge = std::clamp(REXCVAR_GET(pd_psg_pull_edge), 0, 3000);
+  r.burst = float(std::clamp(REXCVAR_GET(pd_psg_burst), 0.0, 500.0));
+  r.burst_radius = std::clamp(REXCVAR_GET(pd_psg_burst_radius), 1, 5000);
+  r.clip = std::clamp(REXCVAR_GET(pd_psg_clip), 1, 100);
+  r.carry_most = std::max(r.clip, std::clamp(REXCVAR_GET(pd_psg_max_ammo), 1, 1000));
+  r.pickup_cells = std::clamp(REXCVAR_GET(pd_psg_pickup_cells), 1, 1000);
+  return r;
+}
+void PdPsgLogRules(const char* who, const pd::psg::Rules& r) {
+  REXLOG_INFO("[psg] {}: touch {:.2f}, speed {}, back {}, range {}, idle {} s; pull {:.2f} s, radius {}, speed {}-{}; burst {:.2f}, "
+              "radius {}; clip {}, carries {}, pickup {}", who, r.touch, r.speed, r.back_speed, r.range, r.idle, r.pull_time,
+              r.pull_radius, r.pull_speed, r.pull_edge, r.burst, r.burst_radius, r.clip, r.carry_most, r.pickup_cells);
+}
+
+// The host sends its rules, a joined PC uses them (as PdGeminiRulesFrame).
+void PdPsgRulesFrame() {
+  namespace netplay = rex::kernel::xam::netplay;
+  namespace ps = pd::psg;
+  const ps::Rules own = PdPsgOwnRules();
+  if (netplay::IsHostingSession()) {
+    if (!psg_hosting || own != psg_sent) {
+      const std::vector<uint8_t> blob = ps::EncodeBlob(own);
+      netplay::SetHostBlob(ps::kBlobKey, blob.data(), blob.size());
+      PdPsgLogRules("hosting: rules sent to the joined PCs", own);
+      psg_hosting = true;
+      psg_sent = own;
+    }
+    ps::g_rules = own;
+    return;
+  }
+  psg_hosting = false;
+  if (!netplay::IsJoinedSession()) {
+    ps::g_rules = own;
+    return;
+  }
+  if (++psg_poll_frames % 30 != 0) return;
+  netplay::HostBlob blob;
+  ps::Rules host;
+  const bool heard = netplay::LatestHostBlob(ps::kBlobKey, &blob) && ps::DecodeBlob(blob.data, &host);
+  if (host != ps::g_rules) PdPsgLogRules(heard ? "joined: the host's rules" : "joined: default rules (nothing heard)", host);
+  ps::g_rules = host;
+}
+}  // namespace
+
+// Each frame (game thread, PdNoteGameFrame): the rules.
+void PdPsgFrame(uint8_t* base) {
+  PdPsgRulesFrame();
+  if (pd::custom::g_installed) pd::psg::ApplyCapacity(base);
+}
+
+// The player's input step just before it hands the trigger to the gun (0x820F4190, after the
+// Riposte's): the gun hears nothing of it, except a click that makes it reload. Only this PC's player.
+uint32_t PdPsgTrigger(uint8_t* base, uint32_t trigger) {
+  namespace ps = pd::psg;
+  namespace pl = pd::player;
+  const uint32_t player = pl::LoadU32(base, kGVarsCurrentPlayer);
+  if (!player || player != pl::Player(base, 0) || GuestU32(base, kGVarsMpRunning) == 0) return trigger;
+  const uint32_t hand = player + pd::custom::kPlayerHands;
+  const bool holds = base[player + pd::custom::kPlayerWeapon] == ps::kWeapon && GuestU32(base, player + kPlayerIsDead) == 0;
+  const auto mine = ps::g_orbs.find(PdGeminiName(base, 0));
+  const ps::Orb* orb = mine == ps::g_orbs.end() ? nullptr : &mine->second;
+  if (!holds || pd::dart::HoldsFire()) {  // dead, stunned or another weapon: as if it was let go
+    if (ps::g_trigger.sending) ps::g_trigger.order = ps::kStopIt;
+    ps::g_trigger.sending = false;
+    ps::g_trigger.was = true;  // a trigger still held when the gun comes back doesn't count
+    return trigger;
+  }
+  const bool collapse = (base[hand + ps::kHandFunction] & 1) != 0;
+  const int cells = int32_t(pl::LoadU32(base, hand + ps::kHandLoadedAmmo));
+  const bool idle = pl::LoadU32(base, hand + ps::kHandState) == 0;
+  return ps::Press(ps::g_trigger, trigger != 0, collapse, orb, cells, idle) ? 1 : 0;
+}
+
+// The Detonate press (E+R / pad A+B; PdHookSwapPress, on every PC): for a PSG holder it collapses
+// the orb without changing the function. True: no remote mine goes off.
+bool PdPsgPress(const uint8_t* base, uint32_t player) {
+  namespace pl = pd::player;
+  if (player > 7) return false;
+  const uint32_t p = pl::Player(base, int(player));
+  if (!p || base[p + pd::custom::kPlayerWeapon] != pd::psg::kWeapon) return false;
+  if (player == 0 && pd::psg::g_orbs.count(PdGeminiName(base, 0))) pd::psg::g_trigger.order = pd::psg::kCollapseIt;
+  return true;
+}
+
+namespace {
+void PdPsgSend(PPCContext& ctx, uint8_t* base, pd::psg::Message m) {
+  namespace ps = pd::psg;
+  m.from = PdGeminiName(base, 0);
+  m.number = ps::g_next_message++;
+  const std::vector<uint8_t> data = ps::Encode(m);
+  pd::netmsg::Send(ctx, base, ps::kChannel, data.data(), data.size());
+  ps::g_inbox.push_back(m);
+}
+void PdPsgSendState(PPCContext& ctx, uint8_t* base, const std::string& owner, pd::psg::State state, const pd::player::Vec& at) {
+  pd::psg::Message m;
+  m.kind = pd::psg::kState;
+  m.state = state;
+  m.owner = owner;
+  m.a = at;
+  PdPsgSend(ctx, base, m);
+}
+
+// A fighter's body, from the feet to the head (as FirstChr sees it). False: not here, or down.
+bool PsgBody(const uint8_t* base, int n, rico::Vec* feet, rico::Vec* head) {
+  namespace pl = pd::player;
+  if (!PdPhantomAlive(base, n)) return false;
+  if (n >= 8) {
+    pl::Vec f, h;
+    pd::chr::BotBody(base, pd::chr::ChrOfMpNumber(base, n), &f, &h);
+    *feet = {f.x, f.y, f.z};
+    *head = {h.x, h.y, h.z};
+    return true;
+  }
+  const uint32_t player = pl::Player(base, n);
+  const rico::Vec eye = RicoLoadVec(base, pl::PropOf(base, player) + pl::kPropPos);
+  float eye_height = pl::LoadF32(base, player + pl::kEyeHeight);
+  if (!(eye_height > 20.0f && eye_height < 400.0f)) eye_height = 160.0f;
+  *feet = {eye.x, eye.y - eye_height, eye.z};
+  *head = {eye.x, eye.y + rico::kPlayerAboveEyes, eye.z};
+  return true;
+}
+// How far a fighter's body is from the line between two points (or from one point: a == b).
+float PsgAway(const uint8_t* base, int n, pd::player::Vec a, pd::player::Vec b) {
+  rico::Vec feet, head;
+  if (!PsgBody(base, n, &feet, &head)) return 1.0e6f;
+  float along = 0.0f;
+  return std::sqrt(rico::SegmentDistance2({a.x, a.y, a.z}, {b.x, b.y, b.z}, feet, head, &along));
+}
+
+// This PC's player sends an orb: from the eyes, exactly where the sight is.
+void PdPsgSendOrb(PPCContext& ctx, uint8_t* base) {
+  namespace ps = pd::psg;
+  namespace pl = pd::player;
+  const uint32_t me = pl::Player(base, 0), clip = me + pd::custom::kPlayerHands + ps::kHandLoadedAmmo;
+  const int cells = int32_t(pl::LoadU32(base, clip));
+  if (cells <= 0) return;
+  // The game's own aim (bgun_calculate_player_shot_spread, without the spread): the direction as
+  // the camera sees it.
+  const uint32_t scratch = ctx.r1.u32 - 0x400;
+  PPCContext call = ctx;
+  call.r1.u64 = scratch - 0x200;
+  call.r3.u64 = scratch;
+  call.r4.u64 = scratch + 16;
+  call.r5.u64 = 0;  // the right hand
+  call.r6.u64 = 0;  // no spread
+  sub_8217BF88(call, base);
+  const rico::Vec dir = pd::shredder::Unit(DartFromView(base, me, RicoLoadVec(base, scratch + 16)));
+  const rico::Vec eye = RicoLoadVec(base, me + rico::kPlayerCamera);
+  pd::shredder::Bolt line;  // the first wall, door or object that way
+  line.dir = dir;
+  ShredNextSurface(ctx, base, line, eye, -1);
+  const float reach = std::clamp(line.to_go - ps::kRadius, 0.0f, float(ps::g_rules.range));
+  const float start = std::min(reach, ps::kFirstStep);
+  const rico::Vec a = eye + dir * start, b = eye + dir * reach;
+  pl::StoreU32(base, clip, uint32_t(cells - 1));
+  ps::Message m;
+  m.kind = ps::kSent;
+  m.owner = PdGeminiName(base, 0);
+  m.a = {a.x, a.y, a.z};
+  m.b = {b.x, b.y, b.z};
+  PdPsgSend(ctx, base, m);
+}
+
+// An orb came back to this PC's player: its cell goes into the clip, or to the spare ones.
+void PdPsgGiveCell(uint8_t* base) {
+  namespace ps = pd::psg;
+  namespace pl = pd::player;
+  const uint32_t me = pl::Player(base, 0), hand = me + pd::custom::kPlayerHands;
+  const uint32_t clip = hand + ps::kHandLoadedAmmo, spare = me + ps::kPlayerAmmoHeld + ps::kAmmoType * 4;
+  const int in_clip = int32_t(pl::LoadU32(base, clip)), in_spare = int32_t(pl::LoadU32(base, spare));
+  const bool ready = base[me + pd::custom::kPlayerWeapon] == ps::kWeapon && pl::LoadU32(base, hand + ps::kHandState) == 0;
+  if (ready && in_clip < ps::g_rules.clip) pl::StoreU32(base, clip, uint32_t(in_clip + 1));
+  else if (in_spare < ps::SpareMost()) pl::StoreU32(base, spare, uint32_t(in_spare + 1));
+  if (PsgLog()) REXLOG_INFO("[psg] TEMP a cell back: clip {} -> {}, spare {} -> {}", in_clip, int32_t(pl::LoadU32(base, clip)), in_spare, int32_t(pl::LoadU32(base, spare)));
+}
+
+// This PC's own orb, once a frame: what the trigger asked for, walls, touches, coming home.
+void PdPsgOwnOrb(PPCContext& ctx, uint8_t* base, pd::player::Vec was, float dt60) {
+  namespace ps = pd::psg;
+  namespace pl = pd::player;
+  const std::string me = PdGeminiName(base, 0);
+  const ps::Order order = std::exchange(ps::g_trigger.order, ps::kNothing);
+  const auto it = ps::g_orbs.find(me);
+  if (it == ps::g_orbs.end()) {
+    if (order == ps::kSendIt) PdPsgSendOrb(ctx, base);
+    return;
+  }
+  ps::Orb& o = it->second;
+  if (o.state == ps::kCollapse) return;  // nothing stops it now
+  if (!PdPhantomAlive(base, 0)) {
+    ps::Message m;
+    m.kind = ps::kGone;
+    m.owner = me;
+    m.a = o.at;
+    return PdPsgSend(ctx, base, m);
+  }
+  // A door that closed in front of it (the walls were looked for as it was sent).
+  bool blocked = o.state == ps::kOut && o.left <= 0.0f;
+  if (o.state == ps::kOut && PdDartWall(ctx, base, was, o.at)) {
+    o.at = was;
+    blocked = true;
+  }
+  // Whom it touches: each enemy once on the way out, once on the way back.
+  if (o.state == ps::kOut || o.state == ps::kBack) {
+    for (int n = 1; n < 16; ++n) {
+      if (PsgAway(base, n, was, o.at) > ps::kRadius + rico::kPlayerRadius) continue;
+      const std::string who = PdGeminiName(base, n);
+      if (o.touched.count(who)) continue;
+      if (!SimsEnemies(ctx, base, ctx.r1.u32 - 0x400, PdGeminiChr(base, me), PdGeminiChr(base, who))) continue;
+      o.touched.insert(who);
+      ps::Message m;
+      m.kind = ps::kTouched;
+      m.owner = me;
+      m.who = who;
+      m.a = o.at;
+      PdPsgSend(ctx, base, m);
+    }
+  }
+  pl::Vec home;
+  const bool here = PdGeminiChest(base, me, &home);
+  if (o.state == ps::kBack && here && PdDroneDist(o.at, home) <= ps::kHome) {
+    PdPsgGiveCell(base);
+    ps::Message m;
+    m.kind = ps::kGone;
+    m.owner = me;
+    m.a = o.at;
+    return PdPsgSend(ctx, base, m);
+  }
+  if (order == ps::kCollapseIt) return PdPsgSendState(ctx, base, me, ps::kCollapse, o.at);
+  if (order == ps::kCallIt && o.state != ps::kBack) return PdPsgSendState(ctx, base, me, ps::kBack, o.at);
+  if (o.state == ps::kOut && (blocked || order == ps::kStopIt)) return PdPsgSendState(ctx, base, me, ps::kStopped, o.at);
+  if (o.state == ps::kStopped && (o.quiet60 += dt60) >= float(ps::g_rules.idle) * 60.0f) {
+    PdPsgSendState(ctx, base, me, ps::kBack, o.at);
+  }
+}
+
+// A black hole drags this PC's own player: the game's knockback speed takes them towards it (about
+// 2.1 units per 60th of a second for each unit of it), so walls and floors work as ever.
+void PdPsgPull(PPCContext& ctx, uint8_t* base, const pd::psg::Orb& o) {
+  namespace ps = pd::psg;
+  namespace pl = pd::player;
+  const uint32_t me = pl::Player(base, 0);
+  pl::Vec chest;
+  if (!PdPhantomAlive(base, 0) || !PdGeminiChest(base, PdGeminiName(base, 0), &chest)) return;
+  const float away = PsgAway(base, 0, o.at, o.at);
+  const float dx = o.at.x - chest.x, dz = o.at.z - chest.z, across = std::hypot(dx, dz);
+  const float speed = std::min(ps::PullSpeed(away), across * 0.5f);
+  const bool wall = speed > 0.0f && PdDartWall(ctx, base, chest, o.at);
+  if (PsgLog()) REXLOG_INFO("[psg] TEMP pull: away {:.0f} across {:.0f} speed {:.2f} wall {}", away, across, speed, wall);
+  if (speed <= 0.0f || across < 1.0f || wall) return;
+  constexpr float kPush = 1.0f / 2.1f;
+  pl::StoreVec(base, me + pl::kShotSpeed, {dx / across * speed * kPush, 0.0f, dz / across * speed * kPush});
+}
+
+// The collapse ends in a burst: every PC works it out for the fighters it runs.
+void PdPsgBurst(PPCContext& ctx, uint8_t* base, const std::string& owner, pd::player::Vec at) {
+  namespace ps = pd::psg;
+  for (int n = 0; n < 16; ++n) {
+    const std::string who = PdGeminiName(base, n);
+    if (!PdGeminiRuns(base, who) || !PdPhantomAlive(base, n)) continue;
+    const float away = PsgAway(base, n, at, at);
+    float damage = ps::BurstDamage(away);
+    pd::player::Vec chest;
+    if (damage <= 0.0f || !PdGeminiChest(base, who, &chest)) continue;
+    const bool wall = PdDartWall(ctx, base, chest, at);
+    // Teammates are spared; its owner isn't.
+    const bool enemy = who == owner || SimsEnemies(ctx, base, ctx.r1.u32 - 0x400, PdGeminiChr(base, owner), PdGeminiChr(base, who));
+    if (PsgLog()) REXLOG_INFO("[psg] TEMP burst: {} {:.0f} away: {:.2f}{}{}", who, away, damage, wall ? ", behind a wall" : "", enemy ? "" : ", a teammate");
+    if (wall || !enemy) continue;
+    // A Warden's barrier stops a part of it, as of any blast from the front.
+    const float stops = damage * float(pd::riposte::g_rules.blast) / 100.0f;
+    if (stops > 0.0f && PdRiposteStops(base, PdGeminiNumber(base, owner), n, at, stops)) damage -= stops;
+    PdRiposteHurt(ctx, base, who, damage, owner, ps::kWeapon);
+  }
+}
+
+// One message, on every PC (the sender handles its own too).
+void PdPsgHandle(PPCContext& ctx, uint8_t* base, const pd::psg::Message& m) {
+  namespace ps = pd::psg;
+  if (!ps::g_seen.insert({m.from, m.number}).second) return;  // it came twice
+  if (PsgLog()) {
+    REXLOG_INFO("[psg] TEMP {} {} {} state {} at {:.0f} {:.0f} {:.0f} (to {:.0f} {:.0f} {:.0f})", m.owner,
+                m.kind == ps::kSent ? "sent" : m.kind == ps::kState ? "state" : m.kind == ps::kGone ? "gone" : "touched", m.who,
+                m.state, m.a.x, m.a.y, m.a.z, m.b.x, m.b.y, m.b.z);
+  }
+  if (m.kind == ps::kSent) {
+    ps::Orb o;
+    ps::Enter(o, ps::kOut, m.a);
+    const pd::player::Vec way{m.b.x - m.a.x, m.b.y - m.a.y, m.b.z - m.a.z};
+    o.left = ps::Length(way);
+    if (o.left > 0.01f) o.dir = {way.x / o.left, way.y / o.left, way.z / o.left};
+    o.seed = uint32_t(m.number) * 7919u + 1u;
+    ps::g_orbs[m.owner] = o;
+    PdPlaySoundAt(ctx, base, pd::gemini::kSoundMark, m.a);
+  } else if (m.kind == ps::kState) {
+    const auto it = ps::g_orbs.find(m.owner);
+    if (it == ps::g_orbs.end()) return;
+    ps::Enter(it->second, ps::State(m.state), m.a);
+    PdPlaySoundAt(ctx, base, m.state == ps::kCollapse ? pd::gemini::kSoundShock : pd::gemini::kSoundSnap, m.a);
+  } else if (m.kind == ps::kGone) {
+    ps::g_orbs.erase(m.owner);
+    PdPlaySoundAt(ctx, base, pd::gemini::kSoundBind, m.a);
+  } else if (m.kind == ps::kTouched) {
+    PdPlaySoundAt(ctx, base, pd::gemini::kSoundEcho, m.a);
+    if (!PdGeminiRuns(base, m.who) || !PdPhantomAlive(base, PdGeminiNumber(base, m.who))) return;
+    if (PdRiposteStopsMessage(base, m.owner, m.who, ps::g_rules.touch)) return;
+    PdRiposteHurt(ctx, base, m.who, ps::g_rules.touch, m.owner, ps::kWeapon);
+  }
+}
+}  // namespace
+
+void PdPsgOnPacket(const pd::netmsg::Packet& p) {
+  pd::psg::Message m;
+  if (pd::psg::Decode(p.data, &m)) pd::psg::g_inbox.push_back(m);
+}
+
+// A simulant near a black hole walks into it (PdSimsMove, on the host): its own speed for this
+// step is replaced by the pull. True: it is being dragged.
+bool PdPsgDragsBot(PPCContext& ctx, uint8_t* base, uint32_t chr, uint32_t aibot) {
+  namespace ps = pd::psg;
+  namespace pl = pd::player;
+  const int n = PdPhantomNumberOfChr(base, chr);
+  for (const auto& [owner, o] : ps::g_orbs) {
+    if (o.state != ps::kCollapse || n < 8 || !PdPhantomAlive(base, n)) continue;
+    const pl::Vec at = pl::LoadVec(base, pd::chr::PropOfChr(base, chr) + pl::kPropPos);
+    const float across = std::hypot(o.at.x - at.x, o.at.z - at.z);
+    const float speed = std::min(ps::PullSpeed(PsgAway(base, n, o.at, o.at)), across * 0.5f);
+    if (speed <= 0.0f || across < 5.0f || PdDartWall(ctx, base, at, o.at)) continue;
+    // SideVector: roty 0 goes along +z, a quarter turn along +x. A running simulant's speed is 1.
+    constexpr float kRun = 6.0f;  // units per 60th of a second, about
+    pl::StoreF32(base, aibot + pd::sims::kAibotRotY, std::atan2(o.at.x - at.x, o.at.z - at.z));
+    pl::StoreF32(base, aibot + pd::sims::kAibotSpeedForwards, speed / kRun);
+    pl::StoreF32(base, aibot + pd::sims::kAibotSpeedSideways, 0.0f);
+    return true;
+  }
+  return false;
+}
+
+// Once a frame on every PC (PdTestPlayerTick).
+void PdPsgTick(PPCContext& ctx, uint8_t* base) {
+  namespace ps = pd::psg;
+  namespace pl = pd::player;
+  static uint32_t last_frame = 0;
+  const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
+  if (frame < last_frame) ps::Reset();  // a new level
+  last_frame = frame;
+  if (GuestU32(base, kGVarsMpRunning) == 0) return;
+  const float dt60 = pd::phantom::g_dt60;
+  const std::string me = PdGeminiName(base, 0);
+
+  if (PsgLog()) {  // TEMP_PSG: the weapon in hand, its function, clip, spare cells and hand state, when one changes
+    static std::string last;
+    const uint32_t p = pl::Player(base, 0), hand = p + pd::custom::kPlayerHands;
+    const int held = base[p + pd::custom::kPlayerWeapon];
+    char now[96];
+    std::snprintf(now, sizeof(now), "weapon 0x%02X function %d clip %d spare %d hand %d", held, base[hand + ps::kHandFunction] & 1,
+                  int(pl::LoadU32(base, hand + ps::kHandLoadedAmmo)),
+                  int(pl::LoadU32(base, p + ps::kPlayerAmmoHeld + ps::kAmmoType * 4)), int(pl::LoadU32(base, hand + ps::kHandState)));
+    if (now != last) REXLOG_INFO("[psg] TEMP {}", now);
+    last = now;
+  }
+
+  // Every PC moves every orb; then this PC decides about its own.
+  pl::Vec was{};
+  for (auto& [owner, o] : ps::g_orbs) {
+    if (owner == me) was = o.at;
+    pl::Vec home = o.at;
+    PdGeminiChest(base, owner, &home);
+    ps::Move(o, dt60, home);
+  }
+  PdPsgOwnOrb(ctx, base, was, dt60);
+
+  std::vector<ps::Message> inbox;
+  inbox.swap(ps::g_inbox);
+  for (const ps::Message& m : inbox) PdPsgHandle(ctx, base, m);
+
+  for (auto it = ps::g_orbs.begin(); it != ps::g_orbs.end();) {
+    ps::Orb& o = it->second;
+    const bool left_match = PdGeminiNumber(base, it->first) < 0;
+    if (o.state == ps::kCollapse && !left_match) {
+      if (o.state60 < ps::g_rules.pull_time * 60.0f) {
+        PdPsgPull(ctx, base, o);
+      } else {
+        const std::string owner = it->first;
+        const pl::Vec at = o.at;
+        it = ps::g_orbs.erase(it);
+        PdPlaySoundAt(ctx, base, pd::gemini::kSoundShock, at);
+        PdPsgBurst(ctx, base, owner, at);
+        continue;
+      }
+    }
+    it = left_match ? ps::g_orbs.erase(it) : std::next(it);
+  }
+}
+
+// In the player's render (PdRenderBeams): the orbs.
+uint32_t PdPsgRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
+  namespace ps = pd::psg;
+  const uint32_t player = pd::player::LoadU32(base, pd::player::kGVars + 1188);
+  const DartTextures tex = DartTexturesFor(base);
+  if (ps::g_orbs.empty() || !player || !tex.beam) return gdl;
+  ShredWantTextures(ctx, base, {tex.beam, tex.ring, tex.spark});
+  const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
+  for (const auto& [owner, o] : ps::g_orbs) {
+    const rico::Vec at{o.at.x, o.at.y, o.at.z};
+    const float size = ps::kRadius * (o.state == ps::kCollapse ? 2.5f : 1.0f);
+    gdl = DartDraw(ctx, base, gdl, tex.spark, DartColour(0x9060FF, 0.9f), {DartBillboard(at, camera, size * 1.6f)});
+    gdl = DartDraw(ctx, base, gdl, tex.ring, DartColour(0xE0D0FF, 0.9f), {DartBillboard(at, camera, size)});
+  }
+  return gdl;
+}
+
 // The custom network message's inbox, once a frame on the game thread: each packet to its
 // mod by channel.
 void PdNetMsgTick(PPCContext& ctx, uint8_t* base) {
@@ -11876,6 +12340,7 @@ void PdNetMsgTick(PPCContext& ctx, uint8_t* base) {
     if (p.channel == pd::shredder::kChannel) PdShredOnPacket(p);
     if (p.channel == pd::dart::kChannel) PdDartOnPacket(p);
     if (p.channel == pd::riposte::kChannel) PdRiposteOnPacket(p);
+    if (p.channel == pd::psg::kChannel) PdPsgOnPacket(p);
   });
 }
 
@@ -11976,10 +12441,43 @@ void PdDroneTick(PPCContext& ctx, uint8_t* base) {
   PdDroneMoveCopies(ctx, base, dt60);
 }
 
+// The shared function bit (pd_custom_weapons.h): when the weapon this PC's player holds changes, the
+// one put away keeps its choice of function and the new one's goes into the bit. Before the gun's
+// tick of the same frame reads it. The choices are forgotten at a new level, as the game's own are.
+void PdSharedBitTick(uint8_t* base) {
+  namespace pl = pd::player;
+  namespace cw = pd::custom;
+  static uint32_t last_frame = 0;
+  static int last_held = -1;
+  const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
+  if (frame < last_frame) {
+    std::memset(cw::g_shared_choice, 0, sizeof(cw::g_shared_choice));
+    last_held = -1;
+  }
+  last_frame = frame;
+  const uint32_t player = pl::Player(base, 0);
+  const uint32_t stats = pl::LoadU32(base, pl::kGVars + 1188 + 4);  // currentplayerstats
+  if (!player || !stats) return;
+  const int held = int8_t(base[player + cw::kPlayerWeapon]);
+  if (held == last_held) return;
+  const uint32_t config = pl::kConfigs + pl::LoadU32(base, stats + 112) * pl::kConfigSize;
+  constexpr int kBit = cw::kSharedFuncBitWeapon - 1;
+  const uint32_t at = config + 199 + uint32_t(kBit >> 3);
+  const uint8_t mask = uint8_t(1u << (kBit & 7));
+  const int put_away = last_held >= 0 ? cw::IndexOf(uint32_t(last_held)) : -1;
+  const int taken = held >= 0 ? cw::IndexOf(uint32_t(held)) : -1;
+  if (put_away >= 0 && cw::kList[put_away].shared_bit) cw::g_shared_choice[put_away] = (base[at] & mask) ? 1 : 0;
+  if (taken >= 0 && cw::kList[taken].shared_bit) {
+    base[at] = cw::g_shared_choice[taken] ? uint8_t(base[at] | mask) : uint8_t(base[at] & ~mask);
+  }
+  last_held = held;
+}
+
 void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   namespace pl = pd::player;
   const uint32_t player = pl::Player(base, 0);
   if (!player || pl::LoadU32(base, 0x82648BF8 + 1188) != player) return;  // not the local player's turn
+  PdSharedBitTick(base);   // custom weapons that share one function bit
   PdShredTick(ctx, base);  // the Shredder's bolts and waves (once a level frame)
   PdSlowPlayerTick(ctx, base);  // Chronos: stolen time, aged clip, rewind, poison
   PdSlowBotsTick(ctx, base);    // Chronos on simulants (host)
@@ -11993,6 +12491,7 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   PdGeminiTick(ctx, base);        // Gemini: the bonds and their echoes
   PdDartTick(ctx, base);          // the Charge Dart Rifle: hits, stuns, the coil
   PdRiposteTick(ctx, base);       // the Riposte: the barrier, what it caught, lances
+  PdPsgTick(ctx, base);           // the PSG: orbs, touches, black holes
 
   if (pl::g_track_frames > 0) {
     const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
@@ -12423,6 +12922,7 @@ void PdNoteGameFrame(uint8_t* base) {
   PdShredFrame(base);
   PdDartFrame(base);
   PdRiposteFrame(base);
+  PdPsgFrame(base);
   PdSlowFrame(base);
   PdChamFrame(base);
   PdSwapFrame(base);

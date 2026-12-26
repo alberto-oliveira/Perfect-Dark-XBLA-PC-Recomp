@@ -21,6 +21,7 @@
 #include "pd_shredder.h"        // the Shredder
 #include "pd_dart.h"            // the Charge Dart Rifle
 #include "pd_riposte.h"         // the Riposte
+#include "pd_psg.h"             // the PSG
 #include "pd_slow.h"            // the Slow Gun
 #include "pd_chameleon.h"       // the Chameleon
 #include "pd_sniper.h"          // the sniper's camo (it shares the Chameleon's cloak hooks)
@@ -122,6 +123,8 @@ double PdPhantomDamage(uint8_t* base, uint32_t chr, uint32_t gset, uint32_t atta
 bool PdGeminiStops(const uint8_t* base, int attacker, int victim);
 uint32_t PdDartTrigger(uint8_t* base, uint32_t trigger);
 uint32_t PdRiposteTrigger(uint8_t* base, uint32_t trigger);
+uint32_t PdPsgTrigger(uint8_t* base, uint32_t trigger);
+bool PdPsgPress(const uint8_t* base, uint32_t player);
 void PdRiposteNote(const uint8_t* base, uint32_t chr, uint32_t gset, uint32_t attacker_prop, uint32_t shield);
 bool PdRiposteHitEntry(const uint8_t* base, int attacker, int victim, double health, bool here);
 bool PdRiposteStopsHere(const uint8_t* base, uint32_t chr, uint32_t attacker_prop, uint32_t hitpart, double damage);
@@ -1050,7 +1053,7 @@ void PdHookCustomAsLeftWeapon(PPCRegister& weapon) {
 // as 34 there, so the Detonator Crossbow detonates with E+R, in either function.
 void PdHookCustomDetonateShortcut(PPCRegister& r10) {
   const pd::custom::Weapon* w = pd::custom::Find(uint8_t(r10.u32));
-  if (w && w->secondary == pd::custom::kFuncMineDetonate) r10.u64 = 34;
+  if (w && (w->secondary == pd::custom::kFuncMineDetonate || w->number == pd::psg::kWeapon)) r10.u64 = 34;  // (the PSG: PdPsgPress)
 }
 
 // bgun_tick_hand (sub_82174EC8; r14 = the hand number) right after it read the
@@ -1482,6 +1485,10 @@ void PdHookPickupAmount(PPCRegister& r3, PPCRegister& r31) {
   }
   if (r31.u32 != 0 && HookBase()[r31.u32 + 92] == pd::dart::kWeapon) {
     r3.u64 = uint32_t(pd::dart::g_rules.pickup_cells);  // a Charge Dart Rifle pickup: its cells
+    return;
+  }
+  if (r31.u32 != 0 && HookBase()[r31.u32 + 92] == pd::psg::kWeapon) {
+    r3.u64 = uint32_t(pd::psg::g_rules.pickup_cells);  // a PSG pickup: its cells
     return;
   }
   r3.u64 = PdSwapPickupAmount(HookBase(), r31.u32, r3.u32);  // unchanged unless a Swap Mine
@@ -2004,7 +2011,7 @@ void PdHookCustomFireLocal(PPCRegister& r11) {
 // detonation.
 // A Drone holder's press is Change Mode (main.cpp PdDronePress), not a detonation either.
 void PdHookSwapPress(PPCRegister& r7, PPCRegister& r31) {
-  if (PdDronePress(HookBase(), r31.u32) || PdSwapPress(HookBase(), r31.u32)) r7.u64 = 0;
+  if (PdPsgPress(HookBase(), r31.u32) || PdDronePress(HookBase(), r31.u32) || PdSwapPress(HookBase(), r31.u32)) r7.u64 = 0;
 }
 
 // player_die_by_shooter at `mr r28,r3` (r3 = the shooter): the swap credit.
@@ -2078,8 +2085,10 @@ void PdHookPhantomViewColour(PPCRegister& r4) {
 // ---- The Charge Dart Rifle (pd_dart.h) ---------------------------------------------------------
 // The player's input step (sub_820F2988) as it hands the trigger to the gun (`bl
 // bgun_tick_gameplay` at 0x820F4190; r3 = is it pressed): the charge, the coil and the stun.
-// Then the Riposte's barrier (pd_riposte.h), which holds the trigger back too.
-void PdHookDartTrigger(PPCRegister& r3) { r3.u64 = PdRiposteTrigger(HookBase(), PdDartTrigger(HookBase(), r3.u32)); }
+// Then the Riposte's barrier (pd_riposte.h) and the PSG's orb (pd_psg.h), which hold the trigger back too.
+void PdHookDartTrigger(PPCRegister& r3) {
+  r3.u64 = PdPsgTrigger(HookBase(), PdRiposteTrigger(HookBase(), PdDartTrigger(HookBase(), r3.u32)));
+}
 // The same step as it walks (`bl bwalk_apply_move_data` at 0x820F4498; r3 = the input).
 void PdHookDartWalk(PPCRegister& r3) { PdDartWalk(HookBase(), r3.u32); }
 // chr_tick_child, once a held gun is posed (0x821088A0): the muzzle others see.
