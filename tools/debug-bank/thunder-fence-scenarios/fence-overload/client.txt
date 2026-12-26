@@ -1,0 +1,31 @@
+# Scenario "fence-overload", client: near the simulants (bot0 is the host's or not: any will do).
+cvar pd_temp_fence_log true
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+wait 1000
+give 2
+equip 2
+wait 1500
+signal placed-{copy}
+waitsignal round1 1 90
+tp near bot0 150
+wait 1350
+shot client-1
+waitsignal round2 1 90
+tp near bot1 150
+wait 1350
+shot client-2
+waitsignal round3 1 90
+tp near bot0 150
+wait 1350
+shot client-3
+waitsignal round4 1 90
+tp near bot1 150
+wait 1350
+shot client-4
+waitsignal round5 1 90
+tp near bot0 400
+waitsignal done 1 90
+log fence-overload client: END

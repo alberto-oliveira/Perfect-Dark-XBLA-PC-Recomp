@@ -118,7 +118,8 @@ inline uint32_t g_func_orb = 0, g_func_collapse = 0;
 // Both functions are copies of the DY357's shot with names of their own. A player never fires them:
 // the game only needs them for the names and to know that the gun uses ammo. A simulant's shot
 // does nothing by itself, but it sends that simulant's orb (main.cpp PdPsgBotShot).
-// (These three steps take the weapon and the gun whose body it has, so another can be made in the same way.)
+// (These three steps take the weapon and the gun whose body it has: the Thunder Fence, pd_fence.h,
+// is made in the same way.)
 template <typename Alloc>
 inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, uint8_t weapon, uint8_t body, uint16_t text_first,
                              uint16_t text_second, uint32_t* first, uint32_t* second, Alloc alloc) {

@@ -226,6 +226,12 @@ current menu, and the selected option of an open dropdown.
   with make_psg.py's files installed:
   - `psg-handson`: 2 NormalSims; everyone gets it, and plays by hand (what to look at is at the top of
     its host.txt).
+- The Arclight MKII ("Thunder Fence" in the code; 0x4B, `src/pd_fence.h`; docs/plans/thunder-fence.md),
+  with 2 copies and `-ExtraArgs pd_file_override`, with make_fence.py's files installed:
+  - `fence-handson`: 2 NormalSims; everyone gets it, and plays by hand (what to look at is at the top of
+    its host.txt).
+  - `fence-stop-handson`: no simulants, and a beam stops its owner too, to feel the blocking alone. (Don't
+    open F8 in it: that would save the setting.)
 - Gemini (0x47, `src/pd_gemini.h`; docs/plans/gemini.md):
   - `gemini-handson` (3 copies, `-ExtraArgs pd_file_override`, with make_gemini.py's files
     installed): no simulants; everyone gets Gemini, a Falcon 2, a Phoenix and a Rocket
@@ -382,6 +388,9 @@ it and using it, fire rate, pictures, host rules) need its debug code back: they
 
 The PSG's development scenarios (the orb, the pull and the burst, pictures, simulants, host rules) need
 its debug code back: they are in `tools/debug-bank/psg-scenarios/`.
+
+The Arclight MKII's (nodes, blocking, the overload, pictures, simulants, host rules, and `duo-check` with
+the PSG) are in `tools/debug-bank/thunder-fence-scenarios/`.
 
 The development scenarios of the 2026-12 looks of Chronos, the Stalker and the Phantom (models, the
 reload's capsule, the spirit, the charge light) used the removed test switches: they are in

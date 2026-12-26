@@ -1984,7 +1984,7 @@ name = "PdHookPhantomFireWanted"
 [[midasm_hook]]
 address = 0x82102520
 name = "PdHookPhantomWalkTypes"
-registers = ["r7"]
+registers = ["r3", "r7"]
 
 # mpstats_record_death sub_82181D88's entry (r3 = the attacker's chr index, r4 = the victim's;
 # -1 = none): the ghost's souls (PdHookPhantomDeath).

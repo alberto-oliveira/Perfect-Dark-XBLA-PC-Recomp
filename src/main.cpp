@@ -13,6 +13,7 @@
 #include "pd_dart.h"            // the Charge Dart Rifle
 #include "pd_riposte.h"         // the Riposte
 #include "pd_psg.h"             // the PSG
+#include "pd_fence.h"           // the Thunder Fence
 #include "pd_slow.h"            // the Slow Gun
 #include "pd_chameleon.h"       // the Chameleon
 #include "pd_swap.h"            // the Swap Mine
@@ -2769,6 +2770,7 @@ uint32_t PdDartRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 void PdSlowNoteGun(const uint8_t* base);
 uint32_t PdRiposteRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdPsgRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
+uint32_t PdFenceRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 
 // The player's render (sub_820FC6E0) just after the crossbow bolt trails, before the gun
 // (0x820FC7A4; r3 = the display list): what the custom weapons draw in the world is drawn into
@@ -2781,6 +2783,7 @@ uint32_t PdRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   gdl = PdDartRender(ctx, base, gdl);
   gdl = PdRiposteRender(ctx, base, gdl);
   gdl = PdPsgRender(ctx, base, gdl);
+  gdl = PdFenceRender(ctx, base, gdl);
   return PdGeminiRender(ctx, base, gdl);
 }
 
@@ -3584,11 +3587,18 @@ void PdSlowMoveClock(uint8_t* base) {
 //     sub_82108B90; its length is the Chameleon's reveal, PdHookChamReveal).
 void PdDartBotShot(PPCContext& ctx, uint8_t* base, uint32_t chr, pd::player::Vec from, pd::player::Vec to);
 void PdPsgBotShot(PPCContext& ctx, uint8_t* base, uint32_t chr, pd::player::Vec from, pd::player::Vec to);
+void PdFenceBotShot(PPCContext& ctx, uint8_t* base, uint32_t chr, pd::player::Vec from, pd::player::Vec to);
+void PdFenceNoteBotShot(uint8_t* base, uint32_t chr, const pd::player::Vec& from, const pd::player::Vec& to);
 void PdBotShot(PPCContext& ctx, uint8_t* base, uint32_t sp, uint32_t chr) {
   namespace pl = pd::player;
   namespace netplay = rex::kernel::xam::netplay;
   if (!pd::chr::IsBot(base, chr)) return;
   const uint8_t weapon = base[sp + 144];
+  if (weapon != pd::fence::kWeapon) PdFenceNoteBotShot(base, chr, pl::LoadVec(base, sp + 152), pl::LoadVec(base, sp + 200));
+  if (weapon == pd::fence::kWeapon && !netplay::IsJoinedSession()) {
+    PdFenceBotShot(ctx, base, chr, pl::LoadVec(base, sp + 152), pl::LoadVec(base, sp + 200));
+    return;
+  }
   if (weapon == pd::cham::kWeapon && (pl::LoadU32(base, chr + kChrHidden) & pd::cham::kChrHiddenCloaked)) {
     PPCContext call = ctx;
     call.r1.u64 = ctx.r1.u32 - 0x400;
@@ -4207,6 +4217,7 @@ void PdSimsBotsTick(PPCContext& ctx, uint8_t* base) {
 // faces) so the step is square to its aim. bot_update_lateral and the chr collision
 // then move it as they move a running simulant; the joined PCs see it move.
 bool PdPsgDragsBot(PPCContext& ctx, uint8_t* base, uint32_t chr, uint32_t aibot);
+bool PdFenceStopsBot(PPCContext& ctx, uint8_t* base, uint32_t chr, uint32_t aibot);
 void PdSimsMove(PPCContext& ctx, uint8_t* base, bool owner, uint32_t chr, uint32_t aibot) {
   namespace sims = pd::sims;
   namespace ch = pd::chr;
@@ -4215,6 +4226,7 @@ void PdSimsMove(PPCContext& ctx, uint8_t* base, bool owner, uint32_t chr, uint32
   const int n = ch::BotNumber(base, chr);
   if (n < 0 || n >= 8) return;
   if (PdPsgDragsBot(ctx, base, chr, aibot)) return;    // a PSG's black hole has it
+  if (PdFenceStopsBot(ctx, base, chr, aibot)) return;  // a fence has just shocked it back
   sims::Sim& s = sims::StateOf(n, chr);
   const sims::Rules& rules = sims::g_rules;
   // bot_tick runs twice a frame for a simulant (both calls from props_tick, seen in the
@@ -6918,6 +6930,17 @@ void PdCustomInstall(uint8_t* base) {
                              : 0,
                          psg_alloc);
     REXLOG_INFO("[psg] functions: Orb {:08X}, Collapse {:08X}", pd::psg::g_func_orb, pd::psg::g_func_collapse);
+    // The Thunder Fence, made in the same way on the Devastator (pd_fence.h).
+    namespace fe = pd::fence;
+    const int fence_index = pd::custom::IndexOf(fe::kWeapon);
+    pd::psg::InstallFunctions(base, pd::custom::kWeapons, fe::kWeapon, fe::kDevastator, fe::kTextNode, fe::kTextOverload,
+                              &fe::g_func_node, &fe::g_func_overload, psg_alloc);
+    pd::psg::InstallAmmo(base, pd::custom::kWeapons, fe::kWeapon, fe::kDevastator, fe::kAmmoType,
+                         fence_index >= 0 && pd::custom::g_entries
+                             ? pd::custom::g_entries + uint32_t(fence_index) * pd::weapons::kWeaponEntrySize
+                             : 0,
+                         psg_alloc);
+    REXLOG_INFO("[fence] functions: Node {:08X}, Overload {:08X}", fe::g_func_node, fe::g_func_overload);
   }
   REXLOG_INFO("[shred] functions: Ricochet {:08X}, Scatter {:08X}", pd::shredder::g_func_ricochet,
               pd::shredder::g_func_scatter);
@@ -6992,6 +7015,7 @@ void PdCustomInstall(uint8_t* base) {
     pd::swap::g_ammo_names = pd::gemini::AddAmmoName(base, alloc, pd::swap::g_ammo_names);
     pd::swap::g_ammo_names = pd::dart::AddAmmoName(base, alloc, pd::swap::g_ammo_names);
     pd::swap::g_ammo_names = pd::psg::AddAmmoName(base, alloc, pd::swap::g_ammo_names, pd::psg::kAmmoType, pd::psg::kTextCells);
+    pd::swap::g_ammo_names = pd::psg::AddAmmoName(base, alloc, pd::swap::g_ammo_names, pd::fence::kAmmoType, pd::fence::kTextNodes);
   }
   for (int i = 0; i < pd::custom::kCount; ++i) {
     const pd::tuning::Weapon& t = pd::tuning::g_weapons[i];
@@ -7022,6 +7046,7 @@ void PdTuningFrame(uint8_t* base) {
   set(pd::dart::kWeapon, 100, pd::dart::g_rules.fire_rate, pd::dart::g_rules.clip);  // its damage: ApplyDamage
   set(pd::riposte::kWeapon, 100, pd::riposte::g_rules.fire_rate, pd::riposte::g_rules.clip);  // the same
   set(pd::psg::kWeapon, 100, 100, pd::psg::g_rules.clip);  // it never fires a shot: only its clip
+  set(pd::fence::kWeapon, 100, 100, pd::fence::g_rules.clip);  // the same
   if (pd::custom::g_installed) tuning::Apply(base);
 }
 
@@ -12712,6 +12737,1054 @@ uint32_t PdPsgRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   return gdl;
 }
 
+// ---- The Thunder Fence, "Arclight MKII" in the game (pd_fence.h) --------------------------------------------------------------
+REXCVAR_DEFINE_INT32(pd_fence_reach, 600, "PerfectDark", "Arclight MKII: nodes this near each other join, units");
+REXCVAR_DEFINE_INT32(pd_fence_nodes, 3, "PerfectDark", "Arclight MKII: the most emitters one player has out; one more blows up the others");
+REXCVAR_DEFINE_DOUBLE(pd_fence_blast, 1.5, "PerfectDark", "Arclight MKII: an emitter's damage to enemies as it blows up without an Overload (8 = full health)");
+REXCVAR_DEFINE_INT32(pd_fence_blast_reach, 130, "PerfectDark", "Arclight MKII: how far that reaches, units");
+REXCVAR_DEFINE_DOUBLE(pd_fence_touch, 1.5, "PerfectDark", "Arclight MKII: the damage to an enemy who touches it (8 = full health)");
+REXCVAR_DEFINE_DOUBLE(pd_fence_touch_every, 0.75, "PerfectDark", "Arclight MKII: a fighter is hurt once in this many seconds at most");
+REXCVAR_DEFINE_INT32(pd_fence_push, 6, "PerfectDark", "Arclight MKII: how hard it shocks them back (0 = not)");
+REXCVAR_DEFINE_DOUBLE(pd_fence_overload, 5.0, "PerfectDark", "Arclight MKII: the Overload's damage");
+REXCVAR_DEFINE_INT32(pd_fence_beside, 150, "PerfectDark", "Arclight MKII: the Overload hits enemies this near a fence, units");
+REXCVAR_DEFINE_INT32(pd_fence_jumps, 3, "PerfectDark", "Arclight MKII: how often the Overload jumps on to another enemy");
+REXCVAR_DEFINE_INT32(pd_fence_jump_reach, 400, "PerfectDark", "Arclight MKII: how far it jumps, units");
+REXCVAR_DEFINE_INT32(pd_fence_jump_keeps, 65, "PerfectDark", "Arclight MKII: each jump keeps this much of the damage, percent");
+REXCVAR_DEFINE_INT32(pd_fence_node_hits, 3, "PerfectDark", "Arclight MKII: shots a node takes");
+REXCVAR_DEFINE_INT32(pd_fence_node_life, 45, "PerfectDark", "Arclight MKII: how long a node lasts, seconds");
+REXCVAR_DEFINE_INT32(pd_fence_stops, 0, "PerfectDark", "Arclight MKII: whom a fence stops: 0 = enemies, 1 = everyone but its owner, 2 = everyone");
+REXCVAR_DEFINE_INT32(pd_fence_clip, 3, "PerfectDark", "Arclight MKII: its clip, nodes");
+REXCVAR_DEFINE_INT32(pd_fence_max_ammo, 12, "PerfectDark", "Arclight MKII: the most nodes a player carries, the clip's included");
+REXCVAR_DEFINE_INT32(pd_fence_pickup_nodes, 3, "PerfectDark", "Arclight MKII: nodes in a pickup");
+REXCVAR_DEFINE_STRING(pd_fence_colour, "#4FA8FF", "PerfectDark", "Arclight MKII: the colour of the fences you can walk through (a name or #RRGGBB)");
+REXCVAR_DEFINE_STRING(pd_fence_enemy_colour, "#FF4A2A", "PerfectDark", "Arclight MKII: the colour of the fences that stop you (a name or #RRGGBB)");
+
+namespace {
+bool fence_hosting = false;
+pd::fence::Rules fence_sent;
+uint32_t fence_poll_frames = 0;
+
+pd::fence::Rules PdFenceOwnRules() {
+  pd::fence::Rules r;
+  r.reach = std::clamp(REXCVAR_GET(pd_fence_reach), 50, 3000);
+  r.nodes = std::clamp(REXCVAR_GET(pd_fence_nodes), 1, 12);
+  r.blast = float(std::clamp(REXCVAR_GET(pd_fence_blast), 0.0, 500.0));
+  r.blast_reach = std::clamp(REXCVAR_GET(pd_fence_blast_reach), 0, 3000);
+  r.touch = float(std::clamp(REXCVAR_GET(pd_fence_touch), 0.0, 500.0));
+  r.touch_every = float(std::clamp(REXCVAR_GET(pd_fence_touch_every), 0.1, 60.0));
+  r.push = std::clamp(REXCVAR_GET(pd_fence_push), 0, 30);
+  r.overload = float(std::clamp(REXCVAR_GET(pd_fence_overload), 0.0, 500.0));
+  r.beside = std::clamp(REXCVAR_GET(pd_fence_beside), 0, 3000);
+  r.jumps = std::clamp(REXCVAR_GET(pd_fence_jumps), 0, 15);
+  r.jump_reach = std::clamp(REXCVAR_GET(pd_fence_jump_reach), 0, 5000);
+  r.jump_keeps = std::clamp(REXCVAR_GET(pd_fence_jump_keeps), 0, 200);
+  r.node_hits = std::clamp(REXCVAR_GET(pd_fence_node_hits), 1, 1000);
+  r.node_life = std::clamp(REXCVAR_GET(pd_fence_node_life), 1, 3600);
+  r.stops = std::clamp(REXCVAR_GET(pd_fence_stops), 0, 2);
+  r.clip = std::clamp(REXCVAR_GET(pd_fence_clip), 1, 100);
+  r.carry_most = std::max(r.clip, std::clamp(REXCVAR_GET(pd_fence_max_ammo), 1, 1000));
+  r.pickup_nodes = std::clamp(REXCVAR_GET(pd_fence_pickup_nodes), 1, 1000);
+  return r;
+}
+void PdFenceLogRules(const char* who, const pd::fence::Rules& r) {
+  REXLOG_INFO("[fence] {}: reach {}, nodes {}, blast {:.2f} within {}; touch {:.2f} every {:.2f} s, push {}, stops {}; overload {:.2f} within {}, "
+              "{} jumps of {}, keeps {}%; a node takes {} hits, lasts {} s; clip {}, carries {}, pickup {}", who, r.reach, r.nodes, r.blast, r.blast_reach,
+              r.touch, r.touch_every, r.push, r.stops, r.overload, r.beside, r.jumps, r.jump_reach, r.jump_keeps, r.node_hits,
+              r.node_life, r.clip, r.carry_most, r.pickup_nodes);
+}
+
+// The host sends its rules, a joined PC uses them (as PdPsgRulesFrame).
+void PdFenceRulesFrame() {
+  namespace netplay = rex::kernel::xam::netplay;
+  namespace fe = pd::fence;
+  const fe::Rules own = PdFenceOwnRules();
+  if (netplay::IsHostingSession()) {
+    if (!fence_hosting || own != fence_sent) {
+      const std::vector<uint8_t> blob = fe::EncodeBlob(own);
+      netplay::SetHostBlob(fe::kBlobKey, blob.data(), blob.size());
+      PdFenceLogRules("hosting: rules sent to the joined PCs", own);
+      fence_hosting = true;
+      fence_sent = own;
+    }
+    fe::g_rules = own;
+    return;
+  }
+  fence_hosting = false;
+  if (!netplay::IsJoinedSession()) {
+    fe::g_rules = own;
+    return;
+  }
+  if (++fence_poll_frames % 30 != 0) return;
+  netplay::HostBlob blob;
+  fe::Rules host;
+  const bool heard = netplay::LatestHostBlob(fe::kBlobKey, &blob) && fe::DecodeBlob(blob.data, &host);
+  if (host != fe::g_rules) PdFenceLogRules(heard ? "joined: the host's rules" : "joined: default rules (nothing heard)", host);
+  fe::g_rules = host;
+}
+
+int FenceStuckNodes(const std::string& owner) {
+  return int(std::count_if(pd::fence::g_nodes.begin(), pd::fence::g_nodes.end(),
+                           [&](const pd::fence::Node& n) { return n.owner == owner && n.stuck() && !n.discharges; }));
+}
+}  // namespace
+
+// Each frame (game thread, PdNoteGameFrame): the rules.
+void PdFenceFrame(uint8_t* base) {
+  const auto colour = [](const std::string& text) {
+    const uint32_t c = pd::custom::ParseTint(text);
+    return c == pd::custom::kNoTint ? 0xFFFFFFu : c;
+  };
+  pd::fence::g_look = {colour(REXCVAR_GET(pd_fence_colour)), colour(REXCVAR_GET(pd_fence_enemy_colour))};
+  PdFenceRulesFrame();
+  if (pd::custom::g_installed) pd::fence::ApplyCapacity(base);
+}
+
+// The player's trigger (0x820F4190, after the PSG's), as PdPsgTrigger.
+uint32_t PdFenceTrigger(uint8_t* base, uint32_t trigger) {
+  namespace fe = pd::fence;
+  namespace pl = pd::player;
+  const uint32_t player = pl::LoadU32(base, kGVarsCurrentPlayer);
+  if (!player || player != pl::Player(base, 0) || GuestU32(base, kGVarsMpRunning) == 0) return trigger;
+  const uint32_t hand = player + pd::custom::kPlayerHands;
+  if (base[player + pd::custom::kPlayerWeapon] != fe::kWeapon || GuestU32(base, player + kPlayerIsDead) != 0 || pd::dart::HoldsFire()) {
+    fe::g_trigger.was = true;  // a trigger still held when the gun comes back doesn't count
+    return trigger;
+  }
+  const bool overload = (base[hand + pd::psg::kHandFunction] & 1) != 0;
+  const int cells = int32_t(pl::LoadU32(base, hand + pd::psg::kHandLoadedAmmo));
+  const bool idle = pl::LoadU32(base, hand + pd::psg::kHandState) == 0;
+  return fe::Press(fe::g_trigger, trigger != 0, overload, FenceStuckNodes(PdGeminiName(base, 0)), cells, idle) ? 1 : 0;
+}
+
+// The Detonate press (E+R / pad A+B), as PdPsgPress: overloads without changing the function.
+bool PdFencePress(const uint8_t* base, uint32_t player) {
+  namespace fe = pd::fence;
+  if (player > 7) return false;
+  const uint32_t p = pd::player::Player(base, int(player));
+  if (!p || base[p + pd::custom::kPlayerWeapon] != fe::kWeapon) return false;
+  if (player == 0 && FenceStuckNodes(PdGeminiName(base, 0)) > 0) fe::g_trigger.order = fe::kOverloadIt;
+  return true;
+}
+
+// A shot of this PC's player (its tracer, PdHookBeamCreate) or, on the host, of a simulant (PdBotShot):
+// the tick looks whether it hit a node.
+void PdFenceNoteShot(uint8_t* base, int n, const pd::player::Vec& from, const pd::player::Vec& to) {
+  namespace fe = pd::fence;
+  if (n >= 0 && !fe::g_nodes.empty() && fe::g_shots.size() < 64) fe::g_shots.push_back({from, to, PdGeminiName(base, n)});
+}
+void PdFenceNoteBotShot(uint8_t* base, uint32_t chr, const pd::player::Vec& from, const pd::player::Vec& to) {
+  if (pd::chr::RunsSimulants(base)) PdFenceNoteShot(base, PdPhantomNumberOfChr(base, chr), from, to);
+}
+
+namespace {
+// Whether a fence of `owner` stops `who`.
+bool FenceStops(PPCContext& ctx, const uint8_t* base, const std::string& owner, const std::string& who) {
+  const int rule = pd::fence::g_rules.stops;
+  if (rule == 2) return true;
+  if (who == owner) return false;
+  if (rule == 1) return true;
+  return SimsEnemies(ctx, const_cast<uint8_t*>(base), ctx.r1.u32 - 0x400, PdGeminiChr(base, owner), PdGeminiChr(base, who));
+}
+// A move of fighter `n` (`mx`, `mz`) against the fences that stop them. True: one did.
+template <typename Stops>
+bool FenceClip(const uint8_t* base, int n, Stops stops, float* mx, float* mz) {
+  namespace fe = pd::fence;
+  rico::Vec feet, head;
+  if (fe::g_fences.empty() || !PsgBody(base, n, &feet, &head)) return false;
+  bool stopped = false;
+  for (int pass = 0; pass < 2; ++pass) {  // twice: sliding along one fence can lead into another
+    for (fe::Fence& f : fe::g_fences) {
+      if (!stops(f)) continue;
+      const float was_x = *mx, was_z = *mz;
+      if (!fe::Clip(f, feet.x, feet.z, feet.y, head.y, mx, mz)) continue;
+      stopped = true;
+      const float px = *mx - was_x, pz = *mz - was_z, p = std::hypot(px, pz);
+      if (p < 0.02f || fe::g_contacts.size() >= 16) continue;
+      fe::Contact c;
+      c.who = PdGeminiName(base, n);
+      c.owner = f.owner;
+      c.ids[0] = f.ids[0];
+      c.ids[1] = f.ids[1];
+      c.at = {feet.x - px / p * fe::kBody, std::clamp((f.a.y + f.b.y) * 0.5f, feet.y, head.y), feet.z - pz / p * fe::kBody};
+      c.push_x = px / p;
+      c.push_z = pz / p;
+      fe::g_contacts.push_back(c);
+    }
+  }
+  return stopped;
+}
+}  // namespace
+
+// A step of the current player's walk (bwalk_try_delta_nopush's entry, PdHookPhantomWalkTypes; `delta` =
+// the move): this PC's player is stopped by enemies' fences.
+void PdFenceWalk(uint8_t* base, uint32_t delta) {
+  namespace pl = pd::player;
+  if (pd::fence::g_fences.empty() || !delta) return;
+  const uint32_t me = pl::Player(base, 0);
+  if (!me || GuestU32(base, kGVarsCurrentPlayer) != me) return;
+  float mx = pl::LoadF32(base, delta), mz = pl::LoadF32(base, delta + 8);
+  // Just shocked: the shock moves them, less and less, until it lets go.
+  pd::fence::Back& back = pd::fence::g_back;
+  const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
+  const bool thrown = back.left60 > 0.0f && back.frame != frame;
+  if (thrown) {
+    const float step = float(pd::fence::g_rules.push) * 2.0f * back.left60 / pd::fence::kBack60 * pd::phantom::g_dt60;
+    mx = back.x * step;
+    mz = back.z * step;
+    back.frame = frame;
+  }
+  if (!FenceClip(base, 0, [](const pd::fence::Fence& f) { return f.against_us; }, &mx, &mz) && !thrown) return;
+  pl::StoreF32(base, delta, mx);
+  pl::StoreF32(base, delta + 8, mz);
+}
+
+// The same for a simulant (PdSimsMove, on the host): the speeds it chose for this step. True: a fence
+// has just shocked it, and it steps back whatever it wanted.
+bool PdFenceStopsBot(PPCContext& ctx, uint8_t* base, uint32_t chr, uint32_t aibot) {
+  namespace fe = pd::fence;
+  namespace pl = pd::player;
+  const int n = PdPhantomNumberOfChr(base, chr);
+  if (n < 8 || n >= 16) return false;
+  fe::Bot& bot = fe::g_bots[n - 8];
+  const float turn = pl::LoadF32(base, aibot + pd::sims::kAibotRotY);
+  constexpr float kRun = 8.0f;  // units per 60th of a second at speed 1, about
+  // The way it faces, and its right-hand side as the game counts it (pd_sims.h SideVector).
+  const float fx = std::sin(turn), fz = std::cos(turn), sx = std::cos(turn), sz = -std::sin(turn);
+  const auto set = [&](float mx, float mz) {
+    pl::StoreF32(base, aibot + pd::sims::kAibotSpeedForwards, (mx * fx + mz * fz) / kRun);
+    pl::StoreF32(base, aibot + pd::sims::kAibotSpeedSideways, (mx * sx + mz * sz) / kRun);
+  };
+  if (fe::g_fences.empty() && bot.back60 <= 0.0f) return false;
+  const float forwards = pl::LoadF32(base, aibot + pd::sims::kAibotSpeedForwards) * kRun;
+  const float sideways = pl::LoadF32(base, aibot + pd::sims::kAibotSpeedSideways) * kRun;
+  float mx = fx * forwards + sx * sideways, mz = fz * forwards + sz * sideways;
+  const bool back = bot.back60 > 0.0f;
+  if (back) mx = bot.back_x * kRun * 0.6f, mz = bot.back_z * kRun * 0.6f;
+  const std::string me = PdGeminiName(base, n);
+  // (It is looked for a frame and a half ahead, two 60ths of a second at least: its real speed is not
+  // exactly the one we reckon with, and a slow frame carries it further.)
+  const float ahead = std::max(2.0f, pd::phantom::g_dt60 * 1.5f + 1.0f);
+  mx *= ahead, mz *= ahead;
+  const bool stopped = FenceClip(base, n, [&](const fe::Fence& f) { return FenceStops(ctx, base, f.owner, me); }, &mx, &mz);
+  if (stopped || back) set(mx / ahead, mz / ahead);
+  return back;
+}
+
+namespace {
+void PdFenceSend(PPCContext& ctx, uint8_t* base, pd::fence::Message m) {
+  namespace fe = pd::fence;
+  m.from = PdGeminiName(base, 0);
+  m.number = fe::g_next_message++;
+  if (m.kind == fe::kFired) m.id = m.number;
+  const std::vector<uint8_t> data = fe::Encode(m);
+  pd::netmsg::Send(ctx, base, fe::kChannel, data.data(), data.size());
+  fe::g_inbox.push_back(m);
+}
+
+// `owner` fires a node from `eye` along `dir`. False: there is nothing there that it sticks to (a
+// door, an object, the sky, too far): it fizzles, and costs nothing.
+bool PdFenceFire(PPCContext& ctx, uint8_t* base, const std::string& owner, rico::Vec eye, rico::Vec dir, bool discharges) {
+  namespace fe = pd::fence;
+  pd::shredder::Bolt line;
+  line.dir = dir;
+  ShredNextSurface(ctx, base, line, eye, -1);
+  const rico::Vec wall = eye + dir * std::min(line.to_go, fe::kRange);
+  bool sticks = line.wall && line.to_go <= fe::kRange;
+  if (sticks) {  // a door or an object?
+    const RicoScratch s(ctx);
+    rico::Vec at, normal;
+    sticks = !RicoFindWall(ctx, base, s, eye, wall + dir * 2.0f, RicoRoomsAt(ctx, base, s, eye), &at, &normal, rico::kCdTypeProps);
+  }
+  // It is seen leaving the gun's fork: ahead of the eye, a little to the right and below.
+  const float ahead = std::min(60.0f, line.to_go * 0.5f), across = std::max(0.01f, std::hypot(dir.x, dir.z));
+  const rico::Vec right{-dir.z / across, 0.0f, dir.x / across};
+  const rico::Vec from = eye + dir * ahead + right * (ahead * 0.15f) - rico::Vec{0.0f, ahead * 0.25f, 0.0f};
+  fe::Message m;
+  m.kind = sticks ? fe::kFired : fe::kFizzled;
+  m.owner = owner;
+  m.value = discharges ? 1 : 0;
+  // Its antenna points out of the surface, towards whoever fired it.
+  const rico::Vec up = rico::Dot(line.normal, dir) > 0.0f ? line.normal * -1.0f : line.normal;
+  m.a = {from.x, from.y, from.z};
+  m.b = {wall.x, wall.y, wall.z};
+  m.up = {up.x, up.y, up.z};
+  PdFenceSend(ctx, base, m);
+  if (!sticks) return false;
+  // Whoever it passes is shocked.
+  for (int n = 0; n < 16; ++n) {
+    const std::string who = PdGeminiName(base, n);
+    if (who == owner || PsgAway(base, n, m.a, m.b) > rico::kPlayerRadius + 6.0f) continue;
+    if (!SimsEnemies(ctx, base, ctx.r1.u32 - 0x400, PdGeminiChr(base, owner), PdGeminiChr(base, who))) continue;
+    fe::Message t;
+    t.kind = fe::kTouched;
+    t.owner = owner;
+    t.who = who;
+    PdGeminiChest(base, who, &t.a);
+    t.b = {t.a.x + dir.x, t.a.y, t.a.z + dir.z};
+    PdFenceSend(ctx, base, t);
+  }
+  return true;
+}
+
+// The lightning of `owner` (on the PC that runs them): along the fences, and round the nodes; or of one
+// node only (`id`). First whoever is beside one, then on from enemy to enemy.
+void PdFenceOverload(PPCContext& ctx, uint8_t* base, const std::string& owner, uint16_t id) {
+  namespace fe = pd::fence;
+  namespace pl = pd::player;
+  struct Line {
+    pl::Vec a, b;
+    float bottom[2], top[2];
+  };
+  std::vector<Line> lines;
+  for (const fe::Node& n : fe::g_nodes) {
+    if (n.owner == owner && n.stuck() && (id ? n.id == id : !n.discharges)) lines.push_back({n.at, n.at, {n.at.y, n.at.y}, {n.at.y, n.at.y}});
+  }
+  for (const fe::Fence& f : fe::g_fences) {
+    if (f.owner == owner && !id) lines.push_back({f.a, f.b, {f.bottom[0], f.bottom[1]}, {f.top[0], f.top[1]}});
+  }
+  fe::Message m;
+  m.kind = fe::kOverload;
+  m.owner = owner;
+  m.id = id;
+  PdFenceSend(ctx, base, m);
+
+  struct Victim {
+    std::string who;
+    pl::Vec chest;
+    float damage;
+  };
+  std::vector<Victim> struck, rest;
+  for (int n = 0; n < 16; ++n) {
+    Victim v{PdGeminiName(base, n), {}, 0.0f};
+    if (v.who == owner || !PdPhantomAlive(base, n) || !PdGeminiChest(base, v.who, &v.chest)) continue;
+    if (!SimsEnemies(ctx, base, ctx.r1.u32 - 0x400, PdGeminiChr(base, owner), PdGeminiChr(base, v.who))) continue;
+    float nearest = float(fe::g_rules.beside);
+    pl::Vec from{};
+    for (const Line& l : lines) {
+      const float dx = l.b.x - l.a.x, dz = l.b.z - l.a.z, l2 = dx * dx + dz * dz;
+      const float k = l2 > 1.0f ? std::clamp(((v.chest.x - l.a.x) * dx + (v.chest.z - l.a.z) * dz) / l2, 0.0f, 1.0f) : 0.0f;
+      const pl::Vec p{l.a.x + dx * k, std::clamp(v.chest.y, l.bottom[0] + (l.bottom[1] - l.bottom[0]) * k, l.top[0] + (l.top[1] - l.top[0]) * k), l.a.z + dz * k};
+      const float dist = fe::Dist(p, v.chest);
+      if (dist > nearest || PdDartWall(ctx, base, p, v.chest)) continue;
+      nearest = dist;
+      from = p;
+      v.damage = fe::g_rules.overload;
+    }
+    if (v.damage <= 0.0f) {
+      rest.push_back(v);
+      continue;
+    }
+    struck.push_back(v);
+    fe::Message s;
+    s.kind = fe::kStruck;
+    s.owner = owner;
+    s.who = v.who;
+    s.value = uint16_t(std::lround(std::min(v.damage, 600.0f) * 100.0f));
+    s.a = from;
+    s.b = v.chest;
+    PdFenceSend(ctx, base, s);
+  }
+  for (int jump = 0; jump < fe::g_rules.jumps && !struck.empty(); ++jump) {
+    const Victim* from = nullptr;
+    size_t to = rest.size();
+    float nearest = float(fe::g_rules.jump_reach);
+    for (const Victim& s : struck) {
+      for (size_t i = 0; i < rest.size(); ++i) {
+        const float dist = fe::Dist(s.chest, rest[i].chest);
+        if (dist > nearest || PdDartWall(ctx, base, s.chest, rest[i].chest)) continue;
+        nearest = dist;
+        from = &s;
+        to = i;
+      }
+    }
+    if (!from) break;
+    Victim v = rest[to];
+    v.damage = from->damage * float(fe::g_rules.jump_keeps) / 100.0f;
+    fe::Message s;
+    s.kind = fe::kStruck;
+    s.owner = owner;
+    s.who = v.who;
+    s.value = uint16_t(std::lround(std::min(v.damage, 600.0f) * 100.0f));
+    s.a = from->chest;
+    s.b = v.chest;
+    PdFenceSend(ctx, base, s);
+    rest.erase(rest.begin() + ptrdiff_t(to));
+    struck.push_back(v);
+  }
+}
+
+// What this PC's player asked for with the trigger.
+void PdFenceOrder(PPCContext& ctx, uint8_t* base, pd::fence::Order order) {
+  namespace fe = pd::fence;
+  namespace pl = pd::player;
+  if (order == fe::kNothing || !PdPhantomAlive(base, 0)) return;
+  const std::string name = PdGeminiName(base, 0);
+  if (order == fe::kOverloadIt) {
+    fe::g_gun.power60 = fe::kPower60;
+    return PdFenceOverload(ctx, base, name, 0);
+  }
+  const uint32_t me = pl::Player(base, 0), clip = me + pd::custom::kPlayerHands + pd::psg::kHandLoadedAmmo;
+  const int cells = int32_t(pl::LoadU32(base, clip));
+  if (cells <= 0) return;
+  fe::g_trigger.wait60 = fe::kWait60;
+  if (PdFenceFire(ctx, base, name, RicoLoadVec(base, me + rico::kPlayerCamera), PdPlayerAim(ctx, base, me), order == fe::kFireDischarge)) {
+    pl::StoreU32(base, clip, uint32_t(cells - 1));
+    fe::g_gun.kick60 = fe::kKick60;
+  }
+}
+
+void PdFenceHurt(PPCContext& ctx, uint8_t* base, const std::string& who, float damage, const std::string& by) {
+  if (!PdGeminiRuns(base, who) || !PdPhantomAlive(base, PdGeminiNumber(base, who))) return;
+  if (PdRiposteStopsMessage(base, by, who, damage)) return;
+  PdRiposteHurt(ctx, base, who, damage, by, pd::fence::kWeapon);
+}
+
+void PdFenceSpark(const pd::fence::Node& n, bool against_us) {
+  pd::fence::g_bolts.push_back({n.at, n.at, 0.0f, against_us, uint32_t(n.id) * 7919u + 1u});
+}
+
+// A node blows up, as every PC shows it. `strike`: an Overload's lightning does it.
+void PdFenceShowBlast(PPCContext& ctx, uint8_t* base, const pd::fence::Node& n, bool against_us, bool strike) {
+  namespace fe = pd::fence;
+  fe::Blast b;
+  b.at = n.at, b.foot = n.foot, b.up = n.up;
+  b.strike = strike, b.against_us = against_us;
+  b.seed = uint32_t(n.id) * 7919u + 1u;
+  if (strike) {  // the lightning comes from the ceiling over it, or from high up
+    const RicoScratch s(ctx);
+    rico::Vec roof, normal;
+    const rico::Vec at{n.at.x, n.at.y, n.at.z};
+    const bool found = RicoFindWall(ctx, base, s, at, at + rico::Vec{0.0f, fe::kSkyMost, 0.0f}, RicoRoomsAt(ctx, base, s, at), &roof, &normal);
+    b.sky = found ? std::max(20.0f, roof.y - at.y) : fe::kSkyMost;
+  }
+  fe::g_blasts.push_back(b);
+  // The sound of the game's own grenade explosion: in its table of explosion types.
+  constexpr uint32_t kTypes = 0x825CBC70, kTypeSize = 44, kTypeSound = 0x26, kGrenade = 12;
+  PdPlaySoundAt(ctx, base, uint16_t(pd::player::LoadS16(base, kTypes + kGrenade * kTypeSize + kTypeSound)), n.at);
+  if (strike) PdPlaySoundAt(ctx, base, pd::gemini::kSoundShock, n.at);
+}
+
+// A node blows up without an Overload: each PC works out what that does to the fighters it runs.
+void PdFenceBlowUp(PPCContext& ctx, uint8_t* base, const pd::fence::Node& n) {
+  namespace fe = pd::fence;
+  PdFenceShowBlast(ctx, base, n, FenceStops(ctx, base, n.owner, PdGeminiName(base, 0)), false);
+  const float reach = float(fe::g_rules.blast_reach);
+  if (PdGeminiNumber(base, n.owner) < 0 || fe::g_rules.blast <= 0.0f || reach <= 0.0f) return;
+  for (int i = 0; i < 16; ++i) {
+    const std::string who = PdGeminiName(base, i);
+    pd::player::Vec chest;
+    if (who == n.owner || !PdGeminiRuns(base, who) || !PdPhantomAlive(base, i) || !PdGeminiChest(base, who, &chest)) continue;
+    const float away = fe::Dist(chest, n.at);
+    if (away > reach || !SimsEnemies(ctx, base, ctx.r1.u32 - 0x400, PdGeminiChr(base, n.owner), PdGeminiChr(base, who))) continue;
+    if (!PdDartWall(ctx, base, n.at, chest)) PdFenceHurt(ctx, base, who, fe::g_rules.blast * (1.0f - 0.5f * away / reach), n.owner);
+  }
+}
+
+// One message, on every PC (the sender handles its own too).
+void PdFenceHandle(PPCContext& ctx, uint8_t* base, const pd::fence::Message& m) {
+  namespace fe = pd::fence;
+  namespace pl = pd::player;
+  if (!fe::g_seen.insert({m.from, m.number}).second) return;  // it came twice
+  const std::string me = PdGeminiName(base, 0);
+  const bool against_us = FenceStops(ctx, base, m.owner, me);
+  if (m.kind == fe::kFired) {
+    fe::Node n;
+    n.owner = m.owner;
+    n.id = m.id;
+    n.from = m.a;
+    n.foot = m.b;
+    n.up = m.up;
+    n.at = {m.b.x + m.up.x * fe::kTall, m.b.y + m.up.y * fe::kTall, m.b.z + m.up.z * fe::kTall};
+    n.discharges = m.value == 1;
+    const float far_off = fe::Dist(m.a, m.b);
+    n.flight60 = far_off / fe::kFlight * 60.0f;
+    // One more than allowed: the others blow up, as a Laptop Gun does when its owner puts out another.
+    const auto other = [&](const fe::Node& o) { return o.owner == m.owner && !o.discharges; };
+    if (!n.discharges && std::count_if(fe::g_nodes.begin(), fe::g_nodes.end(), other) >= fe::g_rules.nodes) {
+      std::vector<fe::Node> old;
+      std::copy_if(fe::g_nodes.begin(), fe::g_nodes.end(), std::back_inserter(old), other);
+      std::erase_if(fe::g_nodes, other);
+      for (const fe::Node& o : old) PdFenceBlowUp(ctx, base, o);
+    }
+    fe::g_nodes.push_back(n);
+    PdPlaySoundAt(ctx, base, pd::gemini::kSoundMark, m.a);
+  } else if (m.kind == fe::kNodeHit) {
+    const auto it = std::find_if(fe::g_nodes.begin(), fe::g_nodes.end(), [&](const fe::Node& n) { return n.owner == m.owner && n.id == m.id; });
+    if (it == fe::g_nodes.end()) return;
+    PdFenceSpark(*it, against_us);
+    PdPlaySoundAt(ctx, base, pd::gemini::kSoundEcho, it->at);
+    if (++it->hits >= fe::g_rules.node_hits) {
+      const fe::Node shot = *it;
+      fe::g_nodes.erase(it);
+      PdFenceBlowUp(ctx, base, shot);
+    }
+  } else if (m.kind == fe::kTouched) {
+    PdPlaySoundAt(ctx, base, pd::gemini::kSoundEcho, m.a);
+    fe::g_bolts.push_back({m.a, m.a, 0.0f, against_us, uint32_t(m.number) * 7919u + 1u});
+    for (fe::Fence& f : fe::g_fences) {
+      if (f.owner == m.owner && (f.ids[0] == m.id || f.ids[1] == m.id)) f.flash60 = 20.0f;
+    }
+    PdFenceHurt(ctx, base, m.who, fe::g_rules.touch, m.owner);
+  } else if (m.kind == fe::kOverload) {
+    for (const fe::Fence& f : fe::g_fences) {
+      if (f.owner == m.owner && !m.id) fe::g_dying.push_back({f, 0.0f});
+    }
+    const auto goes = [&](const fe::Node& n) { return n.owner == m.owner && (m.id ? n.id == m.id : n.stuck() && !n.discharges); };
+    for (const fe::Node& n : fe::g_nodes) {
+      if (goes(n)) PdFenceShowBlast(ctx, base, n, against_us, true);
+    }
+    std::erase_if(fe::g_nodes, goes);
+  } else if (m.kind == fe::kStruck) {
+    fe::g_bolts.push_back({m.a, m.b, 0.0f, against_us, uint32_t(m.number) * 7919u + 1u});
+    PdPlaySoundAt(ctx, base, pd::gemini::kSoundShock, m.b);
+    PdFenceHurt(ctx, base, m.who, float(m.value) / 100.0f, m.owner);
+  } else if (m.kind == fe::kFizzled) {
+    fe::g_bolts.push_back({m.b, m.b, 0.0f, against_us, uint32_t(m.number) * 7919u + 1u});
+    PdPlaySoundAt(ctx, base, pd::gemini::kSoundEcho, m.b);
+  }
+}
+
+// Which nodes join: every two of one owner that stick, are near enough and have nothing between
+// them. (Every PC finds the same ones: the nodes and the walls are the same.)
+void PdFenceLink(PPCContext& ctx, uint8_t* base) {
+  namespace fe = pd::fence;
+  const std::string me = PdGeminiName(base, 0);
+  std::vector<fe::Fence> now;
+  for (size_t i = 0; i < fe::g_nodes.size(); ++i) {
+    for (size_t j = i + 1; j < fe::g_nodes.size(); ++j) {
+      const fe::Node &a = fe::g_nodes[i], &b = fe::g_nodes[j];
+      if (a.owner != b.owner || !a.stuck() || !b.stuck() || a.discharges || b.discharges) continue;
+      if (fe::Dist(a.at, b.at) > float(fe::g_rules.reach) || PdDartWall(ctx, base, a.at, b.at)) continue;
+      fe::Fence f;
+      f.owner = a.owner;
+      f.ids[0] = a.id;
+      f.ids[1] = b.id;
+      f.seed = uint32_t(a.id) * 7919u + uint32_t(b.id);
+      f.against_us = FenceStops(ctx, base, f.owner, me);
+      fe::Shape(f, a, b);
+      const auto old = std::find_if(fe::g_fences.begin(), fe::g_fences.end(), [&](const fe::Fence& o) {
+        return o.owner == f.owner && o.ids[0] == f.ids[0] && o.ids[1] == f.ids[1];
+      });
+      if (old != fe::g_fences.end()) {
+        f.age60 = old->age60;
+        f.flash60 = old->flash60;
+      } else {
+        PdPlaySoundAt(ctx, base, pd::gemini::kSoundBind, b.at);
+      }
+      now.push_back(f);
+    }
+  }
+  fe::g_fences.swap(now);
+}
+}  // namespace
+
+void PdFenceOnPacket(const pd::netmsg::Packet& p) {
+  pd::fence::Message m;
+  if (pd::fence::Decode(p.data, &m)) pd::fence::g_inbox.push_back(m);
+}
+
+// A simulant's shot, on the host (PdBotShot): it fires a node.
+void PdFenceBotShot(PPCContext& ctx, uint8_t* base, uint32_t chr, pd::player::Vec from, pd::player::Vec to) {
+  const int n = PdPhantomNumberOfChr(base, chr);
+  const rico::Vec a{from.x, from.y, from.z}, b{to.x, to.y, to.z};
+  if (n < 8 || n >= 16 || rico::Length(b - a) < 1.0f) return;
+  // Half of them where it aims, past its target; the others lower, into the floor near the target's feet.
+  rico::Vec dir = pd::shredder::Unit(b - a);
+  if (std::rand() % 2) dir = pd::shredder::Unit(dir + rico::Vec{0.0f, -0.12f - 0.10f * float(std::rand() % 100) / 100.0f, 0.0f});
+  PdFenceFire(ctx, base, PdGeminiName(base, n), a, dir, false);
+}
+
+// Once a frame on every PC (PdTestPlayerTick).
+void PdFenceTick(PPCContext& ctx, uint8_t* base) {
+  namespace fe = pd::fence;
+  namespace pl = pd::player;
+  static uint32_t last_frame = 0, link_frame = 0;
+  const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
+  if (frame < last_frame) fe::Reset(), link_frame = 0;  // a new level
+  last_frame = frame;
+  if (GuestU32(base, kGVarsMpRunning) == 0) return;
+  const float dt60 = pd::phantom::g_dt60;
+  const bool runs_sims = pd::chr::RunsSimulants(base);
+
+  // Time passes for everything.
+  fe::g_trigger.wait60 = std::max(0.0f, fe::g_trigger.wait60 - dt60);
+  fe::g_back.left60 = std::max(0.0f, fe::g_back.left60 - dt60);
+  std::erase_if(fe::g_shocked60, [&](auto& s) { return (s.second -= dt60) <= 0.0f; });
+  for (fe::Bolt& b : fe::g_bolts) b.age60 += dt60;
+  std::erase_if(fe::g_bolts, [](const fe::Bolt& b) { return b.age60 >= fe::kBolt60; });
+  for (fe::Dying& d : fe::g_dying) d.age60 += dt60;
+  std::erase_if(fe::g_dying, [](const fe::Dying& d) { return d.age60 >= fe::kDying60; });
+  for (fe::Blast& b : fe::g_blasts) b.age60 += dt60;
+  std::erase_if(fe::g_blasts, [](const fe::Blast& b) { return b.age60 >= fe::kBlast60; });
+  for (fe::Fence& f : fe::g_fences) f.age60 += dt60, f.flash60 = std::max(0.0f, f.flash60 - dt60);
+  bool changed = false;
+  std::vector<std::pair<std::string, uint16_t>> landed;
+  for (fe::Node& n : fe::g_nodes) {
+    const bool was = n.stuck();
+    n.age60 += dt60;
+    if (was || !n.stuck()) continue;
+    changed = true;
+    PdPlaySoundAt(ctx, base, pd::gemini::kSoundSnap, n.at);
+    if (n.discharges && PdGeminiRuns(base, n.owner)) landed.push_back({n.owner, n.id});
+  }
+  for (const auto& [owner, id] : landed) PdFenceOverload(ctx, base, owner, id);
+
+  // What the fighters this PC runs did.
+  PdFenceOrder(ctx, base, std::exchange(fe::g_trigger.order, fe::kNothing));
+  std::vector<fe::Shot> shots;
+  shots.swap(fe::g_shots);
+  std::set<std::pair<std::string, uint32_t>> counted;  // (a shot can make two beams, or many pellets: one hit)
+  for (const fe::Shot& s : shots) {
+    const float length = fe::Dist(s.from, s.to);
+    const float k = length > 1.0f ? 1.0f + 14.0f / length : 1.0f;  // a little into the wall it ended in
+    const rico::Vec a{s.from.x, s.from.y, s.from.z}, b{s.from.x + (s.to.x - s.from.x) * k, s.from.y + (s.to.y - s.from.y) * k, s.from.z + (s.to.z - s.from.z) * k};
+    for (const fe::Node& n : fe::g_nodes) {
+      const rico::Vec foot{n.foot.x, n.foot.y, n.foot.z}, at{n.at.x, n.at.y, n.at.z};
+      float along = 0.0f;
+      if (!n.stuck() || std::sqrt(rico::SegmentDistance2(a, b, foot, at, &along)) > fe::kTargetRadius) continue;
+      if (!counted.insert({s.by + "\n" + n.owner, n.id}).second) break;
+      fe::Message m;
+      m.kind = fe::kNodeHit;
+      m.owner = n.owner;
+      m.who = s.by;
+      m.id = n.id;
+      PdFenceSend(ctx, base, m);
+      break;
+    }
+  }
+  std::vector<fe::Contact> contacts;
+  contacts.swap(fe::g_contacts);
+  for (const fe::Contact& c : contacts) {
+    if (fe::g_shocked60.count(c.who)) continue;
+    const int n = PdGeminiNumber(base, c.who);
+    if (n < 0 || !PdPhantomAlive(base, n)) continue;
+    fe::g_shocked60[c.who] = fe::g_rules.touch_every * 60.0f;
+    fe::Message m;
+    m.kind = fe::kTouched;
+    m.owner = c.owner;
+    m.who = c.who;
+    m.id = c.ids[0];
+    m.a = c.at;
+    m.b = {c.push_x, 0.0f, c.push_z};
+    PdFenceSend(ctx, base, m);
+    if (n == 0 && fe::g_rules.push > 0) {
+      const float push = float(fe::g_rules.push);
+      pl::StoreVec(base, pl::Player(base, 0) + pl::kShotSpeed, {c.push_x * push, 0.0f, c.push_z * push});
+      fe::g_back = {fe::kBack60, c.push_x, c.push_z, 0};
+    }
+    if (n >= 8) {
+      if (fe::g_rules.push > 0) fe::g_bots[n - 8] = {float(fe::g_rules.push) * 3.0f, c.push_x, c.push_z, fe::g_bots[n - 8].next60};
+      // It also shoots at the nearer node: that is how a simulant gets a fence out of its way.
+      const fe::Node* node = nullptr;
+      for (const fe::Node& o : fe::g_nodes) {
+        if (o.owner != c.owner || (o.id != c.ids[0] && o.id != c.ids[1])) continue;
+        if (!node || fe::Dist(o.at, c.at) < fe::Dist(node->at, c.at)) node = &o;
+      }
+      if (node) {
+        fe::Message h;
+        h.kind = fe::kNodeHit;
+        h.owner = c.owner;
+        h.who = c.who;
+        h.id = node->id;
+        PdFenceSend(ctx, base, h);
+      }
+    }
+  }
+  // A simulant overloads when an enemy is beside one of its fences, now and then.
+  for (int i = 0; i < 8 && runs_sims; ++i) {
+    fe::Bot& bot = fe::g_bots[i];
+    bot.back60 = std::max(0.0f, bot.back60 - dt60);
+    if ((bot.next60 -= dt60) > 0.0f || !PdPhantomAlive(base, 8 + i)) continue;
+    bot.next60 = 40.0f + float(std::rand() % 40);
+    const std::string me = PdGeminiName(base, 8 + i);
+    if (!pd::phantom::Holds(base, 8 + i, fe::kWeapon)) continue;
+    bool beside = false;
+    for (const fe::Fence& f : fe::g_fences) {
+      for (int n = 0; n < 16 && f.owner == me && !beside; ++n) {
+        if (n == 8 + i || PsgAway(base, n, f.a, f.b) > float(fe::g_rules.beside) * 0.8f) continue;
+        beside = SimsEnemies(ctx, base, ctx.r1.u32 - 0x400, PdGeminiChr(base, me), PdGeminiChr(base, PdGeminiName(base, n)));
+      }
+    }
+    if (beside && std::rand() % 100 < 60) PdFenceOverload(ctx, base, me, 0);
+  }
+
+  std::vector<fe::Message> inbox;
+  inbox.swap(fe::g_inbox);
+  for (const fe::Message& m : inbox) PdFenceHandle(ctx, base, m);
+  const size_t before = fe::g_nodes.size();
+  std::vector<fe::Node> spent;
+  std::erase_if(fe::g_nodes, [&](const fe::Node& n) {  // too old, or its owner left the match
+    const bool gone = n.age60 >= float(fe::g_rules.node_life) * 60.0f || PdGeminiNumber(base, n.owner) < 0;
+    if (gone) spent.push_back(n);
+    return gone;
+  });
+  for (const fe::Node& n : spent) PdFenceBlowUp(ctx, base, n);
+  changed = changed || !inbox.empty() || before != fe::g_nodes.size();
+  // What a node fired now would join, for this PC's player.
+  if (frame % 3 == 0) {
+    const uint32_t me = pl::Player(base, 0);
+    const std::string name = PdGeminiName(base, 0);
+    fe::g_preview = {};
+    if (me && base[me + pd::custom::kPlayerWeapon] == fe::kWeapon && PdPhantomAlive(base, 0) && FenceStuckNodes(name) > 0) {
+      pd::shredder::Bolt line;
+      const rico::Vec eye = RicoLoadVec(base, me + rico::kPlayerCamera);
+      line.dir = PdPlayerAim(ctx, base, me);
+      ShredNextSurface(ctx, base, line, eye, -1);
+      if (line.wall && line.to_go <= fe::kRange) {
+        const rico::Vec spot = eye + line.dir * line.to_go, up = rico::Dot(line.normal, line.dir) > 0.0f ? line.normal * -1.0f : line.normal, tip = spot + up * fe::kTall;
+        fe::g_preview.foot = {spot.x, spot.y, spot.z};
+        fe::g_preview.up = {up.x, up.y, up.z};
+        fe::g_preview.at = {tip.x, tip.y, tip.z};
+        for (const fe::Node& n : fe::g_nodes) {
+          if (n.owner != name || !n.stuck() || n.discharges || fe::Dist(n.at, fe::g_preview.at) > float(fe::g_rules.reach)) continue;
+          if (!PdDartWall(ctx, base, n.at, fe::g_preview.at)) fe::g_preview.joins.push_back(n.at);
+        }
+        fe::g_preview.on = !fe::g_preview.joins.empty();
+      }
+    }
+  }
+  // (Now and then in any case: a door may have opened or shut between two nodes.)
+  if (changed || frame >= link_frame) {
+    PdFenceLink(ctx, base);
+    link_frame = frame + 15;
+  }
+}
+
+// ---- The Thunder Fence: drawing ------------------------------------------------------------------------
+namespace {
+rico::Vec FenceVec(const pd::player::Vec& v) { return {v.x, v.y, v.z}; }
+
+// The nodes' skin, as PsgTexturesFor.
+uint32_t FenceSkin(uint8_t* base) {
+  namespace pl = pd::player;
+  static uint32_t config = 0;
+  if (!config) config = rex::system::kernel_state()->memory()->SystemHeapAlloc(12);
+  const uint32_t glow = pl::LoadU32(base, 0x82649990);
+  if (!config || !glow || !pd::fileoverride::Get().texture_slots.count(pd::fence::kNodeSkin)) return 0;
+  std::memcpy(base + config, base + glow, 12);
+  pl::StoreU32(base, config, pd::fence::kNodeSkin);
+  return config;
+}
+
+// A node: turned on a lathe round its axis, from the wall (`foot`) along `way`; its antenna `raised` 0 to
+// 1. Only the sides that face the camera: these quads are drawn one over the other, without looking
+// which is nearer.
+std::vector<ShredQuad> FenceNodeShape(rico::Vec foot, rico::Vec way, rico::Vec camera, float raised) {
+  namespace fe = pd::fence;
+  constexpr int kSides = 12, kRings = int(std::size(fe::kNodeShape));
+  rico::Vec u, v;
+  pd::shredder::Across(way, &u, &v);
+  const auto out = [&](int side) {
+    const float a = float(side) / float(kSides) * 6.2831853f;
+    return u * std::cos(a) + v * std::sin(a);
+  };
+  const auto high = [&](int ring) {
+    const float h = fe::kNodeShape[ring][0];
+    return h <= fe::kLid ? h : fe::kLid + (h - fe::kLid) * raised;
+  };
+  std::vector<ShredQuad> quads;
+  // From the end that is further from the camera to the nearer one.
+  const bool tip_near = rico::Dot(camera - foot, way) > 0.0f;
+  for (int i = 0; i + 1 < kRings; ++i) {
+    const int r = tip_near ? i : kRings - 2 - i;
+    const float rise = high(r + 1) - high(r), wider = fe::kNodeShape[r + 1][1] - fe::kNodeShape[r][1];
+    if (rise * rise + wider * wider < 0.0001f) continue;  // two rings in one place: a joint in the skin
+    for (int s = 0; s < kSides; ++s) {
+      ShredQuad q;
+      for (int c = 0; c < 4; ++c) {
+        const int ring = r + (c >> 1);
+        q.corner[c] = foot + way * high(ring) + out(s + (c & 1)) * fe::kNodeShape[ring][1];
+        q.s[c] = float(s + (c & 1)) / float(kSides);
+        q.t[c] = fe::kNodeShape[ring][2];
+      }
+      // Which way it faces: out, and up as far as it slopes in.
+      const rico::Vec middle = (q.corner[0] + q.corner[3]) * 0.5f, face = (out(s) + out(s + 1)) * (rise * 0.5f) - way * wider;
+      if (rico::Dot(face, camera - middle) > 0.0f) quads.push_back(q);
+    }
+  }
+  return quads;
+}
+
+// A fence, `strong` 1 as it stands (more when it is touched or overloads, less as it dies): the beam
+// between two antennas. A steady glow, one thick arc and one thin one along it, and sparks that run
+// from end to end. (Kept to a few pieces: a match can have many of these.)
+uint32_t FenceDraw(PPCContext& ctx, uint8_t* base, uint32_t gdl, const DartTextures& lights, rico::Vec camera, const pd::fence::Fence& f,
+                   float strong, float clock) {
+  const uint32_t rgb = f.against_us ? pd::fence::g_look.against : pd::fence::g_look.own;
+  const float grown = std::min(1.0f, f.age60 / 14.0f);  // it runs from one node to the other as they join
+  const rico::Vec a = FenceVec(f.a), b = a + (FenceVec(f.b) - a) * grown;
+  const auto on = [&](float t) { return a + (b - a) * t; };
+  const uint32_t shape = f.seed + uint32_t(clock / 4.0f);  // a new shape 15 times a second
+  const int points = std::clamp(int(rico::Length(b - a) / 32.0f), 4, 18);
+  const float beat = 0.9f + 0.1f * std::sin(clock * 0.4f + float(f.seed % 7u));
+  std::vector<std::vector<rico::Vec>> main, thin;
+  main.push_back(DartLightning(on, points, 0, 1, 3.0f, 16.0f, shape));
+  thin.push_back(DartLightning(on, points, 0, 1, 8.0f, 40.0f, shape + 200u));
+  gdl = DartBeams(ctx, base, gdl, lights.beam, camera, {{on(0.0f), on(0.5f), on(1.0f)}}, rgb, 2.6f * beat * std::min(2.0f, strong), std::min(1.0f, 0.55f * strong));
+  gdl = DartBeams(ctx, base, gdl, lights.beam, camera, main, rgb, 1.5f * std::min(2.0f, strong), std::min(1.0f, 0.95f * strong));
+  gdl = DartBeams(ctx, base, gdl, lights.beam, camera, thin, rgb, 0.7f * std::min(2.0f, strong), std::min(1.0f, 0.7f * strong));
+  std::vector<ShredQuad> sparks;
+  for (int k = 0; k < 2; ++k) sparks.push_back(DartBillboard(on(std::fmod(clock * 0.022f + float(k) / 2.0f, 1.0f)), camera, 11.0f * std::min(2.0f, strong), clock * 0.1f));
+  return DartDraw(ctx, base, gdl, lights.spark, DartColour(rgb, std::min(1.0f, 0.8f * strong)), sparks);
+}
+
+// A ring that lies on the surface at `foot`, as the Shredder's waves do.
+ShredQuad FenceRing(rico::Vec foot, rico::Vec up, float radius) {
+  rico::Vec u, v;
+  pd::shredder::Across(up, &u, &v);
+  ShredQuad q;
+  for (int c = 0; c < 4; ++c) {
+    q.corner[c] = foot + up * 3.0f + u * (c & 1 ? radius : -radius) + v * (c >> 1 ? radius : -radius);
+    q.s[c] = float(c & 1);
+    q.t[c] = float(c >> 1);
+  }
+  return q;
+}
+
+// A node blows up. An Overload's: lightning comes down on its antenna first. Then the wave runs out along
+// the surface, as far as it hurts, over the explosion's fire.
+uint32_t FenceDrawBlast(PPCContext& ctx, uint8_t* base, uint32_t gdl, const DartTextures& lights, rico::Vec camera, const pd::fence::Blast& b, float clock) {
+  namespace fe = pd::fence;
+  const uint32_t rgb = b.against_us ? fe::g_look.against : fe::g_look.own;
+  const rico::Vec tip = FenceVec(b.at), foot = FenceVec(b.foot), up = FenceVec(b.up);
+  const auto noise = [&](uint32_t i, uint32_t which) { return pd::dart::Noise(b.seed, i, which); };
+  constexpr float kBoltGone60 = 24.0f;
+  if (b.strike && b.age60 < kBoltGone60) {
+    const float left = 1.0f - b.age60 / kBoltGone60;
+    const rico::Vec sky = tip + rico::Vec{(noise(1, 7u) - 0.5f) * b.sky * 0.3f, b.sky, (noise(2, 7u) - 0.5f) * b.sky * 0.3f};
+    const auto down = [&](float t) { return sky + (tip - sky) * t; };
+    const uint32_t shape = b.seed + uint32_t(b.age60 / 4.0f) * 31u;
+    std::vector<std::vector<rico::Vec>> bolt, forks;
+    for (int k = 0; k < 2; ++k) bolt.push_back(DartLightning(down, std::clamp(int(b.sky / 26.0f), 5, 26), k, 2, 6.0f, 70.0f, shape + 50u * uint32_t(k)));
+    for (uint32_t k = 0; k < 4; ++k) {  // it branches on its way
+      const rico::Vec from = bolt[k & 1][size_t(float(bolt[k & 1].size() - 1) * (0.2f + 0.18f * float(k)))];
+      const rico::Vec side = PsgWay(shape, k), to = from + rico::Vec{side.x, -std::abs(side.y) * 0.8f, side.z} * (b.sky * 0.22f + 20.0f);
+      forks.push_back(DartLightning([&](float t) { return from + (to - from) * t; }, 7, 0, 1, 2.0f, 40.0f, shape + k));
+    }
+    gdl = DartBeams(ctx, base, gdl, lights.beam, camera, bolt, rgb, 1.0f + 4.0f * left, std::min(1.0f, left * 1.6f));
+    gdl = DartBeams(ctx, base, gdl, lights.beam, camera, forks, rgb, 0.5f + 1.3f * left, left);
+    gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(0xFFFFFF, left), {DartBillboard(tip, camera, 30.0f + 50.0f * left, clock * 0.2f)});
+  }
+  const float age = b.age60 - (b.strike ? fe::kStrike60 : 0.0f);
+  if (age < 0.0f) return gdl;
+  const float reach = float(b.strike ? fe::g_rules.beside : fe::g_rules.blast_reach);
+  for (int k = 0; k < 2; ++k) {  // the wave, and a second one behind it
+    const float t = (age - 5.0f * float(k)) / 26.0f;
+    if (t < 0.0f || t > 1.0f) continue;
+    const float radius = reach * (0.12f + 0.88f * (1.0f - (1.0f - t) * (1.0f - t))) * (k ? 0.75f : 1.0f);
+    gdl = DartDraw(ctx, base, gdl, lights.ring, DartColour(k ? 0xFFFFFF : rgb, 1.0f - t * t), {FenceRing(foot, up, radius)});
+  }
+  const float t = age / (fe::kBlast60 - fe::kStrike60), left = std::max(0.0f, 1.0f - t), out = 1.0f - left * left * left;
+  const rico::Vec middle = foot + up * 14.0f;
+  std::vector<ShredQuad> fire, hot;
+  for (uint32_t i = 0; i < 7; ++i) {
+    rico::Vec way = PsgWay(b.seed, i);
+    if (rico::Dot(way, up) < 0.0f) way = way * -1.0f;  // away from the wall
+    const float size = (34.0f + 30.0f * noise(i, 8u)) * (0.4f + 0.9f * out);
+    fire.push_back(DartBillboard(middle + way * (52.0f * out * (0.4f + noise(i, 9u))), camera, size, noise(i, 10u) * 6.0f));
+    hot.push_back(DartBillboard(middle + way * (30.0f * out), camera, size * 0.6f, noise(i, 11u) * 6.0f));
+  }
+  gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(0xFF7A22, left * left), fire);
+  gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(0xFFE2A0, std::max(0.0f, 1.0f - t * 1.8f)), hot);
+  std::vector<std::vector<rico::Vec>> embers;
+  for (uint32_t i = 0; i < 12; ++i) {
+    rico::Vec way = PsgWay(b.seed + 5u, i);
+    if (rico::Dot(way, up) < 0.0f) way = way * -1.0f;
+    const float head = 110.0f * out * (0.5f + 0.7f * noise(i, 12u));
+    const rico::Vec fall{0.0f, -30.0f * t * t, 0.0f};
+    embers.push_back({middle + way * (head * (0.55f + 0.35f * t)) + fall, middle + way * head + fall});
+  }
+  gdl = DartBeams(ctx, base, gdl, lights.beam, camera, embers, 0xFFB040, 0.4f + 0.9f * left, left);
+  const float flash = std::max(0.0f, 1.0f - age / 9.0f);
+  return DartDraw(ctx, base, gdl, lights.spark, DartColour(0xFFFFFF, flash), {DartBillboard(middle, camera, 70.0f * (0.6f + flash * 0.6f))});
+}
+}  // namespace
+
+namespace {
+// Where the gun's parts are in the world: noted before the gun is drawn, while its matrices are good.
+struct FenceGun {
+  rico::Vec body[4], fork[4], nodes[4];
+} fence_gun;
+
+// The gun in the hands, before it is drawn: its kick, and the mines moving up in the magazine.
+void FencePoseGun(PPCContext& ctx, uint8_t* base, uint32_t player) {
+  namespace fe = pd::fence;
+  namespace pl = pd::player;
+  const uint32_t hand = player + pd::custom::kPlayerHands, model = hand + pd::custom::kHandGunModel;
+  const uint32_t def = pl::LoadU32(base, model + 8), matrices = GuestU32(base, hand + 912);
+  constexpr uint32_t kDefNumMatrices = 14;
+  if (!pd::chr::Plausible(def) || !matrices || pl::LoadS16(base, def + kDefNumMatrices) <= int(fe::kNodeJoint)) return;
+  const float dt60 = pd::phantom::g_dt60;
+  fe::Gun& gun = fe::g_gun;
+  const bool reloading = int32_t(pl::LoadU32(base, hand + pd::custom::kHandState)) == pd::custom::kHandStateReload;
+  if (gun.reloading && !reloading) gun.power60 = fe::kPower60;  // the new magazine is in: it charges the gun
+  gun.reloading = reloading;
+  gun.power60 = std::max(0.0f, gun.power60 - dt60);
+  gun.kick60 = std::max(0.0f, gun.kick60 - dt60);
+
+  const float want = fe::MineSlide(int32_t(pl::LoadU32(base, hand + pd::psg::kHandLoadedAmmo)));
+  if (!gun.known || !PsgPartShown(ctx, base, player, fe::kDrumPart)) gun.slide = want;  // out of sight: at once
+  gun.known = true;
+  gun.slide += std::clamp(want - gun.slide, -0.6f * dt60, 0.6f * dt60);
+
+  // The kick: every joint, the hands' too, back towards the eye and up; the fork a little more.
+  const float t = gun.kick60 / fe::kKick60, kick = t * t * (3.0f - 2.0f * t);
+  for (uint32_t j = 0; kick > 0.0f && j < uint32_t(pl::LoadS16(base, def + kDefNumMatrices)); ++j) {
+    const float more = j == fe::kForkJoint ? 1.35f : 1.0f;
+    RicoStoreVec(base, matrices + j * 64 + 48, RicoLoadVec(base, matrices + j * 64 + 48) + rico::Vec{0.0f, 3.0f * kick, 16.0f * kick * more});
+  }
+
+  // The magazine's spring: the mines move up along the gun.
+  const uint32_t mines = matrices + fe::kNodeJoint * 64;
+  RicoStoreVec(base, mines + 48, RicoLoadVec(base, mines + 48) + RicoLoadVec(base, mines + 32) * (gun.slide * 10.0f));
+
+  const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
+  const auto note = [&](uint32_t joint, rico::Vec* row) {
+    for (uint32_t r = 0; r < 4; ++r) row[r] = DartFromView(base, player, RicoLoadVec(base, matrices + joint * 64 + r * 16));
+    row[3] = row[3] + camera;
+  };
+  note(fe::kBodyJoint, fence_gun.body);
+  note(fe::kForkJoint, fence_gun.fork);
+  note(fe::kNodeJoint, fence_gun.nodes);
+}
+}  // namespace
+
+// Right after the game drew the held gun: the arc between the rails' tips (stronger while fences
+// stand, a flash with each shot, none with an empty gun), a glow on the magazine's mines, and after a
+// reload the arc that runs from the magazine along the rails to their tips.
+uint32_t PdFenceGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
+  namespace fe = pd::fence;
+  namespace pl = pd::player;
+  const uint32_t player = pl::LoadU32(base, pl::kGVars + 1188);
+  if (!player || player != pl::Player(base, 0) || base[player + pd::custom::kPlayerWeapon] != fe::kWeapon) return gdl;
+  if (GuestU32(base, player + kPlayerIsDead) != 0 || !dart_gun.known || !fe::g_gun.known) return gdl;
+  const DartTextures lights = DartTexturesFor(base);
+  if (!lights.beam) return gdl;
+  const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
+  const float clock = pd::dart::g_clock60, unit = dart_gun.unit;
+  const uint32_t rgb = fe::g_look.own;
+  const auto on_joint = [](const rico::Vec* row, pl::Vec origin, pl::Vec p) {
+    return row[3] + (row[0] * (p.x - origin.x) + row[1] * (p.y - origin.y) + row[2] * (p.z - origin.z)) * 10.0f;
+  };
+  const int cells = int32_t(pl::LoadU32(base, player + pd::custom::kPlayerHands + pd::psg::kHandLoadedAmmo));
+  const bool drum = PsgPartShown(ctx, base, player, fe::kDrumPart);
+  if (drum) {
+    std::vector<ShredQuad> glow;
+    for (int k = 0; k < std::clamp(cells, 0, 3); ++k) {
+      const rico::Vec lamp = on_joint(fence_gun.nodes, fe::kNodeOrigin, {fe::kMinesOut, fe::kMinesHigh, fe::kMinesAt[k]});
+      glow.push_back(DartBillboard(lamp, camera, unit * (2.0f + 0.3f * std::sin(clock * 0.12f + float(k) * 1.5f)), float(k)));
+    }
+    if (!glow.empty()) gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(rgb, 0.55f), glow);
+  }
+  const rico::Vec left = on_joint(fence_gun.fork, fe::kForkOrigin, fe::kForkTip);
+  const rico::Vec right = on_joint(fence_gun.fork, fe::kForkOrigin, {-fe::kForkTip.x, fe::kForkTip.y, fe::kForkTip.z});
+  const float shot = fe::g_gun.kick60 / fe::kKick60, power = fe::g_gun.power60 / fe::kPower60;
+  const bool standing = FenceStuckNodes(PdGeminiName(base, 0)) > 0;
+  if (power > 0.0f) {  // it climbs: its head runs ahead, its tail follows
+    const float head = std::min(1.0f, (1.0f - power) * 1.8f), tail = std::max(0.0f, head - 0.55f);
+    const auto way = [&](float t) {
+      t = tail + (head - tail) * t;
+      return on_joint(fence_gun.body, fe::kBodyOrigin, {3.2f * (1.0f - 0.5f * t) * std::cos(t * 9.0f), 6.4f - 2.8f * t, 2.0f + 37.0f * t});
+    };
+    std::vector<std::vector<rico::Vec>> lines;
+    for (int k = 0; k < 2; ++k) lines.push_back(DartLightning(way, 12, k, 2, 0.8f * unit, 2.6f * unit, uint32_t(clock / 2.0f) + 40u * uint32_t(k)));
+    gdl = DartBeams(ctx, base, gdl, lights.beam, camera, lines, rgb, 0.16f * unit, 1.0f);
+    gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(0xFFFFFF, 0.9f), {DartBillboard(way(1.0f), camera, 3.0f * unit, clock * 0.2f)});
+  }
+  if (cells <= 0 && !standing && shot <= 0.0f) return gdl;
+  const float strong = (standing ? 1.0f : 0.6f) + 1.6f * shot + (power > 0.0f && power < 0.45f ? 1.5f : 0.0f);
+  const rico::Vec rise = fence_gun.fork[1] * 10.0f * (1.0f + 0.8f * std::sin(clock * 0.11f));  // the arc bows upwards, and breathes
+  std::vector<std::vector<rico::Vec>> arcs;
+  for (int k = 0; k < 2; ++k) {
+    arcs.push_back(DartLightning([&](float t) { return left + (right - left) * t + rise * (4.0f * t * (1.0f - t)); }, 8, k, 2, 0.5f * unit, 1.6f * unit,
+                                 uint32_t(clock / 3.0f) + 90u * uint32_t(k)));
+  }
+  gdl = DartBeams(ctx, base, gdl, lights.beam, camera, arcs, rgb, 0.09f * unit * std::min(2.5f, strong + 0.4f), std::min(1.0f, 0.55f + 0.4f * strong));
+  return DartDraw(ctx, base, gdl, lights.spark, DartColour(rgb, std::min(1.0f, 0.7f * strong)),
+                  {DartBillboard(left, camera, unit * (1.6f + 1.4f * shot), clock * 0.1f), DartBillboard(right, camera, unit * (1.6f + 1.4f * shot), clock * -0.1f)});
+}
+
+// In the player's render (PdRenderBeams): nodes, fences and lightning.
+uint32_t PdFenceRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
+  namespace fe = pd::fence;
+  const uint32_t player = pd::player::LoadU32(base, pd::player::kGVars + 1188);
+  if (!player) return gdl;
+  const bool held = base[player + pd::custom::kPlayerWeapon] == fe::kWeapon;
+  if (!held && fe::g_nodes.empty() && fe::g_bolts.empty() && fe::g_dying.empty() && fe::g_blasts.empty()) return gdl;
+  const DartTextures lights = DartTexturesFor(base);
+  if (!lights.beam) return gdl;
+  ShredWantTextures(ctx, base, {lights.beam, lights.ring, lights.spark});
+  const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
+  const float clock = pd::dart::g_clock60;
+  const std::string me = PdGeminiName(base, 0);
+  const uint32_t skin = FenceSkin(base);
+  if (skin) ShredWantTextures(ctx, base, {skin, skin, skin});  // (it takes three)
+  if (held && player == pd::player::Player(base, 0)) {
+    FencePoseGun(ctx, base, player);
+    DartNoteGun(base, player);
+    if (fe::g_preview.on) {  // which nodes the next one would join: a faint line, and a spark at the spot
+      const rico::Vec spot = FenceVec(fe::g_preview.at);
+      std::vector<std::vector<rico::Vec>> joins;
+      for (const auto& j : fe::g_preview.joins) {
+        const rico::Vec from = FenceVec(j);
+        joins.push_back(DartLightning([&](float t) { return from + (spot - from) * t; }, 12, 0, 1, 0.5f, 8.0f, uint32_t(clock / 8.0f)));
+      }
+      gdl = DartBeams(ctx, base, gdl, lights.beam, camera, joins, fe::g_look.own, 0.45f, 0.35f);
+      gdl = DartDraw(ctx, base, gdl, lights.ring, DartColour(fe::g_look.own, 0.5f), {FenceRing(FenceVec(fe::g_preview.foot), FenceVec(fe::g_preview.up), 20.0f + 3.0f * std::sin(clock * 0.2f))});
+    }
+  }
+  for (const fe::Fence& f : fe::g_fences) {
+    gdl = FenceDraw(ctx, base, gdl, lights, camera, f, 1.0f + f.flash60 / 8.0f, clock);
+  }
+  for (const fe::Dying& d : fe::g_dying) {
+    const float t = d.age60 / fe::kDying60;
+    gdl = FenceDraw(ctx, base, gdl, lights, camera, d.fence, 3.0f * (1.0f - t), clock * 2.0f);
+  }
+  for (const fe::Node& n : fe::g_nodes) {
+    const bool against = n.owner != me && FenceStops(ctx, base, n.owner, me);
+    const uint32_t rgb = against ? fe::g_look.against : fe::g_look.own;
+    const float t = n.flight60 > 0.0f ? std::min(1.0f, n.age60 / n.flight60) : 1.0f;
+    const rico::Vec way = FenceVec(n.up), from = FenceVec(n.from), foot = from + (FenceVec(n.foot) - from) * t;
+    const float raised = std::clamp((n.age60 - n.flight60) / fe::kRise60, 0.0f, 1.0f);
+    const rico::Vec at = foot + way * (n.stuck() ? fe::kLid + (fe::kTall - fe::kLid) * raised : 4.0f);  // its tip; in flight its middle
+    if (!n.stuck()) gdl = DartBeams(ctx, base, gdl, lights.beam, camera, {{at - pd::shredder::Unit(FenceVec(n.foot) - from) * 60.0f, at}}, rgb, 1.4f, 0.9f);
+    // (Just fired and still in front of the eye it would fill the screen: then only its trail is drawn.)
+    if (skin && (n.stuck() || rico::Length(at - camera) > 150.0f)) gdl = DartDraw(ctx, base, gdl, skin, 0xFFFFFFFFu, FenceNodeShape(foot, way, camera, raised));
+    if (n.stuck()) {  // short arcs lick round it: it is live
+      const uint32_t shape = uint32_t(n.id) * 131u + uint32_t(clock / 5.0f);
+      std::vector<std::vector<rico::Vec>> licks;
+      for (uint32_t k = 0; k < 2; ++k) {
+        rico::Vec to = PsgWay(shape, k);
+        if (rico::Dot(to, way) < 0.0f) to = to * -1.0f;
+        to = at + to * (10.0f + 14.0f * pd::dart::Noise(shape, k, 5u));
+        licks.push_back(DartLightning([&](float t) { return at + (to - at) * t; }, 5, 0, 1, 0.5f, 7.0f, shape + k));
+      }
+      gdl = DartBeams(ctx, base, gdl, lights.beam, camera, licks, rgb, 0.35f, 0.8f);
+    }
+    const float beat = 0.85f + 0.15f * std::sin(clock * 0.3f + float(n.id));
+    const rico::Vec tip = at, lamp = foot + way * (fe::kLid + 0.6f);
+    if (rico::Dot(camera - lamp, way) > 0.0f) gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(rgb, 0.8f), {DartBillboard(lamp, camera, 12.0f * beat)});
+    gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(rgb, 0.9f), {DartBillboard(tip, camera, 11.0f * beat, clock * 0.05f)});
+    gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(0xFFFFFF, 0.9f), {DartBillboard(tip, camera, 5.0f * beat, clock * -0.07f)});
+  }
+  for (const fe::Blast& b : fe::g_blasts) gdl = FenceDrawBlast(ctx, base, gdl, lights, camera, b, clock);
+  for (const fe::Bolt& b : fe::g_bolts) {
+    const float left = 1.0f - b.age60 / fe::kBolt60;
+    const uint32_t rgb = b.against_us ? fe::g_look.against : fe::g_look.own;
+    const rico::Vec from = FenceVec(b.a), to = FenceVec(b.b);
+    if (rico::Length(to - from) > 1.0f) {
+      const uint32_t shape = b.seed + uint32_t(clock / 3.0f);
+      const int points = std::clamp(int(rico::Length(to - from) / 22.0f), 4, 24);
+      std::vector<std::vector<rico::Vec>> lines;
+      for (int k = 0; k < 3; ++k) lines.push_back(DartLightning([&](float t) { return from + (to - from) * t; }, points, k, 3, 5.0f, 34.0f, shape + 50u * uint32_t(k)));
+      gdl = DartBeams(ctx, base, gdl, lights.beam, camera, lines, rgb, 2.2f * left + 0.3f, left);
+    }
+    gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(rgb, left), {DartBillboard(to, camera, 55.0f * (1.3f - left * 0.5f), float(b.seed % 63u) * 0.1f)});
+    gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(0xFFFFFF, left), {DartBillboard(to, camera, 26.0f * left, 0.4f)});
+  }
+  return gdl;
+}
+
 // The custom network message's inbox, once a frame on the game thread: each packet to its
 // mod by channel.
 void PdNetMsgTick(PPCContext& ctx, uint8_t* base) {
@@ -12722,6 +13795,7 @@ void PdNetMsgTick(PPCContext& ctx, uint8_t* base) {
     if (p.channel == pd::dart::kChannel) PdDartOnPacket(p);
     if (p.channel == pd::riposte::kChannel) PdRiposteOnPacket(p);
     if (p.channel == pd::psg::kChannel) PdPsgOnPacket(p);
+    if (p.channel == pd::fence::kChannel) PdFenceOnPacket(p);
   });
 }
 
@@ -12873,6 +13947,7 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   PdDartTick(ctx, base);          // the Charge Dart Rifle: hits, stuns, the coil
   PdRiposteTick(ctx, base);       // the Riposte: the barrier, what it caught, lances
   PdPsgTick(ctx, base);           // the PSG: orbs, touches, black holes
+  PdFenceTick(ctx, base);         // the Thunder Fence: nodes, fences, contacts, lightning
 
   if (pl::g_track_frames > 0) {
     const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
@@ -13304,6 +14379,7 @@ void PdNoteGameFrame(uint8_t* base) {
   PdDartFrame(base);
   PdRiposteFrame(base);
   PdPsgFrame(base);
+  PdFenceFrame(base);
   PdSlowFrame(base);
   PdChamFrame(base);
   PdSwapFrame(base);
