@@ -3,14 +3,16 @@
 #   blender --background --factory-startup --python psg_model.py -- <out dir> [--quick] [--no-render] [--shape]
 #
 # The design: a dataDyne prototype in polished metal, with white ceramic where it is insulated. Two
-# prongs reach forward and hold a black hole between their tips: from the emitter in each one a violet
-# beam pins it in place. On top, under the player's eyes, lies the canister: an open cage with three
+# prongs reach forward from a hub and hold a black hole between their tips: from the emitter in each
+# one a violet beam pins it in place, and the pair turns round it. On top, under the player's eyes, lies the canister: an open cage with three
 # bays, a tiny black hole in each. The holes and the beams are not painted: the game code draws them
 # (src/main.cpp, "The PSG's gun"), one hole for each cell in the clip.
 #
 # How it is made: with gun_kit.py's steps. The Reaper's skeleton animates it:
 #   joint 33          the gun's body, held by its two side handles
-#   joints 35, 38, 41 the Reaper's barrels: nothing hangs on them
+#   joint 35          the hub with the prongs (one of the Reaper's barrels). Our own code turns it
+#                     (pd_psg.h, kRotorJoint)
+#   joints 38, 41     the other barrels: nothing hangs on them
 #   joint 44          the canister in the gun
 #   joint 47          the one the left hand brings in a reload: the same, SPARE further left
 import math
@@ -42,12 +44,12 @@ def oval(z, x, y, wide, high, cut=0.45):
 
 
 def blade(z, x, y, wide, high, s):
-    """The same for the yoke's arms: a sharp edge above and below, flat outside, a ridge inside."""
+    """The same for the prongs: a sharp edge above and below, flat outside, a ridge inside."""
     return [(s * (x + a * wide), y + b * high, z) for a, b in ((0.95, 0.42), (0.1, 1), (-0.75, 0.35), (-1, -0.15), (-0.2, -1), (0.95, -0.42))]
 
 
-def yoke_seam(path, z, wide, s):
-    """A dark joint round one of the yoke's arms, at z."""
+def prong_seam(path, z, wide, s):
+    """A dark joint round one of the prongs, at z."""
     for a, b in zip(path, path[1:]):
         if a[0] <= z <= b[0]:
             cut = []
@@ -112,39 +114,43 @@ def build(high):
     f = gun.drawing((0, -4.4, -16.4), (1, 0, 0), (0, 1, 0), (0, 0, -1))
     gun.lamp(g, 'tail', f, [rect(-0.5, 0.5, 0.9, 2.4)])
 
-    # The nose: a black emitter behind the rings. Its dish throws the orb.
-    at = (0, 2.2, 0)
+    # The nose: a black emitter that the prongs' hub turns on. Its dish throws the orb.
+    at = (0, cy, 0)
     g.add('nose', 'metal', loft((5.6, 2.6, -5.0, 2.6, 0.9), (8.6, 2.3, -4.0, 3.4, 0.9)), 0.12)
     g.add('nose', 'metal', revolve([(6.8, 1.6), (7.2, 2.5), (8.6, 2.7), (9.4, 2.7), (10.4, 2.3)], r(48, 12), at), 0.08)
     g.add('nose', 'steel', revolve([(10.2, 2.0), (10.3, 2.4), (10.7, 2.2), (10.7, 1.7), (9.6, 0.5)], r(48, 12), at), 0.05)
     g.detail('nose', 'violet', revolve, [(10.45, 1.58), (9.75, 0.7)], 48, at, 'z', False)
     for z in (7.7, 8.5): g.detail('nose', 'gap', revolve, [(z, 2.78), (z + 0.35, 2.78)], 48, at, 'z', False)
 
-    # The prongs: they sweep out from the keel and close in again round the hole, like a tuning fork's.
+    # The prongs, like a tuning fork's: they sweep out from a hub and close in again round the hole. The
+    # hub turns on the line through the hole, so everything here is even round that line.
+    g.add('rotor', 'metal', revolve([(10.9, 1.7), (11.1, 2.9), (13.3, 2.9), (14.0, 2.3), (14.0, 1.6), (12.6, 0.6)], r(48, 14), at), 0.08)
+    g.detail('rotor', 'gap', revolve, [(11.45, 2.92), (12.25, 2.92)], 48, at, 'z', False)
+    g.detail('rotor', 'violet', revolve, [(11.65, 2.94), (12.05, 2.94)], 48, at, 'z', False)
     for s in (1, -1):
-        path = [(3.0, 3.2, -5.0, 1.3, 2.0), (7.5, 5.9, -5.8, 1.7, 2.4), (12.0, 9.0, -4.6, 1.65, 2.6), (16.5, 10.9, -1.8, 1.45, 2.7), (21.0, 11.3, 1.0, 1.3, 2.8), (25.5, 10.8, 3.2, 1.15, 2.6),
-                (30.0, 9.2, 5.0, 0.8, 1.7), (34.0, 6.9, 6.4, 0.12, 0.3)]
-        g.add('yoke', 'alloy', gun.hard(rings([blade(z, x, y, w, h, s) for z, x, y, w, h in path]), 30), 0.14)
+        path = [(11.4, 2.4, cy, 1.5, 1.7), (14.4, 5.8, cy, 2.0, 2.3), (17.6, 9.2, cy, 1.8, 2.6), (20.8, 11.0, cy, 1.45, 2.7), (24.5, 11.4, cy, 1.3, 2.8), (28.0, 10.6, cy, 1.15, 2.4),
+                (31.6, 8.8, cy, 0.8, 1.6), (35.0, 6.4, cy, 0.12, 0.3)]
+        g.add('rotor', 'alloy', gun.hard(rings([blade(z, x, y, w, h, s) for z, x, y, w, h in path]), 30), 0.14)
         # Its light: a line along the flat outside, in a dark groove, white-hot in its middle.
         if high:
             for material, half, lift in (('gap', 0.20, 0.02), ('violet', 0.11, 0.04), ('core', 0.045, 0.055)):
-                g.detail('yoke', material, rings, [[(s * (x + 0.95 * w + lift), y + b * half * h, z) for b in (-1, 1)] + [(s * (x + 0.95 * w - 0.05), y + b * half * h, z) for b in (1, -1)] for z, x, y, w, h in path[2:5]])
-            for a, b in zip(path[2:4], path[3:5]):
+                g.detail('rotor', material, rings, [[(s * (x + 0.95 * w + lift), y + b * half * h, z) for b in (-1, 1)] + [(s * (x + 0.95 * w - 0.05), y + b * half * h, z) for b in (1, -1)] for z, x, y, w, h in path[1:4]])
+            for a, b in zip(path[1:3], path[2:4]):
                 for t in (0.1, 0.35, 0.6, 0.85): gun.light_at(g, (s * (a[1] + (b[1] - a[1]) * t + 0.95 * a[3] + 0.6), a[2] + (b[2] - a[2]) * t, a[0] + (b[0] - a[0]) * t))
-        for at, wide in ((5.8, 0.16), (9.4, 0.16), (10.0, 0.16), (18.6, 0.16), (28.2, 0.5), (29.0, 0.12)):     # its joints
-            g.detail('yoke', 'gap', yoke_seam, path, at, wide, s)
-        # A darker rail under each, with a ceramic insulator where it carries the current.
-        under = [(4.6, 3.4, -6.6, 0.9, 1.0), (9.0, 7.2, -7.2, 0.95, 0.9), (13.5, 9.9, -5.4, 0.85, 0.9), (18.0, 11.0, -2.6, 0.7, 0.9), (21.6, 11.0, -0.4, 0.55, 0.8)]
-        g.add('yoke', 'metal', rings([oval(z, s * x, y, w, h) for z, x, y, w, h in under]), 0.08)
+        for z, wide in ((13.4, 0.16), (17.0, 0.16), (17.6, 0.16), (21.8, 0.16), (29.4, 0.5), (30.2, 0.12)):     # its joints
+            g.detail('rotor', 'gap', prong_seam, path, z, wide, s)
+        # A darker rail on the inside, from the hub to the emitter: it carries the current.
+        inside = [(13.0, 2.2, cy, 0.8, 0.8), (16.4, 5.4, cy, 0.95, 0.85), (19.6, 8.2, cy, 0.85, 0.85), (23.6, 9.8, cy, 0.7, 0.85)]
+        g.add('rotor', 'metal', rings([oval(z, s * x, y, w, h) for z, x, y, w, h in inside]), 0.08)
         # The emitter in its tip: a dark collar, two ceramic discs, a steel needle that points at the hole.
         inward = lambda *steps: revolve([(s * a, b) for a, b in steps][::-s], r(40, 10), (0, cy, cz), 'x')
-        g.add('yoke', 'metal', inward((13.4, 1.3), (13.1, 1.9), (9.6, 1.9), (9.2, 1.5), (9.0, 0.8)), 0.08)
-        g.add('yoke', 'ceramic', inward((9.3, 1.0), (9.1, 1.65), (8.7, 1.65), (8.5, 0.9)), 0.05)
-        g.add('yoke', 'ceramic', inward((8.4, 0.9), (8.2, 1.35), (7.8, 1.35), (7.6, 0.8)), 0.05)
-        g.add('yoke', 'steel', inward((8.8, 0.62), (7.2, 0.58), (TIP + 0.4, 0.22), (TIP, 0.03)), 0)
+        g.add('rotor', 'metal', inward((13.4, 1.3), (13.1, 1.9), (9.6, 1.9), (9.2, 1.5), (9.0, 0.8)), 0.08)
+        g.add('rotor', 'ceramic', inward((9.3, 1.0), (9.1, 1.65), (8.7, 1.65), (8.5, 0.9)), 0.05)
+        g.add('rotor', 'ceramic', inward((8.4, 0.9), (8.2, 1.35), (7.8, 1.35), (7.6, 0.8)), 0.05)
+        g.add('rotor', 'steel', inward((8.8, 0.62), (7.2, 0.58), (TIP + 0.4, 0.22), (TIP, 0.03)), 0)
         f = gun.drawing((s * 13.4, cy, cz), (0, 0, 1), (0, 1, 0), (s, 0, 0))
-        g.detail('yoke', 'steel', f.shapes, [circle(0, 0, 1.25, 32)], 0.02)
-        gun.lamp(g, 'yoke', f, [circle(0, 0, 0.75, 24)], 0.05, 0.2)
+        g.detail('rotor', 'steel', f.shapes, [circle(0, 0, 1.25, 32)], 0.02)
+        gun.lamp(g, 'rotor', f, [circle(0, 0, 0.75, 24)], 0.05, 0.2)
 
     # The handles, where the Reaper's are: arms from the keel, a rubber post under each.
     for s in (1, -1):
@@ -173,9 +179,9 @@ def build(high):
     return g
 
 
-JOINTS = {'canister': 'g1_bone44', 'spare': 'g2_bone47'}  # all other parts: g0_bone33
-SHINE = {'keel': 15, 'cradle': 15, 'shells': 20, 'tail': 20, 'nose': 16, 'yoke': 20, 'arms': 17, 'canister': 14, 'spare': 14}
-DETAIL = {'keel': 0.6, 'cradle': 1.0, 'shells': 1.1, 'tail': 1.0, 'nose': 1.0, 'yoke': 1.3, 'arms': 1.2, 'grips': 0.7, 'canister': 1.3, 'spare': 1.1}
+JOINTS = {'rotor': 'g0_bone35', 'canister': 'g1_bone44', 'spare': 'g2_bone47'}  # all other parts: g0_bone33
+SHINE = {'keel': 15, 'cradle': 15, 'shells': 20, 'tail': 20, 'nose': 16, 'rotor': 20, 'arms': 17, 'canister': 14, 'spare': 14}
+DETAIL = {'keel': 0.6, 'cradle': 1.0, 'shells': 1.1, 'tail': 1.0, 'nose': 1.0, 'rotor': 1.3, 'arms': 1.2, 'grips': 0.7, 'canister': 1.3, 'spare': 1.1}
 
 
 def materials():

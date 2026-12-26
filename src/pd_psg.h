@@ -62,7 +62,7 @@ struct Rules {
   int pull_radius = 500;     // from this far
   int pull_speed = 700;      // how fast at its centre, units a second
   int pull_edge = 150;       // and at the edge of its radius
-  float burst = 6.0f;        // the burst's damage at the centre, nothing at the edge
+  float burst = 8.0f;        // the burst's damage, the same everywhere in its radius: 8 or more kills, shield or not
   int burst_radius = 250;
   int clip = 3;              // cells
   int carry_most = 9;        // cells a player can carry, the clip's included
@@ -253,9 +253,8 @@ inline float PullSpeed(float away) {
   const float t = away / radius;
   return std::min(away * 0.5f, (float(g_rules.pull_speed) * (1.0f - t) + float(g_rules.pull_edge) * t) / 60.0f);
 }
-inline float BurstDamage(float away) {
-  return std::max(0.0f, g_rules.burst * (1.0f - away / float(std::max(1, g_rules.burst_radius))));
-}
+constexpr float kKills = 8.0f;  // from this much on the burst kills, whatever the shield
+inline float BurstDamage(float away) { return away < float(g_rules.burst_radius) ? g_rules.burst : 0.0f; }
 
 // ---- The trigger (this PC's player) -----------------------------------------------------------
 constexpr uint32_t kHandFunction = 3;      // the hand's gset: the function in use
@@ -389,8 +388,10 @@ inline void LeaveTrail(const std::string& owner, const Orb& o) {
 // ---- The gun in the hands: its black hole and its canister (tools/models/blender/psg_model.py) ----------
 // Places in the mesh's units. The canister is a part of the gun; the reload has a second one in the left hand.
 constexpr uint32_t kBodyJoint = 33;
+constexpr uint32_t kRotorJoint = 35;  // the hub with the two prongs: our code turns it round the line through the hole
 constexpr uint32_t kCanisterJoint = 44, kHandJoint = 47, kCanisterPart = 0x2A, kHandPart = 0x2B;
 constexpr pl::Vec kBodyOrigin{-13.4f, 4.3f, -3.4f};
+constexpr pl::Vec kRotorOrigin{12.4f, -7.2f, 28.4f};
 constexpr pl::Vec kCanisterOrigin{0.0f, 6.0f, -8.8f};  // the hand's: the same, with x as far left as its canister is
 constexpr pl::Vec kHoleAt{0.0f, 3.0f, 24.5f};          // between the prongs
 constexpr float kTipOut = 5.0f;                        // each prong's emitter ends this far to its side
@@ -398,8 +399,11 @@ constexpr pl::Vec kLights[2] = {{13.7f, 6.3f, -2.7f}, {9.3f, 4.2f, -3.9f}};  // 
 constexpr float kBayY = 0.6f, kBays[3] = {2.0f, -1.5f, -5.0f};  // the canister's bays, the front one first
 
 // What the front of the gun shows: a black hole pinned between the prongs by a beam from each. The
-// hole leaves with a shot; a new one grows when a cell is there for it.
+// hole leaves with a shot; a new one grows when a cell is there for it. The prongs turn round it:
+// slowly while it is there, fast while the orb is out, wildly as it collapses, not at all when empty.
 struct Front {
+  float angle = 0.0f;      // how far the prongs have turned, radians
+  float speed = 1.0f;      // how fast they turn, 1 = at rest with a hole
   float hole60 = 100.0f;   // a hole has been there for this long (0: none)
   float line = 0.0f;       // 1: this gun's orb collapses, and the emitters burn
   float reload60 = 0.0f;   // a reload is under way for this long
@@ -407,6 +411,8 @@ struct Front {
   float clock60 = 0.0f;    // when it was last looked at
 };
 inline Front g_front;
+constexpr float kSpin = 0.022f;  // radians per 60th of a second at speed 1: once round in about 5 seconds
+constexpr float kSpinOut = 6.0f, kSpinCollapse = 14.0f;  // the speeds with the orb out, and as it collapses
 constexpr float kReloadLift = 9.0f;   // in the view's units
 constexpr float kLiftEnd60 = 114.0f;  // the new canister is almost in: it comes down, or the sleeve's open end would show
 
@@ -418,6 +424,9 @@ inline void TickFront(Front& r, float clock60, const Orb* mine, int cells, bool 
   r.lift = std::clamp(r.lift + (reloading && r.reload60 < kLiftEnd60 ? dt / 30.0f : -dt / 26.0f), 0.0f, 1.0f);
   const bool burns = mine && mine->state == kCollapse;
   r.line = std::clamp(r.line + (burns ? dt / 9.0f : -dt / 30.0f), 0.0f, 1.0f);
+  const float want = burns ? kSpinCollapse : mine ? kSpinOut : cells > 0 && !reloading ? 1.0f : 0.0f;
+  r.speed += (want - r.speed) * std::min(1.0f, dt * 0.07f);  // it takes a moment to get there
+  r.angle = std::fmod(r.angle + kSpin * r.speed * dt, 6.2831853f);
 }
 
 inline void Reset() {

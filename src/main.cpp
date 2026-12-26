@@ -11927,7 +11927,7 @@ REXCVAR_DEFINE_DOUBLE(pd_psg_pull_time, 1.2, "PerfectDark", "PSG: how long a col
 REXCVAR_DEFINE_INT32(pd_psg_pull_radius, 500, "PerfectDark", "PSG: how far a collapse drags from, units");
 REXCVAR_DEFINE_INT32(pd_psg_pull_speed, 700, "PerfectDark", "PSG: how fast a collapse drags at its centre, units a second");
 REXCVAR_DEFINE_INT32(pd_psg_pull_edge, 150, "PerfectDark", "PSG: how fast a collapse drags at its edge, units a second");
-REXCVAR_DEFINE_DOUBLE(pd_psg_burst, 6.0, "PerfectDark", "PSG: the burst's damage at its centre, nothing at its edge (8 = full health)");
+REXCVAR_DEFINE_DOUBLE(pd_psg_burst, 8.0, "PerfectDark", "PSG: the burst's damage to everyone in its radius (8 or more kills, shield or not)");
 REXCVAR_DEFINE_INT32(pd_psg_burst_radius, 250, "PerfectDark", "PSG: how far the burst reaches, units");
 REXCVAR_DEFINE_INT32(pd_psg_clip, 3, "PerfectDark", "PSG: its clip, cells");
 REXCVAR_DEFINE_INT32(pd_psg_max_ammo, 9, "PerfectDark", "PSG: the most cells a player carries, the clip's included");
@@ -12268,7 +12268,9 @@ void PdPsgBurst(PPCContext& ctx, uint8_t* base, const std::string& owner, pd::pl
     // A Warden's barrier stops a part of it, as of any blast from the front.
     const float stops = damage * float(pd::riposte::g_rules.blast) / 100.0f;
     if (stops > 0.0f && PdRiposteStops(base, PdGeminiNumber(base, owner), n, at, stops)) damage -= stops;
-    PdPsgHurt(ctx, base, who, damage, owner);
+    // From full health up it kills, whatever shield they have (a barrier's part is off already).
+    if (damage >= ps::kKills) PdDartHurt(ctx, base, who, 1000.0f, owner, ps::kWeapon);
+    else PdPsgHurt(ctx, base, who, damage, owner);
   }
 }
 
@@ -12567,6 +12569,19 @@ void PsgPoseGun(uint8_t* base, uint32_t player) {
   for (uint32_t j = 0; lift > 0.0f && j < uint32_t(pl::LoadS16(base, def + kDefNumMatrices)); ++j) {
     RicoStoreVec(base, matrices + j * 64 + 48, RicoLoadVec(base, matrices + j * 64 + 48) + rico::Vec{0.0f, lift, 0.0f});
   }
+  // The prongs: the body's own matrix, turned round the line that runs forward through the hole.
+  rico::Vec body[4];
+  for (uint32_t r = 0; r < 4; ++r) body[r] = RicoLoadVec(base, matrices + ps::kBodyJoint * 64 + r * 16);
+  const float c = std::cos(ps::g_front.angle), s = std::sin(ps::g_front.angle);
+  const rico::Vec across = body[0] * c + body[1] * s, up = body[1] * c - body[0] * s;  // the mesh's x and y, turned
+  const uint32_t rotor = matrices + ps::kRotorJoint * 64;
+  RicoStoreVec(base, rotor, across);
+  RicoStoreVec(base, rotor + 16, up);
+  RicoStoreVec(base, rotor + 32, body[2]);
+  // Where the joint itself goes, so that the hole's place stays where it is.
+  const pl::Vec o = ps::kRotorOrigin, mid = ps::kHoleAt, from = ps::kBodyOrigin;
+  RicoStoreVec(base, rotor + 48, body[3] + (body[0] * (mid.x - from.x) + body[1] * (mid.y - from.y) + body[2] * (o.z - from.z) +
+                                            across * (o.x - mid.x) + up * (o.y - mid.y)) * 10.0f);
 }
 
 // Whether a part of the gun in the hands is shown (the reload hides and shows its canisters).
@@ -12644,8 +12659,9 @@ uint32_t PdPsgGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   const ps::Front& front = ps::g_front;
   const uint32_t rgb = ps::g_look.colour, shape = uint32_t(clock / 3.0f);
   const rico::Vec mid = on_joint(psg_gun.body, ps::kBodyOrigin, ps::kHoleAt);
-  const rico::Vec tip[2] = {on_joint(psg_gun.body, ps::kBodyOrigin, {ps::kHoleAt.x + ps::kTipOut, ps::kHoleAt.y, ps::kHoleAt.z}),
-                            on_joint(psg_gun.body, ps::kBodyOrigin, {ps::kHoleAt.x - ps::kTipOut, ps::kHoleAt.y, ps::kHoleAt.z})};
+  const float out_x = ps::kTipOut * std::cos(front.angle), out_y = ps::kTipOut * std::sin(front.angle);  // they turn with the prongs
+  const rico::Vec tip[2] = {on_joint(psg_gun.body, ps::kBodyOrigin, {ps::kHoleAt.x + out_x, ps::kHoleAt.y + out_y, ps::kHoleAt.z}),
+                            on_joint(psg_gun.body, ps::kBodyOrigin, {ps::kHoleAt.x - out_x, ps::kHoleAt.y - out_y, ps::kHoleAt.z})};
   const auto bolt = [&](rico::Vec from, rico::Vec to, int k, float rough, uint32_t which) {
     return DartLightning([&](float t) { return from + (to - from) * t; }, 7, k, 2, 0.25f * unit, rough * unit, shape + which);
   };
@@ -13551,7 +13567,8 @@ std::vector<ShredQuad> FenceNodeShape(rico::Vec foot, rico::Vec way, rico::Vec c
 }
 
 // A fence, `strong` 1 as it stands (more when it is touched or overloads, less as it dies): the beam
-// between two antennas. A steady glow, arcs that wind round it, and sparks that run along it.
+// between two antennas. A steady glow, one thick arc and one thin one along it, and sparks that run
+// from end to end. (Kept to a few pieces: a match can have many of these.)
 uint32_t FenceDraw(PPCContext& ctx, uint8_t* base, uint32_t gdl, const DartTextures& lights, rico::Vec camera, const pd::fence::Fence& f,
                    float strong, float clock) {
   const uint32_t rgb = f.against_us ? pd::fence::g_look.against : pd::fence::g_look.own;
@@ -13559,16 +13576,16 @@ uint32_t FenceDraw(PPCContext& ctx, uint8_t* base, uint32_t gdl, const DartTextu
   const rico::Vec a = FenceVec(f.a), b = a + (FenceVec(f.b) - a) * grown;
   const auto on = [&](float t) { return a + (b - a) * t; };
   const uint32_t shape = f.seed + uint32_t(clock / 4.0f);  // a new shape 15 times a second
-  const int points = std::clamp(int(rico::Length(b - a) / 22.0f), 4, 26);
+  const int points = std::clamp(int(rico::Length(b - a) / 32.0f), 4, 18);
   const float beat = 0.9f + 0.1f * std::sin(clock * 0.4f + float(f.seed % 7u));
   std::vector<std::vector<rico::Vec>> main, thin;
-  for (int k = 0; k < 2; ++k) main.push_back(DartLightning(on, points, k, 2, 3.0f, 16.0f, shape + 77u * uint32_t(k)));
-  for (int k = 0; k < 2; ++k) thin.push_back(DartLightning(on, points, k, 2, 8.0f, 40.0f, shape + 200u * uint32_t(k + 1)));
+  main.push_back(DartLightning(on, points, 0, 1, 3.0f, 16.0f, shape));
+  thin.push_back(DartLightning(on, points, 0, 1, 8.0f, 40.0f, shape + 200u));
   gdl = DartBeams(ctx, base, gdl, lights.beam, camera, {{on(0.0f), on(0.5f), on(1.0f)}}, rgb, 2.6f * beat * std::min(2.0f, strong), std::min(1.0f, 0.55f * strong));
   gdl = DartBeams(ctx, base, gdl, lights.beam, camera, main, rgb, 1.5f * std::min(2.0f, strong), std::min(1.0f, 0.95f * strong));
   gdl = DartBeams(ctx, base, gdl, lights.beam, camera, thin, rgb, 0.7f * std::min(2.0f, strong), std::min(1.0f, 0.7f * strong));
   std::vector<ShredQuad> sparks;
-  for (int k = 0; k < 3; ++k) sparks.push_back(DartBillboard(on(std::fmod(clock * 0.022f + float(k) / 3.0f, 1.0f)), camera, 11.0f * std::min(2.0f, strong), clock * 0.1f));
+  for (int k = 0; k < 2; ++k) sparks.push_back(DartBillboard(on(std::fmod(clock * 0.022f + float(k) / 2.0f, 1.0f)), camera, 11.0f * std::min(2.0f, strong), clock * 0.1f));
   return DartDraw(ctx, base, gdl, lights.spark, DartColour(rgb, std::min(1.0f, 0.8f * strong)), sparks);
 }
 

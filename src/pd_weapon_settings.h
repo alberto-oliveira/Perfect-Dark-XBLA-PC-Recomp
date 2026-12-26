@@ -412,7 +412,7 @@ inline const std::vector<Section>& Sections() {
            {"pd_psg_pull_radius", "How far a collapse drags from, units. Walls protect.", true, {"Collapse: pull radius", 1, 5000, 25, ""}},
            {"pd_psg_pull_speed", "How fast a collapse drags at its centre, units a second (a player runs at about 450).", true, {"Collapse: pull, centre", 0, 3000, 25, ""}},
            {"pd_psg_pull_edge", "How fast a collapse drags at its edge, units a second.", true, {"Collapse: pull, edge", 0, 3000, 25, ""}},
-           {"pd_psg_burst", "The burst's damage at its centre, nothing at its edge (8 = full health).", true, {"Burst: damage", 0, 100, 0.5, ""}},
+           {"pd_psg_burst", "The burst's damage to everyone in its radius (8 or more kills, shield or not).", true, {"Burst: damage", 0, 100, 0.5, ""}},
            {"pd_psg_burst_radius", "How far the burst reaches, units.", true, {"Burst: radius", 1, 5000, 10, ""}},
            {"pd_psg_clip", "Its clip, cells: an orb each.", true, {"Clip", 1, 100, 1, ""}},
            {"pd_psg_max_ammo", "The most cells a player carries, the clip's included.", true, {"Most cells", 1, 1000, 1, ""}},
