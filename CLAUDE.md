@@ -224,6 +224,16 @@ This file describes the workflow for perfect dark modding using Claude Code. Som
 - That PC has 6 GB of RAM: 2 copies, 3 build jobs, no build or bake while copies run.
 - Before a run, Claude checks the `perfect_dark` processes' start times and closes only its own copies (the main clone shares the addresses).
 
+## PSG and Thunder Fence (2026-12-26)
+
+- Plan: `docs/plans/psg.md` (both weapons; the fence's results go to `docs/plans/thunder-fence.md`), branches `psg` (from `dev`) and `thunder-fence` (from `psg`), worked on in the second PC's clone `D:\Workspace\git\pd` (test clients `D:\Workspace\pd-clients\pd-client`, `pd-client-2`). Two PRs to `dev`, the PSG's first.
+- PSG (Portable Singularity Generator, the name after Turok 3's): hold to send an orb, let go to stop it, press again to call it back; 2nd function Collapse, a black hole that pulls everyone in, its owner too, then bursts. Look: a gyroscope, on the Reaper's skeleton.
+- Thunder Fence: nodes that join into an electric fence that stops enemies only and lets shots through; 2nd function Overload, lightning along the fences that jumps between enemies. Look: a Tesla launcher, on the Devastator's skeleton.
+- Weapon design is judged on two things (2026-12-26): it explains itself through use, without reading anything, and it offers something new.
+- Same testing rules as the Charge Dart Rifle: Claude builds, runs test copies and scripted scenarios without asking, commits each step once its scripted test passes, and goes through the steps without waiting for me. My hands-on comes at the end, before cleanup and the PRs.
+- That PC has 6 GB of RAM: 2 copies, 3 build jobs, no build or bake while copies run.
+- Before a run, Claude checks the `perfect_dark` processes' start times and closes only its own copies (I may be playing).
+
 ## Ground-rules
 
 - While this project has been forked from another repository, this project is personal and UNDER NO CIRCUMSTANCES you should do anything that affects the project it has been forked from
