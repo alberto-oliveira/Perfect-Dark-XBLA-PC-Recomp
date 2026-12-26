@@ -88,7 +88,7 @@ Its plan is written and leaves numbers for this weapon. I take them, except the 
 | Explosion row | 19 | 15 |
 | Ammo type | 0x10 | 0x19 |
 | Texts | 0x4CD0-0x4CD3 | **0x4CC4-0x4CC7** |
-| Third-person model number | 0x1BB | 0x1BC |
+| Third-person model number | 0x1B0 | 0x1A7 (0x1BB and 0x1BC are past the end of the game's table) |
 | Rules blob | SCRP | PLSR |
 
 - **Why other texts:** it offered 0x4CD4-0x4CD7, but those are the labels "PROXY", "TIMED", "REMOTE" and "AUTOGUN", which the K7's threat detector shows. Mine are descriptions of solo gadgets.

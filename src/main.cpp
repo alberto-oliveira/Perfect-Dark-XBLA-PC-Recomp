@@ -14,6 +14,7 @@
 #include "pd_riposte.h"         // the Riposte
 #include "pd_psg.h"             // the PSG
 #include "pd_fence.h"           // the Thunder Fence
+#include "pd_pulsar.h"          // the orb launcher
 #include "pd_slow.h"            // the Slow Gun
 #include "pd_chameleon.h"       // the Chameleon
 #include "pd_swap.h"            // the Swap Mine
@@ -2171,7 +2172,21 @@ void RicoSparks(PPCContext& ctx, uint8_t* base, rico::Vec at, rico::Vec dir, ric
 
 int PdPlaySoundAt(PPCContext& ctx, uint8_t* base, uint16_t sound, const pd::player::Vec& at);
 
+// TEMP_SHRED: debug settings and logs (from tools/debug-bank/shredder.cpp).
+REXCVAR_DEFINE_BOOL(pd_temp_shred_log, false, "PerfectDark", "TEMP_SHRED: log every shot, bounce, split and hit");
+static float shred_move_ms = 0.0f, shred_draw_ms = 0.0f;  // the longest a frame's work on the bolts took
+struct ShredTimer {
+  float& most;
+  std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+  explicit ShredTimer(float& m) : most(m) {}
+  ~ShredTimer() {
+    most = std::max(most, std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count());
+  }
+};
+
 namespace {
+bool ShredLog() { return REXCVAR_GET(pd_temp_shred_log); }  // TEMP_SHRED
+
 // Finds the next surface of `b`, which flies from `start` along b.dir: fills to_go, wall,
 // normal and room. `room` = the room `start` is in (-1 = look it up). First as the game's
 // bullets do (the visible walls, floors and ceilings), else the collision geometry; then a
@@ -2228,6 +2243,8 @@ void ShredLaunch(const pd::shredder::Launch& l, bool deals_damage, uint32_t shoo
   b.function = l.function;
   b.splits = l.function == sh::kScatter;
   b.most_bounces = sh::g_rules.bounces;
+  b.damage = sh::g_rules.damage;
+  b.loss = sh::g_rules.loss;
   b.deals_damage = deals_damage;
   b.shooter = shooter_prop;
   b.pos = l.muzzle;
@@ -2239,6 +2256,11 @@ void ShredLaunch(const pd::shredder::Launch& l, bool deals_damage, uint32_t shoo
   b.wall = l.wall;
   b.normal = l.normal;
   b.room = l.room;
+  b.shot = sh::g_next_shot++;  // TEMP_SHRED
+  if (ShredLog()) {
+    REXLOG_INFO("[shred] {} fired {} (function {}): from {:.0f} {:.0f} {:.0f} to {:.0f} {:.0f} {:.0f}, {}, room {}", l.from, l.number, l.function,
+                l.muzzle.x, l.muzzle.y, l.muzzle.z, l.at.x, l.at.y, l.at.z, l.wall ? "a surface" : "no surface", l.room);
+  }
   sh::g_bolts.push_back(std::move(b));
 }
 
@@ -2260,8 +2282,8 @@ void ShredDamage(PPCContext& ctx, uint8_t* base, const pd::shredder::Bolt& b, ui
   namespace sh = pd::shredder;
   const RicoScratch s(ctx);
   RicoStoreVec(base, s.from, b.dir);
-  const uint8_t function = b.shard ? sh::kScatter : sh::kRicochet;
-  pd::player::StoreU32(base, s.to, (uint32_t(sh::kWeapon) << 24) | function);  // gset {weapon, 0, 0, function}
+  const uint8_t function = b.weapon != sh::kWeapon ? b.function : b.shard ? sh::kScatter : sh::kRicochet;
+  pd::player::StoreU32(base, s.to, (uint32_t(b.weapon) << 24) | function);  // gset {weapon, 0, 0, function}
   PPCContext call = ctx;
   call.r1.u64 = s.Stack();
   call.r3.u64 = chr;
@@ -2334,9 +2356,13 @@ void ShredContact(PPCContext& ctx, uint8_t* base, pd::shredder::Bolt& b, std::ve
   RicoSparks(ctx, base, b.pos, came, b.normal);
   const float strength = b.splits ? 0.8f : b.energy;
   sh::AddWave(b.pos, b.normal, (b.shard ? sh::kWaveSizeShard : sh::kWaveSize) * (0.45f + 0.55f * strength),
-              0.35f + 0.65f * strength);
+              0.35f + 0.65f * strength, b.skin);
   if (!b.shard || shred_shard_sounds++ < sh::kShardSoundsMost) {
     PdPlaySoundAt(ctx, base, b.shard ? sh::kSoundShard : sh::kSoundRicochet, {b.pos.x, b.pos.y, b.pos.z});
+  }
+  if (ShredLog()) {
+    REXLOG_INFO("[shred] shot {}{} surface {}: at {:.0f} {:.0f} {:.0f}, normal {:.2f} {:.2f} {:.2f}, energy {:.3f}", b.shot,
+                b.shard ? " (shard)" : "", b.bounce, b.pos.x, b.pos.y, b.pos.z, b.normal.x, b.normal.y, b.normal.z, b.energy);
   }
   const rico::Vec out = rico::Reflect(came, b.normal);
   const rico::Vec start = b.pos + b.normal * rico::kOffWall;
@@ -2346,9 +2372,12 @@ void ShredContact(PPCContext& ctx, uint8_t* base, pd::shredder::Bolt& b, std::ve
     for (int i = 0; i < sh::g_rules.shards && sh::g_bolts.size() + born.size() < sh::kBoltsMost; ++i) {
       sh::Bolt s;
       s.shard = true;
+      s.shot = b.shot;  // TEMP_SHRED
       s.deals_damage = b.deals_damage;
       s.shooter = b.shooter;
       s.most_bounces = sh::g_rules.shard_bounces;
+      s.damage = sh::g_rules.shard_damage;
+      s.loss = sh::g_rules.shard_loss;
       s.dir = sh::ShardDirection(out, b.normal, i, sh::g_rules.shards);
       ShredNextSurface(ctx, base, s, start, room);
       s.path.push_back(start);
@@ -2361,7 +2390,7 @@ void ShredContact(PPCContext& ctx, uint8_t* base, pd::shredder::Bolt& b, std::ve
     return;
   }
   ++b.bounce;
-  b.energy = sh::Energy(b.shard ? sh::g_rules.shard_loss : sh::g_rules.loss, b.bounce);
+  b.energy = sh::Energy(b.loss, b.bounce);
   b.dir = out;
   b.path.push_back(b.pos);
   ShredNextSurface(ctx, base, b, start, room);
@@ -2381,6 +2410,10 @@ void ShredMove(PPCContext& ctx, uint8_t* base, pd::shredder::Bolt& b, float step
       if (victim) {
         b.pos = b.pos + (next - b.pos) * along;
         b.ended = true;
+        if (ShredLog()) {
+          REXLOG_INFO("[shred] shot {}{} (weapon {:#x}) hits chr {:08X} after {} bounces: damage {:.2f}{}", b.shot, b.shard ? " (shard)" : "",
+                      b.weapon, victim, b.bounce, sh::DamageOf(b), b.deals_damage ? "" : " (dealt by the shooter's PC)");
+        }
         if (b.deals_damage) ShredDamage(ctx, base, b, victim);
         return;
       }
@@ -2398,6 +2431,9 @@ void ShredMove(PPCContext& ctx, uint8_t* base, pd::shredder::Bolt& b, float step
 }
 }  // namespace
 
+float PdPulsarSlow();  // TEMP_PULSAR
+REXCVAR_DECLARE(bool, pd_temp_pulsar_log);
+
 // Once a level frame, from the player input step (game logic, before the render): the bolts
 // move, the waves grow.
 void PdShredTick(PPCContext& ctx, uint8_t* base) {
@@ -2409,8 +2445,35 @@ void PdShredTick(PPCContext& ctx, uint8_t* base) {
   if (frame < ticked_frame) sh::Reset();  // another match
   ticked_frame = frame;
   // The frame's real time, in 60ths of a second (the tick's own clock can be slowed by Chronos).
-  const float dt60 = std::min(pd::phantom::g_dt60, 10.0f);
+  const float dt60 = std::min(pd::phantom::g_dt60, 10.0f) * PdPulsarSlow();
   shred_shard_sounds = 0;
+  if (ShredLog() || REXCVAR_GET(pd_temp_pulsar_log)) {  // TEMP_SHRED: this PC's player's health and shield, in damage, when they change
+    static float last = -1.0f;
+    const uint32_t player = pl::Player(base, 0), prop = pl::PropOf(base, player), chr = ChrOfProp(base, prop);
+    const float now = pl::LoadF32(base, player + pd::gemini::kPlayerHealth) * pd::gemini::kFullHealth +
+                      (chr ? pl::LoadF32(base, chr + pd::gemini::kChrShield) : 0.0f);
+    if (std::abs(now - last) > 0.005f) REXLOG_INFO("[shred] my health {:.2f} -> {:.2f}", last, now);
+    last = now;
+    static int32_t last_shells = -1;
+    const int32_t shells = int32_t(pl::LoadU32(base, player + pd::custom::kPlayerHands + sh::kHandLoadedAmmo));
+    if (shells != last_shells) REXLOG_INFO("[shred] clip {} -> {} (weapon {:#x})", last_shells, shells, base[player + rico::kPlayerWeapon]);
+    last_shells = shells;
+    // The slowest frame while bolts fly, and the most time their own code took in one frame.
+    static float slowest = 0.0f, since = 0.0f;
+    static size_t most = 0;
+    if (!sh::g_bolts.empty()) {
+      slowest = std::max(slowest, pd::phantom::g_dt60);
+      most = std::max(most, sh::g_bolts.size());
+    }
+    since += pd::phantom::g_dt60;
+    if (most && (sh::g_bolts.empty() || since > 120.0f)) {
+      REXLOG_INFO("[shred] {}: at most {} at once, slowest frame {:.2f} (60ths), moving them {:.2f} ms, drawing them {:.2f} ms",
+                  sh::g_bolts.empty() ? "all bolts gone" : "bolts flying", most, slowest, shred_move_ms, shred_draw_ms);
+      slowest = since = shred_move_ms = shred_draw_ms = 0.0f;
+      most = 0;
+    }
+  }
+  const ShredTimer timer(shred_move_ms);  // TEMP_SHRED
   std::vector<sh::Bolt> born;
   for (sh::Bolt& b : sh::g_bolts) {
     if (!b.shard && !b.heard) {  // here, not in ShredLaunch: a message has no game context to play it with
@@ -2612,6 +2675,25 @@ ShredTextures ShredTexturesFor(uint8_t* base) {
   const bool cyclone = sh::g_look == 0 || !slots.count(own);
   return {cyclone ? beams + 12 : make(0, beams + 48, own), make(1, glow, sh::kTexRing), glow};
 }
+// The same for the orb launcher's shards, which are made like the Shredder's: `skin` 1 = yellow, 2 =
+// green (Bolt::skin; pd_pulsar.h).
+ShredTextures ShredSkinTextures(uint8_t* base, uint8_t skin) {
+  namespace pl = pd::player;
+  const ShredTextures plain = ShredTexturesFor(base);
+  static uint32_t configs = 0;
+  if (!configs) configs = rex::system::kernel_state()->memory()->SystemHeapAlloc(4 * 12);
+  const uint32_t beams = pl::LoadU32(base, 0x826499A8);
+  if (skin < 1 || skin > 2 || !configs || !plain.bolt) return plain;
+  const auto& slots = pd::fileoverride::Get().texture_slots;
+  const uint32_t bolt = pd::pulsar::kTexBolt[skin - 1], ring = pd::pulsar::kTexRing[skin - 1];
+  if (!slots.count(bolt) || !slots.count(ring)) return plain;  // without our files: the Shredder's
+  const uint32_t at = configs + (skin - 1) * 24;
+  std::memcpy(base + at, base + beams + 48, 12);
+  std::memcpy(base + at + 12, base + plain.glow, 12);
+  pl::StoreU32(base, at, bolt);
+  pl::StoreU32(base, at + 12, ring);
+  return {at, at + 12, plain.glow};
+}
 
 // Asks the game for the textures of a Shredder's shot (they load as anything else's; asking for
 // a loaded one does nothing).
@@ -2637,10 +2719,19 @@ uint32_t PdShredRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   // Holding the gun is enough to load its textures: they are there for the first shot.
   const uint32_t player = pl::LoadU32(base, pl::kGVars + 1188);
   const bool held = player && base[player + rico::kPlayerWeapon] == sh::kWeapon;
-  if (!held && sh::g_bolts.empty() && sh::g_waves.empty()) return gdl;
-  const ShredTextures textures = ShredTexturesFor(base);
-  if (!textures.bolt) return gdl;
-  ShredWantTextures(ctx, base, textures);
+  const bool orbs = (player && base[player + rico::kPlayerWeapon] == pd::pulsar::kWeapon) || !pd::pulsar::g_orbs.empty();
+  if (!held && !orbs && sh::g_bolts.empty() && sh::g_waves.empty()) return gdl;
+  const ShredTimer timer(shred_draw_ms);  // TEMP_SHRED
+  ShredTextures skins[3];
+  for (uint8_t i = 0; i < 3; ++i) {
+    skins[i] = ShredSkinTextures(base, i);
+    if (!skins[i].bolt) return gdl;
+    // The Shredder's always, as before; the orb launcher's when they can be needed.
+    if (i == 0 || orbs || std::any_of(sh::g_waves.begin(), sh::g_waves.end(), [&](const sh::Wave& w) { return w.skin == i; }) ||
+        std::any_of(sh::g_bolts.begin(), sh::g_bolts.end(), [&](const sh::Bolt& b) { return b.skin == i; })) {
+      ShredWantTextures(ctx, base, skins[i]);
+    }
+  }
   const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
 
   std::vector<ShredQuad> quads;
@@ -2660,7 +2751,7 @@ uint32_t PdShredRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
       q.s[i] = float(i & 1);
       q.t[i] = float(i >> 1);
     }
-    gdl = ShredDrawQuads(ctx, base, gdl, textures.ring, ShredColour(w.strength * (1.0f - age * age)), {q});
+    gdl = ShredDrawQuads(ctx, base, gdl, skins[w.skin].ring, ShredColour(w.strength * (1.0f - age * age)), {q});
   }
 
   for (const sh::Bolt& b : sh::g_bolts) {
@@ -2706,7 +2797,7 @@ uint32_t PdShredRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
       gone += shown;
       to = b.path[i];
     }
-    gdl = ShredDrawQuads(ctx, base, gdl, textures.bolt, ShredColour(alpha), quads);
+    gdl = ShredDrawQuads(ctx, base, gdl, skins[b.skin].bolt, ShredColour(alpha), quads);
     // A round glow at the head, facing the camera, for whoever looks along the bolt's way: from
     // behind or from the front the flat comet is only a line. From the side it isn't there. Not
     // right in front of the eye.
@@ -2726,7 +2817,7 @@ uint32_t PdShredRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
       q.s[i] = float(i & 1);
       q.t[i] = float(i >> 1);
     }
-    gdl = ShredDrawQuads(ctx, base, gdl, textures.glow, ShredColour(alpha * shown), {q});
+    gdl = ShredDrawQuads(ctx, base, gdl, skins[b.skin].glow, b.skin ? pd::pulsar::kColour[b.skin - 1] << 8 | (ShredColour(alpha * shown) & 0xFF) : ShredColour(alpha * shown), {q});
   }
   return gdl;
 }
@@ -2771,6 +2862,7 @@ void PdSlowNoteGun(const uint8_t* base);
 uint32_t PdRiposteRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdPsgRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdFenceRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
+uint32_t PdPulsarRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 
 // The player's render (sub_820FC6E0) just after the crossbow bolt trails, before the gun
 // (0x820FC7A4; r3 = the display list): what the custom weapons draw in the world is drawn into
@@ -2784,6 +2876,7 @@ uint32_t PdRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   gdl = PdRiposteRender(ctx, base, gdl);
   gdl = PdPsgRender(ctx, base, gdl);
   gdl = PdFenceRender(ctx, base, gdl);
+  gdl = PdPulsarRender(ctx, base, gdl);
   return PdGeminiRender(ctx, base, gdl);
 }
 
@@ -3589,11 +3682,18 @@ void PdDartBotShot(PPCContext& ctx, uint8_t* base, uint32_t chr, pd::player::Vec
 void PdPsgBotShot(PPCContext& ctx, uint8_t* base, uint32_t chr, pd::player::Vec from, pd::player::Vec to);
 void PdFenceBotShot(PPCContext& ctx, uint8_t* base, uint32_t chr, pd::player::Vec from, pd::player::Vec to);
 void PdFenceNoteBotShot(uint8_t* base, uint32_t chr, const pd::player::Vec& from, const pd::player::Vec& to);
+void PdPulsarBotShot(PPCContext& ctx, uint8_t* base, uint32_t chr, pd::player::Vec from, pd::player::Vec to);
+void PdPulsarNoteBotShot(const uint8_t* base, uint32_t chr, const pd::player::Vec& from, const pd::player::Vec& to);
 void PdBotShot(PPCContext& ctx, uint8_t* base, uint32_t sp, uint32_t chr) {
   namespace pl = pd::player;
   namespace netplay = rex::kernel::xam::netplay;
   if (!pd::chr::IsBot(base, chr)) return;
   const uint8_t weapon = base[sp + 144];
+  if (weapon == pd::pulsar::kWeapon) {  // its orbs: the host launches them
+    if (!netplay::IsJoinedSession()) PdPulsarBotShot(ctx, base, chr, pl::LoadVec(base, sp + 152), pl::LoadVec(base, sp + 200));
+    return;
+  }
+  if (weapon != pd::fence::kWeapon) PdPulsarNoteBotShot(base, chr, pl::LoadVec(base, sp + 152), pl::LoadVec(base, sp + 200));
   if (weapon != pd::fence::kWeapon) PdFenceNoteBotShot(base, chr, pl::LoadVec(base, sp + 152), pl::LoadVec(base, sp + 200));
   if (weapon == pd::fence::kWeapon && !netplay::IsJoinedSession()) {
     PdFenceBotShot(ctx, base, chr, pl::LoadVec(base, sp + 152), pl::LoadVec(base, sp + 200));
@@ -6941,6 +7041,17 @@ void PdCustomInstall(uint8_t* base) {
                              : 0,
                          psg_alloc);
     REXLOG_INFO("[fence] functions: Node {:08X}, Overload {:08X}", fe::g_func_node, fe::g_func_overload);
+    // The orb launcher, made in the same way on the RC-P120 (pd_pulsar.h).
+    namespace pu = pd::pulsar;
+    const int pulsar_index = pd::custom::IndexOf(pu::kWeapon);
+    pd::psg::InstallFunctions(base, pd::custom::kWeapons, pu::kWeapon, pu::kRcp120, pu::kTextTimed, pu::kTextProximity,
+                              &pu::g_func_timed, &pu::g_func_proximity, psg_alloc);
+    pd::psg::InstallAmmo(base, pd::custom::kWeapons, pu::kWeapon, pu::kRcp120, pu::kAmmoType,
+                         pulsar_index >= 0 && pd::custom::g_entries
+                             ? pd::custom::g_entries + uint32_t(pulsar_index) * pd::weapons::kWeaponEntrySize
+                             : 0,
+                         psg_alloc);
+    REXLOG_INFO("[pulsar] functions: Timed {:08X}, Proximity {:08X}", pu::g_func_timed, pu::g_func_proximity);
   }
   REXLOG_INFO("[shred] functions: Ricochet {:08X}, Scatter {:08X}", pd::shredder::g_func_ricochet,
               pd::shredder::g_func_scatter);
@@ -7016,6 +7127,7 @@ void PdCustomInstall(uint8_t* base) {
     pd::swap::g_ammo_names = pd::dart::AddAmmoName(base, alloc, pd::swap::g_ammo_names);
     pd::swap::g_ammo_names = pd::psg::AddAmmoName(base, alloc, pd::swap::g_ammo_names, pd::psg::kAmmoType, pd::psg::kTextCells);
     pd::swap::g_ammo_names = pd::psg::AddAmmoName(base, alloc, pd::swap::g_ammo_names, pd::fence::kAmmoType, pd::fence::kTextNodes);
+    pd::swap::g_ammo_names = pd::psg::AddAmmoName(base, alloc, pd::swap::g_ammo_names, pd::pulsar::kAmmoType, pd::pulsar::kTextOrbs);
   }
   for (int i = 0; i < pd::custom::kCount; ++i) {
     const pd::tuning::Weapon& t = pd::tuning::g_weapons[i];
@@ -7047,6 +7159,7 @@ void PdTuningFrame(uint8_t* base) {
   set(pd::riposte::kWeapon, 100, pd::riposte::g_rules.fire_rate, pd::riposte::g_rules.clip);  // the same
   set(pd::psg::kWeapon, 100, 100, pd::psg::g_rules.clip);  // it never fires a shot: only its clip
   set(pd::fence::kWeapon, 100, 100, pd::fence::g_rules.clip);  // the same
+  set(pd::pulsar::kWeapon, 100, 100, pd::pulsar::g_rules.clip);  // the same
   if (pd::custom::g_installed) tuning::Apply(base);
 }
 
@@ -13785,6 +13898,489 @@ uint32_t PdFenceRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   return gdl;
 }
 
+// ---- The orb launcher, working name "Pulsar" (pd_pulsar.h) -----------------------------------------------
+REXCVAR_DEFINE_INT32(pd_pulsar_speed, 1500, "PerfectDark", "Pulsar: how fast an orb is launched, units a second");
+REXCVAR_DEFINE_DOUBLE(pd_pulsar_floats, 1.0, "PerfectDark", "Pulsar: how long an orb falls and bounces before it floats, seconds");
+REXCVAR_DEFINE_DOUBLE(pd_pulsar_touch, 0.5, "PerfectDark", "Pulsar: the damage of an orb that bounces off someone (8 = full health)");
+REXCVAR_DEFINE_BOOL(pd_pulsar_shootable, true, "PerfectDark", "Pulsar: any shot that hits an orb sets it off");
+REXCVAR_DEFINE_DOUBLE(pd_pulsar_fuse, 2.5, "PerfectDark", "Pulsar: a Timed orb goes off this long after the shot, seconds");
+REXCVAR_DEFINE_INT32(pd_pulsar_sensor, 200, "PerfectDark", "Pulsar: a floating Proximity orb goes off when an enemy is this near, units");
+REXCVAR_DEFINE_DOUBLE(pd_pulsar_delay, 0.3, "PerfectDark", "Pulsar: how long after it noticed them, seconds");
+REXCVAR_DEFINE_INT32(pd_pulsar_most, 3, "PerfectDark", "Pulsar: the most Proximity orbs one player has out; one more sets off the oldest");
+REXCVAR_DEFINE_INT32(pd_pulsar_shards, 16, "PerfectDark", "Pulsar: how many shards an orb bursts into");
+REXCVAR_DEFINE_DOUBLE(pd_pulsar_shard_damage, 1.0, "PerfectDark", "Pulsar: each shard's damage before its first bounce (8 = full health)");
+REXCVAR_DEFINE_INT32(pd_pulsar_shard_loss, 35, "PerfectDark", "Pulsar: the damage each bounce takes from a shard, % of what was left");
+REXCVAR_DEFINE_INT32(pd_pulsar_shard_bounces, 5, "PerfectDark", "Pulsar: how many times a shard bounces");
+REXCVAR_DEFINE_DOUBLE(pd_pulsar_blast, 1.0, "PerfectDark", "Pulsar: the explosion's damage (8 = full health)");
+REXCVAR_DEFINE_INT32(pd_pulsar_blast_reach, 150, "PerfectDark", "Pulsar: how far the explosion reaches, units");
+REXCVAR_DEFINE_DOUBLE(pd_pulsar_wait, 0.8, "PerfectDark", "Pulsar: the time between two shots, seconds");
+REXCVAR_DEFINE_INT32(pd_pulsar_clip, 4, "PerfectDark", "Pulsar: its clip, orbs");
+REXCVAR_DEFINE_INT32(pd_pulsar_max_ammo, 12, "PerfectDark", "Pulsar: the most orbs a player carries, the clip's included");
+REXCVAR_DEFINE_INT32(pd_pulsar_pickup_orbs, 4, "PerfectDark", "Pulsar: orbs in a pickup");
+// TEMP_PULSAR: debug settings.
+REXCVAR_DEFINE_BOOL(pd_temp_pulsar_log, false, "PerfectDark", "TEMP_PULSAR: log every orb's path, what happens to it, and its shards");
+REXCVAR_DEFINE_BOOL(pd_temp_pulsar_hold, false, "PerfectDark", "TEMP_PULSAR: orbs never go off by themselves");
+REXCVAR_DEFINE_INT32(pd_temp_pulsar_slow, 100, "PerfectDark", "TEMP_PULSAR: the shards' speed on this PC, %");
+REXCVAR_DEFINE_STRING(pd_temp_pulsar_at, "", "PerfectDark", "TEMP_PULSAR: x,y,z: this PC's orbs start there, without speed");
+
+float PdPulsarSlow() { return float(REXCVAR_GET(pd_temp_pulsar_slow)) / 100.0f; }  // TEMP_PULSAR
+
+namespace {
+bool PulsarLog() { return REXCVAR_GET(pd_temp_pulsar_log); }  // TEMP_PULSAR
+bool pulsar_hosting = false;
+pd::pulsar::Rules pulsar_sent;
+uint32_t pulsar_poll_frames = 0;
+
+pd::pulsar::Rules PdPulsarOwnRules() {
+  pd::pulsar::Rules r;
+  r.speed = std::clamp(REXCVAR_GET(pd_pulsar_speed), 100, 6000);
+  r.floats = float(std::clamp(REXCVAR_GET(pd_pulsar_floats), 0.1, 60.0));
+  r.touch = float(std::clamp(REXCVAR_GET(pd_pulsar_touch), 0.0, 500.0));
+  r.shootable = REXCVAR_GET(pd_pulsar_shootable) ? 1 : 0;
+  r.fuse = float(std::clamp(REXCVAR_GET(pd_pulsar_fuse), 0.1, 300.0));
+  r.sensor = std::clamp(REXCVAR_GET(pd_pulsar_sensor), 1, 5000);
+  r.delay = float(std::clamp(REXCVAR_GET(pd_pulsar_delay), 0.0, 60.0));
+  r.most = std::clamp(REXCVAR_GET(pd_pulsar_most), 1, 12);
+  r.shards = std::clamp(REXCVAR_GET(pd_pulsar_shards), 0, 48);
+  r.shard_damage = float(std::clamp(REXCVAR_GET(pd_pulsar_shard_damage), 0.0, 500.0));
+  r.shard_loss = std::clamp(REXCVAR_GET(pd_pulsar_shard_loss), 0, 100);
+  r.shard_bounces = std::clamp(REXCVAR_GET(pd_pulsar_shard_bounces), 0, 30);
+  r.blast = float(std::clamp(REXCVAR_GET(pd_pulsar_blast), 0.0, 500.0));
+  r.blast_reach = std::clamp(REXCVAR_GET(pd_pulsar_blast_reach), 1, 5000);
+  r.wait = float(std::clamp(REXCVAR_GET(pd_pulsar_wait), 0.1, 60.0));
+  r.clip = std::clamp(REXCVAR_GET(pd_pulsar_clip), 1, 100);
+  r.carry_most = std::max(r.clip, std::clamp(REXCVAR_GET(pd_pulsar_max_ammo), 1, 1000));
+  r.pickup_orbs = std::clamp(REXCVAR_GET(pd_pulsar_pickup_orbs), 1, 1000);
+  return r;
+}
+void PdPulsarLogRules(const char* who, const pd::pulsar::Rules& r) {
+  REXLOG_INFO("[pulsar] {}: speed {}, floats after {:.2f} s, touch {:.2f}, can be shot {}; fuse {:.2f} s; sensor {}, delay {:.2f} s, most {}; "
+              "{} shards of {:.2f}, loss {}%, {} bounces; blast {:.2f} within {}; wait {:.2f} s, clip {}, carries {}, pickup {}", who, r.speed,
+              r.floats, r.touch, r.shootable, r.fuse, r.sensor, r.delay, r.most, r.shards, r.shard_damage, r.shard_loss, r.shard_bounces,
+              r.blast, r.blast_reach, r.wait, r.clip, r.carry_most, r.pickup_orbs);
+}
+
+// The host sends its rules, a joined PC uses them (as PdPsgRulesFrame).
+void PdPulsarRulesFrame() {
+  namespace netplay = rex::kernel::xam::netplay;
+  namespace pu = pd::pulsar;
+  const pu::Rules own = PdPulsarOwnRules();
+  if (netplay::IsHostingSession()) {
+    if (!pulsar_hosting || own != pulsar_sent) {
+      const std::vector<uint8_t> blob = pu::EncodeBlob(own);
+      netplay::SetHostBlob(pu::kBlobKey, blob.data(), blob.size());
+      PdPulsarLogRules("hosting: rules sent to the joined PCs", own);
+      pulsar_hosting = true;
+      pulsar_sent = own;
+    }
+    pu::g_rules = own;
+    return;
+  }
+  pulsar_hosting = false;
+  if (!netplay::IsJoinedSession()) {
+    pu::g_rules = own;
+    return;
+  }
+  if (++pulsar_poll_frames % 30 != 0) return;
+  netplay::HostBlob blob;
+  pu::Rules host;
+  const bool heard = netplay::LatestHostBlob(pu::kBlobKey, &blob) && pu::DecodeBlob(blob.data, &host);
+  if (host != pu::g_rules) PdPulsarLogRules(heard ? "joined: the host's rules" : "joined: default rules (nothing heard)", host);
+  pu::g_rules = host;
+}
+
+pd::player::Vec PulsarGuest(rico::Vec v) { return {v.x, v.y, v.z}; }
+rico::Vec PulsarVec(const pd::player::Vec& v) { return {v.x, v.y, v.z}; }
+}  // namespace
+
+// Each frame (game thread, PdNoteGameFrame): the rules.
+void PdPulsarFrame(uint8_t* base) {
+  PdPulsarRulesFrame();
+  if (!pd::custom::g_installed) return;
+  pd::pulsar::ApplyCapacity(base);
+  pd::pulsar::InstallBlast(base);
+}
+
+// The player's trigger (0x820F4190, after the Thunder Fence's), as PdPsgTrigger.
+uint32_t PdPulsarTrigger(uint8_t* base, uint32_t trigger) {
+  namespace pu = pd::pulsar;
+  namespace pl = pd::player;
+  const uint32_t player = pl::LoadU32(base, kGVarsCurrentPlayer);
+  if (!player || player != pl::Player(base, 0) || GuestU32(base, kGVarsMpRunning) == 0) return trigger;
+  const uint32_t hand = player + pd::custom::kPlayerHands;
+  if (base[player + pd::custom::kPlayerWeapon] != pu::kWeapon || GuestU32(base, player + kPlayerIsDead) != 0 || pd::dart::HoldsFire()) {
+    pu::g_trigger.was = pu::g_trigger.blocked = true;  // a trigger still held when the gun comes back doesn't count
+    return trigger;
+  }
+  const int orbs = int32_t(pl::LoadU32(base, hand + pd::psg::kHandLoadedAmmo));
+  const bool idle = pl::LoadU32(base, hand + pd::psg::kHandState) == 0;
+  return pu::Press(pu::g_trigger, trigger != 0, orbs, idle) ? 1 : 0;
+}
+
+// A shot of this PC's player (its tracer, PdHookBeamCreate) or, on the host, of a simulant (PdBotShot):
+// the tick looks whether it hit an orb.
+void PdPulsarNoteShot(const uint8_t* base, int n, const pd::player::Vec& from, const pd::player::Vec& to) {
+  namespace pu = pd::pulsar;
+  if (n < 0 || pu::g_orbs.empty() || !pu::g_rules.shootable || pu::g_shots.size() >= 64) return;
+  pu::g_shots.push_back({PulsarVec(from), PulsarVec(to), PdGeminiName(base, n)});
+}
+void PdPulsarNoteBotShot(const uint8_t* base, uint32_t chr, const pd::player::Vec& from, const pd::player::Vec& to) {
+  if (pd::chr::RunsSimulants(base)) PdPulsarNoteShot(base, PdPhantomNumberOfChr(base, chr), from, to);
+}
+
+namespace {
+void PdPulsarSend(PPCContext& ctx, uint8_t* base, pd::pulsar::Message m) {
+  namespace pu = pd::pulsar;
+  m.from = PdGeminiName(base, 0);
+  m.number = pu::g_next_message++;
+  if (m.kind == pu::kFired) m.id = m.number;
+  const std::vector<uint8_t> data = pu::Encode(m);
+  pd::netmsg::Send(ctx, base, pu::kChannel, data.data(), data.size());
+  pu::g_inbox.push_back(m);
+}
+// A message about orb `o`, with where it is.
+void PdPulsarTell(PPCContext& ctx, uint8_t* base, pd::pulsar::Kind kind, const pd::pulsar::Orb& o, const std::string& who = "") {
+  pd::pulsar::Message m;
+  m.kind = kind;
+  m.function = o.function;
+  m.id = o.id;
+  m.age60 = uint16_t(std::min(o.age60, 0xFFFF));
+  m.at = o.at;
+  m.speed = o.speed;
+  m.rise_to = o.rise_to;
+  m.owner = o.owner;
+  m.who = who;
+  PdPulsarSend(ctx, base, m);
+}
+
+// The first surface between two points: what one sees, what one walks into, doors and objects.
+bool PulsarWall(PPCContext& ctx, uint8_t* base, rico::Vec from, rico::Vec to, rico::Vec* at, rico::Vec* normal) {
+  const RicoScratch s(ctx);
+  int16_t room;
+  bool found = RicoFindWallVisible(ctx, base, s, from, to, RicoRoomsAt(ctx, base, s, from), at, normal, &room);
+  // (The visible search follows the line past its end: only what is before it counts.)
+  if (found && rico::Length(*at - from) > rico::Length(to - from)) found = false;
+  rico::Vec other, other_normal;
+  if (RicoFindWall(ctx, base, s, from, found ? *at : to, RicoRoomsAt(ctx, base, s, from), &other, &other_normal,
+                   rico::kCdTypeWalls | rico::kCdTypeProps)) {
+    *at = other;
+    *normal = other_normal;
+    found = true;
+  }
+  return found;
+}
+
+// `owner` launches an orb from `eye` along `dir`.
+void PdPulsarLaunch(PPCContext& ctx, uint8_t* base, const std::string& owner, rico::Vec eye, rico::Vec dir, uint8_t function) {
+  namespace pu = pd::pulsar;
+  constexpr float kAhead = 45.0f;  // it starts this far in front of the eye, or short of a wall
+  rico::Vec wall, normal;
+  const bool near_wall = PulsarWall(ctx, base, eye, eye + dir * (kAhead + pu::kRadius), &wall, &normal);
+  pu::Message m;
+  m.kind = pu::kFired;
+  m.function = function;
+  m.owner = owner;
+  m.at = eye + dir * (near_wall ? std::max(0.0f, rico::Length(wall - eye) - pu::kRadius) : kAhead);
+  m.speed = dir * float(pu::g_rules.speed);
+  float x, y, z;  // TEMP_PULSAR
+  if (std::sscanf(REXCVAR_GET(pd_temp_pulsar_at).c_str(), "%f,%f,%f", &x, &y, &z) == 3) m.at = {x, y, z}, m.speed = {};
+  PdPulsarSend(ctx, base, m);
+}
+
+// How high an orb at `at` should hang: at chest height above the floor, but not in the ceiling.
+float PdPulsarRise(PPCContext& ctx, uint8_t* base, rico::Vec at) {
+  namespace pu = pd::pulsar;
+  rico::Vec floor, roof, normal;
+  if (!PulsarWall(ctx, base, at, at - rico::Vec{0.0f, pu::kChest, 0.0f}, &floor, &normal)) return at.y;
+  const float want = floor.y + pu::kChest;
+  if (!PulsarWall(ctx, base, at, rico::Vec{at.x, want + 40.0f, at.z}, &roof, &normal)) return want;
+  return std::max(at.y, std::min(want, (floor.y + roof.y) * 0.5f));  // a low ceiling: halfway
+}
+
+// The explosion of an orb: a real one, so the game shows it, hurts with it and sends it to the others.
+// The game has room for six at once; without one the shards fly all the same.
+bool PdPulsarExplode(PPCContext& ctx, uint8_t* base, rico::Vec at, int owner) {
+  const RicoScratch s(ctx);
+  const uint32_t rooms = RicoRoomsAt(ctx, base, s, at);
+  if (!RicoValidRoom(base, pd::player::LoadS16(base, rooms))) return false;
+  const uint32_t scratch = ctx.r1.u32 - 0x400;
+  uint16_t list[8];
+  for (uint32_t i = 0; i < 8; ++i) list[i] = uint16_t(pd::player::LoadS16(base, rooms + i * 2));
+  RicoStoreVec(base, scratch, at);
+  bool ended = false;
+  for (uint32_t i = 0; i < 8; ++i) {
+    ended = ended || int16_t(list[i]) < 0;
+    pd::player::StoreS16(base, scratch + 16 + i * 2, ended ? int16_t(-1) : int16_t(list[i]));
+  }
+  pd::player::StoreS16(base, scratch + 32, -1);
+  PPCContext call = ctx;
+  call.r1.u64 = scratch - 0x200;
+  call.r3.u64 = 0;
+  call.r4.u64 = scratch;
+  call.r5.u64 = scratch + 16;
+  call.r6.u64 = pd::pulsar::kBlastRow;
+  call.r7.u64 = uint64_t(int64_t(pd::chr::ChrIndexOfMpNumber(base, owner)));
+  call.r8.u64 = 0;
+  call.r9.u64 = uint64_t(int64_t(-2));  // it comes from no object (as kPhantomNoSource)
+  call.r10.u64 = 0;
+  sub_8214A048(call, base);  // explosion_create_complex
+  return call.r3.u32 != 0;
+}
+
+// An orb goes off, on every PC: the flash and the shards. Its owner's PC makes the explosion, and its
+// shards are the ones that hurt.
+void PdPulsarBurst(PPCContext& ctx, uint8_t* base, const pd::pulsar::Orb& o) {
+  namespace pu = pd::pulsar;
+  namespace sh = pd::shredder;
+  const bool ours = PdGeminiRuns(base, o.owner);
+  const uint32_t seed = uint32_t(o.id) * 7919u + 1u;
+  pu::g_flashes.push_back({o.at, o.function, seed, 0.0f});
+  bool blast = false;
+  if (ours && pu::g_rules.blast > 0.0f) blast = PdPulsarExplode(ctx, base, o.at, PdGeminiNumber(base, o.owner));
+  const uint32_t chr = PdGeminiChr(base, o.owner);
+  for (int i = 0; i < pu::g_rules.shards && sh::g_bolts.size() < sh::kBoltsMost; ++i) {
+    sh::Bolt b;
+    b.shard = true;
+    b.weapon = pu::kWeapon;
+    b.function = o.function;
+    b.skin = uint8_t(o.function + 1);
+    b.damage = pu::g_rules.shard_damage;
+    b.loss = pu::g_rules.shard_loss;
+    b.most_bounces = pu::g_rules.shard_bounces;
+    b.deals_damage = ours;
+    b.shooter = chr ? pd::chr::PropOfChr(base, chr) : 0;
+    b.dir = pu::ShardDirection(seed, i, pu::g_rules.shards);
+    b.shot = 100000u + o.id;  // TEMP_SHRED
+    ShredNextSurface(ctx, base, b, o.at, -1);
+    b.path.push_back(o.at);
+    sh::g_bolts.push_back(std::move(b));
+  }
+  if (PulsarLog()) REXLOG_INFO("[pulsar] orb {} {} goes off at {:.1f} {:.1f} {:.1f}, age {}, explosion {}, {} bolts now", o.owner, o.id, o.at.x, o.at.y, o.at.z, o.age60, blast, sh::g_bolts.size());
+}
+
+// Where an orb is drawn: between two steps, and gliding to its place after a correction.
+rico::Vec PulsarShown(const pd::pulsar::Orb& o) { return o.at + o.speed * (pd::pulsar::g_part60 / 60.0f) + o.shown_off; }
+
+// One message, on every PC (the sender handles its own too).
+void PdPulsarHandle(PPCContext& ctx, uint8_t* base, const pd::pulsar::Message& m) {
+  namespace pu = pd::pulsar;
+  if (!pu::g_seen.insert({m.from, m.number}).second) return;  // it came twice
+  if (PulsarLog() && m.kind != pu::kFired) {
+    REXLOG_INFO("[pulsar] message {} from {}: orb {} {} age {} at {:.1f} {:.1f} {:.1f} speed {:.1f} {:.1f} {:.1f} rise to {:.1f} who {}", int(m.kind), m.from,
+                m.owner, m.id, m.age60, m.at.x, m.at.y, m.at.z, m.speed.x, m.speed.y, m.speed.z, m.rise_to, m.who);
+  }
+  if (m.kind == pu::kFired) {
+    pu::Orb o;
+    o.owner = m.owner;
+    o.id = m.id;
+    o.function = m.function;
+    o.at = m.at;
+    o.speed = m.speed;
+    const float across = std::max(0.01f, std::hypot(m.speed.x, m.speed.z));
+    o.shown_off = {-m.speed.z / across * 14.0f, -14.0f, m.speed.x / across * 14.0f};  // from the gun, not from the eye
+    pu::g_orbs.push_back(o);
+    if (PulsarLog()) REXLOG_INFO("[pulsar] orb {} {} function {} fired at {:.1f} {:.1f} {:.1f} speed {:.1f} {:.1f} {:.1f}", o.owner, o.id, o.function, o.at.x, o.at.y, o.at.z, o.speed.x, o.speed.y, o.speed.z);
+    PdPlaySoundAt(ctx, base, pd::gemini::kSoundMark, PulsarGuest(m.at));
+    // One Proximity orb more than allowed: the oldest goes off.
+    if (!PdGeminiRuns(base, m.owner) || m.function != pu::kProximity) return;
+    int more = -pu::g_rules.most;
+    for (const pu::Orb& other : pu::g_orbs) more += other.owner == m.owner && other.function == pu::kProximity;
+    for (size_t i = 0; i < pu::g_orbs.size() && more > 0; ++i) {
+      const pu::Orb oldest = pu::g_orbs[i];
+      if (oldest.owner != m.owner || oldest.function != pu::kProximity) continue;
+      PdPulsarTell(ctx, base, pu::kBurst, oldest);
+      --more;
+    }
+    return;
+  }
+  pu::Orb* o = pu::Find(m.owner, m.id);
+  if (!o) return;  // it has just gone off
+  if (m.kind == pu::kShot) {
+    if (PdGeminiRuns(base, m.owner)) PdPulsarTell(ctx, base, pu::kBurst, *o, m.who);
+    return;
+  }
+  if (m.kind == pu::kNoticed) {
+    o->triggered60 = o->age60;
+    PdPlaySoundAt(ctx, base, pd::gemini::kSoundEcho, PulsarGuest(o->at));
+    return;
+  }
+  // The other kinds say where it is.
+  const rico::Vec was = PulsarShown(*o);
+  o->at = m.at;
+  o->speed = m.speed;
+  o->age60 = m.age60;
+  o->rise_to = m.rise_to;
+  o->rests = false;
+  o->shown_off = {};
+  o->shown_off = was - PulsarShown(*o);
+  if (rico::Length(o->shown_off) > 300.0f) o->shown_off = {};
+  if (m.kind == pu::kBurst) {
+    const pu::Orb gone = *o;
+    std::erase_if(pu::g_orbs, [&](const pu::Orb& x) { return x.id == gone.id && x.owner == gone.owner; });
+    PdPulsarBurst(ctx, base, gone);
+  } else if (m.kind == pu::kTouched) {
+    o->touched60 = o->age60 + 20;
+    PdPlaySoundAt(ctx, base, pd::gemini::kSoundEcho, PulsarGuest(m.at));
+    const uint32_t chr = PdGeminiChr(base, m.who);
+    if (!chr || !PdGeminiRuns(base, m.who) || !PdPhantomAlive(base, PdGeminiNumber(base, m.who))) return;
+    if (!SimsEnemies(ctx, base, ctx.r1.u32 - 0x400, PdGeminiChr(base, m.owner), chr)) return;
+    if (!PdRiposteStopsMessage(base, m.owner, m.who, pu::g_rules.touch)) PdRiposteHurt(ctx, base, m.who, pu::g_rules.touch, m.owner, pu::kWeapon);
+  }
+}
+
+// What happens to an orb whose owner this PC runs, after it moved from `was`: fighters in its way, the
+// sensor, the clock. `bounced`: off a surface.
+void PdPulsarDecide(PPCContext& ctx, uint8_t* base, pd::pulsar::Orb& o, rico::Vec was, int age_was, bool bounced) {
+  namespace pu = pd::pulsar;
+  const int floats60 = int(pu::g_rules.floats * 60.0f);
+  if (!o.floating() && o.age60 >= o.touched60) {
+    for (int n = 0; n < 16; ++n) {
+      if (PdGeminiName(base, n) == o.owner || PsgAway(base, n, PulsarGuest(was), PulsarGuest(o.at)) > rico::kPlayerRadius + pu::kRadius) continue;
+      rico::Vec feet, head;
+      if (!PsgBody(base, n, &feet, &head)) continue;
+      pu::BounceOff(o, feet);
+      PdPulsarTell(ctx, base, pu::kTouched, o, PdGeminiName(base, n));
+      return;
+    }
+  }
+  const auto passed = [&](int age) { return age_was < age && o.age60 >= age; };
+  if (passed(floats60) || passed(floats60 + pu::kSettle60)) {
+    o.rise_to = PdPulsarRise(ctx, base, o.at);
+    PdPulsarTell(ctx, base, pu::kMoves, o);
+  } else if (bounced) {
+    PdPulsarTell(ctx, base, pu::kMoves, o);
+  }
+  if (REXCVAR_GET(pd_temp_pulsar_hold)) return;  // TEMP_PULSAR
+  if (o.function == pu::kTimed) {
+    if (o.age60 >= int(pu::g_rules.fuse * 60.0f)) PdPulsarTell(ctx, base, pu::kBurst, o);
+    return;
+  }
+  if (o.triggered60 >= 0) {
+    if (o.age60 - o.triggered60 >= int(pu::g_rules.delay * 60.0f)) PdPulsarTell(ctx, base, pu::kBurst, o);
+    return;
+  }
+  if (!o.floating()) return;
+  for (int n = 0; n < 16; ++n) {
+    const std::string who = PdGeminiName(base, n);
+    pd::player::Vec chest;
+    if (who == o.owner || PsgAway(base, n, PulsarGuest(o.at), PulsarGuest(o.at)) > float(pu::g_rules.sensor) || !PdGeminiChest(base, who, &chest)) continue;
+    if (!SimsEnemies(ctx, base, ctx.r1.u32 - 0x400, PdGeminiChr(base, o.owner), PdGeminiChr(base, who))) continue;
+    if (PdDartWall(ctx, base, PulsarGuest(o.at), chest)) continue;
+    o.triggered60 = o.age60;
+    PdPulsarTell(ctx, base, pu::kNoticed, o, who);
+    return;
+  }
+}
+}  // namespace
+
+void PdPulsarOnPacket(const pd::netmsg::Packet& p) {
+  pd::pulsar::Message m;
+  if (pd::pulsar::Decode(p.data, &m)) pd::pulsar::g_inbox.push_back(m);
+}
+
+// A simulant's shot, on the host (PdBotShot): it launches an orb, a little upwards, so that it comes
+// down where the simulant aimed.
+void PdPulsarBotShot(PPCContext& ctx, uint8_t* base, uint32_t chr, pd::player::Vec from, pd::player::Vec to) {
+  namespace pu = pd::pulsar;
+  const int n = PdPhantomNumberOfChr(base, chr);
+  const rico::Vec a = PulsarVec(from), way = PulsarVec(to) - a;
+  const float distance = rico::Length(way);
+  if (n < 8 || n >= 16 || distance < 1.0f) return;
+  const float flight = std::min(distance / float(pu::g_rules.speed), pu::g_rules.floats);
+  const rico::Vec up{0.0f, 0.5f * pu::kGravity * flight / float(pu::g_rules.speed), 0.0f};
+  PdPulsarLaunch(ctx, base, PdGeminiName(base, n), a, pd::shredder::Unit(way * (1.0f / distance) + up), pu::kTimed);
+}
+
+// Once a frame on every PC (PdTestPlayerTick).
+void PdPulsarTick(PPCContext& ctx, uint8_t* base) {
+  namespace pu = pd::pulsar;
+  namespace pl = pd::player;
+  static uint32_t last_frame = 0;
+  const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
+  if (frame < last_frame) pu::Reset();  // a new level
+  last_frame = frame;
+  if (GuestU32(base, kGVarsMpRunning) == 0) return;
+  const float dt60 = pd::phantom::g_dt60;
+  pu::g_trigger.wait60 = std::max(0.0f, pu::g_trigger.wait60 - dt60);
+  for (pu::Flash& f : pu::g_flashes) f.age60 += dt60;
+  std::erase_if(pu::g_flashes, [](const pu::Flash& f) { return f.age60 >= pu::kFlash60; });
+  std::erase_if(pu::g_orbs, [&](const pu::Orb& o) { return PdGeminiNumber(base, o.owner) < 0; });  // its owner left the match
+
+  // This PC's player fires.
+  if (std::exchange(pu::g_trigger.order, false) && PdPhantomAlive(base, 0)) {
+    const uint32_t me = pl::Player(base, 0), hand = me + pd::custom::kPlayerHands;
+    const int orbs = int32_t(pl::LoadU32(base, hand + pd::psg::kHandLoadedAmmo));
+    if (orbs > 0) {
+      pu::g_trigger.wait60 = pu::g_rules.wait * 60.0f;
+      pl::StoreU32(base, hand + pd::psg::kHandLoadedAmmo, uint32_t(orbs - 1));
+      PdPulsarLaunch(ctx, base, PdGeminiName(base, 0), RicoLoadVec(base, me + rico::kPlayerCamera), PdPlayerAim(ctx, base, me),
+                     base[hand + pd::psg::kHandFunction] & 1);
+    }
+  }
+
+  // The orbs move, in whole steps.
+  const auto wall = [&](rico::Vec from, rico::Vec to, rico::Vec* at, rico::Vec* normal) { return PulsarWall(ctx, base, from, to, at, normal); };
+  pu::g_part60 += std::min(dt60, 10.0f);
+  const int steps = int(pu::g_part60);
+  pu::g_part60 -= float(steps);
+  for (pu::Orb& o : pu::g_orbs) {
+    const rico::Vec was = o.at;
+    const int age_was = o.age60;
+    bool bounced = false;
+    for (int i = 0; i < steps; ++i) {
+      bounced = pu::Step(o, wall) || bounced;
+      o.shown_off = o.shown_off * 0.85f;
+      if (PulsarLog() && (o.age60 % 30 == 0 && (o.age60 <= 180 || o.age60 % 600 == 0))) {
+        REXLOG_INFO("[pulsar] orb {} {} age {}: {:.1f} {:.1f} {:.1f}{}", o.owner, o.id, o.age60, o.at.x, o.at.y, o.at.z, o.rests ? " rests" : "");
+      }
+    }
+    if (bounced) PdPlaySoundAt(ctx, base, pd::gemini::kSoundSnap, PulsarGuest(o.at));
+    if (steps > 0 && PdGeminiRuns(base, o.owner)) PdPulsarDecide(ctx, base, o, was, age_was, bounced);
+  }
+
+  // The shots of the fighters this PC runs.
+  std::vector<pu::Shot> shots;
+  shots.swap(pu::g_shots);
+  std::set<std::pair<std::string, uint16_t>> hit;  // (a shotgun's pellets: one message)
+  for (const pu::Shot& s : shots) {
+    for (const pu::Orb& o : pu::g_orbs) {
+      float along = 0.0f;
+      if (std::sqrt(rico::SegmentDistance2(s.from, s.to, o.at, o.at + rico::Vec{0.0f, 0.1f, 0.0f}, &along)) > pu::kTargetRadius) continue;
+      if (hit.insert({o.owner, o.id}).second) PdPulsarTell(ctx, base, pu::kShot, o, s.by);
+    }
+  }
+
+  std::vector<pu::Message> inbox;
+  inbox.swap(pu::g_inbox);
+  for (const pu::Message& m : inbox) PdPulsarHandle(ctx, base, m);
+}
+
+// In the player's render (PdRenderBeams): the orbs and their flashes.
+uint32_t PdPulsarRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
+  namespace pu = pd::pulsar;
+  const uint32_t player = pd::player::LoadU32(base, pd::player::kGVars + 1188);
+  if (!player) return gdl;
+  const bool held = base[player + pd::custom::kPlayerWeapon] == pu::kWeapon;
+  if (!held && pu::g_orbs.empty() && pu::g_flashes.empty()) return gdl;
+  const DartTextures lights = DartTexturesFor(base);
+  if (!lights.beam) return gdl;
+  ShredWantTextures(ctx, base, {lights.beam, lights.ring, lights.spark});
+  const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
+  const float clock = pd::dart::g_clock60;
+  for (const pu::Orb& o : pu::g_orbs) {
+    const rico::Vec at = PulsarShown(o);
+    const uint32_t rgb = pu::kColour[o.function];
+    gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(rgb, 0.9f), {DartBillboard(at, camera, 34.0f, clock * 0.03f)});
+    gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(0xFFFFFF, 0.9f), {DartBillboard(at, camera, 14.0f, clock * -0.05f)});
+  }
+  for (const pu::Flash& f : pu::g_flashes) {
+    const float left = 1.0f - f.age60 / pu::kFlash60;
+    gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(pu::kColour[f.function], left), {DartBillboard(f.at, camera, 40.0f + 110.0f * (1.0f - left * left))});
+    gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(0xFFFFFF, left * left), {DartBillboard(f.at, camera, 60.0f * left)});
+  }
+  return gdl;
+}
+
 // The custom network message's inbox, once a frame on the game thread: each packet to its
 // mod by channel.
 void PdNetMsgTick(PPCContext& ctx, uint8_t* base) {
@@ -13796,6 +14392,7 @@ void PdNetMsgTick(PPCContext& ctx, uint8_t* base) {
     if (p.channel == pd::riposte::kChannel) PdRiposteOnPacket(p);
     if (p.channel == pd::psg::kChannel) PdPsgOnPacket(p);
     if (p.channel == pd::fence::kChannel) PdFenceOnPacket(p);
+    if (p.channel == pd::pulsar::kChannel) PdPulsarOnPacket(p);
   });
 }
 
@@ -13948,6 +14545,7 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   PdRiposteTick(ctx, base);       // the Riposte: the barrier, what it caught, lances
   PdPsgTick(ctx, base);           // the PSG: orbs, touches, black holes
   PdFenceTick(ctx, base);         // the Thunder Fence: nodes, fences, contacts, lightning
+  PdPulsarTick(ctx, base);        // the orb launcher: orbs, sensors, bursts
 
   if (pl::g_track_frames > 0) {
     const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
@@ -14380,6 +14978,7 @@ void PdNoteGameFrame(uint8_t* base) {
   PdRiposteFrame(base);
   PdPsgFrame(base);
   PdFenceFrame(base);
+  PdPulsarFrame(base);
   PdSlowFrame(base);
   PdChamFrame(base);
   PdSwapFrame(base);

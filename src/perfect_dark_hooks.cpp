@@ -23,6 +23,7 @@
 #include "pd_riposte.h"         // the Riposte
 #include "pd_psg.h"             // the PSG
 #include "pd_fence.h"           // the Thunder Fence
+#include "pd_pulsar.h"          // the orb launcher
 #include "pd_slow.h"            // the Slow Gun
 #include "pd_chameleon.h"       // the Chameleon
 #include "pd_sniper.h"          // the sniper's camo (it shares the Chameleon's cloak hooks)
@@ -133,6 +134,8 @@ uint32_t PdFenceTrigger(uint8_t* base, uint32_t trigger);
 bool PdFencePress(const uint8_t* base, uint32_t player);
 void PdFenceNoteShot(uint8_t* base, int n, const pd::player::Vec& from, const pd::player::Vec& to);
 void PdFenceWalk(uint8_t* base, uint32_t delta);
+uint32_t PdPulsarTrigger(uint8_t* base, uint32_t trigger);
+void PdPulsarNoteShot(const uint8_t* base, int n, const pd::player::Vec& from, const pd::player::Vec& to);
 void PdRiposteNote(const uint8_t* base, uint32_t chr, uint32_t gset, uint32_t attacker_prop, uint32_t shield);
 bool PdRiposteHitEntry(const uint8_t* base, int attacker, int victim, double health, bool here);
 bool PdRiposteStopsHere(const uint8_t* base, uint32_t chr, uint32_t attacker_prop, uint32_t hitpart, double damage);
@@ -1099,7 +1102,8 @@ void PdHookCustomLeftHandTick(PPCRegister& r14, PPCRegister& r22, PPCRegister& r
 bool PdHookCustomLeftHandNoCache(PPCRegister& r14, PPCRegister& r25) {
   namespace custom = pd::custom;
   uint8_t* base = HookBase();
-  if (base[r25.u32 + custom::kPlayerWeapon] == pd::psg::kWeapon || base[r25.u32 + custom::kPlayerWeapon] == pd::fence::kWeapon) return true;
+  if (base[r25.u32 + custom::kPlayerWeapon] == pd::psg::kWeapon || base[r25.u32 + custom::kPlayerWeapon] == pd::fence::kWeapon ||
+      base[r25.u32 + custom::kPlayerWeapon] == pd::pulsar::kWeapon) return true;
   if (r14.u32 != 1) return false;  // the left hand
   const int i = custom::IndexOf(uint8_t(base[r25.u32 + custom::kPlayerWeapon]));
   return i >= 0 && custom::g_left_model[i];
@@ -1296,7 +1300,8 @@ void PdHookBeamCreate(PPCRegister& r3, PPCRegister& r4, PPCRegister& r5, PPCRegi
   if (r4.u32 == pd::gemini::kWeapon) {
     pd::gemini::NoteShot(pd::player::LoadVec(HookBase(), r5.u32), pd::player::LoadVec(HookBase(), r6.u32));
   }
-  if (g_hand_beam_player && g_hand_beam_player == pd::player::Player(HookBase(), 0)) {  // a Thunder Fence's node may be in its way
+  if (g_hand_beam_player && g_hand_beam_player == pd::player::Player(HookBase(), 0)) {  // a Thunder Fence's node or an orb may be in its way
+    PdPulsarNoteShot(HookBase(), 0, pd::player::LoadVec(HookBase(), r5.u32), pd::player::LoadVec(HookBase(), r6.u32));
     PdFenceNoteShot(HookBase(), 0, pd::player::LoadVec(HookBase(), r5.u32), pd::player::LoadVec(HookBase(), r6.u32));
   }
   pd::slow::NoteBeam(r3.u32);
@@ -1346,7 +1351,8 @@ void PdHookBeamColour(PPCRegister& r25, PPCRegister& r29, PPCRegister& f29) {
       base[r29.u32 + rico::kBeamWeapon] == pd::shredder::kWeapon ||
       base[r29.u32 + rico::kBeamWeapon] == pd::dart::kWeapon ||
       base[r29.u32 + rico::kBeamWeapon] == pd::psg::kWeapon ||
-      base[r29.u32 + rico::kBeamWeapon] == pd::fence::kWeapon) {
+      base[r29.u32 + rico::kBeamWeapon] == pd::fence::kWeapon ||
+      base[r29.u32 + rico::kBeamWeapon] == pd::pulsar::kWeapon) {
     base[r25.u32 + 3] = 0;
     f29.f64 = f29.f64 * 0.01;
     return;
@@ -1510,6 +1516,10 @@ void PdHookPickupAmount(PPCRegister& r3, PPCRegister& r31) {
   }
   if (r31.u32 != 0 && HookBase()[r31.u32 + 92] == pd::fence::kWeapon) {
     r3.u64 = uint32_t(pd::fence::g_rules.pickup_nodes);  // a Thunder Fence pickup: its nodes
+    return;
+  }
+  if (r31.u32 != 0 && HookBase()[r31.u32 + 92] == pd::pulsar::kWeapon) {
+    r3.u64 = uint32_t(pd::pulsar::g_rules.pickup_orbs);  // an orb launcher pickup: its orbs
     return;
   }
   if (r31.u32 != 0 && HookBase()[r31.u32 + 92] == pd::psg::kWeapon) {
@@ -1800,6 +1810,10 @@ void PdHookSnipeBotInterval(PPCRegister& r3, PPCRegister& r30) {
   }
   if (r30.u32 == pd::fence::kWeapon) {  // the Thunder Fence's: a node every second and a half
     r3.u64 = r3.u32 + 60;
+    return;
+  }
+  if (r30.u32 == pd::pulsar::kWeapon) {  // the orb launcher's: a little slower than a player's
+    r3.u64 = r3.u32 + uint32_t(pd::pulsar::g_rules.wait * 90.0f);
     return;
   }
   if (r30.u32 != pd::sniper::kWeapon) return;
@@ -2124,7 +2138,7 @@ void PdHookPhantomViewColour(PPCRegister& r4) {
 // bgun_tick_gameplay` at 0x820F4190; r3 = is it pressed): the charge, the coil and the stun.
 // Then the Riposte's barrier (pd_riposte.h) and the PSG's orb (pd_psg.h), which hold the trigger back too.
 void PdHookDartTrigger(PPCRegister& r3) {
-  r3.u64 = PdFenceTrigger(HookBase(), PdPsgTrigger(HookBase(), PdRiposteTrigger(HookBase(), PdDartTrigger(HookBase(), r3.u32))));
+  r3.u64 = PdPulsarTrigger(HookBase(), PdFenceTrigger(HookBase(), PdPsgTrigger(HookBase(), PdRiposteTrigger(HookBase(), PdDartTrigger(HookBase(), r3.u32)))));
 }
 // The same step as it walks (`bl bwalk_apply_move_data` at 0x820F4498; r3 = the input).
 void PdHookDartWalk(PPCRegister& r3) { PdDartWalk(HookBase(), r3.u32); }
