@@ -7,9 +7,9 @@
 #   - Riposte (2nd function): hold to raise the barrier. It stops gunfire from the front (60 degrees
 #     to each side) and stores it, teal to amber. Let go: it goes back as one lance, 60% of what
 #     was stored. You walk at 60% speed meanwhile.
-#   - A hit in the first 0.3 s is a PERFECT catch: it costs nothing and stores half as much again.
-#   - The barrier's energy (upper bar) falls with time and with hits. At 0 it breaks: what was
-#     stored is lost, and there is no barrier for 4 s.
+#   - A hit in the first 0.3 s is a PERFECT catch: it costs no rounds and stores half as much again.
+#   - The barrier uses the rounds in the clip: 1.5 a second, and one for each 1.2 damage it stops.
+#     At 0 it breaks: what was stored is lost, and the gun must be reloaded.
 #   - It doesn't stop punches, poison or anything from the side and behind, and only half a blast.
 #     Another Riposte can catch a lance.
 # To look at: 1. does the barrier feel fair to hold, and fair to shoot at? 2. can you land perfect

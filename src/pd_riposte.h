@@ -3,6 +3,8 @@
 //   - 1st function, Pulse Shot: one accurate shot a click.
 //   - 2nd function, Riposte: while the trigger is held a barrier stands in front of its owner. It
 //     stops what comes from the front and STORES it. Let go, and it all goes back as one lance.
+//   - The barrier lives on the ROUNDS in the clip: time and what it stops use them up. With none
+//     left it breaks, what it stored is lost, and the gun has to be reloaded.
 //
 // The K7 Avenger underneath (its skeleton, animations, ammo and rules).
 //
@@ -56,14 +58,11 @@ struct Rules {
   float damage = 1.4f;       // a Pulse Shot's (full health = 8; the game doubles a hit in the body)
   int fire_rate = 100;       // %
   int clip = 20;
-  float energy = 24.0f;      // what the barrier can stop before it breaks (in damage)
-  float drain = 1.5f;        // energy it loses a second while it is up
-  float refill = 5.0f;       // energy it gets back a second while it is down...
-  float refill_wait = 1.0f;  // ... from this long after it was lowered, seconds
-  float broken = 4.0f;       // no barrier for this long after it broke, seconds
+  float absorb = 1.2f;       // the damage one round stops (a full clip of 20: 24)
+  float drain = 1.5f;        // rounds the barrier uses up a second while it is up
   int arc = 60;              // it covers this much to each side, degrees
   float perfect = 0.3f;      // a hit this soon after raising it is a perfect catch, seconds
-  int perfect_bonus = 50;    // which stores this much more, %, and costs the barrier nothing
+  int perfect_bonus = 50;    // which stores this much more, %, and costs no rounds
   float cooldown = 0.5f;     // after lowering it, not up again for this long, seconds
   float store = 16.0f;       // the most it stores (in damage)
   int give_back = 60;        // how much of that the lance does, %
@@ -77,14 +76,14 @@ struct Rules {
 template <typename R, typename F>
 inline void EachValue(R& r, F f) {
   f(r.damage, 100), f(r.fire_rate, 1), f(r.clip, 1);
-  f(r.energy, 100), f(r.drain, 100), f(r.refill, 100), f(r.refill_wait, 100), f(r.broken, 100);
+  f(r.absorb, 100), f(r.drain, 100);
   f(r.arc, 1), f(r.perfect, 100), f(r.perfect_bonus, 1), f(r.cooldown, 100);
   f(r.store, 100), f(r.give_back, 1), f(r.blast, 1), f(r.walk, 1), f(r.sims, 1);
 }
 
 // The host blob: [version], then a u16 (big-endian) for each value.
 constexpr uint32_t kBlobKey = 0x5249504F;  // "RIPO"
-constexpr uint8_t kBlobVersion = 1;
+constexpr uint8_t kBlobVersion = 2;
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
   std::vector<uint8_t> blob{kBlobVersion};
   EachValue(r, [&](const auto& v, int parts) {
@@ -142,8 +141,10 @@ inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, Alloc alloc)
     pl::StoreU32(base, def + slot, func);
     return func;
   };
-  // Recoil: out in 4 frames, back in 10 (then the next click); the lance's is three times as long.
-  g_func_pulse = copy(kDefPrimary, kTextPulse, 0x040A0400);
+  // Recoil: out in 4 frames, back in 10, and no click counts before that (the last byte, -1; with 0
+  // there the gun fires as fast as you click): 60 / 14 = 4.3 shots a second. pd_weapon_tuning.h
+  // makes the fire rate setting out of these. The lance's recoil is three times as long.
+  g_func_pulse = copy(kDefPrimary, kTextPulse, 0x040A00FF);
   g_func_riposte = copy(kDefSecondary, kTextRiposte, 0x0C200800);
 }
 
@@ -157,19 +158,27 @@ inline void ApplyDamage(uint8_t* base) {
 // ---- The barrier ------------------------------------------------------------------------------
 struct Wall {
   bool up = false;
-  float energy = -1.0f;    // left, in damage (below 0: not set yet, a new one is full)
+  bool broke = false;      // it ended by breaking
+  float rounds = 0.0f;     // left in the clip, with the part of a round that is not used up yet
+  int seen = -1;           // the clip as Sync last left it (-1: not looked at yet)
   float stored = 0.0f;     // caught, in damage
   float up60 = 0.0f;       // up for this long, 60ths of a second
   float down60 = 1000.0f;  // down for this long
-  float broken60 = 0.0f;   // broken for this much longer
 };
 
-inline bool CanRaise(const Wall& w) {
-  return !w.up && w.broken60 <= 0.0f && w.down60 >= g_rules.cooldown * 60.0f && w.energy != 0.0f;
+// Brings the barrier and the gun's clip together: `loaded` = the rounds the game says are in it.
+// If the game changed them (a shot, a reload), its number counts. Returns what the clip must hold.
+// The game only knows whole rounds, so one that is partly used up still counts as one.
+inline int Sync(Wall& w, int loaded) {
+  if (loaded != w.seen) w.rounds = float(std::max(0, loaded));
+  w.seen = int(std::ceil(w.rounds));
+  return w.seen;
 }
+
+inline bool CanRaise(const Wall& w) { return !w.up && w.down60 >= g_rules.cooldown * 60.0f && w.rounds > 0.0f; }
 inline void Raise(Wall& w) {
-  if (w.energy < 0.0f) w.energy = g_rules.energy;
   w.up = true;
+  w.broke = false;
   w.up60 = w.stored = 0.0f;
 }
 // Lowers it, and gives what it had stored.
@@ -182,42 +191,33 @@ inline float Lower(Wall& w) {
 }
 inline void Break(Wall& w) {
   Lower(w);
-  w.energy = 0.0f;
-  w.broken60 = g_rules.broken * 60.0f;
+  w.rounds = 0.0f;
+  w.broke = true;
 }
 
 struct Caught {
   bool perfect = false, broke = false;
 };
-// A hit of `damage` on a raised barrier. It is stopped whole, even by the energy's last drop.
+// A hit of `damage` on a raised barrier. It is stopped whole, even by the last round.
 inline Caught Catch(Wall& w, float damage) {
   Caught c;
   c.perfect = w.up60 <= g_rules.perfect * 60.0f;
-  const float took = c.perfect ? damage * (1.0f + float(g_rules.perfect_bonus) / 100.0f) : std::min(damage, w.energy);
+  const float took = c.perfect ? damage * (1.0f + float(g_rules.perfect_bonus) / 100.0f) : std::min(damage, w.rounds * g_rules.absorb);
   w.stored = std::min(g_rules.store, w.stored + took);
-  if (!c.perfect) w.energy -= damage;
-  c.broke = w.energy <= 0.0f;
+  if (!c.perfect) w.rounds = std::max(0.0f, w.rounds - damage / std::max(0.01f, g_rules.absorb));
+  c.broke = w.rounds <= 0.0f;
   if (c.broke) Break(w);
   return c;
 }
-// Time passes. True: it just ran out of energy, and broke.
-inline bool Pass(Wall& w, float dt60) {
-  if (w.energy < 0.0f || w.energy > g_rules.energy) w.energy = g_rules.energy;
-  if (w.up) {
-    w.up60 += dt60;
-    w.energy -= g_rules.drain * dt60 / 60.0f;
-    if (w.energy > 0.0f) return false;
-    Break(w);
-    return true;
+// Time passes. Up, it uses rounds; with none left it breaks.
+inline void Pass(Wall& w, float dt60) {
+  if (!w.up) {
+    w.down60 += dt60;
+    return;
   }
-  w.down60 += dt60;
-  if (w.broken60 > 0.0f) {
-    w.broken60 -= dt60;
-    if (w.broken60 <= 0.0f) w.energy = g_rules.energy * 0.5f;  // it comes back half full
-  } else if (w.down60 > g_rules.refill_wait * 60.0f) {
-    w.energy = std::min(g_rules.energy, w.energy + g_rules.refill * dt60 / 60.0f);
-  }
-  return false;
+  w.up60 += dt60;
+  w.rounds -= g_rules.drain * dt60 / 60.0f;
+  if (w.rounds <= 0.0f) Break(w);
 }
 
 // ---- The trigger (this PC's player) --------------------------------------------------------------
@@ -292,7 +292,7 @@ struct Message {
   Kind kind = kUp;
   uint8_t flags = 0;
   float amount = 0.0f;
-  float energy = 1.0f, stored = 0.0f;  // the owner's barrier now, 0-1
+  float energy = 1.0f, stored = 0.0f;  // the owner's barrier now, 0-1 (energy = how full the clip is)
   std::string owner, who;
   pl::Vec a{}, b{};
   std::string from;     // the gamertag of the PC that sends it, and its count of messages
@@ -375,6 +375,24 @@ struct Shown {  // a fighter's barrier as every PC knows it
   std::vector<Ripple> ripples;
 };
 inline std::map<std::string, Shown> g_shown;
+
+// The gun's four blades, by where their tips are: a line of light runs from each to a corner of the
+// barrier. In the meshes of make_riposte.py (riposte_model.py, BLADES and TP_SCALE): the first-person
+// gun's body joint is at kBodyOrigin, the gun's middle at x = 24.
+constexpr pl::Vec kBodyOrigin{21.78f, -2.60f, -18.20f};
+constexpr pl::Vec kBladeTips[4] = {{28.11f, 2.78f, 26.2f}, {28.03f, -1.92f, 26.2f}, {19.97f, -1.92f, 26.2f}, {19.89f, 2.78f, 26.2f}};
+constexpr float kSeenScale = 9.40f;
+constexpr pl::Vec kSeenAt{-67.5f, -2.5f, 23.3f}, kMuzzle{24.0f, 0.5f, 29.2f};
+// A point of the first-person mesh in the third-person one, which lies muzzle along -x.
+inline pl::Vec SeenPoint(pl::Vec p) {
+  return {-p.z * kSeenScale + kSeenAt.x, -(p.x - 24.0f) * kSeenScale + kSeenAt.y, p.y * kSeenScale + kSeenAt.z};
+}
+struct SeenBlades {
+  pl::Vec at[4];
+  uint32_t frame = 0;  // the level frame they were noted in
+};
+inline std::map<uint32_t, SeenBlades> g_seen_blades;  // by chr: the guns others hold
+
 struct Lance {
   pl::Vec from{}, to{};
   float amount = 0.0f, age60 = 0.0f;
@@ -385,7 +403,7 @@ inline std::vector<Lance> g_lances;
 
 // This PC's player, for the HUD (drawn by another thread).
 inline std::atomic<bool> g_hud_on{false};
-inline std::atomic<float> g_hud_energy{1.0f}, g_hud_stored{0.0f}, g_hud_broken{0.0f}, g_hud_perfect{0.0f};
+inline std::atomic<float> g_hud_stored{0.0f}, g_hud_broken{0.0f}, g_hud_perfect{0.0f};
 
 inline void Reset() {
   g_wall = {};
@@ -398,6 +416,7 @@ inline void Reset() {
   g_hits.clear();
   g_shown.clear();
   g_lances.clear();
+  g_seen_blades.clear();
   g_hud_on = false;
 }
 

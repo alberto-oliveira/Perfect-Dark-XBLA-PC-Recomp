@@ -35,9 +35,9 @@ a cooldown. The Riposte has all three, and a way to beat it: break it, and what 
 **2nd function, Riposte:** hold the trigger and an energy barrier stands in front of you.
 - It stops what comes from the front (60 degrees each way). You walk slower and can't shoot.
 - What it stops is **stored**. Let go, and it all leaves as one lance of light, where you aim.
-- **Perfect catch:** a hit in the first 0.3 s costs the barrier nothing and stores half as much again.
-- The barrier has energy: hits and time use it up; lowered, it refills after a second.
-- **Broken** (no energy left): what was stored is gone, and there is no barrier for 4 s.
+- **Perfect catch:** a hit in the first 0.3 s costs no rounds and stores half as much again.
+- The barrier lives on the **rounds in the clip**: hits and time use them up.
+- **Broken** (no rounds left): what was stored is gone, and the gun has to be reloaded.
 
 | Against it | |
 |---|---|
@@ -53,9 +53,8 @@ a cooldown. The Riposte has all three, and a way to beat it: break it, and what 
 | Rule | Default |
 |---|---|
 | Pulse Shot damage (full health = 8) / clip | 1.4 / 20 |
-| Barrier: energy / drain a second while up | 24 / 1.5 (a K7 emptied into it does about 3 a hit) |
-| Refill: a second after lowering it, each second | 5 |
-| Broken for | 4 s |
+| Pulse Shot: fire rate | 100% = 4.3 shots a second |
+| Barrier: damage a round stops / rounds a second while up | 1.2 (a full clip: 24; a K7 does about 3 a hit) / 1.5 |
 | Arc, each side | 60 degrees |
 | Perfect catch: window / bonus / cooldown | 0.3 s / 50% / 0.5 s |
 | Stored: the most / how much goes back | 16 / 60% (so at most 9.6: enough for full health, not for a shield on top) |
@@ -73,6 +72,7 @@ a cooldown. The Riposte has all three, and a way to beat it: break it, and what 
 | Blasts | `chr_damage_by_explosion` sub_8212DF58 (r7 = where it went off) runs on the PC of whoever set it off. Against a raised barrier, the damage goes as our own `kBlast` message, and the victim's PC splits it |
 | Hold and release | The trigger is held back at 0x820F4190, as the Charge Dart Rifle's |
 | The lance's damage | A message names the victim and the amount; the victim's PC deals it, shield first |
+| The clip as energy | `ri::Sync`: the barrier keeps the fraction of a round, the game only whole ones; when the game changes the clip (a shot, a reload), its number counts |
 | Slower walk | `PdSlowMoveClock`, as the Slow Gun's |
 | Barrier seen by all | Up / down / broken / hit messages; every PC draws it |
 
@@ -80,7 +80,7 @@ Numbers: weapon 0x49, menu index 57 (the Wraith Hands move to 58), files 0x2C4-0
 (in no level's setup), textures 0xD88-0xD89, channel 11, rules key "RIPO".
 
 **The look:** a compact Institute carbine on the K7 Avenger's skeleton: pale ceramic shells over
-gunmetal, an open crown of five emitter blades round the muzzle. The barrier is a curved wall of hexagons, teal when
+gunmetal, an open crown of emitter blades round the muzzle. The barrier is a curved wall of hexagons, teal when
 empty, amber as it fills; the gun's cells show the same colour.
 
 ## Steps
@@ -111,3 +111,16 @@ Steps 1-6 pass by script, with 2 copies. Left: the user's hands-on, cleanup, PR.
 | `riposte-rules` | every setting reaches the client, in the lobby and in the match |
 
 Not checked by script: the HUD bars (they aren't in the screenshots), the sounds, the feel and the balance.
+
+## Second round (2026-12-26), after the user's first hands-on
+
+| Asked | Done |
+|---|---|
+| Shorter blades round the barrel | About half as long; the barrel's tip shows past them. Four instead of five: one for each corner of the barrier |
+| A metal shine on the body | The shells are brushed pale metal instead of ceramic paint (`pale_metal`), and mirror three times as strongly |
+| Energy lines from the blades to the barrier's corners | `RiposteDrawLines`: in the player's own hands and on others |
+| The barrier uses bullets instead of its own bar | The clip is its energy. The HUD only shows what is stored, "PERFECT" and "BROKEN" |
+| Adjust the Pulse Shot's fire rate | F8, in steps of 5%. At 100% it had no limit but the player's clicks; now 100% is 4.3 shots a second, and every step counts |
+| Another name | Open: the user picks |
+
+Also: the lance others see starts at the muzzle they see.

@@ -2,8 +2,9 @@
 #
 #   blender --background --factory-startup --python riposte_model.py -- <out dir> [--quick] [--no-render]
 #
-# The design: a Carrington Institute carbine. Pale ceramic shells over a gunmetal frame, and round
-# the muzzle an open crown of five emitter blades, which throw the barrier. In the middle of the
+# The design: a Carrington Institute carbine. Shells of pale brushed metal over a gunmetal frame, and
+# round the muzzle an open crown of four short emitter blades, which throw the barrier: a line of
+# light runs from each to one of its corners (src/main.cpp, RiposteDrawLines). In the middle of the
 # gun the shells part, and the capacitor shows: six glass cells between copper plates, from teal
 # (empty) to amber (full), the barrier's own colours. It is a bullpup, as the K7 Avenger is: the
 # power cell goes in behind the grip.
@@ -81,7 +82,7 @@ def blade(a0, a1, steps, sides, centre=(0.0, AXIS)):
 
 # ---- The gun --------------------------------------------------------------------------------------
 
-BLADES = [(52, 100), (106, 146), (152, 208), (214, 254), (260, 308)]    # the crown: open at the top, for the sight
+BLADES = [(38, 84), (98, 144), (216, 262), (276, 322)]    # the crown, one for each corner of the barrier: open at the top, for the sight
 WINDOW = (-10.2, 1.2)       # where the shells part, from and to
 CELLS = [(0.02, 0.50, 0.46), (0.05, 0.52, 0.36), (0.22, 0.52, 0.20), (0.50, 0.44, 0.07), (0.72, 0.33, 0.03), (0.85, 0.22, 0.02)]
 
@@ -95,10 +96,10 @@ def build(high):
     g.add('frame', 'metal', loft((-12.0, 1.7, -5.4, -2.5, 0.5), (3.0, 1.7, -5.2, -2.5, 0.5)), 0.10)      # under the window
     g.add('frame', 'metal', loft((2.4, 2.1, -4.6, 2.7, 0.8), (17.5, 1.75, -3.4, 2.2, 0.7)), 0.12)
 
-    # The rear shell: ceramic, from the shoulder to the window; swept, wider in its middle.
+    # The rear shell: pale metal, from the shoulder to the window; swept, wider in its middle.
     rear = [(-39.2, 1.75, -8.2, 2.0, 0.6, 0.0), (-36.5, 2.15, -8.6, 2.9, 0.8, 0.0), (-31.0, 2.35, -7.6, 3.5, 0.9, 1.0), (-26.5, 2.75, -4.2, 3.9, 1.0, 1.4),
             (-17.0, 2.95, -3.5, 4.0, 1.1, 1.8), (WINDOW[0] - 1.0, 2.8, -3.1, 3.8, 1.0, 1.8)]
-    g.add('rear', 'ceramic', loft(*rear), 0.16)
+    g.add('rear', 'pale', loft(*rear), 0.16)
     g.add('rear', 'steel', loft((WINDOW[0] - 1.2, 2.55, -2.9, 3.5, 0.9, 1.8), (WINDOW[0] - 0.4, 2.75, -3.1, 3.7, 1.0, 1.8), (WINDOW[0], 2.55, -2.9, 3.5, 0.9, 1.8)), 0.10)
     g.add('rear', 'rubber', loft((-40.1, 1.5, -8.0, 1.8, 0.6), (-39.0, 1.75, -8.3, 2.1, 0.7)), 0.18)
     for z in (-35.0, -27.6, -15.6): g.detail('rear', 'gap', seam, rear, z)
@@ -135,9 +136,9 @@ def build(high):
     for x in (2.2, -2.2):
         g.add('cells', 'steel', rings([[(x + sx * 0.32, y + sy * 0.3, z + 0.9) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for z, y in ((z0 - 0.8, 0.5), (z1 + 0.8, 0.5))]), 0.08)
 
-    # The front shell: ceramic, tapering to the barrel, with a collar of steel.
+    # The front shell: pale metal, tapering to the barrel, with a collar of steel.
     front = [(WINDOW[1] + 0.6, 2.75, -2.9, 3.7, 1.0, 1.8), (7.0, 2.65, -2.6, 3.5, 1.0, 1.6), (13.0, 2.25, -1.9, 2.9, 0.9, 1.0), (16.8, 1.85, -1.4, 2.4, 0.8, 0.3)]
-    g.add('front', 'ceramic', loft(*front), 0.16)
+    g.add('front', 'pale', loft(*front), 0.16)
     g.add('front', 'steel', loft((WINDOW[1] - 0.2, 2.55, -2.8, 3.5, 0.9, 1.8), (WINDOW[1] + 0.2, 2.75, -3.0, 3.7, 1.0, 1.8), (WINDOW[1] + 0.9, 2.6, -2.8, 3.5, 0.9, 1.8)), 0.10)
     for side in (left, right):
         f = side(2.66, -2.2, 12.0 if side is left else 3.4)
@@ -147,19 +148,19 @@ def build(high):
         g.detail('front', 'gap', f.shapes, [put([(2.6 + k * 0.9, 2.5), (3.0 + k * 0.9, 2.5), (3.6 + k * 0.9, 4.0), (3.2 + k * 0.9, 4.0)]) for k in range(5)], 0.10)
 
     g.detail('front', 'gap', seam, front, 9.6)
-    # The handguard the left hand holds: rubber with ribs on a metal keel, a ceramic lip in front.
+    # The handguard the left hand holds: rubber with ribs on a metal keel, a pale lip in front.
     ribs = [(-4.0, 1.7, -6.0, -2.6, 0.7), (-3.2, 2.2, -6.6, -2.4, 0.8)]
     for k in range(8): ribs += [(-2.6 + k * 2.2, 2.2, -6.6, -2.2, 0.8), (-2.2 + k * 2.2, 2.42, -6.95, -2.2, 0.9), (-1.0 + k * 2.2, 2.42, -6.95, -2.2, 0.9), (-0.6 + k * 2.2, 2.2, -6.6, -2.2, 0.8)]
     ribs += [(15.6, 2.1, -6.2, -2.0, 0.8), (16.2, 1.8, -5.6, -1.8, 0.7)]
     g.add('hold', 'rubber', loft(*ribs) if high else loft(ribs[0], (-2.6, 2.4, -6.9, -2.2, 0.9), (15.0, 2.4, -6.9, -2.2, 0.9), ribs[-1]), 0.05)
-    g.add('hold', 'ceramic', loft((15.4, 2.3, -6.6, -1.6, 0.9, 1.0), (17.4, 2.2, -6.2, -1.4, 0.9, 1.4), (19.6, 1.3, -4.2, -1.4, 0.6, 1.0)), 0.14)
+    g.add('hold', 'pale', loft((15.4, 2.3, -6.6, -1.6, 0.9, 1.0), (17.4, 2.2, -6.2, -1.4, 0.9, 1.4), (19.6, 1.3, -4.2, -1.4, 0.6, 1.0)), 0.14)
     g.add('hold', 'metal', loft((-9.6, 1.6, -5.2, -2.2, 0.5), (-8.4, 2.0, -6.4, -2.2, 0.7), (-3.4, 2.0, -6.6, -2.2, 0.7)), 0.12)
     for side in (left, right):
         f = side(2.0, -5.8, -3.8 if side is left else -8.2)
         g.detail('hold', 'steel', f.raised, f.frame(0.4, 4.0, 0.3, 3.0, 0.24), 0.10)
         screws(g, 'hold', f, [(2.2, 1.65)], 0.36)
 
-    # The barrel, and the crown: a collar with five arms, a blade on each. Their insides glow.
+    # The barrel, and the crown: a collar with four arms, a blade on each. Their insides glow.
     n = r(48, 12)
     g.add('barrel', 'metal', revolve([(15.5, 1.15), (25.6, 1.15)], n, (0, AXIS, 0), closed=False), 0)
     g.add('barrel', 'steel', revolve([(25.4, 1.1), (25.6, 1.55), (28.6, 1.55), (29.2, 1.2), (29.2, 0.75), (26.6, 0.65)], n, (0, AXIS, 0)), 0.08)
@@ -170,11 +171,11 @@ def build(high):
         m = (a0 + a1) / 2
         sides = r(24, 3)
         g.add('crown', 'steel', blade(m - 7, m + 7, [(18.0, 2.3), (19.6, 2.3), (22.6, 3.9), (22.6, 4.7), (20.8, 4.4)], r(8, 1)), 0.08)       # the arm
-        g.add('blades', 'ceramic', blade(a0, a1, [(21.4, 4.25), (21.8, 4.95), (28.4, 5.75), (30.8, 5.35), (30.2, 4.95)], sides), 0.12)
-        g.add('blades', 'metal', blade(a0 + 1, a1 - 1, [(21.4, 3.95), (21.6, 4.4), (29.6, 5.15), (30.0, 4.75)], sides), 0.06)
-        g.add('blades', 'teal', blade(a0 + 5, a1 - 5, [(22.4, 3.90), (22.4, 4.2), (28.9, 4.85), (28.9, 4.52)], sides), 0)     # the light, inside
-        g.detail('blades', 'teal', blade, a0 + 8, a1 - 8, [(24.0, 5.05), (24.0, 5.27), (24.7, 5.36), (24.7, 5.1)], 24)       # and a line of it outside
-        g.detail('blades', 'blue', blade, a0 + 0.5, a1 - 0.5, [(27.0, 5.3), (27.0, 5.62), (27.8, 5.72), (27.8, 5.4)], 24)
+        g.add('blades', 'pale', blade(a0, a1, [(21.4, 4.25), (21.8, 4.95), (25.3, 5.40), (26.8, 5.10), (26.4, 4.75)], sides), 0.12)
+        g.add('blades', 'metal', blade(a0 + 1, a1 - 1, [(21.4, 3.95), (21.6, 4.4), (25.9, 4.90), (26.2, 4.50)], sides), 0.06)
+        g.add('blades', 'teal', blade(a0 + 5, a1 - 5, [(22.2, 3.88), (22.2, 4.15), (25.5, 4.50), (25.5, 4.20)], sides), 0)     # the light, inside
+        g.detail('blades', 'teal', blade, a0 + 8, a1 - 8, [(22.7, 4.90), (22.7, 5.10), (23.2, 5.17), (23.2, 4.95)], 24)       # and a line of it outside
+        g.detail('blades', 'blue', blade, a0 + 0.5, a1 - 0.5, [(24.3, 5.10), (24.3, 5.31), (24.9, 5.39), (24.9, 5.15)], 24)
 
     # The rail and the sight on top: two posts and a pane that glows faintly.
     g.add('rail', 'metal', slab([(-25.0, 3.6), (-24.0, 4.75), (6.0, 4.45), (7.6, 3.1)], 0.85), 0.10)
@@ -193,17 +194,17 @@ def build(high):
                 for sx, a, b in ((1, 0.55, 1), (1, 1, 0.5), (1, 1, -0.5), (1, 0.55, -1), (-1, 0.55, -1), (-1, 1, -0.5), (-1, 1, 0.5), (-1, 0.55, 1))]
     g.add('grip', 'rubber', rings([grip_ring(-18.4, -4.6, 2.6, 1.55, 0.10), grip_ring(-19.0, -7.6, 2.1, 1.35, 0.15), grip_ring(-20.2, -11.4, 1.95, 1.35, 0.2),
                                    grip_ring(-21.2, -14.6, 2.1, 1.4, 0.22)]), 0.18)
-    g.add('grip', 'ceramic', rings([grip_ring(-21.2, -14.5, 2.35, 1.6, 0.22), grip_ring(-21.5, -15.6, 2.4, 1.6, 0.22), grip_ring(-21.7, -16.3, 2.0, 1.3, 0.22)]), 0.12)
+    g.add('grip', 'pale', rings([grip_ring(-21.2, -14.5, 2.35, 1.6, 0.22), grip_ring(-21.5, -15.6, 2.4, 1.6, 0.22), grip_ring(-21.7, -16.3, 2.0, 1.3, 0.22)]), 0.12)
     bar = lambda pts, w, t: rings([[(w, y + dy * t, z + dz * t), (-w, y + dy * t, z + dz * t), (-w, y - dy * t, z - dz * t), (w, y - dy * t, z - dz * t)]
                                    for z, y, dz, dy in pts])
     g.add('guard', 'metal', bar([(-9.0, -5.6, 1, 0), (-9.6, -7.6, 0.8, 0.6), (-11.0, -8.6, 0.2, 1), (-14.6, -8.6, 0, 1), (-17.2, -8.0, -0.3, 1)], 0.7, 0.3), 0.07)
     g.add('guard', 'steel', bar([(-13.4, -5.2, 1, 0), (-13.8, -6.5, 1, 0.1), (-13.2, -7.6, 1, 0.3)], 0.34, 0.32), 0.05)
 
-    # The power cell, in the gun and in the left hand: a ceramic block with a glowing slit.
+    # The power cell, in the gun and in the left hand: a pale block with a glowing slit.
     for part in ('mag', 'spare'):
         before = len(g.pieces)
         g.add(part, 'metal', loft((-38.2, 0.85, -12.0, -6.6, 0.25), (-31.4, 0.85, -12.0, -6.6, 0.25)), 0.08)
-        g.add(part, 'ceramic', rings([[(sx * w, y, z) for sx, z in ((1, -31.2 - lean), (1, -38.4 - lean), (-1, -38.4 - lean), (-1, -31.2 - lean))] for y, w, lean in ((-11.2, 1.15, 0.0), (-17.4, 1.15, 0.5))]), 0.16)
+        g.add(part, 'pale', rings([[(sx * w, y, z) for sx, z in ((1, -31.2 - lean), (1, -38.4 - lean), (-1, -38.4 - lean), (-1, -31.2 - lean))] for y, w, lean in ((-11.2, 1.15, 0.0), (-17.4, 1.15, 0.5))]), 0.16)
         g.add(part, 'rubber', rings([[(sx * 1.25, y, z) for sx, z in ((1, -31.4), (1, -39.2), (-1, -39.2), (-1, -31.4))] for y in (-18.6, -17.2)]), 0.2)
         for side in (left, right):
             f = side(1.15, -16.8, -32.2 if side is left else -38.0)       # 5.8 long, 5.4 high
@@ -225,13 +226,28 @@ def place(o, matrix):
 
 
 JOINT = {'mag': 'g1_bone39', 'spare': 'g2_bone40'}  # all other parts: g0_bone33
-SHINE = {'frame': 25, 'spine': 22, 'rear': 14, 'cells': 12, 'front': 14, 'barrel': 30, 'crown': 30, 'blades': 14, 'rail': 20, 'sight': 20, 'guard': 25, 'mag': 14, 'spare': 14}
+SHINE = {'frame': 28, 'spine': 24, 'rear': 42, 'cells': 16, 'front': 42, 'barrel': 34, 'crown': 34, 'blades': 42, 'rail': 24, 'sight': 22, 'guard': 28, 'mag': 36, 'spare': 36}
 DETAIL = {'rear': 1.3, 'spine': 1.7, 'cells': 1.4, 'front': 1.15, 'hold': 0.8, 'barrel': 0.7, 'crown': 0.8, 'blades': 1.1, 'rail': 1.1, 'sight': 0.9, 'grip': 0.7, 'guard': 0.7,
           'frame': 0.6, 'mag': 0.8, 'spare': 0.8}
 
 
+def pale_metal(name, colour, light, edges):
+    """The shells: pale metal, brushed along the gun, with a few thin scratches and bright edges (as
+    gun_kit.py's skedar_metal, but clean)."""
+    n = sh.Nodes(name)
+    soft = n('Bevel', {'Radius': 0.6}, samples=8)
+    pos, edge, dirt, broad, fine, streaks = sh.wear(n, 0.22)
+    c = n.mix(n.ramp(streaks, 0.28, 0.72), colour, light)
+    c = n.mix(n.math('MULTIPLY', n.ramp(broad, 0.42, 0.68), 0.30), c, tuple(v * 0.60 for v in colour))
+    thin = n('TexNoise', {'Vector': n('Mapping', {'Vector': pos, 'Rotation': (0.25, 0.0, 0.5), 'Scale': (7.0, 0.30, 7.0)}), 'Scale': 1.3, 'Detail': 3.0})
+    c = n.mix(n.math('MULTIPLY', n.ramp(thin, 0.665, 0.69), 0.35), c, edges)
+    c = n.mix(n.math('MULTIPLY', edge, 0.85), c, edges)
+    c = n.mix(n.math('MULTIPLY', dirt, 0.75), c, tuple(v * 0.12 for v in colour))
+    return n.done(n('BsdfPrincipled', {'Base Color': c, 'Roughness': 0.26, 'Metallic': 1.0, 'Normal': soft}))
+
+
 def materials():
-    return {'ceramic': clean_paint('ceramic', (0.40, 0.405, 0.38), (0.56, 0.56, 0.53)), 'blue': clean_paint('blue', (0.012, 0.055, 0.20), (0.02, 0.085, 0.28)),
+    return {'pale': pale_metal('pale', (0.42, 0.435, 0.44), (0.62, 0.635, 0.64), (0.98, 0.99, 1.0)), 'blue': clean_paint('blue', (0.012, 0.055, 0.20), (0.02, 0.085, 0.28)),
             'black': sh.flat('black', (0.020, 0.022, 0.026)), 'gap': sh.flat('gap', (0.008, 0.008, 0.009)), 'rubber': sh.rubber(),
             'metal': clean_metal('metal', (0.045, 0.050, 0.058), (0.080, 0.086, 0.096), 0.30, (0.42, 0.45, 0.49)),
             'steel': clean_metal('steel', (0.28, 0.30, 0.32), (0.42, 0.44, 0.46), 0.24, (0.92, 0.95, 0.97)),

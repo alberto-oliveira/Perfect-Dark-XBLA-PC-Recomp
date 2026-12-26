@@ -3,7 +3,7 @@
 # front, the side and behind with a pistol, then punches. (Blasts: riposte-blast.)
 # Read the client's [riposte] lines: "stops", "hit round the barrier", "lets ... through".
 cvar pd_temp_riposte_log true
-cvar pd_riposte_energy 200
+cvar pd_riposte_absorb 100
 cvar pd_riposte_drain 0
 cvar pd_riposte_store 200
 pick 825FA258             # Game Settings

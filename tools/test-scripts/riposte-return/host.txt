@@ -2,7 +2,7 @@
 # copies, no simulants, on a roof of Spires. The host shoots, the client catches and sends it back.
 #   (1) two shots into a barrier that has been up for a while, then the lance: the host is hurt.
 #   (2) the barrier goes up just as the shot comes: a perfect catch (several tries).
-#   (3) long bursts until it breaks; raised again too early (nothing), then after 4 s (half full).
+#   (3) long bursts until its clip is used up and it breaks; the gun reloads, and it can be raised again.
 #   (4) the host has a Riposte too and catches the client's lance.
 cvar pd_temp_riposte_log true
 pick 825FA258             # Game Settings

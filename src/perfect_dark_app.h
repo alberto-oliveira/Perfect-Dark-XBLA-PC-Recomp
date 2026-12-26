@@ -7513,12 +7513,12 @@ class PerfectDarkApp : public rex::ReXApp {
     draw->AddText(font, size, ImVec2(min.x + pad.x, min.y + pad.y), colour, text);
   }
 
-  // The Riposte's HUD (pd_riposte.h): two thin bars under the sight, with the weapon in hand. On top
-  // the barrier's energy, under it what the barrier has stored. Broken: "BROKEN 3.2".
+  // The Riposte's HUD (pd_riposte.h): with the weapon in hand, a thin bar under the sight while the
+  // barrier holds something: how much. (What it can still stop is the clip, on the game's own HUD.)
+  // For a moment under it: "PERFECT", "BROKEN".
   static void DrawRiposte() {
     namespace ri = pd::riposte;
     if (!ri::g_hud_on.load()) return;
-    const float energy = std::clamp(ri::g_hud_energy.load(), 0.0f, 1.0f);
     const float stored = std::clamp(ri::g_hud_stored.load(), 0.0f, 1.0f);
     const float broken = ri::g_hud_broken.load(), perfect = ri::g_hud_perfect.load();
     const auto colour = [](uint32_t rgb, int alpha) { return IM_COL32(rgb >> 16 & 0xFF, rgb >> 8 & 0xFF, rgb & 0xFF, alpha); };
@@ -7532,17 +7532,16 @@ class PerfectDarkApp : public rex::ReXApp {
       draw->AddRectFilled(ImVec2(at.x - 1, top - 1), ImVec2(at.x + width + 1, top + thick + 1), IM_COL32(8, 10, 14, 170));
       draw->AddRectFilled(ImVec2(at.x, top), ImVec2(at.x + width * full, top + thick), fill);
     };
-    bar(at.y, energy, broken > 0.0f ? IM_COL32(200, 60, 50, 230) : colour(ri::ColourFor(0.0f), 220));
-    if (stored > 0.0f) bar(at.y + thick + gap, stored, colour(ri::ColourFor(stored), 240));
+    if (stored > 0.0f) bar(at.y, stored, colour(ri::ColourFor(stored), 240));
     char text[24] = "";
-    if (broken > 0.0f) std::snprintf(text, sizeof(text), "BROKEN  %.1f", broken);
+    if (broken > 0.0f) std::snprintf(text, sizeof(text), "BROKEN");
     else if (perfect > 0.0f) std::snprintf(text, sizeof(text), "PERFECT");
     if (!text[0]) return;
     ImFont* font = ImGui::GetFont();
     const float size = 20.0f * scale;
     const ImVec2 extent = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text);
-    draw->AddText(font, size, ImVec2(pic.x + (pic.w - extent.x) * 0.5f, at.y + (thick + gap) * 2.0f),
-                  broken > 0.0f ? IM_COL32(235, 90, 75, 240) : IM_COL32(255, 255, 255, int(240 * std::min(1.0f, perfect * 2.0f))), text);
+    draw->AddText(font, size, ImVec2(pic.x + (pic.w - extent.x) * 0.5f, at.y + thick + gap),
+                  broken > 0.0f ? IM_COL32(235, 90, 75, int(240 * std::min(1.0f, broken * 2.0f))) : IM_COL32(255, 255, 255, int(240 * std::min(1.0f, perfect * 2.0f))), text);
   }
 
   // Gemini's HUD (pd_gemini.h): one box near the top of the picture.

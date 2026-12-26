@@ -3,7 +3,7 @@
 # floor before it, then one from behind it. In front, the barrier must stop
 # all of the blast (set to 100% here), behind nothing.
 cvar pd_temp_riposte_log true
-cvar pd_riposte_energy 200
+cvar pd_riposte_absorb 100
 cvar pd_riposte_drain 0
 cvar pd_riposte_store 200
 cvar pd_riposte_blast 100       # so that the client lives to see the second rocket (default: 50)

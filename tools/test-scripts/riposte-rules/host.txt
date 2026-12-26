@@ -8,11 +8,8 @@ waitsignal ready {clients} 120
 cvar pd_riposte_damage 1.6
 cvar pd_riposte_fire_rate 110
 cvar pd_riposte_clip 21
-cvar pd_riposte_energy 25
+cvar pd_riposte_absorb 1.3
 cvar pd_riposte_drain 1.75
-cvar pd_riposte_refill 5.5
-cvar pd_riposte_refill_wait 1.25
-cvar pd_riposte_broken 4.5
 cvar pd_riposte_arc 65
 cvar pd_riposte_perfect 0.35
 cvar pd_riposte_perfect_bonus 60
