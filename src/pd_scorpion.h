@@ -344,10 +344,10 @@ constexpr uint16_t kSoundEngine = 0x1B4;
 constexpr uint32_t kSoundsMost = 8;       // salvos heard at a time
 
 // ---- The gun in the hands -------------------------------------------------------------------------------
-// The two cells on its deck (a mesh's units, scorpion_model.py CELLS): each glows while its pack is in
+// Its three prongs each fire one missile. The two cells on its deck (a mesh's units, scorpion_model.py CELLS): each glows while its pack is in
 // the gun. The one in front goes dark first.
 constexpr float kCellsAt[2] = {0.2f, 7.2f};
-constexpr float kCellsHigh = 9.2f, kMiddleX = 8.7f, kTubesHigh = 3.25f, kTubesOut = 2.2f, kTubesEnd = 50.0f;
+constexpr float kCellsHigh = 9.2f, kMiddleX = 8.7f, kTubesHigh = 3.25f, kTubesOut = 4.9f, kTubesEnd = 57.0f;
 constexpr float kKick60 = 16.0f, kFlash60 = 7.0f;
 constexpr float kOldPack60 = 22.0f;       // in a reload the old pack stays this long; then the hand brings the new one
 struct Gun {

@@ -46,8 +46,20 @@ wait 120
 wait 800
 log scorp-look: (2) reload
 look 180 10
+wait 200
+shot l-hand
 trig 0 255 60
-wait 1200
+shot l-leave-1
+wait 40
+shot l-leave-2
+wait 40
+shot l-leave-3
+wait 40
+shot l-leave-4
+wait 40
+shot l-leave-5
+wait 40
+wait 900
 trig 0 255 60
 wait 450
 shot l-reload-01
@@ -103,6 +115,9 @@ shot l-part-8
 wait 100
 wait 1200
 pos reloaded
+tp near Zqclient 110
+wait 300
+shot l-other-front
 log scorp-look: (3) a wall between
 signal behind
 waitsignal hidden 1 30

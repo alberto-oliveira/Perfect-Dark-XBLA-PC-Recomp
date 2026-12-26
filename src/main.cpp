@@ -13839,6 +13839,13 @@ REXCVAR_DEFINE_STRING(pd_scorp_colour, "#7CFF4A", "PerfectDark", "Scorpion: the 
 REXCVAR_DEFINE_BOOL(pd_temp_scorp_log, false, "PerfectDark", "TEMP_SCORP: log every salvo, where its missiles are and what they hit");
 
 namespace {
+// Where the mouth of prong `i` of the gun in the hands is: one up, two below, as sc::Corner has them.
+rico::Vec ScorpProng(int i) {
+  namespace sc = pd::scorpion;
+  const float a = float(i) * 120.0f * sc::kDegree;
+  return PhantomGunPoint(sc::kMiddleX + sc::kTubesOut * std::sin(a), sc::kTubesHigh + sc::kTubesOut * std::cos(a), sc::kTubesEnd);
+}
+
 bool scorp_hosting = false;
 pd::scorpion::Rules scorp_sent;
 uint32_t scorp_poll_frames = 0;
@@ -14105,10 +14112,16 @@ void PdScorpHandle(PPCContext& ctx, uint8_t* base, const pd::scorpion::Message& 
     const pd::player::Vec eye = m.points[0], dir = sc::Unit(m.points[1]);
     const float flat = std::max(0.01f, std::hypot(dir.x, dir.z));
     const pd::player::Vec muzzle = sc::Add(sc::Add(dir, {-dir.z / flat, 0.0f, dir.x / flat}, 0.25f), {0.0f, -1.0f, 0.0f}, 0.25f);
+    const bool own_gun = m.owner == PdGeminiName(base, 0) && dart_gun.known &&
+                         base[pd::player::Player(base, 0) + pd::custom::kPlayerWeapon] == sc::kWeapon;
     for (int i = 0; i < sc::kMissiles; ++i) {
       sc::Missile& one = s.m[i];
       one.at = one.was = eye;
-      one.off = sc::Add({muzzle.x * 60.0f, muzzle.y * 60.0f, muzzle.z * 60.0f}, sc::Corner(dir, i), 5.0f);
+      one.off = sc::Add({muzzle.x * 60.0f, muzzle.y * 60.0f, muzzle.z * 60.0f}, sc::Corner(dir, i), 9.0f);
+      if (own_gun) {  // in one's own view, exactly out of the gun's prongs
+        const rico::Vec prong = ScorpProng(i) - rico::Vec{eye.x, eye.y, eye.z};
+        if (rico::Length(prong) < 200.0f) one.off = {prong.x, prong.y, prong.z};
+      }
       one.target = m.names[i];
       pd::player::Vec chest, to;
       const bool seeks = !one.target.empty() && PdGeminiChest(base, one.target, &chest);
@@ -14418,9 +14431,8 @@ uint32_t PdScorpGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   const float flash = 1.0f - (sc::kKick60 - sc::g_gun.kick60) / sc::kFlash60;  // 1 at the shot
   if (sc::g_gun.kick60 <= 0.0f || flash <= 0.0f) return gdl;
   std::vector<ShredQuad> glow, core;
-  for (int i = 0; i < 3; ++i) {  // one tube up, two below, as in the model
-    const float a = float(i) * 120.0f * sc::kDegree;
-    const rico::Vec at = PhantomGunPoint(sc::kMiddleX + sc::kTubesOut * std::sin(a), sc::kTubesHigh + sc::kTubesOut * std::cos(a), sc::kTubesEnd);
+  for (int i = 0; i < 3; ++i) {  // one at each prong
+    const rico::Vec at = ScorpProng(i);
     glow.push_back(DartBillboard(at, camera, unit * (7.0f + 5.0f * (1.0f - flash)), clock * 0.2f + float(i)));
     core.push_back(DartBillboard(at, camera, unit * 3.5f, clock * -0.3f));
   }

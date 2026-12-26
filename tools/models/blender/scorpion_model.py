@@ -2,11 +2,11 @@
 #
 #   blender --background --factory-startup --python scorpion_model.py -- <out dir> [--quick] [--no-render] [--shape]
 #
-# The design: Turok 2's Scorpion Launcher as dataDyne would build it. From Turok's: the barrel split into
-# an upper and a lower half with a gap between, two green cells on top, a round plate at the back with an
+# The design: Turok 2's Scorpion Launcher as dataDyne would build it. From Turok's: three long prongs round
+# the barrel, a three-pointed star from the front, each firing one missile; two green cells on top, a round plate at the back with an
 # angular ring to carry it by, green panels on grey metal. From dataDyne: gunmetal and brushed steel, clean
-# bevels, thin lines of light. In the gap one sees the three tubes; in the chamber, through the windows of
-# its sides, the pack of three missiles.
+# bevels, thin lines of light. In the chamber one sees, through the windows of its sides, the pack of
+# three missiles.
 # The light in the two cells is drawn by the game code (src/main.cpp, "The Scorpion's gun"): one for each
 # pack that is left.
 #
@@ -29,7 +29,7 @@ from shredder_model import Gun, circle, rect, rings, screws
 CELLS = (0.2, 7.2)             # where the two cells stand along the gun, the first to be used in front: pd_scorpion.h kCellsAt
 CELL_FLOOR = 7.7               # and how high their collars are
 TRIO = 1.85                    # how far each missile of a pack is from its middle
-TUBES = 2.2                    # and each tube from the barrel's
+PRONG = 4.9                    # the middle of each prong's mouth from the barrel's: pd_scorpion.h kTubesOut
 
 sh.LETTERS.update({
     'S': [[(0, 5), (0, 6), (4, 6), (4, 5)], [(0, 3.4), (1, 3.4), (1, 5), (0, 5)], [(0, 2.5), (0, 3.4), (4, 3.4), (4, 2.5)], [(3, 1), (3, 2.5), (4, 2.5), (4, 1)], [(0, 0), (0, 1), (4, 1), (4, 0)]],
@@ -55,6 +55,53 @@ def missile(g, part, x, y, z, r):
     g.add(part, 'green2', revolve([(z + 4.1, 1.2), (z + 5.8, 0.95), (z + 7.2, 0.5), (z + 7.8, 0.06)], r(28, 7), at), 0)
     g.detail(part, 'gap', revolve, [(z - 7.0, 0.5), (z - 6.55, 0.95)], 28, at)
     for z0 in (z - 4.6, z + 2.2): g.detail(part, 'black', revolve, [(z0, 1.32), (z0 + 0.8, 1.32)], 28, at, 'z', False)
+
+
+class Turned:
+    """Pieces made as for the prong on top, turned round the barrel's axis (0 = up, 90 = left)."""
+    def __init__(self, g, angle):
+        self.g, self.angle, self.high = g, angle, g.high
+
+    def turn(self, obj): return gun.tilt(obj, (0, AXIS, 0), (0, 0, -self.angle))
+
+    def add(self, part, material, obj, bevel): self.g.add(part, material, self.turn(obj), bevel)
+
+    def detail(self, part, material, shape, *args): self.g.detail(part, material, lambda *a: self.turn(shape(*a)), *args)
+
+    def done(self):
+        s, c = math.sin(math.radians(self.angle)), math.cos(math.radians(self.angle))
+        for (x, y, z), strength in self.__dict__.get('lamps', []):     # (gun.lamp's lights for the bake)
+            y -= AXIS
+            gun.light_at(self.g, (x * c + y * s, AXIS + y * c - x * s, z), strength)
+
+
+def prong(g, high):
+    """One prong: a long box of brushed steel out of a dark block, a green band at its root, slots down its
+    back, and a slanted mouth with the nose of a missile in it."""
+    a = AXIS
+    root = [(32.8, 2.1, a + 3.4, a + 6.9, 0.7), (34.2, 2.95, a + 2.6, a + 8.3, 1.0), (37.0, 2.95, a + 2.2, a + 8.5, 1.0), (38.4, 2.5, a + 2.3, a + 7.9, 0.9)]
+    body = [(37.0, 2.45, a + 2.2, a + 7.9, 0.9), (54.0, 2.25, a + 2.3, a + 7.5, 0.85)]
+    g.add('prongs', 'gunmetal', hard(loft(*root), 25), 0.14)
+    g.add('prongs', 'alloy', hard(loft(*body), 25), 0.12)
+    # The mouth: its inner edge stands further forward, as if cut at a slant. Out, over the rim, back in.
+    out = [gun.section(53.6, 2.5, a + 2.0, a + 7.8, 0.9), gun.section(55.6, 2.5, a + 2.0, a + 7.8, 0.9, -1.4), gun.section(57.8, 2.15, a + 2.4, a + 7.3, 0.8, -2.6)]
+    into = [gun.section(57.7, 1.7, a + 2.85, a + 6.85, 0.7, -2.4), gun.section(52.6, 1.6, a + 2.95, a + 6.75, 0.7)]
+    g.add('prongs', 'gunmetal', hard(rings(out + into), 25), 0.08)
+    g.detail('prongs', 'gap', loft, (52.62, 1.55, a + 3.0, a + 6.7, 0.7), (52.7, 1.55, a + 3.0, a + 6.7, 0.7))
+    g.add('prongs', 'green2', revolve([(52.6, 1.4), (53.8, 1.2), (55.0, 0.7), (55.6, 0.06)], 28 if high else 7, (0, a + PRONG, 0)), 0)
+    top = gun.crown(*body)
+    g.detail('prongs', 'black', top.shapes, [[(43.0, -0.62), (43.0, 0.62), (52.6, 0.58), (52.6, -0.58)]], 0.02)
+    g.detail('prongs', 'gap', top.shapes, [[(43.4 + k * 1.55, -0.36), (43.4 + k * 1.55, 0.36), (44.5 + k * 1.55, 0.36), (44.5 + k * 1.55, -0.36)] for k in range(6)], 0.03)
+    inlay(g, 'prongs', top, [(38.8, -1.25), (38.8, 1.25), (42.0, 1.25), (42.0, -1.25)], 1, 0.12)
+    f = gun.crown(root[1], root[2])
+    screws(g, 'prongs', f, [(34.9, 1.4), (34.9, -1.4), (36.4, 1.4), (36.4, -1.4)], 0.24)
+    for s in (1, -1):
+        f = gun.flank(s, *body)
+        inlay(g, 'prongs', f, [(38.8, a + 3.3), (41.0, a + 3.3), (42.4, a + 6.8), (38.8, a + 6.8)], 1, 0.12)       # the band
+        gun.lamp(g, 'prongs', f, [rect(43.4, 52.4, a + 3.2, a + 3.5)])
+        lines(g, 'prongs', f, [[(43.4, a + 6.0), (46.6, a + 6.0), (47.2, a + 5.4), (52.4, a + 5.4)]], 0.16)
+        f = gun.flank(s, root[1], root[2])
+        g.detail('prongs', 'gap', f.shapes, [rect(34.9, 36.3, a + 3.9 + k * 1.0, a + 4.4 + k * 1.0) for k in range(3)], 0.03)
 
 
 def build(high):
@@ -140,45 +187,24 @@ def build(high):
         f = gun.drawing(p, (0, 0, 1), (math.cos(mid) * -s, math.sin(mid) * s, 0), (math.sin(mid), math.cos(mid), 0))
         gun.lamp(g, part, f, [rect(z0 + 3.0 + k * 3.4, z0 + 5.4 + k * 3.4, -0.2, 0.2) for k in range(4)], 0.10)
 
-    # The mouth. A steel hoop, a dark block, and out of it the three tubes, one up and two below.
+    # The front: a steel hoop, a dark hub with a light in its nose, and round it the three prongs.
     g.add('hoops', 'steel', plate(0, 360, [(32.4, 3.7), (34.0, 3.9), (34.0, 4.85), (32.4, 4.75)], r(64, 14), MID), 0.10)
-    g.add('barrel', 'gunmetal', revolve([(33.8, 4.1), (38.6, 4.1), (39.4, 3.7), (39.4, 0.05)], r(48, 12), (0, AXIS, 0)), 0.12)
-    for z in (35.2, 36.4, 37.6): g.detail('barrel', 'gap', revolve, [(z, 4.13), (z + 0.45, 4.13)], 48, (0, AXIS, 0), 'z', False)
-    for x, y in corners(TUBES):
-        at = (x, AXIS + y, 0)
-        g.add('tubes', 'steel', revolve([(39.0, 1.62), (49.0, 1.62), (49.5, 1.45), (49.5, 1.2), (44.0, 1.15), (44.0, 0.05)], r(40, 10), at), 0.05)
-        for z in (41.0, 47.4): g.add('tubes', 'gunmetal', revolve([(z, 1.6), (z, 1.82), (z + 1.0, 1.82), (z + 1.0, 1.6)], r(40, 10), at, 'z', False), 0.05)
-        g.add('tubes', 'green2', revolve([(44.0, 1.0), (45.6, 0.85), (47.4, 0.05)], r(24, 7), at), 0)
-    # The two halves round them: long wedges of brushed steel over dark cores.
-    top = [(30.8, 2.4, 7.6, 9.0, 0.6), (33.6, 3.8, 7.0, 10.4, 1.5), (43.0, 3.5, 7.0, 9.9, 1.4), (49.4, 2.3, 7.3, 8.9, 0.7)]
-    low = [(12.4, 1.8, -5.4, -1.4, 0.7), (20.0, 3.2, -6.4, -1.2, 1.4), (33.6, 4.0, -5.6, -0.2, 1.7), (43.0, 3.6, -4.2, -0.3, 1.4), (49.4, 2.3, -2.6, -0.8, 0.6)]
-    g.add('halves', 'alloy', hard(loft(*top), 25), 0.15)
+    g.add('barrel', 'gunmetal', revolve([(33.8, 4.1), (38.8, 4.1), (40.4, 3.0), (44.2, 2.5), (45.4, 1.7), (45.4, 0.05)], r(48, 12), (0, AXIS, 0)), 0.12)
+    for z in (39.9, 42.0, 43.0): g.detail('barrel', 'gap', revolve, [(z, 3.35 - (z - 39.9) * 0.19), (z + 0.4, 3.3 - (z - 39.9) * 0.19)], 48, (0, AXIS, 0), 'z', False)
+    gun.lamp(g, 'barrel', gun.drawing((0, AXIS, 45.4), (1, 0, 0), (0, 1, 0), (0, 0, 1)), [circle(0, 0, 0.8, 6)], 0.06)
+    for angle in (0, 120, 240):
+        turned = Turned(g, angle)
+        prong(turned, high)
+        turned.done()
+
+    # Under the chamber: a wedge of brushed steel that runs up to the prongs.
+    low = [(12.4, 1.8, -5.4, -1.4, 0.7), (20.0, 3.2, -6.4, -1.2, 1.4), (32.4, 3.6, -5.6, -0.8, 1.6), (37.4, 1.6, -3.4, -0.8, 0.6)]
     g.add('halves', 'alloy', hard(loft(*low), 25), 0.15)
-    for z in (35.0, 42.2): g.detail('halves', 'gap', gun.seam, top, z, 0.15)
-    for z in (21.4, 32.6, 42.2): g.detail('halves', 'gap', gun.seam, low, z, 0.15)
-    f = gun.crown(top[1], top[2])
-    g.detail('halves', 'black', f.shapes, [[(35.6, -1.75), (35.6, 1.75), (41.6, 1.6), (41.6, -1.6)]], 0.02)
-    inlay(g, 'halves', f, [(36.2, -0.55), (36.2, 0.55), (41.0, 0.55), (41.0, -0.55)], 4, 0.12, 0.24)
-    for s in (1, -1): g.detail('halves', 'white', f.shapes, [[(36.2 + k * 1.2, s * 0.95), (36.8 + k * 1.2, s * 0.95), (37.2 + k * 1.2, s * 1.4), (36.6 + k * 1.2, s * 1.4)] for k in range(4)], 0.04)
-    f = gun.crown(top[2], top[3])
-    gun.lamp(g, 'halves', f, [rect(43.8 + k * 1.7, 44.8 + k * 1.7, -0.6 + 0.1 * k, 0.6 - 0.1 * k) for k in range(3)])
+    for z in (21.4, 32.2): g.detail('halves', 'gap', gun.seam, low, z, 0.15)
     for s in (1, -1):
-        f = gun.corner(s, top[1], top[2])
-        lines(g, 'halves', f, [[(35.8, 0.5), (41.6, 0.5)], [(35.8, 1.1), (39.0, 1.1), (39.6, 1.6), (41.6, 1.6)]], 0.16)
-        f = gun.flank(s, top[1], top[2])
-        gun.lamp(g, 'halves', f, [rect(36.0, 41.4, 7.7, 8.05)])
         f = gun.flank(s, low[1], low[2])
-        inlay(g, 'halves', f, [(22.6, -4.4), (31.4, -4.0), (31.4, -2.5), (22.6, -2.7)], 5, 0.13, 0.26)
-        lines(g, 'halves', f, [[(22.2, -1.9), (31.8, -1.6)]], 0.16)
-        f = gun.flank(s, low[2], low[3])
-        gun.lamp(g, 'halves', f, [rect(34.4, 41.4, -1.35, -1.0)])
-        screws(g, 'halves', f, [(34.6, -3.0), (41.2, -2.4)], 0.25)
-        # The clamps that hold the halves together, at the back of the gap.
-        for z, big in ((35.4, 0.0), (43.6, 0.0)):
-            x = 4.35 if z < 40 else 3.95
-            g.add('clamps', 'steel', rings([[(s * w, y, z + d) for w, y in ((x, -1.2), (x + 0.55, -0.6), (x + 0.55, 7.2), (x, 7.8), (x - 0.7, 7.8), (x - 0.7, -1.2))] for d in (-0.8, 0.8)]), 0.10)
-            f = gun.on_side(s, x + 0.55)
-            screws(g, 'clamps', f, [(z, 0.2), (z, 6.4)], 0.3)
+        inlay(g, 'halves', f, [(22.4, -4.4), (30.8, -4.0), (30.8, -2.6), (22.4, -2.8)], 5, 0.13, 0.26)
+        lines(g, 'halves', f, [[(22.2, -2.0), (31.2, -1.8)]], 0.16)
 
     # The grip where the launcher's is, the trigger in its guard, and the bar the reload's left hand
     # steadies it by.
@@ -201,8 +227,8 @@ def build(high):
 
 
 JOINTS = {'jaw_left': 'g0_bone34', 'jaw_right': 'g0_bone36', 'pack': 'g1_bone37'}  # all other parts: g0_bone33
-SHINE = {'back': 13, 'plates': 16, 'deck': 16, 'cells': 20, 'butt': 13, 'bed': 14, 'jaw_left': 16, 'jaw_right': 16, 'hoops': 20, 'barrel': 13, 'tubes': 18, 'halves': 16, 'clamps': 18, 'pack': 16}
-DETAIL = {'back': 0.95, 'plates': 1.3, 'deck': 1.2, 'cells': 1.3, 'butt': 0.7, 'jaw_left': 1.2, 'jaw_right': 1.0, 'halves': 1.15, 'tubes': 0.8, 'barrel': 0.6, 'hoops': 0.8, 'clamps': 0.9,
+SHINE = {'back': 13, 'plates': 16, 'deck': 16, 'cells': 20, 'butt': 13, 'bed': 14, 'jaw_left': 16, 'jaw_right': 16, 'hoops': 20, 'barrel': 13, 'prongs': 17, 'halves': 16, 'pack': 16}
+DETAIL = {'back': 0.95, 'plates': 1.3, 'deck': 1.2, 'cells': 1.3, 'butt': 0.7, 'jaw_left': 1.2, 'jaw_right': 1.0, 'halves': 1.15, 'prongs': 1.0, 'barrel': 0.6, 'hoops': 0.8,
           'grip': 0.5, 'handle': 0.45, 'bed': 0.6, 'pack': 0.9}
 
 
