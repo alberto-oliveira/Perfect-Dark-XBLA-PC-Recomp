@@ -21,6 +21,7 @@
 #include "pd_shredder.h"        // the Shredder
 #include "pd_dart.h"            // the Charge Dart Rifle
 #include "pd_riposte.h"         // the Riposte
+#include "pd_psg.h"             // the PSG
 #include "pd_slow.h"            // the Slow Gun
 #include "pd_chameleon.h"       // the Chameleon
 #include "pd_sniper.h"          // the sniper's camo (it shares the Chameleon's cloak hooks)
@@ -97,6 +98,7 @@ void PdShotCreated(PPCContext& ctx, uint8_t* base);
 uint32_t PdRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdDartGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdPhantomGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
+uint32_t PdPsgGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdSlowGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 double PdCustomPower(const uint8_t* base, uint32_t gset, double damage);
 double PdSnipeDamage(const uint8_t* base, uint32_t gset, uint32_t hitpart, uint32_t* damage_shield, double damage);
@@ -122,6 +124,9 @@ double PdPhantomDamage(uint8_t* base, uint32_t chr, uint32_t gset, uint32_t atta
 bool PdGeminiStops(const uint8_t* base, int attacker, int victim);
 uint32_t PdDartTrigger(uint8_t* base, uint32_t trigger);
 uint32_t PdRiposteTrigger(uint8_t* base, uint32_t trigger);
+uint32_t PdPsgTrigger(uint8_t* base, uint32_t trigger);
+int32_t PdPsgBotInterval(const uint8_t* base, int32_t recoil);
+bool PdPsgPress(const uint8_t* base, uint32_t player);
 void PdRiposteNote(const uint8_t* base, uint32_t chr, uint32_t gset, uint32_t attacker_prop, uint32_t shield);
 bool PdRiposteHitEntry(const uint8_t* base, int attacker, int victim, double health, bool here);
 bool PdRiposteStopsHere(const uint8_t* base, uint32_t chr, uint32_t attacker_prop, uint32_t hitpart, double damage);
@@ -1050,7 +1055,7 @@ void PdHookCustomAsLeftWeapon(PPCRegister& weapon) {
 // as 34 there, so the Detonator Crossbow detonates with E+R, in either function.
 void PdHookCustomDetonateShortcut(PPCRegister& r10) {
   const pd::custom::Weapon* w = pd::custom::Find(uint8_t(r10.u32));
-  if (w && w->secondary == pd::custom::kFuncMineDetonate) r10.u64 = 34;
+  if (w && (w->secondary == pd::custom::kFuncMineDetonate || w->number == pd::psg::kWeapon)) r10.u64 = 34;  // (the PSG: PdPsgPress)
 }
 
 // bgun_tick_hand (sub_82174EC8; r14 = the hand number) right after it read the
@@ -1083,10 +1088,13 @@ void PdHookCustomLeftHandTick(PPCRegister& r14, PPCRegister& r22, PPCRegister& r
 // model of our own it mixed the two (test 4a.3h: the idle crossbow drawn with the
 // mine model's joints, its body turned). The left hand of a custom weapon with a
 // left-hand model skips the cache: true jumps to the per-frame path (0x82175AB0).
+// So does the PSG: its skeleton, the Reaper's, only stands right in its last animation's pose (the
+// game has the same rule for the Reaper by number), and its rings turn every frame.
 bool PdHookCustomLeftHandNoCache(PPCRegister& r14, PPCRegister& r25) {
   namespace custom = pd::custom;
-  if (r14.u32 != 1) return false;  // the left hand
   uint8_t* base = HookBase();
+  if (base[r25.u32 + custom::kPlayerWeapon] == pd::psg::kWeapon) return true;
+  if (r14.u32 != 1) return false;  // the left hand
   const int i = custom::IndexOf(uint8_t(base[r25.u32 + custom::kPlayerWeapon]));
   return i >= 0 && custom::g_left_model[i];
 }
@@ -1320,11 +1328,12 @@ void PdHookBeamColour(PPCRegister& r25, PPCRegister& r29, PPCRegister& f29) {
     f29.f64 = f29.f64 * double(paint.width) / 100.0;
     return;
   }
-  // The game's own tracer of a Gemini, a Shredder or a Charge Dart Rifle shot: not seen, the twin
-  // sparks (the bolt, the beams) stand for it.
+  // The game's own tracer of a Gemini, a Shredder, a Charge Dart Rifle or a (simulant's) PSG shot: not
+  // seen, the twin sparks (the bolt, the beams, the orb) stand for it.
   if (base[r29.u32 + rico::kBeamWeapon] == pd::gemini::kWeapon ||
       base[r29.u32 + rico::kBeamWeapon] == pd::shredder::kWeapon ||
-      base[r29.u32 + rico::kBeamWeapon] == pd::dart::kWeapon) {
+      base[r29.u32 + rico::kBeamWeapon] == pd::dart::kWeapon ||
+      base[r29.u32 + rico::kBeamWeapon] == pd::psg::kWeapon) {
     base[r25.u32 + 3] = 0;
     f29.f64 = f29.f64 * 0.01;
     return;
@@ -1382,6 +1391,7 @@ void PdHookRenderOnGun(PPCRegister& r3) {
   r3.u64 = PdDartGunRender(HookContext(), HookBase(), r3.u32);
   r3.u64 = PdPhantomGunRender(HookContext(), HookBase(), r3.u32);
   r3.u64 = PdSlowGunRender(HookContext(), HookBase(), r3.u32);
+  r3.u64 = PdPsgGunRender(HookContext(), HookBase(), r3.u32);
 }
 
 // chr_damage's entry (sub_82128200; r3 chr, f1 damage, r6 gset, r7 the attacker's prop):
@@ -1482,6 +1492,10 @@ void PdHookPickupAmount(PPCRegister& r3, PPCRegister& r31) {
   }
   if (r31.u32 != 0 && HookBase()[r31.u32 + 92] == pd::dart::kWeapon) {
     r3.u64 = uint32_t(pd::dart::g_rules.pickup_cells);  // a Charge Dart Rifle pickup: its cells
+    return;
+  }
+  if (r31.u32 != 0 && HookBase()[r31.u32 + 92] == pd::psg::kWeapon) {
+    r3.u64 = uint32_t(pd::psg::g_rules.pickup_cells);  // a PSG pickup: its cells
     return;
   }
   r3.u64 = PdSwapPickupAmount(HookBase(), r31.u32, r3.u32);  // unchanged unless a Swap Mine
@@ -1762,6 +1776,10 @@ void PdHookSnipeBotInterval(PPCRegister& r3, PPCRegister& r30) {
     r3.u64 = uint32_t(PdRiposteBotInterval(int32_t(r3.u32)));
     return;
   }
+  if (r30.u32 == pd::psg::kWeapon) {  // the PSG's: none while its orb is out
+    r3.u64 = uint32_t(PdPsgBotInterval(HookBase(), int32_t(r3.u32)));
+    return;
+  }
   if (r30.u32 != pd::sniper::kWeapon) return;
   r3.u64 = uint32_t(pd::sniper::BotShotInterval(HookBase(), int32_t(r3.u32)));
 }
@@ -2004,7 +2022,7 @@ void PdHookCustomFireLocal(PPCRegister& r11) {
 // detonation.
 // A Drone holder's press is Change Mode (main.cpp PdDronePress), not a detonation either.
 void PdHookSwapPress(PPCRegister& r7, PPCRegister& r31) {
-  if (PdDronePress(HookBase(), r31.u32) || PdSwapPress(HookBase(), r31.u32)) r7.u64 = 0;
+  if (PdPsgPress(HookBase(), r31.u32) || PdDronePress(HookBase(), r31.u32) || PdSwapPress(HookBase(), r31.u32)) r7.u64 = 0;
 }
 
 // player_die_by_shooter at `mr r28,r3` (r3 = the shooter): the swap credit.
@@ -2078,8 +2096,10 @@ void PdHookPhantomViewColour(PPCRegister& r4) {
 // ---- The Charge Dart Rifle (pd_dart.h) ---------------------------------------------------------
 // The player's input step (sub_820F2988) as it hands the trigger to the gun (`bl
 // bgun_tick_gameplay` at 0x820F4190; r3 = is it pressed): the charge, the coil and the stun.
-// Then the Riposte's barrier (pd_riposte.h), which holds the trigger back too.
-void PdHookDartTrigger(PPCRegister& r3) { r3.u64 = PdRiposteTrigger(HookBase(), PdDartTrigger(HookBase(), r3.u32)); }
+// Then the Riposte's barrier (pd_riposte.h) and the PSG's orb (pd_psg.h), which hold the trigger back too.
+void PdHookDartTrigger(PPCRegister& r3) {
+  r3.u64 = PdPsgTrigger(HookBase(), PdRiposteTrigger(HookBase(), PdDartTrigger(HookBase(), r3.u32)));
+}
 // The same step as it walks (`bl bwalk_apply_move_data` at 0x820F4498; r3 = the input).
 void PdHookDartWalk(PPCRegister& r3) { PdDartWalk(HookBase(), r3.u32); }
 // chr_tick_child, once a held gun is posed (0x821088A0): the muzzle others see.

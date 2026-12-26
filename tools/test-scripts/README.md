@@ -222,6 +222,10 @@ current menu, and the selected option of an open dropdown.
   and `-ExtraArgs pd_file_override`, with make_riposte.py's files installed:
   - `riposte-handson`: no simulants; everyone gets it, a K7, a Charge Dart Rifle and a Shredder, and
     plays by hand (what to look at is at the top of its host.txt).
+- The PSG (0x4A, `src/pd_psg.h`; docs/plans/psg.md), with 2 copies and `-ExtraArgs pd_file_override`,
+  with make_psg.py's files installed:
+  - `psg-handson`: 2 NormalSims; everyone gets it, and plays by hand (what to look at is at the top of
+    its host.txt).
 - Gemini (0x47, `src/pd_gemini.h`; docs/plans/gemini.md):
   - `gemini-handson` (3 copies, `-ExtraArgs pd_file_override`, with make_gemini.py's files
     installed): no simulants; everyone gets Gemini, a Falcon 2, a Phoenix and a Rocket
@@ -375,6 +379,9 @@ without) need its debug code back: they are in
 The Warden's development scenarios (what the barrier stops, blasts, the lance, simulants shooting at
 it and using it, fire rate, pictures, host rules) need its debug code back: they are in
 `tools/debug-bank/riposte-scenarios/`.
+
+The PSG's development scenarios (the orb, the pull and the burst, pictures, simulants, host rules) need
+its debug code back: they are in `tools/debug-bank/psg-scenarios/`.
 
 The development scenarios of the 2026-12 looks of Chronos, the Stalker and the Phantom (models, the
 reload's capsule, the spirit, the charge light) used the removed test switches: they are in

@@ -224,6 +224,19 @@ This file describes the workflow for perfect dark modding using Claude Code. Som
 - That PC has 6 GB of RAM: 2 copies, 3 build jobs, no build or bake while copies run.
 - Before a run, Claude checks the `perfect_dark` processes' start times and closes only its own copies (the main clone shares the addresses).
 
+## PSG and Thunder Fence (2026-12-26)
+
+- Plan: `docs/plans/psg.md` (both weapons; the fence's results go to `docs/plans/thunder-fence.md`), branches `psg` (from `dev`) and `thunder-fence` (from `psg`), worked on in the second PC's clone `D:\Workspace\git\pd` (test clients `D:\Workspace\pd-clients\pd-client`, `pd-client-2`). Two PRs to `dev`, the PSG's first.
+- PSG (Portable Singularity Generator, the name after Turok 3's): hold to send an orb, let go to stop it, press again to call it back; 2nd function Collapse, a black hole that pulls everyone in, its owner too, then bursts. On the Reaper's skeleton.
+- Thunder Fence: nodes that join into an electric fence that stops enemies only and lets shots through; 2nd function Overload, lightning along the fences that jumps between enemies. On the Devastator's skeleton.
+- After my first hands-on (2026-12-26): the PSG's effect is final (only a trail behind the flying orb was added); its gyroscope became two prongs with the black hole pinned between them by two violet beams, in polished metal with glowing lights. The Thunder Fence's first gun (red insulators, brass) was scrapped: guns must look like Perfect Dark's own, sleek and metallic. Its emitters are small mines with an antenna, joined by one beam (no curtain); 3 out at most, 3 in a clip, a 4th blows up the others; an Overload pulls lightning down on each antenna, with a wave and an explosion.
+- After my second hands-on (2026-12-27): the PSG's prongs turn round the black hole, and its burst kills everyone in its radius (its owner too).
+- Done 2026-12-27: the PSG's cleanup (TEMP_PSG to `tools/debug-bank/psg.cpp`, its scenarios to `psg-scenarios/`) and PR to `dev`.
+- Weapon design is judged on two things (2026-12-26): it explains itself through use, without reading anything, and it offers something new.
+- Same testing rules as the Charge Dart Rifle: Claude builds, runs test copies and scripted scenarios without asking, commits each step once its scripted test passes, and goes through the steps without waiting for me. My hands-on comes at the end, before cleanup and the PRs.
+- That PC has 6 GB of RAM: 2 copies, 3 build jobs, no build or bake while copies run.
+- Before a run, Claude checks the `perfect_dark` processes' start times and closes only its own copies (I may be playing).
+
 ## Ground-rules
 
 - While this project has been forked from another repository, this project is personal and UNDER NO CIRCUMSTANCES you should do anything that affects the project it has been forked from

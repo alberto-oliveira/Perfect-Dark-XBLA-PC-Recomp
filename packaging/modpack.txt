@@ -256,6 +256,20 @@ gun tex_0D88.hdr
 gun tex_0D89.bin
 gun tex_0D89.hdr
 
+# The PSG: made from scratch, with its orb (make_psg.py)
+gun file_02C8.bin
+gun file_02C9.bin
+gun file_02CA.bin
+gun file_02CB.bin
+gun tex_0D8C.bin
+gun tex_0D8C.hdr
+gun tex_0D8D.bin
+gun tex_0D8D.hdr
+gun tex_0D8E.bin
+gun tex_0D8E.hdr
+gun tex_0D8F.bin
+gun tex_0D8F.hdr
+
 # Custom maps: they take free stage slots in folder order, so keep this order.
 map atrium
 map spires

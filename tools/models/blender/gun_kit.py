@@ -295,20 +295,94 @@ def skedar_materials():
             'green': skedar_green(), 'lamp': light('lamp', (0.34, 0.85, 0.04), 0.4)}
 
 
+# ---- Polished metal and lights that glow ---------------------------------------------------------------
+
+def polished(name, dark, colour, bright, edges, glare=0.75, rough=0.20, slope=None):
+    """Polished metal as the game's own guns have it: brushed along the gun, with bands of light that
+    slant over even its flat faces (a flat face mirrors one spot only, and would bake as one tone).
+    `slope`: how the bands lie (across, along, up), the same on both sides, for a gun that is held in the middle."""
+    n = sh.Nodes(name)
+    soft = n('Bevel', {'Radius': 0.7}, samples=8)
+    pos, edge, dirt, broad, fine, streaks = sh.wear(n, 0.20)
+    place = n('VectorMath', {0: pos}, operation='ABSOLUTE') if slope else pos
+    if slope:     # only across: along and up as they are
+        place = n('CombineXYZ', {'X': n('SeparateXYZ', {'Vector': place}), 'Y': n('SeparateXYZ', {'Vector': pos}, out=1), 'Z': n('SeparateXYZ', {'Vector': pos}, out=2)})
+    slant = n('VectorMath', {0: place, 1: slope or (0.18, 0.24, 0.50)}, operation='DOT_PRODUCT', out=1)
+    slant = n.math('ADD', slant, n.math('MULTIPLY', broad, 0.5))
+    wave, thin = n.math('SINE', slant), n.math('SINE', n.math('ADD', n.math('MULTIPLY', slant, 1.0), 0.9))
+    c = n.mix(n.ramp(streaks, 0.25, 0.75), colour, tuple(v * 1.35 for v in colour))
+    c = n.mix(n.math('MULTIPLY', n.ramp(wave, 0.1, -0.9), 0.75), c, dark)
+    c = n.mix(n.math('MULTIPLY', n.ramp(wave, 0.45, 1.0), glare), c, bright)
+    c = n.mix(n.math('MULTIPLY', n.ramp(thin, 0.93, 0.985), glare * 0.7), c, edges)
+    c = n.mix(n.math('MULTIPLY', n.ramp(streaks, 0.70, 0.74), 0.12), c, edges)
+    c = n.mix(n.math('MULTIPLY', edge, 0.80), c, edges)
+    c = n.mix(n.math('MULTIPLY', dirt, 0.80), c, tuple(v * 0.15 for v in dark))
+    return n.done(n('BsdfPrincipled', {'Base Color': c, 'Roughness': rough, 'Metallic': 1.0, 'Normal': soft}))
+
+
+def lit(name, deep, colour, core):
+    """A lit pane (made by `glass`): deep at its rim, almost white where the lamp is behind it."""
+    n = sh.Nodes(name)
+    parts = n.tree.nodes.new('ShaderNodeSeparateColor')
+    n.tree.links.new(n('Attribute', attribute_name='glass'), parts.inputs[0])
+    c = n.mix(n.ramp(parts.outputs[0], 0.0, 0.5), deep, colour)
+    c = n.mix(n.ramp(parts.outputs[0], 0.55, 1.0), c, core)
+    return n.done(n('Emission', {'Color': c, 'Strength': 1.0}))
+
+
+def lamp(g, part, face, panes, lift=0.05, frame=0.14, apart=1.1):
+    """Lights in a face: panes of the material 'lit' in dark frames. `make` puts real lamps over them for
+    the bake, so the metal beside them glows too."""
+    if not g.high: return
+    g.detail(part, 'gap', face.shapes, [grow(p, frame) for p in panes], lift - 0.02)
+    g.detail(part, 'lit', glass, face, panes, lift)
+    for p in panes:
+        u, v = [a for a, _ in p], [b for _, b in p]
+        long_u = max(u) - min(u) >= max(v) - min(v)
+        a, b = (min(p), max(p)) if long_u else (min(p, key=lambda q: q[1]), max(p, key=lambda q: q[1]))
+        mu, mv = sum(u) / len(u), sum(v) / len(v)
+        size = math.dist(a, b)
+        n = max(1, round(size / apart))
+        for k in range(n):
+            t = ((k + 0.5) / n - 0.5) * 0.9
+            light_at(g, face.point(mu + ((b[0] - a[0]) * t if long_u else 0), mv + (0 if long_u else (b[1] - a[1]) * t), 0.55))
+
+
+def light_at(g, point, strength=1.0):
+    if g.high: g.__dict__.setdefault('lamps', []).append((point, strength))
+
+
+def place_lamps(g, colour, power):
+    out = []
+    for point, strength in g.__dict__.get('lamps', []):
+        data = bpy.data.lights.new('lamp', 'POINT')
+        data.color, data.energy, data.shadow_soft_size = colour, power * strength, 0.25
+        obj = bpy.data.objects.new('lamp', data)
+        obj.location = to_blender(point)
+        bpy.context.scene.collection.objects.link(obj)
+        out.append(obj)
+    return out
+
+
 # ---- The steps every gun goes through ----------------------------------------------------------------
 
-def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, tp_at, tp_ratio=0.6, spare=(), hidden=(), pose=None, fine=False):
+def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, tp_at, tp_ratio=0.6, spare=(), hidden=(), pose=None, fine=False, tp_pose=None, eye=None, lamps=None):
     """Makes <name>_fp.glb, <name>_tp.glb and <name>.png in the out folder.
     build(high) -> the Gun; slot = 'tex_XXXX'; joints = the object name of each part that is not on
     the body (g0_bone33); shine = how strongly a part mirrors; detail = how much texture it gets;
     gun_x = the middle of the game's gun, across; tp_* = how the third-person model lies (muzzle
     along -x, up +z); spare = parts only the first person has (what the hand brings); hidden = parts
     left out of the pictures; pose(part, obj) puts a part where it is in the game's hands, for the
-    --shape pictures; fine = bakes at twice the size and shrinks it, which keeps thin lines whole."""
+    --shape pictures; fine = bakes at twice the size and shrinks it, which keeps thin lines whole;
+    tp_pose(part, obj) = pose, for the third person's model; eye = where the player's eye is, for one more
+    picture; it can go on with how many degrees high the view is and how many it looks down (measured
+    on screenshots: the Reaper 74.5 and 4.8, the Devastator 60 and 0); lamps = the colour and power of the
+    lamps that `lamp` asks for."""
     os.makedirs(OUT, exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     if '--shape' in ARGS:       # a quick look at the shape: no texture
-        shape_pictures(name, build, () if pose else (*spare, *hidden), pose)
+        shape_pictures(name, build, tuple(spare) if tp_pose else () if pose else (*spare, *hidden), pose)
+        if eye: eye_picture(eye, os.path.join(OUT, 'shape_eye.png'))
         return
     sh.studio()
     sh.JOINT, sh.DETAIL = joints, detail   # the Shredder's unwrap and bake look them up
@@ -319,9 +393,11 @@ def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, t
     high, low = sh.by_part(guns[0], materials()), sh.by_part(guns[1])
     print(f'[{name}] {triangles(low.values())} triangles:', {n: triangles([o]) for n, o in low.items()})
     sh.unwrap(low)
-    size = sh.TEX
+    size, fine = sh.TEX, fine and not sh.QUICK
     if fine: sh.TEX, sh.SAMPLES = size * 2, max(8, sh.SAMPLES // 3)
+    burning = place_lamps(guns[0], *lamps) if lamps else []
     image = sh.bake(high, low, name)
+    for o in burning: bpy.data.objects.remove(o)
     if fine:
         image.scale(size, size)
         image.save()
@@ -332,6 +408,7 @@ def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, t
         o.data.materials.append(bpy.data.materials.get(look) or kit.game_material(image, look))
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, f'{name}.blend'))
     if '--no-render' not in ARGS: kit.pictures([o for n, o in low.items() if n not in spare and n not in hidden], os.path.join(OUT, 'view'))
+    if eye: eye_picture(eye, os.path.join(OUT, 'view_eye.png'))
 
     copies = []
     for part, o in low.items():
@@ -339,6 +416,7 @@ def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, t
         c = o.copy()
         c.data = c.data.copy()
         bpy.context.scene.collection.objects.link(c)
+        if tp_pose: tp_pose(part, c)
         copies.append(c)
     tp = join(copies, 'g0_bone0')
     modify(tp, 'DECIMATE', ratio=tp_ratio)
@@ -355,6 +433,18 @@ def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, t
     by_joint = {}
     for part, o in low.items(): by_joint.setdefault(joints.get(part, 'g0_bone33'), []).append(o)
     kit.export([join(parts, joint) for joint, parts in by_joint.items()], os.path.join(OUT, f'{name}_fp.glb'))
+
+
+def eye_picture(eye, path):
+    """What the player sees: the gun from their eye, on a wide screen."""
+    scene, cam = bpy.context.scene, bpy.context.scene.camera
+    x, y, z, high, down = (*eye, 74.5, 4.8)[:5]
+    scene.render.resolution_x, scene.render.resolution_y = 1280, 720
+    cam.data.type, cam.data.sensor_fit, cam.data.angle, cam.data.clip_start = 'PERSP', 'VERTICAL', math.radians(high), 0.1
+    cam.location = to_blender((x, y, z))
+    cam.rotation_euler = to_blender((0, -math.tan(math.radians(down)), 1)).to_track_quat('-Z', 'Y').to_euler()
+    scene.render.filepath = path
+    bpy.ops.render.render(write_still=True)
 
 
 def shape_pictures(name, build, leave_out, pose):

@@ -241,6 +241,7 @@ def main():
     mesh = make_mesh(per_group, template_mesh, unskinned=not template_mesh['skinned'])
     if len(mesh['verts']) > 0xFFFF: sys.exit(f"{len(mesh['verts'])} vertices: the limit is 65535 (u16 indices)")
     n64, changed = relink_n64(open(a.template_n64, 'rb').read(), mesh_id, old_mesh_id)
+    if not changed: sys.exit(f'{a.template_n64} has no link to mesh 0x{old_mesh_id:04X}: the game would go on showing its own mesh')
     os.makedirs(a.out, exist_ok=True)
     open(os.path.join(a.out, f'file_{mesh_id:04X}.bin'), 'wb').write(xf.write_mesh(mesh))
     open(os.path.join(a.out, f'file_{file_id:04X}.bin'), 'wb').write(n64)

@@ -1,0 +1,26 @@
+# Scenario "psg-model", client: looks at the host's gun from the front, the side and close by.
+cvar pd_temp_psg_log true
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+waitsignal held 1 60
+tp 0 2050 1620 180
+wait 800
+face Zqhost
+wait 1200
+shot psm-seen-front
+tp 130 2050 1500 270
+wait 800
+face Zqhost
+wait 1200
+shot psm-seen-side
+tp -130 2050 1520 90
+wait 800
+face Zqhost
+wait 1200
+shot psm-seen-other
+tp 0 2050 1950 180
+signal seen
+waitsignal done 1 120
+log psg-model client: END

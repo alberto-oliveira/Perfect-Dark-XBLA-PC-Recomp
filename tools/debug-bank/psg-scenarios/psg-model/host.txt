@@ -1,0 +1,113 @@
+# Scenario "psg-model" (the PSG's model and what moves on it: tools/models/blender/psg_model.py, src/pd_psg.h
+# "The gun in the hands"): 2 copies on a roof of Spires, only pictures. Host: idle at three moments, the orb out,
+# standing still, a black hole, the reload; one, then no cell in the canister. Client: the host holding it, from
+# the front and both sides.
+cvar pd_temp_psg_log true
+cvar pd_psg_burst 0
+cvar pd_psg_pull_radius 1
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x3E # Spires
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Start
+waitmenu none 60
+waitstage 62 30
+wait 2500
+signal inmatch
+tp 0 2050 1440 0
+give 0x4A
+equip 0x4A
+wait 2500
+shot psm-idle-1
+wait 700
+shot psm-idle-2
+wait 700
+shot psm-idle-3
+signal held
+waitsignal seen 1 30
+trig 0 255 350
+wait 100
+shot psm-out-1
+wait 500
+shot psm-out-2
+btn rb
+wait 700
+trig 0 255 100
+wait 120
+shot psm-hole-1
+wait 250
+shot psm-hole-2
+wait 250
+shot psm-hole-3
+wait 450
+shot psm-hole-4
+wait 1500
+shot psm-two-cells
+trig 0 255 300
+wait 700
+trig 0 255 100
+wait 3000
+shot psm-one-cell
+trig 0 255 100
+shot psm-reload-1
+wait 105
+shot psm-reload-2
+wait 105
+shot psm-reload-3
+wait 105
+shot psm-reload-4
+wait 105
+shot psm-reload-5
+wait 105
+shot psm-reload-6
+wait 105
+shot psm-reload-7
+wait 105
+shot psm-reload-8
+wait 105
+shot psm-reload-9
+wait 105
+shot psm-reload-10
+wait 105
+shot psm-reload-11
+wait 105
+shot psm-reload-12
+wait 105
+shot psm-reload-13
+wait 105
+shot psm-reload-14
+wait 105
+shot psm-reload-15
+wait 105
+shot psm-reload-16
+wait 105
+shot psm-reload-17
+wait 105
+shot psm-reload-18
+wait 105
+shot psm-reload-19
+wait 105
+shot psm-reload-20
+wait 105
+shot psm-reload-21
+wait 105
+shot psm-reload-22
+wait 105
+shot psm-reload-23
+wait 105
+shot psm-reload-24
+wait 105
+wait 1500
+shot psm-reloaded
+signal done
+wait 1500
+log psg-model: END

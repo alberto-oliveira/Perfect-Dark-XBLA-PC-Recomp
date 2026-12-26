@@ -1,0 +1,12 @@
+# Scenario "psg-handson", client: the same gun, then left to the player.
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 5000
+give 0x02                 # Falcon
+give 0x4A                 # the PSG
+equip 0x4A
+log psg-handson: client ready, play by hand
+wait 2500
+shot psg-handson
+log psg-handson client: END
