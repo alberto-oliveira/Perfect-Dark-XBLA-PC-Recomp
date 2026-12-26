@@ -4,14 +4,15 @@
 
 .DESCRIPTION
   Copies only what the game needs to run (the same files tools\Make-Release.ps1
-  ships) from out\build\win-amd64-release to F:\Workspace\pd-clients\pd-client and F:\Workspace\pd-clients\pd-client-2 (or
+  ships) from out\build\win-amd64-release to this checkout's two clients (or
   the folders given), plus the native_shaders cache so the copies start quickly.
   Build leftovers, userdata (saves, profiles), logs and each copy's own
   perfect_dark.toml are never copied. Nothing in a target folder is deleted. A
   copy that has no assets junction yet gets one pointing to the repo's game folder.
 
 .PARAMETER Targets
-  Folders to copy to. Default: pd-client and pd-client-2 in <workspace>\pd-clients, where the checkout is <workspace>\git\pd.
+  Folders to copy to. Default, in <workspace>\pd-clients: pd-client and pd-client-2 for the
+  checkout <workspace>\git\pd, pd-wt-client and pd-wt-client-2 for <workspace>\git\pd-wt.
 
 .EXAMPLE
   .\tools\Copy-TestCopies.ps1
@@ -29,7 +30,8 @@ $game = Join-Path $repo 'game'
 if ($Targets.Count -eq 0) {
     # <workspace>\git\pd -> <workspace>\pd-clients, so any PC with the same layout works.
     $clientsDir = Join-Path (Split-Path -Parent (Split-Path -Parent $repo)) 'pd-clients'
-    $Targets = @((Join-Path $clientsDir 'pd-client'), (Join-Path $clientsDir 'pd-client-2'))
+    $name = Split-Path -Leaf $repo   # pd, or pd-wt for the worktree
+    $Targets = @((Join-Path $clientsDir "$name-client"), (Join-Path $clientsDir "$name-client-2"))
 }
 
 # The game and its DLLs, as in Make-Release.ps1's $runtimeFiles (the Visual C++
