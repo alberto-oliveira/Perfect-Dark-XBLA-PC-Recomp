@@ -1,0 +1,45 @@
+# Scenario "fence-handson" (the Thunder Fence: the user's check by hand): 2 copies + 2 NormalSims, left in the match.
+# Start it with -ExtraArgs pd_file_override. Felicity; the Thunder Fence lies around too.
+# Everyone gets the Thunder Fence, in a normal match with 2 NormalSims.
+# Before reading anything: fire both functions and see whether they explain themselves. Then:
+#   1. As the other player: do you see a fence in time? Does being stopped feel solid, not jerky?
+#   2. Is a closed doorway too strong? Do three hits on a node feel right?
+#   3. Overload: do the jumps read well, and is it worth losing the nodes?
+#   4. The model: in the hands, the carousel, the reload, in the other player's hands, on the ground.
+#   5. The sounds.
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x43 # Felicity
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2         # NormalSim
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2         # NormalSim
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+cvar pd_mp_weapons 59,59,59,59
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 5000
+give 0x02                 # Falcon
+give 0x4B                 # the Thunder Fence
+equip 0x4B
+log fence-handson: host ready, play by hand
+wait 2500
+shot fence-handson
+log fence-handson: END
