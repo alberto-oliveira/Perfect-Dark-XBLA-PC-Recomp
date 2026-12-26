@@ -15,11 +15,10 @@ clone). Snapshot of 2026-12-24, `dev` at 14f52d3 (PRs #44 and #45).
 
 | Item | State | Next action |
 |---|---|---|
-| `dev` | Everything merged, up to the Charge Dart Rifle (PR #48), the weapon visuals (PR #49) and the Warden (PR #50; its model files aren't in git: make them with `tools/models/make_riposte.py`) | Ask the user what is next (ideas in section 10); new mods branch from `dev` |
-| The PSG and the Arclight MKII ("Thunder Fence" in the code; branches `psg`, `thunder-fence`) | Done (2026-12-27), two PRs to `dev`, the PSG's first. Their model files aren't in git: copy them, or run `make_psg.py` and `make_fence.py` | Merge the PSG's PR, then the other |
+| `dev` | Everything merged, up to the Charge Dart Rifle (PR #48), the weapon visuals (PR #49) the Warden (PR #50), the PSG (PR #51) and the Arclight MKII ("Thunder Fence" in the code, PR #52). Their model files aren't in git: copy them, or run the `tools/models/make_*.py` scripts | Ask the user what is next (ideas in section 10); new mods branch from `dev` |
 | Tower map (branch `tower`, 11 commits not in `dev`) | Parked by the user, playable. Holds fixes to the map tools that `dev` lacks (section 9, Maps) | Only if the user resumes it |
 | Remote Turret (branch `remote-turret`, 7 commits not in `dev`) | On hold: engine limits on sloped surfaces | Only if the user resumes it |
-| Friends release | `0.9.1-mods.5` sent 2026-12-23. It lacks Gemini, the Shredder (it still has the Carom LX), the Charge Dart Rifle, the Warden, the new looks of Chronos, the Stalker and the Phantom, and the texture fix 82b76a7 (custom textures drawn 8-16 rows off) | Next release: `docs/friends-release-runbook.md` |
+| Friends release | `0.9.1-mods.5` sent 2026-12-23. It lacks Gemini, the Shredder (it still has the Carom LX), the Charge Dart Rifle, the Warden, the PSG, the Arclight MKII, the new looks of Chronos, the Stalker and the Phantom, and the texture fix 82b76a7 (custom textures drawn 8-16 rows off) | Next release: `docs/friends-release-runbook.md` |
 
 ## 2. Setting up another machine
 
@@ -39,7 +38,7 @@ git -c core.longpaths=true clone --recurse-submodules --shallow-submodules https
 | `tools/Copy-TestCopies.ps1`, `tools/Run-TestCopies.ps1` | clients in `<workspace>\pd-clients\`, for a checkout in `<workspace>\git\pd`. Another layout: give `-Clients` to Build-AndTest, `-Targets` to Copy, `-Folders host,c1,c2` to Run |
 | `tools/models/pdunpack/build.bat` | `F:\Workspace\LLVM\bin\clang.exe` |
 | `tools/maps/*.py`, `tools/faces/*.py`, `tools/models/*` | `F:/Workspace/pd-unpack` (mostly an argument), Blender in `F:\Apps\Blender Foundation\Blender 5.2` |
-| `-Monitors 2,3,3` in every command | the main PC's three monitors; use what the machine has (`1`, or `0` = Windows decides) |
+| Monitors | The main clone's copies open on monitor 1, a worktree's on monitor 2 (`Run-TestCopies.ps1`). With one monitor, give `-Monitors 1` |
 
 The LLVM installer doesn't put `C:\Program Files\LLVM\bin` on the PATH: add it, the presets call plain `clang`.
 With little RAM (the second PC has 6 GB), set `$env:CMAKE_BUILD_PARALLEL_LEVEL = 3` before a build.
@@ -72,6 +71,7 @@ pd_dev_hotkeys = true       # F3 = dump the open menu to the log
 net_private_match = true
 net_player_name = "Zqhost"      # clients: Zqclient, Zqclient2 (the scripts use these names)
 net_address = "127.0.0.1"       # clients: 127.0.0.2, 127.0.0.3, plus net_join_address = "127.0.0.1"
+                                # the worktree: host 127.0.0.4, clients .5 and .6 joining 127.0.0.4
 ```
 
 Also: `out\build\win-amd64-release\assets` must be a junction to `game\`. Copy-TestCopies makes the clients' own.
@@ -129,11 +129,11 @@ The Xbox 360 game was translated to C++ (`generated/`, never edited, never commi
 
 The commands, the script language and the scenarios are in `tools/test-scripts/README.md`. What it doesn't stress:
 
-1. **Before anything**, list running copies with start times (`Get-Process perfect_dark | select Id,StartTime,Path`). A copy you didn't start is the user playing: don't close it, don't start or build, ask. Both checkouts use the same addresses.
-2. Build only: `powershell -NoProfile -ExecutionPolicy Bypass -File tools/Build-AndTest.ps1 -NoRun` (add `-Clients`). Never a bare `cmake --build` in a shell without vcvars: it can rewrite the ninja rules and then fail oddly (`-Configure -NoRun` repairs it). The `.bat` pauses on failure: feed it `</dev/null`.
+1. **Before anything**, list running copies with start times (`Get-Process perfect_dark | select Id,StartTime,Path`). A copy you didn't start is the user playing: don't close it, don't start or build, ask. The main clone and the worktree have their own addresses, so both sets can run at once.
+2. Build only: `powershell -NoProfile -ExecutionPolicy Bypass -File tools/Build-AndTest.ps1 -NoRun`. Never a bare `cmake --build` in a shell without vcvars: it can rewrite the ninja rules and then fail oddly (`-Configure -NoRun` repairs it). The `.bat` pauses on failure: feed it `</dev/null`.
 3. Run detached, then wait on the **new** log with a bounded loop for `END`, `FAILED` or `crash`. Logs: `<copy>\logs\perfect_dark_NNN.log`. Read the client logs too: some crashes only happen there.
-4. Close only the copies you started, then report.
-5. Always `-MuteAll`. No simulants unless the test needs them; then MeatSims.
+4. Close only the copies you started, by the process ids `Run-TestCopies.ps1` prints, then report.
+5. Automated tests: `-MuteAll`. Hands-on: `-Mute` (the host keeps its sound). Simulants, arenas and weapons for hands-on tests: `CLAUDE.md`, "Hands-on tests".
 6. Hands-on tests get a `<name>-handson` scenario that ends at the start of the match. Run it once yourself first.
 7. **Never capture the desktop.** Use the script's `shot`. It shows the game frame only, without ImGui (HUD tags, F8/F9 panels, countdowns): check those through log lines and leave their look to the user.
 8. The F8/F9 panels save the toml when they close, and the copies hold the user's own tuning: back the tomls up around such a run.
@@ -146,7 +146,7 @@ Script traps: `btn y` next weapon, `btn b` previous, `btn rb` switches function 
 - Say which claims are verified (image, log, test) and which are guesses. If they report something that contradicts you, re-check the data.
 - Weapon design is **theirs, or done together from mechanics**. A whole concept from Claude alone failed once on theme (the Cuckoo: "too silly"); Gemini, also Claude's, worked. Serious tone, readable effects, textures matter most, and hitting must feel rewarding.
 - For a small side request, look for an existing setting first. If it needs new code, say what it takes and ask.
-- Usual rhythm: plan in `docs/plans/<mod>.md` -> their approval -> steps, each committed after its scripted test -> one hands-on at the end -> fixes -> cleanup (`TEMP_*` to the debug bank, dev scenarios too) -> PR to `dev`. Whether Claude may run copies without asking is set per mod in `CLAUDE.md`; for a new mod, ask.
+- Usual rhythm: plan in `docs/plans/<mod>.md` -> their approval -> steps, each committed after its scripted test -> one hands-on at the end -> fixes -> cleanup (`TEMP_*` to the debug bank, dev scenarios too) -> PR to `dev`. Whether Claude may run copies without asking is agreed per mod; for a new mod, ask.
 - Never touch the upstream repository. **The fork is public**: no game data, photos, face files, names of the people in the faces, or friends' details in git, PRs or commit messages.
 - New visual features default to Off or to the vanilla look.
 
@@ -253,7 +253,8 @@ All merged into `dev`. "Bank" = its debug code is in `tools/debug-bank/`.
 - **Weapons:** Push Gun (knockback measured, see custom-weapons.md; the open question is which arenas have deadly drops). More weapons built from the parked mechanics. Simulants detonating their Detonator bolts.
 - **Look:** glow on a gun's coloured parts, through N64 display lists as the muzzle flash does. A real muzzle light in the renderer. A strafe animation for simulants.
 - **Bugs known and left:** a Resolution other than 1280x720 crops the picture (upstream bug, wants its own branch). Crates of weapons without ammo are drawn but can't be taken. Simulants stall at Spires' east roof ladder. After losing track, a simulant picks the same target again. A joined PC's Weapons menu shows its own slots, not the host's.
-- **Never tested:** Vulkan with the mods; ambient occlusion at Render Scale 2.
+- **Simulants can get through an Arclight MKII beam** (seen once): cause and what to try in `docs/plans/thunder-fence.md`.
+- **Never tested:** a third PC watching the Charge Dart Rifle, the Warden, the PSG or the Arclight MKII; Vulkan with the mods; ambient occlusion at Render Scale 2.
 - **Gemini's defaults** (bond 15 s, mark 12 s, Self-Bind 10 s): the user will tune them. Leave them.
 - **Mods platform** (splitting the code into `core` + one folder per mod): studied, parked by the user. Conclusion: do it in the source tree, not as DLL plugins. The study is an untracked file on the main PC.
 
@@ -266,4 +267,4 @@ All merged into `dev`. "Bank" = its debug code is in `tools/debug-bank/`.
 | How does the original game do X? | the N64 decomp; offsets often carry over, but verify each one (the player struct is shifted by 8 from about +0xD0) |
 | Which hook runs at X? | `perfect_dark_config.toml`, each with a comment |
 | How do I drive a menu in a script? | `tools/test-scripts/README.md`, "Recording a new menu path" |
-| Rules for this mod | its section in `CLAUDE.md` |
+| Decisions made for a mod | its plan in `docs/plans/`; until 2026-12-26 also a section in `CLAUDE.md` (`git show ddc9d6c:CLAUDE.md`) |

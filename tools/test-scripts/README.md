@@ -4,8 +4,8 @@ Scripted netplay tests. Each game copy on this PC follows a script, so the copie
 get from the boot screens into a match with no one at the controls.
 
 ```
-"tools\Build and Test.bat" -Copies 3 -Monitors 1,2,2 -Mute -Scenario basic
-"tools\Run Test Copies.bat" -Copies 3 -Scenario basic        (no build)
+"tools\Build and Test.bat" -Copies 3 -MuteAll -Scenario basic
+"tools\Run Test Copies.bat" -Copies 3 -MuteAll -Scenario basic        (no build)
 ```
 
 `Run-TestCopies.ps1 -Scenario <name>` writes each copy's script to `test_cmd.txt`

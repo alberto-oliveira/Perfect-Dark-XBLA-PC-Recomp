@@ -3,22 +3,35 @@
   Starts the dev build and its network-test copies, each on a chosen monitor.
 
 .DESCRIPTION
-  Starts perfect_dark.exe from out\build\win-amd64-release (the host), then from
-  F:\Workspace\pd-clients\pd-client and, with -Copies 3, F:\Workspace\pd-clients\pd-client-2. -Monitors gives each copy's
-  monitor in that order (1 = primary, 2 = second monitor, ...; 0 = Windows decides).
+  Starts perfect_dark.exe from out\build\win-amd64-release (the host), then the
+  client copies in <workspace>\pd-clients: pd-client and pd-client-2 for the main
+  clone (F:\Workspace\git\pd), pd-wt-client and pd-wt-client-2 for the worktree
+  (F:\Workspace\git\pd-wt).
 
-  -Monitors takes a list such as 1,2,2 or "1 2 2"; it is split here, because a
-  list given through powershell -File (as the .bat does) arrives as one string.
+  The main clone's copies open on monitor 1 and the worktree's on monitor 2, so
+  both sets can run at the same time (each set has its own net_address values in
+  its perfect_dark.toml files). On its monitor a set is always laid out the same way:
+
+      +-----------------------+
+      |        [ host ]       |
+      | [client 1] [client 2] |
+      +-----------------------+
+
+  -Monitors chooses other monitors: one number for every copy (2), or one per copy
+  in the order host, client 1, client 2 (1,2,2 or "1 2 2"; it is split here, because
+  a list given through powershell -File, as the .bat does, arrives as one string).
+  1 = primary, 2 = second monitor, ...; 0 = Windows decides, and nothing is moved.
 
   Everything is passed as command-line flags (--monitor=N, --audio_mute,
   --no-mnk_mouse), which apply to this run only and are not saved. A
   perfect_dark.toml line for the same setting wins over its flag, so leave
   monitor, audio_mute and mnk_mouse out of the configs.
 
-  The game centres its window on its monitor, so copies sharing a monitor would
-  open on top of each other. Those are placed side by side once their windows
-  appear, each taking an equal share of the monitor's width at 16:9 (the game
-  follows a resize as it does when the Resolution menu changes the size).
+  Only the window is made smaller: the game still renders at its own Resolution
+  setting (one other than 1280x720 crops the picture) and scales the result.
+
+  The script ends by listing the process ids it started. Close the copies with
+  those ids, not by name: the other set may be running too.
 
 .PARAMETER Mute
   Start the client copies with the sound off (audio_mute). The host keeps sound.
@@ -59,11 +72,11 @@
 .EXAMPLE
   .\tools\Run-TestCopies.ps1 -Scenario solo-pick -Vars stage=0x2F
 .EXAMPLE
-  .\tools\Run-TestCopies.ps1                       # host + client, both on the default monitor
+  .\tools\Run-TestCopies.ps1                       # host + client on this checkout's monitor
 .EXAMPLE
-  .\tools\Run-TestCopies.ps1 -Copies 3 -Monitors 1,2,2 -Mute -FreeMouse
+  .\tools\Run-TestCopies.ps1 -Copies 3 -Mute -FreeMouse
 .EXAMPLE
-  .\tools\Run-TestCopies.ps1 -Copies 3 -Monitors 1,2,2 -MuteAll
+  .\tools\Run-TestCopies.ps1 -Copies 3 -MuteAll
 #>
 param(
     [ValidateRange(1, 3)][int]$Copies = 2,
@@ -96,9 +109,16 @@ foreach ($pair in @(($Vars -join ',') -split '[,\s]+' | Where-Object { $_ -ne ''
     $varTable[$name] = $value
 }
 if ($Folders.Count -eq 0) {
-    # <workspace>\git\pd -> <workspace>\pd-clients, as in Copy-TestCopies.ps1.
+    # <workspace>\git\pd -> <workspace>\pd-clients\pd-client, as in Copy-TestCopies.ps1.
     $clientsDir = Join-Path (Split-Path -Parent (Split-Path -Parent $repo)) 'pd-clients'
-    $Folders = @((Join-Path $repo 'out\build\win-amd64-release'), (Join-Path $clientsDir 'pd-client'), (Join-Path $clientsDir 'pd-client-2'))
+    $name = Split-Path -Leaf $repo   # pd, or pd-wt for the worktree
+    $Folders = @((Join-Path $repo 'out\build\win-amd64-release'), (Join-Path $clientsDir "$name-client"), (Join-Path $clientsDir "$name-client-2"))
+}
+if ($Monitors.Count -eq 0) {
+    # The main clone on monitor 1, a worktree on monitor 2. In a worktree .git is a
+    # small file pointing to the main clone; in the main clone it is a folder.
+    $isWorktree = Test-Path -LiteralPath (Join-Path $repo '.git') -PathType Leaf
+    $Monitors = if ($isWorktree) { @('2') } else { @('1') }
 }
 
 # "1,2,2", "1 2 2" or 1,2,2 -> 1, 2, 2
@@ -107,6 +127,8 @@ $monitorList = @(($Monitors -join ',') -split '[,;\s]+' | Where-Object { $_ -ne 
     if (-not [int]::TryParse($_, [ref]$n) -or $n -lt 0) { throw "Not a monitor number: '$_'" }
     $n
 })
+# One number is for every copy.
+if ($monitorList.Count -eq 1) { $monitorList = @($monitorList[0]) * $Copies }
 
 # A scenario: check its files before starting anything, and empty the signal folder.
 $scripts = Join-Path $PSScriptRoot 'test-scripts'
@@ -139,7 +161,7 @@ function Get-CopyScript([int]$i) {
     return $text
 }
 
-$started = @()   # the copies started: process and monitor
+$started = @()   # the copies started: process, monitor and number (0 = host)
 for ($i = 0; $i -lt $Copies; $i++) {
     $folder = $Folders[$i]
     $exe = Join-Path $folder 'perfect_dark.exe'
@@ -166,19 +188,24 @@ for ($i = 0; $i -lt $Copies; $i++) {
     } else {
         $process = Start-Process -FilePath $exe -WorkingDirectory $folder -PassThru
     }
-    $started += [pscustomobject]@{ Process = $process; Monitor = $monitor }
+    $started += [pscustomobject]@{ Process = $process; Monitor = $monitor; Copy = $i }
     # A short gap so the copies don't all load the game data at the same moment.
     if ($i -lt $Copies - 1) { Start-Sleep -Seconds $DelaySeconds }
 }
 
-# ---- Side by side: copies that share a monitor --------------------------------
-$shared = @($started | Where-Object { $_.Monitor -gt 0 } | Group-Object Monitor | Where-Object { $_.Count -gt 1 })
-if ($shared.Count -eq 0) { return }
+Write-Host "Started process ids: $(($started | ForEach-Object { $_.Process.Id }) -join ',')"
 
-# MoveWindow and SetProcessDPIAware from the Windows API. DPI-aware, so the
-# monitor's size and the window's position are both in real pixels.
+# ---- Layout: the host in the middle of the top half, the clients side by side below ----
+$placed = @($started | Where-Object { $_.Monitor -gt 0 })
+if ($placed.Count -eq 0) { return }
+
+# Window functions from the Windows API. DPI-aware, so the monitor's size and the
+# window's position are both in real pixels.
 Add-Type -Namespace PdTest -Name Win32 -MemberDefinition @'
+public struct RECT { public int Left, Top, Right, Bottom; }
 [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr hWnd, int x, int y, int w, int h, bool repaint);
+[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT r);
+[DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr hWnd, out RECT r);
 [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
 '@
 Add-Type -AssemblyName System.Windows.Forms
@@ -195,20 +222,41 @@ function Wait-Window($process) {
     return [IntPtr]::Zero
 }
 
-foreach ($group in $shared) {
-    $members = @($group.Group)
-    $windows = @($members | ForEach-Object { Wait-Window $_.Process })
-    if ($windows -contains [IntPtr]::Zero) { Write-Warning "Monitor $($group.Name): a window didn't appear; not arranging"; continue }
-    # The game fits its window to its saved size just after showing it: wait
-    # for that, so it doesn't undo the move.
-    Start-Sleep -Seconds 1
-    # The monitor the game centred them on, minus the taskbar.
-    $area = [System.Windows.Forms.Screen]::FromHandle($windows[0]).WorkingArea
-    $width = [int][math]::Floor($area.Width / $members.Count)
-    $height = [math]::Min($area.Height, [int]($width * 9 / 16) + 40)   # + about a title bar
-    $top = $area.Top + [int](($area.Height - $height) / 2)
-    for ($k = 0; $k -lt $members.Count; $k++) {
-        [void][PdTest.Win32]::MoveWindow($windows[$k], $area.Left + $k * $width, $top, $width, $height, $true)
+$windows = @($placed | ForEach-Object { Wait-Window $_.Process })
+# The game fits its window to its saved size just after showing it: wait for
+# that, so it doesn't undo the move.
+Start-Sleep -Seconds 1
+
+for ($k = 0; $k -lt $placed.Count; $k++) {
+    $copy = $placed[$k].Copy
+    $window = $windows[$k]
+    if ($window -eq [IntPtr]::Zero) { Write-Warning "Copy ${copy}: its window didn't appear; not placed"; continue }
+
+    # The monitor the game opened on, minus the taskbar, cut in quarters.
+    $area = [System.Windows.Forms.Screen]::FromHandle($window).WorkingArea
+    $halfWidth = [int][math]::Floor($area.Width / 2)
+    $halfHeight = [int][math]::Floor($area.Height / 2)
+
+    # The title bar and borders around the picture (window size minus picture size).
+    $outer = New-Object PdTest.Win32+RECT
+    $inner = New-Object PdTest.Win32+RECT
+    [void][PdTest.Win32]::GetWindowRect($window, [ref]$outer)
+    [void][PdTest.Win32]::GetClientRect($window, [ref]$inner)
+    $frameWidth = ($outer.Right - $outer.Left) - $inner.Right
+    $frameHeight = ($outer.Bottom - $outer.Top) - $inner.Bottom
+
+    # The largest 16:9 picture whose window fits in a quarter of the monitor.
+    $pictureWidth = [int][math]::Floor([math]::Min($halfWidth - $frameWidth, ($halfHeight - $frameHeight) * 16 / 9))
+    $width = $pictureWidth + $frameWidth
+    $height = [int][math]::Floor($pictureWidth * 9 / 16) + $frameHeight
+
+    # The middle of the copy's place: top centre, bottom left or bottom right.
+    $centreX = switch ($copy) {
+        0 { $area.Left + $halfWidth }
+        1 { $area.Left + [int]($halfWidth / 2) }
+        2 { $area.Left + $halfWidth + [int]($halfWidth / 2) }
     }
-    Write-Host "Monitor $($group.Name): $($members.Count) windows side by side, $width x $height each"
+    $top = if ($copy -eq 0) { $area.Top } else { $area.Top + $halfHeight }
+    [void][PdTest.Win32]::MoveWindow($window, $centreX - [int]($width / 2), $top, $width, $height, $true)
+    Write-Host "Copy ${copy}: monitor $($placed[$k].Monitor), window $width x $height"
 }

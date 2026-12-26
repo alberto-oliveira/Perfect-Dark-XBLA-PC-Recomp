@@ -30,7 +30,7 @@ We designed these two together (2026-12-26), from your concepts (Black Hole, Cha
 | Touching it | Hurts an enemy once on the way out and once on the way back | 2 (full health = 8) |
 | **2nd: Collapse** | The orb drags everyone near it in, **its owner too**, then bursts | pull 1.2 s, radius 500 |
 | The burst | Kills everyone in its radius, shield or not (changed 2026-12-27; it was 6 at the centre, nothing at the edge) | 8, radius 250 |
-| Escape | Near the edge you can run out of the pull; close to the centre you can't. A wall between you and the orb protects you | inner radius 180 |
+| Escape | Near the edge you can run out of the pull; close to the centre you can't. A wall between you and the orb protects you | speed 700 at the centre, 150 at the edge |
 | Ammo | An orb costs 1 cell. **Calling it back returns the cell**; a collapse uses it up | clip 3, 9 carried |
 
 - **One orb out per player.** Left alone for 20 s, it comes back by itself. It vanishes if its owner dies.
@@ -156,3 +156,30 @@ I read both PCs' logs and the screenshots. Not covered by my tests: the sounds (
 4. Overload: do the jumps read well, and is it worth losing the nodes?
 5. The models: in hand, rings and drum, reloads, held by others, as pickups.
 6. The sounds.
+
+## Findings (written 2026-12-26, from the sessions, their logs and the code)
+
+The Arclight MKII's are in `thunder-fence.md`.
+
+**The pull**
+- **Players** (`PdPsgPull`): each PC pulls only its own player, so no message is needed. Every tick of the collapse it overwrites the knockback velocity (player+388), horizontally only. One unit of it moves a player about 2.1 units per 60th of a second.
+- The speed falls in a straight line from the centre to the edge, and is never more than half the distance left, so nobody shoots past the hole. A wall between chest and hole stops it. The owner and teammates are pulled too; the burst spares teammates, not the owner.
+- **Simulants** (`PdPsgDragsBot`, on the host, from `PdSimsMove` at 0x820C9A2C): it turns the simulant to the hole and writes its forward speed. It returns before the fence check, so a fence doesn't hold a dragged simulant, while it does hold a player.
+- It reckons with 8 units per 60th at speed 1. Logs show simulants at 14, so they are probably dragged faster than the settings say (not measured).
+
+**The same orb on every PC**
+- Every PC runs the same `Move()`. Only the owner's PC (the host for a simulant) decides about walls, touches and coming home. Each state message carries the exact position, so drift never adds up; the sender handles its own message through the same inbox.
+- Each PC counts down to the burst itself: once the victim's PC burst about a second after the host's.
+- The trigger's hook (0x820F4190) can't call the game: `Press` leaves an order, and the tick carries it out.
+
+**The turning prongs** (`PsgPoseGun`)
+- The joint matrices (hand+912, 64 bytes a joint) are rewritten before the gun is drawn; afterwards they are in the GPU's format. The prongs are the Reaper's joint 35, turned with the body joint 33's axes.
+- The reload is lifted 9 view units (`kReloadLift`), or the canister changes below the screen.
+
+**What went wrong on the way**
+- The gun was invisible at rest: the DY357's weapon flag 0x4000 skips the equip animation. It takes all the Reaper's flags now.
+- A simulant dragged itself into its own hole: it now collapses only when it is clear of the pull.
+- Two billboards in the same plane made the burst's first frame a flat star: one is moved 8 units nearer.
+- Lights drawn over the gun ignore depth and shine through its body: they are faded by hand.
+
+**Never tested:** a third PC watching; the gun on the floor; a running player escaping at the edge; the kill's credit on the scoreboard.
