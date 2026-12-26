@@ -324,6 +324,33 @@ struct Look {
 };
 inline Look g_look;
 
+// A missile's shape, for a lathe (main.cpp LatheShape): how far each ring is from the tail, its radius,
+// and its row in the skin, 0 to 1 (make_scorpion.py PARTS).
+constexpr float kMissileShape[][3] = {{0.0f, 1.0f, 0.01f},  {0.2f, 2.3f, 0.05f},  {2.6f, 2.0f, 0.13f},  {2.8f, 3.4f, 0.15f}, {5.2f, 3.4f, 0.23f},
+                                      {5.6f, 2.9f, 0.25f},  {7.4f, 2.9f, 0.31f},  {7.8f, 3.3f, 0.33f},  {17.0f, 3.3f, 0.65f}, {18.2f, 3.3f, 0.71f},
+                                      {21.5f, 2.7f, 0.82f}, {24.0f, 1.6f, 0.92f}, {25.4f, 0.4f, 0.98f}};
+constexpr float kMissileMiddle = 12.0f;   // from its tail to the point that flies
+
+// The engines' sound: the hoverbike's, which goes on until it is stopped. One for each salvo in the air.
+constexpr uint16_t kSoundEngine = 0x1B4;
+constexpr uint32_t kSoundsMost = 8;       // salvos heard at a time
+
+// ---- The gun in the hands -------------------------------------------------------------------------------
+// The two cells on its deck (a mesh's units, scorpion_model.py CELLS): each glows while its pack is in
+// the gun. The one in front goes dark first.
+constexpr float kCellsAt[2] = {0.2f, 7.2f};
+constexpr float kCellsHigh = 9.2f, kMiddleX = 8.7f, kTubesHigh = 3.25f, kTubesOut = 2.2f, kTubesEnd = 50.0f;
+constexpr float kKick60 = 16.0f, kFlash60 = 7.0f;
+constexpr float kOldPack60 = 22.0f;       // in a reload the old pack stays this long; then the hand brings the new one
+struct Gun {
+  float kick60 = 0.0f;       // left of the kick
+  float loaded60 = 0.0f;     // since the pack in the chamber went in; 0: none is
+  float reload60 = 0.0f;     // since the reload began
+  bool reloading = false, filled = false;
+  int packs_before = 0;      // as it began
+};
+inline Gun g_gun;
+
 inline void AgeTrail(Missile& m, float dt60) {
   for (TrailPoint& p : m.trail) p.age60 += dt60;
   std::erase_if(m.trail, [](const TrailPoint& p) { return p.age60 >= kTrail60; });
@@ -336,6 +363,7 @@ inline void Reset() {
   g_blasts.clear();
   g_marked.clear();
   g_trigger = {};
+  g_gun = {};
   g_seen.clear();
   g_inbox.clear();
 }

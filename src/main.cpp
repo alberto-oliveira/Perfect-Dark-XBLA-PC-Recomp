@@ -6959,6 +6959,14 @@ void PdCustomInstall(uint8_t* base) {
                              ? pd::custom::g_entries + uint32_t(scorp_index) * pd::weapons::kWeaponEntrySize
                              : 0,
                          psg_alloc);
+    // The pack stays in sight once it is in: the Phantom's copy of the launcher's reload script (pd_phantom.h).
+    const auto ammo_of = [base](uint8_t weapon) {
+      return pd::player::LoadU32(base, pd::player::LoadU32(base, pd::custom::kWeapons + weapon * 4) + pd::phantom::kDefAmmo);
+    };
+    const uint32_t phantoms = ammo_of(pd::phantom::kWeapon), ours = ammo_of(sc::kWeapon);
+    if (phantoms && ours && ours != ammo_of(sc::kRocketLauncher)) {
+      pd::player::StoreU32(base, ours + pd::phantom::kAmmoReloadScript, pd::player::LoadU32(base, phantoms + pd::phantom::kAmmoReloadScript));
+    }
     REXLOG_INFO("[scorp] functions: Seeker {:08X}, Guided {:08X}", sc::g_func_seeker, sc::g_func_guided);
   }
   REXLOG_INFO("[shred] functions: Ricochet {:08X}, Scatter {:08X}", pd::shredder::g_func_ricochet,
@@ -10749,8 +10757,9 @@ rico::Vec PhantomGunPoint(float x, float y, float z) {
 // The capsule in the chamber (before the gun is drawn). While the gun is loaded, its joint takes
 // the gun body's rotation and the chamber's place, so it moves with the gun and not with the hand;
 // it is shown while it is loaded, and hidden once it is fired. During a reload, until it counts
-// as loaded, the game's own animation and script have it.
-void PhantomSeatCapsule(PPCContext& ctx, uint8_t* base, uint32_t player) {
+// as loaded, the game's own animation and script have it. `loaded60`: since it went in, 60ths of
+// a second. (Also the Scorpion's pack, which is modelled in the same place.)
+void PhantomSeatCapsule(PPCContext& ctx, uint8_t* base, uint32_t player, bool loaded, float loaded60) {
   namespace ph = pd::phantom;
   namespace pl = pd::player;
   const uint32_t hand = player + pd::custom::kPlayerHands, model = hand + pd::custom::kHandGunModel;
@@ -10771,7 +10780,6 @@ void PhantomSeatCapsule(PPCContext& ctx, uint8_t* base, uint32_t player) {
   call.r4.u64 = node;
   sub_8218EF30(call, base);  // model_get_node_rw_data: a toggle's first word is whether it shows
   const uint32_t shown = call.r3.u32;
-  const bool loaded = int32_t(pl::LoadU32(base, hand + ph::kHandLoadedAmmo)) > 0;
   const bool reloading = int32_t(pl::LoadU32(base, hand + pd::custom::kHandState)) == pd::custom::kHandStateReload;
   const uint32_t body = matrices + ph::kBodyJoint * 64, capsule = matrices + ph::kCapsuleJoint * 64;
   rico::Vec row[4];
@@ -10790,11 +10798,11 @@ void PhantomSeatCapsule(PPCContext& ctx, uint8_t* base, uint32_t player) {
     const auto in_gun = [&](rico::Vec v) {
       return rico::Vec{rico::Dot(v, row[0]), rico::Dot(v, row[1]), rico::Dot(v, row[2])} * (1.0f / size);
     };
-    if (ph::g_loaded60 <= 0.0f) {
+    if (loaded60 <= 0.0f) {
       for (uint32_t r = 0; r < 3; ++r) held[r] = in_gun(RicoLoadVec(base, capsule + r * 16));
       held[3] = in_gun(RicoLoadVec(base, capsule + 48) - at);
     }
-    const float left = reloading ? std::max(0.0f, 1.0f - ph::g_loaded60 / ph::kSettle60) : 0.0f;
+    const float left = reloading ? std::max(0.0f, 1.0f - loaded60 / ph::kSettle60) : 0.0f;
     const rico::Vec seated[4] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {0, 0, 0}};
     for (uint32_t r = 0; r < 4; ++r) {
       rico::Vec v = seated[r] + (held[r] - seated[r]) * (left * left);
@@ -10984,7 +10992,7 @@ uint32_t PdPhantomRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   const bool held = player && player == pl::Player(base, 0) && base[player + rico::kPlayerWeapon] == ph::kWeapon &&
                     GuestU32(base, player + kPlayerIsDead) == 0;
   if (held) {
-    PhantomSeatCapsule(ctx, base, player);
+    PhantomSeatCapsule(ctx, base, player, int32_t(pl::LoadU32(base, player + pd::custom::kPlayerHands + ph::kHandLoadedAmmo)) > 0, ph::g_loaded60);
     DartNoteGun(base, player);
   }
   if (!player || (!held && ph::g_spirits.empty())) return gdl;
@@ -13475,48 +13483,45 @@ void PdFenceTick(PPCContext& ctx, uint8_t* base) {
 namespace {
 rico::Vec FenceVec(const pd::player::Vec& v) { return {v.x, v.y, v.z}; }
 
-// The nodes' skin, as PsgTexturesFor.
-uint32_t FenceSkin(uint8_t* base) {
+// The skin in texture slot `slot`, as PsgTexturesFor. 0: its file is not there.
+uint32_t SkinTexture(uint8_t* base, uint32_t slot) {
   namespace pl = pd::player;
-  static uint32_t config = 0;
+  static std::map<uint32_t, uint32_t> configs;
+  uint32_t& config = configs[slot];
   if (!config) config = rex::system::kernel_state()->memory()->SystemHeapAlloc(12);
   const uint32_t glow = pl::LoadU32(base, 0x82649990);
-  if (!config || !glow || !pd::fileoverride::Get().texture_slots.count(pd::fence::kNodeSkin)) return 0;
+  if (!config || !glow || !pd::fileoverride::Get().texture_slots.count(slot)) return 0;
   std::memcpy(base + config, base + glow, 12);
-  pl::StoreU32(base, config, pd::fence::kNodeSkin);
+  pl::StoreU32(base, config, slot);
   return config;
 }
 
-// A node: turned on a lathe round its axis, from the wall (`foot`) along `way`; its antenna `raised` 0 to
-// 1. Only the sides that face the camera: these quads are drawn one over the other, without looking
-// which is nearer.
-std::vector<ShredQuad> FenceNodeShape(rico::Vec foot, rico::Vec way, rico::Vec camera, float raised) {
-  namespace fe = pd::fence;
-  constexpr int kSides = 12, kRings = int(std::size(fe::kNodeShape));
+// A thing turned on a lathe round its axis, from `foot` along `way`. Each ring: how far along, its
+// radius, its row in the skin (0 to 1). Only the sides that face the camera: these quads are drawn one
+// over the other, without looking which is nearer.
+std::vector<ShredQuad> LatheShape(rico::Vec foot, rico::Vec way, rico::Vec camera, const std::vector<std::array<float, 3>>& rings) {
+  constexpr int kSides = 12;
   rico::Vec u, v;
   pd::shredder::Across(way, &u, &v);
   const auto out = [&](int side) {
     const float a = float(side) / float(kSides) * 6.2831853f;
     return u * std::cos(a) + v * std::sin(a);
   };
-  const auto high = [&](int ring) {
-    const float h = fe::kNodeShape[ring][0];
-    return h <= fe::kLid ? h : fe::kLid + (h - fe::kLid) * raised;
-  };
   std::vector<ShredQuad> quads;
   // From the end that is further from the camera to the nearer one.
   const bool tip_near = rico::Dot(camera - foot, way) > 0.0f;
-  for (int i = 0; i + 1 < kRings; ++i) {
-    const int r = tip_near ? i : kRings - 2 - i;
-    const float rise = high(r + 1) - high(r), wider = fe::kNodeShape[r + 1][1] - fe::kNodeShape[r][1];
+  const int count = int(rings.size());
+  for (int i = 0; i + 1 < count; ++i) {
+    const int r = tip_near ? i : count - 2 - i;
+    const float rise = rings[r + 1][0] - rings[r][0], wider = rings[r + 1][1] - rings[r][1];
     if (rise * rise + wider * wider < 0.0001f) continue;  // two rings in one place: a joint in the skin
     for (int s = 0; s < kSides; ++s) {
       ShredQuad q;
       for (int c = 0; c < 4; ++c) {
-        const int ring = r + (c >> 1);
-        q.corner[c] = foot + way * high(ring) + out(s + (c & 1)) * fe::kNodeShape[ring][1];
+        const auto& ring = rings[r + (c >> 1)];
+        q.corner[c] = foot + way * ring[0] + out(s + (c & 1)) * ring[1];
         q.s[c] = float(s + (c & 1)) / float(kSides);
-        q.t[c] = fe::kNodeShape[ring][2];
+        q.t[c] = ring[2];
       }
       // Which way it faces: out, and up as far as it slopes in.
       const rico::Vec middle = (q.corner[0] + q.corner[3]) * 0.5f, face = (out(s) + out(s + 1)) * (rise * 0.5f) - way * wider;
@@ -13524,6 +13529,16 @@ std::vector<ShredQuad> FenceNodeShape(rico::Vec foot, rico::Vec way, rico::Vec c
     }
   }
   return quads;
+}
+
+// A node: from the wall (`foot`) along `way`; its antenna `raised` 0 to 1.
+std::vector<ShredQuad> FenceNodeShape(rico::Vec foot, rico::Vec way, rico::Vec camera, float raised) {
+  namespace fe = pd::fence;
+  std::vector<std::array<float, 3>> rings;
+  for (const auto& ring : fe::kNodeShape) {
+    rings.push_back({ring[0] <= fe::kLid ? ring[0] : fe::kLid + (ring[0] - fe::kLid) * raised, ring[1], ring[2]});
+  }
+  return LatheShape(foot, way, camera, rings);
 }
 
 // A fence, `strong` 1 as it stands (more when it is touched or overloads, less as it dies): the beam
@@ -13738,7 +13753,7 @@ uint32_t PdFenceRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
   const float clock = pd::dart::g_clock60;
   const std::string me = PdGeminiName(base, 0);
-  const uint32_t skin = FenceSkin(base);
+  const uint32_t skin = SkinTexture(base, pd::fence::kNodeSkin);
   if (skin) ShredWantTextures(ctx, base, {skin, skin, skin});  // (it takes three)
   if (held && player == pd::player::Player(base, 0)) {
     FencePoseGun(ctx, base, player);
@@ -13933,7 +13948,8 @@ std::vector<pd::scorpion::Candidate> ScorpCandidates(PPCContext& ctx, uint8_t* b
     const float angle = std::acos(std::clamp(sc::Dot(sc::Unit(to), dir), -1.0f, 1.0f));
     if (sc::Length(to) > float(sc::g_rules.range) || angle > float(sc::g_rules.cone) * sc::kDegree) continue;
     const uint32_t chr = PdGeminiChr(base, who);
-    if (PdDroneCloakHides(base, chr) || !SimsEnemies(ctx, base, ctx.r1.u32 - 0x400, me, chr)) continue;
+    const bool cloaked = (pd::player::LoadU32(base, chr + pd::cham::kChrHidden) & pd::cham::kChrHiddenCloaked) != 0;
+    if (cloaked || !SimsEnemies(ctx, base, ctx.r1.u32 - 0x400, me, chr)) continue;
     if (!PdDartWall(ctx, base, eye, chest)) found.push_back({who, angle});
   }
   return found;
@@ -13974,6 +13990,7 @@ void PdScorpOrder(PPCContext& ctx, uint8_t* base, pd::scorpion::Order order) {
   if (packs <= 0) return;
   pl::StoreU32(base, clip, uint32_t(packs - 1));
   sc::g_trigger.wait60 = sc::g_rules.wait * 60.0f;
+  sc::g_gun.kick60 = sc::kKick60;
   PdScorpLaunch(ctx, base, 0, RicoLoadVec(base, me + rico::kPlayerCamera), PdPlayerAim(ctx, base, me), order == sc::kFireGuided);
 }
 
@@ -14137,6 +14154,70 @@ void PdScorpHandle(PPCContext& ctx, uint8_t* base, const pd::scorpion::Message& 
 }
 }  // namespace
 
+// The engines, on every PC: a looping sound for each salvo in the air, as PdDartCoilSounds does it. The
+// game reads where it comes from at the address we give, so it moves with the missiles.
+void PdScorpSounds(PPCContext& ctx, uint8_t* base) {
+  namespace sc = pd::scorpion;
+  namespace pl = pd::player;
+  static uint32_t memory = 0;  // for each sound its handle, then its place
+  static std::string heard[sc::kSoundsMost];
+  constexpr uint32_t kEach = 16;
+  if (!memory) {
+    memory = rex::system::kernel_state()->memory()->SystemHeapAlloc(sc::kSoundsMost * kEach);
+    if (!memory) return;
+    std::memset(base + memory, 0, sc::kSoundsMost * kEach);
+  }
+  std::map<std::string, pl::Vec> flying;
+  for (const sc::Salvo& s : sc::g_salvos) {
+    pl::Vec sum{};
+    float count = 0.0f;
+    for (const sc::Missile& m : s.m) {
+      if (m.flying) sum = sc::Add(sum, m.at), count += 1.0f;
+    }
+    if (count > 0.0f) flying[s.owner + "#" + std::to_string(s.id)] = {sum.x / count, sum.y / count, sum.z / count};
+  }
+  const auto call = [&](void (*function)(PPCContext&, uint8_t*), uint32_t sound) {
+    const PPCContext saved = ctx;
+    ctx.r1.u64 = saved.r1.u32 - 0x400;
+    ctx.r3.u64 = sound;
+    function(ctx, base);
+    const uint32_t result = ctx.r3.u32;
+    ctx = saved;
+    return result;
+  };
+  for (uint32_t i = 0; i < sc::kSoundsMost; ++i) {
+    const uint32_t handle = memory + i * kEach;
+    const auto salvo = flying.find(heard[i]);
+    if (salvo != flying.end()) {
+      pl::StoreVec(base, handle + 4, salvo->second);
+      flying.erase(salvo);
+    } else if (!heard[i].empty()) {
+      const uint32_t sound = pl::LoadU32(base, handle);
+      if (sound && call(sub_8224E3B8, sound)) call(sub_8224E310, sound);  // still playing: stop it
+      if (REXCVAR_GET(pd_temp_scorp_log)) REXLOG_INFO("[scorp] engine sound of {}: {}", heard[i], sound ? "stopped" : "had ended by itself");
+      heard[i].clear();
+    }
+  }
+  for (const auto& [salvo, at] : flying) {
+    for (uint32_t i = 0; i < sc::kSoundsMost; ++i) {
+      const uint32_t handle = memory + i * kEach;
+      if (!heard[i].empty() || pl::LoadU32(base, handle)) continue;  // taken, or the last one is not over yet
+      heard[i] = salvo;
+      pl::StoreVec(base, handle + 4, at);
+      const PPCContext saved = ctx;
+      ctx.r1.u64 = saved.r1.u32 - 0x400;
+      ctx.r3.u64 = pl::LoadU32(base, pd::dart::kSoundSystem);
+      ctx.r4.u64 = sc::kSoundEngine;
+      ctx.r5.u64 = handle;
+      ctx.r6.u64 = handle + 4;
+      ctx.r7.u64 = pl::LoadU32(base, pl::kGVars + 1196);  // the player this PC plays for
+      sub_82242028(ctx, base);  // snd_start
+      ctx = saved;
+      break;
+    }
+  }
+}
+
 void PdScorpOnPacket(const pd::netmsg::Packet& p) {
   pd::scorpion::Message m;
   if (pd::scorpion::Decode(p.data, &m)) pd::scorpion::g_inbox.push_back(m);
@@ -14221,6 +14302,7 @@ void PdScorpTick(PPCContext& ctx, uint8_t* base) {
   std::vector<sc::Message> inbox;
   inbox.swap(sc::g_inbox);
   for (const sc::Message& m : inbox) PdScorpHandle(ctx, base, m);
+  PdScorpSounds(ctx, base);
 
   if (REXCVAR_GET(pd_temp_scorp_log)) {
     static float had = -1.0f;
@@ -14242,19 +14324,19 @@ void PdScorpTick(PPCContext& ctx, uint8_t* base) {
 
 // ---- The Scorpion: drawing ------------------------------------------------------------------------------
 namespace {
-// A bracket round a fighter a salvo would seek: four corners, and under them a dot for each missile it gets.
+// A bracket round a fighter a salvo would seek: four corners, and over them a dot for each missile it gets.
 uint32_t ScorpDrawBracket(PPCContext& ctx, uint8_t* base, uint32_t gdl, const DartTextures& lights, rico::Vec camera, int n, int missiles) {
   namespace sc = pd::scorpion;
   rico::Vec feet, head;
   if (!PsgBody(base, n, &feet, &head)) return gdl;
   const rico::Vec middle = (feet + head) * 0.5f;
-  const float away = rico::Length(middle - camera), thin = std::max(0.5f, away / 900.0f);  // as thick on the screen from any distance
+  const float away = rico::Length(middle - camera), thin = std::max(0.8f, away / 520.0f);  // as thick on the screen from any distance
   const float high = rico::Length(head - feet) * 0.5f + 8.0f, wide = high * 0.62f, arm = high * 0.3f;
   const rico::Vec up{0.0f, 1.0f, 0.0f}, right = pd::shredder::Unit(pd::shredder::Cross(middle - camera, up));
   std::vector<std::vector<rico::Vec>> lines;
   for (const float x : {-1.0f, 1.0f}) {
     for (const float y : {-1.0f, 1.0f}) {
-      const rico::Vec corner = middle + right * (wide * x) + up * (high * y);
+      const rico::Vec corner = middle + right * (wide * x) + up * (y > 0.0f ? high : 13.0f - high);  // (the lower ones above the floor)
       lines.push_back({corner - right * (arm * x), corner});
       lines.push_back({corner, corner - up * (arm * y)});
     }
@@ -14262,25 +14344,95 @@ uint32_t ScorpDrawBracket(PPCContext& ctx, uint8_t* base, uint32_t gdl, const Da
   gdl = DartBeams(ctx, base, gdl, lights.beam, camera, lines, sc::g_look.colour, thin, 0.85f);
   std::vector<ShredQuad> dots;
   for (int i = 0; i < missiles; ++i) {
-    dots.push_back(DartBillboard(middle - up * (high + 9.0f * thin) + right * ((float(i) - float(missiles - 1) * 0.5f) * 11.0f * thin), camera, 6.0f * thin));
+    dots.push_back(DartBillboard(middle + up * (high + 6.0f * thin) + right * ((float(i) - float(missiles - 1) * 0.5f) * 8.0f * thin), camera, 5.0f * thin));
   }
   return DartDraw(ctx, base, gdl, lights.spark, DartColour(sc::g_look.colour, 1.0f), dots);
 }
+
+// The gun in the hands, before it is drawn: its kick, and the pack of missiles in its chamber.
+void PdScorpPoseGun(PPCContext& ctx, uint8_t* base, uint32_t player) {
+  namespace sc = pd::scorpion;
+  namespace pl = pd::player;
+  sc::Gun& gun = sc::g_gun;
+  const float dt60 = pd::phantom::g_dt60;
+  const uint32_t hand = player + pd::custom::kPlayerHands;
+  const int packs = int32_t(pl::LoadU32(base, hand + pd::psg::kHandLoadedAmmo));
+  const bool reloading = int32_t(pl::LoadU32(base, hand + pd::custom::kHandState)) == pd::custom::kHandStateReload;
+  if (reloading && !gun.reloading) gun.packs_before = packs, gun.reload60 = 0.0f, gun.filled = false;
+  gun.reloading = reloading;
+  gun.reload60 += dt60;
+  gun.kick60 = std::max(0.0f, gun.kick60 - dt60);
+
+  // The kick: every joint, the hands' too, back towards the eye and up.
+  const uint32_t def = pl::LoadU32(base, hand + pd::custom::kHandGunModel + 8), matrices = GuestU32(base, hand + 912);
+  constexpr uint32_t kDefNumMatrices = 14;
+  const float t = gun.kick60 / sc::kKick60, kick = t * t * (3.0f - 2.0f * t);
+  if (kick > 0.0f && pd::chr::Plausible(def) && matrices) {
+    for (uint32_t j = 0; j < uint32_t(pl::LoadS16(base, def + kDefNumMatrices)); ++j) {
+      RicoStoreVec(base, matrices + j * 64 + 48, RicoLoadVec(base, matrices + j * 64 + 48) + rico::Vec{0.0f, 4.0f * kick, 24.0f * kick});
+    }
+  }
+
+  // The pack. A reload with one still in the gun: that one stays until the hand brings the new one.
+  if (reloading && packs > gun.packs_before && !gun.filled) gun.filled = true, gun.loaded60 = 0.0f;
+  const bool loaded = packs > 0 && (!reloading || gun.filled || gun.reload60 < sc::kOldPack60);
+  PhantomSeatCapsule(ctx, base, player, loaded, gun.loaded60);
+  gun.loaded60 = loaded ? gun.loaded60 + dt60 : 0.0f;
+  DartNoteGun(base, player);
+}
 }  // namespace
 
-// In the player's render (PdRenderBeams): the brackets, the missiles and their smoke.
+// Right after the game drew the held gun: the light of its two cells, and the flash at its three tubes.
+uint32_t PdScorpGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
+  namespace sc = pd::scorpion;
+  namespace pl = pd::player;
+  const uint32_t player = pl::LoadU32(base, pl::kGVars + 1188);
+  if (!player || player != pl::Player(base, 0) || base[player + pd::custom::kPlayerWeapon] != sc::kWeapon) return gdl;
+  if (GuestU32(base, player + kPlayerIsDead) != 0 || !dart_gun.known) return gdl;
+  const DartTextures lights = DartTexturesFor(base);
+  if (!lights.beam) return gdl;
+  const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
+  const float unit = dart_gun.unit, clock = pd::dart::g_clock60;
+  const int packs = int32_t(pl::LoadU32(base, player + pd::custom::kPlayerHands + pd::psg::kHandLoadedAmmo));
+  std::vector<ShredQuad> cells;
+  for (int k = 0; k < std::clamp(packs, 0, 2); ++k) {
+    const float beat = 1.0f + 0.06f * std::sin(clock * 0.09f + float(k) * 2.0f);
+    cells.push_back(DartBillboard(PhantomGunPoint(sc::kMiddleX, sc::kCellsHigh, sc::kCellsAt[k]), camera, unit * 3.6f * beat));
+  }
+  const PhantomTextures soft = PhantomTexturesFor(base);  // (a round glow without rays)
+  if (!cells.empty() && soft.soul) gdl = DartDraw(ctx, base, gdl, soft.soul, DartColour(sc::g_look.colour, 0.75f), cells);
+
+  const float flash = 1.0f - (sc::kKick60 - sc::g_gun.kick60) / sc::kFlash60;  // 1 at the shot
+  if (sc::g_gun.kick60 <= 0.0f || flash <= 0.0f) return gdl;
+  std::vector<ShredQuad> glow, core;
+  for (int i = 0; i < 3; ++i) {  // one tube up, two below, as in the model
+    const float a = float(i) * 120.0f * sc::kDegree;
+    const rico::Vec at = PhantomGunPoint(sc::kMiddleX + sc::kTubesOut * std::sin(a), sc::kTubesHigh + sc::kTubesOut * std::cos(a), sc::kTubesEnd);
+    glow.push_back(DartBillboard(at, camera, unit * (7.0f + 5.0f * (1.0f - flash)), clock * 0.2f + float(i)));
+    core.push_back(DartBillboard(at, camera, unit * 3.5f, clock * -0.3f));
+  }
+  gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(sc::g_look.colour, 0.9f * flash), glow);
+  return DartDraw(ctx, base, gdl, lights.spark, DartColour(0xFFFFFF, flash), core);
+}
+
+// In the player's render (PdRenderBeams), before the gun: the brackets, the missiles and their smoke.
 uint32_t PdScorpRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   namespace sc = pd::scorpion;
   const uint32_t player = pd::player::LoadU32(base, pd::player::kGVars + 1188);
   if (!player) return gdl;
   const bool held = base[player + pd::custom::kPlayerWeapon] == sc::kWeapon;
+  if (held && player == pd::player::Player(base, 0) && GuestU32(base, player + kPlayerIsDead) == 0) PdScorpPoseGun(ctx, base, player);
   if (!held && sc::g_salvos.empty()) return gdl;
   const DartTextures lights = DartTexturesFor(base);
   const PhantomTextures smoke = PhantomTexturesFor(base);
   if (!lights.beam || !smoke.ribbon) return gdl;
   ShredWantTextures(ctx, base, {lights.beam, lights.ring, lights.spark});
-  ShredWantTextures(ctx, base, {smoke.ribbon, smoke.ribbon, smoke.ribbon});
+  ShredWantTextures(ctx, base, {smoke.ribbon, smoke.soul, smoke.soul});
   const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
+  const uint32_t skin = SkinTexture(base, sc::kMissileSkin);
+  if (skin) ShredWantTextures(ctx, base, {skin, skin, skin});
+  std::vector<std::array<float, 3>> shape;
+  for (const auto& ring : sc::kMissileShape) shape.push_back({ring[0], ring[1], ring[2]});
   const auto vec = [](const pd::player::Vec& v) { return rico::Vec{v.x, v.y, v.z}; };
   const float clock = pd::dart::g_clock60;
   if (held && player == pd::player::Player(base, 0)) {
@@ -14290,7 +14442,7 @@ uint32_t PdScorpRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   }
   for (const sc::Salvo& s : sc::g_salvos) {
     std::vector<std::vector<RibbonPoint>> trails;
-    std::vector<ShredQuad> glow, core;
+    std::vector<ShredQuad> glow, core, bodies;
     for (int i = 0; i < sc::kMissiles; ++i) {
       const sc::Missile& m = s.m[i];
       const rico::Vec at = vec(m.at) + vec(m.off);
@@ -14303,12 +14455,14 @@ uint32_t PdScorpRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
       if (trail.size() > 1) trails.push_back(trail);
       if (!m.flying) continue;
       const float beat = 0.85f + 0.15f * std::sin(clock * 0.9f + float(i) * 2.0f);
-      const rico::Vec tail = at - vec(m.dir) * 9.0f;
-      glow.push_back(DartBillboard(tail, camera, 15.0f * beat, clock * 0.1f + float(i)));
-      core.push_back(DartBillboard(tail, camera, 6.0f * beat, clock * -0.13f));
+      const rico::Vec tail = at - vec(m.dir) * (sc::kMissileMiddle + 2.0f);
+      for (const ShredQuad& q : LatheShape(at - vec(m.dir) * sc::kMissileMiddle, vec(m.dir), camera, shape)) bodies.push_back(q);
+      glow.push_back(DartBillboard(tail, camera, 11.0f * beat, clock * 0.1f + float(i)));
+      core.push_back(DartBillboard(tail, camera, 4.5f * beat, clock * -0.13f));
     }
     if (!trails.empty()) gdl = PhantomRibbons(ctx, base, gdl, smoke.ribbon, camera, 0xC8D0C8, trails);
     if (glow.empty()) continue;
+    if (skin) gdl = DartDraw(ctx, base, gdl, skin, 0xFFFFFFFFu, bodies);
     gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(sc::g_look.colour, 0.9f), glow);
     gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(0xFFFFFF, 0.95f), core);
   }
