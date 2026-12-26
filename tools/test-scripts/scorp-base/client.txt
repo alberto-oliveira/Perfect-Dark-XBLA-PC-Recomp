@@ -5,7 +5,7 @@ signal ready-{copy}
 waitmenu none 120
 waitsignal inmatch 1 60
 wait 800
-tp 0 2050 2100 180
+tp 0 2050 1900 180
 signal placed-{copy}
 waitsignal fired 1 60
 wait 250
