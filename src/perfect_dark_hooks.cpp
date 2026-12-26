@@ -100,6 +100,7 @@ uint32_t PdRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdDartGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdPhantomGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdPsgGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
+uint32_t PdFenceGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdSlowGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 double PdCustomPower(const uint8_t* base, uint32_t gset, double damage);
 double PdSnipeDamage(const uint8_t* base, uint32_t gset, uint32_t hitpart, uint32_t* damage_shield, double damage);
@@ -1404,6 +1405,7 @@ void PdHookRenderOnGun(PPCRegister& r3) {
   r3.u64 = PdPhantomGunRender(HookContext(), HookBase(), r3.u32);
   r3.u64 = PdSlowGunRender(HookContext(), HookBase(), r3.u32);
   r3.u64 = PdPsgGunRender(HookContext(), HookBase(), r3.u32);
+  r3.u64 = PdFenceGunRender(HookContext(), HookBase(), r3.u32);
 }
 
 // chr_damage's entry (sub_82128200; r3 chr, f1 damage, r6 gset, r7 the attacker's prop):
@@ -1794,6 +1796,10 @@ void PdHookSnipeBotInterval(PPCRegister& r3, PPCRegister& r30) {
   }
   if (r30.u32 == pd::psg::kWeapon) {  // the PSG's: none while its orb is out
     r3.u64 = uint32_t(PdPsgBotInterval(HookBase(), int32_t(r3.u32)));
+    return;
+  }
+  if (r30.u32 == pd::fence::kWeapon) {  // the Thunder Fence's: a node every second and a half
+    r3.u64 = r3.u32 + 60;
     return;
   }
   if (r30.u32 != pd::sniper::kWeapon) return;

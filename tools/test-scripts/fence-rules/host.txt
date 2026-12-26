@@ -1,0 +1,39 @@
+# Scenario "fence-rules" (the Thunder Fence's settings, src/pd_fence.h): 2 copies, no simulants. The host changes every
+# [host] setting in the lobby; the client's "[fence] joined: the host's rules" line must then be the
+# host's "rules sent" one, and again after one more change in the match.
+cvar pd_temp_fence_log true
+waitplayers {players} 120
+waitsignal ready {clients} 120
+cvar pd_fence_stops 1
+cvar pd_fence_reach 650
+cvar pd_fence_height 210
+cvar pd_fence_touch 1.75
+cvar pd_fence_touch_every 0.8
+cvar pd_fence_push 7
+cvar pd_fence_overload 5.5
+cvar pd_fence_beside 160
+cvar pd_fence_jumps 4
+cvar pd_fence_jump_reach 425
+cvar pd_fence_jump_keeps 70
+cvar pd_fence_nodes 5
+cvar pd_fence_node_hits 4
+cvar pd_fence_node_life 50
+cvar pd_fence_clip 6
+cvar pd_fence_max_ammo 20
+cvar pd_fence_pickup_nodes 7
+wait 1500
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 4000
+signal inmatch
+wait 2000
+log fence-rules: a change in the match
+cvar pd_fence_clip 3
+cvar pd_fence_max_ammo 9
+wait 3000
+give 0x4B
+equip 0x4B
+wait 2500
+pos end
+signal done
+log fence-rules: END

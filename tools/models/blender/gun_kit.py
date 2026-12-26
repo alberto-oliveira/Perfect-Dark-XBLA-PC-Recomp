@@ -306,7 +306,8 @@ def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, t
     left out of the pictures; pose(part, obj) puts a part where it is in the game's hands, for the
     --shape pictures; fine = bakes at twice the size and shrinks it, which keeps thin lines whole;
     tp_pose(part, obj) = pose, for the third person's model; eye = where the player's eye is, for one more
-    picture (measured for the Reaper: 74.5 degrees high, looking down 4.8)."""
+    picture; it can go on with how many degrees high the view is and how many it looks down (measured
+    on screenshots: the Reaper 74.5 and 4.8, the Devastator 60 and 0)."""
     os.makedirs(OUT, exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     if '--shape' in ARGS:       # a quick look at the shape: no texture
@@ -365,10 +366,11 @@ def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, t
 def eye_picture(eye, path):
     """What the player sees: the gun from their eye, on a wide screen."""
     scene, cam = bpy.context.scene, bpy.context.scene.camera
+    x, y, z, high, down = (*eye, 74.5, 4.8)[:5]
     scene.render.resolution_x, scene.render.resolution_y = 1280, 720
-    cam.data.type, cam.data.sensor_fit, cam.data.angle, cam.data.clip_start = 'PERSP', 'VERTICAL', math.radians(74.5), 0.1
-    cam.location = to_blender(eye)
-    cam.rotation_euler = to_blender((0, -math.tan(math.radians(4.8)), 1)).to_track_quat('-Z', 'Y').to_euler()
+    cam.data.type, cam.data.sensor_fit, cam.data.angle, cam.data.clip_start = 'PERSP', 'VERTICAL', math.radians(high), 0.1
+    cam.location = to_blender((x, y, z))
+    cam.rotation_euler = to_blender((0, -math.tan(math.radians(down)), 1)).to_track_quat('-Z', 'Y').to_euler()
     scene.render.filepath = path
     bpy.ops.render.render(write_still=True)
 

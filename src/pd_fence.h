@@ -114,7 +114,7 @@ inline void ApplyCapacity(uint8_t* base) {
 constexpr float kFlight = 4200.0f;    // how fast a node flies, units a second
 constexpr float kRange = 3000.0f;     // and how far at most
 constexpr float kStick = 9.0f;        // its middle stays this far out of the wall
-constexpr float kTargetRadius = 16.0f;  // a shot this near its middle hits it
+constexpr float kTargetRadius = 18.0f;  // a shot this near its middle hits it
 constexpr float kWait60 = 24.0f;      // between two shots
 
 struct Node {
@@ -297,6 +297,42 @@ struct Back {
 };
 inline Back g_back;
 
+// ---- The gun in the hands (make_fence.py; its mesh's coordinates: x = left, y = up, z = forward) ------
+constexpr uint32_t kBodyJoint = 33, kForkJoint = 35, kDrumJoint = 37, kNodeJoint = 38;
+constexpr uint32_t kDrumPart = 0x2A;                       // the carousel in the gun (a reload hides it)
+constexpr pd::player::Vec kBodyOrigin{0.0f, -4.0f, -17.0f}, kForkOrigin{0.0f, 5.8f, 4.5f};  // where each joint is
+constexpr pd::player::Vec kDrumOrigin{3.8f, 0.0f, -2.6f}, kNodeOrigin{5.1f, 0.0f, -2.6f};
+constexpr pd::player::Vec kDrumAt{10.3f, 0.0f, -2.6f};     // the carousel's middle
+constexpr float kNodesAt = 4.9f, kNodesHigh = 3.7f;        // its nodes' tips: how far out, how high
+constexpr pd::player::Vec kForkTip{4.2f, 6.2f, 42.4f};     // the left ball of the fork; the right one: -x
+constexpr float kPower60 = 26.0f, kKick60 = 14.0f;
+struct Gun {
+  float turn = 0.0f;      // the carousel's, degrees
+  bool known = false;     // it has been set once
+  float power60 = 0.0f;   // after a reload: the arc that runs from the carousel to the fork
+  float kick60 = 0.0f;    // after a shot
+  bool reloading = false;
+};
+inline Gun g_gun;
+// Where the carousel wants to be with `cells` nodes left: the one that goes next (the last) at the gun.
+inline float DrumTurn(int cells) { return 180.0f - 45.0f * float(std::clamp(cells, 0, 8) - 1); }
+
+// A node in the world, on a lathe: how far along it (0 = the wall, 1 = the tip), its radius (1 = kNodeWide).
+// Its skin is texture kNodeSkin, make_fence.py's NODE.
+constexpr uint32_t kNodeSkin = 0xD91;
+constexpr float kNodeLong = 24.0f, kNodeWide = 6.0f;
+constexpr float kNodeShape[][2] = {{0.0f, 0.25f},  {0.19f, 0.50f}, {0.22f, 0.60f}, {0.29f, 1.00f}, {0.38f, 0.95f},
+                                   {0.44f, 0.55f}, {0.50f, 0.55f}, {0.57f, 0.85f}, {0.67f, 0.80f}, {0.73f, 0.50f},
+                                   {0.83f, 0.50f}, {0.86f, 0.42f}, {0.95f, 0.36f}, {1.00f, 0.03f}};
+
+// Where a node fired now would land, and which of this player's nodes it would join (their own screen only).
+struct Preview {
+  bool on = false;
+  pd::player::Vec at;
+  std::vector<pd::player::Vec> joins;
+};
+inline Preview g_preview;
+
 // ---- How it looks (each PC's own) ---------------------------------------------------------------------
 struct Look {
   uint32_t own = 0x4FA8FF;      // fences this player can walk through
@@ -329,6 +365,8 @@ inline void Reset() {
   g_trigger = {};
   for (Bot& b : g_bots) b = {};
   g_back = {};
+  g_gun = {};
+  g_preview = {};
   g_seen.clear();
   g_inbox.clear();
 }

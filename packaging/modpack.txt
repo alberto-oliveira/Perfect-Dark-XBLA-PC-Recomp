@@ -270,6 +270,16 @@ gun tex_0D8E.hdr
 gun tex_0D8F.bin
 gun tex_0D8F.hdr
 
+# The Thunder Fence: made from scratch, with its node (make_fence.py)
+gun file_02CC.bin
+gun file_02CD.bin
+gun file_02CE.bin
+gun file_02CF.bin
+gun tex_0D90.bin
+gun tex_0D90.hdr
+gun tex_0D91.bin
+gun tex_0D91.hdr
+
 # Custom maps: they take free stage slots in folder order, so keep this order.
 map atrium
 map spires

@@ -12943,10 +12943,12 @@ bool PdFenceStopsBot(PPCContext& ctx, uint8_t* base, uint32_t chr, uint32_t aibo
   const bool back = bot.back60 > 0.0f;
   if (back) mx = bot.back_x * kRun * 0.6f, mz = bot.back_z * kRun * 0.6f;
   const std::string me = PdGeminiName(base, n);
-  // (It is looked for two steps ahead: its real speed is not exactly the one we reckon with.)
-  mx *= 2.0f, mz *= 2.0f;
+  // (It is looked for a frame and a half ahead, two 60ths of a second at least: its real speed is not
+  // exactly the one we reckon with, and a slow frame carries it further.)
+  const float ahead = std::max(2.0f, pd::phantom::g_dt60 * 1.5f + 1.0f);
+  mx *= ahead, mz *= ahead;
   const bool stopped = FenceClip(base, n, [&](const fe::Fence& f) { return FenceStops(ctx, base, f.owner, me); }, &mx, &mz);
-  if (stopped || back) set(mx * 0.5f, mz * 0.5f);
+  if (stopped || back) set(mx / ahead, mz / ahead);
   return back;
 }
 
@@ -12975,7 +12977,10 @@ bool PdFenceFire(PPCContext& ctx, uint8_t* base, const std::string& owner, rico:
     rico::Vec at, normal;
     sticks = !RicoFindWall(ctx, base, s, eye, wall + dir * 2.0f, RicoRoomsAt(ctx, base, s, eye), &at, &normal, rico::kCdTypeProps);
   }
-  const rico::Vec from = eye + dir * std::min(20.0f, line.to_go * 0.5f) - rico::Vec{0.0f, 10.0f, 0.0f};
+  // It is seen leaving the gun's fork: ahead of the eye, a little to the right and below.
+  const float ahead = std::min(60.0f, line.to_go * 0.5f), across = std::max(0.01f, std::hypot(dir.x, dir.z));
+  const rico::Vec right{-dir.z / across, 0.0f, dir.x / across};
+  const rico::Vec from = eye + dir * ahead + right * (ahead * 0.15f) - rico::Vec{0.0f, ahead * 0.25f, 0.0f};
   fe::Message m;
   m.kind = sticks ? fe::kFired : fe::kFizzled;
   m.owner = owner;
@@ -13094,13 +13099,17 @@ void PdFenceOrder(PPCContext& ctx, uint8_t* base, pd::fence::Order order) {
   namespace pl = pd::player;
   if (order == fe::kNothing || !PdPhantomAlive(base, 0)) return;
   const std::string name = PdGeminiName(base, 0);
-  if (order == fe::kOverloadIt) return PdFenceOverload(ctx, base, name, 0);
+  if (order == fe::kOverloadIt) {
+    fe::g_gun.power60 = fe::kPower60;
+    return PdFenceOverload(ctx, base, name, 0);
+  }
   const uint32_t me = pl::Player(base, 0), clip = me + pd::custom::kPlayerHands + pd::psg::kHandLoadedAmmo;
   const int cells = int32_t(pl::LoadU32(base, clip));
   if (cells <= 0) return;
   fe::g_trigger.wait60 = fe::kWait60;
   if (PdFenceFire(ctx, base, name, RicoLoadVec(base, me + rico::kPlayerCamera), PdPlayerAim(ctx, base, me), order == fe::kFireDischarge)) {
     pl::StoreU32(base, clip, uint32_t(cells - 1));
+    fe::g_gun.kick60 = fe::kKick60;
   }
 }
 
@@ -13389,6 +13398,27 @@ void PdFenceTick(PPCContext& ctx, uint8_t* base) {
     return gone;
   });
   changed = changed || !inbox.empty() || before != fe::g_nodes.size();
+  // What a node fired now would join, for this PC's player.
+  if (frame % 3 == 0) {
+    const uint32_t me = pl::Player(base, 0);
+    const std::string name = PdGeminiName(base, 0);
+    fe::g_preview = {};
+    if (me && base[me + pd::custom::kPlayerWeapon] == fe::kWeapon && PdPhantomAlive(base, 0) && FenceStuckNodes(name) > 0) {
+      pd::shredder::Bolt line;
+      const rico::Vec eye = RicoLoadVec(base, me + rico::kPlayerCamera);
+      line.dir = PdPlayerAim(ctx, base, me);
+      ShredNextSurface(ctx, base, line, eye, -1);
+      if (line.wall && line.to_go <= fe::kRange) {
+        const rico::Vec spot = eye + line.dir * (line.to_go - fe::kStick);
+        fe::g_preview.at = {spot.x, spot.y, spot.z};
+        for (const fe::Node& n : fe::g_nodes) {
+          if (n.owner != name || !n.stuck() || n.discharges || fe::Dist(n.at, fe::g_preview.at) > float(fe::g_rules.reach)) continue;
+          if (!PdDartWall(ctx, base, n.at, fe::g_preview.at)) fe::g_preview.joins.push_back(n.at);
+        }
+        fe::g_preview.on = !fe::g_preview.joins.empty();
+      }
+    }
+  }
   // (Now and then in any case: a door may have opened or shut between two nodes.)
   if (changed || frame >= link_frame) {
     PdFenceLink(ctx, base);
@@ -13399,6 +13429,49 @@ void PdFenceTick(PPCContext& ctx, uint8_t* base) {
 // ---- The Thunder Fence: drawing ------------------------------------------------------------------------
 namespace {
 rico::Vec FenceVec(const pd::player::Vec& v) { return {v.x, v.y, v.z}; }
+
+// The nodes' skin, as PsgTexturesFor.
+uint32_t FenceSkin(uint8_t* base) {
+  namespace pl = pd::player;
+  static uint32_t config = 0;
+  if (!config) config = rex::system::kernel_state()->memory()->SystemHeapAlloc(12);
+  const uint32_t glow = pl::LoadU32(base, 0x82649990);
+  if (!config || !glow || !pd::fileoverride::Get().texture_slots.count(pd::fence::kNodeSkin)) return 0;
+  std::memcpy(base + config, base + glow, 12);
+  pl::StoreU32(base, config, pd::fence::kNodeSkin);
+  return config;
+}
+
+// A node: turned on a lathe round its axis, from the wall (`foot`) along `way`. Only the sides that
+// face the camera: these quads are drawn one over the other, without looking which is nearer.
+std::vector<ShredQuad> FenceNodeShape(rico::Vec foot, rico::Vec way, rico::Vec camera) {
+  namespace fe = pd::fence;
+  constexpr int kSides = 9, kRings = int(std::size(fe::kNodeShape));
+  rico::Vec u, v;
+  pd::shredder::Across(way, &u, &v);
+  const auto out = [&](int side) {
+    const float a = float(side) / float(kSides) * 6.2831853f;
+    return u * std::cos(a) + v * std::sin(a);
+  };
+  std::vector<ShredQuad> quads;
+  // From the end that is further from the camera to the nearer one.
+  const bool tip_near = rico::Dot(camera - foot, way) > 0.0f;
+  for (int i = 0; i + 1 < kRings; ++i) {
+    const int r = tip_near ? i : kRings - 2 - i;
+    for (int s = 0; s < kSides; ++s) {
+      ShredQuad q;
+      for (int c = 0; c < 4; ++c) {
+        const auto& ring = fe::kNodeShape[r + (c >> 1)];
+        q.corner[c] = foot + way * (ring[0] * fe::kNodeLong) + out(s + (c & 1)) * (ring[1] * fe::kNodeWide);
+        q.s[c] = float(s + (c & 1)) / float(kSides);
+        q.t[c] = std::clamp(ring[0], 0.01f, 0.99f);
+      }
+      const rico::Vec middle = (q.corner[0] + q.corner[3]) * 0.5f, face = out(s) + out(s + 1);
+      if (rico::Dot(face, camera - middle) > 0.0f) quads.push_back(q);
+    }
+  }
+  return quads;
+}
 
 // A fence, `strong` 1 as it stands (more when it is touched or overloads, less as it dies): a faint
 // curtain, and arcs along it at several heights.
@@ -13433,6 +13506,124 @@ uint32_t FenceDraw(PPCContext& ctx, uint8_t* base, uint32_t gdl, const DartTextu
 }
 }  // namespace
 
+namespace {
+// Where the gun's parts are in the world: noted before the gun is drawn, while its matrices are good.
+struct FenceGun {
+  rico::Vec body[4], fork[4], nodes[4];
+} fence_gun;
+
+// The gun in the hands, before it is drawn: its kick, and the carousel's turn.
+void FencePoseGun(PPCContext& ctx, uint8_t* base, uint32_t player) {
+  namespace fe = pd::fence;
+  namespace pl = pd::player;
+  const uint32_t hand = player + pd::custom::kPlayerHands, model = hand + pd::custom::kHandGunModel;
+  const uint32_t def = pl::LoadU32(base, model + 8), matrices = GuestU32(base, hand + 912);
+  constexpr uint32_t kDefNumMatrices = 14;
+  if (!pd::chr::Plausible(def) || !matrices || pl::LoadS16(base, def + kDefNumMatrices) <= int(fe::kNodeJoint)) return;
+  const float dt60 = pd::phantom::g_dt60;
+  fe::Gun& gun = fe::g_gun;
+  const bool reloading = int32_t(pl::LoadU32(base, hand + pd::custom::kHandState)) == pd::custom::kHandStateReload;
+  if (gun.reloading && !reloading) gun.power60 = fe::kPower60;  // the new carousel is in: it charges the gun
+  gun.reloading = reloading;
+  gun.power60 = std::max(0.0f, gun.power60 - dt60);
+  gun.kick60 = std::max(0.0f, gun.kick60 - dt60);
+
+  const float want = fe::DrumTurn(int32_t(pl::LoadU32(base, hand + pd::psg::kHandLoadedAmmo)));
+  if (!gun.known || !PsgPartShown(ctx, base, player, fe::kDrumPart)) gun.turn = want;  // out of sight: at once
+  gun.known = true;
+  gun.turn += std::clamp(want - gun.turn, -5.0f * dt60, 5.0f * dt60);
+
+  // The kick: every joint, the hands' too, back towards the eye and up; the fork a little more.
+  const float t = gun.kick60 / fe::kKick60, kick = t * t * (3.0f - 2.0f * t);
+  for (uint32_t j = 0; kick > 0.0f && j < uint32_t(pl::LoadS16(base, def + kDefNumMatrices)); ++j) {
+    const float more = j == fe::kForkJoint ? 1.35f : 1.0f;
+    RicoStoreVec(base, matrices + j * 64 + 48, RicoLoadVec(base, matrices + j * 64 + 48) + rico::Vec{0.0f, 3.0f * kick, 16.0f * kick * more});
+  }
+
+  // The carousel and its nodes turn about its middle, upright in the gun.
+  const float a = gun.turn * 3.14159265f / 180.0f, c = std::cos(a), s = std::sin(a);
+  const auto turn = [&](uint32_t joint, pl::Vec origin) {
+    const uint32_t at = matrices + joint * 64;
+    rico::Vec row[4];
+    for (uint32_t r = 0; r < 4; ++r) row[r] = RicoLoadVec(base, at + r * 16);
+    const pl::Vec d{fe::kDrumAt.x - origin.x, fe::kDrumAt.y - origin.y, fe::kDrumAt.z - origin.z};
+    const rico::Vec middle = row[3] + (row[0] * d.x + row[1] * d.y + row[2] * d.z) * 10.0f;
+    const rico::Vec x = row[0] * c + row[2] * s, z = row[2] * c - row[0] * s;
+    RicoStoreVec(base, at, x);
+    RicoStoreVec(base, at + 32, z);
+    RicoStoreVec(base, at + 48, middle - (x * d.x + row[1] * d.y + z * d.z) * 10.0f);
+  };
+  turn(fe::kDrumJoint, fe::kDrumOrigin);
+  turn(fe::kNodeJoint, fe::kNodeOrigin);
+
+  const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
+  const auto note = [&](uint32_t joint, rico::Vec* row) {
+    for (uint32_t r = 0; r < 4; ++r) row[r] = DartFromView(base, player, RicoLoadVec(base, matrices + joint * 64 + r * 16));
+    row[3] = row[3] + camera;
+  };
+  note(fe::kBodyJoint, fence_gun.body);
+  note(fe::kForkJoint, fence_gun.fork);
+  note(fe::kNodeJoint, fence_gun.nodes);
+}
+}  // namespace
+
+// Right after the game drew the held gun: the arc between the fork's balls (stronger while fences
+// stand, a flash with each shot, none with an empty gun), a glow on the carousel's nodes, and after a
+// reload the arc that climbs from the carousel along the insulators to the fork.
+uint32_t PdFenceGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
+  namespace fe = pd::fence;
+  namespace pl = pd::player;
+  const uint32_t player = pl::LoadU32(base, pl::kGVars + 1188);
+  if (!player || player != pl::Player(base, 0) || base[player + pd::custom::kPlayerWeapon] != fe::kWeapon) return gdl;
+  if (GuestU32(base, player + kPlayerIsDead) != 0 || !dart_gun.known || !fe::g_gun.known) return gdl;
+  const DartTextures lights = DartTexturesFor(base);
+  if (!lights.beam) return gdl;
+  const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
+  const float clock = pd::dart::g_clock60, unit = dart_gun.unit;
+  const uint32_t rgb = fe::g_look.own;
+  const auto on_joint = [](const rico::Vec* row, pl::Vec origin, pl::Vec p) {
+    return row[3] + (row[0] * (p.x - origin.x) + row[1] * (p.y - origin.y) + row[2] * (p.z - origin.z)) * 10.0f;
+  };
+  const int cells = int32_t(pl::LoadU32(base, player + pd::custom::kPlayerHands + pd::psg::kHandLoadedAmmo));
+  const bool drum = PsgPartShown(ctx, base, player, fe::kDrumPart);
+  if (drum) {
+    std::vector<ShredQuad> glow;
+    for (int k = 0; k < std::clamp(cells, 0, 8); ++k) {
+      const float a = float(k) * 0.785398f;
+      const rico::Vec tip = on_joint(fence_gun.nodes, fe::kNodeOrigin,
+                                     {fe::kDrumAt.x + fe::kNodesAt * std::cos(a), fe::kNodesHigh, fe::kDrumAt.z + fe::kNodesAt * std::sin(a)});
+      glow.push_back(DartBillboard(tip, camera, unit * (1.9f + 0.25f * std::sin(clock * 0.25f + a * 3.0f)), a));
+    }
+    if (!glow.empty()) gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(rgb, 0.55f), glow);
+  }
+  const rico::Vec left = on_joint(fence_gun.fork, fe::kForkOrigin, fe::kForkTip);
+  const rico::Vec right = on_joint(fence_gun.fork, fe::kForkOrigin, {-fe::kForkTip.x, fe::kForkTip.y, fe::kForkTip.z});
+  const float shot = fe::g_gun.kick60 / fe::kKick60, power = fe::g_gun.power60 / fe::kPower60;
+  const bool standing = FenceStuckNodes(PdGeminiName(base, 0)) > 0;
+  if (power > 0.0f) {  // it climbs: its head runs ahead, its tail follows
+    const float head = std::min(1.0f, (1.0f - power) * 1.8f), tail = std::max(0.0f, head - 0.55f);
+    const auto way = [&](float t) {
+      t = tail + (head - tail) * t;
+      return on_joint(fence_gun.body, fe::kBodyOrigin, {3.0f * (1.0f - t) * std::cos(t * 9.0f), 8.2f - 2.0f * t, 2.0f + 38.0f * t});
+    };
+    std::vector<std::vector<rico::Vec>> lines;
+    for (int k = 0; k < 2; ++k) lines.push_back(DartLightning(way, 12, k, 2, 0.8f * unit, 2.6f * unit, uint32_t(clock / 2.0f) + 40u * uint32_t(k)));
+    gdl = DartBeams(ctx, base, gdl, lights.beam, camera, lines, rgb, 0.16f * unit, 1.0f);
+    gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(0xFFFFFF, 0.9f), {DartBillboard(way(1.0f), camera, 3.0f * unit, clock * 0.2f)});
+  }
+  if (cells <= 0 && !standing && shot <= 0.0f) return gdl;
+  const float strong = (standing ? 1.0f : 0.6f) + 1.6f * shot + (power > 0.0f && power < 0.45f ? 1.5f : 0.0f);
+  const rico::Vec rise = fence_gun.fork[1] * 10.0f * (1.6f + 1.2f * std::sin(clock * 0.11f));  // the arc bows upwards, and breathes
+  std::vector<std::vector<rico::Vec>> arcs;
+  for (int k = 0; k < 2; ++k) {
+    arcs.push_back(DartLightning([&](float t) { return left + (right - left) * t + rise * (4.0f * t * (1.0f - t)); }, 8, k, 2, 0.5f * unit, 1.6f * unit,
+                                 uint32_t(clock / 3.0f) + 90u * uint32_t(k)));
+  }
+  gdl = DartBeams(ctx, base, gdl, lights.beam, camera, arcs, rgb, 0.09f * unit * std::min(2.5f, strong + 0.4f), std::min(1.0f, 0.55f + 0.4f * strong));
+  return DartDraw(ctx, base, gdl, lights.spark, DartColour(rgb, std::min(1.0f, 0.7f * strong)),
+                  {DartBillboard(left, camera, unit * (1.6f + 1.4f * shot), clock * 0.1f), DartBillboard(right, camera, unit * (1.6f + 1.4f * shot), clock * -0.1f)});
+}
+
 // In the player's render (PdRenderBeams): nodes, fences and lightning.
 uint32_t PdFenceRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   namespace fe = pd::fence;
@@ -13446,6 +13637,22 @@ uint32_t PdFenceRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
   const float clock = pd::dart::g_clock60;
   const std::string me = PdGeminiName(base, 0);
+  const uint32_t skin = FenceSkin(base);
+  if (skin) ShredWantTextures(ctx, base, {skin, skin, skin});  // (it takes three)
+  if (held && player == pd::player::Player(base, 0)) {
+    FencePoseGun(ctx, base, player);
+    DartNoteGun(base, player);
+    if (fe::g_preview.on) {  // which nodes the next one would join: a faint line, and a spark at the spot
+      const rico::Vec spot = FenceVec(fe::g_preview.at);
+      std::vector<std::vector<rico::Vec>> joins;
+      for (const auto& j : fe::g_preview.joins) {
+        const rico::Vec from = FenceVec(j);
+        joins.push_back(DartLightning([&](float t) { return from + (spot - from) * t; }, 12, 0, 1, 0.5f, 8.0f, uint32_t(clock / 8.0f)));
+      }
+      gdl = DartBeams(ctx, base, gdl, lights.beam, camera, joins, fe::g_look.own, 0.45f, 0.35f);
+      gdl = DartDraw(ctx, base, gdl, lights.ring, DartColour(fe::g_look.own, 0.5f), {DartBillboard(spot, camera, 9.0f + 2.0f * std::sin(clock * 0.2f))});
+    }
+  }
   for (const fe::Fence& f : fe::g_fences) {
     gdl = FenceDraw(ctx, base, gdl, lights, camera, f, 1.0f + f.flash60 / 8.0f, clock);
   }
@@ -13459,9 +13666,24 @@ uint32_t PdFenceRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
     const float t = n.flight60 > 0.0f ? std::min(1.0f, n.age60 / n.flight60) : 1.0f;
     const rico::Vec from = FenceVec(n.from), at = from + (FenceVec(n.at) - from) * t;
     if (!n.stuck()) gdl = DartBeams(ctx, base, gdl, lights.beam, camera, {{at - FenceVec(n.dir) * 60.0f, at}}, rgb, 1.4f, 0.9f);
+    const rico::Vec way = FenceVec(n.dir) * -1.0f, foot = at - way * fe::kStick;  // it sticks out of the wall towards whoever fired it
+    // (Just fired and still in front of the eye it would fill the screen: then only its trail is drawn.)
+    if (skin && (n.stuck() || rico::Length(at - camera) > 150.0f)) gdl = DartDraw(ctx, base, gdl, skin, 0xFFFFFFFFu, FenceNodeShape(foot, way, camera));
+    if (n.stuck()) {  // short arcs lick round it: it is live
+      const uint32_t shape = uint32_t(n.id) * 131u + uint32_t(clock / 5.0f);
+      std::vector<std::vector<rico::Vec>> licks;
+      for (uint32_t k = 0; k < 2; ++k) {
+        rico::Vec to = PsgWay(shape, k);
+        if (rico::Dot(to, way) < 0.0f) to = to * -1.0f;
+        to = at + to * (10.0f + 14.0f * pd::dart::Noise(shape, k, 5u));
+        licks.push_back(DartLightning([&](float t) { return at + (to - at) * t; }, 5, 0, 1, 0.5f, 7.0f, shape + k));
+      }
+      gdl = DartBeams(ctx, base, gdl, lights.beam, camera, licks, rgb, 0.35f, 0.8f);
+    }
     const float beat = 0.85f + 0.15f * std::sin(clock * 0.3f + float(n.id));
-    gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(rgb, 0.9f), {DartBillboard(at, camera, 11.0f * beat, clock * 0.05f)});
-    gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(0xFFFFFF, 0.9f), {DartBillboard(at, camera, 5.0f * beat, clock * -0.07f)});
+    const rico::Vec tip = foot + way * (fe::kNodeLong * 0.9f);
+    gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(rgb, 0.9f), {DartBillboard(tip, camera, 11.0f * beat, clock * 0.05f)});
+    gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(0xFFFFFF, 0.9f), {DartBillboard(tip, camera, 5.0f * beat, clock * -0.07f)});
   }
   for (const fe::Bolt& b : fe::g_bolts) {
     const float left = 1.0f - b.age60 / fe::kBolt60;

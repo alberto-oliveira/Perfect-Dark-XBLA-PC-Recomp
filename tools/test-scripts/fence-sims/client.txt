@@ -1,0 +1,8 @@
+# Scenario "fence-sims", the client: it stands there.
+cvar pd_temp_fence_log true
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+waitsignal done 1 150
+log fence-sims client: END
