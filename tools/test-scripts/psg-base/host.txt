@@ -24,6 +24,10 @@ waitstage 62 30
 wait 2500
 signal inmatch
 tp 0 2050 1440 0
+give 20
+equip 20
+wait 2500
+shot psg-reaper
 give 0x4A
 equip 0x4A
 wait 2500
@@ -90,6 +94,13 @@ pos psg-still-primary
 equip 0x49
 wait 2500
 pos warden-still-secondary
+log psg-base: (4) running
+tp 0 2050 1440 180
+wait 1500
+track 10
+stick 0 32767 1500
+wait 1800
+track off
 signal done
 wait 1000
 log psg-base: END

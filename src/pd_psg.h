@@ -110,7 +110,6 @@ constexpr uint32_t kDefPrimary = 0x14;    // weapondef functions[0]
 constexpr uint32_t kDefSecondary = 0x18;  // weapondef functions[1]
 constexpr uint32_t kDefAmmo = 0x1C;       // weapondef ammos[0]
 constexpr uint32_t kDefFlags = 0x4C;      // weapondef flags
-constexpr uint32_t kFlagOneHanded = 0x8, kFlagDualWield = 0x1000;
 constexpr uint32_t kFuncSize = 0x70;
 constexpr uint32_t kFuncName = 0x04;      // u16 text id
 inline uint32_t g_func_orb = 0, g_func_collapse = 0;
@@ -120,8 +119,9 @@ inline uint32_t g_func_orb = 0, g_func_collapse = 0;
 template <typename Alloc>
 inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, Alloc alloc) {
   const uint32_t def = pl::LoadU32(base, weapons_table + kWeapon * 4);
+  const uint32_t reaper = pl::LoadU32(base, weapons_table + kReaper * 4);
   const uint32_t shot = def ? pl::LoadU32(base, def + kDefPrimary) : 0;
-  if (!shot) return;
+  if (!shot || !reaper) return;
   const auto copy = [&](uint32_t slot, uint16_t text) {
     const uint32_t func = alloc(kFuncSize);
     if (!func) return func;
@@ -130,8 +130,9 @@ inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, Alloc alloc)
     pl::StoreU32(base, def + slot, func);
     return func;
   };
-  // The DY357 is a one-handed gun that can be held in pairs; this one takes both hands.
-  pl::StoreU32(base, def + kDefFlags, pl::LoadU32(base, def + kDefFlags) & ~(kFlagOneHanded | kFlagDualWield));
+  // The Reaper's flags with its body: held in both hands, never in pairs, and drawn with its
+  // animation (the DY357 skips that one; the body would stay in its rest pose, out of sight).
+  pl::StoreU32(base, def + kDefFlags, pl::LoadU32(base, reaper + kDefFlags));
   g_func_orb = copy(kDefPrimary, kTextOrb);
   g_func_collapse = copy(kDefSecondary, kTextCollapse);
 }

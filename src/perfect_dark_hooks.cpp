@@ -1086,10 +1086,13 @@ void PdHookCustomLeftHandTick(PPCRegister& r14, PPCRegister& r22, PPCRegister& r
 // model of our own it mixed the two (test 4a.3h: the idle crossbow drawn with the
 // mine model's joints, its body turned). The left hand of a custom weapon with a
 // left-hand model skips the cache: true jumps to the per-frame path (0x82175AB0).
+// So does the PSG: its skeleton, the Reaper's, only stands right in its last animation's pose (the
+// game has the same rule for the Reaper by number), and its rings turn every frame.
 bool PdHookCustomLeftHandNoCache(PPCRegister& r14, PPCRegister& r25) {
   namespace custom = pd::custom;
-  if (r14.u32 != 1) return false;  // the left hand
   uint8_t* base = HookBase();
+  if (base[r25.u32 + custom::kPlayerWeapon] == pd::psg::kWeapon) return true;
+  if (r14.u32 != 1) return false;  // the left hand
   const int i = custom::IndexOf(uint8_t(base[r25.u32 + custom::kPlayerWeapon]));
   return i >= 0 && custom::g_left_model[i];
 }
