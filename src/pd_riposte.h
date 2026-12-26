@@ -1,7 +1,8 @@
-// Perfect Dark XBLA PC Recomp - the Riposte, custom weapon 0x49.
+// Perfect Dark XBLA PC Recomp - the Riposte, custom weapon 0x49: the "Warden" to the players (the
+// code, settings and files keep its first name).
 //
 //   - 1st function, Pulse Shot: one accurate shot a click.
-//   - 2nd function, Riposte: while the trigger is held a barrier stands in front of its owner. It
+//   - 2nd function, Barrier: while the trigger is held a barrier stands in front of its owner. It
 //     stops what comes from the front and STORES it. Let go, and it all goes back as one lance.
 //   - The barrier lives on the ROUNDS in the clip: time and what it stops use them up. With none
 //     left it breaks, what it stored is lost, and the gun has to be reloaded.
@@ -51,7 +52,7 @@ constexpr uint8_t kPulse = 0, kRiposte = 1;  // its functions
 constexpr uint16_t kTextPulse = 0x4CEC;
 constexpr uint16_t kTextRiposte = 0x4CED;
 inline const char* const kPulseName = "Pulse Shot";
-inline const char* const kRiposteName = "Riposte";
+inline const char* const kRiposteName = "Barrier";
 
 // ---- The rules (the host's, pd_riposte_* in mod_settings.toml) ------------------------------
 struct Rules {

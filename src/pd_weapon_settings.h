@@ -380,7 +380,7 @@ inline const std::vector<Section>& Sections() {
            {"pd_dart_beam_time", "How long its beams are seen, % (100 = 0.35 seconds).", false, {"Beam time", 10, 1000, 10, "%"}},
            {"pd_dart_glow", "How much it glows as it charges, %.", false, {"Charge glow", 0, 300, 10, "%"}},
        }},
-      {"Riposte",
+      {"Warden",
        {
            {"pd_riposte_damage", "A Pulse Shot's damage (8 = full health).", true, {"Pulse Shot: damage", 0, 50, 0.1, ""}},
            {"pd_riposte_fire_rate", "How soon it fires again, % (100 = up to 4.3 shots a second; 50 = half as many).", true, {"Pulse Shot: fire rate", 10, 400, 5, "%"}},

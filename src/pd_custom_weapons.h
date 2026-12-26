@@ -182,7 +182,7 @@ inline constexpr Weapon kList[] = {
     // animations and ammo). Number: a key card's (0x49, solo only); name: the text 0x4CEF (solo
     // only). Its own model (make_riposte.py): first person 0x2C4 (mesh 0x2C5), third person and
     // pickup 0x2C6 (mesh 0x2C7) as model 0x1B9 (in no level's setup).
-    {0x49, 16, 0x4CEF, "Riposte", 0, 0, 0, 16, 0x2C4, 0x2C4, 0x1B9, 0x2C6},
+    {0x49, 16, 0x4CEF, "Warden", 0, 0, 0, 16, 0x2C4, 0x2C4, 0x1B9, 0x2C6},
     // The Wraith Hands: what the ghost holds (pd_phantom.h), never a pickup and not in the
     // weapon slots. The Combat Knife underneath (0x1A): its slash, made the ghost's strong
     // punch. Number: a key card's (0x45, solo only); name: the Skedar Bomb's text (0x4CDD, solo

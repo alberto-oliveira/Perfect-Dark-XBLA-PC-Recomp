@@ -1,0 +1,61 @@
+# Scenario "riposte-simfire" (simulants shooting at a raised barrier, src/pd_riposte.h): 2 copies + 2
+# PerfectSims, -ExtraArgs pd_file_override. The weapons lying around are Maulers and Ripostes. Both
+# players stand together with the barrier up all round (180 degrees). After 20 s the client lets go
+# and dies, so the simulants turn on the host; the host lets go after 60 s, for 12 s.
+# Read the "TEMP my life" lines: with the barrier up only punches may take life ("lets ... through").
+cvar pd_temp_riposte_log true
+cvar pd_riposte_absorb 100
+cvar pd_riposte_drain 0
+cvar pd_riposte_store 500
+cvar pd_riposte_perfect 0
+cvar pd_riposte_sims 50
+cvar pd_riposte_arc 180
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 4         # PerfectSim
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 4         # PerfectSim
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+cvar pd_mp_weapons 5,57,5,57,5,57,5,57,5,57
+pokeb 826418B0 05         # the 6 weapon slots: Mauler (table index 5), Riposte (0x39)
+pokeb 826418B1 39
+pokeb 826418B2 05
+pokeb 826418B3 39
+pokeb 826418B4 05
+pokeb 826418B5 39
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4000
+signal inmatch
+give 0x49
+equip 0x49
+wait 2000
+btn rb                    # the 2nd function
+wait 500
+bots start
+log riposte-simfire: (1) barrier up
+trig 0 255 60000
+wait 30000
+shot rsf-1
+bots middle
+wait 30500
+log riposte-simfire: (2) barrier down
+bots down
+wait 12000
+signal done
+log riposte-simfire: END

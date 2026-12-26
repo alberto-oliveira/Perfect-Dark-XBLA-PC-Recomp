@@ -1,4 +1,7 @@
-# The Riposte
+# The Riposte ("Warden" in the game)
+
+The players see "Warden" (the user's pick, 2026-12-26), with the functions Pulse Shot and Barrier;
+the code, settings and files keep "riposte".
 
 Claude's own mod (2026-12-25; the user left the choice open: something that lasts, not a gimmick).
 
@@ -121,6 +124,11 @@ Not checked by script: the HUD bars (they aren't in the screenshots), the sounds
 | Energy lines from the blades to the barrier's corners | `RiposteDrawLines`: in the player's own hands and on others |
 | The barrier uses bullets instead of its own bar | The clip is its energy. The HUD only shows what is stored, "PERFECT" and "BROKEN" |
 | Adjust the Pulse Shot's fire rate | F8, in steps of 5%. At 100% it had no limit but the player's clicks; now 100% is 4.3 shots a second, and every step counts |
-| Another name | Open: the user picks |
+| Another name | Warden. Its 2nd function is called Barrier |
 
 Also: the lance others see starts at the muzzle they see.
+
+Found by the user (2026-12-26): the barrier stopped nothing a simulant fired at the HOST's player. Both
+run on the same PC, and there the game takes the health inside chr_damage without calling the
+player-hit function the hook was on. `PdRiposteStopsHere`, at chr_damage's entry, now decides for
+every fighter this PC runs, not only for simulants. Test: `riposte-simfire`.

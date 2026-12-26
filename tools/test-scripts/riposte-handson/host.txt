@@ -2,9 +2,9 @@
 # left in the match, in the lobby's arena. Needs the model files: start it with -ExtraArgs
 # pd_file_override. Everyone gets the Riposte (weapon 0x49), a K7 Avenger, a Charge Dart Rifle
 # and a Shredder (to attack the barrier with, and to compare the models).
-# How it plays (default rules; F8 > Riposte to change them):
+# How it plays (default rules; F8 > Warden to change them):
 #   - Pulse Shot: one shot a pull, 1.4 damage, 20 in the clip.
-#   - Riposte (2nd function): hold to raise the barrier. It stops gunfire from the front (60 degrees
+#   - Barrier (2nd function): hold to raise the barrier. It stops gunfire from the front (60 degrees
 #     to each side) and stores it, teal to amber. Let go: it goes back as one lance, 60% of what
 #     was stored. You walk at 60% speed meanwhile.
 #   - A hit in the first 0.3 s is a PERFECT catch: it costs no rounds and stores half as much again.

@@ -16,7 +16,7 @@ clone). Snapshot of 2026-12-24, `dev` at 14f52d3 (PRs #44 and #45).
 | Item | State | Next action |
 |---|---|---|
 | `dev` | Everything merged, up to the Charge Dart Rifle (PR #48) and the weapon visuals (PR #49) | Ask the user what is next (ideas in section 10); new mods branch from `dev` |
-| The Riposte (branch `riposte`, weapon 0x49) | Built and tested by script, waits for the user's hands-on. Its model files aren't in git: make them with `tools/models/make_riposte.py` | Hands-on (`riposte-handson`), then cleanup and PR to `dev` (`docs/plans/riposte.md`) |
+| The Riposte, "Warden" in the game (branch `riposte`, weapon 0x49) | Built and tested by script, waits for the user's hands-on. Its model files aren't in git: make them with `tools/models/make_riposte.py` | Hands-on (`riposte-handson`), then cleanup and PR to `dev` (`docs/plans/riposte.md`) |
 | Tower map (branch `tower`, 11 commits not in `dev`) | Parked by the user, playable. Holds fixes to the map tools that `dev` lacks (section 9, Maps) | Only if the user resumes it |
 | Remote Turret (branch `remote-turret`, 7 commits not in `dev`) | On hold: engine limits on sloped surfaces | Only if the user resumes it |
 | Friends release | `0.9.1-mods.5` sent 2026-12-23. It lacks Gemini, the Shredder (it still has the Carom LX), the Charge Dart Rifle, the new looks of Chronos, the Stalker and the Phantom, and the texture fix 82b76a7 (custom textures drawn 8-16 rows off) | Next release: `docs/friends-release-runbook.md` |
@@ -166,7 +166,7 @@ Script traps: `btn y` next weapon, `btn b` previous, `btn rb` switches function 
 | 0x46 | Drone | 54 | 25 Slayer | 4CDE | 271-276, 299-29A | 0x1B1 | D18-D1C | DRNE |
 | 0x47 | Gemini | 55 | 7 Phoenix | 4CE4 | 29B-29E | 0x1B5 | D1D | GEMI |
 | 0x48 | Charge Dart Rifle | 56 | 8 DY357 (body: 22 FarSight) | 4CE9 | 2C0-2C3 | 0x1B8 | D84-D87 | DART |
-| 0x49 | Riposte | 57 | 16 K7 Avenger | 4CEF | 2C4-2C7 | 0x1B9 | D88-D89 | RIPO |
+| 0x49 | Warden (in the code: Riposte) | 57 | 16 K7 Avenger | 4CEF | 2C4-2C7 | 0x1B9 | D88-D89 | RIPO |
 | 0x45 | Wraith Hands (not offered) | 58 | 26 knife | 4CDD | 295-298 | 0x1A2 | with the Phantom's | - |
 
 - **Function bits:** 12 of 13 used, so **1 more weapon fits**. After that, the shared-bit method (probe 5, in the debug bank).

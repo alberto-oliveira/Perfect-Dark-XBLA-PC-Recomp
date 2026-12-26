@@ -225,6 +225,7 @@ current menu, and the selected option of an open dropdown.
   - `riposte-rate`: a barrier that uses up its clip, the reload after it, and shots a second at
     four fire rates.
   - `riposte-look`, `riposte-model`: pictures of the barrier and the lance, and of the gun.
+  - `riposte-simfire` (+ 2 PerfectSims): simulants shooting at both players' barriers.
   - `riposte-sims` (+ 4 NormalSims, set up by the script), `riposte-rules` (the settings' sync).
   - `riposte-handson`: everyone gets it, a K7, a Charge Dart Rifle and a Shredder, and plays by
     hand (what to look at is at the top of its host.txt).

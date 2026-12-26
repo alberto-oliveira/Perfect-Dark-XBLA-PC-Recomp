@@ -11040,24 +11040,24 @@ uint32_t PdSlowGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
 }
 
 // ---- The Riposte (pd_riposte.h) -------------------------------------------------------------
-REXCVAR_DEFINE_DOUBLE(pd_riposte_damage, 1.4, "PerfectDark", "Riposte: a Pulse Shot's damage (8 = full health)");
-REXCVAR_DEFINE_INT32(pd_riposte_fire_rate, 100, "PerfectDark", "Riposte: how soon it fires again, %");
-REXCVAR_DEFINE_INT32(pd_riposte_clip, 20, "PerfectDark", "Riposte: its clip, rounds");
-REXCVAR_DEFINE_DOUBLE(pd_riposte_absorb, 1.2, "PerfectDark", "Riposte: the damage the barrier stops for each round in the clip (8 = full health)");
-REXCVAR_DEFINE_DOUBLE(pd_riposte_drain, 1.5, "PerfectDark", "Riposte: the rounds the barrier uses up a second while it is up");
-REXCVAR_DEFINE_INT32(pd_riposte_arc, 60, "PerfectDark", "Riposte: how far to each side the barrier covers, degrees");
-REXCVAR_DEFINE_DOUBLE(pd_riposte_perfect, 0.3, "PerfectDark", "Riposte: a hit this soon after raising the barrier is a perfect catch, seconds");
-REXCVAR_DEFINE_INT32(pd_riposte_perfect_bonus, 50, "PerfectDark", "Riposte: how much more a perfect catch stores, %");
-REXCVAR_DEFINE_DOUBLE(pd_riposte_cooldown, 0.5, "PerfectDark", "Riposte: the barrier can't be raised again for this long after it was lowered, seconds");
-REXCVAR_DEFINE_DOUBLE(pd_riposte_store, 16.0, "PerfectDark", "Riposte: the most damage it stores");
-REXCVAR_DEFINE_INT32(pd_riposte_give_back, 60, "PerfectDark", "Riposte: how much of the stored damage the lance does, %");
-REXCVAR_DEFINE_INT32(pd_riposte_blast, 50, "PerfectDark", "Riposte: how much of a blast from the front the barrier stops, %");
-REXCVAR_DEFINE_INT32(pd_riposte_walk, 60, "PerfectDark", "Riposte: how fast its owner walks with the barrier up, %");
-REXCVAR_DEFINE_INT32(pd_riposte_sims, 40, "PerfectDark", "Riposte: how often a simulant that is hit from the front raises the barrier, %");
-REXCVAR_DEFINE_STRING(pd_riposte_colour, "#38E0D0", "PerfectDark", "Riposte: the barrier's colour with nothing stored (a name or #RRGGBB)");
-REXCVAR_DEFINE_STRING(pd_riposte_colour_full, "#FFA028", "PerfectDark", "Riposte: the barrier's colour when it is full (a name or #RRGGBB)");
-REXCVAR_DEFINE_INT32(pd_riposte_barrier, 100, "PerfectDark", "Riposte: how solid the others' barriers look, %");
-REXCVAR_DEFINE_INT32(pd_riposte_own_barrier, 100, "PerfectDark", "Riposte: how solid your own barrier looks to you, %");
+REXCVAR_DEFINE_DOUBLE(pd_riposte_damage, 1.4, "PerfectDark", "Warden: a Pulse Shot's damage (8 = full health)");
+REXCVAR_DEFINE_INT32(pd_riposte_fire_rate, 100, "PerfectDark", "Warden: how soon it fires again, %");
+REXCVAR_DEFINE_INT32(pd_riposte_clip, 20, "PerfectDark", "Warden: its clip, rounds");
+REXCVAR_DEFINE_DOUBLE(pd_riposte_absorb, 1.2, "PerfectDark", "Warden: the damage the barrier stops for each round in the clip (8 = full health)");
+REXCVAR_DEFINE_DOUBLE(pd_riposte_drain, 1.5, "PerfectDark", "Warden: the rounds the barrier uses up a second while it is up");
+REXCVAR_DEFINE_INT32(pd_riposte_arc, 60, "PerfectDark", "Warden: how far to each side the barrier covers, degrees");
+REXCVAR_DEFINE_DOUBLE(pd_riposte_perfect, 0.3, "PerfectDark", "Warden: a hit this soon after raising the barrier is a perfect catch, seconds");
+REXCVAR_DEFINE_INT32(pd_riposte_perfect_bonus, 50, "PerfectDark", "Warden: how much more a perfect catch stores, %");
+REXCVAR_DEFINE_DOUBLE(pd_riposte_cooldown, 0.5, "PerfectDark", "Warden: the barrier can't be raised again for this long after it was lowered, seconds");
+REXCVAR_DEFINE_DOUBLE(pd_riposte_store, 16.0, "PerfectDark", "Warden: the most damage it stores");
+REXCVAR_DEFINE_INT32(pd_riposte_give_back, 60, "PerfectDark", "Warden: how much of the stored damage the lance does, %");
+REXCVAR_DEFINE_INT32(pd_riposte_blast, 50, "PerfectDark", "Warden: how much of a blast from the front the barrier stops, %");
+REXCVAR_DEFINE_INT32(pd_riposte_walk, 60, "PerfectDark", "Warden: how fast its owner walks with the barrier up, %");
+REXCVAR_DEFINE_INT32(pd_riposte_sims, 40, "PerfectDark", "Warden: how often a simulant that is hit from the front raises the barrier, %");
+REXCVAR_DEFINE_STRING(pd_riposte_colour, "#38E0D0", "PerfectDark", "Warden: the barrier's colour with nothing stored (a name or #RRGGBB)");
+REXCVAR_DEFINE_STRING(pd_riposte_colour_full, "#FFA028", "PerfectDark", "Warden: the barrier's colour when it is full (a name or #RRGGBB)");
+REXCVAR_DEFINE_INT32(pd_riposte_barrier, 100, "PerfectDark", "Warden: how solid the others' barriers look, %");
+REXCVAR_DEFINE_INT32(pd_riposte_own_barrier, 100, "PerfectDark", "Warden: how solid your own barrier looks to you, %");
 // TEMP_RIPOSTE: debug settings.
 REXCVAR_DEFINE_BOOL(pd_temp_riposte_log, false, "PerfectDark", "TEMP_RIPOSTE: log the barrier, catches and lances");
 REXCVAR_DEFINE_BOOL(pd_temp_riposte_hold, false, "PerfectDark", "TEMP_RIPOSTE: lances and ripples stay on screen, for pictures");
@@ -11315,11 +11315,12 @@ bool PdRipostePunch(const uint8_t* base, int attacker, int victim) {
 }  // namespace
 
 // The player-hit function's entry (0x821274A0; the attacker's and the victim's multiplayer numbers,
-// f2 = the health it takes, 1 = all of it). True: the hit never happened.
-bool PdRiposteHitEntry(const uint8_t* base, int attacker, int victim, double health) {
+// f2 = the health it takes, 1 = all of it). True: the hit never happened. `here`: the hit was worked
+// out on this PC, so PdRiposteNote knows its weapon and there is no need to guess at a punch.
+bool PdRiposteHitEntry(const uint8_t* base, int attacker, int victim, double health, bool here) {
   namespace ri = pd::riposte;
   const bool through = ri::g_let_through == GuestU32(base, pd::player::kLevelFrames) ||
-                       (attacker >= 0 && PdRiposteWallOf(base, victim) && PdRipostePunch(base, attacker, victim));
+                       (!here && attacker >= 0 && PdRiposteWallOf(base, victim) && PdRipostePunch(base, attacker, victim));
   ri::g_let_through = ri::kNoFrame;
   const ri::Wall* w = PdRiposteWallOf(base, victim);
   if (!w || (!w->up && victim == 0)) return false;
@@ -11347,15 +11348,17 @@ bool PdRiposteHitEntry(const uint8_t* base, int attacker, int victim, double hea
   return stopped;
 }
 
-// The same at chr_damage's entry, for the simulants this PC runs: the game takes the health of a
-// simulant hit from this PC there, and never calls the player-hit function for it. True: the hit
-// never happened.
-bool PdRiposteSimulantStops(const uint8_t* base, uint32_t chr, uint32_t attacker_prop, uint32_t hitpart, double damage) {
+// The same at chr_damage's entry, for a hit worked out on the PC that runs the victim: any hit on a
+// simulant, and on the host's own player one by a simulant. The game takes the health right there
+// and never calls the player-hit function. True: the hit never happened.
+bool PdRiposteStopsHere(const uint8_t* base, uint32_t chr, uint32_t attacker_prop, uint32_t hitpart, double damage) {
+  // A mod's own damage (a lance, what is left of a blast, poison): the barrier had its say already.
+  if (pd::dart::g_dealing || pd::gemini::g_dealing) return false;
   const int victim = PdPhantomNumberOfChr(base, chr);
-  if (victim < 8 || !PdRiposteWallOf(base, victim)) return false;
-  // chr_damage does this scaling later: a hit in the head counts four times, one in the body twice.
-  const double part = hitpart == 8 ? 4.0 : hitpart == 15 || hitpart == 200 || hitpart == 201 ? 2.0 : 1.0;
-  return PdRiposteHitEntry(base, PdPhantomNumberOfProp(base, attacker_prop), victim, damage * part / pd::gemini::kFullHealth);
+  if (!PdRiposteWallOf(base, victim)) return false;  // another PC runs them
+  // chr_damage multiplies the damage by the part that was hit, but only later.
+  const double part = pd::sniper::PartMultiplier(hitpart);
+  return PdRiposteHitEntry(base, PdPhantomNumberOfProp(base, attacker_prop), victim, damage * part / pd::gemini::kFullHealth, true);
 }
 
 // chr_damage_by_explosion's entry (0x8212DF58; r6 = who set it off, r7 = where): the damage left,
@@ -11670,6 +11673,12 @@ void PdRiposteTick(PPCContext& ctx, uint8_t* base) {
   if (const float least = float(REXCVAR_GET(pd_temp_riposte_stored)); ri::g_wall.up && ri::g_wall.stored < least) {  // TEMP_RIPOSTE
     ri::g_wall.stored = least;
     ri::g_catches.any = PdGeminiChest(base, PdGeminiName(base, 0), &ri::g_catches.from);
+  }
+  if (RiposteLog()) {  // TEMP_RIPOSTE: what this PC's player loses, and whether the barrier was up
+    static float last = 0.0f;
+    const float life = PdGeminiReadLife(base, PdGeminiName(base, 0)).value;
+    if (life < last) REXLOG_INFO("[riposte] TEMP my life {:.3f} -> {:.3f}, barrier {}", last, life, ri::g_wall.up ? "up" : "down");
+    last = life;
   }
   PdRiposteTell(ctx, base, 0, ri::g_wall, ri::g_catches, dt60);
   PdRiposteHits(ctx, base);
