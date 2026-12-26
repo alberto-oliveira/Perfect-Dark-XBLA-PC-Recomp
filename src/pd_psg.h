@@ -62,7 +62,7 @@ struct Rules {
   int pull_radius = 500;     // from this far
   int pull_speed = 700;      // how fast at its centre, units a second
   int pull_edge = 150;       // and at the edge of its radius
-  float burst = 6.0f;        // the burst's damage at the centre, nothing at the edge
+  float burst = 8.0f;        // the burst's damage, the same everywhere in its radius: 8 or more kills, shield or not
   int burst_radius = 250;
   int clip = 3;              // cells
   int carry_most = 9;        // cells a player can carry, the clip's included
@@ -118,10 +118,12 @@ inline uint32_t g_func_orb = 0, g_func_collapse = 0;
 // Both functions are copies of the DY357's shot with names of their own. A player never fires them:
 // the game only needs them for the names and to know that the gun uses ammo. A simulant's shot
 // does nothing by itself, but it sends that simulant's orb (main.cpp PdPsgBotShot).
+// (These three steps take the weapon and the gun whose body it has, so another can be made in the same way.)
 template <typename Alloc>
-inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, Alloc alloc) {
-  const uint32_t def = pl::LoadU32(base, weapons_table + kWeapon * 4);
-  const uint32_t reaper = pl::LoadU32(base, weapons_table + kReaper * 4);
+inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, uint8_t weapon, uint8_t body, uint16_t text_first,
+                             uint16_t text_second, uint32_t* first, uint32_t* second, Alloc alloc) {
+  const uint32_t def = pl::LoadU32(base, weapons_table + weapon * 4);
+  const uint32_t reaper = pl::LoadU32(base, weapons_table + body * 4);
   const uint32_t shot = def ? pl::LoadU32(base, def + kDefPrimary) : 0;
   if (!shot || !reaper) return;
   const auto copy = [&](uint32_t slot, uint16_t text) {
@@ -136,8 +138,8 @@ inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, Alloc alloc)
   // The Reaper's flags with its body: held in both hands, never in pairs, and drawn with its
   // animation (the DY357 skips that one; the body would stay in its rest pose, out of sight).
   pl::StoreU32(base, def + kDefFlags, pl::LoadU32(base, reaper + kDefFlags));
-  g_func_orb = copy(kDefPrimary, kTextOrb);
-  g_func_collapse = copy(kDefSecondary, kTextCollapse);
+  *first = copy(kDefPrimary, text_first);
+  *second = copy(kDefSecondary, text_second);
 }
 
 constexpr uint32_t kAmmoTypes = 0x825CDAA8;  // g_AmmoTypes, 12 bytes a type, +0 s32 capacity
@@ -151,17 +153,17 @@ constexpr uint32_t kPlayerAmmoHeld = 6096;   // the player's s32 ammoheldarr[typ
 // the canister out and puts a new one in), under a type of its own. Before pd::tuning::OwnAmmo,
 // which then keeps this copy. `entry` = its row of the multiplayer weapon table.
 template <typename Alloc>
-inline void InstallAmmo(uint8_t* base, uint32_t weapons_table, uint32_t entry, Alloc alloc) {
-  const uint32_t def = pl::LoadU32(base, weapons_table + kWeapon * 4);
-  const uint32_t reaper = pl::LoadU32(base, weapons_table + kReaper * 4);
+inline void InstallAmmo(uint8_t* base, uint32_t weapons_table, uint8_t weapon, uint8_t body, uint32_t type, uint32_t entry, Alloc alloc) {
+  const uint32_t def = pl::LoadU32(base, weapons_table + weapon * 4);
+  const uint32_t reaper = pl::LoadU32(base, weapons_table + body * 4);
   const uint32_t from = reaper ? pl::LoadU32(base, reaper + kDefAmmo) : 0;
   const uint32_t ammo = def && from ? alloc(kAmmoDefSize) : 0;
   if (!ammo) return;
   std::memcpy(base + ammo, base + from, kAmmoDefSize);
-  pl::StoreU32(base, ammo, kAmmoType);
+  pl::StoreU32(base, ammo, type);
   pl::StoreU32(base, def + kDefAmmo, ammo);
   if (!entry) return;
-  base[entry + 1] = uint8_t(kAmmoType);
+  base[entry + 1] = uint8_t(type);
   base[entry + 2] = base[entry + 4] = 0;
   base[entry + 5] |= 0x80;
 }
@@ -174,7 +176,7 @@ inline void ApplyCapacity(uint8_t* base) {
 
 // The ammo pickup message's names: a copy of `table` with the cells' row first (as pd_dart.h).
 template <typename Alloc>
-inline uint32_t AddAmmoName(uint8_t* base, Alloc alloc, uint32_t table) {
+inline uint32_t AddAmmoName(uint8_t* base, Alloc alloc, uint32_t table, uint32_t type, uint16_t text) {
   constexpr uint32_t kRow = 16;
   uint32_t rows = 0;
   while (pl::LoadU32(base, table + rows * kRow) != 0 && rows < 120) ++rows;
@@ -184,9 +186,9 @@ inline uint32_t AddAmmoName(uint8_t* base, Alloc alloc, uint32_t table) {
   for (uint32_t r = 0; r < rows; ++r) {
     if (pl::LoadU32(base, table + r * kRow) == kRemoteMineAmmo) std::memcpy(base + out, base + table + r * kRow, kRow);
   }
-  pl::StoreU32(base, out, kAmmoType);
-  pl::StoreS16(base, out + 4, int16_t(kTextCells));
-  pl::StoreS16(base, out + 6, int16_t(kTextCells));
+  pl::StoreU32(base, out, type);
+  pl::StoreS16(base, out + 4, int16_t(text));
+  pl::StoreS16(base, out + 6, int16_t(text));
   std::memcpy(base + out + kRow, base + table, rows * kRow);
   return out;
 }
@@ -250,9 +252,8 @@ inline float PullSpeed(float away) {
   const float t = away / radius;
   return std::min(away * 0.5f, (float(g_rules.pull_speed) * (1.0f - t) + float(g_rules.pull_edge) * t) / 60.0f);
 }
-inline float BurstDamage(float away) {
-  return std::max(0.0f, g_rules.burst * (1.0f - away / float(std::max(1, g_rules.burst_radius))));
-}
+constexpr float kKills = 8.0f;  // from this much on the burst kills, whatever the shield
+inline float BurstDamage(float away) { return away < float(g_rules.burst_radius) ? g_rules.burst : 0.0f; }
 
 // ---- The trigger (this PC's player) -----------------------------------------------------------
 constexpr uint32_t kHandFunction = 3;      // the hand's gset: the function in use
@@ -358,71 +359,79 @@ struct Burst {
 constexpr float kBurst60 = 34.0f;
 inline std::vector<Burst> g_bursts;
 
-// ---- The gun in the hands: its rings, its orb and its canister (tools/models/blender/psg_model.py) ------
-// Places in the mesh's units. The rings hang on three joints of the Reaper's skeleton that our code
-// turns; the canister is a part of the gun, and the reload has a second one in the left hand.
-constexpr uint32_t kBodyJoint = 33, kRingJoint[3] = {35, 38, 41};
+// The way an orb came: each PC keeps the points itself, and they fade where they are.
+struct TrailPoint {
+  pl::Vec at{};
+  float along = 0.0f;  // how far the orb had come, units (the trail winds round it by this)
+  float age60 = 0.0f;
+};
+constexpr float kTrail60 = 48.0f;     // a point lasts this long
+constexpr float kTrailStep = 14.0f;   // and is this far from the one before it, at least
+inline std::map<std::string, std::vector<TrailPoint>> g_trails;  // by owner
+inline void AgeTrails(float dt60) {
+  for (auto it = g_trails.begin(); it != g_trails.end();) {
+    for (TrailPoint& p : it->second) p.age60 += dt60;
+    std::erase_if(it->second, [](const TrailPoint& p) { return p.age60 >= kTrail60; });
+    it = it->second.empty() ? g_trails.erase(it) : std::next(it);
+  }
+}
+// The orb of `owner` is now at o.at: a point for it. A gap (a new orb) starts a new trail.
+inline void LeaveTrail(const std::string& owner, const Orb& o) {
+  if (o.state != kOut && o.state != kBack) return;
+  std::vector<TrailPoint>& t = g_trails[owner];
+  const float step = t.empty() ? kTrailStep : Length({o.at.x - t.back().at.x, o.at.y - t.back().at.y, o.at.z - t.back().at.z});
+  if (step > 400.0f) t.clear();
+  if (step >= kTrailStep || t.empty()) t.push_back({o.at, t.empty() ? 0.0f : t.back().along + step, 0.0f});
+}
+
+// ---- The gun in the hands: its black hole and its canister (tools/models/blender/psg_model.py) ----------
+// Places in the mesh's units. The canister is a part of the gun; the reload has a second one in the left hand.
+constexpr uint32_t kBodyJoint = 33;
+constexpr uint32_t kRotorJoint = 35;  // the hub with the two prongs: our code turns it round the line through the hole
 constexpr uint32_t kCanisterJoint = 44, kHandJoint = 47, kCanisterPart = 0x2A, kHandPart = 0x2B;
 constexpr pl::Vec kBodyOrigin{-13.4f, 4.3f, -3.4f};
-constexpr pl::Vec kRingOrigin[3] = {{12.4f, -7.2f, 28.4f}, {0.0f, 14.4f, 28.4f}, {-12.5f, -7.2f, 28.4f}};
+constexpr pl::Vec kRotorOrigin{12.4f, -7.2f, 28.4f};
 constexpr pl::Vec kCanisterOrigin{0.0f, 6.0f, -8.8f};  // the hand's: the same, with x as far left as its canister is
-constexpr pl::Vec kRingsAt{0.0f, 3.0f, 23.5f};         // the middle of the rings
-constexpr float kRingsRadius = 12.4f;
+constexpr pl::Vec kHoleAt{0.0f, 3.0f, 24.5f};          // between the prongs
+constexpr float kTipOut = 5.0f;                        // each prong's emitter ends this far to its side
+constexpr pl::Vec kLights[2] = {{13.7f, 6.3f, -2.7f}, {9.3f, 4.2f, -3.9f}};  // the lamps on a handle and its arm; the right ones: -x
 constexpr float kBayY = 0.6f, kBays[3] = {2.0f, -1.5f, -5.0f};  // the canister's bays, the front one first
 
-// The rings turn slowly while the orb is in them, fast while it is out. A black hole snaps them into
-// line; a reload lets them run down, and then they start again one after the other.
-struct Rings {
-  float angle[3] = {0.5f, 0.7f, 1.1f};  // of each ring in the one round it, radians
-  float speed[3] = {1.0f, 1.0f, 1.0f};
-  float line = 0.0f;       // 1: all in line
-  float loaded60 = 100.0f; // the clip has had something in it for this long
-  float orb60 = 100.0f;    // an orb has been in the middle for this long (0: none)
+// What the front of the gun shows: a black hole pinned between the prongs by a beam from each. The
+// hole leaves with a shot; a new one grows when a cell is there for it. The prongs turn round it:
+// slowly while it is there, fast while the orb is out, wildly as it collapses, not at all when empty.
+struct Front {
+  float angle = 0.0f;      // how far the prongs have turned, radians
+  float speed = 1.0f;      // how fast they turn, 1 = at rest with a hole
+  float hole60 = 100.0f;   // a hole has been there for this long (0: none)
+  float line = 0.0f;       // 1: this gun's orb collapses, and the emitters burn
   float reload60 = 0.0f;   // a reload is under way for this long
   float lift = 0.0f;       // how far the gun is raised for it, 0 to 1
-  float clock60 = 0.0f;    // when they were last turned
+  float clock60 = 0.0f;    // when it was last looked at
 };
-inline Rings g_rings;
+inline Front g_front;
+constexpr float kSpin = 0.022f;  // radians per 60th of a second at speed 1: once round in about 5 seconds
+constexpr float kSpinOut = 6.0f, kSpinCollapse = 14.0f;  // the speeds with the orb out, and as it collapses
 constexpr float kReloadLift = 9.0f;   // in the view's units
 constexpr float kLiftEnd60 = 114.0f;  // the new canister is almost in: it comes down, or the sleeve's open end would show
-constexpr float kRingRate[3] = {0.013f, 0.019f, 0.027f};  // radians per 60th of a second, at speed 1
 
-inline void TurnRings(Rings& r, float clock60, const Orb* mine, int cells, bool reloading) {
+inline void TickFront(Front& r, float clock60, const Orb* mine, int cells, bool reloading) {
   const float dt = std::clamp(clock60 - r.clock60, 0.0f, 6.0f);
   r.clock60 = clock60;
-  r.loaded60 = cells > 0 && !reloading ? r.loaded60 + dt : 0.0f;
-  r.orb60 = r.loaded60 > 0.0f && !mine ? r.orb60 + dt : 0.0f;
+  r.hole60 = cells > 0 && !reloading && !mine ? r.hole60 + dt : 0.0f;
   r.reload60 = reloading ? r.reload60 + dt : 0.0f;
   r.lift = std::clamp(r.lift + (reloading && r.reload60 < kLiftEnd60 ? dt / 30.0f : -dt / 26.0f), 0.0f, 1.0f);
-  const bool hole = mine && mine->state == kCollapse;
-  r.line = std::clamp(r.line + (hole ? dt / 9.0f : -dt / 30.0f), 0.0f, 1.0f);
-  for (int k = 0; k < 3; ++k) {
-    float want = mine ? 6.0f : 1.0f;
-    if (!mine && r.loaded60 < 8.0f + 14.0f * float(k)) want = 0.0f;  // running down, or not started yet
-    r.speed[k] += (want - r.speed[k]) * std::min(1.0f, dt * 0.07f);
-    r.angle[k] += kRingRate[k] * r.speed[k] * dt * (1.0f - r.line);
-    if (r.line >= 1.0f) r.angle[k] = 0.0f;  // from here they turn on
-  }
-}
-// The angle a ring shows: its own, or on its way into line (the nearest half turn).
-inline float RingAngle(const Rings& r, int k) {
-  constexpr float kHalf = 3.14159265f;
-  const float flat = std::round(r.angle[k] / kHalf) * kHalf, t = r.line * r.line * (3.0f - 2.0f * r.line);
-  return r.angle[k] + (flat - r.angle[k]) * t;
-}
-// Where the rings have turned a direction of the mesh: the outermost about x, the middle one (in it)
-// about y, the innermost about x again. `ring` = 0 to 2.
-inline pl::Vec RingTurn(const Rings& r, int ring, pl::Vec v) {
-  for (int k = ring; k >= 0; --k) {
-    const float s = std::sin(RingAngle(r, k)), c = std::cos(RingAngle(r, k));
-    v = k == 1 ? pl::Vec{v.x * c + v.z * s, v.y, v.z * c - v.x * s} : pl::Vec{v.x, v.y * c - v.z * s, v.y * s + v.z * c};
-  }
-  return v;
+  const bool burns = mine && mine->state == kCollapse;
+  r.line = std::clamp(r.line + (burns ? dt / 9.0f : -dt / 30.0f), 0.0f, 1.0f);
+  const float want = burns ? kSpinCollapse : mine ? kSpinOut : cells > 0 && !reloading ? 1.0f : 0.0f;
+  r.speed += (want - r.speed) * std::min(1.0f, dt * 0.07f);  // it takes a moment to get there
+  r.angle = std::fmod(r.angle + kSpin * r.speed * dt, 6.2831853f);
 }
 
 inline void Reset() {
   g_orbs.clear();
   g_bursts.clear();
+  g_trails.clear();
   g_trigger = {};
   for (Bot& b : g_bots) b = {};
   g_seen.clear();

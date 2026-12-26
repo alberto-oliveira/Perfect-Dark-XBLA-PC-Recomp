@@ -13,6 +13,15 @@ signal placed-{copy}
 waitsignal orb 1 60
 face Zqhost
 shot look-c-orb
+waitsignal flies 1 60
+tp 450 2050 1700 90
+wait 330
+shot look-c-trail-1
+shot look-c-trail-2
+shot look-c-trail-3
+shot look-c-trail-4
+shot look-c-trail-5
+shot look-c-trail-6
 waitsignal pull 1 60
 wait 1500
 shot look-c-pull

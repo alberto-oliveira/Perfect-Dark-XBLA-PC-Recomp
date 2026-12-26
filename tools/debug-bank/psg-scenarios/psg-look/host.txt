@@ -40,6 +40,8 @@ signal orb
 wait 1200
 trig 0 255 100
 wait 2000
+signal flies
+wait 300
 trig 0 255 420
 wait 900
 shot look-orb-far
