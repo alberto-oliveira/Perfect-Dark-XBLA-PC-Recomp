@@ -13,6 +13,12 @@ We designed these two together (2026-12-26), from your concepts (Black Hole, Cha
 
 ---
 
+> **Done 2026-12-27:** both hands-ons OK, cleaned up. The table below has the final numbers of the PSG.
+>
+> Changed after the second hands-on (2026-12-27): the two prongs turn round the black hole on a hub (slowly at
+> rest, fast with the orb out, wildly in a collapse, still when empty), and the burst kills everyone in its
+> radius, its owner too.
+>
 > Changed after the first hands-on (2026-12-26): the PSG's gyroscope is now two prongs with the black hole
 > between them, and the flying orb leaves a trail; for the fence see `thunder-fence.md`.
 

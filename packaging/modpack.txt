@@ -270,7 +270,7 @@ gun tex_0D8E.hdr
 gun tex_0D8F.bin
 gun tex_0D8F.hdr
 
-# The Thunder Fence: made from scratch, with its node (make_fence.py)
+# The Thunder Fence (Arclight MKII): made from scratch, with its node (make_fence.py)
 gun file_02CC.bin
 gun file_02CD.bin
 gun file_02CE.bin

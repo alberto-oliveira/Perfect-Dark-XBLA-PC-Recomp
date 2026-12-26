@@ -5656,7 +5656,7 @@ class PerfectDarkApp : public rex::ReXApp {
       std::string was;
       for (uint32_t a = GuestTextAddress(mem, t.tid); a && was.size() < 40 && ReadGuestU8(mem, a) >= ' '; ++a) was += char(ReadGuestU8(mem, a));
       const bool ok = OverrideText(mem, t.tid, (std::string(t.name) + "\n").c_str());
-      REXLOG_INFO("[custom] PSG/Thunder Fence: text 0x{:04X} = \"{}\" (was \"{}\"){}", t.tid, t.name, was, ok ? "" : ": text not loaded, not replaced");
+      REXLOG_INFO("[custom] PSG/Arclight: text 0x{:04X} = \"{}\" (was \"{}\"){}", t.tid, t.name, was, ok ? "" : ": text not loaded, not replaced");
     }
     // The Charge Dart Rifle's two functions and its cells (pd_dart.h): solo-only texts.
     static const struct {

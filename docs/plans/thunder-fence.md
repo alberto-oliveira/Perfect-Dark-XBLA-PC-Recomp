@@ -1,4 +1,7 @@
-# The Thunder Fence
+# The Thunder Fence ("Arclight MKII" in the game)
+
+**Done 2026-12-27:** both hands-ons OK, cleaned up. The game calls it the Arclight MKII since then; its code,
+settings and files keep the old name.
 
 Designed and planned together with the PSG: see `docs/plans/psg.md`, "Weapon 2: the Thunder Fence", and
 its steps 7-15. This file gets the fence's results and findings.
@@ -16,6 +19,11 @@ The plan's version was changed on these points; what the code does now:
 | Overload | Lightning along the fences | The antennas pull lightning down, each emitter sends out a wave as wide as it hurts (150) and explodes; the beams flare, the jumps stay |
 | Gun | Red insulators, brass, a carousel | Black gunmetal and brushed steel, two rails, a flat magazine with the three mines |
 | Settings | `pd_fence_height` | Gone |
+
+After the second hands-on (2026-12-27): the beam is one thick and one thin arc with fewer pieces (it was two of
+each), to go easier on slower PCs.
+
+Known gap: in a match with simulants one got through another's fence once; players never did in the tests.
 
 Findings:
 - A gun's shine in the first person comes from its material's `_eNN` (how strongly it mirrors): above about 20 it

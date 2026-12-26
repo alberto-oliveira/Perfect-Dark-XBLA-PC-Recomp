@@ -11933,10 +11933,8 @@ REXCVAR_DEFINE_INT32(pd_psg_clip, 3, "PerfectDark", "PSG: its clip, cells");
 REXCVAR_DEFINE_INT32(pd_psg_max_ammo, 9, "PerfectDark", "PSG: the most cells a player carries, the clip's included");
 REXCVAR_DEFINE_INT32(pd_psg_pickup_cells, 6, "PerfectDark", "PSG: cells in a pickup");
 REXCVAR_DEFINE_STRING(pd_psg_colour, "#8A5CFF", "PerfectDark", "PSG: the colour of the light round its orbs (a name or #RRGGBB)");
-REXCVAR_DEFINE_BOOL(pd_temp_psg_log, false, "PerfectDark", "TEMP_PSG: log the orb's states, touches, the pull and the burst");
 
 namespace {
-bool PsgLog() { return REXCVAR_GET(pd_temp_psg_log); }  // TEMP_PSG
 bool psg_hosting = false;
 pd::psg::Rules psg_sent;
 uint32_t psg_poll_frames = 0;
@@ -12137,7 +12135,6 @@ void PdPsgGiveCell(uint8_t* base) {
   const int most = held ? ps::SpareMost() : ps::g_rules.carry_most;
   if (ready && in_clip < ps::g_rules.clip) pl::StoreU32(base, clip, uint32_t(in_clip + 1));
   else if (in_spare < most) pl::StoreU32(base, spare, uint32_t(in_spare + 1));
-  if (PsgLog()) REXLOG_INFO("[psg] TEMP a cell back: clip {} -> {}, spare {} -> {}", in_clip, int32_t(pl::LoadU32(base, clip)), in_spare, int32_t(pl::LoadU32(base, spare)));
 }
 
 // The same for a simulant.
@@ -12238,16 +12235,13 @@ void PdPsgPull(PPCContext& ctx, uint8_t* base, const pd::psg::Orb& o) {
   const float dx = o.at.x - chest.x, dz = o.at.z - chest.z, across = std::hypot(dx, dz);
   const float speed = std::min(ps::PullSpeed(away), across * 0.5f);
   const bool wall = speed > 0.0f && PdDartWall(ctx, base, chest, o.at);
-  if (PsgLog()) REXLOG_INFO("[psg] TEMP pull: away {:.0f} across {:.0f} speed {:.2f} wall {}", away, across, speed, wall);
   if (speed <= 0.0f || across < 1.0f || wall) return;
   constexpr float kPush = 1.0f / 2.1f;
   pl::StoreVec(base, me + pl::kShotSpeed, {dx / across * speed * kPush, 0.0f, dz / across * speed * kPush});
 }
 
 void PdPsgHurt(PPCContext& ctx, uint8_t* base, const std::string& who, float damage, const std::string& by) {
-  const float before = PdGeminiReadLife(base, who).value;
   PdRiposteHurt(ctx, base, who, damage, by, pd::psg::kWeapon);
-  if (PsgLog()) REXLOG_INFO("[psg] TEMP {} hurts {}: {:.2f}, life {:.2f} -> {:.2f}", by, who, damage, before, PdGeminiReadLife(base, who).value);
 }
 
 // The collapse ends in a burst: every PC works it out for the fighters it runs.
@@ -12263,7 +12257,6 @@ void PdPsgBurst(PPCContext& ctx, uint8_t* base, const std::string& owner, pd::pl
     const bool wall = PdDartWall(ctx, base, chest, at);
     // Teammates are spared; its owner isn't.
     const bool enemy = who == owner || SimsEnemies(ctx, base, ctx.r1.u32 - 0x400, PdGeminiChr(base, owner), PdGeminiChr(base, who));
-    if (PsgLog()) REXLOG_INFO("[psg] TEMP burst: {} {:.0f} away: {:.2f}{}{}", who, away, damage, wall ? ", behind a wall" : "", enemy ? "" : ", a teammate");
     if (wall || !enemy) continue;
     // A Warden's barrier stops a part of it, as of any blast from the front.
     const float stops = damage * float(pd::riposte::g_rules.blast) / 100.0f;
@@ -12278,11 +12271,6 @@ void PdPsgBurst(PPCContext& ctx, uint8_t* base, const std::string& owner, pd::pl
 void PdPsgHandle(PPCContext& ctx, uint8_t* base, const pd::psg::Message& m) {
   namespace ps = pd::psg;
   if (!ps::g_seen.insert({m.from, m.number}).second) return;  // it came twice
-  if (PsgLog()) {
-    REXLOG_INFO("[psg] TEMP {} {} {} state {} at {:.0f} {:.0f} {:.0f} (to {:.0f} {:.0f} {:.0f})", m.owner,
-                m.kind == ps::kSent ? "sent" : m.kind == ps::kState ? "state" : m.kind == ps::kGone ? "gone" : "touched", m.who,
-                m.state, m.a.x, m.a.y, m.a.z, m.b.x, m.b.y, m.b.z);
-  }
   if (m.kind == ps::kSent) {
     ps::Orb o;
     ps::Enter(o, ps::kOut, m.a);
@@ -12326,7 +12314,6 @@ bool PdPsgDragsBot(PPCContext& ctx, uint8_t* base, uint32_t chr, uint32_t aibot)
     const float across = std::hypot(o.at.x - at.x, o.at.z - at.z);
     const float speed = std::min(ps::PullSpeed(PsgAway(base, n, o.at, o.at)), across * 0.5f);
     if (speed <= 0.0f || across < 5.0f || PdDartWall(ctx, base, at, o.at)) continue;
-    if (PsgLog()) REXLOG_INFO("[psg] TEMP drags {}: {:.0f} across, speed {:.2f}", PdGeminiName(base, n), across, speed);
     // SideVector: roty 0 goes along +z, a quarter turn along +x. A running simulant's speed is 1.
     constexpr float kRun = 8.0f;  // units per 60th of a second, about
     pl::StoreF32(base, aibot + pd::sims::kAibotRotY, std::atan2(o.at.x - at.x, o.at.z - at.z));
@@ -12374,18 +12361,6 @@ void PdPsgTick(PPCContext& ctx, uint8_t* base) {
   last_frame = frame;
   if (GuestU32(base, kGVarsMpRunning) == 0) return;
   const float dt60 = pd::phantom::g_dt60;
-
-  if (PsgLog()) {  // TEMP_PSG: the weapon in hand, its function, clip, spare cells and hand state, when one changes
-    static std::string last;
-    const uint32_t p = pl::Player(base, 0), hand = p + pd::custom::kPlayerHands;
-    const int held = base[p + pd::custom::kPlayerWeapon];
-    char now[96];
-    std::snprintf(now, sizeof(now), "weapon 0x%02X function %d clip %d spare %d hand %d", held, base[hand + ps::kHandFunction] & 1,
-                  int(pl::LoadU32(base, hand + ps::kHandLoadedAmmo)),
-                  int(pl::LoadU32(base, p + ps::kPlayerAmmoHeld + ps::kAmmoType * 4)), int(pl::LoadU32(base, hand + ps::kHandState)));
-    if (now != last) REXLOG_INFO("[psg] TEMP {}", now);
-    last = now;
-  }
 
   for (ps::Burst& b : ps::g_bursts) b.age60 += dt60;
   std::erase_if(ps::g_bursts, [](const ps::Burst& b) { return b.age60 >= ps::kBurst60; });
@@ -12762,31 +12737,29 @@ uint32_t PdPsgRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   return gdl;
 }
 
-// ---- The Thunder Fence (pd_fence.h) --------------------------------------------------------------
-REXCVAR_DEFINE_INT32(pd_fence_reach, 600, "PerfectDark", "Thunder Fence: nodes this near each other join, units");
-REXCVAR_DEFINE_INT32(pd_fence_nodes, 3, "PerfectDark", "Thunder Fence: the most emitters one player has out; one more blows up the others");
-REXCVAR_DEFINE_DOUBLE(pd_fence_blast, 1.5, "PerfectDark", "Thunder Fence: an emitter's damage to enemies as it blows up without an Overload (8 = full health)");
-REXCVAR_DEFINE_INT32(pd_fence_blast_reach, 130, "PerfectDark", "Thunder Fence: how far that reaches, units");
-REXCVAR_DEFINE_DOUBLE(pd_fence_touch, 1.5, "PerfectDark", "Thunder Fence: the damage to an enemy who touches it (8 = full health)");
-REXCVAR_DEFINE_DOUBLE(pd_fence_touch_every, 0.75, "PerfectDark", "Thunder Fence: a fighter is hurt once in this many seconds at most");
-REXCVAR_DEFINE_INT32(pd_fence_push, 6, "PerfectDark", "Thunder Fence: how hard it shocks them back (0 = not)");
-REXCVAR_DEFINE_DOUBLE(pd_fence_overload, 5.0, "PerfectDark", "Thunder Fence: the Overload's damage");
-REXCVAR_DEFINE_INT32(pd_fence_beside, 150, "PerfectDark", "Thunder Fence: the Overload hits enemies this near a fence, units");
-REXCVAR_DEFINE_INT32(pd_fence_jumps, 3, "PerfectDark", "Thunder Fence: how often the Overload jumps on to another enemy");
-REXCVAR_DEFINE_INT32(pd_fence_jump_reach, 400, "PerfectDark", "Thunder Fence: how far it jumps, units");
-REXCVAR_DEFINE_INT32(pd_fence_jump_keeps, 65, "PerfectDark", "Thunder Fence: each jump keeps this much of the damage, percent");
-REXCVAR_DEFINE_INT32(pd_fence_node_hits, 3, "PerfectDark", "Thunder Fence: shots a node takes");
-REXCVAR_DEFINE_INT32(pd_fence_node_life, 45, "PerfectDark", "Thunder Fence: how long a node lasts, seconds");
-REXCVAR_DEFINE_INT32(pd_fence_stops, 0, "PerfectDark", "Thunder Fence: whom a fence stops: 0 = enemies, 1 = everyone but its owner, 2 = everyone");
-REXCVAR_DEFINE_INT32(pd_fence_clip, 3, "PerfectDark", "Thunder Fence: its clip, nodes");
-REXCVAR_DEFINE_INT32(pd_fence_max_ammo, 12, "PerfectDark", "Thunder Fence: the most nodes a player carries, the clip's included");
-REXCVAR_DEFINE_INT32(pd_fence_pickup_nodes, 3, "PerfectDark", "Thunder Fence: nodes in a pickup");
-REXCVAR_DEFINE_STRING(pd_fence_colour, "#4FA8FF", "PerfectDark", "Thunder Fence: the colour of the fences you can walk through (a name or #RRGGBB)");
-REXCVAR_DEFINE_STRING(pd_fence_enemy_colour, "#FF4A2A", "PerfectDark", "Thunder Fence: the colour of the fences that stop you (a name or #RRGGBB)");
-REXCVAR_DEFINE_BOOL(pd_temp_fence_log, false, "PerfectDark", "TEMP_FENCE: log nodes, fences, whom they stop, and the overload");
+// ---- The Thunder Fence, "Arclight MKII" in the game (pd_fence.h) --------------------------------------------------------------
+REXCVAR_DEFINE_INT32(pd_fence_reach, 600, "PerfectDark", "Arclight MKII: nodes this near each other join, units");
+REXCVAR_DEFINE_INT32(pd_fence_nodes, 3, "PerfectDark", "Arclight MKII: the most emitters one player has out; one more blows up the others");
+REXCVAR_DEFINE_DOUBLE(pd_fence_blast, 1.5, "PerfectDark", "Arclight MKII: an emitter's damage to enemies as it blows up without an Overload (8 = full health)");
+REXCVAR_DEFINE_INT32(pd_fence_blast_reach, 130, "PerfectDark", "Arclight MKII: how far that reaches, units");
+REXCVAR_DEFINE_DOUBLE(pd_fence_touch, 1.5, "PerfectDark", "Arclight MKII: the damage to an enemy who touches it (8 = full health)");
+REXCVAR_DEFINE_DOUBLE(pd_fence_touch_every, 0.75, "PerfectDark", "Arclight MKII: a fighter is hurt once in this many seconds at most");
+REXCVAR_DEFINE_INT32(pd_fence_push, 6, "PerfectDark", "Arclight MKII: how hard it shocks them back (0 = not)");
+REXCVAR_DEFINE_DOUBLE(pd_fence_overload, 5.0, "PerfectDark", "Arclight MKII: the Overload's damage");
+REXCVAR_DEFINE_INT32(pd_fence_beside, 150, "PerfectDark", "Arclight MKII: the Overload hits enemies this near a fence, units");
+REXCVAR_DEFINE_INT32(pd_fence_jumps, 3, "PerfectDark", "Arclight MKII: how often the Overload jumps on to another enemy");
+REXCVAR_DEFINE_INT32(pd_fence_jump_reach, 400, "PerfectDark", "Arclight MKII: how far it jumps, units");
+REXCVAR_DEFINE_INT32(pd_fence_jump_keeps, 65, "PerfectDark", "Arclight MKII: each jump keeps this much of the damage, percent");
+REXCVAR_DEFINE_INT32(pd_fence_node_hits, 3, "PerfectDark", "Arclight MKII: shots a node takes");
+REXCVAR_DEFINE_INT32(pd_fence_node_life, 45, "PerfectDark", "Arclight MKII: how long a node lasts, seconds");
+REXCVAR_DEFINE_INT32(pd_fence_stops, 0, "PerfectDark", "Arclight MKII: whom a fence stops: 0 = enemies, 1 = everyone but its owner, 2 = everyone");
+REXCVAR_DEFINE_INT32(pd_fence_clip, 3, "PerfectDark", "Arclight MKII: its clip, nodes");
+REXCVAR_DEFINE_INT32(pd_fence_max_ammo, 12, "PerfectDark", "Arclight MKII: the most nodes a player carries, the clip's included");
+REXCVAR_DEFINE_INT32(pd_fence_pickup_nodes, 3, "PerfectDark", "Arclight MKII: nodes in a pickup");
+REXCVAR_DEFINE_STRING(pd_fence_colour, "#4FA8FF", "PerfectDark", "Arclight MKII: the colour of the fences you can walk through (a name or #RRGGBB)");
+REXCVAR_DEFINE_STRING(pd_fence_enemy_colour, "#FF4A2A", "PerfectDark", "Arclight MKII: the colour of the fences that stop you (a name or #RRGGBB)");
 
 namespace {
-bool FenceLog() { return REXCVAR_GET(pd_temp_fence_log); }  // TEMP_FENCE
 bool fence_hosting = false;
 pd::fence::Rules fence_sent;
 uint32_t fence_poll_frames = 0;
@@ -13163,9 +13136,7 @@ void PdFenceOrder(PPCContext& ctx, uint8_t* base, pd::fence::Order order) {
 void PdFenceHurt(PPCContext& ctx, uint8_t* base, const std::string& who, float damage, const std::string& by) {
   if (!PdGeminiRuns(base, who) || !PdPhantomAlive(base, PdGeminiNumber(base, who))) return;
   if (PdRiposteStopsMessage(base, by, who, damage)) return;
-  const float before = PdGeminiReadLife(base, who).value;
   PdRiposteHurt(ctx, base, who, damage, by, pd::fence::kWeapon);
-  if (FenceLog()) REXLOG_INFO("[fence] TEMP {} hurts {}: {:.2f}, life {:.2f} -> {:.2f}", by, who, damage, before, PdGeminiReadLife(base, who).value);
 }
 
 void PdFenceSpark(const pd::fence::Node& n, bool against_us) {
@@ -13197,7 +13168,6 @@ void PdFenceShowBlast(PPCContext& ctx, uint8_t* base, const pd::fence::Node& n, 
 void PdFenceBlowUp(PPCContext& ctx, uint8_t* base, const pd::fence::Node& n) {
   namespace fe = pd::fence;
   PdFenceShowBlast(ctx, base, n, FenceStops(ctx, base, n.owner, PdGeminiName(base, 0)), false);
-  if (FenceLog()) REXLOG_INFO("[fence] TEMP node {} of {} blows up", n.id, n.owner);
   const float reach = float(fe::g_rules.blast_reach);
   if (PdGeminiNumber(base, n.owner) < 0 || fe::g_rules.blast <= 0.0f || reach <= 0.0f) return;
   for (int i = 0; i < 16; ++i) {
@@ -13215,11 +13185,6 @@ void PdFenceHandle(PPCContext& ctx, uint8_t* base, const pd::fence::Message& m) 
   namespace fe = pd::fence;
   namespace pl = pd::player;
   if (!fe::g_seen.insert({m.from, m.number}).second) return;  // it came twice
-  if (FenceLog()) {
-    constexpr const char* kNames[] = {"", "fired", "node hit", "touched", "overload", "struck", "fizzled"};
-    REXLOG_INFO("[fence] TEMP {} {} {} id {} value {} at {:.0f} {:.0f} {:.0f} (to {:.0f} {:.0f} {:.0f})", m.owner, kNames[m.kind], m.who, m.id,
-                m.value, m.a.x, m.a.y, m.a.z, m.b.x, m.b.y, m.b.z);
-  }
   const std::string me = PdGeminiName(base, 0);
   const bool against_us = FenceStops(ctx, base, m.owner, me);
   if (m.kind == fe::kFired) {
@@ -13250,7 +13215,6 @@ void PdFenceHandle(PPCContext& ctx, uint8_t* base, const pd::fence::Message& m) 
     PdPlaySoundAt(ctx, base, pd::gemini::kSoundEcho, it->at);
     if (++it->hits >= fe::g_rules.node_hits) {
       const fe::Node shot = *it;
-      if (FenceLog()) REXLOG_INFO("[fence] TEMP node {} of {} is shot to pieces", shot.id, shot.owner);
       fe::g_nodes.erase(it);
       PdFenceBlowUp(ctx, base, shot);
     }
@@ -13306,8 +13270,6 @@ void PdFenceLink(PPCContext& ctx, uint8_t* base) {
         f.flash60 = old->flash60;
       } else {
         PdPlaySoundAt(ctx, base, pd::gemini::kSoundBind, b.at);
-        if (FenceLog()) REXLOG_INFO("[fence] TEMP a fence of {}: {} - {}, {:.0f} long, from {:.0f} {:.0f} to {:.0f} {:.0f} high{}", f.owner, a.id, b.id,
-                                    fe::Dist(a.at, b.at), f.bottom[0], f.bottom[1], f.top[0], f.top[1], f.against_us ? ", stops us" : "");
       }
       now.push_back(f);
     }
@@ -13347,29 +13309,6 @@ void PdFenceTick(PPCContext& ctx, uint8_t* base) {
   // Time passes for everything.
   fe::g_trigger.wait60 = std::max(0.0f, fe::g_trigger.wait60 - dt60);
   fe::g_back.left60 = std::max(0.0f, fe::g_back.left60 - dt60);
-  if (FenceLog()) {  // TEMP_FENCE: did a fighter this PC runs get through an enemy's fence?
-    static std::map<std::string, rico::Vec> was;
-    for (int n = 0; n < 16; ++n) {
-      const std::string who = PdGeminiName(base, n);
-      rico::Vec feet, head;
-      if (!PdGeminiRuns(base, who) || !PsgBody(base, n, &feet, &head)) {
-        was.erase(who);
-        continue;
-      }
-      const auto last = was.find(who);
-      const bool walked = last != was.end() && rico::Length(feet - last->second) < 60.0f;  // (not a teleport)
-      for (const fe::Fence& f : fe::g_fences) {
-        if (!walked || !FenceStops(ctx, base, f.owner, who)) continue;
-        const float dx = f.b.x - f.a.x, dz = f.b.z - f.a.z;
-        const auto side = [&](const rico::Vec& p) { return (p.x - f.a.x) * dz - (p.z - f.a.z) * dx; };
-        const float k = ((feet.x - f.a.x) * dx + (feet.z - f.a.z) * dz) / std::max(1.0f, dx * dx + dz * dz);
-        if (side(feet) * side(last->second) < 0.0f && k > 0.0f && k < 1.0f && feet.y < f.top[0] && head.y > f.bottom[0]) {
-          REXLOG_INFO("[fence] TEMP {} CROSSED a fence of {} at {:.0f} {:.0f} {:.0f} (k {:.2f}, fence {:.0f} frames old)", who, f.owner, feet.x, feet.y, feet.z, k, f.age60);
-        }
-      }
-      was[who] = feet;
-    }
-  }
   std::erase_if(fe::g_shocked60, [&](auto& s) { return (s.second -= dt60) <= 0.0f; });
   for (fe::Bolt& b : fe::g_bolts) b.age60 += dt60;
   std::erase_if(fe::g_bolts, [](const fe::Bolt& b) { return b.age60 >= fe::kBolt60; });

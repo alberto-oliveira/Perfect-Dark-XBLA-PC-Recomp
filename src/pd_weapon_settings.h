@@ -419,7 +419,7 @@ inline const std::vector<Section>& Sections() {
            {"pd_psg_pickup_cells", "Cells in a pickup.", true, {"Cells in a pickup", 1, 1000, 1, ""}},
            {"pd_psg_colour", "The colour of the light round its orbs: a colour name or #RRGGBB.", false, {"Colour"}},
        }},
-      {"Thunder Fence",
+      {"Arclight MKII",
        {
            {"pd_fence_stops", "Whom a fence stops: 0 = enemies, 1 = everyone but its owner, 2 = everyone.", true, {"Fence: stops", 0, 2, 1, ""}},
            {"pd_fence_reach", "Emitters this near each other join, units, if nothing is between them.", true, {"Fence: longest", 50, 3000, 50, ""}},

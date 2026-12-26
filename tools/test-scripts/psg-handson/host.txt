@@ -4,7 +4,7 @@
 # Before reading anything: fire both functions and see whether they explain themselves. Then:
 #   1. Orb: is stopping it where you want satisfying? Is calling it back worth it?
 #   2. Collapse: strong but fair, for you too? Can you run out of it near its edge?
-#   3. The model: in the hands, its rings, the reload, in the other player's hands, on the ground.
+#   3. The model: in the hands, its turning prongs, the reload, in the other player's hands, on the ground.
 #   4. The sounds.
 pick 825FA258             # Game Settings
 waitmenu 825F9FA4

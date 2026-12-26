@@ -1,4 +1,4 @@
-# The Thunder Fence's gun, made from scratch in Blender (headless). make_fence.py runs this.
+# The Thunder Fence's gun (the Arclight MKII), made from scratch in Blender (headless). make_fence.py runs this.
 #
 #   blender --background --factory-startup --python fence_model.py -- <out dir> [--quick] [--no-render] [--shape]
 #
@@ -32,9 +32,8 @@ MINES = (-9.2, -3.4, 2.4)        # where its mines lie, the last one goes first:
 SPARE = 24.3                     # how much further left the one in the hand is
 
 sh.LETTERS.update({
-    'T': [[(0, 6), (4, 6), (4, 5), (0, 5)], [(1.5, 4.7), (2.5, 4.7), (2.5, 0), (1.5, 0)]],
-    'F': [[(0, 0), (0, 6), (1, 6), (1, 0)], [(1.3, 6), (4, 6), (4, 5), (1.3, 5)], [(1.3, 3.6), (3.4, 3.6), (3.4, 2.7), (1.3, 2.7)]],
-    '3': [[(0, 6), (3, 6), (4, 5), (4, 3.4), (3, 3.4), (3, 5), (0, 5)], [(1, 3.4), (3.4, 3.1), (4, 2.6), (4, 1), (3, 1), (3, 2.6), (1, 2.6)], [(0, 0), (3, 0), (4, 0.8), (0, 0.8)]],
+    'A': [[(0, 0), (0, 6), (4, 6), (4, 5), (1, 5), (1, 0)], [(3, 0), (3, 4.7), (4, 4.7), (4, 0)], [(1.3, 3.4), (2.7, 3.4), (2.7, 2.5), (1.3, 2.5)]],
+    'L': [[(0, 6), (1, 6), (1, 1), (0, 1)], [(0, 0), (4, 0), (4, 0.8), (0, 0.8)]],
 })
 
 
@@ -74,7 +73,7 @@ def magazine(g, part, dx):
     g.add(part, 'alloy', rings([[(x + w, h, z) for w, h in ((3.4, y - 1.0), (3.4, y + 0.7), (3.0, y + 1.1), (-3.0, y + 1.1), (-3.3, y + 0.8), (-3.3, y - 1.0))] for z in (z0 - 1.3, z0 + 0.7)]), 0.14)
     f = gun.on_side(1, x + 3.45)
     if g.high:
-        g.detail(part, 'white', f.shapes, [[(MINES[0] - 1.2 + 3.0 - u, y - 0.42 + v) for u, v in stroke] for stroke in sh.lettering('TF-3', 0, 0, 0.8)], 0.03)
+        g.detail(part, 'white', f.shapes, [[(MINES[0] - 1.2 + 3.0 - u, y - 0.42 + v) for u, v in stroke] for stroke in sh.lettering('AL-2', 0, 0, 0.8)], 0.03)
         g.detail(part, 'gap', f.shapes, [rect(z, z + 0.35, y - 0.4, y + 0.35) for z in (-3.6, -2.9, -2.2)], 0.03)
         g.detail(part, 'white', f.shapes, [[(1.0, y - 0.35), (1.9, y), (1.0, y + 0.35)], [(2.3, y - 0.35), (3.2, y), (2.3, y + 0.35)]], 0.03)
     f = gun.on_top(y + 0.1)
@@ -111,7 +110,7 @@ def build(high):
         g.detail('cover', 'gunmetal', f.raised, [rect(-12.0, -2.0, -0.16, 0.16)], 0.30)
     f = gun.crown(cover[1], cover[2])
     g.detail('cover', 'black', f.shapes, [[(-21.6, -0.95), (-14.4, -1.35), (-14.4, 1.35), (-21.6, 0.95)]], 0.02)
-    g.detail('cover', 'white', f.shapes, [[(-17.2 + v * 1.0, 1.05 - u) for u, v in stroke] for stroke in sh.lettering('TF-3', 0, 0, 1.0)] if high else [], 0.04)
+    g.detail('cover', 'white', f.shapes, [[(-17.2 + v * 1.0, 1.05 - u) for u, v in stroke] for stroke in sh.lettering('AL-2', 0, 0, 1.0)] if high else [], 0.04)
     g.detail('cover', 'white', f.shapes, [rect(-20.8 + k * 0.5, -20.55 + k * 0.5, -0.6, 0.6) for k in range(4)], 0.04)
     for s in (1, -1):
         for a, b in ((cover[1], cover[2]), (cover[2], cover[3])):

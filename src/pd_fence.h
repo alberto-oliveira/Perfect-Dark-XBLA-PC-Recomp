@@ -1,4 +1,5 @@
-// Perfect Dark XBLA PC Recomp - the Thunder Fence, custom weapon 0x4B.
+// Perfect Dark XBLA PC Recomp - the Thunder Fence, custom weapon 0x4B. The game calls it the
+// "Arclight MKII" (its name since 2026-12-27); the code, its settings and files keep the old name.
 //
 //   - 1st function, Emitter: fires a small mine that sticks to a wall, a floor or a ceiling and raises
 //     an antenna; it shocks an enemy it passes. Emitters of one owner that are near each other, with
@@ -52,7 +53,7 @@ constexpr uint16_t kTextOverload = 0x4CCE;
 constexpr uint16_t kTextNodes = 0x4CCF;
 inline const char* const kNodeName = "Emitter";
 inline const char* const kOverloadName = "Overload";
-inline const char* const kNodesName = "Fence Emitters";
+inline const char* const kNodesName = "Arclight Emitters";
 
 // ---- The rules (the host's, pd_fence_* in mod_settings.toml) ---------------------------------
 struct Rules {
