@@ -297,18 +297,21 @@ def skedar_materials():
 
 # ---- The steps every gun goes through ----------------------------------------------------------------
 
-def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, tp_at, tp_ratio=0.6, spare=(), hidden=(), pose=None, fine=False):
+def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, tp_at, tp_ratio=0.6, spare=(), hidden=(), pose=None, fine=False, tp_pose=None, eye=None):
     """Makes <name>_fp.glb, <name>_tp.glb and <name>.png in the out folder.
     build(high) -> the Gun; slot = 'tex_XXXX'; joints = the object name of each part that is not on
     the body (g0_bone33); shine = how strongly a part mirrors; detail = how much texture it gets;
     gun_x = the middle of the game's gun, across; tp_* = how the third-person model lies (muzzle
     along -x, up +z); spare = parts only the first person has (what the hand brings); hidden = parts
     left out of the pictures; pose(part, obj) puts a part where it is in the game's hands, for the
-    --shape pictures; fine = bakes at twice the size and shrinks it, which keeps thin lines whole."""
+    --shape pictures; fine = bakes at twice the size and shrinks it, which keeps thin lines whole;
+    tp_pose(part, obj) = pose, for the third person's model; eye = where the player's eye is, for one more
+    picture (measured for the Reaper: 74.5 degrees high, looking down 4.8)."""
     os.makedirs(OUT, exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     if '--shape' in ARGS:       # a quick look at the shape: no texture
-        shape_pictures(name, build, () if pose else (*spare, *hidden), pose)
+        shape_pictures(name, build, tuple(spare) if tp_pose else () if pose else (*spare, *hidden), pose)
+        if eye: eye_picture(eye, os.path.join(OUT, 'shape_eye.png'))
         return
     sh.studio()
     sh.JOINT, sh.DETAIL = joints, detail   # the Shredder's unwrap and bake look them up
@@ -332,6 +335,7 @@ def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, t
         o.data.materials.append(bpy.data.materials.get(look) or kit.game_material(image, look))
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, f'{name}.blend'))
     if '--no-render' not in ARGS: kit.pictures([o for n, o in low.items() if n not in spare and n not in hidden], os.path.join(OUT, 'view'))
+    if eye: eye_picture(eye, os.path.join(OUT, 'view_eye.png'))
 
     copies = []
     for part, o in low.items():
@@ -339,6 +343,7 @@ def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, t
         c = o.copy()
         c.data = c.data.copy()
         bpy.context.scene.collection.objects.link(c)
+        if tp_pose: tp_pose(part, c)
         copies.append(c)
     tp = join(copies, 'g0_bone0')
     modify(tp, 'DECIMATE', ratio=tp_ratio)
@@ -355,6 +360,17 @@ def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, t
     by_joint = {}
     for part, o in low.items(): by_joint.setdefault(joints.get(part, 'g0_bone33'), []).append(o)
     kit.export([join(parts, joint) for joint, parts in by_joint.items()], os.path.join(OUT, f'{name}_fp.glb'))
+
+
+def eye_picture(eye, path):
+    """What the player sees: the gun from their eye, on a wide screen."""
+    scene, cam = bpy.context.scene, bpy.context.scene.camera
+    scene.render.resolution_x, scene.render.resolution_y = 1280, 720
+    cam.data.type, cam.data.sensor_fit, cam.data.angle, cam.data.clip_start = 'PERSP', 'VERTICAL', math.radians(74.5), 0.1
+    cam.location = to_blender(eye)
+    cam.rotation_euler = to_blender((0, -math.tan(math.radians(4.8)), 1)).to_track_quat('-Z', 'Y').to_euler()
+    scene.render.filepath = path
+    bpy.ops.render.render(write_still=True)
 
 
 def shape_pictures(name, build, leave_out, pose):

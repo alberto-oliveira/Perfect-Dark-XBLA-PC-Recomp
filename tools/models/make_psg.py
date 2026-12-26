@@ -10,7 +10,7 @@
 #      0xD8D   the rim: a thin bright circle with a glow round it
 #      0xD8E   the disc of light round it: spiral streaks, with a hole in the middle
 # 2. The model: blender/psg_model.py makes it and bakes its texture; glb2xbla.py turns it into
-#    files 0x2C8-0x2CB on the Reaper's skeletons (first person 0x39D, third person as TP says).
+#    files 0x2C8-0x2CB on the Reaper's skeletons (first person 0x39D, third person 0x35A).
 #    Its texture is slot 0xD8F (like the Shotgun's 0x15C9: 1024 x 1024).
 #
 # Files whose names start with tex_ and file_ go into the override folder
@@ -28,7 +28,7 @@ CORE, RIM, DISC, FX_DONOR = 0xD8C, 0xD8D, 0xD8E, 0x000A
 RIM_AT = 0.5                # the core's edge in the rim's texture (1 = the texture's edge); pd_psg.h kRimScale
 GUN_SLOT, GUN_DONOR = 0xD8F, 0x15C9
 FP = dict(glb='psg_fp.glb', n64=0x39D, mesh=0xA2B, new_n64=0x2C8, new_mesh=0x2C9)
-TP = dict(glb='psg_tp.glb', n64=0x354, mesh=0x82C, new_n64=0x2CA, new_mesh=0x2CB)
+TP = dict(glb='psg_tp.glb', n64=0x35A, mesh=0x85B, new_n64=0x2CA, new_mesh=0x2CB)
 
 
 def polar():

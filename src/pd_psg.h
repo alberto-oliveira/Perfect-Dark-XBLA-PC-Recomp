@@ -358,6 +358,68 @@ struct Burst {
 constexpr float kBurst60 = 34.0f;
 inline std::vector<Burst> g_bursts;
 
+// ---- The gun in the hands: its rings, its orb and its canister (tools/models/blender/psg_model.py) ------
+// Places in the mesh's units. The rings hang on three joints of the Reaper's skeleton that our code
+// turns; the canister is a part of the gun, and the reload has a second one in the left hand.
+constexpr uint32_t kBodyJoint = 33, kRingJoint[3] = {35, 38, 41};
+constexpr uint32_t kCanisterJoint = 44, kHandJoint = 47, kCanisterPart = 0x2A, kHandPart = 0x2B;
+constexpr pl::Vec kBodyOrigin{-13.4f, 4.3f, -3.4f};
+constexpr pl::Vec kRingOrigin[3] = {{12.4f, -7.2f, 28.4f}, {0.0f, 14.4f, 28.4f}, {-12.5f, -7.2f, 28.4f}};
+constexpr pl::Vec kCanisterOrigin{0.0f, 6.0f, -8.8f};  // the hand's: the same, with x as far left as its canister is
+constexpr pl::Vec kRingsAt{0.0f, 3.0f, 23.5f};         // the middle of the rings
+constexpr float kRingsRadius = 12.4f;
+constexpr float kBayY = 0.6f, kBays[3] = {2.0f, -1.5f, -5.0f};  // the canister's bays, the front one first
+
+// The rings turn slowly while the orb is in them, fast while it is out. A black hole snaps them into
+// line; a reload lets them run down, and then they start again one after the other.
+struct Rings {
+  float angle[3] = {0.5f, 0.7f, 1.1f};  // of each ring in the one round it, radians
+  float speed[3] = {1.0f, 1.0f, 1.0f};
+  float line = 0.0f;       // 1: all in line
+  float loaded60 = 100.0f; // the clip has had something in it for this long
+  float orb60 = 100.0f;    // an orb has been in the middle for this long (0: none)
+  float reload60 = 0.0f;   // a reload is under way for this long
+  float lift = 0.0f;       // how far the gun is raised for it, 0 to 1
+  float clock60 = 0.0f;    // when they were last turned
+};
+inline Rings g_rings;
+constexpr float kReloadLift = 9.0f;   // in the view's units
+constexpr float kLiftEnd60 = 114.0f;  // the new canister is almost in: it comes down, or the sleeve's open end would show
+constexpr float kRingRate[3] = {0.013f, 0.019f, 0.027f};  // radians per 60th of a second, at speed 1
+
+inline void TurnRings(Rings& r, float clock60, const Orb* mine, int cells, bool reloading) {
+  const float dt = std::clamp(clock60 - r.clock60, 0.0f, 6.0f);
+  r.clock60 = clock60;
+  r.loaded60 = cells > 0 && !reloading ? r.loaded60 + dt : 0.0f;
+  r.orb60 = r.loaded60 > 0.0f && !mine ? r.orb60 + dt : 0.0f;
+  r.reload60 = reloading ? r.reload60 + dt : 0.0f;
+  r.lift = std::clamp(r.lift + (reloading && r.reload60 < kLiftEnd60 ? dt / 30.0f : -dt / 26.0f), 0.0f, 1.0f);
+  const bool hole = mine && mine->state == kCollapse;
+  r.line = std::clamp(r.line + (hole ? dt / 9.0f : -dt / 30.0f), 0.0f, 1.0f);
+  for (int k = 0; k < 3; ++k) {
+    float want = mine ? 6.0f : 1.0f;
+    if (!mine && r.loaded60 < 8.0f + 14.0f * float(k)) want = 0.0f;  // running down, or not started yet
+    r.speed[k] += (want - r.speed[k]) * std::min(1.0f, dt * 0.07f);
+    r.angle[k] += kRingRate[k] * r.speed[k] * dt * (1.0f - r.line);
+    if (r.line >= 1.0f) r.angle[k] = 0.0f;  // from here they turn on
+  }
+}
+// The angle a ring shows: its own, or on its way into line (the nearest half turn).
+inline float RingAngle(const Rings& r, int k) {
+  constexpr float kHalf = 3.14159265f;
+  const float flat = std::round(r.angle[k] / kHalf) * kHalf, t = r.line * r.line * (3.0f - 2.0f * r.line);
+  return r.angle[k] + (flat - r.angle[k]) * t;
+}
+// Where the rings have turned a direction of the mesh: the outermost about x, the middle one (in it)
+// about y, the innermost about x again. `ring` = 0 to 2.
+inline pl::Vec RingTurn(const Rings& r, int ring, pl::Vec v) {
+  for (int k = ring; k >= 0; --k) {
+    const float s = std::sin(RingAngle(r, k)), c = std::cos(RingAngle(r, k));
+    v = k == 1 ? pl::Vec{v.x * c + v.z * s, v.y, v.z * c - v.x * s} : pl::Vec{v.x, v.y * c - v.z * s, v.y * s + v.z * c};
+  }
+  return v;
+}
+
 inline void Reset() {
   g_orbs.clear();
   g_bursts.clear();

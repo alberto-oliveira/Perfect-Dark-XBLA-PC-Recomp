@@ -12511,10 +12511,140 @@ uint32_t PsgDrawBurst(PPCContext& ctx, uint8_t* base, uint32_t gdl, const DartTe
   gdl = DartDraw(ctx, base, gdl, lights.ring, DartColour(ps::g_look.colour, left), {DartBillboard(at, camera, reach * out)});
   gdl = DartDraw(ctx, base, gdl, lights.ring, DartColour(0xFFFFFF, left * left), {DartBillboard(at, camera, reach * out * 0.8f)});
   const float flash = std::max(0.0f, 1.0f - t * 2.2f);
-  gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(ps::g_look.colour, flash), {DartBillboard(at, camera, reach * 0.95f, 0.3f)});
-  return DartDraw(ctx, base, gdl, lights.spark, DartColour(0xFFFFFF, flash), {DartBillboard(at, camera, reach * 0.65f * (0.5f + flash))});
+  gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(ps::g_look.colour, flash * 0.8f), {DartBillboard(at, camera, reach * 0.95f, 0.3f)});
+  const rico::Vec nearer = at + pd::shredder::Unit(camera - at) * 8.0f;  // in the same place the two would fight
+  return DartDraw(ctx, base, gdl, lights.spark, DartColour(0xFFFFFF, flash), {DartBillboard(nearer, camera, reach * 0.65f * (0.5f + flash))});
 }
 }  // namespace
+
+// The rings of the gun in the hands (before the gun is drawn): each one's joint takes the gun body's
+// axes, turned about the rings' middle.
+void PsgTurnRings(uint8_t* base, uint32_t player) {
+  namespace ps = pd::psg;
+  namespace pl = pd::player;
+  const uint32_t hand = player + pd::custom::kPlayerHands, model = hand + pd::custom::kHandGunModel;
+  const uint32_t def = pl::LoadU32(base, model + 8), matrices = GuestU32(base, hand + 912);
+  constexpr uint32_t kDefNumMatrices = 14;
+  if (!pd::chr::Plausible(def) || !matrices || pl::LoadS16(base, def + kDefNumMatrices) <= int(ps::kHandJoint)) return;
+  const auto mine = ps::g_orbs.find(PdGeminiName(base, 0));
+  const bool reloading = int32_t(pl::LoadU32(base, hand + pd::custom::kHandState)) == pd::custom::kHandStateReload;
+  ps::TurnRings(ps::g_rings, pd::dart::g_clock60, mine == ps::g_orbs.end() ? nullptr : &mine->second,
+                int32_t(pl::LoadU32(base, hand + ps::kHandLoadedAmmo)), reloading);
+  // The reload plays higher up than the Reaper's, or the new canister would stay below the screen: every
+  // joint, the hands' too, moves up in the view.
+  const float lift = ps::g_rings.lift * ps::g_rings.lift * (3.0f - 2.0f * ps::g_rings.lift) * ps::kReloadLift;
+  for (uint32_t j = 0; lift > 0.0f && j < uint32_t(pl::LoadS16(base, def + kDefNumMatrices)); ++j) {
+    RicoStoreVec(base, matrices + j * 64 + 48, RicoLoadVec(base, matrices + j * 64 + 48) + rico::Vec{0.0f, lift, 0.0f});
+  }
+  rico::Vec body[4];
+  for (uint32_t r = 0; r < 4; ++r) body[r] = RicoLoadVec(base, matrices + ps::kBodyJoint * 64 + r * 16);
+  const auto in_view = [&](pl::Vec v) { return body[0] * v.x + body[1] * v.y + body[2] * v.z; };
+  constexpr pl::Vec mid = ps::kRingsAt, from = ps::kBodyOrigin;
+  for (int k = 0; k < 3; ++k) {
+    const uint32_t joint = matrices + ps::kRingJoint[k] * 64;
+    const pl::Vec axis[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+    for (uint32_t r = 0; r < 3; ++r) RicoStoreVec(base, joint + r * 16, in_view(ps::RingTurn(ps::g_rings, k, axis[r])));
+    // Where the joint itself goes, so that the ring's middle stays where it is.
+    const pl::Vec o = ps::kRingOrigin[k], arm = ps::RingTurn(ps::g_rings, k, {o.x - mid.x, o.y - mid.y, o.z - mid.z});
+    RicoStoreVec(base, joint + 48, body[3] + in_view({mid.x + arm.x - from.x, mid.y + arm.y - from.y, mid.z + arm.z - from.z}) * 10.0f);
+  }
+}
+
+// Whether a part of the gun in the hands is shown (the reload hides and shows its canisters).
+bool PsgPartShown(PPCContext& ctx, uint8_t* base, uint32_t player, uint32_t part) {
+  namespace pl = pd::player;
+  const uint32_t model = player + pd::custom::kPlayerHands + pd::custom::kHandGunModel, def = pl::LoadU32(base, model + 8);
+  if (!pd::chr::Plausible(def)) return false;
+  constexpr uint32_t kDefParts = 8, kDefNumParts = 12;
+  const uint32_t parts = pl::LoadU32(base, def + kDefParts), count = uint32_t(pl::LoadS16(base, def + kDefNumParts));
+  for (uint32_t i = 0; parts && i < count; ++i) {  // the part numbers follow the node pointers
+    if (uint16_t(pl::LoadS16(base, parts + count * 4 + i * 2)) != part) continue;
+    PPCContext call = ctx;
+    call.r1.u64 = ctx.r1.u32 - 0x800;
+    call.r3.u64 = model;
+    call.r4.u64 = pl::LoadU32(base, parts + i * 4);
+    sub_8218EF30(call, base);  // model_get_node_rw_data: a toggle's first word is whether it shows
+    return call.r3.u32 && pl::LoadU32(base, call.r3.u32) != 0;
+  }
+  return false;
+}
+
+// Where the gun's body, its canister and the one in the left hand are in the world: noted before the
+// gun is drawn, while its matrices are good.
+struct PsgGun {
+  rico::Vec body[4], canister[4], hand[4];
+};
+PsgGun psg_gun;
+void PsgNoteGun(const uint8_t* base, uint32_t player) {
+  namespace ps = pd::psg;
+  const uint32_t matrices = GuestU32(base, player + pd::custom::kPlayerHands + 912);
+  if (!matrices) return;
+  const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
+  const auto note = [&](uint32_t joint, rico::Vec* row) {
+    for (uint32_t r = 0; r < 4; ++r) row[r] = DartFromView(base, player, RicoLoadVec(base, matrices + joint * 64 + r * 16));
+    row[3] = row[3] + camera;
+  };
+  note(ps::kBodyJoint, psg_gun.body);
+  note(ps::kCanisterJoint, psg_gun.canister);
+  note(ps::kHandJoint, psg_gun.hand);
+}
+
+// Right after the game drew the held gun: the orb in the middle of its rings, and in the canister a tiny
+// black hole for each cell in the clip (the new canister in the left hand has those it brings).
+uint32_t PdPsgGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
+  namespace ps = pd::psg;
+  namespace pl = pd::player;
+  const uint32_t player = pl::LoadU32(base, pl::kGVars + 1188);
+  if (!player || player != pl::Player(base, 0) || base[player + pd::custom::kPlayerWeapon] != ps::kWeapon) return gdl;
+  if (GuestU32(base, player + kPlayerIsDead) != 0 || !dart_gun.known) return gdl;
+  const DartTextures lights = DartTexturesFor(base);
+  const PsgTextures tex = PsgTexturesFor(base);
+  if (!lights.beam || !tex.core) return gdl;
+  const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
+  const float clock = pd::dart::g_clock60, unit = dart_gun.unit;
+  // Where a point of the mesh is that moves with a joint.
+  const auto on_joint = [](const rico::Vec* row, pl::Vec origin, pl::Vec p) {
+    return row[3] + (row[0] * (p.x - origin.x) + row[1] * (p.y - origin.y) + row[2] * (p.z - origin.z)) * 10.0f;
+  };
+  const int cells = int32_t(pl::LoadU32(base, player + pd::custom::kPlayerHands + ps::kHandLoadedAmmo));
+  // (These lights are drawn over the gun, whatever is in front of them: so each one fades where the
+  // gun would hide it. The canister in the gun is open above only.)
+  const auto holes = [&](const rico::Vec* joint, int count, bool in_gun) {
+    for (int k = 0; k < std::min(count, 3); ++k) {
+      const rico::Vec at = on_joint(joint, ps::kCanisterOrigin, {0.0f, ps::kBayY, ps::kBays[k]});
+      const float above = rico::Dot(pd::shredder::Unit(joint[1]), pd::shredder::Unit(camera - at));
+      const float seen = in_gun ? std::clamp((above - 0.2f) / 0.2f, 0.0f, 1.0f) : 1.0f;
+      if (seen <= 0.0f) continue;
+      gdl = PsgDrawOrb(ctx, base, gdl, tex, lights, camera, at, unit * 0.85f, 0.0f, seen, uint32_t(k) * 20u, clock + float(k) * 40.0f);
+    }
+  };
+  if (PsgPartShown(ctx, base, player, ps::kCanisterPart)) holes(psg_gun.canister, cells, true);
+  if (PsgPartShown(ctx, base, player, ps::kHandPart)) holes(psg_gun.hand, ps::g_rules.clip, false);
+  const rico::Vec mid = on_joint(psg_gun.body, ps::kBodyOrigin, ps::kRingsAt);
+  if (ps::g_rings.orb60 > 0.0f) {
+    const float t = std::min(1.0f, ps::g_rings.orb60 / 24.0f);
+    gdl = PsgDrawOrb(ctx, base, gdl, tex, lights, camera, mid, unit * 2.4f * t * t * (3.0f - 2.0f * t), 0.0f, 1.0f, 5u, clock);
+  }
+  const float line = ps::g_rings.line * (1.0f - ps::g_rings.lift);  // (in a reload the body is in front of them)
+  if (line > 0.0f) {  // a black hole: the rings are in line, and light beats in them
+    const rico::Vec up = on_joint(psg_gun.body, ps::kBodyOrigin, {ps::kRingsAt.x, ps::kRingsAt.y + ps::kRingsRadius, ps::kRingsAt.z}) - mid;
+    const rico::Vec side = on_joint(psg_gun.body, ps::kBodyOrigin, {ps::kRingsAt.x + ps::kRingsRadius, ps::kRingsAt.y, ps::kRingsAt.z}) - mid;
+    std::vector<ShredQuad> rings;
+    for (int k = 0; k < 3; ++k) {
+      const float t = std::fmod(clock / 18.0f + float(k) / 3.0f, 1.0f), wide = 1.15f - 0.9f * t;  // they close in
+      ShredQuad q;
+      for (int c = 0; c < 4; ++c) {
+        q.corner[c] = mid + side * (c & 1 ? wide : -wide) + up * (c >> 1 ? wide : -wide);
+        q.s[c] = float(c & 1);
+        q.t[c] = float(c >> 1);
+      }
+      rings.push_back(q);
+    }
+    gdl = DartDraw(ctx, base, gdl, lights.ring, DartColour(ps::g_look.colour, 0.9f * line), rings);
+    gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(0xFFFFFF, 0.8f * line), {DartBillboard(mid, camera, unit * (5.0f + 1.5f * std::sin(clock * 0.7f)))});
+  }
+  return gdl;
+}
 
 // In the player's render (PdRenderBeams): the orbs, black holes and bursts.
 uint32_t PdPsgRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
@@ -12529,6 +12659,11 @@ uint32_t PdPsgRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   if (!lights.beam || !tex.core) return gdl;
   ShredWantTextures(ctx, base, {lights.beam, lights.ring, lights.spark});
   ShredWantTextures(ctx, base, {tex.core, tex.rim, tex.disc});
+  if (held && player == pd::player::Player(base, 0)) {
+    PsgTurnRings(base, player);
+    PsgNoteGun(base, player);
+    DartNoteGun(base, player);
+  }
   const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
   const float clock = pd::dart::g_clock60;
   for (const auto& [owner, o] : ps::g_orbs) {
