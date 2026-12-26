@@ -280,6 +280,26 @@ gun tex_0D90.hdr
 gun tex_0D91.bin
 gun tex_0D91.hdr
 
+# The Pulsar: made from scratch, with its effects and its orbs' skins (make_pulsar.py)
+gun file_02B4.bin
+gun file_02B5.bin
+gun file_02B6.bin
+gun file_02B7.bin
+gun tex_0D98.bin
+gun tex_0D98.hdr
+gun tex_0D99.bin
+gun tex_0D99.hdr
+gun tex_0D9A.bin
+gun tex_0D9A.hdr
+gun tex_0D9B.bin
+gun tex_0D9B.hdr
+gun tex_0D9C.bin
+gun tex_0D9C.hdr
+gun tex_0D9E.bin
+gun tex_0D9E.hdr
+gun tex_0D9F.bin
+gun tex_0D9F.hdr
+
 # Custom maps: they take free stage slots in folder order, so keep this order.
 map atrium
 map spires

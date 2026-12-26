@@ -99,16 +99,16 @@ Its plan is written and leaves numbers for this weapon. I take them, except the 
 
 ## The model
 
-**A compact dataDyne launcher on the RC-P120's skeleton.** The RC-P120's long magazine lies on top, facing the player. Ours becomes the centrepiece: a **glass tube holding four glowing orbs**.
+**A compact dataDyne launcher on the RC-P120's skeleton.** Its centrepiece is a **glass tube with four glowing orbs**, on the gun's left, in the player's view.
 
-- **It explains the weapon:** the orbs are yellow or green with the function, and one goes out with each shot.
-- **Body:** dark gunmetal and brushed steel, clean bevels, thin edges of light, a wide short muzzle an orb would fit through, and a small dataDyne-style marking. My references in the game are the SuperDragon and the Devastator.
-- **Reload:** the left hand takes the whole tube off and puts a full one on, with the RC-P120's own animation.
-- **The orb in the world:** a small dark metal ball with glowing seams and a soft halo, in its function's colour.
-- **In other players' hands** the tube has one neutral colour: the third-person model can't change with the function.
-- **Lessons from earlier guns:** shape first, checked from the player's view and in the reload's key frames; darker and simpler beats more detail; no flat colours; low shine. At least two texture rounds, compared in the game with the SuperDragon.
-
-**The uncertain part is the orbs changing colour and going out.** I try separate gun parts that are shown or hidden. If that fails, I draw lights over the tube, as the PSG and the Arclight do.
+- **It explains the weapon:** the orbs are yellow or green with the function, and there is one less after each shot.
+- **Body:** black gunmetal and brushed steel, a low faceted housing, a short fat barrel with three coil rings, as wide as an orb, and a small dataDyne-style marking.
+- **Why the tube isn't in the stock:** in this version of the game the RC-P120's magazine is a clip under the stock (joint 39), and the player never sees the gun further back than about z = -11. So the hand holds a block there, and an arm carries the tube forward along the left side.
+- **Reload** (logged frame by frame): the magazine drops straight down and swings away; the new one (joint 40) comes straight up. The tube stays left of the body, so nothing is in its way. The old magazine is back in place while the hand still pushes the new one in, so the code hides it until then (`PulsarPoseGun`).
+- **The orbs in the tube are drawn by the game code** (`PdPulsarGunRender`), with the same ball and skin as the orbs in the world. The RC-P120 has no part for each round, as the Devastator has.
+- **The orb in the world:** a dark metal ball with glowing seams and a soft halo, in its function's colour.
+- **In other players' hands** the orbs in the tube are part of the model, with pale seams: a third-person model can't change with the function.
+- **Lessons from earlier guns:** shape first, checked from the player's view and in the reload's key frames; darker and simpler beats more detail; no flat colours; low shine.
 
 ## Steps
 

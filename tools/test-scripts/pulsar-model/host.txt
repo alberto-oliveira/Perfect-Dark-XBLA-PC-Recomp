@@ -1,0 +1,97 @@
+# Scenario "pulsar-model" (the gun's model): 2 copies, no simulants, -ExtraArgs pd_file_override. The Atrium's courtyard.
+# Read the pictures model-*.png: (1) in the hands, both functions, (2) the tube from 4 orbs to 1 and a shot's
+# light, (3) the reload, (4) other hands, (5) beside the SuperDragon, whose look ours is measured by.
+cvar pd_pulsar_blast 0
+cvar pd_pulsar_shard_damage 0
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x3A # the Atrium
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4000
+signal inmatch
+waitsignal placed {clients} 60
+tp -600 50 -900 225
+give 0x4E
+equip 0x4E
+wait 2500
+log pulsar-model: (1) in the hands
+look 0 0
+wait 500
+shot model-hand-timed
+btn rb
+wait 900
+btn rb
+wait 900
+shot model-hand-a
+btn rb
+wait 900
+shot model-hand-b
+log pulsar-model: (2) the tube empties
+trig 0 255 100
+wait 40
+shot model-shot-1
+wait 60
+shot model-shot-2
+wait 1000
+shot model-three
+trig 0 255 100
+wait 1200
+shot model-two
+trig 0 255 100
+wait 1200
+shot model-one
+log pulsar-model: (3) the reload
+trig 0 255 100
+wait 900
+shot model-reload-01
+wait 160
+shot model-reload-02
+wait 160
+shot model-reload-03
+wait 160
+shot model-reload-04
+wait 160
+shot model-reload-05
+wait 160
+shot model-reload-06
+wait 160
+shot model-reload-07
+wait 160
+shot model-reload-08
+wait 160
+shot model-reload-09
+wait 160
+shot model-reload-10
+wait 160
+shot model-reload-11
+wait 160
+shot model-reload-12
+wait 160
+shot model-reload-13
+wait 160
+shot model-reload-14
+wait 160
+wait 2000
+shot model-reloaded
+log pulsar-model: (4) in other hands
+signal show
+waitsignal shown 1 60
+wait 500
+log pulsar-model: (5) the SuperDragon
+give 18
+equip 18
+wait 2500
+shot model-superdragon
+signal done
+log pulsar-model: END

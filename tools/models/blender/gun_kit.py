@@ -366,7 +366,7 @@ def place_lamps(g, colour, power):
 
 # ---- The steps every gun goes through ----------------------------------------------------------------
 
-def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, tp_at, tp_ratio=0.6, spare=(), hidden=(), pose=None, fine=False, tp_pose=None, eye=None, lamps=None):
+def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, tp_at, tp_ratio=0.6, spare=(), hidden=(), pose=None, fine=False, tp_pose=None, eye=None, lamps=None, tp_only=()):
     """Makes <name>_fp.glb, <name>_tp.glb and <name>.png in the out folder.
     build(high) -> the Gun; slot = 'tex_XXXX'; joints = the object name of each part that is not on
     the body (g0_bone33); shine = how strongly a part mirrors; detail = how much texture it gets;
@@ -377,7 +377,8 @@ def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, t
     tp_pose(part, obj) = pose, for the third person's model; eye = where the player's eye is, for one more
     picture; it can go on with how many degrees high the view is and how many it looks down (measured
     on screenshots: the Reaper 74.5 and 4.8, the Devastator 60 and 0); lamps = the colour and power of the
-    lamps that `lamp` asks for."""
+    lamps that `lamp` asks for; tp_only = parts only the third person has (what the game code draws on the
+    gun in the hands)."""
     os.makedirs(OUT, exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     if '--shape' in ARGS:       # a quick look at the shape: no texture
@@ -431,7 +432,8 @@ def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, t
     bpy.data.objects.remove(tp)
 
     by_joint = {}
-    for part, o in low.items(): by_joint.setdefault(joints.get(part, 'g0_bone33'), []).append(o)
+    for part, o in low.items():
+        if part not in tp_only: by_joint.setdefault(joints.get(part, 'g0_bone33'), []).append(o)
     kit.export([join(parts, joint) for joint, parts in by_joint.items()], os.path.join(OUT, f'{name}_fp.glb'))
 
 
