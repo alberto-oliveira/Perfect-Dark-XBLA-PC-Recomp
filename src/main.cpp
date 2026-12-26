@@ -12191,7 +12191,7 @@ pd::psg::Order PdPsgBotOrder(PPCContext& ctx, uint8_t* base, int n) {
   const float to_target = b.target >= 0 ? PsgAway(base, b.target, o.at, o.at) : 1.0e6f;
   if (o.state == ps::kOut) return b.collapses && to_target < 90.0f ? ps::kStopIt : ps::kNothing;
   if (o.state != ps::kStopped) return ps::kNothing;
-  const bool clear = PsgAway(base, n, o.at, o.at) > float(ps::g_rules.pull_radius);
+  const bool clear = PsgAway(base, n, o.at, o.at) > float(ps::g_rules.pull_radius) * 0.85f;
   if (b.collapses && clear && to_target < float(ps::g_rules.burst_radius)) return ps::kCollapseIt;
   return o.state60 > 40.0f ? ps::kCallIt : ps::kNothing;
 }
