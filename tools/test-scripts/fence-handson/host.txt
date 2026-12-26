@@ -2,10 +2,10 @@
 # Start it with -ExtraArgs pd_file_override. Felicity; the Thunder Fence lies around too.
 # Everyone gets the Thunder Fence, in a normal match with 2 NormalSims.
 # Before reading anything: fire both functions and see whether they explain themselves. Then:
-#   1. As the other player: do you see a fence in time? Does being stopped feel solid, not jerky?
-#   2. Is a closed doorway too strong? Do three hits on a node feel right?
-#   3. Overload: do the jumps read well, and is it worth losing the nodes?
-#   4. The model: in the hands, the carousel, the reload, in the other player's hands, on the ground.
+#   1. As the other player: do you see a beam in time? Does being stopped feel solid, not jerky?
+#   2. Is a closed doorway too strong? Do three hits on an emitter feel right? Does a fourth shot blow up the others?
+#   3. Overload: do the jumps read well, and is it worth losing the emitters?
+#   4. The model: in the hands, the magazine, the reload, in the other player's hands, on the ground.
 #   5. The sounds.
 pick 825FA258             # Game Settings
 waitmenu 825F9FA4

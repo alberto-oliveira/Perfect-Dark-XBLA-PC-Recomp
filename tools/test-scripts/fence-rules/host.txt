@@ -6,7 +6,8 @@ waitplayers {players} 120
 waitsignal ready {clients} 120
 cvar pd_fence_stops 1
 cvar pd_fence_reach 650
-cvar pd_fence_height 210
+cvar pd_fence_blast 1.25
+cvar pd_fence_blast_reach 140
 cvar pd_fence_touch 1.75
 cvar pd_fence_touch_every 0.8
 cvar pd_fence_push 7

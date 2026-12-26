@@ -6,7 +6,7 @@
 #
 # blender/fence_model.py makes it and bakes its texture; glb2xbla.py turns it into files 0x2CC-0x2CF on
 # the Devastator's skeletons (first person 0x389, third person 0x35C). Its texture is slot 0xD90 (like
-# the Shotgun's 0x15C9: 1024 x 1024). Slot 0xD91 is the skin of the nodes in the world, which the game
+# the Shotgun's 0x15C9: 1024 x 1024). Slot 0xD91 is the skin of the mines in the world, which the game
 # code turns on a lathe itself (src/main.cpp FenceNodeShape).
 #
 # Files whose names start with tex_ and file_ go into the override folder
@@ -22,23 +22,31 @@ from recolour import read_png, write_png  # noqa: E402
 
 GUN_SLOT, GUN_DONOR = 0xD90, 0x15C9
 NODE_SLOT, NODE_DONOR = 0xD91, 0x000A
-# Along a node, from the wall to its tip: where each material starts (src/pd_fence.h kNodeShape).
-NODE = ((0.0, (0.80, 0.80, 0.84)), (0.20, (0.66, 0.09, 0.06)), (0.72, (1.00, 0.72, 0.30)), (0.84, (0.62, 0.86, 1.0)))
+# Down the mine's skin (src/pd_fence.h kNodeShape says how far down each of its rings is): where each
+# material starts, its colour, and whether light and shade play on it.
+NODE = ((0.0, (0.17, 0.18, 0.21), True), (0.30, (0.52, 0.54, 0.60), True), (0.55, (0.92, 0.97, 1.0), False),
+        (0.65, (0.34, 0.36, 0.41), True), (0.90, (0.95, 0.99, 1.0), False))
 FP = dict(glb='fence_fp.glb', n64=0x389, mesh=0x9DD, new_n64=0x2CC, new_mesh=0x2CD)
 TP = dict(glb='fence_tp.glb', n64=0x35C, mesh=0x836, new_n64=0x2CE, new_mesh=0x2CF)
 
 
 def node_skin():
-    """Down the picture: along the node. Across: round it, with the light and shade of a round thing."""
+    """A mine: down the picture from its rim over its lid and lamp up the antenna; across: round it."""
     v, u = np.mgrid[0:128, 0:128] / 127.0
     out = np.ones((128, 128, 4))
-    shade = 0.62 + 0.38 * np.cos((u - 0.35) * 6.2832) ** 2
-    shine = np.exp(-((u - 0.35) / 0.045) ** 2) * 0.55 + np.exp(-((u - 0.85) / 0.03) ** 2) * 0.25
-    for start, colour in NODE:
+    # Bands of light, as on polished metal: two strong ones and thin ones between them.
+    turn = u * 6.2832
+    gloss = 0.55 + 0.45 * np.cos(turn * 2 - 0.8) + 0.9 * np.exp(-((u - 0.30) / 0.03) ** 2) + 0.6 * np.exp(-((u - 0.80) / 0.02) ** 2)
+    for start, colour, metal in NODE:
         here = v >= start
-        for c in range(3): out[..., c][here] = (np.array(colour)[c] * (shade if start < 0.8 else 1.0) + (shine if start < 0.8 else 0.0))[here] if start < 0.8 else colour[c]
-    for start, _ in NODE[1:]: out[..., :3] *= (1 - 0.75 * np.exp(-((v - start) / 0.012) ** 2))[..., None]     # dark joints
-    return out
+        for c in range(3): out[..., c][here] = (colour[c] * (0.45 + 0.75 * gloss) if metal else np.full_like(u, colour[c]))[here]
+    # White marks round the rim, and three dark slots in the lid.
+    marks = (np.abs(v - 0.14) < 0.035) & ((u * 6 % 1.0) < 0.30)
+    out[..., :3][marks] = (0.86, 0.88, 0.92)
+    slots = (v > 0.36) & (v < 0.49) & ((u * 3 % 1.0) < 0.16)
+    out[..., :3][slots] = (0.03, 0.03, 0.04)
+    for start, _, _ in NODE[1:]: out[..., :3] *= (1 - 0.85 * np.exp(-((v - start) / 0.014) ** 2))[..., None]     # dark joints
+    return np.clip(out, 0, 1)
 
 
 def make_model(work, out, blender, quick, bake):

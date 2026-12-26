@@ -1,7 +1,7 @@
 # Scenario "fence-nodes" (nodes that stick, join and break; src/pd_fence.h): 2 copies, no simulants, Spires' roof.
 # Both logs must show the same nodes and fences.
 #   (1) two nodes into the floor: one fence.
-#   (2) three more: at most 4 stay, the oldest burns out.
+#   (2) a third: a triangle; a reload; a fourth: the three before it blow up, and only it stays.
 #   (3) a node shot three times (the aim it was fired with hits it again): it goes, with its fences.
 #   (4) the client's two nodes: a fence that stops the host; the client shoots one.
 #   (5) the rest run out of life (6 s here).
@@ -41,17 +41,19 @@ wait 1500
 look 180 -15
 wait 500
 shot fence
-log fence-nodes: (2) three more
-look 170 -40
+log fence-nodes: (2) a third, then a fourth
+look 180 -40
 trig 0 255 100
-wait 1200
-look 190 -40
+wait 1000
+shot three
 trig 0 255 100
-wait 1200
+wait 3800
 look 180 -30
 trig 0 255 100
+wait 60
+shot fourth-1
+shot fourth-2
 wait 1500
-shot five
 log fence-nodes: (3) shoot the last one
 give 2
 equip 2

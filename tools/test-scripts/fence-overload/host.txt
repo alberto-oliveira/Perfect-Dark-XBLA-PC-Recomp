@@ -3,8 +3,12 @@
 #   (2)-(5) the client stands next to a simulant and gets the discharge at their feet: it must jump on to
 #   the simulant, each jump 35% weaker; from (4) on up to 3000 units, so to the other one too.
 #   (6) two nodes round the client's place: a fence, then the overload along it.
-# Read the "struck" and "hurts" lines (damage 2 here, so that nobody dies).
+# Read the "struck" and "hurts" lines (damage 1 and a clip of 8 here, so that nobody dies and there is no reload).
 cvar pd_temp_fence_log true
+cvar pd_fence_overload 1
+cvar pd_fence_touch 0.1
+cvar pd_fence_clip 8
+cvar pd_fence_max_ammo 24
 pick 825FA258             # Game Settings
 waitmenu 825F9FA4
 pick 58B9                 # Advanced Setup
@@ -48,8 +52,6 @@ trig 0 255 100
 wait 150
 shot discharge
 wait 1000
-cvar pd_fence_overload 2
-cvar pd_fence_touch 0.1
 wait 700
 log fence-overload: (2) the client next to a simulant
 signal round1
@@ -112,6 +114,18 @@ trig 0 255 100
 wait 80
 shot strike-5
 wait 1500
+log fence-overload: (7) on a wall
+btn rb
+wait 500
+look 90 4
+trig 0 255 100
+wait 900
+look 60 4
+trig 0 255 100
+wait 1200
+look 75 0
+wait 300
+shot walls
 bots end
 signal done
 log fence-overload: END

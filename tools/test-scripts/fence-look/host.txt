@@ -28,13 +28,13 @@ wait 2500
 look 180 0
 wait 400
 shot idle
-look 160 -25
+look 165 -20
 trig 0 255 100
 wait 40
 shot fired
 wait 900
 shot one-node
-look 200 -25
+look 195 -20
 wait 500
 shot preview
 trig 0 255 100
@@ -49,37 +49,10 @@ wait 500
 shot node-close
 tp 0 2050 1440 180
 wait 500
-btn rb
-wait 800
-look 180 -12
-wait 300
+look 180 -25
 trig 0 255 100
-shot overload-1
-shot overload-2
-shot overload-3
-wait 1000
-btn rb
-wait 700
-log fence-look: empty the carousel
-look 150 -30
-trig 0 255 100
-wait 900
-look 170 -30
-trig 0 255 100
-wait 900
-look 190 -30
-trig 0 255 100
-wait 900
-shot three-left
-look 210 -30
-trig 0 255 100
-wait 900
-look 180 -40
-trig 0 255 100
-wait 900
-shot one-left
-trig 0 255 100
-wait 150
+wait 60
+shot emptied
 shot reload-1
 wait 60
 shot reload-2
@@ -116,11 +89,25 @@ shot reload-17
 wait 60
 shot reload-18
 wait 60
-shot reload-19
-wait 60
-shot reload-20
-wait 60
+wait 1200
+look 180 -10
+wait 300
+shot three
+btn rb
+wait 800
+trig 0 255 60
+shot overload-1
+shot overload-2
+shot overload-3
+shot overload-4
+shot overload-5
+wait 1000
+btn rb
+wait 700
+look 180 -25
+trig 0 255 100
 wait 900
+look 180 -10
 shot reloaded
 log fence-look: seen by the client
 signal look-front

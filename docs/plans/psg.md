@@ -13,6 +13,9 @@ We designed these two together (2026-12-26), from your concepts (Black Hole, Cha
 
 ---
 
+> Changed after the first hands-on (2026-12-26): the PSG's gyroscope is now two prongs with the black hole
+> between them, and the flying orb leaves a trail; for the fence see `thunder-fence.md`.
+
 ## Weapon 1: the PSG
 
 | | Rule | Default (host setting) |
