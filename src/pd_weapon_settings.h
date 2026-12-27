@@ -449,7 +449,7 @@ inline const std::vector<Section>& Sections() {
            {"pd_pulsar_touch", "The damage of an orb that bounces off someone (8 = full health).", true, {"Orb: touch damage", 0, 20, 0.25, ""}},
            {"pd_pulsar_shootable", "true = any shot that hits an orb sets it off.", true, {"Orb: can be shot"}},
            {"pd_pulsar_fuse", "A Timed orb goes off this long after the shot, seconds.", true, {"Timed: fuse", 0.2, 30, 0.1, "s"}},
-           {"pd_pulsar_sensor", "A floating Proximity orb goes off when an enemy is this near, units.", true, {"Proximity: reach", 20, 2000, 10, ""}},
+           {"pd_pulsar_sensor", "A floating Proximity orb goes off when an enemy or its owner is this near, units.", true, {"Proximity: reach", 20, 2000, 10, ""}},
            {"pd_pulsar_delay", "How long after it noticed them, seconds.", true, {"Proximity: delay", 0, 5, 0.05, "s"}},
            {"pd_pulsar_most", "The most Proximity orbs one player has out; one more sets off the oldest.", true, {"Proximity: most out", 1, 12, 1, ""}},
            {"pd_pulsar_shards", "How many shards an orb bursts into.", true, {"Shards", 0, 48, 1, ""}},

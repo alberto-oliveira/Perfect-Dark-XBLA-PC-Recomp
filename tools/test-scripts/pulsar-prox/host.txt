@@ -1,5 +1,6 @@
 # Scenario "pulsar-prox" (Proximity orbs): 3 copies, no simulants, -ExtraArgs pd_file_override. The Atrium's courtyard.
-#   (1) the owner stands beside one: nothing. Client 1 comes near: it goes off 0.3 s after it noticed them.
+#   (1) the owner stands beside one: it goes off once it floats, 0.3 s after it noticed them. The next one
+#       floats alone until client 1 comes near.
 #   (2) a 4th orb sets off the oldest.
 #   (3) the host shoots their own orb; client 2 shoots one of the host's: they go off, the owner's.
 #   (4) the host dies: their orbs stay, and one still goes off for client 1.
@@ -34,6 +35,10 @@ btn rb
 wait 1000
 log pulsar-prox: (1) the owner beside it
 cvar pd_temp_pulsar_at -500,60,-900
+trig 0 255 100
+wait 2500
+tp -600 50 -900 225     # (the burst pushed the host away)
+cvar pd_temp_pulsar_at -200,60,-900
 trig 0 255 100
 wait 3500
 shot prox-floats

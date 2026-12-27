@@ -4,7 +4,8 @@
 // air. When it goes off there is a small, weak explosion, and laser shards fly out in every
 // direction: the Shredder's shards (pd_shredder.h), in this weapon's colours.
 //   - 1st function, Timed (yellow): goes off by itself, a moment after the shot.
-//   - 2nd function, Proximity (green): once it floats, goes off when an enemy comes near. It has no
+//   - 2nd function, Proximity (green): once it floats, goes off when somebody comes near: an enemy,
+//     or whoever fired it, as a proximity mine does (their teammates are safe). It has no
 //     time limit, but an owner can only have a few out: one more sets off the oldest.
 //   - Any shot that hits an orb sets it off. The kills are its owner's, whoever shot it.
 //
@@ -57,14 +58,14 @@ struct Rules {
   int speed = 1500;          // how fast an orb is launched, units a second
   float floats = 1.0f;       // it loses its weight after this long, seconds
   float fuse = 2.5f;         // a Timed orb goes off after this long
-  int sensor = 200;          // a Proximity orb goes off when an enemy is this near, units
+  int sensor = 200;          // a Proximity orb goes off when somebody is this near, units
   float delay = 0.3f;        // this long after it noticed them, seconds
   int most = 3;              // the most Proximity orbs one player has out
   int shootable = 1;         // 1 = any shot sets an orb off
   int shards = 16;
   float shard_damage = 1.0f; // each shard's, before its first bounce (full health = 8)
   int shard_loss = 35;       // what each bounce takes away, % of what was left
-  int shard_bounces = 5;
+  int shard_bounces = 3;
   float blast = 1.0f;        // the explosion's damage
   int blast_reach = 150;     // and how far it reaches
   float touch = 0.5f;        // the damage of an orb that bounces off someone
@@ -297,7 +298,29 @@ inline std::vector<Shot> g_shots;
 constexpr uint32_t kColour[2] = {0xFFC21A, 0x35FF5A};  // the lights of each function
 constexpr uint32_t kTexBolt[2] = {0xD98, 0xD99}, kTexRing[2] = {0xD9A, 0xD9B};  // tools/models/make_pulsar.py
 constexpr uint32_t kTexSkin[2] = {0xD9E, 0xD9F};       // the ball itself
-constexpr float kBall = 10.0f;                         // how big it is drawn (kRadius keeps it clear of walls)
+constexpr float kBall = 11.0f;                         // how big it is drawn (kRadius keeps it clear of walls)
+
+// The orb is made like a naval mine: twelve pentagonal metal plates round a ball of light, which shows
+// through the gaps between them, and a stud on the middle of each plate. All sizes for a ball of size 1.
+constexpr float kCore = 0.86f;        // the ball of light
+constexpr float kPlateFoot = 0.84f;   // a plate reaches from here
+constexpr float kPlateEdge = 0.96f;   // to here, where its edge is cut off at a slant
+constexpr float kPlateTop = 1.0f;
+constexpr float kPlateWide = 0.79f;   // 1 = the plates touch each other
+constexpr float kStudWide = 0.17f, kStudTop = 0.11f, kStudHigh = 1.24f;
+// Where things are in the skin (make_pulsar.py orb_skin): the middle of each quarter.
+constexpr float kSkinMetal[2] = {0.25f, 0.25f}, kSkinCore[2] = {0.75f, 0.25f}, kSkinStud[2] = {0.75f, 0.75f};
+constexpr float kSkinHalf = 0.22f;    // from there to the quarter's edge
+constexpr float kSkinWall = 0.25f, kSkinWallFoot = 0.52f, kSkinWallEdge = 0.98f;  // a plate's side: lit at its foot
+
+// The middles of the twelve plates: the corners of an icosahedron.
+inline Vec PlateMiddle(int i) {
+  constexpr float a = 0.5257311f, b = 0.8506508f;
+  const float s = i & 1 ? -a : a, t = i & 2 ? -b : b;
+  if (i < 4) return {s, t, 0.0f};
+  if (i < 8) return {0.0f, s, t};
+  return {t, 0.0f, s};
+}
 
 // How bright an orb's light is now, 0 to 1. It beats: a Timed orb's faster and faster until it goes off,
 // a Proximity orb's calmly until it has noticed somebody.
@@ -323,9 +346,12 @@ inline float g_kick60 = 0.0f;  // after a shot
 constexpr uint32_t kTexGun = 0xD9C;
 constexpr pl::Vec kBodyOrigin{0.0f, -0.5f, -3.1f}, kTubeOrigin{0.0f, 3.7f, -21.8f}, kSpareOrigin{20.4f, 3.7f, -21.8f};
 constexpr int kSeats = 4;
-constexpr float kTubeOut = 6.1f, kTubeHigh = 5.4f, kOrbsAt[kSeats] = {9.6f, 5.1f, 0.6f, -3.9f}, kOrbInTube = 2.05f;
+constexpr float kTubeOut = 6.1f, kTubeHigh = 5.4f, kOrbsAt[kSeats] = {9.6f, 5.1f, 0.6f, -3.9f}, kOrbInTube = 1.95f;
 constexpr float kGlassFrom = -6.0f, kGlassTo = 11.8f;
 constexpr float kBarrelHigh = 2.6f, kCoilsAt[3] = {12.3f, 16.5f, 20.7f};
+// The housing's lights: four panes on its top, and a line along its left edge.
+constexpr float kPanesFrom = -5.4f, kPaneStep = 1.5f, kPaneLong = 0.7f, kPanesHigh = 7.82f;
+constexpr pl::Vec kEdgeLine[3] = {{2.62f, 6.83f, -11.2f}, {2.65f, 6.95f, -7.0f}, {2.60f, 7.10f, 0.8f}};
 inline float g_slide = 0.0f;  // how far the orbs in the tube still have to move up
 inline bool g_full = false;   // in a reload, once the new magazine is in the hand
 

@@ -13911,13 +13911,13 @@ REXCVAR_DEFINE_DOUBLE(pd_pulsar_floats, 1.0, "PerfectDark", "Pulsar: how long an
 REXCVAR_DEFINE_DOUBLE(pd_pulsar_touch, 0.5, "PerfectDark", "Pulsar: the damage of an orb that bounces off someone (8 = full health)");
 REXCVAR_DEFINE_BOOL(pd_pulsar_shootable, true, "PerfectDark", "Pulsar: any shot that hits an orb sets it off");
 REXCVAR_DEFINE_DOUBLE(pd_pulsar_fuse, 2.5, "PerfectDark", "Pulsar: a Timed orb goes off this long after the shot, seconds");
-REXCVAR_DEFINE_INT32(pd_pulsar_sensor, 200, "PerfectDark", "Pulsar: a floating Proximity orb goes off when an enemy is this near, units");
+REXCVAR_DEFINE_INT32(pd_pulsar_sensor, 200, "PerfectDark", "Pulsar: a floating Proximity orb goes off when an enemy or its owner is this near, units");
 REXCVAR_DEFINE_DOUBLE(pd_pulsar_delay, 0.3, "PerfectDark", "Pulsar: how long after it noticed them, seconds");
 REXCVAR_DEFINE_INT32(pd_pulsar_most, 3, "PerfectDark", "Pulsar: the most Proximity orbs one player has out; one more sets off the oldest");
 REXCVAR_DEFINE_INT32(pd_pulsar_shards, 16, "PerfectDark", "Pulsar: how many shards an orb bursts into");
 REXCVAR_DEFINE_DOUBLE(pd_pulsar_shard_damage, 1.0, "PerfectDark", "Pulsar: each shard's damage before its first bounce (8 = full health)");
 REXCVAR_DEFINE_INT32(pd_pulsar_shard_loss, 35, "PerfectDark", "Pulsar: the damage each bounce takes from a shard, % of what was left");
-REXCVAR_DEFINE_INT32(pd_pulsar_shard_bounces, 5, "PerfectDark", "Pulsar: how many times a shard bounces");
+REXCVAR_DEFINE_INT32(pd_pulsar_shard_bounces, 3, "PerfectDark", "Pulsar: how many times a shard bounces");
 REXCVAR_DEFINE_DOUBLE(pd_pulsar_blast, 1.0, "PerfectDark", "Pulsar: the explosion's damage (8 = full health)");
 REXCVAR_DEFINE_INT32(pd_pulsar_blast_reach, 150, "PerfectDark", "Pulsar: how far the explosion reaches, units");
 REXCVAR_DEFINE_DOUBLE(pd_pulsar_wait, 0.8, "PerfectDark", "Pulsar: the time between two shots, seconds");
@@ -14275,8 +14275,9 @@ void PdPulsarDecide(PPCContext& ctx, uint8_t* base, pd::pulsar::Orb& o, rico::Ve
   for (int n = 0; n < 16; ++n) {
     const std::string who = PdGeminiName(base, n);
     pd::player::Vec chest;
-    if (who == o.owner || PsgAway(base, n, PulsarGuest(o.at), PulsarGuest(o.at)) > float(pu::g_rules.sensor) || !PdGeminiChest(base, who, &chest)) continue;
-    if (!SimsEnemies(ctx, base, ctx.r1.u32 - 0x400, PdGeminiChr(base, o.owner), PdGeminiChr(base, who))) continue;
+    if (PsgAway(base, n, PulsarGuest(o.at), PulsarGuest(o.at)) > float(pu::g_rules.sensor) || !PdGeminiChest(base, who, &chest)) continue;
+    // Its owner too, as with a proximity mine, but not their teammates.
+    if (who != o.owner && !SimsEnemies(ctx, base, ctx.r1.u32 - 0x400, PdGeminiChr(base, o.owner), PdGeminiChr(base, who))) continue;
     if (PdDartWall(ctx, base, PulsarGuest(o.at), chest)) continue;
     o.triggered60 = o.age60;
     PdPulsarTell(ctx, base, pu::kNoticed, o, who);
@@ -14383,7 +14384,7 @@ void PdPulsarTick(PPCContext& ctx, uint8_t* base) {
 
 namespace {
 // The orbs' skins, one for each function (0: not in the override folder).
-uint32_t PulsarSkin(uint8_t* base, uint8_t function) {
+uint32_t PulsarSkin(PPCContext& ctx, uint8_t* base, uint8_t function) {
   namespace pl = pd::player;
   static uint32_t configs = 0;
   if (!configs) configs = rex::system::kernel_state()->memory()->SystemHeapAlloc(24);
@@ -14392,38 +14393,133 @@ uint32_t PulsarSkin(uint8_t* base, uint8_t function) {
   const uint32_t config = configs + function * 12u;
   std::memcpy(base + config, base + glow, 12);
   pl::StoreU32(base, config, number);
+  // Drawing with a texture doesn't load it: without this the orb gets whichever one was used last.
+  ShredWantTextures(ctx, base, {config, config, glow});
   return config;
 }
 
-// A ball of radius `size` with an orb's skin, its poles along `way`.
-std::vector<ShredQuad> PulsarBall(rico::Vec at, rico::Vec way, float size, rico::Vec camera) {
-  std::vector<LatheRing> rings;
-  for (int i = 0; i <= 8; ++i) {
-    const float a = float(i) / 8.0f * 3.1415927f;
-    rings.push_back({-std::cos(a) * size, std::sin(a) * size, 0.01f + 0.98f * float(i) / 8.0f});
+// The orb's shape (pd_pulsar.h, "naval mine") at `at`, `size` big, its axes along x, y and z. Its back is
+// drawn first and its front last, because these quads are drawn one over the other. `light`, 0 to 1:
+// how bright the light inside is. `simple`: without the plates' sides, for small or distant ones.
+uint32_t PulsarBall(PPCContext& ctx, uint8_t* base, uint32_t gdl, uint32_t skin, rico::Vec at, const rico::Vec (&axes)[3], float size, rico::Vec camera, float light, bool simple) {
+  namespace pu = pd::pulsar;
+  namespace sh = pd::shredder;
+  // The metal is a picture of a polished ball, lit from above. Each corner takes its place in it from
+  // where it faces as the camera sees it, so the shine stays where it is while the orb turns.
+  const rico::Vec ahead = sh::Unit(camera - at);
+  rico::Vec right, up;
+  sh::Across(ahead, &right, &up);
+  struct Corner {
+    rico::Vec at;
+    float s, t;
+  };
+  const auto metal = [&](rico::Vec place, rico::Vec facing, const float (&middle)[2]) {
+    facing = sh::Unit(facing);
+    return Corner{at + place * size, middle[0] + pu::kSkinHalf * rico::Dot(facing, right), middle[1] - pu::kSkinHalf * rico::Dot(facing, up)};
+  };
+  std::vector<ShredQuad> quads;
+  const auto add = [&](const Corner& a, const Corner& b, const Corner& c, const Corner& d, rico::Vec facing) {
+    if (rico::Dot(facing, camera - (a.at + b.at + c.at + d.at) * 0.25f) <= 0.0f) return;
+    ShredQuad q;
+    int k = 0;
+    for (const Corner* p : {&a, &b, &c, &d}) q.corner[k] = p->at, q.s[k] = p->s, q.t[k++] = p->t;
+    quads.push_back(q);
+  };
+
+  const auto plate = [&](rico::Vec n, rico::Vec towards) {
+    // Five corners round the middle `n`, the first one towards a corner that three plates share. On the
+    // ball itself they lie 37.4 degrees from the middle.
+    const rico::Vec u = sh::Unit(towards - n * rico::Dot(towards, n)), v = sh::Cross(n, u);
+    const auto out = [&](int i, float turn = 0.0f) {
+      const float a = (float(i) + turn) * 1.2566371f;
+      return u * std::cos(a) + v * std::sin(a);
+    };
+    const auto on_ball = [&](int i, float wide, float high) { return sh::Unit(n + out(i) * (0.7639f * wide)) * high; };
+    for (int i = 0; i < 5; ++i) {
+      const rico::Vec side = out(i, 0.5f);
+      const rico::Vec foot0 = on_ball(i, pu::kPlateWide, pu::kPlateFoot), foot1 = on_ball(i + 1, pu::kPlateWide, pu::kPlateFoot);
+      const rico::Vec edge0 = on_ball(i, pu::kPlateWide, pu::kPlateEdge), edge1 = on_ball(i + 1, pu::kPlateWide, pu::kPlateEdge);
+      const rico::Vec top0 = on_ball(i, pu::kPlateWide * 0.88f, pu::kPlateTop), top1 = on_ball(i + 1, pu::kPlateWide * 0.88f, pu::kPlateTop);
+      const auto wall = [&](rico::Vec p, float t) { return Corner{at + p * size, pu::kSkinWall, t}; };
+      if (!simple) add(wall(foot0, pu::kSkinWallFoot), wall(foot1, pu::kSkinWallFoot), wall(edge0, pu::kSkinWallEdge), wall(edge1, pu::kSkinWallEdge), side);
+      const rico::Vec slant0 = n + out(i) * 1.1f, slant1 = n + out(i + 1) * 1.1f;
+      add(metal(edge0, slant0, pu::kSkinMetal), metal(edge1, slant1, pu::kSkinMetal), metal(top0, slant0, pu::kSkinMetal), metal(top1, slant1, pu::kSkinMetal), n + side);
+    }
+    const auto top = [&](int i) { return metal(on_ball(i, pu::kPlateWide * 0.88f, pu::kPlateTop), n + out(i) * 0.75f, pu::kSkinMetal); };
+    const Corner middle = metal(n * pu::kPlateTop, n, pu::kSkinMetal);
+    // (A quad's corners are 0 1 / 2 3: two triangles that share the line 0-3.)
+    for (int i = 0; i < 5; i += 2) add(middle, i < 4 ? top(i + 2) : top(i + 1), top(i), top(i + 1), n);
+
+    // The stud.
+    const auto stud = [&](int i, float wide, float high) { return metal(n * high + out(i) * wide, out(i) + n * 0.35f, pu::kSkinStud); };
+    for (int i = 0; i < 5; ++i) {
+      add(stud(i, pu::kStudWide, 0.97f), stud(i + 1, pu::kStudWide, 0.97f), stud(i, pu::kStudTop, pu::kStudHigh), stud(i + 1, pu::kStudTop, pu::kStudHigh), out(i, 0.5f) + n * 0.2f);
+    }
+    const auto cap = [&](int i) { return metal(n * pu::kStudHigh + out(i) * pu::kStudTop, n + out(i) * 0.4f, pu::kSkinStud); };
+    add(cap(0), cap(3), cap(1), cap(2), n);
+    add(cap(0), cap(4), cap(3), cap(4), n);
+  };
+
+  std::vector<std::pair<float, int>> order;
+  rico::Vec middles[12];
+  for (int i = 0; i < 12; ++i) {
+    const rico::Vec m = pu::PlateMiddle(i);
+    middles[i] = axes[0] * m.x + axes[1] * m.y + axes[2] * m.z;
+    order.push_back({rico::Dot(middles[i], ahead), i});
   }
-  return LatheShape(rings, at, way, camera);
+  std::sort(order.begin(), order.end());
+  const auto plates = [&](bool front) {
+    quads.clear();
+    for (const auto& [facing_us, i] : order) {
+      if ((facing_us > 0.0f) != front) continue;
+      // Towards a corner of the plate: between two of its five neighbours, which touch each other.
+      int first = -1;
+      rico::Vec towards = middles[i];
+      for (int j = 0; j < 12; ++j) {
+        if (rico::Dot(middles[i], middles[j]) < 0.4f || j == i) continue;  // (neighbours: 0.447)
+        if (first < 0) {
+          first = j;
+        } else if (rico::Dot(middles[first], middles[j]) > 0.4f) {
+          towards = middles[first] + middles[j];
+          break;
+        }
+      }
+      plate(middles[i], towards);
+    }
+    gdl = DartDraw(ctx, base, gdl, skin, 0xFFFFFFFFu, quads);
+  };
+  plates(false);
+  ShredQuad core = DartBillboard(at, camera, size * pu::kCore, order[0].first);
+  for (int k = 0; k < 4; ++k) {
+    core.s[k] = pu::kSkinCore[0] + pu::kSkinHalf * (core.s[k] * 2.0f - 1.0f);
+    core.t[k] = pu::kSkinCore[1] + pu::kSkinHalf * (core.t[k] * 2.0f - 1.0f);
+  }
+  const uint32_t grey = uint32_t(255.0f * (0.55f + 0.45f * light));
+  gdl = DartDraw(ctx, base, gdl, skin, grey << 24 | grey << 16 | grey << 8 | 0xFFu, {core});
+  plates(true);
+  return gdl;
 }
 
-// An orb: a dark metal ball with glowing seams, in a halo that beats (Light in pd_pulsar.h).
+// An orb: light between metal plates, in a halo that beats (Light in pd_pulsar.h).
 uint32_t PulsarDrawOrb(PPCContext& ctx, uint8_t* base, uint32_t gdl, const DartTextures& lights, rico::Vec camera, const pd::pulsar::Orb& o, float clock) {
   namespace pu = pd::pulsar;
   const rico::Vec at = PulsarShown(o);
   const float light = pu::Light(o);
   const uint32_t rgb = pu::kColour[o.function];
-  // The halo lies behind the ball, a weaker one in front of it.
+  // The halo lies behind the ball, a faint one in front of it.
   gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(rgb, 0.45f + 0.55f * light), {DartBillboard(at, camera, 26.0f + 16.0f * light, clock * 0.02f)});
   const bool in_the_eye = o.age60 < 6 && rico::Length(at - camera) < 150.0f;  // just fired, it would fill the screen
-  if (const uint32_t skin = PulsarSkin(base, o.function); skin && !in_the_eye) {
+  if (const uint32_t skin = PulsarSkin(ctx, base, o.function); skin && !in_the_eye) {
     // It tumbles as it flies and turns slowly as it floats.
     const float flies60 = std::min(float(o.age60), pu::g_rules.floats * 60.0f), turn = flies60 * 0.18f + (float(o.age60) - flies60) * 0.02f;
     const float side = float(o.id % 63u) * 0.1f;
-    const rico::Vec way{std::sin(turn) * std::cos(side), std::cos(turn), std::sin(turn) * std::sin(side)};
-    gdl = DartDraw(ctx, base, gdl, skin, 0xFFFFFFFFu, PulsarBall(at, way, pu::kBall, camera));
+    rico::Vec axes[3] = {{}, {std::sin(turn) * std::cos(side), std::cos(turn), std::sin(turn) * std::sin(side)}, {-std::sin(side), 0.0f, std::cos(side)}};
+    axes[0] = pd::shredder::Cross(axes[1], axes[2]);
+    gdl = PulsarBall(ctx, base, gdl, skin, at, axes, pu::kBall, camera, light, rico::Length(at - camera) > 700.0f);
   } else {
     gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(0xFFFFFF, 0.9f), {DartBillboard(at, camera, 14.0f, clock * -0.05f)});
   }
-  return DartDraw(ctx, base, gdl, lights.spark, DartColour(rgb, 0.65f * light), {DartBillboard(at + pd::shredder::Unit(camera - at) * pu::kBall, camera, 20.0f)});
+  return DartDraw(ctx, base, gdl, lights.spark, DartColour(rgb, 0.05f + 0.13f * light), {DartBillboard(at + pd::shredder::Unit(camera - at) * pu::kBall, camera, 22.0f)});
 }
 }  // namespace
 
@@ -14537,7 +14633,7 @@ uint32_t PdPulsarGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   if (!lights.beam) return gdl;
   const uint32_t hand = player + pd::custom::kPlayerHands;
   const uint8_t function = base[hand + pd::psg::kHandFunction] & 1;
-  const uint32_t rgb = pu::kColour[function], skin = PulsarSkin(base, function);
+  const uint32_t rgb = pu::kColour[function], skin = PulsarSkin(ctx, base, function);
   const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
   const float clock = pd::dart::g_clock60, unit = pulsar_gun.unit;
   // A point of the mesh, on a joint that lies at `origin` in it.
@@ -14559,6 +14655,26 @@ uint32_t PdPulsarGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
     gdl = DartDraw(ctx, base, gdl, lights.beam, DartColour(rgb, 0.35f + 0.65f * flash), strips);
   }
 
+  // The housing's lights: the line along its edge, and the panes on its top. A shot runs through the panes
+  // towards the muzzle.
+  {
+    std::vector<rico::Vec> edge;
+    for (const pl::Vec& p : pu::kEdgeLine) edge.push_back(on_joint(pulsar_gun.body, pu::kBodyOrigin, p.x, p.y, p.z));
+    const float beat = 0.5f + 0.5f * std::sin(clock * 0.05f), shot = pu::g_kick60 / pu::kKick60;
+    std::vector<ShredQuad> glow, line;
+    DartStrip(edge, camera, unit * 0.45f, glow);
+    DartStrip(edge, camera, unit * 0.13f, line);
+    gdl = DartDraw(ctx, base, gdl, lights.beam, DartColour(rgb, 0.16f + 0.08f * beat + 0.4f * shot), glow);
+    gdl = DartDraw(ctx, base, gdl, lights.beam, DartColour(rgb, 0.75f + 0.25f * shot), line);
+    for (int k = 0; k < 4; ++k) {
+      const float flash = pu::g_kick60 > 0.0f ? std::max(0.0f, 1.0f - std::abs(since - 1.5f * float(k)) / 4.0f) : 0.0f;
+      const float z = pu::kPanesFrom + pu::kPaneStep * float(k);
+      std::vector<ShredQuad> pane;
+      DartStrip({on_joint(pulsar_gun.body, pu::kBodyOrigin, 0.0f, pu::kPanesHigh, z), on_joint(pulsar_gun.body, pu::kBodyOrigin, 0.0f, pu::kPanesHigh, z + pu::kPaneLong)}, camera, unit * 0.6f, pane);
+      gdl = DartDraw(ctx, base, gdl, lights.beam, DartColour(rgb, 0.55f + 0.45f * flash), pane);
+    }
+  }
+
   // The orbs in a tube, the furthest one first.
   const int loaded = int32_t(pl::LoadU32(base, hand + pd::psg::kHandLoadedAmmo));
   const int spares = int32_t(pl::LoadU32(base, player + pd::psg::kPlayerAmmoHeld + pu::kAmmoType * 4));
@@ -14574,9 +14690,10 @@ uint32_t PdPulsarGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
       const float light = 0.5f + 0.5f * std::sin(clock * 0.09f - float(s.k) * 0.8f);  // a slow wave along the tube
       gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(rgb, 0.35f + 0.25f * light), {DartBillboard(s.at, camera, unit * 3.6f)});
       const float a = clock * 0.02f + float(s.k) * 1.9f;
-      const rico::Vec way = pd::shredder::Unit(row[1] * std::cos(a) + row[0] * std::sin(a) + row[2] * 0.35f);
-      if (skin) gdl = DartDraw(ctx, base, gdl, skin, 0xFFFFFFFFu, PulsarBall(s.at, way, unit * pu::kOrbInTube, camera));
-      gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(rgb, 0.25f + 0.25f * light), {DartBillboard(s.at, camera, unit * 2.9f)});
+      const rico::Vec x = pd::shredder::Unit(row[0]), y = pd::shredder::Unit(row[1]), z = pd::shredder::Unit(row[2]);
+      const rico::Vec axes[3] = {x * std::cos(a) - y * std::sin(a), y * std::cos(a) + x * std::sin(a), z};
+      if (skin) gdl = PulsarBall(ctx, base, gdl, skin, s.at, axes, unit * pu::kOrbInTube, camera, light, true);
+      gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(rgb, 0.06f + 0.10f * light), {DartBillboard(s.at, camera, unit * 2.9f)});
     }
     // The glass: two reflections along it.
     for (const auto& [angle, wide, alpha] : {std::tuple{12.0f, 0.42f, 0.30f}, std::tuple{52.0f, 0.18f, 0.22f}}) {

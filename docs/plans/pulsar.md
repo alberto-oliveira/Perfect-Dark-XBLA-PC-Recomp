@@ -10,7 +10,7 @@ Your decisions: the body is the **RC-P120's**; an orb that hits someone in fligh
 
 | | 1st function: Timed (yellow) | 2nd function: Proximity (green) |
 |---|---|---|
-| Goes off | 2.5 s after the shot | When an enemy comes within 200 units, once it floats |
+| Goes off | 2.5 s after the shot | When an enemy or its owner comes within 200 units, once it floats |
 | Best at | Bouncing round a corner into a room | Holding a place, in the open air |
 
 **One orb's life**
@@ -22,8 +22,8 @@ Your decisions: the body is the **RC-P120's**; an orb that hits someone in fligh
 **Rules**
 - **The shards are the Shredder's:** same speed, damage, loss per bounce, sparks, sound and wave on the wall. They can hurt you too, as the Shredder's do.
 - **Any shot sets an orb off,** in both functions, whether it is yours or an enemy's. Kills always count for whoever fired the orb. Shards don't set off other orbs.
-- **At most 3 Proximity orbs per player.** A 4th sets off the oldest. They have no time limit: an orb floats until an enemy, a shot or a 4th orb sets it off.
-- Teammates and the owner don't trigger the sensor.
+- **At most 3 Proximity orbs per player.** A 4th sets off the oldest. They have no time limit: an orb floats until somebody near it, a shot or a 4th orb sets it off.
+- The owner triggers the sensor too, as with a proximity mine (user, first hands-on). Teammates don't.
 - If the owner dies, their orbs stay and still go off. If they leave the match, the orbs vanish.
 - **Simulants** use Timed only.
 
@@ -32,7 +32,7 @@ Your decisions: the body is the **RC-P120's**; an orb that hits someone in fligh
 | Setting | Start | Setting | Start |
 |---|---|---|---|
 | Launch speed | 1500 units a second | Shards | 16 |
-| Floats after | 1 s | Shard damage / loss / bounces | 1.0 / 35% / 5 (the Shredder's; full health = 8) |
+| Floats after | 1 s | Shard damage / loss / bounces | 1.0 / 35% / 3 (the Shredder's has 5 bounces; full health = 8) |
 | Timed fuse | 2.5 s | Blast damage / reach | about 1 / 150 |
 | Sensor reach / delay | 200 / 0.3 s | Damage of a bounce off someone | 0.5 |
 | Proximity orbs per player | 3 | Clip / carried / per pickup | 4 / 12 / 4 |
@@ -102,11 +102,13 @@ Its plan is written and leaves numbers for this weapon. I take them, except the 
 **A compact dataDyne launcher on the RC-P120's skeleton.** Its centrepiece is a **glass tube with four glowing orbs**, on the gun's left, in the player's view.
 
 - **It explains the weapon:** the orbs are yellow or green with the function, and there is one less after each shot.
-- **Body:** black gunmetal and brushed steel, a low faceted housing, a short fat barrel with three coil rings, as wide as an orb, and a small dataDyne-style marking.
+- **Body:** the RC-P120's colours (user, first hands-on: no more worn metal). Clean near-black and polished silver without a scratch, a low faceted housing with a slotted silver collar, a short fat barrel with three coil rings, as wide as an orb, and a small dataDyne-style marking.
 - **Why the tube isn't in the stock:** in this version of the game the RC-P120's magazine is a clip under the stock (joint 39), and the player never sees the gun further back than about z = -11. So the hand holds a block there, and an arm carries the tube forward along the left side.
 - **Reload** (logged frame by frame): the magazine drops straight down and swings away; the new one (joint 40) comes straight up. The tube stays left of the body, so nothing is in its way. The old magazine is back in place while the hand still pushes the new one in, so the code hides it until then (`PulsarPoseGun`).
-- **The orbs in the tube are drawn by the game code** (`PdPulsarGunRender`), with the same ball and skin as the orbs in the world. The RC-P120 has no part for each round, as the Devastator has.
-- **The orb in the world:** a dark metal ball with glowing seams and a soft halo, in its function's colour.
+- **The orbs in the tube are drawn by the game code** (`PdPulsarGunRender`), with the same shape and skin as the orbs in the world. The RC-P120 has no part for each round, as the Devastator has.
+- **Its lights** follow the function too: a line along the housing's edge, four panes on its top, an arc on each coil. The game code draws them.
+- **The orb** is built like a naval mine (user, first hands-on): twelve pentagonal polished plates round a ball of energy in its function's colour, which shows through the gaps, and a stud on each plate. `PulsarBall` draws the shape; `kPlate...` and `kStud...` in `pd_pulsar.h` are its sizes.
+- **Trap:** drawing with a texture doesn't load it. The first version never asked for the orb's skins (`ShredWantTextures`), so the orb showed whatever texture was used last.
 - **In other players' hands** the orbs in the tube are part of the model, with pale seams: a third-person model can't change with the function.
 - **Lessons from earlier guns:** shape first, checked from the player's view and in the reload's key frames; darker and simpler beats more detail; no flat colours; low shine.
 

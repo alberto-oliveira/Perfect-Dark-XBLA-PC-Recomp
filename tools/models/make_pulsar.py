@@ -17,7 +17,7 @@
 # The model: blender/pulsar_model.py makes it and bakes its texture, slot 0xD9C (like the Shotgun's 0x15C9:
 # 1024 x 1024); glb2xbla.py turns it into files 0x2B4-0x2B7 on the RC-P120's skeletons (first person 0x384,
 # third person 0x357).
-# The orb is a ball that the game code turns on a lathe (src/main.cpp PulsarDrawOrb).
+# The orb's shape is made by the game code (src/main.cpp PulsarBall).
 import argparse, os, shutil, subprocess
 
 import numpy as np
@@ -32,25 +32,37 @@ COLOURS = {
 }
 
 
-def orb_skin(light):
-    """The orb: down the picture from pole to pole, across it round the ball. Dark metal shells, a wide
-    glowing seam round the middle, a thin one near each pole, a lamp on the poles."""
-    v, u = np.mgrid[0:128, 0:128] / 127.0
-    # Bands of light, as on polished metal, and lighter towards one pole.
-    gloss = 0.55 + 0.35 * np.cos(u * 6.2832 * 2 - 0.8) + 0.8 * np.exp(-((u - 0.30) / 0.03) ** 2) + 0.5 * np.exp(-((u - 0.80) / 0.02) ** 2)
+def orb_skin(colours):
+    """The orb's skin (pd_pulsar.h kSkin...), a quarter for each thing:
+      top left      a polished dark ball, lit from above: the plates take their shine from it
+      top right     the ball of light inside
+      bottom left   a plate's side: lit by the light at its foot (the top), metal at its edge
+      bottom right  a brighter ball, for the studs"""
+    deep, light, white = (np.array(c) for c in colours)
+    y, x = (np.mgrid[0:64, 0:64] - 31.5) / (0.22 * 128)       # -1 to 1 over the ball
+    r = np.hypot(x, y)
+    up, side = -y, x
+    bump = lambda v, at, wide: np.exp(-((v - at) / wide) ** 2)
+
+    def ball(dark, bright, tint):
+        # A dark floor, a sharp horizon, a bright sky low over it, and a lamp up on the left.
+        tone = 0.35 + 0.65 * np.clip(up * 6 + 0.6, 0, 1) * np.clip(1.15 - 0.55 * up, 0, 1)
+        tone = tone + 1.3 * bump(up, 0.30 + 0.10 * side, 0.13) + 1.2 * bump(np.hypot(side + 0.38, up - 0.62), 0, 0.16)
+        c = np.array(dark) + (np.array(bright) - np.array(dark)) * np.clip(tone - 0.35, 0, 2)[..., None] / 2
+        # What lies away from us mirrors the orb's own light.
+        return c + deep * (np.clip(r - 0.70, 0, 0.5) * tint)[..., None]
+
+    angle = np.arctan2(y, x)
+    strands = 0.5 + 0.5 * np.sin(angle * 5 + 9 * r + 1.6 * np.sin(angle * 3 - 7 * r))
+    heat = np.clip(1.30 - 0.70 * r + 0.55 * (strands ** 3 - 0.3), 0, 1)[..., None]
+    core = np.where(heat < 0.5, deep + (light - deep) * heat * 2, light + (white - light) * (heat * 2 - 1))
     out = np.ones((128, 128, 4))
-    for c, base in enumerate((0.20, 0.21, 0.24)): out[..., c] = base * (0.45 + 0.75 * gloss) * (1.15 - 0.3 * v)
-    # Joints between the plates: six in each half, set off against each other.
-    for half, shift in ((v < 0.5, 0.0), (v >= 0.5, 0.5)):
-        joint = half & (np.abs((u * 6 + shift) % 1.0 - 0.5) < 0.045) & (v > 0.20) & (v < 0.80)
-        out[..., :3][joint] = (0.03, 0.03, 0.04)
-    # Each light sits in a dark groove; its middle is nearly white.
-    light = np.array(light)
-    for at, wide in ((0.5, 0.045), (0.20, 0.018), (0.80, 0.018), (0.0, 0.06), (1.0, 0.06)):
-        d = np.abs(v - at) / wide
-        out[..., :3][d < 1.7] = (0.03, 0.03, 0.04)
-        core = np.clip(1.2 - d, 0, 1)[..., None]
-        out[..., :3] = np.where((d < 1.0)[..., None], light + (1 - light) * core * 0.6, out[..., :3])
+    out[:64, :64, :3] = ball((0.045, 0.047, 0.055), (0.95, 0.97, 1.0), 0.9)
+    out[64:, 64:, :3] = ball((0.12, 0.12, 0.135), (1.0, 1.0, 1.0), 0.5)
+    out[:64, 64:, :3] = core
+    out[:64, 64:, 3] = np.clip((1.0 - r) * 14, 0, 1)
+    down = np.linspace(0, 1, 64)[:, None, None]
+    out[64:, :64, :3] = (light * (1 - down) + deep * down) * (1 - 0.85 * down) + np.array((0.07, 0.07, 0.08)) * down
     return np.clip(out, 0, 1)
 
 
@@ -58,7 +70,7 @@ def make_effects(work, out):
     for i, (name, colours) in enumerate(COLOURS.items()):
         shredder.DEEP, shredder.LIGHT, shredder.WHITE = (np.array(c) for c in colours)
         for slot, image, donor in ((0xD98 + i, shredder.comet(0.20, 0.15), 0x085A), (0xD9A + i, shredder.ring(), 0x000A),
-                                   (0xD9E + i, orb_skin(colours[0]), 0x000A)):
+                                   (0xD9E + i, orb_skin(colours), 0x000A)):
             png = os.path.join(work, f'pulsar_{slot:04X}.png')
             shredder.save(png, image)
             shredder.pack(slot, png, donor, out)

@@ -7,7 +7,7 @@ waitsignal inmatch 1 60
 tp 900 50 900 45
 signal placed-{copy}
 waitsignal come 1 90
-tp -450 50 -790 90
+tp -150 50 -790 90
 wait 1500
 tp 900 50 900 45
 waitsignal come2 1 90

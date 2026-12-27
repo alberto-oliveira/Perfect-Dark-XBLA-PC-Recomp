@@ -320,6 +320,18 @@ def polished(name, dark, colour, bright, edges, glare=0.75, rough=0.20, slope=No
     return n.done(n('BsdfPrincipled', {'Base Color': c, 'Roughness': rough, 'Metallic': 1.0, 'Normal': soft}))
 
 
+def clean(name, colour, rough, edges, metallic=1.0, shine=0.9):
+    """New metal without a scratch, as the RC-P120 has it: what it mirrors (shredder_model.py studio) runs
+    in soft bands over its rounded corners. `edges`: the thin line of light on its edges."""
+    n = sh.Nodes(name)
+    soft = n('Bevel', {'Radius': 0.55}, samples=12)
+    bend = n('VectorMath', {0: n('NewGeometry', out=1), 1: n('Bevel', {'Radius': 0.12}, samples=8)}, operation='DOT_PRODUCT', out=1)
+    corners = n.ramp(n('AmbientOcclusion', {'Distance': 1.2}, out=1, samples=12), 0.80, 0.25)
+    c = n.mix(n.math('MULTIPLY', n.ramp(n.math('SUBTRACT', 1.0, bend), 0.02, 0.10), shine), colour, edges)
+    c = n.mix(n.math('MULTIPLY', corners, 0.7), c, tuple(v * 0.2 for v in colour))
+    return n.done(n('BsdfPrincipled', {'Base Color': c, 'Roughness': rough, 'Metallic': metallic, 'Normal': soft}))
+
+
 def lit(name, deep, colour, core):
     """A lit pane (made by `glass`): deep at its rim, almost white where the lamp is behind it."""
     n = sh.Nodes(name)
