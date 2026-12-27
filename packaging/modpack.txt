@@ -280,7 +280,7 @@ gun tex_0D90.hdr
 gun tex_0D91.bin
 gun tex_0D91.hdr
 
-# The Pulsar: made from scratch, with its effects and its orbs' skins (make_pulsar.py)
+# The Pulsar DD-4E: made from scratch, with its effects and its orbs' skins (make_pulsar.py)
 gun file_02B4.bin
 gun file_02B5.bin
 gun file_02B6.bin

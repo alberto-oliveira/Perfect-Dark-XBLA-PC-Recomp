@@ -232,6 +232,10 @@ current menu, and the selected option of an open dropdown.
     its host.txt).
   - `fence-stop-handson`: no simulants, and a beam stops its owner too, to feel the blocking alone. (Don't
     open F8 in it: that would save the setting.)
+- The Pulsar DD-4E (0x4E, `src/pd_pulsar.h`; docs/plans/pulsar.md), with 3 copies and
+  `-ExtraArgs pd_file_override`, with make_pulsar.py's files installed:
+  - `pulsar-handson`: no simulants; everyone gets it, a Falcon 2 and a CMP150, and plays by hand (what to
+    look at is at the top of its host.txt).
 - Gemini (0x47, `src/pd_gemini.h`; docs/plans/gemini.md):
   - `gemini-handson` (3 copies, `-ExtraArgs pd_file_override`, with make_gemini.py's files
     installed): no simulants; everyone gets Gemini, a Falcon 2, a Phoenix and a Rocket
@@ -391,6 +395,9 @@ its debug code back: they are in `tools/debug-bank/psg-scenarios/`.
 
 The Arclight MKII's (nodes, blocking, the overload, pictures, simulants, host rules, and `duo-check` with
 the PSG) are in `tools/debug-bank/thunder-fence-scenarios/`.
+
+The Pulsar's (flight, bursts, the sensor, waiting orbs, pictures, simulants, host rules) need its debug
+code back: they are in `tools/debug-bank/pulsar-scenarios/`.
 
 The development scenarios of the 2026-12 looks of Chronos, the Stalker and the Phantom (models, the
 reload's capsule, the spirit, the charge light) used the removed test switches: they are in

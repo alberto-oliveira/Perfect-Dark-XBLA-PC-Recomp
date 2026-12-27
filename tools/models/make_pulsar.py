@@ -1,4 +1,4 @@
-# The Pulsar (weapon 0x4E, src/pd_pulsar.h): its textures and its model.
+# The Pulsar DD-4E (weapon 0x4E, src/pd_pulsar.h): its textures and its model.
 #
 #   python make_pulsar.py <work dir> [--blender <blender.exe>] [--quick] [--no-bake] [--install <override dir>]
 #

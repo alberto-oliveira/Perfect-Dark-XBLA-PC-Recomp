@@ -442,7 +442,7 @@ inline const std::vector<Section>& Sections() {
            {"pd_fence_colour", "The colour of the fences you can walk through: a colour name or #RRGGBB.", false, {"Colour: yours"}},
            {"pd_fence_enemy_colour", "The colour of the fences that stop you: a colour name or #RRGGBB.", false, {"Colour: enemies'"}},
        }},
-      {"Pulsar",
+      {"Pulsar DD-4E",
        {
            {"pd_pulsar_speed", "How fast an orb is launched, units a second (a player runs at about 450).", true, {"Orb: speed", 100, 6000, 100, ""}},
            {"pd_pulsar_floats", "How long an orb falls and bounces before it floats, seconds.", true, {"Orb: floats after", 0.1, 10, 0.1, "s"}},

@@ -6,9 +6,8 @@
 #   3. Timed: is 2.5 s right for bouncing one round a corner?
 #   4. Proximity: is an orb easy to see in time, and does shooting one feel fair and useful?
 #   5. The burst: do the shards read as the Shredder's, is it dangerous but fair, how often do you hurt yourself?
-#   6. The model: the orbs in the tube, the reload, in another player's hands, on the floor. Is it dataDyne?
+#   6. The model: the orbs in the rack, the reload, in another player's hands, on the floor. Is it dataDyne?
 #   7. The sounds, and smoothness with several bursts at once.
-#   8. The name.
 pick 825FA258             # Game Settings
 waitmenu 825F9FA4
 pick 58B9                 # Advanced Setup

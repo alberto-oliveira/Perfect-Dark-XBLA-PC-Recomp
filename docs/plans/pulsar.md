@@ -1,10 +1,12 @@
-# The orb launcher (working name: Pulsar)
+# The Pulsar DD-4E, an orb launcher
+
+**Status:** finished on 2026-12-26, after three hands-on rounds. The user named it after the marking on its side ("DD-4E"), and keeps some refinements of the model for a later PR. The code calls it Pulsar.
 
 ## Context
 
 You want a launcher whose orb flies like a grenade, then floats, then goes off with a small blast and laser shrapnel in every direction. Like the Scorpion, it is an area-of-effect weapon.
 
-Your decisions: the body is the **RC-P120's**; an orb that hits someone in flight **bounces off**; Proximity orbs are **limited to 3 per player, with no time limit**, and orbs **can be shot**; you choose the **name after the hands-on**. Until then the code and the menus say "Pulsar".
+Your decisions: the body is the **RC-P120's**; an orb that hits someone in flight **bounces off**; Proximity orbs are **limited to 3 per player, with no time limit**, and orbs **can be shot**; you choose the **name after the hands-on**.
 
 ## How it plays
 
@@ -136,7 +138,7 @@ Branch `pulsar` from `dev`, in the worktree. Each step is committed and pushed a
 - **Step 3:** if the copies don't agree between PCs, the owner's PC sends the position several times a second.
 - **Otherwise** I stop and tell you.
 
-**Debug code (`TEMP_PULSAR`)**
+**Debug code (`TEMP_PULSAR`)**, now in `tools/debug-bank/pulsar.cpp`; its scenarios are in `tools/debug-bank/pulsar-scenarios/`
 - `pd_temp_pulsar_log`: every state, bounce, trigger, burst and hit, on every PC.
 - `pd_temp_pulsar_hold`: orbs that never go off, for screenshots.
 - `pd_temp_pulsar_slow`: slow shards, for screenshots.
@@ -146,6 +148,9 @@ Branch `pulsar` from `dev`, in the worktree. Each step is committed and pushed a
 
 - I start and stop the worktree's copies myself (monitor 2, muted). Before each run I list the `perfect_dark` processes. If a worktree copy is open that I didn't start, I ask you first. I close only my own, by process id.
 - Example: `"tools\Build and Test.bat" -Copies 3 -MuteAll -Scenario pulsar-burst -ExtraArgs pd_file_override`
+- **Results:** the orbs' paths, the places they burst at and their shards are the same on three PCs. Up to 60 shards at once take 1 to 2 ms a frame.
+- **Not tested:** teammates and the sensor (that needs a team game).
+- **Left as it is on purpose** (user): where an orb comes to rest is hard to foresee.
 - My tests can't judge the sounds (muted copies), the HUD text (not in screenshots) or the feel.
 
 **Your hands-on, at the end:** `"tools\Build and Test.bat" -Copies 3 -Mute -Scenario pulsar-handson -ExtraArgs pd_file_override`

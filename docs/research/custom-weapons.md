@@ -1418,6 +1418,20 @@ Plan: docs/plans/drone.md. Built on the mechanics probes' flying sentry
 | Cloak | chr+20 & 0x20000000 (pd_chameleon.h kChrHiddenCloaked): with `pd_drone_sees_cloaked` off, such a chr is never a target and a locked one is lost. |
 | Models | make_drone.py: the CamSpy (file 0x771, its mesh 0x841 linked by a 0x18 node, atlas 0xF82) -> 0x299/0x29A, slot 0xD18; the Slayer first person 0x38A (mesh 0xA2F, atlas 0x15D8; the rocket is its second sub-mesh, bone 35) -> 0x271/0x272, slots 0xD19 (gun) and 0xD1A (rocket); third person model 0x10A = file 0x35D (mesh 0x85D, atlas 0xFE2) -> 0x273/0x274 as model 0x1B1 (solo-only, scale 409, in neither the third-person table nor the MP pickups); the remote mine's first person 0x393 (mesh 0xA26, atlas 0x15A0) -> 0x275/0x276, slot 0xD1C, drawn in the left hand through the Weapon field left_own_file. |
 
+## Pulsar DD-4E (branch pulsar, 2026-12-26)
+
+Plan: docs/plans/pulsar.md. Weapon 0x4E on the DY357's rules, with the RC-P120's body and animations.
+
+| Question | Answer |
+|---|---|
+| Same path on every PC | Each PC moves the orb itself, in whole steps of 1/60 s whatever the frame rate (`g_part60` keeps the rest). The owner's PC sends place and speed at each bounce and when it starts to float, so small differences don't add up. |
+| Another weapon's shots with the Shredder's bolts | `pd::shredder::Bolt` carries its own weapon, damage, loss, number of bounces and `skin`: fill one in and add it to `g_bolts`. |
+| Explosion strength | The game does up to four times the table's damage at once, and goes on hurting while the fire burns. An eighth of the damage wanted, in the table, takes about that much in all from someone 70 units away (`InstallBlast` in `pd_pulsar.h`). |
+| Textures of our own | Drawing with a texture doesn't load it: ask for it first (`ShredWantTextures`), or the thing shows whichever texture was used last. |
+| Drawing on the gun in hand | `ShredDrawQuads` rounds corners to a tenth of a unit, which breaks thin lines into dashes this near to the camera: pass `steps` = 100. The gun never hides what is drawn so. Put it only where nothing comes in front, flat on the metal, not turned to the camera. |
+| The RC-P120's joints | 34 = the bolt, pulled back 5.7 units in the reload; 39 and 40 = the magazine. While it pulls, the hand is at x 2 to 7, y 3 to 9, z 3 to 15. A part of a new model that is there but not on joint 34 looks as if the hand passed through it. |
+| Third-person model numbers | The table ends before 0x1BB. |
+
 ## Test tools added (branch weapon-research)
 
 The pipe commands `give`, `equip`, `look`, `face <player|gamertag> [verta]`,

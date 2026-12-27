@@ -1,4 +1,4 @@
-// Perfect Dark XBLA PC Recomp - the orb launcher, custom weapon 0x4E ("Pulsar" until it has its name).
+// Perfect Dark XBLA PC Recomp - the orb launcher, custom weapon 0x4E (the "Pulsar DD-4E").
 //
 // It launches an orb that flies and bounces like a grenade, then loses its weight and hangs in the
 // air. When it goes off there is a small, weak explosion, and laser shards fly out in every

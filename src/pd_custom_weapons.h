@@ -196,12 +196,12 @@ inline constexpr Weapon kList[] = {
     // (0x4B, solo only); name: the text 0x4CCC (solo only). Its own model (make_fence.py): first
     // person 0x2CC (mesh 0x2CD), third person and pickup 0x2CE (mesh 0x2CF) as model 0x1A8 (solo only).
     {0x4B, 8, 0x4CCC, "Arclight MKII", 0, 0, 0, 23, 0x2CC, 0x2CC, 0x1A8, 0x2CE, true, 0, true},
-    // The orb launcher (pd_pulsar.h), working name "Pulsar": orbs that fly like grenades, then float and
+    // The orb launcher (pd_pulsar.h), the "Pulsar DD-4E": orbs that fly like grenades, then float and
     // burst into laser shards. The RC-P120's body (weapon 13: its skeleton, animations and reload) on the
     // DY357's rules. Number: the Briefcase's (0x4E, solo only); name: the text 0x4CC4 (solo only). Its own
     // model (make_pulsar.py): first person 0x2B4 (mesh 0x2B5), third person and pickup 0x2B6 (mesh 0x2B7)
     // as model 0x1A7 (MODEL_SUITCASE, in no level's setup).
-    {0x4E, 8, 0x4CC4, "Pulsar", 0, 0, 0, 13, 0x2B4, 0x2B4, 0x1A7, 0x2B6, true, 0, true},
+    {0x4E, 8, 0x4CC4, "Pulsar DD-4E", 0, 0, 0, 13, 0x2B4, 0x2B4, 0x1A7, 0x2B6, true, 0, true},
     // The Wraith Hands: what the ghost holds (pd_phantom.h), never a pickup and not in the
     // weapon slots. The Combat Knife underneath (0x1A): its slash, made the ghost's strong
     // punch. Number: a key card's (0x45, solo only); name: the Skedar Bomb's text (0x4CDD, solo

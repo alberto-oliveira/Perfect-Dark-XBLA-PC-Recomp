@@ -14,7 +14,7 @@ This copy was made by a friend and sent to you privately. It adds mods to
 the port: new custom weapons with their own models (the Detonator Crossbow,
 the Shredder, Chronos, the Stalker, the Swap Mine, the Longshot sniper
 rifle, the Phantom, the Drone, Gemini, the Charge Dart Rifle, the
-Warden, the PSG and the Arclight MKII), two new
+Warden, the PSG, the Arclight MKII and the Pulsar DD-4E), two new
 arenas (the Atrium and Spires, in the Arena list's "Custom Maps" group), map
 atmospheres (dusk, night, blackout, fog), handicaps, smarter simulants (they
 sidestep, retreat, fight back and can lose track of you), ragdolls
