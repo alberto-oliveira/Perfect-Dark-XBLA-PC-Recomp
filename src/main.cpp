@@ -2863,12 +2863,14 @@ uint32_t PdFenceRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdScorpRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdPulsarRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdHydraRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
+void PdLooksNoteGun(PPCContext& ctx, uint8_t* base);  // TEMP_LOOKS
 
 // The player's render (sub_820FC6E0) just after the crossbow bolt trails, before the gun
 // (0x820FC7A4; r3 = the display list): what the custom weapons draw in the world is drawn into
 // it. Returns the display list.
 uint32_t PdRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   PdSlowNoteGun(base);
+  PdLooksNoteGun(ctx, base);  // TEMP_LOOKS
   gdl = PdShredRender(ctx, base, gdl);
   gdl = PdPhantomRender(ctx, base, gdl);
   gdl = PdDroneRenderBeams(ctx, base, gdl);
@@ -15971,6 +15973,50 @@ uint32_t HydraChargeLight(PPCContext& ctx, uint8_t* base, uint32_t gdl, uint32_t
   return DartDraw(ctx, base, gdl, texture, DartColour(pd::hydra::kPale, 0.8f), {DartBillboard(at, camera, size * 0.4f, clock * -0.08f)});
 }
 }  // namespace
+
+// ---- TEMP_LOOKS: how the four remodelled guns move (docs/plans/last-looks.md) ------------------
+// While one of them (or the game's gun it is made from) is in the hands: where each joint is and how it is turned,
+// against the gun's body (joint 33) in the mesh's units; where the eye is; which of its toggled parts show.
+REXCVAR_DEFINE_BOOL(pd_temp_looks_log, false, "PerfectDark", "TEMP: logs the joints of the remodelled guns");
+void PdLooksNoteGun(PPCContext& ctx, uint8_t* base) {
+  namespace pl = pd::player;
+  if (!REXCVAR_GET(pd_temp_looks_log)) return;
+  const uint32_t player = pl::LoadU32(base, pl::kGVars + 1188);
+  if (!player || player != pl::Player(base, 0)) return;
+  const uint32_t weapon = base[player + pd::custom::kPlayerWeapon], frame = pl::LoadU32(base, pl::kLevelFrames);
+  if (weapon != 0x51 && weapon != 0x50 && weapon != 0x46 && weapon != 0x42 && weapon != 27 && weapon != 34 && weapon != 25 && weapon != 21) return;
+  static uint32_t last_weapon = 0, since = 0;
+  if (weapon != last_weapon) since = frame;
+  last_weapon = weapon;
+  for (uint32_t h = 0; h < 2; ++h) {
+    const uint32_t hand = player + pd::custom::kPlayerHands + h * pd::custom::kHandSize;
+    const uint32_t def = pl::LoadU32(base, hand + pd::custom::kHandGunModel + 8), matrices = GuestU32(base, hand + 912);
+    const int32_t state = int32_t(pl::LoadU32(base, hand + pd::custom::kHandState));
+    if (!base[hand + pd::custom::kHandInUse] || !pd::chr::Plausible(def) || !matrices) continue;
+    if (state == 0 && frame - since > 150 && frame % 60 != 0) continue;
+    const int body = h == 1 ? 34 : 33, joints = pl::LoadS16(base, def + 14);
+    if (joints <= body) continue;
+    rico::Vec axis[4];
+    for (uint32_t r = 0; r < 4; ++r) axis[r] = RicoLoadVec(base, matrices + body * 64 + r * 16);
+    const auto in_gun = [&](rico::Vec v, float unit) {
+      std::string text;
+      for (uint32_t k = 0; k < 3; ++k) text += fmt::format(" {:.2f}", rico::Dot(v, axis[k]) / std::max(rico::Dot(axis[k], axis[k]), 1e-6f) / unit);
+      return text;
+    };
+    std::string text = fmt::format("[looks] w{:02X} h{} f{} s{} eye{}", weapon, h, frame - since, state, in_gun(axis[3] * -1.0f, 10.0f));
+    text += fmt::format(" ahead{}", in_gun({0.0f, 0.0f, -1.0f}, 1.0f));
+    if (h == 0) {
+      text += " shown";
+      for (uint32_t part = 0x27; part <= 0x2B; ++part) text += PsgPartShown(ctx, base, player, part) ? fmt::format(" {:02X}", part) : "";
+      for (int j = 33; j < std::min(joints, 47); ++j) {
+        const uint32_t m = matrices + uint32_t(j) * 64;
+        text += fmt::format(" |{}:{}", j, in_gun(RicoLoadVec(base, m + 48) - axis[3], 10.0f));
+        for (uint32_t r = 0; r < 3; ++r) text += in_gun(RicoLoadVec(base, m + r * 16), 1.0f);
+      }
+    }
+    REXLOG_INFO("{}", text);
+  }
+}
 
 namespace {
 // Where the gun in the hands is in the world, noted while its matrices are good (as PulsarPoseGun).

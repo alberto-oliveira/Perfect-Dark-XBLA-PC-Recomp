@@ -1,0 +1,95 @@
+# Scenario "looks-before", client: the Drone and the Swap Mine. See host.txt.
+cvar pd_temp_looks_log true
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 4500
+tp -1272 -20 -1035 270
+give 0x46
+equip 0x46
+wait 300
+shot before-drone-equip
+wait 2000
+shot before-drone
+trig 0 255 60
+wait 100
+shot before-drone-r-01
+wait 100
+shot before-drone-r-02
+wait 100
+shot before-drone-r-03
+wait 100
+shot before-drone-r-04
+wait 100
+shot before-drone-r-05
+wait 100
+shot before-drone-r-06
+wait 100
+shot before-drone-r-07
+wait 100
+shot before-drone-r-08
+wait 100
+shot before-drone-r-09
+wait 100
+shot before-drone-r-10
+wait 100
+shot before-drone-r-11
+wait 100
+shot before-drone-r-12
+wait 100
+shot before-drone-r-13
+wait 100
+shot before-drone-r-14
+wait 100
+shot before-drone-r-15
+wait 100
+shot before-drone-r-16
+wait 100
+shot before-drone-r-17
+wait 100
+shot before-drone-r-18
+wait 100
+shot before-drone-r-19
+wait 100
+shot before-drone-r-20
+wait 100
+shot before-drone-r-21
+wait 100
+shot before-drone-r-22
+wait 100
+shot before-drone-r-23
+wait 100
+shot before-drone-r-24
+wait 100
+shot before-drone-r-25
+wait 100
+shot before-drone-r-26
+wait 1500
+give 0x50
+equip 0x50
+wait 2000
+shot before-swap
+trig 0 255 60
+wait 100
+shot before-swap-t-01
+wait 100
+shot before-swap-t-02
+wait 100
+shot before-swap-t-03
+wait 100
+shot before-swap-t-04
+wait 100
+shot before-swap-t-05
+wait 100
+shot before-swap-t-06
+wait 100
+shot before-swap-t-07
+wait 100
+shot before-swap-t-08
+wait 100
+shot before-swap-t-09
+wait 100
+shot before-swap-t-10
+wait 800
+signal done
+log looks-before: END
