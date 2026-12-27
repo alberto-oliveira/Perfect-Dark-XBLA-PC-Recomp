@@ -1482,6 +1482,7 @@ uint32_t PdSoloStageSetup(PPCContext& ctx, uint8_t* base, uint32_t loaded) {
   // For the check that every PC built the same setup (CheckHostStageSetup): the
   // host sends its fingerprint; a joined PC compares it once the props are made.
   stages::g_built_stage = stagenum;
+  stages::g_built_lift_stops = props.lift_stops;
   stages::g_built_fingerprint = stages::Fingerprint(setup);
   namespace netplay = rex::kernel::xam::netplay;
   if (netplay::IsHostingSession()) {
@@ -1517,6 +1518,36 @@ uint32_t PdSoloStageSetup(PPCContext& ctx, uint8_t* base, uint32_t loaded) {
   }
 
   return buffer;
+}
+
+// setup_load_files, right after the stage's pads file was loaded (at `loaded`): on a solo stage
+// built above, the simulants' ways through lifts it doesn't have are cut (pd_stages.h).
+void PdSoloStagePads(uint8_t* base, uint32_t loaded) {
+  namespace stages = pd::stages;
+  if (stages::g_built_stage < 0 || !loaded) return;
+  const uint32_t index = stages::U32(base + stages::kStageIndex);
+  const uint8_t* entry = base + stages::kStages + index * stages::kStageEntrySize;
+  const uint32_t file = stages::U16(entry + stages::kStagePadsFile);
+  const int cut = stages::CutMissingLifts(base + loaded, stages::U32(base + stages::kFileInfo + file * 8), stages::g_built_lift_stops);
+  REXLOG_INFO("[stages] stage 0x{:02X}: {} working lifts, {} waypoint links through missing ones cut", stages::g_built_stage,
+              stages::g_built_lift_stops.size(), cut);
+}
+
+// The game collects what a frame draws in two buffers, one for corners and matrices and one for drawing
+// commands, and never looks whether they are full: what doesn't fit is written over the memory behind them, and
+// the game crashes. It gives each 160 KB with three players, but a match with simulants can need more than twice
+// that. This
+// runs just before gfx_reset (sub_82146F90) allocates them for a stage, and puts bigger sizes in its two tables.
+void PdDrawingBuffers(uint8_t* base) {
+  constexpr uint32_t kCommandSizes = 0x825CBC0C, kCornerSizes = 0x825CBC2C;  // u32 for 1 to 8 players
+  constexpr uint32_t kStagePool = 0x826300D0;  // the stage's memory: +4 next free place, +8 its end
+  constexpr uint32_t kSize = 0x100000;         // 1 MB; four are taken, two of each kind
+  const uint32_t room = GuestU32(base, kStagePool + 8) - GuestU32(base, kStagePool + 4);
+  REXLOG_INFO("[draw] the frame's buffers: {} KB each, from {} KB of stage memory", kSize >> 10, room >> 10);
+  for (uint32_t players = 0; players < 8; ++players) {
+    SetGuestU32(base, kCornerSizes + players * 4, kSize);
+    SetGuestU32(base, kCommandSizes + players * 4, kSize);
+  }
 }
 
 // The arena name lists (sub_8227E590, sub_82281160) read a stage's name id from a
@@ -3366,6 +3397,9 @@ void PdSlowTick(uint8_t* base) {
     std::fill(std::begin(slow::g_marked60), std::end(slow::g_marked60), 0.0f);
     std::fill(std::begin(slow::g_bot_marked60), std::end(slow::g_bot_marked60), 0.0f);
     for (auto& b : slow::g_bots) b = {};
+    slow::g_haste60 = 0.0f;  // and no stolen time or shield is carried into the next match
+    slow::g_shield_due = false;
+    slow::g_hud_haste = 0.0f;
     slow::g_aim_factor = 1.0f;
     slow::g_hud_seconds = 0.0f;
     return;
@@ -3822,9 +3856,12 @@ void PdSlowBotsTick(PPCContext& ctx, uint8_t* base) {
     if (st.rewind_due) {  // rewind: back where it was
       st.rewind_due = false;
       slow::Place p;
-      if (b.history.Ago(int(slow::g_rules.rewind * 60.0f), &p)) {
+      // (Into a room with a floor under it, or it would fall for ever: see PdSwapMoveBot.)
+      const bool known = b.history.Ago(int(slow::g_rules.rewind * 60.0f), &p);
+      const TestGround ground = known ? TestFindGround(ctx, base, {p.x, p.y, p.z}, p.room, 0) : TestGround{};
+      if (ground.room > 0) {
         pl::StoreVec(base, scratch, {p.x, p.y, p.z});
-        pl::StoreS16(base, scratch + 16, p.room);
+        pl::StoreS16(base, scratch + 16, ground.room);
         pl::StoreS16(base, scratch + 18, -1);
         pl::StoreU32(base, chr + kChrHidden, pl::LoadU32(base, chr + kChrHidden) | kChrWarpOnScreen);
         PPCContext call = ctx;
@@ -5075,8 +5112,15 @@ bool PdSwapPlaceOf(const uint8_t* base, int n, pd::player::Vec* pos, int16_t* ro
 
 // The host moves a simulant to `pos` (in `room`), facing `theta` degrees, with the game's
 // chr_move_to_pos (as Chronos's rewind of a simulant: PdSlowBotsTick).
+// It looks for the floor only in the rooms it is given, and with none there the simulant falls out
+// of the level for ever (a mine on a wall can be in another room than the floor beside it). So the
+// room passed is one that has a floor under `pos`; with none at all, the simulant stays put (false).
 bool PdSwapMoveBot(PPCContext& ctx, uint8_t* base, uint32_t chr, const pd::player::Vec& pos, int16_t room, float theta) {
   namespace pl = pd::player;
+  const TestGround ground = TestFindGround(ctx, base, pos, room, 0);
+  if (ground.room <= 0) return false;
+  if (ground.room != room) REXLOG_INFO("[swap] no floor in room {}: room {} has it, at {:.0f}", room, ground.room, ground.ground);
+  room = ground.room;
   const uint32_t scratch = ctx.r1.u32 - 0x400;  // below the game's stack
   pl::StoreVec(base, scratch, pos);
   pl::StoreS16(base, scratch + 16, room);
@@ -5502,6 +5546,8 @@ void PdSwapPlayerTick(PPCContext& ctx, uint8_t* base) {
                             t.to_room, theta);
     }
     swap::Mine* m = swap::FindMine(t.mine);
+    // A simulant with no floor there: its mine blows up, as one with no room near it.
+    if (!moved && t.who != 0 && m) swap::g_blocked_mines.push_back(m->obj);
     REXLOG_INFO("[swap] teleport of {}: {} from ({:.0f}, {:.0f}, {:.0f}) to ({:.0f}, {:.0f}, {:.0f})",
                 PdSwapName(base, t.who), moved ? "done" : "FAILED", b.at.x, b.at.y, b.at.z, t.to.x, t.to.y, t.to.z);
     if (moved && t.who == 0) {  // the guard watches this PC's player for 2 s (PdSwapGuardTick)
@@ -5977,6 +6023,8 @@ int PdPhantomHolder(const uint8_t* base, int* count) {
 
 }  // namespace
 
+bool phantom_in_match = false;  // PdPhantomFrame saw a match run (its end resets the state)
+
 // Once a frame (game thread): the rules, who the ghost is, the orbs still there, the HUD.
 void PdPhantomFrame(uint8_t* base) {
   namespace ph = pd::phantom;
@@ -5984,12 +6032,16 @@ void PdPhantomFrame(uint8_t* base) {
   PdPhantomRulesFrame();
   const uint32_t me = pl::Player(base, 0);
   if (GuestU32(base, kGVarsMpRunning) == 0 || !me) {
-    if (!ph::g_orbs.empty() || ph::g_ghost.on || ph::g_start.due || ph::g_watch.ghost >= 0) ph::Reset();
+    // Everything goes once, as the match ends: also the count of the simulants' orbs, which has to
+    // be the same on every PC when the next match starts.
+    if (phantom_in_match) ph::Reset();
+    phantom_in_match = false;
     ph::g_speed_factor = 1.0f;
     ph::g_hud_left = 0.0f;
     ph::g_hud_other_left = 0.0f;
     return;
   }
+  phantom_in_match = true;
   ph::ApplyRules(base);
   const float dt60 = pl::LoadF32(base, ph::kClockFreal);
   ph::g_dt60 = dt60;
@@ -6062,6 +6114,14 @@ void PdPhantomFrame(uint8_t* base) {
     const float moved = std::fabs(at.x - o.last_at.x) + std::fabs(at.y - o.last_at.y) + std::fabs(at.z - o.last_at.z);
     o.last_at = at;
     o.still_frames = moved < 0.5f ? o.still_frames + 1 : 0;
+    // Its end never came (pd_phantom.h kOrbMostFlight): this PC's copy goes.
+    const bool too_far = o.age60 / 60.0f * float(ph::g_rules.shot_speed) > ph::kOrbMostFlight;
+    if (!o.popped && (too_far || o.still_frames > ph::kOrbMostStill)) {
+      REXLOG_INFO("[phantom] orb {:08X} of {} removed: {}", o.obj, PdSwapName(base, o.owner),
+                  too_far ? "it left the arena" : "nobody ended it");
+      ph::DeleteOrbCopy(base, o);
+      o.popped = true;
+    }
     // Stopped (stuck in someone, or on a wall or the floor): hidden at once, the game turning
     // a stuck object to its surface would show; its burst comes as it is popped.
     if (o.hit || o.still_frames >= 2 || ph::StuckIn(base, o)) {
@@ -8987,8 +9047,13 @@ void PdDroneReplaceBlast(PPCContext& ctx, uint8_t* base, PPCRegister& pos, PPCRe
   if (it == dr::g_last_pos.end()) return;
   const pl::Vec at = it->second;
   const pl::Vec was = pl::LoadVec(base, pos.u32);
-  // Scratch well below the game's stack (the explosion call's own frame goes below r1).
-  const uint32_t scratch = ctx.r1.u32 - 0x800;
+  // The position and rooms go in a block of our own, not below the game's stack as elsewhere:
+  // here the game itself makes the call, with its stack right under r1, and explosion_create
+  // (sub_821476E8) reads the room list again at its very end, for the message to the other PCs.
+  // On the stack it was overwritten by then, and its room 0 crashed every PC that got it.
+  static uint32_t scratch = 0;
+  if (!scratch) scratch = rex::system::kernel_state()->memory()->SystemHeapAlloc(48);
+  if (!scratch) return;
   const RicoScratch s(ctx);
   const uint32_t found = RicoSafeRooms(base, s, RicoRoomsAt(ctx, base, s, {at.x, at.y, at.z}));
   if (pl::LoadS16(base, found) < 0) return;  // no room there: keep the game's

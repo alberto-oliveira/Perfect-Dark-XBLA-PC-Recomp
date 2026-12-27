@@ -337,6 +337,11 @@ struct Orb {
   bool hit = false;      // it hit something: hidden and stopped, nose still along its flight
 };
 constexpr int kStillFrames = 6;
+// An orb whose end never came (main.cpp PdPhantomFrame): each PC removes its own copy, with no
+// message, when it has flown farther than any arena is wide (it left the level through a gap), or
+// has lain still for so long that its thrower's PC must have ended it already.
+constexpr float kOrbMostFlight = 20000.0f;  // units, at the rules' shot speed
+constexpr int kOrbMostStill = 180;          // frames
 // A simulant throws an orb about once a second (its clip and the throw's recovery don't hold
 // it back): only one of every kBotOrbEvery of its throws is kept. Every PC sees every throw
 // in the same order, so every PC keeps the same ones.
@@ -709,6 +714,7 @@ inline void Reset() {
   g_spirits.clear();
   std::fill(std::begin(g_bot_orbs), std::end(g_bot_orbs), 0);
   g_watch = {};
+  g_last_ghost = -1;
   g_heir = -1;
   g_heir_left60 = 0.0f;
   std::fill(std::begin(g_pending_applier), std::end(g_pending_applier), -1);

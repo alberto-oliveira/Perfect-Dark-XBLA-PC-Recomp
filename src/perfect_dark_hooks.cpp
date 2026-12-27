@@ -41,6 +41,7 @@
 #include "pd_drone.h"            // the Drone
 #include "pd_gemini.h"           // Gemini
 #include "pd_net_msg.h"         // the custom network message
+#include "pd_throws.h"          // throws that arrive twice
 
 // main.cpp
 bool PdSkipArcadeLogo();
@@ -85,6 +86,8 @@ void PdPropEnable(PPCContext& ctx, uint8_t* base, uint32_t prop);
 void PdRemotePickupTaken(PPCContext& ctx, uint8_t* base, uint32_t prop);
 bool PdMakeCrate(uint8_t* base, uint32_t crate_obj, int quantity);
 uint32_t PdSoloStageSetup(PPCContext& ctx, uint8_t* base, uint32_t loaded);
+void PdSoloStagePads(uint8_t* base, uint32_t loaded);
+void PdDrawingBuffers(uint8_t* base);
 uint32_t PdStageNameText(const uint8_t* base, uint32_t offset, uint32_t text);
 void PdMapGravity(PPCRegister& f13, PPCRegister& r11);
 bool PdLandsSoftly(const uint8_t* base, uint32_t player);
@@ -910,6 +913,12 @@ void PdHookCrateSearchNext(PPCRegister& r28, PPCRegister& r29) { r29.u64 = (r28.
 void PdHookSoloStageSetup(PPCRegister& r3) {
   r3.u64 = PdSoloStageSetup(HookContext(), HookBase(), r3.u32);
 }
+
+// The same function right after the pads file's load (r3 = the buffer).
+void PdHookSoloStagePads(PPCRegister& r3) { PdSoloStagePads(HookBase(), r3.u32); }
+
+// gfx_reset, before it allocates the frame's drawing buffers.
+void PdHookDrawingBuffers(PPCRegister&) { PdDrawingBuffers(HookBase()); }
 
 // The arena name lists, before `bl 0x8226c9f0` (text lookup, r4 = text id) with the
 // entry's offset in r10 / r8: a stage not in the arena table gets a real name.
@@ -1925,6 +1934,11 @@ void PdHookDroneReplaceBlast(PPCRegister& r4, PPCRegister& r5, PPCRegister& r11)
   PdDroneReplaceBlast(HookContext(), HookBase(), r4, r5, r11.u32);
 }
 
+
+// A throw of another PC about to be made here: true = it was made already (pd_throws.h).
+bool PdHookThrowRepeated(PPCRegister& r6, PPCRegister& r7, PPCRegister& r9) {
+  return pd::throws::Repeated(int(r6.s32), r7.u32, r9.s32);
+}
 
 // ---- Test tools (pd_player.h) ------------------------------------------------------
 
