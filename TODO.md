@@ -59,7 +59,6 @@ The notes of these weapons say that teammates were never tried. By script, 3 cop
 
 **Hydra**
 - [ ] A simulant shoots at a raised Warden barrier (by script)
-- [ ] Tuning: the cells of a mark, then the damage, in real matches (by hand)
 
 **Scorpion** (by script)
 - [ ] A salvo at three different targets
@@ -97,7 +96,7 @@ The notes of these weapons say that teammates were never tried. By script, 3 cop
 
 Claude leaves these numbers alone until the user gives new ones, then makes them the defaults.
 
-- [ ] Hydra: the cells of a mark
+- [ ] Hydra: the cells of a mark, then the damage
 - [ ] Gemini: the times of the bond (15 s), the mark (12 s) and Self-Bind (10 s)
 - [ ] Charge Dart Rifle: the blur
 - [ ] Pulsar DD-4E: the ricochets
