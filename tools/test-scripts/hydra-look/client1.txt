@@ -1,0 +1,14 @@
+# Scenario "hydra-look", client 1: the one who is shot at, then marked.
+cvar pd_temp_hydra_log true
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+wait 1500
+tp near Zqhost 260
+wait 500
+signal placed-{copy}
+waitsignal marked 1 90
+shot look-bearer
+waitsignal done 1 120
+log hydra-look client1: END

@@ -1,0 +1,90 @@
+# Scenario "hydra-chain4" (Chain Shot with three targets, src/pd_hydra.h): 3 copies + 1 MeatSim, the Atrium.
+# The host shoots client 1 eight times, client 2 beside them, while the simulant walks about. Read the
+# [hydra] hop lines: whenever the simulant ("#8") is in sight, a chain visits all three before it repeats.
+cvar pd_temp_hydra_log true
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 0         # MeatSim
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x3A # the Atrium
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+cvar pd_hydra_hit 0.05
+cvar pd_hydra_hit_step 0.01
+cvar pd_hydra_hop 0.05
+cvar pd_hydra_reach 5000
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 500
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 3500
+signal inmatch
+tp -600 50 -900 225
+give 0x4D
+equip 0x4D
+waitsignal placed 2 60
+wait 1500
+bots start
+cvar pd_temp_hydra_level 2
+face Zqclient
+wait 200
+ammo 0x18 48
+trig 0 255 60
+wait 2600
+bots shot0
+face Zqclient
+wait 200
+ammo 0x18 48
+trig 0 255 60
+wait 2600
+bots shot1
+face Zqclient
+wait 200
+ammo 0x18 48
+trig 0 255 60
+wait 2600
+bots shot2
+face Zqclient
+wait 200
+ammo 0x18 48
+trig 0 255 60
+wait 5000
+bots shot3
+face Zqclient
+wait 200
+ammo 0x18 48
+trig 0 255 60
+wait 2600
+bots shot4
+face Zqclient
+wait 200
+ammo 0x18 48
+trig 0 255 60
+wait 2600
+bots shot5
+face Zqclient
+wait 200
+ammo 0x18 48
+trig 0 255 60
+wait 2600
+bots shot6
+face Zqclient
+wait 200
+ammo 0x18 48
+trig 0 255 60
+wait 2600
+bots shot7
+signal done
+log hydra-chain4: END

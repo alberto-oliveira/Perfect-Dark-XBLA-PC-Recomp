@@ -2470,6 +2470,32 @@ struct ShredQuad {
   float s[4], t[4];
 };
 
+// Whether this frame still has room for `quads` more. The game keeps two buffers a frame, one for corners and
+// matrices, one for the drawing commands, and never looks whether they are full: what doesn't fit is written
+// over whatever lies behind them, and the game crashes. The last part of each stays free for the game itself.
+bool DrawRoomFor(const uint8_t* base, uint32_t gdl, size_t quads) {
+  namespace pl = pd::player;
+  constexpr uint32_t kUsed = 0x8262BF8C;      // the next free place for corners and matrices
+  constexpr uint32_t kActive = 0x8262BF88;    // u8: which of the two frames' buffers is in use
+  constexpr uint32_t kCorners = 0x8262BF94;   // where the first and the second one start, and the second one's end
+  constexpr uint32_t kCommands = 0x8262BFA0;  // the same for the commands
+  const uint32_t active = base[kActive] & 1;
+  const auto fits = [&](uint32_t table, uint32_t at, uint32_t bytes) {
+    const uint32_t start = pl::LoadU32(base, table + active * 4), end = pl::LoadU32(base, table + active * 4 + 4);
+    if (at < start || at >= end) return true;  // a list of the game's that lies elsewhere
+    return at + bytes < end - (end - start) / 5;
+  };
+  const uint32_t n = uint32_t(quads);
+  if (fits(kCorners, pl::LoadU32(base, kUsed), n * 48 + 256) && fits(kCommands, gdl, n * 8 + 512)) return true;
+  static bool told = false;
+  if (!std::exchange(told, true)) {
+    REXLOG_WARN("[draw] no room left in this frame for {} quads: corners {:08X} of {:08X}-{:08X}, commands {:08X} of {:08X}-{:08X}", n,
+                pl::LoadU32(base, kUsed), pl::LoadU32(base, kCorners + active * 4), pl::LoadU32(base, kCorners + active * 4 + 4), gdl,
+                pl::LoadU32(base, kCommands + active * 4), pl::LoadU32(base, kCommands + active * 4 + 4));
+  }
+  return false;
+}
+
 // Draws `quads` (all with one texture and one colour) into the display list: what beam_render
 // (sub_82182A30) does for a beam, with corners of our own. `config` = the texture's
 // description (12 bytes: number, width at +4, height at +5). The corners become whole numbers,
@@ -2478,7 +2504,7 @@ struct ShredQuad {
 uint32_t ShredDrawQuads(PPCContext& ctx, uint8_t* base, uint32_t gdl, uint32_t config, uint32_t rgba,
                         const std::vector<ShredQuad>& quads, float steps = 10.0f) {
   namespace pl = pd::player;
-  if (quads.empty()) return gdl;
+  if (quads.empty() || !DrawRoomFor(base, gdl, quads.size())) return gdl;
   const rico::Vec origin = quads[0].corner[0];
   constexpr float kFarthest = 30000.0f;  // of the world's middle (beam_render has the same check)
   if (std::abs(origin.x) > kFarthest || std::abs(origin.y) > kFarthest || std::abs(origin.z) > kFarthest) return gdl;
@@ -10643,14 +10669,15 @@ uint32_t DartChargeBall(PPCContext& ctx, uint8_t* base, uint32_t gdl, uint32_t t
 }  // namespace
 
 // chr_tick_child, once it has posed a character's held gun (0x821088A0): notes where a Charge Dart
-// Rifle's or a Riposte's muzzle is. Like the first-person gun's, its matrix is as the camera sees it, and only good until it is drawn.
+// Rifle's, a Riposte's or a Hydra's muzzle is. Like the first-person gun's, its matrix is as the camera sees it, and only good until it is drawn.
 void PdDartSeenGun(const uint8_t* base, uint32_t chr, uint32_t obj, uint32_t model) {
   namespace da = pd::dart;
   namespace pl = pd::player;
   constexpr uint32_t kObjType = 3, kTypeWeapon = 8, kWeaponNumber = 92, kModelMatrices = 12;
   if (!chr || base[obj + kObjType] != kTypeWeapon) return;
   const bool riposte = base[obj + kWeaponNumber] == pd::riposte::kWeapon;
-  if (base[obj + kWeaponNumber] != da::kWeapon && !riposte) return;
+  const bool hydra = base[obj + kWeaponNumber] == pd::hydra::kWeapon;
+  if (base[obj + kWeaponNumber] != da::kWeapon && !riposte && !hydra) return;
   const uint32_t matrix = pl::LoadU32(base, model + kModelMatrices), player = pl::LoadU32(base, pl::kGVars + 1188);
   if (!matrix || !player) return;
   const rico::Vec x = RicoLoadVec(base, matrix), y = RicoLoadVec(base, matrix + 16), z = RicoLoadVec(base, matrix + 32);
@@ -10660,7 +10687,7 @@ void PdDartSeenGun(const uint8_t* base, uint32_t chr, uint32_t obj, uint32_t mod
     return {at.x, at.y, at.z};
   };
   const uint32_t frame = GuestU32(base, pl::kLevelFrames);
-  da::g_seen_muzzles[chr] = {world(riposte ? pd::riposte::SeenPoint(pd::riposte::kMuzzle) : da::kSeenMuzzle), frame};
+  da::g_seen_muzzles[chr] = {world(riposte ? pd::riposte::SeenPoint(pd::riposte::kMuzzle) : hydra ? pd::hydra::kSeenMuzzle : da::kSeenMuzzle), frame};
   if (!riposte) return;
   pd::riposte::SeenBlades& blades = pd::riposte::g_seen_blades[chr];  // the Riposte: its blades too
   for (int k = 0; k < 4; ++k) blades.at[k] = world(pd::riposte::SeenPoint(pd::riposte::kBladeTips[k]));
@@ -15896,7 +15923,7 @@ void PdHydraTick(PPCContext& ctx, uint8_t* base) {
     for (hy::Beam& b : hy::g_beams) b.age60 += dt60;
   }
   std::erase_if(hy::g_beams, [](const hy::Beam& b) { return b.age60 >= hy::kBeam60; });
-  if (hy::g_beams.size() > 64) hy::g_beams.erase(hy::g_beams.begin());
+  while (hy::g_beams.size() > hy::kMostBeams) hy::g_beams.erase(hy::g_beams.begin());
   PdHydraHud(base);
 }
 
@@ -15911,6 +15938,49 @@ uint32_t HydraChargeLight(PPCContext& ctx, uint8_t* base, uint32_t gdl, uint32_t
 }
 }  // namespace
 
+namespace {
+// Where the gun in the hands is in the world, noted while its matrices are good (as PulsarPoseGun).
+struct HydraGun {
+  bool known = false;
+  float unit = 1.0f;  // one of the mesh's units in the world
+  rico::Vec body[4];
+
+  rico::Vec Place(pd::player::Vec p) const {
+    const pd::player::Vec o = pd::hydra::kBodyOrigin;
+    return body[3] + (body[0] * (p.x - o.x) + body[1] * (p.y - o.y) + body[2] * (p.z - o.z)) * 10.0f;
+  }
+} hydra_gun;
+
+void HydraNoteGun(PPCContext& ctx, uint8_t* base, uint32_t player) {
+  namespace hy = pd::hydra;
+  namespace pl = pd::player;
+  const uint32_t hand = player + pd::custom::kPlayerHands, model = hand + pd::custom::kHandGunModel;
+  const uint32_t def = pl::LoadU32(base, model + 8), matrices = GuestU32(base, hand + 912);
+  constexpr uint32_t kDefNumMatrices = 14;
+  hydra_gun.known = false;
+  if (!pd::chr::Plausible(def) || !matrices || pl::LoadS16(base, def + kDefNumMatrices) <= int(hy::kOrbJoint)) return;
+  const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
+  for (uint32_t r = 0; r < 4; ++r) hydra_gun.body[r] = DartFromView(base, player, RicoLoadVec(base, matrices + hy::kBodyJoint * 64 + r * 16));
+  hydra_gun.body[3] = hydra_gun.body[3] + camera;
+  hydra_gun.unit = rico::Length(hydra_gun.body[0]) * 10.0f;  // the mesh's units are 10 of the matrices'
+  hydra_gun.known = hydra_gun.unit > 0.01f && hydra_gun.unit < 100.0f;
+  // TEMP_HYDRA: the orb's way in a reload, in the gun's mesh coordinates.
+  static bool logged = false;
+  const bool shown = HydraLog() && PsgPartShown(ctx, base, player, 0x28);
+  if (shown) {
+    const rico::Vec away = RicoLoadVec(base, matrices + hy::kOrbJoint * 64 + 48) - RicoLoadVec(base, matrices + hy::kBodyJoint * 64 + 48);
+    const auto along = [&](uint32_t r) {
+      const rico::Vec row = RicoLoadVec(base, matrices + hy::kBodyJoint * 64 + r * 16);
+      return rico::Dot(away, row) / (10.0f * rico::Dot(row, row));
+    };
+    REXLOG_INFO("[hydra] orb at {:.1f} {:.1f} {:.1f}", along(0) + hy::kBodyOrigin.x, along(1) + hy::kBodyOrigin.y, along(2) + hy::kBodyOrigin.z);
+  } else if (logged) {
+    REXLOG_INFO("[hydra] the orb is gone");
+  }
+  logged = shown;
+}
+}  // namespace
+
 // In the player's render (PdRenderBeams): shots, hops, marks and others' charging guns.
 uint32_t PdHydraRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   namespace hy = pd::hydra;
@@ -15918,6 +15988,14 @@ uint32_t PdHydraRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   const uint32_t player = pl::LoadU32(base, pl::kGVars + 1188);
   if (!player) return gdl;
   const bool held = base[player + pd::custom::kPlayerWeapon] == hy::kWeapon;
+  if (held && player == pl::Player(base, 0)) HydraNoteGun(ctx, base, player);
+  if (static uint32_t frames = 0; HydraLog() && ++frames % 240 == 0) {  // TEMP_HYDRA: how full this frame's buffers are so far
+    const auto full = [&](uint32_t table, uint32_t at) {
+      const uint32_t row = table + (base[0x8262BF88] & 1) * 4, start = pl::LoadU32(base, row), end = pl::LoadU32(base, row + 4);
+      return fmt::format("{} of {} KB", (int64_t(at) - start) / 1024, (end - start) / 1024);
+    };
+    REXLOG_INFO("[hydra] {} beams; corners {}, commands {}", hy::g_beams.size(), full(0x8262BF94, pl::LoadU32(base, 0x8262BF8C)), full(0x8262BFA0, gdl));
+  }
   if (!held && hy::g_beams.empty() && hy::g_marks.empty() && hy::g_charging.empty()) return gdl;
   const DartTextures tex = DartTexturesFor(base);
   if (!tex.beam) return gdl;
@@ -15934,15 +16012,17 @@ uint32_t PdHydraRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
     if (pl::Vec chest; !b.who.empty() && PdGeminiNumber(base, b.who) != 0 && PdGeminiChest(base, b.who, &chest)) to = HydraVec(chest);
     const float length = rico::Length(to - from);
     if (length < 1.0f) continue;
-    // A straight laser, and a thin strand that winds round it.
+    // A straight laser, and two thin strands that wind round it.
     const uint32_t shape = b.seed + uint32_t(b.age60 / 4.0f);
-    const int points = std::clamp(int(length / 25.0f), 8, 40);
+    const int points = std::clamp(int(length / 35.0f), 7, 24);
     const auto line = [&](float t) { return from + (to - from) * t; };
     const rico::Vec* eye = mine ? &camera : nullptr;
     const float width = 1.5f * b.strong * (1.0f - 0.5f * age);
     gdl = DartBeams(ctx, base, gdl, tex.beam, camera, {DartLightning(line, points, 0, 1, 0.0f, 1.5f, shape, eye)}, hy::kColour, width, alpha);
-    gdl = DartBeams(ctx, base, gdl, tex.beam, camera, {DartLightning(line, points, 0, 2, 9.0f, 7.0f, shape, eye), DartLightning(line, points, 1, 2, 9.0f, 7.0f, shape, eye)},
-                    hy::kColour, 0.45f * b.strong, alpha * 0.8f);
+    if (hy::g_beams.size() <= 10) {  // (left out when many fly at once: a frame has room for so much only, DrawRoomFor)
+      gdl = DartBeams(ctx, base, gdl, tex.beam, camera, {DartLightning(line, points, 0, 2, 9.0f, 7.0f, shape, eye), DartLightning(line, points, 1, 2, 9.0f, 7.0f, shape, eye)},
+                      hy::kColour, 0.45f * b.strong, alpha * 0.8f);
+    }
     const float flash = 26.0f * b.strong * (1.0f + 0.6f * age), turn = float(b.seed % 7u);
     gdl = DartDraw(ctx, base, gdl, tex.spark, DartColour(hy::kColour, alpha), {DartBillboard(to, camera, flash, turn)});
     gdl = DartDraw(ctx, base, gdl, tex.spark, DartColour(hy::kPale, alpha), {DartBillboard(to, camera, flash * 0.45f, turn + 0.5f)});
@@ -15975,18 +16055,37 @@ uint32_t PdHydraRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   return gdl;
 }
 
-// Right after the game drew the held gun (PdHookRenderOnGun): the light at its mouth while it charges.
+// Right after the game drew the held gun (PdHookRenderOnGun): its lights while it charges. Each step opens one
+// more pore in the split of its shell, and the eyes of one more head; the next pore already glimmers. The gun
+// can't hide what is drawn here, so only what the player's eye would see is.
 uint32_t PdHydraGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   namespace hy = pd::hydra;
   const uint32_t player = pd::player::LoadU32(base, pd::player::kGVars + 1188);
   if (!player || player != pd::player::Player(base, 0) || base[player + pd::custom::kPlayerWeapon] != hy::kWeapon) return gdl;
   if (GuestU32(base, player + kPlayerIsDead) != 0 || !hy::g_charge.held) return gdl;
   const DartTextures tex = DartTexturesFor(base);
-  rico::Vec at;
-  if (!tex.beam || !DartMuzzle(base, PdGeminiName(base, 0), &at)) return gdl;
+  if (!tex.beam) return gdl;
   ShredWantTextures(ctx, base, {tex.beam, tex.ring, tex.spark});
   const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
-  return HydraChargeLight(ctx, base, gdl, tex.spark, at, camera, hy::g_charge.step, 0.6f);
+  const int step = hy::g_charge.step;
+  if (!hydra_gun.known || !pd::fileoverride::Get().texture_slots.count(hy::kTexGun)) {  // the Callisto's own body has no pores
+    rico::Vec at;
+    return DartMuzzle(base, PdGeminiName(base, 0), &at) ? HydraChargeLight(ctx, base, gdl, tex.spark, at, camera, step, 0.6f) : gdl;
+  }
+  constexpr float kFine = 100.0f;  // steps a unit: the gun is small and right before the camera
+  const float clock = pd::dart::g_clock60, reached = hy::g_charge.held60 / std::max(1.0f, hy::g_rules.step_time * 60.0f);
+  const auto light = [&](hy::pl::Vec where, float size, float alpha) {
+    const rico::Vec at = hydra_gun.Place(where);
+    const float beat = 0.88f + 0.12f * std::sin(clock * 0.2f + where.z);
+    gdl = DartDraw(ctx, base, gdl, tex.spark, DartColour(hy::kColour, alpha), {DartBillboard(at, camera, hydra_gun.unit * size * beat, 0.0f)}, kFine);
+    gdl = DartDraw(ctx, base, gdl, tex.spark, DartColour(hy::kPale, alpha), {DartBillboard(at, camera, hydra_gun.unit * size * 0.5f * beat, 0.8f)}, kFine);
+  };
+  for (int k = 0; k < 3; ++k) {
+    const float lit = k < step ? 1.0f : k == step ? 0.45f * std::clamp(reached - float(k), 0.0f, 1.0f) : 0.0f;
+    if (lit > 0.02f) light(hy::kPores[k], hy::kPoreSize[k], lit);
+    if (k < step && k < 2) light(hy::kEyes[k], 3.0f, 1.0f);
+  }
+  return gdl;
 }
 
 

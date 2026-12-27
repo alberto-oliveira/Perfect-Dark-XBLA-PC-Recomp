@@ -238,6 +238,16 @@ inline void LoseCharge(bool blocked) {
   g_charge.blocked = blocked;
 }
 
+// ---- The gun's own lights (tools/models/blender/hydra_model.py; its mesh's coordinates: left, up, forward) ------
+constexpr uint32_t kTexGun = 0xD94;                     // its texture: there when the model files are
+constexpr uint32_t kBodyJoint = 33, kOrbJoint = 40;
+constexpr pl::Vec kBodyOrigin{0.0f, -0.69f, -0.13f};
+constexpr pl::Vec kMouth{0.0f, 4.3f, 27.5f};
+constexpr pl::Vec kPores[3] = {{0.0f, 9.7f, -13.0f}, {0.0f, 10.5f, -10.1f}, {0.0f, 11.1f, -7.4f}};  // in the split of the shell, from behind
+constexpr float kPoreSize[3] = {2.9f, 2.6f, 2.2f};
+constexpr pl::Vec kEyes[2] = {{2.1f, 10.0f, 28.0f}, {5.4f, 4.3f, 28.0f}};  // of the upper and the left head (the shell hides the right one)
+constexpr pl::Vec kSeenMuzzle{-211.0f, -13.5f, 20.0f};  // the mouth in the third-person mesh
+
 // ---- The chains (on the PC that runs their shooter) ----------------------------------------------------------
 struct Chain {
   std::string owner;
@@ -364,6 +374,7 @@ struct Beam {
   uint32_t seed = 0;
 };
 constexpr float kBeam60 = 20.0f;
+constexpr size_t kMostBeams = 24;  // the oldest go: eight guns' chains at once
 inline std::vector<Beam> g_beams;
 inline std::map<std::string, int> g_charging;  // who is charging, and the step, on every PC
 

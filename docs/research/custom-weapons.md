@@ -1447,6 +1447,19 @@ Plan: docs/plans/pulsar.md. Weapon 0x4E on the DY357's rules, with the RC-P120's
 | The RC-P120's joints | 34 = the bolt, pulled back 5.7 units in the reload; 39 and 40 = the magazine. While it pulls, the hand is at x 2 to 7, y 3 to 9, z 3 to 15. A part of a new model that is there but not on joint 34 looks as if the hand passed through it. |
 | Third-person model numbers | The table ends before 0x1BB. |
 
+## Hydra (branch hydra, 2026-12-27)
+
+Plan: docs/plans/hydra.md. Weapon 0x4D on the DY357's rules, with the Callisto's body, animations and weapon flags.
+
+| Question | Answer |
+|---|---|
+| The trigger while the function changes | The game lets go of the trigger for a frame as it switches functions. A gun that fires on release would fire then, with the other function: fire one frame after the release, and drop the charge if the function has changed (`PdHydraTrigger`). |
+| Whom a shot hit, also through a barrier | Read at `chr_damage`'s entry (`PdHydraTouch`), before the Warden's barrier takes the damage away. |
+| The Callisto's files | First person lo 0x4C6 with mesh 0xA1C (hi 0x383 with 0xA1A); third person 0x356 with 0x84F. Joint 33 is the body, 40 the orb. |
+| The Callisto's reload | The orb comes from the lower left and goes into the belly from below: its middle passes (2, -9, 15), (0, -4.5, 12) and is gone at (-1, 4, 10), in the mesh's units. Nothing else may be under z 8 to 18. |
+| Small raised details in a bake | The bake looks from 0.3 above the game's mesh: a detail higher than that comes out black in the middle (eyes, pores). Keep them under 0.22. |
+| Many effects at once | The frame's drawing buffers can run full, and the game doesn't check: about 64 beams crashed it. `ShredDrawQuads` now leaves out what doesn't fit (`DrawRoomFor`; one `[draw] no room left` line in the log). |
+
 ## Test tools added (branch weapon-research)
 
 The pipe commands `give`, `equip`, `look`, `face <player|gamertag> [verta]`,

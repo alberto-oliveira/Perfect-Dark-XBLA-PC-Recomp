@@ -113,7 +113,7 @@ join order (the local player is always 0), so scripts are safer with names.
 
 Weapon numbers (N64 order): 1 Unarmed, 2 Falcon 2, 6 Mauler, 14 Laptop Gun, 19 Shotgun,
 20 Reaper, 24 Rocket Launcher, 25 Slayer, 27 Crossbow, 28 Tranquilizer, 29 Laser,
-30 Grenade, 31 N-Bomb, 35 Combat Boost, 0x51 Detonator Crossbow, 0x52 Shredder, 0x44 Chronos, 0x4F Chameleon, 0x50 Swap Mine.
+30 Grenade, 31 N-Bomb, 35 Combat Boost, 0x51 Detonator Crossbow, 0x52 Shredder, 0x44 Chronos, 0x4F Chameleon, 0x50 Swap Mine, 0x4D Hydra.
 
 Every waiting command gives up after `[sec]` seconds (default 60). It then logs
 `[test] FAILED <command> (stage, menu)` and drops the rest of the script, so a
@@ -246,6 +246,10 @@ current menu, and the selected option of an open dropdown.
   `-ExtraArgs pd_file_override`, with make_pulsar.py's files installed:
   - `pulsar-handson`: no simulants; everyone gets it, a Falcon 2 and a CMP150, and plays by hand (what to
     look at is at the top of its host.txt).
+- The Hydra (0x4D, `src/pd_hydra.h`; docs/plans/hydra.md), with `-ExtraArgs pd_file_override` and
+  make_hydra.py's files installed:
+  - `hydra-handson` (3 copies): no simulants; everyone gets it, a Falcon 2 and a CMP150, the clients stand
+    beside each other in front of the host, and you play by hand (what to look at is at the top of its host.txt).
 - Crates of custom ammo (docs/plans/custom-ammo-crates.md), with `-ExtraArgs pd_file_override`:
   - `crates` (2 copies, `-Vars shuffle=<true|false>`): each PC takes crates of the five weapons and an
     ordinary one; what each gives, that a full player leaves them, when they come back, and with the
