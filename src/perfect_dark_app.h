@@ -72,6 +72,7 @@
 #include "pd_scorpion.h"       // the Scorpion: its texts
 #include "pd_pulsar.h"         // the orb launcher: its texts
 #include "pd_riposte.h"        // the Riposte: its functions' names, its HUD
+#include "pd_hydra.h"          // the Hydra: its texts, its HUD
 #include "pd_aim_sens.h"       // aim sensitivity: slower mouse turn while aiming / zoomed
 #include "pd_stages.h"         // pd_solo_stages: the solo mission stages as arenas
 #include "pd_custom_maps.h"    // custom maps: new stages in free test slots
@@ -5659,12 +5660,15 @@ class PerfectDarkApp : public rex::ReXApp {
                      {pd::scorpion::kTextPacks, pd::scorpion::kPacksName},
                      {pd::pulsar::kTextTimed, pd::pulsar::kTimedName},
                      {pd::pulsar::kTextProximity, pd::pulsar::kProximityName},
-                     {pd::pulsar::kTextOrbs, pd::pulsar::kOrbsName}};
+                     {pd::pulsar::kTextOrbs, pd::pulsar::kOrbsName},
+                     {pd::hydra::kTextChain, pd::hydra::kChainName},
+                     {pd::hydra::kTextMark, pd::hydra::kMarkName},
+                     {pd::hydra::kTextCells, pd::hydra::kCellsName}};
     for (const auto& t : kPsgTexts) {
       std::string was;
       for (uint32_t a = GuestTextAddress(mem, t.tid); a && was.size() < 40 && ReadGuestU8(mem, a) >= ' '; ++a) was += char(ReadGuestU8(mem, a));
       const bool ok = OverrideText(mem, t.tid, (std::string(t.name) + "\n").c_str());
-      REXLOG_INFO("[custom] PSG/Arclight/Pulsar: text 0x{:04X} = \"{}\" (was \"{}\"){}", t.tid, t.name, was, ok ? "" : ": text not loaded, not replaced");
+      REXLOG_INFO("[custom] PSG/Arclight/Pulsar/Hydra: text 0x{:04X} = \"{}\" (was \"{}\"){}", t.tid, t.name, was, ok ? "" : ": text not loaded, not replaced");
     }
     // The Charge Dart Rifle's two functions and its cells (pd_dart.h): solo-only texts.
     static const struct {
@@ -7546,21 +7550,48 @@ class PerfectDarkApp : public rex::ReXApp {
     draw->AddText(font, size, ImVec2(min.x + pad.x, min.y + pad.y), colour, text);
   }
 
-  // The Charge Dart Rifle's own text (pd_dart.h), small, over the function's name beside the ammo
-  // bars: "Hold to Charge", and while it charges the level, in the level's colour.
+  // The Charge Dart Rifle's text by the ammo (pd_dart.h): "Hold to Charge", and while it charges the
+  // level, in the level's colour.
   static void DrawDartCharge() {
     const int level = pd::dart::g_hud_charge.load();
-    if (level < 0) return;
+    char text[24];
+    std::snprintf(text, sizeof(text), "Level %d", level);
+    DrawChargeText(level, text, pd::dart::g_hud_charge_colour.load());
+  }
+
+  // The Hydra's (pd_hydra.h): "Hold to Charge", then how often the shot will hop ("4 hops") or how many
+  // chains its mark will hold. And, for a player who bears a mark, a line under the sight.
+  static void DrawHydra() {
+    namespace hy = pd::hydra;
+    const int many = hy::g_hud_charge.load();
+    char text[48];
+    std::snprintf(text, sizeof(text), hy::g_hud_marks.load() ? "%d chains" : "%d hops", many);
+    DrawChargeText(many, text, hy::kColour);
+
+    const int chains = hy::g_hud_marked.load();
+    if (chains <= 0) return;
+    PerfectDarkApp* app = current_instance_;
+    if (!app || !app->runtime() || !app->runtime()->memory() || MenuFindDialog(app->runtime()->memory())) return;
+    std::snprintf(text, sizeof(text), "MARKED  %d %s: keep away from others", chains, chains == 1 ? "chain" : "chains");
+    const PictureRect pic = PicturePixels(ImGui::GetIO());
+    const float scale = pic.h / 720.0f, size = 18.0f * scale, shade = std::max(1.0f, scale);
+    ImFont* font = ImGui::GetFont();
+    const ImVec2 extent = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text);
+    const ImVec2 at(pic.x + (pic.w - extent.x) * 0.5f, pic.y + pic.h * 0.66f);
+    ImDrawList* draw = ImGui::GetForegroundDrawList();
+    draw->AddText(font, size, ImVec2(at.x + shade, at.y + shade), IM_COL32(0, 0, 0, 220), text);
+    draw->AddText(font, size, at, IM_COL32(hy::kColour >> 16 & 0xFF, hy::kColour >> 8 & 0xFF, hy::kColour & 0xFF, 255), text);
+  }
+
+  // A charged gun's small text over the function's name beside the ammo bars: nothing (`charge` below
+  // 0), "Hold to Charge" (0), or `charged` in the colour `rgb`.
+  static void DrawChargeText(int charge, const char* charged, uint32_t rgb) {
+    if (charge < 0) return;
     // The game hides its ammo while a menu is open: so does this.
     PerfectDarkApp* app = current_instance_;
     if (!app || !app->runtime() || !app->runtime()->memory() || MenuFindDialog(app->runtime()->memory())) return;
-    char text[24] = "Hold to Charge";
-    ImU32 colour = IM_COL32(235, 235, 235, 200);
-    if (level > 0) {
-      std::snprintf(text, sizeof(text), "Level %d", level);
-      const uint32_t rgb = pd::dart::g_hud_charge_colour.load();
-      colour = IM_COL32(rgb >> 16 & 0xFF, rgb >> 8 & 0xFF, rgb & 0xFF, 255);
-    }
+    const char* text = charge > 0 ? charged : "Hold to Charge";
+    const ImU32 colour = charge > 0 ? IM_COL32(rgb >> 16 & 0xFF, rgb >> 8 & 0xFF, rgb & 0xFF, 255) : IM_COL32(235, 235, 235, 200);
     const PictureRect pic = PicturePixels(ImGui::GetIO());
     const float scale = pic.h / 720.0f;
     ImFont* font = ImGui::GetFont();
@@ -11940,6 +11971,7 @@ inline void PerfectDarkInputTracker::OnDraw(ImGuiIO& /*io*/) {
   PerfectDarkApp::DrawGemini();
   PerfectDarkApp::DrawDartStun();
   PerfectDarkApp::DrawDartCharge();
+  PerfectDarkApp::DrawHydra();
   PerfectDarkApp::DrawRiposte();
   PerfectDarkApp::TickFacePick(app_ && app_->HasWindowFocus());
   PerfectDarkApp::DrawFacePick();

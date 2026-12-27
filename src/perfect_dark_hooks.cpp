@@ -25,6 +25,7 @@
 #include "pd_fence.h"           // the Thunder Fence
 #include "pd_scorpion.h"        // the Scorpion
 #include "pd_pulsar.h"          // the orb launcher
+#include "pd_hydra.h"           // the Hydra
 #include "pd_slow.h"            // the Slow Gun
 #include "pd_chameleon.h"       // the Chameleon
 #include "pd_sniper.h"          // the sniper's camo (it shares the Chameleon's cloak hooks)
@@ -143,6 +144,9 @@ bool PdFencePress(const uint8_t* base, uint32_t player);
 void PdFenceNoteShot(uint8_t* base, int n, const pd::player::Vec& from, const pd::player::Vec& to);
 void PdFenceWalk(uint8_t* base, uint32_t delta);
 uint32_t PdPulsarTrigger(uint8_t* base, uint32_t trigger);
+uint32_t PdHydraTrigger(uint8_t* base, uint32_t trigger);
+void PdHydraTouch(const uint8_t* base, uint32_t chr, uint32_t gset, uint32_t attacker_prop);
+uint32_t PdHydraGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 void PdPulsarNoteShot(const uint8_t* base, int n, const pd::player::Vec& from, const pd::player::Vec& to);
 void PdRiposteNote(const uint8_t* base, uint32_t chr, uint32_t gset, uint32_t attacker_prop, uint32_t shield);
 bool PdRiposteHitEntry(const uint8_t* base, int attacker, int victim, double health, bool here);
@@ -863,6 +867,7 @@ uint32_t PdCustomPickupRounds(uint8_t weapon, uint32_t rounds) {
     case pd::fence::kWeapon: return uint32_t(pd::fence::g_rules.pickup_nodes);
     case pd::scorpion::kWeapon: return uint32_t(pd::scorpion::g_rules.pickup_packs);
     case pd::pulsar::kWeapon: return uint32_t(pd::pulsar::g_rules.pickup_orbs);
+    case pd::hydra::kWeapon: return uint32_t(pd::hydra::g_rules.pickup_cells);
     case pd::psg::kWeapon: return uint32_t(pd::psg::g_rules.pickup_cells);
     case pd::swap::kWeapon: return uint32_t(pd::swap::g_rules.pickup_mines);
     default: return rounds;
@@ -1410,7 +1415,8 @@ void PdHookBeamColour(PPCRegister& r25, PPCRegister& r29, PPCRegister& f29) {
       base[r29.u32 + rico::kBeamWeapon] == pd::psg::kWeapon ||
       base[r29.u32 + rico::kBeamWeapon] == pd::fence::kWeapon ||
       base[r29.u32 + rico::kBeamWeapon] == pd::scorpion::kWeapon ||
-      base[r29.u32 + rico::kBeamWeapon] == pd::pulsar::kWeapon) {
+      base[r29.u32 + rico::kBeamWeapon] == pd::pulsar::kWeapon ||
+      base[r29.u32 + rico::kBeamWeapon] == pd::hydra::kWeapon) {
     base[r25.u32 + 3] = 0;
     f29.f64 = f29.f64 * 0.01;
     return;
@@ -1472,6 +1478,7 @@ void PdHookRenderOnGun(PPCRegister& r3) {
   r3.u64 = PdFenceGunRender(HookContext(), HookBase(), r3.u32);
   r3.u64 = PdScorpGunRender(HookContext(), HookBase(), r3.u32);
   r3.u64 = PdPulsarGunRender(HookContext(), HookBase(), r3.u32);
+  r3.u64 = PdHydraGunRender(HookContext(), HookBase(), r3.u32);
 }
 
 // chr_damage's entry (sub_82128200; r3 chr, f1 damage, r6 gset, r7 the attacker's prop):
@@ -1492,6 +1499,7 @@ bool PdHookCustomPower(PPCRegister& r3, PPCRegister& r6, PPCRegister& r7, PPCReg
   PdSimsNoteDamage(HookBase(), r3.u32, r7.u32);
   f1.f64 = PdPhantomDamage(HookBase(), r3.u32, r6.u32, r7.u32, f1.f64);  // Exorcise; a ghost's punch
   f1.f64 = PdGeminiImmune(HookBase(), r3.u32, r7.u32, f1.f64);  // fighters a Gemini bond makes immune
+  PdHydraTouch(HookBase(), r3.u32, r6.u32, r7.u32);  // whom a Hydra's shot reached, barrier or not
   PdRiposteNote(HookBase(), r3.u32, r6.u32, r7.u32, r9.u32);  // what a Riposte's barrier lets through
   return PdRiposteStopsHere(HookBase(), r3.u32, r7.u32, r8.u32, f1.f64);
 }
@@ -1845,6 +1853,10 @@ void PdHookSnipeBotInterval(PPCRegister& r3, PPCRegister& r30) {
     r3.u64 = r3.u32 + uint32_t(pd::pulsar::g_rules.wait * 90.0f);
     return;
   }
+  if (r30.u32 == pd::hydra::kWeapon) {  // the Hydra's: its charge
+    r3.u64 = uint32_t(pd::hydra::BotInterval(pd::dart::g_bot_now, int(r3.u32)));
+    return;
+  }
   if (r30.u32 != pd::sniper::kWeapon) return;
   r3.u64 = uint32_t(pd::sniper::BotShotInterval(HookBase(), int32_t(r3.u32)));
 }
@@ -2168,7 +2180,7 @@ void PdHookPhantomViewColour(PPCRegister& r4) {
 // Then the Riposte's barrier (pd_riposte.h) and the PSG's orb (pd_psg.h), which hold the trigger back too.
 void PdHookDartTrigger(PPCRegister& r3) {
   const uint32_t trigger = PdPsgTrigger(HookBase(), PdRiposteTrigger(HookBase(), PdDartTrigger(HookBase(), r3.u32)));
-  r3.u64 = PdPulsarTrigger(HookBase(), PdScorpTrigger(HookBase(), PdFenceTrigger(HookBase(), trigger)));
+  r3.u64 = PdHydraTrigger(HookBase(), PdPulsarTrigger(HookBase(), PdScorpTrigger(HookBase(), PdFenceTrigger(HookBase(), trigger))));
 }
 // The same step as it walks (`bl bwalk_apply_move_data` at 0x820F4498; r3 = the input).
 void PdHookDartWalk(PPCRegister& r3) { PdDartWalk(HookBase(), r3.u32); }
