@@ -12,11 +12,10 @@ The details stay in the linked docs; this file only says what is left. Claude do
 
 ## 2. Bugs
 
-- [ ] Every message of the game that arrives twice is probably handled twice, hits too. Seen for thrown weapons (fixed: `src/pd_throws.h`), with 5-15% loss; a Demolition Bow bolt too, once; the others were not looked into
-- [ ] Demolition Bow: on the host a simulant's bolts count as plain crossbow bolts (damage, dizziness, glow). Cause: `docs/research/free-play-findings.md`, 9
-- [ ] Swap Mine: a mine that is gone on its thrower's PC sometimes stays on the others, mostly simulants' (up to 8 of one simulant), once a player's. Same document, 10
-- [ ] Gemini: the frame rate drops with two or more bonds out (49 and 39 instead of 60, three copies on one PC), probably the cord. Same document, 11
-- [ ] Demolition Bow: with lag, a bolt can stay on one PC only. Same document, 12
+- [ ] Every message of the game that arrives twice is probably handled twice, hits too. Seen for thrown weapons (fixed: `src/pd_throws.h`), with 5-15% loss; shots that make a projectile too (fixed there as well). Hits were not looked into
+- [ ] Swap Mine: a simulant can fall under the level after a teleport (very rare). A safety net is in, but has not met the case yet: look for `fell out of the level` in the host's log. `docs/research/free-play-findings.md`, 14
+- [ ] Gemini: the frame rate drops with two or more bonds out (49 and 39 instead of 60, three copies on one PC), probably the cord. Same document, 11. The user's idea (2026-12-27): no cord, but a mark over each bound fighter's head, one orange and one blue, without showing who is bound to whom. To decide: a half-second flash of the cord as the bond forms and at the death shock, and the partner's mark through walls. Then play the Gemini stress match again. The user turns Gemini off for the next friends release
+- [ ] Demolition Bow: with lag, a bolt can stay on one PC only (to look at, nothing more). Same document, 12
 - [ ] Arclight MKII: simulants can get through a beam. Cause and what to try: `docs/plans/thunder-fence.md`, "Open bug"
 - [ ] PSG, Arclight MKII, Scorpion: a clip as large as all the ammo a player carries (only when raised in F8) leaves no spares. The Pulsar has the fix: `SpareMost` in `src/pd_pulsar.h`
 - [ ] Crates of weapons without ammo are drawn but can't be taken

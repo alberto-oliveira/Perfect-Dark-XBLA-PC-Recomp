@@ -61,6 +61,7 @@
 #include <vector>
 
 #include "pd_chr.h"
+#include "pd_net_msg.h"
 #include "pd_player.h"
 
 namespace pd::swap {
@@ -320,6 +321,7 @@ struct Mine {
   uint32_t frame = 0;   // level frame it was thrown
   int uses_left = 1;
   float thrown_y = 0.0f;  // the height it left the hand at (LandingSpot: floor or ceiling)
+  int32_t sync_id = -1;   // the id all its copies share, kept here because a mine that is gone can't be asked
   // The check when it sticks (main.cpp PdSwapStuckTick, on the owner's PC): where it was
   // last frame, for how many frames it hasn't moved, and whether it has been checked.
   pl::Vec last_at{};
@@ -363,6 +365,49 @@ inline Mine* OldestMine(const uint8_t* base, int owner) {
     if (m.owner == owner && MineLive(base, m)) return &m;
   }
   return nullptr;
+}
+
+// ---- A simulant moved out of the level --------------------------------------------------------
+// Rarely a moved simulant finds no floor all the same (PdSwapMoveBot) and drops far under the level at
+// once, where nobody can reach it. For half a second after a move it is watched, and put back.
+struct MovedBot {
+  uint32_t chr = 0;
+  pl::Vec from{};          // where it was before
+  int16_t from_room = -1;
+  float theta = 0.0f;      // degrees
+  int frames_left = 30;
+};
+inline std::vector<MovedBot> g_moved_bots;
+constexpr float kFarUnder = -50000.0f;
+
+// ---- Mines that are gone ------------------------------------------------------------------
+// A mine can end without an explosion: with the character it stuck to, for one. Nothing told the
+// other PCs then, and their copies stayed (free play found up to 8 of one simulant). So the PC that
+// runs the thrower names every mine of theirs that is gone, by thrower and sync id, and the others
+// delete their copy a second later: mines that did explode have gone by themselves by then.
+// (The message can come twice, or before the throw itself: both are harmless.)
+constexpr uint8_t kChannel = 17;            // pd_net_msg.h
+constexpr float kGoneWait60 = 60.0f;        // before a copy is deleted
+constexpr float kGoneRemember60 = 300.0f;   // how long a copy is looked for
+struct Gone {
+  std::string owner;     // the thrower's name in messages (main.cpp PdGeminiName)
+  int32_t sync_id = -1;
+  float age60 = 0.0f;
+};
+inline std::vector<Gone> g_gone_out;  // to send (main.cpp PdSwapGoneTick)
+inline std::vector<Gone> g_gone_in;   // received
+
+inline std::vector<uint8_t> EncodeGone(const Gone& g) {
+  const uint32_t id = uint32_t(g.sync_id);
+  std::vector<uint8_t> out{uint8_t(id >> 24), uint8_t(id >> 16), uint8_t(id >> 8), uint8_t(id)};
+  netmsg::PutName(out, g.owner);
+  return out;
+}
+inline bool DecodeGone(const std::vector<uint8_t>& in, Gone* g) {
+  if (in.size() < 5) return false;
+  g->sync_id = int32_t(uint32_t(in[0]) << 24 | uint32_t(in[1]) << 16 | uint32_t(in[2]) << 8 | in[3]);
+  size_t at = 4;
+  return netmsg::GetName(in, &at, &g->owner);
 }
 
 inline int CountMines(const uint8_t* base, int owner) {
@@ -605,6 +650,9 @@ inline std::vector<MineMark> g_hud_marks;   // under g_hud_mutex
 // Forgets everything (no match, or a new stage).
 inline void Reset() {
   g_mines.clear();
+  g_gone_out.clear();
+  g_gone_in.clear();
+  g_moved_bots.clear();
   std::fill(std::begin(g_held_frame), std::end(g_held_frame), 0u);
   std::fill(std::begin(g_bot_held_frame), std::end(g_bot_held_frame), 0u);
   g_teleports.clear();

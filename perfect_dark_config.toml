@@ -918,6 +918,12 @@ address = 0x821715F4
 name = "PdHookXbowBoltMadeReplay"
 registers = ["r3"]
 
+# The same in chr_shoot (sub_8212EEF0), where the host makes the simulants' bolts.
+[[midasm_hook]]
+address = 0x8212F690
+name = "PdHookXbowBoltMadeSim"
+registers = ["r3"]
+
 # weapon_tick (sub_82214A40) at the bolt branch's `cmplwi cr6,r11,86` (loc_82215080;
 # r11 = weapon number, r27 = prop, r31 = object). A Detonator bolt whose owner
 # pressed Detonate explodes; true jumps to the end of the weapon branches, as
@@ -1351,10 +1357,11 @@ address = 0x8212F538
 name = "PdHookBotAs"
 registers = ["r11"]
 
-# chr_shoot: which projectile (`cmplwi r11,24` ... 27 = the crossbow's bolt).
+# chr_shoot: which projectile (`cmplwi r11,24` ... 27 = the crossbow's bolt). The weapon is also
+# remembered for the bolt made next (PdHookXbowBoltMadeSim).
 [[midasm_hook]]
 address = 0x8212F658
-name = "PdHookBotAs"
+name = "PdHookBotProjectile"
 registers = ["r11"]
 
 # chr_shoot: the weapons that draw a tracer beam (2-18, 20-22, 28-29, 36-43).
@@ -2385,6 +2392,25 @@ registers = ["r11"]
 address = 0x8221E678
 name = "PdHookDroneReplaceBlast"
 registers = ["r4", "r5", "r11"]
+
+# The shots of the other PCs that make a projectile (a bolt, a rocket, a grenade), from the same queue
+# (`bl 0x82171430` at 0x822B3058): r3 = the shot's place and directions (9 floats), r6 = the shooter,
+# r7 = the weapon, r8 = the function. They have no id: a repeated one is known by its numbers.
+[[midasm_hook]]
+address = 0x822B3058
+name = "PdHookShotRepeated"
+registers = ["r3", "r6", "r7", "r8"]
+jump_address_on_true = 0x822B305C
+
+# The objects a PC keeps in step with the others (sub_82293DF0, each frame): it finds each one's prop by
+# its network id (sub_821FA800), at `mr r31,r8` with r8 = the prop's object. The object can be gone (0)
+# while the prop is still listed. The function's first loop skips such a prop; this one didn't check,
+# and crashed (seen once: a joined PC, 6 s into a match). True = skipped, as a prop not found.
+[[midasm_hook]]
+address = 0x82294790
+name = "PdHookSyncNoObject"
+registers = ["r8"]
+jump_address_on_true = 0x82294D40
 
 # The throws of the other PCs, taken from their queue (sub_822B2FE0, `bl 0x82170f28` at 0x822B3074:
 # r6 = the thrower's number, r7 = the weapon, r9 = the throw's sync id): a message is sent again

@@ -4894,6 +4894,38 @@ uint32_t PdSwapPropOf(const uint8_t* base, int n) {
 
 }  // namespace
 
+std::string PdGeminiName(const uint8_t* base, int n);           // a fighter's name in messages,
+int PdGeminiNumber(const uint8_t* base, const std::string& name);  // and back ("Gemini")
+
+// Mine `m` is gone here: if this PC runs its thrower, the others are told (pd_swap.h, "Mines that are gone").
+void PdSwapMineGone(const uint8_t* base, const pd::swap::Mine& m) {
+  REXLOG_INFO("[swap] mine {:08X} of {} is gone (id {:08X})", m.obj, PdSwapName(base, m.owner), uint32_t(m.sync_id));
+  const bool ours = m.owner == 0 || (m.owner >= 8 && pd::chr::RunsSimulants(base));
+  if (ours && m.sync_id != -1) pd::swap::g_gone_out.push_back({PdGeminiName(base, m.owner), m.sync_id});
+}
+
+// Once a frame: the messages about mines that are gone, out and in.
+void PdSwapGoneTick(PPCContext& ctx, uint8_t* base) {
+  namespace swap = pd::swap;
+  for (const swap::Gone& g : swap::g_gone_out) {
+    const std::vector<uint8_t> data = swap::EncodeGone(g);
+    pd::netmsg::Send(ctx, base, swap::kChannel, data.data(), data.size());
+  }
+  swap::g_gone_out.clear();
+  const float dt60 = pd::player::LoadF32(base, swap::kClockFreal);
+  for (swap::Gone& g : swap::g_gone_in) {
+    g.age60 += dt60;
+    if (g.age60 < swap::kGoneWait60) continue;
+    const int owner = PdGeminiNumber(base, g.owner);
+    for (const swap::Mine& m : swap::g_mines) {
+      if (m.owner != owner || m.sync_id != g.sync_id || !swap::MineLive(base, m)) continue;
+      REXLOG_INFO("[swap] mine {:08X} of {}: gone on its thrower's PC, deleted here too", m.obj, PdSwapName(base, m.owner));
+      swap::DeleteMineCopy(base, m);
+    }
+  }
+  std::erase_if(swap::g_gone_in, [](const swap::Gone& g) { return g.age60 > swap::kGoneRemember60; });
+}
+
 // Once a frame (game thread): the rules, who holds it, the mines still there, the HUD.
 void PdSwapFrame(uint8_t* base) {
   namespace swap = pd::swap;
@@ -4932,10 +4964,11 @@ void PdSwapFrame(uint8_t* base) {
   for (size_t i = 0; i < swap::g_mines.size();) {
     swap::Mine& m = swap::g_mines[i];
     if (swap::MineLive(base, m)) {
+      m.sync_id = swap::MineSyncId(base, m);
       ++i;
       continue;
     }
-    REXLOG_INFO("[swap] mine {:08X} of {} is gone", m.obj, PdSwapName(base, m.owner));
+    PdSwapMineGone(base, m);
     swap::g_mines.erase(swap::g_mines.begin() + long(i));
   }
   // The swap credit's window runs down.
@@ -5007,6 +5040,7 @@ void PdSwapMineMade(uint8_t* base, uint32_t obj) {
   // A new mine at an old mine's object (the old one was freed): replace it.
   for (size_t i = 0; i < swap::g_mines.size(); ++i) {
     if (swap::g_mines[i].obj == obj) {
+      PdSwapMineGone(base, swap::g_mines[i]);
       swap::g_mines.erase(swap::g_mines.begin() + long(i));
       break;
     }
@@ -5150,6 +5184,11 @@ bool PdSwapMoveBot(PPCContext& ctx, uint8_t* base, uint32_t chr, const pd::playe
   if (ground.room <= 0) return false;
   if (ground.room != room) REXLOG_INFO("[swap] no floor in room {}: room {} has it, at {:.0f}", room, ground.room, ground.ground);
   room = ground.room;
+  pd::swap::MovedBot was;  // PdSwapFallenTick watches it
+  was.chr = chr;
+  const uint32_t prop = pd::chr::PropOfChr(base, chr);
+  if (prop) was.from = pl::LoadVec(base, prop + pl::kPropPos), was.from_room = pl::LoadS16(base, prop + pl::kPropRooms);
+  was.theta = theta;
   const uint32_t scratch = ctx.r1.u32 - 0x400;  // below the game's stack
   pl::StoreVec(base, scratch, pos);
   pl::StoreS16(base, scratch + 16, room);
@@ -5163,7 +5202,30 @@ bool PdSwapMoveBot(PPCContext& ctx, uint8_t* base, uint32_t chr, const pd::playe
   call.f1.f64 = double(theta) * 3.14159265 / 180.0;
   call.r7.u64 = 1;  // force
   sub_8211E9D8(call, base);  // chr_move_to_pos
+  if (call.r3.u32 != 0 && prop && was.from.y > pd::swap::kFarUnder) pd::swap::g_moved_bots.push_back(was);
   return call.r3.u32 != 0;
+}
+
+// The host, each frame: a simulant that dropped out of the level as it was moved goes back
+// (pd_swap.h, "A simulant moved out of the level").
+void PdSwapFallenTick(PPCContext& ctx, uint8_t* base) {
+  namespace swap = pd::swap;
+  namespace pl = pd::player;
+  std::vector<swap::MovedBot> watched;
+  watched.swap(swap::g_moved_bots);
+  for (swap::MovedBot& m : watched) {
+    const uint32_t prop = pd::chr::PropOfChr(base, m.chr);
+    // (A dead one is parked down there until it respawns: that is as it should be.)
+    if (!prop || pd::chr::IsDown(base, m.chr) || --m.frames_left <= 0) continue;
+    const pl::Vec at = pl::LoadVec(base, prop + pl::kPropPos);
+    if (at.y > swap::kFarUnder) {
+      swap::g_moved_bots.push_back(m);
+      continue;
+    }
+    const bool back = PdSwapMoveBot(ctx, base, m.chr, m.from, m.from_room, m.theta);
+    REXLOG_INFO("[swap] a moved simulant fell out of the level at ({:.0f}, {:.0f}): back to ({:.0f}, {:.0f}, {:.0f}): {}",
+                at.x, at.z, m.from.x, m.from.y, m.from.z, back ? "done" : "FAILED");
+  }
 }
 
 // The chr of player or simulant `n` (0 = none).
@@ -5469,6 +5531,7 @@ void PdSwapPlayerTick(PPCContext& ctx, uint8_t* base) {
   PdSwapTrimMines(ctx, base, 0);
   if (host) {
     for (int n = 8; n < 16; ++n) PdSwapTrimMines(ctx, base, n);
+    PdSwapFallenTick(ctx, base);
     PdSwapBotsTick(ctx, base);
   }
 
@@ -16584,7 +16647,9 @@ void PdNetMsgTick(PPCContext& ctx, uint8_t* base) {
     if (p.channel == pd::scorpion::kChannel) PdScorpOnPacket(p);
     if (p.channel == pd::pulsar::kChannel) PdPulsarOnPacket(p);
     if (p.channel == pd::hydra::kChannel) PdHydraOnPacket(p);
+    if (pd::swap::Gone g; p.channel == pd::swap::kChannel && pd::swap::DecodeGone(p.data, &g)) pd::swap::g_gone_in.push_back(g);
   });
+  PdSwapGoneTick(ctx, base);
 }
 
 // The drone, every PC, once a level frame.
