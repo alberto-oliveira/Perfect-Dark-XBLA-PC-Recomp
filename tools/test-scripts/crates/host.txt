@@ -5,7 +5,7 @@
 #       slot 17 without one, none for the Drone (with the shuffle: an empty one).
 #   (2) full of ammo, on crate 0: it must stay ("crates full": there).
 #   (3) no spare rounds, on crates 0-4: each gives what the weapon's pickup gives (3 is a second PSG crate:
-#       left there, 6 is the most). The client does the same on crates 5-9. Ordinary crates, to compare:
+#       left there, 6 is the most). The client does the same on crates 5-9, and takes pickups 3 and 4. Ordinary crates, to compare:
 #       the host takes 14 (Falcon 2), the client 10 (Chronos).
 #   (4) both PCs' crates every 5 s: when each comes back; then each PC tries one the other took. With the shuffle the host also takes pickups 1 and
 #       9: they come back as another weapon, and their crates (2, 3, 18, 19) with that weapon's ammo.
@@ -72,7 +72,7 @@ crates back4
 wait 5000
 crates back5
 ammo 0x10 0
-# One the client took: is it back here too? (2026-12-26: no, it never comes back: docs/handoff.md, bugs.)
+# One the client took: it must be back here too.
 tp crate 6
 wait 1500
 crates again
