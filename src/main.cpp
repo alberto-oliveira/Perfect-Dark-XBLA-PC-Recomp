@@ -1574,35 +1574,37 @@ bool PdRandomArena(uint32_t* stage) {
   return true;
 }
 
-// ---- The Detonator Crossbow (pd_crossbow.h) --------------------------------------
+// ---- The Detonator Crossbow, "Demolition Bow" in the game (pd_crossbow.h) --------------------------------------
 // A custom weapon (pd_custom_weapons.h): the crossbow with Detonate as its
 // secondary function, which explodes every Detonator bolt its player fired.
 REXCVAR_DEFINE_INT32(pd_custom_tint_strength, 60, "PerfectDark",
-                     "How strongly custom weapons (the Detonator Crossbow) show their colour: 0-100");
-REXCVAR_DEFINE_STRING(pd_xbow_tint, "orange", "PerfectDark",
-                      "The Detonator Crossbow's colour: red, orange, yellow, green, cyan, blue, purple, "
-                      "pink, #RRGGBB, or off");
+                     "How strongly custom weapons (the Demolition Bow) show their colour: 0-100");
+// (Not "pd_xbow_tint" any more: settings saved before the weapon had a model of its own have that one at
+// "orange", which would paint over the model's own orange and graphite.)
+REXCVAR_DEFINE_STRING(pd_xbow_gun_tint, "off", "PerfectDark",
+                      "A colour over the whole Demolition Bow: red, orange, yellow, green, cyan, blue, purple, "
+                      "pink, #RRGGBB, or off (its own colours)");
 REXCVAR_DEFINE_STRING(pd_xbow_bolt_tint, "red", "PerfectDark",
-                      "The Detonator Crossbow's bolts' colour: red, orange, yellow, green, cyan, blue, "
+                      "The Demolition Bow's bolts' colour: red, orange, yellow, green, cyan, blue, "
                       "purple, pink, #RRGGBB, or off (like the crossbow's bolts)");
 REXCVAR_DEFINE_BOOL(pd_xbow_bolt_blink, true, "PerfectDark",
-                    "The Detonator Crossbow's bolts blink (true) or keep their colour steady (false)");
+                    "The Demolition Bow's bolts blink (true) or keep their colour steady (false)");
 REXCVAR_DEFINE_STRING(pd_xbow_explosion, "medium", "PerfectDark",
-                      "The Detonator Crossbow's bolt explosions: small (the Phoenix's), medium (a "
+                      "The Demolition Bow's bolt explosions: small (the Phoenix's), medium (a "
                       "SuperDragon grenade's), large (a rocket's), or an explosion type 1-25");
 REXCVAR_DEFINE_INT32(pd_xbow_blast_radius, 120, "PerfectDark",
-                     "Detonator Crossbow: its blast's reach as it goes off, units (0 = the explosion look's own). "
+                     "Demolition Bow: its blast's reach as it goes off, units (0 = the explosion look's own). "
                      "Online, the host's");
 REXCVAR_DEFINE_INT32(pd_xbow_damage_radius, 230, "PerfectDark",
-                     "Detonator Crossbow: the reach its blast grows to, units (0 = the explosion look's own). "
+                     "Demolition Bow: the reach its blast grows to, units (0 = the explosion look's own). "
                      "Online, the host's");
 REXCVAR_DEFINE_DOUBLE(pd_xbow_damage, 1.5, "PerfectDark",
-                      "Detonator Crossbow: its blast's damage (0 = the explosion look's own). Online, the host's");
+                      "Demolition Bow: its blast's damage (0 = the explosion look's own). Online, the host's");
 REXCVAR_DEFINE_INT32(pd_xbow_power, 100, "PerfectDark",
-                     "Detonator Crossbow: its bolts' own hit, % (the blast: pd_xbow_damage and its radii). Online, the host's");
+                     "Demolition Bow: its bolts' own hit, % (the blast: pd_xbow_damage and its radii). Online, the host's");
 REXCVAR_DEFINE_INT32(pd_xbow_fire_rate, 100, "PerfectDark",
-                     "Detonator Crossbow: how soon it fires again, % (200 = twice as often). Online, the host's");
-REXCVAR_DEFINE_INT32(pd_xbow_clip, 5, "PerfectDark", "Detonator Crossbow: its clip, bolts. Online, the host's");
+                     "Demolition Bow: how soon it fires again, % (200 = twice as often). Online, the host's");
+REXCVAR_DEFINE_INT32(pd_xbow_clip, 5, "PerfectDark", "Demolition Bow: its clip, bolts. Online, the host's");
 
 // Each frame (game thread): which explosion this PC's Detonator bolts use. The
 // host sends its own whenever it starts hosting or the setting changes; a joined
@@ -1619,7 +1621,7 @@ void PdXbowNetFrame() {
   namespace xbow = pd::crossbow;
   // The Detonator Crossbow's tint (cosmetic: each PC uses its own setting).
   pd::custom::g_tint[pd::custom::IndexOf(xbow::kWeaponDetonator)] =
-      pd::custom::ParseTint(REXCVAR_GET(pd_xbow_tint));
+      pd::custom::ParseTint(REXCVAR_GET(pd_xbow_gun_tint));
   pd::custom::g_tint_strength = uint32_t(std::clamp(REXCVAR_GET(pd_custom_tint_strength), 0, 100)) * 255 / 100;
   xbow::g_bolt_tint = pd::custom::ParseTint(REXCVAR_GET(pd_xbow_bolt_tint));
   xbow::g_bolt_blink = REXCVAR_GET(pd_xbow_bolt_blink);
@@ -2863,6 +2865,7 @@ uint32_t PdFenceRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdScorpRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdPulsarRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdHydraRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
+void DronePoseLauncher(uint8_t* base);
 void PdLooksNoteGun(PPCContext& ctx, uint8_t* base);  // TEMP_LOOKS
 
 // The player's render (sub_820FC6E0) just after the crossbow bolt trails, before the gun
@@ -2871,6 +2874,7 @@ void PdLooksNoteGun(PPCContext& ctx, uint8_t* base);  // TEMP_LOOKS
 uint32_t PdRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   PdSlowNoteGun(base);
   PdLooksNoteGun(ctx, base);  // TEMP_LOOKS
+  DronePoseLauncher(base);
   gdl = PdShredRender(ctx, base, gdl);
   gdl = PdPhantomRender(ctx, base, gdl);
   gdl = PdDroneRenderBeams(ctx, base, gdl);
@@ -2891,6 +2895,7 @@ void PdXbowBoltCreated(uint8_t* base, uint32_t obj) {
   const bool detonator = xbow::g_firing_weapon == xbow::kWeaponDetonator;
   xbow::g_firing_weapon = 0;
   if (!obj) return;
+  REXLOG_INFO("[looks] bolt {:08X} model {:03X}, detonator {}", obj, xbow::LoadS16(base, obj + 4), detonator);  // TEMP_LOOKS
   if (detonator) {
     xbow::g_detonator_bolts.insert(obj);
   } else {
@@ -7123,6 +7128,14 @@ void PdCustomInstall(uint8_t* base) {
     pd::tuning::OwnAmmo(base, w.number, alloc);
   }
   pd::tuning::OwnFunction(base, pd::slow::kWeaponSlow, 1, alloc);
+  // The Demolition Bow's own bolt, when make_crossbow.py's files are in the override folder.
+  {
+    const auto& files = pd::fileoverride::Get().files;
+    const uint32_t bow = GuestU32(base, pd::custom::kWeapons + pd::crossbow::kWeaponDetonator * 4);
+    const bool own_bolt = files.count(pd::crossbow::kBoltFile) && files.count(pd::crossbow::kBoltMesh) && bow &&
+                          pd::crossbow::InstallBolt(base, GuestU32(base, bow + pd::tuning::kDefFunctions));
+    REXLOG_INFO("[xbow] bolts drawn with {}", own_bolt ? "their own model (model 0x1AC = file 0x316)" : "the crossbow's bolt model");
+  }
   pd::tuning::OwnFunction(base, pd::gemini::kWeapon, 1, alloc);  // Self-Bind
   pd::tuning::OwnFunction(base, pd::shredder::kWeapon, 1, alloc);  // Ricochet
   pd::tuning::OwnFunction(base, pd::dart::kWeapon, 1, alloc);  // Shock Coil
@@ -8343,6 +8356,7 @@ void PdDroneOwnerTick(uint8_t* base, float dt60) {
   if (obj && (obj != m.obj || thrown_again)) {
     m.flown = false;
     ++m.throws;
+    dr::g_launcher.since_deploy60 = 0.0f;
     REXLOG_INFO("[drone] {}'s drone deployed (object {:08X}), mode {}", dr::NameOf(base, 0), obj,
                 m.mode == dr::Mode::kGuard ? "Guard" : "Patrol");
   } else if (!obj && m.obj) {
@@ -10893,6 +10907,49 @@ uint32_t PdDartGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
     }
   }
   return gdl;
+}
+
+// ---- The Drone's launcher: the folded drone in its cradle (pd_drone.h, "The launcher in the hands") ----
+// Before the gun is drawn. The drone hangs on the joint of what the Slayer loads, which the game animates in a
+// reload; this moves that joint along the rail, or takes it away.
+void DronePoseLauncher(uint8_t* base) {
+  namespace dr = pd::drone;
+  namespace pl = pd::player;
+  dr::Launcher& l = dr::g_launcher;
+  const float dt60 = pd::phantom::g_dt60;
+  l.since_deploy60 = std::min(l.since_deploy60 + dt60, 1000.0f);
+  const uint32_t player = pl::LoadU32(base, pl::kGVars + 1188);
+  if (!player || player != pl::Player(base, 0) || base[player + pd::custom::kPlayerWeapon] != dr::kWeapon) return;
+  const pd::custom::Weapon* w = pd::custom::Find(dr::kWeapon);
+  if (!w || !pd::custom::HasOwnModels(*w)) return;  // the Slayer's own model: its rocket stays as it is
+  const uint32_t hand = player + pd::custom::kPlayerHands;
+  const uint32_t def = pl::LoadU32(base, hand + pd::custom::kHandGunModel + 8), matrices = GuestU32(base, hand + 912);
+  // (A switch may be under way, with another gun's model still in the hand.)
+  if (!pd::chr::Plausible(def) || !matrices || pl::LoadS16(base, def + 14) <= int(dr::kLauncherDrone)) return;
+  const bool loaded = int32_t(pl::LoadU32(base, hand + dr::kHandLoadedAmmo)) > 0;
+  const bool reloading = int32_t(pl::LoadU32(base, hand + pd::custom::kHandState)) == pd::custom::kHandStateReload;
+  l.reload60 = reloading ? l.reload60 + dt60 : 0.0f;
+
+  bool there = loaded;
+  float along = 0.0f;  // how far from its seat it is, along the rail
+  if (reloading) {
+    there = l.reload60 > dr::kHandBrings60;
+  } else if (l.since_deploy60 < dr::kRail60) {
+    const float t = l.since_deploy60 / dr::kRail60;
+    there = true;
+    along = dr::kRailLength * t * t;
+  } else if (loaded && l.since_deploy60 < dr::kNext60 + dr::kNextIn60) {
+    const float left = 1.0f - (l.since_deploy60 - dr::kNext60) / dr::kNextIn60;
+    there = left < 1.0f;
+    along = -dr::kNextFrom * left * left;
+  }
+  if (there && along == 0.0f) return;
+  const uint32_t body = matrices + dr::kLauncherBody * 64, drone = matrices + dr::kLauncherDrone * 64;
+  rico::Vec row[4];
+  for (uint32_t r = 0; r < 4; ++r) row[r] = RicoLoadVec(base, body + r * 16);
+  const rico::Vec at = row[3] + row[1] * dr::kDroneSeatY + row[2] * (dr::kDroneSeatZ + along);
+  for (uint32_t r = 0; r < 3; ++r) RicoStoreVec(base, drone + r * 16, there ? row[r] : row[r] * 0.0f);  // hidden: no size
+  RicoStoreVec(base, drone + 48, at);
 }
 
 // ---- The Phantom: drawing (pd_phantom.h, "The spirit" and "The capsule") ---------------------

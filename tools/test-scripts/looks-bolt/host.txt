@@ -1,0 +1,55 @@
+# Scenario "looks-bolt" (2 copies): the Demolition Bow's own bolt: in a wall, in a player, on both PCs, detonated;
+# and the normal crossbow's bolt, which must look as always. Pictures lb-*.png; each bolt's model number is in the logs.
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Start
+waitmenu none 60
+wait 4500
+tp -1120 -20 -1100 290
+give 0x51
+equip 0x51
+wait 2200
+shot lb-hand
+trig 0 255 60                # a bolt into the wall
+wait 1500
+shot lb-wall
+trig 0 255 60
+wait 120
+shot lb-fly
+wait 1500
+tp -1120 -20 -1040 280        # aside
+wait 500
+shot lb-wall-near
+signal wall
+waitsignal wallseen 1 60
+btn rb                       # Detonate
+wait 900
+shot lb-detonate
+trig 0 255 60
+wait 350
+shot lb-boom
+wait 2500
+give 27
+equip 27                     # the normal crossbow, into the same wall
+wait 3500
+tp -1120 -20 -1100 290
+wait 300
+trig 0 255 60
+wait 1500
+shot lb-vanilla
+signal vanilla
+waitsignal vanillaseen 1 60
+equip 0x51
+wait 2200
+btn rb
+wait 900
+tp near Zqclient 160
+wait 300
+aimat Zqclient -40
+wait 300
+trig 0 255 60                # into the client
+wait 1200
+shot lb-player
+wait 300
+log looks-bolt: END

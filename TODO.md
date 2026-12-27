@@ -109,7 +109,7 @@ Claude leaves these numbers alone until the user gives new ones, then makes them
 - [ ] Push Gun: the knockback is measured (`docs/research/custom-weapons.md`); open question: which arenas have deadly drops
 - [ ] More weapons from the parked mechanics (`docs/plans/mechanics-probes.md`)
 - [ ] A weapon with the Hydra's first colours, obsidian and magenta (kept outside git, in `F:\Workspace\pd-models\hydra-v1-obsidian`)
-- [ ] Simulants detonate their Detonator Crossbow bolts
+- [ ] Simulants detonate their Demolition Bow bolts
 
 **Look**
 - [ ] Glow on a gun's coloured parts, drawn as the muzzle flash is

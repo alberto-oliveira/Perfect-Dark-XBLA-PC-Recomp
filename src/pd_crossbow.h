@@ -1,4 +1,4 @@
-// Perfect Dark XBLA PC Recomp - the detonator crossbow.
+// Perfect Dark XBLA PC Recomp - the detonator crossbow, "Demolition Bow" in the game.
 //
 // A crossbow whose bolts lodge in walls, objects and players (vanilla behaviour:
 // bolts already stick), and whose secondary function detonates every bolt the
@@ -324,6 +324,30 @@ inline uint32_t BoltTintStrength(uint32_t frame) {
   const float phase = float(frame % kBoltBlinkFrames) / float(kBoltBlinkFrames);  // 0..1
   const float wave = 0.5f - 0.5f * std::cos(phase * 6.2831853f);                  // 0..1..0
   return uint32_t(30.0f + wave * 225.0f);
+}
+
+// ---- The bolt's own model (make_crossbow.py) ----------------------------------------
+//
+// A shot's definition holds the number of the model it throws (+0x40; the crossbow's: 0x121), and every
+// path that makes a bolt reads it there, also the one that replays another player's shot (0x821715DC).
+// So the Detonator's own copy of the crossbow's shot gets a model number that no arena uses, which
+// loads our file. The normal crossbow's bolts keep theirs.
+constexpr uint32_t kModelStates = 0x825F42E8;  // g_ModelStates: 8 bytes each: u32 loaded, u16 file, u16 scale
+constexpr uint32_t kFuncProjectileModel = 0x40;
+constexpr uint32_t kVanillaBoltModel = 0x121;
+constexpr uint32_t kBoltModel = 0x1AC;
+constexpr uint16_t kBoltFile = 0x316, kBoltMesh = 0x317;
+
+// `shot`: the Detonator's primary function, already a copy of its own (pd_weapon_tuning.h OwnFunction).
+inline bool InstallBolt(uint8_t* base, uint32_t shot) {
+  if (!shot || LoadU32(base, shot + kFuncProjectileModel) != kVanillaBoltModel) return false;
+  const uint32_t ours = kModelStates + kBoltModel * 8, game = kModelStates + kVanillaBoltModel * 8;
+  base[ours + 4] = uint8_t(kBoltFile >> 8);
+  base[ours + 5] = uint8_t(kBoltFile);
+  std::memcpy(base + ours + 6, base + game + 6, 2);  // as large as the crossbow's
+  base[shot + kFuncProjectileModel + 2] = uint8_t(kBoltModel >> 8);
+  base[shot + kFuncProjectileModel + 3] = uint8_t(kBoltModel);
+  return true;
 }
 
 }  // namespace pd::crossbow

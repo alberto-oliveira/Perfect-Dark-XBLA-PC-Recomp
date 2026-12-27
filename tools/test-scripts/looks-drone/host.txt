@@ -1,0 +1,64 @@
+# Scenario "looks-drone" (2 copies): the Drone's new model in the air, on the other PC. The client deploys it
+# (Patrol, hardly moving) in Felicity's corridor; the host looks at it from several sides against the dark walls,
+# then shoots it down. Pictures ld-*.png; pass: "shot down" in the client's log.
+cvar pd_drone_lock_range 100
+cvar pd_drone_patrol_radius 100
+cvar pd_drone_patrol_speed 0.5
+cvar pd_drone_health 1
+cvar pd_drone_patrol_damage 0
+cvar pd_drone_blast_damage 0         # (its hits would spoil the pictures)
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Start
+waitmenu none 60
+wait 4500
+signal inmatch
+give 2
+give 19
+equip 2
+waitsignal thrown 1 60
+wait 2500
+tp -1150 -20 -1035 270
+look 270 -14
+wait 900
+shot ld-near-west
+tp -1260 -20 -1035 270
+look 270 -8
+wait 700
+shot ld-far-west
+tp -900 -20 -1035 90
+look 90 -14
+wait 700
+shot ld-near-east
+tp -1070 -20 -1035 270
+look 270 50
+wait 700
+shot ld-below
+equip 19                     # a shotgun: the drone moves about
+wait 2000
+tp -1260 -20 -1035 270
+wait 300
+look 271 -13
+wait 60
+trig 0 255 60
+wait 900
+look 268 -9
+wait 60
+trig 0 255 60
+wait 900
+look 273 -9
+wait 60
+trig 0 255 60
+wait 900
+look 270 -16
+wait 60
+trig 0 255 60
+wait 900
+look 270 -4
+wait 60
+trig 0 255 60
+wait 900
+shot ld-shot
+signal done
+log looks-drone: END

@@ -6,7 +6,7 @@ import os
 import sys
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gemini_model as kit
@@ -364,9 +364,48 @@ def light_at(g, point, strength=1.0):
     if g.high: g.__dict__.setdefault('lamps', []).append((point, strength))
 
 
-def place_lamps(g, colour, power):
+def ribbon(path, wide):
+    """A band along a path of points, its corners whole: the polygons to draw it with."""
+    sides = []
+    for i, p in enumerate(path):
+        a, b = path[max(i - 1, 0)], path[min(i + 1, len(path) - 1)]
+        size = lambda q, o: math.dist(q, o) or 1.0
+        d0 = ((p[0] - a[0]) / size(p, a), (p[1] - a[1]) / size(p, a)) if i else None
+        d1 = ((b[0] - p[0]) / size(p, b), (b[1] - p[1]) / size(p, b)) if i < len(path) - 1 else None
+        d0, d1 = d0 or d1, d1 or d0
+        nu, nv = -(d0[1] + d1[1]), d0[0] + d1[0]
+        k = wide / 2 / max(0.35, (nu * -d0[1] + nv * d0[0]))        # further out where the path turns
+        sides.append(((p[0] + nu * k, p[1] + nv * k), (p[0] - nu * k, p[1] - nv * k)))
+    return [[a0, b0, b1, a1] for (a0, a1), (b0, b1) in zip(sides, sides[1:])]
+
+
+def neon(g, part, face, path, colour, wide=0.24, glow=0.0, lift=0.03):
+    """A thin line of light let into a face: a dark groove, the light (material `colour`), and its paler
+    middle (material `colour`_core). `glow`: how strongly it lights the metal beside it in the bake; the
+    colour is `make`'s lamps[colour]."""
+    if not g.high: return
+    g.detail(part, 'gap', face.shapes, ribbon(path, wide * 2.1), lift - 0.012)
+    g.detail(part, colour, face.shapes, ribbon(path, wide), lift)
+    g.detail(part, colour + '_core', face.shapes, ribbon(path, wide * 0.42), lift + 0.008)
+    if glow:
+        for a, b in zip(path, path[1:]):
+            n = max(1, round(math.dist(a, b) / 1.2))
+            for k in range(n):
+                t = (k + 0.5) / n
+                g.__dict__.setdefault('neons', {}).setdefault(colour, []).append((face.point(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, 0.5), glow))
+
+
+def shine_of(name, colour):
+    """A light of one even colour, for `neon`."""
+    n = sh.Nodes(name)
+    return n.done(n('Emission', {'Color': (*colour, 1.0), 'Strength': 1.0}))
+
+
+def place_lamps(g, colour, power, lights=None):
+    if isinstance(colour, dict):        # {material: (colour, power)}: `neon`'s lights
+        return [o for name, (c, p) in colour.items() for o in place_lamps(g, c, p, g.__dict__.get('neons', {}).get(name, []))]
     out = []
-    for point, strength in g.__dict__.get('lamps', []):
+    for point, strength in g.__dict__.get('lamps', []) if lights is None else lights:
         data = bpy.data.lights.new('lamp', 'POINT')
         data.color, data.energy, data.shadow_soft_size = colour, power * strength, 0.25
         obj = bpy.data.objects.new('lamp', data)
@@ -388,8 +427,9 @@ def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, t
     --shape pictures; fine = bakes at twice the size and shrinks it, which keeps thin lines whole;
     tp_pose(part, obj) = pose, for the third person's model; eye = where the player's eye is, for one more
     picture; it can go on with how many degrees high the view is and how many it looks down (measured
-    on screenshots: the Reaper 74.5 and 4.8, the Devastator 60 and 0); lamps = the colour and power of the
-    lamps that `lamp` asks for; tp_only = parts only the third person has (what the game code draws on the
+    on screenshots: the Reaper 74.5 and 4.8, the Devastator 60 and 0), or, for things that aren't held
+    level, (place, degrees high, ahead, up); lamps = the colour and power of the lamps that `lamp` asks for,
+    or {material: (colour, power)} for `neon`'s; tp_only = parts only the third person has (what the game code draws on the
     gun in the hands); weights = {object: (its own joint, f)}, for parts that bend: f((x, y, z)) -> {joint: how much
     of the point moves with it}, the rest moves with the object's own joint."""
     os.makedirs(OUT, exist_ok=True)
@@ -409,7 +449,7 @@ def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, t
     sh.unwrap(low)
     size, fine = sh.TEX, fine and not sh.QUICK
     if fine: sh.TEX, sh.SAMPLES = size * 2, max(8, sh.SAMPLES // 3)
-    burning = place_lamps(guns[0], *lamps) if lamps else []
+    burning = place_lamps(guns[0], *(lamps if isinstance(lamps, tuple) else (lamps, 0))) if lamps else []
     image = sh.bake(high, low, name)
     for o in burning: bpy.data.objects.remove(o)
     if fine:
@@ -485,11 +525,18 @@ def skeleton(objects):
 def eye_picture(eye, path):
     """What the player sees: the gun from their eye, on a wide screen."""
     scene, cam = bpy.context.scene, bpy.context.scene.camera
-    x, y, z, high, down = (*eye, 74.5, 4.8)[:5]
+    if len(eye) == 4:
+        (x, y, z), high, ahead, up = eye
+        back, up = -to_blender(ahead).normalized(), to_blender(up)
+        side = up.cross(back).normalized()
+        turn = Matrix((side, back.cross(side), back)).transposed().to_euler()
+    else:
+        x, y, z, high, down = (*eye, 74.5, 4.8)[:5]
+        turn = to_blender((0, -math.tan(math.radians(down)), 1)).to_track_quat('-Z', 'Y').to_euler()
     scene.render.resolution_x, scene.render.resolution_y = 1280, 720
     cam.data.type, cam.data.sensor_fit, cam.data.angle, cam.data.clip_start = 'PERSP', 'VERTICAL', math.radians(high), 0.1
     cam.location = to_blender((x, y, z))
-    cam.rotation_euler = to_blender((0, -math.tan(math.radians(down)), 1)).to_track_quat('-Z', 'Y').to_euler()
+    cam.rotation_euler = turn
     scene.render.filepath = path
     bpy.ops.render.render(write_still=True)
 

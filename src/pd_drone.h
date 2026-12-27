@@ -411,6 +411,24 @@ inline uint32_t AddAmmoName(uint8_t* base, Alloc alloc, uint32_t table) {
   return out;
 }
 
+// ---- The launcher in the hands ---------------------------------------------------------
+// Its model (blender/drone_launcher_model.py) holds a folded drone in an open cradle, on the joint
+// of what the Slayer loads. The game always shows that; main.cpp DronePoseLauncher hides it while
+// the launcher is empty, and lets it run along the rail when it is deployed.
+constexpr uint32_t kLauncherBody = 33, kLauncherDrone = 35;  // joints
+constexpr float kDroneSeatY = 90.7f, kDroneSeatZ = -128.4f;  // the drone's joint from the body's, in the model's units
+constexpr float kRailLength = 480.0f;     // how far it runs along the rail before it is gone
+constexpr float kRail60 = 8.0f;           // in how many 60ths of a second
+constexpr float kNext60 = 40.0f, kNextIn60 = 22.0f;  // with more drones: when the next one slides in, and for how long
+constexpr float kNextFrom = 260.0f;       // from how far behind
+constexpr float kHandBrings60 = 72.0f;    // a reload: from here on the hand has a drone (before, it reaches for one)
+
+struct Launcher {
+  float since_deploy60 = 1000.0f;  // since this PC's player deployed a drone
+  float reload60 = 0.0f;           // since the reload began
+};
+inline Launcher g_launcher;
+
 // How many drones this PC's player has left (the clip and the reserve).
 inline int32_t DronesLeft(const uint8_t* base, uint32_t player, uint32_t hand) {
   return int32_t(pl::LoadU32(base, hand + kHandLoadedAmmo)) +

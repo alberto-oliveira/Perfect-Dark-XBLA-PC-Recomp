@@ -156,20 +156,20 @@ Script traps: `btn y` next weapon, `btn b` previous, `btn rb` switches function 
 
 | No. | Name | Index | Base | Name text | Files | Model | Textures | Rules blob |
 |---|---|---|---|---|---|---|---|---|
-| 0x51 | Detonator Crossbow | 47 | 27 crossbow | 4CE6 | none (tint) | - | - | XBOW |
+| 0x51 | Demolition Bow (in the code: Detonator Crossbow) | 47 | 27 crossbow | 4CE6 | 310-315, bolt 316-317 | 0x1AF, bolt 0x1AC | D95-D97 | XBOW |
 | 0x52 | Shredder (was the Carom LX) | 48 | 19 Shotgun | 4CE5 | 2A8-2AB | 0x116 | D24-D26, D28-D2D | SHRD |
 | 0x44 | Chronos | 49 | 8 Magnum | 4CE3 | 27F-282 | 0x1A1 | D07, D09-D0A | SLOW |
 | 0x4F | Stalker (in the code: Chameleon) | 50 | 3 silenced Falcon | 4CF0 | 283-286 | 0x19E | D0B | CHAM |
-| 0x50 | Swap Mine | 51 | 34 remote mine | 4CE2 | 287-28A | 0x111 | D0D, D0F | SWAP |
-| 0x42 | Longshot (sniper) | 52 | 21 sniper | 4CE1 | 28B-28E | 0x19F | D11-D12 | SNIP |
+| 0x50 | Swap Mine | 51 | 34 remote mine | 4CE2 | 287-28A | 0x111 | D0D (free: D0F) | SWAP |
+| 0x42 | Longshot (sniper) | 52 | 21 sniper | 4CE1 | 28B-28E | 0x19F | D11 (free: D12) | SNIP |
 | 0x43 | Phantom | 53 | 24 Rocket Launcher | 4CDC | 28F-292 | 0x1A4 | D13, D16-D17, D50-D83 (fire), D8A-D8B (spirit) | PHNT |
-| 0x46 | Drone | 54 | 25 Slayer | 4CDE | 271-276, 299-29A | 0x1B1 | D18-D1C | DRNE |
+| 0x46 | Drone | 54 | 25 Slayer | 4CDE | 271-276, 299-29A | 0x1B1 | D18-D19, D1C (free: D1A-D1B) | DRNE |
 | 0x47 | Gemini | 55 | 7 Phoenix | 4CE4 | 29B-29E | 0x1B5 | D1D | GEMI |
 | 0x48 | Charge Dart Rifle | 56 | 8 DY357 (body: 22 FarSight) | 4CE9 | 2C0-2C3 | 0x1B8 | D84-D87 | DART |
 | 0x49 | Warden (in the code: Riposte) | 57 | 16 K7 Avenger | 4CEF | 2C4-2C7 | 0x1B9 | D88-D89 | RIPO |
 | 0x4A | PSG | 58 | 8 DY357 (body: 20 Reaper) | 4CC8 | 2C8-2CB | 0x1BA | D8C-D8F | PSGN |
 | 0x4B | Arclight MKII (in the code: Thunder Fence) | 59 | 8 DY357 (body: 23 Devastator) | 4CCC | 2CC-2CF | 0x1A8 | D90-D91 | FENC |
-| 0x4C | Scorpion | 60 | 8 DY357 (body: 24 Rocket Launcher) | 4CD0 | 2B0-2B3 | 0x1B0 | D92-D93 (free: D95-D97, D9D) | SCRP |
+| 0x4C | Scorpion | 60 | 8 DY357 (body: 24 Rocket Launcher) | 4CD0 | 2B0-2B3 | 0x1B0 | D92-D93 (free: D9D) | SCRP |
 | 0x4E | Pulsar DD-4E | 61 | 8 DY357 (body: 13 RC-P120) | 4CC4 | 2B4-2B7 | 0x1A7 | D98-D9C, D9E-D9F | PLSR |
 | 0x4D | Hydra | 62 | 8 DY357 (body: 12 Callisto) | 4CC0 | 2B8-2BB | 0x1AB | D94 | HYDR |
 | 0x45 | Wraith Hands (not offered) | 63 | 26 knife | 4CDD | 295-298 | 0x1A2 | with the Phantom's | - |

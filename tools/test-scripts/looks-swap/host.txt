@@ -1,0 +1,51 @@
+# Scenario "looks-swap" (2 copies): the Swap Mine's new model, in hand, thrown, on the floor, a wall and the
+# ceiling, and the detonator's press. The client looks at the host holding it. Pictures ls-*.png.
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Start
+waitmenu none 60
+wait 4500
+tp 83 -604 -19 270
+give 0x50
+equip 0x50
+wait 2200
+shot ls-hand
+look 270 -50
+wait 400
+shot ls-hand-down
+trig 0 255 60                # a mine onto the floor
+wait 250
+shot ls-throw-1
+wait 200
+shot ls-throw-2
+wait 1500
+shot ls-floor
+look 270 -75
+wait 400
+shot ls-floor-near
+look 270 0
+wait 300
+trig 0 255 60                # onto the wall
+wait 1800
+shot ls-wall
+look 270 60
+wait 300
+trig 0 255 60                # onto the ceiling
+wait 1800
+shot ls-ceiling
+look 270 0
+signal placed
+waitsignal seen 1 60
+btn rb
+wait 900
+trig 0 255 60
+wait 120
+shot ls-press-1
+wait 150
+shot ls-press-2
+wait 150
+shot ls-press-3
+wait 1500
+shot ls-after
+log looks-swap: END

@@ -1,6 +1,6 @@
 // Perfect Dark XBLA PC Recomp - the mod settings, in their own file: mod_settings.toml.
 //
-// Every setting of the custom weapons (the Detonator Crossbow, the Shredder, Chronos, the
+// Every setting of the custom weapons (the Demolition Bow, the Shredder, Chronos, the
 // Stalker, the Swap Mine, the sniper, the Phantom), each with a comment saying what it does and its default, so they can be
 // changed by hand in one place. The block looks like:
 //
@@ -81,10 +81,10 @@ inline const std::vector<Section>& Sections() {
        {
            {"pd_custom_tint_strength", "How strongly a recoloured custom weapon shows its colour: 0-100.", false, {"Tint strength", 0, 100, 5, "%"}},
        }},
-      {"Detonator Crossbow",
+      {"Demolition Bow",
        {
-           {"pd_xbow_tint", "The crossbow's colour: red, orange, yellow, green, cyan, blue, purple, pink, #RRGGBB, or off.",
-            false, {"Crossbow colour"}},
+           {"pd_xbow_gun_tint", "A colour over the whole bow: red, orange, yellow, green, cyan, blue, purple, pink, #RRGGBB, or off (its own colours).",
+            false, {"Bow colour"}},
            {"pd_xbow_bolt_tint", "Its bolts' colour: the same choices (off = like the crossbow's bolts).", false, {"Bolt colour"}},
            {"pd_xbow_bolt_blink", "true = the bolts blink, false = they keep their colour steady.", false, {"Bolts blink"}},
            {"pd_xbow_explosion",
