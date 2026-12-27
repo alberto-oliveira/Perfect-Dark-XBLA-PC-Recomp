@@ -8987,8 +8987,13 @@ void PdDroneReplaceBlast(PPCContext& ctx, uint8_t* base, PPCRegister& pos, PPCRe
   if (it == dr::g_last_pos.end()) return;
   const pl::Vec at = it->second;
   const pl::Vec was = pl::LoadVec(base, pos.u32);
-  // Scratch well below the game's stack (the explosion call's own frame goes below r1).
-  const uint32_t scratch = ctx.r1.u32 - 0x800;
+  // The position and rooms go in a block of our own, not below the game's stack as elsewhere:
+  // here the game itself makes the call, with its stack right under r1, and explosion_create
+  // (sub_821476E8) reads the room list again at its very end, for the message to the other PCs.
+  // On the stack it was overwritten by then, and its room 0 crashed every PC that got it.
+  static uint32_t scratch = 0;
+  if (!scratch) scratch = rex::system::kernel_state()->memory()->SystemHeapAlloc(48);
+  if (!scratch) return;
   const RicoScratch s(ctx);
   const uint32_t found = RicoSafeRooms(base, s, RicoRoomsAt(ctx, base, s, {at.x, at.y, at.z}));
   if (pl::LoadS16(base, found) < 0) return;  // no room there: keep the game's
