@@ -94,7 +94,7 @@ def play(chain, folder, args):
     began = time.time()
     extra = "pd_file_override"
     if args.lag:
-        extra += " net_sim_latency=60 net_sim_jitter=15 net_sim_loss=1"
+        extra += f" net_sim_latency=60 net_sim_jitter=15 net_sim_loss={args.loss}"
     out = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
                           str(REPO / "tools/Run-TestCopies.ps1"), "-Copies", "3", "-MuteAll", "-Scenario", "_session",
                           "-ExtraArgs", extra], capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout
@@ -156,6 +156,7 @@ def main():
     ap.add_argument("--end", default="mix", choices=["mix", "host", "time", "score", "rejoin"])
     ap.add_argument("--mischief", type=int, default=15)
     ap.add_argument("--lag", action="store_true", help="60 ms, 15 ms jitter, 1%% loss")
+    ap.add_argument("--loss", type=int, default=1, help="with --lag: how much is lost, %%")
     args = ap.parse_args()
     seed = args.seed or int(time.time()) % 100000
     top = REPO / "out/freeplay" / datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
