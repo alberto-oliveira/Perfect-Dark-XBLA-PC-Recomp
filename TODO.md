@@ -8,7 +8,6 @@ The details stay in the linked docs; this file only says what is left. Claude do
 
 ## 1. In progress
 
-- [ ] **Last looks** (branch `last-looks`): review and merge the PR.
 - [ ] **Free play:** write its playbook for the Hydra and run a session with it.
 - [ ] **Next friends release:** the friends have `0.9.1-mods.5`, which lacks Gemini and every weapon after it and the last new looks, and can crash the joined PCs when a match with simulants is left (fixed in `dev`). Build it and test the whole ZIP: `docs/friends-release-runbook.md`.
 
@@ -19,6 +18,7 @@ The details stay in the linked docs; this file only says what is left. Claude do
 - [ ] PSG, Arclight MKII, Scorpion: a clip as large as all the ammo a player carries (only when raised in F8) leaves no spares. The Pulsar has the fix: `SpareMost` in `src/pd_pulsar.h`
 - [ ] Crates of weapons without ammo are drawn but can't be taken
 - [ ] A joined PC's Weapons menu shows its own slots, not the host's
+- [ ] Drone: deployed with your nose against a wall, it has no room ahead and fills the view for a moment (seen in `drone-replace`)
 - [ ] Simulants stall at the ladder of Spires' east roof
 - [ ] A simulant that lost track of its target picks the same one again
 - [ ] A Resolution other than 1280x720 crops the picture (from the original port; wants its own branch)
@@ -35,6 +35,7 @@ These weapons were made on a PC that could only run two copies. By script, 3 cop
 - [ ] Charge Dart Rifle: the shot, the charge and the hold on a running player
 - [ ] Warden: the barrier, its hits and its break
 - [ ] PSG: the orb, the pull and the burst
+- [ ] The new models of the Demolition Bow, Swap Mine and Longshot, in hand and on the floor (the Drone was run with 3)
 - [ ] Arclight MKII: the emitters, the beams and the Overload
 
 ### Team games

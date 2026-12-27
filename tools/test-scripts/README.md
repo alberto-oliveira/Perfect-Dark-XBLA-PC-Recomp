@@ -254,6 +254,9 @@ python tools/freeplay/run.py --matches 3 --arena 0x43 --weapons 0x48,0x4A --sims
     `tools/debug-bank/phantom-scenarios/`. The Cuckoo's (the weapon the Phantom replaced) are
     in the history at b82488c.
 - The Drone (0x46, `src/pd_drone.h`; docs/plans/drone.md):
+  - `drone-replace` (3 copies, `-ExtraArgs pd_file_override -Vars stage=0x42`): client 2 deploys three Drones, each
+    blowing up the one before; the other two must not crash. Read the `[drone]` lines ("launched here", "the old
+    drone blows up") on all three; pictures dr-*.png on client 2.
   - `drone-handson` (2 copies): no simulants; both players get the Drone with 3 drones, a
     Falcon 2, a Rocket Launcher and the Chameleon, then play by hand. The development
     scenarios (`drone-look`, `-mode`, `-walls`, `-shoot`, `-edge`, ...; `give 0x46` gives one
