@@ -69,6 +69,7 @@
 #include "pd_dart.h"           // the Charge Dart Rifle: its functions' names
 #include "pd_psg.h"            // the PSG: its texts
 #include "pd_fence.h"          // the Thunder Fence: its texts
+#include "pd_scorpion.h"       // the Scorpion: its texts
 #include "pd_pulsar.h"         // the orb launcher: its texts
 #include "pd_riposte.h"        // the Riposte: its functions' names, its HUD
 #include "pd_aim_sens.h"       // aim sensitivity: slower mouse turn while aiming / zoomed
@@ -5653,6 +5654,9 @@ class PerfectDarkApp : public rex::ReXApp {
                      {pd::fence::kTextNode, pd::fence::kNodeName},
                      {pd::fence::kTextOverload, pd::fence::kOverloadName},
                      {pd::fence::kTextNodes, pd::fence::kNodesName},
+                     {pd::scorpion::kTextSeeker, pd::scorpion::kSeekerName},
+                     {pd::scorpion::kTextGuided, pd::scorpion::kGuidedName},
+                     {pd::scorpion::kTextPacks, pd::scorpion::kPacksName},
                      {pd::pulsar::kTextTimed, pd::pulsar::kTimedName},
                      {pd::pulsar::kTextProximity, pd::pulsar::kProximityName},
                      {pd::pulsar::kTextOrbs, pd::pulsar::kOrbsName}};

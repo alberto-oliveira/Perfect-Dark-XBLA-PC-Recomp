@@ -96,7 +96,7 @@ Its plan is written and leaves numbers for this weapon. I take them, except the 
 - **Why other texts:** it offered 0x4CD4-0x4CD7, but those are the labels "PROXY", "TIMED", "REMOTE" and "AUTOGUN", which the K7's threat detector shows. Mine are descriptions of solo gadgets.
 - **First step after approval:** I send that session this table. Step 1 then checks that my numbers really are unused.
 - The `game` folder is shared by both checkouts, so I only add files with my own numbers there.
-- Both weapons add a row at the same place in `kList`. Whichever PR is merged second takes `dev` in and moves its menu index up by one.
+- Both weapons add a row at the same place in `kList`. Whichever PR is merged second takes `dev` in and moves its menu index up by one. (The Scorpion was merged first, so the Pulsar is number 61.)
 - I never touch the main clone, its clients or its copies.
 
 ## The model

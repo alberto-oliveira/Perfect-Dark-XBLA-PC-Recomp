@@ -1,0 +1,132 @@
+# Scenario "scorp-look" (what scorp-model misses; src/pd_scorpion.h): 2 copies, no simulants, Spires' roof.
+#   (1) the client's slow salvo from the side; (2) the reload from its start, with an empty gun and with one pack left;
+#   (3) a wall between: no bracket, nobody sought.
+cvar pd_temp_scorp_log true
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x3E # Spires
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+cvar pd_mp_weapons 60,60,60,60
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 500
+pick 825FA2F8                # Start
+waitmenu none 60
+waitstage 62 30
+wait 2000
+signal inmatch
+cvar pd_scorp_speed 200
+tp 190 2050 1700 90
+give 0x4C
+equip 0x4C
+waitsignal placed {clients} 60
+wait 1200
+log scorp-look: (1) from the side
+look 90 0
+signal shoot
+wait 350
+shot l-pass-1
+wait 120
+shot l-pass-2
+wait 120
+shot l-pass-3
+wait 120
+shot l-pass-4
+wait 120
+shot l-pass-5
+wait 120
+shot l-pass-6
+wait 120
+wait 800
+log scorp-look: (2) reload
+look 180 10
+wait 200
+shot l-hand
+trig 0 255 60
+shot l-leave-1
+wait 40
+shot l-leave-2
+wait 40
+shot l-leave-3
+wait 40
+shot l-leave-4
+wait 40
+shot l-leave-5
+wait 40
+wait 900
+trig 0 255 60
+wait 450
+shot l-reload-01
+wait 60
+shot l-reload-02
+wait 60
+shot l-reload-03
+wait 60
+shot l-reload-04
+wait 60
+shot l-reload-05
+wait 60
+shot l-reload-06
+wait 60
+shot l-reload-07
+wait 60
+shot l-reload-08
+wait 60
+shot l-reload-09
+wait 60
+shot l-reload-10
+wait 60
+shot l-reload-11
+wait 60
+shot l-reload-12
+wait 30
+shot l-reload-13
+wait 60
+shot l-reload-14
+wait 60
+shot l-reload-15
+wait 60
+shot l-reload-16
+wait 2500
+trig 0 255 60
+wait 1200
+btn x 100
+shot l-part-1
+wait 100
+shot l-part-2
+wait 100
+shot l-part-3
+wait 100
+shot l-part-4
+wait 100
+shot l-part-5
+wait 100
+shot l-part-6
+wait 100
+shot l-part-7
+wait 100
+shot l-part-8
+wait 100
+wait 1200
+pos reloaded
+tp near Zqclient 110
+wait 300
+shot l-other-front
+log scorp-look: (3) a wall between
+signal behind
+waitsignal hidden 1 30
+tp 0 2050 1500 0
+face Zqclient
+wait 500
+shot l-wall
+trig 0 255 60
+wait 800
+signal done
+wait 200
+log scorp-look: END

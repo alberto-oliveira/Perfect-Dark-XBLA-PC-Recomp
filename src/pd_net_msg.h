@@ -28,6 +28,7 @@
 //   11 the Riposte (pd_riposte.h): the barrier, what it caught, lances
 //   12 the PSG (pd_psg.h): orbs, what they touch, collapses
 //   13 the Thunder Fence (pd_fence.h): nodes, who runs into a fence, overloads
+//   14 the Scorpion (pd_scorpion.h): salvos, where they are, blasts
 //   15 the orb launcher (pd_pulsar.h): orbs, where they are, bursts
 // (1-6 were the mechanics probes' own, kept free for when they come back:
 // tools/debug-bank/mechanics-probes/.)

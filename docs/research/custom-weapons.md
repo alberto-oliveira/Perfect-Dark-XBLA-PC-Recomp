@@ -1418,6 +1418,21 @@ Plan: docs/plans/drone.md. Built on the mechanics probes' flying sentry
 | Cloak | chr+20 & 0x20000000 (pd_chameleon.h kChrHiddenCloaked): with `pd_drone_sees_cloaked` off, such a chr is never a target and a locked one is lost. |
 | Models | make_drone.py: the CamSpy (file 0x771, its mesh 0x841 linked by a 0x18 node, atlas 0xF82) -> 0x299/0x29A, slot 0xD18; the Slayer first person 0x38A (mesh 0xA2F, atlas 0x15D8; the rocket is its second sub-mesh, bone 35) -> 0x271/0x272, slots 0xD19 (gun) and 0xD1A (rocket); third person model 0x10A = file 0x35D (mesh 0x85D, atlas 0xFE2) -> 0x273/0x274 as model 0x1B1 (solo-only, scale 409, in neither the third-person table nor the MP pickups); the remote mine's first person 0x393 (mesh 0xA26, atlas 0x15A0) -> 0x275/0x276, slot 0xD1C, drawn in the left hand through the Weapon field left_own_file. |
 
+## Scorpion (branch scorpion, 2026-12-26)
+
+Plan and results: `docs/plans/scorpion.md`. Code: `src/pd_scorpion.h` and "The Scorpion" in
+`src/main.cpp`. Weapon 0x4C, the Rocket Launcher's body on the DY357's rules, as the PSG has the
+Reaper's.
+
+| What | Found |
+|---|---|
+| Missiles | Points of our own, not the game's homing rocket: that is one networked object a shot, takes its target from aim mode, and simulants fire it through another path. Every PC flies its own copy; the shooter's PC says where they are about 10 times a second. Copies were at most 45 units off. |
+| Room for explosions | The game holds six at once, so two salvos can fill it. Without room, a burst of our own: damage worked out by each victim's PC, a ball of light, sound 0x809F. |
+| Whom to seek | `PdDroneCloakHides` answers by the Drone's own setting `pd_drone_sees_cloaked` (on), so it let cloaked players be sought. Read the flag itself: `chr + pd::cham::kChrHidden & kChrHiddenCloaked`. |
+| A sound that follows something | `sub_82242028` (snd_start) with a handle and a position in guest memory of our own: rewrite the position every frame. `sub_8224E3B8` = still playing?, `sub_8224E310` = stop. The engine is 0x1B4, the hoverbike's: it loops until stopped. |
+| Textures | A texture that is drawn but was never asked for (`ShredWantTextures`) shows as another one. |
+| The prongs | The first model, a barrel in two halves, lost what makes the Scorpion: three prongs in a star. `ScorpProng` gives each one's mouth in the hands, so that missile and flash leave it. |
+
 ## Pulsar DD-4E (branch pulsar, 2026-12-26)
 
 Plan: docs/plans/pulsar.md. Weapon 0x4E on the DY357's rules, with the RC-P120's body and animations.

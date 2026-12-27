@@ -20,13 +20,13 @@ btn b
 waitmenu 825FAF74
 pick 58BD                 # Finished Setup
 waitmenu 825FA134
-cvar pd_mp_weapons 60,60,60,60,60,60,60,60,60,60
-pokeb 826418B0 3C         # the 6 weapon slots: the Pulsar (menu index 60 = 0x3C)
-pokeb 826418B1 3C
-pokeb 826418B2 3C
-pokeb 826418B3 3C
-pokeb 826418B4 3C
-pokeb 826418B5 3C
+cvar pd_mp_weapons 61,61,61,61,61,61,61,61,61,61
+pokeb 826418B0 3D         # the 6 weapon slots: the Pulsar (menu index 61 = 0x3D)
+pokeb 826418B1 3D
+pokeb 826418B2 3D
+pokeb 826418B3 3D
+pokeb 826418B4 3D
+pokeb 826418B5 3D
 waitplayers {players} 120
 waitsignal ready {clients} 120
 wait 1000

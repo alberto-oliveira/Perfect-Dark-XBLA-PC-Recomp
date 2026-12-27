@@ -1,0 +1,79 @@
+# Scenario "scorp-base" (the weapon itself and one salvo's flight; src/pd_scorpion.h): 2 copies, no simulants, Spires' roof.
+#   (1) in hand: its functions, clip and spare packs.
+#   (2) a salvo at the client: the same path in both logs, damage, who gets the hits.
+#   (3) a salvo at nothing; the clip is empty: the reload in pictures.
+#   (4) the 2nd function; then the client's salvo at the host.
+cvar pd_temp_scorp_log true
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x3E # Spires
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+cvar pd_mp_weapons 60,60,60,60
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 500
+pick 825FA2F8                # Start
+waitmenu none 60
+waitstage 62 30
+wait 2000
+signal inmatch
+tp 0 2050 1440 0
+give 0x4C
+equip 0x4C
+waitsignal placed {clients} 60
+wait 1800
+log scorp-base: (1) in hand
+pos hand
+face Zqclient
+wait 300
+shot hand
+log scorp-base: (2) at the client
+face Zqclient 0 15
+wait 200
+shot bracket
+signal fired
+trig 0 255 100
+wait 60
+shot fly-1
+wait 60
+shot fly-2
+wait 1500
+pos hit
+log scorp-base: (3) at nothing, then the reload
+look 180 5
+wait 200
+trig 0 255 100
+wait 50
+shot reload-1
+wait 350
+shot reload-2
+wait 350
+shot reload-3
+wait 350
+shot reload-4
+wait 350
+shot reload-5
+wait 1500
+pos reloaded
+log scorp-base: (4) guided
+btn rb
+wait 700
+look 160 -5
+wait 200
+trig 0 255 100
+wait 250
+shot guided
+wait 1500
+pos guided
+signal clients-turn
+waitsignal clientdone 1 60
+pos client-hit
+signal done
+wait 300
+log scorp-base: END

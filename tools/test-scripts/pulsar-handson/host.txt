@@ -18,13 +18,13 @@ choosestage 825DDF58 0x43 # Felicity
 waitmenu 825FAF74
 pick 58BD                 # Finished Setup
 waitmenu 825FA134
-pokeb 826418B0 01         # the 6 weapon slots: Falcon 2 (menu index 1), CMP150 (9), the Pulsar (60 = 0x3C)
-pokeb 826418B1 3C
-pokeb 826418B2 3C
+pokeb 826418B0 01         # the 6 weapon slots: Falcon 2 (menu index 1), CMP150 (9), the Pulsar (61 = 0x3D)
+pokeb 826418B1 3D
+pokeb 826418B2 3D
 pokeb 826418B3 09
-pokeb 826418B4 3C
-pokeb 826418B5 3C
-cvar pd_mp_weapons 60,60,60,60,60,60,60,60,60,60
+pokeb 826418B4 3D
+pokeb 826418B5 3D
+cvar pd_mp_weapons 61,61,61,61,61,61,61,61,61,61
 waitplayers {players} 120
 waitsignal ready {clients} 120
 wait 1000

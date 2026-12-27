@@ -1,0 +1,151 @@
+# Scenario "scorp-model" (how the Scorpion and its missiles look; src/pd_scorpion.h): 2 copies, no simulants, Spires' roof.
+#   (1) in hand, beside the SuperDragon; the brackets.
+#   (2) the shot: the flash, the kick, slow missiles; one pack left: one cell dark; empty: the reload in pictures.
+#   (3) in the client's hands; the client's slow salvo comes past.
+#   (4) the client is cloaked: no bracket, nobody sought.
+#   (5) on the floor, where the client died.
+cvar pd_temp_scorp_log true
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x3E # Spires
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+cvar pd_mp_weapons 60,60,60,60
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 500
+pick 825FA2F8                # Start
+waitmenu none 60
+waitstage 62 30
+wait 2000
+signal inmatch
+cvar pd_scorp_speed 260
+tp 0 2050 1440 0
+give 5
+equip 5
+waitsignal placed {clients} 60
+wait 1500
+look 20 0
+wait 300
+shot m-dragon
+give 0x4C
+equip 0x4C
+wait 1800
+log scorp-model: (1) in hand
+shot m-hand
+look 20 -40
+wait 200
+shot m-hand-down
+face Zqclient 0 8
+wait 300
+shot m-bracket
+log scorp-model: (2) the shot
+look 120 15
+wait 200
+trig 0 255 60
+shot m-flash
+wait 60
+shot m-fly-1
+wait 500
+shot m-fly-2
+wait 1200
+shot m-one-left
+trig 0 255 60
+wait 1500
+trig 0 255 60
+shot m-reload-1
+wait 25
+shot m-reload-2
+wait 25
+shot m-reload-3
+wait 25
+shot m-reload-4
+wait 25
+shot m-reload-5
+wait 25
+shot m-reload-6
+wait 25
+shot m-reload-7
+wait 25
+shot m-reload-8
+wait 25
+shot m-reload-9
+wait 25
+shot m-reload-10
+wait 25
+shot m-reload-11
+wait 25
+shot m-reload-12
+wait 25
+wait 300
+shot m-reload-13
+wait 900
+pos reloaded
+log scorp-model: (3) in the client's hands
+tp -110 2050 1700 60
+face Zqclient -5
+wait 300
+shot m-other-front
+tp 130 2050 1850 270
+face Zqclient -5
+wait 300
+shot m-other-side
+tp 200 2050 1700 270
+look 270 0
+signal shoot
+wait 450
+shot m-pass-1
+wait 150
+shot m-pass-2
+wait 150
+shot m-pass-3
+wait 2500
+cvar pd_scorp_speed 1300
+log scorp-model: (4) a cloaked target
+tp 0 2050 1500 0
+signal cloak
+waitsignal cloaked 1 30
+face Zqclient
+wait 400
+shot m-cloaked
+pos before-cloaked-shot
+trig 0 255 60
+wait 1500
+pos after-cloaked-shot
+log scorp-model: (5) on the floor
+signal uncloak
+waitsignal bare 1 30
+face Zqclient
+wait 300
+trig 0 255 60
+wait 1600
+trig 0 255 60
+wait 2500
+pos dead
+shot m-floor-far
+tp 0 2050 1760 0
+look 0 -40
+wait 300
+shot m-floor
+signal launcher
+waitsignal armed 1 30
+tp 0 2050 1500 0
+wait 1500
+face Zqclient
+wait 300
+trig 0 255 60
+wait 1600
+trig 0 255 60
+wait 2500
+tp 0 2050 1760 0
+look 0 -40
+wait 300
+shot m-floor-launcher
+signal done
+wait 200
+log scorp-model: END
