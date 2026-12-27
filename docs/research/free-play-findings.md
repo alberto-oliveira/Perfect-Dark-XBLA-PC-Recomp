@@ -7,13 +7,23 @@ not fixed: each fix gets its own branch. How sure each one is:
 - **Explained**: seen in a recording, and the code shows why.
 - **Seen**: seen in a recording, the cause is a guess.
 
+**The sessions so far (2026-12-27):** 71 matches on all 22 arenas, with 0 to 8 simulants, ended by the host, the time limit,
+the score limit or with a client leaving and joining again; one chain of 16 matches without a restart; 10 matches with
+simulated lag (60 ms, 15 ms jitter, 1% loss). The one crash is number 1. After it, a trial change for it was
+in place so the sessions could go on (it is not in the code).
+
+All 105 pairs of custom weapons met (both in use near each other for 2 seconds or more), and every weapon used both
+functions and hit somebody. Thinnest: the Stalker's shots (4 hits from 66) and the Phantom's (8 from 118).
+
+What it can't tell: how things feel, sound or look, and what happens between PCs with real connections.
+
 ## 1. Replacing your own Drone crashes the other PCs (reproduced)
 
 - **What happens:** a player who already has a Drone out deploys another. The old one blows up, and the
   joined PCs crash at once (reading a null pointer, guest `lr 82154918`), the thrower's PC too if it is a
-  client. The host stayed up both times.
+  client. The host stayed up every time.
 - **Reproduce:** scenario `drone-replace` (3 copies, `-Vars stage=0x42 -ExtraArgs pd_file_override`).
-  Crashed 1 of 1 there, and the only time it came up in free play (session 20261227-014248, match 5).
+  Crashed 2 of 2 there, and the only time it came up in free play (session 20261227-014248, match 5).
 - **Why:** `PdDroneReplaceBlast` (main.cpp) puts the blast's position and room list in scratch memory 0x800
   below the game's stack. `explosion_create` (`821476E8`) reads the room list once more at its very end, for
   the message to the other PCs (`822ABB20`), after a dozen deeper calls have used that stack. By then the
@@ -27,7 +37,7 @@ not fixed: each fix gets its own branch. How sure each one is:
 ## 2. Chronos: the haste is carried into the next match (explained)
 
 - **What happens:** a shooter with stolen time left when a match ends starts the next match sped up, for up to
-  10 seconds seen.
+  10 seconds seen (in two sessions: 20261227-014248, match 4, and 20261227-030558, chain-02, match 2).
 - **Why:** `PdSlowTick` clears the slow when no match runs, but not `g_haste60` (nor `g_shield_due`).
 
 ## 3. Phantom: a simulant's orb that only one PC sees (explained)
@@ -38,12 +48,17 @@ not fixed: each fix gets its own branch. How sure each one is:
   nothing was left keeps its old count into the next match, and then keeps other orbs than the rest.
   Someone who joins in the middle would start out of step too.
 
-## 4. Phantom: an orb that flies out of the arena never ends (seen)
+## 4. Phantom: an orb that flies out of the arena, and one thrown twice (seen)
 
 - **What happens:** one of Zqclient's orbs on G5 Building was still there 27 seconds later, on all three PCs,
   until the match ended.
+- **Again** on Carrington Institute (20261227-030334): the thrower's PC dropped it after 8 s, the others after 9 s and
+  40 s, each by itself. Nothing announced its end.
 - **Why, probably:** an orb flies straight, ends only when it hits something, and has no time limit.
   Harmless apart from the slot it holds.
+- **Thrown twice, with simulated lag** (20261227-030558, chain-01, match 5, 03:13:04): the host made two orbs of one
+  throw of Zqclient2, 0.5 s apart, at exactly the same place. The thrower only has one, so nobody ended the other
+  and it hung there for 39 s, on the host only. Whether other thrown weapons can double like this isn't known.
 
 ## 5. Swap Mine: a simulant teleports under the level and falls for ever (explained in part)
 
