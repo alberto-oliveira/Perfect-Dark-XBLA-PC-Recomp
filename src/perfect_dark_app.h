@@ -7546,6 +7546,35 @@ class PerfectDarkApp : public rex::ReXApp {
     draw->AddText(font, size, ImVec2(min.x + pad.x, min.y + pad.y), colour, text);
   }
 
+  // The Charge Dart Rifle's own text (pd_dart.h), small, over the function's name beside the ammo
+  // bars: "Hold to Charge", and while it charges the level, in the level's colour.
+  static void DrawDartCharge() {
+    const int level = pd::dart::g_hud_charge.load();
+    if (level < 0) return;
+    // The game hides its ammo while a menu is open: so does this.
+    PerfectDarkApp* app = current_instance_;
+    if (!app || !app->runtime() || !app->runtime()->memory() || MenuFindDialog(app->runtime()->memory())) return;
+    char text[24] = "Hold to Charge";
+    ImU32 colour = IM_COL32(235, 235, 235, 200);
+    if (level > 0) {
+      std::snprintf(text, sizeof(text), "Level %d", level);
+      const uint32_t rgb = pd::dart::g_hud_charge_colour.load();
+      colour = IM_COL32(rgb >> 16 & 0xFF, rgb >> 8 & 0xFF, rgb & 0xFF, 255);
+    }
+    const PictureRect pic = PicturePixels(ImGui::GetIO());
+    const float scale = pic.h / 720.0f;
+    ImFont* font = ImGui::GetFont();
+    const float size = 16.0f * scale;
+    const ImVec2 extent = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text);
+    // On a 1280x720 picture the ammo bars start at x = 1180, and the function's square under
+    // this text goes from (1129, 643) to (1173, 678): the text ends where the square does.
+    const ImVec2 at(pic.x + pic.w * (1173.0f / 1280.0f) - extent.x, pic.y + 634.0f * scale - extent.y);
+    const float shade = std::max(1.0f, scale);  // a dark copy behind it, to read it on a bright floor
+    ImDrawList* draw = ImGui::GetForegroundDrawList();
+    draw->AddText(font, size, ImVec2(at.x + shade, at.y + shade), IM_COL32(0, 0, 0, 220), text);
+    draw->AddText(font, size, at, colour, text);
+  }
+
   // The Riposte's HUD (pd_riposte.h): with the weapon in hand, a thin bar under the sight while the
   // barrier holds something: how much. (What it can still stop is the clip, on the game's own HUD.)
   // For a moment under it: "PERFECT", "BROKEN".
@@ -11910,6 +11939,7 @@ inline void PerfectDarkInputTracker::OnDraw(ImGuiIO& /*io*/) {
   PerfectDarkApp::DrawDrone();
   PerfectDarkApp::DrawGemini();
   PerfectDarkApp::DrawDartStun();
+  PerfectDarkApp::DrawDartCharge();
   PerfectDarkApp::DrawRiposte();
   PerfectDarkApp::TickFacePick(app_ && app_->HasWindowFocus());
   PerfectDarkApp::DrawFacePick();

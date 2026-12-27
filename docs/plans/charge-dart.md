@@ -33,6 +33,10 @@ Hold to charge, release to fire. The shot hits at once, where the sight points.
 - After a stun, 3 s of immunity to new stuns. Poison and damage still land.
 - The victim sees a short countdown. Everyone sees sparks crawling over them in the level's colour.
 
+**Blur:** levels 3 and 4 blur the victim's view, 4 more than 3 (`pd_dart_blur1` to `5`, 0-5000: 2000 and 4000). It fades in about 3 s and 6 s (`pd_dart_blur_time`). Players only: a simulant isn't made dizzy.
+
+**Text by the ammo:** "Hold to Charge", then "Level 1" to "Level 5" in the level's colour while it charges.
+
 **The extras you chose**, each with its own switch:
 - **Short circuit (2+):** takes 2 points of shield (a full one is 8), switches a cloak off, and puts a burst of static on the victim's screen.
 - **Arc (3+):** jumps to the closest other enemy within 500 units who isn't behind a wall, for a level 1 stun. One jump.
@@ -49,6 +53,7 @@ Hold the trigger with an enemy near the sight: the beam locks on and stays on wh
 | Breaks | past 1200 units, 25 degrees off, behind a wall for 0.3 s, or on release |
 | Damage | 5 ticks a second: 0.2 each, growing to 0.5 over 3 s without a break |
 | Shield for you | 50% of the damage done, up to 4 (half a shield) |
+| Blur | each tick blurs the victim's view a little more (`pd_dart_coil_blur`, 200); it builds up while the coil holds |
 | Cells | 1 every 2 ticks; none with no target (short arcs at the muzzle) |
 
 Uninterrupted, it kills an unshielded player in about 4 s. The growing damage is how I remember the original; set the start and end values equal for a flat one.
