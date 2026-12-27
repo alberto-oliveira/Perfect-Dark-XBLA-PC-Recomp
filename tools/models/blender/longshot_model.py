@@ -3,7 +3,7 @@
 #   blender --background --factory-startup --python longshot_model.py -- <out dir> [--quick] [--no-render] [--shape]
 #
 # The design: a heavy precision rifle. A long fluted graphite barrel that floats free over a slim body in arctic
-# white, a wide muzzle brake, a large angular scope with amber glass, and a skeleton stock. The magazine sits behind
+# white, a round muzzle nozzle with rows of holes, a large angular scope with amber glass, and a skeleton stock. The magazine sits behind
 # the grip, where the Sniper Rifle has it: its skeleton animates this one (joint 33 = the rifle, 40 = the magazine,
 # 41 = the one the hand brings; 36-39, four pieces round the game gun's scope, have nothing here).
 #
@@ -51,6 +51,26 @@ def magazine(g, part, at=(0.0, 0.0, 0.0)):
         for k in range(3):
             v = -3.0 + k * 1.6
             g.detail(part, 'brass', f.raised, [[(-39.6, v - 0.55), (-35.6, v - 0.55), (-34.6, v - 0.28), (-33.4, v), (-34.6, v + 0.28), (-35.6, v + 0.55), (-39.6, v + 0.55)]], 0.10)
+
+
+SLEEVE = 1.95               # the nozzle's radius
+
+
+def hole(g, part, z, turn, size):
+    """A round hole in the nozzle: a bright countersunk edge, dark inside. `turn`: degrees round it, 0 = up."""
+    if not g.high: return
+    def patch(steps):       # rings round the hole, laid on the sleeve: [(radius, how far off the sleeve), ...]
+        out = []
+        for r, lift in steps:
+            ring = []
+            for k in range(28):
+                b = 2 * math.pi * k / 28
+                a = math.radians(turn) + r * math.sin(b) / SLEEVE
+                ring.append(((SLEEVE + lift) * math.sin(a), BORE + (SLEEVE + lift) * math.cos(a), z + r * math.cos(b)))
+            out.append(ring)
+        return rings(out, False)
+    g.detail(part, 'steel', patch, [(size + 0.13, 0.0), (size + 0.09, 0.035), (size + 0.02, 0.035), (size - 0.04, 0.012)])
+    g.detail(part, 'black', patch, [(size, 0.02), (size * 0.5, 0.022), (0.01, 0.022)])
 
 
 def scope(g):
@@ -108,17 +128,14 @@ def build(high):
     g.add('barrel', 'graphite', revolve([(3.0, 2.0), (12.5, 2.0), (13.6, 1.62), (17.0, 1.62)], r(48, 14), (0, BORE, 0)), 0.08)
     g.add('barrel', 'graphite', flutes([(16.8, 1.58, 0.0), (19.0, 1.56, 0.0), (20.0, 1.55, 0.36), (54.5, 1.40, 0.32), (55.5, 1.40, 0.0), (61.0, 1.38, 0.0)]), 0.03)
     for z in (13.0, 56.6): g.add('barrel', 'steel', revolve([(z, 1.62 if z < 20 else 1.42), (z + 0.15, 1.95 if z < 20 else 1.66), (z + 1.2, 1.95 if z < 20 else 1.66), (z + 1.35, 1.6 if z < 20 else 1.4)], r(48, 14), (0, BORE, 0)), 0.04)
-    # The muzzle brake: baffles on a core, wide to the sides.
-    g.add('brake', 'black', revolve([(59.5, 1.15), (71.4, 1.15)], r(32, 8), (0, BORE, 0)), 0)
-    shape = lambda z, w, h, c: (z, w, BORE - h, BORE + h, c)
-    g.add('brake', 'gunmetal', hard(loft(shape(58.8, 1.7, 1.6, 0.6), shape(60.6, 3.0, 1.95, 0.8), shape(62.2, 3.2, 2.05, 0.8)), 25), 0.12)
-    for z in (63.7, 66.4): g.add('brake', 'gunmetal', hard(loft(shape(z, 3.3, 2.1, 0.8), shape(z + 1.4, 3.15, 2.0, 0.8)), 25), 0.10)
-    g.add('brake', 'gunmetal', hard(loft(shape(69.0, 3.3, 2.1, 0.8), shape(70.9, 3.0, 1.95, 0.8), shape(71.7, 2.3, 1.6, 0.7)), 25), 0.12)
-    for y in (-1, 1): g.add('brake', 'gunmetal', hard(loft((61.8, 1.0, BORE + y * 1.6 - 0.35, BORE + y * 1.6 + 0.35, 0.1), (69.4, 1.0, BORE + y * 1.6 - 0.35, BORE + y * 1.6 + 0.35, 0.1)), 25), 0.04)
-    front = gun.drawing((0, BORE, 71.7), (1, 0, 0), (0, 1, 0), (0, 0, 1))
-    g.detail('brake', 'steel', front.shapes, [circle(0, 0, 1.0, 32)], 0.02)
-    g.detail('brake', 'black', front.shapes, [circle(0, 0, 0.78, 32)], 0.03)
-    for s in (1, -1): g.detail('brake', 'amber_line', gun.flank(s, shape(60.6, 3.0, 1.95, 0.8), shape(62.2, 3.2, 2.05, 0.8)).shapes, [rect(61.0, 61.35, BORE - 1.1, BORE + 1.1)], 0.02)
+    # The nozzle: a round sleeve of steel over the muzzle, with rows of round holes for the gas.
+    g.add('brake', 'steel', revolve([(58.4, 1.42), (58.7, 1.75), (59.6, 1.75), (59.9, 1.6)], r(56, 14), (0, BORE, 0)), 0.05)
+    g.add('brake', 'gunmetal', revolve([(59.8, 1.60), (60.4, SLEEVE), (70.2, SLEEVE), (71.0, 1.75), (71.7, 1.72), (71.7, 1.10), (70.6, 1.0)], r(56, 14), (0, BORE, 0)), 0.06)
+    for z in (60.9, 69.6): g.detail('brake', 'gap', revolve, [(z, SLEEVE + 0.015), (z + 0.16, SLEEVE + 0.015)], 56, (0, BORE, 0), 'z', False)
+    g.add('brake', 'black', revolve([(70.7, 1.02), (70.9, 0.05)], r(32, 10), (0, BORE, 0)), 0)
+    for row in range(4):
+        for k in range(8):
+            hole(g, 'brake', 62.4 + row * 2.0, 45 * k + (22.5 if row % 2 else 0), 0.56)
 
     # The chassis: graphite, from the receiver to the front of the forend, low enough to leave the barrel free.
     chassis = [(-22.5, 1.7, 2.6, 8.6, 0.6), (-20.0, 2.3, 1.2, 9.3, 0.7), (7.0, 2.4, 0.9, 9.3, 0.7), (10.0, 2.2, 0.6, 7.0, 0.6)]
@@ -178,16 +195,31 @@ def build(high):
 
 
 def amber(name='amber'):
-    """The scope's glass: amber, darker towards its rim, with a pale slanted glint."""
+    """The scope's glass, as a coated lens looks from outside: dark and deep in the middle, amber light gathered low
+    in it, a bright thin edge, and a window mirrored in its upper half."""
     n = sh.Nodes(name)
     pos = n('NewGeometry')
-    away = n('VectorMath', {0: n('Mapping', {'Vector': pos, 'Scale': (1, 0, 1), 'Location': (-GUN_X, 0, -SCOPE)})}, operation='LENGTH', out=1)
-    c = n.mix(n.ramp(away, 0.0, 3.0), (0.34, 0.095, 0.004), (0.030, 0.006, 0.001))
-    slant = n('VectorMath', {0: pos, 1: (0.55, 0.0, 0.83)}, operation='DOT_PRODUCT', out=1)
-    middle = 0.55 * GUN_X + 0.83 * SCOPE
-    for at, wide, much in ((0.8, 0.38, 0.50), (1.5, 0.12, 0.30)):
-        near = n.math('ABSOLUTE', n.math('SUBTRACT', slant, middle + at))
-        c = n.mix(n.math('MULTIPLY', n.ramp(near, wide, wide * 0.6), much), c, (0.95, 0.50, 0.12))
+    x = n.math('SUBTRACT', n('SeparateXYZ', {'Vector': pos}), GUN_X)
+    y = n.math('SUBTRACT', n('SeparateXYZ', {'Vector': pos}, out=2), SCOPE)
+    front = n.ramp(n('SeparateXYZ', {'Vector': pos}, out=1), 1.0, -1.0)          # (Blender's y: the gun's -z)
+    size = n.math('ADD', 1.85, front)                                            # half the glass's width: 1.85 and 2.85
+    u, v = n.math('DIVIDE', x, size), n.math('DIVIDE', y, size)
+    round_ = lambda a, b, sy=1.0: n.math('SQRT', n.math('ADD', n.math('MULTIPLY', a, a), n.math('MULTIPLY', n.math('MULTIPLY', b, b), sy)))
+    away = round_(u, v)
+    both = lambda *f: f[0] if len(f) == 1 else n.math('MULTIPLY', f[0], both(*f[1:]))
+    c = n.mix(n.ramp(away, 0.15, 0.95), (0.012, 0.0045, 0.0015), (0.075, 0.022, 0.0025))
+    # The light gathered low in it: a soft crescent.
+    low = both(n.ramp(round_(u, n.math('ADD', v, -0.30)), 0.72, 1.12), n.ramp(v, 0.25, -0.75))
+    c = n.mix(low, c, (0.80, 0.30, 0.030))
+    # The window: two panes, slanted, brighter to the top.
+    lean = n.math('ADD', u, n.math('MULTIPLY', v, 0.35))
+    inside = lambda t, a, b, soft=0.03: both(n.ramp(t, a - soft, a + soft), n.ramp(t, b + soft, b - soft))
+    pane = both(n.math('ADD', inside(lean, -0.50, -0.16), inside(lean, -0.10, 0.12)), inside(v, 0.12, 0.66), n.ramp(v, -0.15, 0.75))
+    c = n.mix(n.math('MULTIPLY', pane, 0.62), c, (0.92, 0.80, 0.62))
+    # A second, weaker mirror image from the lens behind it.
+    c = n.mix(both(inside(lean, 0.16, 0.36, 0.05), inside(v, -0.46, -0.20, 0.05), 0.28), c, (0.70, 0.45, 0.80))
+    # Its ground edge.
+    c = n.mix(both(n.ramp(away, 0.90, 0.97), 0.85), c, (0.95, 0.52, 0.14))
     return n.done(n('Emission', {'Color': c, 'Strength': 1.0}))
 
 
@@ -197,17 +229,20 @@ AMBER = (0.90, 0.33, 0.012)
 
 def materials():
     m = det.materials(AMBER, AMBER)
-    m['graphite'] = gun.polished('graphite', (0.0065, 0.0070, 0.0078), (0.0190, 0.0205, 0.0225), (0.068, 0.073, 0.080), (0.30, 0.32, 0.34), 0.7, 0.26)
-    m['snow'] = gun.polished('snow', (0.34, 0.37, 0.39), (0.54, 0.575, 0.595), (0.70, 0.73, 0.745), (0.93, 0.95, 0.96), 0.45, 0.38)
-    m['brass'] = gun.polished('brass', (0.16, 0.060, 0.008), (0.40, 0.165, 0.022), (0.72, 0.36, 0.07), (0.95, 0.62, 0.22), 0.6, 0.25)
+    # New metal, without a scratch: blued steel, a satin silver-white, gunmetal, bright steel.
+    m['graphite'] = gun.clean('graphite', (0.040, 0.044, 0.052), 0.20, (0.42, 0.46, 0.52))
+    m['gunmetal'] = gun.clean('gunmetal', (0.115, 0.122, 0.135), 0.17, (0.62, 0.66, 0.72))
+    m['snow'] = gun.clean('snow', (0.66, 0.69, 0.72), 0.24, (1.0, 1.0, 1.0), metallic=0.75)
+    m['steel'] = gun.clean('steel', (0.46, 0.48, 0.50), 0.14, (0.95, 0.97, 1.0))
+    m['brass'] = gun.clean('brass', (0.62, 0.30, 0.055), 0.18, (1.0, 0.75, 0.35))
     m['amber'] = amber()
     for end in ('', '_core'): m['amber_line' + end] = gun.shine_of('amber_line' + end, AMBER if not end else (1.0, 0.62, 0.20))
     return m
 
 
 JOINTS = {'magazine': 'g1_bone40', 'hand_mag': 'g2_bone41'}         # all other parts: g0_bone33
-SHINE = {'barrel': 14, 'brake': 12, 'receiver': 12, 'forend': 12, 'scope': 14, 'glass': 25, 'mounts': 10, 'stock': 9, 'shell_left': 9, 'shell_right': 9, 'fore_left': 9, 'fore_right': 9, 'magazine': 10, 'hand_mag': 10}
-DETAIL = {'barrel': 0.55, 'brake': 0.8, 'receiver': 0.6, 'forend': 0.5, 'scope': 1.35, 'glass': 2.2, 'mounts': 0.7, 'shell_left': 1.25, 'shell_right': 0.95, 'fore_left': 0.9, 'fore_right': 0.7, 'stock': 0.95, 'grip': 0.45, 'magazine': 0.8, 'hand_mag': 0.9}
+SHINE = {'barrel': 20, 'brake': 22, 'receiver': 12, 'forend': 12, 'scope': 14, 'glass': 10, 'mounts': 10, 'stock': 9, 'shell_left': 9, 'shell_right': 9, 'fore_left': 9, 'fore_right': 9, 'magazine': 10, 'hand_mag': 10}
+DETAIL = {'barrel': 0.55, 'brake': 1.0, 'receiver': 0.6, 'forend': 0.5, 'scope': 1.35, 'glass': 2.2, 'mounts': 0.7, 'shell_left': 1.25, 'shell_right': 0.95, 'fore_left': 0.9, 'fore_right': 0.7, 'stock': 0.95, 'grip': 0.45, 'magazine': 0.8, 'hand_mag': 0.9}
 gun.SHAPE_COLOURS.update({'graphite': (0.05, 0.053, 0.058), 'snow': (0.75, 0.79, 0.81), 'amber': (1.0, 0.45, 0.03), 'amber_line': (1.0, 0.45, 0.03), 'brass': (0.8, 0.45, 0.1)})
 
 if __name__ == '__main__':

@@ -11,9 +11,13 @@ shot lx-tp
 tp 83 -604 -19 270           # where the host stands, to see its bolts; then out of the way
 wait 300
 shot lx-client-bolts
-tp 83 -604 60 270
+tp near Zqhost 260
 wait 300
 signal seen
+waitsignal hit 1 60
+shot lx-victim
+wait 400
+shot lx-victim-2
 wait 1500
 shot lx-client-boom
 log looks-xbow: END

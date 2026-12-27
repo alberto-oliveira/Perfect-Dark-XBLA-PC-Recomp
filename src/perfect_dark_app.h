@@ -5575,6 +5575,9 @@ class PerfectDarkApp : public rex::ReXApp {
     const bool thrown = OverrideText(mem, pd::swap::kTextThrow, throw_text.c_str());
     REXLOG_INFO("[custom] Swap Mine primary: text 0x{:04X} = \"{}\"{}", pd::swap::kTextThrow, pd::swap::kThrowName,
                 thrown ? "" : " FAILED (text id not loaded)");
+    // The Demolition Bow's first function (pd_crossbow.h) and the sniper's (pd_sniper.h).
+    OverrideText(mem, pd::crossbow::kTextPlant, (std::string(pd::crossbow::kPlantName) + "\n").c_str());
+    OverrideText(mem, pd::sniper::kTextCloak, (std::string(pd::sniper::kCloakName) + "\n").c_str());
     // The sniper's secondary (pd_sniper.h): the IR scanner's function text, solo-only.
     const std::string thermal_text = std::string(pd::sniper::kThermalName) + "\n";
     const bool thermal = OverrideText(mem, pd::sniper::kTextThermal, thermal_text.c_str());
@@ -7518,6 +7521,37 @@ class PerfectDarkApp : public rex::ReXApp {
     const float x = min.x + bar + pad.x, y = min.y + pad.y;
     draw->AddText(font, size, ImVec2(x, y), pale, label);
     draw->AddText(font, size, ImVec2(x + label_size.x + gap, y), colour, state);
+    if (dr::g_hud_marked.load()) DrawDroneMarker(draw, font, pic, scale, colour);
+  }
+
+  // Where the drone out is, through walls, while the Drone is held: four corners round it (its
+  // mode's colour) and how far it is; at the edge of the picture when it is out of view.
+  static void DrawDroneMarker(ImDrawList* draw, ImFont* font, const PictureRect& pic, float scale, ImU32 colour) {
+    pd::cham::Marker m;
+    {
+      std::lock_guard<std::mutex> lock(pd::drone::g_hud_mutex);
+      m = pd::drone::g_hud_marker;
+    }
+    const float half_h = pic.h * 0.5f, edge = 26.0f * scale;
+    float px = pic.x + pic.w * 0.5f + m.x * half_h, py = pic.y + half_h - m.y * half_h;
+    if (m.behind) {  // behind the view: at the side it is on, at the bottom
+      px = m.x >= 0.0f ? pic.x + pic.w - edge : pic.x + edge;
+      py = pic.y + pic.h - edge * 2.0f;
+    }
+    px = std::clamp(px, pic.x + edge, pic.x + pic.w - edge);
+    py = std::clamp(py, pic.y + edge, pic.y + pic.h - edge * 1.6f);
+    // Larger when it is near, so that the corners go round it and not over it.
+    const float r = std::clamp(70.0f / std::max(m.metres, 1.0f), 11.0f, 34.0f) * scale, arm = r * 0.55f;
+    for (int k = 0; k < 4; ++k) {
+      const float sx = k & 1 ? 1.0f : -1.0f, sy = k & 2 ? 1.0f : -1.0f;
+      const ImVec2 corner[3] = {ImVec2(px + sx * (r - arm), py + sy * r), ImVec2(px + sx * r, py + sy * r), ImVec2(px + sx * r, py + sy * (r - arm))};
+      draw->AddPolyline(corner, 3, colour, 0, 2.2f * scale);
+    }
+    char text[24];
+    std::snprintf(text, sizeof(text), "%.0f m", m.metres);
+    const float size = 15.0f * scale;
+    const ImVec2 extent = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text);
+    draw->AddText(font, size, ImVec2(px - extent.x * 0.5f, py + r + 2.0f * scale), colour, text);
   }
 
   // Stunned by a Charge Dart Rifle (pd_dart.h): "STUNNED 1.4" under the sight, in the level's

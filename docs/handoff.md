@@ -180,7 +180,7 @@ Script traps: `btn y` next weapon, `btn b` previous, `btn rb` switches function 
 - **The Carom LX's old files** (277-27A, textures D02-D04) still sit in override folders and in mods.5: don't reuse them yet.
 - **Remote Turret** (branch only): files 27B-27E, textures D05-D06, and the sniper's number and model.
 - **Resident textures can't be taken over**: D42, D72, D74, DA0-DA5, DB7-E9C (between D00 and FFF).
-- **Function and other texts taken**: 4C8A-4C90, 4CC0-4CD3, 4CDA, 4CDB, 4CDF, 4CE0, 4CE7, 4CEA-4CEE, 4CF3-4CF6. (4CE8 is "Boost", which looks like the Combat Boost's: leave it.)
+- **Function and other texts taken**: 4C8A-4C92, 4CC0-4CD3, 4CDA, 4CDB, 4CDF, 4CE0, 4CE7, 4CEA-4CEE, 4CF3-4CF6. (4CE8 is "Boost", which looks like the Combat Boost's: leave it.)
 - **Ammo types taken**: 0x10 Scorpion, 0x11 Chronos, 0x18 Hydra, 0x19 Pulsar, 0x1A Charge Dart Rifle, 0x1B PSG, 0x1C Gemini, 0x1D Drone, 0x1E Thunder Fence, 0x1F Swap Mine. A crate has slots for types 1-19 only; a weapon with another type gets crates with `kCrateAsPickup` in its table entry (`src/pd_weapons.h`, `docs/plans/custom-ammo-crates.md`).
 - **Other blob keys**: WEAP, HCAP, STGE, MAPS, GUNM, SIMN, ATMO.
 - **Message channels** (`pd_net_msg.h`): 1-6 kept for the parked mechanics, 7 Drone, 8 Gemini, 9 Shredder, 10 Charge Dart Rifle, 11 Riposte, 12 PSG, 13 Thunder Fence, 14 Scorpion, 15 Pulsar, 16 Hydra.

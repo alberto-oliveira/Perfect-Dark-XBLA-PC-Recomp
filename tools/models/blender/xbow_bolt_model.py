@@ -3,9 +3,9 @@
 #
 #   blender --background --factory-startup --python xbow_bolt_model.py -- <out dir> [--quick] [--no-render] [--shape]
 #
-# The design: a graphite shaft with three short fins, and a fat charge behind the tip: an orange canister with
-# dark bands, a red light round its back (what still shows when the bolt is stuck in a wall) and a red lamp as its tip.
-# It lies along z, the tip forward, as long as the crossbow's own bolt (21.5 mesh units). crossbow_model.py holds
+# The design: a thin graphite shaft with three short fins and a red light at its tail (what still shows when the
+# bolt is stuck in a wall), and a charge behind the steel tip: an orange canister with dark bands.
+# It lies along z, the tip forward, a little shorter than the crossbow's own bolt (21.5 mesh units). crossbow_model.py holds
 # the same bolt twice: in the channel and in the hand.
 import math
 import os
@@ -22,7 +22,7 @@ from dart_model import revolve
 from gun_kit import hard
 from shredder_model import Gun, rings
 
-LENGTH = 21.5
+LENGTH = 18.0
 
 
 class Put(dm.Placed):
@@ -34,23 +34,25 @@ def bolt(gun_, part, matrix=None):
     g = Put(gun_, part, matrix or Matrix.Identity(4))
     r = lambda h, l: h if g.high else l
     at = (0, 0, 0)
-    # The shaft: a steel nock, graphite, a steel collar where the charge begins.
-    g.add(part, 'steel', revolve([(0.0, 0.30), (0.2, 0.46), (1.3, 0.46), (1.5, 0.34)], r(28, 7), at), 0.03)
-    g.add(part, 'graphite', revolve([(1.4, 0.34), (12.8, 0.34)], r(28, 7), at, 'z', False), 0)
-    for z in (6.4, 7.0): g.detail(part, 'ember', revolve, [(z, 0.355), (z + 0.28, 0.355)], 28, at, 'z', False)
+    # The shaft: a red light at its tail (the game draws its glow, main.cpp PdXbowRender) in a steel ring, graphite,
+    # a steel collar where the charge begins.
+    g.add(part, 'red', revolve([(0.0, 0.05), (0.05, 0.30), (0.5, 0.40), (1.5, 0.40)], r(32, 9), at, 'z', False), 0)
+    g.add(part, 'steel', revolve([(1.4, 0.40), (1.5, 0.50), (2.1, 0.50), (2.3, 0.28)], r(32, 9), at), 0.03)
+    g.add(part, 'graphite', revolve([(2.2, 0.26), (11.0, 0.26)], r(28, 7), at, 'z', False), 0)
+    for z in (6.6, 7.1): g.detail(part, 'ember', revolve, [(z, 0.275), (z + 0.24, 0.275)], 28, at, 'z', False)
     # Three fins: one up, two to the sides, swept back.
     for a in (0, 118, -118):
         c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
-        blade = [[(x * c + y * s, -x * s + y * c, z) for x, y, z in ((0.10, 0.25, z0), (0.10, 0.25, z1), (-0.10, 0.25, z1), (-0.10, 0.25, z0))] for z0, z1 in ((1.5, 5.6),)][0]
-        tip = [(x * c + y * s, -x * s + y * c, z) for x, y, z in ((0.05, 1.35, 1.0), (0.05, 1.35, 3.3), (-0.05, 1.35, 3.3), (-0.05, 1.35, 1.0))]
-        g.add(part, 'orange', hard(rings([blade, tip]), 25), 0.02)
+        turned = lambda points: [(x * c + y * s, -x * s + y * c, z) for x, y, z in points]
+        root = turned(((0.08, 0.20, 2.5), (0.08, 0.20, 5.8), (-0.08, 0.20, 5.8), (-0.08, 0.20, 2.5)))
+        tip = turned(((0.04, 1.02, 2.1), (0.04, 1.02, 3.9), (-0.04, 1.02, 3.9), (-0.04, 1.02, 2.1)))
+        g.add(part, 'orange', hard(rings([root, tip]), 25), 0.02)
     # The charge.
-    g.add(part, 'steel', revolve([(12.2, 0.42), (12.6, 0.80), (13.3, 0.80)], r(36, 10), at), 0.04)
-    g.add(part, 'red', revolve([(13.2, 0.88), (13.75, 0.88)], r(36, 10), at, 'z', False), 0)
-    g.add(part, 'orange', revolve([(13.7, 0.86), (13.9, 1.04), (18.1, 1.04), (18.3, 0.90)], r(36, 10), at), 0.04)
-    for z in (14.7, 17.0): g.detail(part, 'black', revolve, [(z, 1.055), (z + 0.5, 1.055)], 36, at, 'z', False)
-    g.add(part, 'graphite', revolve([(18.2, 0.90), (18.5, 0.92), (19.2, 0.74), (19.4, 0.60)], r(36, 10), at), 0.04)
-    g.add(part, 'red', revolve([(19.3, 0.60), (20.0, 0.56), (20.9, 0.36), (21.4, 0.12), (LENGTH, 0.02)], r(36, 10), at, 'z', False), 0)
+    g.add(part, 'steel', revolve([(10.6, 0.32), (11.0, 0.60), (11.5, 0.60)], r(36, 10), at), 0.03)
+    g.add(part, 'orange', revolve([(11.4, 0.62), (11.6, 0.76), (15.0, 0.76), (15.2, 0.66)], r(36, 10), at), 0.03)
+    for z in (12.2, 14.0): g.detail(part, 'black', revolve, [(z, 0.772), (z + 0.4, 0.772)], 36, at, 'z', False)
+    g.add(part, 'graphite', revolve([(15.1, 0.66), (15.4, 0.68), (16.0, 0.54), (16.2, 0.42)], r(36, 10), at), 0.03)
+    g.add(part, 'steel', revolve([(16.1, 0.42), (16.8, 0.36), (17.6, 0.18), (LENGTH, 0.02)], r(36, 10), at, 'z', False), 0)
 
 
 def lamp_red():

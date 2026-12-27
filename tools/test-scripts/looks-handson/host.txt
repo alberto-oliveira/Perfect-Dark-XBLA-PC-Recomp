@@ -1,15 +1,13 @@
 # Scenario "looks-handson" (the new looks: the user's check by hand): 2 copies, no simulants, left in the match; one
 # player can do it alone. Start it with -ExtraArgs pd_file_override. Felicity, no Shields. The four remodelled weapons
 # lie around, with the Falcon 2 and the CMP150; everyone starts with all six. The client stands in front of the host.
-#   1. Demolition Bow (was the Detonator Crossbow): is the new name right everywhere (HUD, pickup, weapon menu, F8)?
-#      Does it read as a crossbow with explosives? Is the reload clean, is the bolt easy to see in a wall?
-#   2. Swap Mine: does the shape say "exchange"? Is the amount of cyan and magenta right? Is your next mine easy to tell?
-#   3. Drone: can you see where it looks? Does it stand out against dark walls? The launcher: does it look like its own
-#      weapon? Does the folded drone sit well in it, also as it takes off and in the reload?
+#   1. Demolition Bow: does the bolt leave the bow on a shot, and come back cleanly, also in the reload? Is it small
+#      enough? Is the red light at its tail right, in a wall and in the other player?
+#   2. Longshot: the nozzle, the metal, the scope's glass; "Cloak Snipe" / "Thermal Visor": thermal only while aiming,
+#      no footprints, mines and bolts still glow.
+#   3. Drone: does it leave from the launcher's rail? Is the propulsor clear, after the shot and in the reload? The
+#      metal and the lights? The marker on your drone: only with the Drone in hand, through walls?
 #      (One drone at a time: until the fixes of free-play are in dev, a second one crashes the joined PC.)
-#   4. Longshot: in the hand, the scope, the reload.
-#   5. The detonator in the left hand, in its three colours.
-#   6. All four on the floor and in the other player's hands.
 pick 825FA258             # Game Settings
 waitmenu 825F9FA4
 pick 58B9                 # Advanced Setup

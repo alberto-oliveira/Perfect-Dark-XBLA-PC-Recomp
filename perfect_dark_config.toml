@@ -1723,6 +1723,13 @@ name = "PdHookCustomPower"
 registers = ["r3", "r6", "r7", "r8", "r9", "f1"]
 return_on_true = true  # a simulant's Riposte stopped the hit (pd_riposte.h)
 
+# chr_damage where r20 has become "this hit makes dizzy" (the gset is at 716(r1)): a Demolition Bow's
+# bolt does not (pd_crossbow.h).
+[[midasm_hook]]
+address = 0x8212852C
+name = "PdHookXbowDizzy"
+registers = ["r1", "r20"]
+
 # ---- The Slow Gun (src/pd_slow.h) -------------------------------------------------------
 # chr_damage sub_82128200 just before it sends a player hit (`bl sub_822ABD68`; r10 =
 # the blur code it sends, r22 = the shot's gset, r3/r4 = the call's first arguments):

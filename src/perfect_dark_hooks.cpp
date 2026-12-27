@@ -147,6 +147,8 @@ uint32_t PdPulsarTrigger(uint8_t* base, uint32_t trigger);
 uint32_t PdHydraTrigger(uint8_t* base, uint32_t trigger);
 void PdHydraTouch(const uint8_t* base, uint32_t chr, uint32_t gset, uint32_t attacker_prop);
 uint32_t PdHydraGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
+uint32_t PdDroneGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
+bool PdXbowDizzy(const uint8_t* base, uint32_t gset);
 void PdPulsarNoteShot(const uint8_t* base, int n, const pd::player::Vec& from, const pd::player::Vec& to);
 void PdRiposteNote(const uint8_t* base, uint32_t chr, uint32_t gset, uint32_t attacker_prop, uint32_t shield);
 bool PdRiposteHitEntry(const uint8_t* base, int attacker, int victim, double health, bool here);
@@ -1239,12 +1241,6 @@ bool ObjectOverlay(uint8_t* base, uint32_t obj, uint32_t& tint, uint32_t& streng
     strength = pd::custom::g_tint_strength;
     return true;
   }
-  if (weapon == 86 && pd::crossbow::g_bolt_tint != pd::custom::kNoTint &&
-      pd::crossbow::g_detonator_bolts.count(obj)) {
-    tint = pd::crossbow::g_bolt_tint;
-    strength = pd::crossbow::BoltTintStrength(pd::custom::LoadU32(base, pd::crossbow::kLevelFrames));
-    return true;
-  }
   return false;
 }
 }
@@ -1479,6 +1475,7 @@ void PdHookRenderOnGun(PPCRegister& r3) {
   r3.u64 = PdScorpGunRender(HookContext(), HookBase(), r3.u32);
   r3.u64 = PdPulsarGunRender(HookContext(), HookBase(), r3.u32);
   r3.u64 = PdHydraGunRender(HookContext(), HookBase(), r3.u32);
+  r3.u64 = PdDroneGunRender(HookContext(), HookBase(), r3.u32);
 }
 
 // chr_damage's entry (sub_82128200; r3 chr, f1 damage, r6 gset, r7 the attacker's prop):
@@ -1504,6 +1501,12 @@ bool PdHookCustomPower(PPCRegister& r3, PPCRegister& r6, PPCRegister& r7, PPCReg
   return PdRiposteStopsHere(HookBase(), r3.u32, r7.u32, r8.u32, f1.f64);
 }
 
+// chr_damage where it has decided whether the hit makes dizzy (0x8212852C; r20 = whether, the shot's gset
+// at 716(r1)): not a Demolition Bow's bolt (pd_crossbow.h).
+void PdHookXbowDizzy(PPCRegister& r1, PPCRegister& r20) {
+  if (r20.u32 != 0 && !PdXbowDizzy(HookBase(), pd::custom::LoadU32(HookBase(), r1.u32 + 716))) r20.u64 = 0;
+}
+
 // ---- The Slow Gun (pd_slow.h) ---------------------------------------------------------
 
 // chr_damage just before it sends a player hit (`bl sub_822ABD68` at 0x8212A598; r9 =
@@ -1512,6 +1515,7 @@ void PdHookSlowHitSend(PPCRegister& r3, PPCRegister& r4, PPCRegister& r9, PPCReg
   uint32_t attacker = r3.u32;
   r3.u64 = attacker;
   uint32_t disarm = r9.u32, blur_code = r10.u32;
+  if (!PdXbowDizzy(HookBase(), r22.u32)) blur_code = 0;  // a Demolition Bow's bolt
   PdSlowHitSend(HookBase(), r22.u32, &disarm, &blur_code, r3.u32, r4.u32);
   r9.u64 = disarm;
   r10.u64 = blur_code;

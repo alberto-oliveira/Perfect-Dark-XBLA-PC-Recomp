@@ -3,12 +3,13 @@
 #   blender --background --factory-startup --python drone_launcher_model.py -- <out dir> [--quick] [--no-render] [--shape]
 #
 # The design: a catapult. The folded drone (drone_model.py) sits at the back in an open cradle, close to the
-# player, its eye looking forward; in front of it runs an open channel between two long arms, with a launch rail on
+# player, its eye looking forward, a propulsor behind it; in front of it runs an open channel between two long arms, with a launch rail on
 # its floor. Under the channel a short heavy body of dark gunmetal with the grip; on the slope of each arm a
 # red-orange status window. Light steel only where the arms touch the drone.
 #
-# The Slayer's skeleton animates it: joint 33 = the launcher, joint 35 = the drone (what the Slayer loads from
+# The Slayer's skeleton animates it: joint 33 = the launcher, joint 35 = the propulsor (what the Slayer loads from
 # behind: its reload pushes it in along the gun, so nothing may stand behind the drone, or beside its rear half).
+# The drone hangs on joint 34, which the Slayer never moves: the game code keeps it on the propulsor.
 # It is as large as the reduced Slayer was (0.85), and its grip is where that one's was.
 # The game code hides the drone while the launcher is empty (src/main.cpp, "The Drone's launcher").
 import math
@@ -25,6 +26,30 @@ from gun_kit import bar, drawing, facet, grip_ring, hard, lines, loft, neon
 from shredder_model import Gun, circle, rect, rings, screws
 
 SEAT, SIZE = (0.0, 1.4, -6.0), 1.25         # where the drone sits in the cradle, and how large it is
+
+
+def propulsor(g, part='propulsor'):
+    """What throws the drone: a short drum behind it, with three claws on its tail and a glowing nozzle at the back.
+    It stays when the drone leaves; the reload's hand throws it away and brings the next one with a drone on it."""
+    r = lambda h, l: h if g.high else l
+    at = (SEAT[0], SEAT[1] + 0.2, 0)
+    g.add(part, 'gunmetal', revolve([(-14.9, 0.4), (-14.9, 2.3), (-15.3, 2.75), (-18.4, 2.75), (-19.2, 2.2)], r(48, 14), at), 0.08)
+    g.add(part, 'alloy', revolve([(-15.9, 2.80), (-16.0, 3.02), (-17.6, 3.02), (-17.7, 2.80)], r(48, 14), at), 0.05)
+    for z in (-15.72, -18.05): g.detail(part, 'ember', revolve, [(z, 2.775), (z + 0.26, 2.775)], 48, at, 'z', False)
+    g.add(part, 'steel', revolve([(-19.0, 1.7), (-19.6, 1.85), (-20.9, 2.35), (-20.9, 2.05), (-19.7, 1.35)], r(48, 14), at), 0.04)
+    g.add(part, 'jet', revolve([(-19.75, 1.5), (-19.9, 0.05)], r(40, 12), at), 0)
+    for k in range(10):         # vents round the drum
+        a = math.radians(k * 36 + 18)
+        n = (math.sin(a), math.cos(a), 0)
+        f = drawing((at[0] + 3.02 * n[0], at[1] + 3.02 * n[1], 0), (0, 0, 1), (n[1], -n[0], 0), n)
+        g.detail(part, 'black', f.shapes, [rect(-17.35, -16.25, -0.28, 0.28)], 0.02)
+    # The claws: they reach over the drone's tail.
+    for turn in (0, 120, 240):
+        a = math.radians(turn)
+        n, side = (math.sin(a), math.cos(a)), (math.cos(a), -math.sin(a))
+        block = [[(at[0] + n[0] * d + side[0] * w * s, at[1] + n[1] * d + side[1] * w * s, z) for s, d in ((1, d0), (1, d1), (-1, d1), (-1, d0))]
+                 for z, d0, d1, w in ((-17.0, 2.5, 3.3, 0.62), (-14.6, 2.5, 3.45, 0.55), (-12.6, 2.3, 2.95, 0.40), (-11.6, 1.9, 2.35, 0.28))]
+        g.add(part, 'alloy', hard(rings(block), 25), 0.06)
 
 
 def build(high):
@@ -51,7 +76,7 @@ def build(high):
         g.add('rail', 'steel', loft((-14.0, 0.24, -3.0, -2.55, 0.08), (37.0, 0.24, -3.0, -2.55, 0.08)), 0.03)
         for v in g.pieces[-1][2].data.vertices: v.co.x += s * 1.05
     g.detail('rail', 'black', top.shapes, [[(-13.0, -0.72), (-13.0, 0.72), (36.0, 0.72), (36.0, -0.72)]], 0.02)
-    neon(g, 'rail', top, [(-12.4, 0), (35.4, 0)], 'ember', 0.30, 0.35, 0.03)
+    neon(g, 'rail', top, [(-12.4, 0), (35.4, 0)], 'ember', 0.52, 0.5, 0.03)
     g.detail('rail', 'gunmetal', top.raised, [[(-12.0 + k * 2.6, -0.72), (-12.0 + k * 2.6, 0.72), (-11.3 + k * 2.6, 0.72), (-11.3 + k * 2.6, -0.72)] for k in range(19)], 0.10)
 
     # The two arms: they grow out of the body, hold the drone by its shoulders and run on to the front.
@@ -73,7 +98,7 @@ def build(high):
         pane = [(0.6, 0.35), (10.6, 0.35), (10.6, 1.75), (0.6, 1.75)]
         g.detail(part, 'steel', f.shapes, [gun.grow(pane, 0.17)], 0.014)
         g.detail(part, 'black', f.shapes, [pane], 0.026)
-        for k in range(3): neon(g, part, f, [(1.3 + k * 3.1, 1.05), (3.7 + k * 3.1, 1.05)], 'left', 0.50, 0.7, 0.05)
+        for k in range(3): neon(g, part, f, [(1.3 + k * 3.1, 1.05), (3.7 + k * 3.1, 1.05)], 'left', 0.72, 1.0, 0.05)
         screws(g, part, f, [(-0.6, 1.05), (11.7, 1.05)], 0.22)
         f = gun.between(low(path[2]), low(path[3]), up, (s, 1, 0))
         lines(g, part, f, [[(14.0, 0.7), (25.6, 0.7)], [(14.0, 1.25), (20.0, 1.25), (20.8, 0.95), (25.6, 0.95)]], 0.15)
@@ -91,22 +116,30 @@ def build(high):
     g.add('grip', 'steel', bar([(6.9, -8.4, 1, 0), (7.1, -9.8, 1, 0.1), (6.5, -11.0, 1, 0.3)], 0.32, 0.32), 0.05)
 
     dm.drone(g, 'drone', SIZE, SEAT, dm.FOLD)
+    propulsor(g)
     return g
 
 
-JOINTS = {'drone': 'g0_bone35'}             # all other parts: g0_bone33
-SHINE = {'body': 13, 'rail': 13, 'arm_left': 13, 'arm_right': 13, 'drone': 14}
-DETAIL = {'body': 0.7, 'arm_left': 1.3, 'arm_right': 1.2, 'grip': 0.45, 'rail': 0.75, 'drone': 1.15}
+JOINTS = {'drone': 'g0_bone34', 'propulsor': 'g0_bone35'}             # all other parts: g0_bone33
+SHINE = {'body': 13, 'rail': 13, 'arm_left': 13, 'arm_right': 13, 'drone': 14, 'propulsor': 16}
+DETAIL = {'body': 0.7, 'arm_left': 1.3, 'arm_right': 1.2, 'grip': 0.45, 'rail': 0.75, 'drone': 1.0, 'propulsor': 1.1}
 
 
 def materials():
     m = dm.materials()
     m['eye'] = dm.eye('eye', SEAT[:2], size=SIZE)
-    for name, c in (('ember', (0.30, 0.020, 0.003)), ('ember_core', (0.55, 0.055, 0.008))): m[name] = gun.shine_of(name, c)
+    # New metal, without a scratch, and lights as bright as a texture can be (the game adds their glow).
+    m['gunmetal'] = gun.clean('gunmetal', (0.060, 0.064, 0.072), 0.18, (0.50, 0.54, 0.60))
+    m['alloy'] = gun.clean('alloy', (0.22, 0.23, 0.25), 0.16, (0.85, 0.88, 0.92))
+    m['armour'] = gun.clean('armour', (0.25, 0.265, 0.28), 0.18, (0.85, 0.88, 0.90))
+    m['steel'] = gun.clean('steel', (0.46, 0.48, 0.50), 0.14, (0.95, 0.97, 1.0))
+    for name in ('ember', 'left'):
+        m[name] = gun.shine_of(name, (1.0, 0.155, 0.014))
+        m[name + '_core'] = gun.shine_of(name + '_core', (1.0, 0.60, 0.22))
     return m
 
 
 if __name__ == '__main__':
     # Third person: as large beside the hand as the Slayer (the first person's is 0.85 of it, about (6.87, 2.18)).
     gun.make('drone_launcher', build, materials, 'tex_0D19', JOINTS, SHINE, DETAIL, 0.0, 11.76, (32.8, 6.0, -36.1), 0.5, fine=True,
-             eye=((17.9, 19.5, -43.8), 67, (-0.48, -0.31, 9.98), (0, 1, 0)), lamps={**dm.LAMPS, 'ember': ((1.0, 0.15, 0.02), 2.0)})
+             eye=((17.9, 19.5, -43.8), 67, (-0.48, -0.31, 9.98), (0, 1, 0)), lamps={**dm.LAMPS, 'ember': ((1.0, 0.18, 0.02), 6.0)})

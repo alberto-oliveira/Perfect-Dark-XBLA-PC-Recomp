@@ -57,11 +57,12 @@ trig 255 0 1200              # aiming: the scope
 wait 900
 shot ln-zoom
 wait 1500
-btn rb                       # the Thermal Imager
+btn rb                       # the Thermal Visor: only while aiming
 wait 1200
 shot ln-thermal-hand
 trig 255 0 1200
 wait 900
 shot ln-thermal
 wait 1000
+shot ln-thermal-after
 log looks-snipe: END

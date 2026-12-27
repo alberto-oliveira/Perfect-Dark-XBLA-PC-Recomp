@@ -18,10 +18,18 @@ look 270 -30
 trig 0 255 60                # a bolt into the floor
 wait 60
 shot lx-shot
-wait 500
-shot lx-reload-a             # the next one goes in
-wait 400
+wait 60
+shot lx-shot-2               # the channel is empty
+wait 100
+shot lx-shot-3
+wait 250
+shot lx-reload-a             # the next one rises
+wait 60
 shot lx-reload-b
+wait 60
+shot lx-reload-c
+wait 500
+shot lx-reload-d
 wait 900
 shot lx-floor
 look 270 0
@@ -44,6 +52,17 @@ wait 3500
 shot lx-loaded
 signal held
 waitsignal seen 1 60
+face Zqclient                # a bolt into the other player: a small hit, no blur
+wait 400
+trig 0 255 60
+wait 500
+signal hit
+shot lx-stuck-1
+wait 200
+shot lx-stuck-2
+wait 200
+shot lx-stuck-3
+wait 1500
 btn rb                       # Detonate
 wait 900
 shot lx-detonate

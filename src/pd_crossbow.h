@@ -61,6 +61,16 @@ constexpr uint8_t kWeaponBolt = 86;      // 0x56, the object a fired crossbow bo
 // crossbow, whose secondary function is the remote mine's Detonate.
 constexpr uint8_t kWeaponDetonator = 0x51;
 
+// Its first function: the crossbow's Sedate, which hits a little and makes dizzy. Ours only plants the
+// bolt: a fifth of the hit (a bolt in the chest takes 5% of a full health), and no dizziness.
+//   - The hit and the dizziness belong to the bolt (weapon 86, the same for every bolt), not to the
+//     bow: main.cpp PdCustomPower scales the hit of a Detonator bolt, and PdXbowDizzy keeps
+//     chr_damage from blurring anyone with one (on this PC, and in the hit it sends).
+constexpr float kBoltHit = 0.2f;
+constexpr uint32_t kFuncName = 0x04;
+constexpr uint16_t kTextPlant = 0x4C91;  // L_GUN_145 "Telescopic Sight" (no weapon uses it)
+inline const char* const kPlantName = "Charge Bolt";
+
 // Explosion types (rows of the table at 0x825CBC70; blast radius / damage radius / damage).
 constexpr uint32_t kExplosionSmall = 22;   // the Phoenix's secondary: 100 / 200 / 0.25
 constexpr uint32_t kExplosionMedium = 21;  // a SuperDragon grenade:   140 / 270 / 3.5
@@ -309,22 +319,54 @@ constexpr int kMaxPendingTries = 600;
 inline std::set<uint32_t> g_detonator_bolts;
 inline uint32_t g_firing_weapon = 0;
 
-// The Detonator bolts' colour (stage 5): laid over each tagged bolt when it is
-// drawn (the tint's overlay, pd_custom_weapons.h TintRgba), pulsing when g_bolt_blink
-// so the bolts blink. 0xRRGGBB, or pd::custom::kNoTint = none. Set every frame from
-// pd_xbow_bolt_tint / pd_xbow_bolt_blink (main.cpp).
+// The light at the tail of each Detonator bolt, what shows of one stuck in a wall: a glow drawn over it
+// (main.cpp PdXbowRender), pulsing when g_bolt_blink. 0xRRGGBB, or pd::custom::kNoTint = none. Set every
+// frame from pd_xbow_bolt_tint / pd_xbow_bolt_blink (main.cpp).
 inline uint32_t g_bolt_tint = 0xFF3030;
 inline bool g_bolt_blink = true;
 constexpr uint32_t kBoltBlinkFrames = 40;  // one pulse per 40 frames: 1.5 a second at 60
 
-// The overlay's strength (0-255) at level frame `frame`: a smooth pulse between
-// faint and full when blinking, else steady.
-inline uint32_t BoltTintStrength(uint32_t frame) {
-  if (!g_bolt_blink) return 200;
+// The light's strength (0-1) at level frame `frame`: a smooth pulse between faint and full, or steady.
+inline float BoltLight(uint32_t frame) {
+  if (!g_bolt_blink) return 0.8f;
   const float phase = float(frame % kBoltBlinkFrames) / float(kBoltBlinkFrames);  // 0..1
-  const float wave = 0.5f - 0.5f * std::cos(phase * 6.2831853f);                  // 0..1..0
-  return uint32_t(30.0f + wave * 225.0f);
+  return 0.2f + 0.8f * (0.5f - 0.5f * std::cos(phase * 6.2831853f));              // 0.2..1..0.2
 }
+
+// Where the bolts are, for that light: noted at each bolt's tick (its prop), and, for one that sticks in
+// a character, where its tail was when the game posed it (a prop inside another keeps no place of its own).
+struct BoltPlace {
+  uint32_t prop = 0, frame = 0;         // its prop, and the level frame it was ticked in
+  float tail[3] = {}; uint32_t posed = 0;  // its tail in the world, and the level frame that is from
+};
+inline std::map<uint32_t, BoltPlace> g_bolt_places;  // by object
+constexpr float kBoltTail = 2.0f;  // the light's place along the bolt's model, from its nock
+
+// ---- The bolt in the bow's channel (main.cpp XbowPoseBolt) -----------------------------
+// The crossbow's skeleton leaves that bolt (joint 44) in its place whatever happens. So this moves it:
+//   - it goes as the string is let go, and the next one rises from the channel's floor when the string
+//     is back; the empty bow has none;
+//   - in a reload it is there from the moment the hand has put one down (the game hides the hand's bolt
+//     then, part 0x29), slides back onto the string, and sinks into the bow as the hand comes with the next.
+constexpr uint32_t kJointBody = 33, kJointString = 38, kJointBolt = 44;
+constexpr uint32_t kPartHandBolt = 0x29;
+constexpr float kBoltY = -0.05f;         // the bolt's joint from the body's, in the mesh's units
+constexpr float kNextBolt60 = 26.0f;     // after a shot, when the next one rises, 60ths of a second
+constexpr float kRise60 = 8.0f;          // for how long it rises or sinks
+constexpr float kSlide60 = 7.0f;         // for how long the hand's bolt slides back
+constexpr float kFloorDrop = 1.3f;       // how far below its place the floor is
+
+struct Channel {
+  bool fired = false;       // this shot's string has been let go
+  bool reloading = false;
+  bool hand_was = false;    // the hand showed a bolt last frame
+  float up = 1.0f;          // the bolt: 0 = in the floor, 1 = in its place
+  float slide60 = 1000.0f;  // since the hand put it down
+  float since_shot60 = 1000.0f;
+  float reload60 = 0.0f;
+  int seated = 0;           // bolts put down in this reload
+};
+inline Channel g_channel;
 
 // ---- The bolt's own model (make_crossbow.py) ----------------------------------------
 //
@@ -348,6 +390,11 @@ inline bool InstallBolt(uint8_t* base, uint32_t shot) {
   base[shot + kFuncProjectileModel + 2] = uint8_t(kBoltModel >> 8);
   base[shot + kFuncProjectileModel + 3] = uint8_t(kBoltModel);
   return true;
+}
+inline void NamePrimary(uint8_t* base, uint32_t shot) {
+  if (!shot) return;
+  base[shot + kFuncName] = uint8_t(kTextPlant >> 8);
+  base[shot + kFuncName + 1] = uint8_t(kTextPlant);
 }
 
 }  // namespace pd::crossbow

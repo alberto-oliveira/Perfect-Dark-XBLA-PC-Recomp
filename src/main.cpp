@@ -1049,6 +1049,7 @@ void PdSetupCreateProps(PPCContext& ctx, uint8_t* base) {
   pd::crossbow::g_pending.clear();  // the detonator crossbow's pending explosions
   pd::crossbow::g_pending_tries.clear();
   pd::crossbow::g_detonator_bolts.clear();
+  pd::crossbow::g_bolt_places.clear();
   pd::crossbow::g_firing_weapon = 0;
   pd::swap::Reset();  // the Swap Mine's mines, teleports and swaps
   if (weapons::LoadU32(base, weapons::kMatchRunning) == 0 && weapons::LoadU32(base, weapons::kMatchRunning2) == 0) {
@@ -1585,8 +1586,8 @@ REXCVAR_DEFINE_STRING(pd_xbow_gun_tint, "off", "PerfectDark",
                       "A colour over the whole Demolition Bow: red, orange, yellow, green, cyan, blue, purple, "
                       "pink, #RRGGBB, or off (its own colours)");
 REXCVAR_DEFINE_STRING(pd_xbow_bolt_tint, "red", "PerfectDark",
-                      "The Demolition Bow's bolts' colour: red, orange, yellow, green, cyan, blue, "
-                      "purple, pink, #RRGGBB, or off (like the crossbow's bolts)");
+                      "The light at the Demolition Bow's bolts' tails: red, orange, yellow, green, cyan, blue, "
+                      "purple, pink, #RRGGBB, or off");
 REXCVAR_DEFINE_BOOL(pd_xbow_bolt_blink, true, "PerfectDark",
                     "The Demolition Bow's bolts blink (true) or keep their colour steady (false)");
 REXCVAR_DEFINE_STRING(pd_xbow_explosion, "medium", "PerfectDark",
@@ -2866,6 +2867,9 @@ uint32_t PdScorpRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdPulsarRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdHydraRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 void DronePoseLauncher(uint8_t* base);
+void XbowPoseBolt(PPCContext& ctx, uint8_t* base);
+uint32_t PdXbowRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
+bool PsgPartShown(PPCContext& ctx, uint8_t* base, uint32_t player, uint32_t part);
 void PdLooksNoteGun(PPCContext& ctx, uint8_t* base);  // TEMP_LOOKS
 
 // The player's render (sub_820FC6E0) just after the crossbow bolt trails, before the gun
@@ -2875,6 +2879,8 @@ uint32_t PdRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   PdSlowNoteGun(base);
   PdLooksNoteGun(ctx, base);  // TEMP_LOOKS
   DronePoseLauncher(base);
+  XbowPoseBolt(ctx, base);
+  gdl = PdXbowRender(ctx, base, gdl);
   gdl = PdShredRender(ctx, base, gdl);
   gdl = PdPhantomRender(ctx, base, gdl);
   gdl = PdDroneRenderBeams(ctx, base, gdl);
@@ -3019,6 +3025,8 @@ void XbowAlignScorch(PPCContext& ctx, uint8_t* base, uint32_t prop, uint32_t obj
 bool PdXbowBoltTick(PPCContext& ctx, uint8_t* base, uint32_t prop, uint32_t obj) {
   namespace xbow = pd::crossbow;
   if (!xbow::g_detonator_bolts.count(obj)) return false;  // only the Detonator Crossbow's bolts
+  xbow::g_bolt_places[obj].prop = prop;
+  xbow::g_bolt_places[obj].frame = xbow::LoadU32(base, xbow::kLevelFrames);
 
   const int owner = xbow::OwnerPlayer(base, obj);
   const bool detonating = (xbow::LoadU32(base, xbow::kDetonatingMines) >> owner) & 1;
@@ -7134,6 +7142,7 @@ void PdCustomInstall(uint8_t* base) {
     const uint32_t bow = GuestU32(base, pd::custom::kWeapons + pd::crossbow::kWeaponDetonator * 4);
     const bool own_bolt = files.count(pd::crossbow::kBoltFile) && files.count(pd::crossbow::kBoltMesh) && bow &&
                           pd::crossbow::InstallBolt(base, GuestU32(base, bow + pd::tuning::kDefFunctions));
+    if (bow) pd::crossbow::NamePrimary(base, GuestU32(base, bow + pd::tuning::kDefFunctions));
     REXLOG_INFO("[xbow] bolts drawn with {}", own_bolt ? "their own model (model 0x1AC = file 0x316)" : "the crossbow's bolt model");
   }
   pd::tuning::OwnFunction(base, pd::gemini::kWeapon, 1, alloc);  // Self-Bind
@@ -7228,8 +7237,16 @@ double PdCustomPower(const uint8_t* base, uint32_t gset, double damage) {
   uint32_t weapon = base[gset];  // gset+0 = the weapon
   if (weapon == xbow::kWeaponBolt && xbow::g_detonator_bolts.count(gset - xbow::kObjWeaponNum)) {
     weapon = xbow::kWeaponDetonator;
+    damage *= xbow::kBoltHit;
+    REXLOG_INFO("[looks] a bolt hits for {:.2f}", damage);  // TEMP_LOOKS
   }
   return damage * pd::tuning::PowerFactor(weapon);
+}
+
+// Whether a hit with this gset may make dizzy: not a Demolition Bow's bolt (pd_crossbow.h).
+bool PdXbowDizzy(const uint8_t* base, uint32_t gset) {
+  namespace xbow = pd::crossbow;
+  return !gset || base[gset] != xbow::kWeaponBolt || !xbow::g_detonator_bolts.count(gset - xbow::kObjWeaponNum);
 }
 
 // ---- Custom weapons: a first-person gun model of our own (stage 4a) -------------------
@@ -7876,6 +7893,7 @@ REXCVAR_DEFINE_INT32(pd_drone_lose_range, 1100, "PerfectDark", "Drone: a locked 
 REXCVAR_DEFINE_DOUBLE(pd_drone_chase_speed, 4.0, "PerfectDark", "Drone: chase speed, units a 60th (a running player: ~6)");
 REXCVAR_DEFINE_DOUBLE(pd_drone_patrol_speed, 8.0, "PerfectDark", "Drone: patrol speed, units a 60th");
 REXCVAR_DEFINE_INT32(pd_drone_guard_radius, 700, "PerfectDark", "Drone: Guard attacks enemies this close to its owner");
+REXCVAR_DEFINE_BOOL(pd_temp_looks_log, false, "PerfectDark", "TEMP: logs the joints of the remodelled guns");
 REXCVAR_DEFINE_DOUBLE(pd_drone_patrol_damage, 1.0, "PerfectDark", "Drone: Patrol's blast, damage a pulse");
 REXCVAR_DEFINE_DOUBLE(pd_drone_patrol_interval, 1.5, "PerfectDark", "Drone: Patrol's blast, seconds between pulses");
 REXCVAR_DEFINE_INT32(pd_drone_patrol_accuracy, 60, "PerfectDark", "Drone: % of Patrol's blasts that hit");
@@ -8410,6 +8428,20 @@ void PdDroneOwnerTick(uint8_t* base, float dt60) {
   dr::g_hud_mode = int(m.mode);
   dr::g_hud_out = obj != 0;
   dr::g_hud_left = left;
+  pd::cham::Marker mark;
+  const bool marked = holding && alive && obj && pd::cham::MarkerAt(base, pl::LoadVec(base, prop + pl::kPropPos), &mark);
+  if (marked) {
+    std::lock_guard<std::mutex> lock(dr::g_hud_mutex);
+    dr::g_hud_marker = mark;
+  }
+  dr::g_hud_marked = marked;
+  if (REXCVAR_GET(pd_temp_looks_log)) {  // TEMP_LOOKS
+    static float due = 0.0f;
+    if ((due -= dt) <= 0.0f) {
+      due = 0.5f;
+      REXLOG_INFO("[looks] drone marker {}: {:.1f} m at {:.2f} {:.2f}{}", marked, mark.metres, mark.x, mark.y, mark.behind ? " behind" : "");
+    }
+  }
   const float destroyed = dr::g_hud_destroyed.load();
   if (destroyed > 0.0f) dr::g_hud_destroyed = std::max(0.0f, destroyed - dt);
   const float none = dr::g_hud_none.load();
@@ -8694,6 +8726,28 @@ bool PdDronePatrolPoint(PPCContext& ctx, uint8_t* base, uint32_t prop, pd::playe
   return false;
 }
 
+// A drone just deployed: it starts at the front end of the launcher's rail and flies the way its owner looks.
+// (The throw itself starts below the eyes: a drone that hovered there looked as if it came from under the gun.)
+void PdDroneLeaveRail(PPCContext& ctx, uint8_t* base, uint32_t player, pd::drone::Brain& b) {
+  namespace pl = pd::player;
+  namespace dr = pd::drone;
+  b.launch_to = b.pos;
+  if (!player) return;
+  const dr::Launcher& l = dr::g_launcher;
+  const pl::Vec eye = pl::LoadVec(base, player + pl::kCamPos), look = pl::LoadVec(base, player + pl::kCamLook);
+  const bool rail = l.known && pl::LoadU32(base, pl::kLevelFrames) - l.frame < 10;
+  if (rail && PdDroneSees(ctx, base, eye, l.end)) b.pos = l.end;
+  // As far ahead as it is clear, but never onto the floor or the ceiling: mostly level.
+  const float y = std::clamp(look.y, -0.25f, 0.5f), n = std::sqrt(look.x * look.x + y * y + look.z * look.z);
+  const pl::Vec dir{look.x / n, y / n, look.z / n};
+  const float ahead = std::max(0.0f, PdDroneWallDist(ctx, base, b.pos, dir, dr::kLaunchFar + dr::kBody * 2.0f) - dr::kBody * 2.0f);
+  b.launch_to = {b.pos.x + dir.x * ahead, b.pos.y + dir.y * ahead, b.pos.z + dir.z * ahead};
+  const float v = std::min(dr::kLaunchSpeed, ahead * dr::kAccel);  // it stops before the wall
+  b.vel = {dir.x * v, dir.y * v, dir.z * v};
+  b.launch60 = dr::kLaunch60;
+  REXLOG_INFO("[drone] leaves the {} at {:.0f} {:.0f} {:.0f}, {:.0f} units ahead", rail ? "rail" : "hand", b.pos.x, b.pos.y, b.pos.z, ahead);
+}
+
 // The owner's PC flies its drone (pd_drone.h "How it flies"), once a frame.
 void PdDroneBrainTick(PPCContext& ctx, uint8_t* base, float dt60) {
   namespace pl = pd::player;
@@ -8718,14 +8772,15 @@ void PdDroneBrainTick(PPCContext& ctx, uint8_t* base, float dt60) {
       pl::StoreU32(base, m.obj + dr::kObjHidden, pl::LoadU32(base, m.obj + dr::kObjHidden) & ~0x80u);
     }
     b.pos = pl::LoadVec(base, m.prop + pl::kPropPos);
+    const uint32_t player = pl::Player(base, 0);
+    PdDroneLeaveRail(ctx, base, player, b);
     b.hp = dr::g_rules.health;
     const TestGround g = TestFindGround(ctx, base, b.pos, pl::LoadS16(base, m.prop + pl::kPropRooms), 0);
     b.anchor_ground = g.room >= 0 ? g.ground : b.pos.y - dr::kHover;
     b.anchor = {b.pos.x, b.anchor_ground + dr::kHover, b.pos.z};
-    b.goal = b.anchor;
+    b.goal = b.launch_to;
     b.state = dr::State::kHold;
     b.hold = 1.0f;
-    const uint32_t player = pl::Player(base, 0);
     b.yaw = player ? -pl::LoadF32(base, player + pl::kTheta) * 3.14159265f / 180.0f : 0.0f;  // the way the owner looks
     PdDroneSend(ctx, base, {me, 1, b.pos.x, b.pos.y, b.pos.z, 1.0f, b.yaw});
     REXLOG_INFO("[drone] takes off at {:.0f} {:.0f} {:.0f}, floor {:.0f}{}", b.pos.x, b.pos.y, b.pos.z, b.anchor_ground,
@@ -8818,7 +8873,7 @@ void PdDroneBrainTick(PPCContext& ctx, uint8_t* base, float dt60) {
     }
   }
   // A new target: the nearest enemy in range that it can see (every kScanSeconds).
-  if (!b.target && (b.scan -= dt) <= 0.0f) {
+  if (!b.target && b.launch60 <= 0.0f && (b.scan -= dt) <= 0.0f) {
     b.scan = dr::kScanSeconds;
     const uint32_t found = PdDroneFindTarget(ctx, base, m.prop, owner_chr, guard && owner_alive ? owner : 0);
     if (found) {
@@ -8832,7 +8887,10 @@ void PdDroneBrainTick(PPCContext& ctx, uint8_t* base, float dt60) {
 
   // Where it goes, and how fast.
   float speed = dr::g_rules.patrol_speed;
-  if (b.target) {
+  if (b.launch60 > 0.0f) {  // still leaving the launcher
+    b.launch60 -= dt60;
+    b.goal = b.launch_to;
+  } else if (b.target) {
     // Chase: toward where it last saw the target, stopping kKeepAway short (that line was
     // clear, so the way there is too). Guard: never more than guard_radius from the owner.
     b.state = dr::State::kChase;
@@ -10596,6 +10654,20 @@ rico::Vec DartFromView(const uint8_t* base, uint32_t player, rico::Vec seen) {
   return right * seen.x + up * seen.y - look * seen.z;
 }
 
+// A Demolition Bow's bolt that sticks in a character, as the game has just posed it: where its tail is.
+void XbowNoteStuck(const uint8_t* base, uint32_t obj, uint32_t model) {
+  namespace xbow = pd::crossbow;
+  if (!xbow::g_detonator_bolts.count(obj)) return;
+  const uint32_t matrix = pd::player::LoadU32(base, model + 12), player = GuestU32(base, pd::player::kGVars + 1188);
+  if (!matrix || !player) return;
+  const rico::Vec seen = RicoLoadVec(base, matrix + 48) + RicoLoadVec(base, matrix + 32) * (xbow::kBoltTail * 10.0f);
+  const rico::Vec at = RicoLoadVec(base, player + rico::kPlayerCamera) + DartFromView(base, player, seen);
+  xbow::BoltPlace& p = xbow::g_bolt_places[obj];
+  if (!p.posed) REXLOG_INFO("[looks] a bolt in a character is posed: tail {:.0f} {:.0f} {:.0f}", at.x, at.y, at.z);  // TEMP_LOOKS
+  p.tail[0] = at.x, p.tail[1] = at.y, p.tail[2] = at.z;
+  p.posed = xbow::LoadU32(base, xbow::kLevelFrames);
+}
+
 // The muzzle of the rifle others see a fighter hold (PdDartSeenGun). False: not in view.
 bool DartSeenMuzzle(const uint8_t* base, const std::string& name, rico::Vec* at) {
   const auto it = pd::dart::g_seen_muzzles.find(PdGeminiChr(base, name));
@@ -10691,6 +10763,7 @@ void PdDartSeenGun(const uint8_t* base, uint32_t chr, uint32_t obj, uint32_t mod
   namespace pl = pd::player;
   constexpr uint32_t kObjType = 3, kTypeWeapon = 8, kWeaponNumber = 92, kModelMatrices = 12;
   if (!chr || base[obj + kObjType] != kTypeWeapon) return;
+  if (base[obj + kWeaponNumber] == pd::crossbow::kWeaponBolt) return XbowNoteStuck(base, obj, model);
   const bool riposte = base[obj + kWeaponNumber] == pd::riposte::kWeapon;
   const bool hydra = base[obj + kWeaponNumber] == pd::hydra::kWeapon;
   if (base[obj + kWeaponNumber] != da::kWeapon && !riposte && !hydra) return;
@@ -10918,6 +10991,7 @@ void DronePoseLauncher(uint8_t* base) {
   dr::Launcher& l = dr::g_launcher;
   const float dt60 = pd::phantom::g_dt60;
   l.since_deploy60 = std::min(l.since_deploy60 + dt60, 1000.0f);
+  l.known = false;
   const uint32_t player = pl::LoadU32(base, pl::kGVars + 1188);
   if (!player || player != pl::Player(base, 0) || base[player + pd::custom::kPlayerWeapon] != dr::kWeapon) return;
   const pd::custom::Weapon* w = pd::custom::Find(dr::kWeapon);
@@ -10925,31 +10999,193 @@ void DronePoseLauncher(uint8_t* base) {
   const uint32_t hand = player + pd::custom::kPlayerHands;
   const uint32_t def = pl::LoadU32(base, hand + pd::custom::kHandGunModel + 8), matrices = GuestU32(base, hand + 912);
   // (A switch may be under way, with another gun's model still in the hand.)
-  if (!pd::chr::Plausible(def) || !matrices || pl::LoadS16(base, def + 14) <= int(dr::kLauncherDrone)) return;
+  if (!pd::chr::Plausible(def) || !matrices || pl::LoadS16(base, def + 14) <= int(dr::kLauncherPropulsor)) return;
   const bool loaded = int32_t(pl::LoadU32(base, hand + dr::kHandLoadedAmmo)) > 0;
   const bool reloading = int32_t(pl::LoadU32(base, hand + pd::custom::kHandState)) == pd::custom::kHandStateReload;
   l.reload60 = reloading ? l.reload60 + dt60 : 0.0f;
 
+  // The drone: whether it is there, and how far along the rail from its seat. The propulsor: how far behind
+  // its own (with more drones the game loads the next one without a reload: the spent propulsor drops out
+  // behind, and the next pair slides in).
   bool there = loaded;
-  float along = 0.0f;  // how far from its seat it is, along the rail
+  float along = 0.0f, behind = 0.0f;
   if (reloading) {
     there = l.reload60 > dr::kHandBrings60;
   } else if (l.since_deploy60 < dr::kRail60) {
     const float t = l.since_deploy60 / dr::kRail60;
     there = true;
     along = dr::kRailLength * t * t;
-  } else if (loaded && l.since_deploy60 < dr::kNext60 + dr::kNextIn60) {
-    const float left = 1.0f - (l.since_deploy60 - dr::kNext60) / dr::kNextIn60;
-    there = left < 1.0f;
-    along = -dr::kNextFrom * left * left;
+  } else if (l.since_deploy60 < dr::kNext60 + dr::kNextIn60) {
+    there = false;
+    if (loaded && l.since_deploy60 >= dr::kNext60) {
+      const float left = 1.0f - (l.since_deploy60 - dr::kNext60) / dr::kNextIn60;
+      there = true;
+      behind = dr::kNextFrom * left * left;
+    } else if (loaded) {
+      const float t = std::max(0.0f, l.since_deploy60 - (dr::kNext60 - dr::kDrop60)) / dr::kDrop60;
+      behind = dr::kNextFrom * t * t;
+    }
   }
-  if (there && along == 0.0f) return;
   const uint32_t body = matrices + dr::kLauncherBody * 64, drone = matrices + dr::kLauncherDrone * 64;
+  const uint32_t propulsor = matrices + dr::kLauncherPropulsor * 64;
   rico::Vec row[4];
   for (uint32_t r = 0; r < 4; ++r) row[r] = RicoLoadVec(base, body + r * 16);
-  const rico::Vec at = row[3] + row[1] * dr::kDroneSeatY + row[2] * (dr::kDroneSeatZ + along);
-  for (uint32_t r = 0; r < 3; ++r) RicoStoreVec(base, drone + r * 16, there ? row[r] : row[r] * 0.0f);  // hidden: no size
-  RicoStoreVec(base, drone + 48, at);
+  if (behind > 0.0f) {
+    for (uint32_t r = 0; r < 3; ++r) RicoStoreVec(base, propulsor + r * 16, row[r]);
+    RicoStoreVec(base, propulsor + 48, row[3] + row[1] * dr::kDroneSeatY + row[2] * (dr::kDroneSeatZ - behind));
+  }
+  // The drone goes where the propulsor is, also in the hand.
+  rico::Vec on[4];
+  for (uint32_t r = 0; r < 4; ++r) on[r] = RicoLoadVec(base, propulsor + r * 16);
+  for (uint32_t r = 0; r < 3; ++r) RicoStoreVec(base, drone + r * 16, there ? on[r] : on[r] * 0.0f);  // hidden: no size
+  RicoStoreVec(base, drone + 48, on[3] + on[2] * (dr::kDroneJoint + along));
+
+  // Where it is in the world: the lights on it, and where a drone leaves it.
+  const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
+  for (uint32_t r = 0; r < 4; ++r) {
+    const rico::Vec v = DartFromView(base, player, row[r]) + (r == 3 ? camera : rico::Vec{});
+    l.body[r] = {v.x, v.y, v.z};
+  }
+  l.end = dr::LauncherPoint(l, 0.0f, dr::kRailTop, dr::kRailEnd);
+  l.known = true;
+  l.frame = pl::LoadU32(base, pl::kLevelFrames);
+}
+
+// Right after the game drew the launcher: its lights shine. The rail's run to the front, the windows
+// on the arms glow while a drone is loaded, and the propulsor flashes when it throws one.
+uint32_t PdDroneGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
+  namespace dr = pd::drone;
+  namespace pl = pd::player;
+  const dr::Launcher& l = dr::g_launcher;
+  const uint32_t player = pl::LoadU32(base, pl::kGVars + 1188);
+  if (!l.known || !player || player != pl::Player(base, 0) || base[player + pd::custom::kPlayerWeapon] != dr::kWeapon) return gdl;
+  if (GuestU32(base, player + kPlayerIsDead) != 0) return gdl;
+  const DartTextures tex = DartTexturesFor(base);
+  if (!tex.spark) return gdl;
+  ShredWantTextures(ctx, base, {tex.beam, tex.ring, tex.spark});
+  const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
+  const float unit = rico::Length({l.body[0].x, l.body[0].y, l.body[0].z}) * 10.0f, clock = pd::phantom::g_clock60;
+  const auto glow = [&](float x, float y, float z, float size, uint32_t rgb, float alpha) {
+    const pl::Vec p = dr::LauncherPoint(l, x, y, z);
+    gdl = DartDraw(ctx, base, gdl, tex.spark, DartColour(rgb, std::clamp(alpha, 0.0f, 1.0f)), {DartBillboard({p.x, p.y, p.z}, camera, unit * size)}, 100.0f);
+  };
+  constexpr uint32_t kOrange = 0xFF5A14, kPale = 0xFFC080;
+  const bool loaded = int32_t(pl::LoadU32(base, player + pd::custom::kPlayerHands + dr::kHandLoadedAmmo)) > 0;
+  const float beat = 0.85f + 0.15f * std::sin(clock * 0.07f);
+  const float thrown = std::max(0.0f, 1.0f - l.since_deploy60 / dr::kGunFlash60);
+  constexpr int kRailLights = 7;
+  for (int i = 0; i < kRailLights; ++i) {
+    // A spot that runs to the front, a second and a half a round.
+    float d = std::fmod(clock / 90.0f * float(kRailLights) - float(i) + float(kRailLights) * 1000.0f, float(kRailLights));
+    const float run = loaded ? std::max(0.0f, 1.0f - d / 2.0f) : 0.0f;
+    if (i < 2 && loaded) continue;  // the drone is over it (these lights are drawn over the whole gun)
+    glow(0.0f, -2.3f, 6.0f + 4.9f * float(i), 2.6f, kOrange, 0.22f * beat + 0.35f * run + 0.6f * thrown);
+  }
+  for (int k = 0; k < 3; ++k) {  // only the left arm's window: the other one looks away from the player
+    const pl::Vec p = dr::WindowLight(1, k);
+    glow(p.x, p.y, p.z, 2.3f, kOrange, (loaded ? 0.45f * beat : 0.12f) + 0.4f * thrown);
+    glow(p.x, p.y, p.z, 0.9f, kPale, loaded ? 0.35f * beat : 0.0f);
+  }
+  if (thrown > 0.0f) {
+    glow(0.0f, dr::kPropulsorY, dr::kPropulsorZ, 6.0f + 6.0f * (1.0f - thrown), kOrange, thrown);
+    glow(0.0f, dr::kPropulsorY, dr::kPropulsorZ, 4.0f * thrown, kPale, thrown);
+  }
+  return gdl;
+}
+
+// ---- The Demolition Bow: the bolt in its channel, and the light on the bolts (pd_crossbow.h) ---
+// Before the gun is drawn.
+void XbowPoseBolt(PPCContext& ctx, uint8_t* base) {
+  namespace xbow = pd::crossbow;
+  namespace pl = pd::player;
+  xbow::Channel& c = xbow::g_channel;
+  const float dt60 = pd::phantom::g_dt60;
+  const uint32_t player = pl::LoadU32(base, pl::kGVars + 1188);
+  if (!player || player != pl::Player(base, 0) || base[player + pd::custom::kPlayerWeapon] != xbow::kWeaponDetonator) {
+    c = {};
+    return;
+  }
+  const pd::custom::Weapon* w = pd::custom::Find(xbow::kWeaponDetonator);
+  if (!w || !pd::custom::HasOwnModels(*w)) return;
+  const uint32_t hand = player + pd::custom::kPlayerHands;
+  const uint32_t def = pl::LoadU32(base, hand + pd::custom::kHandGunModel + 8), matrices = GuestU32(base, hand + 912);
+  if (!pd::chr::Plausible(def) || !matrices || pl::LoadS16(base, def + 14) <= int(xbow::kJointBolt)) return;
+  const int32_t state = int32_t(pl::LoadU32(base, hand + pd::custom::kHandState));
+  const bool loaded = int32_t(pl::LoadU32(base, hand + pd::drone::kHandLoadedAmmo)) > 0;
+  rico::Vec row[4];
+  for (uint32_t r = 0; r < 4; ++r) row[r] = RicoLoadVec(base, matrices + xbow::kJointBody * 64 + r * 16);
+  // How far the string is from the body, along the gun: about -14 when drawn, 0 and more when let go.
+  const rico::Vec string = RicoLoadVec(base, matrices + xbow::kJointString * 64 + 48) - row[3];
+  const float drawn = rico::Dot(string, row[2]) / std::max(rico::Dot(row[2], row[2]), 1e-6f) / 10.0f;
+
+  c.since_shot60 = std::min(c.since_shot60 + dt60, 1000.0f);
+  c.slide60 = std::min(c.slide60 + dt60, 1000.0f);
+  const float move = dt60 / xbow::kRise60;
+  constexpr int32_t kStateShoot = 4;
+  bool up = loaded;                     // where the bolt is going: its place, or the floor
+  if (state == pd::custom::kHandStateReload) {
+    if (!c.reloading) c.reload60 = 0.0f, c.seated = 0, c.hand_was = false;
+    c.reload60 += dt60;
+    const bool hand_shows = PsgPartShown(ctx, base, player, xbow::kPartHandBolt);
+    if (c.hand_was && !hand_shows && c.reload60 > 20.0f) {  // it has just put one down
+      ++c.seated;
+      c.slide60 = 0.0f;
+      c.up = 1.0f;
+    }
+    c.hand_was = hand_shows;
+    up = c.seated > 0 && !hand_shows;   // the hand comes with one: the last one sinks to make room
+  } else {
+    if (state == kStateShoot) {
+      if (!c.fired && drawn > -10.5f) c.fired = true, c.since_shot60 = 0.0f, c.up = 0.0f;
+    } else {
+      c.fired = false;
+    }
+    if (c.since_shot60 < xbow::kNextBolt60) up = false;
+  }
+  c.reloading = state == pd::custom::kHandStateReload;
+  c.up = std::clamp(c.up + (up ? move : -move), 0.0f, 1.0f);
+
+  const uint32_t bolt = matrices + xbow::kJointBolt * 64;
+  rico::Vec at = RicoLoadVec(base, bolt + 48);
+  const float slide = std::max(0.0f, 1.0f - c.slide60 / xbow::kSlide60);  // from where the hand left it
+  at = at - row[1] * ((xbow::kFloorDrop * (1.0f - c.up) + 1.2f * slide) * 10.0f) + row[2] * (6.7f * slide * 10.0f);
+  // Out of the floor: it grows from flat, so nothing shows under the bow.
+  RicoStoreVec(base, bolt, row[0] * (c.up > 0.0f ? 1.0f : 0.0f));
+  RicoStoreVec(base, bolt + 16, row[1] * c.up);
+  RicoStoreVec(base, bolt + 32, row[2] * (c.up > 0.0f ? 1.0f : 0.0f));
+  RicoStoreVec(base, bolt + 48, at);
+}
+
+// In the player's render: the light at the tail of every Demolition Bow bolt, flying, in a wall or in someone.
+uint32_t PdXbowRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
+  namespace xbow = pd::crossbow;
+  namespace pl = pd::player;
+  const uint32_t frame = xbow::LoadU32(base, xbow::kLevelFrames);
+  for (auto it = xbow::g_bolt_places.begin(); it != xbow::g_bolt_places.end();) {  // the ones that are gone
+    it = xbow::g_detonator_bolts.count(it->first) && frame - it->second.frame < 30 ? std::next(it) : xbow::g_bolt_places.erase(it);
+  }
+  const uint32_t player = pl::LoadU32(base, pl::kGVars + 1188);
+  if (!player || xbow::g_bolt_tint == pd::custom::kNoTint || xbow::g_bolt_places.empty()) return gdl;
+  const DartTextures tex = DartTexturesFor(base);
+  if (!tex.spark) return gdl;
+  ShredWantTextures(ctx, base, {tex.beam, tex.ring, tex.spark});
+  const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
+  const float light = xbow::BoltLight(frame);
+  for (const auto& [obj, place] : xbow::g_bolt_places) {
+    if (frame - place.frame > 2) continue;
+    rico::Vec at;
+    if (!xbow::LoadU32(base, place.prop + xbow::kPropParent)) {
+      at = RicoLoadVec(base, place.prop + xbow::kPropPos) + RicoLoadVec(base, obj + xbow::kObjRealRot + 24) * (xbow::kBoltTail * 10.0f);
+    } else if (place.posed && frame - place.posed <= 2) {
+      at = {place.tail[0], place.tail[1], place.tail[2]};
+    } else {
+      continue;  // in someone who is out of view
+    }
+    at = at + pd::shredder::Unit(camera - at) * 2.0f;  // a little towards the eye: not cut by the bolt itself
+    gdl = DartDraw(ctx, base, gdl, tex.spark, DartColour(xbow::g_bolt_tint, light), {DartBillboard(at, camera, 5.0f + 5.0f * light)});
+    gdl = DartDraw(ctx, base, gdl, tex.spark, DartColour(0xFFD0C0, light * light), {DartBillboard(at, camera, 2.2f)});
+  }
+  return gdl;
 }
 
 // ---- The Phantom: drawing (pd_phantom.h, "The spirit" and "The capsule") ---------------------
@@ -16034,7 +16270,6 @@ uint32_t HydraChargeLight(PPCContext& ctx, uint8_t* base, uint32_t gdl, uint32_t
 // ---- TEMP_LOOKS: how the four remodelled guns move (docs/plans/last-looks.md) ------------------
 // While one of them (or the game's gun it is made from) is in the hands: where each joint is and how it is turned,
 // against the gun's body (joint 33) in the mesh's units; where the eye is; which of its toggled parts show.
-REXCVAR_DEFINE_BOOL(pd_temp_looks_log, false, "PerfectDark", "TEMP: logs the joints of the remodelled guns");
 void PdLooksNoteGun(PPCContext& ctx, uint8_t* base) {
   namespace pl = pd::player;
   if (!REXCVAR_GET(pd_temp_looks_log)) return;
@@ -16295,11 +16530,10 @@ constexpr uint32_t kDroneLaunchSmoke = 1;      // small dark-grey puffs (smoke t
 void PdDroneLaunchFx(PPCContext& ctx, uint8_t* base, float dt60) {
   namespace pl = pd::player;
   namespace dr = pd::drone;
-  // A new drone stays hidden for half a second from the moment this PC first sees it in
-  // flight. The owner's brain ends the flight in the same frame, so hiding "while in
+  // A new drone stays hidden for a moment from when this PC first sees it in flight. The owner's brain ends the flight in the same frame, so hiding "while in
   // flight" would hide nothing: a timer of its own makes the "rocket" vanish into the
   // smoke, and the drone shows up once it has flown clear of the muzzle.
-  constexpr float kHide60 = 30.0f;               // 0.5 s in 60ths
+  constexpr float kHide60 = dr::kRail60;         // while it runs along the rail
   static std::map<uint32_t, float> hiding;       // drone obj -> 60ths left hidden
   static std::set<uint32_t> was_flying;          // drones in flight last frame
   std::set<uint32_t> flying;
@@ -16310,7 +16544,8 @@ void PdDroneLaunchFx(PPCContext& ctx, uint8_t* base, float dt60) {
     if (in_flight) flying.insert(obj);
     if (in_flight && !was_flying.count(obj)) {  // a new launch (a re-thrown drone too)
       hiding[obj] = kHide60;
-      const pl::Vec at = pl::LoadVec(base, prop + pl::kPropPos);
+      pl::Vec at = pl::LoadVec(base, prop + pl::kPropPos);
+      if (slot == 0 && dr::g_launcher.known) at = dr::g_launcher.end;  // this PC's own: from the rail
       const RicoScratch s(ctx);
       const uint32_t rooms = RicoRoomsAt(ctx, base, s, {at.x, at.y, at.z});  // s.from = the point
       PPCContext call = ctx;
@@ -16675,7 +16910,9 @@ REXCVAR_DEFINE_INT32(pd_sniper_blur, 1500, "PerfectDark", "Sniper: the victim's 
 REXCVAR_DEFINE_DOUBLE(pd_sniper_flinch, 4.0, "PerfectDark", "Sniper: the victim's view kick, degrees");
 REXCVAR_DEFINE_INT32(pd_sniper_camo_pct, 30, "PerfectDark", "Sniper: Camo, how hidden a scoped holder is (%)");
 REXCVAR_DEFINE_DOUBLE(pd_sniper_camo_damage, 2.0, "PerfectDark", "Sniper: Camo, the damage a cloaked holder takes (x)");
-REXCVAR_DEFINE_INT32(pd_sniper_trail_seconds, 6, "PerfectDark", "Sniper: Thermal, how long a heat trail's footprint glows (s, 0 = off)");
+// (A setting of its own, off, and not a trail time of 0: settings saved before have the time at 6.)
+REXCVAR_DEFINE_BOOL(pd_sniper_trails, false, "PerfectDark", "Sniper: Thermal, the others leave footprints that glow");
+REXCVAR_DEFINE_INT32(pd_sniper_trail_seconds, 6, "PerfectDark", "Sniper: Thermal, how long a heat trail's footprint glows (s)");
 REXCVAR_DEFINE_BOOL(pd_sniper_trail_los, true, "PerfectDark", "Sniper: Thermal, walls hide the heat trails behind them");
 REXCVAR_DEFINE_BOOL(pd_sniper_heat_sources, true, "PerfectDark", "Sniper: Thermal, placed mines, sentries, thrown Dragons and Detonator bolts glow");
 
@@ -16699,6 +16936,7 @@ pd::sniper::Rules PdSnipeOwnRules() {
   r.flinch = float(std::clamp(REXCVAR_GET(pd_sniper_flinch), 0.0, 45.0));
   r.camo_pct = std::clamp(REXCVAR_GET(pd_sniper_camo_pct), 0, 100);
   r.camo_damage = float(std::clamp(REXCVAR_GET(pd_sniper_camo_damage), 0.0, 20.0));
+  r.trails = REXCVAR_GET(pd_sniper_trails);
   r.trail_seconds = std::clamp(REXCVAR_GET(pd_sniper_trail_seconds), 0, 60);
   r.trail_los = REXCVAR_GET(pd_sniper_trail_los);
   r.heat_sources = REXCVAR_GET(pd_sniper_heat_sources);
@@ -16760,9 +16998,9 @@ void PdSnipeFrame(uint8_t* base) {
   if (!me) return;
   if (pl::LoadU32(base, me + sniper::kPlayerIsDead) != 0) sniper::g_zoom = {};
   if (sniper::Holds(base, me)) pl::StoreF32(base, me + sniper::kPlayerZoomFov, sniper::ZoomFov(sniper::g_rules, sniper::g_zoom.level));
-  // Thermal: the IR scanner while the second function is selected (pd_sniper.h "Thermal").
+  // Thermal: the IR scanner while aiming with the second function selected (pd_sniper.h "Thermal").
   const bool alive = pl::LoadU32(base, me + sniper::kPlayerIsDead) == 0;
-  const bool thermal = alive && sniper::Holds(base, me) && sniper::SecondarySelected(base, 0);
+  const bool thermal = alive && sniper::Holds(base, me) && sniper::SecondarySelected(base, 0) && sniper::Aiming(base, me);
   if (sniper::SetThermal(base, me, thermal)) {
     REXLOG_INFO("[sniper] thermal {} (devices {:08X})", thermal ? "on" : "off", pl::LoadU32(base, me + sniper::kPlayerDevices));
   }

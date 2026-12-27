@@ -104,7 +104,7 @@ struct Weapon {
 // The custom weapons. The order gives their virtual table indices (the first is
 // 47) and their spare function bits (the first uses weapon 36's).
 inline constexpr Weapon kList[] = {
-    // base: the crossbow, whose primary (the 1-damage dizzy bolt) it keeps;
+    // base: the crossbow, whose primary it keeps, with a lighter hit and no dizziness;
     // secondary: Detonate, which explodes this player's Detonator bolts
     // (pd_crossbow.h); name: the Necklace's text (0x4CE6, solo-only)
     // left hand: the remote mine's detonator (weapon 34, which the game turns
@@ -143,7 +143,7 @@ inline constexpr Weapon kList[] = {
     {0x50, 34, 0x4CE2, "Swap Mine", kFuncMineDetonate, 34, 0x393, 34, 0x287, 0x287, 0x111, 0x289},
     // The sniper (pd_sniper.h), working name "Longshot": the vanilla Sniper Rifle (weapon 21:
     // its model, scope, zoom and ammo) with a slow, loud, strong shot that has to be aimed;
-    // secondary: the same shot with the Thermal Imager (pd::sniper::InstallFunctions).
+    // secondary: the same shot with the Thermal Visor (pd::sniper::InstallFunctions).
     // Number and name: solo item 0x42's (text 0x4CE1). Its own model, made from
     // scratch (make_sniper.py): a heavy precision rifle in arctic white, graphite and amber;
     // first person 0x28B (mesh 0x28C), third person and pickup 0x28D (mesh
@@ -254,7 +254,7 @@ constexpr uint16_t kBotSecondaryGoal = 0x4000;
 
 // Simulants use only the primary of these: the Detonator's Detonate, the Chameleon's
 // Sonar Pulse (user's decision, 2026-11-30), the Swap Mine's Teleport (the host
-// teleports simulants itself: main.cpp PdSwapBotsTick), the sniper's Thermal Imager
+// teleports simulants itself: main.cpp PdSwapBotsTick), the sniper's Thermal Visor
 // (a view for players) and Gemini's Self-Bind are player-only. The Charge Dart Rifle's Shock
 // Coil starts from a primary shot (main.cpp PdDartBotShot); the Riposte's barrier is raised when a
 // simulant is hit (PdRiposteBotHit).

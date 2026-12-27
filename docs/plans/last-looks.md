@@ -127,3 +127,19 @@ I read both PCs' logs and the screenshots. I can't judge how the models look in 
 4. **Longshot:** in hand, the scope and the reload.
 5. **The detonator** in the left hand, in all three colours.
 6. All four on the floor and in the other player's hands.
+
+## After the first hands-on (2026-12-27)
+
+The Swap Mine and the flying drone are done as they are. The rest:
+
+| Weapon | You said | Done |
+|---|---|---|
+| Demolition Bow | The bolt stays in the bow when launching and reloading | It leaves with the shot, the next one rises from the channel's floor, and in a reload it is there once the hand has put it down (`XbowPoseBolt`) |
+| | Smaller bolt, a pulsing red light at its tail instead of the red glow | A thinner, shorter bolt; the light is drawn at its tail, also in a wall or in someone (`PdXbowRender`) |
+| | First function: very little damage, no blur, another name | "Charge Bolt": a fifth of the hit (5% of a full health in the chest), not dizzy (`PdXbowDizzy`) |
+| Longshot | A round metal nozzle with holes; sleek metal without wear; glass like glass | Done in the model (`longshot_model.py`) |
+| | "Cloak Snipe", thermal visor only while aiming, no footprints | "Cloak Snipe" and "Thermal Visor"; `pd_sniper_trails`, off, brings the footprints back |
+| Drone | It appears from under the launcher | It starts at the rail's front end and flies the way its owner looks (`PdDroneLeaveRail`) |
+| | The reload discards something that isn't there | A propulsor behind the drone: it stays after the shot, the hand throws it away and brings a new pair |
+| | Launcher: new metal, orange parts like lights | Clean metal, brighter lights, and a glow drawn over them (`PdDroneGunRender`) |
+| | A marker for your drone while you hold the weapon | Four corners round it and its distance, through walls (`DrawDroneMarker`) |
