@@ -475,7 +475,7 @@ struct Pilot {
 
     // The aim wanders: a random push each frame, and a pull back to the middle.
     const float wild = 5.0f * float(100 - skill) / 100.0f;  // degrees
-    const float push = wild * std::sqrt(s.dt) * 2.5f;
+    const float push = wild * std::sqrt(s.dt) * 1.2f;  // (it ends up about 0.7 x wild off, on average)
     drift_x += push * (Random01() * 2.0f - 1.0f) * 1.7f - drift_x * 1.5f * s.dt;
     drift_y += push * (Random01() * 2.0f - 1.0f) - drift_y * 1.5f * s.dt;
     float theta, verta;
@@ -483,7 +483,8 @@ struct Pilot {
     TurnTo(s, theta + drift_x, verta + drift_y, 150.0f + 3.5f * float(skill), c);
 
     off = std::hypot(std::remainder(theta - s.theta, 360.0f), verta - s.verta);
-    on_target = off < 2.0f + std::atan2(45.0f, Dist(s.eye, f->chest)) * 57.3f + wild;
+    // Close enough to fire: about a body's width, and a little hope.
+    on_target = off < 0.5f + std::atan2(40.0f, Dist(s.eye, f->chest)) * 57.3f + 0.3f * wild;
     near_target = Dist(s.eye, f->chest) < 200.0f;
     // Fists run straight at them; with a gun it stays about, instead of walking on past the fight.
     const bool chases = PlaybookOf(s.weapon).chases;

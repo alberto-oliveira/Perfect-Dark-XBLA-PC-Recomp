@@ -78,7 +78,7 @@ def plan(args, rng):
         end = rng.choice(["host", "host", "time", "score", "rejoin"]) if args.end == "mix" else args.end
         matches.append({
             "stage": f"0x{stage:X}", "arena": ARENAS.get(stage, "?"), "seconds": args.seconds,
-            "sims": [rng.randint(0, 4) for _ in range(sims)], "end": end, "skill": rng.randint(35, 80),
+            "sims": [rng.randint(0, 4) for _ in range(sims)], "end": end, "skill": rng.randint(50, 90),
             "loadouts": [[six[i % len(six)], six[(i + 3) % len(six)], rng.choice(REGULAR)] for i in range(3)],
             "slots": [INDEX[w] for w in six], "mischief": args.mischief, "seed": rng.randint(1, 9999)})
     return matches
