@@ -41,6 +41,7 @@
 #include "pd_drone.h"            // the Drone
 #include "pd_gemini.h"           // Gemini
 #include "pd_net_msg.h"         // the custom network message
+#include "pd_throws.h"          // throws that arrive twice
 
 // main.cpp
 bool PdSkipArcadeLogo();
@@ -1925,6 +1926,11 @@ void PdHookDroneReplaceBlast(PPCRegister& r4, PPCRegister& r5, PPCRegister& r11)
   PdDroneReplaceBlast(HookContext(), HookBase(), r4, r5, r11.u32);
 }
 
+
+// A throw of another PC about to be made here: true = it was made already (pd_throws.h).
+bool PdHookThrowRepeated(PPCRegister& r6, PPCRegister& r7, PPCRegister& r9) {
+  return pd::throws::Repeated(int(r6.s32), r7.u32, r9.s32);
+}
 
 // ---- Test tools (pd_player.h) ------------------------------------------------------
 
