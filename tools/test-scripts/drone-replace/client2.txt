@@ -8,23 +8,35 @@ wait 300
 equip 0x46
 wait 2000
 trig 0 255 150
-wait 3500
+wait 400
+shot dr-1-leaves
+wait 2100
+shot dr-1-out
+wait 1000
 stick 0 32767 700         # walks on, so the next one starts somewhere else
 wait 1500
 give 0x46
 wait 300
 equip 0x46
-wait 2000
+wait 5000                 # the launcher reloads first
 trig 0 255 150
-wait 3500
+wait 400
+shot dr-2-leaves
+wait 2100
+shot dr-2-out
+wait 1000
 stick 0 32767 700         # walks on, so the next one starts somewhere else
 wait 1500
 give 0x46
 wait 300
 equip 0x46
-wait 2000
+wait 5000                 # the launcher reloads first
 trig 0 255 150
-wait 3500
+wait 400
+shot dr-3-leaves
+wait 2100
+shot dr-3-out
+wait 1000
 stick 0 32767 700         # walks on, so the next one starts somewhere else
 wait 1500
 signal deployed

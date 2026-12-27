@@ -160,3 +160,5 @@ Swap Mine, Drone and Longshot are done. The Demolition Bow's bolt:
 The second bolt is gone, and the bow is approved. The bow's blast now has the user's weaker strength as its default (damage radius 220, damage 0.3; it was 230 and 1.5), which so far only the friends release's settings had. Settings saved before keep the old numbers.
 
 Cleanup: `TEMP_LOOKS` is in `tools/debug-bank/last-looks.cpp`, the scenarios in `tools/debug-bank/last-looks-scenarios/`; `looks-handson` stays.
+
+Merged into `dev` as PR #64. Tested after it: `drone-replace` with 3 copies and the new launcher. Three Drones deployed, the second and the third each blew up the one before, and no copy crashed.
