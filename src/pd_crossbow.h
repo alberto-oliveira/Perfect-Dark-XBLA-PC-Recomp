@@ -345,8 +345,8 @@ constexpr float kBoltTail = 0.1f;  // the light's place along the bolt's model, 
 // ---- The bolt in the bow's channel (main.cpp XbowPoseBolt) -----------------------------
 // The crossbow's skeleton leaves that bolt (joint 44) in its place whatever happens, and lets the string go
 // ten frames after the shot. So this moves them:
-//   - a shot: string and limbs snap forward in the frame the real bolt is made, and the bolt rides out of
-//     the bow on the string;
+//   - a shot: string and limbs snap forward in the frame the real bolt is made, and the one in the bow is
+//     gone in that frame (shown any longer, it is a second bolt beside the real one);
 //   - the next one rises from the slot in the channel's floor, a little ahead of its place, while the string
 //     comes back; the string catches its nock and draws it back into place. The empty bow has none;
 //   - a reload: the hand's bolt (joint 45, part 0x29) is hidden by the game once it is put down. The channel's
@@ -358,8 +358,6 @@ constexpr uint32_t kPartHandBolt = 0x29;
 constexpr float kStringLoose = -10.5f;   // the string's place along the gun: -13.9 drawn, 1 loose; further than this = let go
 constexpr float kStringDrawn = -13.9f, kNockSeat = -13.3f;  // the string's and the bolt's tail's place when ready
 constexpr float kSnap60 = 1.5f;          // the string's way forward after a shot, 60ths of a second
-constexpr float kFlySpeed = 11.0f;       // the bolt on its way out, once it left the string, each 60th
-constexpr float kFlyFar = 45.0f;         // how far it is shown
 constexpr float kRiseAhead = 6.0f;       // how far ahead of its place the next one rises
 constexpr float kFloorDrop = 1.9f;       // how far below its place it waits
 constexpr float kSink60 = 9.0f;          // for how long it sinks for the hand's next one
@@ -380,7 +378,7 @@ constexpr LoosePose kLoose[] = {
 struct Channel {
   bool known = false;
   int32_t ammo = 0;         // the bolts loaded, last frame
-  bool shot = false;        // a bolt is on its way out, or the next one on its way in
+  bool shot = false;        // the bow was shot, and the next bolt is not in its place yet
   bool let_go = false;      // since that shot, the game's own string has gone forward too
   float shot60 = 0.0f;      // since the shot
   bool reloading = false;

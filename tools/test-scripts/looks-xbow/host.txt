@@ -17,7 +17,9 @@ wait 1500
 shot lx-hand
 look 270 -30
 trig 0 255 60                # a bolt into the floor
-wait 45
+shot lx-s00a
+shot lx-s00b
+shot lx-s00c
 shot lx-s01
 wait 45
 shot lx-s02

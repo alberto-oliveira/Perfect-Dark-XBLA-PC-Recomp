@@ -11179,18 +11179,12 @@ void XbowPoseBolt(PPCContext& ctx, uint8_t* base) {
       const float t = c.shot60 < xbow::kSnap60 ? c.shot60 / xbow::kSnap60 : 1.0f + 0.10f * std::exp((xbow::kSnap60 - c.shot60) / 3.0f) * std::sin((c.shot60 - xbow::kSnap60) * 1.7f);
       for (const xbow::LoosePose& l : xbow::kLoose) write(l.joint, mix(read(l.joint), l.pose, t));
     }
-    const float way = xbow::kLoose[2].pose.at[2] - xbow::kStringDrawn;  // the string's way forward
-    const float out = c.shot60 < xbow::kSnap60 ? way * c.shot60 / xbow::kSnap60 : way + (c.shot60 - xbow::kSnap60) * xbow::kFlySpeed;
-    if (out < xbow::kFlyFar) {
-      bolt.at[2] += out;
-      c.up = 1.0f;
-    } else {
-      // The next one: up from the slot while the string comes back to it, then back with the string.
-      const float nock = xbow::kNockSeat + xbow::kRiseAhead;
-      c.up = c.let_go && ammo > 0 ? std::clamp((1.0f - string) / (1.0f - nock), 0.0f, 1.0f) : 0.0f;
-      bolt.at[2] = std::clamp(string + (xbow::kNockSeat - xbow::kStringDrawn), xbow::kNockSeat, nock);
-      if ((c.let_go && string < xbow::kStringDrawn + 0.3f && c.shot60 > 20.0f) || c.shot60 > 90.0f) c.shot = false;
-    }
+    // The bolt is gone at once: the real one is in the air from this frame on, along the aim and not along the bow.
+    // The next one: up from the slot while the string comes back to it, then back with the string.
+    const float nock = xbow::kNockSeat + xbow::kRiseAhead;
+    c.up = c.let_go && ammo > 0 ? std::clamp((1.0f - string) / (1.0f - nock), 0.0f, 1.0f) : 0.0f;
+    bolt.at[2] = std::clamp(string + (xbow::kNockSeat - xbow::kStringDrawn), xbow::kNockSeat, nock);
+    if ((c.let_go && string < xbow::kStringDrawn + 0.3f && c.shot60 > 20.0f) || c.shot60 > 90.0f) c.shot = false;
   } else {
     // Ready, or empty; after a reload that was cut short, the one that had made room comes back.
     c.up = std::clamp(c.up + (ammo > 0 ? dt60 : -dt60) / xbow::kSink60, 0.0f, 1.0f);
