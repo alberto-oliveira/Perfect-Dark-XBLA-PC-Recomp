@@ -1,7 +1,7 @@
 # Free play: what it found
 
-Bugs found by the autopilot's sessions (docs/plans/free-play.md, tools/freeplay/). They are reported here,
-not fixed: each fix gets its own branch. How sure each one is:
+Bugs found by the autopilot's sessions (docs/plans/free-play.md, tools/freeplay/). All seven were fixed on
+2026-12-27, on branch `free-play-fixes`, one commit each; the last line of each says how. How sure each one was:
 
 - **Reproduced**: a scenario shows it every time.
 - **Explained**: seen in a recording, and the code shows why.
@@ -33,12 +33,14 @@ What it can't tell: how things feel, sound or look, and what happens between PCs
   memory that is not the game's stack at all.
 - **Only the Drone:** the other explosions of our weapons (Swap Mine, Phantom, Scorpion, Pulsar) move the stack
   pointer below their scratch before the call, so they are safe. Here the game makes the call and ours is a hook.
+- **Fixed:** the block is now the mod's own memory, not the game's stack. `drone-replace` runs to its end on all 3 PCs.
 
 ## 2. Chronos: the haste is carried into the next match (explained)
 
 - **What happens:** a shooter with stolen time left when a match ends starts the next match sped up, for up to
   10 seconds seen (in two sessions: 20261227-014248, match 4, and 20261227-030558, chain-02, match 2).
 - **Why:** `PdSlowTick` clears the slow when no match runs, but not `g_haste60` (nor `g_shield_due`).
+- **Fixed:** both are cleared when no match runs.
 
 ## 3. Phantom: a simulant's orb that only one PC sees (explained)
 
@@ -47,6 +49,7 @@ What it can't tell: how things feel, sound or look, and what happens between PCs
   `PdPhantomFrame` calls `Reset()` at the end of a match only if an orb or a ghost is still there, so a PC where
   nothing was left keeps its old count into the next match, and then keeps other orbs than the rest.
   Someone who joins in the middle would start out of step too.
+- **Fixed:** everything of the Phantom is reset once as a match ends, whatever was left.
 
 ## 4. Phantom: an orb that flies out of the arena, and one thrown twice (seen)
 
@@ -59,17 +62,24 @@ What it can't tell: how things feel, sound or look, and what happens between PCs
 - **Thrown twice, with simulated lag** (20261227-030558, chain-01, match 5, 03:13:04): the host made two orbs of one
   throw of Zqclient2, 0.5 s apart, at exactly the same place. The thrower only has one, so nobody ended the other
   and it hung there for 39 s, on the host only. Whether other thrown weapons can double like this isn't known.
+- **Why it was thrown twice (found while fixing):** the game sends a message again every 0.3-0.5 s until its receipt
+  comes, and a PC that gets it twice handles it twice. With 15% simulated loss, 14-17% of our own messages came twice.
+  So any thrown weapon could double.
+- **Fixed:** each PC drops its copy of an orb that flew farther than any arena is wide, or lay still for 3 s. A throw that
+  arrives again (same thrower, weapon and sync id) is skipped (`pd_throws.h`), for every thrown weapon.
+- **Still open:** the game's other messages, such as hits, probably repeat in the same way. Not looked into.
 
 ## 5. Swap Mine: a simulant teleports under the level and falls for ever (explained in part)
 
 - **What happens:** on G5 Building a simulant's teleport put it at y -40, under the floor. It fell to -99900 and
   stayed there for the rest of the match on all three PCs: out of the game, and impossible to kill.
   Session 20261227-015611, chain-02, match 1, 02:04:56.
-- **Why:** its mine was stuck to another simulant. `PdSwapLandingFor` looks for the floor under that one, and
-  when it finds none it takes the mine's height minus 160 as the feet. `PdSwapFindSpot` accepts a spot
-  without a floor on purpose (mid-air landings), so one under the level passes too. Why no floor was
-  found there isn't known.
+- **Why (corrected while fixing):** the mine was on a wall, and the landing spot was right, on the floor. But
+  `chr_move_to_pos` looks for the floor only in the rooms it is given, and it got the mine's room, which has none there.
+  Moving a simulant to that spot with that room makes it fall every time.
 - **Players:** the same code moves them; they have the give-up key (K), and the guard afterwards.
+- **Fixed:** `PdSwapMoveBot` passes a room that has a floor under the spot; with none, the simulant stays and the mine
+  blows up. The Chronos' rewind of a simulant does the same.
 
 ## 6. Area 51: simulants get stuck (seen)
 
@@ -78,8 +88,12 @@ What it can't tell: how things feel, sound or look, and what happens between PCs
   to one room. Session 20261227-015611, chain-02, match 3.
 - **Again:** another session (20261227-023552, match 4) had a simulant stuck at (1231, -1343, -8420), the first
   spot's x and z on a lower floor. So the spot is worth a visit.
-- **Why:** not looked into. Doors, or a waypoint link they can't walk, are the likely ones: the arena is built from the
-  solo mission. The autopilots, on the same waypoints but pressing Use at doors, weren't stuck.
+- **Why (found while fixing):** both spots are where the waypoints say "wait for the lift", for lifts 1 and 5. Those are
+  not in this mission (Infiltration): they belong to the other Area 51 missions, which share its waypoints. And lifts 2, 3
+  and 4 have points on three floors, but stop at only two here: one simulant waited 65 s for lift 3 on the bottom floor.
+- **Fixed:** the ways through lifts, or lift stops, that a stage doesn't have are cut as it loads (`CutMissingLifts`,
+  `pd_stages.h`). The rest of the net stays in one piece, but for 15 points on the surface, which only lift 4's missing
+  stop led to (nobody was ever there in any recording).
 
 ## 7. The renderer's memory grows with every match, a lot on Area 51 (explained)
 
@@ -91,6 +105,18 @@ What it can't tell: how things feel, sound or look, and what happens between PCs
   1012 MB of them free. New geometry of another size still asked for new chunks.
 - **Possible fixes:** give the chunks back when a match ends (nothing is in use then), or take a larger free block
   before making a chunk. Note that this is the port's own renderer, not one of the mods.
+- **Fixed:** free pieces are joined, fit any size, and an empty chunk goes back to the graphics card. In five Area 51 matches in a
+  row the host went up to 14 chunks (1.7 GB in all) in a busy moment and came back to 2 (1.31 GB).
+
+## 8. A frame with too much to draw crashes the game (not fixed here)
+
+- **What happens:** the host and a client crashed at the same moment on Area 51 (session 20261227-103333, match 2,
+  10:36:46; guest `lr 821A89F8`), in one of the 17 matches there while the fixes were tested.
+- **Not new:** the same crash is in a log of 2026-12-16 and in one of the Hydra's tests.
+- **Why, very likely:** the message list on the screen was overwritten with what look like corners of the drawing. The game
+  never checks whether a frame's drawing buffers (160 KB each) are full. The Hydra's branch found this and guards what
+  the mods draw (`DrawRoomFor`, commit 23761cf), but not what the game draws itself.
+- **Possible fix:** larger buffers, once the Hydra is merged.
 
 ## Not bugs, but worth knowing
 
