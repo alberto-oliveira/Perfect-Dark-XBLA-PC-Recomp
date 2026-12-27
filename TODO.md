@@ -8,8 +8,9 @@ The details stay in the linked docs; this file only says what is left. Claude do
 
 ## 1. In progress
 
-- [ ] **Free play** (PR #60): review and merge. Then write its playbook for the Hydra and run a session with it.
-- [ ] **Next friends release:** the friends have `0.9.1-mods.5`, which lacks Gemini and every weapon after it, and can crash the joined PCs when a match with simulants is left (fixed in `dev`). Build it and test the whole ZIP: `docs/friends-release-runbook.md`.
+- [ ] **Last looks** (branch `last-looks`): review and merge the PR.
+- [ ] **Free play:** write its playbook for the Hydra and run a session with it.
+- [ ] **Next friends release:** the friends have `0.9.1-mods.5`, which lacks Gemini and every weapon after it and the last new looks, and can crash the joined PCs when a match with simulants is left (fixed in `dev`). Build it and test the whole ZIP: `docs/friends-release-runbook.md`.
 
 ## 2. Bugs
 

@@ -154,3 +154,9 @@ Swap Mine, Drone and Longshot are done. The Demolition Bow's bolt:
 | Not clear that it re-enters the chamber | The shot: string and limbs go in the frame the real bolt is made, and the bow's bolt is gone then (at first it flew out for three frames more, and was seen as a second bolt: third hands-on). The next one rises from a slot in the channel's floor, 6 units ahead, while the string comes back; the string catches it and draws it into place (25 frames) |
 | Not clear in the reload | The channel's bolt takes over exactly where the hand held it (its joint's place and turn) and slides onto the string in 9 frames; it sinks into the slot when the hand comes with the next one |
 | Bolt too big, not a nice design, lamp too large | A slim dart: 15 units long (was 18), canister of dark clean metal 0.43 thick (was 0.76) with one orange band, small dark fins with an orange edge, a lamp of 0.15 (was 0.40). The blinking glow is as it was |
+
+## After the third hands-on (2026-12-27)
+
+The second bolt is gone, and the bow is approved. The bow's blast now has the user's weaker strength as its default (damage radius 220, damage 0.3; it was 230 and 1.5), which so far only the friends release's settings had. Settings saved before keep the old numbers.
+
+Cleanup: `TEMP_LOOKS` is in `tools/debug-bank/last-looks.cpp`, the scenarios in `tools/debug-bank/last-looks-scenarios/`; `looks-handson` stays.

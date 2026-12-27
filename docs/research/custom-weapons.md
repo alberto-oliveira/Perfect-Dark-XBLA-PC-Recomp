@@ -1467,7 +1467,8 @@ Plan: docs/plans/hydra.md. Weapon 0x4D on the DY357's rules, with the Callisto's
 ## Last looks: the Demolition Bow, the Swap Mine, the Drone, the Longshot (branch last-looks, 2026-12-27)
 
 Plan: docs/plans/last-looks.md. Models from scratch for the four that still looked like the game's guns
-(tools/models/README.md); the versions painted over the game's are in `tools/debug-bank/last-looks/`. Measures are in the
+(tools/models/README.md); the versions painted over the game's are in `tools/debug-bank/last-looks/`,
+the joint log in `tools/debug-bank/last-looks.cpp`. Measures are in the
 first-person mesh's units (x = left, y = up, z = forward); the third person's are ten times as large, its muzzle to -x, up +z.
 
 | Question | Answer |

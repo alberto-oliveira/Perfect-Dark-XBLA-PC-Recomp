@@ -109,8 +109,8 @@ struct Rules {
   int32_t fire_rate = 100;  // %
   int32_t clip = kClip;
   int32_t blast_radius = 120;   // units the damage reaches at once (0 = the look's own)
-  int32_t damage_radius = 230;  // units it grows to over the blast (0 = the look's own)
-  float damage = 1.5f;          // the blast's damage, as the table's (0 = the look's own)
+  int32_t damage_radius = 220;  // units it grows to over the blast (0 = the look's own)
+  float damage = 0.3f;          // the blast's damage, as the table's (0 = the look's own)
   bool operator!=(const Rules& o) const {
     return explosion != o.explosion || power != o.power || fire_rate != o.fire_rate || clip != o.clip ||
            blast_radius != o.blast_radius || damage_radius != o.damage_radius || damage != o.damage;
