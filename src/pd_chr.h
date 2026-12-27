@@ -62,17 +62,28 @@ inline bool RunsSimulants(const uint8_t* base) {
 }
 
 // A pointer the game could have allocated: its heaps start at 0x40000000 (simulants'
-// chrs sit around 0x40DE0000). Freed chrs hold garbage such as 0x00400000.
-inline bool Plausible(uint32_t p) { return p >= 0x40000000u && p < 0xA0000000u; }
+// chrs sit around 0x40DE0000), and its own data is in its image, from 0x82000000. Nothing is
+// between 0x80000000 and that. Freed chrs hold garbage such as 0x00400000 or 0x8100FFFC.
+inline bool Plausible(uint32_t p) { return p >= 0x40000000u && p < 0xA0000000u && (p < 0x80000000u || p >= 0x82000000u); }
+
+// Is `prop` one of the game's props? They are the entries of one array (g_Vars.maxprops and
+// g_Vars.props), so this holds for no garbage, and what it lets through can be read.
+constexpr uint32_t kVarsMaxProps = 1368, kVarsProps = 1372, kPropSize = 92;
+inline bool IsProp(const uint8_t* base, uint32_t prop) {
+  const uint32_t first = pl::LoadU32(base, pl::kGVars + kVarsProps), count = pl::LoadU32(base, pl::kGVars + kVarsMaxProps);
+  if (!Plausible(first) || count > 10000u || prop < first) return false;
+  const uint32_t from_first = prop - first;
+  return from_first % kPropSize == 0 && from_first / kPropSize < count;
+}
 
 // Is `chr` a live chr? When a match ends (the host ends it, or a player leaves) the game
 // frees the chrs while g_MpAllChrPtrs still lists them for a few frames; reading a freed
 // simulant's aibot crashed both the host and the clients (December 2026). A live chr's
-// prop points back at it (prop+4).
+// prop points back at it (prop+4). (A freed chr's prop can be any number: IsProp.)
 inline bool IsLiveChr(const uint8_t* base, uint32_t chr) {
   if (!Plausible(chr)) return false;
   const uint32_t prop = pl::LoadU32(base, chr + kChrProp);
-  return Plausible(prop) && pl::LoadU32(base, prop + 4) == chr;
+  return IsProp(base, prop) && pl::LoadU32(base, prop + 4) == chr;
 }
 
 // The aibot of a chr, 0 for a player (or a chr that is no longer live).
