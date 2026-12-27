@@ -1,0 +1,103 @@
+# Scenario "scorp-sims" (simulants with the Scorpion, and salvos at three targets): 3 copies + 2 NormalSims, Felicity.
+#   (1) everybody close in front of a simulant, five times: whom the host's brackets mark ("marked" in its log).
+#   (2) the clients fire two salvos each, at once: more blasts than the game has room for.
+#   (3) every weapon lying around is the Scorpion: the simulants fetch it and fire.
+cvar pd_temp_scorp_log true
+cvar pd_frame_stats true
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x43 # Felicity
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2         # NormalSim
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2         # NormalSim
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+cvar pd_scorp_wait 0.1
+cvar pd_mp_weapons 60,60,60,60,60,60
+pokeb 826418B0 3C
+pokeb 826418B1 3C
+pokeb 826418B2 3C
+pokeb 826418B3 3C
+pokeb 826418B4 3C
+pokeb 826418B5 3C
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 500
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 3500
+give 0x4C
+equip 0x4C
+wait 1200
+signal inmatch
+signal place1
+tp near 9 210
+face 9 0
+wait 700
+shot si-three-1
+signal place2
+tp near 8 210
+face 8 0
+wait 700
+shot si-three-2
+signal place3
+tp near 9 210
+face 9 0
+wait 700
+shot si-three-3
+signal place4
+tp near 8 210
+face 8 0
+wait 700
+shot si-three-4
+signal place5
+tp near 9 210
+face 9 0
+wait 700
+shot si-three-5
+log scorp-sims: (2) more blasts than the game has room for
+tp near 8 210
+wait 200
+signal fire
+wait 1000
+face Zqclient 0
+shot si-room-1
+wait 130
+shot si-room-2
+wait 130
+shot si-room-3
+wait 130
+shot si-room-4
+wait 130
+shot si-room-5
+wait 130
+shot si-room-6
+wait 130
+shot si-room-7
+wait 130
+shot si-room-8
+wait 130
+log scorp-sims: (3) the simulants
+wait 12000
+bots p1
+wait 12000
+bots p2
+wait 10000
+bots p3
+shot si-3
+signal done
+log scorp-sims: END

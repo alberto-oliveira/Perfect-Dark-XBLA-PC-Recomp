@@ -1,0 +1,78 @@
+# Scenario "scorp-seek" (whom a salvo seeks, and the guided one; src/pd_scorpion.h): 3 copies, no simulants, Spires' roof.
+#   (1) two targets: brackets on both, two missiles for the nearer to the sight.
+#   (2) nobody in the cone; then one target: all three.
+#   (3) guided: fired one way, the sight swung to another point, then to a third.
+#   (4) a cloaked target: none.
+cvar pd_temp_scorp_log true
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x3E # Spires
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+cvar pd_mp_weapons 60,60,60,60
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 500
+pick 825FA2F8                # Start
+waitmenu none 60
+waitstage 62 30
+wait 2000
+signal inmatch
+tp 0 2050 1440 0
+give 0x4C
+equip 0x4C
+waitsignal placed {clients} 60
+wait 1800
+log scorp-seek: (1) two targets
+face Zqclient 0 -6
+wait 300
+shot two-targets
+signal fired1
+trig 0 255 100
+wait 150
+shot two-fly
+wait 1300
+log scorp-seek: (2) nobody in the cone, then one
+signal away
+wait 600
+look 60 0
+wait 300
+trig 0 255 100
+wait 3600
+face Zqclient 0 10
+wait 300
+shot one-target
+trig 0 255 100
+wait 1500
+log scorp-seek: (3) guided
+btn rb
+wait 600
+look 180 10
+wait 150
+trig 0 255 100
+wait 250
+look 150 0
+wait 120
+shot bend-1
+wait 200
+look 120 0
+wait 120
+shot bend-2
+wait 1500
+signal cloak
+btn rb
+waitsignal cloaked 1 30
+log scorp-seek: (4) a cloaked target
+face Zqclient
+wait 300
+shot cloaked
+trig 0 255 100
+wait 1200
+signal done
+wait 200
+log scorp-seek: END

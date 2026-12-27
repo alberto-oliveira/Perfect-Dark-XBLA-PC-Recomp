@@ -232,6 +232,13 @@ current menu, and the selected option of an open dropdown.
     its host.txt).
   - `fence-stop-handson`: no simulants, and a beam stops its owner too, to feel the blocking alone. (Don't
     open F8 in it: that would save the setting.)
+- The Scorpion (0x4C, `src/pd_scorpion.h`; docs/plans/scorpion.md), with 3 copies and
+  `-ExtraArgs pd_file_override`, with make_scorpion.py's files installed:
+  - `scorp-handson`: 1 MeatSim, Felicity; everyone gets it, a Falcon 2 and a CMP150, and plays by hand
+    (what to look at is at the top of its host.txt). `scorp-handson-villa` is the same in the open.
+- `sims-leave` (3 copies): 2 NormalSims; the host ends a match in which some died, and everybody goes
+  on past Game Over. Passes when every copy's log has "still runs after leaving". Run it after
+  changing anything that goes through the characters every frame.
 - Gemini (0x47, `src/pd_gemini.h`; docs/plans/gemini.md):
   - `gemini-handson` (3 copies, `-ExtraArgs pd_file_override`, with make_gemini.py's files
     installed): no simulants; everyone gets Gemini, a Falcon 2, a Phoenix and a Rocket
@@ -391,6 +398,9 @@ its debug code back: they are in `tools/debug-bank/psg-scenarios/`.
 
 The Arclight MKII's (nodes, blocking, the overload, pictures, simulants, host rules, and `duo-check` with
 the PSG) are in `tools/debug-bank/thunder-fence-scenarios/`.
+
+The Scorpion's (firing and reload, the two salvos and whom they seek, the model, the look and sounds,
+simulants) are in `tools/debug-bank/scorpion-scenarios/`.
 
 The development scenarios of the 2026-12 looks of Chronos, the Stalker and the Phantom (models, the
 reload's capsule, the spirit, the charge light) used the removed test switches: they are in

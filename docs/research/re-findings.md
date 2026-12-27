@@ -20,7 +20,8 @@ How to read it:
 
 ## Globals
 
-- g_Vars 0x82648BF8 (+0x0C level frame count; +100 players[8] (u32 ptrs); +132 playerstats[] (128 bytes each; stats+112 = the player's config index); +1188 current player; +1192 current player stats; +1196 current player number; +1336 MP match running; +1764 MP setup mode; +1768 stage number; +1820 Teams dropdown value in the unused setup list). setCurrentPlayerNum is sub_821F5400. g_MpSetup 0x82641898 (+12 options, bit 0 = One-Hit Kills; +16 scenario; +17 stage; +22 u16 slot mask, bits 0-3 = LOCAL controllers in use (sub_8225E498, sub_821CB8F0/sub_821CB908); +24 weapons[6]; +32 saved-file id).
+- g_Vars 0x82648BF8 (+0x0C level frame count; +100 players[8] (u32 ptrs); +132 playerstats[] (128 bytes each; stats+112 = the player's config index); +1188 current player; +1192 current player stats; +1196 current player number; +1336 MP match running; the prop array: +1368 maxprops, +1372 props (92 bytes each), +1376 activeprops, +1380 its tail, +1384 freeprops; +1764 MP setup mode; +1768 stage number; +1820 Teams dropdown value in the unused setup list). setCurrentPlayerNum is sub_821F5400. g_MpSetup 0x82641898 (+12 options, bit 0 = One-Hit Kills; +16 scenario; +17 stage; +22 u16 slot mask, bits 0-3 = LOCAL controllers in use (sub_8225E498, sub_821CB8F0/sub_821CB908); +24 weapons[6]; +32 saved-file id).
+- g_MpAllChrPtrs 0x826418C0: after a match, for about the first 4 frames of the next stage, it still lists the freed characters, and their prop pointers (chr+28) are garbage (0x8100FFFC seen). Reading through one crashed joined PCs: check it with `pd::chr::IsProp` (`pd_chr.h`), as `IsLiveChr` does.
 
 ## Player config table 0x82641950
 

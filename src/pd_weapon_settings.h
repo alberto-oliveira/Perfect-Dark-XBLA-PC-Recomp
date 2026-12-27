@@ -442,6 +442,23 @@ inline const std::vector<Section>& Sections() {
            {"pd_fence_colour", "The colour of the fences you can walk through: a colour name or #RRGGBB.", false, {"Colour: yours"}},
            {"pd_fence_enemy_colour", "The colour of the fences that stop you: a colour name or #RRGGBB.", false, {"Colour: enemies'"}},
        }},
+      {"Scorpion",
+       {
+           {"pd_scorp_damage", "One missile's damage, as pd_xbow_damage counts it.", true, {"Missile: damage", 0, 10, 0.05, ""}},
+           {"pd_scorp_blast_radius", "How far a blast reaches at once, units.", true, {"Missile: blast at once", 1, 1000, 10, ""}},
+           {"pd_scorp_damage_radius", "How far a blast reaches in all, units; less damage further out.", true, {"Missile: blast reach", 1, 2000, 10, ""}},
+           {"pd_scorp_speed", "How fast a missile flies, units a second (a player runs at about 450).", true, {"Missile: speed", 50, 10000, 50, ""}},
+           {"pd_scorp_life", "A missile explodes after this many seconds.", true, {"Missile: lasts", 0.1, 60, 0.5, "s"}},
+           {"pd_scorp_turn", "How fast a seeking missile turns, degrees a second: the lower, the easier to dodge.", true, {"Seeker: turns", 0, 2000, 10, ""}},
+           {"pd_scorp_cone", "Enemies this near the sight are sought, degrees.", true, {"Seeker: cone", 0, 180, 5, ""}},
+           {"pd_scorp_range", "Enemies this near are sought, units.", true, {"Seeker: range", 1, 20000, 100, ""}},
+           {"pd_scorp_turn_guided", "How fast a guided missile turns, degrees a second.", true, {"Guided: turns", 0, 2000, 10, ""}},
+           {"pd_scorp_wait", "Seconds between two salvos.", true, {"Time between salvos", 0, 20, 0.1, "s"}},
+           {"pd_scorp_clip", "Its clip, packs of three missiles.", true, {"Clip", 1, 100, 1, ""}},
+           {"pd_scorp_max_ammo", "The most packs a player carries, the clip's included.", true, {"Most packs", 1, 1000, 1, ""}},
+           {"pd_scorp_pickup_packs", "Packs in a pickup.", true, {"Packs in a pickup", 1, 1000, 1, ""}},
+           {"pd_scorp_colour", "The colour of its lights and brackets: a colour name or #RRGGBB.", false, {"Colour"}},
+       }},
       // Not a weapon, but host settings of the same kind (src/pd_sims.h).
       {"Simulant behaviours",
        {
