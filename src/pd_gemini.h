@@ -165,7 +165,7 @@ inline void ApplyDamage(uint8_t* base) {
 }
 
 // Its ammo: a type of its own, so no crate and no other gun's ammo refills it. AMMOTYPE 0x1C is
-// used by no weapon (N64 AMMOTYPE_1C), and types from 20 up never come in crates.
+// used by no weapon (N64 AMMOTYPE_1C), and it is meant to be scarce: no crates.
 constexpr uint32_t kAmmoTypes = 0x825CDAA8;  // g_AmmoTypes, 12 bytes a type, +0 s32 capacity
 constexpr uint32_t kAmmoTypeSize = 12;
 constexpr uint32_t kAmmoType = 0x1C;

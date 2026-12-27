@@ -1,0 +1,80 @@
+# Scenario "crates" (custom ammo in ammo crates; src/pd_weapons.h kCrateAsPickup): 2 copies, no simulants,
+# Felicity, with -ExtraArgs pd_file_override. -Vars shuffle=<true|false> (the respawn shuffle).
+# Slots: Charge Dart Rifle, PSG, Arclight, Scorpion, Pulsar, Chronos, Drone, Falcon 2; two crates a pickup.
+#   (1) "crates start": the same crates on both PCs; the first five weapons' with an "own type", Chronos's in
+#       slot 17 without one, none for the Drone (with the shuffle: an empty one).
+#   (2) full of ammo, on crate 0: it must stay ("crates full": there).
+#   (3) no spare rounds, on crates 0-4: each gives what the weapon's pickup gives (3 is a second PSG crate:
+#       left there, 6 is the most). The client does the same on crates 5-9. Ordinary crates, to compare:
+#       the host takes 14 (Falcon 2), the client 10 (Chronos).
+#   (4) both PCs' crates every 5 s: when each comes back; then each PC tries one the other took. With the shuffle the host also takes pickups 1 and
+#       9: they come back as another weapon, and their crates (2, 3, 18, 19) with that weapon's ammo.
+cvar pd_mp_weapon_shuffle {shuffle}
+cvar pd_mp_weapons 54,1
+pokeb 826418B0 38
+pokeb 826418B1 3A
+pokeb 826418B2 3B
+pokeb 826418B3 3C
+pokeb 826418B4 3D
+pokeb 826418B5 31
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 500
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 3000
+crates start
+signal inmatch
+give 0x48
+wait 300
+tp crate 0
+wait 1000
+crates full
+ammo 0x1A 0
+ammo 0x1B 0
+ammo 0x1E 0
+ammo 0x10 0
+ammo 0x19 0
+ammo 0x11 0
+ammo 0x1 0
+wait 700
+crates taken0
+tp crate 1
+wait 700
+crates taken1
+tp crate 2
+wait 700
+crates taken2
+tp crate 3
+wait 700
+crates taken3
+tp crate 4
+wait 700
+crates taken4
+tp crate 14
+wait 700
+crates taken14
+tp pickup 1
+wait 700
+tp pickup 9
+wait 700
+tp 0 0 0
+signal hostdone
+waitsignal clientdone 1 60
+wait 5000
+crates back1
+wait 5000
+crates back2
+wait 5000
+crates back3
+wait 5000
+crates back4
+wait 5000
+crates back5
+ammo 0x10 0
+# One the client took: is it back here too? (2026-12-26: no, it never comes back: docs/handoff.md, bugs.)
+tp crate 6
+wait 1500
+crates again
+signal done
+log crates host: END

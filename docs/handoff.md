@@ -180,7 +180,7 @@ Script traps: `btn y` next weapon, `btn b` previous, `btn rb` switches function 
 - **Remote Turret** (branch only): files 27B-27E, textures D05-D06, and the sniper's number and model.
 - **Resident textures can't be taken over**: D42, D72, D74, DA0-DA5, DB7-E9C (between D00 and FFF).
 - **Function and other texts taken**: 4C8A-4C90, 4CC4-4CD3, 4CDA, 4CDB, 4CDF, 4CE0, 4CE7, 4CEA-4CEE, 4CF3-4CF6. (4CE8 is "Boost", which looks like the Combat Boost's: leave it.)
-- **Ammo types taken**: 0x10 Scorpion, 0x11 Chronos, 0x19 Pulsar, 0x1A Charge Dart Rifle, 0x1B PSG, 0x1C Gemini, 0x1D Drone, 0x1E Thunder Fence, 0x1F Swap Mine. Only types 1-19 can come in crates.
+- **Ammo types taken**: 0x10 Scorpion, 0x11 Chronos, 0x19 Pulsar, 0x1A Charge Dart Rifle, 0x1B PSG, 0x1C Gemini, 0x1D Drone, 0x1E Thunder Fence, 0x1F Swap Mine. A crate has slots for types 1-19 only; a weapon with another type gets crates with `kCrateAsPickup` in its table entry (`src/pd_weapons.h`, `docs/plans/custom-ammo-crates.md`).
 - **Other blob keys**: WEAP, HCAP, STGE, MAPS, GUNM, SIMN, ATMO.
 - **Message channels** (`pd_net_msg.h`): 1-6 kept for the parked mechanics, 7 Drone, 8 Gemini, 9 Shredder, 10 Charge Dart Rifle, 11 Riposte, 12 PSG, 13 Thunder Fence, 14 Scorpion, 15 Pulsar.
 - **Rows of the game's explosion table taken**: 15 Pulsar, 19 Scorpion, 20 Detonator.
@@ -193,6 +193,7 @@ All merged into `dev`. "Bank" = its debug code is in `tools/debug-bank/`.
 
 | Mod (PR) | In short | Code; details |
 |---|---|---|
+| Crates of custom ammo | the five weapons with their own ammo get ammo crates | `pd_weapons.h` (`kCrateAsPickup`); `docs/plans/custom-ammo-crates.md` |
 | Weapon slots (#1) | 16 slots, pickups respawn as another weapon of the match, Weapons menu rows | `pd_weapons.h`; bank |
 | Handicaps (#2, #17) | per player, online, 25-step sliders; optional N64 poison | `pd_handicap.h`; bank |
 | Solo stages (#3, #36) | Villa, Chicago, Area 51, Carrington Institute as arenas (built from the solo setup) | `pd_stages.h`, `pd_stage_layouts.h` |
@@ -256,6 +257,7 @@ All merged into `dev`. "Bank" = its debug code is in `tools/debug-bank/`.
 - **Weapons:** Push Gun (knockback measured, see custom-weapons.md; the open question is which arenas have deadly drops). More weapons built from the parked mechanics. Simulants detonating their Detonator bolts.
 - **Look:** glow on a gun's coloured parts, through N64 display lists as the muzzle flash does. A real muzzle light in the renderer. A strafe animation for simulants.
 - **Bugs known and left:** a Resolution other than 1280x720 crops the picture (upstream bug, wants its own branch). Crates of weapons without ammo are drawn but can't be taken. Simulants stall at Spires' east roof ladder. After losing track, a simulant picks the same target again. A joined PC's Weapons menu shows its own slots, not the host's.
+- **Most ammo crates a joined player takes never come back** (found 2026-12-26 with the `crates` scenario; Chronos's ordinary crate too): on the host the crate's timer (prop+2) stays at 1200, so it never sends the respawn message, and on the joined PC the timer runs out and the crate waits. Crates the host takes come back on both. Not checked: weapon pickups, and a build from before the crate hooks.
 - **Simulants can get through an Arclight MKII beam** (seen once): cause and what to try in `docs/plans/thunder-fence.md`.
 - **Never tested:** a third PC watching the Charge Dart Rifle, the Warden, the PSG or the Arclight MKII; a Scorpion salvo at three different targets, or with a teammate in its cone; the Pulsar's Proximity orbs in a team game; Vulkan with the mods; ambient occlusion at Render Scale 2.
 - **A clip as large as all the ammo a player carries** leaves the PSG, the Arclight MKII and the Scorpion without spares (only when raised in F8). The Pulsar has the fix: `SpareMost` in `pd_pulsar.h`.

@@ -1250,7 +1250,7 @@ bool SetPickupWeapon(PPCContext& ctx, uint8_t* base, uint32_t prop, uint32_t obj
 // (setupLoadModeldef, sub_821FD640: nothing to do if already loaded).
 void SetPickupCrates(PPCContext& ctx, uint8_t* base, uint32_t obj, uint8_t index) {
   namespace weapons = pd::weapons;
-  for (const weapons::Crate& crate : weapons::g_crates) {
+  for (weapons::Crate& crate : weapons::g_crates) {
     if (crate.weapon_obj != obj) continue;
     weapons::SetCrateAmmo(base, crate, index);
     for (int s = 0; s < weapons::kCrateSlotCount; ++s) {
@@ -1291,19 +1291,23 @@ void PdPropEnable(PPCContext& ctx, uint8_t* base, uint32_t prop) {
 }
 
 // setupCreateProps' ammo-crate case, where it skips the crate when its weapon has
-// no ammo (Combat Boost, Cloaking Device...). With the respawn shuffle on, the
-// pickup can later become a gun, so the crate is made anyway, empty (as
-// SetCrateAmmo leaves it for a weapon without ammo). True = make the crate.
+// no ammo (`quantity` 0: Combat Boost, Cloaking Device...). True = make the crate.
+// Two things differ from the game's own rule:
+// - A custom weapon's own ammo goes in the crate's borrowed slot (pd_weapons.h).
+// - With the respawn shuffle on, a pickup without ammo can later become a gun, so its
+//   crate is made anyway, empty (as SetCrateAmmo leaves it for a weapon without ammo).
 // Every PC has the same slots and shuffle flag, so all of them make the same
 // crates in the same order (pickups are matched online by that order).
-bool PdMakeCrateWithoutAmmo(uint8_t* base, uint32_t crate_obj) {
+bool PdMakeCrate(uint8_t* base, uint32_t crate_obj, int quantity) {
   namespace weapons = pd::weapons;
-  if (!weapons::g_match.shuffle) return false;
-  for (const weapons::Crate& crate : weapons::g_crates) {
+  const bool game_makes_it = quantity > 0;
+  const bool own_ammo = quantity == weapons::kCrateAsPickup;
+  if (!own_ammo && (game_makes_it || !weapons::g_match.shuffle)) return game_makes_it;
+  for (weapons::Crate& crate : weapons::g_crates) {
     if (crate.obj != crate_obj) continue;
     for (const weapons::Pickup& pickup : weapons::g_pickups) {
       if (pickup.obj != crate.weapon_obj) continue;
-      weapons::SetCrateAmmo(base, crate, pickup.index);  // empties it
+      weapons::SetCrateAmmo(base, crate, pickup.index);  // its own ammo, or empties it
       return true;
     }
     return false;  // its weapon is not a pickup that respawns (Nothing, Shield)
@@ -4888,15 +4892,6 @@ void PdSwapMineMade(uint8_t* base, uint32_t obj) {
   swap::g_mines.push_back(m);
   REXLOG_INFO("[swap] mine {:08X} (prop {:08X}) thrown by {}; {} placed", obj, prop, PdSwapName(base, m.owner),
               swap::CountMines(base, m.owner));
-}
-
-// The weapon pickup's amount (weapon_get_pickup_ammo_qty's exit, r3 = the rounds, r31 = the
-// weapon object): a Swap Mine pickup gives pd_swap_pickup_mines (the game knows only its own
-// ammo types and would give 1).
-uint32_t PdSwapPickupAmount(const uint8_t* base, uint32_t obj, uint32_t rounds) {
-  namespace swap = pd::swap;
-  if (!obj || base[obj + swap::kObjWeaponNum] != swap::kWeapon) return rounds;
-  return uint32_t(swap::g_rules.pickup_mines);
 }
 
 // chr_damage is sending a player hit (PdSlowHitSend, on the shooter's PC): the Swap Mine's
@@ -15528,6 +15523,20 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
       pl::Vec want{r.a, r.b, r.c};
       float theta = r.d;
       int16_t first_room = -1;
+      if (r.action == pl::Action::kTeleport && r.number >= 0 && !r.tag.empty()) {  // tp crate|pickup <n>: onto it
+        const size_t n = size_t(r.number);
+        uint32_t obj = 0;
+        if (r.tag == "crate" && n < pd::weapons::g_crates.size()) obj = pd::weapons::g_crates[n].obj;
+        if (r.tag == "pickup" && n < pd::weapons::g_pickups.size()) obj = pd::weapons::g_pickups[n].obj;
+        const uint32_t prop = obj ? pl::LoadU32(base, obj + 20) : 0;
+        if (!prop) {
+          REXLOG_WARN("[test] tp {} {}: there is none", r.tag, r.number);
+          break;
+        }
+        want = pl::LoadVec(base, prop + pl::kPropPos);
+        want.y += 60.0f;
+        first_room = pl::LoadS16(base, prop + pl::kPropRooms);
+      }
       if (r.action == pl::Action::kTeleportNear) {
         // `distance` in front of the other player, facing it.
         const uint32_t other = TestTargetProp(base, r.number);
@@ -15593,6 +15602,52 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
       for (int n = 0; n < 8; ++n) {
         if (pl::Player(base, n)) REXLOG_INFO("[test] pos {}: {}", r.tag, pl::Describe(base, n));
       }
+      break;
+    case pl::Action::kCrates: {
+      // Every ammo crate that belongs to a weapon pickup: there or taken, its filled slots, the
+      // custom ammo in the borrowed one, and how much of that this PC's player carries.
+      // A prop is there while it is enabled (+1 bit 0x04, propEnable's). Its time to come back (+2,
+      // 60ths of a second) doesn't say it: on a PC that didn't take it, it stays at some value.
+      namespace weapons = pd::weapons;
+      const auto there = [base](uint32_t prop) { return (base[prop + 1] & 0x04) != 0; };
+      for (size_t i = 0; i < weapons::g_crates.size(); ++i) {
+        const weapons::Crate& crate = weapons::g_crates[i];
+        const uint32_t prop = pl::LoadU32(base, crate.obj + 20);
+        if (!prop) {
+          REXLOG_INFO("[test] crates {}: {} not made", r.tag, i);
+          continue;
+        }
+        std::string filled;
+        for (int t = 1; t <= weapons::kCrateSlotCount; ++t) {
+          const uint16_t rounds = weapons::LoadU16(base, crate.obj + weapons::kCrateSlots + uint32_t(t - 1) * 4 + 2);
+          if (rounds) filled += fmt::format(" {}x{}", t, rounds);
+        }
+        const pl::Vec at = pl::LoadVec(base, prop + pl::kPropPos);
+        REXLOG_INFO("[test] crates {}: {} at {:.0f} {:.0f} {:.0f} {}, slots{}, own type 0x{:X} for weapon 0x{:X}, carried {}, regen {} flags {:02X}",
+                    r.tag, i, at.x, at.y, at.z, there(prop) ? "there" : "taken",
+                    filled.empty() ? " empty" : filled, crate.own_type, crate.own_weapon,
+                    crate.own_type ? int(pl::LoadU32(base, player + pd::drone::kPlayerAmmoHeld + crate.own_type * 4u)) : 0,
+                    pl::LoadS16(base, prop + 2), base[prop + 1]);
+      }
+      for (size_t i = 0; i < weapons::g_pickups.size(); ++i) {
+        const uint32_t prop = pl::LoadU32(base, weapons::g_pickups[i].obj + 20);
+        REXLOG_INFO("[test] pickups {}: {} weapon 0x{:X} {}", r.tag, i, weapons::WeaponNumber(base, weapons::g_pickups[i].index),
+                    !prop ? "not made" : there(prop) ? "there" : "taken");
+      }
+      // And what each simulant carries of the custom types.
+      for (int n = 0; pd::chr::Bot(base, n); ++n) {
+        const uint32_t aibot = pl::LoadU32(base, pd::chr::Bot(base, n) + pd::chr::kChrAibot);
+        const uint32_t held = aibot ? pl::LoadU32(base, aibot + pd::chr::kAibotAmmoHeld) : 0;
+        if (!held) continue;
+        std::string carried;
+        for (uint32_t t = 0x10; t < 0x20; ++t) carried += fmt::format(" {:X}:{}", t, int(pl::LoadU32(base, held + t * 4)));
+        REXLOG_INFO("[test] crates {}: bot{} carries{}", r.tag, n, carried);
+      }
+      break;
+    }
+    case pl::Action::kAmmo:
+      pl::StoreU32(base, player + pd::drone::kPlayerAmmoHeld + uint32_t(r.number & 0x1F) * 4, uint32_t(std::max(0, int(r.a))));
+      REXLOG_INFO("[test] ammo type 0x{:X}: {} spare rounds", r.number & 0x1F, int(r.a));
       break;
     case pl::Action::kBots:
       for (int n = 0; pd::chr::Bot(base, n); ++n) REXLOG_INFO("[test] bots {}: {}", r.tag, pd::chr::DescribeBot(base, n));

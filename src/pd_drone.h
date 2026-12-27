@@ -355,8 +355,8 @@ inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, Alloc alloc)
 
 // Its ammo: a type of its own (the user's design: rockets never give drones). AMMOTYPE 0x1D
 // is used by no weapon (a scan of g_Weapons' ammo definitions: the Swap Mine took 0x1F,
-// Chronos 0x11), and types from 20 up never come in crates. A pickup gives one drone
-// (main.cpp PdHookPickupAmount); a player carries at most kCarryMost.
+// Chronos 0x11), and it is meant to be scarce: no crates. A pickup gives one drone
+// (PdCustomPickupRounds); a player carries at most kCarryMost.
 constexpr uint32_t kDefAmmo = 0x1C;          // weapondef ammos[0]
 constexpr uint32_t kAmmoTypes = 0x825CDAA8;  // g_AmmoTypes, 12 bytes a type, +0 s32 capacity
 constexpr uint32_t kAmmoTypeSize = 12;

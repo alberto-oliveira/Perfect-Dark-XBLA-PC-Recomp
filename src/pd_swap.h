@@ -197,7 +197,7 @@ constexpr uint32_t kThrowModel = 0x14;      // u32 funcdef_throw.projectilemodel
 // Its ammo: a type of its own, so picking up real remote mines does not give Swap Mines.
 // AMMOTYPE_1F is defined by the game and used by nothing. Types from 20 up get no ammo
 // crates (setup.c: `priammotype < 20`), so mines come only from picking the weapon up
-// (main.cpp PdSwapPickupAmount gives pd_swap_pickup_mines).
+// (PdCustomPickupRounds gives pd_swap_pickup_mines).
 constexpr uint32_t kDefAmmo = 0x1C;          // weapondef ammos[0]
 constexpr uint32_t kAmmoTypes = 0x825CDAA8;  // g_AmmoTypes, 12 bytes a type, +0 s32 capacity
 constexpr uint32_t kAmmoTypeSize = 12;
@@ -209,7 +209,7 @@ constexpr uint32_t kEntryAmmoType = 1;       // the multiplayer table entry: its
 // The entry's crate quantities (bytes 2 and 4, after the two ammo types). Type 0x1F can't go
 // in a crate, so a Swap Mine slot's crate came out empty: there, but impossible to pick up.
 // With quantity 0 setupCreateProps makes no crate at all, as for the Combat Boost. With the
-// respawn shuffle on, main.cpp PdMakeCrateWithoutAmmo still makes it, empty, so that the
+// respawn shuffle on, main.cpp PdMakeCrate still makes it, empty, so that the
 // slot can turn into a gun later (pd_weapons.h SetCrateAmmo fills it then).
 constexpr uint32_t kEntryAmmoQuantity[2] = {2, 4};
 // The entry's byte 5, bit 0x80 ("give weapon"): set, the slot's spawn points get the weapon

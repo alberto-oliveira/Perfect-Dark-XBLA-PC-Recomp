@@ -91,6 +91,20 @@ constexpr uint32_t kCrateSlots = 92;
 constexpr int kCrateSlotCount = 19;
 constexpr uint16_t kNoModel = 0xFFFF;
 
+// Custom ammo in crates. The custom weapons' ammo types are mostly past 19, where a crate
+// has no slot (and it can't grow: the next setup object follows it at once). But a crate
+// only ever holds the ammo of the weapon placed before it, so such a crate borrows one of
+// its slots: the 17th, whose own type (the tranquilizer darts, now Chronos's) can't be in
+// the same crate. The slot is filled as any other; which ammo is really in it is kept in
+// Crate::own_type. Wherever the game turns a slot into an ammo type, a hook asks
+// OwnAmmoCrate and puts the real type in (PdHookCrateAmmoType and its neighbours).
+//
+// A weapon asks for it with this as its table entry's first quantity (byte 2). The crate
+// then gives what picking the weapon up gives (perfect_dark_hooks.cpp PdCustomPickupRounds):
+// settings of the host's, so read when the crate is taken, not when the stage is made.
+constexpr uint8_t kCrateAsPickup = 0xFF;
+constexpr uint32_t kBorrowedSlot = kCrateSlots + (17 - 1) * 4;
+
 // The weapon table's indices (what pd_mp_weapons lists). The order is the N64
 // game's g_MpWeapons; weapon numbers checked against the game image.
 //   0 Nothing          12 RC-P120          24 Slayer           36 Combat Boost
@@ -304,6 +318,8 @@ struct Crate {
   uint32_t obj = 0;         // the crate's object
   uint32_t weapon_obj = 0;  // the weapon pickup placed just before it
   uint16_t stage_quantities[kCrateSlotCount] = {};  // its quantities in the stage file
+  uint8_t own_type = 0;    // custom ammo: the type in the borrowed slot (0 = an ordinary crate)
+  uint8_t own_weapon = 0;  // ...and the weapon it is for
 };
 
 // The stage's weapon pickups that have a spawn location (the addresses of their
@@ -342,11 +358,19 @@ inline std::vector<uint32_t> FindPickups(const uint8_t* base, ObjectWords object
 // stage-file quantities, then the weapon's two ammo types. setupCreateProps makes
 // no crate at all for a weapon without ammo (first quantity 0: Combat Boost,
 // Cloaking Device...); the crate already exists here, so it is emptied instead.
-inline void SetCrateAmmo(uint8_t* base, const Crate& crate, uint8_t index) {
+// A custom weapon's own ammo goes in the borrowed slot (kCrateAsPickup, above).
+inline void SetCrateAmmo(uint8_t* base, Crate& crate, uint8_t index) {
   const uint32_t entry = EntryAddress(index);
   const bool has_ammo = base[entry + 2] != 0;
+  const bool own_ammo = base[entry + 2] == kCrateAsPickup;
+  crate.own_type = own_ammo ? base[entry + 1] : 0;
+  crate.own_weapon = own_ammo ? base[entry] : 0;
   for (int s = 0; s < kCrateSlotCount; ++s) {
     StoreU16(base, crate.obj + kCrateSlots + uint32_t(s) * 4 + 2, has_ammo ? crate.stage_quantities[s] : 0);
+  }
+  if (own_ammo) {
+    StoreU16(base, crate.obj + kBorrowedSlot + 2, 1);  // "not empty"; the amount is decided when it is taken
+    return;
   }
   if (!has_ammo) return;
   for (uint32_t k = 0; k < 2; ++k) {
@@ -359,6 +383,15 @@ inline void SetCrateAmmo(uint8_t* base, const Crate& crate, uint8_t index) {
 }
 
 inline std::vector<Crate> g_crates;
+
+// The crate whose borrowed slot's quantity is at guest address `quantity`, if that slot
+// holds custom ammo; nullptr for every other slot.
+inline const Crate* OwnAmmoCrate(uint32_t quantity) {
+  for (const Crate& crate : g_crates) {
+    if (crate.own_type && crate.obj + kBorrowedSlot + 2 == quantity) return &crate;
+  }
+  return nullptr;
+}
 
 // One weapon pickup of the stage.
 struct Pickup {

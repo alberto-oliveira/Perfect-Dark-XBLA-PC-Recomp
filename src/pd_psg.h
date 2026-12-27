@@ -34,6 +34,7 @@
 
 #include "pd_net_msg.h"
 #include "pd_player.h"
+#include "pd_weapons.h"
 
 namespace pd::psg {
 
@@ -145,14 +146,15 @@ inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, uint8_t weap
 
 constexpr uint32_t kAmmoTypes = 0x825CDAA8;  // g_AmmoTypes, 12 bytes a type, +0 s32 capacity
 constexpr uint32_t kAmmoTypeSize = 12;
-constexpr uint32_t kAmmoType = 0x1B;         // no weapon uses it; from 20 up never in crates
+constexpr uint32_t kAmmoType = 0x1B;         // no weapon uses it
 constexpr uint32_t kAmmoDefSize = 0x14;
 constexpr uint32_t kRemoteMineAmmo = 0x0C;
 constexpr uint32_t kPlayerAmmoHeld = 6096;   // the player's s32 ammoheldarr[type] (the reserve)
 
 // Its ammo: a copy of the Reaper's definition, which also says how the gun reloads (its script takes
 // the canister out and puts a new one in), under a type of its own. Before pd::tuning::OwnAmmo,
-// which then keeps this copy. `entry` = its row of the multiplayer weapon table.
+// which then keeps this copy. `entry` = its row of the multiplayer weapon table;
+// its crates: pd_weapons.h kCrateAsPickup. (The Thunder Fence, Scorpion and Pulsar use this too.)
 template <typename Alloc>
 inline void InstallAmmo(uint8_t* base, uint32_t weapons_table, uint8_t weapon, uint8_t body, uint32_t type, uint32_t entry, Alloc alloc) {
   const uint32_t def = pl::LoadU32(base, weapons_table + weapon * 4);
@@ -165,7 +167,8 @@ inline void InstallAmmo(uint8_t* base, uint32_t weapons_table, uint8_t weapon, u
   pl::StoreU32(base, def + kDefAmmo, ammo);
   if (!entry) return;
   base[entry + 1] = uint8_t(type);
-  base[entry + 2] = base[entry + 4] = 0;
+  base[entry + 2] = pd::weapons::kCrateAsPickup;
+  base[entry + 4] = 0;
   base[entry + 5] |= 0x80;
 }
 

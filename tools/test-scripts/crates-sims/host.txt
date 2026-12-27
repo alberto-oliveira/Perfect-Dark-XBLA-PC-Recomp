@@ -1,0 +1,53 @@
+# Scenario "crates-sims" (simulants and crates of custom ammo): 2 copies + 2 NormalSims, Felicity. The six
+# slots are the Charge Dart Rifle, PSG, Arclight, Scorpion, Pulsar and Charge Dart Rifle again.
+# The players stay out of the way; every 10 seconds the crates and what each simulant carries are logged.
+# Look for "[weapons] a crate of weapon ... taken" in the host's log, and the rounds going up after it.
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2         # NormalSim
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2         # NormalSim
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+cvar pd_mp_weapon_shuffle false
+cvar pd_mp_weapons 56,58,59,60
+pokeb 826418B0 38
+pokeb 826418B1 3A
+pokeb 826418B2 3B
+pokeb 826418B3 3C
+pokeb 826418B4 3D
+pokeb 826418B5 38
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 500
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4000
+signal inmatch
+crates t0
+wait 10000
+crates t10
+wait 10000
+crates t20
+wait 10000
+crates t30
+wait 10000
+crates t40
+wait 10000
+crates t50
+wait 10000
+crates t60
+bots end
+signal done
+log crates-sims host: END

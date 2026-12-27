@@ -81,7 +81,7 @@ void PdMpChooseTrack(PPCContext& ctx, uint8_t* base);
 void PdSetupCreateProps(PPCContext& ctx, uint8_t* base);
 bool PdWeaponByLocation(const uint8_t* base, int32_t location, uint32_t* entry);
 void PdPropEnable(PPCContext& ctx, uint8_t* base, uint32_t prop);
-bool PdMakeCrateWithoutAmmo(uint8_t* base, uint32_t crate_obj);
+bool PdMakeCrate(uint8_t* base, uint32_t crate_obj, int quantity);
 uint32_t PdSoloStageSetup(PPCContext& ctx, uint8_t* base, uint32_t loaded);
 uint32_t PdStageNameText(const uint8_t* base, uint32_t offset, uint32_t text);
 void PdMapGravity(PPCRegister& f13, PPCRegister& r11);
@@ -155,7 +155,6 @@ bool PdPhantomOnRadar(const uint8_t* base, uint32_t chr);
 uint32_t PdPhantomBlastColour(const uint8_t* base, uint32_t exp, uint32_t colour);
 uint32_t PdPhantomFireTable(PPCContext& ctx, uint8_t* base, uint32_t exp, uint32_t table);
 void PdPhantomWantFire(PPCContext& ctx, uint8_t* base);
-uint32_t PdSwapPickupAmount(const uint8_t* base, uint32_t obj, uint32_t rounds);
 bool PdDronePress(uint8_t* base, uint32_t player);
 uint32_t PdSlowChargeDrain(uint8_t* base, uint32_t hand, uint32_t loaded, uint32_t level);
 void PdSlowMoveClock(uint8_t* base);
@@ -840,9 +839,55 @@ void PdHookPropEnable(PPCRegister& r3) {
 // setupCreateProps' ammo-crate case at `cmpwi r10,0` (r10 = the weapon's first ammo
 // quantity, r31 = the crate's setup object): 0 skips the crate. A nonzero r10 makes
 // it (r10 is reloaded right after, so nothing else sees the change).
-void PdHookCrateWithoutAmmo(PPCRegister& r10, PPCRegister& r31) {
-  if (r10.s32 <= 0 && PdMakeCrateWithoutAmmo(HookBase(), r31.u32)) r10.u64 = 1;
+void PdHookMakeCrate(PPCRegister& r10, PPCRegister& r31) {
+  r10.u64 = PdMakeCrate(HookBase(), r31.u32, r10.s32) ? 1 : 0;
 }
+
+// The rounds picking up weapon number `weapon` gives, from the host's settings; `rounds`,
+// the game's own answer, for a weapon that has none. The weapon's crates give the same.
+uint32_t PdCustomPickupRounds(uint8_t weapon, uint32_t rounds) {
+  switch (weapon) {
+    case pd::slow::kWeaponSlow: return uint32_t(pd::slow::g_rules.clip);  // Chronos: one clip
+    case pd::phantom::kWeapon: return uint32_t(pd::phantom::g_rules.pickup_orbs);  // rockets, which give more
+    case pd::drone::kWeapon: return 1;
+    case pd::gemini::kWeapon: return uint32_t(pd::gemini::g_rules.pickup_cells * pd::gemini::kClip);
+    case pd::dart::kWeapon: return uint32_t(pd::dart::g_rules.pickup_cells);
+    case pd::fence::kWeapon: return uint32_t(pd::fence::g_rules.pickup_nodes);
+    case pd::scorpion::kWeapon: return uint32_t(pd::scorpion::g_rules.pickup_packs);
+    case pd::pulsar::kWeapon: return uint32_t(pd::pulsar::g_rules.pickup_orbs);
+    case pd::psg::kWeapon: return uint32_t(pd::psg::g_rules.pickup_cells);
+    case pd::swap::kWeapon: return uint32_t(pd::swap::g_rules.pickup_mines);
+    default: return rounds;
+  }
+}
+
+// ---- Custom ammo in crates (pd_weapons.h kCrateAsPickup) ----
+// The game goes through a crate's 19 slots with a counter that is also the slot's ammo
+// type. These hooks stand where it uses that type; `slot` is the guest address of the
+// slot's quantity. For a borrowed slot they put in the type of the ammo really in it.
+
+// The type passed to a function (is there room for more of it? how much is carried?).
+void PdHookCrateAmmoType(PPCRegister& type, PPCRegister& slot) {
+  if (const pd::weapons::Crate* crate = pd::weapons::OwnAmmoCrate(slot.u32)) type.u64 = crate->own_type;
+}
+
+// The type and the rounds about to be given to whoever takes the crate.
+void PdHookCrateAmmoGive(PPCRegister& type, PPCRegister& slot, PPCRegister& rounds) {
+  const pd::weapons::Crate* crate = pd::weapons::OwnAmmoCrate(slot.u32);
+  if (!crate) return;
+  type.u64 = crate->own_type;
+  rounds.u64 = PdCustomPickupRounds(crate->own_weapon, 1);
+  REXLOG_INFO("[weapons] a crate of weapon 0x{:X} taken: {} rounds of ammo type 0x{:X}", crate->own_weapon, rounds.u32,
+              crate->own_type);
+}
+
+// A simulant's search for pickups (bot_find_pickup) keeps the best prop for each ammo type
+// in two lists, at r29 = type * 4, which is also its loop counter (r28 = type - 1). So the
+// real type goes in just before the lists are used, and the counter is put back after.
+void PdHookCrateSearchType(PPCRegister& r29, PPCRegister& r27) {
+  if (const pd::weapons::Crate* crate = pd::weapons::OwnAmmoCrate(r27.u32)) r29.u64 = uint32_t(crate->own_type) * 4;
+}
+void PdHookCrateSearchNext(PPCRegister& r28, PPCRegister& r29) { r29.u64 = (r28.u32 + 1) * 4; }
 
 // ---- Solo stages as arenas (pd_stages.h) ------------------------------------------
 
@@ -1494,50 +1539,11 @@ void PdHookSlowAsMauler(PPCRegister& weapon) {
 // weapon_get_pickup_ammo_qty (sub_8220CB10) at its exit (0x8220CD60; r3 = the rounds, r31 =
 // the weapon object, its weapon number at +92, 0 on the error path). The game's table of
 // pickup amounts knows only its own ammo types, so the custom weapons with an ammo type of
-// their own set the amount here. ONE hook for all of them: the codegen keeps a single hook
-// per address (a second toml entry at the same address silently replaces the first).
-//   - Chronos: one clip of its own ammo type.
-//   - Swap Mine: pd_swap_pickup_mines (main.cpp PdSwapPickupAmount).
-//   - Phantom: pd_phantom_pickup_orbs (its orbs are rockets, whose pickup gives more).
-//   - Drone: one drone. Gemini: pd_gemini_pickup_cells, two rounds each.
+// their own set the amount here (PdCustomPickupRounds). ONE hook for all of them: the codegen
+// keeps a single hook per address (a second toml entry at the same address silently replaces
+// the first).
 void PdHookPickupAmount(PPCRegister& r3, PPCRegister& r31) {
-  if (r31.u32 != 0 && HookBase()[r31.u32 + 92] == pd::slow::kWeaponSlow) {
-    r3.u64 = uint32_t(pd::slow::g_rules.clip);  // a Chronos pickup gives one clip
-    return;
-  }
-  if (r31.u32 != 0 && HookBase()[r31.u32 + 92] == pd::phantom::kWeapon) {
-    r3.u64 = uint32_t(pd::phantom::g_rules.pickup_orbs);  // a Phantom pickup: pd_phantom_pickup_orbs
-    return;
-  }
-  if (r31.u32 != 0 && HookBase()[r31.u32 + 92] == pd::drone::kWeapon) {
-    r3.u64 = 1;  // a Drone pickup: one drone (its own ammo type, unknown to the game's table)
-    return;
-  }
-  if (r31.u32 != 0 && HookBase()[r31.u32 + 92] == pd::gemini::kWeapon) {
-    r3.u64 = uint32_t(pd::gemini::g_rules.pickup_cells * pd::gemini::kClip);  // a Gemini pickup: its twin cells
-    return;
-  }
-  if (r31.u32 != 0 && HookBase()[r31.u32 + 92] == pd::dart::kWeapon) {
-    r3.u64 = uint32_t(pd::dart::g_rules.pickup_cells);  // a Charge Dart Rifle pickup: its cells
-    return;
-  }
-  if (r31.u32 != 0 && HookBase()[r31.u32 + 92] == pd::fence::kWeapon) {
-    r3.u64 = uint32_t(pd::fence::g_rules.pickup_nodes);  // a Thunder Fence pickup: its nodes
-    return;
-  }
-  if (r31.u32 != 0 && HookBase()[r31.u32 + 92] == pd::scorpion::kWeapon) {
-    r3.u64 = uint32_t(pd::scorpion::g_rules.pickup_packs);  // a Scorpion pickup: its packs
-    return;
-  }
-  if (r31.u32 != 0 && HookBase()[r31.u32 + 92] == pd::pulsar::kWeapon) {
-    r3.u64 = uint32_t(pd::pulsar::g_rules.pickup_orbs);  // an orb launcher pickup: its orbs
-    return;
-  }
-  if (r31.u32 != 0 && HookBase()[r31.u32 + 92] == pd::psg::kWeapon) {
-    r3.u64 = uint32_t(pd::psg::g_rules.pickup_cells);  // a PSG pickup: its cells
-    return;
-  }
-  r3.u64 = PdSwapPickupAmount(HookBase(), r31.u32, r3.u32);  // unchanged unless a Swap Mine
+  if (r31.u32 != 0) r3.u64 = PdCustomPickupRounds(HookBase()[r31.u32 + 92], r3.u32);
 }
 
 // The gun renderer (sub_821761F8) just before it blends a charging Mauler's colour

@@ -1,0 +1,50 @@
+# Scenario "crates", client: crates 5-9 and 10.
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+crates start
+ammo 0x1A 0
+ammo 0x1B 0
+ammo 0x1E 0
+ammo 0x10 0
+ammo 0x19 0
+ammo 0x11 0
+ammo 0x1 0
+waitsignal hostdone 1 60
+tp crate 5
+wait 700
+crates taken5
+tp crate 6
+wait 700
+crates taken6
+tp crate 7
+wait 700
+crates taken7
+tp crate 8
+wait 700
+crates taken8
+tp crate 9
+wait 700
+crates taken9
+tp crate 10
+wait 700
+crates taken10
+signal clientdone
+wait 5000
+crates back1
+wait 5000
+crates back2
+wait 5000
+crates back3
+wait 5000
+crates back4
+wait 5000
+crates back5
+ammo 0x1E 0
+# One the host took: it must be back here too.
+tp crate 4
+wait 1500
+crates again
+waitsignal done 1 60
+log crates client: END
