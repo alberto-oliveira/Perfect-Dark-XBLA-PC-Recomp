@@ -15,7 +15,7 @@ clone). Snapshot of 2026-12-24, `dev` at 14f52d3 (PRs #44 and #45).
 
 | Item | State | Next action |
 |---|---|---|
-| `dev` | Everything merged, up to the Charge Dart Rifle (PR #48), the weapon visuals (PR #49), the Warden (PR #50), the PSG (PR #51), the Arclight MKII ("Thunder Fence" in the code, PR #52), the Scorpion (PR #54) and the Pulsar DD-4E (PR #55). Their model files aren't in git: copy them, or run the `tools/models/make_*.py` scripts | Ask the user what is next (ideas in section 10); new mods branch from `dev` |
+| `dev` | Everything merged, up to the Charge Dart Rifle (PR #48), the weapon visuals (PR #49), the Warden (PR #50), the PSG (PR #51), the Arclight MKII ("Thunder Fence" in the code, PR #52), the Scorpion (PR #54), the Pulsar DD-4E (PR #55), the custom ammo crates and their respawn fix (PRs #56, #57) and the Charge Dart Rifle's charge text and blur (PR #58). Their model files aren't in git: copy them, or run the `tools/models/make_*.py` scripts | Ask the user what is next (ideas in section 10); new mods branch from `dev` |
 | Tower map (branch `tower`, 11 commits not in `dev`) | Parked by the user, playable. Holds fixes to the map tools that `dev` lacks (section 9, Maps) | Only if the user resumes it |
 | Remote Turret (branch `remote-turret`, 7 commits not in `dev`) | On hold: engine limits on sloped surfaces | Only if the user resumes it |
 | Friends release | `0.9.1-mods.5` sent 2026-12-23. It lacks Gemini, the Shredder (it still has the Carom LX), the Charge Dart Rifle, the Warden, the PSG, the Arclight MKII, the Scorpion, the Pulsar DD-4E, the new looks of Chronos, the Stalker and the Phantom, and the texture fix 82b76a7 (custom textures drawn 8-16 rows off). It also has a crash of the joined PCs when a match with simulants is left, fixed with the Scorpion (`IsProp` in `pd_chr.h`) | Next release: `docs/friends-release-runbook.md` |
@@ -195,6 +195,7 @@ All merged into `dev`. "Bank" = its debug code is in `tools/debug-bank/`.
 |---|---|---|
 | Crates of custom ammo | the five weapons with their own ammo get ammo crates | `pd_weapons.h` (`kCrateAsPickup`); `docs/plans/custom-ammo-crates.md` |
 | Weapon slots (#1) | 16 slots, pickups respawn as another weapon of the match, Weapons menu rows | `pd_weapons.h`; bank |
+| Small fixes of the game itself | the view no longer sinks while running; Felicity's sliding door no longer flickers through its wall | `pd_game_fixes.h`; bank |
 | Handicaps (#2, #17) | per player, online, 25-step sliders; optional N64 poison | `pd_handicap.h`; bank |
 | Solo stages (#3, #36) | Villa, Chicago, Area 51, Carrington Institute as arenas (built from the solo setup) | `pd_stages.h`, `pd_stage_layouts.h` |
 | Test pipeline (#4) | scripted copies | `tools/test-scripts/` |

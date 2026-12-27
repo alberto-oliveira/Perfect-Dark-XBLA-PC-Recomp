@@ -349,6 +349,14 @@ How to read it:
 - All 364 crates in the stage files have 19 empty slots ({0xFFFF, 0}). botact_get_weapon_by_ammo_type = sub_820CD188 (types 7-18 only, 0 for a gun's ammo). A prop's +2 s16 = its time to come back in 60ths (1200 when taken), +1 bit 0x04 = it is there (propEnable); in obj_tick sub_822196D8 a joined PC waits for the host's message (0x82219884).
 - Props out of sight are paused (prop_pause; g_Vars+1400 = the first paused one; prop+81 bit 0x10 = active) and not ticked, so their time doesn't run. prop_execute_tick_operation sub_821FA9F8 wakes a taken one with prop_unpause sub_821F89E0; the network handlers (sub_822B06F8, sub_822B1228, sub_822B1F00) don't: fixed by PdHookRemotePickupTaken.
 
+## The view's height and sliding doors (2026-12-27, src/pd_game_fixes.h)
+
+- struct player: +116 feet, +120 floor, +128 fall speed (up is positive), landing dip +136 (height) / +140 (sum) / +144 (time) / +148 (fall), +172/+176 crouch, +180 crouch offset, +948 head animation (-1 while dying), +972 head height, +1052 head height standing still, +1156 the head model's anim, +6628 view height, +6636 eye height (159).
+- Walk tick sub_821032A0: 0x82103BC0..0x82103C24 = the landing dip (up to 90 units), run on every landing, stairs and ramps included.
+- Head update sub_820F0150, at 0x820F068C: sp+80 the head's place (sp+84 its height), sp+96 up, sp+112 look. Now and then, as an animation starts or changes, the height is senseless for 2-3 frames (-1.25 of the standing one; normal 0.88 to 1.00); the game smooths it, so the view sinks for about a second. Why the animation does it is not known.
+- door_init sub_8221F690 (slide and start stored by 0x8221F880, r31 = the door), door_update_tiles sub_8221F1C0. struct doorobj: s16 pad +6, prop +20, flags u16 +112 (0x80 = moves in a straight line), type u16 +114, frac +124, start +140, slide +152 (place = start + slide * frac).
+- A closed door must stay on its portal's plane: moved 6 units off it, it isn't drawn from the other room and the sky shows.
+
 ## Fog and room brightness (2026-12-19; more in docs/research/stage-files.md "Atmosphere")
 
 - env_choose_and_apply sub_820DCE20 (with fog sub_820DC718, without sub_820DCB70). Fog table 0x825C1288 (s16 stage, 44 B); Deep Sea's override entry's stage field 0x825C1364.

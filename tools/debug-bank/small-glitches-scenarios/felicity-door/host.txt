@@ -1,0 +1,39 @@
+# Scenario "felicity-door" (src/pd_game_fixes.h: the door at pad 76): 2 copies, no simulants,
+# Felicity. The host opens the door from the hall and takes a shot of it closed, opening, open (from two
+# places) and closing, then of the open door from the room behind it.
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 4000
+equip 0x1
+tp -260 -700 60 270          # the hall, looking at the door's wall
+wait 1500
+shot door-closed
+tp -110 -700 115 270         # near enough to open it
+wait 700
+btn a
+tp -260 -700 60 270
+wait 300
+shot door-opening-1
+wait 900
+shot door-opening-2
+wait 3000
+shot door-open
+tp -120 -700 -120 300        # close to the wall it slides into
+wait 700
+shot door-open-near
+tp 200 -700 60 90            # the room behind
+wait 700
+shot door-open-room
+tp -260 -700 60 270
+wait 7500
+shot door-late-1
+wait 1200
+shot door-late-2
+wait 1200
+shot door-late-3
+wait 2500
+shot door-late-4
+log felicity-door: END

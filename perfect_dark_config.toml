@@ -2120,6 +2120,22 @@ address = 0x821039C0
 name = "PdHookMapGravity"
 registers = ["f13", "r11"]
 
+# ---- Fixes of the game's own glitches (src/pd_game_fixes.h) ----------------------------
+# The same walk tick, a player landing: 0x82103BC0..0x82103C24 lowers the view by how fast
+# they fell. Skipped (to the landing's sounds) if they only ran down stairs or a ramp.
+[[midasm_hook]]
+address = 0x82103BC0
+name = "PdHookLandingDip"
+registers = ["r11"]
+jump_address_on_true = 0x82103C28
+
+# door_init (sub_8221F690), the door's start (+140) and slide (+152) just stored (r31 = the
+# door): a door slides deeper into its wall, so the open door doesn't show through it.
+[[midasm_hook]]
+address = 0x8221F880
+name = "PdHookDoorSlide"
+registers = ["r31"]
+
 # ---- Custom map skies (main.cpp PdMapSky) ----------------------------------------------
 # lv_init's sky setup (sub_8223AF80) stores the stage's skybox, chosen by sub_822397C8
 # (a switch on the stage number; our custom slots get none = a black sky), at
