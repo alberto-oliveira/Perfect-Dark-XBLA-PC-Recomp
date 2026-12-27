@@ -95,7 +95,7 @@ struct Weapon {
   // offered come last in kList, so the dropdown's options stay kList's first kOfferedCount.
   bool offered = true;
   // The left hand's own model file, used with the weapon's own models (HasOwnModels) when it
-  // is in the override too: the Drone's detonator repainted (make_drone.py). 0 = none.
+  // is in the override too: the Drone's and the Demolition Bow's detonators. 0 = none.
   uint16_t left_own_file = 0;
   // Its function bit is the one several weapons share (kSharedFuncBitWeapon below).
   bool shared_bit = false;
@@ -104,12 +104,15 @@ struct Weapon {
 // The custom weapons. The order gives their virtual table indices (the first is
 // 47) and their spare function bits (the first uses weapon 36's).
 inline constexpr Weapon kList[] = {
-    // base: the crossbow, whose primary (the 1-damage dizzy bolt) it keeps;
+    // base: the crossbow, whose primary it keeps, with a lighter hit and no dizziness;
     // secondary: Detonate, which explodes this player's Detonator bolts
     // (pd_crossbow.h); name: the Necklace's text (0x4CE6, solo-only)
     // left hand: the remote mine's detonator (weapon 34, which the game turns
-    // into the detonator in a left hand) from the mine's model file 0x393
-    {0x51, 27, 0x4CE6, "Detonator Crossbow", kFuncMineDetonate, 34, 0x393, 0},
+    // into the detonator in a left hand) from the mine's model file 0x393.
+    // Called "Demolition Bow" in the game since it got its own models, made from scratch
+    // (make_crossbow.py): first person 0x310 (mesh 0x311), third person and pickup 0x312 (mesh
+    // 0x313) as model 0x1AF, the detonator 0x314 (mesh 0x315); its bolt: pd_crossbow.h InstallBolt.
+    {0x51, 27, 0x4CE6, "Demolition Bow", kFuncMineDetonate, 34, 0x393, 27, 0x310, 0x310, 0x1AF, 0x312, true, 0x314},
     // The Shredder (pd_shredder.h), after Turok 2's: the Shotgun underneath (weapon 19: its
     // skeleton, animations, pump and shells) with two shells of its own, one that ricochets
     // and one that splits. Name: the text of solo item 0x4E (0x4CE5). Its own model, made from
@@ -133,17 +136,17 @@ inline constexpr Weapon kList[] = {
     // ammo, made a type of its own), with the remote mine's detonator in the left hand (as
     // the Detonator Crossbow has it: model file 0x393); secondary: the remote mine's
     // Detonate, which here teleports to the oldest mine. Number and name: the Necklace's
-    // (solo item 0x50, text 0x4CE2), free since the Test Gun was removed. Its own model, the
-    // "swap puck" (make_swapmine.py): the remote mine split cyan/magenta with a lit lens, a
-    // ring and two prongs; first person 0x287 (mesh 0x288, the detonator in it too), thrown,
+    // (solo item 0x50, text 0x4CE2), free since the Test Gun was removed. Its own model, made
+    // from scratch (make_swapmine.py): two hooked halves of gunmetal that lock into each other
+    // round a small lens, a thin cyan light on one and a magenta one on the other; first person 0x287 (mesh 0x288, the detonator in it too), thrown,
     // stuck and pickup 0x289 (mesh 0x28A) as model 0x111.
     {0x50, 34, 0x4CE2, "Swap Mine", kFuncMineDetonate, 34, 0x393, 34, 0x287, 0x287, 0x111, 0x289},
     // The sniper (pd_sniper.h), working name "Longshot": the vanilla Sniper Rifle (weapon 21:
     // its model, scope, zoom and ammo) with a slow, loud, strong shot that has to be aimed;
-    // secondary: the same shot with the Thermal Imager (pd::sniper::InstallFunctions).
-    // Number and name: solo item 0x42's (text 0x4CE1). Its own model (make_sniper.py): the
-    // rifle in arctic white, graphite and amber, a longer barrel with a muzzle brake and a
-    // wider scope; first person 0x28B (mesh 0x28C), third person and pickup 0x28D (mesh
+    // secondary: the same shot with the Thermal Visor (pd::sniper::InstallFunctions).
+    // Number and name: solo item 0x42's (text 0x4CE1). Its own model, made from
+    // scratch (make_sniper.py): a heavy precision rifle in arctic white, graphite and amber;
+    // first person 0x28B (mesh 0x28C), third person and pickup 0x28D (mesh
     // 0x28E) as model 0x19F (MODEL_CHRLUMPHAMMER2, free in multiplayer).
     {0x42, 21, 0x4CE1, "Longshot", 0, 0, 0, 21, 0x28B, 0x28B, 0x19F, 0x28D},
     // The Phantom (pd_phantom.h): whoever its slow orb hits becomes the ghost, a strong melee
@@ -161,10 +164,10 @@ inline constexpr Weapon kList[] = {
     // Crossbow: model file 0x393); functions of its own (pd::drone::InstallFunctions): Deploy
     // (the Laptop's deploy throw) and Change Mode (the remote mine's Detonate). Its ammo is a
     // type of its own: one drone a pickup. Number: a key card's (0x46, solo only); name: the
-    // Comms Rider's text (0x4CDE, solo only). Simulants don't use it (BotNever). Its own model
-    // (make_drone.py): the Slayer in the CamSpy's colours, first person 0x271 (mesh 0x272),
+    // Comms Rider's text (0x4CDE, solo only). Simulants don't use it (BotNever). Its own model,
+    // made from scratch (make_drone.py): a catapult with the folded drone in it, first person 0x271 (mesh 0x272),
     // third person and pickup 0x273 (mesh 0x274) as model 0x1B1 (a solo-only object, scale
-    // 409); the detonator repainted, 0x275 (mesh 0x276).
+    // 409); the detonator, 0x275 (mesh 0x276).
     {0x46, 25, 0x4CDE, "Drone", kFuncMineDetonate, 34, 0x393, 25, 0x271, 0x271, 0x1B1, 0x273, true, 0x275},
     // Gemini (pd_gemini.h): binds two lives, which then share the damage they take. The Phoenix
     // underneath (weapon 7: its skeleton, animations and shot). Number and name: a key card's
@@ -251,7 +254,7 @@ constexpr uint16_t kBotSecondaryGoal = 0x4000;
 
 // Simulants use only the primary of these: the Detonator's Detonate, the Chameleon's
 // Sonar Pulse (user's decision, 2026-11-30), the Swap Mine's Teleport (the host
-// teleports simulants itself: main.cpp PdSwapBotsTick), the sniper's Thermal Imager
+// teleports simulants itself: main.cpp PdSwapBotsTick), the sniper's Thermal Visor
 // (a view for players) and Gemini's Self-Bind are player-only. The Charge Dart Rifle's Shock
 // Coil starts from a primary shot (main.cpp PdDartBotShot); the Riposte's barrier is raised when a
 // simulant is hit (PdRiposteBotHit).

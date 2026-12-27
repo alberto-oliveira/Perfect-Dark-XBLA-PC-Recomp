@@ -36,10 +36,12 @@
 #include <cstdint>
 #include <cstring>
 #include <map>
+#include <mutex>
 #include <deque>
 #include <string>
 #include <vector>
 
+#include "pd_chameleon.h"  // Marker: a world point on the screen
 #include "pd_net_msg.h"
 #include "pd_player.h"
 
@@ -411,6 +413,47 @@ inline uint32_t AddAmmoName(uint8_t* base, Alloc alloc, uint32_t table) {
   return out;
 }
 
+// ---- The launcher in the hands ---------------------------------------------------------
+// Its model (blender/drone_launcher_model.py) holds a folded drone in an open cradle, on the joint
+// of what the Slayer loads: a propulsor (joint 35, what the hand throws away and brings) with the drone
+// in front of it (joint 34, which the game never moves). main.cpp DronePoseLauncher keeps the drone on the
+// propulsor, hides it while the launcher is empty, and lets it run along the rail when it is deployed; the
+// propulsor stays behind, spent.
+constexpr uint32_t kLauncherBody = 33, kLauncherDrone = 34, kLauncherPropulsor = 35;  // joints
+constexpr float kDroneSeatY = 90.7f, kDroneSeatZ = -128.4f;  // the propulsor's joint from the body's, in the model's units
+constexpr float kRailLength = 480.0f;     // how far it runs along the rail before it is gone
+constexpr float kRail60 = 8.0f;           // in how many 60ths of a second
+constexpr float kNext60 = 40.0f, kNextIn60 = 22.0f;  // with more drones: when the next one slides in, and for how long
+constexpr float kNextFrom = 260.0f;       // from how far behind
+constexpr float kHandBrings60 = 72.0f;    // a reload: from here on the hand has a new pair (before, the spent propulsor)
+constexpr float kDrop60 = 14.0f;          // with more drones: the spent propulsor falls out behind just before the next pair
+constexpr float kGunFlash60 = 16.0f;      // the propulsor's flash
+constexpr float kRailEnd = 47.0f, kRailTop = -1.0f;  // the rail's front end in the mesh (z, y): where a drone leaves
+constexpr float kDroneJoint = 100.2f;     // the drone's joint ahead of the propulsor's, in the model's units
+constexpr float kPropulsorZ = -16.5f, kPropulsorY = 1.6f;  // the propulsor's light
+
+struct Launcher {
+  float since_deploy60 = 1000.0f;  // since this PC's player deployed a drone
+  float reload60 = 0.0f;           // since the reload began
+  bool known = false;              // held, and posed in this frame
+  uint32_t frame = 0;              // the level frame `end` is from
+  pl::Vec body[4] = {};            // joint 33's rows in the world
+  pl::Vec end{};                   // the rail's front end in the world
+};
+// The body's joint in the mesh.
+constexpr pl::Vec kLauncherOrigin{0.0f, -9.1f, 2.8f};
+inline Launcher g_launcher;
+
+// A point of the launcher's mesh in the world.
+inline pl::Vec LauncherPoint(const Launcher& l, float x, float y, float z) {
+  const float a = (x - kLauncherOrigin.x) * 10.0f, b = (y - kLauncherOrigin.y) * 10.0f, c = (z - kLauncherOrigin.z) * 10.0f;
+  return {l.body[3].x + l.body[0].x * a + l.body[1].x * b + l.body[2].x * c,
+          l.body[3].y + l.body[0].y * a + l.body[1].y * b + l.body[2].y * c,
+          l.body[3].z + l.body[0].z * a + l.body[1].z * b + l.body[2].z * c};
+}
+// The middle of light k (0-2) in the window on an arm (side 1 = left, -1 = right).
+inline pl::Vec WindowLight(int side, int k) { return {float(side) * (6.55f - 0.02f * float(k)), 0.85f, 1.0f + 3.1f * float(k)}; }
+
 // How many drones this PC's player has left (the clip and the reserve).
 inline int32_t DronesLeft(const uint8_t* base, uint32_t player, uint32_t hand) {
   return int32_t(pl::LoadU32(base, hand + kHandLoadedAmmo)) +
@@ -498,6 +541,10 @@ constexpr float kBobHeight = 5.0f;       // the bob, up and down
 constexpr float kBobSeconds = 4.0f;      // one bob
 constexpr float kTurn = 0.08f;           // radians a 60th it turns at most
 constexpr float kSendFrames = 6.0f;      // 10 moves a second
+// Leaving the launcher: from the rail's front end, the way the owner looks, fast at first.
+constexpr float kLaunchSpeed = 17.0f;    // units a 60th; the easing (kAccel) takes it down
+constexpr float kLaunchFar = 320.0f;     // where it is headed
+constexpr float kLaunch60 = 36.0f;       // for how long, before it looks for targets or patrols
 constexpr float kArrived = 12.0f;        // this close to a patrol point = there
 constexpr float kPastWall = 40.0f;       // a patrol point needs this much clear room past it
 constexpr float kStepHeight = 150.0f;    // a patrol point's floor may differ this much from the anchor's
@@ -542,6 +589,8 @@ struct Brain {
   State state = State::kHold;
   float hold = 0.0f;     // seconds left to hover before the next zip
   float yaw = 0.0f;
+  float launch60 = 0.0f; // 60ths left of leaving the launcher
+  pl::Vec launch_to{};   // ... and where to
   float age = 0.0f;      // seconds since deployed (the bob's clock)
   float send_due = 0.0f; // 60ths until the next move is sent
   bool guard = false;    // its function, fixed at the throw (the Drone is gone from the hand)
@@ -624,6 +673,10 @@ inline std::atomic<bool> g_hud_out{false};        // a drone of its is out (a th
 inline std::atomic<float> g_hud_destroyed{0.0f};  // seconds left to show "DRONE DESTROYED"
 inline std::atomic<float> g_hud_none{0.0f};       // seconds left to show "NO DRONE OUT"
 inline std::atomic<int> g_hud_left{0};            // drones left (the clip and the reserve)
+// Where the drone out is on the screen: shown, through walls, only while the Drone is held.
+inline std::mutex g_hud_mutex;
+inline pd::cham::Marker g_hud_marker;             // under g_hud_mutex
+inline std::atomic<bool> g_hud_marked{false};
 
 // Forget everything (a new level).
 inline void Reset() {

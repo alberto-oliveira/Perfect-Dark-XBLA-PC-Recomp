@@ -1,0 +1,42 @@
+# Scenario "looks-all", client. See host.txt.
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal held0 1 90
+tp near Zqhost 100
+wait 400
+face Zqhost -12
+wait 300
+shot la-tp-falcon
+signal seen0
+waitsignal held1 1 90
+shot la-tp-bow
+signal seen1
+waitsignal held2 1 90
+shot la-tp-swap
+signal seen2
+waitsignal held3 1 90
+shot la-tp-hydra
+signal seen3
+waitsignal held4 1 90
+shot la-tp-drone
+signal seen4
+waitsignal held5 1 90
+shot la-tp-longshot
+signal seen5
+waitsignal held6 1 90
+shot la-tp-scorpion
+signal seen6
+tp pickup 6
+pos pickup6
+wait 200
+tp pickup 7
+pos pickup7
+wait 200
+tp pickup 8
+pos pickup8
+wait 200
+tp pickup 9
+pos pickup9
+wait 200
+log looks-all: END

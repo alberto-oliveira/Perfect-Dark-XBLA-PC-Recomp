@@ -7,7 +7,7 @@
 //   - Hip fire: allowed, but the shot flies off in a wide cone (wider than the Shotgun's);
 //     scoped (aiming) it goes where the crosshair is.
 //   - Zoom: in steps, 10x / 30x / 50x, instead of the sniper's slow continuous zoom.
-//   - Secondary, "Thermal Imager": the same shot, with the IR scanner's view, and the
+//   - Secondary, "Thermal Visor": the same shot, with the IR scanner's view while aiming, and the
 //     other players' and simulants' heat trails (glowing footprints, Heat trails below).
 //
 // A custom weapon (pd_custom_weapons.h) made from the vanilla Sniper Rifle (weapon 21: its
@@ -81,7 +81,9 @@ constexpr uint8_t kWeapon = 0x42;   // the custom weapon's number (pd_custom_wea
 constexpr uint8_t kSniper = 21;     // its base: the vanilla Sniper Rifle
 constexpr uint8_t kMagnum = 8;      // whose sound and noise its shot uses
 constexpr uint16_t kTextThermal = 0x4C8A;  // its secondary's name: L_GUN_138 "Thermal Imager" (solo only)
-inline const char* const kThermalName = "Thermal Imager";
+inline const char* const kThermalName = "Thermal Visor";
+constexpr uint16_t kTextCloak = 0x4C92;  // its primary's name: L_GUN_146 "Silencer" (no weapon uses it)
+inline const char* const kCloakName = "Cloak Snipe";
 
 // ---- Player fields (XBLA) ----------------------------------------------------------------
 constexpr uint32_t kPlayerAimMode = 296;    // u32 insightaimmode: 1 while aiming (scoped)
@@ -104,7 +106,8 @@ inline bool Aiming(const uint8_t* base, uint32_t player) { return pl::LoadU32(ba
 //   - a penetration (+0x3C) of 2: shot_calculate_hits stops a shot at the n-th thing that
 //     slows bullets (a player), so with 2 it goes on through the first player and can hit
 //     a second one behind (collateral).
-// Its secondary is a copy of that shot named "Thermal Imager": the trigger fires the same
+// Its primary is named "Cloak Snipe" (it cloaks its holder while scoped, "Camo" below).
+// Its secondary is a copy of that shot named "Thermal Visor": the trigger fires the same
 // shot in both functions; the function itself switches the view (later step). It replaces
 // the sniper's Crouch (a special function, which only works for weapon 21 anyway).
 // Struct funcdef_shoot: +0x04 u16 name, +0x08 noise settings, +0x10 flags, +0x18 s8
@@ -146,8 +149,10 @@ inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, Alloc alloc)
   pl::StoreU32(base, primary + kFuncNoise, pl::LoadU32(base, magnum_shot + kFuncNoise));
   pl::StoreU32(base, primary + kFuncFlags, pl::LoadU32(base, primary + kFuncFlags) & ~kFuncFlagNoMuzzleFlash);
   base[primary + kFuncPenetration] = kPenetration;  // on through one player
-  // The secondary: the same shot under the Thermal Imager's name.
+  // The secondary: the same shot under another name.
   std::memcpy(base + secondary, base + primary, kFuncSize);
+  base[primary + kFuncName] = uint8_t(kTextCloak >> 8);
+  base[primary + kFuncName + 1] = uint8_t(kTextCloak);
   base[secondary + kFuncName] = uint8_t(kTextThermal >> 8);
   base[secondary + kFuncName + 1] = uint8_t(kTextThermal);
   pl::StoreU32(base, def + kDefPrimary, primary);
@@ -173,7 +178,8 @@ struct Rules {
   float flinch = 4.0f;         // the victim's view kick, degrees up (and up to half that sideways)
   int32_t camo_pct = 30;       // Camo: how hidden a scoped holder is, % (30: 70% visible)
   float camo_damage = 2.0f;    // Camo: the damage a cloaked holder takes, x
-  int32_t trail_seconds = 6;   // Thermal: how long a footprint glows, s (0 = no heat trails)
+  bool trails = false;         // Thermal: the others leave footprints that glow
+  int32_t trail_seconds = 6;   // ... for how long, s
   bool trail_los = true;       // Thermal: footprints behind walls are hidden (false = seen through)
   bool heat_sources = true;    // Thermal: placed mines, Laptop sentries and Detonator bolts glow
 };
@@ -182,10 +188,10 @@ inline Rules g_rules;
 // The host blob (as the other custom weapons'): online every PC uses the host's rules, sent
 // as [version] then u16s (big-endian) in this order; fractions are x100 (pitch, camo
 // damage) or x10 (knockback, flinch). Version 2 added the heat trails (and the heat sources,
-// in the last value).
+// in the last but one); version 3 whether there are trails at all.
 constexpr uint32_t kBlobKey = 0x534E4950;  // "SNIP"
-constexpr uint8_t kBlobVersion = 2;
-constexpr int kBlobValues = 20;
+constexpr uint8_t kBlobVersion = 3;
+constexpr int kBlobValues = 21;
 
 inline void RulesValues(const Rules& r, int32_t* v) {
   const int32_t values[kBlobValues] = {r.head_kill ? 1 : 0,
@@ -207,7 +213,8 @@ inline void RulesValues(const Rules& r, int32_t* v) {
                                        int32_t(r.camo_damage * 100.0f + 0.5f),
                                        r.trail_seconds,
                                        r.trail_los ? 1 : 0,
-                                       r.heat_sources ? 1 : 0};
+                                       r.heat_sources ? 1 : 0,
+                                       r.trails ? 1 : 0};
   std::memcpy(v, values, sizeof(values));
 }
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
@@ -244,6 +251,7 @@ inline bool DecodeBlob(const std::vector<uint8_t>& blob, Rules* r) {
   r->trail_seconds = at(17);
   r->trail_los = at(18) != 0;
   r->heat_sources = at(19) != 0;
+  r->trails = at(20) != 0;
   return true;
 }
 inline bool SameRules(const Rules& a, const Rules& b) { return EncodeBlob(a) == EncodeBlob(b); }
@@ -257,7 +265,7 @@ inline std::string Describe(const Rules& r) {
                 "trails %d s (walls hide them %d), heat sources %d",
                 r.head_kill ? 1 : 0, r.body_pct, r.limb_pct, r.hip_spread, r.pitch, r.zoom[0], r.zoom[1], r.zoom[2],
                 r.power, r.fire_rate, r.clip, r.knockback, r.flash_ms, r.blur, r.flinch, r.camo_pct, r.camo_damage,
-                r.trail_seconds, r.trail_los ? 1 : 0, r.heat_sources ? 1 : 0);
+                r.trails ? r.trail_seconds : 0, r.trail_los ? 1 : 0, r.heat_sources ? 1 : 0);
   return text;
 }
 
@@ -463,7 +471,7 @@ inline Flinch Punch(uint8_t* base, const Rules& r, uint32_t player, uint32_t chr
 }
 
 // ---- Thermal (the second function) -------------------------------------------------------
-// The second function is named "Thermal Imager" and switches on the game's own IR scanner
+// The second function is named "Thermal Visor" and, while aiming, switches on the game's own IR scanner
 // (the solo mode's IR goggles): device bit 0x08 in the player's active devices (player+196).
 // With it on, the HUD draws its red scanline lens (sub_820FC6E0) and chr_render draws
 // players solid red, cloaked ones too. The game clears goggle bits now and then, so the
@@ -519,7 +527,7 @@ inline uint32_t LensColour(uint32_t rgba) {
   return (v << 24) | (g << 16) | (b << 8) | (rgba & 0xFF);
 }
 
-// Once a frame for this PC's player: Thermal on or off. `want` = alive, holding the sniper,
+// Once a frame for this PC's player: Thermal on or off. `want` = alive, aiming with the sniper,
 // function 1. Returns true when it changed.
 inline bool SetThermal(uint8_t* base, uint32_t player, bool want) {
   const uint32_t devices = pl::LoadU32(base, player + kPlayerDevices);
@@ -675,7 +683,7 @@ struct TrailDot {
 inline std::mutex g_trail_mutex;
 inline std::vector<TrailDot> g_trail_dots;  // under g_trail_mutex
 
-inline uint32_t TrailFrames(const Rules& r) { return uint32_t(std::clamp(r.trail_seconds, 0, 60)) * 60u; }
+inline uint32_t TrailFrames(const Rules& r) { return !r.trails ? 0u : uint32_t(std::clamp(r.trail_seconds, 0, 60)) * 60u; }
 
 // Once a level frame (the game thread): new footprints, and the ones too old dropped.
 // `me_prop`: this PC's player's prop, which leaves no trail for itself.

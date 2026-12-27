@@ -1464,6 +1464,29 @@ Plan: docs/plans/hydra.md. Weapon 0x4D on the DY357's rules, with the Callisto's
 | Small raised details in a bake | The bake looks from 0.3 above the game's mesh: a detail higher than that comes out black in the middle (eyes, pores). Keep them under 0.22. |
 | Many effects at once | The frame's drawing buffers can run full, and the game doesn't check: about 64 beams crashed it. `ShredDrawQuads` now leaves out what doesn't fit (`DrawRoomFor`; one `[draw] no room left` line in the log). |
 
+## Last looks: the Demolition Bow, the Swap Mine, the Drone, the Longshot (branch last-looks, 2026-12-27)
+
+Plan: docs/plans/last-looks.md. Models from scratch for the four that still looked like the game's guns
+(tools/models/README.md); the versions painted over the game's are in `tools/debug-bank/last-looks/`,
+the joint log in `tools/debug-bank/last-looks.cpp`. Measures are in the
+first-person mesh's units (x = left, y = up, z = forward); the third person's are ten times as large, its muzzle to -x, up +z.
+
+| Question | Answer |
+|---|---|
+| A bolt model of its own | The crossbow's shot 0x825D15E0 (secondary 0x825D1568) holds the thrown model's number at +0x40 (0x121 = file 0x374, mesh 0x832, no skeleton, tip to +z, 220 long). Local shots and replayed ones (0x821715DC) both read it there. The Detonator's own copy of the shot gets 0x1AC, whose g_ModelStates row loads file 0x316 at scale 409 (`pd::crossbow::InstallBolt`). Checked: 0x1AC on both PCs, 0x121 for the normal crossbow. |
+| Free model numbers | No solo-only number of a gun's scale (409) is left; 0x1AC and 0x1AF have 4096, so the scale is set too. They are in the setups of stages 0x34 and 0x27 only, which the Arena menu doesn't offer. |
+| Crossbow joints (0x38D, mesh 0x9D2) | 33 body; 34 LEFT limb, root (4.6, .9, -2.6); 39 RIGHT limb; 38 and 43 pull the string's middle, half each (rest z -13.2, ready about -22); 44 the bolt in the channel (nock z -13.7, axis y 1.25; ready: 7.8 further back); 45 (group 1) the hand's bolt, along x; group 2 the handle. The string slides at y 1.35. It is worn on the forearm, which passes under the body. |
+| Sniper Rifle joints (0x38C, mesh 0xA32) | Its middle is x 5.5. 33 the rifle; 40 (group 1) the magazine, z -41.8..-31; 41 (group 2) the hand's; 36-39 are four curved pieces round the scope, not rounds as thought before: left out. The muzzle (part 50) is at (5.5, 6.23, 71.7). |
+| Slayer joints (0x38A, mesh 0xA2F) | 35 is the whole rear pod, which the reload pushes in from behind: so the Drone sits at the back of its launcher. (Now the propulsor hangs there, see below.) The game never moves it on a shot: `DronePoseLauncher` (main.cpp) runs it down the rail, hides it while the launcher is empty and lets the hand bring the next. With a spare drone the clip refills at once, without the reload animation. |
+| The CamSpy's model | Its mesh hangs on node type 0x18, as a head's: `glb2xbla.py --node-type 18`. |
+| The game's blur from a bolt | It belongs to the bolt (weapon 86), not to the bow, so clearing the shot's flag 0x200 is not enough. `chr_damage` decides it at 0x8212852C (r20) for this PC, and again in the hit it sends (0x8212A598, r10): both are cleared for a Demolition Bow's bolt. |
+| A bolt stuck in a character | Its prop keeps no place of its own; `chr_tick_child` poses it at 0x821088A0 (as a held gun), where its matrix is good. |
+| Crossbow states | 4 = the shot: the string (joint 38) is let go about 10 frames after the real bolt is made (our bow lets it go at once: `kLoose` in pd_crossbow.h). Part 0x29 shows the hand's bolt: it goes off each time one is put down. |
+| `PdRenderBeams` | It also runs in the turn of the other players in the match. What a weapon notes about the gun in our own hands must stay as it is then (return, don't reset). |
+| The launcher's two parts | 35 is the propulsor now; the drone hangs on 34, which the Slayer never moves (100.2 ahead of 35), so the code can keep it on the propulsor, hide it, or run it down the rail. |
+| Unused texts | L_GUN_145-148 (0x4C91-0x4C94, gun attachments) belong to no weapon: 4C91 and 4C92 are taken now. |
+| Placed Swap Mines | The cyan pulse over a placed mine is weaker (38, and 100 on your next one, of 255), so the metal still shows. |
+
 ## Test tools added (branch weapon-research)
 
 The pipe commands `give`, `equip`, `look`, `face <player|gamertag> [verta]`,

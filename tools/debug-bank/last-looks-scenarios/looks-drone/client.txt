@@ -1,0 +1,24 @@
+# Scenario "looks-drone", client: deploys the drone. See host.txt.
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+tp -1055 -150 -1035 90
+give 0x46
+equip 0x46
+wait 2300
+look 90 -45
+trig 0 255 300               # Deploy
+wait 60
+shot ld-deploy-1
+wait 150
+shot ld-deploy-2
+wait 2500
+look 90 10
+wait 300
+shot ld-owner
+tp -1431 -620 180 0          # the next room: out of the way
+signal thrown
+waitsignal done 1 90
+wait 500
+log looks-drone: END

@@ -115,7 +115,7 @@ that run.
 **Shipped values (2026-12-23, the user's hands-on):** the release's `mod_settings.toml` sets
 the crossbow's damage radius 220 and damage 0.3: a bolt lodged in a player must not kill at
 once, and bolts hit players easily, so the blast is weaker than a normal explosion. The
-built-in defaults stay 120 / 230 / 1.5.
+built-in defaults stay 120 / 230 / 1.5. (Since 2026-12-27 they are 120 / 220 / 0.3 too.)
 
 **Cleanup done 2026-12-23:** TEMP_XBOWCAL in `tools/debug-bank/pre-release-fixes.cpp`, the
 `xbow-blast` scenario in `tools/debug-bank/pre-release-fixes-scenarios/`; PR to `dev`.

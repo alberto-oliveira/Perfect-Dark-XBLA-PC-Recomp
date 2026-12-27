@@ -115,7 +115,7 @@ join order (the local player is always 0), so scripts are safer with names.
 
 Weapon numbers (N64 order): 1 Unarmed, 2 Falcon 2, 6 Mauler, 14 Laptop Gun, 19 Shotgun,
 20 Reaper, 24 Rocket Launcher, 25 Slayer, 27 Crossbow, 28 Tranquilizer, 29 Laser,
-30 Grenade, 31 N-Bomb, 35 Combat Boost, 0x51 Detonator Crossbow, 0x52 Shredder, 0x44 Chronos, 0x4F Chameleon, 0x50 Swap Mine, 0x4D Hydra.
+30 Grenade, 31 N-Bomb, 35 Combat Boost, 0x51 Demolition Bow (Detonator Crossbow), 0x52 Shredder, 0x44 Chronos, 0x4F Chameleon, 0x50 Swap Mine, 0x4D Hydra.
 
 **The autopilot** (`src/pd_autopilot.h`; it plays this copy's player, see "Free play" below):
 
@@ -187,7 +187,7 @@ python tools/freeplay/run.py --matches 3 --arena 0x43 --weapons 0x48,0x4A --sims
   `mod_settings.toml`, no mod key left in `perfect_dark.toml`).
   A mod setting given with `-ExtraArgs` (`pd_xbow_damage=3`) wins over the file for that run
   only (`[settings] ... from the command line`), and is not written to the file at start.
-- `xbow-blast` (2 copies): the Detonator Crossbow's own blast (pre-release fixes, step 3). The
+- `xbow-blast` (2 copies): the Demolition Bow's own blast (pre-release fixes, step 3). The
   host lodges a bolt in the floor on Felicity and steps away; the client stands 300, 200 and then
   140 units from it (not closer: a player near a lodged bolt picks it up), and the host
   detonates. It read the removed `[xbowcal]` lines (TEMP_XBOWCAL), so it is kept in
@@ -292,6 +292,10 @@ python tools/freeplay/run.py --matches 3 --arena 0x43 --weapons 0x48,0x4A --sims
   make_hydra.py's files installed:
   - `hydra-handson` (3 copies): no simulants; everyone gets it, a Falcon 2 and a CMP150, the clients stand
     beside each other in front of the host, and you play by hand (what to look at is at the top of its host.txt).
+- The new looks of the Demolition Bow, Swap Mine, Drone and Longshot (docs/plans/last-looks.md), with
+  `-ExtraArgs pd_file_override`:
+  - `looks-handson` (2 copies): no simulants; everyone gets the four, a Falcon 2 and a CMP150, the client stands in
+    front of the host, and you play by hand (what to look at is at the top of its host.txt).
 - Crates of custom ammo (docs/plans/custom-ammo-crates.md), with `-ExtraArgs pd_file_override`:
   - `crates` (2 copies, `-Vars shuffle=<true|false>`): each PC takes crates of the five weapons and an
     ordinary one; what each gives, that a full player leaves them, when they come back, and with the

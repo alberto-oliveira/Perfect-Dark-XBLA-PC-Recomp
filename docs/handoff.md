@@ -15,10 +15,10 @@ clone). Snapshot of 2026-12-24, `dev` at 14f52d3 (PRs #44 and #45).
 
 | Item | State | Next action |
 |---|---|---|
-| `dev` | Everything merged, up to the Charge Dart Rifle (PR #48), the weapon visuals (PR #49), the Warden (PR #50), the PSG (PR #51), the Arclight MKII ("Thunder Fence" in the code, PR #52), the Scorpion (PR #54), the Pulsar DD-4E (PR #55), the custom ammo crates and their respawn fix (PRs #56, #57), the Charge Dart Rifle's charge text and blur (PR #58), the small glitches (PR #59) and the Hydra (PR #61). Their model files aren't in git: copy them, or run the `tools/models/make_*.py` scripts | Ask the user what is next (`TODO.md`); new mods branch from `dev` |
+| `dev` | Everything merged, up to the Charge Dart Rifle (PR #48), the weapon visuals (PR #49), the Warden (PR #50), the PSG (PR #51), the Arclight MKII ("Thunder Fence" in the code, PR #52), the Scorpion (PR #54), the Pulsar DD-4E (PR #55), the custom ammo crates and their respawn fix (PRs #56, #57), the Charge Dart Rifle's charge text and blur (PR #58), the small glitches (PR #59), free play and its fixes (PRs #60, #63) and the Hydra (PR #61). The new looks of the Demolition Bow, Swap Mine, Drone and Longshot are in branch `last-looks` (PR open). Their model files aren't in git: copy them, or run the `tools/models/make_*.py` scripts | Ask the user what is next (`TODO.md`); new mods branch from `dev` |
 | Tower map (branch `tower`, 11 commits not in `dev`) | Parked by the user, playable. Holds fixes to the map tools that `dev` lacks (section 9, Maps) | Only if the user resumes it |
 | Remote Turret (branch `remote-turret`, 7 commits not in `dev`) | On hold: engine limits on sloped surfaces | Only if the user resumes it |
-| Friends release | `0.9.1-mods.5` sent 2026-12-23. It lacks Gemini, the Shredder (it still has the Carom LX), the Charge Dart Rifle, the Warden, the PSG, the Arclight MKII, the Scorpion, the Pulsar DD-4E, the Hydra, the new looks of Chronos, the Stalker and the Phantom, and the texture fix 82b76a7 (custom textures drawn 8-16 rows off). It also has a crash of the joined PCs when a match with simulants is left, fixed with the Scorpion (`IsProp` in `pd_chr.h`) | Next release: `docs/friends-release-runbook.md` |
+| Friends release | `0.9.1-mods.5` sent 2026-12-23. It lacks Gemini, the Shredder (it still has the Carom LX), the Charge Dart Rifle, the Warden, the PSG, the Arclight MKII, the Scorpion, the Pulsar DD-4E, the Hydra, the new looks of Chronos, the Stalker, the Phantom, the Demolition Bow, the Swap Mine, the Drone and the Longshot, and the texture fix 82b76a7 (custom textures drawn 8-16 rows off). It also has a crash of the joined PCs when a match with simulants is left, fixed with the Scorpion (`IsProp` in `pd_chr.h`) | Next release: `docs/friends-release-runbook.md` |
 
 ## 2. Setting up another machine
 
@@ -157,20 +157,20 @@ Script traps: `btn y` next weapon, `btn b` previous, `btn rb` switches function 
 
 | No. | Name | Index | Base | Name text | Files | Model | Textures | Rules blob |
 |---|---|---|---|---|---|---|---|---|
-| 0x51 | Detonator Crossbow | 47 | 27 crossbow | 4CE6 | none (tint) | - | - | XBOW |
+| 0x51 | Demolition Bow (in the code: Detonator Crossbow) | 47 | 27 crossbow | 4CE6 | 310-315, bolt 316-317 | 0x1AF, bolt 0x1AC | D95-D97 | XBOW |
 | 0x52 | Shredder (was the Carom LX) | 48 | 19 Shotgun | 4CE5 | 2A8-2AB | 0x116 | D24-D26, D28-D2D | SHRD |
 | 0x44 | Chronos | 49 | 8 Magnum | 4CE3 | 27F-282 | 0x1A1 | D07, D09-D0A | SLOW |
 | 0x4F | Stalker (in the code: Chameleon) | 50 | 3 silenced Falcon | 4CF0 | 283-286 | 0x19E | D0B | CHAM |
-| 0x50 | Swap Mine | 51 | 34 remote mine | 4CE2 | 287-28A | 0x111 | D0D, D0F | SWAP |
-| 0x42 | Longshot (sniper) | 52 | 21 sniper | 4CE1 | 28B-28E | 0x19F | D11-D12 | SNIP |
+| 0x50 | Swap Mine | 51 | 34 remote mine | 4CE2 | 287-28A | 0x111 | D0D (free: D0F) | SWAP |
+| 0x42 | Longshot (sniper) | 52 | 21 sniper | 4CE1 | 28B-28E | 0x19F | D11 (free: D12) | SNIP |
 | 0x43 | Phantom | 53 | 24 Rocket Launcher | 4CDC | 28F-292 | 0x1A4 | D13, D16-D17, D50-D83 (fire), D8A-D8B (spirit) | PHNT |
-| 0x46 | Drone | 54 | 25 Slayer | 4CDE | 271-276, 299-29A | 0x1B1 | D18-D1C | DRNE |
+| 0x46 | Drone | 54 | 25 Slayer | 4CDE | 271-276, 299-29A | 0x1B1 | D18-D19, D1C (free: D1A-D1B) | DRNE |
 | 0x47 | Gemini | 55 | 7 Phoenix | 4CE4 | 29B-29E | 0x1B5 | D1D | GEMI |
 | 0x48 | Charge Dart Rifle | 56 | 8 DY357 (body: 22 FarSight) | 4CE9 | 2C0-2C3 | 0x1B8 | D84-D87 | DART |
 | 0x49 | Warden (in the code: Riposte) | 57 | 16 K7 Avenger | 4CEF | 2C4-2C7 | 0x1B9 | D88-D89 | RIPO |
 | 0x4A | PSG | 58 | 8 DY357 (body: 20 Reaper) | 4CC8 | 2C8-2CB | 0x1BA | D8C-D8F | PSGN |
 | 0x4B | Arclight MKII (in the code: Thunder Fence) | 59 | 8 DY357 (body: 23 Devastator) | 4CCC | 2CC-2CF | 0x1A8 | D90-D91 | FENC |
-| 0x4C | Scorpion | 60 | 8 DY357 (body: 24 Rocket Launcher) | 4CD0 | 2B0-2B3 | 0x1B0 | D92-D93 (free: D95-D97, D9D) | SCRP |
+| 0x4C | Scorpion | 60 | 8 DY357 (body: 24 Rocket Launcher) | 4CD0 | 2B0-2B3 | 0x1B0 | D92-D93 (free: D9D) | SCRP |
 | 0x4E | Pulsar DD-4E | 61 | 8 DY357 (body: 13 RC-P120) | 4CC4 | 2B4-2B7 | 0x1A7 | D98-D9C, D9E-D9F | PLSR |
 | 0x4D | Hydra | 62 | 8 DY357 (body: 12 Callisto) | 4CC0 | 2B8-2BB | 0x1AB | D94 | HYDR |
 | 0x45 | Wraith Hands (not offered) | 63 | 26 knife | 4CDD | 295-298 | 0x1A2 | with the Phantom's | - |
@@ -181,7 +181,7 @@ Script traps: `btn y` next weapon, `btn b` previous, `btn rb` switches function 
 - **The Carom LX's old files** (277-27A, textures D02-D04) still sit in override folders and in mods.5: don't reuse them yet.
 - **Remote Turret** (branch only): files 27B-27E, textures D05-D06, and the sniper's number and model.
 - **Resident textures can't be taken over**: D42, D72, D74, DA0-DA5, DB7-E9C (between D00 and FFF).
-- **Function and other texts taken**: 4C8A-4C90, 4CC0-4CD3, 4CDA, 4CDB, 4CDF, 4CE0, 4CE7, 4CEA-4CEE, 4CF3-4CF6. (4CE8 is "Boost", which looks like the Combat Boost's: leave it.)
+- **Function and other texts taken**: 4C8A-4C92, 4CC0-4CD3, 4CDA, 4CDB, 4CDF, 4CE0, 4CE7, 4CEA-4CEE, 4CF3-4CF6. (4CE8 is "Boost", which looks like the Combat Boost's: leave it.)
 - **Ammo types taken**: 0x10 Scorpion, 0x11 Chronos, 0x18 Hydra, 0x19 Pulsar, 0x1A Charge Dart Rifle, 0x1B PSG, 0x1C Gemini, 0x1D Drone, 0x1E Thunder Fence, 0x1F Swap Mine. A crate has slots for types 1-19 only; a weapon with another type gets crates with `kCrateAsPickup` in its table entry (`src/pd_weapons.h`, `docs/plans/custom-ammo-crates.md`).
 - **Other blob keys**: WEAP, HCAP, STGE, MAPS, GUNM, SIMN, ATMO.
 - **Message channels** (`pd_net_msg.h`): 1-6 kept for the parked mechanics, 7 Drone, 8 Gemini, 9 Shredder, 10 Charge Dart Rifle, 11 Riposte, 12 PSG, 13 Thunder Fence, 14 Scorpion, 15 Pulsar, 16 Hydra.
@@ -202,7 +202,7 @@ All merged into `dev`. "Bank" = its debug code is in `tools/debug-bank/`.
 | Solo stages (#3, #36) | Villa, Chicago, Area 51, Carrington Institute as arenas (built from the solo setup) | `pd_stages.h`, `pd_stage_layouts.h` |
 | Test pipeline (#4) | scripted copies | `tools/test-scripts/` |
 | Free play | an autopilot plays the three copies by themselves, many matches in a row, and a script compares what each copy saw | `pd_autopilot.h`, `pd_autopilot_weapons.h`, `pd_flight_recorder.h`; `tools/freeplay/`; `docs/plans/free-play.md`; what it found: `docs/research/free-play-findings.md` |
-| Detonator Crossbow (#5), Carom LX (#7, #9; replaced by the Shredder, #45), Chronos (#11), Chameleon (#12), Swap Mine (#20), Longshot (#22), Phantom (#35), Drone (#39), Gemini (#43), Shredder (#45), Charge Dart Rifle (#48), Warden (`pd_riposte.h`), PSG, Arclight MKII (`pd_fence.h`), Scorpion, Pulsar DD-4E (`pd_pulsar.h`), Hydra | custom weapons | own header each; `docs/research/custom-weapons.md`; plans for the last nine. New looks for Chronos, the Chameleon (now the Stalker) and the Phantom: `docs/plans/weapon-visuals.md` |
+| Demolition Bow (Detonator Crossbow in the code, #5), Carom LX (#7, #9; replaced by the Shredder, #45), Chronos (#11), Chameleon (#12), Swap Mine (#20), Longshot (#22), Phantom (#35), Drone (#39), Gemini (#43), Shredder (#45), Charge Dart Rifle (#48), Warden (`pd_riposte.h`), PSG, Arclight MKII (`pd_fence.h`), Scorpion, Pulsar DD-4E (`pd_pulsar.h`), Hydra | custom weapons | own header each; `docs/research/custom-weapons.md`; plans for the last nine. New looks for Chronos, the Chameleon (now the Stalker) and the Phantom: `docs/plans/weapon-visuals.md`; for the Demolition Bow, the Swap Mine, the Drone and the Longshot: `docs/plans/last-looks.md` |
 | Custom gun models (#8) | Blender to game, loose files, texture slots | `pd_file_override.h`; `docs/research/gun-models.md`, `tools/models/README.md` |
 | Friends release (#13, #23, #26, #42) | private ZIP, updates off, MODS page | `packaging/`; `docs/friends-release*.md` |
 | Weapon fixes and tuning (#14), simulants use custom guns (#15) | | `pd_weapon_tuning.h`, `pd_chr.h` |

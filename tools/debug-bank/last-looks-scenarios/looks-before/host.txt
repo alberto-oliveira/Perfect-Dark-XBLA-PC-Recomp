@@ -1,0 +1,129 @@
+# Scenario "looks-before" (2 copies, each with its own two guns): the four guns of the "last looks" as they
+# were, in hand and through their reloads, with every joint logged ("[looks]" lines). Pictures before-*.png.
+cvar pd_temp_looks_log true
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Start
+waitmenu none 60
+wait 4500
+tp -423 -600 603
+look 90 0
+give 0x51
+equip 0x51
+wait 300
+shot before-xbow-equip
+wait 2000
+shot before-xbow
+trig 0 255 60
+wait 1500
+trig 0 255 60
+wait 1500
+btn x
+wait 100
+shot before-xbow-r-01
+wait 100
+shot before-xbow-r-02
+wait 100
+shot before-xbow-r-03
+wait 100
+shot before-xbow-r-04
+wait 100
+shot before-xbow-r-05
+wait 100
+shot before-xbow-r-06
+wait 100
+shot before-xbow-r-07
+wait 100
+shot before-xbow-r-08
+wait 100
+shot before-xbow-r-09
+wait 100
+shot before-xbow-r-10
+wait 100
+shot before-xbow-r-11
+wait 100
+shot before-xbow-r-12
+wait 100
+shot before-xbow-r-13
+wait 100
+shot before-xbow-r-14
+wait 100
+shot before-xbow-r-15
+wait 100
+shot before-xbow-r-16
+wait 100
+shot before-xbow-r-17
+wait 100
+shot before-xbow-r-18
+wait 100
+shot before-xbow-r-19
+wait 100
+shot before-xbow-r-20
+wait 100
+shot before-xbow-r-21
+wait 100
+shot before-xbow-r-22
+wait 100
+shot before-xbow-r-23
+wait 100
+shot before-xbow-r-24
+wait 1500
+give 0x42
+equip 0x42
+wait 300
+shot before-snipe-equip
+wait 2000
+shot before-snipe
+trig 0 255 60
+wait 1500
+trig 0 255 60
+wait 1500
+btn x
+wait 100
+shot before-snipe-r-01
+wait 100
+shot before-snipe-r-02
+wait 100
+shot before-snipe-r-03
+wait 100
+shot before-snipe-r-04
+wait 100
+shot before-snipe-r-05
+wait 100
+shot before-snipe-r-06
+wait 100
+shot before-snipe-r-07
+wait 100
+shot before-snipe-r-08
+wait 100
+shot before-snipe-r-09
+wait 100
+shot before-snipe-r-10
+wait 100
+shot before-snipe-r-11
+wait 100
+shot before-snipe-r-12
+wait 100
+shot before-snipe-r-13
+wait 100
+shot before-snipe-r-14
+wait 100
+shot before-snipe-r-15
+wait 100
+shot before-snipe-r-16
+wait 100
+shot before-snipe-r-17
+wait 100
+shot before-snipe-r-18
+wait 100
+shot before-snipe-r-19
+wait 100
+shot before-snipe-r-20
+wait 100
+shot before-snipe-r-21
+wait 100
+shot before-snipe-r-22
+wait 1500
+waitsignal done 1 60
+log looks-before: END

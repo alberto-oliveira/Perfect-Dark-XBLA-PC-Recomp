@@ -32,19 +32,24 @@ def unpack(numbers, folder):
     subprocess.run([UNPACK, 'pack', os.path.join(GAME, 'PackedSegFile'), ','.join(f'{n:X}' for n in numbers), folder], check=True)
 
 
-def make_model(a, out, name, slot, fp, tp):
+def make_model(a, out, name, slot, fp, tp=None, folder='model', extra=()):
     """blender/<name>_model.py makes the model and bakes its texture; glb2xbla.py turns it into game
     meshes, linked by copies of the game gun's N64 files (its skeleton and animations). fp, tp: the
-    numbers of the first- and third-person files: n64 and mesh (the game's), new_n64 and new_mesh."""
-    model = os.path.join(a.work, 'model')
+    numbers of the first- and third-person files: n64 and mesh (the game's), new_n64 and new_mesh; and
+    node_type, for a model that isn't a gun (glb2xbla.py). Without tp there is only fp, which can be any model.
+    folder: where in the work folder the model goes, for a weapon made of several; extra: more arguments for
+    the Blender script."""
+    model = os.path.join(a.work, folder)
     if not a.no_bake:
         subprocess.run([a.blender, '--background', '--factory-startup', '--python-exit-code', '1', '--python',
-                        os.path.join(HERE, 'blender', f'{name}_model.py'), '--', model, *(['--quick'] if a.quick else [])], check=True)
-    unpack([d[k] for d in (fp, tp) for k in ('n64', 'mesh')], a.work)
+                        os.path.join(HERE, 'blender', f'{name}_model.py'), '--', model, *(['--quick'] if a.quick else []), *extra], check=True)
+    unpack([d[k] for d in (fp, tp) if d for k in ('n64', 'mesh')], a.work)
     file = lambda n: os.path.join(a.work, f'file_{n:04X}.bin')
     for d, view in ((fp, 'fp'), (tp, 'tp')):
+        if not d: continue
         tool('glb2xbla.py', os.path.join(model, f'{name}_{view}.glb'), '--template-n64', file(d['n64']), '--template-mesh', file(d['mesh']),
-             '--mesh-id', f'{d["new_mesh"]:X}', '--file-id', f'{d["new_n64"]:X}', '-o', out)
+             '--mesh-id', f'{d["new_mesh"]:X}', '--file-id', f'{d["new_n64"]:X}', '-o', out,
+             *(['--node-type', f'{d["node_type"]:X}'] if 'node_type' in d else []))
     png = os.path.join(model, f'{name}.png')
     w, h, data = read_png(png)
     if w != 1024:  # a --quick bake: each texel doubled

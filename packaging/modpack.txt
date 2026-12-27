@@ -62,6 +62,22 @@ gun file_0286.bin
 gun tex_0D0B.bin
 gun tex_0D0B.hdr
 
+# Demolition Bow (make_crossbow.py): the weapon, the detonator, its bolt
+gun file_0310.bin
+gun file_0311.bin
+gun file_0312.bin
+gun file_0313.bin
+gun file_0314.bin
+gun file_0315.bin
+gun file_0316.bin
+gun file_0317.bin
+gun tex_0D95.bin
+gun tex_0D95.hdr
+gun tex_0D96.bin
+gun tex_0D96.hdr
+gun tex_0D97.bin
+gun tex_0D97.hdr
+
 # Swap Mine (make_swapmine.py)
 gun file_0287.bin
 gun file_0288.bin
@@ -69,8 +85,6 @@ gun file_0289.bin
 gun file_028A.bin
 gun tex_0D0D.bin
 gun tex_0D0D.hdr
-gun tex_0D0F.bin
-gun tex_0D0F.hdr
 
 # Longshot (make_sniper.py)
 gun file_028B.bin
@@ -79,8 +93,6 @@ gun file_028D.bin
 gun file_028E.bin
 gun tex_0D11.bin
 gun tex_0D11.hdr
-gun tex_0D12.bin
-gun tex_0D12.hdr
 
 # Phantom: the launcher, its orb and the Wraith Hands (make_phantom.py)
 gun file_028F.bin
@@ -203,8 +215,7 @@ gun tex_0D8A.hdr
 gun tex_0D8B.bin
 gun tex_0D8B.hdr
 
-# Drone: the drone (the CamSpy repainted), the launcher (the Slayer in its colours) and the
-# detonator (make_drone.py)
+# Drone: the drone, its launcher and the detonator (make_drone.py)
 gun file_0299.bin
 gun file_029A.bin
 gun file_0271.bin
@@ -217,10 +228,6 @@ gun tex_0D18.bin
 gun tex_0D18.hdr
 gun tex_0D19.bin
 gun tex_0D19.hdr
-gun tex_0D1A.bin
-gun tex_0D1A.hdr
-gun tex_0D1B.bin
-gun tex_0D1B.hdr
 gun tex_0D1C.bin
 gun tex_0D1C.hdr
 

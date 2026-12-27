@@ -3,7 +3,7 @@
 # game writes the full commented list back here when it starts. Settings not listed here
 # start at their defaults. Change them in the game with F8.
 
-# The Detonator Crossbow's blast: weaker than a normal explosion, as its bolts lodge in
+# The Demolition Bow's blast: weaker than a normal explosion, as its bolts lodge in
 # players easily (a lodged bolt must not kill in one go).
 pd_xbow_damage_radius = 220
 pd_xbow_damage = 0.3

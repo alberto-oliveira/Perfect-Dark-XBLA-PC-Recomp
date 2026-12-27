@@ -304,9 +304,10 @@ inline void InstallAmmo(uint8_t* base, uint32_t weapons_table, uint32_t entry) {
 
 // The colour laid over the mines (objects in the world, pickups): cyan, pulsing; the
 // oldest of this PC's player's own mines (the next teleport) pulses brighter.
+// Both faint: the mine is gunmetal with two thin lines of light, and a strong cyan would hide that.
 constexpr uint32_t kMineTint = 0x40E0FF;
-constexpr uint32_t kMineTintStrength = 150;      // of 255, at the pulse's peak
-constexpr uint32_t kNextMineTintStrength = 230;
+constexpr uint32_t kMineTintStrength = 38;      // of 255, at the pulse's peak
+constexpr uint32_t kNextMineTintStrength = 100;
 constexpr uint32_t kMinePulseFrames = 50;
 
 // ---- The mines ----------------------------------------------------------------------------
