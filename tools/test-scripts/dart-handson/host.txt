@@ -18,13 +18,16 @@
 # To look at: 1. can you tell the level from the gun alone? 2. do the hits feel rewarding?
 #   3. being stunned in the three modes: which is fair? 4. is level 5 worth 5 s and 6 cells?
 #   5. the coil: lock, escape, shield. 6. the gun in hand, on another player, on the floor; the
-#   reload. 7. the sounds.
+#   reload. 7. the sounds. 8. the small text over "CHARGE SHOT", by the ammo: "Hold to Charge", then
+#   "Level 1" to "Level 5" in the level's colour while it charges; none with the Shock Coil,
+#   another gun, an empty clip, a menu open, stunned or dead.
 waitplayers {players} 120
 waitsignal ready {clients} 120
 wait 1000
 pick 825FA2F8                # Ready / Start
 waitmenu none 60
 wait 5000
+give 0x2                     # Falcon 2
 give 0x12                    # SuperDragon
 give 0x52                    # Shredder
 give 0x4F                    # Chameleon

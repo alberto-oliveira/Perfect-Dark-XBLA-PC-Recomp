@@ -335,6 +335,10 @@ inline std::atomic<bool> g_me_stunned{false};
 inline std::atomic<float> g_view_factor{1.0f};
 inline std::atomic<float> g_hud_seconds{0.0f};
 inline std::atomic<uint32_t> g_hud_colour{0xFFFFFF};
+// The text by the ammo while this PC's player holds the rifle on its Charge Shot: -1 = none,
+// 0 = "Hold to Charge", 1-5 = charging, at that level (drawn in its colour).
+inline std::atomic<int> g_hud_charge{-1};
+inline std::atomic<uint32_t> g_hud_charge_colour{0xFFFFFF};
 inline bool HoldsFire() { return g_me_stunned && g_rules.stun_mode != kStunFire; }
 inline float g_static60 = 0.0f;  // static left on this PC's screen
 

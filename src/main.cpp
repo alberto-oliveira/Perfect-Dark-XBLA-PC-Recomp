@@ -10312,6 +10312,22 @@ void PdDartBotShot(PPCContext& ctx, uint8_t* base, uint32_t chr, pd::player::Vec
   PdDartSend(ctx, base, m);
 }
 
+// What the text by the ammo says ("Hold to Charge", "Level 3"): PerfectDarkApp::DrawDartCharge.
+void PdDartChargeHud(const uint8_t* base) {
+  namespace da = pd::dart;
+  namespace pl = pd::player;
+  int show = -1;
+  const uint32_t player = pl::Player(base, 0);
+  if (PdPhantomAlive(base, 0) && base[player + pd::custom::kPlayerWeapon] == da::kWeapon && !da::HoldsFire()) {
+    const uint32_t hand = player + pd::custom::kPlayerHands;
+    const bool coil = (base[hand + da::kHandFunction] & 1) != 0;
+    const bool loaded = int(pl::LoadU32(base, hand + da::kHandLoadedAmmo)) >= da::g_rules.cells[0];
+    if (!coil && loaded) show = da::g_charge.level;  // an empty clip can't charge
+  }
+  if (show > 0) da::g_hud_charge_colour = da::g_look.colour[show - 1];
+  da::g_hud_charge = show;
+}
+
 // Once a frame on every PC (PdTestPlayerTick).
 void PdDartTick(PPCContext& ctx, uint8_t* base) {
   namespace da = pd::dart;
@@ -10325,6 +10341,7 @@ void PdDartTick(PPCContext& ctx, uint8_t* base) {
     da::g_me_stunned = false;
     da::g_view_factor = 1.0f;
     da::g_hud_seconds = 0.0f;
+    da::g_hud_charge = -1;
     return;
   }
   const float dt60 = pd::phantom::g_dt60;
@@ -10348,6 +10365,7 @@ void PdDartTick(PPCContext& ctx, uint8_t* base) {
   inbox.swap(da::g_inbox);
   for (const da::Message& m : inbox) PdDartHandle(ctx, base, m);
   PdDartAilments(ctx, base, dt60);
+  PdDartChargeHud(base);
   for (da::Shot& s : da::g_shots) s.age60 += dt60;
   for (da::Ring& r : da::g_rings) r.age60 += dt60;
   std::erase_if(da::g_shots, [](const da::Shot& s) { return s.age60 >= da::kShot60 * da::g_look.time; });
