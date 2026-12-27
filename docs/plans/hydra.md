@@ -1,5 +1,7 @@
 # Hydra: a Maian gun whose laser chains between enemies
 
+**Status (2026-12-27):** steps 0-8 done and tested by script; the user's hands-on is next.
+
 ## Context
 
 You want the "chaining" weapon, the next area-of-effect gun after the Scorpion and the Pulsar. The Arclight's Overload already jumps between enemies, but all at once and only as an extra. Here the chain is the weapon: you watch it hop.
@@ -29,7 +31,7 @@ You want the "chaining" weapon, the next area-of-effect gun after the Scorpion a
 
 **Both:** kills are yours, also "stolen" ones. You and your teammates are never hit. Walls stop a hop. Cloaked players are never chosen. A Warden's barrier stops the hop that meets it, and the chain goes on.
 
-**Charging explains itself** with the Charge Dart's text by the ammo ("Hold to Charge", then "4 hops", "6 hops"), and the gun lights up one more head a step.
+**Charging explains itself** with the Charge Dart's text by the ammo ("Hold to Charge", then "4 hops", "6 hops"), and the gun lights up one more pore on its back, and the eyes of one more head, a step.
 
 **Starting values,** all `[host]` settings (`pd_hydra_*`, also in F8; full health = 8):
 
@@ -109,6 +111,19 @@ Branch `hydra` from `dev`, in the main clone. Each step is committed and pushed 
 - `pd_temp_hydra_log`: charge, each hop and why it was chosen, marks, strikes, damage, on every PC.
 - `pd_temp_hydra_level`: every shot at a fixed charge.
 - `pd_temp_hydra_hold`: beams and marks that stay, for screenshots.
+
+## Results of the scripted tests
+
+| Test | Result |
+|---|---|
+| Charge | 1, 2, 3 or 4 cells; with two cells left it stops at step 1. A reload, another gun or the other function loses it |
+| Chain | Two enemies: to and fro, a hop every 0.12 s. Three: all of them before anyone twice. Nobody out of reach, behind a floor or cloaked. Every PC applies each message once |
+| Mark | Strikes 1 s apart, both people hurt. A second shooter's mark doesn't take, the same shooter's renews it. It ends when used up, after its time, or when its bearer dies |
+| Warden | Its barrier stops the hit or the mark that comes from the front, and the chain goes on. A hop from the side gets past it |
+| Settings | All 21 reach the joined PCs, also when changed during the match |
+| Cost | 24 beams at once: 60 frames a second. 64 crashed the game: see `DrawRoomFor` in `src/main.cpp` |
+
+Not tested: teammates (needs a team game).
 
 ## Working rules
 

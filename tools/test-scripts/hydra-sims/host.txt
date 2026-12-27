@@ -1,0 +1,90 @@
+# Scenario "hydra-sims" (simulants with the Hydra, src/pd_hydra.h): 2 copies + 2 NormalSims, -ExtraArgs
+# pd_file_override. Every weapon lying around is a Hydra: the simulants fetch it and fight; then the
+# damage is lowered and the host holds a Warden's barrier up at them for 20 s. Read the [hydra] lines ("#8", "#9" are the simulants): their
+# charges, shots at different steps, hops, damage, and what the barrier stops.
+cvar pd_temp_hydra_log true
+cvar pd_temp_riposte_log true
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2         # NormalSim
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2         # NormalSim
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+cvar pd_mp_weapons 62,62,62,62,62,62,62,62,62,62
+pokeb 826418B0 3E         # the 6 weapon slots: the Hydra (table index 62 = 0x3E)
+pokeb 826418B1 3E
+pokeb 826418B2 3E
+pokeb 826418B3 3E
+pokeb 826418B4 3E
+pokeb 826418B5 3E
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 500
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4000
+signal inmatch
+bots start
+wait 14000                # they fetch it and fight with its real damage
+bots p1
+log hydra-sims: the barrier
+cvar pd_hydra_hit 0.1     # nobody dies now
+cvar pd_hydra_hit_step 0.05
+cvar pd_hydra_hop 0.1
+cvar pd_hydra_reach 5000
+give 0x49
+equip 0x49
+wait 1500
+btn rb
+wait 800
+face bot0
+trig 0 255 3500
+wait 1200
+face bot1
+wait 1200
+face bot0
+wait 1600
+face bot0
+trig 0 255 3500
+wait 1200
+face bot1
+wait 1200
+face bot0
+wait 1600
+face bot0
+trig 0 255 3500
+wait 1200
+face bot1
+wait 1200
+face bot0
+wait 1600
+face bot0
+trig 0 255 3500
+wait 1200
+face bot1
+wait 1200
+face bot0
+wait 1600
+face bot0
+trig 0 255 3500
+wait 1200
+face bot1
+wait 1200
+face bot0
+wait 1600
+shot hydra-sims
+bots p2
+signal done
+log hydra-sims: END

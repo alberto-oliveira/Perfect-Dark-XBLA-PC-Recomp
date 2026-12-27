@@ -1,0 +1,13 @@
+# Scenario "hydra-barrier", client 2: beside them.
+cvar pd_temp_hydra_log true
+cvar pd_temp_riposte_log true
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+wait 500
+tp 200 2050 1790 200
+wait 1000
+signal placed-{copy}
+waitsignal done 1 60
+log hydra-barrier client2: END

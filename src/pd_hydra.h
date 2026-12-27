@@ -360,7 +360,6 @@ inline std::vector<Hit> g_hits;
 inline std::atomic<int> g_hud_charge{-1};   // the text by the ammo: -1 none, 0 "Hold to Charge", else how many hops or chains
 inline std::atomic<bool> g_hud_marks{false};  // chains, not hops
 inline std::atomic<int> g_hud_marked{0};    // this PC's player bears a mark: its chains
-inline std::atomic<float> g_hud_marked_seconds{0.0f};
 constexpr uint32_t kColour = 0xFF2FA8;      // hot magenta
 constexpr uint32_t kPale = 0xFFB4E2;        // its core
 
