@@ -1533,6 +1533,23 @@ void PdSoloStagePads(uint8_t* base, uint32_t loaded) {
               stages::g_built_lift_stops.size(), cut);
 }
 
+// The game collects what a frame draws in two buffers, one for corners and matrices and one for drawing
+// commands, and never looks whether they are full: what doesn't fit is written over the memory behind them, and
+// the game crashes. It gives each 160 KB with three players, but a match with simulants can need more than twice
+// that. This
+// runs just before gfx_reset (sub_82146F90) allocates them for a stage, and puts bigger sizes in its two tables.
+void PdDrawingBuffers(uint8_t* base) {
+  constexpr uint32_t kCommandSizes = 0x825CBC0C, kCornerSizes = 0x825CBC2C;  // u32 for 1 to 8 players
+  constexpr uint32_t kStagePool = 0x826300D0;  // the stage's memory: +4 next free place, +8 its end
+  constexpr uint32_t kSize = 0x100000;         // 1 MB; four are taken, two of each kind
+  const uint32_t room = GuestU32(base, kStagePool + 8) - GuestU32(base, kStagePool + 4);
+  REXLOG_INFO("[draw] the frame's buffers: {} KB each, from {} KB of stage memory", kSize >> 10, room >> 10);
+  for (uint32_t players = 0; players < 8; ++players) {
+    SetGuestU32(base, kCornerSizes + players * 4, kSize);
+    SetGuestU32(base, kCommandSizes + players * 4, kSize);
+  }
+}
+
 // The arena name lists (sub_8227E590, sub_82281160) read a stage's name id from a
 // 17-entry table, one entry past its end for a stage not in it (`offset` = the
 // entry * 4). For such a stage: the solo stage's own name, or "Random".

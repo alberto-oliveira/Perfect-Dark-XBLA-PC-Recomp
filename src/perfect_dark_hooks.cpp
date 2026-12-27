@@ -87,6 +87,7 @@ void PdRemotePickupTaken(PPCContext& ctx, uint8_t* base, uint32_t prop);
 bool PdMakeCrate(uint8_t* base, uint32_t crate_obj, int quantity);
 uint32_t PdSoloStageSetup(PPCContext& ctx, uint8_t* base, uint32_t loaded);
 void PdSoloStagePads(uint8_t* base, uint32_t loaded);
+void PdDrawingBuffers(uint8_t* base);
 uint32_t PdStageNameText(const uint8_t* base, uint32_t offset, uint32_t text);
 void PdMapGravity(PPCRegister& f13, PPCRegister& r11);
 bool PdLandsSoftly(const uint8_t* base, uint32_t player);
@@ -915,6 +916,9 @@ void PdHookSoloStageSetup(PPCRegister& r3) {
 
 // The same function right after the pads file's load (r3 = the buffer).
 void PdHookSoloStagePads(PPCRegister& r3) { PdSoloStagePads(HookBase(), r3.u32); }
+
+// gfx_reset, before it allocates the frame's drawing buffers.
+void PdHookDrawingBuffers(PPCRegister&) { PdDrawingBuffers(HookBase()); }
 
 // The arena name lists, before `bl 0x8226c9f0` (text lookup, r4 = text id) with the
 // entry's offset in r10 / r8: a stage not in the arena table gets a real name.
