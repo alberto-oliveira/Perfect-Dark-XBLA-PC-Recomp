@@ -9626,6 +9626,9 @@ DART_DOUBLES(pd_dart_stun, 1.5, 2.5, 3.5, 4.5, 0.0, "how long it stuns, seconds"
 DART_INTS(pd_dart_poison_ticks, 0, 3, 5, 6, 0, "how many times its poison hurts, once a second");
 DART_DOUBLES(pd_dart_poison_damage, 0.0, 0.25, 0.3, 0.3, 0.0, "the damage each time its poison hurts (8 = full health)");
 DART_DOUBLES(pd_dart_damage, 0.0, 0.0, 0.0, 3.0, 100.0, "its hit's damage (8 = full health; 50 or more always kills)");
+DART_INTS(pd_dart_blur, 0, 0, 2000, 4000, 0, "how much it blurs the victim's view (0-5000)");
+REXCVAR_DEFINE_DOUBLE(pd_dart_blur_time, 8.0, "PerfectDark",
+                      "Charge Dart Rifle: how long a blur of 5000 takes to fade, seconds (a smaller one fades sooner)");
 REXCVAR_DEFINE_INT32(pd_dart_stun_mode, 1, "PerfectDark",
                      "Charge Dart Rifle: what a stunned player can do: 0 nothing, 1 look around slowly, 2 look and fire");
 REXCVAR_DEFINE_INT32(pd_dart_stun_view, 40, "PerfectDark", "Charge Dart Rifle: how fast a stunned player turns, %");
@@ -9651,6 +9654,7 @@ REXCVAR_DEFINE_DOUBLE(pd_dart_coil_ramp, 3.0, "PerfectDark", "Shock Coil: how lo
 REXCVAR_DEFINE_INT32(pd_dart_coil_leech, 50, "PerfectDark", "Shock Coil: the shield its owner gets, % of the damage");
 REXCVAR_DEFINE_DOUBLE(pd_dart_coil_shield, 4.0, "PerfectDark", "Shock Coil: the most shield it gives (8 = a full one)");
 REXCVAR_DEFINE_INT32(pd_dart_coil_ticks_cell, 2, "PerfectDark", "Shock Coil: how many times it hurts for one cell");
+REXCVAR_DEFINE_INT32(pd_dart_coil_blur, 200, "PerfectDark", "Shock Coil: how much more each hit blurs the victim's view (0-5000)");
 REXCVAR_DEFINE_INT32(pd_dart_fire_rate, 100, "PerfectDark", "Charge Dart Rifle: how soon it fires again, %");
 REXCVAR_DEFINE_INT32(pd_dart_clip, 12, "PerfectDark", "Charge Dart Rifle: its clip, cells");
 REXCVAR_DEFINE_INT32(pd_dart_max_ammo, 48, "PerfectDark", "Charge Dart Rifle: the most cells a player carries, the clip's included");
@@ -9678,6 +9682,8 @@ pd::dart::Rules PdDartOwnRules() {
   DART_READ(r.poison_ticks, pd_dart_poison_ticks, 0, 60);
   DART_READ(r.poison_damage, pd_dart_poison_damage, 0.0, 50.0);
   DART_READ(r.damage, pd_dart_damage, 0.0, 100.0);
+  DART_READ(r.blur, pd_dart_blur, 0, 5000);
+  r.blur_time = number(REXCVAR_GET(pd_dart_blur_time), 0.5, 60.0);
   r.stun_mode = std::clamp(REXCVAR_GET(pd_dart_stun_mode), 0, 2);
   r.stun_view = std::clamp(REXCVAR_GET(pd_dart_stun_view), 0, 100);
   r.immunity = number(REXCVAR_GET(pd_dart_immunity), 0.0, 60.0);
@@ -9702,6 +9708,7 @@ pd::dart::Rules PdDartOwnRules() {
   r.coil_leech = std::clamp(REXCVAR_GET(pd_dart_coil_leech), 0, 200);
   r.coil_shield = number(REXCVAR_GET(pd_dart_coil_shield), 0.0, 8.0);
   r.coil_ticks_cell = std::clamp(REXCVAR_GET(pd_dart_coil_ticks_cell), 1, 100);
+  r.coil_blur = std::clamp(REXCVAR_GET(pd_dart_coil_blur), 0, 5000);
   r.fire_rate = std::clamp(REXCVAR_GET(pd_dart_fire_rate), 10, 1000);
   r.clip = std::clamp(REXCVAR_GET(pd_dart_clip), 1, 100);
   r.carry_most = std::max(r.clip, std::clamp(REXCVAR_GET(pd_dart_max_ammo), 1, 1000));
@@ -9711,9 +9718,10 @@ pd::dart::Rules PdDartOwnRules() {
 }
 void PdDartLogRules(const char* who, const pd::dart::Rules& r) {
   for (int i = 0; i < pd::dart::kLevels; ++i) {
-    REXLOG_INFO("[dart] {}: level {}: {:.2f} s, {} cells, stun {:.2f} s, poison {} x {:.2f}, damage {:.2f}", who, i + 1,
-                r.charge[i], r.cells[i], r.stun[i], r.poison_ticks[i], r.poison_damage[i], r.damage[i]);
+    REXLOG_INFO("[dart] {}: level {}: {:.2f} s, {} cells, stun {:.2f} s, poison {} x {:.2f}, damage {:.2f}, blur {}", who, i + 1,
+                r.charge[i], r.cells[i], r.stun[i], r.poison_ticks[i], r.poison_damage[i], r.damage[i], r.blur[i]);
   }
+  REXLOG_INFO("[dart] {}: a blur of 5000 lasts {:.2f} s, a coil's tick blurs {}", who, r.blur_time, r.coil_blur);
   REXLOG_INFO("[dart] {}: stun mode {}, view {}%, immunity {:.2f} s; short circuit {}+: shield {:.2f}, cloak {}, static "
               "{:.2f} s; arc {}+, {} units; burst {}+, {} units, self {}", who, r.stun_mode, r.stun_view, r.immunity,
               r.short_level, r.short_shield, r.short_cloak, r.short_static, r.arc_level, r.arc_range, r.burst_level,
@@ -10056,6 +10064,7 @@ void PdDartHandle(PPCContext& ctx, uint8_t* base, const pd::dart::Message& m) {
     if (da::g_rules.poison_ticks[i] > 0) {
       da::g_poisons[m.who] = {da::g_rules.poison_ticks[i], 60.0f, da::g_rules.poison_damage[i], m.owner};
     }
+    if (PdGeminiNumber(base, m.who) == 0) da::AddBlur(da::g_rules.blur[i]);
     PdDartHit(ctx, base, m.who, da::g_rules.damage[i], m.owner);
   }
 }
@@ -10083,6 +10092,7 @@ void PdDartAilments(PPCContext& ctx, uint8_t* base, float dt60) {
     it = p.ticks <= 0 ? da::g_poisons.erase(it) : std::next(it);
   }
   // This PC's player.
+  da::BlurFrame(base, PdPhantomAlive(base, 0) ? PdGeminiChr(base, PdGeminiName(base, 0)) : 0, dt60);
   const auto mine = da::g_stuns.find(PdGeminiName(base, 0));
   const bool stunned = mine != da::g_stuns.end() && mine->second.left60 > 0.0f;
   da::g_me_stunned = stunned;
@@ -10120,12 +10130,14 @@ void PdDartCoilHurt(PPCContext& ctx, uint8_t* base, uint32_t chr, float damage, 
 }  // namespace
 // A hit on this PC's player, just before the game adds its push (0x821276EC; the push is a vector
 // at 88(sp)): a coil's ticks don't push, or five a second would carry the target out of the beam.
+// They blur the view a little instead.
 void PdDartNoPush(uint8_t* base, uint32_t sp, int attacker) {
   if (attacker < 0) return;
   const auto coil = pd::dart::g_coils.find(PdGeminiName(base, attacker));
   if (coil == pd::dart::g_coils.end() || coil->second != PdGeminiName(base, 0)) return;
   pd::player::StoreF32(base, sp + 88, 0.0f);
   pd::player::StoreF32(base, sp + 96, 0.0f);
+  pd::dart::AddBlur(pd::dart::g_rules.coil_blur);
 }
 namespace {
 

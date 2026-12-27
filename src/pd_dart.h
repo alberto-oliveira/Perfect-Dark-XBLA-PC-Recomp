@@ -71,6 +71,8 @@ struct Rules {
   int poison_ticks[kLevels] = {0, 3, 5, 6, 0};              // one a second
   float poison_damage[kLevels] = {0.0f, 0.25f, 0.3f, 0.3f, 0.0f};  // each tick's
   float damage[kLevels] = {0.0f, 0.0f, 0.0f, 3.0f, 100.0f};  // full health = 8; kKills or more kills
+  int blur[kLevels] = {0, 0, 2000, 4000, 0};  // the victim's blurred view (the game's own amount, up to 5000)
+  float blur_time = 8.0f;   // a blur of 5000 is gone after this long, seconds; a smaller one sooner
   // The stun: 0 = the victim can do nothing, 1 = look around, slowly, 2 = look and fire.
   int stun_mode = kStunLook;
   int stun_view = 40;       // how fast they turn, %
@@ -98,6 +100,7 @@ struct Rules {
   int coil_leech = 50;          // the shield its owner gets, % of the damage
   float coil_shield = 4.0f;     // up to this much shield
   int coil_ticks_cell = 2;      // ticks a cell lasts
+  int coil_blur = 200;          // each tick blurs the victim's view this much more
   // The gun.
   int fire_rate = 100;    // %
   int clip = 12;          // cells
@@ -117,20 +120,21 @@ inline void EachValue(R& r, F f) {
     f(r.poison_ticks[i], 1);
     f(r.poison_damage[i], 100);
     f(r.damage[i], 100);
+    f(r.blur[i], 1);
   }
-  f(r.stun_mode, 1), f(r.stun_view, 1), f(r.immunity, 100);
+  f(r.stun_mode, 1), f(r.stun_view, 1), f(r.immunity, 100), f(r.blur_time, 100);
   f(r.short_level, 1), f(r.short_shield, 100), f(r.short_cloak, 1), f(r.short_static, 100);
   f(r.arc_level, 1), f(r.arc_range, 1);
   f(r.burst_level, 1), f(r.burst_range, 1), f(r.burst_self, 1);
   f(r.coil_range, 1), f(r.coil_angle, 1), f(r.coil_break_range, 1), f(r.coil_break_angle, 1);
   f(r.coil_break_wall, 100), f(r.coil_rate, 1), f(r.coil_start, 100), f(r.coil_end, 100);
-  f(r.coil_ramp, 100), f(r.coil_leech, 1), f(r.coil_shield, 100), f(r.coil_ticks_cell, 1);
+  f(r.coil_ramp, 100), f(r.coil_leech, 1), f(r.coil_shield, 100), f(r.coil_ticks_cell, 1), f(r.coil_blur, 1);
   f(r.fire_rate, 1), f(r.clip, 1), f(r.carry_most, 1), f(r.pickup_cells, 1);
 }
 
 // The host blob: [version], then a u16 (big-endian) for each value.
 constexpr uint32_t kBlobKey = 0x44415254;  // "DART"
-constexpr uint8_t kBlobVersion = 1;
+constexpr uint8_t kBlobVersion = 2;
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
   std::vector<uint8_t> blob{kBlobVersion};
   EachValue(r, [&](const auto& v, int parts) {
@@ -342,6 +346,31 @@ inline std::atomic<uint32_t> g_hud_charge_colour{0xFFFFFF};
 inline bool HoldsFire() { return g_me_stunned && g_rules.stun_mode != kStunFire; }
 inline float g_static60 = 0.0f;  // static left on this PC's screen
 
+// ---- The blurred view (this PC's player) ----------------------------------------------------
+// The game blurs a player's view by an amount in their character, chr+728 (the Tranquilizer's).
+// It only lets it fall by 60 a second, so a big one would last over a minute: the rifle's part is
+// counted here, falls at its own pace, and is added to whatever other weapons put there.
+constexpr uint32_t kChrBlur = 728;  // s16
+constexpr float kBlurMost = 4900.0f;  // at 5000 the next Tranquilizer hit kills
+inline float g_blur = 0.0f;         // the rifle's part now
+inline int g_blur_written = 0;      // ... and what of it is in the character
+
+inline void AddBlur(int amount) { g_blur = std::min(g_blur + float(amount), kBlurMost); }
+
+// Each frame. `chr` = the player's character, 0 while they are dead (the game clears the blur).
+inline void BlurFrame(uint8_t* base, uint32_t chr, float dt60) {
+  if (!chr) {
+    g_blur = 0.0f;
+    g_blur_written = 0;
+    return;
+  }
+  if (g_blur <= 0.0f && g_blur_written == 0) return;
+  const int others = std::max(0, int(pl::LoadS16(base, chr + kChrBlur)) - g_blur_written);
+  g_blur_written = std::clamp(int(g_blur), 0, std::max(0, int(kBlurMost) - others));
+  pl::StoreS16(base, chr + kChrBlur, int16_t(others + g_blur_written));
+  g_blur = std::max(0.0f, g_blur - 5000.0f / (g_rules.blur_time * 60.0f) * dt60);
+}
+
 // The walk's input (r3 of bwalk_apply_move_data sub_821044B8, struct movedata), all s32: the
 // digital steps, the sticks, and how many weapons to switch by. At zero the game does everything
 // else as ever, so a player stunned in the air still falls.
@@ -519,6 +548,8 @@ inline void Reset() {
   g_rings.clear();
   g_charging.clear();
   g_static60 = 0.0f;
+  g_blur = 0.0f;
+  g_blur_written = 0;
 }
 
 }  // namespace pd::dart
