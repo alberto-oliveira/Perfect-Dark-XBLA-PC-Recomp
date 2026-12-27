@@ -3825,9 +3825,12 @@ void PdSlowBotsTick(PPCContext& ctx, uint8_t* base) {
     if (st.rewind_due) {  // rewind: back where it was
       st.rewind_due = false;
       slow::Place p;
-      if (b.history.Ago(int(slow::g_rules.rewind * 60.0f), &p)) {
+      // (Into a room with a floor under it, or it would fall for ever: see PdSwapMoveBot.)
+      const bool known = b.history.Ago(int(slow::g_rules.rewind * 60.0f), &p);
+      const TestGround ground = known ? TestFindGround(ctx, base, {p.x, p.y, p.z}, p.room, 0) : TestGround{};
+      if (ground.room > 0) {
         pl::StoreVec(base, scratch, {p.x, p.y, p.z});
-        pl::StoreS16(base, scratch + 16, p.room);
+        pl::StoreS16(base, scratch + 16, ground.room);
         pl::StoreS16(base, scratch + 18, -1);
         pl::StoreU32(base, chr + kChrHidden, pl::LoadU32(base, chr + kChrHidden) | kChrWarpOnScreen);
         PPCContext call = ctx;
@@ -5078,8 +5081,15 @@ bool PdSwapPlaceOf(const uint8_t* base, int n, pd::player::Vec* pos, int16_t* ro
 
 // The host moves a simulant to `pos` (in `room`), facing `theta` degrees, with the game's
 // chr_move_to_pos (as Chronos's rewind of a simulant: PdSlowBotsTick).
+// It looks for the floor only in the rooms it is given, and with none there the simulant falls out
+// of the level for ever (a mine on a wall can be in another room than the floor beside it). So the
+// room passed is one that has a floor under `pos`; with none at all, the simulant stays put (false).
 bool PdSwapMoveBot(PPCContext& ctx, uint8_t* base, uint32_t chr, const pd::player::Vec& pos, int16_t room, float theta) {
   namespace pl = pd::player;
+  const TestGround ground = TestFindGround(ctx, base, pos, room, 0);
+  if (ground.room <= 0) return false;
+  if (ground.room != room) REXLOG_INFO("[swap] no floor in room {}: room {} has it, at {:.0f}", room, ground.room, ground.ground);
+  room = ground.room;
   const uint32_t scratch = ctx.r1.u32 - 0x400;  // below the game's stack
   pl::StoreVec(base, scratch, pos);
   pl::StoreS16(base, scratch + 16, room);
@@ -5505,6 +5515,8 @@ void PdSwapPlayerTick(PPCContext& ctx, uint8_t* base) {
                             t.to_room, theta);
     }
     swap::Mine* m = swap::FindMine(t.mine);
+    // A simulant with no floor there: its mine blows up, as one with no room near it.
+    if (!moved && t.who != 0 && m) swap::g_blocked_mines.push_back(m->obj);
     REXLOG_INFO("[swap] teleport of {}: {} from ({:.0f}, {:.0f}, {:.0f}) to ({:.0f}, {:.0f}, {:.0f})",
                 PdSwapName(base, t.who), moved ? "done" : "FAILED", b.at.x, b.at.y, b.at.z, t.to.x, t.to.y, t.to.z);
     if (moved && t.who == 0) {  // the guard watches this PC's player for 2 s (PdSwapGuardTick)
