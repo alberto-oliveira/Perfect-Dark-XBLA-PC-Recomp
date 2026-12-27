@@ -61,12 +61,22 @@ not fixed: each fix gets its own branch. How sure each one is:
 - **What happens:** two of three simulants pushed against one spot for over a minute, to the end of the match:
   at (1240, -946, -8400), from about 50 s in, and at (2185, -355, -11785), from about 25 s in. The third one kept
   to one room. Session 20261227-015611, chain-02, match 3.
+- **Again:** another session (20261227-023552, match 4) had a simulant stuck at (1231, -1343, -8420), the first
+  spot's x and z on a lower floor. So the spot is worth a visit.
 - **Why:** not looked into. Doors, or a waypoint link they can't walk, are the likely ones: the arena is built from the
   solo mission. The autopilots, on the same waypoints but pressing Use at doors, weren't stuck.
 
-## Not bugs of the mods, but worth knowing
+## 7. The renderer's memory grows with every match, a lot on Area 51 (explained)
 
-- **Memory grows for a while:** a copy goes from 1.23 GB to 1.4-1.6 GB over six matches, in steps of 66 MB. It is the
-  renderer's vertex pool ("PDNATIVE pools" in the log), which keeps its chunks for later: most of it is free after a
-  match. See the long chain below for where it ends.
+- **What happens:** a copy starts at 1.23 GB and is at 1.4-1.6 GB after six matches. Two matches in a row on
+  Area 51 with one simulant took the host from 1.3 to 2.3 GB (session 20261227-022703, matches 3 and 4), and it
+  never goes down again. That is video memory: a friend's 4 GB card could run out in a long evening.
+- **Why:** the vertex pool (`pool_alloc_impl` in `pd_native_gpu.cpp`, "PDNATIVE pools" in the log) keeps freed blocks
+  in one list per size, and never joins or splits them. After the second Area 51 match it had 32 chunks of 32 MB, with
+  1012 MB of them free. New geometry of another size still asked for new chunks.
+- **Possible fixes:** give the chunks back when a match ends (nothing is in use then), or take a larger free block
+  before making a chunk. Note that this is the port's own renderer, not one of the mods.
+
+## Not bugs, but worth knowing
+
 - **Warehouse:** the autopilot can't get from (566, 550, 1330) up to (195, 640, 951). It gives up and goes elsewhere.

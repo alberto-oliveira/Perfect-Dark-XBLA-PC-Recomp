@@ -162,3 +162,18 @@ New test-pipe commands: `auto on|off`, `auto goal ...`, `auto weapon <n>`, `auto
 - The Arclight simulant leak is already known. Matches with simulants will probably show it again: the report lists it as known, not as new.
 - With 8 simulants, three copies on one PC may run slowly for that reason alone. Frame times are compared with a regular-guns match with 8 simulants, not with an empty one.
 - The three-copy sessions also cover the pending check of the Charge Dart Rifle, Warden, PSG and Arclight MKII with a third PC watching.
+
+## Results (2026-12-27)
+
+What was built follows the plan, with these differences:
+
+- The sessions are run by `tools/freeplay/run.py` (Python), and the scripts for the copies are written for each
+  session by `make_session.py`. The two fixed scenarios are `free-play` (to watch) and `free-play-handson`.
+- Everything is recorded four times a second, so there is no separate "last 30 seconds".
+- A pilot left with its fists for a second gets one of its own weapons back, with ammo. Without this a third of
+  a match was boxing.
+- `run.py` saves the copies' settings files with each session, and plays about one match in ten twice in a row.
+- Not as planned: the walking test was not 10 minutes per arena. Every arena was walked during the sessions instead;
+  the report's table "Arena (stage)" shows how it went.
+
+The bugs are in `docs/research/free-play-findings.md`.

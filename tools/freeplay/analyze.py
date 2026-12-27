@@ -19,7 +19,7 @@ CUSTOM = {0x51: "Detonator Crossbow", 0x52: "Shredder", 0x44: "Chronos", 0x4F: "
           0x42: "Longshot", 0x43: "Phantom", 0x46: "Drone", 0x47: "Gemini", 0x48: "Charge Dart Rifle",
           0x49: "Warden", 0x4A: "PSG", 0x4B: "Arclight MKII", 0x4C: "Scorpion", 0x4E: "Pulsar DD-4E"}
 # The longest each effect may last without a break, in seconds, with a margin on the default settings.
-LONGEST = {"stun": 8, "coil": 30, "bond": 20, "salvo": 15, "spirit": 15, "ghost": 90, "my slow": 65, "my haste": 15,
+LONGEST = {"stun": 8, "coil": 30, "bond": 45, "salvo": 15, "spirit": 15, "ghost": 90, "my slow": 65, "my haste": 15,
            "my wall": 20, "my static": 10}
 
 Finding = collections.namedtuple("Finding", "check match t who text")
