@@ -474,10 +474,19 @@ def islands(mesh):
 
 
 def unwrap(low):
+    """Faces with the attribute 'mapped' keep the texture coordinates they were made with (hydra_model.py)."""
     select(list(low.values()))
     bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.object.mode_set(mode='OBJECT')
+    for o in low.values():
+        mapped = o.data.attributes.get('mapped')
+        if mapped:
+            for p in o.data.polygons: p.select = not mapped.data[p.index].value
+    bpy.context.tool_settings.mesh_select_mode = (False, False, True)     # by face, or all of them end up selected
+    bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.uv.smart_project(angle_limit=math.radians(50), island_margin=0.005, area_weight=0.2, scale_to_bounds=False)
+    bpy.ops.mesh.select_all(action='SELECT')
     bpy.ops.uv.select_all(action='SELECT')
     bpy.ops.uv.average_islands_scale()
     bpy.ops.object.mode_set(mode='OBJECT')

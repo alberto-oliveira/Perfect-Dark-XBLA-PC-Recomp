@@ -1,0 +1,19 @@
+# Scenario "hydra-owner", client: the one who is marked.
+cvar pd_temp_hydra_log true
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+tp 220 2050 1440 90
+wait 500
+face Zqhost
+signal placed-{copy}
+waitsignal orb 1 60
+wait 300
+shot orb-seen-1
+wait 150
+shot orb-seen-2
+wait 150
+shot orb-seen-3
+waitsignal done 1 90
+log hydra-owner client: END

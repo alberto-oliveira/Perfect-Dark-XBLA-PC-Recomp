@@ -15,10 +15,10 @@ clone). Snapshot of 2026-12-24, `dev` at 14f52d3 (PRs #44 and #45).
 
 | Item | State | Next action |
 |---|---|---|
-| `dev` | Everything merged, up to the Charge Dart Rifle (PR #48), the weapon visuals (PR #49), the Warden (PR #50), the PSG (PR #51), the Arclight MKII ("Thunder Fence" in the code, PR #52), the Scorpion (PR #54), the Pulsar DD-4E (PR #55), the custom ammo crates and their respawn fix (PRs #56, #57) and the Charge Dart Rifle's charge text and blur (PR #58). Their model files aren't in git: copy them, or run the `tools/models/make_*.py` scripts | Ask the user what is next (ideas in section 10); new mods branch from `dev` |
+| `dev` | Everything merged, up to the Charge Dart Rifle (PR #48), the weapon visuals (PR #49), the Warden (PR #50), the PSG (PR #51), the Arclight MKII ("Thunder Fence" in the code, PR #52), the Scorpion (PR #54), the Pulsar DD-4E (PR #55), the custom ammo crates and their respawn fix (PRs #56, #57), the Charge Dart Rifle's charge text and blur (PR #58), the small glitches (PR #59) and the Hydra (its PR from the branch `hydra`). Their model files aren't in git: copy them, or run the `tools/models/make_*.py` scripts | Ask the user what is next (ideas in section 10); new mods branch from `dev` |
 | Tower map (branch `tower`, 11 commits not in `dev`) | Parked by the user, playable. Holds fixes to the map tools that `dev` lacks (section 9, Maps) | Only if the user resumes it |
 | Remote Turret (branch `remote-turret`, 7 commits not in `dev`) | On hold: engine limits on sloped surfaces | Only if the user resumes it |
-| Friends release | `0.9.1-mods.5` sent 2026-12-23. It lacks Gemini, the Shredder (it still has the Carom LX), the Charge Dart Rifle, the Warden, the PSG, the Arclight MKII, the Scorpion, the Pulsar DD-4E, the new looks of Chronos, the Stalker and the Phantom, and the texture fix 82b76a7 (custom textures drawn 8-16 rows off). It also has a crash of the joined PCs when a match with simulants is left, fixed with the Scorpion (`IsProp` in `pd_chr.h`) | Next release: `docs/friends-release-runbook.md` |
+| Friends release | `0.9.1-mods.5` sent 2026-12-23. It lacks Gemini, the Shredder (it still has the Carom LX), the Charge Dart Rifle, the Warden, the PSG, the Arclight MKII, the Scorpion, the Pulsar DD-4E, the Hydra, the new looks of Chronos, the Stalker and the Phantom, and the texture fix 82b76a7 (custom textures drawn 8-16 rows off). It also has a crash of the joined PCs when a match with simulants is left, fixed with the Scorpion (`IsProp` in `pd_chr.h`) | Next release: `docs/friends-release-runbook.md` |
 
 ## 2. Setting up another machine
 
@@ -169,20 +169,21 @@ Script traps: `btn y` next weapon, `btn b` previous, `btn rb` switches function 
 | 0x49 | Warden (in the code: Riposte) | 57 | 16 K7 Avenger | 4CEF | 2C4-2C7 | 0x1B9 | D88-D89 | RIPO |
 | 0x4A | PSG | 58 | 8 DY357 (body: 20 Reaper) | 4CC8 | 2C8-2CB | 0x1BA | D8C-D8F | PSGN |
 | 0x4B | Arclight MKII (in the code: Thunder Fence) | 59 | 8 DY357 (body: 23 Devastator) | 4CCC | 2CC-2CF | 0x1A8 | D90-D91 | FENC |
-| 0x4C | Scorpion | 60 | 8 DY357 (body: 24 Rocket Launcher) | 4CD0 | 2B0-2B3 | 0x1B0 | D92-D93 (kept: up to D97) | SCRP |
+| 0x4C | Scorpion | 60 | 8 DY357 (body: 24 Rocket Launcher) | 4CD0 | 2B0-2B3 | 0x1B0 | D92-D93 (free: D95-D97, D9D) | SCRP |
 | 0x4E | Pulsar DD-4E | 61 | 8 DY357 (body: 13 RC-P120) | 4CC4 | 2B4-2B7 | 0x1A7 | D98-D9C, D9E-D9F | PLSR |
-| 0x45 | Wraith Hands (not offered) | 62 | 26 knife | 4CDD | 295-298 | 0x1A2 | with the Phantom's | - |
+| 0x4D | Hydra | 62 | 8 DY357 (body: 12 Callisto) | 4CC0 | 2B8-2BB | 0x1AB | D94 | HYDR |
+| 0x45 | Wraith Hands (not offered) | 63 | 26 knife | 4CDD | 295-298 | 0x1A2 | with the Phantom's | - |
 
-- **Function bits:** the last free one is **shared** (`kSharedFuncBitWeapon`, `PdSharedBitTick`), used by the PSG, the Arclight MKII, the Scorpion and the Pulsar. Every new weapon joins it with `true` at that place of its `kList` row.
+- **Function bits:** the last free one is **shared** (`kSharedFuncBitWeapon`, `PdSharedBitTick`), used by the PSG, the Arclight MKII, the Scorpion, the Pulsar and the Hydra. Every new weapon joins it with `true` at that place of its `kList` row.
 - **Faces**: slot i uses files 2A0+2i / 2A1+2i and texture D20+i; slots 0-3 are taken. **Conflict:** slots 4 and 5 are the Shredder's files 2A8-2AB, and slots 4 and up run into its textures. Move one of them before adding a fifth face.
 - **Outfits**: slot i uses files 2D0+2i, 2D1+2i, hands 2F0+2i, 2F1+2i, textures from D40; slots 0-3 are taken.
 - **The Carom LX's old files** (277-27A, textures D02-D04) still sit in override folders and in mods.5: don't reuse them yet.
 - **Remote Turret** (branch only): files 27B-27E, textures D05-D06, and the sniper's number and model.
 - **Resident textures can't be taken over**: D42, D72, D74, DA0-DA5, DB7-E9C (between D00 and FFF).
-- **Function and other texts taken**: 4C8A-4C90, 4CC4-4CD3, 4CDA, 4CDB, 4CDF, 4CE0, 4CE7, 4CEA-4CEE, 4CF3-4CF6. (4CE8 is "Boost", which looks like the Combat Boost's: leave it.)
-- **Ammo types taken**: 0x10 Scorpion, 0x11 Chronos, 0x19 Pulsar, 0x1A Charge Dart Rifle, 0x1B PSG, 0x1C Gemini, 0x1D Drone, 0x1E Thunder Fence, 0x1F Swap Mine. A crate has slots for types 1-19 only; a weapon with another type gets crates with `kCrateAsPickup` in its table entry (`src/pd_weapons.h`, `docs/plans/custom-ammo-crates.md`).
+- **Function and other texts taken**: 4C8A-4C90, 4CC0-4CD3, 4CDA, 4CDB, 4CDF, 4CE0, 4CE7, 4CEA-4CEE, 4CF3-4CF6. (4CE8 is "Boost", which looks like the Combat Boost's: leave it.)
+- **Ammo types taken**: 0x10 Scorpion, 0x11 Chronos, 0x18 Hydra, 0x19 Pulsar, 0x1A Charge Dart Rifle, 0x1B PSG, 0x1C Gemini, 0x1D Drone, 0x1E Thunder Fence, 0x1F Swap Mine. A crate has slots for types 1-19 only; a weapon with another type gets crates with `kCrateAsPickup` in its table entry (`src/pd_weapons.h`, `docs/plans/custom-ammo-crates.md`).
 - **Other blob keys**: WEAP, HCAP, STGE, MAPS, GUNM, SIMN, ATMO.
-- **Message channels** (`pd_net_msg.h`): 1-6 kept for the parked mechanics, 7 Drone, 8 Gemini, 9 Shredder, 10 Charge Dart Rifle, 11 Riposte, 12 PSG, 13 Thunder Fence, 14 Scorpion, 15 Pulsar.
+- **Message channels** (`pd_net_msg.h`): 1-6 kept for the parked mechanics, 7 Drone, 8 Gemini, 9 Shredder, 10 Charge Dart Rifle, 11 Riposte, 12 PSG, 13 Thunder Fence, 14 Scorpion, 15 Pulsar, 16 Hydra.
 - **Rows of the game's explosion table taken**: 15 Pulsar, 19 Scorpion, 20 Detonator.
 - **Map slots**: Atrium stage 0x3A, Spires 0x3E; free: 0x3F, 0x40, 0x46, 0x48-0x4B. Don't use 0x24, 0x2B, 0x36, 0x4C.
 - **Keys**: F3 menu dump (dev), F8 mod menu, F9 arena modifiers, F12 screenshot, K held = give up, P in a Character dialog = pick a face donor.
@@ -199,7 +200,7 @@ All merged into `dev`. "Bank" = its debug code is in `tools/debug-bank/`.
 | Handicaps (#2, #17) | per player, online, 25-step sliders; optional N64 poison | `pd_handicap.h`; bank |
 | Solo stages (#3, #36) | Villa, Chicago, Area 51, Carrington Institute as arenas (built from the solo setup) | `pd_stages.h`, `pd_stage_layouts.h` |
 | Test pipeline (#4) | scripted copies | `tools/test-scripts/` |
-| Detonator Crossbow (#5), Carom LX (#7, #9; replaced by the Shredder, #45), Chronos (#11), Chameleon (#12), Swap Mine (#20), Longshot (#22), Phantom (#35), Drone (#39), Gemini (#43), Shredder (#45), Charge Dart Rifle (#48), Warden (`pd_riposte.h`), PSG, Arclight MKII (`pd_fence.h`), Scorpion, Pulsar DD-4E (`pd_pulsar.h`) | custom weapons | own header each; `docs/research/custom-weapons.md`; plans for the last eight. New looks for Chronos, the Chameleon (now the Stalker) and the Phantom: `docs/plans/weapon-visuals.md` |
+| Detonator Crossbow (#5), Carom LX (#7, #9; replaced by the Shredder, #45), Chronos (#11), Chameleon (#12), Swap Mine (#20), Longshot (#22), Phantom (#35), Drone (#39), Gemini (#43), Shredder (#45), Charge Dart Rifle (#48), Warden (`pd_riposte.h`), PSG, Arclight MKII (`pd_fence.h`), Scorpion, Pulsar DD-4E (`pd_pulsar.h`), Hydra | custom weapons | own header each; `docs/research/custom-weapons.md`; plans for the last nine. New looks for Chronos, the Chameleon (now the Stalker) and the Phantom: `docs/plans/weapon-visuals.md` |
 | Custom gun models (#8) | Blender to game, loose files, texture slots | `pd_file_override.h`; `docs/research/gun-models.md`, `tools/models/README.md` |
 | Friends release (#13, #23, #26, #42) | private ZIP, updates off, MODS page | `packaging/`; `docs/friends-release*.md` |
 | Weapon fixes and tuning (#14), simulants use custom guns (#15) | | `pd_weapon_tuning.h`, `pd_chr.h` |
@@ -259,7 +260,7 @@ All merged into `dev`. "Bank" = its debug code is in `tools/debug-bank/`.
 - **Look:** glow on a gun's coloured parts, through N64 display lists as the muzzle flash does. A real muzzle light in the renderer. A strafe animation for simulants.
 - **Bugs known and left:** a Resolution other than 1280x720 crops the picture (upstream bug, wants its own branch). Crates of weapons without ammo are drawn but can't be taken. Simulants stall at Spires' east roof ladder. After losing track, a simulant picks the same target again. A joined PC's Weapons menu shows its own slots, not the host's.
 - **Simulants can get through an Arclight MKII beam** (seen once): cause and what to try in `docs/plans/thunder-fence.md`.
-- **Never tested:** a third PC watching the Charge Dart Rifle, the Warden, the PSG or the Arclight MKII; a Scorpion salvo at three different targets, or with a teammate in its cone; the Pulsar's Proximity orbs in a team game; Vulkan with the mods; ambient occlusion at Render Scale 2.
+- **Never tested:** the list for every mod is `docs/pending-tests.md`. The user wants to do those tests later.
 - **A clip as large as all the ammo a player carries** leaves the PSG, the Arclight MKII and the Scorpion without spares (only when raised in F8). The Pulsar has the fix: `SpareMost` in `pd_pulsar.h`.
 - **Gemini's defaults** (bond 15 s, mark 12 s, Self-Bind 10 s): the user will tune them. Leave them.
 - **Mods platform** (splitting the code into `core` + one folder per mod): studied, parked by the user. Conclusion: do it in the source tree, not as DLL plugins. The study is an untracked file on the main PC.

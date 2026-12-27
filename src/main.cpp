@@ -17,6 +17,7 @@
 #include "pd_fence.h"           // the Thunder Fence
 #include "pd_scorpion.h"        // the Scorpion
 #include "pd_pulsar.h"          // the orb launcher
+#include "pd_hydra.h"           // the Hydra
 #include "pd_slow.h"            // the Slow Gun
 #include "pd_chameleon.h"       // the Chameleon
 #include "pd_swap.h"            // the Swap Mine
@@ -2469,6 +2470,32 @@ struct ShredQuad {
   float s[4], t[4];
 };
 
+// Whether this frame still has room for `quads` more. The game keeps two buffers a frame, one for corners and
+// matrices, one for the drawing commands, and never looks whether they are full: what doesn't fit is written
+// over whatever lies behind them, and the game crashes. The last part of each stays free for the game itself.
+bool DrawRoomFor(const uint8_t* base, uint32_t gdl, size_t quads) {
+  namespace pl = pd::player;
+  constexpr uint32_t kUsed = 0x8262BF8C;      // the next free place for corners and matrices
+  constexpr uint32_t kActive = 0x8262BF88;    // u8: which of the two frames' buffers is in use
+  constexpr uint32_t kCorners = 0x8262BF94;   // where the first and the second one start, and the second one's end
+  constexpr uint32_t kCommands = 0x8262BFA0;  // the same for the commands
+  const uint32_t active = base[kActive] & 1;
+  const auto fits = [&](uint32_t table, uint32_t at, uint32_t bytes) {
+    const uint32_t start = pl::LoadU32(base, table + active * 4), end = pl::LoadU32(base, table + active * 4 + 4);
+    if (at < start || at >= end) return true;  // a list of the game's that lies elsewhere
+    return at + bytes < end - (end - start) / 5;
+  };
+  const uint32_t n = uint32_t(quads);
+  if (fits(kCorners, pl::LoadU32(base, kUsed), n * 48 + 256) && fits(kCommands, gdl, n * 8 + 512)) return true;
+  static bool told = false;
+  if (!std::exchange(told, true)) {
+    REXLOG_WARN("[draw] no room left in this frame for {} quads: corners {:08X} of {:08X}-{:08X}, commands {:08X} of {:08X}-{:08X}", n,
+                pl::LoadU32(base, kUsed), pl::LoadU32(base, kCorners + active * 4), pl::LoadU32(base, kCorners + active * 4 + 4), gdl,
+                pl::LoadU32(base, kCommands + active * 4), pl::LoadU32(base, kCommands + active * 4 + 4));
+  }
+  return false;
+}
+
 // Draws `quads` (all with one texture and one colour) into the display list: what beam_render
 // (sub_82182A30) does for a beam, with corners of our own. `config` = the texture's
 // description (12 bytes: number, width at +4, height at +5). The corners become whole numbers,
@@ -2477,7 +2504,7 @@ struct ShredQuad {
 uint32_t ShredDrawQuads(PPCContext& ctx, uint8_t* base, uint32_t gdl, uint32_t config, uint32_t rgba,
                         const std::vector<ShredQuad>& quads, float steps = 10.0f) {
   namespace pl = pd::player;
-  if (quads.empty()) return gdl;
+  if (quads.empty() || !DrawRoomFor(base, gdl, quads.size())) return gdl;
   const rico::Vec origin = quads[0].corner[0];
   constexpr float kFarthest = 30000.0f;  // of the world's middle (beam_render has the same check)
   if (std::abs(origin.x) > kFarthest || std::abs(origin.y) > kFarthest || std::abs(origin.z) > kFarthest) return gdl;
@@ -2798,6 +2825,7 @@ void PdSwapShotHit(PPCContext& ctx, uint8_t* base);
 void PdDroneShotHit(PPCContext& ctx, uint8_t* base);
 void PdDartShot(PPCContext& ctx, uint8_t* base, uint32_t player, uint32_t hand);
 void PdRiposteShot(PPCContext& ctx, uint8_t* base, uint32_t player, uint32_t hand);
+void PdHydraShot(PPCContext& ctx, uint8_t* base, uint32_t player, uint32_t hand);
 void PdShotCreated(PPCContext& ctx, uint8_t* base) {
   PdSwapShotHit(ctx, base);  // the Swap Mine: a shot at someone else's mine destroys it
   PdDroneShotHit(ctx, base);  // the Drone: a shot at someone else's drone
@@ -2811,6 +2839,10 @@ void PdShotCreated(PPCContext& ctx, uint8_t* base) {
   }
   if (player && base[player + rico::kPlayerWeapon] == pd::riposte::kWeapon) {
     PdRiposteShot(ctx, base, player, player + pd::custom::kPlayerHands + ctx.r31.u32 * pd::custom::kHandSize);
+    return;
+  }
+  if (player && base[player + rico::kPlayerWeapon] == pd::hydra::kWeapon) {
+    PdHydraShot(ctx, base, player, player + pd::custom::kPlayerHands + ctx.r31.u32 * pd::custom::kHandSize);
     return;
   }
   if (!player || base[player + rico::kPlayerWeapon] != pd::shredder::kWeapon) return;
@@ -2830,6 +2862,7 @@ uint32_t PdPsgRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdFenceRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdScorpRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdPulsarRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
+uint32_t PdHydraRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 
 // The player's render (sub_820FC6E0) just after the crossbow bolt trails, before the gun
 // (0x820FC7A4; r3 = the display list): what the custom weapons draw in the world is drawn into
@@ -2845,6 +2878,7 @@ uint32_t PdRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   gdl = PdFenceRender(ctx, base, gdl);
   gdl = PdScorpRender(ctx, base, gdl);
   gdl = PdPulsarRender(ctx, base, gdl);
+  gdl = PdHydraRender(ctx, base, gdl);
   return PdGeminiRender(ctx, base, gdl);
 }
 
@@ -3653,6 +3687,7 @@ void PdFenceNoteBotShot(uint8_t* base, uint32_t chr, const pd::player::Vec& from
 void PdScorpBotShot(PPCContext& ctx, uint8_t* base, uint32_t chr, pd::player::Vec from, pd::player::Vec to);
 void PdPulsarBotShot(PPCContext& ctx, uint8_t* base, uint32_t chr, pd::player::Vec from, pd::player::Vec to);
 void PdPulsarNoteBotShot(const uint8_t* base, uint32_t chr, const pd::player::Vec& from, const pd::player::Vec& to);
+void PdHydraBotShot(PPCContext& ctx, uint8_t* base, uint32_t chr, pd::player::Vec from, pd::player::Vec to);
 void PdBotShot(PPCContext& ctx, uint8_t* base, uint32_t sp, uint32_t chr) {
   namespace pl = pd::player;
   namespace netplay = rex::kernel::xam::netplay;
@@ -3673,6 +3708,10 @@ void PdBotShot(PPCContext& ctx, uint8_t* base, uint32_t sp, uint32_t chr) {
     call.r1.u64 = ctx.r1.u32 - 0x400;
     call.r3.u64 = chr;
     sub_82108B90(call, base);  // chr_uncloak_temporarily
+    return;
+  }
+  if (weapon == pd::hydra::kWeapon && !netplay::IsJoinedSession()) {
+    PdHydraBotShot(ctx, base, chr, pl::LoadVec(base, sp + 152), pl::LoadVec(base, sp + 200));
     return;
   }
   if (weapon == pd::dart::kWeapon && !netplay::IsJoinedSession()) {
@@ -7035,6 +7074,16 @@ void PdCustomInstall(uint8_t* base) {
                              : 0,
                          psg_alloc);
     REXLOG_INFO("[pulsar] functions: Timed {:08X}, Proximity {:08X}", pu::g_func_timed, pu::g_func_proximity);
+    // The Hydra: the Callisto's shot made single, and its cells with the Callisto's reload (pd_hydra.h).
+    namespace hy = pd::hydra;
+    const int hydra_index = pd::custom::IndexOf(hy::kWeapon);
+    hy::InstallFunctions(base, pd::custom::kWeapons, psg_alloc);
+    pd::psg::InstallAmmo(base, pd::custom::kWeapons, hy::kWeapon, hy::kCallisto, hy::kAmmoType,
+                         hydra_index >= 0 && pd::custom::g_entries
+                             ? pd::custom::g_entries + uint32_t(hydra_index) * pd::weapons::kWeaponEntrySize
+                             : 0,
+                         psg_alloc);
+    REXLOG_INFO("[hydra] functions: Chain Shot {:08X}, Hydra Mark {:08X}", hy::g_func_chain, hy::g_func_mark);
   }
   REXLOG_INFO("[shred] functions: Ricochet {:08X}, Scatter {:08X}", pd::shredder::g_func_ricochet,
               pd::shredder::g_func_scatter);
@@ -7075,6 +7124,7 @@ void PdCustomInstall(uint8_t* base) {
   pd::tuning::OwnFunction(base, pd::gemini::kWeapon, 1, alloc);  // Self-Bind
   pd::tuning::OwnFunction(base, pd::shredder::kWeapon, 1, alloc);  // Ricochet
   pd::tuning::OwnFunction(base, pd::dart::kWeapon, 1, alloc);  // Shock Coil
+  pd::tuning::OwnFunction(base, pd::hydra::kWeapon, 1, alloc);  // Hydra Mark
   pd::tuning::OwnFunction(base, pd::sniper::kWeapon, 1, alloc);  // the sniper's Thermal Imager shot
   // The Swap Mine's ammo (now its own copy): a type of its own (pd_swap.h InstallAmmo).
   const int swap_index = pd::custom::IndexOf(pd::swap::kWeapon);
@@ -7112,6 +7162,7 @@ void PdCustomInstall(uint8_t* base) {
     pd::swap::g_ammo_names = pd::psg::AddAmmoName(base, alloc, pd::swap::g_ammo_names, pd::fence::kAmmoType, pd::fence::kTextNodes);
     pd::swap::g_ammo_names = pd::psg::AddAmmoName(base, alloc, pd::swap::g_ammo_names, pd::scorpion::kAmmoType, pd::scorpion::kTextPacks);
     pd::swap::g_ammo_names = pd::psg::AddAmmoName(base, alloc, pd::swap::g_ammo_names, pd::pulsar::kAmmoType, pd::pulsar::kTextOrbs);
+    pd::swap::g_ammo_names = pd::psg::AddAmmoName(base, alloc, pd::swap::g_ammo_names, pd::hydra::kAmmoType, pd::hydra::kTextCells);
   }
   for (int i = 0; i < pd::custom::kCount; ++i) {
     const pd::tuning::Weapon& t = pd::tuning::g_weapons[i];
@@ -7145,6 +7196,7 @@ void PdTuningFrame(uint8_t* base) {
   set(pd::fence::kWeapon, 100, 100, pd::fence::g_rules.clip);  // the same
   set(pd::scorpion::kWeapon, 100, 100, pd::scorpion::g_rules.clip);  // the same
   set(pd::pulsar::kWeapon, 100, 100, pd::pulsar::g_rules.clip);  // the same
+  set(pd::hydra::kWeapon, 100, pd::hydra::FireRate(), pd::hydra::g_rules.clip);  // its damage: ApplyDamage
   if (pd::custom::g_installed) tuning::Apply(base);
 }
 
@@ -10617,14 +10669,15 @@ uint32_t DartChargeBall(PPCContext& ctx, uint8_t* base, uint32_t gdl, uint32_t t
 }  // namespace
 
 // chr_tick_child, once it has posed a character's held gun (0x821088A0): notes where a Charge Dart
-// Rifle's or a Riposte's muzzle is. Like the first-person gun's, its matrix is as the camera sees it, and only good until it is drawn.
+// Rifle's, a Riposte's or a Hydra's muzzle is. Like the first-person gun's, its matrix is as the camera sees it, and only good until it is drawn.
 void PdDartSeenGun(const uint8_t* base, uint32_t chr, uint32_t obj, uint32_t model) {
   namespace da = pd::dart;
   namespace pl = pd::player;
   constexpr uint32_t kObjType = 3, kTypeWeapon = 8, kWeaponNumber = 92, kModelMatrices = 12;
   if (!chr || base[obj + kObjType] != kTypeWeapon) return;
   const bool riposte = base[obj + kWeaponNumber] == pd::riposte::kWeapon;
-  if (base[obj + kWeaponNumber] != da::kWeapon && !riposte) return;
+  const bool hydra = base[obj + kWeaponNumber] == pd::hydra::kWeapon;
+  if (base[obj + kWeaponNumber] != da::kWeapon && !riposte && !hydra) return;
   const uint32_t matrix = pl::LoadU32(base, model + kModelMatrices), player = pl::LoadU32(base, pl::kGVars + 1188);
   if (!matrix || !player) return;
   const rico::Vec x = RicoLoadVec(base, matrix), y = RicoLoadVec(base, matrix + 16), z = RicoLoadVec(base, matrix + 32);
@@ -10634,7 +10687,7 @@ void PdDartSeenGun(const uint8_t* base, uint32_t chr, uint32_t obj, uint32_t mod
     return {at.x, at.y, at.z};
   };
   const uint32_t frame = GuestU32(base, pl::kLevelFrames);
-  da::g_seen_muzzles[chr] = {world(riposte ? pd::riposte::SeenPoint(pd::riposte::kMuzzle) : da::kSeenMuzzle), frame};
+  da::g_seen_muzzles[chr] = {world(riposte ? pd::riposte::SeenPoint(pd::riposte::kMuzzle) : hydra ? pd::hydra::kSeenMuzzle : da::kSeenMuzzle), frame};
   if (!riposte) return;
   pd::riposte::SeenBlades& blades = pd::riposte::g_seen_blades[chr];  // the Riposte: its blades too
   for (int k = 0; k < 4; ++k) blades.at[k] = world(pd::riposte::SeenPoint(pd::riposte::kBladeTips[k]));
@@ -15323,6 +15376,793 @@ uint32_t PdPulsarGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   return gdl;
 }
 
+// ---- The Hydra (pd_hydra.h) -------------------------------------------------------------------------------
+REXCVAR_DEFINE_DOUBLE(pd_hydra_hit, 2.0, "PerfectDark", "Hydra: Chain Shot's own hit (8 = full health)");
+REXCVAR_DEFINE_DOUBLE(pd_hydra_hit_step, 0.5, "PerfectDark", "Hydra: how much more that hit does with each step of the charge");
+REXCVAR_DEFINE_DOUBLE(pd_hydra_hop, 1.5, "PerfectDark", "Hydra: the damage of each hop to another enemy (8 = full health)");
+REXCVAR_DEFINE_INT32(pd_hydra_hops, 2, "PerfectDark", "Hydra: how many times Chain Shot hops without a charge");
+REXCVAR_DEFINE_INT32(pd_hydra_hops_step, 2, "PerfectDark", "Hydra: how many hops more with each step of the charge");
+REXCVAR_DEFINE_INT32(pd_hydra_reach, 500, "PerfectDark", "Hydra: how far Chain Shot hops, units");
+REXCVAR_DEFINE_DOUBLE(pd_hydra_every, 0.12, "PerfectDark", "Hydra: the time between two hops, seconds");
+REXCVAR_DEFINE_DOUBLE(pd_hydra_mark_hit, 1.0, "PerfectDark", "Hydra: the damage of the shot that marks (8 = full health)");
+REXCVAR_DEFINE_DOUBLE(pd_hydra_mark_near, 2.0, "PerfectDark", "Hydra: a mark's chain, to the enemy who came near (8 = full health)");
+REXCVAR_DEFINE_DOUBLE(pd_hydra_mark_bearer, 1.0, "PerfectDark", "Hydra: a mark's chain, to the marked one (8 = full health)");
+REXCVAR_DEFINE_INT32(pd_hydra_mark_chains, 2, "PerfectDark", "Hydra: how many chains a mark holds without a charge");
+REXCVAR_DEFINE_INT32(pd_hydra_mark_step, 1, "PerfectDark", "Hydra: how many chains more with each step of the charge");
+REXCVAR_DEFINE_INT32(pd_hydra_mark_reach, 400, "PerfectDark", "Hydra: a mark strikes another enemy this near, units");
+REXCVAR_DEFINE_DOUBLE(pd_hydra_mark_every, 1.0, "PerfectDark", "Hydra: the time between two chains of a mark, seconds");
+REXCVAR_DEFINE_DOUBLE(pd_hydra_mark_time, 20.0, "PerfectDark", "Hydra: how long a mark lasts, seconds");
+REXCVAR_DEFINE_INT32(pd_hydra_steps, 3, "PerfectDark", "Hydra: how many steps the charge has");
+REXCVAR_DEFINE_DOUBLE(pd_hydra_step_time, 0.6, "PerfectDark", "Hydra: how long the trigger is held for each step, seconds");
+REXCVAR_DEFINE_INT32(pd_hydra_cells, 1, "PerfectDark", "Hydra: how many cells Chain Shot costs without a charge");
+REXCVAR_DEFINE_INT32(pd_hydra_step_cells, 1, "PerfectDark", "Hydra: how many cells more Chain Shot costs with each step");
+REXCVAR_DEFINE_INT32(pd_hydra_mark_cells, 1, "PerfectDark", "Hydra: how many cells Hydra Mark costs without a charge");
+REXCVAR_DEFINE_INT32(pd_hydra_mark_step_cells, 1, "PerfectDark", "Hydra: how many cells more Hydra Mark costs with each step");
+REXCVAR_DEFINE_INT32(pd_hydra_mark_speed, 3000, "PerfectDark", "Hydra: how fast Hydra Mark's orb flies, units a second");
+REXCVAR_DEFINE_BOOL(pd_hydra_mark_owner, true, "PerfectDark", "Hydra: a mark also strikes the player who placed it, when they come near");
+REXCVAR_DEFINE_DOUBLE(pd_hydra_wait, 0.4, "PerfectDark", "Hydra: the time between two shots, seconds");
+REXCVAR_DEFINE_INT32(pd_hydra_clip, 12, "PerfectDark", "Hydra: its clip, cells");
+REXCVAR_DEFINE_INT32(pd_hydra_max_ammo, 48, "PerfectDark", "Hydra: the most cells a player carries, the clip's included");
+REXCVAR_DEFINE_INT32(pd_hydra_pickup_cells, 24, "PerfectDark", "Hydra: cells in a pickup");
+
+namespace {
+bool hydra_hosting = false;
+pd::hydra::Rules hydra_sent;
+uint32_t hydra_poll_frames = 0;
+
+pd::hydra::Rules PdHydraOwnRules() {
+  const auto number = [](double v, double least, double most) { return float(std::clamp(v, least, most)); };
+  pd::hydra::Rules r;
+  r.steps = std::clamp(REXCVAR_GET(pd_hydra_steps), 0, pd::hydra::kStepsMost);
+  r.step_time = number(REXCVAR_GET(pd_hydra_step_time), 0.05, 60.0);
+  r.cells = std::clamp(REXCVAR_GET(pd_hydra_cells), 1, 200);
+  r.step_cells = std::clamp(REXCVAR_GET(pd_hydra_step_cells), 0, 100);
+  r.mark_cells = std::clamp(REXCVAR_GET(pd_hydra_mark_cells), 1, 200);
+  r.mark_step_cells = std::clamp(REXCVAR_GET(pd_hydra_mark_step_cells), 0, 100);
+  r.mark_speed = std::clamp(REXCVAR_GET(pd_hydra_mark_speed), 100, 60000);
+  r.mark_owner = REXCVAR_GET(pd_hydra_mark_owner);
+  r.hit = number(REXCVAR_GET(pd_hydra_hit), 0.0, 500.0);
+  r.hit_step = number(REXCVAR_GET(pd_hydra_hit_step), 0.0, 500.0);
+  r.hop = number(REXCVAR_GET(pd_hydra_hop), 0.0, 500.0);
+  r.hops = std::clamp(REXCVAR_GET(pd_hydra_hops), 0, 100);
+  r.hops_step = std::clamp(REXCVAR_GET(pd_hydra_hops_step), 0, 20);
+  r.reach = std::clamp(REXCVAR_GET(pd_hydra_reach), 1, 20000);
+  r.every = number(REXCVAR_GET(pd_hydra_every), 0.02, 10.0);
+  r.mark_hit = number(REXCVAR_GET(pd_hydra_mark_hit), 0.0, 500.0);
+  r.mark_near = number(REXCVAR_GET(pd_hydra_mark_near), 0.0, 500.0);
+  r.mark_bearer = number(REXCVAR_GET(pd_hydra_mark_bearer), 0.0, 500.0);
+  r.mark_chains = std::clamp(REXCVAR_GET(pd_hydra_mark_chains), 1, 100);
+  r.mark_step = std::clamp(REXCVAR_GET(pd_hydra_mark_step), 0, 20);
+  r.mark_reach = std::clamp(REXCVAR_GET(pd_hydra_mark_reach), 1, 20000);
+  r.mark_every = number(REXCVAR_GET(pd_hydra_mark_every), 0.1, 300.0);
+  r.mark_time = number(REXCVAR_GET(pd_hydra_mark_time), 0.5, 600.0);
+  r.wait = number(REXCVAR_GET(pd_hydra_wait), 0.1, 10.0);
+  r.clip = std::clamp(REXCVAR_GET(pd_hydra_clip), 1, 200);
+  r.carry_most = std::max(r.clip, std::clamp(REXCVAR_GET(pd_hydra_max_ammo), 1, 1000));
+  r.pickup_cells = std::clamp(REXCVAR_GET(pd_hydra_pickup_cells), 1, 1000);
+  return r;
+}
+void PdHydraLogRules(const char* who, const pd::hydra::Rules& r) {
+  REXLOG_INFO("[hydra] {}: hit {:.2f} +{:.2f}, hop {:.2f}, hops {} +{}, reach {}, every {:.2f} s; charge {} x {:.2f} s, {} +{} cells; "
+              "mark hit {:.2f}, near {:.2f}, bearer {:.2f}, chains {} +{}, reach {}, every {:.2f} s, lasts {:.1f} s, {} +{} cells, orb speed {}, {} its shooter; "
+              "wait {:.2f} s, clip {}, carries {}, pickup {}", who, r.hit, r.hit_step, r.hop, r.hops, r.hops_step, r.reach, r.every, r.steps, r.step_time, r.cells, r.step_cells,
+              r.mark_hit, r.mark_near, r.mark_bearer, r.mark_chains, r.mark_step, r.mark_reach, r.mark_every, r.mark_time, r.mark_cells,
+              r.mark_step_cells, r.mark_speed, r.mark_owner ? "strikes" : "spares", r.wait, r.clip,
+              r.carry_most, r.pickup_cells);
+}
+
+// The host sends its rules, a joined PC uses them (as PdPsgRulesFrame).
+void PdHydraRulesFrame() {
+  namespace netplay = rex::kernel::xam::netplay;
+  namespace hy = pd::hydra;
+  const hy::Rules own = PdHydraOwnRules();
+  if (netplay::IsHostingSession()) {
+    if (!hydra_hosting || own != hydra_sent) {
+      const std::vector<uint8_t> blob = hy::EncodeBlob(own);
+      netplay::SetHostBlob(hy::kBlobKey, blob.data(), blob.size());
+      PdHydraLogRules("hosting: rules sent to the joined PCs", own);
+      hydra_hosting = true;
+      hydra_sent = own;
+    }
+    hy::g_rules = own;
+    return;
+  }
+  hydra_hosting = false;
+  if (!netplay::IsJoinedSession()) {
+    hy::g_rules = own;
+    return;
+  }
+  if (++hydra_poll_frames % 30 != 0) return;
+  netplay::HostBlob blob;
+  hy::Rules host;
+  const bool heard = netplay::LatestHostBlob(hy::kBlobKey, &blob) && hy::DecodeBlob(blob.data, &host);
+  if (host != hy::g_rules) PdHydraLogRules(heard ? "joined: the host's rules" : "joined: default rules (nothing heard)", host);
+  hy::g_rules = host;
+}
+
+rico::Vec HydraVec(const pd::player::Vec& v) { return {v.x, v.y, v.z}; }
+}  // namespace
+
+// Each frame (game thread, PdNoteGameFrame): the rules.
+void PdHydraFrame(uint8_t* base) {
+  PdHydraRulesFrame();
+  if (!pd::custom::g_installed) return;
+  pd::hydra::ApplyDamage(base);
+  pd::hydra::ApplyCapacity(base);
+}
+
+// The player's trigger (0x820F4190, after the Pulsar's): held back while it charges, then one press.
+uint32_t PdHydraTrigger(uint8_t* base, uint32_t trigger) {
+  namespace hy = pd::hydra;
+  namespace pl = pd::player;
+  const uint32_t player = pl::LoadU32(base, kGVarsCurrentPlayer);
+  if (!player || player != pl::Player(base, 0) || GuestU32(base, kGVarsMpRunning) == 0) return trigger;
+  const uint32_t hand = player + pd::custom::kPlayerHands;
+  if (base[player + pd::custom::kPlayerWeapon] != hy::kWeapon || GuestU32(base, player + kPlayerIsDead) != 0 || pd::dart::HoldsFire()) {
+    hy::LoseCharge(true);  // a trigger still held when the gun comes back doesn't count
+    return trigger;
+  }
+  static uint8_t last_function = 0;
+  const uint8_t function = base[hand + pd::psg::kHandFunction] & 1;
+  if (function != last_function && (hy::g_charge.held || hy::g_charge.press60 > 0.0f)) hy::LoseCharge(true);  // the other function: start again
+  last_function = function;
+  const bool idle = pl::LoadU32(base, hand + pd::psg::kHandState) == 0;
+  int loaded = int32_t(pl::LoadU32(base, hand + pd::psg::kHandLoadedAmmo));
+  const int spare = int32_t(pl::LoadU32(base, player + pd::psg::kPlayerAmmoHeld + hy::kAmmoType * 4));
+  const int need = hy::CellsOf(function, 0);
+  hy::g_hud_short = idle && loaded + spare < need ? need : 0;
+  if (trigger != 0 && idle && loaded > 0 && loaded < need && loaded + spare >= need && hy::g_charge.press60 <= 0.0f) {
+    // Too few cells in the clip for this function. The game reloads by itself only an empty one, so what is
+    // left goes to the spares: the reload brings it back.
+    pl::StoreU32(base, player + pd::psg::kPlayerAmmoHeld + hy::kAmmoType * 4, uint32_t(spare + loaded));
+    pl::StoreU32(base, hand + pd::psg::kHandLoadedAmmo, 0);
+    loaded = 0;
+  }
+  const bool fires = hy::Trigger(function, trigger != 0, idle, loaded, pd::phantom::g_dt60);
+  return fires ? 1 : 0;
+}
+
+namespace {
+void PdHydraSend(PPCContext& ctx, uint8_t* base, pd::hydra::Message m) {
+  namespace hy = pd::hydra;
+  m.from = PdGeminiName(base, 0);
+  m.number = hy::g_next_message++;
+  const std::vector<uint8_t> data = hy::Encode(m);
+  pd::netmsg::Send(ctx, base, hy::kChannel, data.data(), data.size());
+  hy::g_inbox.push_back(m);
+}
+}  // namespace
+void PdHydraOnPacket(const pd::netmsg::Packet& p) {
+  pd::hydra::Message m;
+  if (pd::hydra::Decode(p.data, &m)) pd::hydra::g_inbox.push_back(m);
+}
+
+// chr_damage's entry (PdHookCustomPower): a Hydra's shot reached `chr`. Only the PC that runs the shooter
+// takes note. (Here and not as the game sends the hit: a barrier may stop it before that.)
+void PdHydraTouch(const uint8_t* base, uint32_t chr, uint32_t gset, uint32_t attacker_prop) {
+  namespace hy = pd::hydra;
+  if (!gset || base[gset] != hy::kWeapon || pd::dart::g_dealing || pd::gemini::g_dealing) return;
+  const int attacker = PdPhantomNumberOfProp(base, attacker_prop), victim = PdPhantomNumberOfChr(base, chr);
+  if (attacker < 0 || victim < 0 || attacker == victim || !PdGeminiRuns(base, PdGeminiName(base, attacker))) return;
+  for (const hy::Hit& h : hy::g_hits) {
+    if (h.attacker == attacker) return;  // one shot, one hit
+  }
+  hy::g_hits.push_back({attacker, victim, attacker == 0 ? hy::g_fired_step : hy::g_bots[attacker - 8].step, uint8_t(base[gset + 3] & 1)});
+}
+
+// shot_create's hook (PdShotCreated), this PC's player's shot: the cells it costs beyond the one the game
+// took, and its beam, here and on the other PCs.
+void PdHydraShot(PPCContext& ctx, uint8_t* base, uint32_t player, uint32_t hand) {
+  namespace hy = pd::hydra;
+  namespace pl = pd::player;
+  if (player != pl::Player(base, 0) || !std::exchange(hy::g_shot_due, false)) return;
+  const int loaded = int32_t(pl::LoadU32(base, hand + pd::psg::kHandLoadedAmmo));
+  const uint8_t function = base[hand + pd::psg::kHandFunction] & 1;
+  const int left = std::max(0, loaded - (hy::CellsOf(function, hy::g_fired_step) - 1));
+  pl::StoreU32(base, hand + pd::psg::kHandLoadedAmmo, uint32_t(left));
+  hy::Message m;
+  m.kind = hy::kShot;
+  m.function = function;
+  m.value = uint8_t(hy::g_fired_step);
+  m.owner = PdGeminiName(base, 0);
+  const pl::Vec eye = pl::LoadVec(base, ctx.r1.u32 + 144), dir = pl::LoadVec(base, ctx.r1.u32 + 112);
+  m.a = pl::LoadVec(base, hand + rico::kHandMuzzlePos);
+  if (PdDroneDist(m.a, eye) > 200.0f) m.a = {eye.x + dir.x * 40.0f, eye.y + dir.y * 40.0f, eye.z + dir.z * 40.0f};
+  m.b = pl::LoadVec(base, hand + rico::kHandHitPos);
+  if (function == hy::kMark) {
+    hy::g_fired = {true, 0, m};  // an orb: told once its hit is known (PdHydraOrbs)
+  } else {
+    PdHydraSend(ctx, base, m);
+  }
+}
+
+// A simulant's shot, on the host (PdBotShot).
+void PdHydraBotShot(PPCContext& ctx, uint8_t* base, uint32_t chr, pd::player::Vec from, pd::player::Vec to) {
+  namespace hy = pd::hydra;
+  const int n = PdPhantomNumberOfChr(base, chr) - 8;
+  if (n < 0 || n >= 8) return;
+  hy::Bot& b = hy::g_bots[n];
+  b.fired = true;  // a new choice, once this shot's hit is done (PdHydraBotsTick)
+  b.since60 = 0.0f;
+  const uint32_t clip = pd::chr::AibotOf(base, chr) + pd::chr::kAibotLoadedAmmo;
+  const int loaded = int32_t(pd::player::LoadU32(base, clip));
+  pd::player::StoreU32(base, clip, uint32_t(std::max(0, loaded - (hy::CellsOf(hy::kChain, b.step) - 1))));
+  hy::Message m;
+  m.kind = hy::kShot;
+  m.value = uint8_t(b.step);
+  m.owner = PdGeminiName(base, 8 + n);
+  m.a = from;
+  m.b = to;
+  PdHydraSend(ctx, base, m);
+}
+
+namespace {
+// The nearest enemy of `owner` a chain could reach from `at` (nobody cloaked, nobody behind a wall), as
+// `better` says; not `on`, where the chain is.
+bool HydraNext(PPCContext& ctx, uint8_t* base, const std::string& owner, const std::string& on, const pd::player::Vec& at, float reach,
+               const pd::hydra::Chain& chain, pd::hydra::Candidate* best) {
+  namespace hy = pd::hydra;
+  const uint32_t owner_chr = PdGeminiChr(base, owner);
+  bool found = false;
+  for (int n = 0; owner_chr && n < 16; ++n) {
+    hy::Candidate c;
+    c.who = PdGeminiName(base, n);
+    if (c.who == owner || c.who == on || !PdPhantomAlive(base, n) || !PdGeminiChest(base, c.who, &c.at)) continue;
+    c.away = PdDroneDist(at, c.at);
+    if (c.away > reach || (found && !hy::Better(chain, c, *best))) continue;
+    const uint32_t chr = PdGeminiChr(base, c.who);
+    const bool cloaked = (pd::player::LoadU32(base, chr + pd::cham::kChrHidden) & pd::cham::kChrHiddenCloaked) != 0;
+    if (cloaked || !SimsEnemies(ctx, base, ctx.r1.u32 - 0x400, owner_chr, chr) || PdDartWall(ctx, base, at, c.at)) continue;
+    *best = c;
+    found = true;
+  }
+  return found;
+}
+
+// The shots of the fighters this PC runs that hit someone, once a frame.
+void PdHydraHits(PPCContext& ctx, uint8_t* base) {
+  namespace hy = pd::hydra;
+  std::vector<hy::Hit> hits;
+  hits.swap(hy::g_hits);
+  for (const hy::Hit& h : hits) {
+    hy::Message m;
+    m.kind = hy::kHit;
+    m.function = h.function;
+    m.owner = PdGeminiName(base, h.attacker);
+    m.who = PdGeminiName(base, h.victim);
+    const uint32_t owner_chr = PdGeminiChr(base, m.owner), who_chr = PdGeminiChr(base, m.who);
+    if (!owner_chr || !who_chr || !SimsEnemies(ctx, base, ctx.r1.u32 - 0x400, owner_chr, who_chr)) continue;  // a teammate
+    const bool mark = h.function == hy::kMark;
+    m.value = uint8_t(std::min(mark ? hy::ChainsOf(h.step) : 0, 255));
+    m.damage = mark ? hy::g_rules.mark_hit : hy::HitOf(h.step);
+    PdGeminiChest(base, m.owner, &m.a);
+    PdGeminiChest(base, m.who, &m.b);
+    if (mark) {  // it takes hold when the orb gets there
+      hy::g_landings.push_back({m, hy::Flight60(hy::g_fired.due ? hy::g_fired.shot.a : m.a, m.b)});
+      if (hy::g_fired.due) hy::g_fired.shot.who = m.who, hy::g_fired.shot.b = m.b;
+      continue;
+    }
+    PdHydraSend(ctx, base, m);
+    hy::Chain c;
+    c.owner = m.owner;
+    c.on = m.who;
+    c.at = m.b;
+    c.hit = {m.who};
+    c.left = hy::HopsOf(h.step);
+    c.next60 = hy::g_rules.every * 60.0f;
+    if (c.left > 0) hy::g_chains.push_back(c);
+  }
+}
+
+// Hydra Mark's orbs: this PC's player's is told to everyone, and takes hold when it gets there.
+void PdHydraOrbs(PPCContext& ctx, uint8_t* base, float dt60) {
+  namespace hy = pd::hydra;
+  if (hy::g_fired.due && (!hy::g_fired.shot.who.empty() || ++hy::g_fired.frames >= 2)) {
+    hy::g_fired.due = false;
+    PdHydraSend(ctx, base, hy::g_fired.shot);
+  }
+  for (hy::Landing& l : hy::g_landings) {
+    if ((l.left60 -= dt60) <= 0.0f) PdHydraSend(ctx, base, l.hit);
+  }
+  std::erase_if(hy::g_landings, [](const hy::Landing& l) { return l.left60 <= 0.0f; });
+}
+
+// The chains of the fighters this PC runs hop on. The next one is chosen as the hop is due.
+void PdHydraChains(PPCContext& ctx, uint8_t* base, float dt60) {
+  namespace hy = pd::hydra;
+  for (hy::Chain& c : hy::g_chains) {
+    if (PdPhantomAlive(base, PdGeminiNumber(base, c.on))) PdGeminiChest(base, c.on, &c.at);  // it moves with whom it is on
+    if ((c.next60 -= dt60) > 0.0f) continue;
+    c.next60 += hy::g_rules.every * 60.0f;
+    hy::Message m;
+    m.owner = c.owner;
+    m.a = c.at;
+    hy::Candidate next;
+    if (!HydraNext(ctx, base, c.owner, c.on, c.at, float(hy::g_rules.reach), c, &next)) {  // into the floor beside them
+      m.kind = hy::kFizzle;
+      const float turn = 6.2831853f * float(std::rand() % 100) / 100.0f;
+      m.b = {c.at.x + 45.0f * std::cos(turn), c.at.y - 130.0f, c.at.z + 45.0f * std::sin(turn)};
+      c.left = 0;
+      PdHydraSend(ctx, base, m);
+      continue;
+    }
+    m.kind = hy::kHop;
+    m.who = next.who;
+    m.b = next.at;
+    m.damage = hy::g_rules.hop;
+    m.value = uint8_t(std::min(++c.done, 255));
+    PdHydraSend(ctx, base, m);
+    c.on = next.who;
+    c.at = next.at;
+    c.hit.insert(next.who);
+    --c.left;
+  }
+  std::erase_if(hy::g_chains, [](const hy::Chain& c) { return c.left <= 0; });
+}
+
+// The marks: every PC lets their time run; the PC that runs the shooter looks who comes near.
+void PdHydraMarks(PPCContext& ctx, uint8_t* base, float dt60) {
+  namespace hy = pd::hydra;
+  for (auto it = hy::g_marks.begin(); it != hy::g_marks.end();) {
+    hy::Mark& k = it->second;
+    const std::string& who = it->first;
+    k.age60 += dt60;
+    k.quiet60 -= dt60;
+    k.flash60 = std::max(0.0f, k.flash60 - dt60);
+    const bool alive = PdPhantomAlive(base, PdGeminiNumber(base, who));
+    if (!alive || k.left <= 0 || k.age60 >= hy::g_rules.mark_time * 60.0f || PdGeminiNumber(base, k.owner) < 0) {
+      it = hy::g_marks.erase(it);
+      continue;
+    }
+    hy::Message m;
+    hy::Candidate near_by;
+    bool strikes = false;
+    if (k.quiet60 <= 0.0f && PdGeminiRuns(base, k.owner) && PdGeminiChest(base, who, &m.a)) {
+      strikes = HydraNext(ctx, base, k.owner, who, m.a, float(hy::g_rules.mark_reach), {}, &near_by);
+      // The shooter's own mark spares them no more than others: whoever is nearer.
+      hy::Candidate own{k.owner};
+      if (hy::g_rules.mark_owner && k.owner != who && PdPhantomAlive(base, PdGeminiNumber(base, k.owner)) && PdGeminiChest(base, k.owner, &own.at)) {
+        own.away = PdDroneDist(m.a, own.at);
+        if (own.away <= float(hy::g_rules.mark_reach) && (!strikes || own.away < near_by.away) && !PdDartWall(ctx, base, m.a, own.at)) {
+          near_by = own;
+          strikes = true;
+        }
+      }
+    }
+    if (strikes) {
+      m.kind = hy::kStrike;
+      m.owner = k.owner;
+      m.other = who;
+      m.who = near_by.who;
+      m.b = near_by.at;
+      m.value = uint8_t(k.left - 1);
+      k.quiet60 = hy::g_rules.mark_every * 60.0f;
+      PdHydraSend(ctx, base, m);
+    }
+    ++it;
+  }
+}
+
+// Damage from `at` to `who`, on the PC that runs them. False: a Warden's barrier stopped it (or they are
+// dead, or another PC's).
+bool PdHydraHurt(PPCContext& ctx, uint8_t* base, const std::string& who, float damage, const std::string& by, const pd::player::Vec& at) {
+  const int n = PdGeminiNumber(base, who);
+  if (!PdGeminiRuns(base, who) || !PdPhantomAlive(base, n)) return false;
+  if (PdRiposteStops(base, PdGeminiNumber(base, by), n, at, damage)) return false;
+  PdRiposteHurt(ctx, base, who, damage, by, pd::hydra::kWeapon);
+  return true;
+}
+
+// A hop's note at `at`: the same short sound, two semitones higher with each hop (two octaves at most). As
+// the game pitches a sound that plays: through its handle (PdSnipeShotSound).
+void PdHydraNote(PPCContext& ctx, uint8_t* base, const pd::player::Vec& at, int hop) {
+  namespace pl = pd::player;
+  constexpr uint32_t kNotes = 8, kNote = 16;  // each: its handle, and where it sounds
+  static uint32_t notes = 0, next = 0;
+  if (!notes) {
+    notes = rex::system::kernel_state()->memory()->SystemHeapAlloc(kNotes * kNote);
+    if (!notes) return;
+    std::memset(base + notes, 0, kNotes * kNote);
+  }
+  uint32_t note = 0;  // one whose sound has ended (the game sets its handle back to 0)
+  for (uint32_t i = 0; i < kNotes && !note; ++i, ++next) {
+    if (pl::LoadU32(base, notes + next % kNotes * kNote) == 0) note = notes + next % kNotes * kNote;
+  }
+  if (!note) {
+    PdPlaySoundAt(ctx, base, pd::gemini::kSoundShock, at);
+    return;
+  }
+  pl::StoreVec(base, note + 4, at);
+  const PPCContext saved = ctx;
+  ctx.r1.u64 = saved.r1.u32 - 0x400;
+  ctx.r3.u64 = pl::LoadU32(base, pd::dart::kSoundSystem);
+  ctx.r4.u64 = pd::gemini::kSoundShock;
+  ctx.r5.u64 = note;
+  ctx.r6.u64 = note + 4;
+  ctx.r7.u64 = pl::LoadU32(base, pl::kGVars + 1196);  // the player this PC plays for
+  sub_82242028(ctx, base);  // snd_start
+  const uint32_t handle = pl::LoadU32(base, note);
+  if (handle) {
+    const float pitch = std::pow(2.0f, float(std::min(2 * hop, 24)) / 12.0f);
+    uint32_t bits;
+    std::memcpy(&bits, &pitch, 4);
+    ctx.r1.u64 = saved.r1.u32 - 0x400;
+    ctx.r3.u64 = handle;
+    ctx.r4.u64 = 16;
+    ctx.r5.u64 = bits;
+    sub_8224E368(ctx, base);
+  }
+  ctx = saved;
+}
+
+// One message, on every PC (the sender handles its own too).
+void PdHydraHandle(PPCContext& ctx, uint8_t* base, const pd::hydra::Message& m) {
+  namespace hy = pd::hydra;
+  if (!hy::g_seen.insert({m.from, m.number}).second) return;  // it came twice
+  const uint32_t seed = uint32_t(m.number) * 7919u + 1u;
+  switch (m.kind) {
+    case hy::kCharging:
+      if (m.value == hy::kStopped) {
+        hy::g_charging.erase(m.owner);
+        return;
+      }
+      hy::g_charging[m.owner] = m.value;
+      if (m.value > 0) PdGeminiSoundAt(ctx, base, pd::gemini::kSoundEcho, m.owner);
+      return;
+    case hy::kShot:
+      hy::g_charging.erase(m.owner);
+      if (m.function == hy::kMark) {
+        hy::g_orbs.push_back({m.a, m.b, m.owner, m.who, hy::ChainsOf(m.value), 0.0f, hy::Flight60(m.a, m.b)});
+        PdPlaySoundAt(ctx, base, pd::gemini::kSoundBind, m.a);
+        return;
+      }
+      hy::g_beams.push_back({m.a, m.b, m.owner, "", 1.0f + 0.15f * float(m.value), 0.0f, seed});
+      return;
+    case hy::kHit: {
+      const bool hurt = PdHydraHurt(ctx, base, m.who, m.damage, m.owner, m.a);
+      if (!hurt || m.function != hy::kMark || !PdPhantomAlive(base, PdGeminiNumber(base, m.who))) return;
+      if (!hy::CanMark(m.who, m.owner)) return;
+      hy::Message k;
+      k.kind = hy::kMarked;
+      k.owner = m.owner;
+      k.who = m.who;
+      k.value = m.value;
+      PdHydraSend(ctx, base, k);
+      return;
+    }
+    case hy::kHop:
+      hy::g_beams.push_back({m.a, m.b, "", m.who, 1.0f + 0.12f * float(std::min<int>(m.value, 8)), 0.0f, seed});
+      PdHydraNote(ctx, base, m.b, m.value);
+      PdHydraHurt(ctx, base, m.who, m.damage, m.owner, m.a);
+      return;
+    case hy::kFizzle:
+      hy::g_beams.push_back({m.a, m.b, "", "", 0.5f, 0.0f, seed});
+      PdPlaySoundAt(ctx, base, pd::gemini::kSoundSnap, m.b);
+      return;
+    case hy::kMarked:
+      hy::g_marks[m.who] = {m.owner, m.value, m.value, 0.0f, 30.0f, 0.0f};  // half a second, to see it before it strikes
+      PdGeminiSoundAt(ctx, base, pd::gemini::kSoundMark, m.who);
+      return;
+    case hy::kStrike: {
+      const auto mark = hy::g_marks.find(m.other);
+      if (mark != hy::g_marks.end() && mark->second.owner == m.owner) {
+        mark->second.left = m.value;
+        mark->second.quiet60 = hy::g_rules.mark_every * 60.0f;
+        mark->second.flash60 = hy::kBeam60;
+      }
+      hy::g_beams.push_back({m.a, m.b, "", m.who, 1.5f, 0.0f, seed});
+      PdHydraNote(ctx, base, m.b, 3);
+      PdHydraHurt(ctx, base, m.who, hy::g_rules.mark_near, m.owner, m.a);
+      const float bearer = hy::g_rules.mark_bearer;
+      if (bearer > 0.0f && PdGeminiRuns(base, m.other) && PdPhantomAlive(base, PdGeminiNumber(base, m.other))) {
+        PdRiposteHurt(ctx, base, m.other, bearer, m.owner, hy::kWeapon);  // from their own mark: no barrier is in its way
+      }
+      return;
+    }
+  }
+}
+
+// Simulants with it, on the host: each picks a charge after a shot (BotInterval waits for it), and
+// everyone sees it charge.
+void PdHydraBotsTick(PPCContext& ctx, uint8_t* base, float dt60) {
+  namespace hy = pd::hydra;
+  if (!pd::chr::RunsSimulants(base)) return;
+  for (int n = 0; n < 8; ++n) {
+    hy::Bot& b = hy::g_bots[n];
+    const uint32_t aibot = pd::chr::AibotOf(base, pd::chr::ChrOfMpNumber(base, 8 + n));
+    const bool holds = aibot && pd::player::LoadU32(base, aibot + pd::chr::kAibotWeapon) == hy::kWeapon && PdPhantomAlive(base, 8 + n);
+    if (!holds && b.shown < 0) {
+      b = {};
+      continue;
+    }
+    b.since60 += dt60;
+    if (std::exchange(b.fired, false)) {
+      const int loaded = int32_t(pd::player::LoadU32(base, aibot + pd::chr::kAibotLoadedAmmo));
+      b.step = std::rand() % (hy::g_rules.steps + 1);
+      while (b.step > 0 && loaded < hy::CellsOf(hy::kChain, b.step)) --b.step;
+    }
+    const bool charging = holds && b.step > 0 && b.since60 > 0.0f && b.since60 < 480.0f;  // not one that has no one to shoot
+    const int shown = charging ? std::min(b.step, int(b.since60 / (hy::g_rules.step_time * 60.0f))) : -1;
+    if (shown == b.shown) continue;
+    b.shown = shown;
+    hy::Message m;
+    m.kind = hy::kCharging;
+    m.value = shown < 0 ? hy::kStopped : uint8_t(shown);
+    m.owner = PdGeminiName(base, 8 + n);
+    PdHydraSend(ctx, base, m);
+  }
+}
+
+// What the texts on the screen say (PerfectDarkApp::DrawHydra).
+void PdHydraHud(const uint8_t* base) {
+  namespace hy = pd::hydra;
+  namespace pl = pd::player;
+  int show = -1;
+  const uint32_t player = pl::Player(base, 0), hand = player + pd::custom::kPlayerHands;
+  const bool alive = PdPhantomAlive(base, 0);
+  if (alive && base[player + pd::custom::kPlayerWeapon] == hy::kWeapon && !pd::dart::HoldsFire() && hy::g_rules.steps > 0 &&
+      int32_t(pl::LoadU32(base, hand + pd::psg::kHandLoadedAmmo)) > 0) {
+    const bool marks = (base[hand + pd::psg::kHandFunction] & 1) != 0;
+    const int step = hy::g_charge.step;
+    hy::g_hud_marks = marks;
+    if (hy::g_hud_short > 0) show = hy::g_hud_short;
+    else show = step == 0 ? 0 : marks ? hy::ChainsOf(step) : hy::HopsOf(step);
+  }
+  if (show < 0) hy::g_hud_short = 0;
+  hy::g_hud_charge = show;
+  const auto mine = hy::g_marks.find(PdGeminiName(base, 0));
+  hy::g_hud_marked = alive && mine != hy::g_marks.end() ? mine->second.left : 0;
+}
+}  // namespace
+
+// Once a frame on every PC (PdTestPlayerTick).
+void PdHydraTick(PPCContext& ctx, uint8_t* base) {
+  namespace hy = pd::hydra;
+  namespace pl = pd::player;
+  static uint32_t last_frame = 0;
+  static int told = -1;  // the charge the other PCs know of (-1 = none)
+  const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
+  if (frame < last_frame) {  // a new level
+    hy::Reset();
+    told = -1;
+  }
+  last_frame = frame;
+  if (GuestU32(base, kGVarsMpRunning) == 0) {
+    hy::g_hud_charge = -1;
+    hy::g_hud_short = 0;
+    hy::g_hud_marked = 0;
+    return;
+  }
+  const float dt60 = pd::phantom::g_dt60;
+  const int charge = hy::g_charge.held ? hy::g_charge.step : -1;
+  if (charge != told) {
+    if (charge >= 0 || hy::g_charge.press60 <= 0.0f) {  // (letting go isn't told: the shot says it)
+      hy::Message m;
+      m.kind = hy::kCharging;
+      m.value = charge < 0 ? hy::kStopped : uint8_t(charge);
+      m.owner = PdGeminiName(base, 0);
+      PdHydraSend(ctx, base, m);
+    }
+    told = charge;
+  }
+  PdHydraHits(ctx, base);
+  PdHydraOrbs(ctx, base, dt60);
+  PdHydraChains(ctx, base, dt60);
+  PdHydraMarks(ctx, base, dt60);
+  PdHydraBotsTick(ctx, base, dt60);
+  std::vector<hy::Message> inbox;
+  inbox.swap(hy::g_inbox);
+  for (const hy::Message& m : inbox) PdHydraHandle(ctx, base, m);
+  for (hy::Beam& b : hy::g_beams) b.age60 += dt60;
+  for (hy::Orb& o : hy::g_orbs) o.age60 += dt60;
+  std::erase_if(hy::g_orbs, [](const hy::Orb& o) { return o.age60 >= o.flight60 + hy::kBurst60; });
+  std::erase_if(hy::g_beams, [](const hy::Beam& b) { return b.age60 >= hy::kBeam60; });
+  while (hy::g_beams.size() > hy::kMostBeams) hy::g_beams.erase(hy::g_beams.begin());
+  PdHydraHud(base);
+}
+
+namespace {
+// The light at the mouth of a Hydra that charges.
+uint32_t HydraChargeLight(PPCContext& ctx, uint8_t* base, uint32_t gdl, uint32_t texture, rico::Vec at, rico::Vec camera, int step, float scale) {
+  const float clock = pd::dart::g_clock60;
+  const float beat = 0.85f + 0.15f * std::sin(clock * (0.15f + 0.08f * float(step)));
+  const float size = (3.0f + 3.0f * float(step)) * beat * scale;
+  gdl = DartDraw(ctx, base, gdl, texture, DartColour(pd::hydra::kColour, 0.85f), {DartBillboard(at, camera, size, clock * 0.05f)});
+  return DartDraw(ctx, base, gdl, texture, DartColour(pd::hydra::kPale, 0.8f), {DartBillboard(at, camera, size * 0.4f, clock * -0.08f)});
+}
+}  // namespace
+
+namespace {
+// Where the gun in the hands is in the world, noted while its matrices are good (as PulsarPoseGun).
+struct HydraGun {
+  bool known = false;
+  float unit = 1.0f;  // one of the mesh's units in the world
+  rico::Vec body[4];
+
+  rico::Vec Place(pd::player::Vec p) const {
+    const pd::player::Vec o = pd::hydra::kBodyOrigin;
+    return body[3] + (body[0] * (p.x - o.x) + body[1] * (p.y - o.y) + body[2] * (p.z - o.z)) * 10.0f;
+  }
+} hydra_gun;
+
+void HydraNoteGun(PPCContext& ctx, uint8_t* base, uint32_t player) {
+  namespace hy = pd::hydra;
+  namespace pl = pd::player;
+  const uint32_t hand = player + pd::custom::kPlayerHands, model = hand + pd::custom::kHandGunModel;
+  const uint32_t def = pl::LoadU32(base, model + 8), matrices = GuestU32(base, hand + 912);
+  constexpr uint32_t kDefNumMatrices = 14;
+  hydra_gun.known = false;
+  if (!pd::chr::Plausible(def) || !matrices || pl::LoadS16(base, def + kDefNumMatrices) <= int(hy::kOrbJoint)) return;
+  const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
+  for (uint32_t r = 0; r < 4; ++r) hydra_gun.body[r] = DartFromView(base, player, RicoLoadVec(base, matrices + hy::kBodyJoint * 64 + r * 16));
+  hydra_gun.body[3] = hydra_gun.body[3] + camera;
+  hydra_gun.unit = rico::Length(hydra_gun.body[0]) * 10.0f;  // the mesh's units are 10 of the matrices'
+  hydra_gun.known = hydra_gun.unit > 0.01f && hydra_gun.unit < 100.0f;
+  // The orb of a reload has gone in: the gun swallows it. A swelling runs from the belly over the sides to the
+  // coil, through the joints that the reload's animation moves too (hydra_model.py joints).
+  static bool orb_out = false;
+  static float gulp60 = 1000.0f;
+  const bool reloading = int32_t(pl::LoadU32(base, hand + pd::custom::kHandState)) == pd::custom::kHandStateReload;
+  const bool orb = reloading && PsgPartShown(ctx, base, player, 0x28);
+  gulp60 = reloading && orb_out && !orb ? 0.0f : gulp60 + pd::phantom::g_dt60;
+  orb_out = orb;
+  for (const auto& [joint, start, most] : {std::tuple{37u, 0.0f, 0.45f}, {38u, 0.0f, 0.45f}, {35u, 9.0f, 0.38f}, {36u, 9.0f, 0.38f}, {39u, 20.0f, 0.32f}}) {
+    constexpr float kLong = 26.0f;  // each swells for this long, 60ths of a second
+    const float t = (gulp60 - start) / kLong;
+    if (t <= 0.0f || t >= 1.0f) continue;
+    const float wave = std::sin(3.14159265f * t);
+    for (uint32_t r = 0; r < 3; ++r) {  // round the joint: its axes grow, its place stays
+      const uint32_t row = matrices + joint * 64 + r * 16;
+      RicoStoreVec(base, row, RicoLoadVec(base, row) * (1.0f + most * wave * wave));
+    }
+  }
+}
+}  // namespace
+
+// In the player's render (PdRenderBeams): shots, hops, marks and others' charging guns.
+uint32_t PdHydraRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
+  namespace hy = pd::hydra;
+  namespace pl = pd::player;
+  const uint32_t player = pl::LoadU32(base, pl::kGVars + 1188);
+  if (!player) return gdl;
+  const bool held = base[player + pd::custom::kPlayerWeapon] == hy::kWeapon;
+  if (held && player == pl::Player(base, 0)) HydraNoteGun(ctx, base, player);
+  if (!held && hy::g_beams.empty() && hy::g_orbs.empty() && hy::g_marks.empty() && hy::g_charging.empty()) return gdl;
+  const DartTextures tex = DartTexturesFor(base);
+  if (!tex.beam) return gdl;
+  ShredWantTextures(ctx, base, {tex.beam, tex.ring, tex.spark});
+  const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
+  const float clock = pd::dart::g_clock60;
+
+  for (const hy::Beam& b : hy::g_beams) {
+    const float age = b.age60 / hy::kBeam60, alpha = std::clamp(1.0f - age * age, 0.0f, 1.0f);
+    rico::Vec from = HydraVec(b.from), to = HydraVec(b.to);
+    // It stays on its gun, and on whom it hit.
+    const bool mine = !b.owner.empty() && PdGeminiNumber(base, b.owner) == 0;
+    if (rico::Vec muzzle; mine ? held && DartMuzzle(base, b.owner, &muzzle) : !b.owner.empty() && DartSeenMuzzle(base, b.owner, &muzzle)) from = muzzle;
+    if (pl::Vec chest; !b.who.empty() && PdGeminiNumber(base, b.who) != 0 && PdGeminiChest(base, b.who, &chest)) to = HydraVec(chest);
+    const float length = rico::Length(to - from);
+    if (length < 1.0f) continue;
+    // A straight laser. (In a few pieces: a quad reaches 3200 units at most, ShredDrawQuads.)
+    const int pieces = std::clamp(int(length / 800.0f) + 1, 2, 24);
+    std::vector<rico::Vec> line;
+    for (int i = 0; i <= pieces; ++i) line.push_back(from + (to - from) * (float(i) / float(pieces)));
+    gdl = DartBeams(ctx, base, gdl, tex.beam, camera, {line}, hy::kColour, 1.7f * b.strong * (1.0f - 0.5f * age), alpha);
+    const float flash = 26.0f * b.strong * (1.0f + 0.6f * age), turn = float(b.seed % 7u);
+    gdl = DartDraw(ctx, base, gdl, tex.spark, DartColour(hy::kColour, alpha), {DartBillboard(to, camera, flash, turn)});
+    gdl = DartDraw(ctx, base, gdl, tex.spark, DartColour(hy::kPale, alpha), {DartBillboard(to, camera, flash * 0.45f, turn + 0.5f)});
+  }
+
+  // A mark on its way: an orb with a short tail, and the motes that will circle whom it hits.
+  for (const hy::Orb& o : hy::g_orbs) {
+    rico::Vec from = HydraVec(o.from), to = HydraVec(o.to);
+    if (rico::Vec muzzle; o.age60 < 6.0f && PdGeminiNumber(base, o.owner) == 0 && held && DartMuzzle(base, o.owner, &muzzle)) from = muzzle;
+    if (pl::Vec chest; !o.who.empty() && PdGeminiNumber(base, o.who) != 0 && PdGeminiChest(base, o.who, &chest)) to = HydraVec(chest);
+    const rico::Vec way = to - from;
+    const float length = std::max(1.0f, rico::Length(way)), t = std::min(1.0f, o.age60 / o.flight60);
+    const rico::Vec at = from + way * t;
+    if (t >= 1.0f) {  // it bursts
+      const float age = (o.age60 - o.flight60) / hy::kBurst60, alpha = std::clamp(1.0f - age, 0.0f, 1.0f);
+      gdl = DartDraw(ctx, base, gdl, tex.ring, DartColour(hy::kColour, alpha), {DartBillboard(at, camera, 14.0f + 50.0f * age)});
+      gdl = DartDraw(ctx, base, gdl, tex.spark, DartColour(hy::kPale, alpha), {DartBillboard(at, camera, 22.0f * (1.0f - 0.5f * age), clock * 0.05f)});
+      continue;
+    }
+    const float grown = std::min(1.0f, 0.35f + o.age60 / 8.0f), beat = 1.0f + 0.12f * std::sin(clock * 0.5f);
+    const float tail = std::min(110.0f, length * t);
+    gdl = DartBeams(ctx, base, gdl, tex.beam, camera, {{at - way * (tail / length), at - way * (0.45f * tail / length), at}}, hy::kColour, 2.6f * grown, 0.45f);
+    gdl = DartDraw(ctx, base, gdl, tex.spark, DartColour(hy::kColour, 1.0f), {DartBillboard(at, camera, 24.0f * grown * beat, clock * 0.08f)});
+    gdl = DartDraw(ctx, base, gdl, tex.ring, DartColour(hy::kColour, 0.8f), {DartBillboard(at, camera, 11.0f * grown * beat)});
+    gdl = DartDraw(ctx, base, gdl, tex.spark, DartColour(0xFFFFFF, 1.0f), {DartBillboard(at, camera, 10.0f * grown, clock * -0.1f)});
+    rico::Vec u, v;
+    pd::shredder::Across(pd::shredder::Unit(way), &u, &v);
+    std::vector<ShredQuad> motes;
+    for (int i = 0; i < std::min(o.motes, 12); ++i) {
+      const float turn = clock * 0.35f + 6.2831853f * float(i) / float(std::max(1, std::min(o.motes, 12)));
+      motes.push_back(DartBillboard(at + (u * std::cos(turn) + v * std::sin(turn)) * (17.0f * grown), camera, 7.0f * grown));
+    }
+    gdl = DartDraw(ctx, base, gdl, tex.spark, DartColour(hy::kPale, 1.0f), motes);
+  }
+
+  // A mark: one mote for each chain it still holds, on a slow ring round its bearer (not round this PC's
+  // own eyes: its player reads it).
+  for (const auto& [who, k] : hy::g_marks) {
+    pl::Vec chest;
+    if (PdGeminiNumber(base, who) == 0 || !PdGeminiChest(base, who, &chest)) continue;
+    const rico::Vec middle = HydraVec(chest);
+    const float bright = k.age60 < 20.0f ? k.age60 / 20.0f : 1.0f, struck = k.flash60 / hy::kBeam60;
+    for (int i = 0; i < k.left; ++i) {
+      std::vector<rico::Vec> tail;
+      for (int j = 0; j < 6; ++j) {  // the mote, and where it just was
+        const float turn = clock * 0.055f + 6.2831853f * float(i) / float(k.left) - 0.11f * float(j);
+        const float round = 42.0f + 25.0f * struck;
+        tail.push_back(middle + rico::Vec{std::cos(turn) * round, 14.0f * std::sin(turn * 2.0f + float(i)), std::sin(turn) * round});
+      }
+      gdl = DartBeams(ctx, base, gdl, tex.beam, camera, {tail}, hy::kColour, 0.9f, 0.7f * bright);
+      gdl = DartDraw(ctx, base, gdl, tex.spark, DartColour(hy::kColour, bright), {DartBillboard(tail[0], camera, 13.0f + 10.0f * struck, clock * 0.05f)});
+      gdl = DartDraw(ctx, base, gdl, tex.spark, DartColour(hy::kPale, bright), {DartBillboard(tail[0], camera, 6.0f, clock * -0.07f)});
+    }
+  }
+
+  for (const auto& [who, step] : hy::g_charging) {  // (this PC's own is drawn over its gun: PdHydraGunRender)
+    rico::Vec at;
+    if (PdGeminiNumber(base, who) != 0 && DartMuzzle(base, who, &at)) gdl = HydraChargeLight(ctx, base, gdl, tex.spark, at, camera, step, 1.6f);
+  }
+  return gdl;
+}
+
+// Right after the game drew the held gun (PdHookRenderOnGun): the lights in the pits on its side while it charges.
+// Each step lights one more, the next one already glimmers. The gun can't hide what is drawn here, so a light
+// deep in a pit is drawn flat in the pit's opening, moved to where the eye sees the floor through it: it never
+// lies over the rim, and it shifts against it as the gun sways.
+uint32_t PdHydraGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
+  namespace hy = pd::hydra;
+  const uint32_t player = pd::player::LoadU32(base, pd::player::kGVars + 1188);
+  if (!player || player != pd::player::Player(base, 0) || base[player + pd::custom::kPlayerWeapon] != hy::kWeapon) return gdl;
+  if (GuestU32(base, player + kPlayerIsDead) != 0 || !hy::g_charge.held) return gdl;
+  const DartTextures tex = DartTexturesFor(base);
+  if (!tex.beam) return gdl;
+  ShredWantTextures(ctx, base, {tex.beam, tex.ring, tex.spark});
+  const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
+  const int step = hy::g_charge.step;
+  if (!hydra_gun.known || !pd::fileoverride::Get().texture_slots.count(hy::kTexGun)) {  // the Callisto's own body has no pores
+    rico::Vec at;
+    return DartMuzzle(base, PdGeminiName(base, 0), &at) ? HydraChargeLight(ctx, base, gdl, tex.spark, at, camera, step, 0.6f) : gdl;
+  }
+  const uint32_t disc = PsgTexturesFor(base).core;  // a plain white disc
+  ShredWantTextures(ctx, base, {disc, disc, disc});
+  constexpr float kFine = 100.0f;  // steps a unit: the gun is small and right before the camera
+  const float clock = pd::dart::g_clock60, reached = hy::g_charge.held60 / std::max(1.0f, hy::g_rules.step_time * 60.0f);
+  for (int k = 0; k < 3; ++k) {
+    const float lit = k < step ? 1.0f : k == step ? 0.45f * std::clamp(reached - float(k), 0.0f, 1.0f) : 0.0f;
+    if (lit <= 0.02f) continue;
+    const rico::Vec top = hydra_gun.Place(hy::kPits[k].top), floor = hydra_gun.Place(hy::kPits[k].floor);
+    const rico::Vec out = pd::shredder::Unit(top - floor), across = pd::shredder::Unit(pd::shredder::Cross(out, hydra_gun.body[2])), along = pd::shredder::Cross(out, across);
+    const float size = hy::kPits[k].size * hydra_gun.unit, above = rico::Dot(camera - top, out), depth = rico::Length(top - floor);
+    if (above <= 0.0f) continue;  // seen from below
+    // Where the line from the eye to the floor passes the opening; at most half its width from the middle.
+    rico::Vec shift = (camera - floor) * (depth / (above + depth)) - out * depth;
+    if (const float off = rico::Length(shift); off > 0.5f * size) shift = shift * (0.5f * size / off);
+    const float beat = 0.90f + 0.10f * std::sin(clock * 0.2f + float(k));
+    const auto light = [&](rico::Vec at, float wide, uint32_t colour, float alpha) {
+      ShredQuad q;
+      for (int i = 0; i < 4; ++i) {
+        q.corner[i] = at + across * (i & 1 ? wide : -wide) + along * (i >> 1 ? wide : -wide);
+        q.s[i] = float(i & 1);
+        q.t[i] = float(i >> 1);
+      }
+      gdl = DartDraw(ctx, base, gdl, disc, DartColour(colour, alpha), {q}, kFine);
+    };
+    // Plain discs, one in the other: together a soft round glow, deep magenta on the walls and pale on the floor.
+    light(top + shift * 0.2f, size * 0.95f, hy::kColour, 0.30f * lit);
+    light(top + shift * 0.4f, size * 0.82f, hy::kColour, 0.40f * lit);
+    light(top + shift * 0.7f, size * 0.68f, hy::kColour, 0.70f * lit);
+    light(top + shift, size * 0.50f * beat, hy::kPale, 0.45f * lit);
+    light(top + shift, size * 0.34f * beat, hy::kPale, 0.80f * lit);
+  }
+  return gdl;
+}
+
+
 // The custom network message's inbox, once a frame on the game thread: each packet to its
 // mod by channel.
 void PdNetMsgTick(PPCContext& ctx, uint8_t* base) {
@@ -15336,6 +16176,7 @@ void PdNetMsgTick(PPCContext& ctx, uint8_t* base) {
     if (p.channel == pd::fence::kChannel) PdFenceOnPacket(p);
     if (p.channel == pd::scorpion::kChannel) PdScorpOnPacket(p);
     if (p.channel == pd::pulsar::kChannel) PdPulsarOnPacket(p);
+    if (p.channel == pd::hydra::kChannel) PdHydraOnPacket(p);
   });
 }
 
@@ -15490,6 +16331,7 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   PdFenceTick(ctx, base);         // the Thunder Fence: nodes, fences, contacts, lightning
   PdScorpTick(ctx, base);         // the Scorpion: missiles, targets, blasts
   PdPulsarTick(ctx, base);        // the orb launcher: orbs, sensors, bursts
+  PdHydraTick(ctx, base);         // the Hydra: hits, chains, marks
 
   if (pl::g_track_frames > 0) {
     const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
@@ -15984,6 +16826,7 @@ void PdNoteGameFrame(uint8_t* base) {
   PdFenceFrame(base);
   PdScorpFrame(base);
   PdPulsarFrame(base);
+  PdHydraFrame(base);
   PdSlowFrame(base);
   PdChamFrame(base);
   PdSwapFrame(base);

@@ -208,6 +208,12 @@ inline constexpr Weapon kList[] = {
     // model (make_pulsar.py): first person 0x2B4 (mesh 0x2B5), third person and pickup 0x2B6 (mesh 0x2B7)
     // as model 0x1A7 (MODEL_SUITCASE, in no level's setup).
     {0x4E, 8, 0x4CC4, "Pulsar DD-4E", 0, 0, 0, 13, 0x2B4, 0x2B4, 0x1A7, 0x2B6, true, 0, true},
+    // The Hydra (pd_hydra.h): a Maian gun whose laser hops from enemy to enemy, or marks one who then
+    // strikes those who come near. The Callisto's body (weapon 12: its skeleton, animations and reload) on
+    // the DY357's rules. Number: the Suitcase's (0x4D, solo only); name: the text 0x4CC0 (solo only). Its own
+    // model (make_hydra.py): first person 0x2B8 (mesh 0x2B9), third person and pickup 0x2BA (mesh 0x2BB)
+    // as model 0x1AB (a ship's door, in no arena).
+    {0x4D, 8, 0x4CC0, "Hydra", 0, 0, 0, 12, 0x2B8, 0x2B8, 0x1AB, 0x2BA, true, 0, true},
     // The Wraith Hands: what the ghost holds (pd_phantom.h), never a pickup and not in the
     // weapon slots. The Combat Knife underneath (0x1A): its slash, made the ghost's strong
     // punch. Number: a key card's (0x45, solo only); name: the Skedar Bomb's text (0x4CDD, solo
@@ -252,7 +258,7 @@ constexpr uint16_t kBotSecondaryGoal = 0x4000;
 inline bool BotPrimaryOnly(uint32_t number) {
   return number == 0x51 || number == 0x4F || number == 0x50 || number == 0x42 || number == 0x43 || number == 0x45 ||
          number == 0x47 || number == 0x48 || number == 0x49 || number == 0x4A || number == 0x4B || number == 0x4C ||
-         number == 0x4E;
+         number == 0x4E || number == 0x4D;
 }
 
 // Simulants never use these (their row has no ammo goals, so botinv_tick never picks
@@ -275,6 +281,7 @@ inline uint32_t BotAs(uint32_t number) {
     case 0x4B: return 2;   // the Thunder Fence: the same (its nodes are ours)
     case 0x4C: return 2;   // the Scorpion: the same (its missiles are ours)
     case 0x4E: return 2;   // the orb launcher: the same (its orbs are ours)
+    case 0x4D: return 2;   // the Hydra: the same (its charge and chain are ours)
     case 0x44: return 6;   // Chronos: the Mauler's charge
     case 0x4F: return 22;  // Chameleon: the Farsight's shots through walls
     case 0x50: return 34;  // Swap Mine: thrown as a remote mine
