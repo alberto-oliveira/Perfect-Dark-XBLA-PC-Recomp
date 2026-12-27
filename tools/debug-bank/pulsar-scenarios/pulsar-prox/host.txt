@@ -1,0 +1,82 @@
+# Scenario "pulsar-prox" (Proximity orbs): 3 copies, no simulants, -ExtraArgs pd_file_override. The Atrium's courtyard.
+#   (1) the owner stands beside one: it goes off once it floats, 0.3 s after it noticed them. The next one
+#       floats alone until client 1 comes near.
+#   (2) a 4th orb sets off the oldest.
+#   (3) the host shoots their own orb; client 2 shoots one of the host's: they go off, the owner's.
+#   (4) the host dies: their orbs stay, and one still goes off for client 1.
+cvar pd_pulsar_wait 0.2
+cvar pd_pulsar_clip 12
+cvar pd_pulsar_shard_damage 0
+cvar pd_pulsar_blast 0
+cvar pd_temp_pulsar_log true
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x3A # the Atrium
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4000
+signal inmatch
+waitsignal placed {clients} 60
+tp -600 50 -900 225
+give 0x4E
+equip 0x4E
+wait 2500
+btn rb
+wait 1000
+log pulsar-prox: (1) the owner beside it
+cvar pd_temp_pulsar_at -500,60,-900
+trig 0 255 100
+wait 2500
+tp -600 50 -900 225     # (the burst pushed the host away)
+cvar pd_temp_pulsar_at -200,60,-900
+trig 0 255 100
+wait 3500
+shot prox-floats
+log pulsar-prox: (1) client 1 comes
+signal come
+wait 3000
+log pulsar-prox: (2) four orbs
+cvar pd_temp_pulsar_at 100,150,-900
+trig 0 255 100
+wait 500
+cvar pd_temp_pulsar_at 200,150,-900
+trig 0 255 100
+wait 500
+cvar pd_temp_pulsar_at 300,150,-900
+trig 0 255 100
+wait 1500
+cvar pd_temp_pulsar_at 100,170,-900
+trig 0 255 100
+wait 1500
+log pulsar-prox: (3) shot by the host
+give 2
+equip 2
+wait 2000
+tp 100 50 -400 180      # (the 4th orb hangs in the open here)
+wait 300
+look 180 -6.8             # the orb hangs at 99, the eye is at 159
+wait 300
+shot prox-aim
+trig 0 255 100
+wait 1200
+log pulsar-prox: (3) shot by client 2
+signal shoot
+waitsignal shotdone 1 30
+wait 700
+log pulsar-prox: (4) the host dies
+signal kill
+wait 4000
+signal come2
+wait 4000
+signal done
+log pulsar-prox: END

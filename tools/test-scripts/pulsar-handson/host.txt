@@ -1,0 +1,41 @@
+# Scenario "pulsar-handson" (the Pulsar: the user's check by hand): 3 copies, no simulants, left in the match.
+# Start it with -ExtraArgs pd_file_override. Felicity, no Shields. Every custom weapon that lies around is a
+# Pulsar, with the Falcon 2 and the CMP150; everyone starts with all three.
+#   1. Without reading anything, fire both functions. Do the colours and the pulsing explain them?
+#   2. Does the change from falling to floating look natural, and does the orb stop about where you expect?
+#   3. Timed: is 2.5 s right for bouncing one round a corner?
+#   4. Proximity: is an orb easy to see in time, and does shooting one feel fair and useful?
+#   5. The burst: do the shards read as the Shredder's, is it dangerous but fair, how often do you hurt yourself?
+#   6. The model: the orbs in the rack, the reload, in another player's hands, on the floor. Is it dataDyne?
+#   7. The sounds, and smoothness with several bursts at once.
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x43 # Felicity
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+pokeb 826418B0 01         # the 6 weapon slots: Falcon 2 (menu index 1), CMP150 (9), the Pulsar (61 = 0x3D)
+pokeb 826418B1 3D
+pokeb 826418B2 3D
+pokeb 826418B3 09
+pokeb 826418B4 3D
+pokeb 826418B5 3D
+cvar pd_mp_weapons 61,61,61,61,61,61,61,61,61,61
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 5000
+give 0x02                 # Falcon 2
+give 0x0A                 # CMP150
+give 0x4E                 # the Pulsar
+equip 0x4E
+log pulsar-handson: host ready, play by hand
+wait 2500
+shot pulsar-handson
+log pulsar-handson: END

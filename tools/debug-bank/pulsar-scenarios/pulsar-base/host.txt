@@ -1,0 +1,106 @@
+# Scenario "pulsar-base" (the weapon itself; src/pd_pulsar.h): 2 copies, no simulants, on a roof of Spires.
+#   (1) the launcher in hand, its clip and spare cells; the reload in pictures.
+#   (2) the shared function bit: each function kept while another gun is in hand.
+#   (3) other custom weapons' functions still switch (their bits did not move).
+cvar pd_temp_pulsar_log true
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x3E # Spires
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Start
+waitmenu none 60
+waitstage 62 30
+wait 2500
+signal inmatch
+tp 0 2050 1440 0
+give 13
+equip 13
+wait 2500
+shot pulsar-rcp120
+give 0x4E
+equip 0x4E
+wait 2500
+log pulsar-base: (1) in hand
+pos hand
+shot pulsar-hand
+# Held, the trigger fires every 0.8 s until the clip of four is empty; then the gun reloads.
+look 0 40
+trig 0 255 2700
+wait 2650
+shot pulsar-reload-1
+wait 260
+shot pulsar-reload-2
+wait 260
+shot pulsar-reload-3
+wait 260
+shot pulsar-reload-4
+wait 260
+shot pulsar-reload-5
+wait 260
+shot pulsar-reload-6
+wait 260
+shot pulsar-reload-7
+wait 260
+shot pulsar-reload-8
+wait 260
+shot pulsar-reload-9
+wait 260
+shot pulsar-reload-10
+wait 260
+shot pulsar-reload-11
+wait 260
+shot pulsar-reload-12
+wait 260
+shot pulsar-reload-13
+wait 260
+shot pulsar-reload-14
+wait 260
+wait 1500
+pos reloaded
+log pulsar-base: (2) the shared bit
+btn rb
+wait 800
+pos second-function
+give 2
+equip 2
+wait 2000
+pos falcon
+equip 0x4E
+wait 2500
+pos pulsar-still-second
+btn rb
+wait 800
+log pulsar-base: (3) other custom weapons
+give 0x4A
+equip 0x4A
+wait 2500
+btn rb
+wait 800
+pos psg-second
+equip 0x4E
+wait 2500
+pos pulsar-still-first
+equip 0x4A
+wait 2500
+pos psg-still-second
+log pulsar-base: (4) running
+equip 0x4E
+wait 2500
+tp 0 2050 1440 180
+wait 1500
+stick 0 32767 700
+wait 200
+shot pulsar-running
+wait 1000
+signal done
+wait 1000
+log pulsar-base: END

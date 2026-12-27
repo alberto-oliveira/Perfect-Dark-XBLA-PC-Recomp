@@ -1,0 +1,16 @@
+# Scenario "pulsar-burst", client 2: see host.txt.
+cvar pd_temp_shred_log true
+cvar pd_temp_pulsar_log true
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+tp 900 490 1700 45
+give 0x4E
+equip 0x4E
+signal placed-{copy}
+waitsignal all 1 120
+cvar pd_temp_pulsar_at 0,200,100
+trig 0 255 1500
+waitsignal done 1 90
+log pulsar-burst: END

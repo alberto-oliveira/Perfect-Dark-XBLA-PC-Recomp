@@ -320,6 +320,18 @@ def polished(name, dark, colour, bright, edges, glare=0.75, rough=0.20, slope=No
     return n.done(n('BsdfPrincipled', {'Base Color': c, 'Roughness': rough, 'Metallic': 1.0, 'Normal': soft}))
 
 
+def clean(name, colour, rough, edges, metallic=1.0, shine=0.9):
+    """New metal without a scratch, as the RC-P120 has it: what it mirrors (shredder_model.py studio) runs
+    in soft bands over its rounded corners. `edges`: the thin line of light on its edges."""
+    n = sh.Nodes(name)
+    soft = n('Bevel', {'Radius': 0.55}, samples=12)
+    bend = n('VectorMath', {0: n('NewGeometry', out=1), 1: n('Bevel', {'Radius': 0.12}, samples=8)}, operation='DOT_PRODUCT', out=1)
+    corners = n.ramp(n('AmbientOcclusion', {'Distance': 1.2}, out=1, samples=12), 0.80, 0.25)
+    c = n.mix(n.math('MULTIPLY', n.ramp(n.math('SUBTRACT', 1.0, bend), 0.02, 0.10), shine), colour, edges)
+    c = n.mix(n.math('MULTIPLY', corners, 0.7), c, tuple(v * 0.2 for v in colour))
+    return n.done(n('BsdfPrincipled', {'Base Color': c, 'Roughness': rough, 'Metallic': metallic, 'Normal': soft}))
+
+
 def lit(name, deep, colour, core):
     """A lit pane (made by `glass`): deep at its rim, almost white where the lamp is behind it."""
     n = sh.Nodes(name)
@@ -366,7 +378,7 @@ def place_lamps(g, colour, power):
 
 # ---- The steps every gun goes through ----------------------------------------------------------------
 
-def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, tp_at, tp_ratio=0.6, spare=(), hidden=(), pose=None, fine=False, tp_pose=None, eye=None, lamps=None):
+def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, tp_at, tp_ratio=0.6, spare=(), hidden=(), pose=None, fine=False, tp_pose=None, eye=None, lamps=None, tp_only=()):
     """Makes <name>_fp.glb, <name>_tp.glb and <name>.png in the out folder.
     build(high) -> the Gun; slot = 'tex_XXXX'; joints = the object name of each part that is not on
     the body (g0_bone33); shine = how strongly a part mirrors; detail = how much texture it gets;
@@ -377,7 +389,8 @@ def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, t
     tp_pose(part, obj) = pose, for the third person's model; eye = where the player's eye is, for one more
     picture; it can go on with how many degrees high the view is and how many it looks down (measured
     on screenshots: the Reaper 74.5 and 4.8, the Devastator 60 and 0); lamps = the colour and power of the
-    lamps that `lamp` asks for."""
+    lamps that `lamp` asks for; tp_only = parts only the third person has (what the game code draws on the
+    gun in the hands)."""
     os.makedirs(OUT, exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     if '--shape' in ARGS:       # a quick look at the shape: no texture
@@ -431,7 +444,8 @@ def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, t
     bpy.data.objects.remove(tp)
 
     by_joint = {}
-    for part, o in low.items(): by_joint.setdefault(joints.get(part, 'g0_bone33'), []).append(o)
+    for part, o in low.items():
+        if part not in tp_only: by_joint.setdefault(joints.get(part, 'g0_bone33'), []).append(o)
     kit.export([join(parts, joint) for joint, parts in by_joint.items()], os.path.join(OUT, f'{name}_fp.glb'))
 
 

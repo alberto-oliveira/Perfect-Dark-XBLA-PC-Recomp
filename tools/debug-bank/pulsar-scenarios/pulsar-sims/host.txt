@@ -1,0 +1,48 @@
+# Scenario "pulsar-sims" (the Pulsar and simulants, src/pd_pulsar.h): 2 copies + 2 NormalSims, -ExtraArgs
+# pd_file_override. Every weapon lying around is a Pulsar: the simulants fetch it and fight for 90 s. Read the
+# [pulsar] lines: orbs of the simulants (function 0 only), where they go off, kills.
+cvar pd_temp_pulsar_log true
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2         # NormalSim
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2         # NormalSim
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+cvar pd_mp_weapons 61,61,61,61,61,61,61,61,61,61
+pokeb 826418B0 3D         # the 6 weapon slots: the Pulsar (menu index 61 = 0x3D)
+pokeb 826418B1 3D
+pokeb 826418B2 3D
+pokeb 826418B3 3D
+pokeb 826418B4 3D
+pokeb 826418B5 3D
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4500
+signal inmatch
+bots start
+wait 30000
+shot pulsar-sims-1
+bots p1
+wait 30000
+shot pulsar-sims-2
+bots p2
+wait 30000
+shot pulsar-sims-3
+bots p3
+signal done
+log pulsar-sims: END

@@ -1,0 +1,65 @@
+# Scenario "pulsar-fly" (an orb's flight): 3 copies, no simulants, -ExtraArgs pd_file_override. The Atrium's courtyard.
+# The orbs never go off (pd_temp_pulsar_hold). Every PC must log the same paths; compare the "orb ... age" lines.
+#   (1) the floor near by, (2) a wall, (3) straight up, (4) far across, (5) a corner, (6) client 1: it bounces off them.
+cvar pd_temp_pulsar_hold true
+cvar pd_pulsar_most 12
+cvar pd_pulsar_clip 12
+cvar pd_temp_pulsar_log true
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x3A # the Atrium
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4000
+signal inmatch
+waitsignal placed {clients} 60
+tp -600 50 -900 225
+give 0x4E
+equip 0x4E
+wait 2500
+btn rb                    # Proximity: they stay
+wait 1000
+log pulsar-fly: (1) the floor
+look 45 -35
+trig 0 255 100
+wait 1500
+shot fly-floor-low
+wait 1500
+shot fly-floor
+log pulsar-fly: (2) a wall
+look 225 0
+trig 0 255 100
+wait 1500
+log pulsar-fly: (3) up
+look 45 80
+trig 0 255 100
+wait 1500
+log pulsar-fly: (4) far
+look 45 20
+trig 0 255 100
+wait 1500
+log pulsar-fly: (5) a corner
+look 200 -20
+trig 0 255 100
+wait 1500
+log pulsar-fly: (6) a player
+tp near Zqclient 300
+wait 700
+face Zqclient
+wait 400
+trig 0 255 100
+wait 400
+shot fly-player
+wait 2500
+signal done
+log pulsar-fly: END

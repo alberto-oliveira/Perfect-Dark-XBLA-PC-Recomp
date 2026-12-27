@@ -164,6 +164,11 @@ struct Bolt {
   uint32_t shooter = 0;      // the shooter's prop on this PC (0 = not known here)
   int bounce = 0;            // how many surfaces it left (0 = still on its way from the muzzle)
   int most_bounces = 0;
+  // What it does and how it looks: the Shredder's own, or another weapon's shards (pd_pulsar.h).
+  uint8_t weapon = kWeapon;
+  float damage = 0.0f;       // before its first bounce
+  int loss = 0;              // the damage each bounce takes away, % of what was left
+  uint8_t skin = 0;          // 0 = the Shredder's blue, 1 and 2 = the orb launcher's yellow and green
   float energy = 1.0f;       // what is left of it: scales the damage and the brightness
 
   Vec pos{}, dir{};          // its head, and where it goes (unit)
@@ -187,7 +192,7 @@ inline float Energy(int loss_pct, int bounces) {
 }
 
 // The damage of a bolt that hits someone after it bounced, or of a shard.
-inline float DamageOf(const Bolt& b) { return (b.shard ? g_rules.shard_damage : g_rules.damage) * b.energy; }
+inline float DamageOf(const Bolt& b) { return b.damage * b.energy; }
 
 inline Vec Unit(Vec v) {
   const float l = ricochet::Length(v);
@@ -224,15 +229,16 @@ struct Wave {
   float age60 = 0.0f;
   float size = 0.0f;      // its radius when it has grown, units
   float strength = 1.0f;  // how bright it starts
+  uint8_t skin = 0;       // as Bolt::skin
 };
 constexpr float kWave60 = 26.0f;         // how long it lasts, 60ths of a second
 constexpr float kWaveSize = 130.0f;      // a full-strength bolt's
 constexpr float kWaveSizeShard = 55.0f;
 constexpr size_t kWavesMost = 96;
 inline std::vector<Wave> g_waves;
-inline void AddWave(Vec at, Vec normal, float size, float strength) {
+inline void AddWave(Vec at, Vec normal, float size, float strength, uint8_t skin = 0) {
   if (g_waves.size() >= kWavesMost) g_waves.erase(g_waves.begin());
-  g_waves.push_back({at, normal, 0.0f, size, strength});
+  g_waves.push_back({at, normal, 0.0f, size, strength, skin});
 }
 
 // ---- The message: a shot starts ----------------------------------------------------------

@@ -1,0 +1,80 @@
+# Scenario "pulsar-burst" (a Timed orb goes off): 3 copies, no simulants, -ExtraArgs pd_file_override. The Atrium's courtyard.
+#   (1) with no one near: the same shards on every PC, one explosion.
+#   (2) 70 units from client 1's chest: blast and shards hurt them; the blast alone; the shards alone.
+#   (3) 120 units from the host: they can hurt themselves.
+#   (4) strong shards kill client 1: the kill is the host's.
+#   (5) three orbs at once, one from each PC: the frame time ("bolts" lines).
+cvar pd_temp_shred_log true
+cvar pd_pulsar_fuse 1.2
+cvar pd_pulsar_wait 0.2
+cvar pd_temp_pulsar_log true
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x3A # the Atrium
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4000
+signal inmatch
+waitsignal placed {clients} 60
+tp -600 50 -900 225
+give 0x4E
+equip 0x4E
+wait 2500
+log pulsar-burst: (1) alone
+look 45 10
+trig 0 255 100
+wait 1250
+shot burst-1
+wait 60
+shot burst-2
+wait 1500
+log pulsar-burst: (2) beside client 1, both
+cvar pd_temp_pulsar_at 570,150,-700
+trig 0 255 100
+wait 2500
+log pulsar-burst: (2) the blast alone
+cvar pd_pulsar_shards 0
+wait 700
+trig 0 255 100
+wait 2500
+log pulsar-burst: (2) the shards alone
+cvar pd_pulsar_shards 16
+cvar pd_pulsar_blast 0
+wait 700
+trig 0 255 100
+wait 2500
+log pulsar-burst: (3) beside the host
+cvar pd_pulsar_blast 1
+cvar pd_temp_pulsar_at -480,150,-900
+wait 700
+trig 0 255 100
+wait 2500
+log pulsar-burst: (4) a kill
+cvar pd_pulsar_shard_damage 30
+cvar pd_temp_pulsar_at 570,150,-700
+wait 700
+signal alive               # client 1 comes back if it died
+btn x
+wait 5000
+trig 0 255 100
+wait 3000
+log pulsar-burst: (5) three at once
+cvar pd_pulsar_shard_damage 0
+cvar pd_pulsar_blast 0
+cvar pd_temp_pulsar_at 0,200,0
+wait 700
+signal all
+trig 0 255 1500
+wait 4500
+signal done
+log pulsar-burst: END
