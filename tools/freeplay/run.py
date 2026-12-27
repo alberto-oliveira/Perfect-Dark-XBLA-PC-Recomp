@@ -31,7 +31,7 @@ FOLDERS = [REPO / "out/build/win-amd64-release", CLIENTS / f"{REPO.name}-client"
 ARENAS = {0x32: "Skedar", 0x29: "Pipes", 0x17: "Ravine", 0x20: "G5 Building", 0x42: "Sewers", 0x3C: "Warehouse",
           0x47: "Grid", 0x41: "Ruins", 0x3B: "Area 52", 0x39: "Base", 0x44: "Fortress", 0x45: "Villa (small)",
           0x3D: "Car Park", 0x25: "Temple", 0x1F: "Complex", 0x43: "Felicity",
-          0x2C: "Carrington Villa", 0x1D: "Chicago", 0x2F: "Area 51", 0x26: "Carrington Institute",
+          0x2C: "Carrington Villa", 0x1D: "Chicago", 0x2F: "Area 51", 0x2D: "Carrington Institute",
           0x3A: "Atrium", 0x3E: "Spires"}
 CUSTOM = [0x51, 0x52, 0x44, 0x4F, 0x50, 0x42, 0x43, 0x46, 0x47, 0x48, 0x49, 0x4A, 0x4B, 0x4C, 0x4E]
 REGULAR = [0x02, 0x05, 0x06, 0x08, 0x0A, 0x0D, 0x0E, 0x10, 0x13, 0x14, 0x18, 0x1E]
@@ -103,7 +103,7 @@ def play(chain, folder, args):
         sys.exit("the copies did not start:\n" + out)
     ids = [int(i) for i in found.group(1).split(",")]
     try:
-        how = watch(ids, began, folder, 100 + sum(m["seconds"] + 60 for m in chain))
+        how = watch(ids, began, folder, 100 + sum(max(m["seconds"], 120 if m["end"] == "score" else 0) + 60 for m in chain))
     finally:
         subprocess.run(["powershell", "-NoProfile", "-Command",
                         f"Stop-Process -Id {','.join(map(str, ids))} -Force -EA SilentlyContinue"])

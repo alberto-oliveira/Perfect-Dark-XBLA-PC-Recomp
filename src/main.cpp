@@ -3146,8 +3146,10 @@ void PdGeminiBlame(const uint8_t* base, int attacker, int victim);
 
 void PdSlowHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4) {
   namespace slow = pd::slow;
-  if (pd::recorder::g_recorder.on && r4 == 0) {
-    pd::recorder::g_recorder.Write("hit", "\"from\":\"" + PdRecorderName(base, int(r3)) + "\"");
+  // The flight recorder: a hit on this PC's player, and on the host those on the simulants too.
+  if (pd::recorder::g_recorder.on && (r4 == 0 || (r4 >= 8 && rex::kernel::xam::netplay::IsHostingSession()))) {
+    pd::recorder::g_recorder.Write("hit", "\"from\":\"" + PdRecorderName(base, int(r3)) + "\",\"on\":\"" +
+                                              PdRecorderName(base, int(r4)) + "\"");
   }
   PdSimsNoteHitByNumber(base, r3, r4);  // a hit on a simulant: who did it (pd_sims.h, retaliate)
   PdGeminiBlame(base, int(r3), int(r4));  // a hit on a bound fighter: who did it (pd_gemini.h)
@@ -15569,7 +15571,7 @@ void PdRecorderTick(PPCContext& ctx, uint8_t* base) {
   for (const auto& [who, stun] : pd::dart::g_stuns) count["stun " + who] += stun.left60 > 0.0f ? 1 : 0;
   for (const auto& [owner, target] : pd::dart::g_coils) ++count["coil " + owner];
   pd::drone::ForEachDrone(base, [&](uint32_t, uint32_t, int n) { ++count["drone " + PdGeminiName(base, n)]; });
-  if (pd::phantom::g_last_ghost >= 0) ++count["ghost " + PdGeminiName(base, pd::phantom::g_last_ghost)];
+  if (pd::phantom::g_watch.ghost >= 0) ++count["ghost " + PdGeminiName(base, pd::phantom::g_watch.ghost)];
   // Only this PC knows these of its own player.
   if (pd::riposte::g_wall.up) ++count["my wall"];
   if (pd::slow::g_state.left60 > 0.0f) ++count["my slow"];

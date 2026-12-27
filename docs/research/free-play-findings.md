@@ -42,3 +42,22 @@ not fixed: each fix gets its own branch. How sure each one is:
   until the match ended.
 - **Why, probably:** an orb flies straight, ends only when it hits something, and has no time limit.
   Harmless apart from the slot it holds.
+
+## 5. Swap Mine: a simulant teleports under the level and falls for ever (explained in part)
+
+- **What happens:** on G5 Building a simulant's teleport put it at y -40, under the floor. It fell to -99900 and
+  stayed there for the rest of the match on all three PCs: out of the game, and impossible to kill.
+  Session 20261227-015611, chain-02, match 1, 02:04:56.
+- **Why:** its mine was stuck to another simulant. `PdSwapLandingFor` looks for the floor under that one, and
+  when it finds none it takes the mine's height minus 160 as the feet. `PdSwapFindSpot` accepts a spot
+  without a floor on purpose (mid-air landings), so one under the level passes too. Why no floor was
+  found there isn't known.
+- **Players:** the same code moves them; they have the give-up key (K), and the guard afterwards.
+
+## 6. Area 51: simulants get stuck (seen)
+
+- **What happens:** two of three simulants pushed against one spot for over a minute, to the end of the match:
+  at (1240, -946, -8400), from about 50 s in, and at (2185, -355, -11785), from about 25 s in. The third one kept
+  to one room. Session 20261227-015611, chain-02, match 3.
+- **Why:** not looked into. Doors, or a waypoint link they can't walk, are the likely ones: the arena is built from the
+  solo mission. The autopilots, on the same waypoints but pressing Use at doors, weren't stuck.

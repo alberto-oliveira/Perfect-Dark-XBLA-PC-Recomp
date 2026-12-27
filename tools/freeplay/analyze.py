@@ -249,7 +249,8 @@ def coverage(copies):
 
 def weapons(copies):
     """Per custom weapon: the moves made with it, hits and kills while it was in hand, and what it put
-    in the world. Hits and kills are told by the victim's copy; the weapon is the one the attacker held
+    in the world. Hits and kills are told by the victim's copy (hits on simulants by the host's; their
+    deaths aren't counted); the weapon is the one the attacker held
     then, so a mine or an orb that goes off later may be counted for the next weapon."""
     table = {w: dict(moves=collections.Counter(), hits=0, kills=0, clips=set(), held=0) for w in CUSTOM}
     held = {}  # name -> [(t, weapon)], from its own copy; simulants from the first copy
@@ -277,7 +278,7 @@ def weapons(copies):
         for r in c.rows:
             who = r.get("from") if r["e"] == "hit" else r.get("by") if r["e"] == "killed" else None
             w = weapon_of(who, r["t"]) if who else None
-            if w in table and who != c.name:
+            if w in table and who != r.get("on", c.name):
                 table[w]["hits" if r["e"] == "hit" else "kills"] += 1
     return table
 
