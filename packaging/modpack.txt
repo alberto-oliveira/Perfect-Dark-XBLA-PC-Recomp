@@ -280,6 +280,16 @@ gun tex_0D90.hdr
 gun tex_0D91.bin
 gun tex_0D91.hdr
 
+# The Scorpion: made from scratch, with its missile's skin (make_scorpion.py)
+gun file_02B0.bin
+gun file_02B1.bin
+gun file_02B2.bin
+gun file_02B3.bin
+gun tex_0D92.bin
+gun tex_0D92.hdr
+gun tex_0D93.bin
+gun tex_0D93.hdr
+
 # Custom maps: they take free stage slots in folder order, so keep this order.
 map atrium
 map spires

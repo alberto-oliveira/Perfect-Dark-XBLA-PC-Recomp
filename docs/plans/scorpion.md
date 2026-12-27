@@ -80,7 +80,9 @@ It builds the Pulsar, an orb launcher on the RC-P120's body, in the worktree. Th
 
 **Changed to be a dataDyne gun:** dark gunmetal and brushed steel with clean bevels, thin lines of light on the edges, the green as lit glass and small panels, a dataDyne-style marking, and three visible missile tubes at the muzzle. The SuperDragon and the Rocket Launcher are my references in the game.
 
-- **Moving parts:** the barrel halves go on the Rocket Launcher's two chamber sides, so the gun opens for the reload; the hand puts in a pack of three missiles where the rocket was (as the Phantom's capsule does).
+**Changed after the first hands-on:** the front is not two halves but **three prongs in a three-pointed star**, one up and two below, as Turok's. Each missile and its flash leave their own prong.
+
+- **Moving parts:** the prongs go on the Rocket Launcher's two chamber sides, so the gun opens for the reload; the hand puts in a pack of three missiles where the rocket was (as the Phantom's capsule does).
 - **Rules learned from earlier guns:** shape first, checked from the player's view and in the reload's key frames; darker and simpler beats more detail; no rust, no flat colours; low shine; bake at 2048 and shrink. Tools: `gun_kit.py` (`polished`, `lamp`) and `gun_build.py`.
 - At least two texture rounds, compared in the game with the SuperDragon.
 
@@ -103,7 +105,7 @@ Branch `scorpion` from `origin/dev`, in the main clone. Each step is committed a
 
 **If something fails:** in step 1, I keep the Rocket Launcher's own rules underneath, as the Phantom does. In step 2, if our own missiles can't be made to agree between PCs, I go back to the game's homing rocket fired three times. If neither works, I stop and tell you.
 
-**Debug code (`TEMP_SCORP`):** `pd_temp_scorp_log` (each choice, position every few frames, hit and blast, on every PC), `pd_temp_scorp_slow` (slow missiles for screenshots), `pd_temp_scorp_aim` (fixes the guided point for scripts).
+**Debug code (`TEMP_SCORP`):** `pd_temp_scorp_log` (each choice, position every few frames, hit and blast, on every PC). Now in `tools/debug-bank/scorpion.cpp`.
 
 ## Testing
 
@@ -120,3 +122,14 @@ You can do it alone: the two other copies and one MeatSim are the three targets.
 4. Strength: is 0.3 right for one missile, and for all three on one player?
 5. Model: in hand, the reload, in another player's hands, on the floor. Does it read as the Scorpion and as dataDyne?
 6. Sounds, smoke and smoothness when several salvos are in the air.
+
+## Results (2026-12-26)
+
+All steps done; the user approved it after two hands-ons ("very fun to use"; the prongs were their one request).
+
+- **Strength:** one direct hit takes about 42% of a player's life, two 85%, three kill.
+- **Checked by scripts:** both salvos, two targets and one; nobody sought behind a wall or cloaked; the reload, full and with one pack left; simulants, which fire and share out targets; 60 fps with several salvos in the air. The copies of a missile on two PCs were at most 45 units apart.
+- **Not checked:** three different targets at once, a teammate in the cone (left out by the code), the shooter dying while they guide a salvo, dropping it when disarmed, the packs a pickup gives, the three-pronged model on the floor.
+- **Scenarios:** the plan's `scorp-fly`, `scorp-seek3` and `scorp-guide` became part of `scorp-seek`. The development scenarios are in `tools/debug-bank/scorpion-scenarios/`.
+
+**An older crash, found in a hands-on and fixed here:** leaving a match with simulants crashed both joined PCs (exe+0x2A194E). For about the first four frames of the next stage, the game's list of characters still holds the freed ones, whose prop pointers are garbage. `pd::chr::IsLiveChr` now reads a prop only if it lies in the game's own prop array (`IsProp`). `sims-leave` checks it.

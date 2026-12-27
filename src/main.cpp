@@ -13836,7 +13836,6 @@ REXCVAR_DEFINE_INT32(pd_scorp_clip, 2, "PerfectDark", "Scorpion: its clip, packs
 REXCVAR_DEFINE_INT32(pd_scorp_max_ammo, 8, "PerfectDark", "Scorpion: the most packs a player carries, the clip's included");
 REXCVAR_DEFINE_INT32(pd_scorp_pickup_packs, 2, "PerfectDark", "Scorpion: packs in a pickup");
 REXCVAR_DEFINE_STRING(pd_scorp_colour, "#7CFF4A", "PerfectDark", "Scorpion: the colour of its lights and brackets (a name or #RRGGBB)");
-REXCVAR_DEFINE_BOOL(pd_temp_scorp_log, false, "PerfectDark", "TEMP_SCORP: log every salvo, where its missiles are and what they hit");
 
 namespace {
 // Where the mouth of prong `i` of the gun in the hands is: one up, two below, as sc::Corner has them.
@@ -14057,10 +14056,6 @@ void PdScorpHits(PPCContext& ctx, uint8_t* base, pd::scorpion::Salvo& salvo) {
     }
     if (!what && salvo.age60 >= sc::g_rules.life * 60.0f) what = "its time was up";
     if (!what) continue;
-    if (REXCVAR_GET(pd_temp_scorp_log)) {
-      REXLOG_INFO("[scorp] {}'s salvo {} missile {} after {:.2f} s: {}, seeking '{}', at {:.0f} {:.0f} {:.0f}", salvo.owner, salvo.id, i, salvo.age60 / 60.0f,
-                  what, m.target, at.x, at.y, at.z);
-    }
     m.flying = false;  // (its message only comes with the next inbox)
     sc::Message b;
     b.kind = sc::kBlown;
@@ -14132,10 +14127,6 @@ void PdScorpHandle(PPCContext& ctx, uint8_t* base, const pd::scorpion::Message& 
     const uint32_t launcher = pd::player::LoadU32(base, pd::custom::kWeapons + sc::kRocketLauncher * 4);
     const uint32_t rocket = launcher ? pd::player::LoadU32(base, launcher + pd::shredder::kDefPrimary) : 0;
     if (rocket) PdPlaySoundAt(ctx, base, uint16_t(pd::player::LoadS16(base, rocket + pd::shredder::kFuncSound)), sc::Add(eye, dir, 40.0f));
-    if (REXCVAR_GET(pd_temp_scorp_log)) {
-      REXLOG_INFO("[scorp] {} fires salvo {} ({}) from {:.0f} {:.0f} {:.0f}, seeking '{}' '{}' '{}'", m.owner, m.id, s.guided ? "guided" : "seeker", eye.x, eye.y,
-                  eye.z, m.names[0], m.names[1], m.names[2]);
-    }
   } else if (m.kind == sc::kWhere) {
     if (salvo == sc::g_salvos.end() || (salvo->last_told && int16_t(m.number - salvo->last_told) <= 0)) return;  // older than what we know
     salvo->last_told = m.number;
@@ -14145,9 +14136,6 @@ void PdScorpHandle(PPCContext& ctx, uint8_t* base, const pd::scorpion::Message& 
       sc::Missile& one = salvo->m[i];
       if (!(m.value & (1 << i)) || !one.flying) continue;
       const pd::player::Vec at = m.points[1 + i * 2];
-      if (REXCVAR_GET(pd_temp_scorp_log)) {
-        REXLOG_INFO("[scorp] salvo {} missile {}: {:.0f} units off", m.id, i, sc::Length(sc::Sub(at, one.at)));
-      }
       one.off = sc::Add(one.off, sc::Sub(one.at, at));
       one.at = one.was = at;
       one.dir = sc::Unit(m.points[2 + i * 2]);
@@ -14209,7 +14197,6 @@ void PdScorpSounds(PPCContext& ctx, uint8_t* base) {
     } else if (!heard[i].empty()) {
       const uint32_t sound = pl::LoadU32(base, handle);
       if (sound && call(sub_8224E3B8, sound)) call(sub_8224E310, sound);  // still playing: stop it
-      if (REXCVAR_GET(pd_temp_scorp_log)) REXLOG_INFO("[scorp] engine sound of {}: {}", heard[i], sound ? "stopped" : "had ended by itself");
       heard[i].clear();
     }
   }
@@ -14321,29 +14308,12 @@ void PdScorpTick(PPCContext& ctx, uint8_t* base) {
   for (const sc::Message& m : inbox) PdScorpHandle(ctx, base, m);
   PdScorpSounds(ctx, base);
 
-  if (REXCVAR_GET(pd_temp_scorp_log)) {
-    static float had = -1.0f;
-    const pd::gemini::Life life = PdGeminiReadLife(base, name);
-    const float now = life.alive ? life.value : 0.0f;
-    if (now != had) REXLOG_INFO("[scorp] life of {}: {:.3f} -> {:.3f}", name, had, now);
-    had = now;
-  }
-
   // Whom a salvo fired now would seek: this player sees a bracket on each.
   if (frame % 3 == 0) {
     sc::g_marked.clear();
     if (holds && !guides && int32_t(pl::LoadU32(base, me + pd::custom::kPlayerHands + pd::psg::kHandLoadedAmmo)) > 0) {
       const rico::Vec eye = RicoLoadVec(base, me + rico::kPlayerCamera), dir = PdPlayerAim(ctx, base, me);
       sc::g_marked = sc::Share(ScorpCandidates(ctx, base, 0, {eye.x, eye.y, eye.z}, {dir.x, dir.y, dir.z}));
-    }
-    if (REXCVAR_GET(pd_temp_scorp_log)) {
-      static std::vector<std::string> logged;
-      if (sc::g_marked != logged) {
-        std::string who;
-        for (const std::string& m : sc::g_marked) who += " '" + m + "'";
-        REXLOG_INFO("[scorp] marked:{}", who.empty() ? " nobody" : who);
-      }
-      logged = sc::g_marked;
     }
   }
 }
