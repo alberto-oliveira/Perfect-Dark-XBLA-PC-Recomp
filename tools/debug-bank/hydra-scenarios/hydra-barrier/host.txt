@@ -1,0 +1,58 @@
+# Scenario "hydra-barrier" (the Hydra against a Warden's barrier): 3 copies, no simulants, a roof of Spires.
+# Client 1 holds a barrier up at the host, client 2 stands beside them.
+#   (1) Chain Shot at step 1: the barrier stops the first hit, and the chain still goes on to client 2 and back.
+#   (2) Hydra Mark: the barrier stops its damage; whether the mark takes is in the log. (3) the barrier down: all hits land.
+cvar pd_temp_hydra_log true
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x3E # Spires
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+cvar pd_hydra_hit 0.2
+cvar pd_hydra_hit_step 0.1
+cvar pd_hydra_hop 0.1
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 500
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 62 30
+wait 2000
+signal inmatch
+tp 0 2050 1440 0
+give 0x4D
+equip 0x4D
+waitsignal placed 2 60
+wait 1500
+log hydra-barrier: (1) Chain Shot
+cvar pd_temp_hydra_level 1
+signal up
+wait 1200
+face Zqclient
+wait 200
+trig 0 255 60
+wait 250
+shot hydra-barrier
+wait 1500
+log hydra-barrier: (2) Hydra Mark
+btn rb
+wait 800
+face Zqclient
+wait 200
+trig 0 255 60
+wait 3500
+log hydra-barrier: (3) the barrier down
+signal down
+btn rb
+wait 1500
+face Zqclient
+wait 200
+trig 0 255 60
+wait 1500
+signal done
+log hydra-barrier: END

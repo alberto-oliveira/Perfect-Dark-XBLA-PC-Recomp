@@ -310,6 +310,14 @@ gun tex_0D9E.hdr
 gun tex_0D9F.bin
 gun tex_0D9F.hdr
 
+# The Hydra: made from scratch (make_hydra.py)
+gun file_02B8.bin
+gun file_02B9.bin
+gun file_02BA.bin
+gun file_02BB.bin
+gun tex_0D94.bin
+gun tex_0D94.hdr
+
 # Custom maps: they take free stage slots in folder order, so keep this order.
 map atrium
 map spires

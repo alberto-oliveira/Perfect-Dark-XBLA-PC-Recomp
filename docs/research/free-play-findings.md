@@ -1,7 +1,8 @@
 # Free play: what it found
 
-Bugs found by the autopilot's sessions (docs/plans/free-play.md, tools/freeplay/). All seven were fixed on
-2026-12-27, on branch `free-play-fixes`, one commit each; the last line of each says how. How sure each one was:
+Bugs found by the autopilot's sessions (docs/plans/free-play.md, tools/freeplay/). All seven, and an
+eighth found on the way, were fixed on 2026-12-27, on branch `free-play-fixes`, one commit each; the last line of each
+says how. How sure each one was:
 
 - **Reproduced**: a scenario shows it every time.
 - **Explained**: seen in a recording, and the code shows why.
@@ -108,15 +109,20 @@ What it can't tell: how things feel, sound or look, and what happens between PCs
 - **Fixed:** free pieces are joined, fit any size, and an empty chunk goes back to the graphics card. In five Area 51 matches in a
   row the host went up to 14 chunks (1.7 GB in all) in a busy moment and came back to 2 (1.31 GB).
 
-## 8. A frame with too much to draw crashes the game (not fixed here)
+## 8. A busy frame writes past its drawing buffers and crashes the game (explained)
 
-- **What happens:** the host and a client crashed at the same moment on Area 51 (session 20261227-103333, match 2,
-  10:36:46; guest `lr 821A89F8`), in one of the 17 matches there while the fixes were tested.
+Found while the fixes for the first seven were tested.
+
+- **What happens:** the host and a client crashed at the same moment on Area 51 with 4 simulants, in 2 chains of 5
+  (session 20261227-103333, match 2, 10:36:46; guest `lr 821A89F8`).
 - **Not new:** the same crash is in a log of 2026-12-16 and in one of the Hydra's tests.
-- **Why, very likely:** the message list on the screen was overwritten with what look like corners of the drawing. The game
-  never checks whether a frame's drawing buffers (160 KB each) are full. The Hydra's branch found this and guards what
-  the mods draw (`DrawRoomFor`, commit 23761cf), but not what the game draws itself.
-- **Possible fix:** larger buffers, once the Hydra is merged.
+- **Why:** the game collects a frame's corners and its drawing commands in buffers of 160 KB each (with three players)
+  and never checks whether they are full. The rest goes over the memory behind them, such as the message list on the
+  screen. On Area 51 with 4 simulants a frame reached 541 KB, 464 KB of it before the first weapon effect, so
+  leaving out weapon effects when it is full (`DrawRoomFor`, from the Hydra) is not enough.
+- **Fixed:** the buffers are 1 MB each (`PdDrawingBuffers`), 4 MB of the stage's memory, which still had at least
+  12 MB free in every match measured. After it, 5 matches there in a row, and 2 with 8 simulants on Area 51 and on
+  Villa, played without a crash.
 
 ## Not bugs, but worth knowing
 

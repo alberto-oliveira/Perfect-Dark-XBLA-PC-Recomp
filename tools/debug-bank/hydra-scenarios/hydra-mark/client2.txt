@@ -1,0 +1,33 @@
+# Scenario "hydra-mark", client 2: the one who comes near, then a second shooter.
+cvar pd_temp_hydra_log true
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+wait 500
+tp 200 2050 1790 200
+give 0x4D
+equip 0x4D
+wait 1500
+btn rb
+signal placed-{copy}
+waitsignal under 1 90
+tp 200 1900 1790 200
+wait 800
+signal below-1
+waitsignal up 1 60
+tp 200 2050 1790 200
+wait 3700
+tp 200 1900 1790 200
+wait 300
+signal below-2
+waitsignal second 1 60
+tp 200 2050 1790 200
+wait 600
+face Zqclient
+wait 200
+trig 0 255 60
+wait 700
+signal seconded
+waitsignal done 1 90
+log hydra-mark client2: END

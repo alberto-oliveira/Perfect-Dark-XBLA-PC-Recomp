@@ -1,0 +1,46 @@
+# Scenario "hydra-handson" (the Hydra: the user's check by hand): 3 copies, no simulants, left in the match.
+# Start it with -ExtraArgs pd_file_override. Felicity, no Shields. Every custom weapon that lies around is a
+# Hydra, with the Falcon 2 and the CMP150; everyone starts with all three. The two clients come and stand beside
+# each other in front of the host, as targets.
+#   1. Hydra Mark's new shot, an orb that flies: a different shot from the Chain Shot? Easy to hit with?
+#   2. The mark strikes its own shooter too: walk up to the marked player. A fair price? Do you see why?
+#   3. The mark's cells (F8: "Mark: cells", "Mark: cells a step"): which numbers feel right?
+#   4. The model: its own thing now? The light shell on the dark body, the glowing bands, the scrolls.
+#   5. The three lights of the charge: do they shine from inside the body?
+#   6. The reload: does the body swallow the cell? More or less of it?
+#   7. The laser without the electricity: still as good?
+#   8. The sounds and the texts by the ammo.
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x43 # Felicity
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+pokeb 826418B0 01         # the 6 weapon slots: Falcon 2 (menu index 1), CMP150 (9), the Hydra (62 = 0x3E)
+pokeb 826418B1 3E
+pokeb 826418B2 3E
+pokeb 826418B3 09
+pokeb 826418B4 3E
+pokeb 826418B5 3E
+cvar pd_mp_weapons 62,62,62,62,62,62,62,62,62,62
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4500
+signal inmatch
+tp -1272 -20 -1035 270
+wait 500
+give 0x02                 # Falcon 2
+give 0x0A                 # CMP150
+give 0x4D                 # the Hydra
+equip 0x4D
+log hydra-handson: host ready, play by hand
+wait 2500
+shot hydra-handson
+log hydra-handson: END

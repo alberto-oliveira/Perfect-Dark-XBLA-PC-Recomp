@@ -378,7 +378,7 @@ def place_lamps(g, colour, power):
 
 # ---- The steps every gun goes through ----------------------------------------------------------------
 
-def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, tp_at, tp_ratio=0.6, spare=(), hidden=(), pose=None, fine=False, tp_pose=None, eye=None, lamps=None, tp_only=()):
+def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, tp_at, tp_ratio=0.6, spare=(), hidden=(), pose=None, fine=False, tp_pose=None, eye=None, lamps=None, tp_only=(), weights=None):
     """Makes <name>_fp.glb, <name>_tp.glb and <name>.png in the out folder.
     build(high) -> the Gun; slot = 'tex_XXXX'; joints = the object name of each part that is not on
     the body (g0_bone33); shine = how strongly a part mirrors; detail = how much texture it gets;
@@ -390,7 +390,8 @@ def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, t
     picture; it can go on with how many degrees high the view is and how many it looks down (measured
     on screenshots: the Reaper 74.5 and 4.8, the Devastator 60 and 0); lamps = the colour and power of the
     lamps that `lamp` asks for; tp_only = parts only the third person has (what the game code draws on the
-    gun in the hands)."""
+    gun in the hands); weights = {object: (its own joint, f)}, for parts that bend: f((x, y, z)) -> {joint: how much
+    of the point moves with it}, the rest moves with the object's own joint."""
     os.makedirs(OUT, exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     if '--shape' in ARGS:       # a quick look at the shape: no texture
@@ -446,7 +447,39 @@ def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, t
     by_joint = {}
     for part, o in low.items():
         if part not in tp_only: by_joint.setdefault(joints.get(part, 'g0_bone33'), []).append(o)
-    kit.export([join(parts, joint) for joint, parts in by_joint.items()], os.path.join(OUT, f'{name}_fp.glb'))
+    joined = {joint: join(parts, joint) for joint, parts in by_joint.items()}
+    bones = [skeleton([(joined[o], *w) for o, w in weights.items()])] if weights else []
+    kit.export(list(joined.values()), os.path.join(OUT, f'{name}_fp.glb'), bones)
+
+
+def skeleton(objects):
+    """Hangs objects on joints: [(object, its own joint, f), ...], see `make`. glb2xbla.py reads only which joint
+    has how much of a point: where the bones are here doesn't matter."""
+    shares, used = [], set()
+    for obj, own, f in objects:
+        for v in obj.data.vertices:
+            w = {j: k for j, k in f((v.co.x, v.co.z, -v.co.y)).items() if k > 0.01}
+            w[own] = max(0.0, 1 - sum(w.values()))
+            best = sorted(w.items(), key=lambda jk: -jk[1])[:3]     # the game's vertices have three
+            total = sum(k for _, k in best)
+            shares.append((obj, v.index, [(j, k / total) for j, k in best if k > 0]))
+            used |= {j for j, _ in best}
+    data = bpy.data.armatures.new('armature')
+    frame = bpy.data.objects.new('armature', data)
+    bpy.context.scene.collection.objects.link(frame)
+    sh.select([frame])
+    bpy.ops.object.mode_set(mode='EDIT')
+    for j in sorted(used):
+        bone = data.edit_bones.new(f'bone_{j}')
+        bone.head, bone.tail = (0, 0, 0), (0, 0, 1)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    for obj, _, _ in objects:
+        for j in sorted(used): obj.vertex_groups.new(name=f'bone_{j}')
+        obj.parent = frame
+        obj.modifiers.new('armature', 'ARMATURE').object = frame
+    for obj, index, best in shares:
+        for j, k in best: obj.vertex_groups[f'bone_{j}'].add([index], k, 'REPLACE')
+    return frame
 
 
 def eye_picture(eye, path):

@@ -115,7 +115,7 @@ join order (the local player is always 0), so scripts are safer with names.
 
 Weapon numbers (N64 order): 1 Unarmed, 2 Falcon 2, 6 Mauler, 14 Laptop Gun, 19 Shotgun,
 20 Reaper, 24 Rocket Launcher, 25 Slayer, 27 Crossbow, 28 Tranquilizer, 29 Laser,
-30 Grenade, 31 N-Bomb, 35 Combat Boost, 0x51 Detonator Crossbow, 0x52 Shredder, 0x44 Chronos, 0x4F Chameleon, 0x50 Swap Mine.
+30 Grenade, 31 N-Bomb, 35 Combat Boost, 0x51 Detonator Crossbow, 0x52 Shredder, 0x44 Chronos, 0x4F Chameleon, 0x50 Swap Mine, 0x4D Hydra.
 
 **The autopilot** (`src/pd_autopilot.h`; it plays this copy's player, see "Free play" below):
 
@@ -288,6 +288,10 @@ python tools/freeplay/run.py --matches 3 --arena 0x43 --weapons 0x48,0x4A --sims
   `-ExtraArgs pd_file_override`, with make_pulsar.py's files installed:
   - `pulsar-handson`: no simulants; everyone gets it, a Falcon 2 and a CMP150, and plays by hand (what to
     look at is at the top of its host.txt).
+- The Hydra (0x4D, `src/pd_hydra.h`; docs/plans/hydra.md), with `-ExtraArgs pd_file_override` and
+  make_hydra.py's files installed:
+  - `hydra-handson` (3 copies): no simulants; everyone gets it, a Falcon 2 and a CMP150, the clients stand
+    beside each other in front of the host, and you play by hand (what to look at is at the top of its host.txt).
 - Crates of custom ammo (docs/plans/custom-ammo-crates.md), with `-ExtraArgs pd_file_override`:
   - `crates` (2 copies, `-Vars shuffle=<true|false>`): each PC takes crates of the five weapons and an
     ordinary one; what each gives, that a full player leaves them, when they come back, and with the
@@ -461,6 +465,10 @@ simulants) are in `tools/debug-bank/scorpion-scenarios/`.
 
 The Pulsar's (flight, bursts, the sensor, waiting orbs, pictures, simulants, host rules) need its debug
 code back: they are in `tools/debug-bank/pulsar-scenarios/`.
+
+The Hydra's (the charge, the chain with two and three targets, the mark and its shooter, a Warden's barrier,
+pictures, the model, simulants, host rules) need its debug code back: they are in
+`tools/debug-bank/hydra-scenarios/`.
 
 The development scenarios of the 2026-12 looks of Chronos, the Stalker and the Phantom (models, the
 reload's capsule, the spirit, the charge light) used the removed test switches: they are in
