@@ -1,0 +1,50 @@
+# Scenario "looks-handson" (the new looks: the user's check by hand): 2 copies, no simulants, left in the match; one
+# player can do it alone. Start it with -ExtraArgs pd_file_override. Felicity, no Shields. The four remodelled weapons
+# lie around, with the Falcon 2 and the CMP150; everyone starts with all six. The client stands in front of the host.
+#   1. Demolition Bow (was the Detonator Crossbow): is the new name right everywhere (HUD, pickup, weapon menu, F8)?
+#      Does it read as a crossbow with explosives? Is the reload clean, is the bolt easy to see in a wall?
+#   2. Swap Mine: does the shape say "exchange"? Is the amount of cyan and magenta right? Is your next mine easy to tell?
+#   3. Drone: can you see where it looks? Does it stand out against dark walls? The launcher: does it look like its own
+#      weapon? Does the folded drone sit well in it, also as it takes off and in the reload?
+#      (One drone at a time: until the fixes of free-play are in dev, a second one crashes the joined PC.)
+#   4. Longshot: in the hand, the scope, the reload.
+#   5. The detonator in the left hand, in its three colours.
+#   6. All four on the floor and in the other player's hands.
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x43 # Felicity
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+pokeb 826418B0 01         # the 6 weapon slots: Falcon 2 (menu index 1), Demolition Bow (47), Swap Mine (51),
+pokeb 826418B1 2F
+pokeb 826418B2 33
+pokeb 826418B3 09         # CMP150 (9), Drone (54), Longshot (52)
+pokeb 826418B4 36
+pokeb 826418B5 34
+cvar pd_mp_weapons 47,51,54,52,47,51,54,52,47,51
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4500
+signal inmatch
+tp -1272 -20 -1035 270
+wait 500
+give 0x02                 # Falcon 2
+give 0x0A                 # CMP150
+give 0x50                 # Swap Mine
+give 0x46                 # Drone
+give 0x42                 # Longshot
+give 0x51                 # Demolition Bow
+equip 0x51
+log looks-handson: host ready, play by hand
+crates looks
+wait 2500
+shot looks-handson
+log looks-handson: END

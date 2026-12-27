@@ -1,0 +1,53 @@
+# Scenario "looks-floor" (2 copies): the four remodelled weapons as pickups on the floor. Pictures lf-*.png.
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x43 # Felicity
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+pokeb 826418B0 01         # the 6 weapon slots: Falcon 2 (menu index 1), Demolition Bow (47), Swap Mine (51),
+pokeb 826418B1 2F
+pokeb 826418B2 33
+pokeb 826418B3 09         # CMP150 (9), Drone (54), Longshot (52)
+pokeb 826418B4 36
+pokeb 826418B5 34
+cvar pd_mp_weapons 47,51,54,52,47,51,54,52,47,51
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4500
+tp -181 -310 -427 0
+look 0 -52
+wait 700
+shot lf-bow-a
+look 180 -52
+wait 500
+shot lf-bow-b
+tp -555 -590 506 0
+look 0 -52
+wait 700
+shot lf-swap-a
+look 180 -52
+wait 500
+shot lf-swap-b
+tp -1305 -310 -407 0
+look 0 -52
+wait 700
+shot lf-drone-a
+look 180 -52
+wait 500
+shot lf-drone-b
+tp 3436 -590 363 0
+look 0 -52
+wait 700
+shot lf-longshot-a
+look 180 -52
+wait 500
+shot lf-longshot-b
+log looks-floor: END

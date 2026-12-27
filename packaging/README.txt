@@ -15,8 +15,8 @@ the port: new custom weapons with their own models (the Demolition Bow,
 the Shredder, Chronos, the Stalker, the Swap Mine, the Longshot sniper
 rifle, the Phantom, the Drone, Gemini, the Charge Dart Rifle, the
 Warden, the PSG, the Arclight MKII, the Scorpion, the Pulsar DD-4E and the
-Hydra), two new arenas (the Atrium and Spires, in the Arena list's "Custom Maps" group), map
-atmospheres (dusk, night, blackout, fog), handicaps, smarter simulants (they
+Hydra), two new arenas (the Atrium and Spires, in the Arena list's
+"Custom Maps" group), map atmospheres (dusk, night, blackout, fog), handicaps, smarter simulants (they
 sidestep, retreat, fight back and can lose track of you), ragdolls
 (characters who die fall as limp bodies), simulants you can name, tune and
 save, any head on any body, photo faces and new outfits, solo missions as

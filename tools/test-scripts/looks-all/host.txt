@@ -1,0 +1,70 @@
+# Scenario "looks-all" (2 copies): the four remodelled weapons beside a Falcon 2, the Hydra and the Scorpion: in hand, in
+# the other player's view, on the floor. Pictures la-*.png on both PCs (la-<weapon> in hand, la-tp-<weapon> held).
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x43 # Felicity
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+pokeb 826418B0 01         # the 6 weapon slots: Falcon 2 (menu index 1), Demolition Bow (47), Swap Mine (51),
+pokeb 826418B1 2F
+pokeb 826418B2 33
+pokeb 826418B3 09         # CMP150 (9), Drone (54), Longshot (52)
+pokeb 826418B4 36
+pokeb 826418B5 34
+cvar pd_mp_weapons 47,51,54,52,47,51,54,52,47,51
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4500
+crates looks
+tp 83 -604 -19 270
+give 0x02
+give 0x51
+give 0x50
+give 0x4D
+give 0x46
+give 0x42
+give 0x4C
+equip 0x02
+wait 2300
+shot la-falcon
+signal held0
+waitsignal seen0 1 60
+equip 0x51
+wait 2300
+shot la-bow
+signal held1
+waitsignal seen1 1 60
+equip 0x50
+wait 2300
+shot la-swap
+signal held2
+waitsignal seen2 1 60
+equip 0x4D
+wait 2300
+shot la-hydra
+signal held3
+waitsignal seen3 1 60
+equip 0x46
+wait 2300
+shot la-drone
+signal held4
+waitsignal seen4 1 60
+equip 0x42
+wait 2300
+shot la-longshot
+signal held5
+waitsignal seen5 1 60
+equip 0x4C
+wait 2300
+shot la-scorpion
+signal held6
+waitsignal seen6 1 60
+log looks-all: END
