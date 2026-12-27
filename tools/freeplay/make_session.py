@@ -6,6 +6,8 @@ session.json: {"matches": [{"stage": "0x43", "seconds": 40}, ...]}. For each mat
     stage     the arena's stage number, as text
     seconds   how long the autopilots play
     sims      (optional) the simulants' difficulties, 0-5: [2, 2, 4] is three of them
+    end       (optional) host: the host leaves after `seconds`; time: 1 minute's limit; score: 3 kills
+    loadouts, slots, skill, mischief, seed   (optional) as run.py plans them
     setup     (optional) more lines for every copy, once in the match, before `auto on`
 The result is the scenario `_session` in tools/test-scripts (not in git), for Run-TestCopies.ps1.
 
@@ -27,7 +29,7 @@ pick 5014                 # Arena
 waitmenu 825DDF80
 choosestage 825DDF58 {stage}
 waitmenu 825FAF74
-{sims}pick 58BD                 # Finished Setup
+{sims}{limits}pick 58BD                 # Finished Setup
 waitmenu 825FA134
 """
 
@@ -49,44 +51,67 @@ waitmenu 825FAF74
 
 def simulants(levels):
     clear = "".join(f"roster remove {slot}\n" for slot in range(7, -1, -1))
-    if not levels:
-        return clear
-    return clear + SIMS_OPEN + "".join(SIM_ADD.format(level) for level in levels) + SIMS_CLOSE
+    # (The roster commands work while the Simulants dialog is open: it is opened even for none.)
+    return SIMS_OPEN + clear + "wait 300\n" + "".join(SIM_ADD.format(level) for level in levels) + SIMS_CLOSE
+
+
+# The limits of the match, in g_MpSetup (0x82641898): +0x12 minutes - 1 (60 and more: none), +0x13
+# kills - 1 (100: none). Written while the Game Setup menu is open; leaving it sends them to the others.
+def limits(m):
+    end = m.get("end", "host")
+    return (f"pokeb 826418AA {0 if end == 'time' else 0x3C:02X}\n"
+            f"pokeb 826418AB {2 if end == 'score' else 0x64:02X}\n")
+
+
+def setup(m, copy):
+    """What copy number `copy` sets up in the match: its weapons and how it plays."""
+    lines = list(m.get("setup", []))
+    if "loadouts" in m:
+        lines.append("auto loadout " + " ".join(f"0x{w:02X}" for w in m["loadouts"][copy]))
+    for key in ("skill", "mischief"):
+        if key in m:
+            lines.append(f"auto {key} {m[key]}")
+    return lines
 
 
 def scripts(matches):
-    host, client = ["# Written by tools/freeplay/make_session.py", "auto record"], ["# Written by tools/freeplay/make_session.py", "auto record"]
+    host, *clients = [["# Written by tools/freeplay/make_session.py", "auto record"] for _ in range(3)]
     for k, m in enumerate(matches, 1):
         name = f"m{k}"
-        play = [f"auto mark start {k} {m['stage']}"] + m.get("setup", []) + [f"auto seed {k}{{copy}}", "auto on"]
+        def play(copy):
+            return [f"auto mark start {k} {m['stage']}", *setup(m, copy), f"auto seed {m.get('seed', k)}{copy}", "auto on"]
+        by_itself = m.get("end", "host") != "host"  # a limit ends it: every copy sees Game Over
+        slots = [f"cvar pd_mp_weapons {','.join(map(str, m['slots']))}"] if "slots" in m else []
         host += [f"# ---- Match {k} ----", f"log session: match {k} stage {m['stage']} lobby", "wait 1000",
-                 ARENA.format(stage=m["stage"], sims=simulants(m.get("sims", []))).rstrip(),
-                 "waitplayers {players} 60", f"waitsignal {name}-ready {{clients}} 90", "wait 500",
+                 ARENA.format(stage=m["stage"], sims=simulants(m.get("sims", [])), limits=limits(m)).rstrip(),
+                 *slots, "waitplayers {players} 60", f"waitsignal {name}-ready {{clients}} 90", "wait 500",
                  "pick 825FA2F8             # Start", "waitmenu none 60", "wait 2000",
-                 f"log session: match {k} stage {m['stage']} playing", *play,
-                 f"wait {m['seconds'] * 1000}", "auto status", "auto off", f"auto mark end {k}", "wait 200",
-                 "pressuntil start 825FB654 40   # Pause Menu (a dead player has none: until they are back)",
-                 "pick 825FB6C0                # Exit Game", "waitmenu 825DC10C            # Warning",
-                 "pick 825DC0D0                # Yes", f"signal {name}-over",
+                 f"log session: match {k} stage {m['stage']} playing", *play(0),
+                 *([f"waitmenu 825DC644 {m['seconds'] + 60}"] if by_itself else [f"wait {m['seconds'] * 1000}"]), "auto status", "auto off", f"auto mark end {k}", "wait 200",
+                 *([] if by_itself else [
+                     "pressuntil start 825FB654 40   # Pause Menu (a dead player has none: until they are back)",
+                     "pick 825FB6C0                # Exit Game", "waitmenu 825DC10C            # Warning",
+                     "pick 825DC0D0                # Yes"]), f"signal {name}-over",
                  f"log session: match {k} ending", "wait 1000",
                  f"pressuntil {GAME_OVER_BUTTON} {LOBBY} 25"]
-        client += [f"# ---- Match {k} ----", f"log session: match {k} stage {m['stage']} lobby", "wait 1000",
+        for copy, client in enumerate(clients, 1):
+            client += [f"# ---- Match {k} ----", f"log session: match {k} stage {m['stage']} lobby", "wait 1000",
                    "pick 825FA2F8             # Ready", f"signal {name}-ready-{{copy}}", "waitmenu none 120",
-                   "wait 2000", f"log session: match {k} stage {m['stage']} playing", *play,
+                   "wait 2000", f"log session: match {k} stage {m['stage']} playing", *play(copy),
                    f"waitsignal {name}-over 1 {m['seconds'] + 90}", "auto status", "auto off", f"auto mark end {k}",
                    f"log session: match {k} ending", "wait 1000",
                    f"pressuntil {GAME_OVER_BUTTON} {LOBBY} 25"]
-    for lines in (host, client):
+    for lines in (host, *clients):
         lines += ["wait 1000", "auto mark done 0", "wait 300", "log session: END", ""]
-    return "\n".join(host), "\n".join(client)
+    return ["\n".join(lines) for lines in (host, *clients)]
 
 
 def main():
     session = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
-    host, client = scripts(session["matches"])
+    texts = scripts(session["matches"])
     ROOT.mkdir(parents=True, exist_ok=True)
-    (ROOT / "host.txt").write_text(host, encoding="ascii")
-    (ROOT / "client.txt").write_text(client, encoding="ascii")
+    for name, text in zip(("host", "client1", "client2"), texts):
+        (ROOT / f"{name}.txt").write_text(text, encoding="ascii")
     print(f"{len(session['matches'])} matches -> {ROOT}")
 
 

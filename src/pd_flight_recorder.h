@@ -46,5 +46,6 @@ struct Recorder {
 };
 
 inline Recorder g_recorder;
+inline bool g_death_noted = false;  // who caused this death is written already
 
 }  // namespace pd::recorder

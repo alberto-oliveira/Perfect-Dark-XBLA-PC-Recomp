@@ -39,6 +39,7 @@
 #include <utility>
 #include <vector>
 
+#include "pd_autopilot_weapons.h"
 #include "pd_player.h"
 #include "pd_stages.h"
 
@@ -244,8 +245,18 @@ struct Pilot {
   double lost_at = 0;        // when it last saw them
   Vec target_at;
   float drift_x = 0, drift_y = 0;  // the aim's error, degrees
-  bool firing = false;
-  double fire_until = 0, function_at = 0, weapon_at = 0, reload_at = 0, chase_at = 0;
+  float off = 0;             // how far the view is from the target, degrees
+  bool on_target = false, near_target = false;
+  std::string skip;          // turn to somebody else than this one, if there is one
+  double function_at = 0, weapon_at = 0, reload_at = 0, chase_at = 0;
+  // The move it makes with its weapon.
+  int mischief = 0;          // % of the steps that something odd interrupts
+  const Move* move = nullptr;
+  int move_weapon = 0;
+  size_t move_step = 0;
+  double step_until = 0, move_wait = 0;
+  int function_tries = 0;
+  float wall_theta = 0, wall_verta = 0;
 
   float Random01() { return std::uniform_real_distribution<float>(0.0f, 1.0f)(random); }
 
@@ -254,7 +265,7 @@ struct Pilot {
     step = 0;
     stuck_since = 0;
     target.clear();
-    firing = false;
+    move = nullptr;
   }
 
   // The node to start from: near, on our floor, with no wall between.
@@ -420,7 +431,9 @@ struct Pilot {
     const Fighter* best_one = nullptr;
     for (const Fighter& f : s.fighters) {
       if (!f.enemy || !f.seen) continue;
-      if (f.name == target) return &f;
+      if (f.name == target && f.name != skip) return &f;
+      if (f.name == skip && best_one) continue;
+      if (best_one && best_one->name == skip) best_one = nullptr;
       if (!best_one || Dist(f.chest, s.eye) < Dist(best_one->chest, s.eye)) best_one = &f;
     }
     return best_one;
@@ -430,7 +443,6 @@ struct Pilot {
   bool Fight(const Senses& s, Controls* c) {
     const Fighter* f = PickTarget(s);
     if (!f) {
-      firing = false;
       if (s.now - lost_at > 3.0) target.clear();
       // Goes to have a look where they were, once.
       if (!target.empty() && goal == Goal::kRoam && s.now - chase_at > 6.0) {
@@ -457,32 +469,101 @@ struct Pilot {
     pl::AnglesTowards(s.eye, f->chest, &theta, &verta);
     TurnTo(s, theta + drift_x, verta + drift_y, 150.0f + 3.5f * float(skill), c);
 
-    const double react = 0.6 - 0.0045 * skill;
-    if (s.now - saw_at < react) return true;
-    const float off = std::hypot(std::remainder(theta - s.theta, 360.0f), verta - s.verta);
-    const float close = 2.0f + std::atan2(45.0f, Dist(s.eye, f->chest)) * 57.3f + wild;
-    // Bursts: single-shot guns need the trigger let go between shots.
-    if (s.now >= fire_until) {
-      firing = !firing && off < close;
-      fire_until = s.now + (firing ? 0.15 + 0.7 * Random01() : 0.12 + 0.2 * Random01());
-      if (firing) ++shots;
+    off = std::hypot(std::remainder(theta - s.theta, 360.0f), verta - s.verta);
+    on_target = off < 2.0f + std::atan2(45.0f, Dist(s.eye, f->chest)) * 57.3f + wild;
+    near_target = Dist(s.eye, f->chest) < 200.0f;
+    if (PlaybookOf(s.weapon).chases && s.now - chase_at > 1.0) {
+      chase_at = s.now;
+      if (!SetRoute(s, NodeNear(s, target_at, target_at.y - 110.0f, false))) way.clear();
     }
-    c->fire = firing;
     return true;
   }
 
-  // Changes of function and weapon, and the reload: now and then, as a player would.
+  // Picks the weapon's next move (pd_autopilot_weapons.h), if one fits now.
+  void PickMove(const Senses& s, bool sees) {
+    const Playbook& book = PlaybookOf(s.weapon);
+    std::vector<const Move*> fit;
+    for (const Move& m : book.moves) {
+      if (m.who == kAnyone || (sees && on_target && (m.who != kNear || near_target))) fit.push_back(&m);
+    }
+    // With nobody in sight, not all the time: a player walks about too.
+    if (fit.empty() || (!sees && Random01() > 0.4f)) {
+      move_wait = s.now + 0.3 + (sees ? 0.0 : 1.5 * Random01());
+      return;
+    }
+    move = fit[random() % fit.size()];
+    move_weapon = s.weapon;
+    move_step = 0;
+    step_until = 0;
+    wall_theta = s.theta + 360.0f * Random01();
+    wall_verta = -40.0f + 60.0f * Random01();
+  }
+
+  // Runs the move: the trigger, Aim and the function button.
+  void Play(const Senses& s, bool sees, Controls* c) {
+    if (move && move_weapon != s.weapon) move = nullptr;  // another gun came to hand
+    if (!move) {
+      if (s.now >= move_wait) PickMove(s, sees);
+      if (!move) return;
+    }
+    if (step_until == 0) {  // it begins: the right function first
+      if (move->function != kAny && (move->function == kSecond) != s.second) {
+        if (s.now - function_at > 0.6) {
+          if (++function_tries > 4) move = nullptr, function_tries = 0, move_wait = s.now + 1.0;
+          function_at = s.now;
+          c->function = true;
+        }
+        return;
+      }
+      function_tries = 0;
+      events.push_back(std::string("move ") + std::to_string(s.weapon) + " " + move->name);
+      BeginStep(s, c);
+    }
+    if (s.now >= step_until) {
+      if (++move_step >= move->steps.size()) {
+        if (move->who == kOther) skip = target;
+        move = nullptr;
+        return;
+      }
+      // Mischief: something a careful player would not do, in the middle of it.
+      if (Random01() * 100.0f < float(mischief)) {
+        static const char* const kWhat[] = {"next weapon", "reload", "function", "jumps to another move"};
+        const size_t what = random() % 4;
+        events.push_back(std::string("mischief ") + std::to_string(s.weapon) + " " + move->name + ": " + kWhat[what]);
+        c->next_weapon = what == 0;
+        c->reload = what == 1;
+        c->function = what == 2;
+        move = nullptr;
+        return;
+      }
+      BeginStep(s, c);
+    }
+    const uint32_t does = move->steps[move_step].does;
+    c->fire = (does & kFire) != 0;
+    c->aim = (does & kAim) != 0;
+    if (does & kLookWall) TurnTo(s, wall_theta, wall_verta, 400.0f, c);
+  }
+  void BeginStep(const Senses& s, Controls* c) {
+    const Step& step_now = move->steps[move_step];
+    step_until = s.now + step_now.least + (step_now.most - step_now.least) * Random01();
+    if (step_now.does & kPress) c->function = true;
+    if (step_now.does & kFire) ++shots;
+    if (step_now.does & kLookWall) {
+      wall_theta += 60.0f + 120.0f * Random01();
+      wall_verta = -40.0f + 60.0f * Random01();
+    }
+  }
+
+  // The reload, and another weapon now and then.
   void Handle(const Senses& s, Controls* c) {
-    if (s.loaded <= 0 && s.now - reload_at > 1.5) {
+    if (s.loaded <= 0 && !move && s.now - reload_at > 3.0) {
       reload_at = s.now;
       c->reload = true;
-    } else if (s.now >= weapon_at) {
+    } else if (s.now >= weapon_at && (!move || weapon_at + 6.0 < s.now)) {
       if (weapon_at != 0) c->next_weapon = true;
-      weapon_at = s.now + 12.0 + 12.0 * Random01();
-      function_at = std::max(function_at, s.now + 2.0);
-    } else if (s.now >= function_at) {
-      if (function_at != 0) c->function = true;
-      function_at = s.now + 6.0 + 8.0 * Random01();
+      // A weapon it was given is held longer than one it only picked up.
+      const bool mine = std::find(loadout.begin(), loadout.end(), s.weapon) != loadout.end();
+      weapon_at = s.now + (mine || loadout.empty() ? 10.0 + 10.0 * Random01() : 2.0 + 2.0 * Random01());
     }
   }
 
@@ -492,7 +573,9 @@ struct Pilot {
     last = s.eye;
     float theta = s.theta;
     Walk(s, &c, &theta);
-    if (!Fight(s, &c)) TurnTo(s, theta, 0.0f, 400.0f, &c);
+    const bool sees = Fight(s, &c);
+    if (!sees) TurnTo(s, theta, 0.0f, 400.0f, &c);
+    if (!sees || s.now - saw_at > 0.6 - 0.0045 * skill) Play(s, sees, &c);
     Handle(s, &c);
     return c;
   }

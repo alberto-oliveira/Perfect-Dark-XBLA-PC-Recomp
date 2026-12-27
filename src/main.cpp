@@ -5008,7 +5008,8 @@ uint32_t PdSwapCredit(uint8_t* base, uint32_t shooter) {
   // The game's shooter is a chr index (simulants come after the players): turned into our
   // numbering and back.
   const int was = pd::chr::MpNumberOfChrIndex(base, int(shooter));
-  pd::recorder::g_recorder.Write("killed", "\"by\":\"" + PdRecorderName(base, was) + "\"");
+  // (The game may ask every frame while the player falls: noted once a death.)
+  if (!std::exchange(pd::recorder::g_death_noted, true)) pd::recorder::g_recorder.Write("killed", "\"by\":\"" + PdRecorderName(base, was) + "\"");
   if (swap::g_credit_to < 0 || swap::g_credit_left60 <= 0.0f || was == swap::g_credit_to) return shooter;
   const int index = pd::chr::ChrIndexOfMpNumber(base, swap::g_credit_to);
   REXLOG_INFO("[swap] swap credit: the death goes to {} (was {})", PdSwapName(base, swap::g_credit_to),
@@ -15528,6 +15529,7 @@ void PdRecorderTick(PPCContext& ctx, uint8_t* base) {
   static bool was_dead = false;
   if (dead != was_dead) rec.Write(dead ? "died" : "back", "");
   was_dead = dead;
+  if (!dead && health > 0.0f) pd::recorder::g_death_noted = false;
 
   if (now - last < 0.25) return;
   const uint32_t hand = player + pd::custom::kPlayerHands;
@@ -15620,6 +15622,8 @@ void PdAutopilotCommands(const uint8_t* base) {
       pd::recorder::g_recorder.Write("mark", fmt::format("\"what\":\"{}\",\"match\":{},\"more\":\"{}\"", word(1),
                                                          std::atoi(word(2).c_str()), more));
       continue;
+    } else if (word(0) == "mischief") {
+      p.mischief = std::clamp(std::atoi(word(1).c_str()), 0, 100);
     } else if (word(0) == "skill") {
       p.skill = std::clamp(std::atoi(word(1).c_str()), 0, 100);
     } else if (word(0) == "loadout") {  // auto loadout <weapon> ...: given at every new life
@@ -15747,7 +15751,7 @@ void PdAutopilotTick(PPCContext& ctx, uint8_t* base) {
   left_y -= float(dy);
   PerfectDarkApp::OnMouseLookDelta(dx, dy);
   for (const std::string& e : std::exchange(p.events, {})) {
-    REXLOG_WARN("[auto] {}", e);
+    if (e.rfind("stuck", 0) == 0) REXLOG_WARN("[auto] {}", e);
     pd::recorder::g_recorder.Write("auto", "\"what\":\"" + e + "\"");
   }
 }

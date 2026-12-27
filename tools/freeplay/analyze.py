@@ -7,6 +7,7 @@
 the copies are compared moment by moment. Each check is a function below that yields findings.
 """
 import argparse
+import bisect
 import collections
 import json
 import pathlib
@@ -213,6 +214,48 @@ def coverage(copies):
     return {p for p, n in met.items() if n >= 8}  # 2 s together
 
 
+def weapons(copies):
+    """Per custom weapon: the moves made with it, hits and kills while it was in hand, and what it put
+    in the world. Hits and kills are told by the victim's copy; the weapon is the one the attacker held
+    then, so a mine or an orb that goes off later may be counted for the next weapon."""
+    table = {w: dict(moves=collections.Counter(), hits=0, kills=0, clips=set(), held=0) for w in CUSTOM}
+    held = {}  # name -> [(t, weapon)], from its own copy; simulants from the first copy
+    for i, c in enumerate(copies):
+        for s in c.snaps:
+            if not s["match"]:
+                continue
+            for n, w in s["who"].items():
+                if n == c.name or (n.startswith("#") and i == 0):
+                    held.setdefault(n, []).append((s["t"], w[3]))
+            w = s["who"].get(c.name)
+            if w and w[3] in table:
+                table[w[3]]["clips"].add(s["me"]["clip"])
+                table[w[3]]["held"] += 0.25
+        for r in c.rows:
+            if r["e"] == "auto" and r["what"].startswith("move "):
+                _, w, move = r["what"].split(" ", 2)
+                if int(w) in table:
+                    table[int(w)]["moves"][move] += 1
+    def weapon_of(name, t):
+        line = held.get(name, [])
+        i = bisect.bisect(line, (t, 1 << 30)) - 1
+        return line[i][1] if i >= 0 else None
+    for c in copies:
+        for r in c.rows:
+            who = r.get("from") if r["e"] == "hit" else r.get("by") if r["e"] == "killed" else None
+            w = weapon_of(who, r["t"]) if who else None
+            if w in table and who != c.name:
+                table[w]["hits" if r["e"] == "hit" else "kills"] += 1
+    return table
+
+
+def idle_guns(table):
+    for w, row in table.items():
+        n = sum(row["moves"].values())
+        if n >= 12 and len(row["clips"]) == 1:
+            yield Finding("nothing fired", 0, 0, CUSTOM[w], f"{n} moves, and the clip stayed at {row['clips']}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("folder", type=pathlib.Path)
@@ -224,6 +267,9 @@ def main():
         sys.exit("no recordings in " + str(args.folder))
     found = [f for check in (alive, leftovers, movement, effects, agree, performance) for f in check(copies)]
     found += list(logs(args.folder, copies))
+
+    table = weapons(copies)
+    found += list(idle_guns(table))
 
     import datetime
     clock = lambda t: datetime.datetime.fromtimestamp(t / 1000).strftime("%H:%M:%S") if t else "-"
@@ -238,6 +284,12 @@ def main():
                      f"triggers {c.snaps[-1]['me']['trig'] if c.snaps else 0}, "
                      f"median {sorted(fps)[len(fps) // 2] if fps else 0} frames a second, "
                      f"memory {mb[0] if mb else '?'} -> {mb[-1] if mb else '?'} MB")
+    if any(row["held"] for row in table.values()):
+        lines += ["", "| Weapon | Held (s) | Moves | Hits | Kills |", "|---|---|---|---|---|"]
+        for w, row in table.items():
+            if row["held"]:
+                lines.append(f"| {CUSTOM[w]} | {row['held']:.0f} | "
+                             f"{', '.join(f'{m} {n}' for m, n in row['moves'].most_common()) or '-'} | {row['hits']} | {row['kills']} |")
     pairs = coverage(copies)
     lines += ["", f"Arenas: {', '.join(sorted({s['more'] for c in copies for s in c.starts.values()}))}",
               f"Custom weapon pairs that met: {len(pairs)} of 105", "", f"## {len(found)} findings", ""]
