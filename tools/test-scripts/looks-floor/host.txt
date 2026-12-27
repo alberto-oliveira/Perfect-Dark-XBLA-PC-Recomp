@@ -22,32 +22,32 @@ wait 1000
 pick 825FA2F8             # Start
 waitmenu none 60
 wait 4500
-tp -181 -310 -427 0
-look 0 -52
-wait 700
+tp -181 -310 -517 0
+look 0 -34
+wait 600
 shot lf-bow-a
-look 180 -52
-wait 500
+look 180 -34
+wait 300
 shot lf-bow-b
-tp -555 -590 506 0
-look 0 -52
-wait 700
+tp -555 -590 416 0
+look 0 -34
+wait 600
 shot lf-swap-a
-look 180 -52
-wait 500
+look 180 -34
+wait 300
 shot lf-swap-b
-tp -1305 -310 -407 0
-look 0 -52
-wait 700
+tp -1305 -310 -497 0
+look 0 -34
+wait 600
 shot lf-drone-a
-look 180 -52
-wait 500
+look 180 -34
+wait 300
 shot lf-drone-b
-tp 3436 -590 363 0
-look 0 -52
-wait 700
+tp 3436 -590 273 0
+look 0 -34
+wait 600
 shot lf-longshot-a
-look 180 -52
-wait 500
+look 180 -34
+wait 300
 shot lf-longshot-b
 log looks-floor: END
