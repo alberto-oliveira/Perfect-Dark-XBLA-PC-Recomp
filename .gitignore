@@ -67,3 +67,6 @@ desktop.ini
 /tools/faces/*.webp
 /tools/faces/*.task
 /tools/faces/cache/
+
+# The scripts of a free-play session (tools/freeplay/make_session.py writes them).
+/tools/test-scripts/_session/

@@ -82,6 +82,7 @@
 #include "pd_sim_roster.h"     // character customization: saved simulants and squads
 #include "pd_weapon_settings.h"  // the custom weapons' settings, commented, in perfect_dark.toml
 #include "pd_mod_menu.h"       // the mod menu: those settings changed in game (PdModMenuDialog)
+#include "pd_autopilot.h"      // the autopilot: `auto` lines of a test script
 #include "pd_atmosphere.h"     // map atmospheres, picked in the Arena Modifiers panel (PdArenaModsDialog)
 #include <rex/input/sdl/sdl_input_driver.h>
 #include <rex/cvar.h>
@@ -6468,6 +6469,21 @@ class PerfectDarkApp : public rex::ReXApp {
       const size_t want = size_t(std::max(1, std::atoi(arg(0).c_str())));
       return pd::handicap::LobbyPlayers(mem->virtual_membase()).size() >= want ? TestStep::kDone : hold(1);
     }
+    // pressuntil <a|b|start> <menu> [sec]: press that button every 0.7 s until that menu is on top.
+    // For what comes a varying number of presses away: past Game Over, back to the lobby.
+    if (c.verb == "pressuntil") {
+      const uint32_t def = menu ? ReadGuestU32(mem, layout.dialog) : 0;
+      if (def == ts::ParseHex(arg(1))) return TestStep::kDone;
+      static std::chrono::steady_clock::time_point next{};
+      if (now >= next) {
+        next = now + std::chrono::milliseconds(700);
+        const uint16_t button = arg(0) == "start" ? 0x0010 : arg(0) == "b" ? 0x2000 : 0x1000;
+        const uint16_t key = arg(0) == "start" ? 0x5814 : arg(0) == "b" ? 0x5801 : 0x5800;
+        pd::TestInputDriver::Buttons(button, 120);
+        pd::TestInputDriver::Keystroke(key);
+      }
+      return hold(2);
+    }
     if (c.verb == "waitmenu") {
       if (arg(0) == "none") return menu ? hold(1) : TestStep::kDone;
       if (!menu) return hold(1);
@@ -6604,6 +6620,10 @@ class PerfectDarkApp : public rex::ReXApp {
     // carries it out at the player's next tick; the script waits for that (10 s).
     if (c.verb == "track") {  // track <frames>|off: log player 0 every N level frames
       pd::player::g_track_frames = arg(0) == "off" ? 0 : std::max(1, std::atoi(arg(0).c_str()));
+      return TestStep::kDone;
+    }
+    if (c.verb == "auto") {  // auto on|off|goal|seed|status ...: the autopilot (pd_autopilot.h)
+      pd::autopilot::Submit(c.args);
       return TestStep::kDone;
     }
     pd::player::Request request;
