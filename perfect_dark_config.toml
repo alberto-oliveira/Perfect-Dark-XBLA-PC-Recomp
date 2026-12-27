@@ -859,6 +859,13 @@ address = 0x821FF7C8
 name = "PdHookSoloStageSetup"
 registers = ["r3"]
 
+# The same function right after the pads file's load (`bl 0x82197200` at 0x821FF834; r3 = the
+# buffer): the simulants' ways through lifts a solo stage doesn't have are cut.
+[[midasm_hook]]
+address = 0x821FF838
+name = "PdHookSoloStagePads"
+registers = ["r3"]
+
 # The two arena name lists (sub_8227E590, sub_82281160), before their text lookup:
 # a stage missing from the arena table (offset r10 / r8 past its 17 entries) gets
 # the solo stage's name instead of a bad text id.

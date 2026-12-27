@@ -1482,6 +1482,7 @@ uint32_t PdSoloStageSetup(PPCContext& ctx, uint8_t* base, uint32_t loaded) {
   // For the check that every PC built the same setup (CheckHostStageSetup): the
   // host sends its fingerprint; a joined PC compares it once the props are made.
   stages::g_built_stage = stagenum;
+  stages::g_built_lift_stops = props.lift_stops;
   stages::g_built_fingerprint = stages::Fingerprint(setup);
   namespace netplay = rex::kernel::xam::netplay;
   if (netplay::IsHostingSession()) {
@@ -1517,6 +1518,19 @@ uint32_t PdSoloStageSetup(PPCContext& ctx, uint8_t* base, uint32_t loaded) {
   }
 
   return buffer;
+}
+
+// setup_load_files, right after the stage's pads file was loaded (at `loaded`): on a solo stage
+// built above, the simulants' ways through lifts it doesn't have are cut (pd_stages.h).
+void PdSoloStagePads(uint8_t* base, uint32_t loaded) {
+  namespace stages = pd::stages;
+  if (stages::g_built_stage < 0 || !loaded) return;
+  const uint32_t index = stages::U32(base + stages::kStageIndex);
+  const uint8_t* entry = base + stages::kStages + index * stages::kStageEntrySize;
+  const uint32_t file = stages::U16(entry + stages::kStagePadsFile);
+  const int cut = stages::CutMissingLifts(base + loaded, stages::U32(base + stages::kFileInfo + file * 8), stages::g_built_lift_stops);
+  REXLOG_INFO("[stages] stage 0x{:02X}: {} working lifts, {} waypoint links through missing ones cut", stages::g_built_stage,
+              stages::g_built_lift_stops.size(), cut);
 }
 
 // The arena name lists (sub_8227E590, sub_82281160) read a stage's name id from a

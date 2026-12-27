@@ -33,6 +33,7 @@
 #include <cstdint>
 #include <cstring>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -401,6 +402,7 @@ constexpr uint32_t kObjFlags = 0x08;   // u32
 constexpr uint32_t kObjFlags2 = 0x0C;  // u32
 constexpr uint32_t kDoorKeyFlags = 0x74;  // u32: which keys open it (0 = none needed)
 constexpr uint32_t kDoorSibling = 0xBC;   // s32 relative index of the door that opens with it, or 0
+constexpr uint32_t kLiftStops = 0x5C;     // 4 x s16: the pads it stops at, -1 = none
 constexpr uint32_t kLiftDoors = 0x64;     // 4 x s32 relative index of the lift's doors, or 0
 constexpr uint32_t kLinkLiftDoorDoor = 0x04;  // lift_door command: s32 relative index of the door
 constexpr uint32_t kLinkLiftDoorLift = 0x08;  //   ... and of the lift
@@ -460,6 +462,7 @@ struct SoloCommand {
 struct CopiedProps {
   std::vector<uint8_t> bytes;  // the kept commands, links recounted (no end marker)
   std::vector<LiftActivation> lifts;  // the activate_lift commands whose lift was kept
+  std::map<uint8_t, std::vector<int>> lift_stops;  // those lifts by number: the pads they stop at
   std::map<uint8_t, int> kept, dropped;  // per object type
   int unlocked = 0;       // doors that needed a key or were locked one way
   int still_closed = 0;   // doors the player cannot open (left as they are)
@@ -546,7 +549,7 @@ inline CopiedProps CopySoloProps(const uint8_t* setup, uint32_t size, const std:
   const auto put16 = [](uint8_t* p, uint16_t v) { p[0] = uint8_t(v >> 8); p[1] = uint8_t(v); };
 
   // 4. Copy the kept commands and fix them up.
-  std::vector<uint8_t> kept_tags;
+  std::map<uint8_t, size_t> kept_tags;  // tag -> the command of the lift it names
   for (size_t i = 0; i < n; ++i) {
     const uint8_t type = type_of(i);
     if (!keep[i]) {
@@ -564,8 +567,8 @@ inline CopiedProps CopySoloProps(const uint8_t* setup, uint32_t size, const std:
       continue;
     }
     if (type == kTypeTag) {
+      kept_tags[uint8_t(U16(cmd + kTagId))] = target(i, S16(cmd + kTagOffset));
       put16(cmd + kTagOffset, uint16_t(relink(i, S16(cmd + kTagOffset))));
-      kept_tags.push_back(uint8_t(U16(cmd + kTagId)));
       continue;
     }
 
@@ -594,9 +597,104 @@ inline CopiedProps CopySoloProps(const uint8_t* setup, uint32_t size, const std:
   }
 
   for (const LiftActivation& lift : solo_lifts) {
-    if (std::find(kept_tags.begin(), kept_tags.end(), lift.tag) != kept_tags.end()) out.lifts.push_back(lift);
+    const auto tagged = kept_tags.find(lift.tag);
+    if (tagged == kept_tags.end()) continue;
+    out.lifts.push_back(lift);
+    for (uint32_t k = 0; k < 4; ++k) {
+      const int stop = S16(at(tagged->second, kLiftStops + k * 2));
+      if (stop >= 0) out.lift_stops[lift.lift].push_back(stop);
+    }
   }
   return out;
+}
+
+// ---- Lifts that aren't there ------------------------------------------------------------
+//
+// Missions that share a level share its waypoints too, so these can lead through a lift only the
+// other mission has, or to a floor where the lift doesn't stop in this one. In Area 51 Infiltration
+// lifts 1 and 5 don't exist, and 2, 3 and 4 stop at two floors of three. A simulant sent that way
+// stood in front of the shaft, waiting, for up to the rest of the match. So those links are cut in
+// the loaded pads file, before the game uses it (a list of links can get shorter in place, it ends
+// in -1):
+//   - the points in front of the lift lose their links to those inside, and are ordinary points
+//     then: nothing to wait for. Links between groups of waypoints that hung on them go too;
+//   - the points inside keep theirs, closed both ways with the game's own marks (0x8000 = no way
+//     in, 0x4000 = no way back), as a list must not end up empty. They are marked as drops, which
+//     the game leaves out when it looks for the waypoint nearest to someone.
+constexpr uint32_t kNoWay = 0xC000;
+constexpr uint32_t kLinkIndex = 0x3FFF;
+constexpr float kLiftPointReach = 300.0f;  // a lift's points are up to 172 above where it stops
+
+// `stops`: the working lifts, by number, with the pads they stop at. Returns how many links were cut.
+inline int CutMissingLifts(uint8_t* data, uint32_t size, const std::map<uint8_t, std::vector<int>>& stops) {
+  if (size < 0x14) return 0;
+  const PadsFile pads{data, size};
+  const auto put32 = [&](uint32_t at, uint32_t v) {
+    for (int i = 0; i < 4; ++i) data[at + i] = uint8_t(v >> (24 - i * 8));
+  };
+  const auto stops_at = [&](const Pad& point) {
+    const auto lift = stops.find(uint8_t(point.lift));
+    if (lift == stops.end()) return false;
+    return std::any_of(lift->second.begin(), lift->second.end(), [&](int num) {
+      Pad stop;
+      return pads.Read(num, &stop) && std::fabs(stop.y - point.y) < kLiftPointReach;
+    });
+  };
+
+  // 1. The points where no lift comes.
+  std::vector<bool> inside;      // per waypoint: in the shaft
+  std::vector<uint32_t> group;   // per waypoint
+  std::set<uint32_t> touched;    // the groups of the points inside
+  const uint32_t waypoints = U32(data + 8), groups = U32(data + 12);
+  for (uint32_t w = waypoints; w + 16 <= size && S32(data + w) >= 0; w += 16) {
+    Pad pad;
+    const bool missing = pads.Read(S32(data + w), &pad) && pad.lift != 0 && !stops_at(pad);
+    inside.push_back(missing && (pad.flags & kPadFlagAiOnLift));
+    group.push_back(U32(data + w + 8));
+    if (inside.back()) touched.insert(group.back());
+    if (!missing) continue;
+    const uint32_t at = U16(data + 0x14 + pad.num * 2), header = U32(data + at);
+    put32(at, inside.back() ? header | (kPadFlagAiDrop << 14) : header & ~((kPadFlagAiWaitLift << 14) | 0xF));
+  }
+  if (touched.empty()) return 0;
+
+  // Takes the links for which `gone` is true out of the list at `list`; with `only_close` (or when
+  // none would be left) they stay, closed both ways.
+  int cut = 0;
+  const auto cut_links = [&](uint32_t list, bool only_close, const auto& gone) {
+    bool any_left = false;
+    for (uint32_t l = list; l + 4 <= size && S32(data + l) != -1; l += 4) any_left |= !gone(U32(data + l) & kLinkIndex);
+    uint32_t to = list;  // where the next link that stays is written
+    for (uint32_t l = list; l + 4 <= size && S32(data + l) != -1; l += 4) {
+      const uint32_t link = U32(data + l);
+      const bool cut_it = gone(link & kLinkIndex);
+      if (cut_it) ++cut;
+      if (cut_it && any_left && !only_close) continue;
+      put32(to, cut_it ? link | kNoWay : link);
+      to += 4;
+    }
+    put32(to, 0xFFFFFFFF);
+  };
+
+  // 2. The links between a point inside and one outside; and which groups are still joined.
+  std::set<std::pair<uint32_t, uint32_t>> joined;
+  for (size_t i = 0; i < inside.size(); ++i) {
+    const uint32_t list = U32(data + waypoints + uint32_t(i) * 16 + 4);
+    const auto gone = [&](uint32_t n) { return n < inside.size() && inside[n] != inside[i]; };
+    for (uint32_t l = list; l + 4 <= size && S32(data + l) != -1; l += 4) {
+      const uint32_t n = U32(data + l) & kLinkIndex;
+      if (n < inside.size() && !inside[n] && !inside[i]) joined.insert({group[i], group[n]});
+    }
+    cut_links(list, inside[i], gone);
+  }
+  // 3. The groups of those points: their links with nothing left behind them.
+  uint32_t number = 0;
+  for (uint32_t g = groups; g + 12 <= size && U32(data + g) != 0; g += 12, ++number) {
+    cut_links(U32(data + g), false, [&](uint32_t n) {
+      return (touched.count(number) || touched.count(n)) && !joined.count({number, n});
+    });
+  }
+  return cut;
 }
 
 // ---- Building the multiplayer setup ----------------------------------------------------
@@ -865,6 +963,7 @@ constexpr uint8_t kBlobVersion = 1;
 
 // The setup this PC built last, for the check (stage -1: none this load).
 inline int g_built_stage = -1;
+inline std::map<uint8_t, std::vector<int>> g_built_lift_stops;  // its working lifts and where they stop
 inline uint32_t g_built_fingerprint = 0;
 
 // A fingerprint of a setup's bytes (FNV-1a): two different setups get the same
