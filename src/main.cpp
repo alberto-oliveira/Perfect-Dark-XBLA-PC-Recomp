@@ -37,6 +37,8 @@
 #include "pd_sim_profiles.h"    // character customization: per-simulant switches
 #include "pd_net_msg.h"         // the custom network message
 #include "pd_drone.h"           // the Drone
+#include <psapi.h>
+#include "pd_flight_recorder.h" // what a copy saw of an unattended test match
 #include "pd_gemini.h"          // Gemini
 #include "pd_atmosphere.h"      // map atmospheres: Dusk, Night, Blackout, Fog
 #include "pd_lighting.h"        // lighting: ambient occlusion (renderer settings)
@@ -3143,6 +3145,7 @@ constexpr uint8_t kPropTypePlayer = 6;                       // prop->type (N64 
 // (pd_slow.h); any other hit goes as the game made it. chr_damage runs on the shooter's
 // PC: this PC's player's, or, for a simulant's shot, the host.
 bool PdSwapHitSend(uint8_t* base, uint32_t gset, uint32_t* disarm, uint32_t* blur_code, uint32_t r3, uint32_t r4);
+std::string PdRecorderName(const uint8_t* base, int n);
 void PdGeminiHitSend(const uint8_t* base, uint32_t gset, uint32_t attacker, uint32_t victim);
 void PdDartHitSend(const uint8_t* base, uint32_t gset, uint32_t attacker, uint32_t victim);
 void PdRiposteHitSend(const uint8_t* base, uint32_t gset, uint32_t attacker, uint32_t victim);
@@ -3208,6 +3211,11 @@ void PdGeminiBlame(const uint8_t* base, int attacker, int victim);
 
 void PdSlowHitEntry(uint8_t* base, uint32_t sp, uint32_t* disarm, uint32_t r3, uint32_t r4) {
   namespace slow = pd::slow;
+  // The flight recorder: a hit on this PC's player, and on the host those on the simulants too.
+  if (pd::recorder::g_recorder.on && (r4 == 0 || (r4 >= 8 && rex::kernel::xam::netplay::IsHostingSession()))) {
+    pd::recorder::g_recorder.Write("hit", "\"from\":\"" + PdRecorderName(base, int(r3)) + "\",\"on\":\"" +
+                                              PdRecorderName(base, int(r4)) + "\"");
+  }
   PdSimsNoteHitByNumber(base, r3, r4);  // a hit on a simulant: who did it (pd_sims.h, retaliate)
   PdGeminiBlame(base, int(r3), int(r4));  // a hit on a bound fighter: who did it (pd_gemini.h)
   if (PdPhantomHitEntry(base, sp, disarm, r3, r4)) return;  // Exorcise on the ghost (pd_phantom.h)
@@ -5078,6 +5086,8 @@ uint32_t PdSwapCredit(uint8_t* base, uint32_t shooter) {
   // The game's shooter is a chr index (simulants come after the players): turned into our
   // numbering and back.
   const int was = pd::chr::MpNumberOfChrIndex(base, int(shooter));
+  // (The game may ask every frame while the player falls: noted once a death.)
+  if (!std::exchange(pd::recorder::g_death_noted, true)) pd::recorder::g_recorder.Write("killed", "\"by\":\"" + PdRecorderName(base, was) + "\"");
   if (swap::g_credit_to < 0 || swap::g_credit_left60 <= 0.0f || was == swap::g_credit_to) return shooter;
   const int index = pd::chr::ChrIndexOfMpNumber(base, swap::g_credit_to);
   REXLOG_INFO("[swap] swap credit: the death goes to {} (was {})", PdSwapName(base, swap::g_credit_to),
@@ -16374,6 +16384,291 @@ void PdSharedBitTick(uint8_t* base) {
   last_held = held;
 }
 
+// Gives this PC's player a weapon, and fills every ammo type.
+void TestGiveWeapon(PPCContext& ctx, uint8_t* base, uint32_t player, int weapon) {
+  namespace pl = pd::player;
+  // Drones are counted as play gives them (one a pickup): the full ammo below would give
+  // three, one of them hidden in the left hand's clip.
+  const uint32_t drones_at = player + pd::drone::kPlayerAmmoHeld + pd::drone::kAmmoType * 4;
+  const uint32_t drones = pl::LoadU32(base, drones_at);
+  PPCContext call = ctx;
+  call.r3.u64 = uint32_t(weapon);
+  sub_82107108(call, base);  // inv_give_single_weapon
+  const uint32_t given = call.r3.u32;
+  call = ctx;
+  call.r3.u64 = 1;
+  sub_8217D6D8(call, base);  // bgun_give_max_ammo(force): every ammo type full
+  pl::StoreU32(base, drones_at, drones + (weapon == pd::drone::kWeapon ? 1u : 0u));
+  REXLOG_INFO("[test] give {}: inv_give_single_weapon returned {}", weapon, given);
+}
+
+// ---- The autopilot (pd_autopilot.h; docs/plans/free-play.md) ------------------------------------
+
+// A fighter's name in the recorder's file: "?" for nobody.
+std::string PdRecorderName(const uint8_t* base, int n) { return n < 0 ? "?" : PdGeminiName(base, n); }
+
+// What this PC sees of the match, for the flight recorder (pd_flight_recorder.h). The names of
+// fighters are the same on every PC, and so should be everything else here, but for the
+// recorder's own player's part ("me": health is only right on its own PC).
+void PdRecorderTick(PPCContext& ctx, uint8_t* base) {
+  namespace pl = pd::player;
+  namespace ap = pd::autopilot;
+  auto& rec = pd::recorder::g_recorder;
+  if (!rec.on) return;
+  static double last = 0.0, last_frame = 0.0, longest = 0.0;
+  static int frames = 0;
+  const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+  const uint32_t player = pl::Player(base, 0), prop = pl::PropOf(base, player);
+  if (!prop) return;
+  longest = std::max(longest, now - last_frame);
+  last_frame = now;
+  ++frames;
+
+  // My health and shield: a drop is a hit, whatever did it.
+  static float life = 0.0f;
+  const uint32_t my_chr = ChrOfProp(base, prop);
+  const float health = pl::LoadF32(base, player + 228) * 8.0f;
+  const float shield = pl::LoadF32(base, my_chr + pd::sims::kChrShield);
+  const bool dead = pl::LoadU32(base, player + kPlayerIsDead) != 0;
+  if (health + shield < life - 0.01f) {
+    rec.Write("hurt", fmt::format("\"by\":{:.2f},\"left\":{:.2f}", life - health - shield, health + shield));
+  }
+  life = health + shield;
+  static bool was_dead = false;
+  if (dead != was_dead) rec.Write(dead ? "died" : "back", "");
+  was_dead = dead;
+  if (!dead && health > 0.0f) pd::recorder::g_death_noted = false;
+
+  if (now - last < 0.25) return;
+  const uint32_t hand = player + pd::custom::kPlayerHands;
+  std::string out = fmt::format("\"stage\":{},\"f\":{},\"fps\":{:.0f},\"slowest\":{:.0f}", pl::LoadU32(base, 0x826492E0),
+                                pl::LoadU32(base, pl::kLevelFrames), last > 0 ? frames / (now - last) : 0.0, longest * 1000.0);
+  last = now;
+  frames = 0;
+  longest = 0.0;
+  out += fmt::format(",\"me\":{{\"n\":\"{}\",\"hp\":{:.2f},\"sh\":{:.2f},\"clip\":{},\"fn\":{},\"trig\":{},\"see\":{}}}", PdGeminiName(base, 0),
+                     health, shield, int32_t(pl::LoadU32(base, hand + pd::psg::kHandLoadedAmmo)),
+                     base[hand + pd::psg::kHandFunction] & 1, ap::g_pilot.shots, ap::g_pilot.sees ? 1 : 0);
+  // Everybody.
+  out += ",\"who\":{";
+  bool first = true;
+  for (int n = 0; n < 16; ++n) {
+    const std::string name = PdGeminiName(base, n);
+    const uint32_t chr = PdGeminiChr(base, name);
+    if (!chr || !pd::chr::IsLiveChr(base, chr)) continue;
+    const pl::Vec at = pl::LoadVec(base, pd::chr::PropOfChr(base, chr) + pl::kPropPos);
+    const uint32_t aibot = n >= 8 ? pd::chr::AibotOf(base, chr) : 0;
+    const int weapon = n < 8 ? base[pl::Player(base, n) + pl::kWeapon]
+                             : aibot ? int(pl::LoadU32(base, aibot + pd::chr::kAibotWeapon)) : -1;
+    const bool down = n < 8 ? pl::LoadU32(base, pl::Player(base, n) + kPlayerIsDead) != 0 : pd::chr::IsDown(base, chr);
+    out += fmt::format("{}\"{}\":[{:.0f},{:.0f},{:.0f},{},{}]", first ? "" : ",", name, at.x, at.y, at.z, weapon, down ? 1 : 0);
+    first = false;
+  }
+  // What the weapons have in the world, as "name": what. Only what is there is written.
+  out += "},\"w\":{";
+  std::map<std::string, int> count;
+  for (const auto& [owner, orb] : pd::psg::g_orbs) ++count["psg " + owner];
+  for (const auto& n : pd::fence::g_nodes) ++count["fence " + n.owner];
+  for (const auto& o : pd::pulsar::g_orbs) ++count["pulsar " + o.owner];
+  for (const auto& s : pd::scorpion::g_salvos) count["salvo " + s.owner] += s.Flying() ? 1 : 0;
+  for (const auto& [owner, bond] : pd::gemini::g_bonds) ++count["bond " + bond.a + "+" + bond.b];
+  for (const auto& m : pd::swap::g_mines) ++count["swap " + PdGeminiName(base, m.owner)];
+  for (const auto& o : pd::phantom::g_orbs) count["spirit " + PdGeminiName(base, o.owner)] += o.popped ? 0 : 1;
+  for (const auto& [who, stun] : pd::dart::g_stuns) count["stun " + who] += stun.left60 > 0.0f ? 1 : 0;
+  for (const auto& [owner, target] : pd::dart::g_coils) ++count["coil " + owner];
+  pd::drone::ForEachDrone(base, [&](uint32_t, uint32_t, int n) { ++count["drone " + PdGeminiName(base, n)]; });
+  if (pd::phantom::g_watch.ghost >= 0) ++count["ghost " + PdGeminiName(base, pd::phantom::g_watch.ghost)];
+  // Only this PC knows these of its own player.
+  if (pd::riposte::g_wall.up) ++count["my wall"];
+  if (pd::slow::g_state.left60 > 0.0f) ++count["my slow"];
+  if (pd::slow::g_haste60 > 0.0f) ++count["my haste"];
+  if (pd::phantom::g_ghost.on) ++count["my ghost"];
+  if (pd::dart::g_static60 > 0.0f) ++count["my static"];
+  first = true;
+  for (const auto& [name, n] : count) {
+    if (n <= 0) continue;
+    out += fmt::format("{}\"{}\":{}", first ? "" : ",", name, n);
+    first = false;
+  }
+  out += "}";
+  static int snaps = 0;
+  if (++snaps % 20 == 0) {  // every 5 s: the memory in use
+    PROCESS_MEMORY_COUNTERS memory{};
+    if (K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory))) {
+      out += fmt::format(",\"mb\":{}", memory.PagefileUsage / (1024 * 1024));
+    }
+  }
+  rec.Write("snap", out);
+}
+
+// Carries out the `auto ...` lines the test pipe handed over.
+void PdAutopilotCommands(const uint8_t* base) {
+  namespace ap = pd::autopilot;
+  namespace pl = pd::player;
+  ap::Pilot& p = ap::g_pilot;
+  for (const std::vector<std::string>& words : ap::TakeCommands()) {
+    const auto word = [&](size_t i) { return i < words.size() ? words[i] : std::string(); };
+    const auto number = [&](size_t i) { return float(std::atof(word(i).c_str())); };
+    if (word(0) == "on" || word(0) == "off") {
+      p.on = word(0) == "on";
+      p.NewStage();
+    } else if (word(0) == "seed") {
+      p.random.seed(uint32_t(std::atoi(word(1).c_str())));
+    } else if (word(0) == "goal") {
+      p.goal = word(1) == "hold" ? ap::Goal::kHold : word(1) == "goto" ? ap::Goal::kGoto
+             : word(1) == "hunt" ? ap::Goal::kHunt : ap::Goal::kRoam;
+      if (p.goal == ap::Goal::kGoto) p.goal_at = {number(2), number(3), number(4)};
+      if (p.goal == ap::Goal::kHunt) p.hunted = word(2);
+      p.NewStage();
+    } else if (word(0) == "record") {
+      const std::string path = "logs/freeplay-" + std::to_string(GetCurrentProcessId()) + ".jsonl";
+      REXLOG_INFO("[auto] recording to {}: {}", path, pd::recorder::g_recorder.Open(path) ? "yes" : "FAILED");
+      continue;
+    } else if (word(0) == "mark") {  // auto mark <what> <match> [more]: for the analysis
+      std::string more;
+      for (size_t i = 3; i < words.size(); ++i) more += (more.empty() ? "" : " ") + words[i];
+      pd::recorder::g_recorder.Write("mark", fmt::format("\"what\":\"{}\",\"match\":{},\"more\":\"{}\"", word(1),
+                                                         std::atoi(word(2).c_str()), more));
+      continue;
+    } else if (word(0) == "mischief") {
+      p.mischief = std::clamp(std::atoi(word(1).c_str()), 0, 100);
+    } else if (word(0) == "skill") {
+      p.skill = std::clamp(std::atoi(word(1).c_str()), 0, 100);
+    } else if (word(0) == "loadout") {  // auto loadout <weapon> ...: given at every new life
+      p.loadout.clear();
+      for (size_t i = 1; i < words.size(); ++i) p.loadout.push_back(int(std::strtol(words[i].c_str(), nullptr, 0)));
+      p.given = false;
+    } else if (word(0) != "status") {
+      REXLOG_WARN("[auto] unknown command {}", word(0));
+      continue;
+    }
+    REXLOG_INFO("[auto] {} {}: {}, stage {}, net {}, goals {}, reached {}, no way {}, other way {}, stuck {}, walked {:.0f}, triggers {}, {}",
+                word(0), word(1), p.on ? "on" : "off", p.graph.stage, p.graph.nodes.size(), p.goals, p.reached, p.noway,
+                p.reroutes, p.stuck, p.walked, p.shots, pl::Describe(base, 0));
+  }
+}
+
+// Once a frame, on this PC's player's turn (PdTestPlayerTick): what the player sees goes to the
+// pilot, and what it wants goes to the test pad and the mouse.
+void PdAutopilotTick(PPCContext& ctx, uint8_t* base) {
+  namespace ap = pd::autopilot;
+  namespace pl = pd::player;
+  static const bool pipe = rex::cvar::GetFlagByName("pd_test_pipe") == "true";
+  if (!pipe) return;
+  PdAutopilotCommands(base);
+  ap::Pilot& p = ap::g_pilot;
+  static double before = 0.0;
+  const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+  const float dt = float(std::clamp(now - before, 0.0, 0.1));
+  before = now;
+  const uint32_t player = pl::Player(base, 0), prop = pl::PropOf(base, player);
+  if (!p.on || !prop) return;
+
+  // Another stage (or the same one loaded again) has its net somewhere else, or the clock restarts.
+  constexpr uint32_t kStageNum = 0x826492E0;
+  static uint32_t last_frame = 0;
+  const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
+  const int stage = int(pl::LoadU32(base, kStageNum));
+  if (frame < last_frame || p.graph.stage != stage || p.graph.waypoints != pl::LoadU32(base, ap::kStageSetup)) {
+    p.NewStage();
+    const bool ok = p.graph.Read(base, stage);
+    size_t steps = 0, closed = 0;
+    for (const ap::Node& n : p.graph.nodes) steps += n.next.size(), closed += n.usable ? 0 : 1;
+    REXLOG_INFO("[auto] stage {}: net {} ({} points, {} left out, {} steps)", stage, ok ? "read" : "NOT READ",
+                p.graph.nodes.size(), closed, steps);
+  }
+  last_frame = frame;
+  if (p.graph.nodes.empty()) return;
+  if (pl::LoadU32(base, player + kPlayerIsDead) != 0) {
+    // Dead: a press of the trigger now and then, until the game lets the player come back.
+    static double pressed = 0.0;
+    if (now - pressed > 1.0) {
+      pressed = now;
+      pd::TestInputDriver::Triggers(0, 255, 120);
+    }
+    if (p.given) p.NewStage();
+    p.given = false;
+    return;
+  }
+  const auto equip = [&](int weapon) {
+    PPCContext call = ctx;
+    call.r3.u64 = uint32_t(weapon);
+    sub_82172258(call, base);  // bgun_equip_weapon
+  };
+  if (!p.given) {  // a new life: the weapons, then a moment for the game to raise one
+    p.given = true;
+    for (const int weapon : p.loadout) TestGiveWeapon(ctx, base, player, weapon);
+    if (!p.loadout.empty()) equip(p.loadout[p.random() % p.loadout.size()]);
+    return;
+  }
+
+  ap::Senses s;
+  s.now = now;
+  s.dt = dt;
+  s.eye = pl::LoadVec(base, prop + pl::kPropPos);
+  s.feet = pl::LoadF32(base, player + pl::kManGround);
+  s.theta = pl::LoadF32(base, player + pl::kTheta);
+  s.verta = pl::LoadF32(base, player + pl::kTheta + 0x10);
+  s.wall = [&](const pl::Vec& a, const pl::Vec& b) { return PdDartWall(ctx, base, a, b); };
+  const uint32_t hand = player + pd::custom::kPlayerHands;
+  s.weapon = base[player + pl::kWeapon];
+  s.second = (base[hand + pd::psg::kHandFunction] & 1) != 0;
+  s.loaded = int32_t(pl::LoadU32(base, hand + pd::psg::kHandLoadedAmmo));
+  // The others. Whether one can be seen is worked out for one of them a frame: it is the dear part.
+  static std::map<std::string, bool> seen;
+  static uint32_t turn = 0;
+  ++turn;
+  const uint32_t my_chr = ChrOfProp(base, prop);
+  std::vector<int> numbers;
+  for (int n = 1; n < 16; ++n) {
+    if (PdGeminiChr(base, PdGeminiName(base, n))) numbers.push_back(n);
+  }
+  for (size_t i = 0; i < numbers.size(); ++i) {
+    const int n = numbers[i];
+    ap::Fighter f;
+    f.name = PdGeminiName(base, n);
+    const uint32_t chr = PdGeminiChr(base, f.name);
+    if (pd::chr::IsDown(base, chr) || (n < 8 && pl::LoadU32(base, pl::Player(base, n) + kPlayerIsDead) != 0)) {
+      seen[f.name] = false;
+      continue;
+    }
+    f.chest = PdDroneAimPoint(base, chr);
+    if (turn % numbers.size() == i) {
+      seen[f.name] = SimsEnemies(ctx, base, ctx.r1.u32 - 0x400, my_chr, chr) && PdDroneSees(ctx, base, s.eye, f.chest);
+    }
+    f.seen = seen[f.name];
+    s.fighters.push_back(std::move(f));
+  }
+  const ap::Controls c = p.Tick(s);
+  if (c.equip) {  // its fists were up: a weapon of its own again, and ammo
+    TestGiveWeapon(ctx, base, player, c.equip);
+    equip(c.equip);
+  }
+
+  // Everything is held for 100 ms only: if the game stops calling us, the pad lets go by itself.
+  const auto axis = [](float v) { return int16_t(std::clamp(v, -1.0f, 1.0f) * 32767.0f); };
+  pd::TestInputDriver::Stick(axis(c.right), axis(c.forward), 100);
+  pd::TestInputDriver::Triggers(c.aim ? 255 : 0, c.fire ? 255 : 0, 100);
+  const uint16_t buttons = uint16_t((c.use ? 0x1000 : 0) | (c.function ? 0x0200 : 0) | (c.reload ? 0x4000 : 0) |
+                                    (c.next_weapon ? 0x8000 : 0));  // A, RB, X, Y
+  if (buttons) pd::TestInputDriver::Buttons(buttons, 120);
+  // Degrees to mouse counts, as OnMouseLookDelta turns them back (0.08 degrees a count, x the
+  // sensitivity). The part of a count that is left over waits for the next frame.
+  const float sensitivity = std::max(0.05f, float(std::atof(rex::cvar::GetFlagByName("mnk_sensitivity").c_str())));
+  const float a_count = 0.08f * sensitivity * std::max(0.001f, pd::aimsens::Factor(base));
+  static float left_x = 0.0f, left_y = 0.0f;
+  left_x = std::clamp(left_x + c.turn_right / a_count, -20000.0f, 20000.0f);
+  left_y = std::clamp(left_y - c.turn_up / a_count, -20000.0f, 20000.0f);
+  const int dx = int(left_x), dy = int(left_y);
+  left_x -= float(dx);
+  left_y -= float(dy);
+  PerfectDarkApp::OnMouseLookDelta(dx, dy);
+  for (const std::string& e : std::exchange(p.events, {})) {
+    if (e.rfind("stuck", 0) == 0) REXLOG_WARN("[auto] {}", e);
+    pd::recorder::g_recorder.Write("auto", "\"what\":\"" + e + "\"");
+  }
+}
+
 void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   namespace pl = pd::player;
   const uint32_t player = pl::Player(base, 0);
@@ -16397,6 +16692,8 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   PdScorpTick(ctx, base);         // the Scorpion: missiles, targets, blasts
   PdPulsarTick(ctx, base);        // the orb launcher: orbs, sensors, bursts
   PdHydraTick(ctx, base);         // the Hydra: hits, chains, marks
+  PdAutopilotTick(ctx, base);     // the autopilot (test pipe only)
+  PdRecorderTick(ctx, base);      // the flight recorder (`auto record` only)
 
   if (pl::g_track_frames > 0) {
     const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
@@ -16414,22 +16711,9 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
     if (r.number < 0) REXLOG_WARN("[test] no player named {}", r.who);
   }
   switch (r.action) {
-    case pl::Action::kGive: {
-      // Drones are counted as play gives them (one a pickup): the full ammo below would give
-      // three, one of them hidden in the left hand's clip.
-      const uint32_t drones_at = player + pd::drone::kPlayerAmmoHeld + pd::drone::kAmmoType * 4;
-      const uint32_t drones = pl::LoadU32(base, drones_at);
-      PPCContext call = ctx;
-      call.r3.u64 = uint32_t(r.number);
-      sub_82107108(call, base);  // inv_give_single_weapon
-      const uint32_t given = call.r3.u32;
-      call = ctx;
-      call.r3.u64 = 1;
-      sub_8217D6D8(call, base);  // bgun_give_max_ammo(force): every ammo type full
-      pl::StoreU32(base, drones_at, drones + (r.number == pd::drone::kWeapon ? 1u : 0u));
-      REXLOG_INFO("[test] give {}: inv_give_single_weapon returned {}", r.number, given);
+    case pl::Action::kGive:
+      TestGiveWeapon(ctx, base, player, r.number);
       break;
-    }
     case pl::Action::kEquip: {
       PPCContext call = ctx;
       call.r3.u64 = uint32_t(r.number);

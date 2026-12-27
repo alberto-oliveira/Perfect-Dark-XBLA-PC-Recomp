@@ -1,0 +1,25 @@
+# Scenario "auto-roam" (the autopilot walks; docs/plans/free-play.md, step 1): every copy roams an arena
+# by itself for about a minute. -Vars stage=<n> (0x43 Felicity, 0x20 G5 Building, 0x2C Villa).
+# Read the last "[auto] status" line of each log: reached against goals, and stuck.
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 {stage}
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 60
+waitsignal ready {clients} 60
+wait 500
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 2000
+auto seed 1
+auto on
+wait 55000
+auto status
+wait 300
+log auto-roam: END

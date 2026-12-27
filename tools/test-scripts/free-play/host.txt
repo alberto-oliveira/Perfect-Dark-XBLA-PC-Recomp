@@ -1,0 +1,29 @@
+# Scenario "free-play" (nobody plays): the three copies play one match of 5 minutes by themselves, to be
+# watched. Start it with -ExtraArgs pd_file_override; the arena is -Vars stage=0x43. For many matches and
+# a report: tools/freeplay/run.py.
+#   Does the play look varied and sensible? What does it do that no person would, or never do?
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 {stage}
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+pokeb 826418AA 04         # Time limit: 5 minutes
+pokeb 826418AB 64         # no score limit
+cvar pd_mp_weapons 48,54,56,60,57,58   # Shredder, Drone, Charge Dart, Scorpion, Warden, PSG
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 3000
+auto loadout 0x4C 0x4B 0x05
+auto skill 50
+auto mischief 10
+auto seed 9
+auto on
+log free-play: END (they play on)
