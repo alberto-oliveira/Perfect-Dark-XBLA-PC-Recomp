@@ -46,6 +46,7 @@ struct Recorder {
 };
 
 inline Recorder g_recorder;
+inline uint32_t g_most_corners = 0, g_most_commands = 0;  // bytes of the frame's drawing buffers in use, since the last snapshot
 inline bool g_death_noted = false;  // who caused this death is written already
 
 }  // namespace pd::recorder

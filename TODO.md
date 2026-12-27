@@ -8,12 +8,15 @@ The details stay in the linked docs; this file only says what is left. Claude do
 
 ## 1. In progress
 
-- [ ] **Free play:** write its playbook for the Hydra and run a session with it.
 - [ ] **Next friends release:** the friends have `0.9.1-mods.5`, which lacks Gemini and every weapon after it and the last new looks, and can crash the joined PCs when a match with simulants is left (fixed in `dev`). Build it and test the whole ZIP: `docs/friends-release-runbook.md`.
 
 ## 2. Bugs
 
-- [ ] Every message of the game that arrives twice is probably handled twice, hits too. Seen for thrown weapons (fixed: `src/pd_throws.h`), with 5-15% loss; the others were not looked into
+- [ ] Every message of the game that arrives twice is probably handled twice, hits too. Seen for thrown weapons (fixed: `src/pd_throws.h`), with 5-15% loss; a Demolition Bow bolt too, once; the others were not looked into
+- [ ] Demolition Bow: on the host a simulant's bolts count as plain crossbow bolts (damage, dizziness, glow). Cause: `docs/research/free-play-findings.md`, 9
+- [ ] Swap Mine: a mine that is gone on its thrower's PC sometimes stays on the others, mostly simulants' (up to 8 of one simulant), once a player's. Same document, 10
+- [ ] Gemini: the frame rate drops with two or more bonds out (49 and 39 instead of 60, three copies on one PC), probably the cord. Same document, 11
+- [ ] Demolition Bow: with lag, a bolt can stay on one PC only. Same document, 12
 - [ ] Arclight MKII: simulants can get through a beam. Cause and what to try: `docs/plans/thunder-fence.md`, "Open bug"
 - [ ] PSG, Arclight MKII, Scorpion: a clip as large as all the ammo a player carries (only when raised in F8) leaves no spares. The Pulsar has the fix: `SpareMost` in `src/pd_pulsar.h`
 - [ ] Crates of weapons without ammo are drawn but can't be taken

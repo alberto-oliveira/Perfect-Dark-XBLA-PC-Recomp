@@ -124,6 +124,87 @@ Found while the fixes for the first seven were tested.
   12 MB free in every match measured. After it, 5 matches there in a row, and 2 with 8 simulants on Area 51 and on
   Villa, played without a crash.
 
+## Second round: the Hydra and the stress matches (2026-12-27, branch `free-play-hydra`)
+
+Nothing crashed. The bugs below are reported, not fixed.
+
+**The Hydra's session:** 15 matches with 0 to 8 simulants (seed 41: 10; seed 42: 5 with 60 ms and 3% loss). It was held for
+about 1060 s, hit 86 times, killed 8 times and met all 15 other custom weapons. All three PCs counted the same marks (9, 9
+and 8 with lag). Not covered: team games, which the autopilot can't set up, and a simulant's shot at a raised Warden barrier.
+
+**The stress matches** (`run.py --stress --seconds 300 --seed 7`, session 20261227-174749): one 5-minute match for each
+weapon on Felicity, 3 players and 8 simulants, all 16 pickups that weapon. The Stalker and the Longshot were left out, as
+they are close to normal guns. The CMP150 is the match to compare with. Three copies share one PC here, so a frame rate
+under 60 means "heavier than the others", not what a player would see.
+
+| Weapon | Median fps, worst PC | Slowest 5% under | Fullest drawing buffer (of 1 MB) | Fewest free props | Memory at most |
+|---|---|---|---|---|---|
+| CMP150 (to compare) | 60 | 60 | 74 KB | 147 | 1.24 GB |
+| Demolition Bow | 60 | 60 | 121 KB | 113 | 1.24 GB |
+| Pulsar DD-4E | 60 | 45 | 486 KB | 171 | 1.64 GB |
+| Scorpion | 60 | 60 | 375 KB | 170 | 1.38 GB |
+| Arclight MKII | 59 | 47 | 702 KB | 172 | 1.78 GB |
+| Hydra | 60 | 60 | 63 KB | 171 | 1.24 GB |
+| PSG | 60 | 60 | 327 KB | 153 | 1.32 GB |
+| Shredder | 60 | 60 | 101 KB | 172 | 1.31 GB |
+| Drone | 60 | 60 | 62 KB | 178 | 1.24 GB |
+| Swap Mine | 60 | 60 | 93 KB | 159 | 1.24 GB |
+| Gemini | 45 | 34 | 385 KB | 192 | 1.25 GB |
+| Phantom | 60 | 60 | 508 KB | 173 | 1.50 GB |
+| Charge Dart Rifle | 60 | 60 | 247 KB | 171 | 1.31 GB |
+| Warden | 60 | 60 | 248 KB | 161 | 1.37 GB |
+| Chronos | 60 | 60 | 63 KB | 166 | 1.24 GB |
+
+- The memory rises in the first minute or two and then stays level: not a leak.
+- Six of these weapons filled more than 320 KB of a drawing buffer (the Arclight 702 KB). The game's own buffers had 160 KB,
+  so bug 8's fix is needed here too.
+- The Drone was tested least: simulants never use it, and a player has one at a time, so at most 3 were out.
+
+### 9. Demolition Bow: a simulant's bolts are plain crossbow bolts on the host (explained)
+
+- **What happens:** with 8 simulants the clients knew 65-70 Demolition Bow bolts, the host 5-25: only the players'.
+- **Why:** a bolt is marked as the Demolition Bow's by the weapon that the fire path remembered (`g_firing_weapon`). The
+  player's own shot and the replay of somebody else's do so. Simulants shoot on the host through a third one, `chr_shoot`
+  (`8212EEF0`, the bolt made near `8212F658`), which doesn't.
+- **What it changes:** on the host, which decides a simulant's hits, its bolts miss the bow's own hit damage, can make dizzy
+  as the plain crossbow does, and have no glow. The clients show the glow.
+- **Beside it:** simulants never detonate their bolts (already in TODO.md), so on the clients they pile up to about 70.
+
+### 10. Swap Mine: a mine that is gone on one PC stays on the others (seen)
+
+- **What happens:** a simulant's mine that goes within about a second of its throw stays on the clients. Counted on both
+  clients, 35 of 126 such mines stayed; of the 954 that lived longer, 1. By the end a client showed up to 8 mines for a simulant that may have 3.
+- **Players' mines too, but rarely:** none in the stress match, one in the session with the reworked weapons
+  (20261227-192323, chain-01, match 3, 19:27:54, no lag). The owner's PC dropped the mine 5 s after the throw, and the
+  other two kept it to the end of the match.
+- **Why, probably:** on the PC that runs the thrower these mines vanish without a blast in the log, so nothing tells the others. What removes
+  them isn't known. Whether a left-over mine can do anything, or is only a picture, wasn't tested.
+
+### 11. Gemini: many bonds at once cost frame rate (seen)
+
+- **What happens:** the median fell from 60 with one bond out to 49 with two and 39 with three (three copies on one PC).
+- **Why, probably:** the cord between the two. It is up to 160 short beams, each drawn by its own call of the game's
+  `beam_render`, up to 480 in a picture (`PdGeminiRender`). The drawing data stops growing at three bonds (169, 239, 281,
+  281 KB for one to four), and so does the slowdown (60, 49, 39, 37 fps). Not proven: no match was played without the cord.
+
+### 12. Demolition Bow: bolts that differ between the PCs with lag (seen)
+
+- **What happens:** with 3% loss the host once made a second bolt 0.5 s after the first, which no client had.
+- **Why, probably:** the shot's message came twice and was handled twice, as with bug 4. The filter in `pd_throws.h` covers
+  throws, not shots.
+- **Another kind:** without simulants, a bolt of Zqclient2's went on the other two PCs after 1.5 s and stayed on its own for
+  the rest of the match (20261227-193500, match 1, 19:36:31). The two later matches had differences of one bolt too. Cause unknown.
+
+### Not counted as bugs
+
+- Simulants stood still for a while at two spots on Felicity, in several matches: (-712, -382, -326) and (-394, -660, 448).
+- The Chronos' haste lasted up to 63 s. Its limit is 30 s of stolen time, and in that match everybody kept stealing more.
+
+**The weapons of the last-looks branch:** `drone-replace` with its three Drones ran to its end on all 3 PCs. Then 9 matches with
+only the Drone, Swap Mine, Demolition Bow and Longshot (seed 51: 6 matches, two of them with 8 simulants; seed 52: 3 with
+60 ms and 3% loss). No crash, median 60 fps, and every function of the four was used. The only differences between the PCs that
+lasted are in 9, 10 and 12. This says nothing about how the new models look.
+
 ## Not bugs, but worth knowing
 
 - **Warehouse:** the autopilot can't get from (566, 550, 1330) up to (195, 640, 951). It gives up and goes elsewhere.

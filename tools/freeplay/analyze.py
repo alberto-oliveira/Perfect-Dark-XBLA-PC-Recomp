@@ -15,12 +15,12 @@ import re
 
 import sys
 
-CUSTOM = {0x51: "Detonator Crossbow", 0x52: "Shredder", 0x44: "Chronos", 0x4F: "Stalker", 0x50: "Swap Mine",
+CUSTOM = {0x51: "Demolition Bow", 0x52: "Shredder", 0x44: "Chronos", 0x4F: "Stalker", 0x50: "Swap Mine",
           0x42: "Longshot", 0x43: "Phantom", 0x46: "Drone", 0x47: "Gemini", 0x48: "Charge Dart Rifle",
-          0x49: "Warden", 0x4A: "PSG", 0x4B: "Arclight MKII", 0x4C: "Scorpion", 0x4E: "Pulsar DD-4E"}
+          0x49: "Warden", 0x4A: "PSG", 0x4B: "Arclight MKII", 0x4C: "Scorpion", 0x4E: "Pulsar DD-4E", 0x4D: "Hydra"}
 # The longest each effect may last without a break, in seconds, with a margin on the default settings.
 LONGEST = {"stun": 8, "coil": 30, "bond": 45, "salvo": 15, "spirit": 15, "ghost": 90, "my slow": 65, "my haste": 15,
-           "my wall": 20, "my static": 10}
+           "my wall": 20, "my static": 10, "mark": 45}
 
 Finding = collections.namedtuple("Finding", "check match t who text")
 
@@ -319,6 +319,9 @@ def main():
                      f"{sum(r['e'] == 'hurt' for r in c.rows)} times hurt, "
                      f"triggers {c.snaps[-1]['me']['trig'] if c.snaps else 0}, "
                      f"median {sorted(fps)[len(fps) // 2] if fps else 0} frames a second, "
+                     f"slowest 5% under {sorted(fps)[len(fps) // 20] if fps else 0}, "
+                     f"fullest drawing buffers {max((max(s['draw']) for s in c.snaps if 'draw' in s), default=0)} KB, "
+                     f"fewest free props {min((s['props'] for s in c.snaps if s['match'] and 'props' in s), default='?')}, "
                      f"memory {mb[0] if mb else '?'} -> {mb[-1] if mb else '?'} MB")
     if any(row["held"] for row in table.values()):
         lines += ["", "| Weapon | Held (s) | Moves | Hits | Kills |", "|---|---|---|---|---|"]
@@ -336,7 +339,7 @@ def main():
         lines += [f"| 0x{stage:X} | {w[0]} | {w[1]} | {w[2]} | {w[3]} |" for stage, w in walks.items()]
     pairs = coverage(copies)
     lines += ["", f"Arenas: {', '.join(sorted({s['more'] for c in copies for s in c.starts.values()}))}",
-              f"Custom weapon pairs that met: {len(pairs)} of 105", "", f"## {len(found)} findings", ""]
+              f"Custom weapon pairs that met: {len(pairs)} of {len(CUSTOM) * (len(CUSTOM) - 1) // 2}", "", f"## {len(found)} findings", ""]
     by = collections.defaultdict(list)
     for f in found:
         by[f.check].append(f)

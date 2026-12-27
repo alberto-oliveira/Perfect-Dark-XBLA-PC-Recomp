@@ -2,6 +2,10 @@
 
     python tools/freeplay/run.py --matches 10 --seconds 90
     python tools/freeplay/run.py --matches 3 --arena 0x43 --sims 8 --lag
+    python tools/freeplay/run.py --stress --seconds 300
+
+--stress: one match for each weapon of STRESS (or of --weapons), on Felicity with 8 simulants, where everybody
+has that weapon only and every pickup is one. The first match has a regular gun, to compare with.
 
 Every match draws an arena (a shuffled deck: none repeats until all were played), weapons (the
 pairs of custom weapons that met least so far come first), a number of simulants and a way to end.
@@ -33,11 +37,16 @@ ARENAS = {0x32: "Skedar", 0x29: "Pipes", 0x17: "Ravine", 0x20: "G5 Building", 0x
           0x3D: "Car Park", 0x25: "Temple", 0x1F: "Complex", 0x43: "Felicity",
           0x2C: "Carrington Villa", 0x1D: "Chicago", 0x2F: "Area 51", 0x2D: "Carrington Institute",
           0x3A: "Atrium", 0x3E: "Spires"}
-CUSTOM = [0x51, 0x52, 0x44, 0x4F, 0x50, 0x42, 0x43, 0x46, 0x47, 0x48, 0x49, 0x4A, 0x4B, 0x4C, 0x4E]
+CUSTOM = [0x51, 0x52, 0x44, 0x4F, 0x50, 0x42, 0x43, 0x46, 0x47, 0x48, 0x49, 0x4A, 0x4B, 0x4C, 0x4E, 0x4D]
 REGULAR = [0x02, 0x05, 0x06, 0x08, 0x0A, 0x0D, 0x0E, 0x10, 0x13, 0x14, 0x18, 0x1E]
 # The weapon slots (pd_mp_weapons) take table indices: the custom weapons are 47 to 61.
 INDEX = {0x51: 47, 0x52: 48, 0x44: 49, 0x4F: 50, 0x50: 51, 0x42: 52, 0x43: 53, 0x46: 54, 0x47: 55, 0x48: 56,
-         0x49: 57, 0x4A: 58, 0x4B: 59, 0x4C: 60, 0x4E: 61}
+         0x49: 57, 0x4A: 58, 0x4B: 59, 0x4C: 60, 0x4E: 61, 0x4D: 62, 0x0A: 9}
+# The weapons worth a stress test, the ones that put most into the world first: the Demolition Bow, Pulsar,
+# Scorpion, Arclight MKII, Hydra, PSG, Shredder, Drone, Swap Mine, Gemini, Phantom, Charge Dart Rifle, Warden,
+# Chronos. (Not the Stalker and the Longshot, which shoot as regular guns do.) 0x0A, the CMP150, is the comparison.
+STRESS = [0x0A, 0x51, 0x4E, 0x4C, 0x4B, 0x4D, 0x4A, 0x52, 0x46, 0x50, 0x47, 0x43, 0x48, 0x49, 0x44]
+STRESS_SIMS = [1, 2, 2, 2, 2, 3, 3, 3]  # difficulties: good enough to fight, bad enough to let people live
 
 
 def running():
@@ -52,6 +61,12 @@ def running():
 
 def plan(args, rng):
     """The matches of the session."""
+    if args.stress:
+        weapons = [int(w, 0) for w in args.weapons.split(",")] if args.weapons else STRESS
+        stage = int(args.arena or "0x43", 0)
+        return [{"stage": f"0x{stage:X}", "arena": f"{ARENAS.get(stage, '?')} 0x{w:02X}", "seconds": args.seconds,
+                 "sims": STRESS_SIMS[:args.sims], "end": "host", "skill": 70, "loadouts": [[w]] * 3, "fill": INDEX[w],
+                 "mischief": args.mischief, "seed": rng.randint(1, 9999)} for w in weapons]
     deck, met, matches = [], {}, []
     for n in range(args.matches):
         # Now and then the same match again: loading the arena that was just left is a case of its own.
@@ -66,7 +81,9 @@ def plan(args, rng):
         def novelty(six):
             return sum(met.get(tuple(sorted((a, b))), 0) for i, a in enumerate(six) for b in six[i + 1:])
         pool = [int(w, 0) for w in args.weapons.split(",")] if args.weapons else CUSTOM
-        six = min((rng.sample(pool, min(6, len(pool))) for _ in range(60)), key=novelty)
+        always = [int(args.always, 0)] if args.always else []
+        rest = [w for w in pool if w not in always]
+        six = min((always + rng.sample(rest, min(6 - len(always), len(rest))) for _ in range(60)), key=novelty)
         for i, a in enumerate(six):
             for b in six[i + 1:]:
                 met[tuple(sorted((a, b)))] = met.get(tuple(sorted((a, b))), 0) + 1
@@ -79,7 +96,7 @@ def plan(args, rng):
         matches.append({
             "stage": f"0x{stage:X}", "arena": ARENAS.get(stage, "?"), "seconds": args.seconds,
             "sims": [rng.randint(0, 4) for _ in range(sims)], "end": end, "skill": rng.randint(50, 90),
-            "loadouts": [[six[i % len(six)], six[(i + 3) % len(six)], rng.choice(REGULAR)] for i in range(3)],
+            "loadouts": [[six[i % len(six)], six[(i + 3) % len(six)], *(always or [rng.choice(REGULAR)])] for i in range(3)],
             "slots": [INDEX[w] for w in six], "mischief": args.mischief, "seed": rng.randint(1, 9999)})
     return matches
 
@@ -152,12 +169,16 @@ def main():
     ap.add_argument("--seed", type=int, default=0, help="0 = from the clock")
     ap.add_argument("--arena", help="always this stage number")
     ap.add_argument("--weapons", help="only these custom weapons, e.g. 0x48,0x4A")
+    ap.add_argument("--always", help="this custom weapon is in every match, and everybody has it")
+    ap.add_argument("--stress", action="store_true", help="one weapon a match, everywhere (see above)")
     ap.add_argument("--sims", type=int, help="always this many simulants (0-8)")
     ap.add_argument("--end", default="mix", choices=["mix", "host", "time", "score", "rejoin"])
     ap.add_argument("--mischief", type=int, default=15)
     ap.add_argument("--lag", action="store_true", help="60 ms, 15 ms jitter, 1%% loss")
     ap.add_argument("--loss", type=int, default=1, help="with --lag: how much is lost, %%")
     args = ap.parse_args()
+    if args.stress:
+        args.chain = 1  # fresh copies for each weapon: a crash costs one match, and the memory can be compared
     seed = args.seed or int(time.time()) % 100000
     top = REPO / "out/freeplay" / datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     matches = plan(args, random.Random(seed))

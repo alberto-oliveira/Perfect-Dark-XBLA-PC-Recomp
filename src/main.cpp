@@ -2922,7 +2922,14 @@ uint32_t PdRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   gdl = PdScorpRender(ctx, base, gdl);
   gdl = PdPulsarRender(ctx, base, gdl);
   gdl = PdHydraRender(ctx, base, gdl);
-  return PdGeminiRender(ctx, base, gdl);
+  gdl = PdGeminiRender(ctx, base, gdl);
+  if (pd::recorder::g_recorder.on) {  // how full the frame's drawing buffers are (PdDrawingBuffers)
+    const uint32_t at = (base[0x8262BF88] & 1) * 4;
+    const auto note = [](uint32_t* most, uint32_t used) { if (used < 0x1000000) *most = std::max(*most, used); };
+    note(&pd::recorder::g_most_corners, GuestU32(base, 0x8262BF8C) - GuestU32(base, 0x8262BF94 + at));
+    note(&pd::recorder::g_most_commands, gdl - GuestU32(base, 0x8262BFA0 + at));
+  }
+  return gdl;
 }
 
 // A fire path just made a bolt (`obj`, 0 if it could not): it is a Detonator bolt
@@ -16774,6 +16781,12 @@ void PdRecorderTick(PPCContext& ctx, uint8_t* base) {
   out += fmt::format(",\"me\":{{\"n\":\"{}\",\"hp\":{:.2f},\"sh\":{:.2f},\"clip\":{},\"fn\":{},\"trig\":{},\"see\":{}}}", PdGeminiName(base, 0),
                      health, shield, int32_t(pl::LoadU32(base, hand + pd::psg::kHandLoadedAmmo)),
                      base[hand + pd::psg::kHandFunction] & 1, ap::g_pilot.shots, ap::g_pilot.sees ? 1 : 0);
+  // What could run out: the drawing buffers (the fullest frame, KB) and the free props (every object needs one;
+  // list at g_Vars+1384, linked by prop+32).
+  int props = 0;
+  for (uint32_t p = pl::LoadU32(base, pl::kGVars + 1384); p && props < 4096; p = pl::LoadU32(base, p + 32)) ++props;
+  out += fmt::format(",\"draw\":[{},{}],\"props\":{}", std::exchange(pd::recorder::g_most_corners, 0u) >> 10,
+                     std::exchange(pd::recorder::g_most_commands, 0u) >> 10, props);
   // Everybody.
   out += ",\"who\":{";
   bool first = true;
@@ -16801,6 +16814,9 @@ void PdRecorderTick(PPCContext& ctx, uint8_t* base) {
   for (const auto& o : pd::phantom::g_orbs) count["spirit " + PdGeminiName(base, o.owner)] += o.popped ? 0 : 1;
   for (const auto& [who, stun] : pd::dart::g_stuns) count["stun " + who] += stun.left60 > 0.0f ? 1 : 0;
   for (const auto& [owner, target] : pd::dart::g_coils) ++count["coil " + owner];
+  for (const auto& [who, mark] : pd::hydra::g_marks) count["mark " + who] += mark.left > 0 ? 1 : 0;
+  count["my chains"] = int(pd::hydra::g_chains.size());  // (the host's: the simulants' too)
+  count["bolts of all"] = int(pd::crossbow::g_detonator_bolts.size());
   pd::drone::ForEachDrone(base, [&](uint32_t, uint32_t, int n) { ++count["drone " + PdGeminiName(base, n)]; });
   if (pd::phantom::g_watch.ghost >= 0) ++count["ghost " + PdGeminiName(base, pd::phantom::g_watch.ghost)];
   // Only this PC knows these of its own player.

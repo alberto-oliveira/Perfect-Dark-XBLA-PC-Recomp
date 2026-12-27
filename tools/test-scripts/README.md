@@ -152,8 +152,13 @@ wrong (docs/plans/free-play.md).
 ```
 python tools/freeplay/run.py --matches 10 --seconds 90
 python tools/freeplay/run.py --matches 3 --arena 0x43 --weapons 0x48,0x4A --sims 8 --lag
+python tools/freeplay/run.py --matches 10 --always 0x4D
+python tools/freeplay/run.py --stress --seconds 300
 ```
 
+- `--always` puts one weapon in everybody's hands in every match, beside the others: for a new weapon.
+- `--stress` plays one match for each weapon on Felicity with 8 simulants, where that weapon is the only one
+  (about 100 minutes; `--weapons` picks some). Compare with its first match, the CMP150.
 - `run.py` plans the matches from a seed (arena, weapons, simulants, the way to end), plays them in
   chains without a restart in between, closes only the copies it started, and keeps everything in
   `out/freeplay/<date-time>/`: `summary.txt`, and for each chain `report.md`, the logs and the recordings.
