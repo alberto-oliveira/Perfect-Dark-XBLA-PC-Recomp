@@ -15,7 +15,7 @@ clone). Snapshot of 2026-12-24, `dev` at 14f52d3 (PRs #44 and #45).
 
 | Item | State | Next action |
 |---|---|---|
-| `dev` | Everything merged, up to the Charge Dart Rifle (PR #48), the weapon visuals (PR #49), the Warden (PR #50), the PSG (PR #51), the Arclight MKII ("Thunder Fence" in the code, PR #52), the Scorpion (PR #54), the Pulsar DD-4E (PR #55), the custom ammo crates and their respawn fix (PRs #56, #57), the Charge Dart Rifle's charge text and blur (PR #58), the small glitches (PR #59) and the Hydra (its PR from the branch `hydra`). Their model files aren't in git: copy them, or run the `tools/models/make_*.py` scripts | Ask the user what is next (ideas in section 10); new mods branch from `dev` |
+| `dev` | Everything merged, up to the Charge Dart Rifle (PR #48), the weapon visuals (PR #49), the Warden (PR #50), the PSG (PR #51), the Arclight MKII ("Thunder Fence" in the code, PR #52), the Scorpion (PR #54), the Pulsar DD-4E (PR #55), the custom ammo crates and their respawn fix (PRs #56, #57), the Charge Dart Rifle's charge text and blur (PR #58), the small glitches (PR #59) and the Hydra (PR #61). Their model files aren't in git: copy them, or run the `tools/models/make_*.py` scripts | Ask the user what is next (`TODO.md`); new mods branch from `dev` |
 | Tower map (branch `tower`, 11 commits not in `dev`) | Parked by the user, playable. Holds fixes to the map tools that `dev` lacks (section 9, Maps) | Only if the user resumes it |
 | Remote Turret (branch `remote-turret`, 7 commits not in `dev`) | On hold: engine limits on sloped surfaces | Only if the user resumes it |
 | Friends release | `0.9.1-mods.5` sent 2026-12-23. It lacks Gemini, the Shredder (it still has the Carom LX), the Charge Dart Rifle, the Warden, the PSG, the Arclight MKII, the Scorpion, the Pulsar DD-4E, the Hydra, the new looks of Chronos, the Stalker and the Phantom, and the texture fix 82b76a7 (custom textures drawn 8-16 rows off). It also has a crash of the joined PCs when a match with simulants is left, fixed with the Scorpion (`IsProp` in `pd_chr.h`) | Next release: `docs/friends-release-runbook.md` |
@@ -256,11 +256,13 @@ All merged into `dev`. "Bank" = its debug code is in `tools/debug-bank/`.
 
 ## 10. Ideas and to-dos, none started
 
+**`TODO.md`, at the top of the repository, is the list of everything open. Keep that one up to date.** What follows is only background.
+
 - **Weapons:** Push Gun (knockback measured, see custom-weapons.md; the open question is which arenas have deadly drops). More weapons built from the parked mechanics. Simulants detonating their Detonator bolts.
 - **Look:** glow on a gun's coloured parts, through N64 display lists as the muzzle flash does. A real muzzle light in the renderer. A strafe animation for simulants.
 - **Bugs known and left:** a Resolution other than 1280x720 crops the picture (upstream bug, wants its own branch). Crates of weapons without ammo are drawn but can't be taken. Simulants stall at Spires' east roof ladder. After losing track, a simulant picks the same target again. A joined PC's Weapons menu shows its own slots, not the host's.
 - **Simulants can get through an Arclight MKII beam** (seen once): cause and what to try in `docs/plans/thunder-fence.md`.
-- **Never tested:** the list for every mod is `docs/pending-tests.md`. The user wants to do those tests later.
+- **Never tested:** `TODO.md`, section 3. The user wants to do those tests later.
 - **A clip as large as all the ammo a player carries** leaves the PSG, the Arclight MKII and the Scorpion without spares (only when raised in F8). The Pulsar has the fix: `SpareMost` in `pd_pulsar.h`.
 - **Gemini's defaults** (bond 15 s, mark 12 s, Self-Bind 10 s): the user will tune them. Leave them.
 - **Mods platform** (splitting the code into `core` + one folder per mod): studied, parked by the user. Conclusion: do it in the source tree, not as DLL plugins. The study is an untracked file on the main PC.
