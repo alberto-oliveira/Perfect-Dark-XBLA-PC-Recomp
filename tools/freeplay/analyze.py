@@ -201,6 +201,37 @@ def logs(folder, copies):
                     yield Finding("log", 0, 0, path.name, text)
 
 
+def walking(folder):
+    """How the autopilots found their way, per arena: {stage: [walked, other ways, no way, stuck]}. From
+    the logs' "[auto] status" lines, which count on from match to match."""
+    table = {}
+    for path in folder.glob("perfect_dark_*.log"):
+        before = [0, 0, 0, 0]
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            m = re.search(r"\[auto\] status .*stage (\d+),.*no way (\d+), other way (\d+), stuck (\d+), walked (\d+)", line)
+            if m:
+                stage, noway, other, stuck, walked = map(int, m.groups())
+                now = [walked, other, noway, stuck]
+                row = table.setdefault(stage, [0, 0, 0, 0])
+                for i in range(4):
+                    row[i] += now[i] - before[i]
+                before = now
+    return table
+
+
+def appeared(copies):
+    """How often each effect or thing began, as each copy saw it: {kind: [n, n, n]}. The numbers of a
+    thing everybody sees should be about the same; "my ..." is only known to its own player's copy."""
+    table = collections.defaultdict(lambda: [0] * len(copies))
+    for i, c in enumerate(copies):
+        for m in c.starts:
+            snaps = c.of(m)
+            for key in {k for s in snaps for k in s["w"]}:
+                kind = key if key.startswith("my ") else key.split(" ")[0]
+                table[kind][i] += sum(1 for _ in spells(snaps, lambda s: key in s["w"]))
+    return table
+
+
 def coverage(copies):
     """Pairs of custom weapons that were both held within 2000 units of each other by two fighters."""
     met = collections.Counter()
@@ -281,7 +312,9 @@ def main():
         killers = collections.Counter(r["by"] for r in c.rows if r["e"] == "killed")
         mb = [s["mb"] for s in c.snaps if "mb" in s]
         fps = [s["fps"] for s in c.snaps if s["match"]]
-        lines.append(f"- **{c.name}**: {len(c.starts)} matches, {deaths} deaths (by {dict(killers)}), "
+        up = [s for s in c.snaps if s["match"] and s["who"].get(c.name, [0] * 5)[4] == 0]
+        seen = 100 * sum(s["me"].get("see", 0) for s in up) // max(1, len(up))
+        lines.append(f"- **{c.name}**: {len(c.starts)} matches, an enemy in sight {seen}% of its life, {deaths} deaths (by {dict(killers)}), "
                      f"{sum(r['e'] == 'hurt' for r in c.rows)} times hurt, "
                      f"triggers {c.snaps[-1]['me']['trig'] if c.snaps else 0}, "
                      f"median {sorted(fps)[len(fps) // 2] if fps else 0} frames a second, "
@@ -292,6 +325,14 @@ def main():
             if row["held"]:
                 lines.append(f"| {CUSTOM[w]} | {row['held']:.0f} | "
                              f"{', '.join(f'{m} {n}' for m, n in row['moves'].most_common()) or '-'} | {row['hits']} | {row['kills']} |")
+    things = appeared(copies)
+    if things:
+        lines += ["", f"| Effect or thing | Times it began ({', '.join(c.name for c in copies)}) |", "|---|---|"]
+        lines += [f"| {kind} | {' / '.join(map(str, n))} |" for kind, n in sorted(things.items())]
+    walks = walking(args.folder)
+    if walks:
+        lines += ["", "| Arena (stage) | Walked | Took another way | Found no way | Stuck |", "|---|---|---|---|---|"]
+        lines += [f"| 0x{stage:X} | {w[0]} | {w[1]} | {w[2]} | {w[3]} |" for stage, w in walks.items()]
     pairs = coverage(copies)
     lines += ["", f"Arenas: {', '.join(sorted({s['more'] for c in copies for s in c.starts.values()}))}",
               f"Custom weapon pairs that met: {len(pairs)} of 105", "", f"## {len(found)} findings", ""]

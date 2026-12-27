@@ -121,7 +121,7 @@ Weapon numbers (N64 order): 1 Unarmed, 2 Falcon 2, 6 Mauler, 14 Laptop Gun, 19 S
 | Command | |
 |---|---|
 | `auto on` / `auto off` | start / stop playing |
-| `auto goal <roam\|hold\|goto x y z>` | walk about and look for enemies (the default), stand still, or go to a place |
+| `auto goal <roam\|hold\|goto x y z\|hunt name>` | walk about and look for enemies (the default), stand still, go to a place, or follow one player (gamertag; `#8` and up for simulants) |
 | `auto loadout <weapon> ...` | weapons it gets at every new life, one of them in hand |
 | `auto skill <0-100>` | how fast it reacts and how well it aims (50) |
 | `auto mischief <percent>` | how often it interrupts what it is doing with something odd (0) |

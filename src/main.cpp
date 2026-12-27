@@ -15538,9 +15538,9 @@ void PdRecorderTick(PPCContext& ctx, uint8_t* base) {
   last = now;
   frames = 0;
   longest = 0.0;
-  out += fmt::format(",\"me\":{{\"n\":\"{}\",\"hp\":{:.2f},\"sh\":{:.2f},\"clip\":{},\"fn\":{},\"trig\":{}}}", PdGeminiName(base, 0),
+  out += fmt::format(",\"me\":{{\"n\":\"{}\",\"hp\":{:.2f},\"sh\":{:.2f},\"clip\":{},\"fn\":{},\"trig\":{},\"see\":{}}}", PdGeminiName(base, 0),
                      health, shield, int32_t(pl::LoadU32(base, hand + pd::psg::kHandLoadedAmmo)),
-                     base[hand + pd::psg::kHandFunction] & 1, ap::g_pilot.shots);
+                     base[hand + pd::psg::kHandFunction] & 1, ap::g_pilot.shots, ap::g_pilot.sees ? 1 : 0);
   // Everybody.
   out += ",\"who\":{";
   bool first = true;
@@ -15682,14 +15682,15 @@ void PdAutopilotTick(PPCContext& ctx, uint8_t* base) {
     p.given = false;
     return;
   }
+  const auto equip = [&](int weapon) {
+    PPCContext call = ctx;
+    call.r3.u64 = uint32_t(weapon);
+    sub_82172258(call, base);  // bgun_equip_weapon
+  };
   if (!p.given) {  // a new life: the weapons, then a moment for the game to raise one
     p.given = true;
     for (const int weapon : p.loadout) TestGiveWeapon(ctx, base, player, weapon);
-    if (!p.loadout.empty()) {
-      PPCContext call = ctx;
-      call.r3.u64 = uint32_t(p.loadout[p.random() % p.loadout.size()]);
-      sub_82172258(call, base);  // bgun_equip_weapon
-    }
+    if (!p.loadout.empty()) equip(p.loadout[p.random() % p.loadout.size()]);
     return;
   }
 
@@ -15731,6 +15732,10 @@ void PdAutopilotTick(PPCContext& ctx, uint8_t* base) {
     s.fighters.push_back(std::move(f));
   }
   const ap::Controls c = p.Tick(s);
+  if (c.equip) {  // its fists were up: a weapon of its own again, and ammo
+    TestGiveWeapon(ctx, base, player, c.equip);
+    equip(c.equip);
+  }
 
   // Everything is held for 100 ms only: if the game stops calling us, the pad lets go by itself.
   const auto axis = [](float v) { return int16_t(std::clamp(v, -1.0f, 1.0f) * 32767.0f); };

@@ -196,6 +196,7 @@ struct Controls {
   bool aim = false;                        // hold Aim
   // One press each:
   bool function = false, reload = false, next_weapon = false;
+  int equip = 0;  // take this weapon in hand, with ammo for it (0 = nothing)
 };
 
 enum class Goal { kRoam, kGoto, kHunt, kHold };
@@ -249,6 +250,8 @@ struct Pilot {
   bool on_target = false, near_target = false;
   std::string skip;          // turn to somebody else than this one, if there is one
   double function_at = 0, weapon_at = 0, reload_at = 0, chase_at = 0;
+  double armed_at = 0;       // when it last had a gun in hand
+  bool sees = false;         // somebody to fight is in sight (for the recorder)
   // The move it makes with its weapon.
   int mischief = 0;          // % of the steps that something odd interrupts
   const Move* move = nullptr;
@@ -342,6 +345,16 @@ struct Pilot {
   // nothing better to look at.
   void Walk(const Senses& s, Controls* c, float* want_theta) {
     if (goal == Goal::kHold) return;
+    if (goal == Goal::kHunt) {  // after one player: a new route every 2 s, as they move
+      for (const Fighter& f : s.fighters) {
+        if (f.name == hunted) goal_at = {f.chest.x, f.chest.y - 110.0f, f.chest.z};
+      }
+      if (Dist(goal_at, {s.eye.x, s.feet, s.eye.z}) < 250.0f) return;  // near enough
+      if (s.now - chase_at > 2.0 && stuck_since == 0) {  // (not while getting unstuck: it would start over)
+        chase_at = s.now;
+        way.clear();
+      }
+    }
     if (way.empty() || step >= way.size()) {
       NewGoal(s);
       if (way.empty()) return;
@@ -472,7 +485,10 @@ struct Pilot {
     off = std::hypot(std::remainder(theta - s.theta, 360.0f), verta - s.verta);
     on_target = off < 2.0f + std::atan2(45.0f, Dist(s.eye, f->chest)) * 57.3f + wild;
     near_target = Dist(s.eye, f->chest) < 200.0f;
-    if (PlaybookOf(s.weapon).chases && s.now - chase_at > 1.0) {
+    // Fists run straight at them; with a gun it stays about, instead of walking on past the fight.
+    const bool chases = PlaybookOf(s.weapon).chases;
+    const bool leaving = goal == Goal::kRoam && Dist(s.eye, f->chest) > 700.0f && s.now - chase_at > 4.0;
+    if ((chases ? s.now - chase_at > 2.0 : leaving) && stuck_since == 0) {
       chase_at = s.now;
       if (!SetRoute(s, NodeNear(s, target_at, target_at.y - 110.0f, false))) way.clear();
     }
@@ -556,6 +572,15 @@ struct Pilot {
 
   // The reload, and another weapon now and then.
   void Handle(const Senses& s, Controls* c) {
+    // Out of ammo, or disarmed: the game puts up the fists. After a second it gets one of its own
+    // weapons back, or most of a match would be boxing.
+    if (s.weapon > 1) armed_at = s.now;
+    if (!loadout.empty() && s.now - armed_at > 1.0) {
+      armed_at = weapon_at = s.now;
+      weapon_at += 10.0 + 10.0 * Random01();
+      c->equip = loadout[random() % loadout.size()];
+      return;
+    }
     if (s.loaded <= 0 && !move && s.now - reload_at > 3.0) {
       reload_at = s.now;
       c->reload = true;
@@ -573,7 +598,7 @@ struct Pilot {
     last = s.eye;
     float theta = s.theta;
     Walk(s, &c, &theta);
-    const bool sees = Fight(s, &c);
+    sees = Fight(s, &c);
     if (!sees) TurnTo(s, theta, 0.0f, 400.0f, &c);
     if (!sees || s.now - saw_at > 0.6 - 0.0045 * skill) Play(s, sees, &c);
     Handle(s, &c);

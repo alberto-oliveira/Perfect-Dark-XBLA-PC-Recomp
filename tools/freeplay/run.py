@@ -54,6 +54,10 @@ def plan(args, rng):
     """The matches of the session."""
     deck, met, matches = [], {}, []
     for n in range(args.matches):
+        # Now and then the same match again: loading the arena that was just left is a case of its own.
+        if matches and not args.arena and rng.random() < 0.10:
+            matches.append(dict(matches[-1], seed=rng.randint(1, 9999)))
+            continue
         if not deck:
             deck = list(ARENAS)
             rng.shuffle(deck)
@@ -157,6 +161,12 @@ def main():
     top = REPO / "out/freeplay" / datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     matches = plan(args, random.Random(seed))
     print(f"seed {seed}, {len(matches)} matches -> {top}", flush=True)
+    # The copies' settings as they were, in case a session leaves something changed.
+    for f in FOLDERS:
+        for path in f.glob("*.toml"):
+            backup = top / "settings-before" / (f.name if f != FOLDERS[0] else "host")
+            backup.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, backup / path.name)
     results = []
     for n in range(0, len(matches), args.chain):
         if shutil.disk_usage(REPO).free < 10 * 1024 ** 3:
