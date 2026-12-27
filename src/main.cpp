@@ -15404,14 +15404,8 @@ REXCVAR_DEFINE_DOUBLE(pd_hydra_wait, 0.4, "PerfectDark", "Hydra: the time betwee
 REXCVAR_DEFINE_INT32(pd_hydra_clip, 12, "PerfectDark", "Hydra: its clip, cells");
 REXCVAR_DEFINE_INT32(pd_hydra_max_ammo, 48, "PerfectDark", "Hydra: the most cells a player carries, the clip's included");
 REXCVAR_DEFINE_INT32(pd_hydra_pickup_cells, 24, "PerfectDark", "Hydra: cells in a pickup");
-// TEMP_HYDRA: debug code, to tools/debug-bank/hydra.cpp at the cleanup.
-REXCVAR_DEFINE_BOOL(pd_temp_hydra_log, false, "PerfectDark", "TEMP_HYDRA: log every charge, hit, hop, mark and strike");
-REXCVAR_DEFINE_INT32(pd_temp_hydra_level, -1, "PerfectDark", "TEMP_HYDRA: every shot of this PC's player has this step (-1 = off)");
-REXCVAR_DEFINE_BOOL(pd_temp_hydra_hold, false, "PerfectDark", "TEMP_HYDRA: beams and marks stay, for pictures");
 
 namespace {
-bool HydraLog() { return REXCVAR_GET(pd_temp_hydra_log); }  // TEMP_HYDRA
-
 bool hydra_hosting = false;
 pd::hydra::Rules hydra_sent;
 uint32_t hydra_poll_frames = 0;
@@ -15525,7 +15519,6 @@ uint32_t PdHydraTrigger(uint8_t* base, uint32_t trigger) {
     loaded = 0;
   }
   const bool fires = hy::Trigger(function, trigger != 0, idle, loaded, pd::phantom::g_dt60);
-  if (fires && REXCVAR_GET(pd_temp_hydra_level) >= 0) hy::g_fired_step = REXCVAR_GET(pd_temp_hydra_level);  // TEMP_HYDRA
   return fires ? 1 : 0;
 }
 
@@ -15581,7 +15574,6 @@ void PdHydraShot(PPCContext& ctx, uint8_t* base, uint32_t player, uint32_t hand)
   } else {
     PdHydraSend(ctx, base, m);
   }
-  if (HydraLog()) REXLOG_INFO("[hydra] fired function {} at step {}: cells {} -> {}", m.function, m.value, loaded, left);
 }
 
 // A simulant's shot, on the host (PdBotShot).
@@ -15690,7 +15682,6 @@ void PdHydraChains(PPCContext& ctx, uint8_t* base, float dt60) {
       m.kind = hy::kFizzle;
       const float turn = 6.2831853f * float(std::rand() % 100) / 100.0f;
       m.b = {c.at.x + 45.0f * std::cos(turn), c.at.y - 130.0f, c.at.z + 45.0f * std::sin(turn)};
-      if (HydraLog()) REXLOG_INFO("[hydra] {}'s chain on {} finds nobody: {} hops lost", c.owner, c.on, c.left);
       c.left = 0;
       PdHydraSend(ctx, base, m);
       continue;
@@ -15700,10 +15691,6 @@ void PdHydraChains(PPCContext& ctx, uint8_t* base, float dt60) {
     m.b = next.at;
     m.damage = hy::g_rules.hop;
     m.value = uint8_t(std::min(++c.done, 255));
-    if (HydraLog()) {
-      REXLOG_INFO("[hydra] {}'s chain, hop {}: {} -> {} ({}), {:.0f} units, {} left", c.owner, c.done, c.on, next.who,
-                  c.hit.count(next.who) ? "again" : "new", next.away, c.left - 1);
-    }
     PdHydraSend(ctx, base, m);
     c.on = next.who;
     c.at = next.at;
@@ -15719,12 +15706,11 @@ void PdHydraMarks(PPCContext& ctx, uint8_t* base, float dt60) {
   for (auto it = hy::g_marks.begin(); it != hy::g_marks.end();) {
     hy::Mark& k = it->second;
     const std::string& who = it->first;
-    if (!REXCVAR_GET(pd_temp_hydra_hold)) k.age60 += dt60;  // TEMP_HYDRA: a held mark doesn't age
+    k.age60 += dt60;
     k.quiet60 -= dt60;
     k.flash60 = std::max(0.0f, k.flash60 - dt60);
     const bool alive = PdPhantomAlive(base, PdGeminiNumber(base, who));
     if (!alive || k.left <= 0 || k.age60 >= hy::g_rules.mark_time * 60.0f || PdGeminiNumber(base, k.owner) < 0) {
-      if (HydraLog()) REXLOG_INFO("[hydra] the mark on {} ends: {}", who, !alive ? "dead" : k.left <= 0 ? "used up" : "time or its shooter left");
       it = hy::g_marks.erase(it);
       continue;
     }
@@ -15759,20 +15745,11 @@ void PdHydraMarks(PPCContext& ctx, uint8_t* base, float dt60) {
 
 // Damage from `at` to `who`, on the PC that runs them. False: a Warden's barrier stopped it (or they are
 // dead, or another PC's).
-bool PdHydraHurt(PPCContext& ctx, uint8_t* base, const std::string& who, float damage, const std::string& by, const pd::player::Vec& at,
-                 const char* what) {
+bool PdHydraHurt(PPCContext& ctx, uint8_t* base, const std::string& who, float damage, const std::string& by, const pd::player::Vec& at) {
   const int n = PdGeminiNumber(base, who);
   if (!PdGeminiRuns(base, who) || !PdPhantomAlive(base, n)) return false;
-  if (PdRiposteStops(base, PdGeminiNumber(base, by), n, at, damage)) {
-    if (HydraLog()) REXLOG_INFO("[hydra] {} of {} on {}: {:.2f} stopped by a barrier", what, by, who, damage);
-    return false;
-  }
-  const float before = PdGeminiReadLife(base, who).value;
+  if (PdRiposteStops(base, PdGeminiNumber(base, by), n, at, damage)) return false;
   PdRiposteHurt(ctx, base, who, damage, by, pd::hydra::kWeapon);
-  if (HydraLog()) {
-    const pd::gemini::Life after = PdGeminiReadLife(base, who);
-    REXLOG_INFO("[hydra] {} of {} on {}: {:.2f}, life {:.2f} -> {:.2f}{}", what, by, who, damage, before, after.value, after.alive ? "" : " DEAD");
-  }
   return true;
 }
 
@@ -15842,12 +15819,9 @@ void PdHydraHandle(PPCContext& ctx, uint8_t* base, const pd::hydra::Message& m) 
       hy::g_beams.push_back({m.a, m.b, m.owner, "", 1.0f + 0.15f * float(m.value), 0.0f, seed});
       return;
     case hy::kHit: {
-      const bool hurt = PdHydraHurt(ctx, base, m.who, m.damage, m.owner, m.a, "hit");
+      const bool hurt = PdHydraHurt(ctx, base, m.who, m.damage, m.owner, m.a);
       if (!hurt || m.function != hy::kMark || !PdPhantomAlive(base, PdGeminiNumber(base, m.who))) return;
-      if (!hy::CanMark(m.who, m.owner)) {
-        if (HydraLog()) REXLOG_INFO("[hydra] {} bears {}'s mark: {}'s doesn't take", m.who, hy::g_marks[m.who].owner, m.owner);
-        return;
-      }
+      if (!hy::CanMark(m.who, m.owner)) return;
       hy::Message k;
       k.kind = hy::kMarked;
       k.owner = m.owner;
@@ -15859,7 +15833,7 @@ void PdHydraHandle(PPCContext& ctx, uint8_t* base, const pd::hydra::Message& m) 
     case hy::kHop:
       hy::g_beams.push_back({m.a, m.b, "", m.who, 1.0f + 0.12f * float(std::min<int>(m.value, 8)), 0.0f, seed});
       PdHydraNote(ctx, base, m.b, m.value);
-      PdHydraHurt(ctx, base, m.who, m.damage, m.owner, m.a, "hop");
+      PdHydraHurt(ctx, base, m.who, m.damage, m.owner, m.a);
       return;
     case hy::kFizzle:
       hy::g_beams.push_back({m.a, m.b, "", "", 0.5f, 0.0f, seed});
@@ -15868,23 +15842,20 @@ void PdHydraHandle(PPCContext& ctx, uint8_t* base, const pd::hydra::Message& m) 
     case hy::kMarked:
       hy::g_marks[m.who] = {m.owner, m.value, m.value, 0.0f, 30.0f, 0.0f};  // half a second, to see it before it strikes
       PdGeminiSoundAt(ctx, base, pd::gemini::kSoundMark, m.who);
-      if (HydraLog()) REXLOG_INFO("[hydra] {} bears {}'s mark: {} chains", m.who, m.owner, m.value);
       return;
     case hy::kStrike: {
       const auto mark = hy::g_marks.find(m.other);
       if (mark != hy::g_marks.end() && mark->second.owner == m.owner) {
-        mark->second.left = REXCVAR_GET(pd_temp_hydra_hold) ? mark->second.left : m.value;  // TEMP_HYDRA: a held mark isn't used up
+        mark->second.left = m.value;
         mark->second.quiet60 = hy::g_rules.mark_every * 60.0f;
         mark->second.flash60 = hy::kBeam60;
       }
-      if (HydraLog()) REXLOG_INFO("[hydra] {}'s mark on {} strikes {}: {} chains left", m.owner, m.other, m.who, m.value);
       hy::g_beams.push_back({m.a, m.b, "", m.who, 1.5f, 0.0f, seed});
       PdHydraNote(ctx, base, m.b, 3);
-      PdHydraHurt(ctx, base, m.who, hy::g_rules.mark_near, m.owner, m.a, "strike");
+      PdHydraHurt(ctx, base, m.who, hy::g_rules.mark_near, m.owner, m.a);
       const float bearer = hy::g_rules.mark_bearer;
       if (bearer > 0.0f && PdGeminiRuns(base, m.other) && PdPhantomAlive(base, PdGeminiNumber(base, m.other))) {
         PdRiposteHurt(ctx, base, m.other, bearer, m.owner, hy::kWeapon);  // from their own mark: no barrier is in its way
-        if (HydraLog()) REXLOG_INFO("[hydra] strike of {} on its bearer {}: {:.2f}, life {:.2f}", m.owner, m.other, bearer, PdGeminiReadLife(base, m.other).value);
       }
       return;
     }
@@ -15972,7 +15943,6 @@ void PdHydraTick(PPCContext& ctx, uint8_t* base) {
       m.owner = PdGeminiName(base, 0);
       PdHydraSend(ctx, base, m);
     }
-    if (HydraLog()) REXLOG_INFO("[hydra] charge {} -> {}", told, charge);
     told = charge;
   }
   PdHydraHits(ctx, base);
@@ -15983,9 +15953,7 @@ void PdHydraTick(PPCContext& ctx, uint8_t* base) {
   std::vector<hy::Message> inbox;
   inbox.swap(hy::g_inbox);
   for (const hy::Message& m : inbox) PdHydraHandle(ctx, base, m);
-  if (!REXCVAR_GET(pd_temp_hydra_hold)) {  // TEMP_HYDRA: held beams don't age
-    for (hy::Beam& b : hy::g_beams) b.age60 += dt60;
-  }
+  for (hy::Beam& b : hy::g_beams) b.age60 += dt60;
   for (hy::Orb& o : hy::g_orbs) o.age60 += dt60;
   std::erase_if(hy::g_orbs, [](const hy::Orb& o) { return o.age60 >= o.flight60 + hy::kBurst60; });
   std::erase_if(hy::g_beams, [](const hy::Beam& b) { return b.age60 >= hy::kBeam60; });
@@ -16048,38 +16016,6 @@ void HydraNoteGun(PPCContext& ctx, uint8_t* base, uint32_t player) {
       RicoStoreVec(base, row, RicoLoadVec(base, row) * (1.0f + most * wave * wave));
     }
   }
-  // TEMP_HYDRA: how the joints of the shell and the belly move in a reload, against the body's: where each is (in the
-  // gun's mesh coordinates) and its axes.
-  if (HydraLog() && int32_t(pl::LoadU32(base, hand + pd::custom::kHandState)) == pd::custom::kHandStateReload) {
-    const rico::Vec origin = RicoLoadVec(base, matrices + hy::kBodyJoint * 64 + 48);
-    std::string text;
-    for (uint32_t joint = 35; joint <= 42; ++joint) {
-      text += fmt::format(" | {}:", joint);
-      for (uint32_t r = 0; r < 4; ++r) {
-        rico::Vec v = RicoLoadVec(base, matrices + joint * 64 + r * 16);
-        if (r == 3) v = v - origin;
-        for (uint32_t k = 0; k < 3; ++k) {
-          const rico::Vec axis = RicoLoadVec(base, matrices + hy::kBodyJoint * 64 + k * 16);
-          text += fmt::format(" {:.2f}", rico::Dot(v, axis) / rico::Dot(axis, axis) / (r == 3 ? 10.0f : 1.0f));
-        }
-      }
-    }
-    REXLOG_INFO("[hydra] joints{}", text);
-  }
-  // TEMP_HYDRA: the orb's way in a reload, in the gun's mesh coordinates.
-  static bool logged = false;
-  const bool shown = HydraLog() && PsgPartShown(ctx, base, player, 0x28);
-  if (shown) {
-    const rico::Vec away = RicoLoadVec(base, matrices + hy::kOrbJoint * 64 + 48) - RicoLoadVec(base, matrices + hy::kBodyJoint * 64 + 48);
-    const auto along = [&](uint32_t r) {
-      const rico::Vec row = RicoLoadVec(base, matrices + hy::kBodyJoint * 64 + r * 16);
-      return rico::Dot(away, row) / (10.0f * rico::Dot(row, row));
-    };
-    REXLOG_INFO("[hydra] orb at {:.1f} {:.1f} {:.1f}", along(0) + hy::kBodyOrigin.x, along(1) + hy::kBodyOrigin.y, along(2) + hy::kBodyOrigin.z);
-  } else if (logged) {
-    REXLOG_INFO("[hydra] the orb is gone");
-  }
-  logged = shown;
 }
 }  // namespace
 
@@ -16091,13 +16027,6 @@ uint32_t PdHydraRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   if (!player) return gdl;
   const bool held = base[player + pd::custom::kPlayerWeapon] == hy::kWeapon;
   if (held && player == pl::Player(base, 0)) HydraNoteGun(ctx, base, player);
-  if (static uint32_t frames = 0; HydraLog() && ++frames % 240 == 0) {  // TEMP_HYDRA: how full this frame's buffers are so far
-    const auto full = [&](uint32_t table, uint32_t at) {
-      const uint32_t row = table + (base[0x8262BF88] & 1) * 4, start = pl::LoadU32(base, row), end = pl::LoadU32(base, row + 4);
-      return fmt::format("{} of {} KB", (int64_t(at) - start) / 1024, (end - start) / 1024);
-    };
-    REXLOG_INFO("[hydra] {} beams; corners {}, commands {}", hy::g_beams.size(), full(0x8262BF94, pl::LoadU32(base, 0x8262BF8C)), full(0x8262BFA0, gdl));
-  }
   if (!held && hy::g_beams.empty() && hy::g_orbs.empty() && hy::g_marks.empty() && hy::g_charging.empty()) return gdl;
   const DartTextures tex = DartTexturesFor(base);
   if (!tex.beam) return gdl;

@@ -424,6 +424,10 @@ simulants) are in `tools/debug-bank/scorpion-scenarios/`.
 The Pulsar's (flight, bursts, the sensor, waiting orbs, pictures, simulants, host rules) need its debug
 code back: they are in `tools/debug-bank/pulsar-scenarios/`.
 
+The Hydra's (the charge, the chain with two and three targets, the mark and its shooter, a Warden's barrier,
+pictures, the model, simulants, host rules) need its debug code back: they are in
+`tools/debug-bank/hydra-scenarios/`.
+
 The development scenarios of the 2026-12 looks of Chronos, the Stalker and the Phantom (models, the
 reload's capsule, the spirit, the charge light) used the removed test switches: they are in
 `tools/debug-bank/weapon-visuals-scenarios/`.

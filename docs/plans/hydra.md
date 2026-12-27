@@ -1,6 +1,6 @@
 # Hydra: a Maian gun whose laser chains between enemies
 
-**Status (2026-12-27):** the first hands-on is done and its changes are made ("Second version" below); the second hands-on is next. The plan below is the first version's: where the two differ, "Second version" is right.
+**Status (2026-12-27):** COMPLETE. The user approved the second version ("Second version" below), and will tune the mark's cells while playing. The debug code is in `tools/debug-bank/hydra.cpp`. The plan below is the first version's: where the two differ, "Second version" is right.
 
 ## Context
 
@@ -107,7 +107,7 @@ Branch `hydra` from `dev`, in the main clone. Each step is committed and pushed 
 
 **If something fails:** in step 1, I use the Phoenix's body (Gemini's, proven) and tell you. If the hops look wrong between PCs, the whole chain goes out in one message. Otherwise I stop and tell you.
 
-**Debug code (`TEMP_HYDRA`):**
+**Debug code (`TEMP_HYDRA`, now in `tools/debug-bank/hydra.cpp`, its scenarios in `hydra-scenarios/`):**
 - `pd_temp_hydra_log`: charge, each hop and why it was chosen, marks, strikes, damage, on every PC.
 - `pd_temp_hydra_level`: every shot at a fixed charge.
 - `pd_temp_hydra_hold`: beams and marks that stay, for screenshots.
@@ -144,7 +144,7 @@ All of them are `[host]` settings, also in F8.
 | Settings | All reach the joined PCs, also when changed during the match |
 | Cost | 24 beams at once: 60 frames a second. 64 crashed the game: see `DrawRoomFor` in `src/main.cpp` |
 
-Not tested: teammates (needs a team game).
+Not tested: teammates, and a simulant that shoots at a raised Warden barrier (`docs/pending-tests.md`).
 
 ## Working rules
 
