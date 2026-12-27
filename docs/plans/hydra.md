@@ -144,7 +144,7 @@ All of them are `[host]` settings, also in F8.
 | Settings | All reach the joined PCs, also when changed during the match |
 | Cost | 24 beams at once: 60 frames a second. 64 crashed the game: see `DrawRoomFor` in `src/main.cpp` |
 
-Not tested: teammates, and a simulant that shoots at a raised Warden barrier (`docs/pending-tests.md`).
+Not tested: teammates, and a simulant that shoots at a raised Warden barrier (`TODO.md`).
 
 ## Working rules
 
