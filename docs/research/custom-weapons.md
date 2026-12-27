@@ -864,7 +864,7 @@ faster clock: the same idea as the player's move clock (0x820F4DB0), used for Ch
   (0x820CC1F0, 0x820CB2EC, 0x820CB294).
 - **Simulants fire them**: `PdHookBotAs` at the 8 checks of the table above
   (`pd::custom::BotAs`: Carom -> Laser 29, Chronos -> Mauler 6, Chameleon -> Farsight 22,
-  Detonator -> crossbow 27). A simulant's Detonator bolt is a plain crossbow bolt (gset 86;
+  Detonator -> crossbow 27). A simulant's Detonator bolt is one since 2026-12-27 (`PdHookXbowBoltMadeSim`; before, plain, gset 86;
   simulants never Detonate).
 - **Multiplayer numbers**: the player-hit send/replay (r3/r4) number players 0-7 (each PC
   its own as 0) and simulants 8 + their config slot; the chr is found through

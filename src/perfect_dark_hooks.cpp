@@ -1039,6 +1039,7 @@ bool PdHookPoisonTickLocalOnly(PPCRegister& r31) {
 // Detonator bolt when the Detonator Crossbow fired it.
 void PdHookXbowBoltMadeLocal(PPCRegister& r3) { PdXbowBoltCreated(HookBase(), r3.u32); }
 void PdHookXbowBoltMadeReplay(PPCRegister& r3) { PdXbowBoltCreated(HookBase(), r3.u32); }
+void PdHookXbowBoltMadeSim(PPCRegister& r3) { PdXbowBoltCreated(HookBase(), r3.u32); }
 
 // weapon_tick at the bolt branch's `cmplwi cr6,r11,86` (r11 = the weapon number,
 // r27 = the prop, r31 = the object). Every weapon not handled by an earlier branch
@@ -1939,9 +1940,22 @@ void PdHookDroneReplaceBlast(PPCRegister& r4, PPCRegister& r5, PPCRegister& r11)
 }
 
 
+// A prop to keep in step with the other PCs whose object (r8) is gone: true = skip it.
+bool PdHookSyncNoObject(PPCRegister& r8) {
+  if (r8.u32) return false;
+  REXLOG_INFO("[fixes] a prop to sync has no object: skipped");
+  return true;
+}
+
 // A throw of another PC about to be made here: true = it was made already (pd_throws.h).
 bool PdHookThrowRepeated(PPCRegister& r6, PPCRegister& r7, PPCRegister& r9) {
   return pd::throws::Repeated(int(r6.s32), r7.u32, r9.s32);
+}
+
+// The same for a shot that makes a projectile (r3 = where it starts, followed by its two directions;
+// r6 = the shooter, r7 = the weapon, r8 = the function).
+bool PdHookShotRepeated(PPCRegister& r3, PPCRegister& r6, PPCRegister& r7, PPCRegister& r8) {
+  return pd::throws::RepeatedShot(int(r6.s32), r7.u32, r8.u32 & 0xFF, HookBase() + r3.u32);
 }
 
 // ---- Test tools (pd_player.h) ------------------------------------------------------
@@ -2050,6 +2064,13 @@ void PdHookBeamAsBase(PPCRegister& weapon) {
 void PdHookBotAs(PPCRegister& weapon) {
   if (!pd::custom::IsCustom(weapon.u32)) return;
   weapon.u64 = pd::custom::BotAs(weapon.u32);
+}
+
+// chr_shoot's choice of a projectile (0x8212F658, r11 = the simulant's weapon), as the players' fire
+// paths: remembered for the bolt made next, then as PdHookBotAs.
+void PdHookBotProjectile(PPCRegister& r11) {
+  pd::crossbow::g_firing_weapon = r11.u32;
+  PdHookBotAs(r11);
 }
 
 // The simulants' reads of the match's weapon slots (botinv_score_all_weapons,

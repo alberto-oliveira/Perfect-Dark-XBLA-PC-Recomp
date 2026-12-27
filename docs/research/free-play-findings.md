@@ -126,7 +126,7 @@ Found while the fixes for the first seven were tested.
 
 ## Second round: the Hydra and the stress matches (2026-12-27, branch `free-play-hydra`)
 
-Nothing crashed. The bugs below are reported, not fixed.
+Nothing crashed. Bugs 9, 10 and most of 12 were then fixed on branch `bolt-mine-fixes`; the last line of each says how.
 
 **The Hydra's session:** 15 matches with 0 to 8 simulants (seed 41: 10; seed 42: 5 with 60 ms and 3% loss). It was held for
 about 1060 s, hit 86 times, killed 8 times and met all 15 other custom weapons. All three PCs counted the same marks (9, 9
@@ -168,7 +168,10 @@ under 60 means "heavier than the others", not what a player would see.
   (`8212EEF0`, the bolt made near `8212F658`), which doesn't.
 - **What it changes:** on the host, which decides a simulant's hits, its bolts miss the bow's own hit damage, can make dizzy
   as the plain crossbow does, and have no glow. The clients show the glow.
-- **Beside it:** simulants never detonate their bolts (already in TODO.md), so on the clients they pile up to about 70.
+- **Beside it:** simulants never detonate their bolts (already in TODO.md), so they pile up to about 70.
+- **Fixed:** `chr_shoot` has the same two hooks as the players' fire paths. The host now counts the simulants' bolts
+  too: 32, 27 and 13 against the clients' 28, 27 and 12 early in three matches. Later the counts level off, at about 48 and
+  68: the game reuses the oldest objects by then, and our list doesn't notice, so those numbers aren't bolts in the arena.
 
 ### 10. Swap Mine: a mine that is gone on one PC stays on the others (seen)
 
@@ -179,6 +182,10 @@ under 60 means "heavier than the others", not what a player would see.
   other two kept it to the end of the match.
 - **Why, probably:** on the PC that runs the thrower these mines vanish without a blast in the log, so nothing tells the others. What removes
   them isn't known. Whether a left-over mine can do anything, or is only a picture, wasn't tested.
+
+- **Fixed:** the thrower's PC (the host, for simulants) names every mine of theirs that is gone, and the others delete their
+  copy a second later (`pd_swap.h`, "Mines that are gone"). In a minute with 8 simulants and 5% loss each client deleted
+  about 10. A copy that is lost while the thrower's mine is still there is not made again.
 
 ### 11. Gemini: many bonds at once cost frame rate (seen)
 
@@ -194,6 +201,26 @@ under 60 means "heavier than the others", not what a player would see.
   throws, not shots.
 - **Another kind:** without simulants, a bolt of Zqclient2's went on the other two PCs after 1.5 s and stayed on its own for
   the rest of the match (20261227-193500, match 1, 19:36:31). The two later matches had differences of one bolt too. Cause unknown.
+- **Fixed, the first kind:** a shot that makes a projectile and comes again with the same shooter, weapon, place and directions,
+  0.3 to 2.2 s later, is skipped (`pd_throws.h`). With 5% loss, 55 of 1061 such messages came twice, all of them 0.46 to 0.54 s
+  later. This holds for rockets and grenades too.
+- **Still open:** the second kind. It is only seen: the explosion comes from the owner's PC either way.
+
+### 13. A joined PC crashes on an object that is gone (explained in part)
+
+- **What happens:** a client crashed 6 s into a match with 5% loss (20261227-195839, chain-02, 20:01:53), the only time in
+  any log. It read a null pointer in `82293DF0`, which keeps objects in step between the PCs every frame.
+- **Why:** it finds an object's prop by its network id, but the prop can have no object any more. The function's first loop checks
+  for that, the one at `82294780` doesn't. Which object it was isn't known.
+- **Fixed:** the missing check (`PdHookSyncNoObject`), which skips it as the first loop does. Four more matches with 5% loss
+  ran without a crash, but the check never fired in them (it logs `a prop to sync has no object`), so it is not proven yet.
+
+### 14. Swap Mine: a simulant falls under the level after a teleport, again (seen)
+
+- **What happens:** as bug 5, on Felicity: teleported to (1840, -763, 393), it was at y -99895 a moment later and walked on down
+  there until the match ended (20261227-195030, chain-01, 19:52:27). The only time in all sessions since bug 5 was fixed.
+- **Change:** for half a second after a move, a simulant that is far under the level is put back where it was
+  (`PdSwapFallenTick`). It has not met the case yet.
 
 ### Not counted as bugs
 
