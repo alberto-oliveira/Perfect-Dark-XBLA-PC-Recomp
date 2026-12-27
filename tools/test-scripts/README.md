@@ -92,6 +92,9 @@ join order (the local player is always 0), so scripts are safer with names.
 | `aimat <player> <dy>` | turn to a player's eyes, `dy` units above or below them (0 head, -40 chest, -65 pelvis) |
 | `tp <x> <y> <z> [theta]` | move there (onto the floor below that point), facing theta |
 | `tp near <player> <distance>` | move to `distance` units in front of that player, facing them |
+| `tp crate <n>` / `tp pickup <n>` | move onto ammo crate or weapon pickup `n`, as `crates` numbers them |
+| `crates [tag]` | log every ammo crate and weapon pickup (there or taken, the crate's filled slots and custom ammo), and the custom ammo each simulant carries |
+| `ammo <type> <rounds>` | set the local player's spare rounds of an ammo type (`0x1A`: docs/handoff.md section 7) |
 | `pos [tag]` | log every player's position, room, view, weapon and knockback speed |
 | `bots [tag]` | log every simulant: position, weapon and function, clip, damage taken, blur, cloak |
 | `simdump [tag]` | log the slot mask, the simulant Edit Simulant is editing, and every player and simulant config: name, head, body (and a simulant's personality and difficulty); works in the menus and in a match |
@@ -243,6 +246,11 @@ current menu, and the selected option of an open dropdown.
   `-ExtraArgs pd_file_override`, with make_pulsar.py's files installed:
   - `pulsar-handson`: no simulants; everyone gets it, a Falcon 2 and a CMP150, and plays by hand (what to
     look at is at the top of its host.txt).
+- Crates of custom ammo (docs/plans/custom-ammo-crates.md), with `-ExtraArgs pd_file_override`:
+  - `crates` (2 copies, `-Vars shuffle=<true|false>`): each PC takes crates of the five weapons and an
+    ordinary one; what each gives, that a full player leaves them, when they come back, and with the
+    shuffle that they follow their pickup's new weapon. What to read is at the top of its host.txt.
+  - `crates-sims` (2 copies + 2 NormalSims): the simulants take them (`[weapons] a crate of weapon` lines).
 - Gemini (0x47, `src/pd_gemini.h`; docs/plans/gemini.md):
   - `gemini-handson` (3 copies, `-ExtraArgs pd_file_override`, with make_gemini.py's files
     installed): no simulants; everyone gets Gemini, a Falcon 2, a Phoenix and a Rocket

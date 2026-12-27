@@ -716,11 +716,64 @@ registers = ["r3"]
 
 # setupCreateProps' ammo-crate case (`cmpwi r10,0` at loc_8220089C; r10 = the
 # weapon's first ammo quantity, r31 = the crate): 0 skips the crate. With
-# pd_mp_weapon_shuffle a crate next to a no-ammo pickup is made anyway, empty.
+# pd_mp_weapon_shuffle a crate next to a no-ammo pickup is made anyway, empty; a
+# custom weapon's own ammo goes in the crate's borrowed slot (src/pd_weapons.h).
 [[midasm_hook]]
 address = 0x8220089C
-name = "PdHookCrateWithoutAmmo"
+name = "PdHookMakeCrate"
 registers = ["r10", "r31"]
+
+# Custom ammo in crates: where the game takes a crate slot's number for its ammo type
+# (the loops over the 19 slots). Each hook gets the register with the type, then the one
+# with the address of the slot's quantity.
+#
+# obj_test_for_pickup (sub_8221D290), a player at a crate: before the calls for the ammo
+# carried and the most of it (r3 = the type).
+[[midasm_hook]]
+address = 0x8221D73C
+name = "PdHookCrateAmmoType"
+registers = ["r3", "r30"]
+
+[[midasm_hook]]
+address = 0x8221D748
+name = "PdHookCrateAmmoType"
+registers = ["r3", "r30"]
+
+# The pickup itself (sub_8221CAD8): before `bl ammo_handle_pickup` (r3 type, r4 rounds).
+[[midasm_hook]]
+address = 0x8221CCB0
+name = "PdHookCrateAmmoGive"
+registers = ["r3", "r30", "r4"]
+
+# bot_test_prop_for_pickup (sub_820C2E50), a simulant at a crate: as the player's test.
+[[midasm_hook]]
+address = 0x820C3198
+name = "PdHookCrateAmmoType"
+registers = ["r4", "r30"]
+
+[[midasm_hook]]
+address = 0x820C31A4
+name = "PdHookCrateAmmoType"
+registers = ["r3", "r30"]
+
+# bot_pickup_prop (sub_820C2A28): before `bl botact_give_ammo_by_type` (r4 type, r5 rounds).
+[[midasm_hook]]
+address = 0x820C2C1C
+name = "PdHookCrateAmmoGive"
+registers = ["r4", "r29", "r5"]
+
+# bot_find_pickup (sub_820C54A0), a simulant looking for ammo: r29 = the type * 4, an index
+# into its lists and the loop's counter. Before the lists are used (0x820C5828), and at the
+# loop's end (loc_820C586C, where the slots it skips arrive too).
+[[midasm_hook]]
+address = 0x820C5828
+name = "PdHookCrateSearchType"
+registers = ["r29", "r27"]
+
+[[midasm_hook]]
+address = 0x820C586C
+name = "PdHookCrateSearchNext"
+registers = ["r28", "r29"]
 
 # Handicaps: the join path (Combat Simulator screen) keeps each slot's handicap
 # instead of resetting it to 128.

@@ -40,6 +40,7 @@
 
 #include "pd_net_msg.h"
 #include "pd_player.h"
+#include "pd_weapons.h"
 
 namespace pd::dart {
 
@@ -198,8 +199,8 @@ inline void ApplyDamage(uint8_t* base) {
 
 // ---- Its ammo ------------------------------------------------------------------------------
 // A copy of the FarSight's ammo definition, which also says how the gun reloads (its script
-// plays animation 0x3EB with the orb, model part 0x28), under an ammo type no weapon uses. Types
-// from 20 up never come in crates.
+// plays animation 0x3EB with the orb, model part 0x28), under an ammo type no weapon uses. Its
+// crates: pd_weapons.h kCrateAsPickup.
 constexpr uint32_t kAmmoTypes = 0x825CDAA8;  // g_AmmoTypes, 12 bytes a type, +0 s32 capacity
 constexpr uint32_t kAmmoTypeSize = 12;
 constexpr uint32_t kAmmoType = 0x1A;
@@ -220,7 +221,8 @@ inline void InstallAmmo(uint8_t* base, uint32_t weapons_table, uint32_t entry, A
   pl::StoreU32(base, def + kDefAmmo, ammo);
   if (!entry) return;
   base[entry + 1] = uint8_t(kAmmoType);
-  base[entry + 2] = base[entry + 4] = 0;
+  base[entry + 2] = pd::weapons::kCrateAsPickup;
+  base[entry + 4] = 0;
   base[entry + 5] |= 0x80;
 }
 

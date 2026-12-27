@@ -6648,6 +6648,11 @@ class PerfectDarkApp : public rex::ReXApp {
       request.action = pd::player::Action::kTeleportNear;
       set_player(arg(1));
       request.a = num(2);
+    } else if (c.verb == "tp" && (arg(0) == "crate" || arg(0) == "pickup")) {
+      // tp crate <n> / tp pickup <n>: onto ammo crate n, or weapon pickup n (see `crates`)
+      request.action = pd::player::Action::kTeleport;
+      request.number = std::atoi(arg(1).c_str());
+      request.tag = arg(0);
     } else if (c.verb == "tp") {  // tp <x> <y> <z> [theta]
       request.action = pd::player::Action::kTeleport;
       request.a = num(0);
@@ -6657,6 +6662,13 @@ class PerfectDarkApp : public rex::ReXApp {
     } else if (c.verb == "pos") {  // pos [tag]: log every player's position
       request.action = pd::player::Action::kPos;
       request.tag = arg(0);
+    } else if (c.verb == "crates") {  // crates [tag]: log every ammo crate, and the custom ammo simulants carry
+      request.action = pd::player::Action::kCrates;
+      request.tag = arg(0);
+    } else if (c.verb == "ammo") {  // ammo <type> <rounds>: the local player's spare rounds of an ammo type
+      request.action = pd::player::Action::kAmmo;
+      request.number = int(std::strtol(arg(0).c_str(), nullptr, 0));
+      request.a = num(1);
     } else if (c.verb == "bots") {  // bots [tag]: log every simulant (weapon, clip, damage, cloak)
       request.action = pd::player::Action::kBots;
       request.tag = arg(0);
