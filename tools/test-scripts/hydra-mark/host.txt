@@ -1,0 +1,91 @@
+# Scenario "hydra-mark" (Hydra Mark, src/pd_hydra.h): 3 copies, no simulants, on a roof of Spires.
+#   (1) the host marks client 1, client 2 is 220 away: 2 strikes, 1 s apart, then the mark is used up.
+#   (2) client 2 is under the roof: no strike; it comes up beside client 1: strikes.
+#   (3) client 2 marks client 1, who bears the host's mark: it doesn't take; the host's renews it.
+#   (4) a mark of 3 s times out. (5) the bearer dies: the mark ends.
+cvar pd_temp_hydra_log true
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x3E # Spires
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+cvar pd_hydra_mark_hit 0.1
+cvar pd_hydra_mark_near 0.2
+cvar pd_hydra_mark_bearer 0.1
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 500
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 62 30
+wait 2000
+signal inmatch
+tp 0 2050 1440 0
+give 0x4D
+equip 0x4D
+waitsignal placed 2 60
+wait 1500
+btn rb
+wait 500
+log hydra-mark: (1) used up
+cvar pd_temp_hydra_level 0
+face Zqclient
+wait 200
+trig 0 255 60
+wait 450
+shot hydra-mark-1
+wait 2500
+log hydra-mark: (2) a floor in between, then near
+cvar pd_hydra_mark_reach 5000  # (the floor below is 1800 units down)
+signal under
+waitsignal below 1 20
+face Zqclient
+wait 200
+trig 0 255 60
+wait 1500
+shot hydra-mark-2
+log hydra-mark: client 2 comes up
+signal up
+wait 3500
+log hydra-mark: (3) two shooters
+signal under
+waitsignal below 2 20
+cvar pd_hydra_mark_reach 60
+wait 300
+face Zqclient
+wait 200
+trig 0 255 60
+wait 800
+signal second
+waitsignal seconded 1 20
+cvar pd_temp_hydra_level 2
+face Zqclient
+wait 200
+trig 0 255 60
+wait 800
+shot hydra-mark-3
+log hydra-mark: (4) time out
+cvar pd_hydra_mark_time 3
+wait 3500
+log hydra-mark: (5) the bearer dies
+cvar pd_hydra_mark_time 20
+face Zqclient
+wait 200
+trig 0 255 60
+wait 700
+btn rb
+wait 600
+cvar pd_hydra_hit 20
+wait 300
+face Zqclient
+wait 200
+trig 0 255 60
+wait 1500
+pos killed
+signal done
+log hydra-mark: END

@@ -1,0 +1,86 @@
+# Scenario "hydra-chain" (Chain Shot, src/pd_hydra.h): 3 copies, no simulants, on a roof of Spires.
+# The host always shoots client 1; client 2 stands 220 units beside them. Read the [hydra] lines of every PC.
+#   (1) a tap: a hit, then 2 hops (client 2, client 1). (2) step 3: 8 hops, to and fro.
+#   (3) reach 100: the chain finds nobody. (4) client 2 under the roof: a floor in between, nobody.
+#   (5) client 2 cloaked (the Stalker): nobody. (6) client 1 fires at client 2: hops to the host.
+#   (7) the real damage, step 3: client 1 dies, and the kill is the host's.
+cvar pd_temp_hydra_log true
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x3E # Spires
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+cvar pd_hydra_hit 0.2
+cvar pd_hydra_hit_step 0.1
+cvar pd_hydra_hop 0.1
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 500
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 62 30
+wait 2000
+signal inmatch
+tp 0 2050 1440 0
+give 0x4D
+equip 0x4D
+waitsignal placed 2 60
+wait 1500
+pos start
+log hydra-chain: (1) a tap
+cvar pd_temp_hydra_level 0
+face Zqclient
+wait 200
+trig 0 255 60
+wait 200
+shot hydra-chain-1
+wait 1500
+log hydra-chain: (2) step 3
+cvar pd_temp_hydra_level 3
+trig 0 255 60
+wait 400
+shot hydra-chain-2
+wait 1900
+cvar pd_temp_hydra_level 0
+log hydra-chain: (3) reach 100
+cvar pd_hydra_reach 100
+wait 300
+trig 0 255 60
+wait 1000
+cvar pd_hydra_reach 5000      # (the floor below is 1800 units down)
+log hydra-chain: (4) a floor in between
+signal under
+waitsignal below 1 20
+wait 500
+pos under
+trig 0 255 60
+wait 1200
+cvar pd_hydra_reach 500
+log hydra-chain: (5) cloaked
+signal cloak
+waitsignal cloaked 1 20
+wait 300
+pos cloaked
+trig 0 255 60
+wait 1200
+log hydra-chain: (6) client 1 fires
+signal clientfires
+waitsignal clientfired 1 20
+log hydra-chain: (7) the real damage
+cvar pd_hydra_hit 2
+cvar pd_hydra_hit_step 0.5
+cvar pd_hydra_hop 1.5
+cvar pd_temp_hydra_level 3
+wait 500
+face Zqclient
+wait 200
+trig 0 255 60
+wait 2500
+pos killed
+signal done
+log hydra-chain: END
