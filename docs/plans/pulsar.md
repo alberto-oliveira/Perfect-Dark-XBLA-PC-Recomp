@@ -99,17 +99,16 @@ Its plan is written and leaves numbers for this weapon. I take them, except the 
 
 ## The model
 
-**A compact dataDyne launcher on the RC-P120's skeleton.** Its centrepiece is a **glass tube with four glowing orbs**, on the gun's left, in the player's view.
+**A compact dataDyne launcher on the RC-P120's skeleton.** Its centrepiece is an **open rack with four orbs** on top of the housing. It is the third layout: the first two had the orbs in a glass casing on the left.
 
-- **It explains the weapon:** the orbs are yellow or green with the function, and there is one less after each shot.
-- **Body:** the RC-P120's colours (user, first hands-on: no more worn metal). Clean near-black and polished silver without a scratch, a low faceted housing with a slotted silver collar, a short fat barrel with three coil rings, as wide as an orb, and a small dataDyne-style marking.
-- **Why the tube isn't in the stock:** in this version of the game the RC-P120's magazine is a clip under the stock (joint 39), and the player never sees the gun further back than about z = -11. So the hand holds a block there, and an arm carries the tube forward along the left side.
-- **Reload** (logged frame by frame): the magazine drops straight down and swings away; the new one (joint 40) comes straight up. The tube stays left of the body, so nothing is in its way. The old magazine is back in place while the hand still pushes the new one in, so the code hides it until then (`PulsarPoseGun`).
-- **The orbs in the tube are drawn by the game code** (`PdPulsarGunRender`), with the same shape and skin as the orbs in the world. The RC-P120 has no part for each round, as the Devastator has.
-- **Its lights** follow the function too: a line along the housing's edge, four panes on its top, an arc on each coil. The game code draws them.
+- **It explains the weapon:** the orbs are yellow or green with the function, and there is one less after each shot. They lie still (user, second hands-on: turning orbs behind glass looked awkward).
+- **Body:** the RC-P120's colours (user, first hands-on: no more worn metal). Clean near-black and polished silver without a scratch, a slotted silver shroud, two coil rings, a wide mouth, seams and screws, and the marking on both sides.
+- **Reload** (every joint logged in the gun's coordinates): the hand puts a box magazine into the stock (joints 39 and 40), then closes its fingers at x 2 to 7, y 3 to 9, z 3 to 15 and pulls back. That is the RC-P120's bolt, joint 34, which slides 5.7. The casing was in that place, so the hand seemed to pull on it. Now a charging handle on joint 34 is there, and the orbs rise into the rack as it comes back. The old magazine is back in place while the hand still pushes the new one in, so the code hides it until then (`PulsarPoseGun`).
+- **Lights:** a line along the housing's edge and an arc on each coil, in the function's colour.
+- **What the game code draws on the gun** (orbs, lights: `PdPulsarGunRender`) **is never hidden by it.** So it may only be where nothing comes in front, and it lies flat on the metal: strips that turn to the camera slid over it as the gun swayed. It needs `ShredDrawQuads`'s finer steps (100 a unit): with 10, thin lights come out dashed.
+- **In other players' hands** the orbs are part of the model, with pale seams: a third-person model can't change with the function.
 - **The orb** is built like a naval mine (user, first hands-on): twelve pentagonal polished plates round a ball of energy in its function's colour, which shows through the gaps, and a stud on each plate. `PulsarBall` draws the shape; `kPlate...` and `kStud...` in `pd_pulsar.h` are its sizes.
 - **Trap:** drawing with a texture doesn't load it. The first version never asked for the orb's skins (`ShredWantTextures`), so the orb showed whatever texture was used last.
-- **In other players' hands** the orbs in the tube are part of the model, with pale seams: a third-person model can't change with the function.
 - **Lessons from earlier guns:** shape first, checked from the player's view and in the reload's key frames; darker and simpler beats more detail; no flat colours; low shine.
 
 ## Steps
@@ -125,7 +124,7 @@ Branch `pulsar` from `dev`, in the worktree. Each step is committed and pushed a
 | 4 | Timed burst: blast and shards | `pulsar-burst` (3): same shards everywhere, damage, kill credit, hurting yourself |
 | 5 | Proximity: sensor, limit, being shot | `pulsar-prox` (3): enemy, teammate, owner; a 4th orb; still there after 2 minutes; shot by each side; owner dies |
 | 6 | Orb, colours, waves, sounds, muzzle flash; settings in F8 | `pulsar-look` (2), screenshots; `pulsar-rules` (2): the host's settings arrive |
-| 7 | Model: shape, reload, orbs in the tube, then texture rounds | Blender renders; `pulsar-model` (2): both functions, 4 to 0 orbs, reload, other player's view, on the floor |
+| 7 | Model: shape, reload, orbs in the rack, then texture rounds | Blender renders; `pulsar-model` (2): both functions, 4 to 0 orbs, reload, other player's view, on the floor |
 | 8 | Simulants | `pulsar-sims` (2, plus 2 NormalSims: needed here) |
 | 9 | `pulsar-handson`, run once by me, then **your hands-on** | |
 | 10 | Your changes and the name; cleanup (`TEMP_*` and scenarios to `tools/debug-bank/`); docs; PR to `dev` | Build, `pulsar-burst` and `pulsar-prox` again |
@@ -158,6 +157,6 @@ It needs 3 copies, but you can do it alone: the other two stand as targets. Feli
 3. Timed: is 2.5 s right for bouncing one round a corner?
 4. Proximity: is an orb easy to see in time, and does shooting one feel fair and useful?
 5. The burst: do the shards read as the Shredder's, is it dangerous but fair, and how often do you hurt yourself?
-6. The model: the orbs in the tube, the reload, in another player's hands, on the floor. Does it read as dataDyne?
+6. The model: the orbs in the rack, the reload, in another player's hands, on the floor. Does it read as dataDyne?
 7. The sounds, and smoothness with several bursts at once.
 8. The name.

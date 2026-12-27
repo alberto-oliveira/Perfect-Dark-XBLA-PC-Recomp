@@ -2506,9 +2506,10 @@ struct ShredQuad {
 // Draws `quads` (all with one texture and one colour) into the display list: what beam_render
 // (sub_82182A30) does for a beam, with corners of our own. `config` = the texture's
 // description (12 bytes: number, width at +4, height at +5). The corners become whole numbers,
-// ten a unit, from the first quad's first corner: all must be within 3200 units of it.
+// ten a unit, from the first quad's first corner: all must be within 3200 units of it. `steps`: more than
+// ten a unit, for small things right before the camera (100: within 320 units).
 uint32_t ShredDrawQuads(PPCContext& ctx, uint8_t* base, uint32_t gdl, uint32_t config, uint32_t rgba,
-                        const std::vector<ShredQuad>& quads) {
+                        const std::vector<ShredQuad>& quads, float steps = 10.0f) {
   namespace pl = pd::player;
   if (quads.empty()) return gdl;
   const rico::Vec origin = quads[0].corner[0];
@@ -2556,9 +2557,9 @@ uint32_t ShredDrawQuads(PPCContext& ctx, uint8_t* base, uint32_t gdl, uint32_t c
     call.r4.u64 = mtx;
     sub_82244A90(call, base);  // a matrix that moves by `pos`
     call = fresh();
-    call.f1.f64 = double(0.1f);
+    call.f1.f64 = double(1.0f / steps);
     call.r4.u64 = mtx;
-    sub_822438C8(call, base);  // and scales by 0.1
+    sub_822438C8(call, base);  // and scales our whole numbers back
     call = fresh();
     sub_8214B718(call, base);  // world to camera
     const uint32_t camera = call.r3.u32;
@@ -2623,7 +2624,7 @@ uint32_t ShredDrawQuads(PPCContext& ctx, uint8_t* base, uint32_t gdl, uint32_t c
     const uint32_t corners = alloc(sub_821472B0, count * 4);
     for (uint32_t i = 0; i < count * 4; ++i) {
       const ShredQuad& q = quads[first + i / 4];
-      const rico::Vec v = (q.corner[i % 4] - origin) * 10.0f;
+      const rico::Vec v = (q.corner[i % 4] - origin) * steps;
       const uint32_t at = corners + i * 12;
       const auto whole = [](float f) { return int16_t(std::clamp(f, -32000.0f, 32000.0f)); };
       pl::StoreS16(base, at, whole(v.x));
@@ -10430,16 +10431,16 @@ void DartStrip(const std::vector<rico::Vec>& points, rico::Vec camera, float wid
 // Draws the strips: a wide glow in `rgb`, or a thin core. ShredDrawQuads wants everything within
 // 3200 units of its first corner, so a long beam goes in parts.
 uint32_t DartDraw(PPCContext& ctx, uint8_t* base, uint32_t gdl, uint32_t texture, uint32_t colour,
-                  const std::vector<ShredQuad>& quads) {
+                  const std::vector<ShredQuad>& quads, float steps = 10.0f) {
   std::vector<ShredQuad> part;
   for (const ShredQuad& q : quads) {
     if (!part.empty() && (rico::Length(q.corner[2] - part[0].corner[0]) > 2800.0f || part.size() >= 64)) {
-      gdl = ShredDrawQuads(ctx, base, gdl, texture, colour, part);
+      gdl = ShredDrawQuads(ctx, base, gdl, texture, colour, part, steps);
       part.clear();
     }
     part.push_back(q);
   }
-  return ShredDrawQuads(ctx, base, gdl, texture, colour, part);
+  return ShredDrawQuads(ctx, base, gdl, texture, colour, part, steps);
 }
 
 // A square that faces the camera.
@@ -14401,7 +14402,7 @@ uint32_t PulsarSkin(PPCContext& ctx, uint8_t* base, uint8_t function) {
 // The orb's shape (pd_pulsar.h, "naval mine") at `at`, `size` big, its axes along x, y and z. Its back is
 // drawn first and its front last, because these quads are drawn one over the other. `light`, 0 to 1:
 // how bright the light inside is. `simple`: without the plates' sides, for small or distant ones.
-uint32_t PulsarBall(PPCContext& ctx, uint8_t* base, uint32_t gdl, uint32_t skin, rico::Vec at, const rico::Vec (&axes)[3], float size, rico::Vec camera, float light, bool simple) {
+uint32_t PulsarBall(PPCContext& ctx, uint8_t* base, uint32_t gdl, uint32_t skin, rico::Vec at, const rico::Vec (&axes)[3], float size, rico::Vec camera, float light, bool simple, float steps = 10.0f) {
   namespace pu = pd::pulsar;
   namespace sh = pd::shredder;
   // The metal is a picture of a polished ball, lit from above. Each corner takes its place in it from
@@ -14486,7 +14487,7 @@ uint32_t PulsarBall(PPCContext& ctx, uint8_t* base, uint32_t gdl, uint32_t skin,
       }
       plate(middles[i], towards);
     }
-    gdl = DartDraw(ctx, base, gdl, skin, 0xFFFFFFFFu, quads);
+    gdl = DartDraw(ctx, base, gdl, skin, 0xFFFFFFFFu, quads, steps);
   };
   plates(false);
   ShredQuad core = DartBillboard(at, camera, size * pu::kCore, order[0].first);
@@ -14495,7 +14496,7 @@ uint32_t PulsarBall(PPCContext& ctx, uint8_t* base, uint32_t gdl, uint32_t skin,
     core.t[k] = pu::kSkinCore[1] + pu::kSkinHalf * (core.t[k] * 2.0f - 1.0f);
   }
   const uint32_t grey = uint32_t(255.0f * (0.55f + 0.45f * light));
-  gdl = DartDraw(ctx, base, gdl, skin, grey << 24 | grey << 16 | grey << 8 | 0xFFu, {core});
+  gdl = DartDraw(ctx, base, gdl, skin, grey << 24 | grey << 16 | grey << 8 | 0xFFu, {core}, steps);
   plates(true);
   return gdl;
 }
@@ -14526,9 +14527,9 @@ uint32_t PulsarDrawOrb(PPCContext& ctx, uint8_t* base, uint32_t gdl, const DartT
 namespace {
 // Where the gun's parts are in the world, noted while its matrices are good: each joint's rows.
 struct PulsarGun {
-  bool known = false, tube_shown = false, spare_shown = false;
+  bool known = false, reloading = false;
   float unit = 1.0f;  // one of the mesh's units in the world
-  rico::Vec body[4], tube[4], spare[4];
+  rico::Vec body[4];
 } pulsar_gun;
 
 // The gun in the hands, before it is drawn, while its matrices are good (as FencePoseGun): its kick, and
@@ -14548,31 +14549,22 @@ void PulsarPoseGun(PPCContext& ctx, uint8_t* base, uint32_t player) {
   for (uint32_t j = 0; kick > 0.0f && j < uint32_t(pl::LoadS16(base, def + kDefNumMatrices)); ++j) {
     RicoStoreVec(base, matrices + j * 64 + 48, RicoLoadVec(base, matrices + j * 64 + 48) + rico::Vec{0.0f, 3.0f * kick, 9.0f * kick});
   }
-  // TEMP_PULSAR: where a reload moves the magazines, in the gun's own coordinates.
-  if (static int tick = 0; PulsarLog() && int32_t(pl::LoadU32(base, hand + pd::custom::kHandState)) == pd::custom::kHandStateReload && ++tick % 4 == 0) {
-    rico::Vec body[4];
-    for (uint32_t r = 0; r < 4; ++r) body[r] = RicoLoadVec(base, matrices + pu::kBodyJoint * 64 + r * 16);
-    const auto in_gun = [&](rico::Vec v) {
-      const float k = 1.0f / (10.0f * rico::Dot(body[0], body[0]));
-      return rico::Vec{rico::Dot(v, body[0]) * k, rico::Dot(v, body[1]) * k, rico::Dot(v, body[2]) * k};
-    };
-    std::string line;
-    for (uint32_t j : {pu::kMagazineJoint, pu::kSpareJoint}) {
-      const rico::Vec at = in_gun(RicoLoadVec(base, matrices + j * 64 + 48) - body[3]);
-      const rico::Vec up = in_gun(RicoLoadVec(base, matrices + j * 64 + 16)) * 10.0f, ahead = in_gun(RicoLoadVec(base, matrices + j * 64 + 32)) * 10.0f;
-      line += fmt::format("  joint {} at {:.1f} {:.1f} {:.1f} up {:.2f} {:.2f} {:.2f} ahead {:.2f} {:.2f} {:.2f} shown {}", j, at.x, at.y, at.z, up.x, up.y, up.z, ahead.x, ahead.y, ahead.z,
-                          PsgPartShown(ctx, base, player, j == pu::kMagazineJoint ? pu::kMagazinePart : pu::kSparePart));
-    }
-    REXLOG_INFO("[pulsar] reload{}", line);
+  // The rack is filled as the hand pulls the charging handle; until then it shows what was left.
+  pulsar_gun.reloading = int32_t(pl::LoadU32(base, hand + pd::custom::kHandState)) == pd::custom::kHandStateReload;
+  const rico::Vec ahead = RicoLoadVec(base, matrices + pu::kBodyJoint * 64 + 32);
+  const rico::Vec bolt = RicoLoadVec(base, matrices + pu::kBoltJoint * 64 + 48) - RicoLoadVec(base, matrices + pu::kBodyJoint * 64 + 48);
+  const float pulled = pu::kBoltRest - rico::Dot(bolt, ahead) / (10.0f * rico::Dot(ahead, ahead));
+  const int in_gun_now = int32_t(pl::LoadU32(base, hand + pd::psg::kHandLoadedAmmo));
+  if (!pulsar_gun.reloading) pu::g_full = false;
+  // (The last shot is taken off the clip only as the reload begins: hence the smaller of the two.)
+  pu::g_before = pulsar_gun.reloading ? std::min(pu::g_before, in_gun_now) : in_gun_now;
+  if (pulsar_gun.reloading && pulled > pu::kBoltPulled) {
+    pu::g_full = true;
   }
 
   // The old magazine is back in its place while the hand still pushes the new one in: ours would be seen
   // twice, so the old one goes behind the camera.
-  const bool reloading = int32_t(pl::LoadU32(base, hand + pd::custom::kHandState)) == pd::custom::kHandStateReload;
-  pulsar_gun.spare_shown = reloading && PsgPartShown(ctx, base, player, pu::kSparePart);
-  pulsar_gun.tube_shown = !pulsar_gun.spare_shown && PsgPartShown(ctx, base, player, pu::kMagazinePart);
-  pu::g_full = reloading && (pu::g_full || pulsar_gun.spare_shown);
-  if (pulsar_gun.spare_shown) {
+  if (pulsar_gun.reloading && PsgPartShown(ctx, base, player, pu::kSparePart)) {
     const uint32_t old = matrices + pu::kMagazineJoint * 64 + 48;
     RicoStoreVec(base, old, RicoLoadVec(base, old) + rico::Vec{0.0f, 0.0f, 5000.0f});
   }
@@ -14583,8 +14575,6 @@ void PulsarPoseGun(PPCContext& ctx, uint8_t* base, uint32_t player) {
     row[3] = row[3] + camera;
   };
   note(pu::kBodyJoint, pulsar_gun.body);
-  note(pu::kMagazineJoint, pulsar_gun.tube);
-  note(pu::kSpareJoint, pulsar_gun.spare);
   pulsar_gun.unit = rico::Length(pulsar_gun.body[0]) * 10.0f;  // the mesh's units are 10 of the matrices'
   pulsar_gun.known = pulsar_gun.unit > 0.01f && pulsar_gun.unit < 100.0f;
 }
@@ -14619,9 +14609,8 @@ uint32_t PdPulsarRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   return gdl;
 }
 
-// The Pulsar's gun: right after the game drew it (PdHookRenderOnGun), what lies on it. The orbs in its
-// tube in the function's colour, one less with each shot, the glass over them, and the light of the
-// barrel's coils, which a shot sends to the front.
+// The Pulsar's gun: right after the game drew it (PdHookRenderOnGun), what lies on it: the orbs in
+// its rack in the function's colour, one less with each shot, and its lights.
 uint32_t PdPulsarGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   namespace pu = pd::pulsar;
   namespace pl = pd::player;
@@ -14636,76 +14625,70 @@ uint32_t PdPulsarGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   const uint32_t rgb = pu::kColour[function], skin = PulsarSkin(ctx, base, function);
   const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
   const float clock = pd::dart::g_clock60, unit = pulsar_gun.unit;
-  // A point of the mesh, on a joint that lies at `origin` in it.
-  const auto on_joint = [](const rico::Vec* row, pl::Vec origin, float x, float y, float z) {
-    return row[3] + (row[0] * (x - origin.x) + row[1] * (y - origin.y) + row[2] * (z - origin.z)) * 10.0f;
+  constexpr float kFine = 100.0f;  // steps a unit: the gun is small and right before the camera
+  // A place in the mesh, and a direction (as long as one of the mesh's units), in the world.
+  const auto way = [&](float x, float y, float z) { return (pulsar_gun.body[0] * x + pulsar_gun.body[1] * y + pulsar_gun.body[2] * z) * 10.0f; };
+  const auto place = [&](float x, float y, float z) { return pulsar_gun.body[3] + way(x - pu::kBodyOrigin.x, y - pu::kBodyOrigin.y, z - pu::kBodyOrigin.z); };
+  // A band of light that lies flat on the gun: along `points`, `across[i]` to either side. (A strip that
+  // turns to the camera, as DartStrip's do, would slide over the metal as the gun sways.)
+  const auto band = [&](const std::vector<rico::Vec>& points, const std::vector<rico::Vec>& across, float alpha) {
+    std::vector<ShredQuad> quads;
+    for (size_t i = 0; i + 1 < points.size(); ++i) {
+      ShredQuad q;
+      for (int k = 0; k < 4; ++k) {
+        const size_t p = i + (k >> 1);
+        q.corner[k] = k & 1 ? points[p] - across[p] : points[p] + across[p];
+        q.s[k] = k & 1 ? 1.0f : 0.0f;
+        q.t[k] = k >> 1 ? 0.75f : 0.25f;
+      }
+      quads.push_back(q);
+    }
+    gdl = DartDraw(ctx, base, gdl, lights.beam, DartColour(rgb, alpha), quads, kFine);
   };
+  const float shot = pu::g_kick60 / pu::kKick60, since = pu::kKick60 - pu::g_kick60;  // since the last shot
 
-  // The coils: an arc over each groove of the barrel, on the side that the player sees.
-  const float since = pu::kKick60 - pu::g_kick60;  // since the last shot
-  for (int k = 0; k < 3; ++k) {
+  // The line along the housing's edge, in its slanted corner: a soft glow and a thin core.
+  for (const auto& [wide, alpha] : {std::pair{pu::kLineGlow, 0.20f + 0.40f * shot}, std::pair{pu::kLineWide, 0.85f + 0.15f * shot}}) {
+    std::vector<rico::Vec> points, across;
+    for (const pl::Vec& p : pu::kEdgeLine) {
+      points.push_back(place(p.x, p.y, p.z));
+      across.push_back(way(-0.707f, 0.707f, 0.0f) * wide);
+    }
+    band(points, across, alpha);
+  }
+  // The arcs in the grooves of the coils: a shot runs through them to the front. In a reload the hand is
+  // before them.
+  for (int k = 0; k < 3 && !pulsar_gun.reloading; ++k) {
     const float flash = pu::g_kick60 > 0.0f ? std::max(0.0f, 1.0f - std::abs(since - 2.0f - 3.0f * float(k)) / 4.0f) : 0.0f;
-    std::vector<rico::Vec> arc;
-    for (int i = 0; i <= 8; ++i) {
-      const float a = (-75.0f + 95.0f * float(i) / 8.0f) * 3.1415927f / 180.0f;  // 0: up, 90: left
-      arc.push_back(on_joint(pulsar_gun.body, pu::kBodyOrigin, 3.6f * std::sin(a), pu::kBarrelHigh + 3.6f * std::cos(a), pu::kCoilsAt[k]));
+    std::vector<rico::Vec> points, across;
+    for (int i = 0; i <= 6; ++i) {
+      const float a = (pu::kArcFrom + (pu::kArcTo - pu::kArcFrom) * float(i) / 6.0f) * 3.1415927f / 180.0f;
+      points.push_back(place(pu::kCoils[k].radius * std::sin(a), pu::kBarrelHigh + pu::kCoils[k].radius * std::cos(a), pu::kCoils[k].z));
+      across.push_back(way(0.0f, 0.0f, 0.34f + 0.12f * flash));
     }
-    std::vector<ShredQuad> strips;
-    DartStrip(arc, camera, unit * (0.5f + 0.8f * flash), strips);
-    gdl = DartDraw(ctx, base, gdl, lights.beam, DartColour(rgb, 0.35f + 0.65f * flash), strips);
+    band(points, across, 0.75f + 0.25f * flash);
   }
 
-  // The housing's lights: the line along its edge, and the panes on its top. A shot runs through the panes
-  // towards the muzzle.
-  {
-    std::vector<rico::Vec> edge;
-    for (const pl::Vec& p : pu::kEdgeLine) edge.push_back(on_joint(pulsar_gun.body, pu::kBodyOrigin, p.x, p.y, p.z));
-    const float beat = 0.5f + 0.5f * std::sin(clock * 0.05f), shot = pu::g_kick60 / pu::kKick60;
-    std::vector<ShredQuad> glow, line;
-    DartStrip(edge, camera, unit * 0.45f, glow);
-    DartStrip(edge, camera, unit * 0.13f, line);
-    gdl = DartDraw(ctx, base, gdl, lights.beam, DartColour(rgb, 0.16f + 0.08f * beat + 0.4f * shot), glow);
-    gdl = DartDraw(ctx, base, gdl, lights.beam, DartColour(rgb, 0.75f + 0.25f * shot), line);
-    for (int k = 0; k < 4; ++k) {
-      const float flash = pu::g_kick60 > 0.0f ? std::max(0.0f, 1.0f - std::abs(since - 1.5f * float(k)) / 4.0f) : 0.0f;
-      const float z = pu::kPanesFrom + pu::kPaneStep * float(k);
-      std::vector<ShredQuad> pane;
-      DartStrip({on_joint(pulsar_gun.body, pu::kBodyOrigin, 0.0f, pu::kPanesHigh, z), on_joint(pulsar_gun.body, pu::kBodyOrigin, 0.0f, pu::kPanesHigh, z + pu::kPaneLong)}, camera, unit * 0.6f, pane);
-      gdl = DartDraw(ctx, base, gdl, lights.beam, DartColour(rgb, 0.55f + 0.45f * flash), pane);
-    }
-  }
-
-  // The orbs in a tube, the furthest one first.
+  // The orbs in the rack. They lie still, a stud up and a stud down, and move up when the first one goes.
   const int loaded = int32_t(pl::LoadU32(base, hand + pd::psg::kHandLoadedAmmo));
   const int spares = int32_t(pl::LoadU32(base, player + pd::psg::kPlayerAmmoHeld + pu::kAmmoType * 4));
-  const auto tube = [&](const rico::Vec* row, pl::Vec origin, int orbs, float slide) {
-    struct Seat {
-      rico::Vec at;
-      int k;
-    };
-    std::vector<Seat> seats;
-    for (int k = 0; k < std::clamp(orbs, 0, pu::kSeats); ++k) seats.push_back({on_joint(row, origin, origin.x + pu::kTubeOut, pu::kTubeHigh, pu::kOrbsAt[k] - slide), k});
-    std::sort(seats.begin(), seats.end(), [&](const Seat& a, const Seat& b) { return rico::Length(a.at - camera) > rico::Length(b.at - camera); });
-    for (const Seat& s : seats) {
-      const float light = 0.5f + 0.5f * std::sin(clock * 0.09f - float(s.k) * 0.8f);  // a slow wave along the tube
-      gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(rgb, 0.35f + 0.25f * light), {DartBillboard(s.at, camera, unit * 3.6f)});
-      const float a = clock * 0.02f + float(s.k) * 1.9f;
-      const rico::Vec x = pd::shredder::Unit(row[0]), y = pd::shredder::Unit(row[1]), z = pd::shredder::Unit(row[2]);
-      const rico::Vec axes[3] = {x * std::cos(a) - y * std::sin(a), y * std::cos(a) + x * std::sin(a), z};
-      if (skin) gdl = PulsarBall(ctx, base, gdl, skin, s.at, axes, unit * pu::kOrbInTube, camera, light, true);
-      gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(rgb, 0.06f + 0.10f * light), {DartBillboard(s.at, camera, unit * 2.9f)});
+  const int orbs = !pulsar_gun.reloading ? loaded : pu::g_full ? std::min(pu::g_rules.clip, loaded + spares) : pu::g_before;
+  for (int k = 0; k < pu::kSeats; ++k) {
+    if (k >= orbs) {
+      pu::g_rise[k] = 0.0f;
+    } else if (k == 0 || pu::g_rise[k - 1] > 0.6f) {  // one after the other
+      pu::g_rise[k] = std::min(1.0f, pu::g_rise[k] + 0.14f * pd::phantom::g_dt60);
     }
-    // The glass: two reflections along it.
-    for (const auto& [angle, wide, alpha] : {std::tuple{12.0f, 0.42f, 0.30f}, std::tuple{52.0f, 0.18f, 0.22f}}) {
-      const float a = angle * 3.1415927f / 180.0f, x = origin.x + pu::kTubeOut + 2.7f * std::sin(a), y = pu::kTubeHigh + 2.7f * std::cos(a);
-      std::vector<ShredQuad> strip;
-      DartStrip({on_joint(row, origin, x, y, pu::kGlassFrom), on_joint(row, origin, x, y, pu::kGlassTo)}, camera, unit * wide, strip);
-      gdl = DartDraw(ctx, base, gdl, lights.beam, DartColour(0xDDE6FF, alpha), strip);
-    }
-  };
-  const int full = std::min(pu::g_rules.clip, loaded + spares);
-  if (pulsar_gun.tube_shown) tube(pulsar_gun.tube, pu::kTubeOrigin, pu::g_full ? full : loaded, pu::g_slide);
-  if (pulsar_gun.spare_shown) tube(pulsar_gun.spare, pu::kSpareOrigin, full, 0.0f);
+  }
+  constexpr float kLean = 0.5257311f, kUpright = 0.8506508f;  // pd_pulsar.h PlateMiddle's first plate, turned up
+  const rico::Vec axes[3] = {pd::shredder::Unit(way(kUpright, kLean, 0.0f)), pd::shredder::Unit(way(-kLean, kUpright, 0.0f)), pd::shredder::Unit(way(0.0f, 0.0f, 1.0f))};
+  for (int k = 0; k < pu::kSeats; ++k) {  // the furthest one first
+    if (pu::g_rise[k] <= 0.0f || !skin) continue;
+    const rico::Vec at = place(0.0f, pu::kRackHigh, pu::kOrbsAt[k] - pu::g_slide);
+    const float light = 0.75f + 0.25f * std::sin(clock * 0.05f - float(k) * 0.8f);  // a slow wave along the rack
+    gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(rgb, 0.22f * pu::g_rise[k]), {DartBillboard(at, camera, unit * pu::kRackHalo)}, kFine);
+    gdl = PulsarBall(ctx, base, gdl, skin, at, axes, unit * pu::kOrbInRack * pu::g_rise[k], camera, light, false, kFine);
+  }
   return gdl;
 }
 

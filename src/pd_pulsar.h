@@ -337,23 +337,35 @@ inline float Light(const Orb& o) {
 }
 
 // The gun in the hands: the RC-P120's joints and parts.
-constexpr uint32_t kBodyJoint = 33, kMagazineJoint = 39, kSpareJoint = 40;
+constexpr uint32_t kBodyJoint = 33, kBoltJoint = 34, kMagazineJoint = 39, kSpareJoint = 40;
 constexpr uint32_t kMagazinePart = 0x28, kSparePart = 0x29;
 constexpr float kKick60 = 16.0f;
 inline float g_kick60 = 0.0f;  // after a shot
-// Places in its mesh (tools/models/blender/pulsar_model.py): where the joints lie, the tube beside them,
-// its orbs from the first to go, its glass, the barrel's coils.
+// Places in its mesh (tools/models/blender/pulsar_model.py): x = left, y = up, z = forward. What we draw
+// on the gun is never hidden by it (or by the hand), so all of it lies where nothing comes in front.
 constexpr uint32_t kTexGun = 0xD9C;
-constexpr pl::Vec kBodyOrigin{0.0f, -0.5f, -3.1f}, kTubeOrigin{0.0f, 3.7f, -21.8f}, kSpareOrigin{20.4f, 3.7f, -21.8f};
+constexpr pl::Vec kBodyOrigin{0.0f, -0.5f, -3.1f};
+// The rack on its top: the orbs from the first to go.
 constexpr int kSeats = 4;
-constexpr float kTubeOut = 6.1f, kTubeHigh = 5.4f, kOrbsAt[kSeats] = {9.6f, 5.1f, 0.6f, -3.9f}, kOrbInTube = 1.95f;
-constexpr float kGlassFrom = -6.0f, kGlassTo = 11.8f;
-constexpr float kBarrelHigh = 2.6f, kCoilsAt[3] = {12.3f, 16.5f, 20.7f};
-// The housing's lights: four panes on its top, and a line along its left edge.
-constexpr float kPanesFrom = -5.4f, kPaneStep = 1.5f, kPaneLong = 0.7f, kPanesHigh = 7.82f;
-constexpr pl::Vec kEdgeLine[3] = {{2.62f, 6.83f, -11.2f}, {2.65f, 6.95f, -7.0f}, {2.60f, 7.10f, 0.8f}};
-inline float g_slide = 0.0f;  // how far the orbs in the tube still have to move up
-inline bool g_full = false;   // in a reload, once the new magazine is in the hand
+constexpr float kRackHigh = 9.45f, kOrbsAt[kSeats] = {1.6f, -1.9f, -5.4f, -8.9f}, kOrbInRack = 1.6f;
+constexpr float kRackHalo = 2.6f;
+// Its lights: a line along the housing's left edge, and an arc on the left of the two coil rings and the
+// mouth (below the charging handle, which hides their tops).
+constexpr float kLineWide = 0.10f, kLineGlow = 0.42f;
+constexpr pl::Vec kEdgeLine[3] = {{2.69f, 6.98f, -10.9f}, {2.73f, 7.08f, -7.0f}, {2.73f, 7.08f, 1.1f}};
+constexpr float kBarrelHigh = 2.6f, kArcFrom = 66.0f, kArcTo = 102.0f;  // degrees: 0 = up, 90 = left
+struct Coil {
+  float z, radius;
+};
+constexpr Coil kCoils[3] = {{16.4f, 4.39f}, {19.2f, 4.39f}, {23.46f, 4.91f}};
+// The charging handle: how far forward of the body's joint it rests, and how far back it has come when the
+// first orb of a reload rises into the rack.
+constexpr float kBoltRest = 14.8f, kBoltPulled = 1.5f;
+
+inline float g_slide = 0.0f;               // how far the orbs in the rack still have to move up
+inline float g_rise[kSeats] = {};          // how big each of them is, 0 to 1: a new one grows in its seat
+inline bool g_full = false;                // in a reload, once the handle has been pulled
+inline int g_before = 0;                   // the orbs in the gun when the reload began
 
 struct Lit {  // the light at a gun that has just fired
   std::string owner;
