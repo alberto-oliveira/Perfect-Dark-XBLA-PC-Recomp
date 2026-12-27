@@ -5980,6 +5980,8 @@ int PdPhantomHolder(const uint8_t* base, int* count) {
 
 }  // namespace
 
+bool phantom_in_match = false;  // PdPhantomFrame saw a match run (its end resets the state)
+
 // Once a frame (game thread): the rules, who the ghost is, the orbs still there, the HUD.
 void PdPhantomFrame(uint8_t* base) {
   namespace ph = pd::phantom;
@@ -5987,12 +5989,16 @@ void PdPhantomFrame(uint8_t* base) {
   PdPhantomRulesFrame();
   const uint32_t me = pl::Player(base, 0);
   if (GuestU32(base, kGVarsMpRunning) == 0 || !me) {
-    if (!ph::g_orbs.empty() || ph::g_ghost.on || ph::g_start.due || ph::g_watch.ghost >= 0) ph::Reset();
+    // Everything goes once, as the match ends: also the count of the simulants' orbs, which has to
+    // be the same on every PC when the next match starts.
+    if (phantom_in_match) ph::Reset();
+    phantom_in_match = false;
     ph::g_speed_factor = 1.0f;
     ph::g_hud_left = 0.0f;
     ph::g_hud_other_left = 0.0f;
     return;
   }
+  phantom_in_match = true;
   ph::ApplyRules(base);
   const float dt60 = pl::LoadF32(base, ph::kClockFreal);
   ph::g_dt60 = dt60;
@@ -6065,6 +6071,14 @@ void PdPhantomFrame(uint8_t* base) {
     const float moved = std::fabs(at.x - o.last_at.x) + std::fabs(at.y - o.last_at.y) + std::fabs(at.z - o.last_at.z);
     o.last_at = at;
     o.still_frames = moved < 0.5f ? o.still_frames + 1 : 0;
+    // Its end never came (pd_phantom.h kOrbMostFlight): this PC's copy goes.
+    const bool too_far = o.age60 / 60.0f * float(ph::g_rules.shot_speed) > ph::kOrbMostFlight;
+    if (!o.popped && (too_far || o.still_frames > ph::kOrbMostStill)) {
+      REXLOG_INFO("[phantom] orb {:08X} of {} removed: {}", o.obj, PdSwapName(base, o.owner),
+                  too_far ? "it left the arena" : "nobody ended it");
+      ph::DeleteOrbCopy(base, o);
+      o.popped = true;
+    }
     // Stopped (stuck in someone, or on a wall or the floor): hidden at once, the game turning
     // a stuck object to its surface would show; its burst comes as it is popped.
     if (o.hit || o.still_frames >= 2 || ph::StuckIn(base, o)) {
