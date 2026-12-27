@@ -80,7 +80,7 @@ def build(high):
     g.add('body', 'gunmetal', hard(loft(*keel), 25), 0.10)
     floor = gun.on_top(0.05)
     g.detail('body', 'black', floor.shapes, [rect(-23.0, 1.5, -1.0, 1.0)], 0.02)
-    g.detail('body', 'gunmetal', floor.raised, [rect(-22.0 + k * 1.5, -21.4 + k * 1.5, -0.8, 0.8) for k in range(15)], 0.06)
+    g.detail('body', 'gunmetal', floor.raised, [rect(-22.0 + k * 1.5, -21.4 + k * 1.5, min(s * 0.55, s * 0.95), max(s * 0.55, s * 0.95)) for k in range(15) for s in (1, -1)], 0.06)     # a slot in its middle: the bolts rise from it
 
     # The body: two long rails, one on each side of the channel, each with a row of open slots outside.
     for s, part in ((1, 'rail_left'), (-1, 'rail_right')):

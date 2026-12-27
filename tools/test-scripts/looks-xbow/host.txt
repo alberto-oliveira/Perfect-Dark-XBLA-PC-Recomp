@@ -1,5 +1,6 @@
 # Scenario "looks-xbow" (2 copies): the Demolition Bow's new model: in hand, shot, the bolts in the wall and
 # detonated, the reload of one bolt and of five, held by the other player's view, on the floor. Pictures lx-*.png.
+cvar pd_temp_looks_log true
 waitplayers {players} 120
 waitsignal ready {clients} 120
 wait 1000
@@ -16,20 +17,38 @@ wait 1500
 shot lx-hand
 look 270 -30
 trig 0 255 60                # a bolt into the floor
-wait 60
-shot lx-shot
-wait 60
-shot lx-shot-2               # the channel is empty
-wait 100
-shot lx-shot-3
-wait 250
-shot lx-reload-a             # the next one rises
-wait 60
-shot lx-reload-b
-wait 60
-shot lx-reload-c
-wait 500
-shot lx-reload-d
+wait 45
+shot lx-s01
+wait 45
+shot lx-s02
+wait 45
+shot lx-s03
+wait 45
+shot lx-s04
+wait 45
+shot lx-s05
+wait 45
+shot lx-s06
+wait 45
+shot lx-s07
+wait 45
+shot lx-s08
+wait 45
+shot lx-s09
+wait 45
+shot lx-s10
+wait 45
+shot lx-s11
+wait 45
+shot lx-s12
+wait 45
+shot lx-s13
+wait 45
+shot lx-s14
+wait 45
+shot lx-s15
+wait 45
+shot lx-s16
 wait 900
 shot lx-floor
 look 270 0
@@ -38,16 +57,63 @@ wait 1700
 trig 0 255 60
 wait 1700
 btn x                        # the rest of the clip, one by one
-wait 350
-shot lx-re-1
-wait 250
-shot lx-re-2
-wait 250
-shot lx-re-3
-wait 250
-shot lx-re-4
-wait 250
-shot lx-re-5
+wait 300
+wait 45
+shot lx-r01
+wait 45
+shot lx-r02
+wait 45
+shot lx-r03
+wait 45
+shot lx-r04
+wait 45
+shot lx-r05
+wait 45
+shot lx-r06
+wait 45
+shot lx-r07
+wait 45
+shot lx-r08
+wait 45
+shot lx-r09
+wait 45
+shot lx-r10
+wait 45
+shot lx-r11
+wait 45
+shot lx-r12
+wait 45
+shot lx-r13
+wait 45
+shot lx-r14
+wait 45
+shot lx-r15
+wait 45
+shot lx-r16
+wait 45
+shot lx-r17
+wait 45
+shot lx-r18
+wait 45
+shot lx-r19
+wait 45
+shot lx-r20
+wait 45
+shot lx-r21
+wait 45
+shot lx-r22
+wait 45
+shot lx-r23
+wait 45
+shot lx-r24
+wait 45
+shot lx-r25
+wait 45
+shot lx-r26
+wait 45
+shot lx-r27
+wait 45
+shot lx-r28
 wait 3500
 shot lx-loaded
 signal held

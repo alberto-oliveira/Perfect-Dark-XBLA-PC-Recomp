@@ -143,3 +143,14 @@ The Swap Mine and the flying drone are done as they are. The rest:
 | | The reload discards something that isn't there | A propulsor behind the drone: it stays after the shot, the hand throws it away and brings a new pair |
 | | Launcher: new metal, orange parts like lights | Clean metal, brighter lights, and a glow drawn over them (`PdDroneGunRender`) |
 | | A marker for your drone while you hold the weapon | Four corners round it and its distance, through walls (`DrawDroneMarker`) |
+
+## After the second hands-on (2026-12-27)
+
+Swap Mine, Drone and Longshot are done. The Demolition Bow's bolt:
+
+| You said | Done |
+|---|---|
+| It blinks in and out of place, not aligned with the shot or the reload | The cause: `XbowPoseBolt` also ran in the other player's turn and forgot everything there, every second frame. And the crossbow's animation lets the string go 10 frames after the real bolt is made |
+| Not clear that it re-enters the chamber | The shot: string, limbs and bolt go in the frame the real bolt is made. The next one rises from a slot in the channel's floor, 6 units ahead, while the string comes back; the string catches it and draws it into place (25 frames) |
+| Not clear in the reload | The channel's bolt takes over exactly where the hand held it (its joint's place and turn) and slides onto the string in 9 frames; it sinks into the slot when the hand comes with the next one |
+| Bolt too big, not a nice design, lamp too large | A slim dart: 15 units long (was 18), canister of dark clean metal 0.43 thick (was 0.76) with one orange band, small dark fins with an orange edge, a lamp of 0.15 (was 0.40). The blinking glow is as it was |

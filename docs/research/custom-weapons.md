@@ -1480,7 +1480,8 @@ first-person mesh's units (x = left, y = up, z = forward); the third person's ar
 | The CamSpy's model | Its mesh hangs on node type 0x18, as a head's: `glb2xbla.py --node-type 18`. |
 | The game's blur from a bolt | It belongs to the bolt (weapon 86), not to the bow, so clearing the shot's flag 0x200 is not enough. `chr_damage` decides it at 0x8212852C (r20) for this PC, and again in the hit it sends (0x8212A598, r10): both are cleared for a Demolition Bow's bolt. |
 | A bolt stuck in a character | Its prop keeps no place of its own; `chr_tick_child` poses it at 0x821088A0 (as a held gun), where its matrix is good. |
-| Crossbow states | 4 = the shot: the string (joint 38) is let go about 12 frames in. Part 0x29 shows the hand's bolt: it goes off each time one is put down. |
+| Crossbow states | 4 = the shot: the string (joint 38) is let go about 10 frames after the real bolt is made (our bow lets it go at once: `kLoose` in pd_crossbow.h). Part 0x29 shows the hand's bolt: it goes off each time one is put down. |
+| `PdRenderBeams` | It also runs in the turn of the other players in the match. What a weapon notes about the gun in our own hands must stay as it is then (return, don't reset). |
 | The launcher's two parts | 35 is the propulsor now; the drone hangs on 34, which the Slayer never moves (100.2 ahead of 35), so the code can keep it on the propulsor, hide it, or run it down the rail. |
 | Unused texts | L_GUN_145-148 (0x4C91-0x4C94, gun attachments) belong to no weapon: 4C91 and 4C92 are taken now. |
 | Placed Swap Mines | The cyan pulse over a placed mine is weaker (38, and 100 on your next one, of 255), so the metal still shows. |

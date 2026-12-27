@@ -11101,7 +11101,8 @@ void XbowPoseBolt(PPCContext& ctx, uint8_t* base) {
   xbow::Channel& c = xbow::g_channel;
   const float dt60 = pd::phantom::g_dt60;
   const uint32_t player = pl::LoadU32(base, pl::kGVars + 1188);
-  if (!player || player != pl::Player(base, 0) || base[player + pd::custom::kPlayerWeapon] != xbow::kWeaponDetonator) {
+  if (!player || player != pl::Player(base, 0)) return;  // another player's turn: what is noted here is ours, so it stays
+  if (base[player + pd::custom::kPlayerWeapon] != xbow::kWeaponDetonator) {
     c = {};
     return;
   }
@@ -11111,49 +11112,98 @@ void XbowPoseBolt(PPCContext& ctx, uint8_t* base) {
   const uint32_t def = pl::LoadU32(base, hand + pd::custom::kHandGunModel + 8), matrices = GuestU32(base, hand + 912);
   if (!pd::chr::Plausible(def) || !matrices || pl::LoadS16(base, def + 14) <= int(xbow::kJointBolt)) return;
   const int32_t state = int32_t(pl::LoadU32(base, hand + pd::custom::kHandState));
-  const bool loaded = int32_t(pl::LoadU32(base, hand + pd::drone::kHandLoadedAmmo)) > 0;
-  rico::Vec row[4];
-  for (uint32_t r = 0; r < 4; ++r) row[r] = RicoLoadVec(base, matrices + xbow::kJointBody * 64 + r * 16);
-  // How far the string is from the body, along the gun: about -14 when drawn, 0 and more when let go.
-  const rico::Vec string = RicoLoadVec(base, matrices + xbow::kJointString * 64 + 48) - row[3];
-  const float drawn = rico::Dot(string, row[2]) / std::max(rico::Dot(row[2], row[2]), 1e-6f) / 10.0f;
+  const int32_t ammo = int32_t(pl::LoadU32(base, hand + pd::drone::kHandLoadedAmmo));
+  rico::Vec body[4];
+  for (uint32_t r = 0; r < 4; ++r) body[r] = RicoLoadVec(base, matrices + xbow::kJointBody * 64 + r * 16);
+  const float size2 = std::max(rico::Dot(body[2], body[2]), 1e-6f);
+  // A joint against the gun's body, and back (the mesh's units are 10 of the matrices').
+  const auto read = [&](uint32_t joint) {
+    const uint32_t m = matrices + joint * 64;
+    xbow::JointPose p;
+    const rico::Vec at = RicoLoadVec(base, m + 48) - body[3];
+    for (uint32_t k = 0; k < 3; ++k) {
+      for (uint32_t r = 0; r < 3; ++r) p.row[r][k] = rico::Dot(RicoLoadVec(base, m + r * 16), body[k]) / size2;
+      p.at[k] = rico::Dot(at, body[k]) / size2 / 10.0f;
+    }
+    return p;
+  };
+  const auto write = [&](uint32_t joint, const xbow::JointPose& p) {
+    const uint32_t m = matrices + joint * 64;
+    const auto turned = [&](const float* v) { return body[0] * v[0] + body[1] * v[1] + body[2] * v[2]; };
+    for (uint32_t r = 0; r < 3; ++r) RicoStoreVec(base, m + r * 16, turned(p.row[r]));
+    RicoStoreVec(base, m + 48, body[3] + turned(p.at) * 10.0f);
+  };
+  const auto mix = [](const xbow::JointPose& a, const xbow::JointPose& b, float t) {
+    xbow::JointPose p;
+    for (int k = 0; k < 3; ++k) {
+      for (int r = 0; r < 3; ++r) p.row[r][k] = a.row[r][k] + (b.row[r][k] - a.row[r][k]) * t;
+      p.at[k] = a.at[k] + (b.at[k] - a.at[k]) * t;
+    }
+    return p;
+  };
+  const auto smooth = [](float t) { return t = std::clamp(t, 0.0f, 1.0f), t * t * (3.0f - 2.0f * t); };
 
-  c.since_shot60 = std::min(c.since_shot60 + dt60, 1000.0f);
-  c.slide60 = std::min(c.slide60 + dt60, 1000.0f);
-  const float move = dt60 / xbow::kRise60;
-  constexpr int32_t kStateShoot = 4;
-  bool up = loaded;                     // where the bolt is going: its place, or the floor
-  if (state == pd::custom::kHandStateReload) {
-    if (!c.reloading) c.reload60 = 0.0f, c.seated = 0, c.hand_was = false;
-    c.reload60 += dt60;
+  const bool reloading = state == pd::custom::kHandStateReload;
+  if (!c.known) c.known = true, c.ammo = ammo, c.up = ammo > 0 ? 1.0f : 0.0f;
+  if (ammo < c.ammo && !reloading) c.shot = true, c.let_go = false, c.shot60 = dt60;
+  else c.shot60 += dt60;
+  c.ammo = ammo;
+
+  // Where the bolt is: its own turn and its tail. In its place it lies straight along the gun.
+  xbow::JointPose bolt{{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, {0.0f, -0.04f, xbow::kNockSeat}};
+  if (reloading) {
+    if (!c.reloading) c.seated = 0, c.hand_was = false, c.shot = false, c.slide60 = 1000.0f;
+    c.slide60 += dt60;
     const bool hand_shows = PsgPartShown(ctx, base, player, xbow::kPartHandBolt);
-    if (c.hand_was && !hand_shows && c.reload60 > 20.0f) {  // it has just put one down
+    if (hand_shows) {
+      // The hand's bolt lies along its joint's -x, its up is the joint's.
+      const xbow::JointPose j = read(xbow::kJointHandBolt);
+      for (int k = 0; k < 3; ++k) {
+        c.hand.row[0][k] = j.row[2][k], c.hand.row[1][k] = j.row[1][k], c.hand.row[2][k] = -j.row[0][k];
+        c.hand.at[k] = j.at[k] - 0.08f * j.row[1][k];
+      }
+    } else if (c.hand_was && std::abs(c.hand.at[0]) < 5.0f) {  // it has just put one down, in the bow
       ++c.seated;
       c.slide60 = 0.0f;
       c.up = 1.0f;
     }
     c.hand_was = hand_shows;
-    up = c.seated > 0 && !hand_shows;   // the hand comes with one: the last one sinks to make room
-  } else {
-    if (state == kStateShoot) {
-      if (!c.fired && drawn > -10.5f) c.fired = true, c.since_shot60 = 0.0f, c.up = 0.0f;
-    } else {
-      c.fired = false;
+    // The hand comes with one (at first it only reaches for it): the one that is there makes room.
+    if (hand_shows || c.seated == 0) c.up = std::max(c.up - dt60 / xbow::kSink60, 0.0f);
+    if (c.slide60 < xbow::kSlide60) bolt = mix(c.hand, bolt, smooth(c.slide60 / xbow::kSlide60));
+  } else if (c.shot) {
+    const float string = read(xbow::kJointString).at[2];  // the game's own string
+    c.let_go = c.let_go || string > xbow::kStringLoose;
+    if (!c.let_go) {
+      // The game's string still waits: ours has gone, and trembles a little.
+      const float t = c.shot60 < xbow::kSnap60 ? c.shot60 / xbow::kSnap60 : 1.0f + 0.10f * std::exp((xbow::kSnap60 - c.shot60) / 3.0f) * std::sin((c.shot60 - xbow::kSnap60) * 1.7f);
+      for (const xbow::LoosePose& l : xbow::kLoose) write(l.joint, mix(read(l.joint), l.pose, t));
     }
-    if (c.since_shot60 < xbow::kNextBolt60) up = false;
+    const float way = xbow::kLoose[2].pose.at[2] - xbow::kStringDrawn;  // the string's way forward
+    const float out = c.shot60 < xbow::kSnap60 ? way * c.shot60 / xbow::kSnap60 : way + (c.shot60 - xbow::kSnap60) * xbow::kFlySpeed;
+    if (out < xbow::kFlyFar) {
+      bolt.at[2] += out;
+      c.up = 1.0f;
+    } else {
+      // The next one: up from the slot while the string comes back to it, then back with the string.
+      const float nock = xbow::kNockSeat + xbow::kRiseAhead;
+      c.up = c.let_go && ammo > 0 ? std::clamp((1.0f - string) / (1.0f - nock), 0.0f, 1.0f) : 0.0f;
+      bolt.at[2] = std::clamp(string + (xbow::kNockSeat - xbow::kStringDrawn), xbow::kNockSeat, nock);
+      if ((c.let_go && string < xbow::kStringDrawn + 0.3f && c.shot60 > 20.0f) || c.shot60 > 90.0f) c.shot = false;
+    }
+  } else {
+    // Ready, or empty; after a reload that was cut short, the one that had made room comes back.
+    c.up = std::clamp(c.up + (ammo > 0 ? dt60 : -dt60) / xbow::kSink60, 0.0f, 1.0f);
   }
-  c.reloading = state == pd::custom::kHandStateReload;
-  c.up = std::clamp(c.up + (up ? move : -move), 0.0f, 1.0f);
+  c.reloading = reloading;
+  const bool there = c.up > 0.0f;
+  bolt.at[1] -= xbow::kFloorDrop * (1.0f - smooth(c.up));
 
-  const uint32_t bolt = matrices + xbow::kJointBolt * 64;
-  rico::Vec at = RicoLoadVec(base, bolt + 48);
-  const float slide = std::max(0.0f, 1.0f - c.slide60 / xbow::kSlide60);  // from where the hand left it
-  at = at - row[1] * ((xbow::kFloorDrop * (1.0f - c.up) + 1.2f * slide) * 10.0f) + row[2] * (6.7f * slide * 10.0f);
-  // Out of the floor: it grows from flat, so nothing shows under the bow.
-  RicoStoreVec(base, bolt, row[0] * (c.up > 0.0f ? 1.0f : 0.0f));
-  RicoStoreVec(base, bolt + 16, row[1] * c.up);
-  RicoStoreVec(base, bolt + 32, row[2] * (c.up > 0.0f ? 1.0f : 0.0f));
-  RicoStoreVec(base, bolt + 48, at);
+  // From the bolt's tail to its joint, which is above and ahead of it (crossbow_model.py).
+  for (int k = 0; k < 3; ++k) bolt.at[k] += 0.68f * bolt.row[1][k] + 0.36f * bolt.row[2][k];
+  if (!there) std::memset(bolt.row, 0, sizeof(bolt.row));  // hidden: no size
+  write(xbow::kJointBolt, bolt);
+  if (REXCVAR_GET(pd_temp_looks_log) && (state != 0 || c.shot)) REXLOG_INFO("[looks] bow s{} shot {} {:.1f} let go {} string {:.1f} up {:.2f} at {:.1f} {:.1f} {:.1f} seated {} slide {:.0f}", state, c.shot, c.shot60, c.let_go, read(xbow::kJointString).at[2], c.up, bolt.at[0], bolt.at[1], bolt.at[2], c.seated, c.slide60);  // TEMP_LOOKS
 }
 
 // In the player's render: the light at the tail of every Demolition Bow bolt, flying, in a wall or in someone.
