@@ -1,0 +1,20 @@
+# Scenario "glitches-handson" (src/pd_game_fixes.h: the user's check by hand): 2 copies, no
+# simulants, Felicity (the lobby's arena), left in the match. The host starts in front of the door that
+# used to flicker through its wall. To look at:
+#   1. The door: open it and look at the wall beside it from the big hall, near and far. No
+#      flicker. Closed, it still fills its doorway.
+#   2. Run down every stair and ramp, also diagonally (forward + sideways) and after more than 3 s of
+#      running (the game's speed boost). The view must not sink.
+#   3. Drop from a real height: the view still dips on landing, as always.
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+give 0x2                     # Falcon 2
+give 0x12                    # SuperDragon
+equip 0x2
+tp 200 -700 115 90           # room 25, looking at the door (pad 76)
+log glitches-handson: host ready, play by hand
+log glitches-handson: END

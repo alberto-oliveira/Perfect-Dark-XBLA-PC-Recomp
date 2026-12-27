@@ -86,6 +86,9 @@ bool PdMakeCrate(uint8_t* base, uint32_t crate_obj, int quantity);
 uint32_t PdSoloStageSetup(PPCContext& ctx, uint8_t* base, uint32_t loaded);
 uint32_t PdStageNameText(const uint8_t* base, uint32_t offset, uint32_t text);
 void PdMapGravity(PPCRegister& f13, PPCRegister& r11);
+bool PdLandsSoftly(const uint8_t* base, uint32_t player);
+void PdSaneHead(uint8_t* base, uint32_t sp);
+void PdDoorSlide(uint8_t* base, uint32_t door);
 uint32_t PdMapSky(PPCContext& ctx, uint8_t* base, uint32_t skybox);
 uint32_t PdArenaRowLabel(PPCContext& ctx, uint8_t* base);
 bool PdRandomArena(uint32_t* stage);
@@ -766,6 +769,7 @@ void PdHookShadeAlpha(PPCRegister& r9, PPCRegister& f9, PPCRegister& f10, PPCReg
 
 // Before the head update hands on its eye offset (r1+80), look (r1+112) and up (r1+96).
 void PdHookViewBobHold(PPCRegister& r1) {
+  PdSaneHead(HookBase(), r1.u32);  // pd_game_fixes.h: the sinking view
   PdViewBobHold(HookBase(), r1.u32);
 }
 
@@ -2242,6 +2246,13 @@ void PdHookSwapBotCollect(PPCRegister& r10, PPCRegister& r11) {
 // ---- Custom map mechanics (pd_map_mechanics.h) ------------------------------------------
 // The walk tick's fall step, gravity just loaded into f13 (0x821039C0): gravity zones.
 void PdHookMapGravity(PPCRegister& f13, PPCRegister& r11) { PdMapGravity(f13, r11); }
+
+// ---- Fixes of the game's own glitches (pd_game_fixes.h) -----------------------------------
+// The walk tick, a player landing (0x82103BC0, r11 = the player): true = no landing dip.
+bool PdHookLandingDip(PPCRegister& r11) { return PdLandsSoftly(HookBase(), r11.u32); }
+
+// door_init, the door's start and slide just stored (0x8221F880, r31 = the door).
+void PdHookDoorSlide(PPCRegister& r31) { PdDoorSlide(HookBase(), r31.u32); }
 
 // lv_init's sky setup storing the stage's skybox (0x8223AFC8): custom maps borrow one.
 void PdHookMapSky(PPCRegister& r3) { r3.u64 = PdMapSky(HookContext(), HookBase(), r3.u32); }

@@ -1,0 +1,10 @@
+# Scenario "glitches-handson", client: left to the player.
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 5000
+give 0x2                     # Falcon 2
+give 0x12                    # SuperDragon
+equip 0x2
+log glitches-handson: client ready, play by hand
+log glitches-handson client: END

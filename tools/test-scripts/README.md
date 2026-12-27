@@ -361,6 +361,9 @@ current menu, and the selected option of an open dropdown.
     edge: north (the fall catch puts the player on the north path), west (lands in the
     garden), the inner side (down into the courtyard), south (a wall).
   - `solo-handson` (2 copies): start a match on the stage, then play by hand.
+- Fixes of the game's own glitches (`src/pd_game_fixes.h`):
+  - `glitches-handson` (2 copies): Felicity, the host in front of the sliding door (pad 76),
+    then play by hand: the door, running on flat floors and stairs, a real drop.
 - Map atmospheres (`src/pd_atmosphere.h`, docs/research/stage-files.md "Atmosphere"):
   - `atmo` (2 copies): `-Vars stage=<n>,time=<0-3>,lights=<0-2>,fog=<0-2>,amount=<10-100>` plus two spots,
     `ox,oy,oz,oth` and `ix,iy,iz,ith` (tp coordinates and theta; `0,0,0` keeps the spawn).

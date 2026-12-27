@@ -5,6 +5,7 @@
 #include "perfect_dark_app.h"
 #include "pd_weapons.h"  // more multiplayer weapons, shuffled weapon spawns
 #include "pd_stages.h"   // the solo mission stages as Combat Simulator arenas
+#include "pd_game_fixes.h"
 #include "pd_stage_layouts.h"  // their hand-picked spawn and weapon pads
 #include "pd_crossbow.h"  // the detonator crossbow
 #include "pd_custom_weapons.h"  // new weapons under borrowed weapon numbers
@@ -16138,9 +16139,43 @@ REX_DEFINE_APP(perfect_dark, PerfectDarkApp::Create)
 // The walk tick's fall step (sub_821032A0 at 0x821039C0: f13 = the gravity just
 // loaded, r11 = the player): a custom map's gravity zone (pd_map_mechanics.h) scales it
 // for this PC's player.
+// It also notes how the floor went down, for PdLandsSoftly.
 void PdMapGravity(PPCRegister& f13, PPCRegister& r11) {
-  if (pd::mech::g_gravity_factor == 1.0f) return;
   const uint8_t* base = rex::system::kernel_state()->memory()->virtual_membase();
   if (r11.u32 != pd::player::Player(base, 0)) return;
+  pd::fixes::Falling(base, r11.u32);
+  if (pd::mech::g_gravity_factor == 1.0f) return;
   f13.f64 *= double(pd::mech::g_gravity_factor);
+}
+
+// The same walk tick, as `player` lands and before the game lowers their view for it (0x82103BC0):
+// true skips that (pd_game_fixes.h: they only ran down some stairs).
+bool PdLandsSoftly(const uint8_t* base, uint32_t player) {
+  if (player != pd::player::Player(base, 0)) return false;
+  return pd::fixes::LandsSoftly();
+}
+
+// The head update (sub_820F0150, at 0x820F068C) is about to hand on this frame's head: its place at
+// sp+80 (x, y = the height, z), its up at sp+96 and look at sp+112 (pd_game_fixes.h: the sinking view).
+void PdSaneHead(uint8_t* base, uint32_t sp) {
+  namespace pl = pd::player;
+  const uint32_t player = pl::LoadU32(base, 0x82648BF8 + 1188);  // whose turn it is
+  if (!player || player != pl::Player(base, 0) || pl::LoadU32(base, player + kPlayerIsDead) != 0) return;
+  const float height = pl::LoadF32(base, sp + 84), sane = pd::fixes::SaneHeadHeight(base, player, height);
+  static bool wrong = false;  // the last frame's too: one line in the log each time it happens
+  if (sane != height) {
+    pl::StoreF32(base, sp + 84, sane);
+    if (!wrong) REXLOG_INFO("[fixes] the head animation gave a height of {:.1f}: {:.1f} kept instead", height, sane);
+  }
+  wrong = sane != height;
+}
+
+// A sliding door was just made (door_init, 0x8221F880): Felicity's goes deeper into its wall.
+void PdDoorSlide(uint8_t* base, uint32_t door) {
+  namespace stages = pd::stages;
+  const uint32_t index = stages::U32(base + stages::kStageIndex);
+  if (index >= stages::kStageCount) return;
+  const int stage = stages::S16(base + stages::kStages + index * stages::kStageEntrySize + stages::kStageId);
+  if (pd::fixes::SlideDeeper(base, door, stage))
+    REXLOG_INFO("[fixes] stage 0x{:02X}: door at pad {} slides deeper into its wall", stage, pd::fixes::pl::LoadS16(base, door + pd::fixes::kDoorPad));
 }
