@@ -38,4 +38,5 @@ Results (2026-12-26, all passed):
 - Respawn shuffle: the PSG's pickup came back as a Pulsar, and its two crates held orbs on both PCs.
 - Simulants: ten crates taken in a minute, and the ammo went up and was used.
 
-Found on the way, not from this work: most crates a joined player takes never come back (`docs/handoff.md`, bugs).
+Found on the way, a bug of the game's own network code: what a joined player took out of the host's sight, crates and
+weapon pickups, never came back. Fixed on branch `crate-respawn-fix` (main.cpp `PdRemotePickupTaken`).

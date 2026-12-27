@@ -81,6 +81,7 @@ void PdMpChooseTrack(PPCContext& ctx, uint8_t* base);
 void PdSetupCreateProps(PPCContext& ctx, uint8_t* base);
 bool PdWeaponByLocation(const uint8_t* base, int32_t location, uint32_t* entry);
 void PdPropEnable(PPCContext& ctx, uint8_t* base, uint32_t prop);
+void PdRemotePickupTaken(PPCContext& ctx, uint8_t* base, uint32_t prop);
 bool PdMakeCrate(uint8_t* base, uint32_t crate_obj, int quantity);
 uint32_t PdSoloStageSetup(PPCContext& ctx, uint8_t* base, uint32_t loaded);
 uint32_t PdStageNameText(const uint8_t* base, uint32_t offset, uint32_t text);
@@ -835,6 +836,9 @@ bool PdHookWeaponByLocation(PPCRegister& r3) {
 void PdHookPropEnable(PPCRegister& r3) {
   PdPropEnable(HookContext(), HookBase(), r3.u32);
 }
+
+// The network messages about a pickup someone else took, once its time to come back is set.
+void PdHookRemotePickupTaken(PPCRegister& prop) { PdRemotePickupTaken(HookContext(), HookBase(), prop.u32); }
 
 // setupCreateProps' ammo-crate case at `cmpwi r10,0` (r10 = the weapon's first ammo
 // quantity, r31 = the crate's setup object): 0 skips the crate. A nonzero r10 makes

@@ -1290,6 +1290,24 @@ void PdPropEnable(PPCContext& ctx, uint8_t* base, uint32_t prop) {
   }
 }
 
+// A weapon pickup or ammo crate (`prop`) that another PC's player took, as the message about
+// it is carried out: the game has just set its time to come back. On the host that time
+// must run, because the host tells the others when it is back.
+//
+// The game doesn't tick a prop that has been out of this PC's sight for a while: it is
+// "paused" (not active). For a pickup taken on this PC it wakes the prop (prop_unpause,
+// in prop_execute_tick_operation), but its network code forgot to, so whatever a joined
+// player took out of the host's sight never came back, for anyone.
+void PdRemotePickupTaken(PPCContext& ctx, uint8_t* base, uint32_t prop) {
+  constexpr uint32_t kPropState = 81;       // a prop's byte with the "active" bit
+  constexpr uint8_t kPropActive = 0x10;     // set: it is ticked
+  if (!rex::kernel::xam::netplay::IsHostingSession()) return;
+  if (!prop || (base[prop + kPropState] & kPropActive)) return;
+  PPCContext call = ctx;
+  call.r3.u64 = prop;
+  sub_821F89E0(call, base);  // prop_unpause
+}
+
 // setupCreateProps' ammo-crate case, where it skips the crate when its weapon has
 // no ammo (`quantity` 0: Combat Boost, Cloaking Device...). True = make the crate.
 // Two things differ from the game's own rule:
