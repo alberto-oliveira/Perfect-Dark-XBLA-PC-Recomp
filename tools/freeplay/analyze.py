@@ -106,9 +106,11 @@ def movement(copies):
                 # Out of the level: far below everybody else.
                 floor = min((s["who"][n][1] for s in snaps for n in s["who"] if n != name), default=None)
                 if floor is not None:
-                    low = [t for t, w in mine if w[1] < floor - 1500]
-                    if low:
-                        yield Finding("fell out", m, low[0], c.name, f"{name} is {floor:.0f} - 1500 or lower")
+                    # (A few seconds only: a deadly drop, which some arenas have.)
+                    for a, b in spells([s for s in snaps if name in s["who"]],
+                                       lambda s: s["who"][name][1] < floor - 1500 and not s["who"][name][4]):
+                        if b - a > 8000:
+                            yield Finding("fell out", m, a, c.name, f"{name} is under {floor - 1500:.0f} for {(b - a) / 1000:.0f} s")
                 # A simulant that stands still for long, seen on the host only.
                 if name.startswith("#") and c is copies[0]:
                     start = 0

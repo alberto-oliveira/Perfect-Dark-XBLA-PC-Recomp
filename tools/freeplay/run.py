@@ -71,7 +71,7 @@ def plan(args, rng):
             sims = args.sims
         else:
             sims = 0 if roll < 0.40 else 8 if roll > 0.75 else rng.randint(1, 4)
-        end = rng.choice(["host", "host", "time", "score"]) if args.end == "mix" else args.end
+        end = rng.choice(["host", "host", "time", "score", "rejoin"]) if args.end == "mix" else args.end
         matches.append({
             "stage": f"0x{stage:X}", "arena": ARENAS.get(stage, "?"), "seconds": args.seconds,
             "sims": [rng.randint(0, 4) for _ in range(sims)], "end": end, "skill": rng.randint(35, 80),
@@ -149,7 +149,7 @@ def main():
     ap.add_argument("--arena", help="always this stage number")
     ap.add_argument("--weapons", help="only these custom weapons, e.g. 0x48,0x4A")
     ap.add_argument("--sims", type=int, help="always this many simulants (0-8)")
-    ap.add_argument("--end", default="mix", choices=["mix", "host", "time", "score"])
+    ap.add_argument("--end", default="mix", choices=["mix", "host", "time", "score", "rejoin"])
     ap.add_argument("--mischief", type=int, default=15)
     ap.add_argument("--lag", action="store_true", help="60 ms, 15 ms jitter, 1%% loss")
     args = ap.parse_args()

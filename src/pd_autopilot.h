@@ -317,7 +317,7 @@ struct Pilot {
       for (const Fighter& f : s.fighters) {
         if (f.enemy) enemies.push_back(&f);
       }
-      if (!enemies.empty() && Random01() < 0.7f) {
+      if (!enemies.empty() && Random01() < 0.85f) {
         const Vec at = enemies[random() % enemies.size()]->chest;
         const int node = NodeNear(s, at, at.y - 110.0f, false);
         if (std::find(all.begin(), all.end(), node) != all.end()) to = node;
@@ -487,7 +487,7 @@ struct Pilot {
       if (m.who == kAnyone || (sees && on_target && (m.who != kNear || near_target))) fit.push_back(&m);
     }
     // With nobody in sight, not all the time: a player walks about too.
-    if (fit.empty() || (!sees && Random01() > 0.4f)) {
+    if (fit.empty() || (!sees && Random01() > 0.25f)) {
       move_wait = s.now + 0.3 + (sees ? 0.0 : 1.5 * Random01());
       return;
     }

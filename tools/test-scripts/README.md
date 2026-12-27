@@ -50,6 +50,7 @@ Blank lines are skipped, and `#` starts a comment, either on its own line or aft
 
 | Command | |
 |---|---|
+| `pressuntil <a\|b\|start> <def> [sec]` | press that button every 0.7 s until that menu is on top, e.g. `pressuntil b 825FA134`: past Game Over, back to the lobby |
 | `waitmenu <def\|title id\|none> [sec]` | wait until that menu is on top (`none` = no menu, e.g. the match started) |
 | `pick <key> [sec]` | put the highlight on that row of the top menu, then press A |
 | `pickrow <n> [sec]` | the same for the n-th row the highlight can sit on (0 = first); for rows whose text comes from a function |
@@ -115,6 +116,20 @@ Weapon numbers (N64 order): 1 Unarmed, 2 Falcon 2, 6 Mauler, 14 Laptop Gun, 19 S
 20 Reaper, 24 Rocket Launcher, 25 Slayer, 27 Crossbow, 28 Tranquilizer, 29 Laser,
 30 Grenade, 31 N-Bomb, 35 Combat Boost, 0x51 Detonator Crossbow, 0x52 Shredder, 0x44 Chronos, 0x4F Chameleon, 0x50 Swap Mine.
 
+**The autopilot** (`src/pd_autopilot.h`; it plays this copy's player, see "Free play" below):
+
+| Command | |
+|---|---|
+| `auto on` / `auto off` | start / stop playing |
+| `auto goal <roam\|hold\|goto x y z>` | walk about and look for enemies (the default), stand still, or go to a place |
+| `auto loadout <weapon> ...` | weapons it gets at every new life, one of them in hand |
+| `auto skill <0-100>` | how fast it reacts and how well it aims (50) |
+| `auto mischief <percent>` | how often it interrupts what it is doing with something odd (0) |
+| `auto seed <n>` | its random numbers |
+| `auto status` | a log line: goals set and reached, times stuck, distance walked |
+| `auto record` | write what this copy sees to `logs\freeplay-<process id>.jsonl` from now on (`src/pd_flight_recorder.h`) |
+| `auto mark <start\|end\|done> <match> [text]` | a line in that file, for the analysis |
+
 Every waiting command gives up after `[sec]` seconds (default 60). It then logs
 `[test] FAILED <command> (stage, menu)` and drops the rest of the script, so a
 stuck copy says where it stopped. Each finished command logs `[test] done: ...`.
@@ -128,7 +143,27 @@ address, `#index`, text id). The row highlighted last before a menu changes is
 the one that was pressed. Press F3 (with `pd_dev_hotkeys`) to log every row of the
 current menu, and the selected option of an open dropdown.
 
+## Free play
+
+Unattended matches: three copies play by themselves, match after match, and a report says what looked
+wrong (docs/plans/free-play.md).
+
+```
+python tools/freeplay/run.py --matches 10 --seconds 90
+python tools/freeplay/run.py --matches 3 --arena 0x43 --weapons 0x48,0x4A --sims 8 --lag
+```
+
+- `run.py` plans the matches from a seed (arena, weapons, simulants, the way to end), plays them in
+  chains without a restart in between, closes only the copies it started, and keeps everything in
+  `out/freeplay/<date-time>/`: `summary.txt`, and for each chain `report.md`, the logs and the recordings.
+- `make_session.py` turns a list of matches into the copies' scripts (the scenario `_session`, not in git).
+- `analyze.py <folder>` compares the three recordings and writes `report.md`. A new kind of bug found by
+  hand should become a new check there.
+- How each weapon is used: `src/pd_autopilot_weapons.h`.
+
 ## Scenarios
+
+- `auto-roam` (`-Vars stage=0x43`): the autopilot only walks, for about a minute; for work on finding the way.
 
 - `basic`: start a match with the host's saved Game Setup, and take a screenshot on each copy.
 - `host-settings`: as `basic`, then log every copy's handicap bytes (with the

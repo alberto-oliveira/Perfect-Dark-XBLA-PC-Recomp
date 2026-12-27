@@ -6,7 +6,8 @@ session.json: {"matches": [{"stage": "0x43", "seconds": 40}, ...]}. For each mat
     stage     the arena's stage number, as text
     seconds   how long the autopilots play
     sims      (optional) the simulants' difficulties, 0-5: [2, 2, 4] is three of them
-    end       (optional) host: the host leaves after `seconds`; time: 1 minute's limit; score: 3 kills
+    end       (optional) host: the host leaves after `seconds`; time: 1 minute's limit; score: 3 kills;
+              rejoin: as host, and client 2 leaves halfway and joins again
     loadouts, slots, skill, mischief, seed   (optional) as run.py plans them
     setup     (optional) more lines for every copy, once in the match, before `auto on`
 The result is the scenario `_session` in tools/test-scripts (not in git), for Run-TestCopies.ps1.
@@ -63,6 +64,14 @@ def limits(m):
             f"pokeb 826418AB {2 if end == 'score' else 0x64:02X}\n")
 
 
+LEAVE = ["pressuntil start 825FB654 40   # Pause Menu (a dead player has none: until they are back)",
+         "pick 825FB6C0                # Exit Game", "waitmenu 825DC10C            # Warning",
+         "pick 825DC0D0                # Yes"]
+# From the lobby of one's own into the host's, as lobby-client.txt does.
+JOIN = ["choose 825FA244 0", "waitmenu 8CD1", "pickrow 0", "waitmenu 8CC0", "wait 2000", "pickrow 0",
+        "waitnet joined 60", f"waitmenu {LOBBY}"]
+
+
 def setup(m, copy):
     """What copy number `copy` sets up in the match: its weapons and how it plays."""
     lines = list(m.get("setup", []))
@@ -80,7 +89,7 @@ def scripts(matches):
         name = f"m{k}"
         def play(copy):
             return [f"auto mark start {k} {m['stage']}", *setup(m, copy), f"auto seed {m.get('seed', k)}{copy}", "auto on"]
-        by_itself = m.get("end", "host") != "host"  # a limit ends it: every copy sees Game Over
+        by_itself = m.get("end", "host") in ("time", "score")  # a limit ends it: every copy sees Game Over
         slots = [f"cvar pd_mp_weapons {','.join(map(str, m['slots']))}"] if "slots" in m else []
         host += [f"# ---- Match {k} ----", f"log session: match {k} stage {m['stage']} lobby", "wait 1000",
                  ARENA.format(stage=m["stage"], sims=simulants(m.get("sims", [])), limits=limits(m)).rstrip(),
@@ -88,13 +97,20 @@ def scripts(matches):
                  "pick 825FA2F8             # Start", "waitmenu none 60", "wait 2000",
                  f"log session: match {k} stage {m['stage']} playing", *play(0),
                  *([f"waitmenu 825DC644 {m['seconds'] + 60}"] if by_itself else [f"wait {m['seconds'] * 1000}"]), "auto status", "auto off", f"auto mark end {k}", "wait 200",
-                 *([] if by_itself else [
-                     "pressuntil start 825FB654 40   # Pause Menu (a dead player has none: until they are back)",
-                     "pick 825FB6C0                # Exit Game", "waitmenu 825DC10C            # Warning",
-                     "pick 825DC0D0                # Yes"]), f"signal {name}-over",
+                 *([] if by_itself else LEAVE), f"signal {name}-over",
                  f"log session: match {k} ending", "wait 1000",
                  f"pressuntil {GAME_OVER_BUTTON} {LOBBY} 25"]
         for copy, client in enumerate(clients, 1):
+            if m.get("end") == "rejoin" and copy == 2:
+                # Leaves in the middle, and joins again once the host is back in the lobby.
+                client += [f"# ---- Match {k} ----", f"log session: match {k} stage {m['stage']} lobby", "wait 1000",
+                           "pick 825FA2F8", f"signal {name}-ready-{{copy}}", "waitmenu none 120", "wait 2000",
+                           f"log session: match {k} stage {m['stage']} playing", *play(copy),
+                           f"wait {m['seconds'] * 500}", "auto status", "auto off", f"auto mark end {k}", *LEAVE,
+                           f"log session: match {k} left", "wait 1000",
+                           f"pressuntil {GAME_OVER_BUTTON} {LOBBY} 25", f"waitsignal {name}-over 1 {m['seconds'] + 90}",
+                           "wait 12000", *JOIN, f"log session: match {k} joined again"]
+                continue
             client += [f"# ---- Match {k} ----", f"log session: match {k} stage {m['stage']} lobby", "wait 1000",
                    "pick 825FA2F8             # Ready", f"signal {name}-ready-{{copy}}", "waitmenu none 120",
                    "wait 2000", f"log session: match {k} stage {m['stage']} playing", *play(copy),
