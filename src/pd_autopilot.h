@@ -586,9 +586,10 @@ struct Pilot {
       reload_at = s.now;
       c->reload = true;
     } else if (s.now >= weapon_at && (!move || weapon_at + 6.0 < s.now)) {
-      if (weapon_at != 0) c->next_weapon = true;
-      // A weapon it was given is held longer than one it only picked up.
       const bool mine = std::find(loadout.begin(), loadout.end(), s.weapon) != loadout.end();
+      // (With a single weapon, as in the stress matches, it keeps to it.)
+      if (weapon_at != 0 && !(mine && loadout.size() == 1)) c->next_weapon = true;
+      // A weapon it was given is held longer than one it only picked up.
       weapon_at = s.now + (mine || loadout.empty() ? 10.0 + 10.0 * Random01() : 2.0 + 2.0 * Random01());
     }
   }

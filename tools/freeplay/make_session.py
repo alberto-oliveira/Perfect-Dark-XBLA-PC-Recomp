@@ -8,6 +8,7 @@ session.json: {"matches": [{"stage": "0x43", "seconds": 40}, ...]}. For each mat
     sims      (optional) the simulants' difficulties, 0-5: [2, 2, 4] is three of them
     end       (optional) host: the host leaves after `seconds`; time: 1 minute's limit; score: 3 kills (or 2 minutes);
               rejoin: as host, and client 2 leaves halfway and joins again
+    fill      (optional) a weapon table index: all 16 pickup slots are this weapon
     loadouts, slots, skill, mischief, seed   (optional) as run.py plans them
     setup     (optional) more lines for every copy, once in the match, before `auto on`
 The result is the scenario `_session` in tools/test-scripts (not in git), for Run-TestCopies.ps1.
@@ -90,6 +91,9 @@ def scripts(matches):
             return [f"auto mark start {k} {m['stage']}", *setup(m, copy), f"auto seed {m.get('seed', k)}{copy}", "auto on"]
         by_itself = m.get("end", "host") in ("time", "score")  # a limit ends it: every copy sees Game Over
         slots = [f"cvar pd_mp_weapons {','.join(map(str, m['slots']))}"] if "slots" in m else []
+        if "fill" in m:  # the game's own 6 slots too (bytes at g_MpSetup+0x18)
+            slots = [f"pokeb {0x826418B0 + i:X} {m['fill']:02X}" for i in range(6)]
+            slots += [f"cvar pd_mp_weapons {','.join([str(m['fill'])] * 10)}"]
         host += [f"# ---- Match {k} ----", f"log session: match {k} stage {m['stage']} lobby", "wait 1000",
                  ARENA.format(stage=m["stage"], sims=simulants(m.get("sims", [])), limits=limits(m)).rstrip(),
                  *slots, "waitplayers {players} 60", f"waitsignal {name}-ready {{clients}} 90", "wait 500",
