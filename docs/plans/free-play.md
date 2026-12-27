@@ -60,8 +60,8 @@ Any other gun gets plain fire with both functions.
 ### 3. Recorder: `src/pd_flight_recorder.h`
 Each copy writes one JSON line per event to `logs\freeplay-<match>.jsonl`. All copies run on one PC, so the system clock lines them up.
 - **Events:** playbook steps, shots, hits, deaths, pickups, weapon changes, bonds, stuns, ghosts.
-- **Snapshot every second:** every player as this copy sees them (position, weapon), its own health, ammo and active effects, counts of orbs, emitters, mines and drones, and frame time.
-- **Last 30 s in full detail,** kept in memory and written out when something looks wrong, with a game screenshot (`shot`, never the desktop).
+- **Snapshot four times a second:** every player as this copy sees them (position, weapon), its own health, ammo and active effects, counts of orbs, emitters, mines and drones, and frame time.
+- (Planned: the last 30 s in full detail and a screenshot when something looks wrong. Not needed: four snapshots a second are small enough, about 100 KB a minute, to keep all of them.)
 
 ### 4. Checks and report: `tools/freeplay/analyze.py`
 Reads the three recordings and logs and writes `report.md`:
@@ -79,7 +79,7 @@ Reads the three recordings and logs and writes `report.md`:
 
 Each finding gives the time, copy, weapons involved, evidence lines and how often it happened. Values that are only right on the victim's own PC (health, shield) are never compared between copies.
 
-### 5. Sessions: `tools/Run-FreePlay.ps1` and scenario `tools/test-scripts/free-play/`
+### 5. Sessions: `tools/freeplay/run.py` and scenario `tools/test-scripts/free-play/`
 - Each player gets two custom weapons and a regular gun at every spawn. Six custom weapons a match give up to 15 pairs, so covering all 105 once should take about 10-12 matches: about an hour at 5 minutes each. The simulant mix and the ways of ending a match are spread over several such rounds.
 - See "Between matches" and "Simulants" below for what changes from match to match.
 - A watchdog notices a crashed or frozen copy, saves its files, restarts the set and carries on.
@@ -87,7 +87,7 @@ Each finding gives the time, copy, weapons involved, evidence lines and how ofte
 - Output: `out\freeplay\<date-time>\` (not in git).
 - **Random arenas:** each match draws from the whole Arena list: the game's own 16, the four solo stages (Villa, Chicago, Area 51, Carrington Institute), Atrium and Spires, 22 in all.
   - Drawn like a shuffled deck: no arena repeats until all have been played, so 22 matches cover every one. Pure chance would leave some out for a long time.
-  - The shuffle comes from the session's seed, which is logged, so the same order can be run again. `-Arena <stage>` fixes one arena, to chase a bug found there.
+  - The shuffle comes from the session's seed, which is logged, so the same order can be run again. `--arena <stage>` fixes one arena, to chase a bug found there.
   - Weapons and simulant counts are drawn separately, so they meet different arenas in each round.
 
 **Between matches.** Leaving a match has crashed before (freed characters and models still in use), so this is tested on purpose, not just passed through:
@@ -140,7 +140,7 @@ New test-pipe commands: `auto on|off`, `auto goal ...`, `auto weapon <n>`, `auto
 
 ## Files
 
-- **New:** `src/pd_autopilot.h`, `src/pd_autopilot_weapons.h`, `src/pd_flight_recorder.h`, `tools/Run-FreePlay.ps1`, `tools/freeplay/`, `tools/test-scripts/free-play/`, `docs/plans/free-play.md`
+- **New:** `src/pd_autopilot.h`, `src/pd_autopilot_weapons.h`, `src/pd_flight_recorder.h`, `tools/freeplay/run.py`, `tools/freeplay/`, `tools/test-scripts/free-play/`, `docs/plans/free-play.md`
 - **Changed:** `src/main.cpp` (one call in `PdTestPlayerTick`, recorder calls in the hit and death hooks), `src/perfect_dark_app.h` (the `auto` commands), `tools/test-scripts/README.md`, `docs/handoff.md`
 - **Hooks:** none expected. If one is needed, check first that its address is free in `perfect_dark_config.toml`: only one hook fits per address.
 - **Debug code:** the autopilot and recorder are permanent tools, off by default. One-off probes are tagged `TEMP_AUTO` and moved to `tools/debug-bank/` in step 9.

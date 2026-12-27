@@ -160,6 +160,12 @@ python tools/freeplay/run.py --matches 3 --arena 0x43 --weapons 0x48,0x4A --sims
 - `analyze.py <folder>` compares the three recordings and writes `report.md`. A new kind of bug found by
   hand should become a new check there.
 - How each weapon is used: `src/pd_autopilot_weapons.h`.
+- To watch one match, or to play against two autopilots (three copies each):
+
+```
+"tools\Build and Test.bat" -Copies 3 -MuteAll -Scenario free-play -Vars stage=0x43 -ExtraArgs pd_file_override
+"tools\Build and Test.bat" -Copies 3 -Mute -Scenario free-play-handson -Vars stage=0x43 -ExtraArgs pd_file_override
+```
 
 ## Scenarios
 
