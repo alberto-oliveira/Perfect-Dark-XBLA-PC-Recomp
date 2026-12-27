@@ -22,6 +22,11 @@ cvar pd_hydra_mark_time 25
 cvar pd_hydra_steps 2
 cvar pd_hydra_step_time 0.7
 cvar pd_hydra_step_cells 2
+cvar pd_hydra_cells 2
+cvar pd_hydra_mark_cells 3
+cvar pd_hydra_mark_step_cells 2
+cvar pd_hydra_mark_speed 4000
+cvar pd_hydra_mark_owner false
 cvar pd_hydra_wait 0.6
 cvar pd_hydra_clip 15
 cvar pd_hydra_max_ammo 60

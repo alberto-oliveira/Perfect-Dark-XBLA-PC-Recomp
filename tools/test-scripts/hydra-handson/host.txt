@@ -2,13 +2,14 @@
 # Start it with -ExtraArgs pd_file_override. Felicity, no Shields. Every custom weapon that lies around is a
 # Hydra, with the Falcon 2 and the CMP150; everyone starts with all three. The two clients come and stand beside
 # each other in front of the host, as targets.
-#   1. Without reading anything, fire both functions. Do they explain themselves, charging too?
-#   2. Chain Shot: can you follow the hops, and is a full charge into two enemies too strong?
-#   3. Against one enemy alone, is it still worth using?
-#   4. The mark: do you see who has it and how many chains are left? Is being marked fair?
-#   5. The model: in hand, charging, the reload, in another player's hands, on the floor. Does it read as Maian?
-#   6. The sounds, above all the rising notes, and smoothness.
-#   7. The name.
+#   1. Hydra Mark's new shot, an orb that flies: a different shot from the Chain Shot? Easy to hit with?
+#   2. The mark strikes its own shooter too: walk up to the marked player. A fair price? Do you see why?
+#   3. The mark's cells (F8: "Mark: cells", "Mark: cells a step"): which numbers feel right?
+#   4. The model: its own thing now? The light shell on the dark body, the glowing bands, the scrolls.
+#   5. The three lights of the charge: do they shine from inside the body?
+#   6. The reload: does the body swallow the cell? More or less of it?
+#   7. The laser without the electricity: still as good?
+#   8. The sounds and the texts by the ammo.
 pick 825FA258             # Game Settings
 waitmenu 825F9FA4
 pick 58B9                 # Advanced Setup

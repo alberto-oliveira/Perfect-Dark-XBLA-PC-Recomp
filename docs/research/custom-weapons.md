@@ -1457,6 +1457,10 @@ Plan: docs/plans/hydra.md. Weapon 0x4D on the DY357's rules, with the Callisto's
 | Whom a shot hit, also through a barrier | Read at `chr_damage`'s entry (`PdHydraTouch`), before the Warden's barrier takes the damage away. |
 | The Callisto's files | First person lo 0x4C6 with mesh 0xA1C (hi 0x383 with 0xA1A); third person 0x356 with 0x84F. Joint 33 is the body, 40 the orb. |
 | The Callisto's reload | The orb comes from the lower left and goes into the belly from below: its middle passes (2, -9, 15), (0, -4.5, 12) and is gone at (-1, 4, 10), in the mesh's units. Nothing else may be under z 8 to 18. |
+| The Callisto's joints (first person) | 33 body; 35, 36 the shell's sides; 37, 38 the belly's sides; 39 the back; 40, 41, 42 the orb. In a reload 37 and 38 move up to 4 units and turn 20 to 32 degrees, 35 up to 3 units; 36 and 39 stay. A new mesh can be skinned to them (`gun_kit.py` `skeleton`), and the game code can swell them by growing a joint's axes just before the gun is drawn (`HydraNoteGun`). |
+| Faces seen from behind | The game doesn't draw them. A strip that glows under a plate has to face outwards. |
+| A light in a pit | What is drawn on the gun in hand is never hidden by it: draw the light flat in the pit's opening, moved to where the eye sees the floor through it. |
+| `ShredWantTextures` with a list | It wants all three textures. A missing one is address 0, and the game crashes. |
 | Small raised details in a bake | The bake looks from 0.3 above the game's mesh: a detail higher than that comes out black in the middle (eyes, pores). Keep them under 0.22. |
 | Many effects at once | The frame's drawing buffers can run full, and the game doesn't check: about 64 beams crashed it. `ShredDrawQuads` now leaves out what doesn't fit (`DrawRoomFor`; one `[draw] no room left` line in the log). |
 

@@ -442,11 +442,11 @@ def game_material(image, name='tex_0D1D'):
 
 # ---- Out --------------------------------------------------------------------------------------
 
-def export(objs, path):
+def export(objs, path, bones=()):   # bones: the armature that bends them (gun_kit.py skeleton)
     # The game's meshes count v upwards, glTF downwards, and glb2xbla.py copies it as it is: flipped here.
     for o in objs:
         for uv in o.data.uv_layers.active.data: uv.uv[1] = 1.0 - uv.uv[1]
-    select(objs)
+    select([*objs, *bones])
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_yup=True,
                               export_materials='EXPORT', export_image_format='NONE')
 

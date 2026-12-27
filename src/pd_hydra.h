@@ -2,8 +2,9 @@
 //
 //   - 1st function, Chain Shot: the laser hits an enemy, then hops on to the nearest one, and on. It goes
 //     to those it hasn't hit yet first; when there are none left it comes back (A, B, A, B...).
-//   - 2nd function, Hydra Mark: marks an enemy. Whenever another enemy of the shooter's comes near the
-//     marked one, a chain strikes them both. A mark holds a number of chains, and is gone after the last.
+//   - 2nd function, Hydra Mark: an orb that marks an enemy. Whenever another enemy of the shooter's comes
+//     near the marked one, a chain strikes them both. A mark holds a number of chains, and is gone after the
+//     last. It strikes the shooter too (pd_hydra_mark_owner): marking somebody close by has a price.
 //   - Holding the trigger charges either one: every step is worth more hops (or chains) and costs a cell.
 //
 // The Callisto's body (its skeleton, animations and reload) and shot, made a single one.
@@ -61,7 +62,8 @@ struct Rules {
   // The charge.
   int steps = 3;             // how many steps
   float step_time = 0.6f;    // the trigger is held this long for each, seconds
-  int step_cells = 1;        // each costs this many cells more (a tap costs one)
+  int cells = 1;             // a tap of Chain Shot costs this many cells
+  int step_cells = 1;        // and each step this many more
   // Chain Shot. (Full health = 8.)
   float hit = 2.0f;          // the shot's own damage
   float hit_step = 0.5f;     // and this much more with each step of the charge
@@ -79,6 +81,10 @@ struct Rules {
   int mark_reach = 400;      // it strikes somebody this near, units
   float mark_every = 1.0f;   // the time between two chains, seconds
   float mark_time = 20.0f;   // a mark lasts this long, seconds
+  int mark_cells = 1;        // a tap costs this many cells
+  int mark_step_cells = 1;   // and each step this many more
+  int mark_speed = 3000;     // how fast its orb flies, units a second
+  bool mark_owner = true;    // its chains strike the shooter too, when they come near
   // The gun.
   float wait = 0.4f;         // between two shots, seconds
   int clip = 12;
@@ -89,14 +95,15 @@ struct Rules {
 // Every value in turn, with how many parts of one the message keeps (as pd_psg.h EachValue).
 template <typename R, typename F>
 inline void EachValue(R& r, F f) {
-  f(r.steps, 1), f(r.step_time, 100), f(r.step_cells, 1);
+  f(r.steps, 1), f(r.step_time, 100), f(r.cells, 1), f(r.step_cells, 1);
   f(r.hit, 100), f(r.hit_step, 100), f(r.hop, 100), f(r.hops, 1), f(r.hops_step, 1), f(r.reach, 1), f(r.every, 100);
   f(r.mark_hit, 100), f(r.mark_near, 100), f(r.mark_bearer, 100), f(r.mark_chains, 1), f(r.mark_step, 1);
   f(r.mark_reach, 1), f(r.mark_every, 100), f(r.mark_time, 100);
+  f(r.mark_cells, 1), f(r.mark_step_cells, 1), f(r.mark_speed, 1), f(r.mark_owner, 1);
   f(r.wait, 100), f(r.clip, 1), f(r.carry_most, 1), f(r.pickup_cells, 1);
 }
 constexpr uint32_t kBlobKey = 0x48594452;  // "HYDR"
-constexpr uint8_t kBlobVersion = 1;
+constexpr uint8_t kBlobVersion = 2;
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
   std::vector<uint8_t> blob{kBlobVersion};
   EachValue(r, [&](const auto& v, int parts) {
@@ -121,7 +128,10 @@ inline bool operator!=(const Rules& a, const Rules& b) { return !(a == b); }
 inline Rules g_rules;
 
 // What a charge of `step` steps (0 = a tap) is worth.
-inline int CellsOf(int step) { return 1 + step * g_rules.step_cells; }
+inline int CellsOf(uint8_t function, int step) {
+  const bool mark = function == kMark;
+  return std::clamp(mark ? g_rules.mark_cells : g_rules.cells, 1, std::max(1, g_rules.clip)) + step * (mark ? g_rules.mark_step_cells : g_rules.step_cells);
+}
 inline int HopsOf(int step) { return g_rules.hops + step * g_rules.hops_step; }
 inline int ChainsOf(int step) { return g_rules.mark_chains + step * g_rules.mark_step; }
 inline float HitOf(int step) { return g_rules.hit + float(step) * g_rules.hit_step; }
@@ -196,14 +206,14 @@ inline bool g_shot_due = false;  // let go, and not fired yet (the game may make
 constexpr float kPress60 = 10.0f;
 
 // The step a charge has reached with `loaded` cells in the clip.
-inline int StepOf(float held60, int loaded) {
+inline int StepOf(uint8_t function, float held60, int loaded) {
   int step = 0;
-  while (step < g_rules.steps && held60 >= float(step + 1) * g_rules.step_time * 60.0f && loaded >= CellsOf(step + 1)) ++step;
+  while (step < g_rules.steps && held60 >= float(step + 1) * g_rules.step_time * 60.0f && loaded >= CellsOf(function, step + 1)) ++step;
   return step;
 }
 
 // What the gun is told this frame. `idle` = the hand is free to fire.
-inline bool Trigger(bool pressed, bool idle, int loaded, float dt60) {
+inline bool Trigger(uint8_t function, bool pressed, bool idle, int loaded, float dt60) {
   Charge& c = g_charge;
   if (c.press60 > 0.0f) {  // firing: until the hand starts the shot
     c.press60 = idle ? c.press60 - dt60 : 0.0f;
@@ -220,10 +230,14 @@ inline bool Trigger(bool pressed, bool idle, int loaded, float dt60) {
     c = {};
     return pressed;
   }
+  if (loaded < CellsOf(function, 0)) {  // too few, and no spare ones to load (PdHydraTrigger): nothing
+    c = {};
+    return false;
+  }
   if (pressed && !c.blocked) {
     c.held = true;
     c.held60 += dt60;
-    c.step = StepOf(c.held60, loaded);
+    c.step = StepOf(function, c.held60, loaded);
     return false;
   }
   if (!c.held) return false;
@@ -243,9 +257,13 @@ constexpr uint32_t kTexGun = 0xD94;                     // its texture: there wh
 constexpr uint32_t kBodyJoint = 33, kOrbJoint = 40;
 constexpr pl::Vec kBodyOrigin{0.0f, -0.69f, -0.13f};
 constexpr pl::Vec kMouth{0.0f, 4.3f, 27.5f};
-constexpr pl::Vec kPores[3] = {{0.0f, 9.7f, -13.0f}, {0.0f, 10.5f, -10.1f}, {0.0f, 11.1f, -7.4f}};  // in the split of the shell, from behind
-constexpr float kPoreSize[3] = {2.9f, 2.6f, 2.2f};
-constexpr pl::Vec kEyes[2] = {{2.1f, 10.0f, 28.0f}, {5.4f, 4.3f, 28.0f}};  // of the upper and the left head (the shell hides the right one)
+struct Pit {
+  pl::Vec top, floor;   // the middle of its opening, and of its floor
+  float size;           // half as wide as the opening
+};
+constexpr Pit kPits[3] = {{{2.93f, 8.59f, -17.49f}, {1.58f, 8.13f, -16.77f}, 0.74f},  // on its left side, from behind (the script prints them)
+                          {{2.98f, 9.99f, -11.02f}, {1.67f, 9.08f, -11.17f}, 0.90f},
+                          {{3.15f, 9.49f, -5.30f}, {1.86f, 8.54f, -5.40f}, 0.95f}};
 constexpr pl::Vec kSeenMuzzle{-211.0f, -13.5f, 20.0f};  // the mouth in the third-person mesh
 
 // ---- The chains (on the PC that runs their shooter) ----------------------------------------------------------
@@ -304,7 +322,7 @@ inline int BotInterval(int n, int recoil) {
 // ---- The messages ----------------------------------------------------------------------------------------------------
 enum Kind : uint8_t {
   kCharging = 1,  // `owner` is charging, at step `value` (255 = stopped)
-  kShot = 2,      // `owner` fired: from `a` to `b`
+  kShot = 2,      // `owner` fired: from `a` to `b`; with `function` 1 an orb, on its way to `who` (or nobody)
   kHit = 3,       // `owner`'s shot reached `who`: `damage`; a mark of `value` chains if `function` is 1
   kHop = 4,       // the chain hopped from `a` to `who` at `b`: `damage`; `value` = which hop
   kFizzle = 5,    // it found nobody: from `a` into the floor at `b`
@@ -356,9 +374,28 @@ struct Hit {
 };
 inline std::vector<Hit> g_hits;
 
+// Hydra Mark's orb. Whom it hits is known as it is fired, as with any gun, but the mark takes hold only as the
+// orb gets there.
+inline float Flight60(const pl::Vec& a, const pl::Vec& b) {
+  const float x = b.x - a.x, y = b.y - a.y, z = b.z - a.z;
+  return std::clamp(std::sqrt(x * x + y * y + z * z) / float(std::max(1, g_rules.mark_speed)) * 60.0f, 3.0f, 120.0f);
+}
+struct Fired {            // this PC's player's last orb: the shot and its hit come from two hooks, so it waits
+  bool due = false;       // a frame for its hit before the others are told
+  int frames = 0;
+  Message shot;
+};
+inline Fired g_fired;
+struct Landing {
+  Message hit;            // to be sent
+  float left60 = 0.0f;    // in this long
+};
+inline std::vector<Landing> g_landings;
+
 // ---- On the screen (read by the drawing thread) --------------------------------------------------------------------------
 inline std::atomic<int> g_hud_charge{-1};   // the text by the ammo: -1 none, 0 "Hold to Charge", else how many hops or chains
 inline std::atomic<bool> g_hud_marks{false};  // chains, not hops
+inline std::atomic<int> g_hud_short{0};     // too few cells for a shot: it needs this many
 inline std::atomic<int> g_hud_marked{0};    // this PC's player bears a mark: its chains
 constexpr uint32_t kColour = 0xFF2FA8;      // hot magenta
 constexpr uint32_t kPale = 0xFFB4E2;        // its core
@@ -372,6 +409,14 @@ struct Beam {
   float age60 = 0.0f;
   uint32_t seed = 0;
 };
+struct Orb {            // a mark on its way
+  pl::Vec from{}, to{};
+  std::string owner, who;
+  int motes = 0;        // it brings the mark's motes, one for each chain
+  float age60 = 0.0f, flight60 = 1.0f;
+};
+constexpr float kBurst60 = 14.0f;  // it bursts for this long where it ends
+inline std::vector<Orb> g_orbs;
 constexpr float kBeam60 = 20.0f;
 constexpr size_t kMostBeams = 24;  // the oldest go: eight guns' chains at once
 inline std::vector<Beam> g_beams;
@@ -385,6 +430,9 @@ inline void Reset() {
   g_seen.clear();
   g_inbox.clear();
   g_hits.clear();
+  g_fired = {};
+  g_landings.clear();
+  g_orbs.clear();
   g_beams.clear();
   g_charging.clear();
 }

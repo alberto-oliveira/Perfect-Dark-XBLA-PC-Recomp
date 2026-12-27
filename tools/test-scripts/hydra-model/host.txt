@@ -80,6 +80,18 @@ shot model-reload-11
 wait 100
 shot model-reload-12
 wait 100
+shot model-reload-13
+wait 100
+shot model-reload-14
+wait 100
+shot model-reload-15
+wait 100
+shot model-reload-16
+wait 100
+shot model-reload-17
+wait 100
+shot model-reload-18
+wait 100
 wait 1200
 shot model-reloaded
 log hydra-model: (4) in other hands

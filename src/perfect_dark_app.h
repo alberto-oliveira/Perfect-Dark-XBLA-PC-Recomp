@@ -7566,7 +7566,12 @@ class PerfectDarkApp : public rex::ReXApp {
     const int many = hy::g_hud_charge.load();
     char text[48];
     std::snprintf(text, sizeof(text), hy::g_hud_marks.load() ? "%d chains" : "%d hops", many);
-    DrawChargeText(many, text, hy::kColour);
+    if (const int need = hy::g_hud_short.load(); need > 0) {
+      std::snprintf(text, sizeof(text), "Needs %d cells", need);
+      DrawChargeText(need, text, hy::kColour);
+    } else {
+      DrawChargeText(many, text, hy::kColour);
+    }
 
     const int chains = hy::g_hud_marked.load();
     if (chains <= 0) return;

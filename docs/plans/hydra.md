@@ -1,6 +1,6 @@
 # Hydra: a Maian gun whose laser chains between enemies
 
-**Status (2026-12-27):** steps 0-8 done and tested by script; the user's hands-on is next.
+**Status (2026-12-27):** the first hands-on is done and its changes are made ("Second version" below); the second hands-on is next. The plan below is the first version's: where the two differ, "Second version" is right.
 
 ## Context
 
@@ -112,6 +112,26 @@ Branch `hydra` from `dev`, in the main clone. Each step is committed and pushed 
 - `pd_temp_hydra_level`: every shot at a fixed charge.
 - `pd_temp_hydra_hold`: beams and marks that stay, for screenshots.
 
+## Second version: the user's changes after the first hands-on
+
+The mechanics stay, and so do the colour of the shot and the points round a marked player.
+
+| Asked for | Done |
+|---|---|
+| A model less like the Callisto | A new one: a serpent with three heads, coiled over the gun, with overlapping plates on its back |
+| A lighter and a darker part, as Maian guns have | Lavender shell, dark plum flesh. The first scheme (obsidian and magenta) is kept for another weapon, in `F:\Workspace\pd-models\hydra-v1-obsidian` (not in git) |
+| The outline shiny, without an effect | Glowing bands under the edge of each plate, painted in the texture |
+| Charge lights sunk in | Three pits in the eyes of the scrolls, on the side the player sees. The light is drawn at the bottom and shifts against the rim (`PdHydraGunRender`) |
+| No hard streaks as highlights | They were painted into the shell's and the flesh's materials; gone. The shine now comes from the baked light only |
+| The scrolls cut into the shell | Real grooves with raised lips |
+| A livelier reload | The skin follows the joints that the Callisto's animation moves, and when the cell is in, a swelling runs from the belly over the sides to the coil (`HydraNoteGun`) |
+| No electricity | One straight laser |
+| The mark's ammo adjustable | `pd_hydra_mark_cells`, `pd_hydra_mark_step_cells` (and `pd_hydra_cells` for a tap of Chain Shot). With too few cells the text by the ammo says how many it needs, and a press reloads |
+| The mark's shot different | An orb with a tail that flies at `pd_hydra_mark_speed`; damage and mark come when it lands. What it hits is still decided when it is fired |
+| The mark strikes its own shooter | When they come near and nobody nearer is in reach. `pd_hydra_mark_owner` turns it off. |
+
+All of them are `[host]` settings, also in F8.
+
 ## Results of the scripted tests
 
 | Test | Result |
@@ -120,7 +140,8 @@ Branch `hydra` from `dev`, in the main clone. Each step is committed and pushed 
 | Chain | Two enemies: to and fro, a hop every 0.12 s. Three: all of them before anyone twice. Nobody out of reach, behind a floor or cloaked. Every PC applies each message once |
 | Mark | Strikes 1 s apart, both people hurt. A second shooter's mark doesn't take, the same shooter's renews it. It ends when used up, after its time, or when its bearer dies |
 | Warden | Its barrier stops the hit or the mark that comes from the front, and the chain goes on. A hop from the side gets past it |
-| Settings | All 21 reach the joined PCs, also when changed during the match |
+| The mark and its shooter | Strikes them once a second while they are near; never with the switch off |
+| Settings | All reach the joined PCs, also when changed during the match |
 | Cost | 24 beams at once: 60 frames a second. 64 crashed the game: see `DrawRoomFor` in `src/main.cpp` |
 
 Not tested: teammates (needs a team game).
@@ -142,10 +163,13 @@ I read the logs of every PC and the screenshots. My tests can't judge the sounds
 
 It needs 3 copies, but you can do it alone: the other two stand close together as targets. Felicity, no simulants, no Shields; every custom slot is the Hydra, with a Falcon 2 and a CMP150 as regular weapons. With it I send a summary of the files changed and why.
 
-1. **Without reading anything,** fire both functions. Do they explain themselves, charging too?
-2. Chain Shot: can you follow the hops, and is a full charge into two enemies too strong?
-3. Against one enemy alone, is it still worth using?
-4. The mark: do you see who has it and how many chains are left? Is being marked fair?
-5. The model: in hand, charging, the reload, in another player's hands, on the floor. Does it read as Maian?
-6. The sounds, above all the rising notes, and smoothness.
-7. The name.
+The second hands-on's questions:
+
+1. Hydra Mark's new shot, an orb that flies: does it read as a different shot from the Chain Shot? Is it easy to hit with (`pd_hydra_mark_speed`)?
+2. The mark now strikes its own shooter too. Place one and walk up to the marked player: is it a fair price, and do you see why you were hit?
+3. The mark's cells (F8: "Mark: cells" and "Mark: cells a step"): which numbers feel right?
+4. The model: is it its own thing now, beside the Callisto? The light shell on the dark body, the glowing bands, the carved scrolls.
+5. The three lights of the charge: do they shine from inside the body?
+6. The reload: does the body swallow the cell? More or less of it?
+7. The laser without the electricity: still as good?
+8. The sounds and the texts by the ammo.

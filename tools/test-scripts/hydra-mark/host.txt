@@ -14,6 +14,7 @@ choosestage 825DDF58 0x3E # Spires
 waitmenu 825FAF74
 pick 58BD                 # Finished Setup
 waitmenu 825FA134
+cvar pd_hydra_mark_owner false
 cvar pd_hydra_mark_hit 0.1
 cvar pd_hydra_mark_near 0.2
 cvar pd_hydra_mark_bearer 0.1
