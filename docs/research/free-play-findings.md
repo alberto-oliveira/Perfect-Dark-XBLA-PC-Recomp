@@ -18,9 +18,11 @@ not fixed: each fix gets its own branch. How sure each one is:
   below the game's stack. `explosion_create` (`821476E8`) reads the room list once more at its very end, for
   the message to the other PCs (`822ABB20`), after a dozen deeper calls have used that stack. By then the
   list holds zeros, and room 0 has no graphics data.
-- **Checked:** with the scratch 0x4000 below, the same scenario ran without a crash (1 run). A proper fix would use
+- **Checked:** with the scratch 0x4000 below, the same scenario ran without a crash (1 run), and so did every free
+  play match after that. A proper fix would use
   memory that is not the game's stack at all.
-- **Worth a look at the same time:** other places that hand scratch below the stack to a long call.
+- **Only the Drone:** the other explosions of our weapons (Swap Mine, Phantom, Scorpion, Pulsar) move the stack
+  pointer below their scratch before the call, so they are safe. Here the game makes the call and ours is a hook.
 
 ## 2. Chronos: the haste is carried into the next match (explained)
 
@@ -61,3 +63,10 @@ not fixed: each fix gets its own branch. How sure each one is:
   to one room. Session 20261227-015611, chain-02, match 3.
 - **Why:** not looked into. Doors, or a waypoint link they can't walk, are the likely ones: the arena is built from the
   solo mission. The autopilots, on the same waypoints but pressing Use at doors, weren't stuck.
+
+## Not bugs of the mods, but worth knowing
+
+- **Memory grows for a while:** a copy goes from 1.23 GB to 1.4-1.6 GB over six matches, in steps of 66 MB. It is the
+  renderer's vertex pool ("PDNATIVE pools" in the log), which keeps its chunks for later: most of it is free after a
+  match. See the long chain below for where it ends.
+- **Warehouse:** the autopilot can't get from (566, 550, 1330) up to (195, 640, 951). It gives up and goes elsewhere.

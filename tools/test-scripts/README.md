@@ -51,6 +51,7 @@ Blank lines are skipped, and `#` starts a comment, either on its own line or aft
 | Command | |
 |---|---|
 | `pressuntil <a\|b\|start> <def> [sec]` | press that button every 0.7 s until that menu is on top, e.g. `pressuntil b 825FA134`: past Game Over, back to the lobby |
+| `leavematch [sec]` | Pause Menu > Exit Game > Yes, until Game Over or the lobby; starts over when a death closes the menu |
 | `waitmenu <def\|title id\|none> [sec]` | wait until that menu is on top (`none` = no menu, e.g. the match started) |
 | `pick <key> [sec]` | put the highlight on that row of the top menu, then press A |
 | `pickrow <n> [sec]` | the same for the n-th row the highlight can sit on (0 = first); for rows whose text comes from a function |

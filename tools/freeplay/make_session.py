@@ -65,9 +65,7 @@ def limits(m):
             f"pokeb 826418AB {2 if end == 'score' else 0x64:02X}\n")
 
 
-LEAVE = ["pressuntil start 825FB654 40   # Pause Menu (a dead player has none: until they are back)",
-         "pick 825FB6C0                # Exit Game", "waitmenu 825DC10C            # Warning",
-         "pick 825DC0D0                # Yes"]
+LEAVE = ["leavematch 60                # Pause Menu > Exit Game > Yes"]
 # From the lobby of one's own into the host's, as lobby-client.txt does.
 JOIN = ["choose 825FA244 0", "waitmenu 8CD1", "pickrow 0", "waitmenu 8CC0", "wait 2000", "pickrow 0",
         "waitnet joined 60", f"waitmenu {LOBBY}"]

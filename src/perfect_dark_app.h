@@ -6484,6 +6484,28 @@ class PerfectDarkApp : public rex::ReXApp {
       }
       return hold(2);
     }
+    // leavematch [sec]: Pause Menu > Exit Game > Yes, until Game Over or the lobby. The game closes
+    // these menus when the player dies, so it looks each time at which one is open, and starts over.
+    if (c.verb == "leavematch") {
+      constexpr uint32_t kPause = 0x825FB654, kExitGame = 0x825FB6C0, kWarning = 0x825DC10C, kYes = 0x825DC0D0;
+      const uint32_t def = menu ? ReadGuestU32(mem, layout.dialog) : 0;
+      if (def == 0x825DC644 || def == 0x825FA134) return TestStep::kDone;  // Game Over, or the lobby
+      static std::chrono::steady_clock::time_point next{};
+      if (now >= next) {
+        next = now + std::chrono::milliseconds(700);
+        const uint32_t key = def == kPause ? kExitGame : def == kWarning ? kYes : 0;
+        const int r = key ? TestFindRow(mem, layout, key) : -1;
+        if (r >= 0 && ReadGuestU32(mem, layout.dialog + 0x08) == layout.rows[size_t(r)].item) {
+          TestPressA(now);
+        } else if (r >= 0) {  // the highlight first; A the next time
+          WriteGuestU32(mem, layout.dialog + 0x08, layout.rows[size_t(r)].item);
+        } else if (!menu) {
+          pd::TestInputDriver::Buttons(0x0010, 120);  // Start: the Pause Menu
+          pd::TestInputDriver::Keystroke(0x5814);
+        }
+      }
+      return hold(0);
+    }
     if (c.verb == "waitmenu") {
       if (arg(0) == "none") return menu ? hold(1) : TestStep::kDone;
       if (!menu) return hold(1);
