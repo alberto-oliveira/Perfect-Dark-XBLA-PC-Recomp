@@ -137,6 +137,7 @@ The commands, the script language and the scenarios are in `tools/test-scripts/R
 6. Hands-on tests get a `<name>-handson` scenario that ends at the start of the match. Run it once yourself first.
 7. **Never capture the desktop.** Use the script's `shot`. It shows the game frame only, without ImGui (HUD tags, F8/F9 panels, countdowns): check those through log lines and leave their look to the user.
 8. The F8/F9 panels save the toml when they close, and the copies hold the user's own tuning: back the tomls up around such a run.
+9. After a change to a weapon or to anything between matches, let free play try it: `python tools/freeplay/run.py --matches 6 --chain 6 --seconds 60 --weapons 0x46,0x4A` (about 10 minutes; README, "Free play"). A new weapon needs a playbook in `pd_autopilot_weapons.h`, its number in `run.py` and `analyze.py`, and its things in the world counted in `PdRecorderTick`.
 
 Script traps: `btn y` next weapon, `btn b` previous, `btn rb` switches function (or detonates), `btn x` reload, `btn a` use. The first switch after `give` is ignored. `give` before `equip`, or the HUD says "Unarmed". `stick` blocks the script while it lasts and a player pushing on a door blocks it. Don't press Start until about 12 s after a death. Fire rockets away from walls. `cvar` takes one word and no hex. Test arena is Felicity (stage 0x43); its best clear line is the room 15 corridor (z -1035).
 
@@ -200,6 +201,7 @@ All merged into `dev`. "Bank" = its debug code is in `tools/debug-bank/`.
 | Handicaps (#2, #17) | per player, online, 25-step sliders; optional N64 poison | `pd_handicap.h`; bank |
 | Solo stages (#3, #36) | Villa, Chicago, Area 51, Carrington Institute as arenas (built from the solo setup) | `pd_stages.h`, `pd_stage_layouts.h` |
 | Test pipeline (#4) | scripted copies | `tools/test-scripts/` |
+| Free play | an autopilot plays the three copies by themselves, many matches in a row, and a script compares what each copy saw | `pd_autopilot.h`, `pd_autopilot_weapons.h`, `pd_flight_recorder.h`; `tools/freeplay/`; `docs/plans/free-play.md`; what it found: `docs/research/free-play-findings.md` |
 | Detonator Crossbow (#5), Carom LX (#7, #9; replaced by the Shredder, #45), Chronos (#11), Chameleon (#12), Swap Mine (#20), Longshot (#22), Phantom (#35), Drone (#39), Gemini (#43), Shredder (#45), Charge Dart Rifle (#48), Warden (`pd_riposte.h`), PSG, Arclight MKII (`pd_fence.h`), Scorpion, Pulsar DD-4E (`pd_pulsar.h`), Hydra | custom weapons | own header each; `docs/research/custom-weapons.md`; plans for the last nine. New looks for Chronos, the Chameleon (now the Stalker) and the Phantom: `docs/plans/weapon-visuals.md` |
 | Custom gun models (#8) | Blender to game, loose files, texture slots | `pd_file_override.h`; `docs/research/gun-models.md`, `tools/models/README.md` |
 | Friends release (#13, #23, #26, #42) | private ZIP, updates off, MODS page | `packaging/`; `docs/friends-release*.md` |
@@ -222,6 +224,7 @@ All merged into `dev`. "Bank" = its debug code is in `tools/debug-bank/`.
 - The game's own hit test only sees on-screen players. Off screen, do your own line test + `chr_damage_by_laser`.
 - Combat boost slows the clock for everyone in the match. Don't use it as a "haste" effect.
 - Timers of a slowed or boosted player must use the unscaled frame time (`pd::phantom::g_dt60`).
+- Scratch memory below the game's stack is only safe for a short call. `explosion_create` reads its room list again at its very end, when the deeper calls have written over it: that is how a replaced Drone crashes the other PCs.
 - Damage dealt as weapon 31 (N-Bomb) disarms the victim. Use the custom weapon's own number.
 - A tint is laid over the model (colour + amount), not multiplied. A green beam texture can't be tinted blue: put the colour in the texture.
 - An explosion needs a room; it is drawn in the prop's *first* room. Re-register a moving prop's rooms exactly. Six explosions at once, at most.
@@ -260,7 +263,7 @@ All merged into `dev`. "Bank" = its debug code is in `tools/debug-bank/`.
 
 - **Weapons:** Push Gun (knockback measured, see custom-weapons.md; the open question is which arenas have deadly drops). More weapons built from the parked mechanics. Simulants detonating their Detonator bolts.
 - **Look:** glow on a gun's coloured parts, through N64 display lists as the muzzle flash does. A real muzzle light in the renderer. A strafe animation for simulants.
-- **Bugs known and left:** a Resolution other than 1280x720 crops the picture (upstream bug, wants its own branch). Crates of weapons without ammo are drawn but can't be taken. Simulants stall at Spires' east roof ladder. After losing track, a simulant picks the same target again. A joined PC's Weapons menu shows its own slots, not the host's.
+- **Bugs known and left:** what free play found, and how each was fixed, is in `docs/research/free-play-findings.md`. A Resolution other than 1280x720 crops the picture (upstream bug, wants its own branch). Crates of weapons without ammo are drawn but can't be taken. Simulants stall at Spires' east roof ladder. After losing track, a simulant picks the same target again. A joined PC's Weapons menu shows its own slots, not the host's.
 - **Simulants can get through an Arclight MKII beam** (seen once): cause and what to try in `docs/plans/thunder-fence.md`.
 - **Never tested:** `TODO.md`, section 3. The user wants to do those tests later.
 - **A clip as large as all the ammo a player carries** leaves the PSG, the Arclight MKII and the Scorpion without spares (only when raised in F8). The Pulsar has the fix: `SpareMost` in `pd_pulsar.h`.

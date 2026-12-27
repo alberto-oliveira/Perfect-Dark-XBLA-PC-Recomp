@@ -859,6 +859,20 @@ address = 0x821FF7C8
 name = "PdHookSoloStageSetup"
 registers = ["r3"]
 
+# The same function right after the pads file's load (`bl 0x82197200` at 0x821FF834; r3 = the
+# buffer): the simulants' ways through lifts a solo stage doesn't have are cut.
+[[midasm_hook]]
+address = 0x821FF838
+name = "PdHookSoloStagePads"
+registers = ["r3"]
+
+# gfx_reset (sub_82146F90), before it takes the frame's drawing buffers from the stage's memory (r31 = the
+# sizes for corners and matrices): bigger ones, because a busy match fills the game's own.
+[[midasm_hook]]
+address = 0x82147160
+name = "PdHookDrawingBuffers"
+registers = ["r31"]
+
 # The two arena name lists (sub_8227E590, sub_82281160), before their text lookup:
 # a stage missing from the arena table (offset r10 / r8 past its 17 entries) gets
 # the solo stage's name instead of a bad text id.
@@ -2372,3 +2386,11 @@ address = 0x8221E678
 name = "PdHookDroneReplaceBlast"
 registers = ["r4", "r5", "r11"]
 
+# The throws of the other PCs, taken from their queue (sub_822B2FE0, `bl 0x82170f28` at 0x822B3074:
+# r6 = the thrower's number, r7 = the weapon, r9 = the throw's sync id): a message is sent again
+# after 0.5 s if its receipt got lost, and the same throw then came out twice.
+[[midasm_hook]]
+address = 0x822B3074
+name = "PdHookThrowRepeated"
+registers = ["r6", "r7", "r9"]
+jump_address_on_true = 0x822B3078

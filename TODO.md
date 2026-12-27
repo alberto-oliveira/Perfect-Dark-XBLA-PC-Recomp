@@ -13,18 +13,7 @@ The details stay in the linked docs; this file only says what is left. Claude do
 
 ## 2. Bugs
 
-Found by free play. Causes and how to reproduce them: `docs/research/free-play-findings.md` (comes with PR #60).
-
-- [ ] **Drone: deploying a second one crashes the joined PCs**, every time. The cause is known and a trial fix worked. The one to fix first
-- [ ] Chronos: the shooter's haste is carried into the next match (cause known)
-- [ ] Phantom: a simulant's orb that only one PC sees (cause known)
-- [ ] Phantom: an orb that leaves the arena never ends; with lag, one throw can make two orbs
-- [ ] Swap Mine: a simulant can teleport under the level and fall for ever (cause partly known)
-- [ ] Area 51: simulants get stuck in two or three places
-- [ ] The renderer's memory grows with every match, most of all on Area 51 (cause known; the port's own renderer)
-
-Found earlier.
-
+- [ ] Every message of the game that arrives twice is probably handled twice, hits too. Seen for thrown weapons (fixed: `src/pd_throws.h`), with 5-15% loss; the others were not looked into
 - [ ] Arclight MKII: simulants can get through a beam. Cause and what to try: `docs/plans/thunder-fence.md`, "Open bug"
 - [ ] PSG, Arclight MKII, Scorpion: a clip as large as all the ammo a player carries (only when raised in F8) leaves no spares. The Pulsar has the fix: `SpareMost` in `src/pd_pulsar.h`
 - [ ] Crates of weapons without ammo are drawn but can't be taken

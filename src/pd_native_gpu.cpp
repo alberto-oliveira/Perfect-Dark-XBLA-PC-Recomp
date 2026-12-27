@@ -33,6 +33,7 @@
 #include <bit>
 #include <condition_variable>
 #include <deque>
+#include <map>
 #include <mutex>
 #include <thread>
 #include <cmath>
@@ -40,6 +41,7 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -326,12 +328,35 @@ inline uint64_t class_bytes(uint32_t c) {
   return base + (base / 4) * (c % 4);
 }
 
+// A pool hands out pieces of large buffers (chunks) and takes them back. Neighbouring free pieces
+// are joined, so the space an arena leaves fits the next one's geometry whatever its sizes, and a
+// chunk with nothing in it goes back to the graphics card (one spare is kept). Before, each size had
+// its own list of free pieces: a long evening kept every arena's memory (3 GB after 16 matches).
 struct BufferPool {
   uint64_t chunk = 32ull << 20;
   RenderBufferFlags flags = RenderBufferFlag::NONE;
-  std::vector<std::unique_ptr<RenderBuffer>> chunks;
-  uint64_t bump = UINT64_MAX;  // into chunks.back(); MAX = no chunk yet
-  std::vector<GpuAlloc> free_lists[kSizeClasses];
+  struct Chunk {
+    std::unique_ptr<RenderBuffer> buffer;
+    uint64_t size = 0;
+    std::map<uint64_t, uint64_t> free;               // offset -> size of each free piece
+    std::set<std::pair<uint64_t, uint64_t>> by_size;  // the same as {size, offset}: the smallest that fits
+  };
+  // The oldest first. A piece comes from the oldest chunk with room, so the newer ones, made for a
+  // busy moment, empty out after it.
+  std::vector<std::unique_ptr<Chunk>> chunks;
+  uint32_t empty = 0;       // chunks with nothing in them
+  uint64_t free_bytes = 0;  // of all free pieces
+
+  void add_free(Chunk& c, uint64_t offset, uint64_t size) {
+    c.free[offset] = size;
+    c.by_size.insert({size, offset});
+    free_bytes += size;
+  }
+  void take_free(Chunk& c, std::map<uint64_t, uint64_t>::iterator it) {
+    c.by_size.erase({it->second, it->first});
+    free_bytes -= it->second;
+    c.free.erase(it);
+  }
 };
 
 struct Native {
@@ -686,26 +711,55 @@ GpuAlloc pool_alloc(BufferPool& pool, uint64_t size) {
 GpuAlloc pool_alloc_impl(BufferPool& pool, uint64_t size) {
   uint32_t cls = 0;
   while (cls + 1 < kSizeClasses && class_bytes(cls) < size) ++cls;
-  if (!pool.free_lists[cls].empty()) {
-    const GpuAlloc a = pool.free_lists[cls].back();
-    pool.free_lists[cls].pop_back();
-    return a;
-  }
   const uint64_t bytes = class_bytes(cls);
-  if (bytes > pool.chunk) {  // larger than a chunk: a buffer of its own
-    pool.chunks.insert(pool.chunks.begin(), g.device->createBuffer(RenderBufferDesc::DefaultBuffer(bytes, pool.flags)));
-    return GpuAlloc{pool.chunks.front().get(), 0, cls};
+  BufferPool::Chunk* c = nullptr;
+  for (const auto& chunk : pool.chunks) {
+    if (chunk->by_size.lower_bound({bytes, 0}) == chunk->by_size.end()) continue;
+    c = chunk.get();
+    break;
   }
-  if (pool.bump == UINT64_MAX || pool.bump + bytes > pool.chunk) {
-    pool.chunks.push_back(g.device->createBuffer(RenderBufferDesc::DefaultBuffer(pool.chunk, pool.flags)));
-    pool.bump = 0;
+  if (!c) {  // nothing fits: a new chunk (of its own size for a larger piece)
+    pool.chunks.push_back(std::make_unique<BufferPool::Chunk>());
+    c = pool.chunks.back().get();
+    c->size = std::max(bytes, pool.chunk);
+    c->buffer = g.device->createBuffer(RenderBufferDesc::DefaultBuffer(c->size, pool.flags));
+    pool.add_free(*c, 0, c->size);
+    ++pool.empty;
   }
-  const GpuAlloc a{pool.chunks.back().get(), pool.bump, cls};
-  pool.bump += bytes;
-  return a;
+  const auto [piece, offset] = *c->by_size.lower_bound({bytes, 0});
+  if (piece == c->size) --pool.empty;
+  pool.take_free(*c, c->free.find(offset));
+  if (piece > bytes) pool.add_free(*c, offset + bytes, piece - bytes);
+  return GpuAlloc{c->buffer.get(), offset, cls};
 }
 
-// Back to its pool's free list once no frame in flight can use it.
+// A piece comes back: joined with the free pieces on both sides of it.
+void pool_free(BufferPool& pool, const GpuAlloc& a) {
+  const auto found = std::find_if(pool.chunks.begin(), pool.chunks.end(),
+                                  [&](const auto& chunk) { return chunk->buffer.get() == a.buffer; });
+  if (found == pool.chunks.end()) return;
+  BufferPool::Chunk& c = **found;
+  uint64_t offset = a.offset, size = class_bytes(a.size_class);
+  auto next = c.free.lower_bound(offset);
+  if (next != c.free.end() && next->first == offset + size) {
+    size += next->second;
+    pool.take_free(c, next);
+  }
+  auto before = c.free.lower_bound(offset);
+  if (before != c.free.begin() && (--before)->first + before->second == offset) {
+    offset = before->first;
+    size += before->second;
+    pool.take_free(c, before);
+  }
+  if (size == c.size && (pool.empty > 0 || c.size > pool.chunk)) {
+    pool.chunks.erase(found);  // empty, and there is a spare already
+    return;
+  }
+  pool.add_free(c, offset, size);
+  if (size == c.size) ++pool.empty;
+}
+
+// Back to its pool (pool_free) once no frame in flight can use it.
 void retire(BufferPool& pool, GpuAlloc& a) {
   if (!a) return;
   g.retired.push_back({g.frames, &pool, a});
@@ -3894,7 +3948,7 @@ void present_frame() {
   });
   std::erase_if(g.retired, [](const auto& r) {
     if (r.frame + kFrames > g.frames) return false;
-    r.pool->free_lists[r.alloc.size_class].push_back(r.alloc);
+    pool_free(*r.pool, r.alloc);
     return true;
   });
   if ((g.frames % 600) == 0)
@@ -3913,10 +3967,9 @@ void present_frame() {
   g.pipe_ms = g.tex_ms = 0; g.pipe_n = g.tex_n = 0; g.tex_requests = 0;
   if ((g.frames % 600) == 599) {
     auto used = [](const BufferPool& p) {
-      uint64_t free_bytes = 0;
-      for (uint32_t c = 0; c < kSizeClasses; ++c) free_bytes += p.free_lists[c].size() * class_bytes(c);
-      return fmt::format("{} chunks, {:.1f} MB free-listed, {:.1f} MB bump left", p.chunks.size(), free_bytes / 1048576.0,
-                         p.bump == UINT64_MAX ? 0.0 : (p.chunk - std::min(p.bump, p.chunk)) / 1048576.0);
+      size_t pieces = 0;
+      for (const auto& chunk : p.chunks) pieces += chunk->free.size();
+      return fmt::format("{} chunks, {:.1f} MB free in {} pieces", p.chunks.size(), p.free_bytes / 1048576.0, pieces);
     };
     REXKRNL_INFO("PDNATIVE pools: vertex {} ({} entries); index {} ({} entries); constants {:.1f} MB last frame",
                  used(g.vertex_pool), g.vertex_cache.size(), used(g.index_pool), g.index_cache.size(), g.const_used / 1048576.0);
