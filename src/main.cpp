@@ -3366,6 +3366,9 @@ void PdSlowTick(uint8_t* base) {
     std::fill(std::begin(slow::g_marked60), std::end(slow::g_marked60), 0.0f);
     std::fill(std::begin(slow::g_bot_marked60), std::end(slow::g_bot_marked60), 0.0f);
     for (auto& b : slow::g_bots) b = {};
+    slow::g_haste60 = 0.0f;  // and no stolen time or shield is carried into the next match
+    slow::g_shield_due = false;
+    slow::g_hud_haste = 0.0f;
     slow::g_aim_factor = 1.0f;
     slow::g_hud_seconds = 0.0f;
     return;
