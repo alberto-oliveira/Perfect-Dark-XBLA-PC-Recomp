@@ -2433,8 +2433,14 @@ jump_address_on_true = 0x822B3078
 # The name tags (sub_820C0DB0) and the simulants (sub_820C46C0, sub_82118508) all ask here.
 [[midasm_hook]]
 address = 0x821184E8
-name = "PdHookProbeSees"
+name = "PdHookSees"
 registers = ["r27", "r29", "r31"]
+
+# The player's tick has found what the crosshair is on (player + 5708; r11 = the player): gas can hide it.
+[[midasm_hook]]
+address = 0x8218B460
+name = "PdHookAimedAt"
+registers = ["r11"]
 
 # bot_tick_unpaused, `bl chr_set_hand_firing`: r3 = the simulant, r4 = the hand, r5 = firing.
 [[midasm_hook]]

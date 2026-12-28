@@ -139,6 +139,9 @@ double PdPhantomDamage(uint8_t* base, uint32_t chr, uint32_t gset, uint32_t atta
 bool PdGeminiStops(const uint8_t* base, int attacker, int victim);
 uint32_t PdDartTrigger(uint8_t* base, uint32_t trigger);
 uint32_t PdProbeTrigger(const uint8_t* base, uint32_t trigger);  // TEMP_PROBE, and the next two
+void PdGasSees(const uint8_t* base, uint32_t viewer, uint32_t target, uint32_t& seen);
+uint32_t PdGasGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
+void PdGasAimed(uint8_t* base, uint32_t player);
 void PdProbeSees(const uint8_t* base, uint32_t viewer, uint32_t target, uint32_t& seen);
 void PdProbeBotFiring(const uint8_t* base, uint32_t chr, uint32_t& firing);
 uint32_t PdRiposteTrigger(uint8_t* base, uint32_t trigger);
@@ -1494,6 +1497,7 @@ void PdHookRenderOnGun(PPCRegister& r3) {
   r3.u64 = PdPulsarGunRender(HookContext(), HookBase(), r3.u32);
   r3.u64 = PdHydraGunRender(HookContext(), HookBase(), r3.u32);
   r3.u64 = PdDroneGunRender(HookContext(), HookBase(), r3.u32);
+  r3.u64 = PdGasGunRender(HookContext(), HookBase(), r3.u32);
 }
 
 // chr_damage's entry (sub_82128200; r3 chr, f1 damage, r6 gset, r7 the attacker's prop):
@@ -2329,9 +2333,14 @@ void PdHookDoorSlide(PPCRegister& r31) { PdDoorSlide(HookBase(), r31.u32); }
 // lv_init's sky setup storing the stage's skybox (0x8223AFC8): custom maps borrow one.
 void PdHookMapSky(PPCRegister& r3) { r3.u64 = PdMapSky(HookContext(), HookBase(), r3.u32); }
 
+// What the player aims at, once the game has found it (pd_gas.h).
+void PdHookAimedAt(PPCRegister& r11) { PdGasAimed(HookBase(), r11.u32); }
+
 // ---- TEMP_PROBE (pd_weapon_probes.h) --------------------------------------------------------
-void PdHookProbeSees(PPCRegister& r27, PPCRegister& r29, PPCRegister& r31) {
+// (stays: the gas weapon hides people with it)
+void PdHookSees(PPCRegister& r27, PPCRegister& r29, PPCRegister& r31) {
   uint32_t seen = r27.u32;
+  PdGasSees(HookBase(), r31.u32, r29.u32, seen);
   PdProbeSees(HookBase(), r31.u32, r29.u32, seen);
   r27.u64 = seen;
 }

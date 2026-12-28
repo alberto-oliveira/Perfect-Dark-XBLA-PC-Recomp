@@ -329,6 +329,20 @@ gun file_02BB.bin
 gun tex_0D94.bin
 gun tex_0D94.hdr
 
+# The gas weapon: made from scratch, with its gas, its mine's skin and its fire (make_gas.py)
+gun file_02BC.bin
+gun file_02BD.bin
+gun file_02BE.bin
+gun file_02BF.bin
+gun tex_0D9D.bin
+gun tex_0D9D.hdr
+gun tex_0DA6.bin
+gun tex_0DA6.hdr
+gun tex_0DA7.bin
+gun tex_0DA7.hdr
+gun tex_0DA8.bin
+gun tex_0DA8.hdr
+
 # Custom maps: they take free stage slots in folder order, so keep this order.
 map atrium
 map spires

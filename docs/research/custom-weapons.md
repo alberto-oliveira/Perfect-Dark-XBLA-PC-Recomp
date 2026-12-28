@@ -1464,6 +1464,21 @@ Plan: docs/plans/hydra.md. Weapon 0x4D on the DY357's rules, with the Callisto's
 | Small raised details in a bake | The bake looks from 0.3 above the game's mesh: a detail higher than that comes out black in the middle (eyes, pores). Keep them under 0.22. |
 | Many effects at once | The frame's drawing buffers can run full, and the game doesn't check: about 64 beams crashed it. `ShredDrawQuads` now leaves out what doesn't fit (`DrawRoomFor`; one `[draw] no room left` line in the log). |
 
+## The gas weapon (branch gas-weapon, 2026-12-28)
+
+Plan: docs/plans/gas.md. Weapon 0x39 (the Door Decoder's number, used only in solo missions) on the DY357's rules,
+with the SuperDragon's body, both its ammos and both its reloads.
+
+| Question | Answer |
+|---|---|
+| Two ammos on a custom weapon | They work: copy both of the SuperDragon's `ammodef`s (weapondef + 0x1C and + 0x20) under other types. A hand holds the loaded rounds of each at + 544 and + 548. The game itself plays each one's reload. A pickup gives only the first: the second is added where the SuperDragon's is, at 0x8221D020 (`PdGasPickedUp`). |
+| Which reload is which | Rounds: the hand brings part 0x28 (joint 42) to the rear well, part 0x2A (joint 39). Launcher: part 0x29 (joint 41) to the front one, part 0x2B (joint 40). In rest 0x2A and 0x2B show. |
+| Swapping the two functions of a gun | Its two scripts for the change (weapondef + 0x0C and + 0x10) have to swap too. |
+| The SuperDragon's files | First person lo 0x4C1 with mesh 0x9E2, third person 0x354 with 0x82C. Joint 33 is the body; the hands close round z 24 to 32 (grip) and z 65 to 72 (front grip), in the mesh's units. |
+| Hiding people | `chr_has_los_to_chr` answers at 0x821184E8 (r31 looks at r29, r27 = seen): asked for each name tag and by the simulants. The crosshair asks someone else: player + 5708 is whom it is on, ready at 0x8218B460. |
+| Pictures that face the camera, next to a wall | The wall cuts them in a straight line. Each puff is moved away from what is close to it and made as small as the place asks. |
+| Model numbers | 0x1B7 is taken by it; 0x1A1 looked free but is the Chronos's. |
+
 ## Last looks: the Demolition Bow, the Swap Mine, the Drone, the Longshot (branch last-looks, 2026-12-27)
 
 Plan: docs/plans/last-looks.md. Models from scratch for the four that still looked like the game's guns

@@ -1,0 +1,71 @@
+# Scenario "gas-poison" (hiding, crosshair, blinding, poison; src/pd_gas.h): 3 copies + 1 simulant, Felicity.
+#   (1) no gas: the host sees client 1's name tag, shot tag-seen. (2) client 2's gas between them: tag-hidden, and
+#   "[gas] 0 doesn't see .."; (3) in the gas but nearer than 150: tag-near.
+#   (4) the host's gas round the host and client 1: only client 1 "breathes" (its own log), the host's health stays.
+#   (The simulant is there for "0 doesn't see 8"; how gas blinds it is scenario gas-blind.)
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+cvar pd_temp_gas_log true
+cvar pd_temp_gas_hold true
+cvar pd_temp_botjam true
+cvar pd_gas_most 1
+cvar pd_gas_radius 170
+cvar pd_gas_near 100
+cvar pd_gas_poison 0
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 3000
+give 2
+equip 2
+tp -1225 -20 -1035 270
+signal inmatch
+waitsignal placed {clients} 60
+wait 1500
+log gas-poison: (1) no gas
+face Zqclient 0
+wait 700
+shot tag-seen
+log gas-poison: (2) gas between them
+signal between
+wait 3500
+face Zqclient 0
+wait 700
+shot tag-hidden
+log gas-poison: (3) near, inside
+cvar pd_gas_radius 200
+cvar pd_gas_near 150
+wait 800
+signal large
+wait 3500
+tp near Zqclient 120
+wait 300
+face Zqclient 0
+wait 500
+shot tag-near
+tp -1225 -20 -1035 270
+signal thin
+wait 1500
+log gas-poison: (4) the host's gas, poison 1
+cvar pd_gas_poison 1
+cvar pd_gas_radius 350
+wait 800
+cvar pd_temp_gas_at -1200,-90,-1035
+wait 7000
+pos poisoned
+signal done
+log gas-poison: END

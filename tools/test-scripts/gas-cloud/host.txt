@@ -1,0 +1,95 @@
+# Scenario "gas-cloud" (the cloud: src/pd_gas.h, PdGasRender): 2 copies, no simulants, Felicity. Clouds never end
+# (pd_temp_gas_hold); a new one replaces the last until part 6. Needs -ExtraArgs pd_file_override.
+#   (1) the corridor of room 15, small, from outside; (2) the same at 350, from outside, its edge and inside;
+#   (3) thrown at a ceiling; (4) thrown at a door, which then opens: the mine must fall on ("moves");
+#   (5) in the hall next to a wall, 350 and 700; (6) four clouds, the camera in one: the "frames" lines.
+cvar pd_temp_gas_log true
+cvar pd_temp_gas_hold true
+cvar pd_gas_most 1
+cvar pd_gas_clip 12
+cvar pd_gas_max_ammo 24
+cvar pd_gas_radius 150
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4000
+signal inmatch
+waitsignal placed {clients} 60
+give 0x39
+equip 0x39
+tp -1500 -20 -1035 270
+wait 2500
+log gas-cloud: (1) small
+shot cloud-none
+cvar pd_temp_gas_at -1163,-90,-1035
+wait 3500
+shot cloud-small
+log gas-cloud: (2) 350
+cvar pd_gas_radius 350
+wait 800
+cvar pd_temp_gas_at -1000,-90,-1035
+wait 6000
+shot cloud-corridor
+signal corridor
+tp -1300 -20 -1035 270
+wait 700
+shot cloud-edge
+tp -1050 -20 -1035 270
+wait 700
+shot cloud-inside
+log gas-cloud: (3) a ceiling
+tp -260 -700 60 90
+wait 700
+look 90 75
+wait 400
+trig 0 255 100
+wait 5000
+tp -110 -700 115 90
+look 90 10
+wait 700
+shot cloud-ceiling
+log gas-cloud: (4) a door
+cvar pd_gas_opens 12
+tp -260 -700 115 270
+wait 700
+trig 0 255 100
+wait 2000
+shot mine-door
+tp -110 -700 115 270      # near enough to open it
+wait 700
+btn a
+tp -260 -700 115 270
+wait 1500
+shot mine-door-open
+wait 9000
+cvar pd_gas_opens 0.5
+log gas-cloud: (5) a wall in the hall
+tp -260 -700 60 90
+wait 500
+cvar pd_temp_gas_at -400,-720,60
+wait 5000
+shot cloud-hall
+cvar pd_gas_radius 700
+wait 500
+cvar pd_temp_gas_at -400,-720,61
+wait 5000
+shot cloud-hall-large
+log gas-cloud: (6) four clouds
+cvar pd_gas_radius 350
+cvar pd_gas_most 4
+wait 500
+cvar pd_temp_gas_at -400,-720,0
+wait 300
+cvar pd_temp_gas_at -300,-720,150
+wait 300
+cvar pd_temp_gas_at -500,-720,60
+wait 5000
+shot cloud-four
+tp -380 -700 60 90
+wait 4000
+shot cloud-four-inside
+signal done
+wait 1000
+log gas-cloud: END

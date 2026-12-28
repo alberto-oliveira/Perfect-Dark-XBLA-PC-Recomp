@@ -306,13 +306,24 @@ inline Puff MakePuff(const Mine& m, int i, Wall wall) {
     p.way.push_back(at);
     dir = ricochet::Reflect(dir, normal);
   }
-  // As big as the place allows: a ball reaching through a wall would be seen, and felt, on its other side.
+  // Away from what is close to it, so that no surface cuts through its thick middle; and as big as the place
+  // then allows, for a ball that reaches through a wall would be seen, and felt, on its other side.
+  const Vec axes[3] = {{1, 0, 0}, {0, 0, 1}, {0, 1, 0}};
   float room = size;
-  const Vec ways[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}, {0, 1, 0}, {0, -1, 0}};
-  for (int k = 0; k < 4; ++k) {  // (floors and ceilings hide what is behind them well enough)
-    Vec hit, normal;
-    if (wall(at, at + ways[k] * room, &hit, &normal)) room = std::min(room, ricochet::Length(hit - at) + 12.0f);
+  for (int k = 0; k < 3; ++k) {
+    const auto free = [&](Vec way) {
+      Vec hit, normal;
+      return wall(at, at + way * size, &hit, &normal) ? ricochet::Length(hit - at) : size;
+    };
+    const float ahead = free(axes[k]), behind = free(axes[k] * -1.0f), want = size * 0.6f;
+    float shift = 0.0f;
+    if (ahead < want) shift = -std::min(want - ahead, std::max(0.0f, (behind - ahead) * 0.5f));
+    if (behind < want) shift = std::min(want - behind, std::max(0.0f, (ahead - behind) * 0.5f));
+    at = at + axes[k] * shift;
+    room = std::min(room, std::min(ahead - shift, behind + shift) * 1.15f);
   }
+  p.length += ricochet::Length(at - p.way.back());
+  p.way.push_back(at);
   p.size = std::clamp(room, kSmallest, size);
   return p;
 }
@@ -481,6 +492,12 @@ inline bool BlastLights() { return g_rules.lights != kOwnOnly; }
 // ---- How it looks ----------------------------------------------------------------------------------------
 constexpr uint32_t kTexGun = 0xD9D, kTexPuff = 0xDA6, kTexMine = 0xDA7, kTexFire = 0xDA8;  // tools/models/make_gas.py
 constexpr uint32_t kGreen = 0x86D93A, kLamp = 0x7CFF3C;
+// The gun's canister (tools/models/blender/gas_model.py): its glass goes from kCanLow to kCanHigh, in the mesh's
+// units. Joint 40 is the launcher's magazine; part 0x2B shows it, 0x29 the one in the hand during a reload. The gas
+// in it is on joint 38, which the SuperDragon doesn't use.
+constexpr uint32_t kCanJoint = 40, kGasJoint = 38, kCanPart = 0x2B, kSpareCanPart = 0x29;
+constexpr float kCanLow = -8.6f, kCanHigh = 1.6f, kCanAxis = 56.7f;
+constexpr Vec kCanOrigin{0.0f, -1.567f, 55.248f};
 constexpr float kPuffAlpha = 0.62f, kHazeAlpha = 0.55f;
 // Sounds of the game's.
 constexpr uint16_t kSoundThrow = 0x80A9;  // a throw
