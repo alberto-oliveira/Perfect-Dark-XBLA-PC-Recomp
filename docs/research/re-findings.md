@@ -67,7 +67,7 @@ How to read it:
 
 ## Weapons and custom weapons (2026-11-13..22, detonator crossbow mod; code in src/pd_custom_weapons.h, hooks in perfect_dark_config.toml "Custom weapons")
 
-- g_Weapons 0x825D32C0: exactly 0x5E u32 weapondef pointers (0x00-0x5D), other data right after (cannot grow; ~40 functions hold its address). weapon_find_by_id = sub_82185A10; gset_get_weapondef bounds-checks by the table size. weapondef = N64 struct (0x50 bytes): +0 u16 hi file, +2 lo file (crossbow 0x38D/0x4BA, remote mine 0x393), +0x14 functions[0], +0x18 functions[1], +0x1C/+0x20 ammo, +0x24 aim settings, +0x44 shortname, +0x46 name (text ids), +0x4C flags.
+- g_Weapons 0x825D32C0: exactly 0x5E u32 weapondef pointers (0x00-0x5D), other data right after (cannot grow in place; 38 functions hold its address, so a copy elsewhere is possible: docs/research/next-weapons.md, 7). weapon_find_by_id = sub_82185A10; gset_get_weapondef bounds-checks by the table size. weapondef = N64 struct (0x50 bytes): +0 u16 hi file, +2 lo file (crossbow 0x38D/0x4BA, remote mine 0x393), +0x14 functions[0], +0x18 functions[1], +0x1C/+0x20 ammo, +0x24 aim settings, +0x44 shortname, +0x46 name (text ids), +0x4C flags.
 - Crossbow def 0x825D1660 (func0 0x825D15E0 the 1-damage dizzy bolt, type 0x201; func1 0x825D1568 the lethal bolt; names 0x4C21); remote mine def 0x825D0F98 (Detonate funcdef 0x825D0F60).
 - Free numbers in MP: 0x51 Hammer, 0x52 Screwdriver (and 0x5B/0x5C) point at the empty placeholder 0x825CE510 (names 0x4C00); solo-only items 0x2D-0x50 (keycards 0x45-0x4C share text 0x4CE4).
 - Weapon objects keep their weapon number at obj+92 (+0x5C).
