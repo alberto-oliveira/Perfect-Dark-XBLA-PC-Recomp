@@ -114,3 +114,13 @@ Passes when:
 4. Sever: does it feel rewarding, and is 2 the right damage? Try hit + Sever in a duel.
 5. HUD line: enough to follow, without getting in the way?
 6. As someone bound by another player: do you understand what is happening to you?
+
+## Results before the hands-on (2026-12-28)
+
+- **Was it the cord?** Yes: the same stress match with and without it gave 50 against 60 fps with two bonds, 39 against 60 with three.
+- **Stress match now:** median 60 fps with up to four bonds out, the slowest 5% also at 60.
+- **With lag** (60 ms, 4% loss, 6 simulants, three matches): all 67 bond events the same on the three PCs. Nothing was left over in a next match, and nothing crashed.
+- **Two bugs found and fixed on the way:**
+  - A player who left the match kept their bond until its time ran out, because their body stays on the other PCs. Each bound player now sends a sign of life every second; 5 s of silence ends the bond.
+  - With lag, an older bond's message could arrive after a newer one's and replace it. Older ones are now ignored, and a message that overtakes its bond's own waits for it.
+- **Different from the plan:** the body tint is gone (it was so weak that nobody could have seen it), Sever's shock takes 0.4 s instead of 0.6, and the Detonate press (E+R, pad A+B) severs too.

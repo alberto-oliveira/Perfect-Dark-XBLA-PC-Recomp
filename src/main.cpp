@@ -9498,8 +9498,7 @@ void PdGeminiHandle(PPCContext& ctx, uint8_t* base, const pd::gemini::Message& m
   namespace gm = pd::gemini;
   const std::string me = PdGeminiName(base, 0);
   if (m.kind == gm::kBond) {
-    const auto last = gm::g_last_bond.find(m.owner);
-    if (last != gm::g_last_bond.end() && last->second == m.bond) return;  // the message came twice
+    if (!gm::Newer(m.owner, m.bond)) return;  // it came twice, or after a later one
     gm::g_last_bond[m.owner] = m.bond;
     gm::Bond& bond = gm::g_bonds[m.owner];  // the owner's bond before it, if any, is gone
     bond = {};
@@ -9513,6 +9512,11 @@ void PdGeminiHandle(PPCContext& ctx, uint8_t* base, const pd::gemini::Message& m
       PdGeminiSoundAt(ctx, base, gm::kSoundBind, who);
     }
     REXLOG_INFO("[gemini] {} binds {} and {} for {:.1f} s", m.owner, m.a, m.b, m.value);
+    return;
+  }
+  if (m.kind != gm::kHere && gm::Newer(m.owner, m.bond)) {  // it overtook its bond's own message: again next frame
+    gm::Message later = m;
+    if ((later.waited60 += pd::phantom::g_dt60) < gm::kWaitMost60) gm::g_inbox.push_back(std::move(later));
     return;
   }
   const auto it = gm::g_bonds.find(m.owner);

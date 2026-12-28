@@ -240,6 +240,11 @@ inline float g_here60 = 0.0f;                           // since this PC's playe
 
 inline std::map<std::string, Bond> g_bonds;             // by owner, the same on every PC
 inline std::map<std::string, uint16_t> g_last_bond;     // by owner: the last one heard of
+// With lag, messages overtake each other: is this bond later than all of its owner's heard of so far?
+inline bool Newer(const std::string& owner, uint16_t id) {
+  const auto last = g_last_bond.find(owner);
+  return last == g_last_bond.end() || int16_t(uint16_t(id - last->second)) > 0;  // (the count may wrap round)
+}
 
 inline Bond* BondOf(const std::string& who) {
   for (auto& [owner, bond] : g_bonds) {
@@ -393,6 +398,7 @@ struct Message {
                           // Here: a = whose sign of life
   uint16_t number = 0;    // Echo, Leech: its number, counted by the PC that runs `a`. End: why
   float value = 0.0f;     // Bond: seconds. Echo: the damage. Leech: the shield
+  float waited60 = 0.0f;  // (not sent) here before its bond's own message: for how long
 };
 
 inline std::vector<uint8_t> Encode(const Message& m) {
@@ -414,6 +420,7 @@ inline bool Decode(const std::vector<uint8_t>& in, Message* m) {
   return netmsg::GetName(in, &at, &m->owner) && netmsg::GetName(in, &at, &m->a) && netmsg::GetName(in, &at, &m->b);
 }
 
+constexpr float kWaitMost60 = 120.0f;  // Message::waited60
 inline std::vector<Message> g_inbox;  // received, waiting for this frame's PdGeminiTick
 
 }  // namespace pd::gemini
