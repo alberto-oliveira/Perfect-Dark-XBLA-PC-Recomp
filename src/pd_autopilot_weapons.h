@@ -70,8 +70,9 @@ inline const std::vector<Playbook> kPlaybooks = {
         {"thermal", kSecond, kTarget, {{0.7f, 1.3f, kAim}, {0.1f, 0.2f, kAim | kFire}, {0.4f, 0.8f, kAim}}},
         {"hip", kAny, kTarget, {{0.1f, 0.2f, kFire}, {0.8f, 1.2f}}}}},
     {0x47, false, {  // Gemini
-        {"bind", kFirst, kOther, {{0.3f, 0.8f, kFire}, {0.3f, 0.6f}}},
-        {"self-bind", kSecond, kTarget, {{0.3f, 0.8f, kFire}, {0.5f, 1.5f}}}}},
+        {"tie", kAny, kTarget, {{0.1f, 0.2f, kFire}, {0.6f, 1.2f}}},
+        {"bind another", kAny, kOther, {{0.1f, 0.2f, kFire}, {0.6f, 1.2f}}},
+        {"sever", kAny, kAnyone, {{0.3f, 0.6f, kPress}}}}},
     {0x4C, false, {  // Scorpion
         {"seekers", kFirst, kTarget, {{0.6f, 0.9f}, {0.1f, 0.2f, kFire}, {1.5f, 2.5f}}},
         {"guided", kSecond, kTarget, {{0.1f, 0.2f, kFire}, {2.0f, 3.5f}}}}},

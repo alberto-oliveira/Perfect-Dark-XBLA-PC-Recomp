@@ -6,7 +6,7 @@ signal ready-{copy}
 waitmenu none 120
 wait 5000
 give 2                       # Falcon 2
-give 7                       # Phoenix
+give 0x0A                    # CMP150
 give 0x18                    # Rocket Launcher
 give 0x47                    # Gemini
 equip 0x47

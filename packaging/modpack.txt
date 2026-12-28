@@ -234,8 +234,7 @@ gun tex_0D19.hdr
 gun tex_0D1C.bin
 gun tex_0D1C.hdr
 
-# Gemini: made from scratch (make_gemini.py). Switched off since mods.6 (kSwitchedOff in
-# src/pd_custom_weapons.h), but its files stay: every PC's weapon table is the same
+# Gemini: made from scratch (make_gemini.py)
 gun file_029B.bin
 gun file_029C.bin
 gun file_029D.bin

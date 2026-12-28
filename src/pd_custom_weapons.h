@@ -281,7 +281,7 @@ constexpr uint16_t kBotSecondaryGoal = 0x4000;
 // Simulants use only the primary of these: the Detonator's Detonate, the Chameleon's
 // Sonar Pulse (user's decision, 2026-11-30), the Swap Mine's Teleport (the host
 // teleports simulants itself: main.cpp PdSwapBotsTick), the sniper's Thermal Visor
-// (a view for players) and Gemini's Self-Bind are player-only. The Charge Dart Rifle's Shock
+// (a view for players) and Gemini's Sever are player-only. The Charge Dart Rifle's Shock
 // Coil starts from a primary shot (main.cpp PdDartBotShot); the Riposte's barrier is raised when a
 // simulant is hit (PdRiposteBotHit).
 inline bool BotPrimaryOnly(uint32_t number) {

@@ -5615,7 +5615,7 @@ class PerfectDarkApp : public rex::ReXApp {
       uint16_t tid;
       const char* name;
     } kGeminiTexts[] = {{pd::gemini::kTextBind, pd::gemini::kBindName},
-                        {pd::gemini::kTextSelf, pd::gemini::kSelfName},
+                        {pd::gemini::kTextSever, pd::gemini::kSeverName},
                         {pd::gemini::kTextCells, pd::gemini::kCellsName}};
     for (const auto& t : kGeminiTexts) {
       const bool ok = OverrideText(mem, t.tid, (std::string(t.name) + "\n").c_str());
@@ -7718,11 +7718,10 @@ class PerfectDarkApp : public rex::ReXApp {
                   broken > 0.0f ? IM_COL32(235, 90, 75, int(240 * std::min(1.0f, broken * 2.0f))) : IM_COL32(255, 255, 255, int(240 * std::min(1.0f, perfect * 2.0f))), text);
   }
 
-  // Gemini's HUD (pd_gemini.h): one box near the top of the picture.
-  //   - A bound player: "BOUND TO <name>  12 s", and a bar that fills as the two get farther
-  //     apart: full, the bond snaps (it turns pale as it gets close).
-  //   - The bond's owner: "<name>  =  <name>  12 s"; after Bind's first hit "<name>  =  ?  9 s".
-  //   - Under it, for a moment: "THE BOND SNAPPED", "ALREADY BOUND".
+  // Gemini's HUD (pd_gemini.h): one line by the ammo, where the charged guns have their text: "Hit an
+  // enemy", "Tied to <name> 41s - hit another", "<name> = <name> 41s"; "Bound to <name> 20s" for a
+  // player bound by somebody else, a row higher, as their own gun may use that place. It blinks when
+  // the bond is about to snap. For a moment instead of it: "Bond snapped", "Already bound" and so on.
   static void DrawGemini() {
     namespace gm = pd::gemini;
     gm::Hud hud;
@@ -7734,14 +7733,10 @@ class PerfectDarkApp : public rex::ReXApp {
       if (gm::g_hud_note60 > 0.0f) note = gm::g_hud_note;
       flash = gm::g_hud_flash;
     }
-    if (hud.text.empty() && note.empty() && flash <= 0.0f) return;
-    ImGuiIO& io = ImGui::GetIO();
-    const PictureRect pic = PicturePixels(io);
+    if (hud.words.empty() && note.empty() && flash <= 0.0f) return;
+    const PictureRect pic = PicturePixels(ImGui::GetIO());
     const float scale = pic.h / 720.0f;
-    ImFont* font = ImGui::GetFont();
     ImDrawList* draw = ImGui::GetForegroundDrawList();
-    const ImU32 amber = IM_COL32(255, 170, 50, 240), cyan = IM_COL32(70, 205, 255, 240);
-    const ImU32 pale = IM_COL32(245, 238, 250, 255), dusk = IM_COL32(26, 16, 32, 190);
     if (flash > 0.0f) {  // an echo or a shock hit this player: the edges light up, amber and cyan
       const int alpha = int(150.0f * std::min(1.0f, flash));
       const float reach = pic.w * 0.22f;
@@ -7751,38 +7746,25 @@ class PerfectDarkApp : public rex::ReXApp {
       draw->AddRectFilledMultiColor(ImVec2(pic.x + pic.w - reach, pic.y), ImVec2(pic.x + pic.w, pic.y + pic.h), right0,
                                     right, right, right0);
     }
-    // Below the Chronos and Phantom boxes' line (90), so they can show at the same time.
-    float y = pic.y + 134.0f * scale;
-    const auto box = [&](const std::string& text, float size, float stretch) {
+    // The game hides its ammo while a menu is open: so does this.
+    PerfectDarkApp* app = current_instance_;
+    if (!app || !app->runtime() || !app->runtime()->memory() || MenuFindDialog(app->runtime()->memory())) return;
+    if (!note.empty()) hud.words = {{note, 0xFFFFFF}};
+    else if (hud.close && std::fmod(ImGui::GetTime(), 0.4) < 0.15) return;
+    ImFont* font = ImGui::GetFont();
+    const float size = 16.0f * scale, shade = std::max(1.0f, scale);
+    float width = 0.0f, high = 0.0f;
+    for (const auto& [text, rgb] : hud.words) {
       const ImVec2 extent = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text.c_str());
-      const ImVec2 pad(14.0f * scale, 6.0f * scale);
-      const float bar = stretch >= 0.0f ? 7.0f * scale : 0.0f;
-      const ImVec2 min(pic.x + (pic.w - extent.x) * 0.5f - pad.x, y);
-      const ImVec2 max(min.x + extent.x + pad.x * 2.0f, min.y + extent.y + pad.y * 2.0f + bar);
-      const float mid = (min.x + max.x) * 0.5f;
-      draw->AddRectFilled(min, max, dusk, 4.0f * scale);
-      // The border's two halves: the bond's two colours.
-      draw->PushClipRect(ImVec2(min.x - 4, min.y - 4), ImVec2(mid, max.y + 4));
-      draw->AddRect(min, max, amber, 4.0f * scale, 0, 2.0f * scale);
-      draw->PopClipRect();
-      draw->PushClipRect(ImVec2(mid, min.y - 4), ImVec2(max.x + 4, max.y + 4));
-      draw->AddRect(min, max, cyan, 4.0f * scale, 0, 2.0f * scale);
-      draw->PopClipRect();
-      draw->AddText(font, size, ImVec2(min.x + pad.x, min.y + pad.y), pale, text.c_str());
-      if (bar > 0.0f) {  // the stretch: from the middle to both ends
-        const float half = (max.x - min.x) * 0.5f - pad.x, reach = half * stretch;
-        const float top = max.y - pad.y * 0.5f - 4.0f * scale;
-        const bool close = stretch > 0.8f;
-        draw->AddRectFilled(ImVec2(mid - reach, top), ImVec2(mid, top + 4.0f * scale), close ? pale : amber);
-        draw->AddRectFilled(ImVec2(mid, top), ImVec2(mid + reach, top + 4.0f * scale), close ? pale : cyan);
-      }
-      y = max.y + 6.0f * scale;
-    };
-    if (!hud.text.empty()) {
-      box(hud.text + "   " + std::to_string(int(std::ceil(hud.seconds))) + " s", (hud.danger ? 24.0f : 18.0f) * scale, hud.stretch);
-      if (!hud.detail.empty()) box(hud.detail, 15.0f * scale, -1.0f);
+      width += extent.x;
+      high = std::max(high, extent.y);
     }
-    if (!note.empty()) box(note, 18.0f * scale, -1.0f);
+    ImVec2 at(pic.x + pic.w * (1173.0f / 1280.0f) - width, pic.y + 634.0f * scale - high * (hud.holds ? 1.0f : 2.2f));  // as DrawChargeText
+    for (const auto& [text, rgb] : hud.words) {
+      draw->AddText(font, size, ImVec2(at.x + shade, at.y + shade), IM_COL32(0, 0, 0, 220), text.c_str());
+      draw->AddText(font, size, at, IM_COL32(rgb >> 16 & 0xFF, rgb >> 8 & 0xFF, rgb & 0xFF, 255), text.c_str());
+      at.x += font->CalcTextSizeA(size, FLT_MAX, 0.0f, text.c_str()).x;
+    }
   }
 
   static void DrawPhantom() {

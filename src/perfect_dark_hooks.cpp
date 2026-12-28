@@ -141,6 +141,8 @@ uint32_t PdRiposteTrigger(uint8_t* base, uint32_t trigger);
 uint32_t PdPsgTrigger(uint8_t* base, uint32_t trigger);
 int32_t PdPsgBotInterval(const uint8_t* base, int32_t recoil);
 bool PdPsgPress(const uint8_t* base, uint32_t player);
+bool PdGeminiPress(const uint8_t* base, uint32_t player);
+void PdGeminiFunctionButton(uint8_t* base, uint32_t player);
 uint32_t PdFenceTrigger(uint8_t* base, uint32_t trigger);
 uint32_t PdScorpTrigger(uint8_t* base, uint32_t trigger);
 bool PdFencePress(const uint8_t* base, uint32_t player);
@@ -1138,7 +1140,7 @@ void PdHookCustomAsLeftWeapon(PPCRegister& weapon) {
 // as 34 there, so the Detonator Crossbow detonates with E+R, in either function.
 void PdHookCustomDetonateShortcut(PPCRegister& r10) {
   const pd::custom::Weapon* w = pd::custom::Find(uint8_t(r10.u32));
-  if (w && (w->secondary == pd::custom::kFuncMineDetonate || w->number == pd::psg::kWeapon || w->number == pd::fence::kWeapon)) r10.u64 = 34;  // (PdPsgPress, PdFencePress)
+  if (w && (w->secondary == pd::custom::kFuncMineDetonate || w->number == pd::psg::kWeapon || w->number == pd::fence::kWeapon || w->number == pd::gemini::kWeapon)) r10.u64 = 34;  // (PdPsgPress, PdFencePress, PdGeminiPress)
 }
 
 // bgun_tick_hand (sub_82174EC8; r14 = the hand number) right after it read the
@@ -1290,13 +1292,7 @@ void PdHookCustomObjectColour(PPCRegister& r3, PPCRegister& r4) {
   const uint32_t prop = r3.u32;
   if (!prop) return;
   uint32_t tint, strength;
-  const auto bound = base[prop] == 6 || base[prop] == 3  // a player or a simulant, bound or marked by Gemini
-                         ? pd::gemini::g_tints.find(pd::custom::LoadU32(base, prop + 4))
-                         : pd::gemini::g_tints.end();
-  if (bound != pd::gemini::g_tints.end()) {
-    tint = bound->second.colour;
-    strength = bound->second.strength;
-  } else if (base[prop] == 6) {  // prop type 6 = a player: the chr renderer calls this too
+  if (base[prop] == 6) {  // prop type 6 = a player: the chr renderer calls this too
     // A player this PC sees slowed by the Slow Gun (pd_slow.h, "Who is slowed").
     if (pd::slow::g_player_tint == pd::custom::kNoTint) return;
     const int player = pd::crossbow::PlayerOfProp(base, prop);
@@ -1401,16 +1397,6 @@ void PdHookBeamColour(PPCRegister& r25, PPCRegister& r29, PPCRegister& f29) {
     base[r25.u32 + 3] = 0xFF;
     const int i = int((r29.u32 - dr::g_beam_pool) / dr::kBeamSize);
     f29.f64 = f29.f64 * double(dr::kPulseWidth) / 100.0;
-    return;
-  }
-  // What Gemini draws (pd_gemini.h): each piece with its own colour, width and transparency.
-  if (pd::gemini::IsBeam(r29.u32)) {
-    const pd::gemini::Paint& paint = pd::gemini::PaintOf(r29.u32);
-    base[r25.u32] = uint8_t(paint.colour >> 16);
-    base[r25.u32 + 1] = uint8_t(paint.colour >> 8);
-    base[r25.u32 + 2] = uint8_t(paint.colour);
-    base[r25.u32 + 3] = paint.alpha;
-    f29.f64 = f29.f64 * double(paint.width) / 100.0;
     return;
   }
   // The game's own tracer of a Gemini, a Shredder, a Charge Dart Rifle or a (simulant's) PSG shot: not
@@ -2138,7 +2124,7 @@ void PdHookCustomFireLocal(PPCRegister& r11) {
 // detonation.
 // A Drone holder's press is Change Mode (main.cpp PdDronePress), not a detonation either.
 void PdHookSwapPress(PPCRegister& r7, PPCRegister& r31) {
-  if (PdFencePress(HookBase(), r31.u32) || PdPsgPress(HookBase(), r31.u32) || PdDronePress(HookBase(), r31.u32) || PdSwapPress(HookBase(), r31.u32)) r7.u64 = 0;
+  if (PdGeminiPress(HookBase(), r31.u32) || PdFencePress(HookBase(), r31.u32) || PdPsgPress(HookBase(), r31.u32) || PdDronePress(HookBase(), r31.u32) || PdSwapPress(HookBase(), r31.u32)) r7.u64 = 0;
 }
 
 // player_die_by_shooter at `mr r28,r3` (r3 = the shooter): the swap credit.
@@ -2230,6 +2216,7 @@ void PdHookPhantomKeepFunction() {
   namespace pl = pd::player;
   uint8_t* base = HookBase();
   const uint32_t player = pl::LoadU32(base, pd::phantom::kGVarsCurrentPlayer);
+  if (player) PdGeminiFunctionButton(base, player);  // Gemini's function button is Sever
   if (!player || int8_t(base[player + pd::phantom::kPlayerWeapon]) != int8_t(pd::phantom::kHands)) return;
   const int i = pd::custom::IndexOf(pd::phantom::kHands);
   const uint32_t stats = pl::LoadU32(base, pd::phantom::kGVarsCurrentPlayer + 4);  // currentplayerstats

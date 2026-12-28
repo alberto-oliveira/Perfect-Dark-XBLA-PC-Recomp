@@ -187,12 +187,14 @@ under 60 means "heavier than the others", not what a player would see.
   copy a second later (`pd_swap.h`, "Mines that are gone"). In a minute with 8 simulants and 5% loss each client deleted
   about 10. A copy that is lost while the thrower's mine is still there is not made again.
 
-### 11. Gemini: many bonds at once cost frame rate (seen)
+### 11. Gemini: many bonds at once cost frame rate (fixed)
 
 - **What happens:** the median fell from 60 with one bond out to 49 with two and 39 with three (three copies on one PC).
 - **Why, probably:** the cord between the two. It is up to 160 short beams, each drawn by its own call of the game's
   `beam_render`, up to 480 in a picture (`PdGeminiRender`). The drawing data stops growing at three bonds (169, 239, 281,
-  281 KB for one to four), and so does the slowdown (60, 49, 39, 37 fps). Not proven: no match was played without the cord.
+  281 KB for one to four), and so does the slowdown (60, 49, 39, 37 fps). 
+- **Proven (2026-12-28):** a stress match that hid the cord every other 15 s: 39 fps with it and three bonds out, 60 without.
+- **Fixed:** a mark over each head instead of the cord, and everything Gemini draws goes in batches (`docs/plans/gemini-rework.md`).
 
 ### 12. Demolition Bow: bolts that differ between the PCs with lag (seen)
 

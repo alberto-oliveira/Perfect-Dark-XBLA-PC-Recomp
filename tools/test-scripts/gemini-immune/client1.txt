@@ -1,0 +1,39 @@
+# Scenario "gemini-immune", client 1: shot at, and shoots back. Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+tp -1055 -150 -1075 90
+give 2
+equip 2
+signal placed-{copy}
+waitsignal shoot3 1 90
+face Zqhost
+wait 200
+trig 0 255 100
+waitsignal hurt3 1 30
+cvar pd_temp_gemini_hurt 1   # the host must get nothing
+waitsignal die4 1 60
+cvar pd_temp_gemini_hurt 100
+wait 4500
+btn a
+wait 1000
+btn a
+wait 1000
+btn a
+wait 1000
+tp -1055 -150 -1075 90       # waits until the player is back
+give 2
+equip 2
+signal back
+waitsignal shoot5 1 60
+face Zqhost
+wait 200
+trig 0 255 100
+waitsignal hurt5 1 30
+cvar pd_temp_gemini_hurt 2   # the host must get 1
+waitsignal die5 1 30
+cvar pd_temp_gemini_hurt 100 # and then the echo and the shock of 2
+waitsignal done 1 90
+log gemini-immune: END

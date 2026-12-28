@@ -18,7 +18,7 @@ clone). Snapshot of 2026-12-24, `dev` at 14f52d3 (PRs #44 and #45).
 | `dev` | Everything merged, up to the Charge Dart Rifle (PR #48), the weapon visuals (PR #49), the Warden (PR #50), the PSG (PR #51), the Arclight MKII ("Thunder Fence" in the code, PR #52), the Scorpion (PR #54), the Pulsar DD-4E (PR #55), the custom ammo crates and their respawn fix (PRs #56, #57), the Charge Dart Rifle's charge text and blur (PR #58), the small glitches (PR #59), free play and its fixes (PRs #60, #63), the Hydra (PR #61) and the new looks of the Demolition Bow, Swap Mine, Drone and Longshot (PR #64). Their model files aren't in git: copy them, or run the `tools/models/make_*.py` scripts | Ask the user what is next (`TODO.md`); new mods branch from `dev` |
 | Tower map (branch `tower`, 11 commits not in `dev`) | Parked by the user, playable. Holds fixes to the map tools that `dev` lacks (section 9, Maps) | Only if the user resumes it |
 | Remote Turret (branch `remote-turret`, 7 commits not in `dev`) | On hold: engine limits on sloped surfaces | Only if the user resumes it |
-| Friends release | `0.9.1-mods.6` sent 2026-12-27 and played online with friends. It has everything in `dev`, with Gemini switched off (`kSwitchedOff` in `src/pd_custom_weapons.h`) |
+| Friends release | `0.9.1-mods.6` sent 2026-12-27 and played online with friends. It has everything in `dev`, with Gemini switched off. Since its rework (`docs/plans/gemini-rework.md`) Gemini is on again: the next release's guide page needs it back (its generators are in `F:\Workspace\pd-models\friends-guide\`) |
 
 ## 2. Setting up another machine
 

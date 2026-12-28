@@ -14,7 +14,6 @@ Nothing.
 
 - [ ] Every message of the game that arrives twice is probably handled twice, hits too. Seen for thrown weapons (fixed: `src/pd_throws.h`), with 5-15% loss; shots that make a projectile too (fixed there as well). Hits were not looked into
 - [ ] Swap Mine: a simulant can fall under the level after a teleport (very rare). A safety net is in, but has not met the case yet: look for `fell out of the level` in the host's log. `docs/research/free-play-findings.md`, 14
-- [ ] Gemini: the frame rate drops with two or more bonds out (49 and 39 instead of 60, three copies on one PC), probably the cord. Same document, 11. The user's idea (2026-12-27): no cord, but a mark over each bound fighter's head, one orange and one blue, without showing who is bound to whom. To decide: a half-second flash of the cord as the bond forms and at the death shock, and the partner's mark through walls. Then play the Gemini stress match again. Switched off since `0.9.1-mods.6` (`kSwitchedOff` in `src/pd_custom_weapons.h`): take its number out to work on it, and put it back in the guide and in `packaging/README.txt` when it ships again
 - [ ] Demolition Bow: with lag, a bolt can stay on one PC only (to look at, nothing more). Same document, 12
 - [ ] Arclight MKII: simulants can get through a beam. Cause and what to try: `docs/plans/thunder-fence.md`, "Open bug"
 - [ ] PSG, Arclight MKII, Scorpion: a clip as large as all the ammo a player carries (only when raised in F8) leaves no spares. The Pulsar has the fix: `SpareMost` in `src/pd_pulsar.h`
