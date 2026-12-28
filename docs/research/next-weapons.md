@@ -21,7 +21,7 @@ Chronos already rewinds its victim, so "rewind" is not a new mechanic. Dropped f
 
 ## 1. The find: one function decides who sees whom
 
-`sub_821183F0(viewer chr, target chr, room*)` is the N64's `chr_has_los_to_chr`. It is called from three places: [code]
+`sub_821183F0(viewer chr, target chr, room*)` is the N64's `chr_has_los_to_chr`. It is called from three places: [tested] for the name tags and the simulants (section 8)
 
 | Caller | What for |
 |---|---|
@@ -71,7 +71,7 @@ set up; the second is a second gun.
 
 ### 1st function: enemy devices
 
-**Game objects** (Laptop sentry, mines). Every PC has a copy, and two fields say whose it is: [code]
+**Game objects** (Laptop sentry, mines). Every PC has a copy, and two fields say whose it is: [tested] for the sentry (section 8)
 
 | Field | Meaning |
 |---|---|
@@ -101,8 +101,8 @@ A theft renames the device and hands it over with its exact state:
 | Effect | How | |
 |---|---|---|
 | Jam a player | The trigger at 0x820F4190 (r3) = 0, on the victim's PC | [tested] |
-| Fire by itself | The same place, r3 = 1 now and then. The shots are the victim's own: they cost ammo and reach every PC | [code] |
-| Jam a simulant | `chr_set_hand_firing` in its tick, 0x820C88A8, r5 = 0 (on the host) | [code] |
+| Fire by itself | The same place, r3 = 1 now and then. The shots are the victim's own: they cost ammo and reach every PC | [tested] (section 8) |
+| Jam a simulant | `chr_set_hand_firing` in its tick, 0x820C88A8, r5 = 0 (on the host) | [tested] (section 8) |
 | A simulant firing by itself | The same place, r5 = 1. It aims where it looks | [guess] |
 
 Our custom guns with a trigger of their own (PSG, Scorpion, Pulsar, Hydra...) take the trigger after this point, so both effects work on
@@ -116,7 +116,7 @@ leaves the 2nd function free.
 | Part | How | |
 |---|---|---|
 | Hide players | The game's smoke, `smoke_create_simple` (sub_821601C0): type 6 hides a player, type 10 lasts 15 s | [tested] |
-| Hide name tags, blind simulants | Section 1 | [code] |
+| Hide name tags, blind simulants | Section 1 | [tested] (section 8) |
 | Poison | Each PC hurts its own player inside a zone; the host does it for simulants | [tested] for players |
 | Ignite | Test every shot's line against the cloud: `shot_create`'s hook for players, 0x82130288 for simulants. Explosions: the hook at 0x8214A0A0 | [tested] hooks |
 | Burn | Explosions, but the game holds only **six** at once. Better one or two real ones, plus our own damage and flames (as the Scorpion does) | [tested] |
@@ -215,14 +215,20 @@ Not counted yet: how many model numbers, file numbers and texture slots are stil
 
 ## 8. In-game checks (TEMP_PROBE)
 
-`src/pd_weapon_probes.h`, scenario `weapon-probes` (2 copies and 1 simulant). **Built, not run yet**, so its code is not committed. It checks what is only [code] above and matters most:
+`src/pd_weapon_probes.h`, scenario `weapon-probes` (2 copies and 1 simulant on Felicity). Run twice on 2026-12-28, **all five pass**. The first run gave B and C; A looked at a wall and D and E had nothing to compare with, so the scenario was corrected. The table is the second run (host log 1273), except B's clip, read in the first.
 
-| | Check | Passes when |
+| | Check | Result |
 |---|---|---|
-| A | A cloud hides a name tag | the tag is in `probe-tag-seen` and `-back`, not in `-hidden` |
-| B | A gun fires by itself | the clip goes down between `probe-misfire-before` and `-after` |
-| C | A sentry changes sides | owner and copy swap in both logs, and it shoots the client, who threw it |
-| D | A simulant can't fire | `[probe] jam` lines, and the host is not hurt |
-| E | A cloud blinds a simulant | `[probe] cloud: 8 doesn't see`, and it loses its target |
+| A | A cloud hides a name tag | **Yes.** The tag is there, gone with an (invisible) cloud between the two, and back without it |
+| B | A gun fires by itself | **Yes.** Nobody on the trigger, 2 s: the Falcon's clip went from 8 to 4 |
+| C | A sentry changes sides | **Yes.** Owner and copy swap on both PCs, and it **kills** the client, who threw it, in under 0.6 s. It then fired on at the body, about 2 s more |
+| D | A simulant can't fire | **Yes.** It wanted to fire 5 to 11 times a second and fired 0 |
+| E | A cloud blinds a simulant | **Yes.** It stopped wanting to fire within a second, for as long as the cloud was there |
+| F | Control for D and E: neither | It fired every time it wanted to, and the host's health went from 1.00 to 0.18 |
 
-Not covered: looks, sounds and feel, the spider's walk, and stealing mines or our own devices.
+For the designs:
+
+- Hijack: a stolen sentry kills almost at once when its old owner is in its sight. Give a warning, or a delay before it fires.
+- The stolen sentry was given a full 200 rounds: the count on the other PCs was 0 before, so the real number has to be sent along.
+
+Not covered: how a **player's** gun jams (the same hook as B, with the trigger held at 0), who gets the points for a stolen sentry's kill, more than two PCs, looks, sounds and feel, the spider's walk, and stealing mines or our own devices.
