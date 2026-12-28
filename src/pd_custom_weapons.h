@@ -240,6 +240,31 @@ constexpr bool OfferedFirst() {
 }
 static_assert(OfferedFirst(), "weapons not offered in the slots must come last in kList");
 
+// Weapons switched off for now, by weapon number: they can't be chosen in the Weapons menu,
+// Randomize All Slots never picks them, and a saved slot that holds one is Disabled
+// (pd::weapons::g_switched_off). Everything else of theirs stays, their place in kList too, as the
+// saved slots go by position. To switch a weapon on again, take its number out.
+// 0x47 Gemini: two or more bonds at once cost frame rate (docs/research/free-play-findings.md, 11).
+inline constexpr uint8_t kSwitchedOff[] = {0x47};
+constexpr bool SwitchedOff(uint32_t number) {
+  for (const uint8_t off : kSwitchedOff) {
+    if (off == number) return true;
+  }
+  return false;
+}
+
+// The custom weapons a slot's dropdown lists, in its order: positions in kList.
+inline const std::vector<int>& Choices() {
+  static const std::vector<int> choices = [] {
+    std::vector<int> out;
+    for (int i = 0; i < kOfferedCount; ++i) {
+      if (!SwitchedOff(kList[i].number)) out.push_back(i);
+    }
+    return out;
+  }();
+  return choices;
+}
+
 // ---- Simulants ----------------------------------------------------------------------
 //
 // The simulants' weapon table g_BotWeaponConfigs (16 bytes a weapon, 0x00-0x5D): how much
@@ -713,6 +738,11 @@ inline void Install(uint8_t* base, Alloc alloc) {
   g_pickup_names = BuildPickupNames(base, alloc);
   pd::weapons::g_extra_entries = g_entries;
   pd::weapons::g_extra_count = g_entries ? kCount : 0;
+  for (int i = 0; i < kCount; ++i) {
+    if (!SwitchedOff(kList[i].number)) continue;
+    pd::weapons::g_switched_off.push_back(TableIndex(i));
+    REXLOG_INFO("[custom] weapon 0x{:02X} ({}) is switched off: not in the Weapons menu", kList[i].number, kList[i].name);
+  }
 }
 
 }  // namespace pd::custom

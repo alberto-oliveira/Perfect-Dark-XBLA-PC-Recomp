@@ -102,7 +102,7 @@ struct Rules {
   int32_t radius = 200;        // units (100 = 1 m) from the landing spot: a player there is swapped
   int32_t shield = 50;         // % of a full shield the player gets for a swap
   uint32_t blast = 22;         // the explosion type at the old place (22 = small)
-  float blast_delay = 0.6f;    // seconds from the teleport to that explosion
+  float blast_delay = 0.5f;    // seconds from the teleport to that explosion
   int32_t blur = 1200;         // the swapped player's blur (0-5000)
   bool disarm = true;          // the swapped player drops their gun
   bool turnaround = true;      // the swapped player is turned around

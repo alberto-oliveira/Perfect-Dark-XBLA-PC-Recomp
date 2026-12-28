@@ -86,11 +86,11 @@ constexpr uint16_t kSoundShock = 0x808C;  // the CamSpy being hit
 // ---- The rules (the host's, pd_gemini_* in mod_settings.toml) -----------------------------
 struct Rules {
   int share_pct = 50;      // how much of the damage taken the other one also gets
-  int seconds = 15;        // how long a bond lasts
-  int mark_seconds = 12;   // Bind: how long the first one stays marked
+  int seconds = 45;        // how long a bond lasts
+  int mark_seconds = 30;   // Bind: how long the first one stays marked
   int snap = 4000;         // farther apart than this, the bond snaps (units)
   float shock = 3.0f;      // the death shock's damage
-  float damage = 0.5f;     // a direct hit's damage
+  float damage = 0.25f;    // a direct hit's damage
   int fire_rate = 100;     // %
   int pickup_cells = 1;    // twin cells (one = a clip of two shots) in a pickup
   int pair_immune = 1;     // Bind: the two can't hurt each other
@@ -98,7 +98,7 @@ struct Rules {
   int self_leech = 50;     // Self-Bind: the shield the owner gets, % of the damage they do to the partner
   int self_echo = 0;       // Self-Bind: how much of the partner's damage reaches the owner, %
   float self_shock = 0.0f; // Self-Bind: the shock's damage to the owner when the partner dies
-  int self_seconds = 10;   // Self-Bind: how long it lasts
+  int self_seconds = 45;   // Self-Bind: how long it lasts
 };
 inline bool operator==(const Rules& a, const Rules& b) { return std::memcmp(&a, &b, sizeof(Rules)) == 0; }
 inline bool operator!=(const Rules& a, const Rules& b) { return !(a == b); }

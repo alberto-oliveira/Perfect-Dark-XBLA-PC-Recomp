@@ -18,7 +18,7 @@ clone). Snapshot of 2026-12-24, `dev` at 14f52d3 (PRs #44 and #45).
 | `dev` | Everything merged, up to the Charge Dart Rifle (PR #48), the weapon visuals (PR #49), the Warden (PR #50), the PSG (PR #51), the Arclight MKII ("Thunder Fence" in the code, PR #52), the Scorpion (PR #54), the Pulsar DD-4E (PR #55), the custom ammo crates and their respawn fix (PRs #56, #57), the Charge Dart Rifle's charge text and blur (PR #58), the small glitches (PR #59), free play and its fixes (PRs #60, #63), the Hydra (PR #61) and the new looks of the Demolition Bow, Swap Mine, Drone and Longshot (PR #64). Their model files aren't in git: copy them, or run the `tools/models/make_*.py` scripts | Ask the user what is next (`TODO.md`); new mods branch from `dev` |
 | Tower map (branch `tower`, 11 commits not in `dev`) | Parked by the user, playable. Holds fixes to the map tools that `dev` lacks (section 9, Maps) | Only if the user resumes it |
 | Remote Turret (branch `remote-turret`, 7 commits not in `dev`) | On hold: engine limits on sloped surfaces | Only if the user resumes it |
-| Friends release | `0.9.1-mods.5` sent 2026-12-23. It lacks Gemini, the Shredder (it still has the Carom LX), the Charge Dart Rifle, the Warden, the PSG, the Arclight MKII, the Scorpion, the Pulsar DD-4E, the Hydra, the new looks of Chronos, the Stalker, the Phantom, the Demolition Bow, the Swap Mine, the Drone and the Longshot, and the texture fix 82b76a7 (custom textures drawn 8-16 rows off). It also has a crash of the joined PCs when a match with simulants is left, fixed with the Scorpion (`IsProp` in `pd_chr.h`) | Next release: `docs/friends-release-runbook.md` |
+| Friends release | `0.9.1-mods.6` sent 2026-12-27 and played online with friends. It has everything in `dev`, with Gemini switched off (`kSwitchedOff` in `src/pd_custom_weapons.h`) |
 
 ## 2. Setting up another machine
 
@@ -52,7 +52,7 @@ Prefer passing arguments. If a script must change, make it look for both paths, 
 | What | Needed for | How to get it |
 |---|---|---|
 | `game/` (the user's own extracted package, 272 MB) | building at all (`default.xex`) and running | **Best: copy the main PC's `game/` folder**, it includes the next two rows. Otherwise `tools/Extract-STFS.ps1` |
-| `game/DataFiles/override/` | custom weapon models, faces, outfits | in the copy; or `resources\modpack` of the mods.5 friends ZIP (without Gemini, the Shredder and the Charge Dart Rifle); or run the `tools/models/make_*.py --install` scripts (need `pd-unpack`, some need Blender). Faces can't be rebuilt from git |
+| `game/DataFiles/override/` | custom weapon models, faces, outfits | in the copy; or `resources\modpack` of the mods.6 friends ZIP; or run the `tools/models/make_*.py --install` scripts (need `pd-unpack`, some need Blender). Faces can't be rebuilt from git |
 | `game/DataFiles/custom_maps/` (`atrium`, `spires`) | custom arenas | in the copy; or `tools/maps/export.py` (README there) |
 | `generated/` | building | the codegen step |
 | `pd-unpack/` (797 MB) | model, map and face tools | `tools/models/README.md`, "pdunpack" commands |
@@ -204,7 +204,7 @@ All merged into `dev`. "Bank" = its debug code is in `tools/debug-bank/`.
 | Free play | an autopilot plays the three copies by themselves, many matches in a row, and a script compares what each copy saw | `pd_autopilot.h`, `pd_autopilot_weapons.h`, `pd_flight_recorder.h`; `tools/freeplay/`; `docs/plans/free-play.md`; what it found: `docs/research/free-play-findings.md` |
 | Demolition Bow (Detonator Crossbow in the code, #5), Carom LX (#7, #9; replaced by the Shredder, #45), Chronos (#11), Chameleon (#12), Swap Mine (#20), Longshot (#22), Phantom (#35), Drone (#39), Gemini (#43), Shredder (#45), Charge Dart Rifle (#48), Warden (`pd_riposte.h`), PSG, Arclight MKII (`pd_fence.h`), Scorpion, Pulsar DD-4E (`pd_pulsar.h`), Hydra | custom weapons | own header each; `docs/research/custom-weapons.md`; plans for the last nine. New looks for Chronos, the Chameleon (now the Stalker) and the Phantom: `docs/plans/weapon-visuals.md`; for the Demolition Bow, the Swap Mine, the Drone and the Longshot: `docs/plans/last-looks.md` |
 | Custom gun models (#8) | Blender to game, loose files, texture slots | `pd_file_override.h`; `docs/research/gun-models.md`, `tools/models/README.md` |
-| Friends release (#13, #23, #26, #42) | private ZIP, updates off, MODS page | `packaging/`; `docs/friends-release*.md` |
+| Friends release (#13, #23, #26, #42, #68) | private ZIP, updates off, MODS page | `packaging/`; `docs/friends-release*.md` |
 | Weapon fixes and tuning (#14), simulants use custom guns (#15) | | `pd_weapon_tuning.h`, `pd_chr.h` |
 | Custom maps (#16, #18, #19) | Atrium, Spires; Python map scripts, Blender mockups | `pd_custom_maps.h`, `pd_map_mechanics.h`; `tools/maps/README.md`, `BLENDER.md` |
 | Simulant behaviours (#21), inventory crash (#27), 8 simulants (#32) | retaliate, sidestep, retreat, lose track... | `pd_sims.h`, `pd_waypoints.h`; `docs/research/simulants.md` |
@@ -267,7 +267,6 @@ All merged into `dev`. "Bank" = its debug code is in `tools/debug-bank/`.
 - **Simulants can get through an Arclight MKII beam** (seen once): cause and what to try in `docs/plans/thunder-fence.md`.
 - **Never tested:** `TODO.md`, section 3. The user wants to do those tests later.
 - **A clip as large as all the ammo a player carries** leaves the PSG, the Arclight MKII and the Scorpion without spares (only when raised in F8). The Pulsar has the fix: `SpareMost` in `pd_pulsar.h`.
-- **Gemini's defaults** (bond 15 s, mark 12 s, Self-Bind 10 s): the user will tune them. Leave them.
 - **Mods platform** (splitting the code into `core` + one folder per mod): studied, parked by the user. Conclusion: do it in the source tree, not as DLL plugins. The study is an untracked file on the main PC.
 
 ## 11. Where to look

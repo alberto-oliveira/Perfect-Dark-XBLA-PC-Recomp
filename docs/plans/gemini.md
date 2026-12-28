@@ -19,6 +19,8 @@ You asked me to try designing a custom weapon again, with guidelines: interestin
 
 ### How it plays
 
+> **Defaults since 2026-12-27** (the user's own values): mark 30 s, bond 45 s, Self-Bind 45 s, direct hit 0.25. The table has the first ones.
+
 | | Rule | Default (host setting) |
 |---|---|---|
 | **1st function: Bind** | The 1st hit marks enemy A; a 2nd hit on another enemy B closes the bond | 12 s to find B |

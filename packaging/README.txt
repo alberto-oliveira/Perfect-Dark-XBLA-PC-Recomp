@@ -13,7 +13,7 @@ THIS IS A MODDED BUILD
 This copy was made by a friend and sent to you privately. It adds mods to
 the port: new custom weapons with their own models (the Demolition Bow,
 the Shredder, Chronos, the Stalker, the Swap Mine, the Longshot sniper
-rifle, the Phantom, the Drone, Gemini, the Charge Dart Rifle, the
+rifle, the Phantom, the Drone, the Charge Dart Rifle, the
 Warden, the PSG, the Arclight MKII, the Scorpion, the Pulsar DD-4E and the
 Hydra), two new arenas (the Atrium and Spires, in the Arena list's
 "Custom Maps" group), map atmospheres (dusk, night, blackout, fog), handicaps, smarter simulants (they
@@ -112,7 +112,8 @@ Everything stays inside the extracted "Perfect Dark" folder:
     runtime\                  The game program and its DLLs
       logs\                   Game and setup logs
     assets\                   Game data imported from your package
-    modpack\                  The custom gun models (modded build)
+    modpack\                  The custom gun models, maps, faces, outfits and the
+                              squad of the modded build
     userdata\                Saves, leaderboards, achievements, caches and
                               perfect_dark.toml (settings and key bindings)
 
@@ -417,6 +418,10 @@ MULTIPLAYER
   Simulants run on the host's PC: only the host's settings and saved
   simulants count. Saved simulants and squads are in simulants.toml in
   resources\userdata.
+
+  This copy brings a squad of its own, with the photo faces and the new
+  outfits: Add Squad... lists it. The game adds it to your saved squads when
+  it starts; the ones you saved are never changed.
 
   Photo faces: this copy adds faces made from photos. They are the last
   heads in every head carousel, after the game's own, and need the "custom

@@ -44,7 +44,10 @@ local changes, **STOP** and report the message.
 The mod pack is listed in `packaging\modpack.txt`: `gun <file>` lines (files in
 `game\DataFiles\override`), `map <name>` lines (folders in `game\DataFiles\custom_maps`),
 `face <slot>` lines (photo faces, with `faces.toml`) and `outfit <file>` lines (custom
-outfits, with `outfits.toml`).
+outfits, with `outfits.toml`) and `roster simulants.toml` (saved simulants and squads).
+
+The roster is the `simulants.toml` the game saved in the user's build folder, copied to
+`game\DataFiles\override`. It names real people: it stays out of git, like the faces.
 
 ```powershell
 $last = Get-ChildItem out\release\*.zip | Sort-Object LastWriteTime | Select-Object -Last 1
@@ -68,7 +71,9 @@ git diff --stat "$(git log -1 --format=%H --grep='friends-release' origin/dev)" 
 Get-Process | Where-Object { $_.ProcessName -like '*perfect*' } | Select-Object ProcessName, Id, Path
 ```
 
-It must print nothing. If it prints anything, **STOP** and ask the user to close those copies.
+No copy may run from this checkout's `out\build`, from its clients (`pd-client`, `pd-client-2`) or
+from `F:\share`: if one does, **STOP** and ask the user to close it. Copies of the other checkout
+may stay open; if they are in a test, ask before building, as the build slows them down.
 
 ## 5. Build and package
 
@@ -84,8 +89,8 @@ Get-Content "$env:TEMP\friends-release.log" -Tail 25
 Check the end of the log:
 - `exit 0`
 - `ZIP:      ...\out\release\Perfect-Dark-Mods-v<VERSION>.zip` with the new version
-- `Mod pack: 184 gun model files, 2 custom maps (atrium, spires), 4 photo faces and 38 outfit
-  files` (mods.5): the counts change only if step 3 changed `modpack.txt`
+- `Mod pack: 274 gun model files, 2 custom maps (atrium, spires), 4 photo faces, 38 outfit
+  files and 1 saved roster` (mods.6): the counts change only if step 3 changed `modpack.txt`
 - `Audit:` with `no forbidden items`, `none identical` and `no personal data`
 - `Copied to F:\share\Perfect-Dark-Mods-v<VERSION>.zip`
 
@@ -98,10 +103,9 @@ Copy the previous release's test install and extract the new ZIP over it, the sa
 friend updates. `<OLD>` is the previous version, `<NEW>` the new one. Check first that the
 old install has `Perfect Dark\resources\assets` (an imported game) and that its
 `resources\runtime\version.txt` names `<OLD>`. `$old` is the folder that holds
-`Perfect Dark.exe` and `resources`: the mods.4 folder in `F:\share` is empty, and the mods.4
-install is `F:\share\Perfect-Dark-mods-v0.9.1-full\Perfect-Dark-mods-v0.9.1` (its files at
-the top, no `Perfect Dark` folder); the mods.5 install is
-`F:\share\Perfect-Dark-mods-v0.9.1-mods.5\Perfect Dark`.
+`Perfect Dark.exe` and `resources`: since
+2026-12-27 it is `F:\share\Perfect-Dark-mods-v0.9.1-full\Perfect Dark`, which the user updates by
+hand (leave it as it is, and copy from it).
 
 ```powershell
 $old = '<the folder holding the old Perfect Dark.exe>'
@@ -116,7 +120,7 @@ Select-String -Path "$new\Perfect Dark\resources\userdata\perfect_dark.toml" -Pa
 ```
 
 - The file count is the gun files, 5 per map, 4 per face plus `faces.toml`, and the outfit
-  files plus `outfits.toml` (mods.5: 184 + 10 + 17 + 39 = 250).
+  files plus `outfits.toml`, and the roster (mods.6: 274 + 10 + 17 + 39 + 1 = 341).
 - The mod pack is deleted before extracting, as friends do: an old install can keep files a
   release no longer ships (the mods.4 install still had mods.2's Remote Turret files).
 - `pd_file_override = true` must be printed.
@@ -126,7 +130,17 @@ Select-String -Path "$new\Perfect Dark\resources\userdata\perfect_dark.toml" -Pa
 Tell the user that friends should delete `resources\modpack` before extracting, above all when
 `modpack.txt` dropped a file since the previous release.
 
-## 7. Commit and push
+## 7. The guide page for the friends
+
+`F:\share\Perfect-Dark-Mods-v<NEW>.html`, in Portuguese: what each version brought, and a card for
+every custom weapon with its picture. Copy the last version's page and change the copy. It is not in
+git and not in the ZIP.
+- Take the numbers from the defaults in `src/main.cpp` and from `packaging\mod_settings.toml`, not
+  from `docs/plans`: the plans keep the first values.
+- The pictures are the Blender renders in `F:\Workspace\pd-models\<weapon>\...\view_three.png`,
+  made smaller and embedded, so the page is one file.
+
+## 8. Commit and push
 
 Commit `VERSION` and whatever else the release changed (`packaging\modpack.txt`,
 `packaging\README.txt`, `tools\Make-Release.ps1`, this runbook):
@@ -137,7 +151,7 @@ git commit -m "Friends release <NEW>" -m "Co-Authored-By: <your model attributio
 git push -u origin friends-release-N
 ```
 
-## 8. Hand over to the user
+## 9. Hand over to the user
 
 Tell the user:
 - the ZIP path (`F:\share\Perfect-Dark-Mods-v<NEW>.zip`), its size and SHA256 (from the log)
@@ -150,10 +164,12 @@ Tell the user:
   to `127.0.0.1`. Close the test install when done:
   its exe is `Perfect Dark.exe`, so `Stop-Process -Name perfect_dark` doesn't close it, and
   a stray copy blocks the dev host's ports 1000/1001.
+- the host's command: `"tools\Run Test Copies.bat" -Copies 1 -Scenario release-handson -ExtraArgs pd_file_override`.
+  The scenario opens the lobby and gives the host the release's defaults (update its `cvar` lines first)
 - anything friends must do by hand (delete `resources\modpack` before extracting; client-side
   toml changes)
 
-## 9. After the user's test passes
+## 10. After the user's test passes
 
 Open the PR to `dev` (never to `main`, never upstream):
 

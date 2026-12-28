@@ -171,12 +171,12 @@ struct Rules {
   int32_t zoom[3] = {10, 30, 50};  // the zoom levels (x magnification)
   int32_t power = 100;         // its shots' damage, % (pd_weapon_tuning.h)
   int32_t fire_rate = 100;     // how soon it fires again, % (100: one shot every 1.25 s)
-  int32_t clip = kClip;        // its clip
+  int32_t clip = 4;            // its clip
   float knockback = 3.0f;      // a hit's push, x the game's own (Hit punch)
   int32_t flash_ms = 350;      // the victim's red flash, ms
-  int32_t blur = 1500;         // the victim's blur (chr+728; the game draws up to 5000)
+  int32_t blur = 1000;         // the victim's blur (chr+728; the game draws up to 5000)
   float flinch = 4.0f;         // the victim's view kick, degrees up (and up to half that sideways)
-  int32_t camo_pct = 30;       // Camo: how hidden a scoped holder is, % (30: 70% visible)
+  int32_t camo_pct = 85;       // Camo: how hidden a scoped holder is, % (85: 15% visible)
   float camo_damage = 2.0f;    // Camo: the damage a cloaked holder takes, x
   bool trails = false;         // Thermal: the others leave footprints that glow
   int32_t trail_seconds = 6;   // ... for how long, s

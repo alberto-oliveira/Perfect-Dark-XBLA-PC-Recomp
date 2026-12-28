@@ -304,6 +304,9 @@ python tools/freeplay/run.py --stress --seconds 300
   `-ExtraArgs pd_file_override`:
   - `looks-handson` (2 copies): no simulants; everyone gets the four, a Falcon 2 and a CMP150, the client stands in
     front of the host, and you play by hand (what to look at is at the top of its host.txt).
+- A friends release (docs/friends-release-runbook.md, step 9), with `-Copies 1` and `-ExtraArgs pd_file_override`:
+  - `release-handson`: the dev build hosts with the release's defaults, and the new release's test install joins by
+    hand; you press Start, then play by hand (what to look at is at the top of its host.txt).
 - Crates of custom ammo (docs/plans/custom-ammo-crates.md), with `-ExtraArgs pd_file_override`:
   - `crates` (2 copies, `-Vars shuffle=<true|false>`): each PC takes crates of the five weapons and an
     ordinary one; what each gives, that a full player leaves them, when they come back, and with the

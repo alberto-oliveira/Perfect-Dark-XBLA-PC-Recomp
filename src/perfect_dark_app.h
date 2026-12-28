@@ -8174,6 +8174,12 @@ class PerfectDarkApp : public rex::ReXApp {
     REXLOG_INFO("[weapons] menu: pd_mp_weapons = \"{}\"", list);
   }
 
+  // The custom weapon (its position in kList) at `n` of the dropdown's custom part.
+  static int CustomChoice(uint32_t n) {
+    const auto& choices = pd::custom::Choices();
+    return choices[std::min(size_t(n), choices.size() - 1)];
+  }
+
   // Slot 7 + `extra`'s dropdown. The list is the game's own: its length and names
   // come from the functions slots 1-6 use (sub_821CC250, sub_821CC2A0).
   static void WeaponSlotRow(PPCContext& ctx, uint8_t* base, int extra) {
@@ -8188,13 +8194,13 @@ class PerfectDarkApp : public rex::ReXApp {
         // The game's options (its unlocked weapons), then the custom weapons
         // (pd_custom_weapons.h), whose options come after the game's count.
         case 1:  // how many options
-          WriteGuestU32(mem, data, CallGame(ctx, base, sub_821CC250, 0) + uint32_t(pd::custom::kOfferedCount));
+          WriteGuestU32(mem, data, CallGame(ctx, base, sub_821CC250, 0) + uint32_t(pd::custom::Choices().size()));
           break;
         case 3: {  // the name of option *data
           const uint32_t option = ReadGuestU32(mem, data);
           const uint32_t game_count = CallGame(ctx, base, sub_821CC250, 0);
           ret = option >= game_count
-                    ? CallGame(ctx, base, sub_821886E8, pd::custom::kList[option - game_count].text_id)  // text id -> string
+                    ? CallGame(ctx, base, sub_821886E8, pd::custom::kList[CustomChoice(option - game_count)].text_id)  // text id -> string
                     : CallGame(ctx, base, sub_821CC2A0, option);
           break;
         }
@@ -8202,15 +8208,18 @@ class PerfectDarkApp : public rex::ReXApp {
           const uint32_t option = ReadGuestU32(mem, data);
           const uint32_t game_count = CallGame(ctx, base, sub_821CC250, 0);
           std::vector<uint8_t> slots = MenuExtraSlots();
-          slots[extra] = option >= game_count ? pd::custom::TableIndex(int(option - game_count))
+          slots[extra] = option >= game_count ? pd::custom::TableIndex(CustomChoice(option - game_count))
                                               : pd::weapons::IndexFromOption(int(option), unlocked);
           SaveExtraSlots(slots);
           break;
         }
         case 7: {  // the option the row shows
           const uint8_t index = MenuExtraSlots()[extra];
+          // (Never one that is switched off: MenuExtraSlots has made its slot Disabled.)
+          const auto& choices = pd::custom::Choices();
+          const auto at = std::find(choices.begin(), choices.end(), index - pd::weapons::kWeaponTableCount);
           const uint32_t option = index >= pd::weapons::kWeaponTableCount
-                                      ? CallGame(ctx, base, sub_821CC250, 0) + (index - pd::weapons::kWeaponTableCount)
+                                      ? CallGame(ctx, base, sub_821CC250, 0) + uint32_t(at - choices.begin())
                                       : uint32_t(pd::weapons::OptionFromIndex(index, unlocked));
           WriteGuestU32(mem, data, option);
           break;
@@ -8288,7 +8297,7 @@ class PerfectDarkApp : public rex::ReXApp {
         for (int i = 0; i < weapons::kGameSlotCount; ++i) picks.push_back(pool[size_t(i) % pool.size()]);
         // Slots 7-16: the weapons not picked yet, the custom ones (pd_custom_weapons.h) too.
         std::vector<uint8_t> rest(pool.begin() + std::min(pool.size(), size_t(weapons::kGameSlotCount)), pool.end());
-        for (int i = 0; i < pd::custom::kOfferedCount; ++i) rest.push_back(pd::custom::TableIndex(i));
+        for (const int i : pd::custom::Choices()) rest.push_back(pd::custom::TableIndex(i));
         std::shuffle(rest.begin(), rest.end(), rng);
         for (int i = 0; i < weapons::kExtraSlotCount; ++i) picks.push_back(rest[size_t(i) % rest.size()]);
         // Slots 1-6 are the game's: written as its slot dropdowns would, and the
@@ -12715,9 +12724,18 @@ inline void PerfectDarkSettingsDialog::OnClose() {
 
 inline PdModMenuDialog::PdModMenuDialog(rex::ui::ImGuiDrawer* imgui_drawer, PerfectDarkApp* app)
     : rex::ui::ImGuiDialog(imgui_drawer), app_(app) {
-  // Group the rows by section, leaving out sections with no row in this build.
+  // Group the rows by section, leaving out sections with no row in this build and those of
+  // weapons that are switched off (a weapon's section has its name).
   const auto& rows = pd::mod_menu::Rows();
+  const auto switched_off = [](int section) {
+    const std::string title = pd::weapon_settings::Sections()[section].title;
+    for (const pd::custom::Weapon& w : pd::custom::kList) {
+      if (title == w.name) return pd::custom::SwitchedOff(w.number);
+    }
+    return false;
+  };
   for (int i = 0; i < int(rows.size()); ++i) {
+    if (switched_off(rows[i].section)) continue;
     if (sections_.empty() || sections_.back() != rows[i].section) {
       sections_.push_back(rows[i].section);
       section_rows_.emplace_back();

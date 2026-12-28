@@ -23,7 +23,11 @@
 // Saving a simulant under a name already in the file replaces that entry.
 // Adding one goes through the game's own steps (perfect_dark_app.h AddSavedSim):
 // a free slot, mp_create_bot_from_profile, then these fields over the profile's.
+//
+// A friends release can bring saved simulants of its own (resources\modpack\simulants.toml):
+// MergePack adds them to the player's roster when the game starts.
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <mutex>
@@ -61,6 +65,7 @@ inline std::mutex g_mutex;
 inline Roster g_roster;
 inline std::filesystem::path g_loaded_path;
 inline std::filesystem::file_time_type g_loaded_time{};
+inline bool g_broken = false;  // the file is there, but could not be read
 
 // The file: an absolute setting as is, a relative one beside the exe; in a release
 // (the exe in resources\runtime) in resources\userdata, with the saves, so backing up
@@ -88,12 +93,14 @@ inline void LoadLocked(const std::filesystem::path& path) {
   g_loaded_path = path;
   g_loaded_time = ec ? std::filesystem::file_time_type{} : time;
   g_roster = {};
+  g_broken = false;
   if (ec) return;  // no file yet
   toml::table file;
   try {
     file = toml::parse_file(path.string());
   } catch (const toml::parse_error& err) {
     REXLOG_WARN("[roster] {} could not be read: {}", path.string(), err.description());
+    g_broken = true;
     return;
   }
   const toml::table& t = file;
@@ -239,6 +246,39 @@ inline bool SaveSquad(const std::string& setting, const std::string& name, const
   }
   if (!replaced) g_roster.squads.push_back(q);
   return SaveLocked(path);
+}
+
+// Adds a release's own roster to the player's: only the simulants and squads whose names the
+// player's file doesn't have, so what the player saved is never changed, and the next starts
+// find nothing to add. The player's file is written only when something was added, and never
+// when it could not be read (a typo made by hand must not cost the player the whole file).
+inline void MergePack(const std::string& setting, const std::filesystem::path& pack_file) {
+  std::error_code ec;
+  if (!std::filesystem::exists(pack_file, ec)) return;
+  std::lock_guard<std::mutex> lock(g_mutex);
+  LoadLocked(pack_file);  // the one reader, on the pack's file first...
+  const Roster pack = g_roster;
+  const auto path = PathOf(setting);
+  LoadLocked(path);  // ...then on the player's, which stays loaded
+  if (g_broken) return;
+  int simulants = 0, squads = 0;
+  for (const Saved& s : pack.simulants) {
+    if (FindLocked(s.name)) continue;
+    g_roster.simulants.push_back(s);
+    ++simulants;
+  }
+  for (const Squad& q : pack.squads) {
+    const bool have = std::any_of(g_roster.squads.begin(), g_roster.squads.end(),
+                                  [&](const Squad& mine) { return mine.name == q.name; });
+    if (have) continue;
+    g_roster.squads.push_back(q);
+    ++squads;
+  }
+  if (!simulants && !squads) return;
+  std::filesystem::create_directories(path.parent_path(), ec);
+  const bool ok = SaveLocked(path);
+  REXLOG_INFO("[roster] from this release: {} simulants and {} squads added{}", simulants, squads,
+              ok ? "" : ", but the file could not be written");
 }
 
 // A squad's members, as saved simulants (a member no longer in the file is skipped).
