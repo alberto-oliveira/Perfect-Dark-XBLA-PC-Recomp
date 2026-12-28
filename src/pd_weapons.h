@@ -375,6 +375,10 @@ inline void SetCrateAmmo(uint8_t* base, Crate& crate, uint8_t index) {
   }
   if (own_ammo) {
     StoreU16(base, crate.obj + kBorrowedSlot + 2, 1);  // "not empty"; the amount is decided when it is taken
+    // A second ammo, if it is one a crate has a slot for (the gas weapon's pistol rounds).
+    if (const uint8_t second = base[entry + 3]; base[entry + 4] != 0 && second >= 1 && second <= kCrateSlotCount) {
+      StoreU16(base, crate.obj + kCrateSlots + uint32_t(second - 1) * 4 + 2, base[entry + 4]);
+    }
     return;
   }
   if (!has_ammo) return;

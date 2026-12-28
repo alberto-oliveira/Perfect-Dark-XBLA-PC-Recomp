@@ -217,6 +217,12 @@ inline constexpr Weapon kList[] = {
     // model (make_hydra.py): first person 0x2B8 (mesh 0x2B9), third person and pickup 0x2BA (mesh 0x2BB)
     // as model 0x1AB (a ship's door, in no arena).
     {0x4D, 8, 0x4CC0, "Hydra", 0, 0, 0, 12, 0x2B8, 0x2B8, 0x1AB, 0x2BA, true, 0, true},
+    // The gas weapon (pd_gas.h): a mine that fills the place with green gas, and a weak shot that sets it on
+    // fire. The SuperDragon's body (weapon 18: its skeleton, animations, both ammos and both reloads) on the
+    // DY357's rules. Number: the Door Decoder's (0x39, solo only); name: the text 0x4C3F (solo only). Its
+    // own model (make_gas.py): first person 0x2BC (mesh 0x2BD), third person and pickup 0x2BE (mesh 0x2BF)
+    // as model 0x1B7 (a door of the Cetan ship, in no arena).
+    {0x39, 8, 0x4C3F, "Gas", 0, 0, 0, 18, 0x2BC, 0x2BC, 0x1B7, 0x2BE, true, 0, true},
     // The Wraith Hands: what the ghost holds (pd_phantom.h), never a pickup and not in the
     // weapon slots. The Combat Knife underneath (0x1A): its slash, made the ghost's strong
     // punch. Number: a key card's (0x45, solo only); name: the Skedar Bomb's text (0x4CDD, solo
@@ -286,7 +292,7 @@ constexpr uint16_t kBotSecondaryGoal = 0x4000;
 inline bool BotPrimaryOnly(uint32_t number) {
   return number == 0x51 || number == 0x4F || number == 0x50 || number == 0x42 || number == 0x43 || number == 0x45 ||
          number == 0x47 || number == 0x48 || number == 0x49 || number == 0x4A || number == 0x4B || number == 0x4C ||
-         number == 0x4E || number == 0x4D;
+         number == 0x4E || number == 0x4D || number == 0x39;
 }
 
 // Simulants never use these (their row has no ammo goals, so botinv_tick never picks
@@ -310,6 +316,7 @@ inline uint32_t BotAs(uint32_t number) {
     case 0x4C: return 2;   // the Scorpion: the same (its missiles are ours)
     case 0x4E: return 2;   // the orb launcher: the same (its orbs are ours)
     case 0x4D: return 2;   // the Hydra: the same (its charge and chain are ours)
+    case 0x39: return 2;   // the gas weapon: the same (its mines and Igniter are ours: PdGasBotShot)
     case 0x44: return 6;   // Chronos: the Mauler's charge
     case 0x4F: return 22;  // Chameleon: the Farsight's shots through walls
     case 0x50: return 34;  // Swap Mine: thrown as a remote mine

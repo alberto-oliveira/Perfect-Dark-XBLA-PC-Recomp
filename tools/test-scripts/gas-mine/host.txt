@@ -1,0 +1,63 @@
+# Scenario "gas-mine" (the mine's flight; src/pd_gas.h): 3 copies, no simulants. The Atrium's courtyard. No cloud
+# opens (pd_gas_opens 60). Every PC must log the same "stuck" lines.
+#   (1) the floor, (2) a wall, (3) up (a ceiling or down again), (4) far, (5) a corner, (6) off client 1.
+cvar pd_temp_gas_log true
+cvar pd_gas_most 6
+cvar pd_gas_clip 12
+cvar pd_gas_max_ammo 24
+cvar pd_gas_opens 60
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x3A # the Atrium
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4000
+signal inmatch
+waitsignal placed {clients} 60
+tp -600 50 -900 225
+give 0x39
+equip 0x39
+wait 2500
+log gas-mine: (1) the floor
+look 45 -35
+trig 0 255 100
+wait 1500
+shot mine-floor
+log gas-mine: (2) a wall
+look 225 0
+trig 0 255 100
+wait 1500
+shot mine-wall
+log gas-mine: (3) up
+look 45 80
+trig 0 255 100
+wait 2500
+log gas-mine: (4) far
+look 45 20
+trig 0 255 100
+wait 2000
+log gas-mine: (5) a corner
+look 200 -20
+trig 0 255 100
+wait 1500
+log gas-mine: (6) a player
+tp near Zqclient 300
+wait 700
+face Zqclient
+wait 400
+trig 0 255 100
+wait 2500
+shot mine-player
+signal done
+wait 1000
+log gas-mine: END

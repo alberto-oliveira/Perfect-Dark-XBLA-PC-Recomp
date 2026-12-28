@@ -1847,6 +1847,13 @@ address = 0x8220CD60
 name = "PdHookPickupAmount"
 registers = ["r3", "r31"]
 
+# The player's pickup sub_8221CAD8 where it asks for the SuperDragon (`lbz r11,92(r25)`; r25 = the
+# weapon object), to give its second ammo: the gas weapon's rounds.
+[[midasm_hook]]
+address = 0x8221D020
+name = "PdHookGasPickup"
+registers = ["r25"]
+
 # The gun renderer sub_821761F8 before it blends a charging Mauler's colour (`bl
 # colour_blend` at 0x821767D0; r3 = 0xFF00007F, r29 = the hand): the Slow Gun's colour.
 [[midasm_hook]]

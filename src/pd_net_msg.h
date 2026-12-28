@@ -32,6 +32,7 @@
 //   15 the orb launcher (pd_pulsar.h): orbs, where they are, bursts
 //   16 the Hydra (pd_hydra.h)
 //   17 the Swap Mine (pd_swap.h): mines that are gone
+//   18 the gas weapon (pd_gas.h): mines, clouds, fire
 // (1-6 were the mechanics probes' own, kept free for when they come back:
 // tools/debug-bank/mechanics-probes/.)
 //
