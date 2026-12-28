@@ -137,6 +137,9 @@ void PdPhantomDeathRecord(uint8_t* base, int32_t attacker, int32_t victim);
 double PdPhantomDamage(uint8_t* base, uint32_t chr, uint32_t gset, uint32_t attacker_prop, double damage);
 bool PdGeminiStops(const uint8_t* base, int attacker, int victim);
 uint32_t PdDartTrigger(uint8_t* base, uint32_t trigger);
+uint32_t PdProbeTrigger(const uint8_t* base, uint32_t trigger);  // TEMP_PROBE, and the next two
+void PdProbeSees(const uint8_t* base, uint32_t viewer, uint32_t target, uint32_t& seen);
+void PdProbeBotFiring(const uint8_t* base, uint32_t chr, uint32_t& firing);
 uint32_t PdRiposteTrigger(uint8_t* base, uint32_t trigger);
 uint32_t PdPsgTrigger(uint8_t* base, uint32_t trigger);
 int32_t PdPsgBotInterval(const uint8_t* base, int32_t recoil);
@@ -2218,7 +2221,7 @@ void PdHookPhantomViewColour(PPCRegister& r4) {
 // bgun_tick_gameplay` at 0x820F4190; r3 = is it pressed): the charge, the coil and the stun.
 // Then the Riposte's barrier (pd_riposte.h) and the PSG's orb (pd_psg.h), which hold the trigger back too.
 void PdHookDartTrigger(PPCRegister& r3) {
-  const uint32_t trigger = PdPsgTrigger(HookBase(), PdRiposteTrigger(HookBase(), PdDartTrigger(HookBase(), r3.u32)));
+  const uint32_t trigger = PdPsgTrigger(HookBase(), PdRiposteTrigger(HookBase(), PdDartTrigger(HookBase(), PdProbeTrigger(HookBase(), r3.u32))));
   r3.u64 = PdHydraTrigger(HookBase(), PdPulsarTrigger(HookBase(), PdScorpTrigger(HookBase(), PdFenceTrigger(HookBase(), trigger))));
 }
 // The same step as it walks (`bl bwalk_apply_move_data` at 0x820F4498; r3 = the input).
@@ -2307,3 +2310,15 @@ void PdHookDoorSlide(PPCRegister& r31) { PdDoorSlide(HookBase(), r31.u32); }
 
 // lv_init's sky setup storing the stage's skybox (0x8223AFC8): custom maps borrow one.
 void PdHookMapSky(PPCRegister& r3) { r3.u64 = PdMapSky(HookContext(), HookBase(), r3.u32); }
+
+// ---- TEMP_PROBE (pd_weapon_probes.h) --------------------------------------------------------
+void PdHookProbeSees(PPCRegister& r27, PPCRegister& r29, PPCRegister& r31) {
+  uint32_t seen = r27.u32;
+  PdProbeSees(HookBase(), r31.u32, r29.u32, seen);
+  r27.u64 = seen;
+}
+void PdHookProbeBotFiring(PPCRegister& r3, PPCRegister& r5) {
+  uint32_t firing = r5.u32;
+  PdProbeBotFiring(HookBase(), r3.u32, firing);
+  r5.u64 = firing;
+}
