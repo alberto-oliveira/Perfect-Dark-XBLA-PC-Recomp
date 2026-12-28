@@ -161,14 +161,57 @@ Simulants don't care about light today; section 1 fixes that.
 Two others: **night eyes** (while it is dark, only you see enemies glow; it can also simply be part of the 1st function), or giving the Blackout to the
 spider as its 1st function's mood. Weaker: in the dark nobody looks at a spider.
 
-## 7. Room for four or five more weapons
+## 7. More weapons and more ammo types (2026-12-28)
 
-| What | State |
+**Both can grow.** All of this is [code]: read, not run. The next five weapons need none of the big steps.
+
+### Weapon numbers
+
+A weapon is a number, and the game's table of them, `g_Weapons` (0x825D32C0), has 0x5E places (0x00-0x5D). Ours use 0x42-0x52, all taken.
+
+**Step 1, when a new weapon needs it: numbers of solo-only items.** The same trick as today, no new code. The solo item stops working in solo missions.
+
+| Numbers | State |
 |---|---|
-| Weapon numbers | **0x42-0x52 are all taken.** Solo-only items below them are candidates: 0x38-0x41 (President Scanner, Door Decoder, AutoSurgeon, Explosives, Skedar Bomb, Comms Rider, Tracer Bug, Target Amplifier, two Disguises). The N64 code hardly mentions them; not tried in a match yet |
-| Ammo types | About three left: 0x16 (Psychosis), 0x17 (Bomb Case), 0x20 (ECM Mine). Their rows exist on XBLA (table 0x825CDAA8); not used in a match yet. A fourth weapon shares another gun's ammo |
-| Function bits | The shared bit takes any number of weapons |
-| Message channels | 18 and up |
+| 0x39, 0x3A, 0x3B, 0x3D, 0x3E (Door Decoder, AutoSurgeon, Explosives, Comms Rider, Tracer Bug) | **The best five.** No function that reads the held weapon compares it with these. Some others compare something with them (0x3D and 0x3E in the pickup code: `sub_8220C5A8`, `sub_8220C698`, `sub_8221D290`): look at those first |
+| 0x33, 0x37, 0x38, 0x3F-0x41, 0x59, 0x5A | Possible: one or more checks to sort out |
+| 0x2D-0x32, 0x34-0x36, 0x3C | Avoid: devices, or special cases in the gun code |
+
+**Step 2, when those run out: a bigger table.** Our notes said the table can't grow. In place it can't, as other data follows it. But it can be copied to new memory:
+
+| What | Work |
+|---|---|
+| The table's address | 38 functions make it, each in one kind of instruction (`addi rX,rY,12992`): a hook there puts ours in |
+| "Is the number below 94?" | About 30 checks in 25 functions must let the new numbers through |
+| The simulants' table (0x825C0B50) | The same, 6 functions |
+| Everything else (names, third-person model, function bit, network) | Handled as for today's weapons |
+
+It ends at **0x7F**: the held weapon is kept in a signed byte. That is 34 more numbers. The network sends 0x52 today, so it has room for 7 bits,
+which is 0x7F too. The risk is a check that was missed: it would read past a table, and crash or pick the wrong gun.
+
+### Ammo types
+
+33 types (0x00-0x20). Ours use 0x10, 0x11 and 0x18-0x1F.
+
+| Step | Gives | Work |
+|---|---|---|
+| **A. The unused ones** | **3 types.** 0x17 is used by no weapon at all; 0x16 (Psychosis Gun) and 0x20 (ECM Mine) by solo ones only | None: as today. Crates as for the others above 19 (`kCrateAsPickup`) |
+| **B. Types given out per match** | **No limit on how many weapons exist.** A match has at most 16 weapons, so only those need a type | Medium. 13 types are ours to give (0x10, 0x11, 0x16-0x20); after that, those of vanilla guns not in the match. Every PC knows the match's weapons, so all come to the same answer. `kAmmoType` becomes a variable in 10 weapon headers and `main.cpp` |
+| **C. More than 33 types** | Real new types | Large. The table is easy to move (5 functions). A player's spare ammo is not: it is an array inside the player (+6096, 33 places) with other fields right behind it, read in about 12 functions. A simulant's has 36 places |
+
+**B beats C:** less work, and no function of the game changes. C is only worth it if one match must hold more types than B can give.
+
+Sharing a vanilla gun's ammo stays the free option. It suits a gun that fires bullets, and its crates already exist.
+
+### What to do
+
+| Weapons to add | Numbers | Ammo |
+|---|---|---|
+| 1 to 5 | Step 1 | Step A for three of them; the others share ammo, or step B |
+| More | Step 2 | Step B |
+
+Not limits: function bits (the shared one takes any number), message channels (18 and up).
+Not counted yet: how many model numbers, file numbers and texture slots are still free. Each new gun takes some.
 
 ## 8. In-game checks (TEMP_PROBE)
 
