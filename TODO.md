@@ -1,28 +1,32 @@
 # TODO
 
 Everything that is still open, in every mod: work in progress, bugs, tests, tuning and ideas.
-Last checked: 2026-12-27.
+Last checked: 2026-12-28.
 
 **Keeping it up to date:** when an item is done, delete it in the same PR. A new mod adds what it leaves open.
 The details stay in the linked docs; this file only says what is left. Claude doesn't start an item unasked.
 
 ## 1. In progress
 
-- [ ] **Next friends release:** the friends have `0.9.1-mods.5`, which lacks Gemini and every weapon after it and the last new looks, and can crash the joined PCs when a match with simulants is left (fixed in `dev`). Build it and test the whole ZIP: `docs/friends-release-runbook.md`.
+Nothing.
 
 ## 2. Bugs
 
 - [ ] Every message of the game that arrives twice is probably handled twice, hits too. Seen for thrown weapons (fixed: `src/pd_throws.h`), with 5-15% loss; shots that make a projectile too (fixed there as well). Hits were not looked into
 - [ ] Swap Mine: a simulant can fall under the level after a teleport (very rare). A safety net is in, but has not met the case yet: look for `fell out of the level` in the host's log. `docs/research/free-play-findings.md`, 14
-- [ ] Gemini: the frame rate drops with two or more bonds out (49 and 39 instead of 60, three copies on one PC), probably the cord. Same document, 11. The user's idea (2026-12-27): no cord, but a mark over each bound fighter's head, one orange and one blue, without showing who is bound to whom. To decide: a half-second flash of the cord as the bond forms and at the death shock, and the partner's mark through walls. Then play the Gemini stress match again. The user turns Gemini off for the next friends release
+- [ ] Gemini: the frame rate drops with two or more bonds out (49 and 39 instead of 60, three copies on one PC), probably the cord. Same document, 11. The user's idea (2026-12-27): no cord, but a mark over each bound fighter's head, one orange and one blue, without showing who is bound to whom. To decide: a half-second flash of the cord as the bond forms and at the death shock, and the partner's mark through walls. Then play the Gemini stress match again. Switched off since `0.9.1-mods.6` (`kSwitchedOff` in `src/pd_custom_weapons.h`): take its number out to work on it, and put it back in the guide and in `packaging/README.txt` when it ships again
 - [ ] Demolition Bow: with lag, a bolt can stay on one PC only (to look at, nothing more). Same document, 12
 - [ ] Arclight MKII: simulants can get through a beam. Cause and what to try: `docs/plans/thunder-fence.md`, "Open bug"
 - [ ] PSG, Arclight MKII, Scorpion: a clip as large as all the ammo a player carries (only when raised in F8) leaves no spares. The Pulsar has the fix: `SpareMost` in `src/pd_pulsar.h`
+- [ ] Charge Dart Rifle: a simulant showed as stunned for 3.4 s on both joined PCs, but not on the host (free play 20261227-205948, chain-01, match 4, 21:06:46, no lag; seen once, cause unknown)
 - [ ] Crates of weapons without ammo are drawn but can't be taken
 - [ ] A joined PC's Weapons menu shows its own slots, not the host's
 - [ ] Drone: deployed with your nose against a wall, it has no room ahead and fills the view for a moment (seen in `drone-replace`)
 - [ ] Simulants stall at the ladder of Spires' east roof
 - [ ] A simulant that lost track of its target picks the same one again
+- [ ] A closed game can stay behind as a process without a window, and hold ports 1000 and 1001: the next start then can't play with everyone (seen on a friend's PC, 2026-12-27; `docs/friends-release.md`, "When only one friend can join"). Suspect, not confirmed: logs that end with `Execution complete` and then `[crash] the game stopped itself (abort)`. To do: make the process always end on quit
+- [ ] Nothing on screen says that ports 1000 and 1001 are taken, only the log does. A banner should
+- [ ] The game reads only the first 255 characters of its command line (`Utf8` in `src/perfect_dark_app.h`), so a long `-ExtraArgs` loses its last mod settings without a word
 - [ ] A Resolution other than 1280x720 crops the picture (from the original port; wants its own branch)
 
 ## 3. Tests never done
@@ -90,7 +94,6 @@ The notes of these weapons say that teammates were never tried. By script, 3 cop
 Claude leaves these numbers alone until the user gives new ones, then makes them the defaults.
 
 - [ ] Hydra: the cells of a mark, then the damage
-- [ ] Gemini: the times of the bond (15 s), the mark (12 s) and Self-Bind (10 s)
 - [ ] Charge Dart Rifle: the blur
 - [ ] Pulsar DD-4E: the ricochets
 - [ ] Custom weapons' tint: "a bit strong" (`pd_custom_tint_strength`, 60)

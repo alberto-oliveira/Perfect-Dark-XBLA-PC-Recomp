@@ -31,7 +31,7 @@ A command-by-command checklist of these steps, written for an assistant to follo
    - builds the launcher (`packaging\Build-Launcher.ps1`; LLVM in `C:\Program Files\LLVM` or
      `F:\Workspace\LLVM`)
    - stages the game, the Visual C++ runtime DLLs and the mod pack (`packaging\modpack.txt`:
-     gun files into `resources\modpack`, each map into `resources\modpack\custom_maps\<name>`)
+     gun files, faces, outfits and the saved squad into `resources\modpack`, each map into `resources\modpack\custom_maps\<name>`)
    - audits the folder: no game files, no logs, saves or scripts, no personal paths
    - writes `out\release\Perfect-Dark-Mods-v<VERSION>.zip`
 
@@ -47,6 +47,7 @@ A command-by-command checklist of these steps, written for an assistant to follo
 |---|---|---|
 | Updates off | `src/pd_update.h` (`kUpdatesEnabled`) | Check for Updates only says updates are off, and the launcher's `--update` refuses. The upstream updater would replace the mods with the original port. |
 | Mod pack folder | `src/main.cpp` (`PdFileOverrideStartup`) | In the release layout the game reads the override files from `resources\modpack` and the custom maps from `resources\modpack\custom_maps`. Each import replaces `resources\assets` as a whole, so they can't live in there. A dev build still uses `assets\DataFiles\override` and `assets\DataFiles\custom_maps`. |
+| Included squad | `src/pd_sim_roster.h` (`MergePack`), called from `PdFileOverrideStartup` | `resources\modpack\simulants.toml` holds saved simulants and squads. At each start the game adds those whose names the player's own `resources\userdata\simulants.toml` lacks; what the player saved is never changed. It isn't shipped in `userdata` itself: that would overwrite the player's file, and make the launcher think a fresh folder already has saves. |
 | Default settings | `packaging/perfect_dark.toml` | Built into the launcher and written on first start: `pd_file_override = true`, `pd_n64_poison = true`, and the weapon settings that differ from their defaults. On its first start the game adds the full custom-weapons block. |
 | Mod options | `packaging/launcher/` (`Mods`, `CurrentMods`/`ApplyMods` in `core.cpp`, the MODS page in `setup_window.cpp`) | The setup window's EXTRAS / MODS switch. The MODS page has six checkboxes: `net_private_match`, `pd_file_override`, `pd_n64_poison`, `pd_mp_weapon_shuffle`, `pd_solo_in_random`, and `pd_legal_screen_ticks` (0 or 180). Its last row is the host weapon tuning pill: Yours or Defaults, or Custom when the values were edited by hand. It starts from the toml, or from the built-in default on a first setup. Only the rows the player changes are written, when they press Play. To add an option, add a `Mods` field, a `kModKeys` row and a `kModDefs` row; the page has room for 6 checkboxes. |
 | ZIP name | `tools/Make-Release.ps1` | `Perfect-Dark-Mods-v<VERSION>.zip`, so it can't be mistaken for an upstream release. |
@@ -76,3 +77,17 @@ the Arena list too: don't pick them with friends, who don't have them.
 The README's MULTIPLAYER section covers it: a virtual LAN such as Radmin VPN, ZeroTier or
 Tailscale, then LAN or Direct Connect. Online play has to be switched on first: the game shows
 a banner saying how (`net_private_match`).
+
+### When only one friend can join
+
+Joined players also talk to each other directly, always on UDP port 1000. If another program holds
+that port on one friend's PC, that friend can still join the host alone, but whoever comes second
+gets "failed to join". On 2026-12-27 the cause was old copies of the game, closed but still running.
+
+- **Fix:** close the game, end every `Perfect Dark.exe` in Task Manager (or restart Windows), and
+  join again.
+- **Check, with the game closed** (it must print nothing):
+  `Get-NetUDPEndpoint -LocalPort 1000,1001 -ErrorAction SilentlyContinue`
+- **In that PC's log:** `bind to port 1000 failed` or `could not bind port 1000 again`.
+- **In the other joined PC's log:** packets from that PC come from a port other than 1000
+  (`recvfrom on port 1000 <- <address>:53801`).
