@@ -1,0 +1,116 @@
+# Gemini rework: marks instead of the cord, and one rule instead of two
+
+## Context
+
+Gemini is switched off in `0.9.1-mods.6` for two reasons:
+- **Frame rate:** 60 fps with one bond out, 49 with two, 39 with three (three copies on one PC). The likely cause is the cord: up to 160 beams a bond, each its own call of the game's `beam_render`. Not proven yet.
+- **Clarity:** the cord is intrusive, and by your own ranking the weapon "must be read and memorized".
+
+Goal: hold 60 fps with four bonds out, put less on the screen, and make the gun explain itself through use. Then it can ship again.
+
+**Your decisions (2026-12-28):** marks, plus a short cord flash, plus the partner's mark through walls; "one rule + Sever"; one small HUD line instead of the box.
+
+## How it plays
+
+**1st function, Bind: whoever you hit is tied**
+1. Hit an enemy: they are tied to **you**. This is today's Self-Bind.
+2. Hit a second enemy: your end jumps to them, and **those two** are tied. This is today's Bind.
+3. Hit a third: a new bond starts with you, and the old one ends (as today, one bond per owner).
+
+**2nd function, Sever: cut your bond now**
+- The cord flashes, bursts in the middle, and shocks whoever is on it, never you.
+- It works at any distance while you hold the gun, and costs no ammo.
+- The function button does it at once while your bond is out, like the Demolition Bow's detonation. There is no switching of function first.
+
+| Rule | Value |
+|---|---|
+| Sever's shock (**new** `pd_gemini_sever`) | 2 to each enemy on the bond (full health = 8) |
+| Shared damage 50%, death shock 3, snap 4000, 45 s for both kinds, immunities, shield gain | As now, same settings |
+| Second enemy found | The time starts again at 45 s |
+| Mark time (`pd_gemini_mark_seconds`), cord opacity (`pd_gemini_cord`) | Removed: nothing uses them any more |
+| Enemy already in someone's bond, or you are held by someone else's | Only the direct hit counts, and the HUD line says why |
+| Simulants | Bind only, as now; they never sever |
+
+**Balance to judge in the hands-on:** one hit + Sever does 2.25, so a whole clip does 4.5 in a duel. That should stay weaker than a normal gun.
+
+## How it looks
+
+| Moment | Now | New |
+|---|---|---|
+| Bound | Twisting cord, always | A small diamond over each head, one orange and one blue. The first enemy stays blue; the orange end is you, then the second enemy |
+| Bond forms | Sound only | The cord flashes for 0.5 s and fades |
+| Damage shared | A bead runs down the cord | The receiver's mark swells and brightens |
+| One dies, or Sever | Shock along the cord | The same shock, 0.6 s, redrawn in batches |
+| About to snap | Bar in the box | The HUD line blinks |
+| Shot | Two winding sparks and a ring | Same look, redrawn in batches |
+
+- **Marks** face the camera, stay readable from afar, and hide behind walls. Only the two bound players see each other's through walls. A cloaked fighter shows no mark, so the Stalker keeps its use. Size is each player's own setting (`pd_gemini_mark_size`).
+- **HUD line by the ammo**, where the Charge Dart and the Hydra have theirs:
+  - gun in hand, no bond: `Hit an enemy`
+  - tied to you: `Tied to NAME 41s - hit another`
+  - two enemies tied: `NAME = NAME 41s`
+  - bound by someone else: `Bound to NAME 20s`, whatever gun you hold
+- **Kept:** body tints (weaker if the screenshots look too busy), the glow at the screen's edges when an echo or shock hits you, sounds, and the gun's model.
+- **One small addition:** when the immunity stops a shot, a small spark shows on the target, so it doesn't look like a bug.
+
+## Code
+
+| File | Change |
+|---|---|
+| `src/pd_gemini.h` | Rules and blob version 3; the `Mark` struct and `kMark` message go; new `kSever` message; the beam pool goes; HUD line state; header comment rewritten |
+| `src/main.cpp`, "Gemini" | `PdGeminiHits` (one rule), `PdGeminiHandle` and `PdGeminiTick` (sever), `PdGeminiShow` (HUD line), `PdGeminiRender` (rewritten), cvars, function button |
+| `src/perfect_dark_app.h` | `DrawGemini`: the line replaces the box |
+| `src/pd_weapon_settings.h` | F8 rows |
+| `src/pd_custom_weapons.h` | 0x47 out of `kSwitchedOff` |
+| `src/pd_autopilot_weapons.h` | Playbook: bind two, sever |
+
+**Reused from `src/main.cpp`:**
+- `DartBeams`, `DartDraw`, `DartBillboard`, `DartTexturesFor`: batched drawing, no new textures.
+- `ScorpDrawBracket`: how it keeps its size on the screen; `PsgBody`: where the head is; `PdDroneCloakHides`: cloak.
+- The PSG's and Arclight's function-button orders (`g_trigger.order`): the model for Sever.
+- `DrawHydra` / `DrawDartCharge`: text by the ammo.
+
+**New and unproven: drawing through walls.** `ShredDrawQuads` always tests depth, so it needs an option for that. `beam_render` can already do it, so the fallback is a diamond made of four of its beams.
+
+No new hooks expected. Names, IDs, message channel 8 and the ammo type stay.
+
+## Steps
+
+Branch `gemini-rework` from `origin/dev` (28b7433) in `F:\Workspace\git\pd-wt`. The untracked files and submodule changes there stay out of my commits, and I don't touch the main clone.
+
+| # | Step | Test |
+|---|---|---|
+| 1 | Branch, this plan as `docs/plans/gemini-rework.md`, Gemini switched on, debug code back from `tools/debug-bank/gemini.cpp`. **Go/no-go: is it the cord?** The same stress match with the cord and with it hidden (`pd_temp_gemini_nocord`) | Free play, two matches |
+| 2 | Marks, flash, shock and shot in batches; through walls | `gemini-look`: screenshots from outside, from a bound player, and through a wall |
+| 3 | One rule and Sever, settings, messages | `gemini-bind`, `gemini-rules`, `gemini-immune`, `gemini-echo`, `gemini-ammo`, updated, plus new `gemini-sever` |
+| 4 | HUD line, stopped-shot spark | Logs (the HUD isn't in game screenshots) |
+| 5 | Simulants, playbook, stress match, one mixed session with lag | `gemini-sims`, free play |
+| 6 | Update `gemini-handson`, then **your hands-on** | You |
+| 7 | Your fixes; debug code to the debug bank; `TODO.md`, `docs/handoff.md`, `docs/plans/gemini.md`, findings 11, `packaging/README.txt`; PR to `dev` | |
+
+- I commit and push each step once its scripted test passes. The PR waits for your hands-on.
+- If hiding the cord in step 1 doesn't bring back 60 fps, I look for the real cause before going on, and tell you.
+- The friends' guide page gets Gemini back with the next release, not in this PR.
+
+**Debug code (`TEMP_GEMINI`):** the old `bind`, `hurt`, `shield`, `kills` and `quit` commands, plus `nocord` and `sever`.
+
+## Verification
+
+**By me**, as you allowed: 3 copies, always muted. I check the running `perfect_dark` processes first and close only the ones I started.
+- **Scenario:** `"tools\Build and Test.bat" -Copies 3 -MuteAll -Scenario gemini-rules -ExtraArgs pd_file_override`
+- **Stress:** `python tools/freeplay/run.py --stress --weapons 0x47 --seconds 300`
+
+Passes when:
+- the stress match holds a median of 60 fps with up to four bonds out;
+- all three PCs agree on every bond, sever, shock and kill credit, also when a player dies, leaves or respawns mid-bond, and with lag;
+- a message that arrives twice severs and shocks only once;
+- nothing is left over in the next match, and nothing crashes.
+
+**Your hands-on** (3 players, no simulants, Felicity):
+`"tools\Build and Test.bat" -Copies 3 -Mute -Scenario gemini-handson -ExtraArgs pd_file_override`
+1. Without reading anything: is it clear what the first hit did, and what the second did?
+2. Marks: size, height, colours, and your partner's through a wall. Too much, or too little?
+3. Cord flash and death shock: do they explain the bond in that short time?
+4. Sever: does it feel rewarding, and is 2 the right damage? Try hit + Sever in a duel.
+5. HUD line: enough to follow, without getting in the way?
+6. As someone bound by another player: do you understand what is happening to you?
