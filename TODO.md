@@ -8,7 +8,7 @@ The details stay in the linked docs; this file only says what is left. Claude do
 
 ## 1. In progress
 
-Nothing.
+- [ ] Research for the next weapons (branch `mechanics-research`): Hanging Volley + Echo Gun, Hijack, flammable gas, the "don't look" spider, Blackout. Findings: `docs/research/next-weapons.md`. Left: its in-game checks (section 8), then the designs, with the user
 
 ## 2. Bugs
 
