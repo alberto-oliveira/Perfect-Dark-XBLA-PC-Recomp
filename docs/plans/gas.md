@@ -1,0 +1,138 @@
+# The gas weapon
+
+**Status:** in development on branch `gas-weapon` (2026-12-28), plan approved. The code calls it Gas; the user picks the name later.
+
+
+## Context
+
+You want a weapon that throws a mine full of green, poisonous gas, and a weak shot that sets the gas on fire. The probes run on 2026-12-28 showed that the hard parts work: a cloud can hide name tags and blind simulants. This is the first weapon from that research, and the first with a Carrington Institute look.
+
+**Your decisions**
+- The mine sticks to walls and ceilings, and releases its gas soon after it sticks. The cloud's size is a setting.
+- What ignites the gas is a setting.
+- The gas poisons enemies only. The fire also hurts you.
+- Two ammo supplies: mines, and pistol rounds for the weak shot.
+- Model from scratch, Carrington Institute theme. You pick the name later.
+
+## How it plays
+
+| | 1st function: gas mine | 2nd function: igniter shot |
+|---|---|---|
+| Does | Flies in an arc, sticks to what it hits, hisses, then fills the place with green gas | A weak bullet that sets fire to any gas it passes through |
+| Ammo | Its own | Pistol rounds |
+
+**A cloud's life**
+1. 0.5 s after it sticks, the mine opens. The gas grows to full size in 1.5 s.
+2. It stays 12 s, then thins out over 2 s.
+3. If lit, fire runs through it from the point that was hit, in about 0.3 s, and the gas is gone.
+
+**Rules**
+- **Hiding:** through the gas there are no name tags, the crosshair doesn't react, and simulants lose their target. Someone very near (150 units) can still be seen, so a fight inside is possible.
+- **Poison:** a little damage twice a second while you are inside. Your own gas doesn't hurt you.
+- **Fire:** damage to everyone inside except your teammates, you included. It is strongest in the middle, and weaker if the cloud is still growing or already thin. A burning cloud lights any cloud it touches.
+- **Kills** go to whoever threw the mine, no matter who lit it.
+- **Walls stop the gas:** it doesn't poison, burn or show through them. The cloud's shape is set when it opens, so a door opened later doesn't let it through.
+- **Limit:** 2 clouds a player. One more makes the oldest thin out.
+- A mine can't be shot to stop it.
+- A mine that hits a person bounces off, then sticks to the next surface.
+
+**Starting values:** `[host]` settings `pd_gas_*`, also in F8 (full health = 8)
+
+| Setting | Start | Setting | Start |
+|---|---|---|---|
+| **Cloud radius** | **350 units** (100 to 800) | Fire damage, middle / edge | 6 / 3 |
+| Opens after / grows in | 0.5 s / 1.5 s | Shot damage | 0.5 |
+| Lasts / thins out | 12 s / 2 s | Clouds a player | 2 |
+| Poison | 1 a second | Mines: clip / carried / pickup | 2 / 6 / 2 |
+| Seen through gas within | 150 units | Rounds in the magazine | 8 |
+| **Ignited by** | **0 any shot or blast**; 1 this weapon and blasts; 2 only this weapon | Time between mines | 0.8 s |
+
+I chose "any shot" as the default: whoever stands in the gas has to choose between shooting and staying alive.
+
+## The body: the SuperDragon
+
+- **It already is this weapon:** a gun with a launcher under the barrel, two supplies, and **two reload animations**. I read both in the game's data: one changes the magazine, the other the launcher's own magazine. It also has an animation for changing function.
+- No custom weapon uses this body yet.
+- Our 1st function takes the launcher's supply and reload, and the 2nd the magazine's.
+- The rules underneath stay the DY357's, as in our last guns.
+
+**Fallback:** if two supplies don't work on a custom weapon, the shot becomes free with a wait between shots, and I tell you.
+
+## The model
+
+- **Carrington Institute:** clean off-white panels, brushed steel, deep blue accents and a small Institute marking. No wear, as you prefer. I compare it in the game with the Falcon 2 and the Institute's own rooms.
+- **It explains itself:** a clear canister of glowing green gas under the barrel, and a slim barrel for the shot above it. The canister is nearly full or empty with the mines left.
+- **Reloads:** in the launcher's, the hand takes out the empty canister and puts in a full one. In the other, a normal white magazine. I log every joint first, build the shape around the hand's path, and check the key frames before any texture.
+- **The mine:** a small white and steel disc with a green window and three feet. The window blinks before it opens, and a vent glows while the gas comes out.
+- Shape first, then at least two texture rounds judged in the game. It also gets a model for other players' hands and for pickups.
+
+## How it works
+
+- **The mine and cloud are ours, not game objects,** as the Pulsar's orb and the Arclight's emitters. Every PC moves the mine by the same rules. The thrower's PC (the host for simulants) decides where it sticks and when it lights, and sends that with the exact place, a seed and a start time.
+- **The cloud is about 40 puffs.** Each is placed from the mine in a direction given by the seed, and stops at walls. The same puffs are used for drawing, hiding, poison and fire, so what you see is what counts.
+- **Drawing is ours too,** with a green puff texture. The game's own smoke can't be coloured for one cloud alone. Inside the gas, a green haze covers the view.
+- **Damage:** each PC hurts the fighters it runs. The game's explosion is only there for the look and sound, because only six fit at once.
+- **Ignition:** the shooter's PC checks its shots against the puffs. Blasts are caught where every explosion starts.
+
+| For | Reused (`src/main.cpp` unless named) |
+|---|---|
+| Hiding, blinding | Probe hook 0x821184E8 (`src/pd_weapon_probes.h`), turned into the real thing |
+| Crosshair | New hook at 0x8218B460: read in the code, **not tried** |
+| Flight, walls, launch, bounce off people | `pd::pulsar::Step` and `BounceOff`, `PulsarWall`, `PdPulsarLaunch` as patterns |
+| Shots and blasts | `PdPulsarNoteShot`, `PdPulsarNoteBotShot`, hook 0x8214A0A0 (`PdHookDroneExplosion`) |
+| Damage, credit, enemies | `PdRiposteHurt`, `SimsEnemies`, `PdDartWall` |
+| Explosion | `PdPulsarExplode`, with a harmless row of its own |
+| Drawing | `ShredDrawQuads`, `DrawRoomFor`, `DartBillboard`, `LatheShape`, `PhantomNearFade` |
+| Weapon, ammo, rules, messages | `InstallFunctions`, `InstallAmmo`, `AddAmmoName`, `EachValue` (`src/pd_psg.h`), `src/pd_net_msg.h` |
+| Model | `tools/models/gun_build.py`, `blender/gun_kit.py` (`clean`, `glass`, `lit`) |
+
+**Files**
+- **New:** `src/pd_gas.h`, `tools/models/make_gas.py`, `tools/models/blender/gas_model.py`, `docs/plans/gas.md`, scenarios `gas-*`.
+- **Changed:** `src/main.cpp`, `src/perfect_dark_hooks.cpp`, `perfect_dark_config.toml`, `src/pd_custom_weapons.h`, `src/pd_weapon_settings.h`, `src/pd_weapon_tuning.h`, `src/pd_weapons.h` (crates), `src/pd_autopilot_weapons.h`, `tools/freeplay/*.py`, `packaging/`, `docs/handoff.md`, `docs/research/`, `TODO.md`.
+
+**Numbers, checked in step 1:** weapon 0x39 (Door Decoder, solo only), menu index 63 (the Wraith Hands move to 64), files 0x2BC-0x2BF, textures 0xD9D and 0xDA6-0xDA8, mines' ammo type 0x17, message channel 18, rules key "GASM". The model number, explosion row and four texts are picked there.
+
+## Steps
+
+Each step is committed and pushed after its scripted test passes.
+
+| # | Step | Scripted test (copies) |
+|---|---|---|
+| 0 | **Commit the probe code** to `mechanics-research` and push. New branch `gas-weapon` from `dev`, with `mechanics-research` merged in: it needs the hook and the research. This plan goes to `docs/plans/gas.md` | Build |
+| 1 | The weapon: SuperDragon body, two supplies, both reloads logged joint by joint, function change, crates and pickup | `gas-base` (2) |
+| 2 | The mine: flight, sticking to floor, wall, slope, ceiling, door; bouncing off a player | `gas-mine` (3): same place on every PC |
+| 3 | The cloud: puffs, walls, growth, haze inside; frame time | `gas-cloud` (2): screenshots from outside and inside, small and large, next to a wall |
+| 4 | Hiding, crosshair, blinding, poison | `gas-poison` (3 + 1 simulant): each rule with and without gas; the thrower unhurt |
+| 5 | Igniter shot, the three ignition settings, fire, cloud lighting cloud, credit | `gas-fire` (3): each setting; the thrower hurt; behind a wall unhurt |
+| 6 | Sounds, flash, lights, F8 rows, host's rules reaching the others | `gas-rules` (2) |
+| 7 | Model: shape, both reloads, textures, mine, others' hands, floor | Blender renders, `gas-model` (2) |
+| 8 | Simulants throw mines and use the shot on gas with an enemy inside | `gas-sims` (2 + 2 simulants) |
+| 9 | Free play with the new weapon, 6 matches | `tools/freeplay/run.py` (3) |
+| 10 | `gas-handson`, run once by me, then **your hands-on** | |
+| 11 | Your changes and the name; `TEMP_*` code, probes included, to `tools/debug-bank/`; docs; PR to `dev` | Build, `gas-poison`, `gas-fire` |
+
+**Main risks**
+- **Frame time:** large see-through puffs are costly from inside. Step 3 measures four clouds with the camera in one. If it is too slow, I use fewer and larger puffs, and fewer still far away.
+- **"Any shot" with our own weapons:** some of them don't fire ordinary bullets. Step 5 goes through them one by one, and I list any that can't light the gas.
+- **Teammates:** my tests have no team game, so that rule is checked only in the code.
+
+**Debug code (`TEMP_GAS`):** `pd_temp_gas_log` (each mine, cloud, poison tick and ignition on every PC), `pd_temp_gas_at` (a cloud at a given point), `pd_temp_gas_hold` (a cloud that never ends).
+
+## Verification
+
+- I run everything myself: main clone, monitor 1, muted. I list the `perfect_dark` processes before each run, close only my own copies by process id, and ask if a main-clone copy is open that I didn't start.
+- Example: `"tools\Build and Test.bat" -Copies 3 -MuteAll -Scenario gas-fire -ExtraArgs pd_file_override`
+- I compare the logs of all PCs and look at the screenshots. I can't judge sounds, feel or movement.
+
+**Your hands-on, at the end:** `"tools\Build and Test.bat" -Copies 3 -Mute -Scenario gas-handson -ExtraArgs pd_file_override`
+
+It needs 3 copies, but you can do it alone: the other two stand as targets. Felicity, no simulants, no Shields. Every custom slot is this weapon, with a Falcon 2 and a CMP150. With it I send the summary of files changed and why.
+
+1. Without reading anything, fire both functions. Is it clear that the shot lights the gas?
+2. Is the green right, and does the cloud hide enough, from outside and inside?
+3. Size, duration and poison: try the F8 sliders.
+4. The fire: strong enough, and fair when it hits you?
+5. "Any shot" or only this weapon: which plays better?
+6. The model, both reloads, the mine on walls and ceilings, and in another player's hands. Does it read as Carrington Institute?
+7. Sounds, and smoothness with several clouds.
+8. The name.

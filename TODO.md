@@ -8,6 +8,7 @@ The details stay in the linked docs; this file only says what is left. Claude do
 
 ## 1. In progress
 
+- [ ] The gas weapon (branch `gas-weapon`): `docs/plans/gas.md`
 - [ ] Research for the next weapons (branch `mechanics-research`): Hanging Volley + Echo Gun, Hijack, flammable gas, the "don't look" spider, Blackout. Findings: `docs/research/next-weapons.md`. The in-game checks all pass (section 8). Left: the designs, with the user; then the `TEMP_PROBE` code to `tools/debug-bank/`
 
 ## 2. Bugs
