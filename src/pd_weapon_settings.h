@@ -6,8 +6,8 @@
 //
 //   # ==== Mod settings ==== ...
 //   # ---- Chronos ----
-//   # How long a plain shot slows, seconds. [host] (default 15)
-//   pd_slow_seconds = 15
+//   # How long a plain shot slows, seconds. [host] (default 10)
+//   pd_slow_seconds = 10
 //   ...
 //   # ==== End of the mod settings ====
 //

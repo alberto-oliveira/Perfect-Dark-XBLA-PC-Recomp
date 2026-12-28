@@ -149,6 +149,8 @@ inline uint32_t LoadU32(const uint8_t* base, uint32_t address) {
 // format. Everything that reads a table entry goes through EntryAddress.
 inline uint32_t g_extra_entries = 0;  // guest address of the virtual entries
 inline int g_extra_count = 0;         // how many
+// The table indices of custom weapons that are switched off (pd::custom::kSwitchedOff).
+inline std::vector<uint8_t> g_switched_off;
 
 // How many table indices exist: the game's 47 plus the virtual ones.
 inline int IndexCount() { return kWeaponTableCount + g_extra_count; }
@@ -218,7 +220,10 @@ inline std::vector<uint8_t> ParseExtraSlots(const std::string& list, bool warn =
       // The game looks for a Shield in slots 1-6 only (mpHasShield, sub_820CB268).
       REXLOG_WARN("[weapons] pd_mp_weapons: a Shield works best in slots 1-6");
     }
-    out.push_back(uint8_t(index));
+    // A weapon that is switched off leaves its slot Disabled, so the other slots keep their numbers.
+    const bool off = std::find(g_switched_off.begin(), g_switched_off.end(), index) != g_switched_off.end();
+    if (off && warn) REXLOG_INFO("[weapons] pd_mp_weapons: weapon {} is switched off: its slot is Disabled", index);
+    out.push_back(off ? kIndexDisabled : uint8_t(index));
   }
   return out;
 }

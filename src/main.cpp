@@ -1768,6 +1768,11 @@ void PdFileOverrideStartup() {
   const auto folder = release_layout ? exe_folder.parent_path() / L"modpack"
                                      : exe_folder / L"assets" / L"DataFiles" / L"override";
   pd::fileoverride::Load(folder, REXCVAR_GET(pd_file_override));
+  // The saved simulants and squads that came with a release go into the player's own roster
+  // (pd_sim_roster.h). They wear the pack's faces and outfits, so only when those are on.
+  if (release_layout && REXCVAR_GET(pd_file_override)) {
+    pd::sim_roster::MergePack(REXCVAR_GET(pd_sims_roster), folder / L"simulants.toml");
+  }
   // Photo faces (pd_perfect_heads.h): faces.toml beside their files.
   pd::perfect_heads::Load(folder, REXCVAR_GET(pd_file_override));
   // Custom outfits (pd_outfits.h): outfits.toml beside their files.
@@ -3273,26 +3278,26 @@ REXCVAR_DEFINE_STRING(pd_slow_charge_tint, "purple", "PerfectDark",
 REXCVAR_DEFINE_STRING(pd_slow_beam_tint, "purple", "PerfectDark",
                       "Slow Gun: the colour of its shots' tracers (a name or #RRGGBB)");
 // The slow's settings (the host's in a match: step 6).
-REXCVAR_DEFINE_DOUBLE(pd_slow_seconds, 15.0, "PerfectDark",
+REXCVAR_DEFINE_DOUBLE(pd_slow_seconds, 10.0, "PerfectDark",
                       "Slow Gun: how long a primary hit slows (seconds; charged hits last longer)");
 REXCVAR_DEFINE_DOUBLE(pd_slow_full_charge, 3.0, "PerfectDark",
                       "Slow Gun: how many times longer a fully charged hit slows");
-REXCVAR_DEFINE_INT32(pd_slow_move, 50, "PerfectDark", "Slow Gun: a slowed player's movement speed, %");
-REXCVAR_DEFINE_INT32(pd_slow_aim, 30, "PerfectDark", "Slow Gun: a slowed player's mouse aim speed, %");
-REXCVAR_DEFINE_INT32(pd_slow_fire, 50, "PerfectDark", "Slow Gun: a slowed player's gun speed (fire rate), %");
-REXCVAR_DEFINE_INT32(pd_slow_blur, 3000, "PerfectDark",
+REXCVAR_DEFINE_INT32(pd_slow_move, 75, "PerfectDark", "Slow Gun: a slowed player's movement speed, %");
+REXCVAR_DEFINE_INT32(pd_slow_aim, 75, "PerfectDark", "Slow Gun: a slowed player's mouse aim speed, %");
+REXCVAR_DEFINE_INT32(pd_slow_fire, 75, "PerfectDark", "Slow Gun: a slowed player's gun speed (fire rate), %");
+REXCVAR_DEFINE_INT32(pd_slow_blur, 2000, "PerfectDark",
                      "Slow Gun: the blur while slowed (0-5000; a fully charged hit: pd_slow_blur_full)");
-REXCVAR_DEFINE_INT32(pd_slow_blur_full, 5000, "PerfectDark", "Slow Gun: the blur after a fully charged hit");
-REXCVAR_DEFINE_DOUBLE(pd_slow_sway, 4.0, "PerfectDark",
+REXCVAR_DEFINE_INT32(pd_slow_blur_full, 4000, "PerfectDark", "Slow Gun: the blur after a fully charged hit");
+REXCVAR_DEFINE_DOUBLE(pd_slow_sway, 1.0, "PerfectDark",
                       "Slow Gun: how far a slowed player's view sways, degrees each way (0 = none)");
-REXCVAR_DEFINE_DOUBLE(pd_slow_sway_full, 10.0, "PerfectDark", "Slow Gun: the view's sway after a fully charged hit");
-REXCVAR_DEFINE_DOUBLE(pd_chronos_max_seconds, 60.0, "PerfectDark",
+REXCVAR_DEFINE_DOUBLE(pd_slow_sway_full, 4.0, "PerfectDark", "Slow Gun: the view's sway after a fully charged hit");
+REXCVAR_DEFINE_DOUBLE(pd_chronos_max_seconds, 30.0, "PerfectDark",
                       "Chronos time debt: the most slow stacked hits can pile up, seconds");
 REXCVAR_DEFINE_INT32(pd_chronos_stack_step, 10, "PerfectDark",
                      "Chronos time debt: each further stacked hit takes this many % more speed");
 REXCVAR_DEFINE_INT32(pd_chronos_max_stacks, 3, "PerfectDark",
                      "Chronos time debt: the most stacks; a hit beyond them changes nothing");
-REXCVAR_DEFINE_INT32(pd_chronos_full_stacks, 2, "PerfectDark",
+REXCVAR_DEFINE_INT32(pd_chronos_full_stacks, 3, "PerfectDark",
                      "Chronos time debt: how many stacks a fully charged hit counts as");
 REXCVAR_DEFINE_DOUBLE(pd_chronos_steal, 3.0, "PerfectDark",
                       "Chronos stolen time: the shooter's haste per hit, seconds (0 = none)");
@@ -3303,20 +3308,20 @@ REXCVAR_DEFINE_INT32(pd_chronos_haste, 150, "PerfectDark",
 REXCVAR_DEFINE_DOUBLE(pd_chronos_shield, 4.0, "PerfectDark",
                       "Chronos: the shield a fully charged hit gives the shooter (a full shield is 8; 0 = none)");
 REXCVAR_DEFINE_INT32(pd_chronos_power, 100, "PerfectDark", "Chronos: its shots' damage, % (not the poison's)");
-REXCVAR_DEFINE_INT32(pd_chronos_fire_rate, 100, "PerfectDark",
+REXCVAR_DEFINE_INT32(pd_chronos_fire_rate, 150, "PerfectDark",
                      "Chronos: how soon it fires again, % (100 = a shot every ~2 s; 200 = twice as often)");
 REXCVAR_DEFINE_INT32(pd_chronos_clip, 3, "PerfectDark", "Chronos: its clip, rounds");
 REXCVAR_DEFINE_BOOL(pd_chronos_age_clip, true, "PerfectDark", "Chronos aged clip: a hit empties the victim's loaded rounds");
-REXCVAR_DEFINE_DOUBLE(pd_chronos_rewind, 10.0, "PerfectDark",
+REXCVAR_DEFINE_DOUBLE(pd_chronos_rewind, 15.0, "PerfectDark",
                       "Chronos rewind: a full charge throws the victim back this many seconds (0 = off)");
 REXCVAR_DEFINE_INT32(pd_chronos_max_ammo, 30, "PerfectDark",
                      "Chronos: the most rounds a player can carry for it, its clip of 3 included");
 REXCVAR_DEFINE_INT32(pd_slow_beam_width, 200, "PerfectDark",
                      "Slow Gun: its shots' beams, % of the Laser's width (wider when charged)");
-REXCVAR_DEFINE_DOUBLE(pd_slow_poison_seconds, 8.0, "PerfectDark",
+REXCVAR_DEFINE_DOUBLE(pd_slow_poison_seconds, 4.0, "PerfectDark",
                       "Slow Gun: how long its poison lasts (seconds, one tick a second; death ends it)");
 REXCVAR_DEFINE_DOUBLE(pd_slow_poison_damage, 0.3, "PerfectDark",
-                      "Slow Gun: the damage of each poison tick (full health is about 8; 0.3 x 8 ticks = 30%)");
+                      "Slow Gun: the damage of each poison tick (full health is about 8; 0.3 x 4 ticks = 15%)");
 
 REXCVAR_DEFINE_STRING(pd_slow_player_tint, "green", "PerfectDark",
                       "Slow Gun: the colour a slowed player is drawn with (a name, #RRGGBB or off; this PC's view)");
@@ -4676,7 +4681,7 @@ REXCVAR_DEFINE_INT32(pd_cham_mutual_alpha, 150, "PerfectDark",
 // How it plays (the host's in a match):
 REXCVAR_DEFINE_DOUBLE(pd_cham_damage, 1.1, "PerfectDark", "Stalker: a shot's damage (full health is about 8)");
 REXCVAR_DEFINE_INT32(pd_cham_reveal_ms, 2000, "PerfectDark", "Stalker: how long firing shows you, ms");
-REXCVAR_DEFINE_INT32(pd_cham_xray_distance, 2000, "PerfectDark", "Stalker: X-ray range, units");
+REXCVAR_DEFINE_INT32(pd_cham_xray_distance, 3000, "PerfectDark", "Stalker: X-ray range, units");
 REXCVAR_DEFINE_DOUBLE(pd_cham_sonar_seconds, 4.0, "PerfectDark", "Stalker: how long a Sonar Pulse lasts, s");
 REXCVAR_DEFINE_INT32(pd_cham_sonar_rounds, 0, "PerfectDark", "Stalker: the rounds a Sonar Pulse takes (0 = the whole clip)");
 REXCVAR_DEFINE_DOUBLE(pd_cham_sonar_cooldown, 8.0, "PerfectDark", "Stalker: seconds between Sonar Pulses");
@@ -4795,7 +4800,7 @@ REXCVAR_DEFINE_INT32(pd_swap_radius, 200, "PerfectDark",
 REXCVAR_DEFINE_INT32(pd_swap_shield, 50, "PerfectDark", "Swap Mine: the shield you get for a swap, % of a full one [host]");
 REXCVAR_DEFINE_STRING(pd_swap_blast, "small", "PerfectDark",
                       "Swap Mine: the explosion where you were: small, medium, large or a type 1-25 [host]");
-REXCVAR_DEFINE_DOUBLE(pd_swap_blast_delay, 0.6, "PerfectDark",
+REXCVAR_DEFINE_DOUBLE(pd_swap_blast_delay, 0.5, "PerfectDark",
                       "Swap Mine: seconds from the teleport to the explosion where you were [host]");
 REXCVAR_DEFINE_INT32(pd_swap_blur, 1200, "PerfectDark", "Swap Mine: the swapped player's blur (0-5000) [host]");
 REXCVAR_DEFINE_BOOL(pd_swap_disarm, true, "PerfectDark", "Swap Mine: the swapped player drops their gun [host]");
@@ -9212,11 +9217,11 @@ uint32_t PdDroneDeployCheck(uint32_t weapon) { return weapon == pd::drone::kWeap
 
 // ---- Gemini (pd_gemini.h) ---------------------------------------------------------------
 REXCVAR_DEFINE_INT32(pd_gemini_share, 50, "PerfectDark", "Gemini: how much of the damage taken the other one also gets, %");
-REXCVAR_DEFINE_INT32(pd_gemini_seconds, 15, "PerfectDark", "Gemini: how long a bond lasts, seconds");
-REXCVAR_DEFINE_INT32(pd_gemini_mark_seconds, 12, "PerfectDark", "Gemini: Bind, how long the first enemy stays marked, seconds");
+REXCVAR_DEFINE_INT32(pd_gemini_seconds, 45, "PerfectDark", "Gemini: how long a bond lasts, seconds");
+REXCVAR_DEFINE_INT32(pd_gemini_mark_seconds, 30, "PerfectDark", "Gemini: Bind, how long the first enemy stays marked, seconds");
 REXCVAR_DEFINE_INT32(pd_gemini_snap, 4000, "PerfectDark", "Gemini: farther apart than this the bond snaps, units");
 REXCVAR_DEFINE_DOUBLE(pd_gemini_shock, 3.0, "PerfectDark", "Gemini: the damage the other takes when one dies (8 = full health)");
-REXCVAR_DEFINE_DOUBLE(pd_gemini_damage, 0.5, "PerfectDark", "Gemini: a direct hit's damage");
+REXCVAR_DEFINE_DOUBLE(pd_gemini_damage, 0.25, "PerfectDark", "Gemini: a direct hit's damage");
 REXCVAR_DEFINE_INT32(pd_gemini_fire_rate, 100, "PerfectDark", "Gemini: how soon it fires again, %");
 REXCVAR_DEFINE_INT32(pd_gemini_pickup_cells, 1, "PerfectDark", "Gemini: twin cells (two shots each) in a pickup");
 REXCVAR_DEFINE_BOOL(pd_gemini_pair_immune, true, "PerfectDark", "Gemini: Bind, the two bound fighters can't hurt each other");
@@ -9224,7 +9229,7 @@ REXCVAR_DEFINE_BOOL(pd_gemini_self_immune, true, "PerfectDark", "Gemini: Self-Bi
 REXCVAR_DEFINE_INT32(pd_gemini_self_leech, 50, "PerfectDark", "Gemini: Self-Bind, the shield the owner gets for hurting the partner, % of the damage");
 REXCVAR_DEFINE_INT32(pd_gemini_self_echo, 0, "PerfectDark", "Gemini: Self-Bind, how much of the partner's damage reaches the owner, %");
 REXCVAR_DEFINE_DOUBLE(pd_gemini_self_shock, 0.0, "PerfectDark", "Gemini: Self-Bind, the damage the owner takes when the partner dies (8 = full health)");
-REXCVAR_DEFINE_INT32(pd_gemini_self_seconds, 10, "PerfectDark", "Gemini: how long a Self-Bind lasts, seconds");
+REXCVAR_DEFINE_INT32(pd_gemini_self_seconds, 45, "PerfectDark", "Gemini: how long a Self-Bind lasts, seconds");
 REXCVAR_DEFINE_INT32(pd_gemini_cord, 45, "PerfectDark", "Gemini: how solid the cord between two bound fighters looks on this PC, %");
 
 namespace {
@@ -17317,15 +17322,15 @@ REXCVAR_DEFINE_INT32(pd_sniper_hip_spread, 45, "PerfectDark",
 REXCVAR_DEFINE_DOUBLE(pd_sniper_pitch, 0.85, "PerfectDark", "Sniper: the shot sound's pitch (1 = the Magnum's own)");
 REXCVAR_DEFINE_INT32(pd_sniper_power, 100, "PerfectDark", "Sniper: its shots' damage, %");
 REXCVAR_DEFINE_INT32(pd_sniper_fire_rate, 100, "PerfectDark", "Sniper: its fire rate, % (100: one shot every 1.25 s)");
-REXCVAR_DEFINE_INT32(pd_sniper_clip, 5, "PerfectDark", "Sniper: its clip (rounds)");
+REXCVAR_DEFINE_INT32(pd_sniper_clip, 4, "PerfectDark", "Sniper: its clip (rounds)");
 REXCVAR_DEFINE_INT32(pd_sniper_zoom1, 10, "PerfectDark", "Sniper: its first zoom level (x)");
 REXCVAR_DEFINE_INT32(pd_sniper_zoom2, 30, "PerfectDark", "Sniper: its second zoom level (x)");
 REXCVAR_DEFINE_INT32(pd_sniper_zoom3, 50, "PerfectDark", "Sniper: its third zoom level (x)");
 REXCVAR_DEFINE_DOUBLE(pd_sniper_knockback, 3.0, "PerfectDark", "Sniper: a hit's push, x the game's own");
 REXCVAR_DEFINE_INT32(pd_sniper_flash_ms, 350, "PerfectDark", "Sniper: the victim's red flash, ms");
-REXCVAR_DEFINE_INT32(pd_sniper_blur, 1500, "PerfectDark", "Sniper: the victim's blur (the game draws up to 5000)");
+REXCVAR_DEFINE_INT32(pd_sniper_blur, 1000, "PerfectDark", "Sniper: the victim's blur (the game draws up to 5000)");
 REXCVAR_DEFINE_DOUBLE(pd_sniper_flinch, 4.0, "PerfectDark", "Sniper: the victim's view kick, degrees");
-REXCVAR_DEFINE_INT32(pd_sniper_camo_pct, 30, "PerfectDark", "Sniper: Camo, how hidden a scoped holder is (%)");
+REXCVAR_DEFINE_INT32(pd_sniper_camo_pct, 85, "PerfectDark", "Sniper: Camo, how hidden a scoped holder is (%)");
 REXCVAR_DEFINE_DOUBLE(pd_sniper_camo_damage, 2.0, "PerfectDark", "Sniper: Camo, the damage a cloaked holder takes (x)");
 // (A setting of its own, off, and not a trail time of 0: settings saved before have the time at 6.)
 REXCVAR_DEFINE_BOOL(pd_sniper_trails, false, "PerfectDark", "Sniper: Thermal, the others leave footprints that glow");

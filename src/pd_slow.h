@@ -7,7 +7,7 @@
 //   - time debt: hits stack (at most 3), each adding to the time left and deepening the
 //     slow; a full charge counts as 2 stacks;
 //   - an aged clip: the victim's loaded rounds are gone;
-//   - rewind: a full charge throws the victim back to where they were 10 s before
+//   - rewind: a full charge throws the victim back to where they were 15 s before
 //     (out of the shooter's reach: a defence as much as a punishment);
 //   - a cure: a slowed player who hits someone else with Chronos is freed of every
 //     effect, the blur included, however many stacks it had;
@@ -293,31 +293,31 @@ inline float BeamWidth(uint32_t beam) {
 
 // The settings (the host's, in a match: step 6). Percentages are of normal speed.
 struct Rules {
-  float seconds = 15.0f;       // a primary hit's slow
+  float seconds = 10.0f;       // a primary hit's slow
   float full_charge = 3.0f;    // a fully charged hit's slow lasts this much longer
-  int32_t move = 50;           // movement (and stick aim) speed, %
-  int32_t aim = 30;            // mouse aim speed, %
-  int32_t fire = 50;           // gun speed (fire rate, charge, reload), %
-  int32_t blur = 3000;         // the blur kept up while slowed (chr+728; the game draws up to 5000)
-  int32_t blur_full = 5000;    // ... after a fully charged hit
-  float sway = 4.0f;           // the view's sway, degrees each way (the pitch: 60% of it)
-  float sway_full = 10.0f;     // ... after a fully charged hit
+  int32_t move = 75;           // movement (and stick aim) speed, %
+  int32_t aim = 75;            // mouse aim speed, %
+  int32_t fire = 75;           // gun speed (fire rate, charge, reload), %
+  int32_t blur = 2000;         // the blur kept up while slowed (chr+728; the game draws up to 5000)
+  int32_t blur_full = 4000;    // ... after a fully charged hit
+  float sway = 1.0f;           // the view's sway, degrees each way (the pitch: 60% of it)
+  float sway_full = 4.0f;      // ... after a fully charged hit
   // Chronos's temporal effects (0 turns one off):
-  float max_seconds = 60.0f;   // time debt: the most slow that stacked hits can pile up
+  float max_seconds = 30.0f;   // time debt: the most slow that stacked hits can pile up
   int32_t stack_step = 10;     // time debt: each further stack takes this many % more speed (floor 15%)
   int32_t max_stacks = 3;      // time debt: the most stacks; a hit beyond them changes nothing
-  int32_t full_stacks = 2;     // time debt: the stacks a fully charged hit counts as
+  int32_t full_stacks = 3;     // time debt: the stacks a fully charged hit counts as
   float steal = 3.0f;          // stolen time: the shooter's haste per hit, seconds
   float steal_full = 8.0f;     // ... per fully charged hit
   int32_t haste = 150;         // stolen time: the shooter's speed while hasted (movement, gun), %
   float shield = 4.0f;         // stolen time: the shield a fully charged hit gives the shooter (a full one is 8)
   int32_t power = 100;         // its shots' damage, % (pd_weapon_tuning.h; not the poison's)
-  int32_t fire_rate = 100;     // how soon it fires again, % (100: a shot every ~2 s)
+  int32_t fire_rate = 150;     // how soon it fires again, % (100: a shot every ~2 s)
   int32_t clip = kClip;        // its clip
   bool age_clip = true;        // aged clip: a hit empties the victim's loaded rounds
   int32_t max_ammo = 30;       // the most rounds a player can carry for it, the clip's 6 included
-  float rewind = 10.0f;        // rewind: a full charge throws the victim back this many seconds (0 = off)
-  float poison_seconds = 8.0f; // how long the poison lasts (one tick a second)
+  float rewind = 15.0f;        // rewind: a full charge throws the victim back this many seconds (0 = off)
+  float poison_seconds = 4.0f; // how long the poison lasts (one tick a second)
   float poison_damage = 0.3f;  // the damage of each tick (chr_damage units; full health is about 8)
 };
 inline Rules g_rules;

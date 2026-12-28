@@ -14,6 +14,9 @@
 #                file_<2D0 + 2i>, mesh <2D1 + 2i>, hands <2F0 + 2i>/<2F1 + 2i>, and the
 #                textures its meshes draw, from tex_0D40 up), plus outfits.toml (which names
 #                every outfit; outfit i = MP body 64 + i). Make them with tools\outfits\make_*.py.
+#   roster <file> saved simulants and squads (src/pd_sim_roster.h) from game\DataFiles\override,
+#                in the format of the game's own simulants.toml. The game adds the ones a player
+#                doesn't have to their roster when it starts.
 #
 # A listed file that is missing stops the release, and anything not listed stays out
 # (the override folder can also hold files of weapons still in development).
@@ -231,7 +234,8 @@ gun tex_0D19.hdr
 gun tex_0D1C.bin
 gun tex_0D1C.hdr
 
-# Gemini: made from scratch (make_gemini.py)
+# Gemini: made from scratch (make_gemini.py). Switched off since mods.6 (kSwitchedOff in
+# src/pd_custom_weapons.h), but its files stay: every PC's weapon table is the same
 gun file_029B.bin
 gun file_029C.bin
 gun file_029D.bin
@@ -334,6 +338,9 @@ face 0
 face 1
 face 2
 face 3
+
+# The saved squad that comes with the release
+roster simulants.toml
 
 # Custom outfits (tools/outfits): 0 Judge, 1 Navy Suit, 2 Grey Suit, 3 Tan Suit
 outfit file_02D0.bin

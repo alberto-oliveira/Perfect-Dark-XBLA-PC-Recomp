@@ -219,7 +219,7 @@ inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, Alloc alloc)
 struct Rules {
   float damage = 1.1f;          // a shot's damage (the Phoenix's; full health is about 8)
   int32_t reveal_ms = 2000;     // how long firing shows you (the game's own: 2 s)
-  int32_t xray_range = 2000;    // X-ray range, units (the arena's own is often 400)
+  int32_t xray_range = 3000;    // X-ray range, units (the arena's own is often 400)
   float sonar_seconds = 4.0f;   // how long a Sonar Pulse marks the others
   int32_t sonar_cost = 0;       // the rounds it takes (0 = the whole clip)
   float sonar_cooldown = 8.0f;  // seconds from one pulse to the next

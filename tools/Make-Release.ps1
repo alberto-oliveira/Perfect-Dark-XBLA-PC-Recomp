@@ -15,6 +15,7 @@
 #         custom_maps\<name>\     and the custom maps (game\DataFiles\custom_maps)
 #         file/tex + faces.toml   and the photo faces (tools\faces, faces.toml)
 #         file/tex + outfits.toml and the custom outfits (tools\outfits, outfits.toml)
+#         simulants.toml          and saved simulants (src/pd_sim_roster.h MergePack)
 #       What goes in modpack is listed in packaging\modpack.txt.
 #
 # The first time the launcher runs it imports the game data from the player's
@@ -94,12 +95,13 @@ if ($newestSource.LastWriteTimeUtc -gt $exeTime) {
     throw "perfect_dark.exe is older than src\$($newestSource.Name). Rebuild before packaging."
 }
 
-# The mod pack list: "gun <file>", "map <name>", "face <slot>" and "outfit <file>" lines.
+# The mod pack list: "gun <file>", "map <name>", "face <slot>", "outfit <file>" and "roster <file>" lines.
 # Every listed item must exist, so a weapon, map, face or outfit whose files were never made
 # stops the release here.
 $modPackGuns = @()
 $modPackMaps = @()
 $modPackFaces = @()  # the files of the listed photo faces (faces.toml goes with them)
+$modPackRosters = @()  # saved simulants and squads (simulants.toml)
 $modPackOutfits = @()  # the files of the custom outfits (outfits.toml goes with them)
 if (-not $NoModPack) {
     foreach ($line in [System.IO.File]::ReadAllLines($modPackList)) {
@@ -137,6 +139,11 @@ if (-not $NoModPack) {
                 throw "Outfit file $name is missing from $modPackSource (make it with tools\outfits\make_*.py)."
             }
             $modPackOutfits += $name
+        } elseif ($kind -eq "roster" -and $name -eq "simulants.toml") {
+            if (-not (Test-Path -LiteralPath (Join-Path $modPackSource $name) -PathType Leaf)) {
+                throw "The roster $name is missing from $modPackSource (copy a simulants.toml the game saved there)."
+            }
+            $modPackRosters += $name
         } else {
             throw "packaging\modpack.txt: can't read the line '$line'."
         }
@@ -291,6 +298,8 @@ if (-not $NoModPack) {
     # The custom outfits: their files and the list that names them (outfit i = MP body 64 + i).
     foreach ($name in $modPackOutfits) { Copy-Item -LiteralPath (Join-Path $modPackSource $name) -Destination $modPackStage }
     if ($modPackOutfits.Count -gt 0) { Copy-Item -LiteralPath (Join-Path $modPackSource "outfits.toml") -Destination $modPackStage }
+    # Saved simulants and squads, for the game to add to the player's own.
+    foreach ($name in $modPackRosters) { Copy-Item -LiteralPath (Join-Path $modPackSource $name) -Destination $modPackStage }
     foreach ($map in $modPackMaps) {
         $mapStage = Join-Path $mapsStage $map
         New-Item -ItemType Directory -Path $mapStage -Force | Out-Null
@@ -407,7 +416,7 @@ Write-Host "ZIP:      $zipPath"
 Write-Host "Root:     $(@(Get-ChildItem -LiteralPath $stageRoot | ForEach-Object Name) -join ', ')"
 Write-Host "Runtime:  $(@(Get-ChildItem -LiteralPath $runtimeStage -File -Recurse).Count) files in resources\runtime"
 if (-not $NoModPack) {
-    Write-Host "Mod pack: $($modPackGuns.Count) gun model files, $($modPackMaps.Count) custom maps ($($modPackMaps -join ', ')), $($modPackFaces.Count / 4) photo faces and $($modPackOutfits.Count) outfit files in resources\modpack (PRIVATE: never upload this ZIP)"
+    Write-Host "Mod pack: $($modPackGuns.Count) gun model files, $($modPackMaps.Count) custom maps ($($modPackMaps -join ', ')), $($modPackFaces.Count / 4) photo faces, $($modPackOutfits.Count) outfit files and $($modPackRosters.Count) saved roster in resources\modpack (PRIVATE: never upload this ZIP)"
 }
 Write-Host "GPU ABI:  $gpuPluginAbi"
 Write-Host "VC++ CRT: $VcRedistDir"
