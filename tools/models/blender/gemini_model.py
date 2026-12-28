@@ -334,6 +334,20 @@ JOINTS = {'body': 'g0_bone33', 'trigger': 'g0_bone33', 'band': 'g0_bone33', 'cel
           'spare_left': 'g1_bone37', 'spare_right': 'g1_bone37', 'spareband': 'g1_bone37'}
 
 
+def swelling(p):
+    """How much of a point of the gun moves with the joints that swell when a new cell goes in: 38 round the cell,
+    39 the shell behind it, 35 and 36 the left and the right horn. The game's code places these four by itself each
+    frame (src/main.cpp GeminiPoseGun; the Phoenix's reload would carry them away), at rest exactly with the gun."""
+    x, y, z = p
+    step = lambda v, lo, hi: (lambda t: t * t * (3 - 2 * t))(min(max((v - lo) / (hi - lo), 0.0), 1.0))
+    held = step(y, 0.0, 3.0)                                      # the grip and the guard stay as they are: the hand is there
+    horn = step(z, 3.0, 8.0) * step(z, 15.0, 10.0) * step(abs(x), 2.0, 3.6)
+    cell = step(z, -6.0, 0.5) * step(z, 9.0, 4.0) * (1 - horn)
+    back = step(z, -18.0, -12.0) * step(z, -1.0, -7.0)
+    total = max(1.0, horn + cell + back)
+    return {35 if x > 0 else 36: held * horn / total, 38: held * cell / total, 39: held * back / total}
+
+
 def materials():
     light, dark = (0.56, 0.49, 0.58), (0.27, 0.19, 0.31)
     horn_light, horn_dark = (0.62, 0.55, 0.64), (0.17, 0.11, 0.20)
@@ -526,7 +540,10 @@ def main():
     by_joint = {}
     for name, o in low.items(): by_joint.setdefault(JOINTS[name], []).append(o)
     objs = [join(parts, joint) for joint, parts in by_joint.items()]
-    export(objs, os.path.join(OUT, 'gemini_fp.glb'))
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import gun_kit  # (here: it borrows this file's helpers itself)
+    gun = next(o for o in objs if o.name.startswith('g0'))
+    export(objs, os.path.join(OUT, 'gemini_fp.glb'), [gun_kit.skeleton([(gun, 33, swelling)])])
 
 
 if __name__ == '__main__': main()  # shredder_model.py borrows the helpers above

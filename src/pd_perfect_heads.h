@@ -64,10 +64,11 @@ constexpr uint8_t kDefaultDonor = 63;  // the generic male head, file 0x7C5
 // is flagged male.
 constexpr uint8_t kFemaleVoiceHead = 32;
 
-// g_Vars (0x82648BF8): +1188 the current player, +1336 nonzero in a multiplayer match.
-// A player's +112 is its player config index (configs 216 bytes, +15 the MP head).
+// g_Vars (0x82648BF8): +1192 the current player's statistics, +1336 nonzero in a multiplayer match.
+// Their +112 is the player config index (not the player's own +112, which is 0 for everybody: with it, whoever
+// wore a face heard its voice from all the others) (configs 216 bytes, +15 the MP head).
 constexpr uint32_t kVars = 0x82648BF8;
-constexpr uint32_t kCurrentPlayer = kVars + 1188;
+constexpr uint32_t kCurrentStats = kVars + 1192;
 constexpr uint32_t kMpRunning = kVars + 1336;
 constexpr uint32_t kPlayerConfigIndex = 112;
 constexpr uint32_t kPlayerConfigs = 0x82641950;
@@ -200,9 +201,10 @@ inline uint8_t VoiceHead(const uint8_t* base, int slot) {
 // the faces listed is the default donor's, and FaceOf/VoiceHead answer for it.)
 inline int CurrentPlayerFace(const uint8_t* base) {
   if (LoadU32(base, kMpRunning) == 0) return -1;
-  const uint32_t player = LoadU32(base, kCurrentPlayer);
-  if (player == 0) return -1;
-  const uint32_t config = LoadU32(base, player + kPlayerConfigIndex);
+  const uint32_t stats = LoadU32(base, kCurrentStats);
+  if (stats == 0) return -1;
+  const uint32_t config = LoadU32(base, stats + kPlayerConfigIndex);
+  if (config >= 8) return -1;
   return SlotOfHead(base[kPlayerConfigs + config * kPlayerConfigSize + kConfigHead]);
 }
 

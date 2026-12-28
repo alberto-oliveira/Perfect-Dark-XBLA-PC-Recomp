@@ -16451,6 +16451,27 @@ struct HydraGun {
   }
 } hydra_gun;
 
+// The orb of a reload (part 40 of the gun in the hands) and when it went in: for the guns that swallow it.
+struct Gulp {
+  bool orb_out = false;
+  float age60 = 1000.0f;  // since it went in
+
+  void Tick(PPCContext& ctx, uint8_t* base, uint32_t player) {
+    const uint32_t hand = player + pd::custom::kPlayerHands;
+    const bool reloading = int32_t(pd::player::LoadU32(base, hand + pd::custom::kHandState)) == pd::custom::kHandStateReload;
+    const bool orb = reloading && PsgPartShown(ctx, base, player, 0x28);
+    age60 = reloading && orb_out && !orb ? 0.0f : age60 + pd::phantom::g_dt60;
+    orb_out = orb;
+  }
+  // How far a part is swollen (0-1) that starts `start` 60ths after the orb went in and swells for `lasts`.
+  float Wave(float start, float lasts) const {
+    const float t = (age60 - start) / lasts;
+    if (t <= 0.0f || t >= 1.0f) return 0.0f;
+    const float wave = std::sin(3.14159265f * t);
+    return wave * wave;
+  }
+};
+
 void HydraNoteGun(PPCContext& ctx, uint8_t* base, uint32_t player) {
   namespace hy = pd::hydra;
   namespace pl = pd::player;
@@ -16466,20 +16487,14 @@ void HydraNoteGun(PPCContext& ctx, uint8_t* base, uint32_t player) {
   hydra_gun.known = hydra_gun.unit > 0.01f && hydra_gun.unit < 100.0f;
   // The orb of a reload has gone in: the gun swallows it. A swelling runs from the belly over the sides to the
   // coil, through the joints that the reload's animation moves too (hydra_model.py joints).
-  static bool orb_out = false;
-  static float gulp60 = 1000.0f;
-  const bool reloading = int32_t(pl::LoadU32(base, hand + pd::custom::kHandState)) == pd::custom::kHandStateReload;
-  const bool orb = reloading && PsgPartShown(ctx, base, player, 0x28);
-  gulp60 = reloading && orb_out && !orb ? 0.0f : gulp60 + pd::phantom::g_dt60;
-  orb_out = orb;
+  static Gulp gulp;
+  gulp.Tick(ctx, base, player);
   for (const auto& [joint, start, most] : {std::tuple{37u, 0.0f, 0.45f}, {38u, 0.0f, 0.45f}, {35u, 9.0f, 0.38f}, {36u, 9.0f, 0.38f}, {39u, 20.0f, 0.32f}}) {
-    constexpr float kLong = 26.0f;  // each swells for this long, 60ths of a second
-    const float t = (gulp60 - start) / kLong;
-    if (t <= 0.0f || t >= 1.0f) continue;
-    const float wave = std::sin(3.14159265f * t);
+    const float wave = gulp.Wave(start, 26.0f);
+    if (wave <= 0.0f) continue;
     for (uint32_t r = 0; r < 3; ++r) {  // round the joint: its axes grow, its place stays
       const uint32_t row = matrices + joint * 64 + r * 16;
-      RicoStoreVec(base, row, RicoLoadVec(base, row) * (1.0f + most * wave * wave));
+      RicoStoreVec(base, row, RicoLoadVec(base, row) * (1.0f + most * wave));
     }
   }
 }
@@ -16487,6 +16502,44 @@ void HydraNoteGun(PPCContext& ctx, uint8_t* base, uint32_t player) {
 
 // ---- Gemini: drawing (pd_gemini.h) ----------------------------------------------------------
 namespace {
+// The gun in the hands, before it is drawn: when a reload's cell has gone in, a swelling runs from the
+// cell over the shell behind it and out along the horns. Those parts of the mesh hang on four joints
+// (tools/models/blender/gemini_model.py swelling) that the Phoenix's animation uses for something else,
+// so all four are placed here every frame: with the gun's own joint, and grown round their middle line.
+void GeminiPoseGun(PPCContext& ctx, uint8_t* base, uint32_t player) {
+  namespace pl = pd::player;
+  const uint32_t hand = player + pd::custom::kPlayerHands, model = hand + pd::custom::kHandGunModel;
+  const uint32_t def = pl::LoadU32(base, model + 8), matrices = GuestU32(base, hand + 912);
+  constexpr uint32_t kDefNumMatrices = 14, kBody = 33;
+  if (!pd::chr::Plausible(def) || !matrices || pl::LoadS16(base, def + kDefNumMatrices) <= 39) return;
+  static Gulp gulp;
+  gulp.Tick(ctx, base, player);
+  struct Part {
+    uint32_t joint;
+    rico::Vec origin;    // where the joint is in the mesh
+    float x, y;          // the line it grows round, along the gun
+    float start, most;   // when it swells after the cell went in (60ths), and by how much
+  };
+  constexpr float kLasts = 24.0f;
+  static const Part kParts[] = {{38, {6.088f, 3.360f, 0.546f}, 0.0f, 4.4f, 0.0f, 0.30f},
+                                {39, {6.088f, 3.353f, 11.171f}, 0.0f, 4.8f, 9.0f, 0.34f},
+                                {35, {2.437f, 3.195f, 2.512f}, 4.8f, 4.5f, 12.0f, 0.40f},
+                                {36, {2.790f, 3.099f, 8.727f}, -4.8f, 4.5f, 12.0f, 0.40f}};
+  const rico::Vec from{0.0f, 2.445f, -8.987f};  // the gun's joint in the mesh
+  rico::Vec body[4];
+  for (uint32_t r = 0; r < 4; ++r) body[r] = RicoLoadVec(base, matrices + kBody * 64 + r * 16);
+  for (const Part& p : kParts) {
+    const float k = 1.0f + p.most * gulp.Wave(p.start, kLasts);
+    const uint32_t joint = matrices + p.joint * 64;
+    RicoStoreVec(base, joint, body[0] * k);
+    RicoStoreVec(base, joint + 16, body[1] * k);
+    RicoStoreVec(base, joint + 32, body[2]);
+    // The joint goes where the middle line stays put (the matrices' units are a tenth of the mesh's).
+    RicoStoreVec(base, joint + 48, body[3] + (body[0] * (p.x - from.x + (p.origin.x - p.x) * k) + body[1] * (p.y - from.y + (p.origin.y - p.y) * k) +
+                                              body[2] * (p.origin.z - from.z)) * 10.0f);
+  }
+}
+
 // The two strands, amber (0) and cyan (1), that wind round the line from a to b: the points of one of
 // them from t0 to t1 (0 = at a, 1 = at b).
 std::vector<rico::Vec> GeminiStrand(rico::Vec a, rico::Vec b, int which, float t0, float t1, float turns, float spin, float radius,
@@ -16518,33 +16571,75 @@ uint32_t GeminiTwist(PPCContext& ctx, uint8_t* base, uint32_t gdl, uint32_t text
   return gdl;
 }
 
-// The mark over a bound fighter's head: a diamond that faces the camera, as large on the screen from
-// afar as from 500 units. `struck` (0-1): an echo has just hit them. `walls`: hidden by walls.
+// The mark over a bound fighter's head: a small see-through pyramid that points down at them and turns
+// slowly, as large on the screen from afar as from 500 units. `struck` (0-1): an echo has just hit them.
+// `walls`: hidden by walls.
 uint32_t GeminiMark(PPCContext& ctx, uint8_t* base, uint32_t gdl, const DartTextures& tex, rico::Vec camera, rico::Vec head,
                     uint32_t rgb, float struck, bool walls) {
   const float away = rico::Length(head - camera);
   if (away < 1.0f) return gdl;
-  const float calm = 7.0f * pd::gemini::g_mark_size * std::max(1.0f, away / 500.0f);
+  const float calm = 6.5f * pd::gemini::g_mark_size * std::max(1.0f, away / 500.0f);
   const rico::Vec up{0.0f, 1.0f, 0.0f}, over = head + up * (38.0f + calm * 1.5f);  // (above the name)
   // Drawn a little nearer to the camera, and smaller by as much: it looks the same, but a low ceiling
   // doesn't cut its top off.
   const float nearer = 1.0f - std::min(60.0f / away, 0.3f);
   const rico::Vec at = camera + (over - camera) * nearer;
   const float size = calm * (1.0f + 0.8f * struck) * nearer;
-  const rico::Vec right = pd::shredder::Unit(pd::shredder::Cross(at - camera, up));
-  const auto diamond = [&](float k) {
-    ShredQuad q;
-    q.corner[0] = at - right * (size * k);
-    q.corner[1] = at - up * (size * 1.45f * k);
-    q.corner[2] = at + up * (size * 1.45f * k);
-    q.corner[3] = at + right * (size * k);
-    for (int i = 0; i < 4; ++i) q.s[i] = q.t[i] = 0.5f;  // the texture's middle, which is solid: a plain colour
-    return q;
+
+  // Its corners: the tip, and the square on top (0-3, round it).
+  const rico::Vec tip = at - up * (size * 1.25f);
+  rico::Vec top[4];
+  for (int i = 0; i < 4; ++i) {
+    const float angle = pd::gemini::g_clock60 / 60.0f * 0.9f + 1.5707963f * float(i);
+    top[i] = at + up * (size * 0.95f) + rico::Vec{std::cos(angle), 0.0f, std::sin(angle)} * (size * 1.15f);
+  }
+  // Its faces. All are see-through, so the far ones are drawn first, darker, and show through the near
+  // ones; each has its own shade by where it looks, as if lit from above and one side.
+  struct Face {
+    ShredQuad quad;
+    float shade;
+    bool faces_us;
   };
-  gdl = DartDraw(ctx, base, gdl, tex.spark, DartColour(rgb, 0.35f + 0.55f * struck), {DartBillboard(at, camera, size * 2.6f)}, 10.0f, walls);
-  gdl = DartDraw(ctx, base, gdl, tex.spark, DartColour(0x101018, 0.85f), {diamond(1.3f)}, 10.0f, walls);  // a dark rim, for bright walls
-  gdl = DartDraw(ctx, base, gdl, tex.spark, DartColour(rgb, 1.0f), {diamond(1.0f)}, 10.0f, walls);
-  return DartDraw(ctx, base, gdl, tex.spark, DartColour(0xFFFFFF, 0.35f + 0.65f * struck), {diamond(0.45f)}, 10.0f, walls);
+  std::vector<Face> faces;
+  const auto add = [&](rico::Vec a, rico::Vec b, rico::Vec c, rico::Vec d) {  // a quad is the triangles (a, c, d) and (a, d, b)
+    Face f;
+    f.quad.corner[0] = a, f.quad.corner[1] = b, f.quad.corner[2] = c, f.quad.corner[3] = d;
+    for (int i = 0; i < 4; ++i) f.quad.s[i] = f.quad.t[i] = 0.5f;  // the texture's middle, which is solid: a plain colour
+    rico::Vec out = pd::shredder::Unit(pd::shredder::Cross(c - a, d - a));
+    if (rico::Dot(out, a - at) < 0.0f) out = out * -1.0f;
+    f.shade = 0.5f + 0.5f * rico::Dot(out, pd::shredder::Unit({0.6f, 0.7f, 0.4f}));
+    f.faces_us = rico::Dot(out, camera - a) > 0.0f;
+    faces.push_back(f);
+  };
+  for (int i = 0; i < 4; ++i) add(tip, top[(i + 1) % 4], top[i], top[(i + 1) % 4]);
+  add(top[0], top[1], top[3], top[2]);
+  const auto mix = [](uint32_t from, uint32_t to, float t) {
+    uint32_t out = 0;
+    for (int shift = 0; shift < 24; shift += 8) {
+      const float a = float(from >> shift & 255), b = float(to >> shift & 255);
+      out |= uint32_t(a + (b - a) * std::clamp(t, 0.0f, 1.0f)) << shift;
+    }
+    return out;
+  };
+  constexpr float kFine = 40.0f;  // steps a unit (ShredDrawQuads)
+  gdl = DartDraw(ctx, base, gdl, tex.spark, DartColour(rgb, 0.15f + 0.65f * struck), {DartBillboard(at, camera, size * 2.6f)}, 10.0f, walls);
+  for (const bool near_ones : {false, true}) {
+    for (const Face& f : faces) {
+      if (f.faces_us != near_ones) continue;
+      const uint32_t dark = mix(0x000000, rgb, 0.6f + 0.4f * f.shade), colour = mix(dark, 0xFFFFFF, 0.3f * f.shade * f.shade + 0.2f * struck);
+      gdl = DartDraw(ctx, base, gdl, tex.spark, DartColour(colour, (near_ones ? 0.62f : 0.5f) + 0.25f * struck), {f.quad}, kFine, walls);
+    }
+  }
+  // Its edges, thin and bright: they keep its shape readable from afar.
+  std::vector<ShredQuad> edges;
+  for (int i = 0; i < 4; ++i) {
+    DartStrip({tip, top[i]}, camera, size * 0.07f, edges);
+    DartStrip({top[i], top[(i + 1) % 4]}, camera, size * 0.07f, edges);
+  }
+  for (ShredQuad& q : edges) {
+    for (int i = 0; i < 4; ++i) q.s[i] = q.t[i] = 0.5f;
+  }
+  return DartDraw(ctx, base, gdl, tex.spark, DartColour(mix(rgb, 0xFFFFFF, 0.35f + 0.3f * struck), 0.9f), edges, kFine, walls);
 }
 }  // namespace
 
@@ -16552,8 +16647,9 @@ uint32_t GeminiMark(PPCContext& ctx, uint8_t* base, uint32_t gdl, const DartText
 uint32_t PdGeminiRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   namespace gm = pd::gemini;
   namespace pl = pd::player;
-  if (gm::g_bonds.empty() && gm::g_shots.empty() && gm::g_shocks.empty() && gm::g_stopped.empty()) return gdl;
   const uint32_t player = pl::LoadU32(base, pl::kGVars + 1188);
+  if (player && player == pl::Player(base, 0) && base[player + pd::custom::kPlayerWeapon] == gm::kWeapon) GeminiPoseGun(ctx, base, player);
+  if (gm::g_bonds.empty() && gm::g_shots.empty() && gm::g_shocks.empty() && gm::g_stopped.empty()) return gdl;
   const DartTextures tex = DartTexturesFor(base);
   if (!player || !tex.beam) return gdl;
   ShredWantTextures(ctx, base, {tex.beam, tex.ring, tex.spark});
