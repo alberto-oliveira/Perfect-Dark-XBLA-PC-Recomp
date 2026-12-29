@@ -1,0 +1,13 @@
+# Scenario "gas-fire", client 1: stands in the gas.
+cvar pd_temp_gas_log true
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+tp -1000 -20 -1035 90
+signal placed-{copy}
+waitsignal second 1 200
+cvar pd_temp_gas_hold true
+cvar pd_temp_gas_at -1000,-60,-1035
+waitsignal done 1 240
+log gas-fire: END

@@ -1,0 +1,12 @@
+# Scenario "gas-cloud", the client: the corridor's cloud from its other side.
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+tp -600 -20 -1035 90
+signal placed-{copy}
+waitsignal corridor 1 90
+shot cloud-corridor-client
+waitsignal done 1 180
+wait 500
+log gas-cloud: END

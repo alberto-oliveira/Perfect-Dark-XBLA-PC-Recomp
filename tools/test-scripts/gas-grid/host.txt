@@ -1,0 +1,50 @@
+# Scenario "gas-grid" (the Toxious N5's textures and Grid's floor; 2 copies, no simulants): pictures of Grid's rooms
+# (no canister, puff or fire on its floors and walls), then a mine, its cloud and its fire there. Start it with
+# -ExtraArgs pd_file_override. The log must have no "is resident" line. It needs no debug code.
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x47 # Grid
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 90
+waitstage 0x47 60
+wait 4000
+pos spawn
+look 0 -40
+wait 300
+shot grid-floor-n
+look 90 -40
+wait 300
+shot grid-floor-w
+look 180 -20
+wait 300
+shot grid-s
+look 270 -20
+wait 300
+shot grid-e
+give 0x39
+equip 0x39
+wait 2000
+shot grid-gun
+trig 0 255 150            # a mine
+wait 3500
+shot grid-gas
+btn rb                    # the Igniter
+wait 2500
+trig 0 255 150
+wait 400
+shot grid-fire-1
+wait 900
+shot grid-fire-2
+wait 2500
+signal done
+log gas-grid: END

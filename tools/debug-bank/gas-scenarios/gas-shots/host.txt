@@ -1,0 +1,267 @@
+# Scenario "gas-shots" (which weapons light the gas, pd_gas_lights 0; src/pd_gas.h): 2 copies, no simulants, Felicity,
+# about 2 minutes. For each weapon a new cloud 400 ahead in the corridor of room 15, and its 1st function fired through
+# it for a second: the host's log has "gas-shots: <weapon>" and, if it lights the gas, "lit" before the next.
+cvar pd_temp_gas_log true
+cvar pd_temp_gas_hold true
+cvar pd_gas_most 1
+cvar pd_gas_lights 0
+cvar pd_gas_radius 150
+cvar pd_gas_opens 0.1
+cvar pd_gas_grows 0.2
+cvar pd_gas_poison 0
+cvar pd_gas_fire 0
+cvar pd_gas_fire_edge 0
+cvar pd_gas_burns 0        # only the burst (gas-flames has the fire that burns on)
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4000
+signal inmatch
+waitsignal placed {clients} 60
+tp -1250 -20 -1035 270
+give 0x02
+equip 0x02
+wait 1700
+cvar pd_temp_gas_at -900,-60,-1035.0
+wait 1200
+log gas-shots: Falcon 2
+trig 0 255 1000
+wait 2300
+tp -1250 -20 -1035 270
+give 0x0a
+equip 0x0a
+wait 1700
+cvar pd_temp_gas_at -900,-60,-1034.5
+wait 1200
+log gas-shots: CMP150
+trig 0 255 1000
+wait 2300
+tp -1250 -20 -1035 270
+give 0x0d
+equip 0x0d
+wait 1700
+cvar pd_temp_gas_at -900,-60,-1034.0
+wait 1200
+log gas-shots: RC-P120
+trig 0 255 1000
+wait 2300
+tp -1250 -20 -1035 270
+give 0x0e
+equip 0x0e
+wait 1700
+cvar pd_temp_gas_at -900,-60,-1033.5
+wait 1200
+log gas-shots: Laptop Gun
+trig 0 255 1000
+wait 2300
+tp -1250 -20 -1035 270
+give 0x13
+equip 0x13
+wait 1700
+cvar pd_temp_gas_at -900,-60,-1033.0
+wait 1200
+log gas-shots: Shotgun
+trig 0 255 1000
+wait 2300
+tp -1250 -20 -1035 270
+give 0x16
+equip 0x16
+wait 1700
+cvar pd_temp_gas_at -900,-60,-1032.5
+wait 1200
+log gas-shots: FarSight
+trig 0 255 1000
+wait 2300
+tp -1250 -20 -1035 270
+give 0x14
+equip 0x14
+wait 1700
+cvar pd_temp_gas_at -900,-60,-1032.0
+wait 1200
+log gas-shots: Reaper
+trig 0 255 1000
+wait 2300
+tp -1250 -20 -1035 270
+give 0x1d
+equip 0x1d
+wait 1700
+cvar pd_temp_gas_at -900,-60,-1035.0
+wait 1200
+log gas-shots: Laser
+trig 0 255 1000
+wait 2300
+tp -1250 -20 -1035 270
+give 0x52
+equip 0x52
+wait 1700
+cvar pd_temp_gas_at -900,-60,-1033.0
+wait 1200
+log gas-shots: Shredder
+trig 0 255 1000
+wait 2300
+tp -1250 -20 -1035 270
+give 0x44
+equip 0x44
+wait 1700
+cvar pd_temp_gas_at -900,-60,-1032.5
+wait 1200
+log gas-shots: Chronos
+trig 0 255 1000
+wait 2300
+tp -1250 -20 -1035 270
+give 0x4f
+equip 0x4f
+wait 1700
+cvar pd_temp_gas_at -900,-60,-1032.0
+wait 1200
+log gas-shots: Stalker
+trig 0 255 1000
+wait 2300
+tp -1250 -20 -1035 270
+give 0x50
+equip 0x50
+wait 1700
+cvar pd_temp_gas_at -900,-60,-1035.0
+wait 1200
+log gas-shots: Swap Mine
+trig 0 255 1000
+wait 2300
+tp -1250 -20 -1035 270
+give 0x42
+equip 0x42
+wait 1700
+cvar pd_temp_gas_at -900,-60,-1034.5
+wait 1200
+log gas-shots: Longshot
+trig 0 255 1000
+wait 2300
+tp -1250 -20 -1035 270
+give 0x43
+equip 0x43
+wait 1700
+cvar pd_temp_gas_at -900,-60,-1034.0
+wait 1200
+log gas-shots: Phantom
+trig 0 255 1000
+wait 2300
+tp -1250 -20 -1035 270
+give 0x46
+equip 0x46
+wait 1700
+cvar pd_temp_gas_at -900,-60,-1033.5
+wait 1200
+log gas-shots: Drone
+trig 0 255 1000
+wait 2300
+tp -1250 -20 -1035 270
+give 0x48
+equip 0x48
+wait 1700
+cvar pd_temp_gas_at -900,-60,-1033.0
+wait 1200
+log gas-shots: Charge Dart Rifle
+trig 0 255 1000
+wait 2300
+tp -1250 -20 -1035 270
+give 0x49
+equip 0x49
+wait 1700
+cvar pd_temp_gas_at -900,-60,-1032.5
+wait 1200
+log gas-shots: Warden
+trig 0 255 1000
+wait 2300
+tp -1250 -20 -1035 270
+give 0x4a
+equip 0x4a
+wait 1700
+cvar pd_temp_gas_at -900,-60,-1032.0
+wait 1200
+log gas-shots: PSG
+trig 0 255 1000
+wait 2300
+tp -1250 -20 -1035 270
+give 0x4c
+equip 0x4c
+wait 1700
+cvar pd_temp_gas_at -900,-60,-1034.5
+wait 1200
+log gas-shots: Scorpion
+trig 0 255 1000
+wait 2300
+tp -1250 -20 -1035 270
+give 0x4d
+equip 0x4d
+wait 1700
+cvar pd_temp_gas_at -900,-60,-1033.5
+wait 1200
+log gas-shots: Hydra
+trig 0 255 1000
+wait 2300
+tp -1250 -20 -1035 270
+give 0x17
+equip 0x17
+wait 1700
+cvar pd_temp_gas_at -900,-60,-1034.0
+wait 1200
+log gas-shots: Devastator
+trig 0 255 1000
+wait 2300
+wait 2500
+trig 0 255 300         # (respawns, if it killed the host)
+wait 2500
+tp -1250 -20 -1035 270
+give 0x51
+equip 0x51
+wait 1700
+cvar pd_temp_gas_at -900,-60,-1033.5
+wait 1200
+log gas-shots: Demolition Bow
+trig 0 255 1000
+wait 2300
+wait 2500
+trig 0 255 300         # (respawns, if it killed the host)
+wait 2500
+tp -1250 -20 -1035 270
+give 0x4e
+equip 0x4e
+wait 1700
+cvar pd_temp_gas_at -900,-60,-1034.0
+wait 1200
+log gas-shots: Pulsar
+trig 0 255 1000
+wait 2300
+wait 2500
+trig 0 255 300         # (respawns, if it killed the host)
+wait 2500
+tp -1250 -20 -1035 270
+give 0x4b
+equip 0x4b
+wait 1700
+cvar pd_temp_gas_at -900,-60,-1035.0
+wait 1200
+log gas-shots: Arclight
+trig 0 255 200
+wait 1000
+tp -1250 -20 -1035 90
+wait 300
+trig 0 255 200
+wait 2300
+wait 2500
+# Last: its blast kills the host
+tp -1250 -20 -1035 270
+give 0x18
+equip 0x18
+wait 1700
+cvar pd_temp_gas_at -900,-60,-1034.5
+wait 1200
+log gas-shots: Rocket Launcher
+trig 0 255 1000
+wait 2300
+wait 2500
+trig 0 255 300         # (respawns, if it killed the host)
+wait 2500
+signal done
+log gas-shots: END
