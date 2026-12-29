@@ -180,6 +180,7 @@ Script traps: `btn y` next weapon, `btn b` previous, `btn rb` switches function 
 - **Outfits**: slot i uses files 2D0+2i, 2D1+2i, hands 2F0+2i, 2F1+2i, textures from D40; slots 0-3 are taken.
 - **The Carom LX's old files** (277-27A, textures D02-D04) still sit in override folders and in mods.5: don't reuse them yet.
 - **Remote Turret** (branch only): files 27B-27E, textures D05-D06, and the sniper's number and model.
+- **Textures the stages draw can't be taken over either**, or that arena shows the weapon's picture (Grid's floor, 2026-12-29): between D00 and FFF they are D00, D76, DAA, DAE (Chicago: D00, DAA, DAE; Villa and Sewers: DAE; D76: a solo stage) and DA6-DA9 (Grid). D01 is only in a solo stage. Found by reading `textures` of every bg file with `tools/maps/pdmap/bg.py`; a log of one arena is not enough.
 - **Resident textures can't be taken over**: D42, D72, D74, DA0-DA5, DB7-E9C (between D00 and FFF).
 - **Function and other texts taken**: 4C8A-4C92, 4CC0-4CD3, 4CDA, 4CDB, 4CDF, 4CE0, 4CE7, 4CEA-4CEE, 4CF3-4CF6. (4CE8 is "Boost", which looks like the Combat Boost's: leave it.)
 - **Ammo types taken**: 0x10 Scorpion, 0x11 Chronos, 0x18 Hydra, 0x19 Pulsar, 0x1A Charge Dart Rifle, 0x1B PSG, 0x1C Gemini, 0x1D Drone, 0x1E Thunder Fence, 0x1F Swap Mine. A crate has slots for types 1-19 only; a weapon with another type gets crates with `kCrateAsPickup` in its table entry (`src/pd_weapons.h`, `docs/plans/custom-ammo-crates.md`).

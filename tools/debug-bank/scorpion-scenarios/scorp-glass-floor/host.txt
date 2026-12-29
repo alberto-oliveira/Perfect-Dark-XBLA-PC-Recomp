@@ -1,0 +1,69 @@
+# Scenario "scorp-glass-floor" (3 copies, no simulants; -ExtraArgs pd_file_override): the Scorpion's missiles against Grid's breakable glass floor (y 400).
+# The TEMP_SCORP lines say where each missile ends.
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x47
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 500
+pick 825FA2F8                # Start
+waitmenu none 60
+waitstage 71 30
+wait 2000
+signal inmatch
+tp -22 450 -1780 180
+give 0x4C
+equip 0x4C
+wait 2500
+tp -22 450 -1780 180
+wait 200
+look 180 -17
+wait 400
+cvar pd_temp_scorp_floor false
+shot gf-host-0
+log scorp-glass-floor: before the fix
+trig 0 255 60
+wait 3000
+cvar pd_temp_scorp_floor true
+tp -22 450 -1780 180
+wait 200
+look 180 -17
+wait 400
+pos before-1
+log scorp-glass-floor: after the fix, shot 1
+trig 0 255 60
+wait 2600
+look 180 -17
+wait 200
+shot gf-host-1
+tp -22 450 -1780 180
+wait 200
+look 180 -17
+wait 400
+pos before-2
+log scorp-glass-floor: after the fix, shot 2
+trig 0 255 60
+wait 2600
+look 180 -17
+wait 200
+shot gf-host-2
+tp -22 450 -1780 180
+wait 200
+look 180 -17
+wait 400
+pos before-3
+log scorp-glass-floor: after the fix, shot 3
+trig 0 255 60
+wait 2600
+look 180 -17
+wait 200
+shot gf-host-3
+signal done
+log scorp-glass-floor: END

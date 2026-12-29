@@ -2049,7 +2049,8 @@ uint32_t RicoRoomsAt(PPCContext& ctx, uint8_t* base, const RicoScratch& s, rico:
 // or door (`types`: rico::kCdType*) it meets. True with the wall's point and unit normal (facing back
 // along the line) if it meets one.
 bool RicoFindWall(PPCContext& ctx, uint8_t* base, const RicoScratch& s, rico::Vec from, rico::Vec to,
-                  uint32_t rooms, rico::Vec* at, rico::Vec* normal, uint32_t types = rico::kCdTypeWalls) {
+                  uint32_t rooms, rico::Vec* at, rico::Vec* normal, uint32_t types = rico::kCdTypeWalls,
+                  bool floors = false) {
   RicoStoreVec(base, s.from, from);
   RicoStoreVec(base, s.to, to);
   rooms = RicoSafeRooms(base, s, rooms);
@@ -2060,7 +2061,28 @@ bool RicoFindWall(PPCContext& ctx, uint8_t* base, const RicoScratch& s, rico::Ve
   call.r4.u64 = rooms;
   call.r5.u64 = s.to;
   call.r6.u64 = types;
-  sub_820E4E88(call, base);  // cd_test_los_oobok_findclosest_autoflags: 0 = it hit something
+  if (!floors) {
+    sub_820E4E88(call, base);  // cd_test_los_oobok_findclosest_autoflags: 0 = it hit something
+  } else {  // the same two calls as in there, but it always asks for kGeoWalls
+    call.r4.u64 = s.to;
+    call.r5.u64 = rooms;
+    call.r6.u64 = s.final_rooms;
+    call.r7.u64 = s.crossed;
+    call.r8.u64 = 20;
+    sub_820DC1A8(call, base);  // portal_find_rooms
+    call = ctx;
+    call.r1.u64 = s.Stack();
+    call.r3.u64 = s.from;
+    call.r4.u64 = s.to;
+    call.r5.u64 = s.crossed;
+    call.r6.u64 = types;
+    call.r7.u64 = rico::kGeoWalls | rico::kGeoFloors;
+    call.r8.u64 = 1;
+    call.r9.u64 = 1;
+    call.f1.f64 = 0.0;
+    call.f2.f64 = 0.0;
+    sub_820E43E8(call, base);  // cd_test_los_oobok_findclosest: 0 = it hit something
+  }
   if (call.r3.s32 != 0) return false;
   call.r3.u64 = s.hit;
   call.r4.u64 = 0;
@@ -2269,7 +2291,7 @@ void ShredNextSurface(PPCContext& ctx, uint8_t* base, pd::shredder::Bolt& b, ric
   }
   rico::Vec door_at, door_normal;
   if (RicoFindWall(ctx, base, s, start, at, RicoRoomsAt(ctx, base, s, start), &door_at, &door_normal,
-                   glass ? rico::kCdTypeProps | rico::kCdTypeGlass : rico::kCdTypeProps)) {
+                   glass ? rico::kCdTypeProps | rico::kCdTypeGlass : rico::kCdTypeProps, glass)) {
     b.wall = true;
     b.room = -1;
     b.normal = door_normal;
