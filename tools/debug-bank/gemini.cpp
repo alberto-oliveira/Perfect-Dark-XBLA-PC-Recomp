@@ -1,9 +1,10 @@
 // Debug code of Gemini (branch gemini, src/main.cpp). Not built; kept only so the code can be
 // recovered.
 //
-// Removed in: the cleanup commit that added this file ("Gemini: move the TEMP_GEMINI debug code
-// to the debug bank"). The scenarios that used it are in gemini-scenarios/ (gemini-handson
-// stays in tools/test-scripts).
+// Removed in: "Gemini: move the TEMP_GEMINI debug code to the debug bank", and again, as it is here, at the
+// end of the rework (docs/plans/gemini-rework.md). The scenarios that used it are in gemini-scenarios/
+// (gemini-handson stays in tools/test-scripts). gemini-bind and gemini-model are the first version's,
+// with Self-Bind; the others fit the reworked weapon.
 //
 // What for (set with `cvar` by the test scripts; each one but _hurt_who resets itself):
 // - pd_temp_gemini_bind: bonds two fighters without a shot ("<name>,<name>"; this PC's own
@@ -32,8 +33,8 @@ REXCVAR_DEFINE_BOOL(pd_temp_gemini_quit, false, "PerfectDark", "TEMP_GEMINI: clo
     std::replace(bind.begin(), bind.end(), '~', '#');
     rex::cvar::SetFlagByName("pd_temp_gemini_bind", "");
     const size_t comma = bind.find(',');
-    if (comma != std::string::npos) {  // our own name first = a Self-Bind
-      const std::string me = PdGeminiName(base, 0), first = bind.substr(0, comma);
+    if (comma != std::string::npos) {  // our own name first = tied to us
+      const std::string first = bind.substr(0, comma);
       PdGeminiSend(ctx, base, {gm::kBond, gm::g_next_bond++, me, first, bind.substr(comma + 1), 0,
                                float(first == me ? gm::g_rules.self_seconds : gm::g_rules.seconds)});
     }

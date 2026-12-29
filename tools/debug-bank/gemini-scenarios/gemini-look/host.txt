@@ -1,36 +1,69 @@
-# Scenario "gemini-look" (what Gemini draws: its shot, the cord, an echo, the shock): 3 copies,
-# no simulants, -ExtraArgs pd_file_override. Runs after lobby-host.txt, Felicity. Read the
-# screenshots gl-*: the host sees the two bound from outside, client 2 is bound and survives.
-
+# Scenario "gemini-look" (what Gemini shows, and its two functions with real shots): 3 copies, no simulants,
+# -ExtraArgs pd_file_override. Runs after lobby-host.txt, Felicity's corridor.
+#   (1) the host ties client 1 to itself  (2) hits client 2: those two are bound  (3) client 1 is hurt by 2,
+#   client 2 gets 1  (4) client 2 goes behind walls: only client 1 sees the mark  (5) Sever: 2 to each client
+#   (6) tied again, client 1 dies: the shock. Read the screenshots gl-* and the [gemini] lines.
 waitplayers {players} 120
 waitsignal ready {clients} 120
 wait 1000
 pick 825FA2F8                # Ready / Start
 waitmenu none 60
-wait 4000
+wait 3500
 signal inmatch
 waitsignal placed {clients} 60
 tp -1272 -20 -1035 270
 give 0x47
 equip 0x47
 wait 2500
+log gemini-look: (1) tied to the host
 face Zqclient
 wait 300
-signal fire
 trig 0 255 50
-shot gl-1-shot-a
+shot gl-1-tie-a
 wait 45
-shot gl-1-shot-b
+shot gl-1-tie-b
 wait 45
-shot gl-1-shot-c
+shot gl-1-tie-c
 wait 45
-shot gl-1-shot-d
-wait 900
-cvar pd_temp_gemini_bind Zqclient,Zqclient2
+shot gl-1-tie-d
+wait 45
+shot gl-1-tie-e
+wait 45
+shot gl-1-tie-f
+wait 45
+shot gl-1-tie-g
+wait 45
+shot gl-1-tie-h
+wait 45
+wait 700
+shot gl-1-tied
+signal tied
+waitsignal seen1 {clients} 20
+log gemini-look: (2) two enemies
+face Zqclient2
+wait 300
+trig 0 255 50
+shot gl-2-bind-a
+wait 45
+shot gl-2-bind-b
+wait 45
+shot gl-2-bind-c
+wait 45
+shot gl-2-bind-d
+wait 45
+shot gl-2-bind-e
+wait 45
+shot gl-2-bind-f
+wait 45
+shot gl-2-bind-g
+wait 45
+shot gl-2-bind-h
+wait 45
 wait 600
 look 270 -4
 wait 300
-shot gl-2-cord
+shot gl-2-bound
+log gemini-look: (3) an echo
 signal echo
 wait 60
 shot gl-3-echo-a
@@ -38,40 +71,86 @@ wait 45
 shot gl-3-echo-b
 wait 45
 shot gl-3-echo-c
+wait 45
+shot gl-3-echo-d
+wait 45
+wait 500
+log gemini-look: (4) through walls
+signal hide
+waitsignal hidden 1 20
+wait 300
+face Zqclient2
+wait 300
+shot gl-4-host-no-mark
+waitsignal walls 1 20
+signal comeback
+waitsignal returned 1 20
+look 270 -4
 wait 1000
+log gemini-look: (5) Sever
+signal sever
+btn rb 20
+shot gl-5-sever-a
+wait 45
+shot gl-5-sever-b
+wait 45
+shot gl-5-sever-c
+wait 45
+shot gl-5-sever-d
+wait 45
+shot gl-5-sever-e
+wait 45
+shot gl-5-sever-f
+wait 45
+shot gl-5-sever-g
+wait 45
+shot gl-5-sever-h
+wait 45
+shot gl-5-sever-i
+wait 45
+shot gl-5-sever-j
+wait 45
+wait 1500
+btn rb                       # nothing to sever: "No bond to sever", and still Bind
+wait 1000
+shot gl-5-after
+log gemini-look: (6) the shock
+face Zqclient
+wait 300
+trig 0 255 50
+wait 1000
+face Zqclient2
+wait 300
+trig 0 255 50
+wait 1000
+look 270 -4
+wait 200
 signal die
 wait 100
-shot gl-4-shock-a
+shot gl-6-shock-a
 wait 45
-shot gl-4-shock-b
+shot gl-6-shock-b
 wait 45
-shot gl-4-shock-c
+shot gl-6-shock-c
 wait 45
-shot gl-4-shock-d
+shot gl-6-shock-d
 wait 45
-shot gl-4-shock-e
+shot gl-6-shock-e
 wait 45
-shot gl-4-shock-f
+shot gl-6-shock-f
 wait 45
-shot gl-4-shock-g
+shot gl-6-shock-g
 wait 45
-shot gl-4-shock-h
+shot gl-6-shock-h
 wait 45
-shot gl-4-shock-i
+shot gl-6-shock-i
 wait 45
-shot gl-4-shock-j
+shot gl-6-shock-j
 wait 45
-shot gl-4-shock-k
+shot gl-6-shock-k
 wait 45
-shot gl-4-shock-l
+shot gl-6-shock-l
 wait 45
-shot gl-4-shock-m
-wait 45
-shot gl-4-shock-n
-wait 45
-shot gl-4-shock-o
-wait 45
-shot gl-4-shock-p
-wait 1500
+wait 800
 signal done
 log gemini-look: END

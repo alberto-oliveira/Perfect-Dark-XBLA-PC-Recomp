@@ -196,7 +196,7 @@ under 60 means "heavier than the others", not what a player would see.
 - **Proven (2026-12-28):** a stress match that hid the cord every other 15 s: 39 fps with it and three bonds out, 60 without.
 - **Fixed:** a mark over each head instead of the cord, and everything Gemini draws goes in batches (`docs/plans/gemini-rework.md`).
 
-### 12. Demolition Bow: bolts that differ between the PCs with lag (seen)
+### 12. Demolition Bow: bolts that differ between the PCs with lag (fixed)
 
 - **What happens:** with 3% loss the host once made a second bolt 0.5 s after the first, which no client had.
 - **Why, probably:** the shot's message came twice and was handled twice, as with bug 4. The filter in `pd_throws.h` covers
@@ -206,7 +206,9 @@ under 60 means "heavier than the others", not what a player would see.
 - **Fixed, the first kind:** a shot that makes a projectile and comes again with the same shooter, weapon, place and directions,
   0.3 to 2.2 s later, is skipped (`pd_throws.h`). With 5% loss, 55 of 1061 such messages came twice, all of them 0.46 to 0.54 s
   later. This holds for rockets and grenades too.
-- **Still open:** the second kind. It is only seen: the explosion comes from the owner's PC either way.
+- **Fixed, the second kind** (2026-12-28): the owner's PC tells the others how many bolts it has left, and the ones too many go
+  (`pd_crossbow.h`, "What the owner tells the other PCs"). The same message ends a larger bug a hands-on found: set off with the
+  shortcut (E+R, pad A+X), the bolts stayed on every other PC, because the game replays only the trigger's Detonate there.
 
 ### 13. A joined PC crashes on an object that is gone (explained in part)
 

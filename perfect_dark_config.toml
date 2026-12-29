@@ -2420,3 +2420,16 @@ address = 0x822B3074
 name = "PdHookThrowRepeated"
 registers = ["r6", "r7", "r9"]
 jump_address_on_true = 0x822B3078
+
+# The drawing of a remastered mesh (sub_82269470): the mesh it draws (r27 = its header, 0 = none), and
+# for each of its parts the texture's number just before it is bound (`bl 0x8226b128`, r5). The Scorpion's
+# gun has two textures (main.cpp PdScorpGunTexture).
+[[midasm_hook]]
+address = 0x822694D0
+name = "PdHookMeshBegins"
+registers = ["r27"]
+
+[[midasm_hook]]
+address = 0x82269DA0
+name = "PdHookMeshTexture"
+registers = ["r5"]

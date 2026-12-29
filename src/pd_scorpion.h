@@ -324,11 +324,17 @@ constexpr uint16_t kSoundBurst = 0x809F;
 inline std::vector<Burst> g_bursts;
 
 // ---- How it looks (each PC's own) -----------------------------------------------------------------------
-constexpr uint32_t kMissileSkin = 0xD92;  // tools/models/make_scorpion.py
+// Its colour says which function is on, as the Pulsar's: green = Seeker, blue = Guided. The lights are drawn in
+// it. The green panels and lines of the gun itself are painted in its texture, so there is that texture again with
+// blue ones, and a hook where the game takes a mesh's texture puts it in the place of the green one
+// (main.cpp PdScorpGunTexture). In other players' hands the gun stays green, whichever function they use.
+constexpr uint32_t kTexGun = 0xD93, kTexGuided = 0xD02;  // tools/models/make_scorpion.py
+constexpr uint32_t kMissileSkins[2] = {0xD92, 0xD03};    // of a missile in the air, by function
 constexpr float kTrail60 = 42.0f;         // a point of the smoke lasts this long
 constexpr float kTrailStep = 20.0f;       // and is this far from the one before it, at least
 struct Look {
-  uint32_t colour = 0x7CFF4A;
+  uint32_t colour[2] = {0x7CFF4A, 0x4AB4FF};  // by function
+  bool blue_gun = false;                      // this PC's player holds it in the Guided function, and its texture is loaded
 };
 inline Look g_look;
 

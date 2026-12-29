@@ -14,7 +14,6 @@ Nothing.
 
 - [ ] Every message of the game that arrives twice is probably handled twice, hits too. Seen for thrown weapons (fixed: `src/pd_throws.h`), with 5-15% loss; shots that make a projectile too (fixed there as well). Hits were not looked into
 - [ ] Swap Mine: a simulant can fall under the level after a teleport (very rare). A safety net is in, but has not met the case yet: look for `fell out of the level` in the host's log. `docs/research/free-play-findings.md`, 14
-- [ ] Demolition Bow: with lag, a bolt can stay on one PC only (to look at, nothing more). Same document, 12
 - [ ] Arclight MKII: simulants can get through a beam. Cause and what to try: `docs/plans/thunder-fence.md`, "Open bug"
 - [ ] PSG, Arclight MKII, Scorpion: a clip as large as all the ammo a player carries (only when raised in F8) leaves no spares. The Pulsar has the fix: `SpareMost` in `src/pd_pulsar.h`
 - [ ] Charge Dart Rifle: a simulant showed as stunned for 3.4 s on both joined PCs, but not on the host (free play 20261227-205948, chain-01, match 4, 21:06:46, no lag; seen once, cause unknown)

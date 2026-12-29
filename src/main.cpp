@@ -1052,6 +1052,11 @@ void PdSetupCreateProps(PPCContext& ctx, uint8_t* base) {
   pd::crossbow::g_pending_tries.clear();
   pd::crossbow::g_detonator_bolts.clear();
   pd::crossbow::g_bolt_places.clear();
+  pd::crossbow::g_heard.clear();  // (level frames start again)
+  pd::crossbow::g_told_in.clear();
+  pd::crossbow::g_told_frame = 0;
+  pd::crossbow::g_told_left = 0;
+  pd::crossbow::g_pressed = false;
   pd::crossbow::g_firing_weapon = 0;
   pd::swap::Reset();  // the Swap Mine's mines, teleports and swaps
   if (weapons::LoadU32(base, weapons::kMatchRunning) == 0 && weapons::LoadU32(base, weapons::kMatchRunning2) == 0) {
@@ -2945,6 +2950,7 @@ void PdXbowBoltCreated(uint8_t* base, uint32_t obj) {
   const bool detonator = xbow::g_firing_weapon == xbow::kWeaponDetonator;
   xbow::g_firing_weapon = 0;
   if (!obj) return;
+  xbow::g_bolt_places.erase(obj);  // what was known of an older one at this address
   if (detonator) {
     xbow::g_detonator_bolts.insert(obj);
   } else {
@@ -3068,8 +3074,11 @@ void XbowAlignScorch(PPCContext& ctx, uint8_t* base, uint32_t prop, uint32_t obj
 bool PdXbowBoltTick(PPCContext& ctx, uint8_t* base, uint32_t prop, uint32_t obj) {
   namespace xbow = pd::crossbow;
   if (!xbow::g_detonator_bolts.count(obj)) return false;  // only the Detonator Crossbow's bolts
-  xbow::g_bolt_places[obj].prop = prop;
-  xbow::g_bolt_places[obj].frame = xbow::LoadU32(base, xbow::kLevelFrames);
+  const uint32_t frame = xbow::LoadU32(base, xbow::kLevelFrames);
+  const auto [place, is_new] = xbow::g_bolt_places.try_emplace(obj);
+  if (is_new) place->second.since = frame;
+  place->second.prop = prop;
+  place->second.frame = frame;
 
   const int owner = xbow::OwnerPlayer(base, obj);
   const bool detonating = (xbow::LoadU32(base, xbow::kDetonatingMines) >> owner) & 1;
@@ -3113,6 +3122,53 @@ bool PdXbowBoltTick(PPCContext& ctx, uint8_t* base, uint32_t prop, uint32_t obj)
   XbowDeleteBolt(base, obj);
   xbow::g_detonator_bolts.erase(obj);
   return true;
+}
+
+std::string PdGeminiName(const uint8_t* base, int n);              // a player's name in messages,
+int PdGeminiNumber(const uint8_t* base, const std::string& name);  // and back ("Gemini")
+
+// Once a frame: what this PC's player has to tell about their bolts, and what the others told
+// (pd_crossbow.h, "What the owner tells the other PCs").
+void PdXbowTellTick(PPCContext& ctx, uint8_t* base) {
+  namespace xbow = pd::crossbow;
+  const uint32_t frame = xbow::LoadU32(base, xbow::kLevelFrames);
+  const int left = int(xbow::LiveBolts(base, 0).size());
+  const bool set_off = std::exchange(xbow::g_pressed, false) && (left > 0 || xbow::g_told_left > 0);
+  if (set_off || left != xbow::g_told_left || (left > 0 && frame - xbow::g_told_frame >= xbow::kTellEvery)) {
+    const std::vector<uint8_t> data = xbow::Encode({PdGeminiName(base, 0), xbow::g_next_told++, uint8_t(left), set_off});
+    pd::netmsg::Send(ctx, base, xbow::kChannel, data.data(), data.size());
+    xbow::g_told_left = left;
+    xbow::g_told_frame = frame;
+  }
+
+  for (const xbow::Told& t : xbow::g_told_in) {
+    const int owner = PdGeminiNumber(base, t.owner);
+    if (owner <= 0 || owner > 7) continue;  // our own, or somebody who has left
+    const auto [heard, first] = xbow::g_heard.try_emplace(t.owner);
+    xbow::Heard& h = heard->second;
+    if (!first && int16_t(t.number - h.last.number) <= 0 && frame - h.frame < xbow::kForgetAfter) continue;  // twice, or too late
+    h.last = t;
+    h.frame = frame;
+    if (!t.set_off) continue;
+    for (const uint32_t obj : xbow::LiveBolts(base, owner)) XbowDeleteBolt(base, obj);
+  }
+  xbow::g_told_in.clear();
+
+  for (auto& [name, h] : xbow::g_heard) {
+    const int owner = PdGeminiNumber(base, name);
+    if (owner <= 0 || owner > 7) continue;
+    const std::vector<uint32_t> here = xbow::LiveBolts(base, owner);  // the oldest first
+    // (A last count of 0 is not repeated, so it holds for as long as there is no other.)
+    const bool stale = h.last.left > 0 && frame - h.frame > xbow::kForgetAfter;
+    if (stale || here.size() <= h.last.left) {
+      h.extra_since = 0;
+      continue;
+    }
+    if (!h.extra_since) h.extra_since = frame;
+    if (frame - h.extra_since < xbow::kExtraFor || frame - xbow::g_bolt_places[here[0]].since < xbow::kExtraOlderThan) continue;
+    REXLOG_INFO("[xbow] {} has {} bolt(s) left, {} here: the oldest is deleted", name, h.last.left, here.size());
+    XbowDeleteBolt(base, here[0]);
+  }
 }
 
 // Each frame on a joined PC (from PdNoteGameFrame).
@@ -9232,14 +9288,6 @@ REXCVAR_DEFINE_INT32(pd_gemini_self_echo, 0, "PerfectDark", "Gemini: how much of
 REXCVAR_DEFINE_DOUBLE(pd_gemini_self_shock, 0.0, "PerfectDark", "Gemini: the damage you take when the enemy tied to you dies (8 = full health)");
 REXCVAR_DEFINE_INT32(pd_gemini_self_seconds, 45, "PerfectDark", "Gemini: how long an enemy stays tied to you, seconds");
 REXCVAR_DEFINE_INT32(pd_gemini_mark_size, 100, "PerfectDark", "Gemini: how large the marks over bound fighters are on this PC, %");
-REXCVAR_DEFINE_STRING(pd_temp_gemini_bind, "", "PerfectDark",
-                      "TEMP_GEMINI: bind two fighters, \"<name>,<name>\" (this PC's player owns the bond)");
-REXCVAR_DEFINE_DOUBLE(pd_temp_gemini_hurt, 0.0, "PerfectDark", "TEMP_GEMINI: deals this damage to this PC's player");
-REXCVAR_DEFINE_STRING(pd_temp_gemini_hurt_who, "", "PerfectDark",
-                      "TEMP_GEMINI: pd_temp_gemini_hurt goes to this fighter this PC runs (\"~8\" = the first simulant: # starts a comment in scripts)");
-REXCVAR_DEFINE_DOUBLE(pd_temp_gemini_shield, 0.0, "PerfectDark", "TEMP_GEMINI: gives this PC's player a shield (8 = full)");
-REXCVAR_DEFINE_BOOL(pd_temp_gemini_kills, false, "PerfectDark", "TEMP_GEMINI: logs who killed whom, how often, as this PC counts it");
-REXCVAR_DEFINE_BOOL(pd_temp_gemini_quit, false, "PerfectDark", "TEMP_GEMINI: closes this copy at once, as if its game had crashed");
 
 namespace {
 bool gemini_hosting = false;
@@ -9765,48 +9813,6 @@ void PdGeminiTick(PPCContext& ctx, uint8_t* base) {
     it = over ? gm::g_bonds.erase(it) : std::next(it);
   }
   PdGeminiShow(base, dt60);
-  // TEMP_GEMINI: a bond or damage asked for by a test script.
-  if (std::string bind = REXCVAR_GET(pd_temp_gemini_bind); !bind.empty()) {
-    std::replace(bind.begin(), bind.end(), '~', '#');
-    rex::cvar::SetFlagByName("pd_temp_gemini_bind", "");
-    const size_t comma = bind.find(',');
-    if (comma != std::string::npos) {  // our own name first = tied to us
-      const std::string first = bind.substr(0, comma);
-      PdGeminiSend(ctx, base, {gm::kBond, gm::g_next_bond++, me, first, bind.substr(comma + 1), 0,
-                               float(first == me ? gm::g_rules.self_seconds : gm::g_rules.seconds)});
-    }
-  }
-  if (const float hurt = float(REXCVAR_GET(pd_temp_gemini_hurt)); hurt > 0.0f) {
-    rex::cvar::SetFlagByName("pd_temp_gemini_hurt", "0");
-    REXLOG_INFO("[gemini] TEMP hurt {:.3f}", hurt);
-    std::string who = REXCVAR_GET(pd_temp_gemini_hurt_who);
-    std::replace(who.begin(), who.end(), '~', '#');
-    PdGeminiDamage(ctx, base, who.empty() ? PdGeminiName(base, 0) : who, hurt, PdGeminiName(base, 0));
-  }
-  if (const float shield = float(REXCVAR_GET(pd_temp_gemini_shield)); shield > 0.0f) {
-    rex::cvar::SetFlagByName("pd_temp_gemini_shield", "0");
-    const PPCContext saved = ctx;
-    ctx.r1.u64 = saved.r1.u32 - 0x400;
-    ctx.r3.u64 = PdGeminiChr(base, PdGeminiName(base, 0));
-    ctx.f1.f64 = shield;
-    sub_821169C0(ctx, base);  // chr_set_shield
-    ctx = saved;
-    REXLOG_INFO("[gemini] TEMP shield {:.3f}", shield);
-  }
-  if (REXCVAR_GET(pd_temp_gemini_kills)) {
-    rex::cvar::SetFlagByName("pd_temp_gemini_kills", "false");
-    for (int killer = 0; killer < 12; ++killer) {
-      const int kslot = PdPhantomSlotOfChrIndex(ctx, base, pd::chr::ChrIndexOfMpNumber(base, killer));
-      const uint32_t config = PdPhantomConfigOfSlot(kslot);
-      if (!config || !PdGeminiChr(base, PdGeminiName(base, killer))) continue;
-      for (int victim = 0; victim < 12; ++victim) {
-        const int vslot = PdPhantomSlotOfChrIndex(ctx, base, pd::chr::ChrIndexOfMpNumber(base, victim));
-        const int count = vslot >= 0 && vslot < 16 ? pl::LoadS16(base, config + 36 + uint32_t(vslot) * 2) : 0;
-        if (count) REXLOG_INFO("[gemini] kills: {} killed {} x{}", PdGeminiName(base, killer), PdGeminiName(base, victim), count);
-      }
-    }
-  }
-  if (REXCVAR_GET(pd_temp_gemini_quit)) TerminateProcess(GetCurrentProcess(), 0);
 }
 
 // Where the game keeps "2nd function" for a custom weapon of the player whose tick this is: a byte of
@@ -14453,7 +14459,8 @@ REXCVAR_DEFINE_DOUBLE(pd_scorp_wait, 1.0, "PerfectDark", "Scorpion: seconds betw
 REXCVAR_DEFINE_INT32(pd_scorp_clip, 2, "PerfectDark", "Scorpion: its clip, packs of three missiles");
 REXCVAR_DEFINE_INT32(pd_scorp_max_ammo, 8, "PerfectDark", "Scorpion: the most packs a player carries, the clip's included");
 REXCVAR_DEFINE_INT32(pd_scorp_pickup_packs, 2, "PerfectDark", "Scorpion: packs in a pickup");
-REXCVAR_DEFINE_STRING(pd_scorp_colour, "#7CFF4A", "PerfectDark", "Scorpion: the colour of its lights and brackets (a name or #RRGGBB)");
+REXCVAR_DEFINE_STRING(pd_scorp_colour, "#7CFF4A", "PerfectDark", "Scorpion: the colour of its lights and brackets, Seeker Salvo (a name or #RRGGBB)");
+REXCVAR_DEFINE_STRING(pd_scorp_guided_colour, "#4AB4FF", "PerfectDark", "Scorpion: the colour of its lights, Guided Salvo (a name or #RRGGBB)");
 
 namespace {
 // Where the mouth of prong `i` of the gun in the hands is: one up, two below, as sc::Corner has them.
@@ -14522,8 +14529,8 @@ void PdScorpRulesFrame() {
 
 // Each frame (game thread, PdNoteGameFrame): the rules.
 void PdScorpFrame(uint8_t* base) {
-  const uint32_t colour = pd::custom::ParseTint(REXCVAR_GET(pd_scorp_colour));
-  pd::scorpion::g_look.colour = colour == pd::custom::kNoTint ? 0xFFFFFF : colour;
+  const uint32_t colours[2] = {pd::custom::ParseTint(REXCVAR_GET(pd_scorp_colour)), pd::custom::ParseTint(REXCVAR_GET(pd_scorp_guided_colour))};
+  for (int i = 0; i < 2; ++i) pd::scorpion::g_look.colour[i] = colours[i] == pd::custom::kNoTint ? 0xFFFFFF : colours[i];
   PdScorpRulesFrame();
   if (!pd::custom::g_installed) return;
   pd::scorpion::ApplyCapacity(base);
@@ -14955,12 +14962,12 @@ uint32_t ScorpDrawBracket(PPCContext& ctx, uint8_t* base, uint32_t gdl, const Da
       lines.push_back({corner, corner - up * (arm * y)});
     }
   }
-  gdl = DartBeams(ctx, base, gdl, lights.beam, camera, lines, sc::g_look.colour, thin, 0.85f);
+  gdl = DartBeams(ctx, base, gdl, lights.beam, camera, lines, sc::g_look.colour[0], thin, 0.85f);
   std::vector<ShredQuad> dots;
   for (int i = 0; i < missiles; ++i) {
     dots.push_back(DartBillboard(middle + up * (high + 6.0f * thin) + right * ((float(i) - float(missiles - 1) * 0.5f) * 8.0f * thin), camera, 5.0f * thin));
   }
-  return DartDraw(ctx, base, gdl, lights.spark, DartColour(sc::g_look.colour, 1.0f), dots);
+  return DartDraw(ctx, base, gdl, lights.spark, DartColour(sc::g_look.colour[0], 1.0f), dots);
 }
 
 // The gun in the hands, before it is drawn: its kick, and the pack of missiles in its chamber.
@@ -15007,14 +15014,15 @@ uint32_t PdScorpGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   if (!lights.beam) return gdl;
   const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
   const float unit = dart_gun.unit, clock = pd::dart::g_clock60;
-  const int packs = int32_t(pl::LoadU32(base, player + pd::custom::kPlayerHands + pd::psg::kHandLoadedAmmo));
+  const uint32_t hand = player + pd::custom::kPlayerHands, rgb = sc::g_look.colour[base[hand + pd::psg::kHandFunction] & 1];
+  const int packs = int32_t(pl::LoadU32(base, hand + pd::psg::kHandLoadedAmmo));
   std::vector<ShredQuad> cells;
   for (int k = 0; k < std::clamp(packs, 0, 2); ++k) {
     const float beat = 1.0f + 0.06f * std::sin(clock * 0.09f + float(k) * 2.0f);
     cells.push_back(DartBillboard(PhantomGunPoint(sc::kMiddleX, sc::kCellsHigh, sc::kCellsAt[k]), camera, unit * 3.6f * beat));
   }
   const PhantomTextures soft = PhantomTexturesFor(base);  // (a round glow without rays)
-  if (!cells.empty() && soft.soul) gdl = DartDraw(ctx, base, gdl, soft.soul, DartColour(sc::g_look.colour, 0.75f), cells);
+  if (!cells.empty() && soft.soul) gdl = DartDraw(ctx, base, gdl, soft.soul, DartColour(rgb, 0.75f), cells);
 
   const float flash = 1.0f - (sc::kKick60 - sc::g_gun.kick60) / sc::kFlash60;  // 1 at the shot
   if (sc::g_gun.kick60 <= 0.0f || flash <= 0.0f) return gdl;
@@ -15024,8 +15032,15 @@ uint32_t PdScorpGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
     glow.push_back(DartBillboard(at, camera, unit * (7.0f + 5.0f * (1.0f - flash)), clock * 0.2f + float(i)));
     core.push_back(DartBillboard(at, camera, unit * 3.5f, clock * -0.3f));
   }
-  gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(sc::g_look.colour, 0.9f * flash), glow);
+  gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(rgb, 0.9f * flash), glow);
   return DartDraw(ctx, base, gdl, lights.spark, DartColour(0xFFFFFF, flash), core);
+}
+
+// The game is about to draw a part of a remastered mesh with this texture (PdHookMeshTexture): which one it gets.
+// `skinned`: the mesh moves with joints, as only first-person guns' do (the gun others hold is one stiff piece).
+uint32_t PdScorpGunTexture(uint32_t texture, bool skinned) {
+  namespace sc = pd::scorpion;
+  return texture == sc::kTexGun && skinned && sc::g_look.blue_gun ? sc::kTexGuided : texture;
 }
 
 // In the player's render (PdRenderBeams), before the gun: the brackets, the missiles and their smoke.
@@ -15035,6 +15050,14 @@ uint32_t PdScorpRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   if (!player) return gdl;
   const bool held = base[player + pd::custom::kPlayerWeapon] == sc::kWeapon;
   if (held && player == pd::player::Player(base, 0) && GuestU32(base, player + kPlayerIsDead) == 0) PdScorpPoseGun(ctx, base, player);
+  if (player == pd::player::Player(base, 0)) {
+    // The gun's blue texture is asked for in both functions, so that it is there when the function changes.
+    const uint32_t blue = held ? SkinTexture(base, sc::kTexGuided) : 0;
+    if (blue) ShredWantTextures(ctx, base, {blue, blue, blue});
+    const uint32_t record = pd::player::LoadU32(base, pd::phantom::kTexManager + 2864) + sc::kTexGuided * 52;
+    const bool loaded = blue && base[record + 50] == 0 && base[record + 51] == 3;
+    sc::g_look.blue_gun = loaded && (base[player + pd::custom::kPlayerHands + pd::psg::kHandFunction] & 1);
+  }
   if (!held && sc::g_salvos.empty() && sc::g_bursts.empty()) return gdl;
   const DartTextures lights = DartTexturesFor(base);
   const PhantomTextures smoke = PhantomTexturesFor(base);
@@ -15042,8 +15065,9 @@ uint32_t PdScorpRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   ShredWantTextures(ctx, base, {lights.beam, lights.ring, lights.spark});
   ShredWantTextures(ctx, base, {smoke.ribbon, smoke.soul, smoke.soul});
   const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
-  const uint32_t skin = SkinTexture(base, sc::kMissileSkin);
-  if (skin) ShredWantTextures(ctx, base, {skin, skin, skin});
+  uint32_t skins[2] = {SkinTexture(base, sc::kMissileSkins[0]), SkinTexture(base, sc::kMissileSkins[1])};
+  if (!skins[1]) skins[1] = skins[0];
+  if (skins[0]) ShredWantTextures(ctx, base, {skins[0], skins[1], skins[1]});
   std::vector<std::array<float, 3>> shape;
   for (const auto& ring : sc::kMissileShape) shape.push_back({ring[0], ring[1], ring[2]});
   const auto vec = [](const pd::player::Vec& v) { return rico::Vec{v.x, v.y, v.z}; };
@@ -15081,8 +15105,8 @@ uint32_t PdScorpRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
     }
     if (!trails.empty()) gdl = PhantomRibbons(ctx, base, gdl, smoke.ribbon, camera, 0xC8D0C8, trails);
     if (glow.empty()) continue;
-    if (skin) gdl = DartDraw(ctx, base, gdl, skin, 0xFFFFFFFFu, bodies);
-    gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(sc::g_look.colour, 0.9f), glow);
+    if (skins[s.guided]) gdl = DartDraw(ctx, base, gdl, skins[s.guided], 0xFFFFFFFFu, bodies);
+    gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(sc::g_look.colour[s.guided], 0.9f), glow);
     gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(0xFFFFFF, 0.95f), core);
   }
   return gdl;
@@ -16897,8 +16921,10 @@ void PdNetMsgTick(PPCContext& ctx, uint8_t* base) {
     if (p.channel == pd::pulsar::kChannel) PdPulsarOnPacket(p);
     if (p.channel == pd::hydra::kChannel) PdHydraOnPacket(p);
     if (pd::swap::Gone g; p.channel == pd::swap::kChannel && pd::swap::DecodeGone(p.data, &g)) pd::swap::g_gone_in.push_back(g);
+    if (pd::crossbow::Told t; p.channel == pd::crossbow::kChannel && pd::crossbow::Decode(p.data, &t)) pd::crossbow::g_told_in.push_back(t);
   });
   PdSwapGoneTick(ctx, base);
+  PdXbowTellTick(ctx, base);
 }
 
 // The drone, every PC, once a level frame.

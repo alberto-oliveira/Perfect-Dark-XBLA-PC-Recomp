@@ -27,6 +27,7 @@
 // So only the PC where the owner plays explodes the owner's bolts (one explosion,
 // sent to everyone), and every other PC deletes its copies without an explosion
 // of its own. Exploding the copies too showed each bolt's explosion twice.
+// (Not every press is replayed: see "What the owner tells the other PCs".)
 //
 // Header-only, C++17. The game glue (settings, hooks) is in main.cpp.
 #pragma once
@@ -40,6 +41,8 @@
 #include <set>
 #include <string>
 #include <vector>
+
+#include "pd_net_msg.h"
 
 namespace pd::crossbow {
 
@@ -337,10 +340,72 @@ inline float BoltLight(uint32_t frame) {
 // a character, where its tail was when the game posed it (a prop inside another keeps no place of its own).
 struct BoltPlace {
   uint32_t prop = 0, frame = 0;         // its prop, and the level frame it was ticked in
+  uint32_t since = 0;                   // the level frame it was first ticked in
   float tail[3] = {}; uint32_t posed = 0;  // its tail in the world, and the level frame that is from
 };
 inline std::map<uint32_t, BoltPlace> g_bolt_places;  // by object
 constexpr float kBoltTail = 0.1f;  // the light's place along the bolt's model, from its nock
+
+// ---- What the owner tells the other PCs ---------------------------------------------------
+// The game replays a player's shots on every PC, and so also a Detonate done with the trigger. But the
+// shortcut (E+R, pad A+X) sets the bit on the owner's PC only: the explosions came from there, and the other
+// PCs kept their copies of the bolts. With lag, a bolt could also stay behind on one PC alone. So the
+// owner's PC tells the others, by message:
+//   - that it set its bolts off: every copy there goes at once;
+//   - how many bolts it has left, when that changes and twice a second while there are any. A PC that has more
+//     of them for a while deletes the oldest ones. (Only copies older than a second: a new bolt's
+//     shot can arrive before the message that counts it.)
+constexpr uint8_t kChannel = 18;            // pd_net_msg.h
+constexpr uint32_t kTellEvery = 30;         // level frames
+constexpr uint32_t kExtraFor = 20;          // that long there must be too many
+constexpr uint32_t kExtraOlderThan = 60;    // and that old must one be to go
+constexpr uint32_t kForgetAfter = 300;      // a count not heard again for this long says nothing any more
+
+struct Told {
+  std::string owner;     // a gamertag
+  uint16_t number = 0;   // the sender's count of these messages: an older one that arrives later is left out
+  uint8_t left = 0;      // the bolts the owner has
+  bool set_off = false;  // it has just set off all it had
+};
+inline std::vector<uint8_t> Encode(const Told& t) {
+  std::vector<uint8_t> out{uint8_t(t.number >> 8), uint8_t(t.number), t.left, uint8_t(t.set_off)};
+  netmsg::PutName(out, t.owner);
+  return out;
+}
+inline bool Decode(const std::vector<uint8_t>& in, Told* t) {
+  if (in.size() < 5) return false;
+  t->number = uint16_t(in[0] << 8 | in[1]);
+  t->left = in[2];
+  t->set_off = in[3] != 0;
+  size_t at = 4;
+  return netmsg::GetName(in, &at, &t->owner);
+}
+
+// The owner's side.
+inline bool g_pressed = false;   // this PC's player has just pressed Detonate
+inline uint16_t g_next_told = 1;
+inline uint32_t g_told_frame = 0;
+inline int g_told_left = 0;
+// The others' side.
+struct Heard {
+  Told last;
+  uint32_t frame = 0;        // when it was heard
+  uint32_t extra_since = 0;  // since when there are too many here (0 = there are not)
+};
+inline std::map<std::string, Heard> g_heard;  // by owner
+inline std::vector<Told> g_told_in;           // arrived, not looked at yet
+
+// Player `n`'s bolts that are there on this PC, the oldest first.
+inline std::vector<uint32_t> LiveBolts(const uint8_t* base, int n) {
+  const uint32_t frame = LoadU32(base, kLevelFrames);
+  std::vector<uint32_t> out;
+  for (const auto& [obj, place] : g_bolt_places) {
+    if (!g_detonator_bolts.count(obj) || frame - place.frame > 2 || OwnerPlayer(base, obj) != n) continue;
+    if (!(LoadU32(base, obj + kObjHidden) & kHiddenDeleting)) out.push_back(obj);
+  }
+  std::sort(out.begin(), out.end(), [](uint32_t a, uint32_t b) { return g_bolt_places[a].since < g_bolt_places[b].since; });
+  return out;
+}
 
 // ---- The bolt in the bow's channel (main.cpp XbowPoseBolt) -----------------------------
 // The crossbow's skeleton leaves that bolt (joint 44) in its place whatever happens, and lets the string go

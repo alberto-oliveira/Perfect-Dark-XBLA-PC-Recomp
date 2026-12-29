@@ -295,6 +295,10 @@ gun file_02B0.bin
 gun file_02B1.bin
 gun file_02B2.bin
 gun file_02B3.bin
+gun tex_0D02.bin
+gun tex_0D02.hdr
+gun tex_0D03.bin
+gun tex_0D03.hdr
 gun tex_0D92.bin
 gun tex_0D92.hdr
 gun tex_0D93.bin

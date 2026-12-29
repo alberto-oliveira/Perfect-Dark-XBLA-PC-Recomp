@@ -1,0 +1,21 @@
+# Scenario "scorp-colours", client 1: watches from the side. See host.txt.
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+wait 800
+tp 190 2050 1700 90
+give 0x4C
+equip 0x4C
+wait 1200
+look 90 0
+signal placed
+waitsignal fly 1 60
+wait 100
+shot sc-client-fly-1
+wait 150
+shot sc-client-fly-2
+wait 150
+shot sc-client-fly-3
+wait 1000
+log scorp-colours: END

@@ -170,7 +170,7 @@ Script traps: `btn y` next weapon, `btn b` previous, `btn rb` switches function 
 | 0x49 | Warden (in the code: Riposte) | 57 | 16 K7 Avenger | 4CEF | 2C4-2C7 | 0x1B9 | D88-D89 | RIPO |
 | 0x4A | PSG | 58 | 8 DY357 (body: 20 Reaper) | 4CC8 | 2C8-2CB | 0x1BA | D8C-D8F | PSGN |
 | 0x4B | Arclight MKII (in the code: Thunder Fence) | 59 | 8 DY357 (body: 23 Devastator) | 4CCC | 2CC-2CF | 0x1A8 | D90-D91 | FENC |
-| 0x4C | Scorpion | 60 | 8 DY357 (body: 24 Rocket Launcher) | 4CD0 | 2B0-2B3 | 0x1B0 | D92-D93 (free: D9D) | SCRP |
+| 0x4C | Scorpion | 60 | 8 DY357 (body: 24 Rocket Launcher) | 4CD0 | 2B0-2B3 | 0x1B0 | D92-D93 (green), D02-D03 (blue) | SCRP |
 | 0x4E | Pulsar DD-4E | 61 | 8 DY357 (body: 13 RC-P120) | 4CC4 | 2B4-2B7 | 0x1A7 | D98-D9C, D9E-D9F | PLSR |
 | 0x4D | Hydra | 62 | 8 DY357 (body: 12 Callisto) | 4CC0 | 2B8-2BB | 0x1AB | D94 | HYDR |
 | 0x45 | Wraith Hands (not offered) | 63 | 26 knife | 4CDD | 295-298 | 0x1A2 | with the Phantom's | - |
@@ -184,7 +184,7 @@ Script traps: `btn y` next weapon, `btn b` previous, `btn rb` switches function 
 - **Function and other texts taken**: 4C8A-4C92, 4CC0-4CD3, 4CDA, 4CDB, 4CDF, 4CE0, 4CE7, 4CEA-4CEE, 4CF3-4CF6. (4CE8 is "Boost", which looks like the Combat Boost's: leave it.)
 - **Ammo types taken**: 0x10 Scorpion, 0x11 Chronos, 0x18 Hydra, 0x19 Pulsar, 0x1A Charge Dart Rifle, 0x1B PSG, 0x1C Gemini, 0x1D Drone, 0x1E Thunder Fence, 0x1F Swap Mine. A crate has slots for types 1-19 only; a weapon with another type gets crates with `kCrateAsPickup` in its table entry (`src/pd_weapons.h`, `docs/plans/custom-ammo-crates.md`).
 - **Other blob keys**: WEAP, HCAP, STGE, MAPS, GUNM, SIMN, ATMO.
-- **Message channels** (`pd_net_msg.h`): 1-6 kept for the parked mechanics, 7 Drone, 8 Gemini, 9 Shredder, 10 Charge Dart Rifle, 11 Riposte, 12 PSG, 13 Thunder Fence, 14 Scorpion, 15 Pulsar, 16 Hydra.
+- **Message channels** (`pd_net_msg.h`): 1-6 kept for the parked mechanics, 7 Drone, 8 Gemini, 9 Shredder, 10 Charge Dart Rifle, 11 Riposte, 12 PSG, 13 Thunder Fence, 14 Scorpion, 15 Pulsar, 16 Hydra, 17 Swap Mine, 18 Demolition Bow.
 - **Rows of the game's explosion table taken**: 15 Pulsar, 19 Scorpion, 20 Detonator.
 - **Map slots**: Atrium stage 0x3A, Spires 0x3E; free: 0x3F, 0x40, 0x46, 0x48-0x4B. Don't use 0x24, 0x2B, 0x36, 0x4C.
 - **Keys**: F3 menu dump (dev), F8 mod menu, F9 arena modifiers, F12 screenshot, K held = give up, P in a Character dialog = pick a face donor.

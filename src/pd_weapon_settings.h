@@ -465,7 +465,8 @@ inline const std::vector<Section>& Sections() {
            {"pd_scorp_clip", "Its clip, packs of three missiles.", true, {"Clip", 1, 100, 1, ""}},
            {"pd_scorp_max_ammo", "The most packs a player carries, the clip's included.", true, {"Most packs", 1, 1000, 1, ""}},
            {"pd_scorp_pickup_packs", "Packs in a pickup.", true, {"Packs in a pickup", 1, 1000, 1, ""}},
-           {"pd_scorp_colour", "The colour of its lights and brackets: a colour name or #RRGGBB.", false, {"Colour"}},
+           {"pd_scorp_colour", "The colour of its lights and brackets, Seeker Salvo: a colour name or #RRGGBB.", false, {"Colour: Seeker"}},
+           {"pd_scorp_guided_colour", "The colour of its lights, Guided Salvo: a colour name or #RRGGBB.", false, {"Colour: Guided"}},
        }},
       {"Pulsar DD-4E",
        {

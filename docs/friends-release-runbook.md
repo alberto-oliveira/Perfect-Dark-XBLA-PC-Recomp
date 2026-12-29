@@ -62,7 +62,7 @@ git diff --stat "$(git log -1 --format=%H --grep='friends-release' origin/dev)" 
   `packaging\modpack.txt` (follow the existing blocks: one comment line naming the weapon or
   map, then its files). Don't add `zz_range` or the Remote Turret files (027B-027E,
   tex_0D05/0D06): they are left out on purpose.
-- The Carom LX's old files (0277-027A, tex_0D02-0D04) are no longer shipped: the Shredder
+- The Carom LX's old files (0277-027A, tex_0D04) are no longer shipped (its tex_0D02 and tex_0D03 are the Scorpion's blue ones now): the Shredder
   replaced it.
 
 ## 4. Check that no game copy is running

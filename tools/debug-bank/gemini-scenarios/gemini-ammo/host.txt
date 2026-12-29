@@ -1,6 +1,5 @@
-# Scenario "gemini-ammo" (2 copies, no simulants): a mark runs out, and what happens to Gemini
-# as its ammo does. Runs after lobby-host.txt, Felicity. Read the "[gemini] ... mark ... is over"
-# line and the `pos` lines (the weapon held; 71 = Gemini). At the end
+# Scenario "gemini-ammo" (2 copies, no simulants): what happens to Gemini as its ammo
+# runs out, and that the function button never costs any. Runs after lobby-host.txt, Felicity. Read the `pos` lines (the weapon held; 71 = Gemini). At the end
 # both take damage from the bond's code: they must keep their guns.
 
 waitplayers {players} 120
@@ -14,13 +13,12 @@ waitsignal placed {clients} 60
 tp -1272 -20 -1035 270
 give 0x47
 equip 0x47
-cvar pd_gemini_mark_seconds 3
 wait 2500
 face Zqclient
 wait 300
-trig 0 255 100               # shot 1: the mark
+trig 0 255 100               # shot 1: tied to the host
 wait 4500
-log gemini-ammo: the mark must be over
+log gemini-ammo: refused, client 1 is tied already
 trig 0 255 100               # shot 2, then a reload
 wait 3500
 pos after2
@@ -28,10 +26,10 @@ trig 0 255 100               # shot 3
 wait 1000
 pos after3
 wait 1000
-btn rb                       # to Self-Bind
+btn rb                       # Sever
 wait 1000
 pos rb1
-btn rb                       # and back
+btn rb                       # nothing to sever
 wait 1500
 pos rb2
 shot ga-one-left

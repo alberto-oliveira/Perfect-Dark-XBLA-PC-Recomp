@@ -123,7 +123,7 @@ Passes when:
 - **Two bugs found and fixed on the way:**
   - A player who left the match kept their bond until its time ran out, because their body stays on the other PCs. Each bound player now sends a sign of life every second; 5 s of silence ends the bond.
   - With lag, an older bond's message could arrive after a newer one's and replace it. Older ones are now ignored, and a message that overtakes its bond's own waits for it.
-- **Different from the plan:** the body tint is gone (it was so weak that nobody could have seen it), Sever's shock takes 0.4 s instead of 0.6, and the Detonate press (E+R, pad A+B) severs too.
+- **Different from the plan:** the body tint is gone (it was so weak that nobody could have seen it), Sever's shock takes 0.4 s instead of 0.6, and the Detonate press (E+R, pad A+X) severs too.
 
 ## First hands-on (2026-12-28), and what changed after it
 
@@ -131,3 +131,12 @@ Everything worked. Asked for:
 - **Marks as 3D objects** instead of flat diamonds: a small see-through pyramid, tip down, that turns slowly (`GeminiMark`). Its far faces show through the near ones, and each face has its own shade. Still 60 fps with four bonds.
 - **The gun swallows its cell**, as the Hydra does: a swelling runs from the cell over the shell and out along the horns (`GeminiPoseGun`). The mesh hangs on four joints for it (35, 36, 38, 39; `gemini_model.py` `swelling`) that the code places every frame. The new mesh (file 0x29C) needs this code, and the texture is unchanged.
 - **Joanna's man's voice**, a bug from the photo-face voice fix and not from Gemini: whoever wore a face heard its voice from every other player. The face was looked up through the player's own +112 instead of their statistics' (`pd_perfect_heads.h` `CurrentPlayerFace`).
+
+## Second hands-on (2026-12-28)
+
+The pyramids, the reload and Joanna's voice are approved, and so is the Hydra's reload, which now shares its timing code with Gemini. The user sets the marks a bit smaller in F8 (`pd_gemini_mark_size`, each player's own). Added to the same PR:
+
+- **Demolition Bow: the host's bolts stayed on the other PCs after the explosion.** Cause: the shortcut (E+R, pad A+X) sets the Detonate bit on the owner's PC only, while the trigger's Detonate is replayed everywhere. The owner's PC now sends a message (channel 18) that it set its bolts off, and how many it has left, so that a copy left over by lag goes too. Checked with `bow-detonate` (3 PCs, trigger, shortcut, right after a shot, in a player), also with 60 ms of lag and 5% loss.
+- **Scorpion: blue in the Guided function,** as the Pulsar changes its colour: the cells, the muzzle flash, the missiles' lights and noses, and the gun's painted panels and lines. The panels are a second texture (slot 0xD02, made from the first by `make_scorpion.py`), which `PdScorpGunTexture` puts in place of the green one for the gun in this player's hands. In other players' hands it stays green, as the Pulsar's lights do not change there either. Setting: `pd_scorp_guided_colour`.
+
+Cleanup: `TEMP_GEMINI` is in `tools/debug-bank/gemini.cpp`, its scenarios in `tools/debug-bank/gemini-scenarios/`; `gemini-handson` stays.

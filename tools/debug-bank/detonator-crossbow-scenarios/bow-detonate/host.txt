@@ -1,0 +1,51 @@
+# Scenario "bow-detonate" (3 copies, no simulants; -ExtraArgs pd_file_override): the Demolition Bow's bolts go on every PC when their
+# owner sets them off: (1) with the trigger in the 2nd function, (2) with the shortcut (E+R, pad A+X), (3) right after the shot,
+# (4) one in a player. The host shoots, then client 1. Each PC's log: "[xbow] live:" after each part must be "none".
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Start
+waitmenu none 60
+wait 4500
+tp -1120 -20 -1100 290
+give 0x51
+equip 0x51
+wait 2500
+log bow-detonate: (1) trigger
+trig 0 255 60
+wait 1200
+trig 0 255 60
+wait 1500
+btn rb
+wait 600
+trig 0 255 60
+wait 2500
+btn rb
+wait 600
+log bow-detonate: (2) shortcut
+trig 0 255 60
+wait 1200
+trig 0 255 60
+wait 1500
+btn a+x 150
+wait 2500
+log bow-detonate: (3) right after the shot
+trig 0 255 60
+wait 250
+btn a+x 150
+wait 2500
+log bow-detonate: (4) in a player
+tp near Zqclient 160
+wait 300
+aimat Zqclient -40
+wait 300
+trig 0 255 60
+wait 1000
+btn a+x 150
+wait 2500
+tp -1120 -20 -1100 290          # out of the way of client 1
+wait 500
+signal hostdone
+waitsignal clientdone 1 60
+wait 1500
+log bow-detonate: END

@@ -3,10 +3,10 @@
 # shoot each other; client 2 only owns the Bind.
 #   (1) Bind, host + client 1: the host's shot does nothing ("can't hurt").
 #   (2) the same with pd_gemini_pair_immune false: the shot hurts client 1, the echo the host.
-#   (3) Self-Bind, host -> client 1: the host's shot hurts client 1 and gives the host a shield of
+#   (3) client 1 tied to the host, host -> client 1: the host's shot hurts client 1 and gives the host a shield of
 #       half of it, and no echo; client 1's shot does nothing; the host hurt by 1 = 0.5 to client 1.
 #   (4) client 1 dies: no shock to the host, the bond just ends.
-#   (5) the old Self-Bind by settings (no immunity, no shield, echo 50%, shock 2): client 1's shot
+#   (5) no favours to the owner, by settings (no immunity, no shield, echo 50%, shock 2): client 1's shot
 #       hurts the host, client 1's damage echoes to the host.
 # Read the [gemini] lines of the three logs.
 
@@ -40,7 +40,7 @@ face Zqclient
 wait 200
 trig 0 255 100
 wait 6000
-log gemini-immune: (3) Self-Bind
+log gemini-immune: (3) tied to the host
 cvar pd_temp_gemini_bind Zqhost,Zqclient
 wait 700
 face Zqclient
@@ -59,7 +59,7 @@ wait 700
 signal die4
 waitsignal back 1 40
 wait 4500
-log gemini-immune: (5) the old Self-Bind
+log gemini-immune: (5) no favours
 cvar pd_gemini_self_immune false
 cvar pd_gemini_self_leech 0
 cvar pd_gemini_self_echo 50

@@ -1,0 +1,9 @@
+# Scenario "bow-detonate", clients. See host.txt.
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 1000
+waitsignal hostdone 1 120
+waitsignal clientdone 1 90
+wait 1500
+log bow-detonate: END

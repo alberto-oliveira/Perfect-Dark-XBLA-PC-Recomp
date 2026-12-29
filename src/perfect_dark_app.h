@@ -6354,7 +6354,7 @@ class PerfectDarkApp : public rex::ReXApp {
   // order inside the game: buttons and sticks go through the input driver's own
   // injection (pd_test_input.h: a driver of its own, which works without
   // window focus), so nothing is sent to the desktop.
-  //   btn <a|b|x|y|start|back|up|down|left|right|lb|rb> [ms]
+  //   btn <a|b|x|y|start|back|up|down|left|right|lb|rb> [ms]   (several at once: a+b)
   //   pbtn <pad 1-3> <button> [ms]  another pad's button (that pad reports connected from then)
   //   stick <lx> <ly> <ms>      left stick, raw 16-bit values
   //   wait <ms>
@@ -6858,12 +6858,19 @@ class PerfectDarkApp : public rex::ReXApp {
             {"up", {0x0001, 0x5810}},    {"down", {0x0002, 0x5811}}, {"left", {0x0004, 0x5812}},
             {"right", {0x0008, 0x5813}}, {"lb", {0x0100, 0x5805}},   {"rb", {0x0200, 0x5804}},
             {"ls", {0x0040, 0x5806}},    {"rs", {0x0080, 0x5807}}};  // stick presses
-        const auto it = kButtons.find(arg(0));
+        const std::string names = arg(0);  // one button, or several at once: a+b
         const int ms = num(1, 120);
-        if (it != kButtons.end()) {
-          pd::TestInputDriver::Buttons(it->second.first, ms);
-          pd::TestInputDriver::Keystroke(it->second.second);
+        uint16_t held = 0;
+        for (size_t from = 0; from <= names.size();) {
+          const size_t to = std::min(names.find('+', from), names.size());
+          const auto it = kButtons.find(names.substr(from, to - from));
+          if (it != kButtons.end()) {
+            held |= it->second.first;
+            pd::TestInputDriver::Keystroke(it->second.second);
+          }
+          from = to + 1;
         }
+        if (held) pd::TestInputDriver::Buttons(held, ms);
         test_next_ = now + std::chrono::milliseconds(ms + 350);
       } else if (c.verb == "stick") {
         const int ms = num(2, 100);
