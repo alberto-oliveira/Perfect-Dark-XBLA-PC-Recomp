@@ -70,7 +70,9 @@ If an answer breaks the design, go back to the user with alternatives before pla
 
 ## 3. Plan
 
-Write `docs/plans/<name>.md` from [references/plan-template.md](references/plan-template.md). The user reads it to decide, so how it plays comes before how it works.
+Do this stage in plan mode (`EnterPlanMode`): nothing gets built before the user approves, and they get a clear prompt to approve it or send it back. Commit the research document first, because plan mode allows writing only the plan. Once approved, saving the plan as `docs/plans/<name>.md` is the first step of the build.
+
+Write it from [references/plan-template.md](references/plan-template.md). The user reads it to decide, so how it plays comes before how it works.
 
 - **Choose the skeleton for its animations.** The model is always made from scratch on an existing weapon's skeleton, which brings the reload and the hands.
 - **Reserve numbers** using section 7 of `docs/handoff.md`. Check the other open branches too (`git branch -a --no-merged dev`), since two weapons built in parallel can take the same ones.
@@ -79,7 +81,7 @@ Write `docs/plans/<name>.md` from [references/plan-template.md](references/plan-
 - **Plan both tracks**, and what each can do while the other waits.
 - **Plan the tests and debug code:** a scripted test for each rule, and the `TEMP_<NAME>` logs and switches it needs.
 
-If the feature branch doesn't exist yet, ask whether to create it when you ask for approval.
+The research document needs the weapon's feature branch. If it doesn't exist yet when stage 2 ends, ask whether to create it from `dev`.
 
 ## 4. Build
 
