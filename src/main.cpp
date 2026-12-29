@@ -16678,26 +16678,26 @@ uint32_t PdHydraGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
 
 
 // ---- The gas weapon (pd_gas.h) ----------------------------------------------------------------------------
-REXCVAR_DEFINE_INT32(pd_gas_radius, 350, "PerfectDark", "Gas: how far the gas spreads from its mine, units");
-REXCVAR_DEFINE_DOUBLE(pd_gas_opens, 0.5, "PerfectDark", "Gas: a mine opens this long after it stuck, seconds");
-REXCVAR_DEFINE_DOUBLE(pd_gas_grows, 1.5, "PerfectDark", "Gas: the cloud needs this long to its full size, seconds");
-REXCVAR_DEFINE_DOUBLE(pd_gas_lasts, 12.0, "PerfectDark", "Gas: the cloud stays this long at its full size, seconds");
-REXCVAR_DEFINE_DOUBLE(pd_gas_thins, 2.0, "PerfectDark", "Gas: the cloud needs this long to thin out, seconds");
-REXCVAR_DEFINE_DOUBLE(pd_gas_poison, 1.0, "PerfectDark", "Gas: the poison's damage a second (8 = full health)");
-REXCVAR_DEFINE_INT32(pd_gas_near, 150, "PerfectDark", "Gas: it hides nobody who is this near, units");
-REXCVAR_DEFINE_INT32(pd_gas_lights, 0, "PerfectDark", "Gas: what sets it on fire: 0 any shot or blast, 1 the Igniter and blasts, 2 only the Igniter");
-REXCVAR_DEFINE_DOUBLE(pd_gas_fire, 4.0, "PerfectDark", "Gas: the damage of the fire's burst in the middle of the cloud (8 = full health)");
-REXCVAR_DEFINE_DOUBLE(pd_gas_fire_edge, 2.0, "PerfectDark", "Gas: the damage of the fire's burst at the edge of the cloud");
-REXCVAR_DEFINE_DOUBLE(pd_gas_burns, 5.0, "PerfectDark", "Gas: the place burns on this long after the burst, seconds");
-REXCVAR_DEFINE_DOUBLE(pd_gas_burn, 3.0, "PerfectDark", "Gas: the damage a second of the fire that burns on (8 = full health)");
-REXCVAR_DEFINE_INT32(pd_gas_most, 1, "PerfectDark", "Gas: the most mines one player has out at once; one more and the oldest thins out");
-REXCVAR_DEFINE_DOUBLE(pd_gas_shot, 0.5, "PerfectDark", "Gas: the Igniter's own damage (8 = full health)");
-REXCVAR_DEFINE_INT32(pd_gas_speed, 1400, "PerfectDark", "Gas: how fast a mine is thrown, units a second");
-REXCVAR_DEFINE_DOUBLE(pd_gas_wait, 0.8, "PerfectDark", "Gas: the time between two mines, seconds");
-REXCVAR_DEFINE_INT32(pd_gas_clip, 2, "PerfectDark", "Gas: its clip, mines");
-REXCVAR_DEFINE_INT32(pd_gas_max_ammo, 6, "PerfectDark", "Gas: the most mines a player carries, the clip's included");
-REXCVAR_DEFINE_INT32(pd_gas_pickup_mines, 2, "PerfectDark", "Gas: mines in a pickup");
-REXCVAR_DEFINE_INT32(pd_gas_rounds, 8, "PerfectDark", "Gas: the Igniter's magazine, rounds");
+REXCVAR_DEFINE_INT32(pd_gas_radius, 350, "PerfectDark", "Toxious N5: how far the gas spreads from its mine, units");
+REXCVAR_DEFINE_DOUBLE(pd_gas_opens, 0.5, "PerfectDark", "Toxious N5: a mine opens this long after it stuck, seconds");
+REXCVAR_DEFINE_DOUBLE(pd_gas_grows, 1.5, "PerfectDark", "Toxious N5: the cloud needs this long to its full size, seconds");
+REXCVAR_DEFINE_DOUBLE(pd_gas_lasts, 12.0, "PerfectDark", "Toxious N5: the cloud stays this long at its full size, seconds");
+REXCVAR_DEFINE_DOUBLE(pd_gas_thins, 1.0, "PerfectDark", "Toxious N5: the cloud needs this long to thin out, seconds");
+REXCVAR_DEFINE_DOUBLE(pd_gas_poison, 1.0, "PerfectDark", "Toxious N5: the poison's damage a second (8 = full health)");
+REXCVAR_DEFINE_INT32(pd_gas_near, 150, "PerfectDark", "Toxious N5: it hides nobody who is this near, units");
+REXCVAR_DEFINE_INT32(pd_gas_lights, 1, "PerfectDark", "Toxious N5: what sets it on fire: 0 any shot or blast, 1 the Igniter and blasts, 2 only the Igniter");
+REXCVAR_DEFINE_DOUBLE(pd_gas_fire, 4.0, "PerfectDark", "Toxious N5: the damage of the fire's burst in the middle of the cloud (8 = full health)");
+REXCVAR_DEFINE_DOUBLE(pd_gas_fire_edge, 2.0, "PerfectDark", "Toxious N5: the damage of the fire's burst at the edge of the cloud");
+REXCVAR_DEFINE_DOUBLE(pd_gas_burns, 2.5, "PerfectDark", "Toxious N5: the place burns on this long after the burst, seconds");
+REXCVAR_DEFINE_DOUBLE(pd_gas_burn, 3.0, "PerfectDark", "Toxious N5: the damage a second of the fire that burns on (8 = full health)");
+REXCVAR_DEFINE_INT32(pd_gas_most, 1, "PerfectDark", "Toxious N5: the most mines one player has out at once; one more and the oldest thins out");
+REXCVAR_DEFINE_DOUBLE(pd_gas_shot, 0.5, "PerfectDark", "Toxious N5: the Igniter's own damage (8 = full health)");
+REXCVAR_DEFINE_INT32(pd_gas_speed, 1400, "PerfectDark", "Toxious N5: how fast a mine is thrown, units a second");
+REXCVAR_DEFINE_DOUBLE(pd_gas_wait, 0.8, "PerfectDark", "Toxious N5: the time between two mines, seconds");
+REXCVAR_DEFINE_INT32(pd_gas_clip, 2, "PerfectDark", "Toxious N5: its clip, mines");
+REXCVAR_DEFINE_INT32(pd_gas_max_ammo, 6, "PerfectDark", "Toxious N5: the most mines a player carries, the clip's included");
+REXCVAR_DEFINE_INT32(pd_gas_pickup_mines, 2, "PerfectDark", "Toxious N5: mines in a pickup");
+REXCVAR_DEFINE_INT32(pd_gas_rounds, 8, "PerfectDark", "Toxious N5: the Igniter's magazine, rounds");
 // TEMP_GAS: for the tests.
 REXCVAR_DEFINE_BOOL(pd_temp_gas_log, false, "PerfectDark", "TEMP_GAS: log every mine, cloud, poison and fire");
 REXCVAR_DEFINE_STRING(pd_temp_gas_at, "", "PerfectDark", "TEMP_GAS: a mine of this player's sticks at x,y,z (one word)");
@@ -17079,18 +17079,19 @@ void GasTouches(PPCContext& ctx, uint8_t* base, pd::gas::Mine& o, rico::Vec was)
   }
 }
 
-// The poison, twice a second, on the fighters this PC runs. More clouds don't poison more.
+// The poison, twice a second, on the fighters this PC runs: the thrower and their enemies, but nobody who holds
+// this gun. More clouds don't poison more.
 void GasPoison(PPCContext& ctx, uint8_t* base) {
   namespace gas = pd::gas;
   for (int n = 0; n < 16; ++n) {
     const std::string who = PdGeminiName(base, n);
     bool there = false;
     const rico::Vec chest = GasBody(base, n, &there);
-    if (!there || !PdGeminiRuns(base, who)) continue;
+    if (!there || !PdGeminiRuns(base, who) || pd::phantom::Holds(base, n, gas::kWeapon)) continue;
     for (const gas::Mine& m : gas::g_mines) {
-      if (who == m.owner || !gas::Inside(m, chest)) continue;
+      if (!gas::Inside(m, chest)) continue;
       const uint32_t owner = PdGeminiChr(base, m.owner);
-      if (!owner || !SimsEnemies(ctx, base, ctx.r1.u32 - 0x400, owner, PdGeminiChr(base, who))) continue;
+      if (!owner || (who != m.owner && !SimsEnemies(ctx, base, ctx.r1.u32 - 0x400, owner, PdGeminiChr(base, who)))) continue;
       PdRiposteHurt(ctx, base, who, gas::g_rules.poison * 0.5f, m.owner, gas::kWeapon);
       if (GasLog()) REXLOG_INFO("[gas] {} breathes {}/{}: {:.2f}", who, m.owner, m.id, gas::g_rules.poison * 0.5f);
       break;

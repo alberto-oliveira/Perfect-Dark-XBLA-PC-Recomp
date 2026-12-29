@@ -1,11 +1,12 @@
-// Perfect Dark XBLA PC Recomp - the gas weapon, custom weapon 0x39 ("Gas" until the user names it).
+// Perfect Dark XBLA PC Recomp - the Toxious N5, the gas weapon, custom weapon 0x39.
 //
 //   - 1st function, the gas mine: it flies in an arc, sticks to the first surface it hits (floor, wall,
 //     ceiling), and a moment later fills the place with green gas. Nobody sees through the gas: no name
-//     tags, no reaction of the crosshair, and simulants lose their target. It poisons its owner's enemies.
+//     tags, no reaction of the crosshair, and simulants lose their target. It poisons its owner and their
+//     enemies, except whoever has a Toxious in their hands (that isn't written anywhere in the game).
 //   - 2nd function, the igniter: a flare that hurts little. Gas that it touches goes up in green fire, and the
 //     place then burns on for some seconds. The fire hurts everybody in it but its owner's teammates (the owner
-//     too). By default any other shot or explosion lights the gas as well.
+//     too). By default explosions light the gas as well; a setting adds every other shot.
 //
 // The SuperDragon's body (its skeleton, animations and BOTH its supplies and reloads) on the DY357's rules:
 // the mines take the grenade launcher's ammo slot and reload, the igniter the rifle's magazine. The mine's
@@ -64,13 +65,13 @@ struct Rules {
   float opens = 0.5f;        // the mine opens this long after it stuck, seconds
   float grows = 1.5f;        // and the gas has its full size this long after that
   float lasts = 12.0f;       // it stays this long at its full size
-  float thins = 2.0f;        // and is gone this long after that
+  float thins = 1.0f;        // and is gone this long after that
   float poison = 1.0f;       // damage a second inside (full health = 8)
-  int near_to = 150;           // gas hides nobody who is this near, units
-  int lights = kAnyShot;     // Lights
+  int near_to = 150;         // gas hides nobody who is this near, units
+  int lights = kOwnAndBlasts;  // Lights
   float fire = 4.0f;         // the damage of the fire's burst in the middle of the cloud
   float fire_edge = 2.0f;    // and at its edge
-  float burns = 5.0f;        // the place burns on this long after the burst, seconds
+  float burns = 2.5f;        // the place burns on this long after the burst, seconds
   float burn = 3.0f;         // and hurts this much a second
   int most = 1;              // clouds one player has out; one more and the oldest thins out
   float shot = 0.5f;         // the igniter's own damage

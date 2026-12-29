@@ -1,7 +1,8 @@
 # Scenario "gas-poison" (hiding, crosshair, blinding, poison; src/pd_gas.h): 3 copies + 1 simulant, Felicity.
 #   (1) no gas: the host sees client 1's name tag, shot tag-seen. (2) client 2's gas between them: tag-hidden, and
 #   "[gas] 0 doesn't see .."; (3) in the gas but nearer than 150: tag-near.
-#   (4) the host's gas round the host and client 1: only client 1 "breathes" (its own log), the host's health stays.
+#   (4) the host's gas round the host and client 1, who hold a Falcon 2: both "breathe" (own logs); (5) both take this
+#   gun: nobody does; (6) both put it away: they do again.
 #   (The simulant is there for "0 doesn't see 8"; how gas blinds it is scenario gas-blind.)
 pick 825FA258             # Game Settings
 waitmenu 825F9FA4
@@ -88,12 +89,23 @@ shot tag-near
 tp -1225 -20 -1035 270
 signal thin
 wait 1500
-log gas-poison: (4) the host's gas, poison 1
+log gas-poison: (4) the host's gas, nobody holds the gun: both breathe
+give 2
+equip 2
 cvar pd_gas_poison 1
 cvar pd_gas_radius 350
 wait 800
 cvar pd_temp_gas_at -1200,-90,-1035
-wait 7000
+wait 4500
+log gas-poison: (5) both hold the gun: nobody breathes
+give 0x39
+equip 0x39
+signal hold
+wait 4000
 pos poisoned
+log gas-poison: (6) both put it away: they breathe again
+equip 2
+signal drop
+wait 3000
 signal done
 log gas-poison: END

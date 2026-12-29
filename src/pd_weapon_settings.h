@@ -488,7 +488,7 @@ inline const std::vector<Section>& Sections() {
            {"pd_pulsar_max_ammo", "The most orbs a player carries, the clip's included.", true, {"Most orbs", 1, 1000, 1, ""}},
            {"pd_pulsar_pickup_orbs", "Orbs in a pickup.", true, {"Orbs in a pickup", 1, 1000, 1, ""}},
        }},
-      {"Gas",
+      {"Toxious N5",
        {
            {"pd_gas_radius", "How far the gas spreads from its mine, units.", true, {"Cloud: radius", 100, 800, 25, ""}},
            {"pd_gas_opens", "A mine opens this long after it stuck, seconds.", true, {"Mine: opens after", 0, 10, 0.1, "s"}},

@@ -217,12 +217,12 @@ inline constexpr Weapon kList[] = {
     // model (make_hydra.py): first person 0x2B8 (mesh 0x2B9), third person and pickup 0x2BA (mesh 0x2BB)
     // as model 0x1AB (a ship's door, in no arena).
     {0x4D, 8, 0x4CC0, "Hydra", 0, 0, 0, 12, 0x2B8, 0x2B8, 0x1AB, 0x2BA, true, 0, true},
-    // The gas weapon (pd_gas.h): a mine that fills the place with green gas, and a weak shot that sets it on
+    // The Toxious N5, the gas weapon (pd_gas.h): a mine that fills the place with green gas, and a weak shot that sets it on
     // fire. The SuperDragon's body (weapon 18: its skeleton, animations, both ammos and both reloads) on the
     // DY357's rules. Number: the Door Decoder's (0x39, solo only); name: the text 0x4C3F (solo only). Its
     // own model (make_gas.py): first person 0x2BC (mesh 0x2BD), third person and pickup 0x2BE (mesh 0x2BF)
     // as model 0x1B7 (a door of the Cetan ship, in no arena).
-    {0x39, 8, 0x4C3F, "Gas", 0, 0, 0, 18, 0x2BC, 0x2BC, 0x1B7, 0x2BE, true, 0, true},
+    {0x39, 8, 0x4C3F, "Toxious N5", 0, 0, 0, 18, 0x2BC, 0x2BC, 0x1B7, 0x2BE, true, 0, true},
     // The Wraith Hands: what the ghost holds (pd_phantom.h), never a pickup and not in the
     // weapon slots. The Combat Knife underneath (0x1A): its slash, made the ghost's strong
     // punch. Number: a key card's (0x45, solo only); name: the Skedar Bomb's text (0x4CDD, solo

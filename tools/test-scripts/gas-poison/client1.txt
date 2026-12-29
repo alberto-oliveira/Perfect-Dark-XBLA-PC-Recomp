@@ -7,5 +7,11 @@ waitmenu none 120
 waitsignal inmatch 1 60
 tp -1000 -20 -1035 90
 signal placed-{copy}
+waitsignal hold 1 180
+give 0x39
+equip 0x39
+waitsignal drop 1 60
+give 2
+equip 2
 waitsignal done 1 180
 log gas-poison: END

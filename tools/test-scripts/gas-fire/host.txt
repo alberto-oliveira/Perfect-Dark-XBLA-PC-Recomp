@@ -11,6 +11,7 @@
 cvar pd_temp_gas_log true
 cvar pd_temp_gas_hold true
 cvar pd_gas_most 1
+cvar pd_gas_lights 0
 cvar pd_gas_radius 250
 cvar pd_gas_poison 0
 cvar pd_gas_fire 0.5
