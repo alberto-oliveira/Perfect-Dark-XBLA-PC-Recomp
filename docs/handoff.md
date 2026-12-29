@@ -173,7 +173,7 @@ Script traps: `btn y` next weapon, `btn b` previous, `btn rb` switches function 
 | 0x4C | Scorpion | 60 | 8 DY357 (body: 24 Rocket Launcher) | 4CD0 | 2B0-2B3 | 0x1B0 | D92-D93 | SCRP |
 | 0x4E | Pulsar DD-4E | 61 | 8 DY357 (body: 13 RC-P120) | 4CC4 | 2B4-2B7 | 0x1A7 | D98-D9C, D9E-D9F | PLSR |
 | 0x4D | Hydra | 62 | 8 DY357 (body: 12 Callisto) | 4CC0 | 2B8-2BB | 0x1AB | D94 | HYDR |
-| 0x39 | Gas (its name is still open) | 63 | 8 DY357 (body: 18 SuperDragon, both ammos) | 4C3F | 2BC-2BF | 0x1B7 | D9D, DA6-DB6, D32-D3F | GASM |
+| 0x39 | Gas (its name is still open) | 63 | 8 DY357 (body: 18 SuperDragon, both ammos) | 4C3F | 2BC-2BF | 0x1B7 | D9D, DA6-DA7, DA9-DB6, D32-D3C | GASM |
 | 0x45 | Wraith Hands (not offered) | 64 | 26 knife | 4CDD | 295-298 | 0x1A2 | with the Phantom's | - |
 
 - **Function bits:** the last free one is **shared** (`kSharedFuncBitWeapon`, `PdSharedBitTick`), used by the PSG, the Arclight MKII, the Scorpion, the Pulsar, the Hydra and the gas weapon. Every new weapon joins it with `true` at that place of its `kList` row.

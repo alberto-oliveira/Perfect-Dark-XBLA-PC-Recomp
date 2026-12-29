@@ -8,11 +8,9 @@
 #      slot    what                                                          format and size like
 #      0xDA6   a puff of gas: white, the game code gives it its green         0x000A (the Laser's glow)
 #      0xDA7   the mine's skin (pd_gas.h MineShape: its rows run up the mine) 0x000A
-#      0xDA8   a puff on fire: more torn, white too                           0x000A
 #      0xD9D   the gun                                                        0x15C9 (the Shotgun's)
 #      0xDA9-0xDB6, 0xD32-0xD3C   green fire: every second one of the game's 50 pictures of an explosion
 #              (0xE1F-0xE50) with its colours turned (green_fire), as make_phantom.py's cyan one
-#      0xD3D-0xD3F   three of those cut out, for our own flames (flame)        0x000A
 #
 # blender/gas_model.py makes the gun; glb2xbla.py turns it into files 0x2BC-0x2BF on the SuperDragon's skeletons
 # (first person 0x4C1, mesh 0x9E2; third person and pickup 0x354, mesh 0x82C).
@@ -109,15 +107,6 @@ def green_fire(source, target):
     write_png(target, w, h, px.tobytes())
 
 
-def flame(source, target):
-    """One of the green pictures for our own flames, which are drawn once and not twice over each other as the
-    game's: more solid, and half the size as the other effects are."""
-    w, h, px = read_png(source)
-    px = np.frombuffer(bytes(px), np.uint8).reshape(h, w, 4).astype(float) / 255
-    px[..., 3] = np.clip(px[..., 3] * 1.4, 0, 1)
-    shredder.save(target, px[::2, ::2])
-
-
 def fire_slot(i):
     return 0xDA9 + i if i < 14 else 0xD32 + i - 14      # as pd_gas.h FireSlot
 
@@ -133,14 +122,10 @@ def make_fire(work, out):
         png = os.path.join(work, f'gas_{fire_slot(i):04X}.png')
         green_fire(os.path.join(folder, f'tex_{0xE1F + i * 2:04X}.png'), png)
         shredder.pack(fire_slot(i), png, 0xE1F + i * 2, out)
-    for i, picture in enumerate((6, 15, 21)):
-        png = os.path.join(work, f'gas_{0xD3D + i:04X}.png')
-        flame(os.path.join(work, f'gas_{fire_slot(picture):04X}.png'), png)
-        shredder.pack(0xD3D + i, png, 0x000A, out)
 
 
 def make_effects(work, out):
-    for slot, image in ((0xDA6, puff(5, 0.45, 0.30)), (0xDA7, mine_skin()), (0xDA8, puff(21, 0.75, 0.45))):
+    for slot, image in ((0xDA6, puff(5, 0.45, 0.30)), (0xDA7, mine_skin())):
         png = os.path.join(work, f'gas_{slot:04X}.png')
         shredder.save(png, image)
         shredder.pack(slot, png, 0x000A, out)

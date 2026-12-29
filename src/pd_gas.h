@@ -185,18 +185,40 @@ inline void ApplyEachFrame(uint8_t* base) {
   if (g_ammo_rounds) pl::StoreS16(base, g_ammo_rounds + kAmmoClip, int16_t(g_rules.rounds));
 }
 
-// The flash of a burning cloud: a real explosion, for its look, sound and shaking, that hurts nobody (the
-// fire's damage is ours). A row of its own in the game's table (as pd_pulsar.h InstallBlast).
+// A burning cloud's fire is one of the game's explosions, for its look, sound and shaking; it hurts nobody (the fire's
+// damage is ours). It is a row of its own in the game's table (as pd_pulsar.h InstallBlast), so nothing else changes.
+//
+// It lasts as on the N64: until its duration is over the game puts a new ball of fire wherever an old one has died, up
+// to 40 at a time. The XBLA version cut every row's duration to a quarter (upstream v0.9.2 puts them all back). Ours is
+// as long as the place burns. The game would scatter the balls in a box round the middle; main.cpp PdGasShapeFire
+// moves each into the burning gas.
 constexpr uint32_t kBlastRow = 10, kLikeRow = 21;  // 21: the SuperDragon grenade's
 constexpr uint32_t kBlastTable = 0x825CBC70, kBlastRowSize = 44;
-constexpr uint32_t kRowDamageRadius = 0x18, kRowDamageReach = 0x1C, kRowDamage = 0x28;
-inline void InstallBlast(uint8_t* base) {
+constexpr uint32_t kRowWide = 0x00, kRowTall = 0x04, kRowWider = 0x08, kRowTaller = 0x0C;  // f32: the box, and its growth each 1/60 s
+constexpr uint32_t kRowBall = 0x10, kRowDamageRadius = 0x18, kRowDamage = 0x28;            // f32: a ball's size
+constexpr uint32_t kRowDuration = 0x1C;                                                    // s16, in 1/60 s
+constexpr uint32_t kRowRate = 0x1E;  // s16: a frame brings 1 + rate * (age / duration) new balls, from the 8th on
+constexpr float kShortest60 = 45.0f;     // the SuperDragon grenade's on the N64
+constexpr float kBallPart = 0.30f;       // a ball's size, as a part of the cloud's radius
+inline void InstallBlast(uint8_t* base) {  // each frame: it follows the rules
   const uint32_t own = kBlastTable + kBlastRow * kBlastRowSize;
+  const float radius = float(g_rules.radius);
   std::copy_n(base + kBlastTable + kLikeRow * kBlastRowSize, kBlastRowSize, base + own);
+  pl::StoreF32(base, own + kRowWide, radius * 0.7f);  // the rooms in this box are the ones it is drawn in
+  pl::StoreF32(base, own + kRowTall, radius * 0.4f);
+  pl::StoreF32(base, own + kRowWider, 0.0f);
+  pl::StoreF32(base, own + kRowTaller, 0.0f);
+  pl::StoreF32(base, own + kRowBall, radius * kBallPart);
+  const float lasts60 = std::max(kShortest60, g_rules.burns * 60.0f);
+  pl::StoreS16(base, own + kRowDuration, int16_t(lasts60));
+  pl::StoreS16(base, own + kRowRate, int16_t(lasts60 / 4.0f));  // 3 a frame at first
   pl::StoreF32(base, own + kRowDamageRadius, 0.0f);
-  pl::StoreF32(base, own + kRowDamageReach, 0.0f);
   pl::StoreF32(base, own + kRowDamage, 0.0f);
 }
+// The game's record of an explosion: its prop, then 40 balls of 24 bytes.
+constexpr uint32_t kBalls = 40, kBallSize = 24, kBallAt = 16, kBallFrame = 36;  // f32[3]; s16, 0: none
+constexpr float kCatches60 = 35.0f;     // balls that come this soon after the spark are partly grown already
+constexpr uint32_t kExplosionBoxes = 983;                                       // u8: how many boxes cut its balls off
 
 // ---- The mine and its cloud -------------------------------------------------------------------------
 constexpr float kBody = 4.0f;        // half its thickness: it stops this far from a surface
@@ -205,8 +227,9 @@ constexpr int kPuffs = 44;
 constexpr int kTurns = 5;            // a puff's way has at most this many straight parts
 constexpr float kPuffPart = 0.40f;   // a puff's size, as a part of the cloud's radius
 constexpr float kSmallest = 45.0f;   // no puff is smaller, however tight the place
-constexpr float kBurn60 = 34.0f;     // the fire's light, from the spark to the last smoke
-constexpr float kSpread60 = 18.0f;   // the fire needs this long from one end of a cloud to the other
+constexpr float kBurn60 = 34.0f;     // the burst; from then on the fire hurts whoever is in it
+constexpr float kGasFades60 = 18.0f; // gas that the fire has reached is gone after this
+constexpr float kSpread60 = 12.0f;   // the fire needs this long from one end of a cloud to the other
 
 // One ball of gas. It drifts from the mine to its place along `way`, which turns at walls: so gas goes
 // round corners and along corridors, and never through a wall.
@@ -457,7 +480,7 @@ enum Kind : uint8_t {
   kHot = 4,     // a shot or a blast of `who` went through its gas at `at`: the owner's PC lights it
   kLit = 5,     // it burns, from `at`
   kThins = 6,   // its owner has too many out: it thins out
-  kFlare = 7,   // no mine's: `owner` fired the Igniter from `at` to `speed`; `id` 1: it ends on somebody
+  kFlare = 7,   // no mine's: `owner` fired the Igniter from `at` to `speed`
 };
 struct Message {
   Kind kind = kThrown;
@@ -501,18 +524,16 @@ struct Shot {
 };
 inline std::vector<Shot> g_shots;
 
-// The Igniter's flares, everyone's: the bullet hurts at once, the flare is seen and lights the gas it touches. One
-// that ends on a surface burns there a moment longer, and lights gas that comes to it.
+// The Igniter's flares, everyone's: the bullet hurts at once, the flare is seen and lights the gas it touches. It goes
+// out where it hits.
 struct Flare {
   std::string owner;
   Vec from{}, to{};
   Vec off{};             // it is drawn this far from its line at first: it leaves the gun, not the eye
-  bool on_body = false;  // it ended on somebody, and goes out there
   float gone = 0.0f;     // how far it has flown, units
   float age60 = 0.0f, rest60 = 0.0f;  // since it was fired; since it landed
 };
 constexpr float kFlareSpeed60 = 115.0f;  // units each 1/60 s
-constexpr float kFlareRest60 = 100.0f;
 constexpr float kFlareSmoke60 = 45.0f;   // its smoke stays in the air so long
 inline std::vector<Flare> g_flares;
 inline std::vector<Shot> g_flares_due;   // fired here since the last tick
@@ -521,7 +542,7 @@ inline Vec FlareAt(const Flare& f, float gone) {
   const float way = std::max(1.0f, Way(f));
   return f.from + (f.to - f.from) * (std::clamp(gone, 0.0f, way) / way);
 }
-inline bool Out(const Flare& f) { return f.rest60 > (f.on_body ? kFlareSmoke60 : kFlareRest60); }
+inline bool Out(const Flare& f) { return f.rest60 > kFlareSmoke60; }
 struct Boom {
   Vec at{};
   float radius = 0.0f;
@@ -531,15 +552,13 @@ inline bool ShotLights(bool igniter) { return igniter || g_rules.lights == kAnyS
 inline bool BlastLights() { return g_rules.lights != kOwnOnly; }
 
 // ---- How it looks ----------------------------------------------------------------------------------------
-constexpr uint32_t kTexGun = 0xD9D, kTexPuff = 0xDA6, kTexMine = 0xDA7, kTexFire = 0xDA8;  // tools/models/make_gas.py
+constexpr uint32_t kTexGun = 0xD9D, kTexPuff = 0xDA6, kTexMine = 0xDA7;  // tools/models/make_gas.py
 
 // Green fire: every second one of the game's 50 pictures of an explosion, turned green (make_gas.py), in slots that
 // nothing else uses: 0xDA9-0xDB6 and 0xD32-0xD3C. See pd_phantom.h, "Cyan fire", for how the game is given them.
 constexpr uint32_t kFireFrames = 25;
 constexpr uint32_t FireSlot(uint32_t i) { return i < 14 ? 0xDA9 + i : 0xD32 + (i - 14); }
 constexpr uint32_t FireDonor(uint32_t i) { return 0xE1F + i * 2; }
-// Our own flames need see-through pictures, which those are not: three of them (young, full, dying) cut out.
-constexpr uint32_t kFlames = 3, kTexFlame = 0xD3D;
 inline uint32_t g_fire_table = 0;  // guest address of the table for the game's explosions (0: not installed)
 template <class Alloc>
 inline bool InstallFire(uint8_t* base, bool have_slots, Alloc alloc) {
@@ -551,15 +570,21 @@ inline bool InstallFire(uint8_t* base, bool have_slots, Alloc alloc) {
 }
 
 constexpr uint32_t kGreen = 0x55982C, kLamp = 0x7CFF3C;
-// The gun (tools/models/blender/gas_model.py, in the mesh's units). The canister lies along it: its glass goes from
-// kCanLow to kCanHigh. Joint 40 is the launcher's magazine, the bar with the canister; part 0x2B shows it, 0x29 the
-// one in the hand during a reload. The gas in it is on joint 41, that of the canister in the hand: ours to move
-// until the hand has one. The Igniter's magazine is on joint 39. The one the hand brings (joint 42, part 0x28) has no
-// shape of its own: joint 39 goes where it is, and joint 42 moves the mine in the launcher.
+// The gun (tools/models/blender/gas_model.py, in the mesh's units). The canister lies across it, on top of the front
+// grip: its glass goes from kCanLow (right) to kCanHigh (left). Joint 40 is the launcher's magazine, that grip with
+// the canister; part 0x2B shows it, 0x29 the one in the hand during a reload. The gas in it is on joint 41, that of
+// the canister in the hand: ours to move until the hand has one. The Igniter's magazine is on joint 39. The one the
+// hand brings (joint 42, part 0x28) has no shape of its own: joint 39 goes where it is, and joint 42 moves the mine
+// in the launcher.
 constexpr uint32_t kCanJoint = 40, kGasJoint = 41, kCanPart = 0x2B, kSpareCanPart = 0x29;
 constexpr uint32_t kBodyJoint = 33, kMagJoint = 39, kMineJoint = 42, kSpareMagPart = 0x28;
-constexpr float kCanLow = 60.3f, kCanHigh = 69.6f;
-constexpr Vec kCanAxis{0.9f, 1.9f, 0.0f};             // the axis's x and y
+constexpr float kCanLow = -5.0f, kCanHigh = 5.0f;
+constexpr Vec kCanAxis{0.0f, 2.3f, 61.0f};            // the axis's y and z
+// The left arm (joints 17 to 32) rests further forward in the game's animations, and takes the magazine further back:
+// GasPoseGun moves it to where our grip is. `kWristRests` = joint 18 at rest, seen from the body's joint.
+constexpr uint32_t kArmFirst = 17, kArmLast = 32, kWristJoint = 18;
+constexpr Vec kWristRests{3.5f, -3.4f, 30.4f};
+constexpr float kHandBack = 8.0f, kHandForward = 4.2f;
 constexpr Vec kCanOrigin{0.0f, -1.567f, 55.248f};     // where joint 40 rests
 constexpr Vec kBodyOrigin{0.0f, -3.092f, 29.182f};    // and joint 33
 constexpr Vec kMinePlace{0.4f, 1.2f, 79.2f};          // the vent of the mine in the launcher

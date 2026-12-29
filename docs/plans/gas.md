@@ -176,4 +176,21 @@ The user: "a great 1st version". To change:
 
 **Checked by script:** `gas-flames`, `gas-model`, `gas-rules`, `gas-fire`, `gas-poison`, `gas-sims`, `gas-shots`; no crash. Not checked: teammates, the Drone lighting the gas, sounds.
 
+## Third version, after the second hands-on (2026-12-29)
+
+| # | What the user asked | How |
+|---|---|---|
+| 1 | The panels look like stickers: make them bevels | Hollows cut into the body (`recess` in `gas_model.py`), with louvres standing in them; a rail with teeth on top; softer rounding of the baked edges |
+| 2 | One handle too many | The front grip is gone: the canister's own grip is the front one (three left) |
+| 3 | The canister across the gun and across its grip, clear of the hand | It lies on top of that grip. The left arm (joints 17 to 32) is moved: 8 units back at rest, 4.2 forward while it changes the canister (`GasPoseGun`) |
+| 4 | No ball of fire where the flare hits | The flare ends there; only its smoke stays |
+| 5 | The fire: the N64's explosion, for this weapon only | One of the game's explosions that lasts as long as the place burns. Our own flames, before and after the burst, are gone |
+
+**The N64's explosion.** The XBLA version cut the duration of every row of the explosion table (0x825CBC70, s16 at +0x1C) to a quarter; upstream v0.9.2 puts the N64's back (`TickExplosionDurations`, 45 instead of 11 for the SuperDragon grenade) and doubles the smoke pool. We change row 10 only, which is our own, so all other explosions stay as they are. Until its duration is over, the game puts a new ball of fire wherever one has died, up to 40. `PdGasShapeFire` moves each new ball into the burning gas, so the fire has the cloud's shape; the first ones are of all ages, so it is there at once.
+
+- Versions 1 and 2 had set that duration to 0 by mistake: +0x1C was taken for a second damage radius.
+- The game has six explosions at a time, and a burning cloud holds one of them for its five seconds.
+
+**Checked by script (third version):** `gas-flames`, `gas-model`, `gas-rules`, `gas-fire`, `gas-poison`, `gas-sims`, `gas-shots`; no crash, 60 frames a second. In `gas-shots` the Swap Mine, Drone, Devastator, Demolition Bow and Rocket Launcher light nothing, as in version 2 (`gas-fire` shows that a rocket's blast does). Not checked: teammates, the Drone lighting the gas, sounds.
+
 Not decided yet: the name; whether "any shot" or only this weapon lights the gas.

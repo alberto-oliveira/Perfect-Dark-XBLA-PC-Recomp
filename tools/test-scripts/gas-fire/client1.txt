@@ -8,6 +8,6 @@ tp -1000 -20 -1035 90
 signal placed-{copy}
 waitsignal second 1 200
 cvar pd_temp_gas_hold true
-cvar pd_temp_gas_at -700,-60,-1035
+cvar pd_temp_gas_at -1000,-60,-1035
 waitsignal done 1 240
 log gas-fire: END

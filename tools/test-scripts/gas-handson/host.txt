@@ -1,16 +1,14 @@
 # Scenario "gas-handson" (the gas weapon: the user's check by hand): 3 copies, no simulants, left in the match.
 # Start it with -ExtraArgs pd_file_override. Felicity, no Shields. Every custom weapon that lies around is this one, with
 # the Falcon 2 and the CMP150; everyone starts with all three. The two clients come and stand in front of the host.
-# Second version:
-#   1. The flare: does it look and sound like one, and is it clear that it lights the gas?
-#   2. The gas: dark enough? When somebody else walks into it, does your own view stay clear?
-#   3. The green burst, and the fire that burns on: long and strong enough to make an enemy wait? (F8, section Gas)
-#   4. One mine out at a time: a second one makes the first cloud thin out.
-#   5. The launch of a mine: sound, smoke, kick, trail. The smaller mine.
-#   6. The gun: metal, the canister on its bar, the hoses, the mine in the launcher (gone with the shot, then the next),
-#      both reloads, and the gun in another player's hands.
-#   7. "Any shot" or only this weapon (F8: "Lit by")?
-#   8. The name.
+# Third version:
+#   1. The gun: do the details look cut into the metal now? The canister across the gun, on the front hand's grip.
+#   2. Both reloads (no hand through the canister or the magazine), and the gun in another player's hands.
+#   3. The flare: nothing but a little smoke where it hits.
+#   4. The fire, from outside and inside: is it the N64's explosion? Does it start and end well? Long enough? (F8, Gas)
+#   5. The other explosions are as before (a rocket or grenade, if the arena has one).
+#   6. "Any shot" or only this weapon (F8: "Lit by")?
+#   7. The name.
 pick 825FA258             # Game Settings
 waitmenu 825F9FA4
 pick 58B9                 # Advanced Setup

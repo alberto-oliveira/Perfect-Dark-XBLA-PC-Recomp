@@ -297,12 +297,12 @@ def skedar_materials():
 
 # ---- Polished metal and lights that glow ---------------------------------------------------------------
 
-def polished(name, dark, colour, bright, edges, glare=0.75, rough=0.20, slope=None):
+def polished(name, dark, colour, bright, edges, glare=0.75, rough=0.20, slope=None, soft=0.7):
     """Polished metal as the game's own guns have it: brushed along the gun, with bands of light that
     slant over even its flat faces (a flat face mirrors one spot only, and would bake as one tone).
     `slope`: how the bands lie (across, along, up), the same on both sides, for a gun that is held in the middle."""
     n = sh.Nodes(name)
-    soft = n('Bevel', {'Radius': 0.7}, samples=8)
+    soft = n('Bevel', {'Radius': soft}, samples=8)     # how round its edges look
     pos, edge, dirt, broad, fine, streaks = sh.wear(n, 0.20)
     place = n('VectorMath', {0: pos}, operation='ABSOLUTE') if slope else pos
     if slope:     # only across: along and up as they are

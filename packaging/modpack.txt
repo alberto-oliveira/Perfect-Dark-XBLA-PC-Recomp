@@ -340,8 +340,6 @@ gun tex_0DA6.bin
 gun tex_0DA6.hdr
 gun tex_0DA7.bin
 gun tex_0DA7.hdr
-gun tex_0DA8.bin
-gun tex_0DA8.hdr
 gun tex_0DA9.bin
 gun tex_0DA9.hdr
 gun tex_0DAA.bin
@@ -392,12 +390,6 @@ gun tex_0D3B.bin
 gun tex_0D3B.hdr
 gun tex_0D3C.bin
 gun tex_0D3C.hdr
-gun tex_0D3D.bin
-gun tex_0D3D.hdr
-gun tex_0D3E.bin
-gun tex_0D3E.hdr
-gun tex_0D3F.bin
-gun tex_0D3F.hdr
 
 # Custom maps: they take free stage slots in folder order, so keep this order.
 map atrium

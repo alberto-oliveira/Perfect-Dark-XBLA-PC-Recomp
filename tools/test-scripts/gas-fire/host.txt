@@ -91,9 +91,10 @@ cvar pd_temp_gas_at me1
 wait 1500
 trig 0 255 200
 wait 1500
-tp -1450 -20 -1035 270
+tp -1225 -20 -1035 90       # in its own cloud, its back to client 1's: the flare touches the host's only
+look 90 0
 log gas-fire: (6) client 1's cloud beside the host's, both
-cvar pd_temp_gas_at -1000,-60,-1032
+cvar pd_temp_gas_at -1240,-60,-1032
 signal second
 wait 2500
 shot fire-two-clouds
@@ -105,6 +106,7 @@ shot fire-2
 wait 200
 shot fire-3
 wait 1500
+look 270 0
 log gas-fire: (7) behind a door, nobody
 cvar pd_gas_poison 1
 cvar pd_temp_gas_at -40,-640,115
