@@ -2,6 +2,7 @@
 # Pictures: in hand with 2, 1 and 0 mines in the canister, every 0.2 s or so of both reloads, the change of function,
 # the gun on the floor (model-floor), and in the client's hands from three sides (model-other-*).
 cvar pd_temp_gas_log true
+cvar pd_temp_gas_joints true
 cvar pd_gas_opens 40       # (no gas before the pictures)
 cvar pd_mp_weapons 63,63,63,63,63,63,63,63,63,63
 pokeb 826418B0 3F         # the 6 weapon slots: the gas weapon

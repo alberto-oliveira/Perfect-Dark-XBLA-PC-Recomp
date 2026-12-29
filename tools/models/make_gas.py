@@ -19,6 +19,7 @@ import numpy as np
 
 import gun_build as gun
 import make_shredder as shredder
+import xbla_format as xbla
 
 FP = dict(n64=0x4C1, mesh=0x9E2, new_n64=0x2BC, new_mesh=0x2BD)
 TP = dict(n64=0x354, mesh=0x82C, new_n64=0x2BE, new_mesh=0x2BF)
@@ -95,10 +96,29 @@ def make_effects(work, out):
         shredder.pack(slot, png, 0x000A, out)
 
 
+GAS_MARK, GUN_CAN, HAND_CAN = 38, 40, 41      # joints
+
+
+def gas_on_hand_joint(path):
+    """The gas in the gun's canister needs a joint that the game code can turn and stretch. The SuperDragon's unused
+    ones (34 to 38) draw nothing, so it goes on that of the canister in the hand, which is free outside a reload:
+    gas_model.py marks it with joint 38, and here it moves to where the hand's canister is. In a reload it is thus
+    the gas of the canister in the hand (pd_gas.h kGasJoint)."""
+    mesh = xbla.read_mesh(open(path, 'rb').read())
+    rest = lambda joint: [mesh['bones'][joint][k] for k in (3, 7, 11)]      # minus where the joint rests
+    move = [a - b for a, b in zip(rest(GUN_CAN), rest(HAND_CAN))]
+    marked = [v for v in mesh['verts'] if v['bones'][0] == GAS_MARK]
+    for v in marked:
+        v['pos'], v['bones'] = tuple(p + m for p, m in zip(v['pos'], move)), (HAND_CAN,) * 3
+    open(path, 'wb').write(xbla.write_mesh(mesh))
+    print(f'the gas: {len(marked)} points moved by {[round(m, 2) for m in move]}')
+
+
 def main():
     a, out = gun.arguments()
     make_effects(a.work, out)
     if a.blender or a.no_bake: gun.make_model(a, out, 'gas', 0xD9D, FP, TP)
+    if a.blender or a.no_bake: gas_on_hand_joint(os.path.join(out, f'file_{FP["new_mesh"]:04X}.bin'))
     gun.install(a, out)
 
 

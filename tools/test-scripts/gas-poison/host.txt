@@ -40,12 +40,40 @@ log gas-poison: (1) no gas
 face Zqclient 0
 wait 700
 shot tag-seen
+trig 255 0 1200           # aims: the "[gas] the crosshair" lines
+wait 700
+shot aim-seen
+wait 900
+give 0x0a
+equip 0x0a
+wait 1500
+face Zqclient 0
+trig 255 0 1200           # aims: the "[gas] the crosshair" lines
+wait 700
+shot aim-cmp-seen
+wait 900
+equip 2
+wait 1200
 log gas-poison: (2) gas between them
 signal between
 wait 3500
 face Zqclient 0
 wait 700
 shot tag-hidden
+trig 255 0 1200           # aims: the "[gas] the crosshair" lines
+wait 700
+shot aim-hidden
+wait 900
+give 0x0a
+equip 0x0a
+wait 1500
+face Zqclient 0
+trig 255 0 1200           # aims: the "[gas] the crosshair" lines
+wait 700
+shot aim-cmp-hidden
+wait 900
+equip 2
+wait 1200
 log gas-poison: (3) near, inside
 cvar pd_gas_radius 200
 cvar pd_gas_near 150

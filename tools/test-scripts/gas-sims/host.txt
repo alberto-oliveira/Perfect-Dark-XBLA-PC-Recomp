@@ -1,0 +1,60 @@
+# Scenario "gas-sims" (simulants with the gas weapon): 2 copies + 2 simulants (Hard), Felicity, every weapon that lies
+# around is the gas weapon. About 90 seconds: read "thrown #8/..", "hot", "lit .. by #8" and who burns or breathes.
+cvar pd_temp_gas_log true
+cvar pd_mp_weapons 63,63,63,63,63,63,63,63,63,63
+pokeb 826418B0 3F         # the 6 weapon slots: the gas weapon
+pokeb 826418B1 3F
+pokeb 826418B2 3F
+pokeb 826418B3 3F
+pokeb 826418B4 3F
+pokeb 826418B5 3F
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 3
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 3
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4000
+signal inmatch
+waitsignal placed {clients} 60
+auto on
+auto skill 40
+auto loadout 0x0A
+wait 15000
+bots at-15
+shot sims-0
+wait 15000
+bots at-30
+shot sims-1
+wait 15000
+bots at-45
+shot sims-2
+wait 15000
+bots at-60
+shot sims-3
+wait 15000
+bots at-75
+shot sims-4
+wait 15000
+bots at-90
+shot sims-5
+auto off
+signal done
+log gas-sims: END

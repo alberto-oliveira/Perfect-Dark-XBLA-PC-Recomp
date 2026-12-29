@@ -1,0 +1,130 @@
+# Scenario "gas-fire" (what lights the gas, and whom the fire hurts; src/pd_gas.h): 3 copies, no simulants, Felicity.
+# The corridor of room 15: the host at one end, client 1 in the gas, client 2 out of it (it
+# fires the rockets, which kill it too). Every PC logs "lit"; the PC of
+# whoever burns logs "burns in".
+#   (1) any shot (0): a Falcon 2 shot lights it, client 1 burns, the host doesn't.
+#   (2) this weapon and blasts (1): the Falcon 2 doesn't, a rocket does. (3) and the Igniter does.
+#   (4) only this weapon (2): neither the Falcon 2 nor a rocket; the Igniter does.
+#   (5) the thrower in their own gas burns. (6) client 1's cloud next to the host's: one lights the other.
+#   (7) behind a closed door: client 2, 80 from the mine, neither breathes nor burns.
+#   (8) the kill: client 1 dies in the host's gas that client 2 lit; it counts for the host ("scores").
+cvar pd_temp_gas_log true
+cvar pd_temp_gas_hold true
+cvar pd_gas_most 1
+cvar pd_gas_radius 250
+cvar pd_gas_poison 0
+cvar pd_gas_fire 0.5
+cvar pd_gas_fire_edge 0.25
+cvar pd_gas_opens 0.2
+cvar pd_gas_grows 0.4
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4000
+signal inmatch
+waitsignal placed {clients} 60
+log gas-fire: (1) any shot: the Falcon 2, yes
+tp -1450 -20 -1035 270
+give 2
+equip 2
+wait 1500
+cvar pd_temp_gas_at -1000,-60,-1035.5
+wait 1500
+trig 0 255 200
+wait 1500
+cvar pd_gas_lights 1
+wait 800
+log gas-fire: (2) 1: the Falcon 2, no
+tp -1450 -20 -1035 270
+give 2
+equip 2
+wait 1500
+cvar pd_temp_gas_at -1000,-60,-1036.0
+wait 1500
+trig 0 255 200
+wait 1500
+log gas-fire: (2) 1: a rocket, yes
+tp -260 -700 60 270
+signal rocket1
+wait 6000
+log gas-fire: (3) 1: the Igniter, yes
+tp -1450 -20 -1035 270
+give 0x39
+equip 0x39
+wait 1500
+btn rb
+wait 2500
+cvar pd_temp_gas_at -1000,-60,-1037.0
+wait 1500
+trig 0 255 200
+wait 1500
+cvar pd_gas_lights 2
+wait 800
+log gas-fire: (4) 2: the Falcon 2, no
+tp -1450 -20 -1035 270
+give 2
+equip 2
+wait 1500
+cvar pd_temp_gas_at -1000,-60,-1037.5
+wait 1500
+trig 0 255 200
+wait 1500
+log gas-fire: (4) 2: a rocket, no
+tp -260 -700 60 270
+signal rocket2
+wait 6000
+log gas-fire: (4) 2: the Igniter, yes
+tp -1450 -20 -1035 270
+give 0x39
+equip 0x39
+wait 1500
+wait 1000                 # (it remembers its 2nd function)
+trig 0 255 200
+wait 1500
+log gas-fire: (5) the thrower in it, yes
+tp -1225 -20 -1035 270
+wait 300
+cvar pd_temp_gas_at me1
+wait 1500
+trig 0 255 200
+wait 1500
+tp -1450 -20 -1035 270
+log gas-fire: (6) client 1's cloud beside the host's, both
+cvar pd_temp_gas_at -1000,-60,-1032
+signal second
+wait 2500
+shot fire-two-clouds
+trig 0 255 200
+wait 150
+shot fire-1
+wait 100
+shot fire-2
+wait 200
+shot fire-3
+wait 1500
+log gas-fire: (7) behind a door, nobody
+cvar pd_gas_poison 1
+cvar pd_temp_gas_at -40,-640,115
+signal door
+wait 4500
+tp -330 -700 115 270
+wait 1200
+trig 0 255 200
+wait 1500
+log gas-fire: (8) the kill
+cvar pd_gas_poison 0
+cvar pd_gas_fire 20
+cvar pd_gas_fire_edge 20
+cvar pd_gas_lights 0
+wait 800
+tp -1450 -20 -1035 270
+cvar pd_temp_gas_at -1000,-60,-1031
+wait 2000
+signal kill
+wait 5000
+pos scores
+shot fire-scores
+signal done
+log gas-fire: END

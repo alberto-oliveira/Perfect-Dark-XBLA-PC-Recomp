@@ -43,7 +43,7 @@ def canister(g, part, dx, caps):
     """The gas: a clear tube between two steel caps, in a cage of four rods."""
     r = lambda h, l: h if g.high else l
     at = (CAN[0] + dx, 0.0, CAN[2])
-    g.add(part, 'tube', revolve([(CAN_LOW - 0.1, CAN_WIDE), (CAN_HIGH + 0.1, CAN_WIDE)], r(64, 16), at, 'y', closed=False), 0)
+    g.add(part, 'tube', revolve([(CAN_LOW - 0.1, CAN_WIDE - 0.45), (CAN_HIGH + 0.1, CAN_WIDE - 0.45)], r(64, 16), at, 'y', closed=False), 0)
     g.add(caps, 'steel', revolve([(CAN_HIGH - 0.1, 2.75), (CAN_HIGH, 3.1), (CAN_HIGH + 0.7, 3.1), (CAN_HIGH + 1.0, 2.8), (CAN_HIGH + 1.0, 1.4), (CAN_HIGH + 1.7, 1.3), (CAN_HIGH + 1.8, 0.05)], r(64, 16), at, 'y'), 0.08)
     g.add(caps, 'white', revolve([(-11.2, 0.05), (-11.2, 2.3), (-10.8, 2.8), (-9.4, 3.1), (-9.2, 3.1)], r(64, 16), at, 'y'), 0.10)
     g.add(caps, 'steel', revolve([(-9.25, 3.05), (-9.2, 3.2), (-8.6, 3.2), (CAN_LOW + 0.1, 2.75)], r(64, 16), at, 'y'), 0.06)
@@ -180,7 +180,7 @@ def build(high):
 
 
 SPARES = ('spare_gas', 'spare_can', 'spare_can_caps', 'spare_mag')
-GAS_JOINT = 38      # pd_gas.h kGasJoint
+GAS_JOINT = 38      # a mark: make_gas.py puts these points on another joint
 
 
 def gas_bends(p):

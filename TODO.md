@@ -52,8 +52,12 @@ The notes of these weapons say that teammates were never tried. By script, 3 cop
 - [ ] Hydra: hops and marks skip teammates; a teammate near a marked enemy isn't struck
 - [ ] Scorpion: a teammate in its cone isn't locked on
 - [ ] Pulsar DD-4E: Proximity orbs don't go off for the shooter's teammates
+- [ ] Gas weapon: a teammate's gas neither poisons nor burns
 
 ### Single weapons
+
+**Gas weapon**
+- [ ] The Drone's shots light the gas (in the code; it didn't fire in the test)
 
 **Hydra**
 - [ ] A simulant shoots at a raised Warden barrier (by script)

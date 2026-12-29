@@ -135,6 +135,7 @@ Callers:
   - sub-mesh `{first triangle, triangle count, texture number | flags << 16}`;
   - skinned vertex, 48 bytes: `{xyz, uv, normal, ARGB, 2 weights, 3 bone indices + count}`;
   - u16 indices.
+  - A joint that carries nothing in the original mesh (its bone matrix is the identity, e.g. 34 to 38 of the SuperDragon) can't carry a new part: what hangs on it isn't drawn, whatever its bone matrix or its joint matrix is set to (tried 2026-12-28; why isn't known). A part that needs its own joint can borrow that of the reload's spare magazine, which is free outside a reload: `gas_on_hand_joint` in `make_gas.py`, `GasPoseGun` in main.cpp.
   - Positions are model space, at about 1/10 of N64 units.
   - Textures are XBLA HD ones (Falcon 2: 0x14D1, 512x512 DXT1).
   - The meaning of `flags`, the small table at `+0x1C`, and 36-byte unskinned vertices are not yet known.

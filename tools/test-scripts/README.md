@@ -300,6 +300,10 @@ python tools/freeplay/run.py --stress --seconds 300
   make_hydra.py's files installed:
   - `hydra-handson` (3 copies): no simulants; everyone gets it, a Falcon 2 and a CMP150, the clients stand
     beside each other in front of the host, and you play by hand (what to look at is at the top of its host.txt).
+- The gas weapon (0x39, `src/pd_gas.h`; docs/plans/gas.md), with `-ExtraArgs pd_file_override` and
+  make_gas.py's files installed:
+  - `gas-handson` (3 copies): no simulants; everyone gets it, a Falcon 2 and a CMP150, the clients stand in
+    front of the host, and you play by hand (what to look at is at the top of its host.txt).
 - The new looks of the Demolition Bow, Swap Mine, Drone and Longshot (docs/plans/last-looks.md), with
   `-ExtraArgs pd_file_override`:
   - `looks-handson` (2 copies): no simulants; everyone gets the four, a Falcon 2 and a CMP150, the client stands in

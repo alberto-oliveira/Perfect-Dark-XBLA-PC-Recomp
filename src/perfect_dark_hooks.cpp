@@ -156,7 +156,7 @@ void PdFenceWalk(uint8_t* base, uint32_t delta);
 uint32_t PdPulsarTrigger(uint8_t* base, uint32_t trigger);
 uint32_t PdGasTrigger(uint8_t* base, uint32_t trigger);
 void PdGasPickedUp(PPCContext& ctx, uint8_t* base);
-void PdGasNoteBoom(const pd::player::Vec& at, float radius, float damage, int type);
+void PdGasNoteBoom(const pd::player::Vec& at, float radius, int type);
 uint32_t PdHydraTrigger(uint8_t* base, uint32_t trigger);
 void PdHydraTouch(const uint8_t* base, uint32_t chr, uint32_t gset, uint32_t attacker_prop);
 uint32_t PdHydraGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
@@ -1948,8 +1948,7 @@ void PdHookDroneExplosion(PPCRegister& r26, PPCRegister& r29, PPCRegister& r30, 
   const pl::Vec at = pl::LoadVec(base, r31.u32 ? r31.u32 + pl::kPropPos : r30.u32);
   pd::drone::g_booms.push_back({at, pl::LoadF32(base, r26.u32 + pd::drone::kExplosionRadius),
                                 pl::LoadF32(base, r26.u32 + pd::drone::kExplosionDamage), int(r29.s32)});
-  PdGasNoteBoom(at, pl::LoadF32(base, r26.u32 + pd::drone::kExplosionRadius),
-                pl::LoadF32(base, r26.u32 + pd::drone::kExplosionDamage), int(r29.s32));  // it may light gas
+  PdGasNoteBoom(at, pl::LoadF32(base, r26.u32 + pd::drone::kExplosionRadius), int(r29.s32));  // it may light gas
 }
 
 // The thrown-projectile maker sub_821709E8 (this PC's throws, other PCs' replayed throws) at

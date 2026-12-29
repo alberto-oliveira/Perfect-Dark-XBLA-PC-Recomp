@@ -228,6 +228,7 @@ struct Mine {
   std::vector<Puff> puffs;   // made one after another before the mine opens
   int poison_beats = 0;      // how often its poison has worked
   bool heard_open = false;
+  float caught60 = 0.0f;     // a simulant's: how long an enemy has been in it (main.cpp GasBotsIgnite)
   // On fire:
   float lit60 = -1.0f;       // since the spark (-1: not yet)
   Vec spark{};
@@ -236,6 +237,7 @@ struct Mine {
   std::set<std::string> passed_on;   // the clouds it has already lit ("owner/id")
   bool boomed = false;
 };
+constexpr float kBotWaits60 = 60.0f;  // so long does a simulant wait before it lights a cloud with an enemy in it
 inline std::vector<Mine> g_mines;  // everyone's, the oldest first
 inline float g_part60 = 0.0f;      // time not yet stepped, less than one step
 
@@ -494,8 +496,8 @@ constexpr uint32_t kTexGun = 0xD9D, kTexPuff = 0xDA6, kTexMine = 0xDA7, kTexFire
 constexpr uint32_t kGreen = 0x86D93A, kLamp = 0x7CFF3C;
 // The gun's canister (tools/models/blender/gas_model.py): its glass goes from kCanLow to kCanHigh, in the mesh's
 // units. Joint 40 is the launcher's magazine; part 0x2B shows it, 0x29 the one in the hand during a reload. The gas
-// in it is on joint 38, which the SuperDragon doesn't use.
-constexpr uint32_t kCanJoint = 40, kGasJoint = 38, kCanPart = 0x2B, kSpareCanPart = 0x29;
+// in it is on joint 41, that of the canister in the hand: ours to move until the hand has one.
+constexpr uint32_t kCanJoint = 40, kGasJoint = 41, kCanPart = 0x2B, kSpareCanPart = 0x29;
 constexpr float kCanLow = -8.6f, kCanHigh = 1.6f, kCanAxis = 56.7f;
 constexpr Vec kCanOrigin{0.0f, -1.567f, 55.248f};
 constexpr float kPuffAlpha = 0.62f, kHazeAlpha = 0.55f;

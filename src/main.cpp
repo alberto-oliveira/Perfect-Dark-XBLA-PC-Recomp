@@ -2870,6 +2870,7 @@ void PdDartShot(PPCContext& ctx, uint8_t* base, uint32_t player, uint32_t hand);
 void PdRiposteShot(PPCContext& ctx, uint8_t* base, uint32_t player, uint32_t hand);
 void PdHydraShot(PPCContext& ctx, uint8_t* base, uint32_t player, uint32_t hand);
 void PdGasShotCreated(PPCContext& ctx, uint8_t* base, uint32_t player);
+void PdGasNoteShot(const uint8_t* base, int n, const pd::player::Vec& from, const pd::player::Vec& to, bool igniter);
 void PdShotCreated(PPCContext& ctx, uint8_t* base) {
   PdSwapShotHit(ctx, base);  // the Swap Mine: a shot at someone else's mine destroys it
   PdDroneShotHit(ctx, base);  // the Drone: a shot at someone else's drone
@@ -9182,6 +9183,7 @@ void PdDroneBrainTick(PPCContext& ctx, uint8_t* base, float dt60) {
       const uint8_t miss = hits ? 0 : uint8_t(std::uniform_int_distribution<int>(1, 255)(rng));
       b.blast_due = interval;
       PdDroneAttackSend(ctx, base, {me, dr::kPulse, name, miss});
+      PdGasNoteShot(base, 0, b.pos, aim, false);  // gas in its way
       if (hits) PdDroneDamage(ctx, base, b.target, damage, dir, guard ? 1 : 0);
       REXLOG_INFO("[drone] blast at {} ({:.0f} away, {}): {}", name, d, guard ? "Guard" : "Patrol", hits ? "hit" : "miss");
     }
@@ -16853,9 +16855,9 @@ void PdGasNoteBotShot(const uint8_t* base, uint32_t chr, const pd::player::Vec& 
   if (pd::chr::RunsSimulants(base)) PdGasNoteShot(base, PdPhantomNumberOfChr(base, chr), from, to, false);
 }
 // Every explosion, on every PC (0x8214A0A0): `type` = its row.
-void PdGasNoteBoom(const pd::player::Vec& at, float radius, float damage, int type) {
+void PdGasNoteBoom(const pd::player::Vec& at, float radius, int type) {
   namespace gas = pd::gas;
-  if (gas::g_mines.empty() || !gas::BlastLights() || type == int(gas::kBlastRow) || damage <= 0.0f || gas::g_booms.size() >= 32) return;
+  if (gas::g_mines.empty() || !gas::BlastLights() || type == int(gas::kBlastRow) || gas::g_booms.size() >= 32) return;
   gas::g_booms.push_back({PulsarVec(at), radius});
 }
 
@@ -16866,6 +16868,7 @@ void PdGasShotCreated(PPCContext& ctx, uint8_t* base, uint32_t player) {
   const rico::Vec eye = RicoLoadVec(base, ctx.r1.u32 + 144), dir = pd::shredder::Unit(RicoLoadVec(base, ctx.r1.u32 + 112));
   rico::Vec to = eye + dir * 6000.0f, at, normal;
   if (PulsarWall(ctx, base, eye, to, &at, &normal)) to = at;
+  if (GasLog()) REXLOG_INFO("[gas] shot of weapon {:02X} from {:.0f} {:.0f} {:.0f} to {:.0f} {:.0f} {:.0f}", int(base[player + pd::custom::kPlayerWeapon]), eye.x, eye.y, eye.z, to.x, to.y, to.z);  // TEMP_GAS
   PdGasNoteShot(base, 0, PulsarGuest(eye), PulsarGuest(to), base[player + pd::custom::kPlayerWeapon] == gas::kWeapon);
 }
 
@@ -17075,7 +17078,54 @@ void GasLogFrames() {
   total = slowest = 0.0f, frames = 0;
 }
 
-// TEMP_GAS: pd_temp_gas_at "x,y,z": a mine of this PC's player sticks there ("me 1", "me 2".. = where they are).
+// The shots of our own weapons that aren't the game's bullets: what flies or burns, of the fighters this PC runs,
+// lights the gas it is in.
+void GasNoteFlying(const uint8_t* base) {
+  if (pd::gas::g_mines.empty() || !pd::gas::ShotLights(false)) return;
+  const auto note = [&](const std::string& owner, const pd::player::Vec& from, const pd::player::Vec& to) {
+    if (PdGeminiRuns(base, owner)) PdGasNoteShot(base, PdGeminiNumber(base, owner), from, to, false);
+  };
+  for (const auto& [owner, o] : pd::psg::g_orbs) note(owner, o.at, o.at);
+  for (const pd::pulsar::Orb& o : pd::pulsar::g_orbs) note(o.owner, PulsarGuest(o.at), PulsarGuest(o.at));
+  for (const pd::fence::Fence& f : pd::fence::g_fences) note(f.owner, f.a, f.b);  // the Arclight's beams
+  for (const pd::scorpion::Salvo& s : pd::scorpion::g_salvos) {
+    for (const pd::scorpion::Missile& m : s.m) {
+      if (m.flying) note(s.owner, m.was, m.at);
+    }
+  }
+  for (const pd::phantom::Orb& o : pd::phantom::g_orbs) {
+    if (o.popped || o.owner < 0 || !pd::phantom::OrbLive(base, o)) continue;
+    const pd::player::Vec at = pd::player::LoadVec(base, o.prop + pd::player::kPropPos);
+    note(PdGeminiName(base, o.owner), at, at);
+  }
+}
+
+// The simulants' Igniter, on the host. They don't see whom their gas hides, so they never shoot through it by
+// themselves: a simulant that holds this gun lights its own cloud a moment after an enemy is in it, from outside.
+void GasBotsIgnite(PPCContext& ctx, uint8_t* base, float dt60) {
+  namespace gas = pd::gas;
+  if (!pd::chr::RunsSimulants(base)) return;
+  for (gas::Mine& m : gas::g_mines) {
+    const int n = PdGeminiNumber(base, m.owner);
+    if (n < 8 || gas::Grown(m) < 0.8f || !gas::Gassy(m)) continue;
+    bool there = false;
+    const rico::Vec me = GasBody(base, n, &there);
+    if (!there || !pd::phantom::BotHolds(base, n, gas::kWeapon)) continue;
+    const uint32_t chr = PdGeminiChr(base, m.owner);
+    bool caught = false;
+    for (int i = 0; i < 16 && !caught; ++i) {
+      bool here = false;
+      const rico::Vec chest = i == n ? me : GasBody(base, i, &here);
+      caught = here && gas::Inside(m, chest) && SimsEnemies(ctx, base, ctx.r1.u32 - 0x400, chr, PdGeminiChr(base, PdGeminiName(base, i)));
+    }
+    if (!caught || gas::Inside(m, me) || rico::Length(m.at - me) > 2500.0f || PdDartWall(ctx, base, PulsarGuest(me), PulsarGuest(m.at))) continue;
+    if ((m.caught60 += dt60) < gas::kBotWaits60) continue;
+    m.caught60 = 0.0f;
+    PdGasNoteShot(base, n, PulsarGuest(me), PulsarGuest(m.at), true);
+  }
+}
+
+// TEMP_GAS: pd_temp_gas_at "x,y,z": a mine of this PC's player sticks there ("me1", "me2".. = where this PC's player is).
 void GasTestMine(PPCContext& ctx, uint8_t* base) {
   static std::string last;
   const std::string text = REXCVAR_GET(pd_temp_gas_at);
@@ -17206,9 +17256,11 @@ void PdGasTick(PPCContext& ctx, uint8_t* base) {
     poison60 = std::fmod(poison60, 30.0f);
     GasPoison(ctx, base);
   }
+  GasBotsIgnite(ctx, base, dt60);
 
   // What may light a cloud. A shot: the PC of its shooter asks the PC of the cloud's owner. A blast: every PC
   // sees it, so the owner's PC looks for itself.
+  GasNoteFlying(base);
   std::vector<gas::Shot> shots;
   shots.swap(gas::g_shots);
   std::vector<gas::Boom> booms;
@@ -17320,29 +17372,33 @@ void GasPoseGun(PPCContext& ctx, uint8_t* base, uint32_t player) {
   // A reload of the launcher shows a full canister in the hand, then this one again: from there on it is full.
   static bool changed = false;
   const bool reloading = int32_t(pl::LoadU32(base, hand + pd::custom::kHandState)) == pd::custom::kHandStateReload;
-  changed = reloading && (changed || PsgPartShown(ctx, base, player, gas::kSpareCanPart));
+  const bool in_hand = PsgPartShown(ctx, base, player, gas::kSpareCanPart);
+  changed = reloading && (changed || in_hand);
   const int mines = int32_t(pl::LoadU32(base, hand + gas::kHandMines));
   const float want = changed ? 1.0f : std::clamp(float(mines) / float(std::max(1, gas::g_rules.clip)), 0.0f, 1.0f);
   if (changed) gas_gun.full = 1.0f;
   gas_gun.full += std::clamp(want - gas_gun.full, -0.03f * pd::phantom::g_dt60, 0.08f * pd::phantom::g_dt60);
 
-  // The gas is on a joint of its own (gas_model.py), which gets the canister's place, turned about the glass's
-  // axis and stretched from its bottom. `foot` = where that bottom is, seen from the canister's joint; ten of the
-  // matrices' units are one of the mesh's.
+  // The gas is on the joint of the canister in the hand (make_gas.py). While the hand has none, that joint gets the
+  // place of the gun's canister, turned about the glass's axis and stretched from its bottom. `foot` = where that
+  // bottom is, seen from the canister's joint; ten of the matrices' units are one of the mesh's.
   rico::Vec can[4];
   for (uint32_t r = 0; r < 4; ++r) can[r] = RicoLoadVec(base, matrices + gas::kCanJoint * 64 + r * 16);
   const float high = std::max(0.002f, gas_gun.full), turn = std::fmod(pd::dart::g_clock60 * 0.012f, 6.2831853f);
   const rico::Vec x = can[0] * std::cos(turn) - can[2] * std::sin(turn), y = can[1] * high, z = can[0] * std::sin(turn) + can[2] * std::cos(turn);
   const rico::Vec foot = can[3] + (can[1] * (gas::kCanLow - gas::kCanOrigin.y) + can[2] * (gas::kCanAxis - gas::kCanOrigin.z)) * 10.0f;
   const uint32_t own = matrices + gas::kGasJoint * 64;
-  RicoStoreVec(base, own, x);
-  RicoStoreVec(base, own + 16, y);
-  RicoStoreVec(base, own + 32, z);
-  RicoStoreVec(base, own + 48, foot - (y * gas::kCanLow + z * gas::kCanAxis) * 10.0f);
+  if (!in_hand) {
+    RicoStoreVec(base, own, x);
+    RicoStoreVec(base, own + 16, y);
+    RicoStoreVec(base, own + 32, z);
+    RicoStoreVec(base, own + 48, foot - (y * (gas::kCanLow - gas::kCanOrigin.y) + z * (gas::kCanAxis - gas::kCanOrigin.z)) * 10.0f);
+  }
 
   gas_gun.middle = DartFromView(base, player, foot + y * (gas::kCanHigh - gas::kCanLow) * 5.0f) + RicoLoadVec(base, player + rico::kPlayerCamera);
   gas_gun.unit = rico::Length(can[1]) * 10.0f;
-  gas_gun.glows = gas_gun.full > 0.02f && PsgPartShown(ctx, base, player, gas::kCanPart);
+  const int state = int32_t(pl::LoadU32(base, hand + pd::custom::kHandState));
+  gas_gun.glows = (state == 0 || state == 4) && gas_gun.full > 0.02f && PsgPartShown(ctx, base, player, gas::kCanPart);
 }
 }  // namespace
 
@@ -17448,7 +17504,7 @@ uint32_t PdGasRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
     rico::Vec at = l.at;
     if (PdGeminiNumber(base, l.owner) == 0) DartMuzzle(base, l.owner, &at);  // this PC's own gun moves with the view
     const float left = 1.0f - l.age60 / gas::kLit60;
-    gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(gas::kLamp, left), {DartBillboard(at, camera, 10.0f + 12.0f * (1.0f - left), clock * 0.1f)});
+    gdl = DartDraw(ctx, base, gdl, puff, DartColour(gas::kGreen, 0.7f * left), {DartBillboard(at, camera, 8.0f + 16.0f * (1.0f - left), clock * 0.02f)});  // a little gas
   }
   return gdl;
 }

@@ -1,0 +1,41 @@
+# Scenario "gas-rules" (2 copies): the host sets every pd_gas_* setting away from its default; the client must log the
+# same values ("[gas] joined: the host's rules"). Then one mine: it must open after 1.25 s, grow for 2.5, stay 3 and be
+# gone after 1 more on both PCs; and the client's magazines must hold 4 mines and 12 rounds. The F8 panel's rows: shot.
+cvar pd_temp_gas_log true
+cvar pd_gas_radius 500
+cvar pd_gas_opens 1.25
+cvar pd_gas_grows 2.5
+cvar pd_gas_lasts 3
+cvar pd_gas_thins 1
+cvar pd_gas_poison 2.5
+cvar pd_gas_near 90
+cvar pd_gas_lights 2
+cvar pd_gas_fire 4
+cvar pd_gas_fire_edge 1.5
+cvar pd_gas_most 3
+cvar pd_gas_shot 0.75
+cvar pd_gas_speed 1000
+cvar pd_gas_wait 1.2
+cvar pd_gas_clip 4
+cvar pd_gas_max_ammo 10
+cvar pd_gas_pickup_mines 3
+cvar pd_gas_rounds 12
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4000
+signal inmatch
+waitsignal placed {clients} 60
+give 0x39
+equip 0x39
+tp -260 -700 60 90
+wait 2500
+trig 0 255 100
+wait 1700
+shot rules-opens
+wait 9000
+shot rules-gone
+signal done
+log gas-rules: END

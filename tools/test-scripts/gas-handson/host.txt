@@ -1,0 +1,45 @@
+# Scenario "gas-handson" (the gas weapon: the user's check by hand): 3 copies, no simulants, left in the match.
+# Start it with -ExtraArgs pd_file_override. Felicity, no Shields. Every custom weapon that lies around is this one, with
+# the Falcon 2 and the CMP150; everyone starts with all three. The two clients come and stand in front of the host.
+#   1. Without reading anything, fire both functions. Is it clear that the shot lights the gas?
+#   2. Is the green right? Does the cloud hide enough, from outside and from inside?
+#   3. Size, duration and poison: try the F8 sliders (section Gas).
+#   4. The fire: strong enough, and fair when it hits you?
+#   5. "Any shot" or only this weapon: which plays better (F8: "Lit by")?
+#   6. The model, both reloads, the mine on walls and ceilings, the gun in another player's hands. The Institute's?
+#   7. The sounds, and how smooth it is with several clouds.
+#   8. The name.
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x43 # Felicity
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+cvar pd_mp_weapons 63,63,63,63,63,63,63,63,63,63
+pokeb 826418B0 01         # the 6 weapon slots: Falcon 2 (menu index 1), CMP150 (9), the gas weapon (63 = 0x3F)
+pokeb 826418B1 3F
+pokeb 826418B2 3F
+pokeb 826418B3 09
+pokeb 826418B4 3F
+pokeb 826418B5 3F
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4000
+signal inmatch
+tp -1450 -20 -1035 270
+wait 500
+give 0x02                 # Falcon 2
+give 0x0A                 # CMP150
+give 0x39                 # the gas weapon
+equip 0x39
+log gas-handson: host ready, play by hand
+wait 2500
+shot gas-handson
+log gas-handson: END
