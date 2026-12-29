@@ -553,12 +553,12 @@ inline bool ShotLights(bool igniter) { return igniter || g_rules.lights == kAnyS
 inline bool BlastLights() { return g_rules.lights != kOwnOnly; }
 
 // ---- How it looks ----------------------------------------------------------------------------------------
-constexpr uint32_t kTexGun = 0xD9D, kTexPuff = 0xDA6, kTexMine = 0xDA7;  // tools/models/make_gas.py
+constexpr uint32_t kTexGun = 0xD9D, kTexPuff = 0xF83, kTexMine = 0xF84;  // tools/models/make_gas.py
 
 // Green fire: every second one of the game's 50 pictures of an explosion, turned green (make_gas.py), in slots that
-// nothing else uses: 0xDA9-0xDB6 and 0xD32-0xD3C. See pd_phantom.h, "Cyan fire", for how the game is given them.
+// no stage draws (tools/models/slot_users.py): 0xF85-0xF92 and 0xD32-0xD3C. See pd_phantom.h, "Cyan fire", for how the game is given them.
 constexpr uint32_t kFireFrames = 25;
-constexpr uint32_t FireSlot(uint32_t i) { return i < 14 ? 0xDA9 + i : 0xD32 + (i - 14); }
+constexpr uint32_t FireSlot(uint32_t i) { return i < 14 ? 0xF85 + i : 0xD32 + (i - 14); }
 constexpr uint32_t FireDonor(uint32_t i) { return 0xE1F + i * 2; }
 inline uint32_t g_fire_table = 0;  // guest address of the table for the game's explosions (0: not installed)
 template <class Alloc>

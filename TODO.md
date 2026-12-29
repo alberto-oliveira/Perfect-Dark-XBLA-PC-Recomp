@@ -1,15 +1,14 @@
 # TODO
 
 Everything that is still open, in every mod: work in progress, bugs, tests, tuning and ideas.
-Last checked: 2026-12-28.
+Last checked: 2026-12-29.
 
 **Keeping it up to date:** when an item is done, delete it in the same PR. A new mod adds what it leaves open.
 The details stay in the linked docs; this file only says what is left. Claude doesn't start an item unasked.
 
 ## 1. In progress
 
-- [ ] The gas weapon (branch `gas-weapon`): `docs/plans/gas.md`
-- [ ] Research for the next weapons (branch `mechanics-research`): Hanging Volley + Echo Gun, Hijack, flammable gas, the "don't look" spider, Blackout. Findings: `docs/research/next-weapons.md`. The in-game checks all pass (section 8). Left: the designs, with the user; then the `TEMP_PROBE` code to `tools/debug-bank/`
+- [ ] The next weapons from the research: Hanging Volley + Echo Gun, Hijack, the "don't look" spider, Blackout. Findings: `docs/research/next-weapons.md`. The in-game checks all pass (section 8; their code is in `tools/debug-bank/weapon-probes/`). Left: the designs, with the user
 
 ## 2. Bugs
 
@@ -52,11 +51,11 @@ The notes of these weapons say that teammates were never tried. By script, 3 cop
 - [ ] Hydra: hops and marks skip teammates; a teammate near a marked enemy isn't struck
 - [ ] Scorpion: a teammate in its cone isn't locked on
 - [ ] Pulsar DD-4E: Proximity orbs don't go off for the shooter's teammates
-- [ ] Gas weapon: a teammate's gas neither poisons nor burns
+- [ ] Toxious N5: a teammate's gas neither poisons nor burns
 
 ### Single weapons
 
-**Gas weapon**
+**Toxious N5**
 - [ ] The Drone's shots light the gas (in the code; it didn't fire in the test)
 
 **Hydra**

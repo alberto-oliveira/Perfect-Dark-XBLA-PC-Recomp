@@ -1464,7 +1464,7 @@ Plan: docs/plans/hydra.md. Weapon 0x4D on the DY357's rules, with the Callisto's
 | Small raised details in a bake | The bake looks from 0.3 above the game's mesh: a detail higher than that comes out black in the middle (eyes, pores). Keep them under 0.22. |
 | Many effects at once | The frame's drawing buffers can run full, and the game doesn't check: about 64 beams crashed it. `ShredDrawQuads` now leaves out what doesn't fit (`DrawRoomFor`; one `[draw] no room left` line in the log). |
 
-## The gas weapon (branch gas-weapon, 2026-12-28)
+## The Toxious N5, the gas weapon (branch gas-weapon, 2026-12-28)
 
 Plan: docs/plans/gas.md. Weapon 0x39 (the Door Decoder's number, used only in solo missions) on the DY357's rules,
 with the SuperDragon's body, both its ammos and both its reloads.

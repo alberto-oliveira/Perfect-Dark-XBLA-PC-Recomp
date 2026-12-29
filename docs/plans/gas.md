@@ -1,6 +1,6 @@
-# The gas weapon
+# The Toxious N5, the gas weapon
 
-**Status:** in development on branch `gas-weapon` (2026-12-28), plan approved. The code calls it Gas; the user picks the name later.
+**Status:** finished 2026-12-29 (branch `gas-weapon`). "Gas" in the code. The sections below are in the order things happened: where they differ, the last one counts.
 
 
 ## Context
@@ -193,4 +193,14 @@ The user: "a great 1st version". To change:
 
 **Checked by script (third version):** `gas-flames`, `gas-model`, `gas-rules`, `gas-fire`, `gas-poison`, `gas-sims`, `gas-shots`; no crash, 60 frames a second. In `gas-shots` the Swap Mine, Drone, Devastator, Demolition Bow and Rocket Launcher light nothing, as in version 2 (`gas-fire` shows that a rocket's blast does). Not checked: teammates, the Drone lighting the gas, sounds.
 
-Not decided yet: the name; whether "any shot" or only this weapon lights the gas.
+## Final version, after the third hands-on (2026-12-29)
+
+The sections above name texture slots 0xDA6-0xDB6. Grid, Sewers, Villa and Chicago draw some of those, so they are now 0xF83 (puff), 0xF84 (mine) and 0xF85-0xF92 (fire), which nothing draws.
+
+The user liked the model, the reloads, the flare and the fire. Changes:
+
+- **Name:** Toxious N5.
+- **New defaults** (the user's values): the cloud thins out in 1 s (was 2), the place burns for 2.5 s (was 5), and the Igniter and blasts light the gas (was any shot).
+- **Poison:** nobody who has a Toxious in their hands is poisoned. Everyone else is, the thrower too, but not the thrower's teammates. This is a hidden property: no text in the game and no guide for players mentions it. The fire is as before.
+
+**Checked by script:** `gas-poison` (without the gun both the thrower and an enemy lose 0.5 every half second, with it neither does), `gas-grid` (Grid looks as it should, and the gas and fire draw from their new slots). Free play on the cleaned build: 6 matches, 150 s with only this weapon and 8 simulants, then 5 mixed ones on Pipes, Ravine, Atrium, Area 52 and Villa: no crash, 60 frames a second, nothing found on this weapon. The debug code and all scenarios but `gas-handson` are in `tools/debug-bank/` (`gas.cpp`, `gas-scenarios/`).

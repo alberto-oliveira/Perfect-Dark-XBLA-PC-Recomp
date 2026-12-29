@@ -300,10 +300,9 @@ python tools/freeplay/run.py --stress --seconds 300
   make_hydra.py's files installed:
   - `hydra-handson` (3 copies): no simulants; everyone gets it, a Falcon 2 and a CMP150, the clients stand
     beside each other in front of the host, and you play by hand (what to look at is at the top of its host.txt).
-- The gas weapon (0x39, `src/pd_gas.h`; docs/plans/gas.md), with `-ExtraArgs pd_file_override` and
+- The Toxious N5 (0x39, `src/pd_gas.h`; docs/plans/gas.md), with `-ExtraArgs pd_file_override` and
   make_gas.py's files installed:
-  - `gas-flames` (2): the flare, the green burst, the fire that burns on, a mine's launch; pictures, and
-    "is in the flames of" at the client.
+  - `gas-grid` (2 copies): pictures of Grid's floor and walls, then a mine, its cloud and its fire there.
   - `gas-handson` (3 copies): no simulants; everyone gets it, a Falcon 2 and a CMP150, the clients stand in
     front of the host, and you play by hand (what to look at is at the top of its host.txt).
 - The new looks of the Demolition Bow, Swap Mine, Drone and Longshot (docs/plans/last-looks.md), with
@@ -490,6 +489,10 @@ code back: they are in `tools/debug-bank/pulsar-scenarios/`.
 The Hydra's (the charge, the chain with two and three targets, the mark and its shooter, a Warden's barrier,
 pictures, the model, simulants, host rules) need its debug code back: they are in
 `tools/debug-bank/hydra-scenarios/`.
+
+The Toxious N5's (mines, clouds, hiding, poison, what lights the gas, the fire, the model, simulants, host rules)
+need its debug code back: they are in `tools/debug-bank/gas-scenarios/`. The checks for the next weapons are in
+`tools/debug-bank/weapon-probes-scenarios/`.
 
 The development scenarios of the 2026-12 looks of Chronos, the Stalker and the Phantom (models, the
 reload's capsule, the spirit, the charge light) used the removed test switches: they are in

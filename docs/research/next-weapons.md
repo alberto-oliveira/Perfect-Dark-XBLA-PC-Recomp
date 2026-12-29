@@ -113,6 +113,8 @@ leaves the 2nd function free.
 
 ## 4. Flammable gas
 
+**Done: the Toxious N5** (`docs/plans/gas.md`).
+
 | Part | How | |
 |---|---|---|
 | Hide players | The game's smoke, `smoke_create_simple` (sub_821601C0): type 6 hides a player, type 10 lasts 15 s | [tested] |
@@ -215,7 +217,7 @@ Not counted yet: how many model numbers, file numbers and texture slots are stil
 
 ## 8. In-game checks (TEMP_PROBE)
 
-`src/pd_weapon_probes.h`, scenario `weapon-probes` (2 copies and 1 simulant on Felicity). Run twice on 2026-12-28, **all five pass**. The first run gave B and C; A looked at a wall and D and E had nothing to compare with, so the scenario was corrected. The table is the second run (host log 1273), except B's clip, read in the first.
+`pd_weapon_probes.h` and the scenario `weapon-probes`, now in `tools/debug-bank/` (2 copies and 1 simulant on Felicity). Run twice on 2026-12-28, **all five pass**. The first run gave B and C; A looked at a wall and D and E had nothing to compare with, so the scenario was corrected. The table is the second run (host log 1273), except B's clip, read in the first.
 
 | | Check | Result |
 |---|---|---|

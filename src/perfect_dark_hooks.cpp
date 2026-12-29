@@ -138,12 +138,9 @@ void PdPhantomDeathRecord(uint8_t* base, int32_t attacker, int32_t victim);
 double PdPhantomDamage(uint8_t* base, uint32_t chr, uint32_t gset, uint32_t attacker_prop, double damage);
 bool PdGeminiStops(const uint8_t* base, int attacker, int victim);
 uint32_t PdDartTrigger(uint8_t* base, uint32_t trigger);
-uint32_t PdProbeTrigger(const uint8_t* base, uint32_t trigger);  // TEMP_PROBE, and the next two
 void PdGasSees(const uint8_t* base, uint32_t viewer, uint32_t target, uint32_t& seen);
 uint32_t PdGasGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 void PdGasAimed(uint8_t* base, uint32_t player);
-void PdProbeSees(const uint8_t* base, uint32_t viewer, uint32_t target, uint32_t& seen);
-void PdProbeBotFiring(const uint8_t* base, uint32_t chr, uint32_t& firing);
 uint32_t PdRiposteTrigger(uint8_t* base, uint32_t trigger);
 uint32_t PdPsgTrigger(uint8_t* base, uint32_t trigger);
 int32_t PdPsgBotInterval(const uint8_t* base, int32_t recoil);
@@ -2241,7 +2238,7 @@ void PdHookPhantomViewColour(PPCRegister& r4) {
 // bgun_tick_gameplay` at 0x820F4190; r3 = is it pressed): the charge, the coil and the stun.
 // Then the Riposte's barrier (pd_riposte.h) and the PSG's orb (pd_psg.h), which hold the trigger back too.
 void PdHookDartTrigger(PPCRegister& r3) {
-  const uint32_t trigger = PdPsgTrigger(HookBase(), PdRiposteTrigger(HookBase(), PdDartTrigger(HookBase(), PdProbeTrigger(HookBase(), r3.u32))));
+  const uint32_t trigger = PdPsgTrigger(HookBase(), PdRiposteTrigger(HookBase(), PdDartTrigger(HookBase(), r3.u32)));
   r3.u64 = PdHydraTrigger(HookBase(), PdPulsarTrigger(HookBase(), PdScorpTrigger(HookBase(), PdFenceTrigger(HookBase(), trigger))));
   r3.u64 = PdGasTrigger(HookBase(), r3.u32);
 }
@@ -2335,16 +2332,9 @@ void PdHookMapSky(PPCRegister& r3) { r3.u64 = PdMapSky(HookContext(), HookBase()
 // What the player aims at, once the game has found it (pd_gas.h).
 void PdHookAimedAt(PPCRegister& r11) { PdGasAimed(HookBase(), r11.u32); }
 
-// ---- TEMP_PROBE (pd_weapon_probes.h) --------------------------------------------------------
-// (stays: the gas weapon hides people with it)
+// Whether one fighter sees another (chr_has_los_to_chr): the Toxious N5's gas hides them (pd_gas.h).
 void PdHookSees(PPCRegister& r27, PPCRegister& r29, PPCRegister& r31) {
   uint32_t seen = r27.u32;
   PdGasSees(HookBase(), r31.u32, r29.u32, seen);
-  PdProbeSees(HookBase(), r31.u32, r29.u32, seen);
   r27.u64 = seen;
-}
-void PdHookProbeBotFiring(PPCRegister& r3, PPCRegister& r5) {
-  uint32_t firing = r5.u32;
-  PdProbeBotFiring(HookBase(), r3.u32, firing);
-  r5.u64 = firing;
 }

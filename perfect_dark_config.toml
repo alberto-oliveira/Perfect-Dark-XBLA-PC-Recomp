@@ -2428,7 +2428,6 @@ name = "PdHookThrowRepeated"
 registers = ["r6", "r7", "r9"]
 jump_address_on_true = 0x822B3078
 
-# ---- TEMP_PROBE: checks for the next weapons (src/pd_weapon_probes.h) ------------------------
 # chr_has_los_to_chr (sub_821183F0) with its answer ready: r27 = seen, r31 = who looks, r29 = at whom.
 # The name tags (sub_820C0DB0) and the simulants (sub_820C46C0, sub_82118508) all ask here.
 [[midasm_hook]]
@@ -2441,9 +2440,3 @@ registers = ["r27", "r29", "r31"]
 address = 0x8218B460
 name = "PdHookAimedAt"
 registers = ["r11"]
-
-# bot_tick_unpaused, `bl chr_set_hand_firing`: r3 = the simulant, r4 = the hand, r5 = firing.
-[[midasm_hook]]
-address = 0x820C88A8
-name = "PdHookProbeBotFiring"
-registers = ["r3", "r5"]

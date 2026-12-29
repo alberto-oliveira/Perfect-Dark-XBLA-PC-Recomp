@@ -18,7 +18,6 @@
 #include "pd_scorpion.h"        // the Scorpion
 #include "pd_pulsar.h"          // the orb launcher
 #include "pd_gas.h"             // the gas weapon
-#include "pd_weapon_probes.h"   // TEMP_PROBE: checks for the next weapons
 #include "pd_hydra.h"           // the Hydra
 #include "pd_slow.h"            // the Slow Gun
 #include "pd_chameleon.h"       // the Chameleon
@@ -16698,11 +16697,6 @@ REXCVAR_DEFINE_INT32(pd_gas_clip, 2, "PerfectDark", "Toxious N5: its clip, mines
 REXCVAR_DEFINE_INT32(pd_gas_max_ammo, 6, "PerfectDark", "Toxious N5: the most mines a player carries, the clip's included");
 REXCVAR_DEFINE_INT32(pd_gas_pickup_mines, 2, "PerfectDark", "Toxious N5: mines in a pickup");
 REXCVAR_DEFINE_INT32(pd_gas_rounds, 8, "PerfectDark", "Toxious N5: the Igniter's magazine, rounds");
-// TEMP_GAS: for the tests.
-REXCVAR_DEFINE_BOOL(pd_temp_gas_log, false, "PerfectDark", "TEMP_GAS: log every mine, cloud, poison and fire");
-REXCVAR_DEFINE_STRING(pd_temp_gas_at, "", "PerfectDark", "TEMP_GAS: a mine of this player's sticks at x,y,z (one word)");
-REXCVAR_DEFINE_BOOL(pd_temp_gas_joints, false, "PerfectDark", "TEMP_GAS: log the gun's joints while it moves");
-REXCVAR_DEFINE_BOOL(pd_temp_gas_hold, false, "PerfectDark", "TEMP_GAS: clouds don't thin out on this PC");
 
 namespace {
 bool gas_hosting = false;
@@ -16768,7 +16762,6 @@ void PdGasRulesFrame() {
   if (host != gas::g_rules) PdGasLogRules(heard ? "joined: the host's rules" : "joined: default rules (nothing heard)", host);
   gas::g_rules = host;
 }
-bool GasLog() { return REXCVAR_GET(pd_temp_gas_log); }  // TEMP_GAS
 }  // namespace
 
 // Each frame (game thread, PdNoteGameFrame): the rules.
@@ -16811,7 +16804,6 @@ void PdGasPickedUp(PPCContext& ctx, uint8_t* base) {
   };
   const int held = ask(sub_821778A8, pd::gas::kPistolAmmo, 0), most = ask(sub_821779C8, pd::gas::kPistolAmmo, 0);
   if (held < most) ask(sub_8217D528, pd::gas::kPistolAmmo, uint32_t(held + kRounds));  // (it keeps to the most itself)
-  if (GasLog()) REXLOG_INFO("[gas] picked up: pistol rounds {} -> {}", held, ask(sub_821778A8, pd::gas::kPistolAmmo, 0));
 }
 
 // ---- Who sees whom, and shots and blasts that may light it ----
@@ -16835,14 +16827,6 @@ bool PdGasHides(const uint8_t* base, uint32_t viewer, uint32_t target) {
 void PdGasSees(const uint8_t* base, uint32_t viewer, uint32_t target, uint32_t& seen) {
   if (!seen || !PdGasHides(base, viewer, target)) return;
   seen = 0;
-  if (!REXCVAR_GET(pd_temp_gas_log)) return;  // TEMP_GAS: a line whenever somebody new is hidden, or again after 2 seconds
-  static std::map<std::pair<uint32_t, uint32_t>, uint32_t> last;
-  const uint32_t frame = pd::player::LoadU32(base, pd::player::kLevelFrames);
-  uint32_t& was = last[{viewer, target}];
-  if (frame < was || frame - was > 120) {
-    REXLOG_INFO("[gas] {} doesn't see {}", PdPhantomNumberOfChr(base, viewer), PdPhantomNumberOfChr(base, target));
-    was = frame;
-  }
 }
 
 // What the player aims at (0x8218B460, player + 5708: the crosshair and the auto-aim follow it): nobody, if
@@ -16856,8 +16840,6 @@ void PdGasAimed(uint8_t* base, uint32_t player) {
   if (base[prop] != 3 && base[prop] != 6) return;  // a simulant, a player
   if (!PdGasHides(base, pl::LoadU32(base, own + 4), pl::LoadU32(base, prop + 4))) return;
   pl::StoreU32(base, player + kPlayerAimedAt, 0);
-  static uint32_t times = 0;
-  if (REXCVAR_GET(pd_temp_gas_log) && times++ % 120 == 0) REXLOG_INFO("[gas] the crosshair doesn't see whom it is on ({} times)", times);  // TEMP_GAS
 }
 
 // A shot of a fighter this PC runs: the tick looks which gas it went through.
@@ -16878,7 +16860,6 @@ void PdGasNoteBotShot(const uint8_t* base, uint32_t chr, const pd::player::Vec& 
 void PdGasNoteBoom(const pd::player::Vec& at, float radius, int type) {
   namespace gas = pd::gas;
   if (gas::g_mines.empty() || !gas::BlastLights() || type == int(gas::kBlastRow) || gas::g_booms.size() >= 32) return;
-  if (GasLog()) REXLOG_INFO("[gas] explosion of type {} at {:.0f} {:.0f} {:.0f}, radius {:.0f}", type, at.x, at.y, at.z, radius);  // TEMP_GAS
   gas::g_booms.push_back({PulsarVec(at), radius});
 }
 
@@ -16891,7 +16872,6 @@ void PdGasShotCreated(PPCContext& ctx, uint8_t* base, uint32_t player) {
   const rico::Vec eye = RicoLoadVec(base, ctx.r1.u32 + 144), dir = pd::shredder::Unit(RicoLoadVec(base, ctx.r1.u32 + 112));
   rico::Vec to = eye + dir * 6000.0f, at, normal;
   if (PulsarWall(ctx, base, eye, to, &at, &normal)) to = at;
-  if (GasLog()) REXLOG_INFO("[gas] shot of weapon {:02X} from {:.0f} {:.0f} {:.0f} to {:.0f} {:.0f} {:.0f}", int(base[player + pd::custom::kPlayerWeapon]), eye.x, eye.y, eye.z, to.x, to.y, to.z);  // TEMP_GAS
   PdGasNoteShot(base, 0, PulsarGuest(eye), PulsarGuest(to), igniter);
 }
 
@@ -16985,11 +16965,6 @@ void PdGasHandle(PPCContext& ctx, uint8_t* base, const pd::gas::Message& m) {
   namespace gas = pd::gas;
   if (!gas::g_seen.insert({m.from, m.number}).second) return;  // it came twice
   const bool ours = PdGeminiRuns(base, m.owner);
-  if (GasLog()) {
-    static const char* const kNames[] = {"", "thrown", "moves", "stuck", "hot", "lit", "thins", "flare"};
-    REXLOG_INFO("[gas] {} {}/{} at {:.1f} {:.1f} {:.1f}, {:.2f} {:.2f} {:.2f}, age {}, by {}", kNames[m.kind], m.owner, m.id, m.at.x, m.at.y, m.at.z,
-                m.speed.x, m.speed.y, m.speed.z, m.age60, m.who);
-  }
   if (m.kind == gas::kFlare) {
     gas::Flare f;
     f.owner = m.owner;
@@ -17093,7 +17068,6 @@ void GasPoison(PPCContext& ctx, uint8_t* base) {
       const uint32_t owner = PdGeminiChr(base, m.owner);
       if (!owner || (who != m.owner && !SimsEnemies(ctx, base, ctx.r1.u32 - 0x400, owner, PdGeminiChr(base, who)))) continue;
       PdRiposteHurt(ctx, base, who, gas::g_rules.poison * 0.5f, m.owner, gas::kWeapon);
-      if (GasLog()) REXLOG_INFO("[gas] {} breathes {}/{}: {:.2f}", who, m.owner, m.id, gas::g_rules.poison * 0.5f);
       break;
     }
   }
@@ -17112,7 +17086,6 @@ void GasFlames(PPCContext& ctx, uint8_t* base) {
       if (who != m.owner && !SimsEnemies(ctx, base, ctx.r1.u32 - 0x400, PdGeminiChr(base, m.owner), PdGeminiChr(base, who))) continue;
       const float damage = gas::g_rules.burn * 0.5f * m.strength;
       PdRiposteHurt(ctx, base, who, damage, m.owner, gas::kWeapon);
-      if (GasLog()) REXLOG_INFO("[gas] {} is in the flames of {}/{}: {:.2f}", who, m.owner, m.id, damage);
       break;
     }
   }
@@ -17136,7 +17109,6 @@ void GasBurns(PPCContext& ctx, uint8_t* base, pd::gas::Mine& m) {
       if (who != m.owner && !SimsEnemies(ctx, base, ctx.r1.u32 - 0x400, PdGeminiChr(base, m.owner), PdGeminiChr(base, who))) break;
       const float damage = gas::FireDamage(m, chest);
       PdRiposteHurt(ctx, base, who, damage, m.owner, gas::kWeapon);
-      if (GasLog()) REXLOG_INFO("[gas] {} burns in {}/{}: {:.2f}", who, m.owner, m.id, damage);
       break;
     }
   }
@@ -17197,22 +17169,6 @@ void GasFlares(PPCContext& ctx, uint8_t* base, float dt60) {
   std::erase_if(gas::g_flares, [](const gas::Flare& f) { return gas::Out(f); });
 }
 
-// TEMP_GAS: how long frames take, every 2 seconds while there is gas.
-void GasLogFrames() {
-  using Clock = std::chrono::steady_clock;
-  static Clock::time_point last = Clock::now();
-  static float total = 0.0f, slowest = 0.0f;
-  static int frames = 0;
-  const Clock::time_point now = Clock::now();
-  const float ms = std::chrono::duration<float, std::milli>(now - std::exchange(last, now)).count();
-  total += ms, slowest = std::max(slowest, ms), ++frames;
-  if (total < 2000.0f) return;
-  size_t clouds = 0;
-  for (const pd::gas::Mine& m : pd::gas::g_mines) clouds += pd::gas::Grown(m) > 0.0f;
-  REXLOG_INFO("[gas] frames: {:.1f} ms on average, {:.1f} the slowest, {} clouds", total / float(frames), slowest, clouds);
-  total = slowest = 0.0f, frames = 0;
-}
-
 // The shots of our own weapons that aren't the game's bullets: what flies or burns, of the fighters this PC runs,
 // lights the gas it is in.
 void GasNoteFlying(const uint8_t* base) {
@@ -17260,27 +17216,6 @@ void GasBotsIgnite(PPCContext& ctx, uint8_t* base, float dt60) {
   }
 }
 
-// TEMP_GAS: pd_temp_gas_at "x,y,z": a mine of this PC's player sticks there ("me1", "me2".. = where this PC's player is).
-void GasTestMine(PPCContext& ctx, uint8_t* base) {
-  static std::string last;
-  const std::string text = REXCVAR_GET(pd_temp_gas_at);
-  if (text == std::exchange(last, text) || text.empty()) return;
-  pd::gas::Message m;
-  if (text.rfind("me", 0) == 0) {
-    bool there = false;
-    m.at = GasBody(base, 0, &there);
-    if (!there) return;
-  } else if (std::sscanf(text.c_str(), "%f,%f,%f", &m.at.x, &m.at.y, &m.at.z) != 3) {
-    return;
-  }
-  m.kind = pd::gas::kThrown;
-  m.owner = PdGeminiName(base, 0);
-  PdGasSend(ctx, base, m);
-  m.id = uint16_t(pd::gas::g_next_message - 1);
-  m.kind = pd::gas::kStuck;
-  m.speed = {0.0f, 1.0f, 0.0f};
-  PdGasSend(ctx, base, m);
-}
 }  // namespace
 
 void PdGasOnPacket(const pd::netmsg::Packet& p) {
@@ -17318,7 +17253,6 @@ void PdGasTick(PPCContext& ctx, uint8_t* base) {
   if (frame < last_frame) gas::Reset();  // a new level
   last_frame = frame;
   if (GuestU32(base, kGVarsMpRunning) == 0) return;
-  if (GasLog()) GasLogFrames();  // TEMP_GAS
   const float dt60 = pd::phantom::g_dt60;
   gas::g_trigger.wait60 = std::max(0.0f, gas::g_trigger.wait60 - dt60);
   for (gas::Lit& l : gas::g_shots_lit) l.age60 += dt60;
@@ -17327,7 +17261,6 @@ void PdGasTick(PPCContext& ctx, uint8_t* base) {
     // Gone, its owner left the match, or it fell out of the world.
     return gas::Gone(m) || PdGeminiNumber(base, m.owner) < 0 || (!m.stuck && m.age60 > 900);
   });
-  GasTestMine(ctx, base);  // TEMP_GAS
 
   // This PC's player throws a mine.
   if (std::exchange(gas::g_trigger.order, false) && PdPhantomAlive(base, 0)) {
@@ -17380,15 +17313,9 @@ void PdGasTick(PPCContext& ctx, uint8_t* base) {
     for (int i = 0; i < due && int(m.puffs.size()) < gas::kPuffs; ++i) m.puffs.push_back(gas::MakePuff(m, int(m.puffs.size()), wall));
     const bool closed = gas::Grown(m) <= 0.0f;
     m.stuck60 += dt60;
-    if (REXCVAR_GET(pd_temp_gas_hold)) m.stuck60 = std::min(m.stuck60, gas::EndsAt60());  // TEMP_GAS
     if (m.thin60 >= 0.0f) m.thin60 += dt60;
     if (closed && gas::Grown(m) > 0.0f) {
       PdPlaySoundAt(ctx, base, gas::kSoundOpen, PulsarGuest(m.at));
-      if (GasLog()) {
-        float farthest = 0.0f, smallest = 1.0e6f;
-        for (const gas::Puff& p : m.puffs) farthest = std::max(farthest, rico::Length(p.way.back() - m.at)), smallest = std::min(smallest, p.size);
-        REXLOG_INFO("[gas] {}/{} opens: {} puffs, the farthest {:.0f} away, the smallest {:.0f}", m.owner, m.id, m.puffs.size(), farthest, smallest);
-      }
     }
   }
   poison60 += dt60;
@@ -17506,45 +17433,6 @@ uint32_t GasDrawFlare(PPCContext& ctx, uint8_t* base, uint32_t gdl, const pd::ga
   return gdl;
 }
 }  // namespace
-
-// TEMP_GAS: the gun's two ammos and its state whenever one changes; and (pd_temp_gas_joints) its joints while
-// it does something (a reload, a change of function), in the axes of joint 33: place / x axis / z axis.
-void GasLogGun(PPCContext& ctx, uint8_t* base, uint32_t player) {
-  namespace pl = pd::player;
-  const uint32_t hand = player + pd::custom::kPlayerHands, model = hand + pd::custom::kHandGunModel;
-  const uint32_t state = pl::LoadU32(base, hand + pd::custom::kHandState);
-  static std::string last;
-  const std::string now = fmt::format("function {}, state {}, mines {} + {}, rounds {} + {}", base[hand + 3] & 1, state,
-                                      int32_t(pl::LoadU32(base, hand + pd::gas::kHandMines)), pl::LoadU32(base, player + pd::psg::kPlayerAmmoHeld + pd::gas::kAmmoType * 4),
-                                      int32_t(pl::LoadU32(base, hand + pd::gas::kHandRounds)), pl::LoadU32(base, player + pd::psg::kPlayerAmmoHeld + pd::gas::kPistolAmmo * 4));
-  const bool changed = now != last;
-  if (changed) REXLOG_INFO("[gas] gun: {}", last = now);
-  if (!changed && (!REXCVAR_GET(pd_temp_gas_joints) || state == 0)) return;
-  const uint32_t def = pl::LoadU32(base, model + 8), matrices = GuestU32(base, hand + 912);
-  if (!pd::chr::Plausible(def) || !matrices) return;
-  const int count = pl::LoadS16(base, def + 14);
-  constexpr uint32_t kBody = 33;
-  if (count <= int(kBody)) return;
-  rico::Vec axes[4];
-  for (uint32_t r = 0; r < 4; ++r) axes[r] = RicoLoadVec(base, matrices + kBody * 64 + r * 16);
-  const auto in_body = [&](rico::Vec v) {
-    return rico::Vec{rico::Dot(v, axes[0]) / rico::Dot(axes[0], axes[0]), rico::Dot(v, axes[1]) / rico::Dot(axes[1], axes[1]), rico::Dot(v, axes[2]) / rico::Dot(axes[2], axes[2])};
-  };
-  if (changed) {  // the eye in the gun's own coordinates, for the model's pictures
-    const rico::Vec eye = in_body(axes[3] * -1.0f) * 0.1f, ahead = in_body({0.0f, 0.0f, -1.0f}), up = in_body({0.0f, 1.0f, 0.0f});
-    REXLOG_INFO("[gas] eye {:.1f} {:.1f} {:.1f} ahead {:.4f} {:.4f} {:.4f} up {:.4f} {:.4f} {:.4f}", eye.x, eye.y - 3.1f, eye.z + 29.2f, ahead.x, ahead.y, ahead.z, up.x, up.y, up.z);
-  }
-  if (!REXCVAR_GET(pd_temp_gas_joints) || state == 0) return;
-  std::string text;
-  for (int j = 0; j < count; ++j) {
-    const auto row = [&](uint32_t r) { return RicoLoadVec(base, matrices + uint32_t(j) * 64 + r * 16); };
-    const rico::Vec at = in_body(row(3) - axes[3]), x = in_body(row(0)), z = in_body(row(2));
-    text += fmt::format(" {}:{:.0f},{:.0f},{:.0f}/{:.2f},{:.2f},{:.2f}/{:.2f},{:.2f},{:.2f}", j, at.x, at.y, at.z, x.x, x.y, x.z, z.x, z.y, z.z);
-  }
-  std::string parts;
-  for (uint32_t part = 0x28; part <= 0x2D; ++part) parts += PsgPartShown(ctx, base, player, part) ? '1' : '0';
-  REXLOG_INFO("[gas] joints state {} parts {}{}", state, parts, text);
-}
 
 // The gun, before it is drawn, while its matrices are good (as HydraNoteGun): the gas in its canister, as high as
 // mines are left, turning slowly.
@@ -17671,12 +17559,8 @@ uint32_t PdGasRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   if (!player) return gdl;
   // Only for this PC's own player. The game may come here for others too, and what is kept from one frame to the
   // next (the haze below) must not be mixed up between them.
-  if (player != pd::player::Player(base, 0)) {
-    if (static bool said = false; GasLog() && !std::exchange(said, true)) REXLOG_INFO("[gas] drawn for another player too: left out");  // TEMP_GAS
-    return gdl;
-  }
+  if (player != pd::player::Player(base, 0)) return gdl;
   const bool held = base[player + pd::custom::kPlayerWeapon] == gas::kWeapon;
-  if (held && GasLog()) GasLogGun(ctx, base, player);  // TEMP_GAS
   if (held) GasPoseGun(ctx, base, player);
   if (!held && gas::g_mines.empty() && gas::g_shots_lit.empty() && gas::g_flares.empty()) return gdl;
   const DartTextures lights = DartTexturesFor(base);
@@ -18209,82 +18093,6 @@ void PdAutopilotTick(PPCContext& ctx, uint8_t* base) {
   }
 }
 
-// ---- TEMP_PROBE: checks for the next weapons (pd_weapon_probes.h) ------------------------------
-REXCVAR_DEFINE_STRING(pd_temp_cloud, "", "PerfectDark", "TEMP_PROBE: a cloud that hides, x,y,z,radius");
-REXCVAR_DEFINE_BOOL(pd_temp_misfire, false, "PerfectDark", "TEMP_PROBE: this player's gun fires by itself");
-REXCVAR_DEFINE_BOOL(pd_temp_botjam, false, "PerfectDark", "TEMP_PROBE: simulants can't fire");
-REXCVAR_DEFINE_STRING(pd_temp_hijack, "", "PerfectDark", "TEMP_PROBE: who gets every thrown Laptop sentry");
-
-// chr_has_los_to_chr with its answer ready (0x821184E8; r31 = who looks, r29 = at whom, r27 = seen):
-// asked for each name tag, and by the simulants.
-void PdProbeSees(const uint8_t* base, uint32_t viewer, uint32_t target, uint32_t& seen) {
-  namespace pl = pd::player;
-  pd::probes::Cloud cloud;
-  if (!seen || !pd::probes::ParseCloud(REXCVAR_GET(pd_temp_cloud), &cloud)) return;
-  const uint32_t from = pd::chr::PropOfChr(base, viewer), to = pd::chr::PropOfChr(base, target);
-  if (!from || !to) return;
-  if (!pd::probes::Hides(cloud, pl::LoadVec(base, from + pl::kPropPos), pl::LoadVec(base, to + pl::kPropPos))) return;
-  seen = 0;
-  static uint32_t player_hidden = 0, sim_hidden = 0;
-  uint32_t& count = pd::chr::IsBot(base, viewer) ? sim_hidden : player_hidden;
-  if (count++ % 120 == 0) {
-    REXLOG_INFO("[probe] cloud: {} doesn't see {} (players {}, simulants {} times)", PdPhantomNumberOfChr(base, viewer),
-                PdPhantomNumberOfChr(base, target), player_hidden, sim_hidden);
-  }
-}
-
-// The trigger as the input step hands it to the gun: pressed a tenth of each half second.
-uint32_t PdProbeTrigger(const uint8_t* base, uint32_t trigger) {
-  if (!REXCVAR_GET(pd_temp_misfire)) return trigger;
-  return pd::player::LoadU32(base, pd::player::kLevelFrames) % 30 < 6 ? 1 : 0;
-}
-
-// bot_tick_unpaused's call to chr_set_hand_firing (0x820C88A8; r3 = the simulant, r5 = firing).
-// Counted, so that a run shows the same simulant firing without the jam: PdProbeTick logs the two.
-static uint32_t g_probe_bot_wanted = 0, g_probe_bot_fired = 0;
-void PdProbeBotFiring(const uint8_t* base, uint32_t chr, uint32_t& firing) {
-  if (!firing) return;
-  ++g_probe_bot_wanted;
-  if (REXCVAR_GET(pd_temp_botjam)) firing = 0;
-  else ++g_probe_bot_fired;
-}
-
-// Once a frame: the hijack, and once a second a line about every sentry.
-void PdProbeTick(uint8_t* base) {
-  namespace pl = pd::player;
-  namespace pb = pd::probes;
-  namespace dr = pd::drone;
-  const std::string thief = REXCVAR_GET(pd_temp_hijack);
-  const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
-  if (frame % 60 == 0) {
-    const uint32_t me = pl::Player(base, 0);
-    REXLOG_INFO("[probe] own health {:.2f} dead {}", pl::LoadF32(base, me + pd::gemini::kPlayerHealth),
-                pl::LoadU32(base, me + kPlayerIsDead));
-  }
-  if (frame % 60 == 0 && pd::chr::Bot(base, 0)) {
-    REXLOG_INFO("[probe] simulants, last second: wanted to fire {} times, fired {}", std::exchange(g_probe_bot_wanted, 0),
-                std::exchange(g_probe_bot_fired, 0));
-  }
-  uint32_t prop = pl::LoadU32(base, dr::kPropList);
-  for (int i = 0; prop && i < 4000; ++i, prop = pl::LoadU32(base, prop + dr::kPropNext)) {
-    const uint32_t obj = base[prop] == dr::kPropTypeObj ? pl::LoadU32(base, prop + 4) : 0;
-    if (!obj || base[obj + dr::kObjType] != dr::kObjTypeAutogun || dr::IsDrone(base, obj)) continue;
-    if (!(pl::LoadU32(base, obj + dr::kObjFlags) & dr::kFlagThrownLaptop)) continue;
-    if (!thief.empty()) {
-      const int n = PdGeminiNumber(base, thief);
-      const uint32_t chr = PdGeminiChr(base, thief);
-      if (n >= 0 && n < 8 && chr && dr::OwnerSlot(base, obj) != n) {
-        pb::GiveSentry(base, obj, n, chr);
-        REXLOG_INFO("[probe] hijack: sentry {:08X} is now {}'s (number {} here)", obj, thief, n);
-      }
-    }
-    if (frame % 60 == 0) {
-      REXLOG_INFO("[probe] sentry {:08X}: owner {} copy {} ammo {} target {:08X} firing {}", obj, dr::OwnerSlot(base, obj),
-                  base[obj + pb::kObjCopy] >> 7, base[obj + pb::kGunAmmo], pl::LoadU32(base, obj + pb::kGunTarget), base[obj + 94]);
-    }
-  }
-}
-
 void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   namespace pl = pd::player;
   const uint32_t player = pl::Player(base, 0);
@@ -18311,7 +18119,6 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   PdGasTick(ctx, base);           // the gas weapon: mines, clouds, fire
   PdAutopilotTick(ctx, base);     // the autopilot (test pipe only)
   PdRecorderTick(ctx, base);      // the flight recorder (`auto record` only)
-  PdProbeTick(base);              // TEMP_PROBE
 
   if (pl::g_track_frames > 0) {
     const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);

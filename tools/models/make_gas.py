@@ -1,4 +1,4 @@
-# The gas weapon (weapon 0x39, src/pd_gas.h): its textures and its model.
+# The Toxious N5, the gas weapon (weapon 0x39, src/pd_gas.h): its textures and its model.
 #
 #   python make_gas.py <work dir> [--blender <blender.exe>] [--quick] [--no-bake] [--install <override dir>]
 #
@@ -6,10 +6,10 @@
 # model that is already in <work dir>.)
 #
 #      slot    what                                                          format and size like
-#      0xDA6   a puff of gas: white, the game code gives it its green         0x000A (the Laser's glow)
-#      0xDA7   the mine's skin (pd_gas.h MineShape: its rows run up the mine) 0x000A
+#      0xF83   a puff of gas: white, the game code gives it its green         0x000A (the Laser's glow)
+#      0xF84   the mine's skin (pd_gas.h MineShape: its rows run up the mine) 0x000A
 #      0xD9D   the gun                                                        0x15C9 (the Shotgun's)
-#      0xDA9-0xDB6, 0xD32-0xD3C   green fire: every second one of the game's 50 pictures of an explosion
+#      0xF85-0xF92, 0xD32-0xD3C   green fire: every second one of the game's 50 pictures of an explosion
 #              (0xE1F-0xE50) with its colours turned (green_fire), as make_phantom.py's cyan one
 #
 # blender/gas_model.py makes the gun; glb2xbla.py turns it into files 0x2BC-0x2BF on the SuperDragon's skeletons
@@ -108,7 +108,7 @@ def green_fire(source, target):
 
 
 def fire_slot(i):
-    return 0xDA9 + i if i < 14 else 0xD32 + i - 14      # as pd_gas.h FireSlot
+    return 0xF85 + i if i < 14 else 0xD32 + i - 14      # as pd_gas.h FireSlot
 
 
 def make_fire(work, out):
@@ -125,7 +125,7 @@ def make_fire(work, out):
 
 
 def make_effects(work, out):
-    for slot, image in ((0xDA6, puff(5, 0.45, 0.30)), (0xDA7, mine_skin())):
+    for slot, image in ((0xF83, puff(5, 0.45, 0.30)), (0xF84, mine_skin())):
         png = os.path.join(work, f'gas_{slot:04X}.png')
         shredder.save(png, image)
         shredder.pack(slot, png, 0x000A, out)
