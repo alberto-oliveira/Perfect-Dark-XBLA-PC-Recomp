@@ -15,6 +15,7 @@ cvar pd_gas_radius 250
 cvar pd_gas_poison 0
 cvar pd_gas_fire 0.5
 cvar pd_gas_fire_edge 0.25
+cvar pd_gas_burns 0        # only the burst (gas-flames has the fire that burns on)
 cvar pd_gas_opens 0.2
 cvar pd_gas_grows 0.4
 waitplayers {players} 120

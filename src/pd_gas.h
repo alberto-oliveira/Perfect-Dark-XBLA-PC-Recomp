@@ -3,8 +3,9 @@
 //   - 1st function, the gas mine: it flies in an arc, sticks to the first surface it hits (floor, wall,
 //     ceiling), and a moment later fills the place with green gas. Nobody sees through the gas: no name
 //     tags, no reaction of the crosshair, and simulants lose their target. It poisons its owner's enemies.
-//   - 2nd function, the igniter: a weak bullet. Gas that is hit burns up at once, and hurts everybody in it
-//     but its owner's teammates (the owner too). By default any other shot or explosion lights it as well.
+//   - 2nd function, the igniter: a flare that hurts little. Gas that it touches goes up in green fire, and the
+//     place then burns on for some seconds. The fire hurts everybody in it but its owner's teammates (the owner
+//     too). By default any other shot or explosion lights the gas as well.
 //
 // The SuperDragon's body (its skeleton, animations and BOTH its supplies and reloads) on the DY357's rules:
 // the mines take the grenade launcher's ammo slot and reload, the igniter the rifle's magazine. The mine's
@@ -67,9 +68,11 @@ struct Rules {
   float poison = 1.0f;       // damage a second inside (full health = 8)
   int near_to = 150;           // gas hides nobody who is this near, units
   int lights = kAnyShot;     // Lights
-  float fire = 6.0f;         // the fire's damage in the middle of the cloud
-  float fire_edge = 3.0f;    // and at its edge
-  int most = 2;              // clouds one player has out; one more and the oldest thins out
+  float fire = 4.0f;         // the damage of the fire's burst in the middle of the cloud
+  float fire_edge = 2.0f;    // and at its edge
+  float burns = 5.0f;        // the place burns on this long after the burst, seconds
+  float burn = 3.0f;         // and hurts this much a second
+  int most = 1;              // clouds one player has out; one more and the oldest thins out
   float shot = 0.5f;         // the igniter's own damage
   int speed = 1400;          // how fast a mine is thrown, units a second
   float wait = 0.8f;         // between two mines, seconds
@@ -83,11 +86,11 @@ struct Rules {
 template <typename R, typename F>
 inline void EachValue(R& r, F f) {
   f(r.radius, 1), f(r.opens, 100), f(r.grows, 100), f(r.lasts, 100), f(r.thins, 100), f(r.poison, 100), f(r.near_to, 1);
-  f(r.lights, 1), f(r.fire, 100), f(r.fire_edge, 100), f(r.most, 1), f(r.shot, 100), f(r.speed, 1), f(r.wait, 100);
+  f(r.lights, 1), f(r.fire, 100), f(r.fire_edge, 100), f(r.burns, 100), f(r.burn, 100), f(r.most, 1), f(r.shot, 100), f(r.speed, 1), f(r.wait, 100);
   f(r.clip, 1), f(r.carry_most, 1), f(r.pickup_mines, 1), f(r.rounds, 1);
 }
 constexpr uint32_t kBlobKey = 0x4741534D;  // "GASM"
-constexpr uint8_t kBlobVersion = 1;
+constexpr uint8_t kBlobVersion = 2;
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
   std::vector<uint8_t> blob{kBlobVersion};
   EachValue(r, [&](const auto& v, int parts) {
@@ -123,6 +126,7 @@ constexpr uint32_t kFuncFire = 0x0C;       // its fire animation's script
 constexpr uint32_t kFuncDamage = 0x1C;     // f32
 constexpr uint32_t kAmmoClip = 0x08;       // s16
 constexpr uint32_t kHandMines = 544, kHandRounds = 548;  // hand: s32 loaded rounds of each ammo
+constexpr uint32_t kFuncSound = 0x3A;      // u16: its shot's sound
 constexpr uint32_t kFalcon = 2;
 inline uint32_t g_func_mine = 0, g_func_igniter = 0, g_ammo_rounds = 0;
 
@@ -150,6 +154,7 @@ inline void Install(uint8_t* base, uint32_t weapons_table, uint32_t entry, Alloc
   };
   g_func_mine = copy(kDefPrimary, kTextMine, 0, grenade, 0.0f);
   g_func_igniter = copy(kDefSecondary, kTextIgniter, 1, burst, g_rules.shot);
+  if (g_func_igniter) pl::StoreS16(base, g_func_igniter + kFuncSound, 0);  // the flare has a sound of ours (kSoundFlare)
   // The SuperDragon's first function is the rifle, ours the launcher: its two change scripts swap places.
   pl::StoreU32(base, def + kDefToSecond, pl::LoadU32(base, dragon + kDefToFirst));
   pl::StoreU32(base, def + kDefToFirst, pl::LoadU32(base, dragon + kDefToSecond));
@@ -194,7 +199,7 @@ inline void InstallBlast(uint8_t* base) {
 }
 
 // ---- The mine and its cloud -------------------------------------------------------------------------
-constexpr float kBody = 7.0f;        // half its thickness: it stops this far from a surface
+constexpr float kBody = 4.0f;        // half its thickness: it stops this far from a surface
 constexpr float kGravity = 1000.0f;  // units a second, each second
 constexpr int kPuffs = 44;
 constexpr int kTurns = 5;            // a puff's way has at most this many straight parts
@@ -258,7 +263,7 @@ inline float Thick(const Mine& m) {
   if (m.thin60 >= 0.0f) thin60 = std::max(thin60, m.thin60);
   return std::clamp(1.0f - thin60 / std::max(1.0f, g_rules.thins * 60.0f), 0.0f, 1.0f);
 }
-inline bool Gone(const Mine& m) { return m.lit60 >= 0.0f ? m.lit60 > kBurn60 + kSpread60 : m.stuck && Thick(m) <= 0.0f; }
+inline bool Gone(const Mine& m) { return m.lit60 >= 0.0f ? m.lit60 > kBurn60 + kSpread60 + g_rules.burns * 60.0f : m.stuck && Thick(m) <= 0.0f; }
 // Is there gas that hides, poisons and burns?
 inline bool Gassy(const Mine& m) { return m.stuck && m.lit60 < 0.0f && Grown(m) > 0.02f && Thick(m) > 0.25f; }
 
@@ -343,6 +348,17 @@ inline bool Inside(const Mine& m, Vec at) {
   const float grown = Grown(m);
   for (const Puff& p : m.puffs) {
     if (ricochet::Length(PuffAt(p, grown) - at) < PuffSize(p, grown) * 0.85f) return true;
+  }
+  return false;
+}
+// Is `at` in the flames that burn on after the burst?
+inline bool InFlames(const Mine& m, Vec at) {
+  if (m.lit60 < 0.0f) return false;
+  const float grown = Grown(m);
+  for (const Puff& p : m.puffs) {
+    const float since = m.lit60 - p.burns60;
+    if (since < kBurn60 || since > kBurn60 + g_rules.burns * 60.0f) continue;
+    if (ricochet::Length(PuffAt(p, grown) - at) < PuffSize(p, grown) * 0.75f) return true;
   }
   return false;
 }
@@ -441,6 +457,7 @@ enum Kind : uint8_t {
   kHot = 4,     // a shot or a blast of `who` went through its gas at `at`: the owner's PC lights it
   kLit = 5,     // it burns, from `at`
   kThins = 6,   // its owner has too many out: it thins out
+  kFlare = 7,   // no mine's: `owner` fired the Igniter from `at` to `speed`; `id` 1: it ends on somebody
 };
 struct Message {
   Kind kind = kThrown;
@@ -461,7 +478,7 @@ inline std::vector<uint8_t> Encode(const Message& m) {
 }
 inline bool Decode(const std::vector<uint8_t>& in, Message* m) {
   constexpr size_t kNames = 1 + 3 * 2 + 6 * 4;
-  if (in.size() < kNames + 3 || in[0] < kThrown || in[0] > kThins) return false;
+  if (in.size() < kNames + 3 || in[0] < kThrown || in[0] > kFlare) return false;
   m->kind = Kind(in[0]);
   size_t at = 1;
   for (uint16_t* v : {&m->id, &m->age60, &m->number}) *v = uint16_t(in[at] << 8 | in[at + 1]), at += 2;
@@ -483,6 +500,28 @@ struct Shot {
   bool igniter = false;
 };
 inline std::vector<Shot> g_shots;
+
+// The Igniter's flares, everyone's: the bullet hurts at once, the flare is seen and lights the gas it touches. One
+// that ends on a surface burns there a moment longer, and lights gas that comes to it.
+struct Flare {
+  std::string owner;
+  Vec from{}, to{};
+  Vec off{};             // it is drawn this far from its line at first: it leaves the gun, not the eye
+  bool on_body = false;  // it ended on somebody, and goes out there
+  float gone = 0.0f;     // how far it has flown, units
+  float age60 = 0.0f, rest60 = 0.0f;  // since it was fired; since it landed
+};
+constexpr float kFlareSpeed60 = 115.0f;  // units each 1/60 s
+constexpr float kFlareRest60 = 100.0f;
+constexpr float kFlareSmoke60 = 45.0f;   // its smoke stays in the air so long
+inline std::vector<Flare> g_flares;
+inline std::vector<Shot> g_flares_due;   // fired here since the last tick
+inline float Way(const Flare& f) { return ricochet::Length(f.to - f.from); }
+inline Vec FlareAt(const Flare& f, float gone) {
+  const float way = std::max(1.0f, Way(f));
+  return f.from + (f.to - f.from) * (std::clamp(gone, 0.0f, way) / way);
+}
+inline bool Out(const Flare& f) { return f.rest60 > (f.on_body ? kFlareSmoke60 : kFlareRest60); }
 struct Boom {
   Vec at{};
   float radius = 0.0f;
@@ -493,34 +532,67 @@ inline bool BlastLights() { return g_rules.lights != kOwnOnly; }
 
 // ---- How it looks ----------------------------------------------------------------------------------------
 constexpr uint32_t kTexGun = 0xD9D, kTexPuff = 0xDA6, kTexMine = 0xDA7, kTexFire = 0xDA8;  // tools/models/make_gas.py
-constexpr uint32_t kGreen = 0x86D93A, kLamp = 0x7CFF3C;
-// The gun's canister (tools/models/blender/gas_model.py): its glass goes from kCanLow to kCanHigh, in the mesh's
-// units. Joint 40 is the launcher's magazine; part 0x2B shows it, 0x29 the one in the hand during a reload. The gas
-// in it is on joint 41, that of the canister in the hand: ours to move until the hand has one.
+
+// Green fire: every second one of the game's 50 pictures of an explosion, turned green (make_gas.py), in slots that
+// nothing else uses: 0xDA9-0xDB6 and 0xD32-0xD3C. See pd_phantom.h, "Cyan fire", for how the game is given them.
+constexpr uint32_t kFireFrames = 25;
+constexpr uint32_t FireSlot(uint32_t i) { return i < 14 ? 0xDA9 + i : 0xD32 + (i - 14); }
+constexpr uint32_t FireDonor(uint32_t i) { return 0xE1F + i * 2; }
+// Our own flames need see-through pictures, which those are not: three of them (young, full, dying) cut out.
+constexpr uint32_t kFlames = 3, kTexFlame = 0xD3D;
+inline uint32_t g_fire_table = 0;  // guest address of the table for the game's explosions (0: not installed)
+template <class Alloc>
+inline bool InstallFire(uint8_t* base, bool have_slots, Alloc alloc) {
+  if (!have_slots) return false;
+  if (!g_fire_table) g_fire_table = alloc(kFireFrames * 2 * 8);
+  if (!g_fire_table) return false;
+  for (uint32_t i = 0; i < kFireFrames * 4; ++i) pl::StoreU32(base, g_fire_table + i * 4, FireSlot(i / 4));
+  return true;
+}
+
+constexpr uint32_t kGreen = 0x55982C, kLamp = 0x7CFF3C;
+// The gun (tools/models/blender/gas_model.py, in the mesh's units). The canister lies along it: its glass goes from
+// kCanLow to kCanHigh. Joint 40 is the launcher's magazine, the bar with the canister; part 0x2B shows it, 0x29 the
+// one in the hand during a reload. The gas in it is on joint 41, that of the canister in the hand: ours to move
+// until the hand has one. The Igniter's magazine is on joint 39. The one the hand brings (joint 42, part 0x28) has no
+// shape of its own: joint 39 goes where it is, and joint 42 moves the mine in the launcher.
 constexpr uint32_t kCanJoint = 40, kGasJoint = 41, kCanPart = 0x2B, kSpareCanPart = 0x29;
-constexpr float kCanLow = -8.6f, kCanHigh = 1.6f, kCanAxis = 56.7f;
-constexpr Vec kCanOrigin{0.0f, -1.567f, 55.248f};
+constexpr uint32_t kBodyJoint = 33, kMagJoint = 39, kMineJoint = 42, kSpareMagPart = 0x28;
+constexpr float kCanLow = 60.3f, kCanHigh = 69.6f;
+constexpr Vec kCanAxis{0.9f, 1.9f, 0.0f};             // the axis's x and y
+constexpr Vec kCanOrigin{0.0f, -1.567f, 55.248f};     // where joint 40 rests
+constexpr Vec kBodyOrigin{0.0f, -3.092f, 29.182f};    // and joint 33
+constexpr Vec kMinePlace{0.4f, 1.2f, 79.2f};          // the vent of the mine in the launcher
+constexpr float kMineRises60 = 22.0f;                 // the next mine comes up out of the drum in this time
+constexpr float kMineDeep = 5.2f;                     // from so far below
 constexpr float kPuffAlpha = 0.62f, kHazeAlpha = 0.55f;
 // Sounds of the game's.
-constexpr uint16_t kSoundThrow = 0x80A9;  // a throw
+constexpr uint16_t kSoundThrow = 0x8073;  // a grenade launcher
+constexpr uint16_t kSoundFlare = 0x8053;  // a rocket launcher, played higher
+constexpr float kPitchFlare = 1.7f;
+constexpr float kPitchBurns = 0.55f;      // the gas's hiss, lower: the place burns on
 constexpr uint16_t kSoundStick = 0x005C;  // cloak off: a short click
 constexpr uint16_t kSoundOpen = 0x0037;   // the gas of the G5 Building
 constexpr uint16_t kSoundFire = 0x0001;   // a rocket leaving
 
 // The mine on the lathe: along its axis, its radius, its row in the skin. A flat foot, a body with a slanted
 // edge, and the window, which rises as it opens.
+constexpr float kMineSize = 0.6f;
 inline std::vector<std::array<float, 3>> MineShape(float open) {
   const float up = 2.5f * open;
-  return {{-1.0f, 11.0f, 0.02f}, {1.5f, 12.0f, 0.12f}, {4.5f, 12.0f, 0.30f}, {6.5f, 9.0f, 0.48f}, {6.5f, 6.5f, 0.55f},
+  std::vector<std::array<float, 3>> rings{{-1.0f, 11.0f, 0.02f}, {1.5f, 12.0f, 0.12f}, {4.5f, 12.0f, 0.30f}, {6.5f, 9.0f, 0.48f}, {6.5f, 6.5f, 0.55f},
           {6.5f, 6.0f, 0.60f}, {8.0f + up, 6.0f, 0.78f}, {9.5f + up, 3.5f, 0.92f}, {9.8f + up, 0.0f, 1.0f}};
+  for (auto& ring : rings) ring[0] *= kMineSize, ring[1] *= kMineSize;
+  return rings;
 }
 
-struct Lit {  // the light at a gun that has just fired
+struct Lit {  // the smoke at a gun that has just fired: green after a mine, hot after a flare
   std::string owner;
-  Vec at{};
+  Vec at{}, dir{};
+  bool flare = false;
   float age60 = 0.0f;
 };
-constexpr float kLit60 = 9.0f;
+constexpr float kLit60 = 24.0f;
 inline std::vector<Lit> g_shots_lit;
 constexpr float kKick60 = 16.0f;
 inline float g_kick60 = 0.0f;  // of the gun in the hands, after a mine
@@ -530,6 +602,8 @@ inline void Reset() {
   g_shots.clear();
   g_booms.clear();
   g_shots_lit.clear();
+  g_flares.clear();
+  g_flares_due.clear();
   g_part60 = 0.0f;
   g_trigger = {};
   g_seen.clear();

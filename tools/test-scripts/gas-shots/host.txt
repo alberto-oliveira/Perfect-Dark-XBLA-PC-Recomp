@@ -10,6 +10,7 @@ cvar pd_gas_grows 0.2
 cvar pd_gas_poison 0
 cvar pd_gas_fire 0
 cvar pd_gas_fire_edge 0
+cvar pd_gas_burns 0        # only the burst (gas-flames has the fire that burns on)
 waitplayers {players} 120
 waitsignal ready {clients} 120
 wait 1000
@@ -235,18 +236,6 @@ wait 2500
 trig 0 255 300         # (respawns, if it killed the host)
 wait 2500
 tp -1250 -20 -1035 270
-give 0x18
-equip 0x18
-wait 1700
-cvar pd_temp_gas_at -900,-60,-1034.5
-wait 1200
-log gas-shots: Rocket Launcher
-trig 0 255 1000
-wait 2300
-wait 2500
-trig 0 255 300         # (respawns, if it killed the host)
-wait 2500
-tp -1250 -20 -1035 270
 give 0x4b
 equip 0x4b
 wait 1700
@@ -259,5 +248,19 @@ tp -1250 -20 -1035 90
 wait 300
 trig 0 255 200
 wait 2300
+wait 2500
+# Last: its blast kills the host
+tp -1250 -20 -1035 270
+give 0x18
+equip 0x18
+wait 1700
+cvar pd_temp_gas_at -900,-60,-1034.5
+wait 1200
+log gas-shots: Rocket Launcher
+trig 0 255 1000
+wait 2300
+wait 2500
+trig 0 255 300         # (respawns, if it killed the host)
+wait 2500
 signal done
 log gas-shots: END

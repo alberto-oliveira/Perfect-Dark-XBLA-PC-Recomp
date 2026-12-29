@@ -2238,7 +2238,7 @@ void RicoSparks(PPCContext& ctx, uint8_t* base, rico::Vec at, rico::Vec dir, ric
 
 // ---- The Shredder: its shots (pd_shredder.h) ---------------------------------------------
 
-int PdPlaySoundAt(PPCContext& ctx, uint8_t* base, uint16_t sound, const pd::player::Vec& at);
+int PdPlaySoundAt(PPCContext& ctx, uint8_t* base, uint16_t sound, const pd::player::Vec& at, float pitch = -1.0f);
 
 namespace {
 // Finds the next surface of `b`, which flies from `start` along b.dir: fills to_go, wall,
@@ -6610,6 +6610,8 @@ void PdPhantomWantFire(PPCContext& ctx, uint8_t* base) {
 // explosion `exp`: the Phantom's take our cyan frames (asked for again for each new one).
 uint32_t PdPhantomFireTable(PPCContext& ctx, uint8_t* base, uint32_t exp, uint32_t table) {
   namespace ph = pd::phantom;
+  // The gas's burst is green (pd_gas.h).
+  if (exp && pd::gas::g_fire_table && base[exp + ph::kExplosionType] == pd::gas::kBlastRow) return pd::gas::g_fire_table;
   if (!ph::g_fire_table || !PdPhantomOwnsExplosion(base, exp)) return table;
   // A new explosion: its slot (the game has 6, reused) wasn't drawn a moment ago.
   static std::map<uint32_t, uint32_t> last_drawn;  // explosion slot -> level frame
@@ -7282,6 +7284,12 @@ void PdCustomInstall(uint8_t* base) {
                    pd::fileoverride::Get().textures.count(pd::phantom::FireSlot(i));
     }
     const bool fire = pd::phantom::InstallFire(base, fire_slots, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
+    // The gas weapon's green fire (pd_gas.h): all of its slots, or none.
+    bool gas_slots = true;
+    for (uint32_t i = 0; i < pd::gas::kFlames; ++i) gas_slots = gas_slots && slots.count(pd::gas::kTexFlame + i);
+    for (uint32_t i = 0; i < pd::gas::kFireFrames; ++i) gas_slots = gas_slots && slots.count(pd::gas::FireSlot(i)) && pd::fileoverride::Get().textures.count(pd::gas::FireSlot(i));
+    pd::gas::InstallFire(base, gas_slots, [memory](uint32_t size) { return memory->SystemHeapAlloc(size); });
+    REXLOG_INFO("[gas] fire: {}", gas_slots ? "green" : "without its files");
     REXLOG_INFO("[phantom] explosions drawn {}", fire ? "in cyan fire (texture slots 0xD50-0xD83)" : "tinted (no cyan fire files)");
   }
   REXLOG_INFO("[phantom] functions: Haunt {:08X}, Exorcise {:08X}, Wraith Strike {:08X}", pd::phantom::g_func_haunt,
@@ -8190,7 +8198,7 @@ pd::player::Vec PdDroneAimPoint(const uint8_t* base, uint32_t chr);
 // (0); on the stack: pos at 84(r1), rooms at 100(r1), room at 108(r1); f1 volume and
 // f2-f4 distances -1 (the sound's own). On the thread's REAL context (sounds may reach
 // our hooks), its stack pointer moved under scratch memory. Returns the sound's id, or -1.
-int PdPlaySoundAt(PPCContext& ctx, uint8_t* base, uint16_t sound, const pd::player::Vec& at) {
+int PdPlaySoundAt(PPCContext& ctx, uint8_t* base, uint16_t sound, const pd::player::Vec& at, float pitch) {
   namespace pl = pd::player;
   if (!sound) return -1;
   const RicoScratch s(ctx);
@@ -8210,7 +8218,7 @@ int PdPlaySoundAt(PPCContext& ctx, uint8_t* base, uint16_t sound, const pd::play
   ctx.r8.u64 = 0;
   ctx.r9.u64 = 0;
   ctx.r10.u64 = 0;
-  ctx.f1.f64 = -1.0;
+  ctx.f1.f64 = double(pitch);
   ctx.f2.f64 = -1.0;
   ctx.f3.f64 = -1.0;
   ctx.f4.f64 = -1.0;
@@ -16675,9 +16683,11 @@ REXCVAR_DEFINE_DOUBLE(pd_gas_thins, 2.0, "PerfectDark", "Gas: the cloud needs th
 REXCVAR_DEFINE_DOUBLE(pd_gas_poison, 1.0, "PerfectDark", "Gas: the poison's damage a second (8 = full health)");
 REXCVAR_DEFINE_INT32(pd_gas_near, 150, "PerfectDark", "Gas: it hides nobody who is this near, units");
 REXCVAR_DEFINE_INT32(pd_gas_lights, 0, "PerfectDark", "Gas: what sets it on fire: 0 any shot or blast, 1 the Igniter and blasts, 2 only the Igniter");
-REXCVAR_DEFINE_DOUBLE(pd_gas_fire, 6.0, "PerfectDark", "Gas: the fire's damage in the middle of the cloud (8 = full health)");
-REXCVAR_DEFINE_DOUBLE(pd_gas_fire_edge, 3.0, "PerfectDark", "Gas: the fire's damage at the edge of the cloud");
-REXCVAR_DEFINE_INT32(pd_gas_most, 2, "PerfectDark", "Gas: the most clouds one player has out; one more and the oldest thins out");
+REXCVAR_DEFINE_DOUBLE(pd_gas_fire, 4.0, "PerfectDark", "Gas: the damage of the fire's burst in the middle of the cloud (8 = full health)");
+REXCVAR_DEFINE_DOUBLE(pd_gas_fire_edge, 2.0, "PerfectDark", "Gas: the damage of the fire's burst at the edge of the cloud");
+REXCVAR_DEFINE_DOUBLE(pd_gas_burns, 5.0, "PerfectDark", "Gas: the place burns on this long after the burst, seconds");
+REXCVAR_DEFINE_DOUBLE(pd_gas_burn, 3.0, "PerfectDark", "Gas: the damage a second of the fire that burns on (8 = full health)");
+REXCVAR_DEFINE_INT32(pd_gas_most, 1, "PerfectDark", "Gas: the most mines one player has out at once; one more and the oldest thins out");
 REXCVAR_DEFINE_DOUBLE(pd_gas_shot, 0.5, "PerfectDark", "Gas: the Igniter's own damage (8 = full health)");
 REXCVAR_DEFINE_INT32(pd_gas_speed, 1400, "PerfectDark", "Gas: how fast a mine is thrown, units a second");
 REXCVAR_DEFINE_DOUBLE(pd_gas_wait, 0.8, "PerfectDark", "Gas: the time between two mines, seconds");
@@ -16708,6 +16718,8 @@ pd::gas::Rules PdGasOwnRules() {
   r.lights = std::clamp(REXCVAR_GET(pd_gas_lights), 0, 2);
   r.fire = float(std::clamp(REXCVAR_GET(pd_gas_fire), 0.0, 100.0));
   r.fire_edge = float(std::clamp(REXCVAR_GET(pd_gas_fire_edge), 0.0, 100.0));
+  r.burns = float(std::clamp(REXCVAR_GET(pd_gas_burns), 0.0, 60.0));
+  r.burn = float(std::clamp(REXCVAR_GET(pd_gas_burn), 0.0, 100.0));
   r.most = std::clamp(REXCVAR_GET(pd_gas_most), 1, 6);
   r.shot = float(std::clamp(REXCVAR_GET(pd_gas_shot), 0.0, 100.0));
   r.speed = std::clamp(REXCVAR_GET(pd_gas_speed), 200, 6000);
@@ -16719,9 +16731,9 @@ pd::gas::Rules PdGasOwnRules() {
   return r;
 }
 void PdGasLogRules(const char* who, const pd::gas::Rules& r) {
-  REXLOG_INFO("[gas] {}: radius {}, opens {:.2f} s, grows {:.2f} s, lasts {:.2f} s, thins {:.2f} s; poison {:.2f} a second, near {}; lit by {}, fire {:.2f} / "
-              "{:.2f}; most {}; shot {:.2f}; mine speed {}, wait {:.2f} s, clip {}, carries {}, pickup {}; {} rounds", who, r.radius, r.opens, r.grows,
-              r.lasts, r.thins, r.poison, r.near_to, r.lights, r.fire, r.fire_edge, r.most, r.shot, r.speed, r.wait, r.clip, r.carry_most,
+  REXLOG_INFO("[gas] {}: radius {}, opens {:.2f} s, grows {:.2f} s, lasts {:.2f} s, thins {:.2f} s; poison {:.2f} a second, near {}; lit by {}, burst {:.2f} / "
+              "{:.2f}, burns on {:.2f} s, {:.2f} a second; most {}; shot {:.2f}; mine speed {}, wait {:.2f} s, clip {}, carries {}, pickup {}; {} rounds", who, r.radius, r.opens, r.grows,
+              r.lasts, r.thins, r.poison, r.near_to, r.lights, r.fire, r.fire_edge, r.burns, r.burn, r.most, r.shot, r.speed, r.wait, r.clip, r.carry_most,
               r.pickup_mines, r.rounds);
 }
 
@@ -16848,7 +16860,12 @@ void PdGasAimed(uint8_t* base, uint32_t player) {
 // A shot of a fighter this PC runs: the tick looks which gas it went through.
 void PdGasNoteShot(const uint8_t* base, int n, const pd::player::Vec& from, const pd::player::Vec& to, bool igniter) {
   namespace gas = pd::gas;
-  if (n < 0 || gas::g_mines.empty() || !gas::ShotLights(igniter) || gas::g_shots.size() >= 64) return;
+  if (n < 0) return;
+  if (igniter) {  // a flare: it lights what it touches as it flies (PdGasTick)
+    if (gas::g_flares_due.size() < 16) gas::g_flares_due.push_back({PulsarVec(from), PulsarVec(to), PdGeminiName(base, n), true});
+    return;
+  }
+  if (gas::g_mines.empty() || !gas::ShotLights(false) || gas::g_shots.size() >= 64) return;
   gas::g_shots.push_back({PulsarVec(from), PulsarVec(to), PdGeminiName(base, n), igniter});
 }
 void PdGasNoteBotShot(const uint8_t* base, uint32_t chr, const pd::player::Vec& from, const pd::player::Vec& to) {
@@ -16858,18 +16875,21 @@ void PdGasNoteBotShot(const uint8_t* base, uint32_t chr, const pd::player::Vec& 
 void PdGasNoteBoom(const pd::player::Vec& at, float radius, int type) {
   namespace gas = pd::gas;
   if (gas::g_mines.empty() || !gas::BlastLights() || type == int(gas::kBlastRow) || gas::g_booms.size() >= 32) return;
+  if (GasLog()) REXLOG_INFO("[gas] explosion of type {} at {:.0f} {:.0f} {:.0f}, radius {:.0f}", type, at.x, at.y, at.z, radius);  // TEMP_GAS
   gas::g_booms.push_back({PulsarVec(at), radius});
 }
 
 // This PC's player's shot, as the game makes it (PdShotCreated): from the eye to the first surface.
 void PdGasShotCreated(PPCContext& ctx, uint8_t* base, uint32_t player) {
   namespace gas = pd::gas;
-  if (!player || gas::g_mines.empty() || player != pd::player::Player(base, 0)) return;
+  if (!player || player != pd::player::Player(base, 0)) return;
+  const bool igniter = base[player + pd::custom::kPlayerWeapon] == gas::kWeapon;
+  if (!igniter && gas::g_mines.empty()) return;
   const rico::Vec eye = RicoLoadVec(base, ctx.r1.u32 + 144), dir = pd::shredder::Unit(RicoLoadVec(base, ctx.r1.u32 + 112));
   rico::Vec to = eye + dir * 6000.0f, at, normal;
   if (PulsarWall(ctx, base, eye, to, &at, &normal)) to = at;
   if (GasLog()) REXLOG_INFO("[gas] shot of weapon {:02X} from {:.0f} {:.0f} {:.0f} to {:.0f} {:.0f} {:.0f}", int(base[player + pd::custom::kPlayerWeapon]), eye.x, eye.y, eye.z, to.x, to.y, to.z);  // TEMP_GAS
-  PdGasNoteShot(base, 0, PulsarGuest(eye), PulsarGuest(to), base[player + pd::custom::kPlayerWeapon] == gas::kWeapon);
+  PdGasNoteShot(base, 0, PulsarGuest(eye), PulsarGuest(to), igniter);
 }
 
 namespace {
@@ -16921,9 +16941,24 @@ void PdGasHandle(PPCContext& ctx, uint8_t* base, const pd::gas::Message& m) {
   if (!gas::g_seen.insert({m.from, m.number}).second) return;  // it came twice
   const bool ours = PdGeminiRuns(base, m.owner);
   if (GasLog()) {
-    static const char* const kNames[] = {"", "thrown", "moves", "stuck", "hot", "lit", "thins"};
+    static const char* const kNames[] = {"", "thrown", "moves", "stuck", "hot", "lit", "thins", "flare"};
     REXLOG_INFO("[gas] {} {}/{} at {:.1f} {:.1f} {:.1f}, {:.2f} {:.2f} {:.2f}, age {}, by {}", kNames[m.kind], m.owner, m.id, m.at.x, m.at.y, m.at.z,
                 m.speed.x, m.speed.y, m.speed.z, m.age60, m.who);
+  }
+  if (m.kind == gas::kFlare) {
+    gas::Flare f;
+    f.owner = m.owner;
+    f.from = m.at;
+    f.to = m.speed;
+    f.on_body = m.id != 0;
+    rico::Vec muzzle = m.at;
+    DartMuzzle(base, m.owner, &muzzle);
+    f.off = muzzle - m.at;
+    if (rico::Length(f.off) > 150.0f) f.off = {};
+    gas::g_flares.push_back(f);
+    gas::g_shots_lit.push_back({m.owner, muzzle, pd::shredder::Unit(m.speed - m.at), true, 0.0f});
+    PdPlaySoundAt(ctx, base, gas::kSoundFlare, PulsarGuest(muzzle), gas::kPitchFlare);
+    return;
   }
   if (m.kind == gas::kThrown) {
     gas::Mine o;
@@ -16934,7 +16969,7 @@ void PdGasHandle(PPCContext& ctx, uint8_t* base, const pd::gas::Message& m) {
     const float across = std::max(0.01f, std::hypot(m.speed.x, m.speed.z));
     o.shown_off = {-m.speed.z / across * 14.0f, -14.0f, m.speed.x / across * 14.0f};  // from the gun, not from the eye
     gas::g_mines.push_back(o);
-    gas::g_shots_lit.push_back({m.owner, m.at, 0.0f});
+    gas::g_shots_lit.push_back({m.owner, m.at, pd::shredder::Unit(m.speed), false, 0.0f});
     PdPlaySoundAt(ctx, base, gas::kSoundThrow, PulsarGuest(m.at));
     if (!ours) return;
     // One cloud more than allowed: the oldest thins out.
@@ -17019,12 +17054,30 @@ void GasPoison(PPCContext& ctx, uint8_t* base) {
   }
 }
 
-// A burning cloud: it hurts whom its fire reaches, once each; it lights the clouds it touches.
+// The fire that burns on after the burst, twice a second too. Several fires don't hurt more than one.
+void GasFlames(PPCContext& ctx, uint8_t* base) {
+  namespace gas = pd::gas;
+  for (int n = 0; n < 16; ++n) {
+    const std::string who = PdGeminiName(base, n);
+    bool there = false;
+    const rico::Vec chest = GasBody(base, n, &there);
+    if (!there || !PdGeminiRuns(base, who)) continue;
+    for (const gas::Mine& m : gas::g_mines) {
+      if (!gas::InFlames(m, chest)) continue;
+      if (who != m.owner && !SimsEnemies(ctx, base, ctx.r1.u32 - 0x400, PdGeminiChr(base, m.owner), PdGeminiChr(base, who))) continue;
+      const float damage = gas::g_rules.burn * 0.5f * m.strength;
+      PdRiposteHurt(ctx, base, who, damage, m.owner, gas::kWeapon);
+      if (GasLog()) REXLOG_INFO("[gas] {} is in the flames of {}/{}: {:.2f}", who, m.owner, m.id, damage);
+      break;
+    }
+  }
+}
+
+// A burning cloud: its burst hurts whom it reaches, once each; it lights the clouds it touches.
 void GasBurns(PPCContext& ctx, uint8_t* base, pd::gas::Mine& m) {
   namespace gas = pd::gas;
-  if (m.lit60 > gas::kSpread60 + 4.0f) return;
   const float grown = gas::Grown(m);
-  for (int n = 0; n < 16; ++n) {
+  for (int n = 0; n < 16 && m.lit60 <= gas::kSpread60 + 4.0f; ++n) {
     const std::string who = PdGeminiName(base, n);
     bool there = false;
     const rico::Vec chest = GasBody(base, n, &there);
@@ -17060,6 +17113,44 @@ void GasBurns(PPCContext& ctx, uint8_t* base, pd::gas::Mine& m) {
       break;
     }
   }
+}
+
+// The flares: those fired here since the last tick leave, and all of them fly. The PC that runs the shooter asks
+// after the gas in the way.
+void GasFlares(PPCContext& ctx, uint8_t* base, float dt60) {
+  namespace gas = pd::gas;
+  std::vector<gas::Shot> due;
+  due.swap(gas::g_flares_due);
+  for (const gas::Shot& s : due) {
+    gas::Message m;
+    m.kind = gas::kFlare;
+    m.owner = s.by;
+    m.at = s.from;
+    m.speed = s.to;
+    // The bullet stops at the first fighter in its way.
+    const rico::Vec dir = pd::shredder::Unit(s.to - s.from);
+    float nearest = rico::Length(s.to - s.from);
+    for (int n = 0; n < 16; ++n) {
+      bool there = false;
+      const rico::Vec chest = GasBody(base, n, &there);
+      if (!there || PdGeminiName(base, n) == s.by || PsgAway(base, n, PulsarGuest(s.from), PulsarGuest(s.to)) > rico::kPlayerRadius) continue;
+      const float ahead = rico::Dot(chest - s.from, dir);
+      if (ahead <= 0.0f || ahead >= nearest) continue;
+      nearest = ahead;
+      m.id = 1;
+      m.speed = s.from + dir * ahead;
+    }
+    PdGasSend(ctx, base, m);
+  }
+  for (gas::Flare& f : gas::g_flares) {
+    const rico::Vec was = gas::FlareAt(f, f.gone);
+    f.age60 += dt60;
+    f.gone += gas::kFlareSpeed60 * dt60;
+    if (f.gone >= gas::Way(f)) f.rest60 += dt60;
+    if (f.rest60 > 0.0f && f.on_body) continue;
+    if (PdGeminiRuns(base, f.owner) && gas::g_shots.size() < 64) gas::g_shots.push_back({was, gas::FlareAt(f, f.gone), f.owner, true});
+  }
+  std::erase_if(gas::g_flares, [](const gas::Flare& f) { return gas::Out(f); });
 }
 
 // TEMP_GAS: how long frames take, every 2 seconds while there is gas.
@@ -17227,6 +17318,11 @@ void PdGasTick(PPCContext& ctx, uint8_t* base) {
         if (ours) PdGasExplode(ctx, base, m.at + m.normal * 40.0f, PdGeminiNumber(base, m.owner));
       }
       GasBurns(ctx, base, m);
+      // The place that burns on roars, every two seconds anew.
+      const float on = m.lit60 - gas::kBurn60;
+      if (gas::g_rules.burns > 0.0f && on + dt60 >= 0.0f && on < gas::g_rules.burns * 60.0f && std::floor(on / 120.0f) != std::floor((on + dt60) / 120.0f)) {
+        PdPlaySoundAt(ctx, base, gas::kSoundOpen, PulsarGuest(m.at), gas::kPitchBurns);
+      }
       m.lit60 += dt60;
       continue;
     }
@@ -17255,12 +17351,14 @@ void PdGasTick(PPCContext& ctx, uint8_t* base) {
   if (poison60 >= 30.0f) {
     poison60 = std::fmod(poison60, 30.0f);
     GasPoison(ctx, base);
+    GasFlames(ctx, base);
   }
   GasBotsIgnite(ctx, base, dt60);
 
   // What may light a cloud. A shot: the PC of its shooter asks the PC of the cloud's owner. A blast: every PC
   // sees it, so the owner's PC looks for itself.
   GasNoteFlying(base);
+  GasFlares(ctx, base, dt60);
   std::vector<gas::Shot> shots;
   shots.swap(gas::g_shots);
   std::vector<gas::Boom> booms;
@@ -17310,6 +17408,70 @@ uint32_t GasMix(uint32_t a, uint32_t b, float t) {
   }
   return out;
 }
+// The green fire's pictures (pd_gas.h FireSlot): asked for while there is gas or a gun that makes it, so they are
+// there when it burns. The game's explosions draw them with the size of the pictures they stand for.
+void GasWantFire(PPCContext& ctx, uint8_t* base) {
+  const uint32_t records = pd::player::LoadU32(base, pd::fileoverride::kTextureRecords);
+  for (uint32_t i = 0; i < pd::gas::kFireFrames + pd::gas::kFlames; ++i) {
+    const bool flame = i >= pd::gas::kFireFrames;
+    const uint32_t number = flame ? pd::gas::kTexFlame + (i - pd::gas::kFireFrames) : pd::gas::FireSlot(i);
+    if (records) {
+      const uint32_t slot = records + number * 52, donor = records + (flame ? 0x000Au : pd::gas::FireDonor(i)) * 52;
+      for (const uint32_t size : {12u, 16u}) pd::player::StoreU32(base, slot + size, pd::player::LoadU32(base, donor + size));
+    }
+    PPCContext call = ctx;
+    call.r1.u64 = ctx.r1.u32 - 0x800;
+    call.r3.u64 = pd::phantom::kTexManager;
+    call.r4.u64 = number;
+    sub_82263688(call, base);  // tex_request
+  }
+}
+// The picture at `t`, 0 to 1, of a flame's life.
+uint32_t GasFireTexture(uint8_t* base, float t) {
+  return SkinTexture(base, pd::gas::kTexFlame + uint32_t(std::clamp(t, 0.0f, 0.99f) * float(pd::gas::kFlames)));
+}
+
+// The Igniter's flare: a white-hot head in a red glow, sparks behind it, and smoke that stays along its way.
+uint32_t GasDrawFlare(PPCContext& ctx, uint8_t* base, uint32_t gdl, const pd::gas::Flare& f, rico::Vec camera, uint32_t puff, const DartTextures& lights) {
+  namespace gas = pd::gas;
+  const float way = gas::Way(f), gone = std::min(f.gone, way);
+  const auto shown = [&](float at) { return gas::FlareAt(f, at) + f.off * std::max(0.0f, 1.0f - at / 500.0f); };
+  // The smoke, for the first part of its way.
+  for (int k = 1; k <= 16 && float(k) * 90.0f < gone; ++k) {
+    const float since = f.age60 - float(k) * 90.0f / gas::kFlareSpeed60, t = since / gas::kFlareSmoke60;
+    if (t < 0.0f || t >= 1.0f) continue;
+    const rico::Vec at = shown(float(k) * 90.0f) + rico::Vec{0.0f, 14.0f * t, 0.0f};
+    gdl = DartDraw(ctx, base, gdl, puff, DartColour(GasMix(0xE8A070, 0x8C8884, std::min(1.0f, t * 3.0f)), 0.32f * (1.0f - t) * PhantomNearFade(at, camera)), {DartBillboard(at, camera, 7.0f + 16.0f * t, float(k))});
+  }
+  const bool rests = f.gone >= way;
+  if (rests && f.on_body) return gdl;
+  const float burns = rests ? std::clamp((gas::kFlareRest60 - f.rest60) / 30.0f, 0.0f, 1.0f) : 1.0f;
+  const uint32_t beat = uint32_t(f.age60 / 2.0f);
+  const float flicker = 0.8f + 0.4f * pd::dart::Noise(beat, 7, 1);
+  // At rest it sits a little before the wall: the wall that is drawn may bulge out of the flat one that stops shots.
+  const rico::Vec dir = pd::shredder::Unit(f.to - f.from), head = shown(gone) - dir * (rests ? std::min(35.0f, way * 0.5f) : 0.0f);
+  if (!rests) {
+    std::vector<ShredQuad> glow, core;
+    const std::vector<rico::Vec> line{shown(std::max(0.0f, gone - 330.0f)), head};
+    DartStrip(line, camera, 6.0f, glow);
+    DartStrip(line, camera, 1.8f, core);
+    gdl = DartDraw(ctx, base, gdl, lights.beam, DartColour(0xFF5A18, 0.7f), glow);
+    gdl = DartDraw(ctx, base, gdl, lights.beam, DartColour(0xFFE0A0, 0.9f), core);
+  }
+  std::vector<ShredQuad> sparks;
+  for (uint32_t k = 0; k < 12; ++k) {
+    const float life = std::fmod(f.age60 + float(k) * 1.7f, 20.0f) / 20.0f;
+    const uint32_t which = k + 13u * uint32_t((f.age60 + float(k) * 1.7f) / 20.0f);
+    const rico::Vec out{pd::dart::Noise(which, 1, 5) - 0.5f, rests ? pd::dart::Noise(which, 2, 5) * 0.9f : pd::dart::Noise(which, 2, 5) - 0.6f, pd::dart::Noise(which, 3, 5) - 0.5f};
+    const rico::Vec at = head + out * (rests ? 60.0f * life : 45.0f * life) - (rests ? rico::Vec{0.0f, 40.0f * life * life, 0.0f} : dir * (260.0f * life));
+    sparks.push_back(DartBillboard(at, camera, 3.2f * (1.0f - life)));
+  }
+  gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(0xFFB050, 0.9f * burns), sparks);
+  const float shine = PhantomNearFade(head, camera);
+  gdl = DartDraw(ctx, base, gdl, puff, DartColour(0xFF4818, 0.55f * burns * shine), {DartBillboard(head, camera, 34.0f * flicker, float(beat))});
+  gdl = DartDraw(ctx, base, gdl, puff, DartColour(0xFFF2D8, burns), {DartBillboard(head, camera, 8.0f * flicker, float(beat))});
+  return gdl;
+}
 }  // namespace
 
 // TEMP_GAS: the gun's two ammos and its state whenever one changes; and (pd_temp_gas_joints) its joints while
@@ -17357,6 +17519,8 @@ namespace {
 struct {
   bool glows = false;
   rico::Vec middle;       // of the gas, in the world
+  rico::Vec mine;         // the vent of the mine in the launcher
+  float filled = 0.0f;    // 0 to 1: that mine is there
   float unit = 1.0f;      // one of the mesh's units in the world
   float full = 0.0f;      // how full the canister is, 0 to 1
 } gas_gun;
@@ -17365,10 +17529,16 @@ void GasPoseGun(PPCContext& ctx, uint8_t* base, uint32_t player) {
   namespace gas = pd::gas;
   namespace pl = pd::player;
   gas_gun.glows = false;
+  gas::g_kick60 = std::max(0.0f, gas::g_kick60 - pd::phantom::g_dt60);
   const uint32_t hand = player + pd::custom::kPlayerHands, matrices = GuestU32(base, hand + 912);
   const uint32_t def = pl::LoadU32(base, hand + pd::custom::kHandGunModel + 8);
   constexpr uint32_t kDefNumMatrices = 14;
   if (!matrices || !pd::chr::Plausible(def) || pl::LoadS16(base, def + kDefNumMatrices) <= int(gas::kCanJoint)) return;
+  // The kick of a mine: every joint, the hands' too, back towards the eye and up.
+  const float t = gas::g_kick60 / gas::kKick60, kick = t * t * (3.0f - 2.0f * t);
+  for (uint32_t j = 0; kick > 0.0f && j < uint32_t(pl::LoadS16(base, def + kDefNumMatrices)); ++j) {
+    RicoStoreVec(base, matrices + j * 64 + 48, RicoLoadVec(base, matrices + j * 64 + 48) + rico::Vec{0.0f, 5.0f * kick, 26.0f * kick});
+  }
   // A reload of the launcher shows a full canister in the hand, then this one again: from there on it is full.
   static bool changed = false;
   const bool reloading = int32_t(pl::LoadU32(base, hand + pd::custom::kHandState)) == pd::custom::kHandStateReload;
@@ -17380,40 +17550,69 @@ void GasPoseGun(PPCContext& ctx, uint8_t* base, uint32_t player) {
   gas_gun.full += std::clamp(want - gas_gun.full, -0.03f * pd::phantom::g_dt60, 0.08f * pd::phantom::g_dt60);
 
   // The gas is on the joint of the canister in the hand (make_gas.py). While the hand has none, that joint gets the
-  // place of the gun's canister, turned about the glass's axis and stretched from its bottom. `foot` = where that
-  // bottom is, seen from the canister's joint; ten of the matrices' units are one of the mesh's.
+  // place of the gun's canister, turned about the glass's axis and stretched from its back end. `foot` = where that
+  // end is, seen from the canister's joint; ten of the matrices' units are one of the mesh's.
   rico::Vec can[4];
   for (uint32_t r = 0; r < 4; ++r) can[r] = RicoLoadVec(base, matrices + gas::kCanJoint * 64 + r * 16);
-  const float high = std::max(0.002f, gas_gun.full), turn = std::fmod(pd::dart::g_clock60 * 0.012f, 6.2831853f);
-  const rico::Vec x = can[0] * std::cos(turn) - can[2] * std::sin(turn), y = can[1] * high, z = can[0] * std::sin(turn) + can[2] * std::cos(turn);
-  const rico::Vec foot = can[3] + (can[1] * (gas::kCanLow - gas::kCanOrigin.y) + can[2] * (gas::kCanAxis - gas::kCanOrigin.z)) * 10.0f;
-  const uint32_t own = matrices + gas::kGasJoint * 64;
-  if (!in_hand) {
-    RicoStoreVec(base, own, x);
-    RicoStoreVec(base, own + 16, y);
-    RicoStoreVec(base, own + 32, z);
-    RicoStoreVec(base, own + 48, foot - (y * (gas::kCanLow - gas::kCanOrigin.y) + z * (gas::kCanAxis - gas::kCanOrigin.z)) * 10.0f);
+  const float full = std::max(0.002f, gas_gun.full), turn = std::fmod(pd::dart::g_clock60 * 0.012f, 6.2831853f);
+  const rico::Vec x = can[0] * std::cos(turn) + can[1] * std::sin(turn), y = can[1] * std::cos(turn) - can[0] * std::sin(turn), z = can[2] * full;
+  const rico::Vec end = gas::kCanAxis + rico::Vec{0.0f, 0.0f, gas::kCanLow} - gas::kCanOrigin;
+  const rico::Vec foot = can[3] + (can[0] * end.x + can[1] * end.y + can[2] * end.z) * 10.0f;
+  const auto store = [&](uint32_t joint, rico::Vec a, rico::Vec b, rico::Vec c, rico::Vec at) {
+    const uint32_t own = matrices + joint * 64;
+    RicoStoreVec(base, own, a);
+    RicoStoreVec(base, own + 16, b);
+    RicoStoreVec(base, own + 32, c);
+    RicoStoreVec(base, own + 48, at);
+  };
+  if (!in_hand) store(gas::kGasJoint, x, y, z, foot - (x * end.x + y * end.y + z * end.z) * 10.0f);
+
+  // The Igniter's magazine: the one shape is the old one, then the one the hand brings.
+  if (PsgPartShown(ctx, base, player, gas::kSpareMagPart)) {
+    std::memcpy(base + matrices + gas::kMagJoint * 64, base + matrices + gas::kMineJoint * 64, 64);
   }
 
-  gas_gun.middle = DartFromView(base, player, foot + y * (gas::kCanHigh - gas::kCanLow) * 5.0f) + RicoLoadVec(base, player + rico::kPlayerCamera);
+  // The mine in the launcher: gone with the shot; the next one comes up out of the drum just before the gun is ready
+  // again. None is left when the clip is empty.
+  const float ready = changed || mines > 0 ? std::clamp(1.0f - (gas::g_trigger.wait60 - 6.0f) / gas::kMineRises60, 0.0f, 1.0f) : 0.0f;
+  rico::Vec gun[4];
+  for (uint32_t r = 0; r < 4; ++r) gun[r] = RicoLoadVec(base, matrices + gas::kBodyJoint * 64 + r * 16);
+  const float up = ready * ready * (3.0f - 2.0f * ready);
+  const rico::Vec mine = gun[3] + gun[0] * ((up - 1.0f) * gas::kMineDeep * 10.0f);
+  if (ready > 0.0f) {
+    store(gas::kMineJoint, gun[0], gun[1], gun[2], mine);
+  } else {
+    store(gas::kMineJoint, gun[0] * 0.001f, gun[1] * 0.001f, gun[2] * 0.001f, gun[3]);  // not there: a speck inside the gun
+  }
+
+  const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
+  const rico::Vec vent = gas::kMinePlace - gas::kBodyOrigin;
+  gas_gun.middle = DartFromView(base, player, foot + z * ((gas::kCanHigh - gas::kCanLow) * 5.0f)) + camera;
+  gas_gun.mine = DartFromView(base, player, mine + (gun[0] * vent.x + gun[1] * vent.y + gun[2] * vent.z) * 10.0f) + camera;
   gas_gun.unit = rico::Length(can[1]) * 10.0f;
   const int state = int32_t(pl::LoadU32(base, hand + pd::custom::kHandState));
   gas_gun.glows = (state == 0 || state == 4) && gas_gun.full > 0.02f && PsgPartShown(ctx, base, player, gas::kCanPart);
+  gas_gun.filled = state == 0 || state == 4 ? up : 0.0f;
 }
 }  // namespace
 
-// The gas weapon's gun: right after the game drew it (PdHookRenderOnGun), a soft light round the canister.
+// The gas weapon's gun: right after the game drew it (PdHookRenderOnGun), a soft light round the canister and on the mine.
 uint32_t PdGasGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   namespace gas = pd::gas;
   namespace pl = pd::player;
   const uint32_t player = pl::LoadU32(base, pl::kGVars + 1188);
   if (!player || player != pl::Player(base, 0) || base[player + pd::custom::kPlayerWeapon] != gas::kWeapon) return gdl;
-  if (GuestU32(base, player + kPlayerIsDead) != 0 || !gas_gun.glows) return gdl;
+  if (GuestU32(base, player + kPlayerIsDead) != 0 || (!gas_gun.glows && gas_gun.filled <= 0.0f)) return gdl;
   if (!pd::fileoverride::Get().texture_slots.count(gas::kTexGun)) return gdl;  // the SuperDragon's own body
-  const DartTextures lights = DartTexturesFor(base);
-  if (!lights.beam) return gdl;
-  const float light = (0.16f + 0.03f * std::sin(pd::dart::g_clock60 * 0.08f)) * gas_gun.full;
-  return DartDraw(ctx, base, gdl, lights.spark, DartColour(gas::kLamp, light), {DartBillboard(gas_gun.middle, RicoLoadVec(base, player + rico::kPlayerCamera), gas_gun.unit * 8.0f)}, 100.0f);
+  const uint32_t glow = ShredTexturesFor(base).glow;  // a soft round light
+  if (!glow) return gdl;
+  const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
+  const float beat = 0.16f + 0.03f * std::sin(pd::dart::g_clock60 * 0.08f);
+  if (gas_gun.glows) gdl = DartDraw(ctx, base, gdl, glow, DartColour(gas::kLamp, beat * gas_gun.full), {DartBillboard(gas_gun.middle, camera, gas_gun.unit * 7.0f)}, 100.0f);
+  // The mine's vent flashes as the hoses fill it, then glows on.
+  const float fresh = std::clamp((gas::g_trigger.wait60 + 4.0f) / 10.0f, 0.0f, 1.0f);
+  if (gas_gun.filled > 0.5f) gdl = DartDraw(ctx, base, gdl, glow, DartColour(gas::kLamp, beat + 0.5f * fresh * gas_gun.filled), {DartBillboard(gas_gun.mine, camera, gas_gun.unit * (3.0f + 2.5f * fresh))}, 100.0f);
+  return gdl;
 }
 
 // In the player's render (PdRenderBeams): mines, gas and fire.
@@ -17421,10 +17620,16 @@ uint32_t PdGasRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   namespace gas = pd::gas;
   const uint32_t player = pd::player::LoadU32(base, pd::player::kGVars + 1188);
   if (!player) return gdl;
+  // Only for this PC's own player. The game may come here for others too, and what is kept from one frame to the
+  // next (the haze below) must not be mixed up between them.
+  if (player != pd::player::Player(base, 0)) {
+    if (static bool said = false; GasLog() && !std::exchange(said, true)) REXLOG_INFO("[gas] drawn for another player too: left out");  // TEMP_GAS
+    return gdl;
+  }
   const bool held = base[player + pd::custom::kPlayerWeapon] == gas::kWeapon;
-  if (held && player == pd::player::Player(base, 0) && GasLog()) GasLogGun(ctx, base, player);  // TEMP_GAS
-  if (held && player == pd::player::Player(base, 0)) GasPoseGun(ctx, base, player);
-  if (!held && gas::g_mines.empty() && gas::g_shots_lit.empty()) return gdl;
+  if (held && GasLog()) GasLogGun(ctx, base, player);  // TEMP_GAS
+  if (held) GasPoseGun(ctx, base, player);
+  if (!held && gas::g_mines.empty() && gas::g_shots_lit.empty() && gas::g_flares.empty()) return gdl;
   const DartTextures lights = DartTexturesFor(base);
   if (!lights.beam) return gdl;
   const uint32_t own_puff = SkinTexture(base, gas::kTexPuff), own_fire = SkinTexture(base, gas::kTexFire), skin = SkinTexture(base, gas::kTexMine);
@@ -17433,6 +17638,8 @@ uint32_t PdGasRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   ShredWantTextures(ctx, base, {puff, fire, skin ? skin : puff});
   const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
   const float clock = pd::dart::g_clock60;
+  const bool green_fire = gas::g_fire_table != 0;
+  if (green_fire) GasWantFire(ctx, base);
 
   // The mines, before the gas they are in.
   for (const gas::Mine& m : gas::g_mines) {
@@ -17446,15 +17653,22 @@ uint32_t PdGasRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
     const float open = gas::Grown(m);
     const bool lamp = open > 0.0f || !m.stuck || std::fmod(m.stuck60, 8.0f) < 4.0f;  // it blinks before it opens
     if (skin) gdl = DartDraw(ctx, base, gdl, skin, 0xFFFFFFFFu, LatheShape(at, up, camera, gas::MineShape(open)), 100.0f);
+    if (!m.stuck && !m.halted) {  // gas trails behind it
+      for (int k = std::min(8, m.age60 / 2); k > 0; --k) {
+        const float t = float(k) / 9.0f;
+        gdl = DartDraw(ctx, base, gdl, puff, DartColour(gas::kGreen, 0.55f * (1.0f - t) * PhantomNearFade(at, camera)), {DartBillboard(at - m.speed * (float(k) * 1.6f / 60.0f), camera, 5.0f + 9.0f * t, float(k))});
+      }
+    }
     if (lamp && rico::Length(at - camera) > 40.0f) {
-      gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(gas::kLamp, 0.8f * gas::Thick(m)), {DartBillboard(at + up * 9.0f, camera, 11.0f + 5.0f * open)});
+      gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(gas::kLamp, 0.8f * gas::Thick(m)), {DartBillboard(at + up * (9.0f * gas::kMineSize), camera, (11.0f + 5.0f * open) * gas::kMineSize)});
     }
   }
 
   // The gas. Deep green at the bottom of the pile, paler where little of it is left.
   GasFades fades[3];
   float inside = 0.0f;
-  std::vector<std::tuple<float, uint32_t, ShredQuad, float>> flames;  // the furthest first
+  struct Flame { float away; uint32_t texture, rgb; ShredQuad quad; float alpha; };
+  std::vector<Flame> flames;  // the furthest first
   for (const gas::Mine& m : gas::g_mines) {
     const float grown = gas::Grown(m), thick = gas::Thick(m);
     if (grown <= 0.0f) continue;
@@ -17466,11 +17680,24 @@ uint32_t PdGasRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
       const bool burns = m.lit60 >= 0.0f && m.lit60 >= p.burns60;
       if (burns) {
         const float t = (m.lit60 - p.burns60) / gas::kBurn60;
+        const float on = m.lit60 - p.burns60 - gas::kBurn60 * 0.5f, left = gas::g_rules.burns * 60.0f - on;
+        constexpr float kFlame60 = 44.0f;
+        const float turns = on / kFlame60 + float((i * 29) % 44) / 44.0f, part = turns - std::floor(turns);
+        if (on > 0.0f && left > 0.0f && on >= part * kFlame60) {  // (no flame begins half burnt)
+          // It burns on, from before the burst is over: flames come up all over its place, one after another, each in another spot.
+          const uint32_t which = uint32_t(turns) * 97u + uint32_t(i);
+          const rico::Vec spot = gas::PuffAt(p, grown) + rico::Vec{pd::dart::Noise(m.id, which, 1) - 0.5f, pd::dart::Noise(m.id, which, 2) - 0.95f, pd::dart::Noise(m.id, which, 3) - 0.5f} * (p.size * 0.7f);
+          const float flame = std::sin(part * 3.1415927f) * std::min(1.0f, left / 40.0f), tall = size * (0.45f + 0.25f * part);
+          const rico::Vec here = spot + rico::Vec{0.0f, size * 0.5f * part, 0.0f};
+          const uint32_t picture = green_fire ? GasFireTexture(base, 0.15f + 0.75f * part) : fire;
+          flames.push_back({rico::Length(here - camera), picture, green_fire ? 0xFFFFFFu : GasMix(0xB8FF60, 0x2F8A18, part), DartBillboard(here, camera, tall, 0.4f * (pd::dart::Noise(m.id, which, 4) - 0.5f)), 0.85f * flame * PhantomNearFade(here, camera)});
+        }
         if (t >= 1.0f) continue;
-        // White hot, yellow, orange, then dark smoke.
-        const uint32_t rgb = t < 0.15f ? GasMix(0xFFFFE0, 0xFFD040, t / 0.15f) : t < 0.5f ? GasMix(0xFFD040, 0xFF6A10, (t - 0.15f) / 0.35f) : GasMix(0xFF6A10, 0x281C14, (t - 0.5f) / 0.5f);
+        // The burst: the green pictures of the game's fire, or white hot, green, then dark smoke.
+        const uint32_t rgb = green_fire ? 0xFFFFFFu : t < 0.15f ? GasMix(0xF4FFE0, 0xB8FF60, t / 0.15f) : t < 0.5f ? GasMix(0xB8FF60, 0x35B01C, (t - 0.15f) / 0.35f) : GasMix(0x35B01C, 0x14240F, (t - 0.5f) / 0.5f);
         const float alpha = (t < 0.5f ? 0.95f : 1.9f * (1.0f - t)) * std::max(0.35f, m.strength) * (0.35f + 0.65f * PhantomNearFade(at, camera));
-        flames.push_back({away, rgb, DartBillboard(at + rico::Vec{0.0f, 30.0f * t, 0.0f}, camera, size * (1.0f + 0.35f * t), p.spin + 0.03f * m.lit60), alpha});
+        const uint32_t picture = green_fire ? GasFireTexture(base, t * 0.95f) : fire;
+        flames.push_back({away, picture, rgb, DartBillboard(at + rico::Vec{0.0f, 30.0f * t, 0.0f}, camera, size * (1.0f + 0.35f * t), p.spin + 0.03f * m.lit60), alpha});
         continue;
       }
       if (away < size) inside += 1.0f - away / size;
@@ -17480,15 +17707,15 @@ uint32_t PdGasRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
     }
   }
   gdl = fades[0].Draw(ctx, base, gdl, puff, gas::kGreen);
-  gdl = fades[1].Draw(ctx, base, gdl, puff, GasMix(gas::kGreen, 0x2F6414, 0.75f));
-  gdl = fades[2].Draw(ctx, base, gdl, puff, GasMix(gas::kGreen, 0xC4E060, 0.40f));
-  std::sort(flames.begin(), flames.end(), [](const auto& a, const auto& b) { return std::get<0>(a) > std::get<0>(b); });
-  // Flames next to each other in the list with almost the same colour and transparency go together.
+  gdl = fades[1].Draw(ctx, base, gdl, puff, GasMix(gas::kGreen, 0x1E430D, 0.75f));
+  gdl = fades[2].Draw(ctx, base, gdl, puff, GasMix(gas::kGreen, 0x86B843, 0.35f));
+  std::sort(flames.begin(), flames.end(), [](const Flame& a, const Flame& b) { return a.away > b.away; });
+  // Flames next to each other in the list with the same picture go together.
   for (size_t i = 0; i < flames.size();) {
     std::vector<ShredQuad> quads;
     size_t end = i;
-    for (; end < flames.size() && end < i + 6; ++end) quads.push_back(std::get<2>(flames[end]));
-    gdl = DartDraw(ctx, base, gdl, fire, DartColour(std::get<1>(flames[i]), std::get<3>(flames[i])), quads);
+    for (; end < flames.size() && end < i + 6 && flames[end].texture == flames[i].texture; ++end) quads.push_back(flames[end].quad);
+    gdl = DartDraw(ctx, base, gdl, flames[i].texture, DartColour(flames[i].rgb, flames[i].alpha), quads);
     i = end;
   }
   // The haze around somebody who is inside: one quad right before the eye, all of it the puff's thick middle.
@@ -17503,9 +17730,21 @@ uint32_t PdGasRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   for (const gas::Lit& l : gas::g_shots_lit) {
     rico::Vec at = l.at;
     if (PdGeminiNumber(base, l.owner) == 0) DartMuzzle(base, l.owner, &at);  // this PC's own gun moves with the view
-    const float left = 1.0f - l.age60 / gas::kLit60;
-    gdl = DartDraw(ctx, base, gdl, puff, DartColour(gas::kGreen, 0.7f * left), {DartBillboard(at, camera, 8.0f + 16.0f * (1.0f - left), clock * 0.02f)});  // a little gas
+    const float t = l.age60 / gas::kLit60;
+    if (l.flare) {  // a short hot flash, then a wisp of smoke
+      const float flash = std::max(0.0f, 1.0f - l.age60 / 5.0f);
+      if (flash > 0.0f) gdl = DartDraw(ctx, base, gdl, puff, DartColour(GasMix(0xFF7A20, 0xFFF4D0, flash), 0.9f * flash), {DartBillboard(at + l.dir * 6.0f, camera, 7.0f + 8.0f * (1.0f - flash), clock)});
+      gdl = DartDraw(ctx, base, gdl, puff, DartColour(0x9A948C, 0.30f * (1.0f - t)), {DartBillboard(at + l.dir * (20.0f * t) + rico::Vec{0.0f, 12.0f * t, 0.0f}, camera, 5.0f + 12.0f * t, clock * 0.02f)});
+      continue;
+    }
+    // The launch of a mine: a jet of gas out of the launcher, that spreads and stays behind.
+    for (int k = 0; k < 5; ++k) {
+      const float away = (1.0f - (1.0f - t) * (1.0f - t)) * (12.0f + 22.0f * float(k)), size = 5.0f + (8.0f + 3.0f * float(k)) * t;
+      const rico::Vec here = at + l.dir * away + rico::Vec{std::sin(float(k) * 2.1f), std::cos(float(k) * 1.7f), std::cos(float(k) * 2.9f)} * (7.0f * t);
+      gdl = DartDraw(ctx, base, gdl, puff, DartColour(GasMix(0xDDF0C0, gas::kGreen, std::min(1.0f, t * 3.0f)), 0.6f * (1.0f - t)), {DartBillboard(here, camera, size, float(k) + clock * 0.02f)});
+    }
   }
+  for (const gas::Flare& f : gas::g_flares) gdl = GasDrawFlare(ctx, base, gdl, f, camera, puff, lights);
   return gdl;
 }
 

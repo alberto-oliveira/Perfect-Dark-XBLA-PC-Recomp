@@ -1,13 +1,15 @@
 # Scenario "gas-handson" (the gas weapon: the user's check by hand): 3 copies, no simulants, left in the match.
 # Start it with -ExtraArgs pd_file_override. Felicity, no Shields. Every custom weapon that lies around is this one, with
 # the Falcon 2 and the CMP150; everyone starts with all three. The two clients come and stand in front of the host.
-#   1. Without reading anything, fire both functions. Is it clear that the shot lights the gas?
-#   2. Is the green right? Does the cloud hide enough, from outside and from inside?
-#   3. Size, duration and poison: try the F8 sliders (section Gas).
-#   4. The fire: strong enough, and fair when it hits you?
-#   5. "Any shot" or only this weapon: which plays better (F8: "Lit by")?
-#   6. The model, both reloads, the mine on walls and ceilings, the gun in another player's hands. The Institute's?
-#   7. The sounds, and how smooth it is with several clouds.
+# Second version:
+#   1. The flare: does it look and sound like one, and is it clear that it lights the gas?
+#   2. The gas: dark enough? When somebody else walks into it, does your own view stay clear?
+#   3. The green burst, and the fire that burns on: long and strong enough to make an enemy wait? (F8, section Gas)
+#   4. One mine out at a time: a second one makes the first cloud thin out.
+#   5. The launch of a mine: sound, smoke, kick, trail. The smaller mine.
+#   6. The gun: metal, the canister on its bar, the hoses, the mine in the launcher (gone with the shot, then the next),
+#      both reloads, and the gun in another player's hands.
+#   7. "Any shot" or only this weapon (F8: "Lit by")?
 #   8. The name.
 pick 825FA258             # Game Settings
 waitmenu 825F9FA4

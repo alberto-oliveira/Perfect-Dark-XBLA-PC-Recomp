@@ -12,6 +12,8 @@ cvar pd_gas_near 90
 cvar pd_gas_lights 2
 cvar pd_gas_fire 4
 cvar pd_gas_fire_edge 1.5
+cvar pd_gas_burns 2.5
+cvar pd_gas_burn 1.5
 cvar pd_gas_most 3
 cvar pd_gas_shot 0.75
 cvar pd_gas_speed 1000

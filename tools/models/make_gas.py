@@ -10,16 +10,23 @@
 #      0xDA7   the mine's skin (pd_gas.h MineShape: its rows run up the mine) 0x000A
 #      0xDA8   a puff on fire: more torn, white too                           0x000A
 #      0xD9D   the gun                                                        0x15C9 (the Shotgun's)
+#      0xDA9-0xDB6, 0xD32-0xD3C   green fire: every second one of the game's 50 pictures of an explosion
+#              (0xE1F-0xE50) with its colours turned (green_fire), as make_phantom.py's cyan one
+#      0xD3D-0xD3F   three of those cut out, for our own flames (flame)        0x000A
 #
 # blender/gas_model.py makes the gun; glb2xbla.py turns it into files 0x2BC-0x2BF on the SuperDragon's skeletons
 # (first person 0x4C1, mesh 0x9E2; third person and pickup 0x354, mesh 0x82C).
+import colorsys
 import os
+import subprocess
+import sys
 
 import numpy as np
 
 import gun_build as gun
 import make_shredder as shredder
 import xbla_format as xbla
+from recolour import read_png, write_png
 
 FP = dict(n64=0x4C1, mesh=0x9E2, new_n64=0x2BC, new_mesh=0x2BD)
 TP = dict(n64=0x354, mesh=0x82C, new_n64=0x2BE, new_mesh=0x2BF)
@@ -89,6 +96,49 @@ def mine_skin():
     return np.clip(out, 0, 1)
 
 
+def green_fire(source, target):
+    """A picture of the game's fire with other hues, as bright, as strong and as solid as before: red becomes a deep
+    green, yellow a pale yellow-green."""
+    w, h, px = read_png(source)
+    px = np.frombuffer(bytes(px), np.uint8).reshape(-1, 4).copy()
+    for i in np.flatnonzero(px[:, 3]):
+        hue, sat, val = colorsys.rgb_to_hsv(*(px[i, :3] / 255.0))
+        degrees = hue * 360 - (360 if hue * 360 > 300 else 0)
+        turned = 128 - np.clip(degrees, -30, 75) * 0.62
+        px[i, :3] = np.round(np.array(colorsys.hsv_to_rgb(turned / 360, sat, val)) * 255)
+    write_png(target, w, h, px.tobytes())
+
+
+def flame(source, target):
+    """One of the green pictures for our own flames, which are drawn once and not twice over each other as the
+    game's: more solid, and half the size as the other effects are."""
+    w, h, px = read_png(source)
+    px = np.frombuffer(bytes(px), np.uint8).reshape(h, w, 4).astype(float) / 255
+    px[..., 3] = np.clip(px[..., 3] * 1.4, 0, 1)
+    shredder.save(target, px[::2, ::2])
+
+
+def fire_slot(i):
+    return 0xDA9 + i if i < 14 else 0xD32 + i - 14      # as pd_gas.h FireSlot
+
+
+def make_fire(work, out):
+    """The game's pictures, unpacked with their transparency (the PNGs in pd-unpack have lost it), then turned green."""
+    raw, folder = os.path.join(gun.GAME, 'Textures.raw'), os.path.join(work, 'fire')
+    os.makedirs(folder, exist_ok=True)
+    numbers = ','.join(f'{0xE1F + i * 2:X}' for i in range(25))
+    subprocess.run([gun.UNPACK, 'tex', raw, numbers, folder], check=True)
+    subprocess.run([sys.executable, '-I', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'textures.py'), raw, folder, folder, numbers], check=True)
+    for i in range(25):
+        png = os.path.join(work, f'gas_{fire_slot(i):04X}.png')
+        green_fire(os.path.join(folder, f'tex_{0xE1F + i * 2:04X}.png'), png)
+        shredder.pack(fire_slot(i), png, 0xE1F + i * 2, out)
+    for i, picture in enumerate((6, 15, 21)):
+        png = os.path.join(work, f'gas_{0xD3D + i:04X}.png')
+        flame(os.path.join(work, f'gas_{fire_slot(picture):04X}.png'), png)
+        shredder.pack(0xD3D + i, png, 0x000A, out)
+
+
 def make_effects(work, out):
     for slot, image in ((0xDA6, puff(5, 0.45, 0.30)), (0xDA7, mine_skin()), (0xDA8, puff(21, 0.75, 0.45))):
         png = os.path.join(work, f'gas_{slot:04X}.png')
@@ -96,29 +146,32 @@ def make_effects(work, out):
         shredder.pack(slot, png, 0x000A, out)
 
 
-GAS_MARK, GUN_CAN, HAND_CAN = 38, 40, 41      # joints
+# Joints. The gas in the gun's canister and the mine in the launcher need one each that the game code can move. The
+# SuperDragon's unused ones (34 to 38) draw nothing, so they get those of what the hand brings in the two reloads:
+# the gas that of the canister (free outside that reload; in it, it is the gas in the hand's canister), the mine that
+# of the magazine (always free: gas_model.py makes no second magazine). gas_model.py marks the points with joints 38
+# and 37, and here they move to where the hand's things are: {mark: (what they are drawn beside, their joint)}.
+MOVES = {38: (40, 41), 37: (33, 42)}
 
 
-def gas_on_hand_joint(path):
-    """The gas in the gun's canister needs a joint that the game code can turn and stretch. The SuperDragon's unused
-    ones (34 to 38) draw nothing, so it goes on that of the canister in the hand, which is free outside a reload:
-    gas_model.py marks it with joint 38, and here it moves to where the hand's canister is. In a reload it is thus
-    the gas of the canister in the hand (pd_gas.h kGasJoint)."""
+def on_hand_joints(path):
     mesh = xbla.read_mesh(open(path, 'rb').read())
     rest = lambda joint: [mesh['bones'][joint][k] for k in (3, 7, 11)]      # minus where the joint rests
-    move = [a - b for a, b in zip(rest(GUN_CAN), rest(HAND_CAN))]
-    marked = [v for v in mesh['verts'] if v['bones'][0] == GAS_MARK]
-    for v in marked:
-        v['pos'], v['bones'] = tuple(p + m for p, m in zip(v['pos'], move)), (HAND_CAN,) * 3
+    for mark, (beside, joint) in MOVES.items():
+        move = [a - b for a, b in zip(rest(beside), rest(joint))]
+        marked = [v for v in mesh['verts'] if v['bones'][0] == mark]
+        for v in marked: v['pos'], v['bones'] = tuple(p + m for p, m in zip(v['pos'], move)), (joint,) * 3
+        print(f'joint {joint}: {len(marked)} points moved by {[round(m, 2) for m in move]}')
+    for joint in (33, 39, 40, 41, 42): print(f'joint {joint} rests at {[round(-x, 3) for x in rest(joint)]}')
     open(path, 'wb').write(xbla.write_mesh(mesh))
-    print(f'the gas: {len(marked)} points moved by {[round(m, 2) for m in move]}')
 
 
 def main():
     a, out = gun.arguments()
     make_effects(a.work, out)
+    make_fire(a.work, out)
     if a.blender or a.no_bake: gun.make_model(a, out, 'gas', 0xD9D, FP, TP)
-    if a.blender or a.no_bake: gas_on_hand_joint(os.path.join(out, f'file_{FP["new_mesh"]:04X}.bin'))
+    if a.blender or a.no_bake: on_hand_joints(os.path.join(out, f'file_{FP["new_mesh"]:04X}.bin'))
     gun.install(a, out)
 
 

@@ -146,3 +146,34 @@ Steps 0 to 9 are done; the user's hands-on is next.
 - Simulants light their own cloud one second after an enemy is in it (`GasBotsIgnite`): the gas blinds them, so they never shoot through it by themselves.
 - Free play: 11 matches with the weapon, no crash or freeze, 60 frames a second, also with 8 simulants and everybody throwing gas.
 - Not tested: teammates.
+
+## Second version, after the user's hands-on (2026-12-28)
+
+The user: "a great 1st version". To change:
+
+| # | What the user asked | How |
+|---|---|---|
+| 1 | The igniting shot looks and sounds like a plain bullet; a flare-like sound | A flare: a burning head with a trail of sparks, its own sound, a glow where it lands |
+| 2 | The green a bit darker | The three shades of the gas |
+| 3 | A player in the cloud tints the others' view too | The haze is kept for this PC's player only (the game draws for the other players as well) |
+| 4 | The fire is strong but short; if any shot lights the gas, the fire should last, so that an enemy chooses between crossing the poison, and lighting it and waiting | After the burst the place burns for some seconds and hurts whoever is in it: two settings, how long and how much a second |
+| 5 | Mines per player: a setting, 1 by default | `pd_gas_most`, now 1: one more and the oldest thins out |
+| 6 | The burst is green fire, as the Phantom's cyan one | The game's 50 frames of fire turned green, for the blast and for our own flames |
+| 7 | The mine's launch: a grenade launcher's sound and an effect, "everything is too naked" | Sound, smoke and gas at the muzzle, a kick, a trail behind the mine |
+| 8 | The mine smaller, as the one on the gun | `MineShape` |
+| 9 | The gun looks like a toy: flat green panels, flat white | No lamps; the body of painted metal, with more panels and screws |
+| 10 | The canister lies along the gun, on a metal bar: the hand holds the bar, its top plugs into the gun, and tubes go from there to the front | Bar and canister are the reload's magazine; the tubes stay on the gun |
+| 11 | The gun's end is a mine launcher: the next mine stands in it with its vent to the left, so that it points up when the gun is held flat | A mine on a joint of its own: gone with the shot, then the next one comes and is filled |
+
+**Numbers chosen**
+
+- The burst is now 4 damage in the middle and 2 at the edge (it was 6 and 3), for the fire that follows adds its own: 5 seconds, 3 damage a second. Settings: `pd_gas_burns`, `pd_gas_burn`. The rules' version is 2.
+- The flare flies 115 units a frame of 1/60 s and burns 1.7 s where it lands. The bullet still hurts at once; the flare lights the gas as it touches it, so a far cloud goes up a moment after the shot.
+- Sounds: the mine 0x8073 (the shared shot sound of the Devastator and the SuperDragon's launcher), the flare 0x8053 (the Rocket Launcher's) at 1.7 times the pitch (`ps_create`'s f1 is the pitch), the fire that burns on 0x0037 at 0.55.
+- Green fire: 25 of the game's 50 pictures, each shown twice as long, in slots 0xDA9-0xDB6 and 0xD32-0xD3C (0xDB7 and up are loaded at start-up and can't be taken).
+- Two joints are free outside one of the reloads: 41 moves the gas in the canister, 42 the mine in the launcher. For that the Igniter's magazine is one shape on joint 39, which follows joint 42 while the hand brings the new one.
+- A flare at rest is drawn 35 units before the wall it hit: the wall that is drawn can bulge out of the flat one that stops shots.
+
+**Checked by script:** `gas-flames`, `gas-model`, `gas-rules`, `gas-fire`, `gas-poison`, `gas-sims`, `gas-shots`; no crash. Not checked: teammates, the Drone lighting the gas, sounds.
+
+Not decided yet: the name; whether "any shot" or only this weapon lights the gas.
