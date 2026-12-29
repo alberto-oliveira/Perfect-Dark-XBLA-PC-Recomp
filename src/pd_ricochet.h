@@ -76,6 +76,7 @@ inline float SegmentDistance2(Vec a, Vec b, Vec c, Vec d, float* s) {
 // floors (0x20), doors (0x02), objects (0x01).
 constexpr uint32_t kCdTypeWalls = 0x20 | 0x02;
 constexpr uint32_t kCdTypeProps = 0x01 | 0x02;
+constexpr uint32_t kCdTypeGlass = 0x10;  // the N64's CDTYPE_PATHBLOCKER: panes of glass are no plain objects
 
 constexpr float kReach = 20000.0f;  // how far a line is followed
 constexpr float kOffWall = 2.0f;    // a bounce starts this far off the wall, so its own wall is not hit again

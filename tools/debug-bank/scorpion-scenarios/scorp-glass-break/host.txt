@@ -1,0 +1,36 @@
+# Scenario "scorp-glass-break" (3 copies, no simulants; -ExtraArgs pd_file_override): the Scorpion's missiles against a breakable pane in the Atrium.
+# The TEMP_SCORP lines say where each missile ends.
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x3a
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 500
+pick 825FA2F8                # Start
+waitmenu none 60
+waitstage 58 30
+wait 2000
+signal inmatch
+tp -300 490 1250 180
+give 0x4C
+equip 0x4C
+wait 500
+look 180 -5
+waitsignal shot2 1 60
+tp -600 490 1250 180
+wait 500
+look 180 -5
+wait 200
+shot gb-host-2
+log scorp-glass-break: the host fires at the pane the client broke
+trig 0 255 60
+wait 2500
+signal done
+log scorp-glass-break: END

@@ -53,3 +53,13 @@ REXCVAR_DEFINE_BOOL(pd_temp_scorp_log, false, "PerfectDark", "TEMP_SCORP: log ev
       }
       logged = sc::g_marked;
     }
+
+// ==== The missiles against glass (2026-12-28, PR #69); scenarios scorp-glass, scorp-glass-break ====
+
+// ---- before the namespace of ShredNextSurface ----
+REXCVAR_DEFINE_BOOL(pd_temp_scorp_glass, true, "PerfectDark/Debug", "TEMP_SCORP: missiles stop at glass");
+
+// ---- in PdScorpHits: the last argument of ShredNextSurface was REXCVAR_GET(pd_temp_scorp_glass) (false = as before the fix) ----
+
+// ---- in PdScorpHits, after:  if (!what) continue; ----
+    REXLOG_INFO("[scorp] TEMP_SCORP missile {} ends at {:.0f} {:.0f} {:.0f}: {}", i, at.x, at.y, at.z, what);

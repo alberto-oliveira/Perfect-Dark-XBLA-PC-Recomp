@@ -476,7 +476,7 @@ The Arclight MKII's (nodes, blocking, the overload, pictures, simulants, host ru
 the PSG) are in `tools/debug-bank/thunder-fence-scenarios/`.
 
 The Scorpion's (firing and reload, the two salvos and whom they seek, the model, the look and sounds,
-simulants) are in `tools/debug-bank/scorpion-scenarios/`.
+simulants, glass) are in `tools/debug-bank/scorpion-scenarios/`.
 
 The Pulsar's (flight, bursts, the sensor, waiting orbs, pictures, simulants, host rules) need its debug
 code back: they are in `tools/debug-bank/pulsar-scenarios/`.

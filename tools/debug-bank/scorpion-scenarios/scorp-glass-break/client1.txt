@@ -1,0 +1,22 @@
+# Scenario "scorp-glass-break", client 1: fires at the pane. See host.txt.
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+wait 800
+tp -475 490 1250 180
+give 0x4C
+equip 0x4C
+wait 2500
+look 180 -5
+log scorp-glass-break: client's shot 1
+trig 0 255 60
+wait 3200
+shot gb-client-1
+signal shot1
+log scorp-glass-break: client's shot 2
+trig 0 255 60
+wait 3200
+shot gb-client-2
+signal shot2
+log scorp-glass-break: END

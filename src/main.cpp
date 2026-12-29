@@ -2247,8 +2247,8 @@ namespace {
 // Finds the next surface of `b`, which flies from `start` along b.dir: fills to_go, wall,
 // normal and room. `room` = the room `start` is in (-1 = look it up). First as the game's
 // bullets do (the visible walls, floors and ceilings), else the collision geometry; then a
-// door or an object (a crate, glass) that stands before it.
-void ShredNextSurface(PPCContext& ctx, uint8_t* base, pd::shredder::Bolt& b, rico::Vec start, int16_t room) {
+// door or an object (a crate; with `glass` also a pane of glass) that stands before it.
+void ShredNextSurface(PPCContext& ctx, uint8_t* base, pd::shredder::Bolt& b, rico::Vec start, int16_t room, bool glass = false) {
   namespace pl = pd::player;
   const RicoScratch s(ctx);
   const rico::Vec reach_end = start + b.dir * rico::kReach;
@@ -2269,7 +2269,7 @@ void ShredNextSurface(PPCContext& ctx, uint8_t* base, pd::shredder::Bolt& b, ric
   }
   rico::Vec door_at, door_normal;
   if (RicoFindWall(ctx, base, s, start, at, RicoRoomsAt(ctx, base, s, start), &door_at, &door_normal,
-                   rico::kCdTypeProps)) {
+                   glass ? rico::kCdTypeProps | rico::kCdTypeGlass : rico::kCdTypeProps)) {
     b.wall = true;
     b.room = -1;
     b.normal = door_normal;
@@ -14590,7 +14590,7 @@ std::vector<pd::scorpion::Candidate> ScorpCandidates(PPCContext& ctx, uint8_t* b
 pd::player::Vec ScorpAimPoint(PPCContext& ctx, uint8_t* base, rico::Vec eye, rico::Vec dir, uint32_t skip_chr) {
   pd::shredder::Bolt line;
   line.dir = dir;
-  ShredNextSurface(ctx, base, line, eye, -1);
+  ShredNextSurface(ctx, base, line, eye, -1, true);
   float reach = line.to_go, along = 0.0f;
   if (FirstChr(base, eye, eye + dir * reach, skip_chr, &along)) reach *= along;
   const rico::Vec at = eye + dir * reach;
@@ -14668,7 +14668,7 @@ void PdScorpHits(PPCContext& ctx, uint8_t* base, pd::scorpion::Salvo& salvo) {
     const float step = sc::Length(sc::Sub(m.at, m.was));
     pd::shredder::Bolt line;
     line.dir = {m.dir.x, m.dir.y, m.dir.z};
-    ShredNextSurface(ctx, base, line, {m.was.x, m.was.y, m.was.z}, -1);
+    ShredNextSurface(ctx, base, line, {m.was.x, m.was.y, m.was.z}, -1, true);
     const float free = line.wall ? std::max(0.0f, line.to_go - sc::kMissileRadius) : 1.0e6f;
     if (free <= step) {  // (the blast stands a little off the wall, so that it is in the room)
       what = "a wall";
