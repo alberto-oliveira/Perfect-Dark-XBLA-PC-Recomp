@@ -1,0 +1,95 @@
+# Scenario "glass-e" (3 copies, no simulants; -ExtraArgs pd_file_override): arcs and pulls against Felicity's standing panes, with the glass settings on and off
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 300
+pick 825FA2F8                # Start
+waitmenu none 60
+waitstage 67 30
+wait 1500
+cvar pd_temp_glass true
+signal inmatch
+wait 1000
+give 0x48
+equip 0x48
+wait 1400
+btn rb
+wait 900
+tp 3048 -660 473 0
+wait 100
+look 0 6
+wait 200
+log glass-e: coil on GLASS
+trig 0 255 900
+wait 500
+cvar pd_dart_glass false
+wait 500
+tp 3048 -660 473 0
+wait 100
+look 0 6
+wait 200
+log glass-e: coil off GLASS
+trig 0 255 900
+wait 500
+signal phase1
+wait 900
+give 0x4D
+equip 0x4D
+wait 1400
+tp 3048 -660 473 90
+wait 100
+look 90 0
+wait 200
+log glass-e: hydra on: hits c2, hop to c1?
+trig 0 255 200
+wait 1200
+cvar pd_hydra_glass false
+wait 500
+tp 3048 -660 473 90
+wait 100
+look 90 0
+wait 200
+log glass-e: hydra off: hits c2, hop to c1?
+trig 0 255 200
+wait 1200
+signal phase2
+wait 900
+give 0x4A
+equip 0x4A
+wait 1400
+tp 3048 -660 473 0
+wait 100
+look 0 6
+wait 200
+log glass-e: psg on orb
+trig 0 255 200
+wait 900
+tp 2300 -660 473 270
+btn rb
+wait 700
+log glass-e: psg on collapse by c1
+trig 0 255 200
+wait 2300
+btn rb
+wait 700
+cvar pd_psg_glass false
+wait 500
+give 0x4A
+equip 0x4A
+wait 1400
+tp 3048 -660 473 0
+wait 100
+look 0 6
+wait 200
+log glass-e: psg off orb
+trig 0 255 200
+wait 900
+tp 2300 -660 473 270
+btn rb
+wait 700
+log glass-e: psg off collapse by c1
+trig 0 255 200
+wait 2300
+btn rb
+wait 700
+signal done
+log glass-e: END

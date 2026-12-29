@@ -72,6 +72,7 @@ struct Rules {
   float blast = 1.5f;        // what an emitter does to enemies as it blows up without an Overload
   int blast_reach = 130;     // to those this near
   int stops = 0;             // whom fences stop: 0 = enemies, 1 = everyone but their owner, 2 = everyone
+  bool glass = true;         // a pane of glass stops the fences, the lightning and the blasts
   int clip = 3;
   int carry_most = 12;       // nodes a player can carry, the clip's included
   int pickup_nodes = 3;
@@ -82,11 +83,11 @@ template <typename R, typename F>
 inline void EachValue(R& r, F f) {
   f(r.reach, 1), f(r.nodes, 1), f(r.touch, 100), f(r.touch_every, 100), f(r.push, 1);
   f(r.overload, 100), f(r.beside, 1), f(r.jumps, 1), f(r.jump_reach, 1), f(r.jump_keeps, 1);
-  f(r.node_hits, 1), f(r.node_life, 1), f(r.blast, 100), f(r.blast_reach, 1), f(r.stops, 1);
+  f(r.node_hits, 1), f(r.node_life, 1), f(r.blast, 100), f(r.blast_reach, 1), f(r.stops, 1), f(r.glass, 1);
   f(r.clip, 1), f(r.carry_most, 1), f(r.pickup_nodes, 1);
 }
 constexpr uint32_t kBlobKey = 0x46454E43;  // "FENC"
-constexpr uint8_t kBlobVersion = 2;
+constexpr uint8_t kBlobVersion = 3;
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
   std::vector<uint8_t> blob{kBlobVersion};
   EachValue(r, [&](const auto& v, int parts) {

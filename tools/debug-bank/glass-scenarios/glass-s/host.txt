@@ -1,0 +1,79 @@
+# Scenario "glass-s" (3 copies, no simulants; -ExtraArgs pd_file_override): the Arclight's fence through Felicity's pane
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 300
+pick 825FA2F8                # Start
+waitmenu none 60
+waitstage 67 30
+wait 1500
+cvar pd_temp_glass true
+signal inmatch
+wait 1000
+give 0x4B
+equip 0x4B
+wait 1400
+wait 1500
+tp 3048 -660 473 -56
+wait 100
+look -56 35
+wait 200
+log glass-s: fence on: node this side
+trig 0 255 150
+wait 2200
+tp 2950 -660 850 0
+wait 100
+look 0 -58
+wait 200
+log glass-s: fence on: node the other side
+trig 0 255 150
+wait 1800
+shot fence-on
+tp 3048 -660 473 56
+wait 100
+look 56 35
+wait 200
+log glass-s: fence on: other sideways yaw
+trig 0 255 150
+wait 2200
+btn rb
+wait 700
+trig 0 255 200
+wait 1500
+btn rb
+wait 700
+cvar pd_fence_glass false
+wait 500
+give 0x4B
+equip 0x4B
+wait 1400
+wait 1500
+tp 3048 -660 473 -56
+wait 100
+look -56 35
+wait 200
+log glass-s: fence off: node this side
+trig 0 255 150
+wait 2200
+tp 2950 -660 850 0
+wait 100
+look 0 -58
+wait 200
+log glass-s: fence off: node the other side
+trig 0 255 150
+wait 1800
+shot fence-off
+tp 3048 -660 473 56
+wait 100
+look 56 35
+wait 200
+log glass-s: fence off: other sideways yaw
+trig 0 255 150
+wait 2200
+btn rb
+wait 700
+trig 0 255 200
+wait 1500
+btn rb
+wait 700
+signal done
+log glass-s: END

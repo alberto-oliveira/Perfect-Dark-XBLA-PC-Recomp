@@ -15,6 +15,7 @@
 #include "pd_riposte.h"         // the Riposte
 #include "pd_psg.h"             // the PSG
 #include "pd_fence.h"           // the Thunder Fence
+#include "pd_glass.h"           // panes of glass between two points
 #include "pd_scorpion.h"        // the Scorpion
 #include "pd_pulsar.h"          // the orb launcher
 #include "pd_hydra.h"           // the Hydra
@@ -2049,8 +2050,7 @@ uint32_t RicoRoomsAt(PPCContext& ctx, uint8_t* base, const RicoScratch& s, rico:
 // or door (`types`: rico::kCdType*) it meets. True with the wall's point and unit normal (facing back
 // along the line) if it meets one.
 bool RicoFindWall(PPCContext& ctx, uint8_t* base, const RicoScratch& s, rico::Vec from, rico::Vec to,
-                  uint32_t rooms, rico::Vec* at, rico::Vec* normal, uint32_t types = rico::kCdTypeWalls,
-                  bool floors = false) {
+                  uint32_t rooms, rico::Vec* at, rico::Vec* normal, uint32_t types = rico::kCdTypeWalls) {
   RicoStoreVec(base, s.from, from);
   RicoStoreVec(base, s.to, to);
   rooms = RicoSafeRooms(base, s, rooms);
@@ -2061,28 +2061,7 @@ bool RicoFindWall(PPCContext& ctx, uint8_t* base, const RicoScratch& s, rico::Ve
   call.r4.u64 = rooms;
   call.r5.u64 = s.to;
   call.r6.u64 = types;
-  if (!floors) {
-    sub_820E4E88(call, base);  // cd_test_los_oobok_findclosest_autoflags: 0 = it hit something
-  } else {  // the same two calls as in there, but it always asks for kGeoWalls
-    call.r4.u64 = s.to;
-    call.r5.u64 = rooms;
-    call.r6.u64 = s.final_rooms;
-    call.r7.u64 = s.crossed;
-    call.r8.u64 = 20;
-    sub_820DC1A8(call, base);  // portal_find_rooms
-    call = ctx;
-    call.r1.u64 = s.Stack();
-    call.r3.u64 = s.from;
-    call.r4.u64 = s.to;
-    call.r5.u64 = s.crossed;
-    call.r6.u64 = types;
-    call.r7.u64 = rico::kGeoWalls | rico::kGeoFloors;
-    call.r8.u64 = 1;
-    call.r9.u64 = 1;
-    call.f1.f64 = 0.0;
-    call.f2.f64 = 0.0;
-    sub_820E43E8(call, base);  // cd_test_los_oobok_findclosest: 0 = it hit something
-  }
+  sub_820E4E88(call, base);  // cd_test_los_oobok_findclosest_autoflags: 0 = it hit something
   if (call.r3.s32 != 0) return false;
   call.r3.u64 = s.hit;
   call.r4.u64 = 0;
@@ -2265,12 +2244,22 @@ void RicoSparks(PPCContext& ctx, uint8_t* base, rico::Vec at, rico::Vec dir, ric
 
 int PdPlaySoundAt(PPCContext& ctx, uint8_t* base, uint16_t sound, const pd::player::Vec& at);
 
+// Is there a pane of glass between two points? (`at`, `normal`: where, and the way it faces.) The panes are
+// listed once a frame, by the first who asks.
+bool GlassBetween(const uint8_t* base, rico::Vec a, rico::Vec b, rico::Vec* at = nullptr, rico::Vec* normal = nullptr) {
+  static uint32_t frame = ~0u;
+  const uint32_t now = pd::player::LoadU32(base, pd::player::kLevelFrames);
+  if (now != frame) pd::glass::Collect(base);
+  frame = now;
+  return pd::glass::Between(a, b, at, normal);
+}
+
 namespace {
 // Finds the next surface of `b`, which flies from `start` along b.dir: fills to_go, wall,
 // normal and room. `room` = the room `start` is in (-1 = look it up). First as the game's
 // bullets do (the visible walls, floors and ceilings), else the collision geometry; then a
-// door or an object (a crate; with `glass` also a pane of glass) that stands before it.
-void ShredNextSurface(PPCContext& ctx, uint8_t* base, pd::shredder::Bolt& b, rico::Vec start, int16_t room, bool glass = false) {
+// door or an object (a crate, a pane of glass) that stands before it.
+void ShredNextSurface(PPCContext& ctx, uint8_t* base, pd::shredder::Bolt& b, rico::Vec start, int16_t room) {
   namespace pl = pd::player;
   const RicoScratch s(ctx);
   const rico::Vec reach_end = start + b.dir * rico::kReach;
@@ -2291,7 +2280,13 @@ void ShredNextSurface(PPCContext& ctx, uint8_t* base, pd::shredder::Bolt& b, ric
   }
   rico::Vec door_at, door_normal;
   if (RicoFindWall(ctx, base, s, start, at, RicoRoomsAt(ctx, base, s, start), &door_at, &door_normal,
-                   glass ? rico::kCdTypeProps | rico::kCdTypeGlass : rico::kCdTypeProps, glass)) {
+                   rico::kCdTypeProps)) {
+    b.wall = true;
+    b.room = -1;
+    b.normal = door_normal;
+    at = door_at;
+  }
+  if (GlassBetween(base, start, at, &door_at, &door_normal)) {
     b.wall = true;
     b.room = -1;
     b.normal = door_normal;
@@ -2400,7 +2395,8 @@ void PdShredShot(PPCContext& ctx, uint8_t* base, uint32_t player, uint32_t hand)
       const rico::Vec before = l.at - l.dir * rico::kProbe;
       l.wall = true;
       rico::Vec at;
-      if (!RicoFindWall(ctx, base, s, before, l.at + l.dir * rico::kProbe, RicoRoomsAt(ctx, base, s, before), &at,
+      if (!GlassBetween(base, before, l.at + l.dir * rico::kProbe, &at, &l.normal) &&
+          !RicoFindWall(ctx, base, s, before, l.at + l.dir * rico::kProbe, RicoRoomsAt(ctx, base, s, before), &at,
                         &l.normal, rico::kCdTypeProps)) {
         l.normal = l.dir * -1.0f;
       }
@@ -8746,14 +8742,16 @@ pd::player::Vec PdDroneAimPoint(const uint8_t* base, uint32_t chr) {
 // A clear line from `from` to `to`: no wall, floor, ceiling or door on it. The game's own
 // collision test (PdSwapLineClear: cd_test_los, rooms looked up from `from`). The Carom's
 // visible-geometry test used before let the drone see and fly through walls and doors (the
-// user's hands-on). Objects are left out: the drone is one itself, and a line starting
-// inside it could stop on it (so it sees through glass and over crates).
+// user's hands-on). Panes of glass count (it flew through Felicity's, 2026-12-29); other objects
+// are left out: the drone is one itself, and a line starting inside it could stop on it (so it
+// sees over crates).
 // The test is run both ways: it only checks the walls of the rooms it walks through from
 // its start, so from one side it can miss a wall that belongs to the rooms on the other
 // (the third hands-on: a Guard drone in Felicity's room 1 shot through the wall; a sweep
 // found 261 of 418 lines around it clear one way only).
 bool PdDroneSees(PPCContext& ctx, uint8_t* base, const pd::player::Vec& from, const pd::player::Vec& to) {
-  return PdSwapLineClear(ctx, base, from, to, kSwapCdWalls) && PdSwapLineClear(ctx, base, to, from, kSwapCdWalls);
+  return PdSwapLineClear(ctx, base, from, to, kSwapCdWalls) && PdSwapLineClear(ctx, base, to, from, kSwapCdWalls) &&
+         !GlassBetween(base, {from.x, from.y, from.z}, {to.x, to.y, to.z});
 }
 
 // How far from `from` along the unit direction `dir` the first wall or door is, up to
@@ -8763,7 +8761,12 @@ bool PdDroneSees(PPCContext& ctx, uint8_t* base, const pd::player::Vec& from, co
 float PdDroneWallDist(PPCContext& ctx, uint8_t* base, const pd::player::Vec& from, const pd::player::Vec& dir,
                       float reach) {
   namespace pl = pd::player;
-  const pl::Vec to{from.x + dir.x * reach, from.y + dir.y * reach, from.z + dir.z * reach};
+  pl::Vec to{from.x + dir.x * reach, from.y + dir.y * reach, from.z + dir.z * reach};
+  rico::Vec pane;
+  if (GlassBetween(base, {from.x, from.y, from.z}, {to.x, to.y, to.z}, &pane)) {  // look no farther than that
+    to = {pane.x, pane.y, pane.z};
+    reach = PdDroneDist(from, to);
+  }
   for (int way = 0; way < 2; ++way) {
     const pl::Vec& a = way == 0 ? from : to;
     const pl::Vec& b = way == 0 ? to : from;
@@ -9938,6 +9941,7 @@ REXCVAR_DEFINE_DOUBLE(pd_dart_coil_ramp, 3.0, "PerfectDark", "Shock Coil: how lo
 REXCVAR_DEFINE_INT32(pd_dart_coil_leech, 50, "PerfectDark", "Shock Coil: the shield its owner gets, % of the damage");
 REXCVAR_DEFINE_DOUBLE(pd_dart_coil_shield, 4.0, "PerfectDark", "Shock Coil: the most shield it gives (8 = a full one)");
 REXCVAR_DEFINE_INT32(pd_dart_coil_ticks_cell, 2, "PerfectDark", "Shock Coil: how many times it hurts for one cell");
+REXCVAR_DEFINE_BOOL(pd_dart_glass, true, "PerfectDark", "Charge Dart Rifle: glass stops its arcs, its death burst and the Shock Coil");
 REXCVAR_DEFINE_INT32(pd_dart_coil_blur, 200, "PerfectDark", "Shock Coil: how much more each hit blurs the victim's view (0-5000)");
 REXCVAR_DEFINE_INT32(pd_dart_fire_rate, 100, "PerfectDark", "Charge Dart Rifle: how soon it fires again, %");
 REXCVAR_DEFINE_INT32(pd_dart_clip, 12, "PerfectDark", "Charge Dart Rifle: its clip, cells");
@@ -9992,6 +9996,7 @@ pd::dart::Rules PdDartOwnRules() {
   r.coil_leech = std::clamp(REXCVAR_GET(pd_dart_coil_leech), 0, 200);
   r.coil_shield = number(REXCVAR_GET(pd_dart_coil_shield), 0.0, 8.0);
   r.coil_ticks_cell = std::clamp(REXCVAR_GET(pd_dart_coil_ticks_cell), 1, 100);
+  r.glass = REXCVAR_GET(pd_dart_glass);
   r.coil_blur = std::clamp(REXCVAR_GET(pd_dart_coil_blur), 0, 5000);
   r.fire_rate = std::clamp(REXCVAR_GET(pd_dart_fire_rate), 10, 1000);
   r.clip = std::clamp(REXCVAR_GET(pd_dart_clip), 1, 100);
@@ -10243,12 +10248,12 @@ void PdDartShortCircuit(PPCContext& ctx, uint8_t* base, const std::string& who) 
   if (me) da::g_static60 = da::g_rules.short_static * 60.0f;
 }
 
-// Is there a wall between two points?
-bool PdDartWall(PPCContext& ctx, uint8_t* base, const pd::player::Vec& a, const pd::player::Vec& b) {
+// Is there a wall or a door between two points? `glass`: a pane of glass counts as one (crates never do).
+bool PdDartWall(PPCContext& ctx, uint8_t* base, const pd::player::Vec& a, const pd::player::Vec& b, bool glass = false) {
   const RicoScratch s(ctx);
   rico::Vec at, normal;
   const rico::Vec from{a.x, a.y, a.z}, to{b.x, b.y, b.z};
-  return RicoFindWall(ctx, base, s, from, to, RicoRoomsAt(ctx, base, s, from), &at, &normal);
+  return (glass && GlassBetween(base, from, to)) || RicoFindWall(ctx, base, s, from, to, RicoRoomsAt(ctx, base, s, from), &at, &normal);
 }
 
 // This PC's hits, once a frame: a message for each, and for the ones they jump to.
@@ -10280,7 +10285,7 @@ void PdDartHits(PPCContext& ctx, uint8_t* base) {
       pl::Vec at;
       if (!PdGeminiChest(base, name, &at)) continue;
       const float dist = PdDroneDist(from, at);
-      if (dist > float(std::max(da::g_rules.arc_range, da::g_rules.burst_range)) || PdDartWall(ctx, base, from, at)) continue;
+      if (dist > float(std::max(da::g_rules.arc_range, da::g_rules.burst_range)) || PdDartWall(ctx, base, from, at, da::g_rules.glass)) continue;
       if (bursts && dist <= float(da::g_rules.burst_range) && (n != h.attacker || da::g_rules.burst_self)) {
         da::Message b = m;
         b.who = name;
@@ -10468,7 +10473,7 @@ void PdDartCoilTick(PPCContext& ctx, uint8_t* base, float dt60, int number, pd::
       const std::string name = PdGeminiName(base, n);
       if (!PdPhantomAlive(base, n) || !where(name, &at, &dist, &off)) continue;
       const float how = simulant ? dist : off;
-      if (dist > float(da::g_rules.coil_range) || how > best || PdDartWall(ctx, base, eye, at)) continue;
+      if (dist > float(da::g_rules.coil_range) || how > best || PdDartWall(ctx, base, eye, at, da::g_rules.glass)) continue;
       if (!SimsEnemies(ctx, base, ctx.r1.u32 - 0x400, my_chr, PdGeminiChr(base, name))) continue;
       best = how;
       found = name;
@@ -10486,7 +10491,7 @@ void PdDartCoilTick(PPCContext& ctx, uint8_t* base, float dt60, int number, pd::
   if (!where(c.target, &at, &dist, &off)) return let_go();  // dead or gone
   if (dist > float(da::g_rules.coil_break_range)) return let_go();
   if (off > float(da::g_rules.coil_break_angle)) return let_go();
-  c.hidden60 = PdDartWall(ctx, base, eye, at) ? c.hidden60 + dt60 : 0.0f;
+  c.hidden60 = PdDartWall(ctx, base, eye, at, da::g_rules.glass) ? c.hidden60 + dt60 : 0.0f;
   if (c.hidden60 > da::g_rules.coil_break_wall * 60.0f) return let_go();
   c.on60 += dt60;
   if ((c.next60 -= dt60) > 0.0f) return;
@@ -12268,7 +12273,7 @@ void PdRiposteBotLance(PPCContext& ctx, uint8_t* base, int n, pd::riposte::Bot& 
   pd::player::Vec from, to;
   if (damage <= 0.0f || !PdGeminiChest(base, me, &from) || !PdGeminiChest(base, b.attacker, &to)) return;
   const bool alive = PdPhantomAlive(base, PdGeminiNumber(base, b.attacker)), front = PdRiposteCovers(base, n, to);
-  const bool wall = PdDartWall(ctx, base, from, to);
+  const bool wall = PdDartWall(ctx, base, from, to, true);
   if (!alive || !front || wall) return;
   const bool hits = std::rand() % 100 < 65;
   if (!hits) {  // wide of them, and on past
@@ -12603,6 +12608,7 @@ REXCVAR_DEFINE_INT32(pd_psg_pull_radius, 500, "PerfectDark", "PSG: how far a col
 REXCVAR_DEFINE_INT32(pd_psg_pull_speed, 700, "PerfectDark", "PSG: how fast a collapse drags at its centre, units a second");
 REXCVAR_DEFINE_INT32(pd_psg_pull_edge, 150, "PerfectDark", "PSG: how fast a collapse drags at its edge, units a second");
 REXCVAR_DEFINE_DOUBLE(pd_psg_burst, 8.0, "PerfectDark", "PSG: the burst's damage to everyone in its radius (8 or more kills, shield or not)");
+REXCVAR_DEFINE_BOOL(pd_psg_glass, true, "PerfectDark", "PSG: glass stops the pull and the burst");
 REXCVAR_DEFINE_INT32(pd_psg_burst_radius, 250, "PerfectDark", "PSG: how far the burst reaches, units");
 REXCVAR_DEFINE_INT32(pd_psg_clip, 3, "PerfectDark", "PSG: its clip, cells");
 REXCVAR_DEFINE_INT32(pd_psg_max_ammo, 9, "PerfectDark", "PSG: the most cells a player carries, the clip's included");
@@ -12626,6 +12632,7 @@ pd::psg::Rules PdPsgOwnRules() {
   r.pull_speed = std::clamp(REXCVAR_GET(pd_psg_pull_speed), 0, 3000);
   r.pull_edge = std::clamp(REXCVAR_GET(pd_psg_pull_edge), 0, 3000);
   r.burst = float(std::clamp(REXCVAR_GET(pd_psg_burst), 0.0, 500.0));
+  r.glass = REXCVAR_GET(pd_psg_glass);
   r.burst_radius = std::clamp(REXCVAR_GET(pd_psg_burst_radius), 1, 5000);
   r.clip = std::clamp(REXCVAR_GET(pd_psg_clip), 1, 100);
   r.carry_most = std::max(r.clip, std::clamp(REXCVAR_GET(pd_psg_max_ammo), 1, 1000));
@@ -12843,7 +12850,7 @@ void PdPsgOwnOrb(PPCContext& ctx, uint8_t* base, int n, pd::psg::Order order, fl
   }
   // A door that closed in front of it (the walls were looked for as it was sent).
   bool blocked = o.state == ps::kOut && o.left <= 0.0f;
-  if (o.state == ps::kOut && PdDartWall(ctx, base, o.was, o.at)) {
+  if (o.state == ps::kOut && PdDartWall(ctx, base, o.was, o.at, true)) {
     o.at = o.was;
     blocked = true;
   }
@@ -12909,7 +12916,7 @@ void PdPsgPull(PPCContext& ctx, uint8_t* base, const pd::psg::Orb& o) {
   const float away = PsgAway(base, 0, o.at, o.at);
   const float dx = o.at.x - chest.x, dz = o.at.z - chest.z, across = std::hypot(dx, dz);
   const float speed = std::min(ps::PullSpeed(away), across * 0.5f);
-  const bool wall = speed > 0.0f && PdDartWall(ctx, base, chest, o.at);
+  const bool wall = speed > 0.0f && PdDartWall(ctx, base, chest, o.at, ps::g_rules.glass);
   if (speed <= 0.0f || across < 1.0f || wall) return;
   constexpr float kPush = 1.0f / 2.1f;
   pl::StoreVec(base, me + pl::kShotSpeed, {dx / across * speed * kPush, 0.0f, dz / across * speed * kPush});
@@ -12929,7 +12936,7 @@ void PdPsgBurst(PPCContext& ctx, uint8_t* base, const std::string& owner, pd::pl
     float damage = ps::BurstDamage(away);
     pd::player::Vec chest;
     if (damage <= 0.0f || !PdGeminiChest(base, who, &chest)) continue;
-    const bool wall = PdDartWall(ctx, base, chest, at);
+    const bool wall = PdDartWall(ctx, base, chest, at, ps::g_rules.glass);
     // Teammates are spared; its owner isn't.
     const bool enemy = who == owner || SimsEnemies(ctx, base, ctx.r1.u32 - 0x400, PdGeminiChr(base, owner), PdGeminiChr(base, who));
     if (wall || !enemy) continue;
@@ -12988,7 +12995,7 @@ bool PdPsgDragsBot(PPCContext& ctx, uint8_t* base, uint32_t chr, uint32_t aibot)
     const pl::Vec at = pl::LoadVec(base, pd::chr::PropOfChr(base, chr) + pl::kPropPos);
     const float across = std::hypot(o.at.x - at.x, o.at.z - at.z);
     const float speed = std::min(ps::PullSpeed(PsgAway(base, n, o.at, o.at)), across * 0.5f);
-    if (speed <= 0.0f || across < 5.0f || PdDartWall(ctx, base, at, o.at)) continue;
+    if (speed <= 0.0f || across < 5.0f || PdDartWall(ctx, base, at, o.at, ps::g_rules.glass)) continue;
     // SideVector: roty 0 goes along +z, a quarter turn along +x. A running simulant's speed is 1.
     constexpr float kRun = 8.0f;  // units per 60th of a second, about
     pl::StoreF32(base, aibot + pd::sims::kAibotRotY, std::atan2(o.at.x - at.x, o.at.z - at.z));
@@ -13427,6 +13434,7 @@ REXCVAR_DEFINE_INT32(pd_fence_jump_reach, 400, "PerfectDark", "Arclight MKII: ho
 REXCVAR_DEFINE_INT32(pd_fence_jump_keeps, 65, "PerfectDark", "Arclight MKII: each jump keeps this much of the damage, percent");
 REXCVAR_DEFINE_INT32(pd_fence_node_hits, 3, "PerfectDark", "Arclight MKII: shots a node takes");
 REXCVAR_DEFINE_INT32(pd_fence_node_life, 45, "PerfectDark", "Arclight MKII: how long a node lasts, seconds");
+REXCVAR_DEFINE_BOOL(pd_fence_glass, true, "PerfectDark", "Arclight MKII: glass stops its fences, its lightning and its blasts");
 REXCVAR_DEFINE_INT32(pd_fence_stops, 0, "PerfectDark", "Arclight MKII: whom a fence stops: 0 = enemies, 1 = everyone but its owner, 2 = everyone");
 REXCVAR_DEFINE_INT32(pd_fence_clip, 3, "PerfectDark", "Arclight MKII: its clip, nodes");
 REXCVAR_DEFINE_INT32(pd_fence_max_ammo, 12, "PerfectDark", "Arclight MKII: the most nodes a player carries, the clip's included");
@@ -13455,6 +13463,7 @@ pd::fence::Rules PdFenceOwnRules() {
   r.jump_keeps = std::clamp(REXCVAR_GET(pd_fence_jump_keeps), 0, 200);
   r.node_hits = std::clamp(REXCVAR_GET(pd_fence_node_hits), 1, 1000);
   r.node_life = std::clamp(REXCVAR_GET(pd_fence_node_life), 1, 3600);
+  r.glass = REXCVAR_GET(pd_fence_glass);
   r.stops = std::clamp(REXCVAR_GET(pd_fence_stops), 0, 2);
   r.clip = std::clamp(REXCVAR_GET(pd_fence_clip), 1, 100);
   r.carry_most = std::max(r.clip, std::clamp(REXCVAR_GET(pd_fence_max_ammo), 1, 1000));
@@ -13657,7 +13666,7 @@ void PdFenceSend(PPCContext& ctx, uint8_t* base, pd::fence::Message m) {
 }
 
 // `owner` fires a node from `eye` along `dir`. False: there is nothing there that it sticks to (a
-// door, an object, the sky, too far): it fizzles, and costs nothing.
+// door, an object, glass, the sky, too far): it fizzles, and costs nothing.
 bool PdFenceFire(PPCContext& ctx, uint8_t* base, const std::string& owner, rico::Vec eye, rico::Vec dir, bool discharges) {
   namespace fe = pd::fence;
   pd::shredder::Bolt line;
@@ -13668,7 +13677,8 @@ bool PdFenceFire(PPCContext& ctx, uint8_t* base, const std::string& owner, rico:
   if (sticks) {  // a door or an object?
     const RicoScratch s(ctx);
     rico::Vec at, normal;
-    sticks = !RicoFindWall(ctx, base, s, eye, wall + dir * 2.0f, RicoRoomsAt(ctx, base, s, eye), &at, &normal, rico::kCdTypeProps);
+    sticks = !GlassBetween(base, eye, wall + dir * 2.0f) &&
+             !RicoFindWall(ctx, base, s, eye, wall + dir * 2.0f, RicoRoomsAt(ctx, base, s, eye), &at, &normal, rico::kCdTypeProps);
   }
   // It is seen leaving the gun's fork: ahead of the eye, a little to the right and below.
   const float ahead = std::min(60.0f, line.to_go * 0.5f), across = std::max(0.01f, std::hypot(dir.x, dir.z));
@@ -13740,7 +13750,7 @@ void PdFenceOverload(PPCContext& ctx, uint8_t* base, const std::string& owner, u
       const float k = l2 > 1.0f ? std::clamp(((v.chest.x - l.a.x) * dx + (v.chest.z - l.a.z) * dz) / l2, 0.0f, 1.0f) : 0.0f;
       const pl::Vec p{l.a.x + dx * k, std::clamp(v.chest.y, l.bottom[0] + (l.bottom[1] - l.bottom[0]) * k, l.top[0] + (l.top[1] - l.top[0]) * k), l.a.z + dz * k};
       const float dist = fe::Dist(p, v.chest);
-      if (dist > nearest || PdDartWall(ctx, base, p, v.chest)) continue;
+      if (dist > nearest || PdDartWall(ctx, base, p, v.chest, fe::g_rules.glass)) continue;
       nearest = dist;
       from = p;
       v.damage = fe::g_rules.overload;
@@ -13766,7 +13776,7 @@ void PdFenceOverload(PPCContext& ctx, uint8_t* base, const std::string& owner, u
     for (const Victim& s : struck) {
       for (size_t i = 0; i < rest.size(); ++i) {
         const float dist = fe::Dist(s.chest, rest[i].chest);
-        if (dist > nearest || PdDartWall(ctx, base, s.chest, rest[i].chest)) continue;
+        if (dist > nearest || PdDartWall(ctx, base, s.chest, rest[i].chest, fe::g_rules.glass)) continue;
         nearest = dist;
         from = &s;
         to = i;
@@ -13851,7 +13861,7 @@ void PdFenceBlowUp(PPCContext& ctx, uint8_t* base, const pd::fence::Node& n) {
     if (who == n.owner || !PdGeminiRuns(base, who) || !PdPhantomAlive(base, i) || !PdGeminiChest(base, who, &chest)) continue;
     const float away = fe::Dist(chest, n.at);
     if (away > reach || !SimsEnemies(ctx, base, ctx.r1.u32 - 0x400, PdGeminiChr(base, n.owner), PdGeminiChr(base, who))) continue;
-    if (!PdDartWall(ctx, base, n.at, chest)) PdFenceHurt(ctx, base, who, fe::g_rules.blast * (1.0f - 0.5f * away / reach), n.owner);
+    if (!PdDartWall(ctx, base, n.at, chest, fe::g_rules.glass)) PdFenceHurt(ctx, base, who, fe::g_rules.blast * (1.0f - 0.5f * away / reach), n.owner);
   }
 }
 
@@ -13929,7 +13939,7 @@ void PdFenceLink(PPCContext& ctx, uint8_t* base) {
     for (size_t j = i + 1; j < fe::g_nodes.size(); ++j) {
       const fe::Node &a = fe::g_nodes[i], &b = fe::g_nodes[j];
       if (a.owner != b.owner || !a.stuck() || !b.stuck() || a.discharges || b.discharges) continue;
-      if (fe::Dist(a.at, b.at) > float(fe::g_rules.reach) || PdDartWall(ctx, base, a.at, b.at)) continue;
+      if (fe::Dist(a.at, b.at) > float(fe::g_rules.reach) || PdDartWall(ctx, base, a.at, b.at, fe::g_rules.glass)) continue;
       fe::Fence f;
       f.owner = a.owner;
       f.ids[0] = a.id;
@@ -14112,7 +14122,7 @@ void PdFenceTick(PPCContext& ctx, uint8_t* base) {
         fe::g_preview.at = {tip.x, tip.y, tip.z};
         for (const fe::Node& n : fe::g_nodes) {
           if (n.owner != name || !n.stuck() || n.discharges || fe::Dist(n.at, fe::g_preview.at) > float(fe::g_rules.reach)) continue;
-          if (!PdDartWall(ctx, base, n.at, fe::g_preview.at)) fe::g_preview.joins.push_back(n.at);
+          if (!PdDartWall(ctx, base, n.at, fe::g_preview.at, fe::g_rules.glass)) fe::g_preview.joins.push_back(n.at);
         }
         fe::g_preview.on = !fe::g_preview.joins.empty();
       }
@@ -14612,7 +14622,7 @@ std::vector<pd::scorpion::Candidate> ScorpCandidates(PPCContext& ctx, uint8_t* b
 pd::player::Vec ScorpAimPoint(PPCContext& ctx, uint8_t* base, rico::Vec eye, rico::Vec dir, uint32_t skip_chr) {
   pd::shredder::Bolt line;
   line.dir = dir;
-  ShredNextSurface(ctx, base, line, eye, -1, true);
+  ShredNextSurface(ctx, base, line, eye, -1);
   float reach = line.to_go, along = 0.0f;
   if (FirstChr(base, eye, eye + dir * reach, skip_chr, &along)) reach *= along;
   const rico::Vec at = eye + dir * reach;
@@ -14690,7 +14700,7 @@ void PdScorpHits(PPCContext& ctx, uint8_t* base, pd::scorpion::Salvo& salvo) {
     const float step = sc::Length(sc::Sub(m.at, m.was));
     pd::shredder::Bolt line;
     line.dir = {m.dir.x, m.dir.y, m.dir.z};
-    ShredNextSurface(ctx, base, line, {m.was.x, m.was.y, m.was.z}, -1, true);
+    ShredNextSurface(ctx, base, line, {m.was.x, m.was.y, m.was.z}, -1);
     const float free = line.wall ? std::max(0.0f, line.to_go - sc::kMissileRadius) : 1.0e6f;
     if (free <= step) {  // (the blast stands a little off the wall, so that it is in the room)
       what = "a wall";
@@ -14797,7 +14807,7 @@ void PdScorpHandle(PPCContext& ctx, uint8_t* base, const pd::scorpion::Message& 
       pd::player::Vec chest;
       if (!PdGeminiRuns(base, who) || !PdPhantomAlive(base, n) || !PdGeminiChest(base, who, &chest)) continue;
       const float damage = sc::BurstDamage(sc::Length(sc::Sub(chest, m.points[0])));
-      if (damage <= 0.0f || PdDartWall(ctx, base, m.points[0], chest) || PdRiposteStopsMessage(base, m.owner, who, damage)) continue;
+      if (damage <= 0.0f || PdDartWall(ctx, base, m.points[0], chest, true) || PdRiposteStopsMessage(base, m.owner, who, damage)) continue;
       PdRiposteHurt(ctx, base, who, damage, m.owner, sc::kWeapon);
     }
   }
@@ -15295,6 +15305,11 @@ bool PulsarWall(PPCContext& ctx, uint8_t* base, rico::Vec from, rico::Vec to, ri
     *normal = other_normal;
     found = true;
   }
+  if (GlassBetween(base, from, found ? *at : to, &other, &other_normal)) {
+    *at = other;
+    *normal = other_normal;
+    found = true;
+  }
   return found;
 }
 
@@ -15488,7 +15503,7 @@ void PdPulsarDecide(PPCContext& ctx, uint8_t* base, pd::pulsar::Orb& o, rico::Ve
     if (PsgAway(base, n, PulsarGuest(o.at), PulsarGuest(o.at)) > float(pu::g_rules.sensor) || !PdGeminiChest(base, who, &chest)) continue;
     // Its owner too, as with a proximity mine, but not their teammates.
     if (who != o.owner && !SimsEnemies(ctx, base, ctx.r1.u32 - 0x400, PdGeminiChr(base, o.owner), PdGeminiChr(base, who))) continue;
-    if (PdDartWall(ctx, base, PulsarGuest(o.at), chest)) continue;
+    if (PdDartWall(ctx, base, PulsarGuest(o.at), chest, true)) continue;
     o.triggered60 = o.age60;
     PdPulsarTell(ctx, base, pu::kNoticed, o, who);
     return;
@@ -15911,6 +15926,7 @@ REXCVAR_DEFINE_INT32(pd_hydra_step_cells, 1, "PerfectDark", "Hydra: how many cel
 REXCVAR_DEFINE_INT32(pd_hydra_mark_cells, 1, "PerfectDark", "Hydra: how many cells Hydra Mark costs without a charge");
 REXCVAR_DEFINE_INT32(pd_hydra_mark_step_cells, 1, "PerfectDark", "Hydra: how many cells more Hydra Mark costs with each step");
 REXCVAR_DEFINE_INT32(pd_hydra_mark_speed, 3000, "PerfectDark", "Hydra: how fast Hydra Mark's orb flies, units a second");
+REXCVAR_DEFINE_BOOL(pd_hydra_glass, true, "PerfectDark", "Hydra: glass stops its chains");
 REXCVAR_DEFINE_BOOL(pd_hydra_mark_owner, true, "PerfectDark", "Hydra: a mark also strikes the player who placed it, when they come near");
 REXCVAR_DEFINE_DOUBLE(pd_hydra_wait, 0.4, "PerfectDark", "Hydra: the time between two shots, seconds");
 REXCVAR_DEFINE_INT32(pd_hydra_clip, 12, "PerfectDark", "Hydra: its clip, cells");
@@ -15932,6 +15948,7 @@ pd::hydra::Rules PdHydraOwnRules() {
   r.mark_cells = std::clamp(REXCVAR_GET(pd_hydra_mark_cells), 1, 200);
   r.mark_step_cells = std::clamp(REXCVAR_GET(pd_hydra_mark_step_cells), 0, 100);
   r.mark_speed = std::clamp(REXCVAR_GET(pd_hydra_mark_speed), 100, 60000);
+  r.glass = REXCVAR_GET(pd_hydra_glass);
   r.mark_owner = REXCVAR_GET(pd_hydra_mark_owner);
   r.hit = number(REXCVAR_GET(pd_hydra_hit), 0.0, 500.0);
   r.hit_step = number(REXCVAR_GET(pd_hydra_hit_step), 0.0, 500.0);
@@ -16124,7 +16141,7 @@ bool HydraNext(PPCContext& ctx, uint8_t* base, const std::string& owner, const s
     if (c.away > reach || (found && !hy::Better(chain, c, *best))) continue;
     const uint32_t chr = PdGeminiChr(base, c.who);
     const bool cloaked = (pd::player::LoadU32(base, chr + pd::cham::kChrHidden) & pd::cham::kChrHiddenCloaked) != 0;
-    if (cloaked || !SimsEnemies(ctx, base, ctx.r1.u32 - 0x400, owner_chr, chr) || PdDartWall(ctx, base, at, c.at)) continue;
+    if (cloaked || !SimsEnemies(ctx, base, ctx.r1.u32 - 0x400, owner_chr, chr) || PdDartWall(ctx, base, at, c.at, hy::g_rules.glass)) continue;
     *best = c;
     found = true;
   }
@@ -16235,7 +16252,7 @@ void PdHydraMarks(PPCContext& ctx, uint8_t* base, float dt60) {
       hy::Candidate own{k.owner};
       if (hy::g_rules.mark_owner && k.owner != who && PdPhantomAlive(base, PdGeminiNumber(base, k.owner)) && PdGeminiChest(base, k.owner, &own.at)) {
         own.away = PdDroneDist(m.a, own.at);
-        if (own.away <= float(hy::g_rules.mark_reach) && (!strikes || own.away < near_by.away) && !PdDartWall(ctx, base, m.a, own.at)) {
+        if (own.away <= float(hy::g_rules.mark_reach) && (!strikes || own.away < near_by.away) && !PdDartWall(ctx, base, m.a, own.at, hy::g_rules.glass)) {
           near_by = own;
           strikes = true;
         }

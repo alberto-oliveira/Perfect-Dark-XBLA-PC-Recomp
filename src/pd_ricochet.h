@@ -76,11 +76,6 @@ inline float SegmentDistance2(Vec a, Vec b, Vec c, Vec d, float* s) {
 // floors (0x20), doors (0x02), objects (0x01).
 constexpr uint32_t kCdTypeWalls = 0x20 | 0x02;
 constexpr uint32_t kCdTypeProps = 0x01 | 0x02;
-constexpr uint32_t kCdTypeGlass = 0x10;  // the N64's CDTYPE_PATHBLOCKER: standing panes of glass are no plain objects
-// What a line stops at, by the marks on each piece of collision (N64 GEOFLAG_*): WALL 4, BLOCK_SIGHT 8,
-// BLOCK_SHOOT 0x10. A pane that lies flat (Grid's glass floor) is marked as a floor only (1 | 2).
-constexpr uint32_t kGeoWalls = 4 | 8 | 0x10;
-constexpr uint32_t kGeoFloors = 1 | 2;
 
 constexpr float kReach = 20000.0f;  // how far a line is followed
 constexpr float kOffWall = 2.0f;    // a bounce starts this far off the wall, so its own wall is not hit again

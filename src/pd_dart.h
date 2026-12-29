@@ -101,6 +101,7 @@ struct Rules {
   float coil_shield = 4.0f;     // up to this much shield
   int coil_ticks_cell = 2;      // ticks a cell lasts
   int coil_blur = 200;          // each tick blurs the victim's view this much more
+  bool glass = true;         // a pane of glass stops its arcs, its death burst and the coil
   // The gun.
   int fire_rate = 100;    // %
   int clip = 12;          // cells
@@ -129,12 +130,13 @@ inline void EachValue(R& r, F f) {
   f(r.coil_range, 1), f(r.coil_angle, 1), f(r.coil_break_range, 1), f(r.coil_break_angle, 1);
   f(r.coil_break_wall, 100), f(r.coil_rate, 1), f(r.coil_start, 100), f(r.coil_end, 100);
   f(r.coil_ramp, 100), f(r.coil_leech, 1), f(r.coil_shield, 100), f(r.coil_ticks_cell, 1), f(r.coil_blur, 1);
+  f(r.glass, 1);
   f(r.fire_rate, 1), f(r.clip, 1), f(r.carry_most, 1), f(r.pickup_cells, 1);
 }
 
 // The host blob: [version], then a u16 (big-endian) for each value.
 constexpr uint32_t kBlobKey = 0x44415254;  // "DART"
-constexpr uint8_t kBlobVersion = 2;
+constexpr uint8_t kBlobVersion = 3;
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
   std::vector<uint8_t> blob{kBlobVersion};
   EachValue(r, [&](const auto& v, int parts) {

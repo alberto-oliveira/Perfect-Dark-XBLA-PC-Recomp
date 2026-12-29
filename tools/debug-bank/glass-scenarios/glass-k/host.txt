@@ -1,0 +1,61 @@
+# Scenario "glass-k" (3 copies, no simulants; -ExtraArgs pd_file_override): Atrium: a pane that a joined player broke no longer stops anything, on any PC
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x3a
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 300
+pick 825FA2F8                # Start
+waitmenu none 60
+waitstage 58 30
+wait 1500
+cvar pd_temp_glass true
+signal inmatch
+wait 1000
+tp -200 490 1250 180
+give 0x4B
+equip 0x4B
+wait 1400
+wait 1500
+tp -475 490 1250 180
+wait 100
+look 180 -5
+wait 200
+log glass-k: host node, whole pane
+trig 0 255 150
+wait 1200
+tp -200 490 1250 180
+signal phase1
+waitsignal broken 1 60
+wait 800
+tp -475 490 1250 180
+wait 100
+look 180 -5
+wait 200
+log glass-k: host node, broken pane
+trig 0 255 150
+wait 1500
+shot broken
+wait 16000
+log glass-k: host node, pane grown back?
+trig 0 255 150
+wait 1500
+shot back
+tp -250 490 250 180
+wait 300
+pos roof
+look 180 80
+wait 300
+log glass-k: host node at the roof
+trig 0 255 150
+wait 1500
+shot roof
+signal done
+log glass-k: END

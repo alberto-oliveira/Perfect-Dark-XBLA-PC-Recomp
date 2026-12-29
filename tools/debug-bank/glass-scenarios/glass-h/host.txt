@@ -1,0 +1,67 @@
+# Scenario "glass-h" (3 copies, no simulants; -ExtraArgs pd_file_override): things that fly against Felicity's standing panes
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 300
+pick 825FA2F8                # Start
+waitmenu none 60
+waitstage 67 30
+wait 1500
+cvar pd_temp_glass true
+signal inmatch
+wait 1000
+give 0x4B
+equip 0x4B
+wait 1400
+tp 3048 -660 473 0
+wait 100
+look 0 6
+wait 200
+log glass-h: fence node GLASS
+trig 0 255 200
+wait 500
+give 0x52
+equip 0x52
+wait 1400
+btn rb
+wait 900
+tp 3048 -660 473 0
+wait 100
+look 0 6
+wait 200
+log glass-h: shredder ricochet GLASS
+trig 0 255 200
+wait 700
+give 0x4E
+equip 0x4E
+wait 1400
+tp 3048 -660 473 0
+wait 100
+look 0 6
+wait 200
+log glass-h: pulsar timed GLASS
+trig 0 255 200
+wait 2900
+give 0x4E
+equip 0x4E
+wait 1400
+btn rb
+wait 900
+tp 3048 -660 473 0
+wait 100
+look 0 6
+wait 200
+log glass-h: pulsar prox GLASS
+trig 0 255 200
+wait 2000
+give 0x46
+equip 0x46
+wait 1400
+tp 3048 -660 400 0
+wait 100
+look 0 6
+wait 200
+log glass-h: drone GLASS
+trig 0 255 200
+wait 9000
+signal done
+log glass-h: END
