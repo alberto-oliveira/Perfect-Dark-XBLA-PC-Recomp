@@ -136,3 +136,13 @@ It needs 3 copies, but you can do it alone: the other two stand as targets. Feli
 6. The model, both reloads, the mine on walls and ceilings, and in another player's hands. Does it read as Carrington Institute?
 7. Sounds, and smoothness with several clouds.
 8. The name.
+
+## Results so far (2026-12-28)
+
+Steps 0 to 9 are done; the user's hands-on is next.
+
+- Each rule passed its scripted test: hiding (tags, crosshair, simulants), poison, the three ignition settings, a cloud lighting another, the thrower's own burns, nobody hurt behind a door, credit for the kill, the host's rules on the client.
+- What lights the gas ("any shot"): all bullets, the Laser, Shredder, Chronos, Stalker, Longshot, Charge Dart Rifle, Warden, Hydra; the flying shots of the Phantom, PSG, Pulsar and Scorpion; the Arclight's beams; blasts. Not: grenades, bolts and mines before they go off. The Drone's shots are in the code, untested.
+- Simulants light their own cloud one second after an enemy is in it (`GasBotsIgnite`): the gas blinds them, so they never shoot through it by themselves.
+- Free play: 11 matches with the weapon, no crash or freeze, 60 frames a second, also with 8 simulants and everybody throwing gas.
+- Not tested: teammates.
