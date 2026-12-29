@@ -16,7 +16,7 @@ Nothing.
 - [ ] Swap Mine: a simulant can fall under the level after a teleport (very rare). A safety net is in, but has not met the case yet: look for `fell out of the level` in the host's log. `docs/research/free-play-findings.md`, 14
 - [ ] Arclight MKII: simulants can get through a beam. Cause and what to try: `docs/plans/thunder-fence.md`, "Open bug"
 - [ ] Demolition Bow: with packet loss, one PC can miss a bolt that hasn't gone off yet (17 against 16 for 13.7 s in one free play match on Grid with 1% loss, 2026-12-29). Not looked into
-- [ ] Shredder, PSG, Pulsar, Arclight MKII: their shots probably pass through glass, as the Scorpion's missiles did (seen in the code, not tried). The fix, for standing and floor glass, is the `glass` argument of `ShredNextSurface` in `src/main.cpp`
+- [ ] Glass (tested 2026-12-29 on Felicity's bulletproof panes, `tools/debug-bank/glass.cpp`): the PSG's orb, the Pulsar's orbs, the Arclight MKII's node and the Drone (it flies through and shoots) go through it, and the Charge Dart Rifle's 2nd function hurts through it. Not tested: the Shredder's bounces and shards, the Hydra's hops, Grid's glass floor with these. The fix for shots is the `glass` argument of `ShredNextSurface` in `src/main.cpp` (`PulsarWall` for the Pulsar); arcs and pulls use `PdDartWall`
 - [ ] PSG, Arclight MKII, Scorpion: a clip as large as all the ammo a player carries (only when raised in F8) leaves no spares. The Pulsar has the fix: `SpareMost` in `src/pd_pulsar.h`
 - [ ] Charge Dart Rifle: a simulant showed as stunned for 3.4 s on both joined PCs, but not on the host (free play 20261227-205948, chain-01, match 4, 21:06:46, no lag; seen once, cause unknown)
 - [ ] Crates of weapons without ammo are drawn but can't be taken
