@@ -1,0 +1,62 @@
+# Scenario "argos-look", client 1: looks at it, and not.
+cvar pd_temp_argos_log true
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 90
+wait 500
+tp -1100 -20 -1035 270
+give 0x15                 # Sniper Rifle
+equip 0x15
+look 90 0
+wait 1500
+signal placed-{copy}
+waitsignal start 1 60
+log argos-look: straight at it: looks
+look 270 -37
+wait 700
+log argos-look: 11 degrees beside it: nothing new
+look 284 -37
+wait 700
+log argos-look: 24 degrees: looks away
+look 301 -37
+wait 700
+log argos-look: 17 degrees coming back: nothing (wider only for whoever looks)
+look 291.5 -37
+wait 700
+log argos-look: 11 degrees: looks
+look 284 -37
+wait 700
+log argos-look: 17 degrees, looking already: nothing new
+look 291.5 -37
+wait 700
+log argos-look: out of range: looks away, then looks
+look 270 -37
+signal range
+waitsignal ranged 1 60
+log argos-look: 11 degrees through the scope: looks away
+look 284 -37
+trig 255 0 2500
+rstick 0 0 100
+wait 1500
+shot look-zoom
+wait 1500
+log argos-look: through walls: looks away
+tp -260 -700 60 150
+look 149.7 18.6
+wait 1000
+log argos-look: through glass: nothing
+tp 3048 -660 950 180
+signal glass
+waitsignal set 1 60
+look 180 -17
+wait 1000
+shot look-glass
+log argos-look: without glass, the same distance: looks
+tp 3048 -660 473 90
+tp 2700 -660 473 270
+look 270 -25
+wait 1000
+shot look-open
+signal done-{copy}
+log argos-look: END

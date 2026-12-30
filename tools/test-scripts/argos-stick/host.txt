@@ -1,0 +1,47 @@
+# Scenario "argos-stick" (what happens to a spider; src/pd_argos.h): 3 copies, no simulants, Felicity's corridor. The laser
+# does no damage. (1) one shot of the Falcon 2: a hit, it lives; the second destroys it. (2) A shot beside it: nothing.
+# (3) a Hunter at a ceiling falls. (4) an explosion next to one destroys it.
+# (A player in its way: argos-hunt, "moves .. who".)
+cvar pd_temp_argos_log true
+cvar pd_argos_laser 0
+cvar pd_argos_laser_full 0
+cvar pd_argos_warning 10
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 500
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 67 30
+wait 2000
+signal inmatch
+waitsignal placed {clients} 60
+tp -1400 -20 -1035 270
+wait 700
+log argos-stick: (1) two shots
+cvar pd_temp_argos_at -900,-100,-1035,0
+wait 1500
+signal shoot
+waitsignal shot 1 40
+wait 500
+log argos-stick: (2) beside it
+cvar pd_temp_argos_at -901,-100,-1035,0
+wait 1500
+signal beside
+waitsignal missed 1 40
+log argos-stick: (3) a ceiling
+tp -1225 -20 -1000 270    # (at -1400 the roof is open)
+give 0x3A
+equip 0x3A
+wait 2000
+btn rb
+wait 1200
+look 270 60
+wait 300
+trig 0 255 100
+wait 2500
+shot stick-ceiling
+log argos-stick: (4) a blast
+signal blast
+waitsignal blasted 1 40
+signal done
+log argos-stick: END

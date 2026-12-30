@@ -1,0 +1,49 @@
+# Scenario "argos-laser", client 1: the victim.
+cvar pd_temp_argos_log true
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 90
+wait 500
+tp -1150 -20 -1035 270
+look 90 0
+wait 800
+signal placed-{copy}
+waitsignal one 1 60
+log argos-laser: (1) 1.5 s
+look 270 -33
+wait 350
+shot laser-warning
+wait 1100
+shot laser-burns
+look 90 0
+wait 1000
+signal first
+waitsignal two 1 60
+log argos-laser: (2) both look
+look 270 -33
+signal both
+wait 1200
+look 90 0
+wait 1300
+signal second
+waitsignal three 1 60
+give 0x49                 # Warden
+equip 0x49
+wait 2000
+btn rb
+wait 1000
+log argos-laser: (3) behind the barrier
+trig 0 255 4000
+wait 700
+look 270 -33
+wait 1800
+shot laser-barrier
+look 90 0
+wait 1500
+signal third
+waitsignal four 1 60
+log argos-laser: (4) until the end
+look 270 -33
+waitsignal done 1 60
+log argos-laser: END

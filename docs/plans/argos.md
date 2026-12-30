@@ -1,6 +1,6 @@
 # Argos R1: a launcher whose spiders attack whoever looks at them
 
-**Status:** in progress, approved 2026-12-29. Branch `argos`, in the worktree `F:\Workspace\git\pd-wt`. The main clone isn't touched.
+**Status:** in progress, approved 2026-12-29. Mechanics (steps 1 to 9) built and tested by script; the launcher's shape is in review. Branch `argos`, in the worktree `F:\Workspace\git\pd-wt`. The main clone isn't touched.
 
 ## Context
 
@@ -176,3 +176,30 @@ Three copies on Felicity, no simulants, no Shields; every custom slot is the Arg
 6. Numbers in F8, sounds, the names of the two functions.
 
 **Left for the autopilot:** `docs/plans/argos-autopilot.md`, filled in while building: many spiders at once, ledges and pits, lifts, players leaving in the middle of a chase.
+
+## Results so far
+
+| Step | Scenario | Result |
+|---|---|---|
+| 1 | `argos-base` | pass |
+| 2 | `argos-run`, `-run-g5`, `-run-villa` | pass: 12,000 to 15,600 units at about 550 a second, always on the floor |
+| 3 | `argos-stick` | pass: two shots or any blast destroy it, a shot beside it doesn't, off a ceiling it falls |
+| 4 | `argos-look` | pass; teammates checked in the code only |
+| 5 | `argos-laser` | pass, also behind the Warden's barrier |
+| 6 | `argos-hunt` | pass: it swerves, stops 1 s after they look away, and sleeps when they leave the match |
+| 7 | `argos-blast` | pass: enemies are hurt and poisoned, the owner only hurt; walking past is safe |
+| 8 | `argos-rules` | pass; the sounds can't be judged by script |
+| 9 | `argos-sims` | pass: they use both functions, wake both kinds and are burnt. Hunters seldom reach them (1 to 2 blasts in 90 s, one poisoning): blast damage to a simulant is not seen yet |
+
+**What changed on the way**
+- The Warden's barrier is asked about the spider's place, not its owner's (`PdRiposteStopsMessage`, `at`).
+- An explosion made by our code could hurt nobody where rooms overlap, as in Felicity's corridor: the game spreads it from the
+  first room in the list. `PulsarExplosion` now puts the room whose floor is below first. This also helps the Pulsar.
+- A Hunter jumps down 120 units at most, unless its target is below: it can't climb out of a hole.
+
+**The user on the shapes (2026-12-29)**
+
+| Asked for | Done |
+|---|---|
+| Spider: good; balls of "energy" at the leg joints | a ball of light at each knee in the function's colour, dim asleep, bright awake |
+| Launcher: too much like a gun, should be a device like the Drone's | redesigned: open sled, the spider held in four jointed arms, a ramp of lights, a canister of spares |

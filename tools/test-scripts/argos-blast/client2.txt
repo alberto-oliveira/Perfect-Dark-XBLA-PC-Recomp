@@ -1,0 +1,17 @@
+# Scenario "argos-blast", client 2: caught beside the owner.
+cvar pd_temp_argos_log true
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 90
+wait 500
+tp -1320 -20 -1010 90
+signal placed-{copy}
+waitsignal two 1 90
+look 270 -22
+wait 900
+shot blast-leap
+wait 4000
+look 90 0
+waitsignal done 1 90
+log argos-blast: END

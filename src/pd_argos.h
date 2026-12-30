@@ -139,7 +139,7 @@ inline void InstallBlast(uint8_t* base) {
   std::copy_n(base + kBlastTable + kLikeRow * kBlastRowSize, kBlastRowSize, base + own);
   pl::StoreF32(base, own + kRowBlastRadius, float(g_rules.blast_reach) * 0.6f);
   pl::StoreF32(base, own + kRowDamageRadius, float(g_rules.blast_reach));
-  pl::StoreF32(base, own + kRowDamage, g_rules.blast / 8.0f);  // (pd_pulsar.h says why an eighth)
+  pl::StoreF32(base, own + kRowDamage, g_rules.blast / 12.0f);  // it burns on (pd_pulsar.h), and a leap ends at its target: in all about the setting
 }
 
 // ---- The spider ------------------------------------------------------------------------------------
@@ -249,7 +249,8 @@ inline float LaserDamage(float burn60) {
 
 // ---- Running -----------------------------------------------------------------------------------------
 constexpr float kStepUp = 45.0f;       // it climbs a step this high
-constexpr float kDropMost = 400.0f;    // and jumps down no further than this
+constexpr float kDropMost = 400.0f;    // and jumps down no further than this,
+constexpr float kDropLittle = 120.0f;  // or this, unless its target is down there: it could not climb out of a hole
 constexpr float kGivesUp60 = 90.0f;    // this long without coming nearer, it stands and waits
 
 // Where a Hunter wants to run in this step: the direction (level, 1 long), and how fast as a part of
@@ -286,9 +287,9 @@ inline float Steer(Spider& s, Vec to, float aim_off, Vec* dir, Random random) {
 }
 
 // One step along `dir`, `length` units. `floor(point, &height)`: the floor under a point; `wall` as for
-// Fly. If the way is blocked it tries further and further to either side. False: there is no way.
+// Fly; `drop` = how far it may jump down. If the way is blocked it tries further and further to either side. False: there is no way.
 template <typename Floor, typename Wall>
-inline bool Walk(Spider& s, Vec dir, float length, Floor floor, Wall wall) {
+inline bool Walk(Spider& s, Vec dir, float length, float drop, Floor floor, Wall wall) {
   constexpr float kTurns[7] = {0.0f, 0.6f, -0.6f, 1.2f, -1.2f, 1.9f, -1.9f};  // radians
   constexpr float kBody = 20.0f, kHigh = 24.0f;  // how far ahead it looks, and how high above its feet
   for (const float turn : kTurns) {
@@ -296,7 +297,7 @@ inline bool Walk(Spider& s, Vec dir, float length, Floor floor, Wall wall) {
     const Vec way{dir.x * c - dir.z * n, 0.0f, dir.x * n + dir.z * c};
     const Vec next = s.at + way * length;
     float height = 0.0f;
-    if (!floor(Vec{next.x, s.at.y + kStepUp, next.z}, &height) || height < s.at.y - kDropMost) continue;
+    if (!floor(Vec{next.x, s.at.y + kStepUp, next.z}, &height) || height < s.at.y - drop) continue;
     // Clear at its body's height, following the slope.
     const float rise = std::clamp(height - s.at.y, -kStepUp, kStepUp);
     Vec hit, normal;
@@ -325,7 +326,7 @@ inline void Fall(Spider& s, float height) {
 }
 
 // The leap: the speed that takes it from `from` to `to` in `seconds`.
-constexpr float kLeapSeconds = 0.4f, kLeapMost60 = 60.0f, kLeapHits = 45.0f;
+constexpr float kLeapSeconds = 0.4f, kLeapMost60 = 60.0f, kLeapHits = 45.0f, kLeapFrom = 10.0f;
 inline Vec LeapSpeed(Vec from, Vec to, float seconds) {
   const Vec way = to - from;
   return {way.x / seconds, way.y / seconds + 0.5f * kGravity * seconds, way.z / seconds};
@@ -410,6 +411,7 @@ inline bool Decode(const std::vector<uint8_t>& in, Message* m) {
 inline uint16_t g_next_message = 1;
 inline std::set<std::pair<std::string, uint16_t>> g_seen;  // the messages already used here
 inline std::vector<Message> g_inbox;
+constexpr uint32_t kSoundsMost = 6;   // lasers heard at once
 constexpr int kTellEvery60 = 6;       // ten times a second
 constexpr float kSilence60 = 90.0f;   // nothing heard of a Hunter for so long: its owner's PC takes it back
 
@@ -431,6 +433,8 @@ constexpr uint32_t kColour[2] = {0xFF2A1A, 0x3CFF4A};    // the eye of each func
 
 // Its body and legs, in units: x = to its left, y = up, z = ahead, from the point it stands on.
 constexpr int kLegs = 8;
+constexpr float kKneeGap = 1.3f;  // the ball of light at a knee: the metal ends this far from its middle
+inline float BodyHigh(float stands) { return 4.0f + 7.0f * stands; }
 struct Leg {
   Vec hip, knee, foot;
 };
@@ -443,7 +447,7 @@ inline Leg LegAt(int i, float stands, float walk, bool moving) {
   constexpr float kReach[4] = {17.0f, 6.0f, -7.0f, -18.0f};   // the feet
   constexpr float kWide[4] = {16.0f, 20.0f, 20.0f, 16.0f};
   constexpr float kStride = 22.0f;                            // units a full round of the legs
-  const float body = 4.0f + 7.0f * stands;
+  const float body = BodyHigh(stands) - 1.4f;  // the hips are a little below its middle
   Leg leg;
   leg.hip = {side * 4.6f, body, kAhead[row]};
   leg.foot = {side * kWide[row], 0.0f, kReach[row]};

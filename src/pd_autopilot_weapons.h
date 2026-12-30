@@ -125,6 +125,12 @@ inline const std::vector<Playbook> kPlaybooks = {
         {"mine, then light it", kFirst, kTarget, {{0.1f, 0.2f, kFire}, {1.0f, 2.2f}, {0.7f, 1.0f, kPress}, {0.1f, 0.2f, kFire},
                                                   {0.3f, 0.5f}, {0.1f, 0.2f, kFire}, {0.6f, 1.0f}}},
         {"igniter", kSecond, kTarget, {{0.1f, 0.2f, kFire}, {0.2f, 0.4f}}}}},
+    {0x3A, false, {  // Argos R1: its spiders attack whoever looks at them
+        {"Watcher at them", kFirst, kTarget, {{0.1f, 0.2f, kFire}, {1.5f, 3.0f}}},
+        {"Watcher anywhere", kFirst, kAnyone, {{0.1f, 0.2f, kFire}, {1.0f, 3.0f}}},
+        {"Watcher on a wall", kFirst, kAnyone, {{0.5f, 0.8f, kLookWall}, {0.1f, 0.2f, kLookWall | kFire}, {1.0f, 3.0f}}},
+        {"Hunter at them", kSecond, kTarget, {{0.1f, 0.2f, kFire}, {2.0f, 4.0f}}},
+        {"fire, then change", kAny, kAnyone, {{0.1f, 0.2f, kFire}, {0.3f, 0.6f}, {0.5f, 0.8f, kPress}, {0.1f, 0.2f, kFire}, {1.0f, 2.0f}}}}},
     {0x43, false, {  // Phantom
         {"haunt", kFirst, kTarget, {{0.1f, 0.2f, kFire}, {1.5f, 3.0f}}},
         {"exorcise", kSecond, kTarget, {{0.1f, 0.2f, kFire}, {0.8f, 1.5f}}}}},

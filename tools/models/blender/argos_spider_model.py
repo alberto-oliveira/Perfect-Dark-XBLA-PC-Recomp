@@ -12,6 +12,7 @@
 #   thigh    from the hip to the knee, along +z from 0 to 1 long (the code stretches it), its outer side up (+y)
 #   shin     from the knee to the foot, the same
 # argos_model.py puts the same spider, folded, into the launcher.
+import json
 import math
 import os
 import sys
@@ -27,6 +28,8 @@ from shredder_model import Gun, rings
 
 EYE = (0.0, 0.6, 11.4)          # the middle of the lens (src/pd_argos.h kEyeAt)
 EYE_WIDE = 3.3                  # its radius
+GAP = 1.3                       # a ball of light at each knee joins the legs' two parts, which end this far from its middle (pd_argos.h kKneeGap).
+                                # In the game it is light that the code draws; here, and in the launcher, a ball stands for it.
 PARTS = ('shell', 'lens', 'lid', 'thigh', 'shin')
 
 
@@ -51,12 +54,12 @@ def spider(g, part=lambda name: name):
     r = lambda h, l: h if g.high else l
     shell = part('shell')
     # The abdomen: a drop that narrows to the back, with a raised plate along its spine.
-    g.add(shell, 'gunmetal', dome([(-3.4, 3.6), (-2.2, 6.4), (-0.4, 7.4), (1.2, 7.1), (3.2, 5.6), (4.8, 3.2), (5.4, 1.2)], r(40, 12), (0.4, -5.4), 1.0, 0.95, 1.35), 0)
+    g.add(shell, 'gunmetal', dome([(-3.4, 3.6), (-2.2, 6.4), (-0.4, 7.4), (1.2, 7.1), (3.2, 5.6), (4.8, 3.2), (5.4, 1.2)] if g.high else [(-2.8, 5.0), (-0.4, 7.4), (2.4, 6.3), (4.9, 2.9)], r(40, 10), (0.4, -5.4), 1.0, 0.95, 1.35), 0)
     spine = [(-15.2, 0.7, 0.4, 2.2, 0.3), (-12.0, 1.7, 1.0, 4.6, 0.6), (-7.0, 2.3, 2.0, 6.5, 0.8), (-2.5, 2.1, 2.0, 6.3, 0.8), (0.2, 1.3, 1.4, 5.0, 0.5)]
     g.add(shell, 'alloy', loft(*spine), 0.22)
     for z in (-11.0, -7.6, -4.2): g.detail(shell, 'gap', gun.seam, spine, z, 0.28)
     # The head: lower and flatter, a brow over the eye.
-    g.add(shell, 'gunmetal', dome([(-3.0, 3.6), (-1.8, 5.3), (0.0, 5.8), (1.6, 5.2), (3.0, 3.4), (3.6, 1.6)], r(36, 12), (0.4, 5.0), 1.0, 1.05, 1.0), 0)
+    g.add(shell, 'gunmetal', dome([(-3.0, 3.6), (-1.8, 5.3), (0.0, 5.8), (1.6, 5.2), (3.0, 3.4), (3.6, 1.6)] if g.high else [(-2.4, 4.4), (0.0, 5.8), (3.0, 3.4)], r(36, 10), (0.4, 5.0), 1.0, 1.05, 1.0), 0)
     brow = [(1.5, 1.4, 2.2, 4.2, 0.5), (6.0, 2.6, 2.6, 4.9, 0.8), (10.6, 2.5, 3.0, 4.9, 0.7), (12.6, 1.4, 3.6, 4.5, 0.35)]
     g.add(shell, 'alloy', loft(*brow), 0.2)
     # The eye's socket: a steel ring, and a dark funnel behind the glass.
@@ -86,9 +89,9 @@ def spider(g, part=lambda name: name):
     # The legs, 10 units long here (the code stretches them to what they need).
     def beam(steps, bevel): return rings([[(x, y, z) for x, y in ((a, -b), (a, b * 0.4), (a * 0.45, b), (-a * 0.45, b), (-a, b * 0.4), (-a, -b))] if g.high else
                                           [(a, -b, z), (a, b * 0.7, z), (-a, b * 0.7, z), (-a, -b, z)] for z, a, b in steps])
-    g.add(part('thigh'), 'gunmetal', beam([(0.0, 0.8, 0.8), (1.6, 1.25, 1.35), (7.5, 0.95, 1.05), (10.4, 0.8, 0.9)], 0), 0.15)
+    g.add(part('thigh'), 'gunmetal', beam([(0.0, 0.8, 0.8), (1.6, 1.25, 1.35), (7.5, 0.95, 1.05), (10.4, 0.8, 0.9)] if g.high else [(0.0, 1.0, 1.0), (1.8, 1.25, 1.35), (10.4, 0.8, 0.9)], 0), 0.15)
     g.detail(part('thigh'), 'steel', revolve, [(-1.05, 0.05), (-1.05, 1.15), (1.05, 1.15), (1.05, 0.05)], 24, (0.0, 0.0, 9.8), 'x', False)
-    g.add(part('shin'), 'steel', beam([(-0.4, 0.75, 0.85), (1.2, 0.85, 1.0), (4.5, 0.55, 0.65), (10.0, 0.12, 0.15)], 0), 0.08)
+    g.add(part('shin'), 'steel', beam([(-0.4, 0.75, 0.85), (1.2, 0.85, 1.0), (4.5, 0.55, 0.65), (10.0, 0.12, 0.15)] if g.high else [(-0.4, 0.85, 1.0), (10.0, 0.14, 0.17)], 0), 0.08)
     return g
 
 
@@ -102,9 +105,9 @@ def leg_at(i, stands, body, folded=False, walk=None):
     """Where a leg's hip, knee and foot are (src/pd_argos.h LegAt; `folded`: as it lies in the launcher)."""
     side, row = (1 if i < 4 else -1), i % 4
     hip = Vector((side * 4.6, body, (8.3, 2.9, -2.6, -7.9)[row]))
-    if folded:      # tight along the shell: the front pair ahead, the others back
-        knee = Vector((side * (6.6 - 0.5 * abs(row - 1.5)), body + 3.6 - 1.5 * row, (13.0, 9.0, -9.5, -15.0)[row]))
-        foot = Vector((side * 5.2, body - 3.8 + 0.6 * row, (3.0, -2.0, 1.0, -5.0)[row]))
+    if folded:      # tucked in: the knees beside the shell, the feet under it
+        knee = Vector((side * 8.4, body + 2.6, hip.z * 1.30))
+        foot = Vector((side * 4.4, body - 3.6, hip.z * 0.85))
         return hip, knee, foot
     foot = Vector((side * (16.0, 20.0, 20.0, 16.0)[row], 0.0, (17.0, 6.0, -7.0, -18.0)[row]))
     if walk is not None:    # running: four feet on the ground, four in the air
@@ -138,8 +141,11 @@ def assembled(high, stands=1.0, folded=False, lids=1.0, name=lambda n: n, scale=
     for i in range(8):
         hip, knee, foot = leg_at(i, stands, body - 1.4, folded, walk)
         up = Vector((0, 1, 0)) if not folded else Vector((1 if i < 4 else -1, 0.3, 0))
-        spots['thigh'].append(bone(hip, knee, up))
-        spots['shin'].append(bone(knee, foot, up))
+        a, b = (hip - knee).normalized() * GAP, (foot - knee).normalized() * GAP
+        spots['thigh'].append(bone(hip, knee + a, up))
+        spots['shin'].append(bone(knee + b, foot, up))
+        ball = revolve([(-1.45, 0.05), (-1.0, 1.05), (0.0, 1.45), (1.0, 1.05), (1.45, 0.05)], 24 if high else 8, tuple(knee), closed=False)
+        out.append((name('ball'), 'ball', gun.place(ball, place)))
     for part, places in spots.items():
         for m in places:
             g = spider(Gun(high))
@@ -153,15 +159,23 @@ def assembled(high, stands=1.0, folded=False, lids=1.0, name=lambda n: n, scale=
     return out
 
 
+def glass():
+    """The eye: the game code gives it its colour, so here it is only bright, and darker towards its rim."""
+    n = sh.Nodes('lens')
+    side = n('SeparateXYZ', {'Vector': n('NewGeometry', out=1)}, out=1)       # Blender's -y is ahead
+    c = n.mix(n.ramp(n.math('MULTIPLY', side, -1.0), 0.45, 1.0), (0.10, 0.10, 0.10), (0.85, 0.85, 0.85))
+    return n.done(n('Emission', {'Color': c, 'Strength': 1.0}))
+
+
 def materials():
     return {'gunmetal': gun.clean('gunmetal', (0.020, 0.021, 0.024), 0.20, (0.30, 0.32, 0.36), metallic=0.0),
             'alloy': gun.clean('alloy', (0.085, 0.090, 0.100), 0.18, (0.55, 0.60, 0.66)),
             'steel': gun.clean('steel', (0.33, 0.34, 0.36), 0.18, (0.85, 0.88, 0.92)),
-            'lens': gun.clean('lens', (0.010, 0.011, 0.013), 0.06, (0.10, 0.11, 0.13), metallic=0.0),
-            'gap': sh.flat('gap', (0.004, 0.004, 0.005))}
+            'lens': glass(),
+            'gap': sh.flat('gap', (0.004, 0.004, 0.005)), 'ball': gun.shine_of('ball', (1.0, 0.30, 0.22))}
 
 
-gun.SHAPE_COLOURS.update({'gunmetal': (0.045, 0.047, 0.053), 'alloy': (0.15, 0.16, 0.18), 'steel': (0.42, 0.44, 0.47), 'lens': (0.9, 0.06, 0.03)})
+gun.SHAPE_COLOURS.update({'gunmetal': (0.045, 0.047, 0.053), 'alloy': (0.15, 0.16, 0.18), 'steel': (0.42, 0.44, 0.47), 'lens': (0.9, 0.06, 0.03), 'ball': (1.0, 0.12, 0.06)})
 
 
 POSES = (('asleep', dict(stands=0.0, lids=0.15)), ('awake', dict(stands=0.5)), ('running', dict(stands=1.0, walk=0.1)), ('crouching', dict(stands=0.0)),
@@ -181,6 +195,45 @@ def shape():
         gun.review_file(f'spider_shape_v{gun.ARGS[gun.ARGS.index("--review") + 1]}', None)
 
 
+# Where each part lies for the bake: apart, so that none throws a shadow on another.
+APART = {'shell': (0, 0, 0), 'lens': (30, 0, 0), 'lid': (45, 0, 0), 'thigh': (60, 0, 0), 'shin': (70, 0, 0)}
+# How much of the picture each gets.
+DETAIL = {'shell': 1.0, 'lens': 0.6, 'lid': 1.0, 'thigh': 1.5, 'shin': 1.3}
+
+
+def bake():
+    """spider.png, and spider.json with each part's faces: {part: [[[x, y, z, u, v] for each corner], ...]}."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    sh.studio()
+    sh.JOINT, sh.DETAIL, sh.OUT = {p: p for p in PARTS}, DETAIL, gun.OUT
+    guns = [spider(Gun(high)) for high in (True, False)]
+    for g in guns:
+        for part, _, o in g.pieces:
+            for v in o.data.vertices: v.co += gun.to_blender(APART[part])
+    high, low = sh.by_part(guns[0], materials()), sh.by_part(guns[1])
+    sh.unwrap(low)
+    sh.TEX = 256 if sh.QUICK else 1024
+    image = sh.bake(high, low, 'spider')
+    image.scale(256, 256)
+    image.save()
+    out = {}
+    for part, o in low.items():
+        uv, faces = o.data.uv_layers.active.data, []
+        for p in o.data.polygons:
+            corners = []
+            for k in p.loop_indices:
+                v = o.data.vertices[o.data.loops[k].vertex_index].co
+                at = Vector((v.x, v.z, -v.y)) - Vector(APART[part])
+                corners.append([round(x, 3) for x in at] + [round(x, 4) for x in uv[k].uv])
+            # A face of more than four corners goes in pieces.
+            for k in range(1, len(corners) - 1, 2): faces.append([corners[0], *corners[k:k + 3]])
+        out[part] = faces
+        print(f'[spider] {part}: {len(faces)} faces')
+    json.dump(out, open(os.path.join(gun.OUT, 'spider.json'), 'w'))
+    for o in high.values(): bpy.data.objects.remove(o)
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(gun.OUT, 'spider.blend'))
+
+
 if __name__ == '__main__':
     os.makedirs(gun.OUT, exist_ok=True)
-    if '--shape' in gun.ARGS: shape()
+    shape() if '--shape' in gun.ARGS else bake()

@@ -1,0 +1,44 @@
+# Scenario "argos-handson" (the Argos R1: the user's check by hand): 3 copies, no simulants, left in the match.
+# Start it with -ExtraArgs pd_file_override. Felicity, no Shields. Every custom weapon that lies around is this one, with
+# the Falcon 2 and the CMP150; everyone starts with all three. Each client launches a spider at the start (client 1 a
+# Watcher, client 2 a Hunter), so one person alone can be the victim.
+# What to look at:
+#   1. The launcher in the hands, in another player's hands and on the floor; its reload and its change of function.
+#   2. The spider: its shape, its walk, the eye, the lights at its knees.
+#   3. Without reading anything: is it clear that looking wakes it, and what each function does?
+#   4. As the victim: is it noticed in time, and is there a fair way out? Is the swerve clever, or annoying?
+#   5. The sounds, the numbers in F8 (Argos R1), the names of the two functions.
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x43 # Felicity
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+cvar pd_mp_weapons 64,64,64,64,64,64,64,64,64,64
+pokeb 826418B0 01         # the 6 weapon slots: Falcon 2 (menu index 1), CMP150 (9), the Argos (64 = 0x40)
+pokeb 826418B1 40
+pokeb 826418B2 40
+pokeb 826418B3 09
+pokeb 826418B4 40
+pokeb 826418B5 40
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4000
+signal inmatch
+tp -1225 -20 -1035 270
+wait 500
+give 0x02                 # Falcon 2
+give 0x0A                 # CMP150
+give 0x3A                 # the Argos
+equip 0x3A
+log argos-handson: host ready, play by hand
+wait 2500
+shot argos-handson
+log argos-handson: END

@@ -2,10 +2,10 @@
 #
 #   blender --background --factory-startup --python argos_model.py -- <out dir> [--quick] [--no-render] [--shape] [--review <version>]
 #
-# The design: dataDyne: dark gunmetal, clean bevels, thin edges of light, no wear. A short, heavy launcher: its front is
-# an open cradle, a tray with two claws, in which the next spider lies folded, its eye looking ahead. The shell behind it is
-# low and level, without the AR34's bridge and barrel. Behind the grip goes the magazine: two more spiders, one above the
-# other, whose eyes show through windows in its front.
+# The design: dataDyne, and a device rather than a gun (the user's wish, with the Drone's launcher as the example): no
+# receiver, barrel or stock. The next spider sits large and open on a low sled, right before the player. Four jointed
+# arms hold it, with balls of light at their elbows like those at its own knees. Before it a short ramp with lights that
+# lead forward. Below, behind the grip, a round canister with two more spiders, whose eyes show through its windows.
 #
 # How it is made: with gun_kit.py's steps and argos_spider_model.py's spider. The AR34's skeleton animates it:
 #   joint 33   the body
@@ -21,111 +21,128 @@ import bpy
 import argos_spider_model as spider
 import gun_kit as gun
 import shredder_model as sh
-from dart_model import pipe, revolve
+from dart_model import revolve
 from gas_model import boss, recess
-from gun_kit import grip_ring, lines, loft
-from shredder_model import Gun, circle, rect, rings, screws
+from gun_kit import grip_ring, hard, loft
+from mathutils import Vector
+from shredder_model import Gun, rect, rings, screws
 
 GUN_X = 28.4
 SPARE = (18.17, 0.72, 24.58)        # joint 39 minus joint 38
-CRADLE = (0.0, 2.3, 31.6)           # the middle of the folded spider (src/pd_argos.h)
-SMALL = 0.74                        # the spider in the launcher: this much of its real size
-CLAW = 6.9                          # the tray's radius
+CRADLE = (0.0, 3.6, 0.5)            # the middle of the folded spider (src/pd_argos.h)
+SMALL = 0.95                        # the spider in the launcher: this much of its real size
+CAN = (0.0, -18.8)                  # the canister's axis, upright: x and z
 
 
-def magazine(g, part, move=(0.0, 0.0, 0.0)):
-    """A slim box that leans back a little, as the AR34's, with two eyes in its front."""
-    x0, y0, z0 = move
-    def cut(y, z, deep, wide):
-        c = 0.8
-        return [(x0 + a, y0 + y, z0 + z + b) for a, b in ((wide, -deep + c), (wide, deep - c), (wide - c, deep), (-wide + c, deep), (-wide, deep - c), (-wide, -deep + c), (-wide + c, -deep), (wide - c, -deep))]
-    box = [(-9.0, -18.6), (-22.2, -19.8)]
-    g.add(part, 'gunmetal', rings([cut(-22.2, -19.8, 5.2, 2.5), cut(-9.0, -18.6, 5.2, 2.5)]), 0.2)
-    g.add(part, 'alloy', rings([cut(-24.6, -20.0, 5.0, 2.4), cut(-24.0, -19.95, 5.7, 2.95), cut(-22.0, -19.75, 5.7, 2.95), cut(-21.6, -19.7, 5.3, 2.6)]), 0.16)
-    for y in (-12.7, -18.0):        # an eye in its ring
-        z = -18.6 + (y + 9.0) * (1.2 / 13.2) + 5.2
-        at = (x0, y0 + y, z0 + z)
-        g.add(part, 'steel', revolve([(-0.4, 2.0), (0.35, 2.0), (0.5, 1.7), (0.1, 1.45)], 40 if g.high else 10, at, closed=False), 0)
-        g.add(part, 'lens', revolve([(0.05, 1.5), (0.45, 1.1), (0.62, 0.5), (0.65, 0.02)] if g.high else [(0.05, 1.5), (0.45, 1.1), (0.65, 0.02)], 40 if g.high else 10, at, closed=False), 0)
-    if not g.high: return
-    for s in (1, -1):
-        f = gun.drawing((x0 + s * 2.5, y0 - 9.0, z0 - 18.6), (0, 0, 1), (0, 1, 1.2 / 13.2), (s, 0, 0))
-        g.detail(part, 'alloy', f.raised, [rect(-3.4, 3.2, -11.6, -7.4), rect(-3.4, 3.2, -6.3, -2.1)], 0.16)
-        lines(g, part, f, [[(-2.4, -10.6), (2.2, -10.6)], [(-2.4, -5.3), (2.2, -5.3)]], 0.18)
+sh.LETTERS.update({
+    'R': [[(0, 0), (0, 6), (1, 6), (1, 0)], [(1, 5), (1, 6), (3.4, 6), (4, 5.4), (4, 5)], [(3, 5), (4, 5), (4, 3), (3, 3)], [(1, 2.2), (1, 3.1), (4, 3.1), (3.4, 2.2)], [(1.7, 2.3), (2.9, 2.3), (4.1, 0), (2.9, 0)]],
+    '1': [[(1.6, 0), (1.6, 6), (2.6, 6), (2.6, 0)], [(0.6, 4.6), (1.6, 6), (1.6, 4.8), (1.1, 4.1)]],
+})
+
+
+def limb(a, b, wide, deep):
+    """A tapered beam from a to b, `wide` across (along the gun) and `deep` in the plane it bends in: (at a, at b)."""
+    a, b = Vector(a), Vector(b)
+    way = (b - a).normalized()
+    along = Vector((0, 0, 1))
+    out = way.cross(along).normalized()
+    cuts = []
+    for p, w, d in ((a, wide[0], deep[0]), (a.lerp(b, 0.25), wide[0] * 1.08, deep[0] * 1.08), (b, wide[1], deep[1])):
+        cuts.append([tuple(p + along * w * u + out * d * v) for u, v in ((1, -0.5), (1, 0.5), (0.5, 1), (-0.5, 1), (-1, 0.5), (-1, -0.5), (-0.5, -1), (0.5, -1))])
+    return rings(cuts)
+
+
+def canister(g, part, move=(0.0, 0.0, 0.0)):
+    """The two spare spiders: a round can with a rounded foot, an eye in a window for each."""
+    x, y, z = CAN[0] + move[0], move[1], CAN[1] + move[2]
+    r = lambda h, l: h if g.high else l
+    at = (x, y, z)
+    can = [(-24.6, 0.1), (-24.6, 2.6), (-23.8, 4.0), (-22.6, 4.6), (-10.2, 4.6), (-9.4, 4.0), (-9.4, 0.1)]
+    g.add(part, 'gunmetal', revolve(can if g.high else [can[k] for k in (0, 1, 3, 4, 6)], r(56, 14), at, 'y', closed=False), 0.1)
+    for low, high_ in ((-23.2, -21.8), (-16.6, -15.6), (-11.4, -10.4)):
+        g.add(part, 'alloy', revolve([(low, 4.4), (low + 0.15, 4.95), (high_ - 0.15, 4.95), (high_, 4.4)], r(56, 14), at, 'y', closed=False), 0.04)
+    for y0 in (-13.5, -19.2):
+        # The window is towards the front and the left, where the player and whoever is before the gun can see it.
+        eye = (x, y + y0, z + 4.2)
+        g.add(part, 'steel', revolve([(-0.6, 2.1), (0.7, 2.1), (0.9, 1.8), (0.4, 1.5)], r(40, 10), eye, closed=False), 0)
+        g.add(part, 'lens', revolve([(0.35, 1.55), (0.8, 1.1), (1.0, 0.5), (1.05, 0.02)] if g.high else [(0.35, 1.55), (0.8, 1.1), (1.05, 0.02)], r(40, 10), eye, closed=False), 0)
+        for turn in (60, 120, 240, 300):        # upright slits round the rest
+            a = math.radians(turn)
+            n = (math.sin(a), 0, math.cos(a))
+            f = gun.drawing((x + 4.62 * n[0], y + y0, z + 4.62 * n[2]), (0, 1, 0), (n[2], 0, -n[0]), n)
+            g.detail(part, 'gap', f.shapes, [rect(-1.5, 1.5, -0.95 + k * 0.7, -0.45 + k * 0.7) for k in range(3)], 0.03)
 
 
 def build(high):
     g = Gun(high)
     r = lambda h, l: h if high else l
 
-    # The upper shell: long and faceted, highest over the grip, falling towards the cradle, so that the player sees the
-    # spider past it.
-    shell = [(-25.5, 2.6, 0.2, 5.0, 1.3), (-19.0, 3.7, -1.6, 6.6, 2.2), (-9.0, 3.9, -1.8, 7.0, 2.5), (1.0, 4.1, -1.8, 6.2, 2.4), (12.0, 4.4, -2.2, 4.6, 2.0), (17.4, 3.9, -2.0, 3.0, 1.4)]
-    body = loft(*shell)
-    vents = [(2.2, -0.2), (9.4, -0.2), (11.0, 1.2), (10.0, 2.1), (2.2, 2.7)]
-    hatch = [(-17.4, 0.2), (-10.6, 0.2), (-10.6, 3.0), (-12.0, 4.0), (-17.4, 3.6)]
+    # The sled: low and flat, a wedge that is open in the middle, where the spider sits.
+    sled = [(-26.0, 3.4, -5.6, -1.4, 1.0), (-22.5, 5.4, -7.0, -0.6, 1.6), (-8.0, 5.9, -7.0, -1.0, 1.7), (9.0, 5.7, -5.8, -1.4, 1.6), (18.0, 4.4, -5.0, -1.8, 1.2), (21.0, 3.2, -4.6, -2.2, 0.8)]
+    body = loft(*sled)
+    seat = [(-13.5, -3.6), (-13.5, 3.6), (-11.5, 4.6), (12.5, 4.4), (14.5, 3.0), (14.5, -3.0), (12.5, -4.4), (-11.5, -4.6)]
+    recess(body, gun.on_top(-1.2), seat, 0.9, 0.3)
+    panel = [(-6.6, -4.6), (6.4, -4.2), (7.6, -3.2), (6.4, -2.6), (-6.6, -2.6)]
+    for s in (1, -1): recess(body, gun.flank(s, sled[2], sled[3]), panel, 0.4, 0.3)
+    g.add('sled', 'gunmetal', hard(body, 25), 0.18)
+    for z in (-20.8, -9.2, 10.4): g.detail('sled', 'gap', gun.seam, sled, z, 0.16)
     for s in (1, -1):
-        recess(body, gun.flank(s, shell[3], shell[4]), vents, 0.45, 0.35)
-        recess(body, gun.flank(s, shell[1], shell[2]), hatch, 0.35, 0.3)
-    g.add('shell', 'gunmetal', body, 0.24)
-    for z in (-20.6, -9.4, 0.4, 13.6): g.detail('shell', 'gap', gun.seam, shell, z, 0.16)
-    # A plate of lighter metal along the back, with a groove that leads the eye to the cradle.
-    spine = [(-24.6, 0.7, 4.2, 5.5, 0.3), (-18.0, 1.7, 5.8, 7.7, 0.6), (-9.0, 1.9, 6.2, 8.1, 0.7), (1.0, 1.8, 5.2, 7.2, 0.6), (10.0, 1.5, 4.0, 5.6, 0.5), (13.4, 0.8, 3.4, 4.5, 0.3)]
-    back = loft(*spine)
-    recess(back, gun.crown(spine[2], spine[3]), rect(-7.6, -0.4, -0.5, 0.5), 0.4, 0.1)
-    g.add('spine', 'alloy', back, 0.2)
-    for z in (-13.0, 3.0): g.detail('spine', 'gap', gun.seam, spine, z, 0.15)
-    # The lower frame: narrower, so that the shell stands over it with a dark step between them.
-    frame = [(-27.5, 1.9, -6.6, 1.0, 0.7), (-25.0, 2.4, -7.2, 1.0, 0.8), (-10.0, 2.6, -7.2, 0.0, 0.8), (4.0, 2.7, -5.2, 0.0, 0.8), (17.2, 3.0, -4.8, 0.0, 0.8)]
-    g.add('frame', 'alloy', loft(*frame), 0.18)
-    for z in (-11.6, 2.4): g.detail('frame', 'gap', gun.seam, frame, z, 0.15)
-    for s in (1, -1):
-        f = gun.flank(s, shell[3], shell[4])
-        g.detail('shell', 'gap', f.shapes, [[(2.9 + k * 1.75, 0.4), (3.95 + k * 1.75, 0.4), (4.6 + k * 1.75, 2.0), (3.55 + k * 1.75, 2.0)] for k in range(4)], -0.42)
-        gun.neon(g, 'shell', f, [(2.2, -1.0), (10.2, -1.0), (12.0, 0.8)], 'line', 0.20, 0.5)
-        screws(g, 'shell', f, [(11.6, 2.0)], 0.2)
-        f = gun.flank(s, shell[1], shell[2])
-        g.add('shell', 'alloy', boss(f, gun.grow(hatch, -0.6), -0.05, 0.22, -0.38), 0.05)
-        screws(g, 'shell', gun.flank(s, shell[1], shell[2]), [(-18.3, 4.0), (-9.9, 4.2), (-9.9, -0.8)], 0.24)
-        f = gun.flank(s, shell[2], shell[3])
+        f = gun.flank(s, sled[2], sled[3])
+        g.detail('sled', 'gap', f.shapes, [[(-5.6 + k * 1.3, -4.1), (-4.8 + k * 1.3, -4.1), (-4.4 + k * 1.3, -3.0), (-5.2 + k * 1.3, -3.0)] for k in range(4)], -0.37)
+        gun.neon(g, 'sled', f, [(0.6, -3.5), (5.6, -3.4)], 'line', 0.22, 0.5, -0.36)
+        screws(g, 'sled', f, [(-7.4, -5.0), (8.0, -4.6)], 0.24)
+        f = gun.flank(s, sled[1], sled[2])
+        g.add('sled', 'alloy', boss(f, [(-21.0, -5.0), (-11.0, -5.0), (-10.2, -4.2), (-10.2, -2.6), (-21.0, -2.6)], 0.35, 0.3), 0.08)
         if high:
-            letters = sh.lettering('R1', 0, 0, 2.2)
+            letters = sh.lettering('R1', 0, 0, 1.6)
             wide = max(u for stroke in letters for u, _ in stroke)
-            g.detail('shell', 'lip', f.shapes, [[((-7.2 + u) if s < 0 else (-7.2 + wide - u), 0.9 + v) for u, v in stroke] for stroke in letters], 0.03)
-        screws(g, 'frame', gun.flank(s, frame[2], frame[3]), [(-8.6, -5.6)], 0.22)
-        screws(g, 'frame', gun.flank(s, frame[1], frame[2]), [(-23.4, -3.6), (-23.4, -5.8)], 0.22)
-    # The stock: open. A bar above, a strut below, a rubber pad.
-    g.add('stock', 'gunmetal', loft((-39.4, 1.5, 0.8, 4.3, 0.7), (-31.0, 1.7, 1.0, 4.6, 0.8), (-24.0, 2.1, 0.9, 4.9, 0.9)), 0.16)
-    g.add('stock', 'alloy', gun.bar([(-39.2, -5.6, 0.45, 1.0), (-33.4, -5.3, 0.1, 1.0), (-29.0, -4.0, -0.35, 1.0), (-25.6, -2.6, -0.35, 1.0)], 1.2, 1.15), 0.14)
-    g.add('stock', 'rubber', loft((-42.2, 1.8, -7.4, 4.4, 0.8), (-41.6, 2.2, -7.9, 4.9, 0.9), (-38.8, 2.2, -7.2, 4.6, 0.9)), 0.16)
+            g.detail('sled', 'gap', f.shapes, [[((-19.6 + u) if s < 0 else (-19.6 + wide - u), -4.6 + v) for u, v in stroke] for stroke in letters], 0.38)
 
-    # The cradle. A collar round the shell's front, a tray under the spider, two claws at its sides that bend in at the end.
-    axis = (0.0, CRADLE[1], 0.0)
-    # The collar is open above, or it would hide the spider from the player.
-    ring = [(15.6, 3.8), (16.4, 6.8), (17.6, 7.4), (20.4, 7.4), (21.2, 6.9), (21.2, 3.8)]
-    g.add('cradle', 'gunmetal', gun.plate(56, 304, ring if high else [ring[k] for k in (0, 1, 3, 4, 5)], r(48, 14), axis), 0.12)
-    g.add('cradle', 'gunmetal', loft((14.6, 4.4, CRADLE[1] - 5.4, CRADLE[1] + 0.9, 1.4), (19.8, 4.4, CRADLE[1] - 5.4, CRADLE[1] + 0.6, 1.4)), 0.14)
-    g.detail('cradle', 'line', gun.plate, 62, 298, [(18.4, 7.3), (18.4, 7.44), (18.75, 7.44), (18.75, 7.3)], 48, axis)
-    g.add('cradle', 'alloy', gun.plate(128, 232, [(20.0, CLAW - 0.6), (20.0, CLAW + 0.6), (36.4, CLAW + 0.5), (38.6, CLAW - 0.2), (38.6, CLAW - 0.6)], r(20, 6), axis), 0.14)
+    # Behind the spider a low block with the state of the canister: two lamps in dark rings, turned up to the player.
+    back = [(-25.4, 2.6, -1.8, 1.2, 0.7), (-23.6, 3.8, -1.6, 2.6, 1.1), (-17.6, 3.6, -1.6, 2.4, 1.1), (-15.2, 2.6, -1.8, 1.0, 0.7)]
+    g.add('back', 'alloy', loft(*back), 0.18)
+    top = gun.crown(back[1], back[2])
+    for v in (-1.35, 1.35):
+        middle = tuple(top.point(-20.6, v, 0.0))
+        g.add('back', 'steel', revolve([(-0.2, 1.15), (0.28, 1.15), (0.4, 0.95), (0.15, 0.8)], r(32, 8), middle, 'y', closed=False), 0)
+        g.add('back', 'lens', revolve([(0.12, 0.85), (0.34, 0.5), (0.4, 0.02)], r(32, 8), middle, 'y', closed=False), 0)
+    # What throws it: a coil at the spider's back.
+    axis = (0.0, CRADLE[1] - 0.6, 0.0)
+    g.add('back', 'gunmetal', revolve([(-17.0, 0.4), (-17.0, 2.2), (-15.9, 2.9), (-14.9, 2.9), (-14.4, 2.4), (-14.4, 0.3)], r(48, 12), axis, closed=False), 0.08)
+    g.detail('back', 'line', revolve, [(-15.6, 2.93), (-15.25, 2.93)], 48, axis, 'z', False)
+
+    # Four arms hold it. Each: a shoulder on the sled, a beam out to the elbow, a ball of light, a claw over the shell.
     for s in (1, -1):
-        claw = [(19.6, CLAW + 0.1, 2.6, 0.8), (27.0, CLAW + 0.8, 2.2, 0.8), (35.0, CLAW + 0.6, 1.6, 0.7), (41.2, CLAW - 0.9, 0.85, 0.55), (43.6, CLAW - 2.7, 0.25, 0.25)]
-        g.add('cradle', 'gunmetal', gun.rib(claw, s * 88, axis, r(28, 7)), 0)
-        g.detail('cradle', 'line', gun.rib, [(22.0, CLAW + 1.22, 0.16, 0.14), (27.0, CLAW + 1.55, 0.16, 0.14), (35.0, CLAW + 1.25, 0.13, 0.13)], s * 88, axis, 16)
-        for z in (22.6, 25.2): g.detail('cradle', 'steel', revolve, [(s * (CLAW + 0.4), 0.55), (s * (CLAW + 1.6), 0.55), (s * (CLAW + 1.7), 0.05)], 20, (0.0, CRADLE[1] - 1.5, z), 'x', False)
+        for z, reach, high_ in ((11.4, 9.4, 3.4), (-10.6, 10.6, 3.8)):
+            shoulder, elbow, tip = Vector((s * 5.2, -2.6, z)), Vector((s * reach, high_, z)), Vector((s * (reach - 5.4), high_ + 4.4, z + (1.4 if z > 0 else -0.6)))
+            g.add('arms', 'steel', revolve([(-1.9, 0.05), (-1.9, 1.5), (-1.6, 1.8), (1.6, 1.8), (1.9, 1.5), (1.9, 0.05)], r(32, 8), tuple(shoulder), closed=False), 0)
+            down, up = (shoulder - elbow).normalized(), (tip - elbow).normalized()
+            g.add('arms', 'gunmetal', limb(shoulder, elbow + down * 1.35, (1.55, 1.1), (1.5, 1.0)), 0.16)
+            g.add('arms', 'alloy', limb(elbow + up * 1.35, tip, (1.15, 0.4), (1.0, 0.3)), 0.12)
+            g.add('arms', 'ball', revolve([(-1.6, 0.05), (-1.1, 1.15), (0.0, 1.6), (1.1, 1.15), (1.6, 0.05)], r(28, 8), tuple(elbow), closed=False), 0)
 
-    # The front hand's place: ribbed rubber under the shell. The grip, its guard and the trigger.
-    pad = [(5.0, 2.0, -6.4, -3.4, 0.6), (7.0, 3.1, -7.4, -2.8, 0.9), (22.0, 3.1, -7.4, -2.8, 0.9), (26.4, 2.4, -6.4, -3.4, 0.7)]
+    # The ramp: a flat tongue between two low rails, its lights lead forward.
+    ramp = [(16.0, 3.2, -4.4, -2.5, 0.5), (22.0, 3.0, -4.2, -2.5, 0.5), (33.0, 2.1, -3.9, -2.7, 0.4), (36.0, 1.1, -3.6, -2.9, 0.25)]
+    g.add('ramp', 'gunmetal', hard(loft(*ramp), 25), 0.12)
+    for s in (1, -1):
+        g.add('ramp', 'alloy', rings([[(s * (x + a), y + b, z) for a, b in ((-0.5, -0.9), (0.6, -0.9), (0.9, 0.2), (0.4, 1.0), (-0.3, 1.0), (-0.5, 0.4))] for z, x, y in ((14.0, 3.9, -2.4), (22.0, 3.6, -2.2), (33.0, 2.5, -2.6), (37.6, 1.7, -3.2))]), 0.12)
+    f = gun.crown(ramp[1], ramp[2])
+    for k in range(4):
+        u, w = 17.6 + k * 4.2, 1.5 - k * 0.16
+        gun.neon(g, 'ramp', f, [(u, -w), (u + 1.5, 0.0), (u, w)], 'line', 0.34, 0.6)
+
+    # The front hand's place, the grip, its guard and the trigger.
+    pad = [(5.0, 2.2, -7.4, -4.4, 0.7), (7.0, 3.2, -8.6, -4.2, 1.0), (19.0, 3.0, -8.0, -3.8, 1.0), (23.0, 2.0, -6.4, -3.6, 0.7)]
     g.add('pad', 'rubber', loft(*pad), 0.18)
-    for k in range(7): g.detail('pad', 'gap', gun.seam, pad, 8.6 + k * 2.0, 0.35)
-    grip = [(-6.4, -6.2, 3.2, 1.7), (-8.4, -6.6, 2.8, 1.7), (-12.0, -7.8, 2.7, 1.75), (-15.6, -9.2, 2.9, 1.85), (-16.8, -9.7, 2.7, 1.7)]
+    for k in range(6): g.detail('pad', 'gap', gun.seam, pad, 8.4 + k * 1.9, 0.35)
+    grip = [(-6.2, -6.2, 3.2, 1.7), (-8.4, -6.6, 2.8, 1.7), (-12.0, -7.8, 2.7, 1.75), (-15.6, -9.2, 2.9, 1.85), (-16.8, -9.7, 2.7, 1.7)]
     g.add('pad', 'rubber', rings([grip_ring(z, y, d, w, 0.28) for y, z, d, w in grip][::-1]), 0.14)
-    g.add('pad', 'gunmetal', gun.bar([(5.6, -6.2, 1.0, 0.0), (4.6, -9.0, 1.0, 0.4), (2.4, -10.2, 0.3, 1.0), (-1.6, -10.4, 0.0, 1.0), (-4.6, -10.0, -0.2, 1.0)], 0.7, 0.34), 0.08)
+    g.add('pad', 'gunmetal', gun.bar([(5.6, -6.6, 1.0, 0.0), (4.6, -9.0, 1.0, 0.4), (2.4, -10.2, 0.3, 1.0), (-1.6, -10.4, 0.0, 1.0), (-4.6, -10.0, -0.2, 1.0)], 0.7, 0.34), 0.08)
     g.add('pad', 'steel', gun.bar([(0.4, -6.0, 1.0, 0.0), (0.7, -7.6, 1.0, 0.1), (1.5, -9.0, 0.9, 0.4)], 0.45, 0.38), 0.05)
-    # The magazine's well.
-    g.add('well', 'alloy', rings([[(a, y, z + b) for a, b in ((3.1, -d + 0.9), (3.1, d - 0.9), (2.2, d), (-2.2, d), (-3.1, d - 0.9), (-3.1, -d + 0.9), (-2.2, -d), (2.2, -d))]
-                                  for y, z, d in ((-10.4, -18.8, 5.9), (-9.8, -18.8, 6.3), (-6.6, -18.6, 6.3))]), 0.16)
-    magazine(g, 'mag')
-    magazine(g, 'spare', SPARE)
+    # The collar that takes the canister.
+    g.add('well', 'alloy', revolve([(-9.9, 4.7), (-9.9, 5.5), (-9.2, 5.8), (-7.0, 5.8), (-6.2, 5.2)], r(56, 14), (CAN[0], 0.0, CAN[1]), 'y', closed=False), 0.06)
+    canister(g, 'mag')
+    canister(g, 'spare', SPARE)
 
     # The next spider, folded.
     lift = 4.0 * SMALL
@@ -135,13 +152,15 @@ def build(high):
 
 
 JOINTS = {'mag': 'g1_bone38', 'spare': 'g2_bone39'}
-SHINE = {'shell': 34, 'spine': 40, 'frame': 34, 'stock': 30, 'cradle': 34, 'well': 34, 'mag': 30, 'spare': 30, 'spider': 34}
-DETAIL = {'shell': 1.3, 'spine': 1.1, 'frame': 0.7, 'stock': 0.7, 'cradle': 1.0, 'pad': 0.6, 'well': 0.5, 'mag': 0.7, 'spare': 0.5, 'spider': 0.8, 'lens': 0.5}
+SHINE = {'sled': 34, 'back': 36, 'arms': 36, 'ramp': 34, 'well': 34, 'mag': 30, 'spare': 30, 'spider': 34}
+DETAIL = {'sled': 1.0, 'back': 1.2, 'arms': 1.0, 'ramp': 1.1, 'pad': 0.5, 'well': 0.5, 'mag': 0.6, 'spare': 0.4, 'spider': 1.1, 'lens': 0.4}
 
 
 def materials():
     m = spider.materials()
-    m.update({'line': gun.shine_of('line', (0.55, 0.80, 1.0)), 'line_core': gun.shine_of('line_core', (0.9, 0.97, 1.0)),
+    m.update({'lens': gun.clean('lens', (0.010, 0.011, 0.013), 0.06, (0.10, 0.11, 0.13), metallic=0.0),      # dark: the game code lights it
+              'ball': gun.clean('ball', (0.030, 0.031, 0.034), 0.10, (0.20, 0.21, 0.24), metallic=0.0),       # so are the knees
+              'line': gun.shine_of('line', (0.55, 0.80, 1.0)), 'line_core': gun.shine_of('line_core', (0.9, 0.97, 1.0)),
               'lip': sh.flat('lip', (0.16, 0.17, 0.19)), 'rubber': sh.rubber()})
     return m
 

@@ -1,0 +1,13 @@
+# Scenario "argos-look", client 2: far away, its back to them.
+cvar pd_temp_argos_log true
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 90
+wait 500
+tp -1450 -20 -1035 90
+signal placed-{copy}
+waitsignal set 1 120
+wait 3000
+signal done-{copy}
+log argos-look: END
