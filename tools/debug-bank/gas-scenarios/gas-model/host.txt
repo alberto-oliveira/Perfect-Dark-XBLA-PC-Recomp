@@ -1,0 +1,137 @@
+# Scenario "gas-model" (the gas weapon's model): 2 copies, no simulants, Felicity. Needs -ExtraArgs pd_file_override.
+# Pictures: in hand with 2, 1 and 0 mines in the canister, every 0.2 s or so of both reloads, the change of function,
+# the gun on the floor (model-floor), and in the client's hands from three sides (model-other-*).
+cvar pd_temp_gas_log true
+cvar pd_temp_gas_joints true
+cvar pd_gas_opens 40       # (no gas before the pictures)
+cvar pd_mp_weapons 63,63,63,63,63,63,63,63,63,63
+pokeb 826418B0 3F         # the 6 weapon slots: the gas weapon
+pokeb 826418B1 3F
+pokeb 826418B2 3F
+pokeb 826418B3 3F
+pokeb 826418B4 3F
+pokeb 826418B5 3F
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4000
+signal inmatch
+waitsignal placed {clients} 60
+tp 265 -604 1256 90       # beside pickup 0
+look 90 -50
+wait 500
+shot model-floor
+tp pickup 0
+wait 200
+log gas-model: in hand
+tp -260 -700 60 90
+give 0x39
+equip 0x39
+wait 2500
+shot model-full
+trig 0 255 100
+wait 1300
+shot model-half
+trig 0 255 100
+wait 180
+shot model-can-0
+wait 180
+shot model-can-1
+wait 180
+shot model-can-2
+wait 180
+shot model-can-3
+wait 180
+shot model-can-4
+wait 180
+shot model-can-5
+wait 180
+shot model-can-6
+wait 180
+shot model-can-7
+wait 180
+shot model-can-8
+wait 180
+shot model-can-9
+wait 180
+shot model-can-10
+wait 180
+shot model-can-11
+wait 180
+shot model-can-12
+wait 180
+shot model-can-13
+wait 180
+shot model-can-14
+wait 180
+shot model-can-15
+wait 1500
+shot model-again
+log gas-model: the igniter
+btn rb
+wait 500
+shot model-change
+wait 2000
+shot model-igniter
+trig 0 255 100
+wait 80
+shot model-igniter-fires
+wait 500
+btn x
+wait 180
+shot model-mag-0
+wait 180
+shot model-mag-1
+wait 180
+shot model-mag-2
+wait 180
+shot model-mag-3
+wait 180
+shot model-mag-4
+wait 180
+shot model-mag-5
+wait 180
+shot model-mag-6
+wait 180
+shot model-mag-7
+wait 180
+shot model-mag-8
+wait 180
+shot model-mag-9
+wait 180
+shot model-mag-10
+wait 180
+shot model-mag-11
+wait 180
+shot model-mag-12
+wait 180
+shot model-mag-13
+wait 180
+shot model-mag-14
+wait 180
+shot model-mag-15
+wait 1500
+log gas-model: in the other's hands
+signal pose
+wait 1500
+tp near Zqclient 110
+wait 400
+face Zqclient -8
+wait 500
+shot model-other-front
+tp -500 -20 -1035 270
+wait 100
+tp -1000 -20 -950 0
+wait 300
+face Zqclient -8
+wait 500
+shot model-other-side
+tp -1000 -20 -1120 180
+wait 300
+face Zqclient -8
+wait 500
+shot model-other-side2
+signal done
+log gas-model: END

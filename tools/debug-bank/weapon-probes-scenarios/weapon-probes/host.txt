@@ -1,0 +1,88 @@
+# Scenario "weapon-probes" (TEMP_PROBE, src/pd_weapon_probes.h; docs/research/next-weapons.md):
+# 2 copies + 1 simulant on Felicity, about a minute in the match. Runs after lobby-host.txt.
+#   A. cloud: the host faces the client along the corridor of room 15 and sees its name tag
+#      (probe-tag-seen); with a cloud between them it must be gone (probe-tag-hidden), then back
+#      (probe-tag-back). Log: "[probe] cloud: 0 doesn't see ...".
+#   B. misfire: the host's Falcon fires with nobody on the trigger: its clip in probe-misfire-before / -after.
+#   C. hijack: the client throws a Laptop sentry, then both PCs give it to the host. Before: "owner 0
+#      copy 0" on the client, "copy 1" here. After: the other way round, and it shoots the client
+#      ("own health" in the client's log).
+#   D. jam: next to the simulant, which can't fire: "wanted to fire N times, fired 0".
+#   E. blind: a cloud over the whole level: "[probe] cloud: 8 doesn't see ...", and it wants to fire 0 times.
+#   F. control: the same simulant with neither: it fires, and "own health" goes down.
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 3000
+cvar pd_temp_botjam true
+give 2
+equip 2
+tp -1272 -20 -1035 270
+signal inmatch
+waitsignal placed 1 30
+wait 1500                 # its new position has to get here before we can face it
+face Zqclient 0
+wait 700
+log probe A cloud
+shot probe-tag-seen
+cvar pd_temp_cloud -1163,-27,-1035,80
+wait 700
+shot probe-tag-hidden
+cvar pd_temp_cloud off
+wait 700
+shot probe-tag-back
+
+log probe B misfire
+look 0 0
+shot probe-misfire-before
+cvar pd_temp_misfire true
+wait 2000
+cvar pd_temp_misfire false
+shot probe-misfire-after
+
+log probe C hijack
+tp -1431 -620 180 0       # out of the sentry's sight
+signal throw
+waitsignal thrown 1 30
+wait 2000
+cvar pd_temp_hijack Zqhost
+signal hijack
+wait 7000
+pos after-hijack
+
+# The simulant, three times next to us. The control comes last: it can kill us.
+log probe D jam
+tp near bot0 200
+wait 6000
+bots jam
+log probe E blind
+cvar pd_temp_cloud 0,0,0,90000
+cvar pd_temp_botjam false
+tp near bot0 200
+wait 6000
+bots blind
+log probe F control: neither
+cvar pd_temp_cloud off
+tp near bot0 200
+wait 6000
+bots control
+signal done
+log weapon-probes: END

@@ -25,6 +25,7 @@
 #include "pd_fence.h"           // the Thunder Fence
 #include "pd_scorpion.h"        // the Scorpion
 #include "pd_pulsar.h"          // the orb launcher
+#include "pd_gas.h"             // the gas weapon
 #include "pd_hydra.h"           // the Hydra
 #include "pd_slow.h"            // the Slow Gun
 #include "pd_chameleon.h"       // the Chameleon
@@ -138,6 +139,9 @@ void PdPhantomDeathRecord(uint8_t* base, int32_t attacker, int32_t victim);
 double PdPhantomDamage(uint8_t* base, uint32_t chr, uint32_t gset, uint32_t attacker_prop, double damage);
 bool PdGeminiStops(const uint8_t* base, int attacker, int victim);
 uint32_t PdDartTrigger(uint8_t* base, uint32_t trigger);
+void PdGasSees(const uint8_t* base, uint32_t viewer, uint32_t target, uint32_t& seen);
+uint32_t PdGasGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
+void PdGasAimed(uint8_t* base, uint32_t player);
 uint32_t PdRiposteTrigger(uint8_t* base, uint32_t trigger);
 uint32_t PdPsgTrigger(uint8_t* base, uint32_t trigger);
 int32_t PdPsgBotInterval(const uint8_t* base, int32_t recoil);
@@ -150,6 +154,9 @@ bool PdFencePress(const uint8_t* base, uint32_t player);
 void PdFenceNoteShot(uint8_t* base, int n, const pd::player::Vec& from, const pd::player::Vec& to);
 void PdFenceWalk(uint8_t* base, uint32_t delta);
 uint32_t PdPulsarTrigger(uint8_t* base, uint32_t trigger);
+uint32_t PdGasTrigger(uint8_t* base, uint32_t trigger);
+void PdGasPickedUp(PPCContext& ctx, uint8_t* base);
+void PdGasNoteBoom(const pd::player::Vec& at, float radius, int type);
 uint32_t PdHydraTrigger(uint8_t* base, uint32_t trigger);
 void PdHydraTouch(const uint8_t* base, uint32_t chr, uint32_t gset, uint32_t attacker_prop);
 uint32_t PdHydraGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
@@ -876,6 +883,7 @@ uint32_t PdCustomPickupRounds(uint8_t weapon, uint32_t rounds) {
     case pd::scorpion::kWeapon: return uint32_t(pd::scorpion::g_rules.pickup_packs);
     case pd::pulsar::kWeapon: return uint32_t(pd::pulsar::g_rules.pickup_orbs);
     case pd::hydra::kWeapon: return uint32_t(pd::hydra::g_rules.pickup_cells);
+    case pd::gas::kWeapon: return uint32_t(pd::gas::g_rules.pickup_mines);
     case pd::psg::kWeapon: return uint32_t(pd::psg::g_rules.pickup_cells);
     case pd::swap::kWeapon: return uint32_t(pd::swap::g_rules.pickup_mines);
     default: return rounds;
@@ -1473,6 +1481,7 @@ void PdHookRenderOnGun(PPCRegister& r3) {
   r3.u64 = PdPulsarGunRender(HookContext(), HookBase(), r3.u32);
   r3.u64 = PdHydraGunRender(HookContext(), HookBase(), r3.u32);
   r3.u64 = PdDroneGunRender(HookContext(), HookBase(), r3.u32);
+  r3.u64 = PdGasGunRender(HookContext(), HookBase(), r3.u32);
 }
 
 // chr_damage's entry (sub_82128200; r3 chr, f1 damage, r6 gset, r7 the attacker's prop):
@@ -1561,6 +1570,12 @@ void PdHookSlowAsMauler(PPCRegister& weapon) {
 // the first).
 void PdHookPickupAmount(PPCRegister& r3, PPCRegister& r31) {
   if (r31.u32 != 0) r3.u64 = PdCustomPickupRounds(HookBase()[r31.u32 + 92], r3.u32);
+}
+
+// The player's pickup of a weapon (sub_8221CAD8) where the game gives the SuperDragon its second ammo
+// (0x8221D020; r25 = the weapon object): the gas weapon has a second one too.
+void PdHookGasPickup(PPCRegister& r25) {
+  if (HookBase()[r25.u32 + 92] == pd::gas::kWeapon) PdGasPickedUp(HookContext(), HookBase());
 }
 
 // The gun renderer (sub_821761F8) just before it blends a charging Mauler's colour
@@ -1858,6 +1873,10 @@ void PdHookSnipeBotInterval(PPCRegister& r3, PPCRegister& r30) {
     r3.u64 = uint32_t(pd::hydra::BotInterval(pd::dart::g_bot_now, int(r3.u32)));
     return;
   }
+  if (r30.u32 == pd::gas::kWeapon) {  // the gas weapon's: time for a cloud to grow before the next one
+    r3.u64 = r3.u32 + uint32_t(pd::gas::g_rules.wait * 60.0f) + 90;
+    return;
+  }
   if (r30.u32 != pd::sniper::kWeapon) return;
   r3.u64 = uint32_t(pd::sniper::BotShotInterval(HookBase(), int32_t(r3.u32)));
 }
@@ -1913,6 +1932,7 @@ void PdHookDroneExplosion(PPCRegister& r26, PPCRegister& r29, PPCRegister& r30, 
   const pl::Vec at = pl::LoadVec(base, r31.u32 ? r31.u32 + pl::kPropPos : r30.u32);
   pd::drone::g_booms.push_back({at, pl::LoadF32(base, r26.u32 + pd::drone::kExplosionRadius),
                                 pl::LoadF32(base, r26.u32 + pd::drone::kExplosionDamage), int(r29.s32)});
+  PdGasNoteBoom(at, pl::LoadF32(base, r26.u32 + pd::drone::kExplosionRadius), int(r29.s32));  // it may light gas
 }
 
 // The thrown-projectile maker sub_821709E8 (this PC's throws, other PCs' replayed throws) at
@@ -2208,6 +2228,7 @@ void PdHookPhantomViewColour(PPCRegister& r4) {
 void PdHookDartTrigger(PPCRegister& r3) {
   const uint32_t trigger = PdPsgTrigger(HookBase(), PdRiposteTrigger(HookBase(), PdDartTrigger(HookBase(), r3.u32)));
   r3.u64 = PdHydraTrigger(HookBase(), PdPulsarTrigger(HookBase(), PdScorpTrigger(HookBase(), PdFenceTrigger(HookBase(), trigger))));
+  r3.u64 = PdGasTrigger(HookBase(), r3.u32);
 }
 // The same step as it walks (`bl bwalk_apply_move_data` at 0x820F4498; r3 = the input).
 void PdHookDartWalk(PPCRegister& r3) { PdDartWalk(HookBase(), r3.u32); }
@@ -2303,3 +2324,13 @@ void PdHookMapSky(PPCRegister& r3) { r3.u64 = PdMapSky(HookContext(), HookBase()
 static bool g_mesh_skinned = false;
 void PdHookMeshBegins(PPCRegister& r27) { g_mesh_skinned = r27.u32 && pd::custom::LoadU32(HookBase(), r27.u32 + 20) != 0; }
 void PdHookMeshTexture(PPCRegister& r5) { r5.u64 = PdScorpGunTexture(r5.u32, g_mesh_skinned); }
+
+// What the player aims at, once the game has found it (pd_gas.h).
+void PdHookAimedAt(PPCRegister& r11) { PdGasAimed(HookBase(), r11.u32); }
+
+// Whether one fighter sees another (chr_has_los_to_chr): the Toxious N5's gas hides them (pd_gas.h).
+void PdHookSees(PPCRegister& r27, PPCRegister& r29, PPCRegister& r31) {
+  uint32_t seen = r27.u32;
+  PdGasSees(HookBase(), r31.u32, r29.u32, seen);
+  r27.u64 = seen;
+}

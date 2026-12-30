@@ -1,0 +1,61 @@
+# Scenario "gas-blind" (simulants in gas; src/pd_gas.h): 2 copies + 1 simulant, Felicity, no poison. The gas hides at
+# any distance (pd_gas_near 0). Three times next to the simulant, the client far away: (1) in the host's gas it wants to
+# fire 0 times a second after the first moments ("[probe] simulants, last second"); (2) without gas it fires; (3) gas again.
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 2
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+cvar pd_temp_gas_log true
+cvar pd_temp_botjam true
+cvar pd_temp_gas_hold false
+cvar pd_gas_most 1
+cvar pd_gas_radius 800
+cvar pd_gas_near 0
+cvar pd_gas_opens 0
+cvar pd_gas_grows 0.2
+cvar pd_gas_poison 0
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 3000
+signal inmatch
+waitsignal placed {clients} 60
+give 2
+equip 2
+cvar pd_temp_botjam true
+tp near bot0 300
+wait 300
+cvar pd_temp_gas_at me1
+wait 2500
+log gas-blind: (1) in gas
+wait 7000
+log gas-blind: (1) over
+cvar pd_gas_most 1
+wait 9000
+tp near bot0 300
+wait 300
+wait 2500
+log gas-blind: (2) no gas
+wait 7000
+log gas-blind: (2) over
+tp near bot0 300
+wait 300
+cvar pd_temp_gas_at me2
+wait 2500
+log gas-blind: (3) in gas again
+wait 7000
+log gas-blind: (3) over
+signal done
+log gas-blind: END

@@ -1847,6 +1847,13 @@ address = 0x8220CD60
 name = "PdHookPickupAmount"
 registers = ["r3", "r31"]
 
+# The player's pickup sub_8221CAD8 where it asks for the SuperDragon (`lbz r11,92(r25)`; r25 = the
+# weapon object), to give its second ammo: the gas weapon's rounds.
+[[midasm_hook]]
+address = 0x8221D020
+name = "PdHookGasPickup"
+registers = ["r25"]
+
 # The gun renderer sub_821761F8 before it blends a charging Mauler's colour (`bl
 # colour_blend` at 0x821767D0; r3 = 0xFF00007F, r29 = the hand): the Slow Gun's colour.
 [[midasm_hook]]
@@ -2433,3 +2440,16 @@ registers = ["r27"]
 address = 0x82269DA0
 name = "PdHookMeshTexture"
 registers = ["r5"]
+
+# chr_has_los_to_chr (sub_821183F0) with its answer ready: r27 = seen, r31 = who looks, r29 = at whom.
+# The name tags (sub_820C0DB0) and the simulants (sub_820C46C0, sub_82118508) all ask here.
+[[midasm_hook]]
+address = 0x821184E8
+name = "PdHookSees"
+registers = ["r27", "r29", "r31"]
+
+# The player's tick has found what the crosshair is on (player + 5708; r11 = the player): gas can hide it.
+[[midasm_hook]]
+address = 0x8218B460
+name = "PdHookAimedAt"
+registers = ["r11"]
