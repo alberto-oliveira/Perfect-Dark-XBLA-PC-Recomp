@@ -3,15 +3,15 @@
 **Status:** not run yet. **Weapon:** 0x3B, menu index 64 (65 once Argos is merged), branch `hijack`. The plan: [hijack.md](hijack.md).
 
 ## The weapon in short
-- **Turn** (1st function, 1 cell): a shot at an enemy's device makes it the shooter's: Timed, Proximity, Remote and Swap Mines (all become a Proximity Mine that goes off for anyone), Laptop sentry, Drone, Pulsar orb, Thunder Fence emitter, gas mine. At an enemy, their gun jams for 3 seconds.
-- **Snatch** (2nd function, 1 cell for a catch): held on a mine, a sentry, a Drone or an enemy's gun, a beam pulls it in. The next pull of the trigger launches it: a device lands and works for the thief, a gun hovers for up to 15 seconds and shoots enemies.
+- **Turn** (1st function, 1 cell): a shot at an enemy's device makes it the shooter's: Timed, Proximity, Remote and Swap Mines (all become a Proximity Mine that goes off for anyone), Laptop sentry, Drone, Pulsar orb, Thunder Fence emitter, gas mine. At an enemy, the gun in their hands is faulty for 30 seconds: about every 3 seconds it jams or fires by itself for 1 second.
+- **Snatch** (2nd function, 1 cell for a catch): held on a mine, a sentry, a Drone or an enemy's gun, a beam pulls it in (of the guns only the game's own). The next pull of the trigger launches it: a device lands and works for the thief, a gun hovers for up to 15 seconds and shoots enemies.
 - In the world: turned devices, hovering guns (one a player), beams, jams.
 
 ## How the autopilot should use it
 | Action | Function | Aim at | Trigger and timing | Good distance |
 |---|---|---|---|---|
 | Turn a device | 1st | an enemy's mine or sentry | one pull | up to 2500 |
-| Jam | 1st | an enemy with a gun | one pull, again after 3 s | up to 2500 |
+| Jam | 1st | an enemy with a gun | one pull, again after 30 s | up to 2500 |
 | Snatch a gun | 2nd | an enemy with a gun | hold 1.2 s | up to 1200 |
 | Launch | 2nd, holding a catch | anywhere open | one pull | 200 to 600 |
 | Awkward | 2nd | an enemy | let go after half a second; change weapon while pulling; die with a catch | any |
@@ -34,7 +34,7 @@
 | 1 | 4 players, 8 simulants, Felicity, every slot the Hijack or mines, 10 minutes | objects, simulants that lose guns | a crash, a frame rate that sinks |
 | 2 | 4 players, everybody with a hovering automatic gun | messages: one for each shot | guns that fire on one PC only, messages lost for other weapons |
 | 3 | A room with 20 mines, turned one after the other with `pd_hijack_mine_arms` 0.1 | explosions (six at a time) | a crash |
-| 4 | `pd_hijack_gun_time` and `pd_hijack_jam` at their most | long states | a jam or a gun that outlives its owner's death |
+| 4 | `pd_hijack_gun_time` and `pd_hijack_faulty` at their most | long states | a jam or a gun that outlives its owner's death |
 
 ## What to record
 On every PC: the owner of each device, the hovering guns (owner, weapon, rounds), catches, jams. None may differ between PCs for longer than two seconds.

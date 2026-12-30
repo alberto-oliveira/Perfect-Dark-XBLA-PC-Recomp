@@ -1,6 +1,6 @@
 # Hijack: a gadget that turns the enemy's devices and guns against them
 
-**Status:** built and tested by script; waiting for your hands-on (started 2026-12-29, branch `hijack`). "Hijack" in the code; the name is open.
+**Status:** your first hands-on is done, its changes are built; waiting for the second one (started 2026-12-29, branch `hijack`). "Hijack" in the code; the name is open.
 The user was away when this was written and has not approved it line by line; their decisions are listed below.
 
 ## Context
@@ -8,7 +8,7 @@ The user wants to capture what the opponent leaves behind (mines, Laptop sentrie
 Research: `docs/research/hijack.md`.
 
 **Your decisions**
-- 1st function: a shot turns a device to your side where it stands, and makes an enemy's gun misfire or jam.
+- 1st function: a shot turns a device to your side where it stands, and makes an enemy's gun faulty.
 - 2nd function: hold a beam to pull a device or an enemy's gun into yours; pull the trigger again to launch it.
 - Every turned mine becomes a proximity mine. It goes off for **anyone**, you included.
 - Crossbow bolts can't be captured: too small.
@@ -23,7 +23,7 @@ Research: `docs/research/hijack.md`.
 | On a mine | It becomes your proximity mine | Pulled off its place, then launched: it sticks and is your proximity mine |
 | On a Laptop sentry or a Drone | Yours after 1.5 s | Pulled in, then launched: yours |
 | On a Pulsar orb, Arclight emitter, Toxious mine | Yours | Not in this version |
-| On an enemy | Their gun misfires and jams for 3 s | Their gun jams while the beam holds, then leaves their hands. Launched, it hovers and fires at your enemies |
+| On an enemy | Their gun is faulty for 30 s: about every 3 s it jams, or goes off by itself, for 1 s | One of the game's own guns jams while the beam holds, then leaves their hands. Launched, it hovers and fires at your enemies |
 | Ammo | 1 cell | 1 cell a catch; launching is free |
 
 **Rules**
@@ -33,10 +33,12 @@ Research: `docs/research/hijack.md`.
 - The game keeps one place a player for a Laptop sentry **or** a Drone. Launching either replaces the one you have out.
   A turned one stays in its first owner's place: when they put out another, the turned one goes.
 - A hovering gun lasts until its clip is empty, 15 s have passed, or it is shot down. One a player.
-- Fists and this weapon can't be snatched, but an enemy's Hijack can be jammed. Mines and grenades in the victim's hand are launched, they don't hover.
+- Fists and custom weapons can't be snatched (hovering, they could only fire plain bullets), but any gun can be made faulty. Custom devices that stand somewhere, as a Swap Mine or a Drone, can be snatched.
+- The fault stays with the gun: another gun works. A second hit only makes it last longer. A simulant's faulty gun only jams. Mines and grenades in the victim's hand are launched, they don't hover.
 - What you hold is lost when you die. Changing weapon keeps it.
 - Kills go to the thief.
 
+**What the thief sees:** the gun's lights are blue in Turn and amber in Snatch. With Snatch ready, brackets and a name mark everything in reach and in sight that can be taken; a dim red cross marks a gun that can't.
 **What people see:** a turned device gets a small blue light, so anyone can tell. The victim sees the beam and hears it. The thief sees on the gun what is caught.
 **Counterplay:** break the line, change weapon, shoot the hovering gun.
 **Alone against one enemy:** jam or snatch their gun, then launch it at them.
@@ -49,7 +51,7 @@ Research: `docs/research/hijack.md`.
 |---|---|---|---|
 | Range, Turn / Snatch | 2500 / 1200 units | Hovering gun: time / health | 15 s / 4 |
 | Pull, device / gun | 0.5 / 1.0 s | Hovering gun: damage | 60 % of the gun's |
-| Misfire and jam | 3 s | Hovering gun: range | 2000 units |
+| Faulty gun: lasts / glitch every / glitch lasts | 30 / 3 / 1 s | Hovering gun: range | 2000 units |
 | Turned sentry waits | 1.5 s | Cells: clip / carried / pickup | 6 / 18 / 6 |
 | Turned mine arms after | 1.5 s | Launch speed | 1500 units a second |
 
@@ -103,6 +105,18 @@ Each step is committed once its scripted test passes.
 - A Drone that changes owner has two brains or none (step 4). Fallback: Drones can only be snatched.
 
 **Debug code (`TEMP_HIJACK`):** `pd_temp_hijack_log`; forced states as the steps need them.
+
+## Your rounds
+**2026-12-30, the first:** you like it; more an annoying gun than a killer, which is fun in itself. Shots, sounds and reload are fine.
+
+| You asked | Done |
+|---|---|
+| The three prongs are too long | 40 % shorter, and the claw opens less wide |
+| The back over the grip looks weird | It ended in a beak: now a full rounded heel with an end plate, vents and a ring of light |
+| Accents that differ by function | Turn blue, Snatch amber: a second texture (0xF99), the beam, the catch and the hovering gun. In other players' hands the gun stays blue |
+| An enemy's gun: longer, but less often; it jams or it shoots on its own | Faulty for 30 s, a glitch about every 3 s that lasts 1 s, either one at random. All three are in F8 |
+| Show what can be snatched | Brackets and a name on every target, a cross on what can't be taken |
+| No snatching of custom weapons | Only the game's own guns, from the Falcon 2 to the Remote Mine |
 
 ## Verification
 Main clone, monitor 1: `"tools\Build and Test.bat" -Copies 3 -MuteAll -Scenario hijack-<name> -ExtraArgs pd_file_override`. Sounds, feel and on-screen texts can't be judged by script.

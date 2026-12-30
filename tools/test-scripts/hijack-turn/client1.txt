@@ -86,6 +86,15 @@ tp -300 50 460 180
 wait 1000
 signal walked
 cvar pd_temp_hijack_tough true
+# The mine killed this player: fire brings them back, once the game lets them.
+wait 2500
+trig 0 255 100
+wait 1500
+trig 0 255 100
+wait 1500
+trig 0 255 100
+wait 1500
+signal risen
 waitsignal go-laptop 1 60
 tp -150 50 740 180
 give 0x0E

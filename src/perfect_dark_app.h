@@ -7738,19 +7738,51 @@ class PerfectDarkApp : public rex::ReXApp {
   // player bound by somebody else, a row higher, as their own gun may use that place. It blinks when
   // the bond is about to snap. For a moment instead of it: "Bond snapped", "Already bound" and so on.
   // The Hijack's line by the ammo (pd_hijack.h Hud), with a bar under it for what takes time.
+  // Snatch: corner brackets and a name round what it can take (brighter while the beam is on it), a dim red cross
+  // on a gun that it can't.
+  static void DrawHijackMark(ImDrawList* draw, ImFont* font, const PictureRect& pic, float scale, const pd::hijack::Mark& m) {
+    const float half_h = pic.h * 0.5f, px = pic.x + pic.w * 0.5f + m.x * half_h, py = pic.y + half_h - m.y * half_h;
+    const ImU32 black = IM_COL32(0, 0, 0, 170);
+    if (!m.can) {
+      const float r = 10.0f * scale;
+      for (const auto& [colour, wide] : {std::pair{black, 4.6f}, std::pair{ImU32(IM_COL32(235, 70, 55, 215)), 2.8f}}) {
+        draw->AddLine(ImVec2(px - r, py - r), ImVec2(px + r, py + r), colour, wide * scale);
+        draw->AddLine(ImVec2(px - r, py + r), ImVec2(px + r, py - r), colour, wide * scale);
+      }
+      return;
+    }
+    const uint32_t rgb = m.aimed ? 0xFFFFFF : pd::hijack::kAmberText;
+    const ImU32 colour = IM_COL32(rgb >> 16 & 0xFF, rgb >> 8 & 0xFF, rgb & 0xFF, 255);
+    const float r = std::clamp(m.size * half_h, 12.0f * scale, 130.0f * scale), arm = std::clamp(r * 0.4f, 6.0f * scale, 22.0f * scale);
+    for (const auto& [paint, wide] : {std::pair{black, 5.0f}, std::pair{colour, 2.8f}}) {
+      for (int k = 0; k < 4; ++k) {
+        const float sx = k & 1 ? 1.0f : -1.0f, sy = k & 2 ? 1.0f : -1.0f;
+        const ImVec2 corner[3] = {ImVec2(px + sx * (r - arm), py + sy * r), ImVec2(px + sx * r, py + sy * r), ImVec2(px + sx * r, py + sy * (r - arm))};
+        draw->AddPolyline(corner, 3, paint, 0, wide * scale);
+      }
+    }
+    const float size = 17.0f * scale;
+    const ImVec2 extent = font->CalcTextSizeA(size, FLT_MAX, 0.0f, m.name.c_str()), at(px - extent.x * 0.5f, py + r + 3.0f * scale);
+    draw->AddText(font, size, ImVec2(at.x + scale, at.y + scale), black, m.name.c_str());
+    draw->AddText(font, size, at, colour, m.name.c_str());
+  }
   static void DrawHijack() {
     pd::hijack::Hud hud;
+    std::vector<pd::hijack::Mark> marks;
     {
       std::lock_guard<std::mutex> lock(pd::hijack::g_hud_mutex);
       hud = pd::hijack::g_hud;
+      marks = pd::hijack::g_marks;
     }
-    if (hud.text.empty()) return;
+    if (hud.text.empty() && marks.empty()) return;
     PerfectDarkApp* app = current_instance_;  // the game hides its ammo while a menu is open: so does this
     if (!app || !app->runtime() || !app->runtime()->memory() || MenuFindDialog(app->runtime()->memory())) return;
     const PictureRect pic = PicturePixels(ImGui::GetIO());
     const float scale = pic.h / 720.0f, size = 16.0f * scale, shade = std::max(1.0f, scale);
     ImDrawList* draw = ImGui::GetForegroundDrawList();
     ImFont* font = ImGui::GetFont();
+    for (const pd::hijack::Mark& m : marks) DrawHijackMark(draw, font, pic, scale, m);
+    if (hud.text.empty()) return;
     const ImVec2 extent = font->CalcTextSizeA(size, FLT_MAX, 0.0f, hud.text.c_str());
     const float right = pic.x + pic.w * (1173.0f / 1280.0f);
     const ImVec2 at(right - extent.x, pic.y + 634.0f * scale - extent.y * (hud.holds ? 2.6f : 2.9f));

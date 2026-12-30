@@ -109,7 +109,7 @@ wait 2500
 cvar pd_temp_hijack_look off
 signal walk
 waitsignal walked 1 20
-wait 1500
+waitsignal risen 1 30
 log hijack-turn: laptop: a Laptop sentry
 signal go-laptop
 waitsignal set-laptop 1 40

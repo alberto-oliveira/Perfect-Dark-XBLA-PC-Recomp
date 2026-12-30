@@ -518,7 +518,9 @@ inline const std::vector<Section>& Sections() {
       {"Hijack",
        {
            {"pd_hijack_range", "How far Turn reaches, units.", true, {"Turn: reach", 100, 10000, 100, ""}},
-           {"pd_hijack_jam", "An enemy's gun misfires and jams this long, seconds.", true, {"Turn: gun jams for", 0, 60, 0.5, "s"}},
+           {"pd_hijack_faulty", "An enemy's gun that was hit is faulty this long, seconds.", true, {"Turn: gun is faulty", 0, 300, 1, "s"}},
+           {"pd_hijack_glitch_every", "A faulty gun jams or goes off by itself about this often, seconds.", true, {"Faulty gun: glitch every", 0.5, 60, 0.5, "s"}},
+           {"pd_hijack_glitch_time", "Such a glitch lasts this long, seconds.", true, {"Faulty gun: glitch lasts", 0.1, 10, 0.1, "s"}},
            {"pd_hijack_sentry_wait", "A sentry that changed sides holds its fire this long, seconds.", true, {"Turned sentry: waits", 0, 60, 0.5, "s"}},
            {"pd_hijack_mine_arms", "A mine that changed sides can go off after this long, seconds.", true, {"Turned mine: arms in", 0.1, 60, 0.1, "s"}},
            {"pd_hijack_wait", "The time between two shots of Turn, seconds.", true, {"Turn: time between", 0.1, 10, 0.1, "s"}},

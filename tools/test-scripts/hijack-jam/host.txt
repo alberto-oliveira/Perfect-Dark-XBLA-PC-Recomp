@@ -1,5 +1,6 @@
 # Scenario "hijack-jam": Turn at a player who fires and at a simulant (step 5 of docs/plans/hijack.md): 2 copies.
-# Their guns must stop for 3 seconds, but for a misfire now and then, and then go on.
+# Their guns are faulty for 30 seconds: about every 3 seconds they jam or go off by themselves for one, both in the logs
+# of both PCs at the same moments. Then the simulant's gun is snatched.
 cvar pd_temp_hijack_log true
 cvar pd_temp_hijack_tough true
 cvar pd_mp_weapons 9,9,9,9,9,9,9,9,9,9
@@ -47,7 +48,9 @@ wait 100
 trig 0 255 100
 wait 300
 shot jam-hit
-wait 5000
+wait 2500
+wshot jam-snatch-off
+wait 31000
 log hijack-jam: (2) client 1 has bare hands: nothing to jam
 signal fists
 wait 2000

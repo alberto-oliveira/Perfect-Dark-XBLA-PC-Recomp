@@ -401,6 +401,8 @@ gun file_031E.bin
 gun file_031F.bin
 gun tex_0F98.bin
 gun tex_0F98.hdr
+gun tex_0F99.bin
+gun tex_0F99.hdr
 
 # Custom maps: they take free stage slots in folder order, so keep this order.
 map atrium

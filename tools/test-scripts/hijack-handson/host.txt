@@ -1,12 +1,13 @@
 # Scenario "hijack-handson" (the Hijack: the user's check by hand): 3 copies, no simulants, left in the match.
 # Start it with -ExtraArgs pd_file_override. Felicity, no Shields. Every custom weapon that lies around is this one, with
 # the Falcon 2, the CMP150 and the Laptop Gun; everyone starts with all four and Proximity Mines. Client 1 leaves a mine
-# on the wall and stands with a CMP150, client 2 with a Falcon 2: one person can try everything on them.
+# on the wall and stands with a CMP150, client 2 with a Scorpion: one person can try everything on them.
 # What to look at:
 #   1. The gun: in the hands, in another player's hands, on the floor; the reload.
 #   2. Turn (1st function): shoot the mine on the wall (a blue light: it is yours); shoot a client, then try to fire there.
 #   3. Snatch (2nd function): hold it on the mine, then on a client's gun; pull the trigger again to launch the catch.
 #   4. On the clients: do you understand what happened to your gun? (F8, Hijack, for every number.)
+#   5. Snatch ready: brackets round what it can take; client 2's Scorpion, a custom gun, gets a red cross.
 pick 825FA258             # Game Settings
 waitmenu 825F9FA4
 pick 58B9                 # Advanced Setup

@@ -10,7 +10,8 @@ give 0x0A
 give 0x0E
 give 0x3B
 give 0x21
-equip 0x02
+give 0x4C
+equip 0x4C
 wait 1000
 look 200 0
 log hijack-handson client2: END

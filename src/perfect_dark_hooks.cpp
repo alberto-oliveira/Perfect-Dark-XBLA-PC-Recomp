@@ -99,6 +99,7 @@ uint32_t PdMapSky(PPCContext& ctx, uint8_t* base, uint32_t skybox);
 uint32_t PdArenaRowLabel(PPCContext& ctx, uint8_t* base);
 bool PdRandomArena(uint32_t* stage);
 uint32_t PdScorpGunTexture(uint32_t texture, bool skinned);
+uint32_t PdHijackGunTexture(uint32_t texture, bool skinned);
 
 void PdXbowBoltCreated(uint8_t* base, uint32_t obj);
 bool PdXbowBoltTick(PPCContext& ctx, uint8_t* base, uint32_t prop, uint32_t obj);
@@ -2341,7 +2342,7 @@ void PdHookMapSky(PPCRegister& r3) { r3.u64 = PdMapSky(HookContext(), HookBase()
 // parts' textures, just before it is bound (r5 = the number).
 static bool g_mesh_skinned = false;
 void PdHookMeshBegins(PPCRegister& r27) { g_mesh_skinned = r27.u32 && pd::custom::LoadU32(HookBase(), r27.u32 + 20) != 0; }
-void PdHookMeshTexture(PPCRegister& r5) { r5.u64 = PdScorpGunTexture(r5.u32, g_mesh_skinned); }
+void PdHookMeshTexture(PPCRegister& r5) { r5.u64 = PdHijackGunTexture(PdScorpGunTexture(r5.u32, g_mesh_skinned), g_mesh_skinned); }
 
 // What the player aims at, once the game has found it (pd_gas.h).
 void PdHookAimedAt(PPCRegister& r11) { PdGasAimed(HookBase(), r11.u32); }

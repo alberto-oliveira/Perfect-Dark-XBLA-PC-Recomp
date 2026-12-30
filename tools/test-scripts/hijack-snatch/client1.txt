@@ -39,5 +39,9 @@ give 0x0A
 equip 0x0A
 wait 2000
 signal both-ready-{copy}
+waitsignal go-custom 1 120
+tp -150 50 740 180
+give 0x4C
+equip 0x4C
 waitsignal done 1 120
 log hijack-snatch client1: END

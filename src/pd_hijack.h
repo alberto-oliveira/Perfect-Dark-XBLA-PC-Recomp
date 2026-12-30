@@ -1,8 +1,9 @@
 // Perfect Dark XBLA PC Recomp - the Hijack, the device and gun thief, custom weapon 0x3B.
 //
 //   - 1st function, Turn: a shot at an enemy's device (mine, Laptop sentry, drone, orb, emitter) makes it the
-//     shooter's, where it stands. On an enemy it makes their gun misfire and jam for a few seconds.
-//   - 2nd function, Snatch: held on a device or on an enemy's gun, a beam pulls it into the claw. The next pull of
+//     shooter's, where it stands. On an enemy it makes the gun in their hands faulty for a
+//     while: every few seconds it jams for a moment, or goes off by itself. Another gun works.
+//   - 2nd function, Snatch: held on a device or on an enemy's gun (one of the game's own), a beam pulls it into the claw. The next pull of
 //     the trigger launches it, and it works for the thief: a mine is a proximity mine, a gun hovers and fires.
 //
 // The Cyclone's body (its skeleton, animations and reload) on the DY357's rules, with a trigger of our own as
@@ -25,6 +26,7 @@
 #include <utility>
 #include <vector>
 
+#include "pd_dart.h"      // Noise
 #include "pd_net_msg.h"
 #include "pd_player.h"
 #include "pd_psg.h"
@@ -55,7 +57,9 @@ struct Rules {
   int pull_range = 1200;     // Snatch's
   float pull_device = 0.5f;  // the beam needs this long for a device, seconds
   float pull_gun = 1.0f;     // and this long for a gun
-  float jam = 3.0f;          // a gun misfires and jams this long
+  float faulty = 30.0f;      // a gun is faulty this long
+  float glitch_every = 3.0f; // and has a glitch about this often, seconds: it jams, or goes off by itself
+  float glitch_time = 1.0f;  // which lasts this long
   float sentry_wait = 1.5f;  // a sentry that changed sides holds its fire this long
   float mine_arms = 1.5f;    // a mine that changed sides can go off after this long
   float gun_time = 15.0f;    // a hovering gun lasts this long
@@ -72,13 +76,13 @@ struct Rules {
 // Every value in turn, with how many parts of one the message keeps (as pd_psg.h EachValue).
 template <typename R, typename F>
 inline void EachValue(R& r, F f) {
-  f(r.range, 1), f(r.pull_range, 1), f(r.pull_device, 100), f(r.pull_gun, 100), f(r.jam, 100);
+  f(r.range, 1), f(r.pull_range, 1), f(r.pull_device, 100), f(r.pull_gun, 100), f(r.faulty, 100), f(r.glitch_every, 100), f(r.glitch_time, 100);
   f(r.sentry_wait, 100), f(r.mine_arms, 100);
   f(r.gun_time, 100), f(r.gun_health, 100), f(r.gun_damage, 1), f(r.gun_range, 1);
   f(r.speed, 1), f(r.wait, 100), f(r.clip, 1), f(r.carry_most, 1), f(r.pickup_cells, 1);
 }
 constexpr uint32_t kBlobKey = 0x48494A4B;  // "HIJK"
-constexpr uint8_t kBlobVersion = 1;
+constexpr uint8_t kBlobVersion = 2;
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
   std::vector<uint8_t> blob{kBlobVersion};
   EachValue(r, [&](const auto& v, int parts) {
@@ -176,8 +180,10 @@ constexpr uint8_t kGrenade = 30, kNBomb = 31, kKnife = 26, kLaptop = 14, kDrone 
 inline bool IsMine(uint8_t weapon) { return weapon == kTimedMine || weapon == kProximityMine || weapon == kRemoteMine || weapon == kSwapMine; }
 // Launched as itself, without hovering.
 inline bool IsThrown(uint8_t weapon) { return IsMine(weapon) || weapon == kGrenade || weapon == kNBomb || weapon == kKnife || weapon == kDrone; }
-// A gun that can be pulled out of a hand: not fists, not the Hijack, not the ghost's hands, not solo items.
-inline bool CanSnatch(uint8_t weapon) { return (weapon > 1 && weapon <= 34) || (weapon >= 0x39 && weapon <= 0x52 && weapon != kWeapon && weapon != 0x45); }
+// A gun that can be pulled out of a hand: one of the game's own, from the Falcon 2 to the Remote Mine. Not fists, and
+// not our custom weapons: hovering, they could only fire plain bullets. (Their mines and drones that stand somewhere
+// are devices, and can be taken.)
+inline bool CanSnatch(uint8_t weapon) { return weapon > 1 && weapon <= 34; }
 
 // The proximity mines that are armed: the game's list of 30 weapon objects. A mine whose fuse is set again leaves it
 // first, or it would be in there twice (and the second one would stay after the mine is gone).
@@ -208,13 +214,33 @@ struct Beam {
 };
 inline std::map<std::string, Beam> g_beams;  // by thief
 
-struct Jam {
+// A faulty gun. Its glitches come from `seed` alone, so that every PC sees sparks at the same moments.
+struct Fault {
   float left60 = 0.0f;
-  float next60 = 0.0f;    // until the gun goes off by itself
-  float firing60 = 0.0f;  // it does so for this long
-  bool blocks = false;    // the shot that is asked for now doesn't come
+  float next60 = 0.0f;    // until the next glitch
+  float glitch60 = 0.0f;  // the one now lasts this much longer
+  uint32_t seed = 0, count = 0;
+  bool fires = false;     // in this glitch the gun goes off by itself; otherwise it jams
+  bool Jams() const { return glitch60 > 0.0f && !fires; }
+  bool Fires() const { return glitch60 > 0.0f && fires; }
 };
-inline std::map<std::string, Jam> g_jams;  // by victim
+// By victim and gun: whoever takes another gun has one that works, until they take the faulty one again.
+inline std::map<std::pair<std::string, uint8_t>, Fault> g_faults;
+inline const Fault* FaultOf(const std::string& who, uint8_t weapon) {
+  const auto it = g_faults.find({who, weapon});
+  return it == g_faults.end() ? nullptr : &it->second;
+}
+inline void Tick(Fault& f, float dt60) {
+  f.left60 -= dt60;
+  f.glitch60 -= dt60;
+  f.next60 -= dt60;
+  if (f.next60 > 0.0f) return;
+  ++f.count;
+  f.fires = dart::Noise(f.seed, f.count, 1) < 0.5f;
+  f.glitch60 = g_rules.glitch_time * 60.0f;
+  // Not like a clock: up to a third earlier or later, and never before this one is over.
+  f.next60 = std::max(f.glitch60 + 15.0f, g_rules.glitch_every * 60.0f * (0.67f + 0.66f * dart::Noise(f.seed, f.count, 2)));
+}
 
 // The pull of this PC's player: what the beam is on, and for how long.
 struct Pull {
@@ -286,7 +312,7 @@ enum Kind : uint8_t {
   kShot = 1,    // `owner` fired Turn: from `a` to `b`
   kAsk = 2,     // `owner` wants `target`: to the PC that decides (`snatch`: into the claw)
   kTaken = 3,   // ... which says yes: it is `owner`'s now
-  kJam = 4,     // `owner` jammed the gun of `target`
+  kJam = 4,     // `owner` made the gun of `target` faulty
   kBeam = 5,    // `owner`'s beam is on `target` (device kNone: it is off)
   kLaunch = 6,  // `owner` launches the catch: from `a`, `b` = its speed (a gun: the place it flies to)
   kRest = 7,    // the launched object `id` lies at `a`, turned `b`
@@ -369,7 +395,13 @@ struct Shot {
 inline std::vector<Shot> g_shots;
 
 // ---- How it looks --------------------------------------------------------------------------------------
+// Its colour says which function is on: blue = Turn, amber = Snatch (and all that comes of it: beams, catches, hovering
+// guns). The gun's own lights are painted in its texture, so there is that texture again with amber ones
+// (main.cpp PdHijackGunTexture), as for the Scorpion. In other players' hands the gun stays blue.
 constexpr uint32_t kBlue = 0x3C7DFF, kPale = 0xCFE0FF;
+constexpr uint32_t kAmber = 0xFF8A1E, kAmberPale = 0xFFE2B8, kAmberText = 0xFFC070;
+constexpr uint32_t kTexGun = 0xF98, kTexSnatch = 0xF99;  // tools/models/make_hijack.py
+inline bool g_amber_gun = false;  // this PC's player holds it in Snatch, and the amber texture is loaded
 struct Line {  // a shot of Turn, or of a hovering gun
   Vec a{}, b{};
   std::string owner;    // a shot of Turn starts at this fighter's gun
@@ -382,9 +414,10 @@ inline std::vector<Line> g_lines;
 struct Flash {
   Vec at{};
   float size = 40.0f, age60 = 0.0f;
+  bool amber = false;
 };
 constexpr float kFlash60 = 18.0f;
-constexpr float kHoldAt[3] = {0.0f, 4.8f, 78.0f};        // the claw's middle in the model (hijack_model.py AXIS), where the catch is
+constexpr float kHoldAt[3] = {0.0f, 4.8f, 72.0f};        // the claw's middle in the model (hijack_model.py AXIS), where the catch is
 constexpr float kBodyOrigin[3] = {0.0f, 1.17f, 42.99f};  // where joint 33 is in the model
 constexpr uint32_t kBodyJoint = 33;
 constexpr uint32_t kDefShortName = 0x44;                 // u16 in a weapon's definition: its name's text
@@ -397,6 +430,15 @@ struct Hud {
   float filled = -1.0f;  // a bar under it, 0 to 1 (-1: none)
   bool holds = false;    // this PC's player has the gun in hand
 };
+// Snatch's marks on the screen: brackets round everything it can take, a cross on a gun that it can't.
+// Places and sizes in half screen heights, from the middle, y up.
+struct Mark {
+  float x = 0.0f, y = 0.0f, size = 0.0f;
+  bool can = false;
+  bool aimed = false;  // the beam is on it
+  std::string name;
+};
+inline std::vector<Mark> g_marks;  // under g_hud_mutex
 inline std::mutex g_hud_mutex;
 inline Hud g_hud;
 inline std::string g_note;      // for a moment instead of the line ("... TURNED YOUR MINE")
@@ -404,12 +446,14 @@ inline float g_note60 = 0.0f;
 inline void Note(const std::string& text) { g_note = text, g_note60 = 150.0f; }
 
 inline void Reset() {
+  const std::lock_guard<std::mutex> lock(g_hud_mutex);
   g_note60 = 0.0f;
   g_trigger = {};
   g_pull = {};
   g_catches.clear();
   g_beams.clear();
-  g_jams.clear();
+  g_faults.clear();
+  g_marks.clear();
   g_turned.clear();
   g_guns.clear();
   g_taking.clear();
