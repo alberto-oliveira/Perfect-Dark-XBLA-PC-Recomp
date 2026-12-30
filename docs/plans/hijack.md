@@ -1,6 +1,6 @@
 # Hijack: a gadget that turns the enemy's devices and guns against them
 
-**Status:** in progress (started 2026-12-29, branch `hijack`). "Hijack" in the code; the name is open.
+**Status:** built and tested by script; waiting for your hands-on (started 2026-12-29, branch `hijack`). "Hijack" in the code; the name is open.
 The user was away when this was written and has not approved it line by line; their decisions are listed below.
 
 ## Context
@@ -30,9 +30,10 @@ Research: `docs/research/hijack.md`.
 - Teammates and their devices are never affected. Your own device can be snatched, to move it.
 - Walls, glass and a raised Warden barrier stop both functions.
 - A pull takes 0.5 s for a device and 1 s for a gun. Losing sight of the target, going out of range, or the victim changing weapon starts it again.
-- Launching a sentry or a Drone blows up the one you already have, as the game does.
+- The game keeps one place a player for a Laptop sentry **or** a Drone. Launching either replaces the one you have out.
+  A turned one stays in its first owner's place: when they put out another, the turned one goes.
 - A hovering gun lasts until its clip is empty, 15 s have passed, or it is shot down. One a player.
-- Fists and this weapon can't be snatched. Mines and grenades in the victim's hand are launched, they don't hover.
+- Fists and this weapon can't be snatched, but an enemy's Hijack can be jammed. Mines and grenades in the victim's hand are launched, they don't hover.
 - What you hold is lost when you die. Changing weapon keeps it.
 - Kills go to the thief.
 
@@ -88,12 +89,12 @@ Each step is committed once its scripted test passes.
 | 3 | Probe B: a mine and a sentry launched by someone without them; the blast removes every copy | `hijack-launch` (3) |
 | 4 | Turn: the three mines, the Swap Mine, sentry, Drone, orbs, emitters, gas mines; not an own or a teammate's | `hijack-turn` (3) |
 | 5 | Misfire and jam, on a player and a simulant | `hijack-jam` (2 + 1 simulant) |
-| 6 | Snatch and launch: devices, then guns; out of sight, out of range, weapon change, death, both PCs at once | `hijack-snatch` (3 + 1 simulant) |
+| 6 | Snatch and launch: devices, then guns; let go too soon, weapon change, both PCs at once | `hijack-snatch` (3), a simulant's gun in `hijack-jam` |
 | 7 | The hovering gun fights, is shot down, ends | `hijack-gun` (3) |
 | 8 | Effects, sounds, texts, lights | screenshots |
 | 9 | Simulants use the 1st function | `hijack-sims` (2 + 2 simulants) |
-| 10 | The host's rules on the others | `hijack-rules` (2) |
-| M | Model: shape, textures, into the game, in parallel | my renders and `hijack-model` (2) |
+| 10 | The host's rules on the others | in `hijack-turn` (a rule is changed during the match) |
+| M | Model: shape, textures, into the game, in parallel | my renders, `hijack-base` (2) |
 | 11 | `hijack-handson`, run by me, then **your hands-on** | |
 
 **Main risks**

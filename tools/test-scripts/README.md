@@ -305,6 +305,12 @@ python tools/freeplay/run.py --stress --seconds 300
   - `gas-grid` (2 copies): pictures of Grid's floor and walls, then a mine, its cloud and its fire there.
   - `gas-handson` (3 copies): no simulants; everyone gets it, a Falcon 2 and a CMP150, the clients stand in
     front of the host, and you play by hand (what to look at is at the top of its host.txt).
+- The Hijack (0x3B, `src/pd_hijack.h`; docs/plans/hijack.md), with `-ExtraArgs pd_file_override` and
+  make_hijack.py's files installed:
+  - `hijack-turn` (3 copies): client 1 sets every kind of device, the host turns it.
+  - `hijack-snatch` (3 copies): devices and guns pulled in and launched, two thieves at one gun.
+  - `hijack-handson` (3 copies): no simulants; everyone gets it, a Falcon 2, a CMP150, a Laptop Gun and mines, the
+    clients stand in front of the host, and you play by hand (what to look at is at the top of its host.txt).
 - The new looks of the Demolition Bow, Swap Mine, Drone and Longshot (docs/plans/last-looks.md), with
   `-ExtraArgs pd_file_override`:
   - `looks-handson` (2 copies): no simulants; everyone gets the four, a Falcon 2 and a CMP150, the client stands in

@@ -66,6 +66,17 @@ shot jam-sim
 wait 1200
 cvar pd_temp_hijack_look off
 end
+log hijack-jam: (4) the simulant's gun is snatched
+btn rb
+wait 1200
+until x > 99999 4
+tp near bot0 250
+cvar pd_temp_hijack_look sim
+wait 200
+trig 0 255 1600
+wait 400
+cvar pd_temp_hijack_look off
+end
 signal done
 wait 1000
 log hijack-jam: END

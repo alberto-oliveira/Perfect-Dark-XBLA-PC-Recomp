@@ -1,0 +1,101 @@
+# Scenario "hijack-snatch": the 2nd function (step 6 of docs/plans/hijack.md): 3 copies (a simulant's gun: hijack-jam).
+# Devices and guns are pulled in; everybody must agree on who has them; the thief launches them.
+cvar pd_temp_hijack_log true
+cvar pd_temp_hijack_tough true
+cvar pd_mp_weapons 9,9,9,9,9,9,9,9,9,9
+pokeb 826418B0 09
+pokeb 826418B1 09
+pokeb 826418B2 09
+pokeb 826418B3 09
+pokeb 826418B4 09
+pokeb 826418B5 09
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x43 # Felicity
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4000
+signal inmatch
+waitsignal placed {clients} 60
+tp 0 50 900 180
+give 0x3B
+equip 0x3B
+wait 2500
+btn rb                    # Snatch
+wait 1200
+log hijack-snatch: prox: a proximity mine
+signal go-prox
+waitsignal set-prox 1 30
+cvar pd_temp_hijack_look mine
+wait 350
+trig 0 255 900
+wait 150
+shot snatch-prox
+wait 500
+cvar pd_temp_hijack_look off
+look 45 -10
+wait 1000
+trig 0 255 100
+wait 1500
+log hijack-snatch: laptop: a Laptop sentry
+signal go-laptop
+waitsignal set-laptop 1 30
+cvar pd_temp_hijack_look sentry
+wait 350
+trig 0 255 700
+wait 150
+shot snatch-laptop
+wait 500
+cvar pd_temp_hijack_look off
+look 45 -10
+wait 1000
+trig 0 255 100
+wait 1500
+log hijack-snatch: gun: client 1's K7 Avenger, out of its hands
+signal go-gun
+wait 3000
+face Zqclient
+wait 100
+trig 0 255 600
+wait 100
+log hijack-snatch: gun: let go too soon: nothing may happen
+wait 1200
+face Zqclient
+wait 50
+trig 0 255 1500
+wait 1300
+shot snatch-gun
+cvar pd_temp_hijack_look off
+wait 500
+log hijack-snatch: gun: another gun in the hands, and back: the catch must still be there
+give 0x02
+equip 0x02
+wait 1500
+equip 0x3B
+wait 1800
+log hijack-snatch: both: client 2 and the host pull the same gun
+trig 0 255 100
+wait 500
+signal go-both
+waitsignal both-ready 2 40
+face Zqclient
+wait 100
+signal pull
+trig 0 255 1800
+wait 2300
+cvar pd_temp_hijack_look off
+trig 0 255 100
+wait 500
+signal done
+wait 1500
+log hijack-snatch: END

@@ -1,0 +1,43 @@
+# Scenario "hijack-snatch", client 1: the victim.
+cvar pd_temp_hijack_log true
+cvar pd_temp_hijack_tough true
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+wait 1000
+tp -150 50 740 180
+signal placed-{copy}
+waitsignal go-prox 1 60
+give 0x21
+equip 0x21
+wait 1500
+look 155 0
+wait 200
+trig 0 255 100
+wait 1500
+signal set-prox
+waitsignal go-laptop 1 60
+give 0x0E
+equip 0x0E
+wait 1500
+btn rb
+wait 900
+look 135 -10
+wait 200
+trig 0 255 100
+wait 1300
+signal set-laptop
+waitsignal go-gun 1 60
+tp -150 50 740 180
+give 0x10
+equip 0x10
+waitsignal go-both 1 60
+wait 500
+tp -150 50 740 180
+give 0x0A
+equip 0x0A
+wait 2000
+signal both-ready-{copy}
+waitsignal done 1 120
+log hijack-snatch client1: END

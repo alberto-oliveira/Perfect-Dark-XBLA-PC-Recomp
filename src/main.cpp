@@ -18596,6 +18596,15 @@ bool HijackTakeGun(PPCContext& ctx, uint8_t* base, const pd::hijack::Message& as
     call.r3.u64 = pd::chr::PropOfChr(base, PdGeminiChr(base, ask.owner));
     call.r4.u64 = 1;
     sub_8217FED0(call, base);  // bgun_disarm(attacker prop, 1 = take it away without dropping it)
+    // That only empties its place in the inventory. The game's own end of a disarm is ours to do: both hands start
+    // afresh (one bit of each hand's flags stays), a Slayer rocket that is being steered is let go, and the fists.
+    for (const uint32_t flags : {5338u, 3382u}) base[me + flags] = uint8_t((base[me + flags] & 1) | 0x10);
+    if (pl::LoadS16(base, me + 16) == 2) {  // the view is the rocket's
+      if (const uint32_t rocket = pl::LoadU32(base, me + 620); rocket && pl::LoadU32(base, rocket + 20)) base[rocket + 98] = base[rocket + 99] = 0;
+      base[me + 16] = base[me + 17] = 0;
+    }
+    call.r3.u64 = 1;
+    sub_82172258(call, base);  // bgun_equip_weapon(fists)
   } else {
     const uint32_t chr = PdGeminiChr(base, who), aibot = pd::chr::AibotOf(base, chr);
     if (!chr || !aibot) return true;
