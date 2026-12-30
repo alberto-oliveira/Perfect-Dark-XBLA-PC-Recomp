@@ -65,6 +65,8 @@ The laser is weaker against simulants because they can't choose to look away.
 
 ## The skeleton and the placeholder
 
+**Changed on 2026-12-29 to the Tranquilizer's body**: see "The launcher on the Tranquilizer" at the end. As first planned:
+
 **The AR34's body**, with the DY357's rules underneath, as in our last guns. None of our weapons use it. In its reload the old magazine is gone at frame 21, the new one is in the hand at 50 and is seated at 72: time for the hand to bring in a folded spider.
 
 - **Placeholder:** the AR34's own model. The spider starts as a plain box with an eye and stick legs.
@@ -203,3 +205,23 @@ Three copies on Felicity, no simulants, no Shields; every custom slot is the Arg
 |---|---|
 | Spider: good; balls of "energy" at the leg joints | a ball of light at each knee in the function's colour, dim asleep, bright awake |
 | Launcher: too much like a gun, should be a device like the Drone's | redesigned: open sled, the spider held in four jointed arms, a ramp of lights, a canister of spares |
+| Second launcher: not the drum with the spares; perhaps the wrong base weapon, a device should be held differently | the Tranquilizer's body, chosen by the user, with its capsule as a spider's egg: below |
+
+## The launcher on the Tranquilizer
+
+In review (shape v3). It is held in one hand, and a capsule goes in from above: here that is the spider's egg.
+
+- **The egg:** a dark shell, the spider's eight legs folded over it with a ball of light at each knee, and an eye in the end
+  that faces the player. In the game that end points almost straight at the player's eye, so the egg looks at them.
+- **The ring** holds the egg, on a hinge. A reload tips it up, the left hand puts in a new egg, and it tips back.
+- **In front** a gate of light and two fangs, jointed as the spider's legs. No barrel, no magazine.
+
+Measured in the game (scenario `argos-hands`), in the mesh's units, seen from joint 33, which rests at (0, -2.5, 0):
+
+| | Place |
+|---|---|
+| Player's eye | (10.3, 13.4, -32.1), looking along +z |
+| Joint 36, the capsule in the gun | (0, 3.58, -1.91), its y axis (0, 0.47, -0.88); upright in a reload: (0, 4.70, 0.05) |
+| Joint 37 | always at (0, 2.5, 10), turns with joint 36, has no part on it: the ring goes there, and our code must put it at joint 36 |
+
+Reload: frame 1 the old capsule flies out (joint 35) and the hand shows a new one (joint 38); frame 39 it is in the gun.

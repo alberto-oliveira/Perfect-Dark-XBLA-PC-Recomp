@@ -308,7 +308,7 @@ python tools/freeplay/run.py --stress --seconds 300
 - The Argos R1 (`-ExtraArgs pd_file_override`; they read the `[argos]` lines of `pd_temp_argos_log`):
   - `argos-handson` (3 copies): no simulants; everyone gets it, a Falcon 2 and a CMP150; each client launches a
     spider at the start, then all play by hand (what to look at: in the script).
-  - The development scenarios `argos-base`, `-run`, `-run-g5`, `-run-villa`, `-stick`, `-look`, `-laser`, `-hunt`,
+  - The development scenarios `argos-base`, `-hands`, `-run`, `-run-g5`, `-run-villa`, `-stick`, `-look`, `-laser`, `-hunt`,
     `-blast`, `-rules`, `-sims`: each says at its top what must happen.
 - The new looks of the Demolition Bow, Swap Mine, Drone and Longshot (docs/plans/last-looks.md), with
   `-ExtraArgs pd_file_override`:

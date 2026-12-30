@@ -8,8 +8,8 @@
 #      0xF9B   the launcher                                     0x15C9 (the Shotgun's)
 #      0xF9C   the spider                                       0x11 (256 x 256)
 #
-# blender/argos_model.py makes the launcher; glb2xbla.py turns it into files 0x318-0x31B on the AR34's skeletons
-# (first person 0x4B7, mesh 0x9C8; third person and pickup 0x351, mesh 0x82A).
+# blender/argos_model.py makes the launcher; glb2xbla.py turns it into files 0x318-0x31B on the Tranquilizer's skeletons
+# (first person 0x4BC, mesh 0x9D8; third person and pickup 0x361, mesh 0x83B).
 # blender/argos_spider_model.py makes the spider. It is no model of the game: its faces go to src/pd_argos_mesh.h, and
 # the game code draws them.
 import json
@@ -19,8 +19,8 @@ import sys
 
 import gun_build as gun
 
-FP = dict(n64=0x4B7, mesh=0x9C8, new_n64=0x318, new_mesh=0x319)
-TP = dict(n64=0x351, mesh=0x82A, new_n64=0x31A, new_mesh=0x31B)
+FP = dict(n64=0x4BC, mesh=0x9D8, new_n64=0x318, new_mesh=0x319)
+TP = dict(n64=0x361, mesh=0x83B, new_n64=0x31A, new_mesh=0x31B)
 HEADER = os.path.join(gun.HERE, '..', '..', 'src', 'pd_argos_mesh.h')
 
 
