@@ -19026,7 +19026,8 @@ uint32_t PdArgosRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   ShredWantTextures(ctx, base, {skin, skin, skin});  // (it takes three)
   const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
   for (const ar::Spider& s : ar::g_spiders) {
-    if (s.age60 < 5 && rico::Length(s.at - camera) < 120.0f) continue;  // just launched, it would fill the screen
+    // Just launched, it would fill the screen. (Its age stands still once it has landed.)
+    if (!ar::Landed(s) && s.age60 < 5 && rico::Length(s.at - camera) < 120.0f) continue;
     gdl = ArgosDrawSpider(ctx, base, gdl, lights, skin, camera, s);
   }
   for (const ar::Spider& s : ar::g_spiders) {
