@@ -224,11 +224,11 @@ inline constexpr Weapon kList[] = {
     // own model (make_gas.py): first person 0x2BC (mesh 0x2BD), third person and pickup 0x2BE (mesh 0x2BF)
     // as model 0x1B7 (a door of the Cetan ship, in no arena).
     {0x39, 8, 0x4C3F, "Toxious N5", 0, 0, 0, 18, 0x2BC, 0x2BC, 0x1B7, 0x2BE, true, 0, true},
-    // The Argos R1 (pd_argos.h): a launcher whose spiders attack whoever looks at them. The AR34's body
-    // (weapon 17: its skeleton, animations and reload) on the DY357's rules. Number: the AutoSurgeon's (0x3A,
+    // The Argos R1 (pd_argos.h): a launcher whose spiders attack whoever looks at them. The Tranquilizer's body
+    // (weapon 28: its skeleton, animations and reload) on the DY357's rules. Number: the AutoSurgeon's (0x3A,
     // solo only); name: the text 0x4C42 (solo only). Its own model (make_argos.py): first person 0x318 (mesh
     // 0x319), third person and pickup 0x31A (mesh 0x31B) as model 0x1B4 (a door of the Cetan ship, in no arena).
-    {0x3A, 8, 0x4C42, "Argos R1", 0, 0, 0, 17, 0x318, 0x318, 0x1B4, 0x31A, true, 0, true},
+    {0x3A, 8, 0x4C42, "Argos R1", 0, 0, 0, 28, 0x318, 0x318, 0x1B4, 0x31A, true, 0, true},
     // The Wraith Hands: what the ghost holds (pd_phantom.h), never a pickup and not in the
     // weapon slots. The Combat Knife underneath (0x1A): its slash, made the ghost's strong
     // punch. Number: a key card's (0x45, solo only); name: the Skedar Bomb's text (0x4CDD, solo

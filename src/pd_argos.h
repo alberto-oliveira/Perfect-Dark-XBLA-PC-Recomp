@@ -8,7 +8,7 @@
 //     leaps, explodes and poisons.
 //   - Only its owner's enemies wake a spider. A few shots or any explosion destroy it.
 //
-// The AR34's body (its skeleton, animations and reload) on the DY357's rules; the trigger is ours, as
+// The Tranquilizer's body (its skeleton, animations and reload) on the DY357's rules; the trigger is ours, as
 // the Pulsar's is (pd_pulsar.h).
 //
 // ---- Who decides what ------------------------------------------------------------------------------
@@ -47,7 +47,7 @@ using ricochet::Vec;
 
 constexpr uint8_t kWeapon = 0x3A;     // pd_custom_weapons.h: the AutoSurgeon's number (solo only)
 constexpr uint8_t kChannel = 20;      // pd_net_msg.h
-constexpr uint8_t kAr34 = 17;         // the weapon whose body and reload it has
+constexpr uint8_t kBody28 = 28;       // the Tranquilizer: the weapon whose body and reload it has
 constexpr uint32_t kAmmoType = 0x16;  // the Psychosis Gun's (solo only)
 constexpr uint8_t kWatcher = 0, kHunter = 1;  // its functions
 
@@ -83,7 +83,7 @@ struct Rules {
   float poison = 0.4f;       // each tick's damage
   int speed = 1500;          // how fast a spider is launched, units a second
   float wait = 0.8f;         // between two launches, seconds
-  int clip = 2;
+  int clip = 1;              // one egg in the ring
   int carry_most = 6;        // spiders a player can carry, the clip's included
   int pickup = 2;
 };
@@ -190,7 +190,10 @@ struct Spider {
   float walk = 0.0f;           // how far it has walked, for its legs
   float stands = 0.0f;         // 0 lies flat, 1 stands
   Vec faces{0.0f, 0.0f, 1.0f};
+  float light = -1.0f;         // how bright its metal is, from its room's lights (-1: not looked up yet)
 };
+// The metal's brightness in a room of brightness 0 to 1: it never goes quite black, or it couldn't be seen in time.
+inline float Shade(float room) { return 0.30f + 0.70f * std::clamp(room, 0.0f, 1.0f); }
 inline std::vector<Spider> g_spiders;  // of everyone, the oldest first
 inline float g_part60 = 0.0f;          // time not yet stepped, less than one step
 
@@ -358,6 +361,20 @@ inline bool Press(Trigger& t, bool pressed, int loaded, bool idle) {
   if (idle && t.wait60 <= 0.0f) t.order = true;
   return false;
 }
+
+// ---- The launcher in the hands ------------------------------------------------------------------------
+// The Tranquilizer's joints and parts, with our eggs for its capsules (tools/models/blender/argos_model.py says how it is
+// made; places in the mesh's units, x to the left, y up, z ahead). The ring that holds the egg hangs on a joint that the
+// game's gun has no part on, so our code puts it in its place.
+constexpr uint32_t kBodyJoint = 33, kEggJoint = 36, kRingJoint = 37, kHandEggJoint = 38;
+constexpr uint32_t kEggPart = 0x29, kHandEggPart = 0x2A;
+constexpr Vec kEggRest{0.0f, 6.0f, 7.25f};    // where joint 36 rests
+constexpr Vec kEggMiddle{0.0f, 0.5f, 0.35f};  // the egg's middle, from its joint
+constexpr float kEggEye = 3.8f;               // its eye, this far along y from the middle
+constexpr float kEggKnee = 2.75f;             // the balls at its knees, this far from its axis
+constexpr Vec kFangBall{4.85f, 3.3f, 8.8f};   // the light on the left fang, from the body's joint (which rests at y -2.5)
+constexpr float kOut60 = 6.0f, kOutFar = 22.0f;  // a launched egg flies out of the ring: how long, how far
+constexpr float kNext60 = 15.0f;                 // and the next one grows in it, when the clip has more
 
 // ---- The messages -------------------------------------------------------------------------------------
 enum Kind : uint8_t {

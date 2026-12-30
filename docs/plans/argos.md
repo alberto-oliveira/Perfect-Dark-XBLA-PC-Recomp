@@ -1,6 +1,6 @@
 # Argos R1: a launcher whose spiders attack whoever looks at them
 
-**Status:** in progress, approved 2026-12-29. Mechanics (steps 1 to 9) built and tested by script; the launcher's shape is in review. Branch `argos`, in the worktree `F:\Workspace\git\pd-wt`. The main clone isn't touched.
+**Status:** in progress, approved 2026-12-29. Mechanics (steps 1 to 9) built and tested by script; the launcher's shape is approved, so are its textures ("looks pretty good"). Next: the user's hands-on. Branch `argos`, in the worktree `F:\Workspace\git\pd-wt`. The main clone isn't touched.
 
 ## Context
 
@@ -59,7 +59,7 @@ You want a trap that attacks when it is looked at. No other weapon of ours uses 
 | Hunter's sight | 1500 units | Pounces within | 250 units |
 | Warning before either attacks | 0.4 s | Blast damage / reach | 4 / 220 units |
 | Laser, at first / after 2 s | 1.5 / 4 a second | Poison | 4 ticks of 0.4 |
-| Laser against simulants | 50% | Clip / carried / pickup | 2 / 6 / 2 |
+| Laser against simulants | 50% | Clip / carried / pickup | 1 (was 2) / 6 / 2 |
 
 The laser is weaker against simulants because they can't choose to look away.
 
@@ -209,7 +209,7 @@ Three copies on Felicity, no simulants, no Shields; every custom slot is the Arg
 
 ## The launcher on the Tranquilizer
 
-In review (shape v3). It is held in one hand, and a capsule goes in from above: here that is the spider's egg.
+Shape v3, approved on 2026-12-29 ("looks interesting"), with one egg to a clip, so that every shot is followed by the hand putting in a new one. It is held in one hand, and a capsule goes in from above: here that is the spider's egg.
 
 - **The egg:** a dark shell, the spider's eight legs folded over it with a ball of light at each knee, and an eye in the end
   that faces the player. In the game that end points almost straight at the player's eye, so the egg looks at them.
@@ -225,3 +225,13 @@ Measured in the game (scenario `argos-hands`), in the mesh's units, seen from jo
 | Joint 37 | always at (0, 2.5, 10), turns with joint 36, has no part on it: the ring goes there, and our code must put it at joint 36 |
 
 Reload: frame 1 the old capsule flies out (joint 35) and the hand shows a new one (joint 38); frame 39 it is in the gun.
+
+In the game (`ArgosPoseGun`, `PdArgosGunRender`; scenario `argos-model`): a launched egg flies out through the gate and
+leaves the ring empty; the eye and the balls of light shine in the function's colour, and the eye blinks and glances about.
+A host's clip of more than one works too: the next egg grows in the ring.
+
+The spiders' metal follows the light of the room they are in (`ArgosLight`): before, they shone white in dark places.
+
+**All rule tests passed again on this body** (2026-12-29), and more was seen: a Hunter's blast hurts simulants too, and the
+Pulsar's and the Toxious' explosions, which share changed code, still hurt (`argos-shared`). The Scorpion's hurt nobody in
+Felicity's corridor: an older bug of its own, in `TODO.md`.

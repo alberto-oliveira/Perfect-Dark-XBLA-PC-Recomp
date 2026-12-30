@@ -199,4 +199,4 @@ EYE = ((10.3, 10.95, -32.1), 60, (0.0, 0.0, 1.0), (0, 1, 0))      # the player's
 
 if __name__ == '__main__':
     gun.make('argos', build, materials, 'tex_0F9B', JOINTS, SHINE, DETAIL, 0.0, 10.0, (47.0, 5.5, 21.0), 0.6, spare=('spare', 'shell'), hidden=('spare', 'shell'), pose=seat, tp_pose=seat,
-             fine=True, reference=('F:/Workspace/pd-models/argos/ref/09D8.glb', 0.0), eye=EYE, lamps={'line': ((0.55, 0.80, 1.0), 2.0)})
+             fine=True, reference=('F:/Workspace/pd-models/argos/ref/09D8.glb', 0.0), eye=EYE, lamps={'line': ((0.55, 0.80, 1.0), 2.0)}, lights={'lens': (1.0, 0.10, 0.05), 'ball': (1.0, 0.14, 0.08)})

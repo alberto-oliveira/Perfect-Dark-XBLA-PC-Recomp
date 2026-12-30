@@ -1,0 +1,105 @@
+# Scenario "argos-model" (2 copies): the Argos R1's launcher: in the hand with both functions, its shot and reload (model-r..,
+# about every 66 ms), and from the client: in the host's hands (model-other, model-far); the gun
+# on the floor (model-floor).
+cvar pd_temp_argos_log true
+cvar pd_mp_weapons 64,64,64,64,64,64,64,64,64,64
+pokeb 826418B0 40
+pokeb 826418B1 40
+pokeb 826418B2 40
+pokeb 826418B3 40
+pokeb 826418B4 40
+pokeb 826418B5 40
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 500
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 67 30
+wait 1500
+signal inmatch
+tp 430 -604 1256 90       # pickup 0 is at 185 -761 1256
+wait 500
+look 90 -30
+wait 60
+shot model-floor
+wait 200
+tp 3048 -660 473 90
+look 90 0
+signal there
+give 0x3A
+equip 0x3A
+wait 1500
+shot model-idle
+btn rb
+wait 900
+shot model-hunter
+btn rb
+wait 900
+waitsignal seen 1 30
+trig 0 255 60
+shot model-s0
+wait 30
+shot model-r00
+wait 60
+shot model-r01
+wait 60
+shot model-r02
+wait 60
+shot model-r03
+wait 60
+shot model-r04
+wait 60
+shot model-r05
+wait 60
+shot model-r06
+wait 60
+shot model-r07
+wait 60
+shot model-r08
+wait 60
+shot model-r09
+wait 60
+shot model-r10
+wait 60
+shot model-r11
+wait 60
+shot model-r12
+wait 60
+shot model-r13
+wait 60
+shot model-r14
+wait 60
+shot model-r15
+wait 60
+shot model-r16
+wait 60
+shot model-r17
+wait 60
+shot model-r18
+wait 60
+shot model-r19
+wait 60
+shot model-r20
+wait 60
+shot model-r21
+wait 60
+shot model-r22
+wait 60
+shot model-r23
+wait 60
+shot model-r24
+wait 60
+shot model-r25
+wait 60
+shot model-r26
+wait 60
+shot model-r27
+wait 60
+shot model-r28
+wait 60
+shot model-r29
+wait 60
+wait 1500
+shot model-again
+signal done
+log argos-model: END

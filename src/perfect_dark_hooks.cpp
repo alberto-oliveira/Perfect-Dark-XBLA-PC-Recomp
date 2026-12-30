@@ -142,6 +142,7 @@ bool PdGeminiStops(const uint8_t* base, int attacker, int victim);
 uint32_t PdDartTrigger(uint8_t* base, uint32_t trigger);
 void PdGasSees(const uint8_t* base, uint32_t viewer, uint32_t target, uint32_t& seen);
 uint32_t PdGasGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
+uint32_t PdArgosGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 void PdGasAimed(uint8_t* base, uint32_t player);
 uint32_t PdRiposteTrigger(uint8_t* base, uint32_t trigger);
 uint32_t PdPsgTrigger(uint8_t* base, uint32_t trigger);
@@ -1486,6 +1487,7 @@ void PdHookRenderOnGun(PPCRegister& r3) {
   r3.u64 = PdHydraGunRender(HookContext(), HookBase(), r3.u32);
   r3.u64 = PdDroneGunRender(HookContext(), HookBase(), r3.u32);
   r3.u64 = PdGasGunRender(HookContext(), HookBase(), r3.u32);
+  r3.u64 = PdArgosGunRender(HookContext(), HookBase(), r3.u32);
 }
 
 // chr_damage's entry (sub_82128200; r3 chr, f1 damage, r6 gset, r7 the attacker's prop):

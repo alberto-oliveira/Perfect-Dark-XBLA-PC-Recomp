@@ -7356,12 +7356,12 @@ void PdCustomInstall(uint8_t* base) {
                          : 0,
                      psg_alloc);
     REXLOG_INFO("[gas] functions: Gas Mine {:08X}, Igniter {:08X}, rounds {:08X}", pd::gas::g_func_mine, pd::gas::g_func_igniter, pd::gas::g_ammo_rounds);
-    // The Argos R1: the AR34's body (pd_argos.h).
+    // The Argos R1: the Tranquilizer's body (pd_argos.h).
     namespace ar = pd::argos;
     const int argos_index = pd::custom::IndexOf(ar::kWeapon);
-    pd::psg::InstallFunctions(base, pd::custom::kWeapons, ar::kWeapon, ar::kAr34, ar::kTextWatcher, ar::kTextHunter,
+    pd::psg::InstallFunctions(base, pd::custom::kWeapons, ar::kWeapon, ar::kBody28, ar::kTextWatcher, ar::kTextHunter,
                               &ar::g_func_watcher, &ar::g_func_hunter, psg_alloc);
-    pd::psg::InstallAmmo(base, pd::custom::kWeapons, ar::kWeapon, ar::kAr34, ar::kAmmoType,
+    pd::psg::InstallAmmo(base, pd::custom::kWeapons, ar::kWeapon, ar::kBody28, ar::kAmmoType,
                          argos_index >= 0 && pd::custom::g_entries
                              ? pd::custom::g_entries + uint32_t(argos_index) * pd::weapons::kWeaponEntrySize
                              : 0,
@@ -17890,31 +17890,6 @@ void GasPoseGun(PPCContext& ctx, uint8_t* base, uint32_t player) {
 }
 }  // namespace
 
-REXCVAR_DECLARE(bool, pd_temp_argos_log);  // TEMP_ARGOS
-// TEMP_ARGOS: how the Tranquilizer's joints move, seen from its body's joint (33), in the mesh's units.
-void ArgosDumpGun(PPCContext& ctx, uint8_t* base) {
-  namespace pl = pd::player;
-  const uint32_t me = pl::Player(base, 0), hand = me + pd::custom::kPlayerHands, matrices = GuestU32(base, hand + 912);
-  if (!REXCVAR_GET(pd_temp_argos_log) || !matrices || base[me + pd::custom::kPlayerWeapon] != 28) return;
-  const auto row = [&](int joint, int r) { return RicoLoadVec(base, matrices + joint * 64 + r * 16); };
-  const rico::Vec o = row(33, 3);
-  const auto in = [&](rico::Vec v) {  // a direction, seen from the body
-    return rico::Vec{rico::Dot(v, row(33, 0)) / rico::Dot(row(33, 0), row(33, 0)), rico::Dot(v, row(33, 1)) / rico::Dot(row(33, 1), row(33, 1)), rico::Dot(v, row(33, 2)) / rico::Dot(row(33, 2), row(33, 2))};
-  };
-  std::string out;
-  const auto add = [&](const char* name, rico::Vec v) { out += fmt::format(" {} {:.3f} {:.3f} {:.3f}", name, v.x, v.y, v.z); };
-  add("eye", in(o * -1.0f) * 0.1f);  // (the matrices are seen from the eye: it is at 0, and looks along -z)
-  add("ahead", in({0.0f, 0.0f, -10.0f}));
-  add("up", in({0.0f, 10.0f, 0.0f}));
-  for (int j : {5, 20, 35, 36, 37, 38}) {
-    add(fmt::format("j{}", j).c_str(), in(row(j, 3) - o) * 0.1f);
-    add("x", in(row(j, 0)));
-    add("y", in(row(j, 1)));
-  }
-  for (int part : {0x28, 0x29, 0x2a, 0x35, 0x42}) out += PsgPartShown(ctx, base, me, part) ? " 1" : " 0";
-  REXLOG_INFO("[argosgun] {}", out);
-}
-
 // The gas weapon's gun: right after the game drew it (PdHookRenderOnGun), a soft light round the canister and on the mine.
 uint32_t PdGasGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   namespace gas = pd::gas;
@@ -17944,7 +17919,6 @@ uint32_t PdGasRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   if (player != pd::player::Player(base, 0)) return gdl;
   const bool held = base[player + pd::custom::kPlayerWeapon] == gas::kWeapon;
   if (held) GasPoseGun(ctx, base, player);
-  ArgosDumpGun(ctx, base);  // TEMP_ARGOS
   if (!held && gas::g_mines.empty() && gas::g_shots_lit.empty() && gas::g_flares.empty()) return gdl;
   const DartTextures lights = DartTexturesFor(base);
   if (!lights.beam) return gdl;
@@ -18055,7 +18029,7 @@ REXCVAR_DEFINE_INT32(pd_argos_poison_ticks, 4, "PerfectDark", "Argos R1: how man
 REXCVAR_DEFINE_DOUBLE(pd_argos_poison, 0.4, "PerfectDark", "Argos R1: the damage each time its poison hurts (8 = full health)");
 REXCVAR_DEFINE_INT32(pd_argos_speed, 1500, "PerfectDark", "Argos R1: how fast a spider is launched, units a second");
 REXCVAR_DEFINE_DOUBLE(pd_argos_wait, 0.8, "PerfectDark", "Argos R1: the time between two launches, seconds");
-REXCVAR_DEFINE_INT32(pd_argos_clip, 2, "PerfectDark", "Argos R1: its clip, spiders");
+REXCVAR_DEFINE_INT32(pd_argos_clip, 1, "PerfectDark", "Argos R1: its clip, spiders");
 REXCVAR_DEFINE_INT32(pd_argos_max_ammo, 6, "PerfectDark", "Argos R1: the most spiders a player carries, the clip's included");
 REXCVAR_DEFINE_INT32(pd_argos_pickup, 2, "PerfectDark", "Argos R1: spiders in a pickup");
 REXCVAR_DEFINE_BOOL(pd_temp_argos_log, false, "PerfectDark", "TEMP_ARGOS: log every message, look, bite and place of the spiders");
@@ -18265,6 +18239,20 @@ void ArgosLooks(PPCContext& ctx, uint8_t* base, const pd::argos::Spider& s) {
 }
 
 rico::Vec ArgosShown(const pd::argos::Spider& s) { return s.at + s.shown_off; }
+
+// The spiders are drawn by our code, so the game doesn't shade them: this follows the brightness of the room they are in,
+// gunfire's flashes too, and goes from one room's to the next one's in about a quarter of a second.
+void ArgosLight(PPCContext& ctx, uint8_t* base, pd::argos::Spider& s, float dt60) {
+  namespace pl = pd::player;
+  const uint32_t rooms = pl::LoadU32(base, kRoomsPtr);
+  const int16_t room = TestFindGround(ctx, base, PulsarGuest(s.at + s.normal * 10.0f), -1, 0).room;
+  if (!rooms || !RicoValidRoom(base, room)) return;  // over nothing: as it was
+  const uint32_t of = rooms + uint32_t(room) * kRoomSize;
+  const int lit = std::clamp(int(base[of + kRoomSettled]) + int(pl::LoadS16(base, of + kRoomFlash)), 0, 255);
+  const float want = pd::argos::Shade(float(PdAtmoBrightness(base, uint32_t(lit), room)) / 255.0f);
+  if (s.light < 0.0f && REXCVAR_GET(pd_temp_argos_log)) REXLOG_INFO("[argos] light: room {} at {}, metal {:.2f}", room, lit, want);  // TEMP_ARGOS
+  s.light = s.light < 0.0f ? want : s.light + (want - s.light) * std::min(1.0f, dt60 / 8.0f);
+}
 
 // It attacks `who` from now on.
 void ArgosWake(pd::argos::Spider& s, const std::string& who) {
@@ -18631,6 +18619,7 @@ void PdArgosTick(PPCContext& ctx, uint8_t* base) {
     s.heard60 += dt60;
     std::erase_if(s.lookers, [&](const std::string& who) { return !PdPhantomAlive(base, PdGeminiNumber(base, who)); });
     for (int i = 0; i < steps; ++i) s.shown_off = s.shown_off * 0.85f;
+    ArgosLight(ctx, base, s, dt60);
 
     // In the air.
     if (s.state == ar::kFlies && !s.halted) {
@@ -18812,7 +18801,8 @@ uint32_t ArgosDrawSpider(PPCContext& ctx, uint8_t* base, uint32_t gdl, const Dar
   ArgosPlace eye = body;
   eye.at = body(kEye);
   for (const bool lower : {false, true}) ArgosPart(ar::kLidMesh, ArgosLid(eye, kOpen * s.eye, lower), metal);
-  gdl = DartDraw(ctx, base, gdl, skin, 0xFFFFFFFF, metal, 40.0f, true, true);
+  const uint32_t grey = uint32_t(std::clamp(s.light < 0.0f ? 1.0f : s.light, 0.0f, 1.0f) * 255.0f);
+  gdl = DartDraw(ctx, base, gdl, skin, grey << 24 | grey << 16 | grey << 8 | 0xFF, metal, 40.0f, true, true);
   // The glass shines in the function's colour, and so does the air before it once the eye is open.
   ArgosPart(ar::kLensMesh, eye, lens);
   const uint32_t rgb = ar::kColour[s.function];
@@ -18824,10 +18814,128 @@ uint32_t ArgosDrawSpider(PPCContext& ctx, uint8_t* base, uint32_t gdl, const Dar
 }
 }  // namespace
 
+namespace {
+// The launcher in the hands, as it was posed this frame: for its lights, which are drawn after the gun.
+struct ArgosGun {
+  bool known = false;
+  float unit = 1.0f;          // one of the mesh's units, in the world
+  ArgosPlace body, egg, held; // the gun's body, the egg in the ring and the one in the left hand
+  bool has_egg = false, has_held = false;
+  int loaded = 0;
+  float gone60 = 1000.0f;     // since an egg left the ring
+} argos_gun;
+
+// Before the gun is drawn: the kick, the ring's place, and the egg on its way out. (pd_argos.h, "The launcher in the hands")
+void ArgosPoseGun(PPCContext& ctx, uint8_t* base, uint32_t player) {
+  namespace ar = pd::argos;
+  namespace pl = pd::player;
+  ArgosGun& g = argos_gun;
+  g.known = false;
+  const float dt60 = pd::phantom::g_dt60;
+  g.gone60 = std::min(1000.0f, g.gone60 + dt60);
+  if (base[player + pd::custom::kPlayerWeapon] != ar::kWeapon) return;
+  const pd::custom::Weapon* w = pd::custom::Find(ar::kWeapon);
+  if (!w || !pd::custom::HasOwnModels(*w)) return;  // the Tranquilizer's own model stays as it is
+  const uint32_t hand = player + pd::custom::kPlayerHands, matrices = GuestU32(base, hand + 912);
+  const uint32_t def = pl::LoadU32(base, hand + pd::custom::kHandGunModel + 8);
+  // (A switch may be under way, with another gun's model still in the hand.)
+  if (!matrices || !pd::chr::Plausible(def)) return;
+  const int joints = pl::LoadS16(base, def + 14);
+  if (joints <= int(ar::kHandEggJoint)) return;
+  const auto row = [&](uint32_t joint, uint32_t r) { return RicoLoadVec(base, matrices + joint * 64 + r * 16); };
+  const auto set = [&](uint32_t joint, uint32_t r, rico::Vec v) { RicoStoreVec(base, matrices + joint * 64 + r * 16, v); };
+
+  const int loaded = int32_t(pl::LoadU32(base, hand + pd::psg::kHandLoadedAmmo));
+  if (loaded < g.loaded) g.gone60 = 0.0f;
+  g.loaded = loaded;
+  // The kick of a launch: every joint, the hands' too, back towards the eye and up.
+  const float unit = rico::Length(row(ar::kBodyJoint, 0)) * 10.0f;  // one of the mesh's units
+  const float t = ar::g_kick60 / ar::kKick60, kick = t * t * (3.0f - 2.0f * t);
+  for (uint32_t j = 0; kick > 0.0f && j < uint32_t(joints); ++j) set(j, 3, row(j, 3) + rico::Vec{0.0f, 0.6f, 2.2f} * (kick * unit));
+
+  // The ring is on joint 37, which only turns with the hinge. It is made where joint 36 rests, so it needs that joint's
+  // place. (Ten of the matrices' units are one of the mesh's; joint 37 itself rests at 0.)
+  const rico::Vec rest = ar::kEggRest;
+  for (uint32_t r = 0; r < 3; ++r) set(ar::kRingJoint, r, row(ar::kEggJoint, r));
+  set(ar::kRingJoint, 3, row(ar::kEggJoint, 3) - (row(ar::kEggJoint, 0) * rest.x + row(ar::kEggJoint, 1) * rest.y + row(ar::kEggJoint, 2) * rest.z) * 10.0f);
+
+  // The egg: launched, it flies out through the gate. Then the ring is empty until a reload fills it, or, when the
+  // host's clip holds more than one, until the next one has grown in it.
+  float size = loaded > 0 ? 1.0f : 0.0f;
+  if (g.gone60 < ar::kOut60) {
+    const float way = g.gone60 / ar::kOut60;
+    set(ar::kEggJoint, 3, row(ar::kEggJoint, 3) + row(ar::kBodyJoint, 2) * (10.0f * ar::kOutFar * way * way));
+    size = 1.0f;
+  } else if (loaded > 0 && g.gone60 < ar::kOut60 + ar::kNext60) {
+    size = (g.gone60 - ar::kOut60) / ar::kNext60;
+  }
+  if (size < 1.0f) for (uint32_t r = 0; r < 3; ++r) set(ar::kEggJoint, r, row(ar::kEggJoint, r) * std::max(0.002f, size));
+
+  // Where they are in the world, for the lights.
+  const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
+  const auto world = [&](uint32_t joint) {
+    return ArgosPlace{DartFromView(base, player, row(joint, 3)) + camera, DartFromView(base, player, row(joint, 0)) * 10.0f,
+                      DartFromView(base, player, row(joint, 1)) * 10.0f, DartFromView(base, player, row(joint, 2)) * 10.0f};
+  };
+  g.body = world(ar::kBodyJoint);
+  g.egg = world(ar::kEggJoint);
+  g.held = world(ar::kHandEggJoint);
+  g.unit = rico::Length(g.body.x);
+  g.has_egg = size > 0.5f && PsgPartShown(ctx, base, player, ar::kEggPart);
+  g.has_held = PsgPartShown(ctx, base, player, ar::kHandEggPart);
+  g.known = g.unit > 0.01f && g.unit < 100.0f;  // (false for not-a-number too)
+}
+}  // namespace
+
+// Right after the game drew the launcher (PdHookRenderOnGun): the egg's eye, the balls at its knees and on the fang shine in
+// the function's colour. These lights are drawn over the whole gun, so only those that the player can see are drawn.
+uint32_t PdArgosGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
+  namespace ar = pd::argos;
+  namespace pl = pd::player;
+  const ArgosGun& g = argos_gun;
+  const uint32_t player = pl::LoadU32(base, pl::kGVars + 1188);
+  if (!g.known || !player || player != pl::Player(base, 0) || base[player + pd::custom::kPlayerWeapon] != ar::kWeapon) return gdl;
+  if (GuestU32(base, player + kPlayerIsDead) != 0) return gdl;
+  const DartTextures lights = DartTexturesFor(base);
+  if (!lights.spark) return gdl;
+  ShredWantTextures(ctx, base, {lights.beam, lights.ring, lights.spark});
+  const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
+  const uint32_t rgb = ar::kColour[base[player + pd::custom::kPlayerHands + pd::psg::kHandFunction] & 1];
+  const float clock = pd::dart::g_clock60;
+  std::vector<ShredQuad> glow, core;
+  // `size` in the mesh's units. Only what faces the player is seen: `out` is the way the surface there looks.
+  const auto light = [&](rico::Vec at, rico::Vec out, float size, float white) {
+    if (rico::Dot(out, camera - at) <= 0.15f * rico::Length(out) * rico::Length(camera - at)) return;
+    glow.push_back(DartBillboard(at, camera, size * g.unit));
+    if (white > 0.0f) core.push_back(DartBillboard(at, camera, white * g.unit));
+  };
+  // Now and then the eye blinks, and it looks around in small jumps.
+  const float beat = std::fmod(clock, 260.0f), open = beat < 10.0f ? std::abs(beat - 5.0f) / 5.0f : 1.0f;
+  const float glance = std::floor(clock / 75.0f), side = 0.32f * std::sin(glance * 2.4f), high = 0.22f * std::sin(glance * 4.1f);
+  const auto egg = [&](const ArgosPlace& p) {
+    const rico::Vec o = ar::kEggMiddle;
+    for (int k = 0; k < ar::kLegs; ++k) {
+      const float a = (22.5f + 45.0f * float(k)) / 57.29578f;
+      const rico::Vec n{std::sin(a), 0.0f, std::cos(a)};
+      light(p(o + n * ar::kEggKnee + rico::Vec{0.0f, 0.2f, 0.0f}), p.x * n.x + p.z * n.z, 0.95f, 0.4f);
+    }
+    if (open > 0.1f) {
+      light(p(o + rico::Vec{0.0f, ar::kEggEye, 0.0f}), p.y, 2.5f * open, 0.0f);
+      light(p(o + rico::Vec{side, ar::kEggEye, high}), p.y, 1.5f * open, 0.75f * open);
+    }
+  };
+  if (g.has_egg) egg(g.egg);
+  if (g.has_held) egg(g.held);
+  light(g.body(ar::kFangBall), camera - g.body.at, 1.5f, 0.6f);  // the left fang's: the egg hides the other
+  gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(rgb, 0.85f), glow, 100.0f);
+  return DartDraw(ctx, base, gdl, lights.spark, DartColour(0xFFFFFF, 0.8f), core, 100.0f);
+}
+
 // In the player's render (PdRenderBeams): the spiders, the lasers, and the light at a gun that has fired.
 uint32_t PdArgosRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   namespace ar = pd::argos;
   const uint32_t player = pd::player::LoadU32(base, pd::player::kGVars + 1188);
+  if (player && player == pd::player::Player(base, 0)) ArgosPoseGun(ctx, base, player);
   if (!player || (ar::g_spiders.empty() && ar::g_shots_lit.empty() && ar::g_sparks.empty())) return gdl;
   const DartTextures lights = DartTexturesFor(base);
   if (!lights.beam) return gdl;
@@ -19513,8 +19621,9 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
       }
       for (size_t i = 0; i < weapons::g_pickups.size(); ++i) {
         const uint32_t prop = pl::LoadU32(base, weapons::g_pickups[i].obj + 20);
-        REXLOG_INFO("[test] pickups {}: {} weapon 0x{:X} {}", r.tag, i, weapons::WeaponNumber(base, weapons::g_pickups[i].index),
-                    !prop ? "not made" : there(prop) ? "there" : "taken");
+        const pl::Vec at = prop ? pl::LoadVec(base, prop + pl::kPropPos) : pl::Vec{};
+        REXLOG_INFO("[test] pickups {}: {} weapon 0x{:X} at {:.0f} {:.0f} {:.0f} {}", r.tag, i, weapons::WeaponNumber(base, weapons::g_pickups[i].index),
+                    at.x, at.y, at.z, !prop ? "not made" : there(prop) ? "there" : "taken");
       }
       // And what each simulant carries of the custom types.
       for (int n = 0; pd::chr::Bot(base, n); ++n) {

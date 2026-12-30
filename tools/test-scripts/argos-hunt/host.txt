@@ -4,7 +4,8 @@
 # in the middle of the run: the owner's PC puts it to sleep. The places in the three logs must agree.
 cvar pd_temp_argos_log true
 cvar pd_argos_blast 0
-cvar pd_argos_pounce 120
+cvar pd_argos_pounce 60     # (far from the victim, so that it has time to stop)
+cvar pd_argos_run 130
 cvar pd_argos_poison_ticks 0
 waitplayers {players} 120
 waitsignal ready {clients} 120
@@ -24,6 +25,7 @@ wait 1500
 shot hunt-host
 waitsignal first 1 40
 log argos-hunt: (2) shot while it crouches
+cvar pd_argos_run 550
 cvar pd_argos_crouch 3
 cvar pd_argos_pounce 250
 cvar pd_argos_hits 1
