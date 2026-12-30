@@ -175,6 +175,55 @@ def glass():
     return n.done(n('Emission', {'Color': c, 'Strength': 1.0}))
 
 
+def showroom(tree, way):
+    """What the spider's metal mirrors in the direction `way` (a socket), as a value: a dark room with a pale ceiling, and to
+    each side a long lamp that runs from its front to its back, as cars are photographed. They draw a streak along each side
+    of the shell and of the legs. The same left and right."""
+    def node(kind, *values, **settings):
+        n = tree.nodes.new('ShaderNode' + kind)
+        for k, v in settings.items(): setattr(n, k, v)
+        for i, v in enumerate(values):
+            if hasattr(v, 'node'): tree.links.new(v, n.inputs[i])
+            elif v is not None: n.inputs[i].default_value = v
+        return n
+    math_ = lambda op, a, b=0.0: node('Math', a, b, operation=op).outputs[0]
+    step = lambda v, a, b: node('MapRange', v, a, b, 0.0, 1.0, interpolation_type='SMOOTHSTEP').outputs[0]     # 0 at a, 1 at b
+    split = node('SeparateXYZ', way)
+    side, ahead, up = math_('ABSOLUTE', split.outputs[0]), split.outputs[1], split.outputs[2]
+    between = lambda v, a, b, soft: math_('MULTIPLY', step(v, a - soft, a + soft), step(v, b + soft, b - soft))
+    lamp = math_('MULTIPLY', between(side, 0.36, 0.56, 0.035), step(up, 0.30, 0.45))
+    thin = math_('MULTIPLY', between(side, 0.64, 0.69, 0.02), step(up, 0.30, 0.45))
+    window = math_('MULTIPLY', between(ahead, 0.50, 0.68, 0.04), step(side, 0.42, 0.30))         # one more behind it, across
+    ceiling = math_('MULTIPLY', step(up, 0.1, 1.0), 0.42)
+    floor = math_('MULTIPLY', step(up, -0.15, -0.8), 0.16)      # what the ground throws back
+    total = math_('ADD', math_('ADD', ceiling, floor), 0.05)
+    for light, strength in ((lamp, 3.2), (thin, 1.6), (window, 1.8)): total = math_('ADD', total, math_('MULTIPLY', light, strength))
+    return total
+
+
+def showroom_world():
+    world = bpy.data.worlds.new('showroom')
+    bpy.context.scene.world = world
+    world.use_nodes = True
+    tree = world.node_tree
+    tree.nodes.clear()
+    background, out = tree.nodes.new('ShaderNodeBackground'), tree.nodes.new('ShaderNodeOutputWorld')
+    tree.links.new(showroom(tree, tree.nodes.new('ShaderNodeTexCoord').outputs['Generated']), background.inputs[1])
+    background.inputs[0].default_value = (0.95, 0.98, 1.0, 1.0)
+    tree.links.new(background.outputs[0], out.inputs[0])
+
+
+# The spider's own metals: a bright steel shell with dark plates (the user's choice of three). (colour, roughness, edges)
+METALS = {'gunmetal': ((0.40, 0.42, 0.46), 0.13, (0.90, 0.94, 1.0)), 'alloy': ((0.13, 0.137, 0.155), 0.14, (0.60, 0.65, 0.72)),
+          'ring': ((0.20, 0.21, 0.24), 0.18, (0.70, 0.75, 0.82)), 'steel': ((0.60, 0.62, 0.66), 0.14, (0.95, 0.97, 1.0))}
+
+
+def metals():
+    m = materials()
+    m.update({name: gun.clean('spider ' + name, *how) for name, how in METALS.items()})
+    return m
+
+
 def materials():
     return {'gunmetal': gun.clean('gunmetal', (0.020, 0.021, 0.024), 0.20, (0.30, 0.32, 0.36), metallic=0.0),
             'alloy': gun.clean('alloy', (0.085, 0.090, 0.100), 0.18, (0.55, 0.60, 0.66)),
@@ -276,7 +325,7 @@ DETAIL = {'shell': 1.0, 'lens': 0.6, 'lid': 1.0, 'thigh': 1.5, 'shin': 1.3}
 def bake():
     """spider.png, and spider.json with each part's faces: {part: [[[x, y, z, u, v] for each corner], ...]}."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    sh.studio()
+    showroom_world()
     guns = [spider(Gun(high)) for high in (True, False)]
     # Each piece of the shell is baked alone, as 'shell 1', 'shell 2'... (a seam goes with its plate). Together, the
     # surfaces inside one another are black, and from afar, where the game reads small versions of the picture, that
@@ -293,7 +342,7 @@ def bake():
         g.pieces = named
     names = {part for part, _, _ in guns[1].pieces}
     sh.JOINT, sh.DETAIL, sh.OUT = {n: n for n in names}, {n: DETAIL[owner(n)] for n in names if owner(n) in DETAIL}, gun.OUT
-    high, low = sh.by_part(guns[0], materials()), sh.by_part(guns[1])
+    high, low = sh.by_part(guns[0], metals()), sh.by_part(guns[1])
     sh.RIGHT, sh.MARGIN = 1.0, 0.012      # it is seen from all sides; and the small versions of the picture mustn't mix its islands
     sh.CAGE = {n: 0.08 for n in names if owner(n) == 'shell'}
     sh.unwrap(low)
