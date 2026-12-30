@@ -56,4 +56,5 @@ Awkward uses: launch at a wall one is touching, at a player right in front, into
 - A Hunter that can't reach its target waits near it and tries again.
 - A Hunter leaves the ground only for its leap: it doesn't climb ladders and doesn't use lifts.
 - A spider through glass is not "seen", though one can see it.
+- A Hunter's 8 lasers are in the Shredder's list (`g_bolts`, 256 at most) with the Pulsar's and the Shredder's own: with many of them at once, some lasers are left out.
 - The laser can be burning one player while another looks at the spider unharmed: one target at a time.

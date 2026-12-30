@@ -18,7 +18,7 @@ The details stay in the linked docs; this file only says what is left. Claude do
 - [ ] Demolition Bow: with packet loss, one PC can miss a bolt that hasn't gone off yet (17 against 16 for 13.7 s in one free play match on Grid with 1% loss, 2026-12-29). Not looked into
 - [ ] Pulsar DD-4E and Shredder: the game gives the top of a crate as the way ANY side of it faces, so what bounces off a crate's side should climb it. Seen with glass, where it is fixed; not looked at with crates
 - [ ] Arclight MKII: a fence can join through a thin wall, by the edge of Felicity's window: the game's line test sees that wall from one side only. To do: `PdFenceLink` in `src/main.cpp` tests the line both ways
-- [ ] Scorpion: its missiles' explosions hurt nobody where rooms overlap, as in Felicity's corridor (seen 2026-12-29, scenario `argos-shared`). `PulsarExplosion` in `src/main.cpp` has the fix: the room whose floor is below goes first. Two other calls of `sub_8214A048` may have it too
+- [ ] Swap Mine and the Phantom's punch: their explosions take their rooms from the game's own list, not from `ExplodeAt` (`src/main.cpp`), which puts the right one first where rooms overlap. Probably fine, never tested in such a place (Felicity's corridor; scenario `argos-shared` shows how)
 - [ ] PSG, Arclight MKII, Scorpion: a clip as large as all the ammo a player carries (only when raised in F8) leaves no spares. The Pulsar has the fix: `SpareMost` in `src/pd_pulsar.h`
 - [ ] Charge Dart Rifle: a simulant showed as stunned for 3.4 s on both joined PCs, but not on the host (free play 20261227-205948, chain-01, match 4, 21:06:46, no lag; seen once, cause unknown)
 - [ ] Crates of weapons without ammo are drawn but can't be taken

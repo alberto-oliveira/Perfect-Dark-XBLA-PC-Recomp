@@ -62,13 +62,14 @@ inline const char* const kSpidersName = "Argos Spiders";
 // ---- The rules (the host's, pd_argos_* in mod_settings.toml) -------------------------------------
 struct Rules {
   int most = 2;              // spiders one player has out; one more and the oldest folds up
+  int size = 80;             // how big a spider is, % of its model
   int hits = 2;              // shots that destroy one
   int angle = 15;            // looking at it: it is this near the middle of the view, degrees
   int range = 2000;          // a Watcher is woken from this far, units
   int sight = 1500;          // a Hunter from this far
   float warning = 0.4f;      // between waking and attacking, seconds
-  float laser = 1.5f;        // the laser's damage a second at first (full health = 8)
-  float laser_full = 4.0f;   // and after `laser_grows`
+  float laser = 1.0f;        // the laser's damage a second at first (full health = 8)
+  float laser_full = 2.5f;   // and after `laser_grows`
   float laser_grows = 2.0f;  // seconds
   int laser_bots = 50;       // its damage to simulants, %: they can't choose to look away
   int run = 550;             // how fast a Hunter runs, units a second
@@ -77,8 +78,10 @@ struct Rules {
   float pause = 0.25f;       // and stands still this long after it, seconds
   int pounce = 250;          // it crouches and leaps from this near, units
   float crouch = 0.35f;      // seconds
-  float blast = 4.0f;        // the explosion's damage
+  float blast = 2.0f;        // the explosion's damage
   int blast_reach = 220;
+  int shards = 8;            // the lasers that fly out of it (the Pulsar's, which has 16; these don't bounce)
+  float shard_damage = 0.7f; // each one's; about three hit whoever it leapt at
   int poison_ticks = 4;      // one a second
   float poison = 0.4f;       // each tick's damage
   int speed = 1500;          // how fast a spider is launched, units a second
@@ -91,14 +94,14 @@ struct Rules {
 // Every value in turn, with how many parts of one the message keeps (as pd_psg.h EachValue).
 template <typename R, typename F>
 inline void EachValue(R& r, F f) {
-  f(r.most, 1), f(r.hits, 1), f(r.angle, 1), f(r.range, 1), f(r.sight, 1), f(r.warning, 100);
+  f(r.most, 1), f(r.size, 1), f(r.hits, 1), f(r.angle, 1), f(r.range, 1), f(r.sight, 1), f(r.warning, 100);
   f(r.laser, 100), f(r.laser_full, 100), f(r.laser_grows, 100), f(r.laser_bots, 1);
   f(r.run, 1), f(r.stops, 100), f(r.swerve, 1), f(r.pause, 100), f(r.pounce, 1), f(r.crouch, 100);
-  f(r.blast, 100), f(r.blast_reach, 1), f(r.poison_ticks, 1), f(r.poison, 100);
+  f(r.blast, 100), f(r.blast_reach, 1), f(r.shards, 1), f(r.shard_damage, 100), f(r.poison_ticks, 1), f(r.poison, 100);
   f(r.speed, 1), f(r.wait, 100), f(r.clip, 1), f(r.carry_most, 1), f(r.pickup, 1);
 }
 constexpr uint32_t kBlobKey = 0x4152474F;  // "ARGO"
-constexpr uint8_t kBlobVersion = 1;
+constexpr uint8_t kBlobVersion = 2;
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
   std::vector<uint8_t> blob{kBlobVersion};
   EachValue(r, [&](const auto& v, int parts) {
@@ -130,8 +133,8 @@ inline void ApplyCapacity(uint8_t* base) {
 }
 
 // The Hunter's explosion has a row of its own in the game's table (as pd_pulsar.h InstallBlast): row 5,
-// which only the firing range's targets use. It looks like the SuperDragon grenade's.
-constexpr uint32_t kBlastRow = 5, kLikeRow = 21;
+// which only the firing range's targets use. It is a small one, like the Pulsar's: the lasers do the rest.
+constexpr uint32_t kBlastRow = 5, kLikeRow = 22;  // 22: the Phoenix's
 constexpr uint32_t kBlastTable = 0x825CBC70, kBlastRowSize = 44;
 constexpr uint32_t kRowBlastRadius = 0x14, kRowDamageRadius = 0x18, kRowDamage = 0x28;
 inline void InstallBlast(uint8_t* base) {
@@ -139,13 +142,14 @@ inline void InstallBlast(uint8_t* base) {
   std::copy_n(base + kBlastTable + kLikeRow * kBlastRowSize, kBlastRowSize, base + own);
   pl::StoreF32(base, own + kRowBlastRadius, float(g_rules.blast_reach) * 0.6f);
   pl::StoreF32(base, own + kRowDamageRadius, float(g_rules.blast_reach));
-  pl::StoreF32(base, own + kRowDamage, g_rules.blast / 12.0f);  // it burns on (pd_pulsar.h), and a leap ends at its target: in all about the setting
+  pl::StoreF32(base, own + kRowDamage, g_rules.blast / 8.0f);  // it burns on: in all about the setting (pd_pulsar.h)
 }
 
 // ---- The spider ------------------------------------------------------------------------------------
 constexpr float kGravity = 1000.0f;     // units a second, each second
-constexpr float kMiddle = 12.0f;        // its middle is this far above what it stands on
-constexpr float kTargetRadius = 26.0f;  // a shot this near its middle hits it
+constexpr float kMiddle = 12.0f;        // its middle is this far above what it stands on, at full size
+constexpr float kTargetRadius = 26.0f;  // a shot this near its middle hits it, at full size
+inline float Size() { return float(g_rules.size) / 100.0f; }
 constexpr float kKeepsLooking = 1.2f;   // the angle is this much wider for whoever looks already
 
 enum State : uint8_t {
@@ -201,7 +205,7 @@ inline Spider* Find(const std::string& owner, uint16_t id) {
   const auto it = std::find_if(g_spiders.begin(), g_spiders.end(), [&](const Spider& s) { return s.id == id && s.owner == owner; });
   return it == g_spiders.end() ? nullptr : &*it;
 }
-inline Vec Middle(const Spider& s) { return s.at + s.normal * kMiddle; }
+inline Vec Middle(const Spider& s) { return s.at + s.normal * (kMiddle * Size()); }
 inline bool Landed(const Spider& s) { return s.state != kFlies; }
 inline float Reach(const Spider& s) { return float(s.function == kHunter ? g_rules.sight : g_rules.range); }
 inline void Enter(Spider& s, State state) {
@@ -450,6 +454,8 @@ constexpr uint32_t kColour[2] = {0xFF2A1A, 0x3CFF4A};    // the eye of each func
 
 // Its body and legs, in units: x = to its left, y = up, z = ahead, from the point it stands on.
 constexpr int kLegs = 8;
+constexpr Vec kSpiderEye{0.0f, 0.6f, 11.4f};  // the middle of its lens, from its body's (argos_spider_model.py EYE)
+constexpr float kLensHigh = 3.0f;             // from there to the glass
 constexpr float kKneeGap = 1.3f;  // the ball of light at a knee: the metal ends this far from its middle
 inline float BodyHigh(float stands) { return 4.0f + 7.0f * stands; }
 struct Leg {

@@ -2,6 +2,7 @@
 # same values ("[argos] joined: the host's rules"), and its gun holds three.
 cvar pd_temp_argos_log true
 cvar pd_argos_most 3
+cvar pd_argos_size 110
 cvar pd_argos_hits 3
 cvar pd_argos_angle 12
 cvar pd_argos_range 1600
@@ -19,6 +20,8 @@ cvar pd_argos_pounce 200
 cvar pd_argos_crouch 0.525
 cvar pd_argos_blast 6.0
 cvar pd_argos_blast_reach 176
+cvar pd_argos_shards 5
+cvar pd_argos_shard_damage 1.2
 cvar pd_argos_poison_ticks 5
 cvar pd_argos_poison 0.6
 cvar pd_argos_speed 1200

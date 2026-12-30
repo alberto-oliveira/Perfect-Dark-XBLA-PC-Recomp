@@ -495,6 +495,7 @@ inline const std::vector<Section>& Sections() {
       {"Argos R1",
        {
            {"pd_argos_most", "Spiders one player has out; one more and the oldest folds up.", true, {"Spiders a player", 1, 8, 1, ""}},
+           {"pd_argos_size", "How big a spider is, % (it is hit in the same measure).", true, {"Spider: size", 30, 300, 5, "%"}},
            {"pd_argos_hits", "Shots that destroy a spider (any explosion does).", true, {"Spider: shots to destroy", 1, 100, 1, ""}},
            {"pd_argos_angle", "A player looks at a spider when it is this near the middle of their view, degrees.", true, {"Looking: angle", 1, 60, 1, ""}},
            {"pd_argos_range", "A Watcher is woken from this far, units.", true, {"Watcher: range", 100, 10000, 100, ""}},
@@ -512,6 +513,8 @@ inline const std::vector<Section>& Sections() {
            {"pd_argos_crouch", "A Hunter crouches this long before it leaps, seconds.", true, {"Hunter: crouches", 0, 10, 0.05, "s"}},
            {"pd_argos_blast", "The damage of a Hunter's explosion (8 = full health).", true, {"Blast: damage", 0, 100, 0.1, ""}},
            {"pd_argos_blast_reach", "How far a Hunter's explosion and its poison reach, units.", true, {"Blast: reach", 10, 2000, 10, ""}},
+           {"pd_argos_shards", "Lasers that fly out of a Hunter's explosion (they don't bounce).", true, {"Blast: lasers", 0, 32, 1, ""}},
+           {"pd_argos_shard_damage", "The damage of each of those lasers (8 = full health).", true, {"Blast: each laser", 0, 50, 0.1, ""}},
            {"pd_argos_poison_ticks", "How many times its poison hurts, once a second.", true, {"Poison: times", 0, 60, 1, ""}},
            {"pd_argos_poison", "The damage each time its poison hurts (8 = full health).", true, {"Poison: damage", 0, 50, 0.1, ""}},
            {"pd_argos_speed", "How fast a spider is launched, units a second.", true, {"Launch: speed", 200, 6000, 100, ""}},

@@ -1,6 +1,6 @@
 # Scenario "argos-shared" (code that the Argos changed and other guns use): 2 copies, no simulants, Felicity's corridor, where
 # rooms overlap. (1) the Pulsar's blast without its shards, (2) the Scorpion's salvo, (3) the Toxious' fire:
-# after (1) and (3) the client's log must say "health" with less than before. (2) does NOT hurt yet (TODO.md, the Scorpion).
+# after each one the client's log must say "health" with less than before.
 cvar pd_temp_argos_log true
 cvar pd_pulsar_shards 0
 cvar pd_pulsar_speed 500

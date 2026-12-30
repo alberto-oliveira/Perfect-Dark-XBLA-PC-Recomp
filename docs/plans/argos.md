@@ -1,6 +1,6 @@
 # Argos R1: a launcher whose spiders attack whoever looks at them
 
-**Status:** in progress, approved 2026-12-29. Mechanics (steps 1 to 9) built and tested by script; the launcher's shape is approved, so are its textures ("looks pretty good"). Next: the user's hands-on. Branch `argos`, in the worktree `F:\Workspace\git\pd-wt`. The main clone isn't touched.
+**Status:** in progress, approved 2026-12-29. Mechanics (steps 1 to 9) built and tested by script; the launcher's shape is approved, so are its textures ("looks pretty good"). The user's first hands-on: "look and behave great", with a few refinements, done and tested by script ("The first hands-on", at the end). Next: the user's look at those. Branch `argos`, in the worktree `F:\Workspace\git\pd-wt`. The main clone isn't touched.
 
 ## Context
 
@@ -57,8 +57,9 @@ You want a trap that attacks when it is looked at. No other weapon of ours uses 
 | Looking angle | 15 degrees | Swerves when the crosshair is within | 8 degrees |
 | Laser range | 2000 units | Pause after a swerve | 0.25 s |
 | Hunter's sight | 1500 units | Pounces within | 250 units |
-| Warning before either attacks | 0.4 s | Blast damage / reach | 4 / 220 units |
-| Laser, at first / after 2 s | 1.5 / 4 a second | Poison | 4 ticks of 0.4 |
+| Warning before either attacks | 0.4 s | Blast damage / reach | 2 (was 4) / 220 units |
+| Size of a spider | 80% (was 100) | Lasers in the blast / damage of each | 8 / 0.7 |
+| Laser, at first / after 2 s | 1 / 2.5 a second (was 1.5 / 4) | Poison | 4 ticks of 0.4 |
 | Laser against simulants | 50% | Clip / carried / pickup | 1 (was 2) / 6 / 2 |
 
 The laser is weaker against simulants because they can't choose to look away.
@@ -196,7 +197,7 @@ Three copies on Felicity, no simulants, no Shields; every custom slot is the Arg
 **What changed on the way**
 - The Warden's barrier is asked about the spider's place, not its owner's (`PdRiposteStopsMessage`, `at`).
 - An explosion made by our code could hurt nobody where rooms overlap, as in Felicity's corridor: the game spreads it from the
-  first room in the list. `PulsarExplosion` now puts the room whose floor is below first. This also helps the Pulsar.
+  first room in the list. `PulsarExplosion` (now `ExplodeAt`) puts the room whose floor is below first. This also helps the Pulsar.
 - A Hunter jumps down 120 units at most, unless its target is below: it can't climb out of a hole.
 
 **The user on the shapes (2026-12-29)**
@@ -234,4 +235,23 @@ The spiders' metal follows the light of the room they are in (`ArgosLight`): bef
 
 **All rule tests passed again on this body** (2026-12-29), and more was seen: a Hunter's blast hurts simulants too, and the
 Pulsar's and the Toxious' explosions, which share changed code, still hurt (`argos-shared`). The Scorpion's hurt nobody in
-Felicity's corridor: an older bug of its own, in `TODO.md`.
+Felicity's corridor: an older bug of its own, fixed after the first hands-on (below).
+
+## The first hands-on (2026-12-30)
+
+The spiders "look and behave great", the Hunter "works super well", the sounds are great, no notes on the launcher.
+
+| Asked for | Done |
+|---|---|
+| Spiders a bit smaller | 80% of the model, and hit in the same measure: `pd_argos_size` |
+| Laser thinner, like the Laser's stream | from up to 11 units to either side to about 2 with its glow; the game's stream is 1 |
+| Laser weaker, it kills too quickly | 1 to 2.5 a second (was 1.5 to 4): about 3.6 s from full health to death, was 2.5 s |
+| Something where the laser leaves the eye | it starts at the lens itself now (it began a little above it), in a flare that turns and flickers, as a cone of light that narrows to the laser, with rings running out along it. In the warning the rings close in on the eye instead |
+| The Hunter's explosion like the Pulsar's, fewer lasers, no ricochet | the Pulsar's green flash and small explosion with 8 lasers (the Pulsar has 16) that end at the first wall: `pd_argos_shards`, `pd_argos_shard_damage` |
+| Fix the Scorpion | its missiles use the same explosion function as the others (`ExplodeAt`), and hurt in Felicity's corridor |
+
+About three of the 8 lasers hit whoever it leapt at, so a direct hit takes about 4 of 8 health (2 from the explosion, 0.7 for each
+laser), then 1.6 more by poison. A laser that misses goes on to the next wall and can hit somebody further away; it hurts, but doesn't poison.
+
+Pictures: scenario `argos-beam`. Also found and fixed: with a warning or a crouch longer than 1.5 s (only when raised in F8) the
+owner's PC took the Hunter for abandoned and put it to sleep before it leapt (`argos-slow`).
