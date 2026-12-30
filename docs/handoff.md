@@ -18,7 +18,7 @@ clone). Snapshot of 2026-12-24, `dev` at 14f52d3 (PRs #44 and #45).
 | `dev` | Everything merged, up to the Charge Dart Rifle (PR #48), the weapon visuals (PR #49), the Warden (PR #50), the PSG (PR #51), the Arclight MKII ("Thunder Fence" in the code, PR #52), the Scorpion (PR #54), the Pulsar DD-4E (PR #55), the custom ammo crates and their respawn fix (PRs #56, #57), the Charge Dart Rifle's charge text and blur (PR #58), the small glitches (PR #59), free play and its fixes (PRs #60, #63), the Hydra (PR #61) and the new looks of the Demolition Bow, Swap Mine, Drone and Longshot (PR #64). Their model files aren't in git: copy them, or run the `tools/models/make_*.py` scripts | Ask the user what is next (`TODO.md`); new mods branch from `dev` |
 | Tower map (branch `tower`, 11 commits not in `dev`) | Parked by the user, playable. Holds fixes to the map tools that `dev` lacks (section 9, Maps) | Only if the user resumes it |
 | Remote Turret (branch `remote-turret`, 7 commits not in `dev`) | On hold: engine limits on sloped surfaces | Only if the user resumes it |
-| Friends release | `0.9.1-mods.6` sent 2026-12-27 and played online with friends. It has everything in `dev`, with Gemini switched off. Since its rework (`docs/plans/gemini-rework.md`) Gemini is on again: the next release's guide page needs it back (its generators are in `F:\Workspace\pd-models\friends-guide\`) |
+| Friends release | `0.9.1-mods.6` sent 2026-12-27 and played online with friends. `0.9.1-mods.7` built 2026-12-29 (branch `friends-release-7`): everything in `dev`, with Gemini on again and the Toxious N5; waits for the user's join test |
 
 ## 2. Setting up another machine
 
@@ -52,7 +52,7 @@ Prefer passing arguments. If a script must change, make it look for both paths, 
 | What | Needed for | How to get it |
 |---|---|---|
 | `game/` (the user's own extracted package, 272 MB) | building at all (`default.xex`) and running | **Best: copy the main PC's `game/` folder**, it includes the next two rows. Otherwise `tools/Extract-STFS.ps1` |
-| `game/DataFiles/override/` | custom weapon models, faces, outfits | in the copy; or `resources\modpack` of the mods.6 friends ZIP; or run the `tools/models/make_*.py --install` scripts (need `pd-unpack`, some need Blender). Faces can't be rebuilt from git |
+| `game/DataFiles/override/` | custom weapon models, faces, outfits | in the copy; or `resources\modpack` of the mods.7 friends ZIP; or run the `tools/models/make_*.py --install` scripts (need `pd-unpack`, some need Blender). Faces can't be rebuilt from git |
 | `game/DataFiles/custom_maps/` (`atrium`, `spires`) | custom arenas | in the copy; or `tools/maps/export.py` (README there) |
 | `generated/` | building | the codegen step |
 | `pd-unpack/` (797 MB) | model, map and face tools | `tools/models/README.md`, "pdunpack" commands |

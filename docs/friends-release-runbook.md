@@ -89,8 +89,8 @@ Get-Content "$env:TEMP\friends-release.log" -Tail 25
 Check the end of the log:
 - `exit 0`
 - `ZIP:      ...\out\release\Perfect-Dark-Mods-v<VERSION>.zip` with the new version
-- `Mod pack: 274 gun model files, 2 custom maps (atrium, spires), 4 photo faces, 38 outfit
-  files and 1 saved roster` (mods.6): the counts change only if step 3 changed `modpack.txt`
+- `Mod pack: 338 gun model files, 2 custom maps (atrium, spires), 4 photo faces, 38 outfit
+  files and 1 saved roster` (mods.7): the counts change only if step 3 changed `modpack.txt`
 - `Audit:` with `no forbidden items`, `none identical` and `no personal data`
 - `Copied to F:\share\Perfect-Dark-Mods-v<VERSION>.zip`
 
@@ -120,7 +120,7 @@ Select-String -Path "$new\Perfect Dark\resources\userdata\perfect_dark.toml" -Pa
 ```
 
 - The file count is the gun files, 5 per map, 4 per face plus `faces.toml`, and the outfit
-  files plus `outfits.toml`, and the roster (mods.6: 274 + 10 + 17 + 39 + 1 = 341).
+  files plus `outfits.toml`, and the roster (mods.7: 338 + 10 + 17 + 39 + 1 = 405).
 - The mod pack is deleted before extracting, as friends do: an old install can keep files a
   release no longer ships (the mods.4 install still had mods.2's Remote Turret files).
 - `pd_file_override = true` must be printed.
@@ -133,8 +133,9 @@ Tell the user that friends should delete `resources\modpack` before extracting, 
 ## 7. The guide page for the friends
 
 `F:\share\Perfect-Dark-Mods-v<NEW>.html`, in Portuguese: what each version brought, and a card for
-every custom weapon with its picture. Copy the last version's page and change the copy. It is not in
-git and not in the ZIP.
+every custom weapon with its picture. Copy the last version's page and change the copy (`guide-mods7.py` in
+`F:\Workspace\pd-models\friends-guide\` made the mods.7 page from the mods.6 one). It is not in git and not in the ZIP.
+Never mention the Toxious N5's hidden property (`docs/plans/gas.md`, "Poison").
 - Take the numbers from the defaults in `src/main.cpp` and from `packaging\mod_settings.toml`, not
   from `docs/plans`: the plans keep the first values.
 - The pictures are the Blender renders in `F:\Workspace\pd-models\<weapon>\...\view_three.png`,
