@@ -13,6 +13,10 @@ Assumed, not confirmed by the user: the victim loses a snatched gun for good; on
 
 **How sure:** **[tested]** by an earlier mod or probe, **[code]** read in the code, **[guess]** not checked.
 
+**Decided after this research** (2026-12-29; where they differ from what follows, these count): a turned mine becomes a proximity
+mine that goes off for anyone; bolts can't be captured; the victim loses the gun for good; one catch at a time; the body is the
+Cyclone's, not the AR34's. The plan: `docs/plans/hijack.md`.
+
 ## The questions, the riskiest first
 
 | # | Question | Answer | |
