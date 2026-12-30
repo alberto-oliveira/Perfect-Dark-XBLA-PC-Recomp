@@ -20,6 +20,7 @@
 #include "pd_pulsar.h"          // the orb launcher
 #include "pd_gas.h"             // the gas weapon
 #include "pd_hydra.h"           // the Hydra
+#include "pd_hijack.h"          // the Hijack
 #include "pd_slow.h"            // the Slow Gun
 #include "pd_chameleon.h"       // the Chameleon
 #include "pd_swap.h"            // the Swap Mine
@@ -2934,6 +2935,7 @@ uint32_t PdScorpRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdPulsarRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdHydraRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdGasRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
+uint32_t PdHijackRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 void DronePoseLauncher(uint8_t* base);
 void XbowPoseBolt(PPCContext& ctx, uint8_t* base);
 uint32_t PdXbowRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
@@ -2958,6 +2960,7 @@ uint32_t PdRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   gdl = PdPulsarRender(ctx, base, gdl);
   gdl = PdHydraRender(ctx, base, gdl);
   gdl = PdGeminiRender(ctx, base, gdl);
+  gdl = PdHijackRender(ctx, base, gdl);
   gdl = PdGasRender(ctx, base, gdl);  // last: it hides what is behind it
   if (pd::recorder::g_recorder.on) {  // how full the frame's drawing buffers are (PdDrawingBuffers)
     const uint32_t at = (base[0x8262BF88] & 1) * 4;
@@ -3838,6 +3841,7 @@ void PdPulsarNoteBotShot(const uint8_t* base, uint32_t chr, const pd::player::Ve
 void PdGasBotShot(PPCContext& ctx, uint8_t* base, uint32_t chr, pd::player::Vec from, pd::player::Vec to);
 void PdGasNoteBotShot(const uint8_t* base, uint32_t chr, const pd::player::Vec& from, const pd::player::Vec& to);
 void PdHydraBotShot(PPCContext& ctx, uint8_t* base, uint32_t chr, pd::player::Vec from, pd::player::Vec to);
+void PdHijackBotShot(PPCContext& ctx, uint8_t* base, uint32_t chr, const pd::player::Vec& from, const pd::player::Vec& to);
 void PdBotShot(PPCContext& ctx, uint8_t* base, uint32_t sp, uint32_t chr) {
   namespace pl = pd::player;
   namespace netplay = rex::kernel::xam::netplay;
@@ -3845,6 +3849,10 @@ void PdBotShot(PPCContext& ctx, uint8_t* base, uint32_t sp, uint32_t chr) {
   const uint8_t weapon = base[sp + 144];
   if (weapon == pd::pulsar::kWeapon) {  // its orbs: the host launches them
     if (!netplay::IsJoinedSession()) PdPulsarBotShot(ctx, base, chr, pl::LoadVec(base, sp + 152), pl::LoadVec(base, sp + 200));
+    return;
+  }
+  if (weapon == pd::hijack::kWeapon) {
+    if (!netplay::IsJoinedSession()) PdHijackBotShot(ctx, base, chr, pl::LoadVec(base, sp + 152), pl::LoadVec(base, sp + 200));
     return;
   }
   if (weapon == pd::gas::kWeapon) {  // its mines and its Igniter: the same
@@ -7343,6 +7351,22 @@ void PdCustomInstall(uint8_t* base) {
                          : 0,
                      psg_alloc);
     REXLOG_INFO("[gas] functions: Gas Mine {:08X}, Igniter {:08X}, rounds {:08X}", pd::gas::g_func_mine, pd::gas::g_func_igniter, pd::gas::g_ammo_rounds);
+    // The Hijack, made as the Pulsar on the Cyclone (pd_hijack.h).
+    namespace hj = pd::hijack;
+    const int hijack_index = pd::custom::IndexOf(hj::kWeapon);
+    pd::psg::InstallFunctions(base, pd::custom::kWeapons, hj::kWeapon, hj::kCyclone, hj::kTextTurn, hj::kTextSnatch,
+                              &hj::g_func_turn, &hj::g_func_snatch, psg_alloc);
+    pd::psg::InstallAmmo(base, pd::custom::kWeapons, hj::kWeapon, hj::kCyclone, hj::kAmmoType,
+                         hijack_index >= 0 && pd::custom::g_entries
+                             ? pd::custom::g_entries + uint32_t(hijack_index) * pd::weapons::kWeaponEntrySize
+                             : 0,
+                         psg_alloc);
+    // Never in pairs, unlike the Cyclone.
+    if (const uint32_t def = pd::player::LoadU32(base, pd::custom::kWeapons + hj::kWeapon * 4u)) {
+      constexpr uint32_t kDualWield = 0x1000;
+      pd::player::StoreU32(base, def + pd::psg::kDefFlags, pd::player::LoadU32(base, def + pd::psg::kDefFlags) & ~kDualWield);
+    }
+    REXLOG_INFO("[hijack] functions: Turn {:08X}, Snatch {:08X}", hj::g_func_turn, hj::g_func_snatch);
   }
   REXLOG_INFO("[shred] functions: Ricochet {:08X}, Scatter {:08X}", pd::shredder::g_func_ricochet,
               pd::shredder::g_func_scatter);
@@ -7437,6 +7461,7 @@ void PdCustomInstall(uint8_t* base) {
     pd::swap::g_ammo_names = pd::psg::AddAmmoName(base, alloc, pd::swap::g_ammo_names, pd::pulsar::kAmmoType, pd::pulsar::kTextOrbs);
     pd::swap::g_ammo_names = pd::psg::AddAmmoName(base, alloc, pd::swap::g_ammo_names, pd::hydra::kAmmoType, pd::hydra::kTextCells);
     pd::swap::g_ammo_names = pd::psg::AddAmmoName(base, alloc, pd::swap::g_ammo_names, pd::gas::kAmmoType, pd::gas::kTextMines);
+    pd::swap::g_ammo_names = pd::psg::AddAmmoName(base, alloc, pd::swap::g_ammo_names, pd::hijack::kAmmoType, pd::hijack::kTextCells);
   }
   for (int i = 0; i < pd::custom::kCount; ++i) {
     const pd::tuning::Weapon& t = pd::tuning::g_weapons[i];
@@ -7471,6 +7496,7 @@ void PdTuningFrame(uint8_t* base) {
   set(pd::scorpion::kWeapon, 100, 100, pd::scorpion::g_rules.clip);  // the same
   set(pd::pulsar::kWeapon, 100, 100, pd::pulsar::g_rules.clip);  // the same
   set(pd::hydra::kWeapon, 100, pd::hydra::FireRate(), pd::hydra::g_rules.clip);  // its damage: ApplyDamage
+  set(pd::hijack::kWeapon, 100, 100, pd::hijack::g_rules.clip);  // it never fires a shot: only its clip
   set(pd::gas::kWeapon, 100, 100, pd::gas::g_rules.clip);  // its shot's damage and magazine: ApplyEachFrame
   if (pd::custom::g_installed) tuning::Apply(base);
 }
@@ -15292,8 +15318,10 @@ uint32_t PdPulsarTrigger(uint8_t* base, uint32_t trigger) {
 
 // A shot of this PC's player (its tracer, PdHookBeamCreate) or, on the host, of a simulant (PdBotShot):
 // the tick looks whether it hit an orb.
+void PdHijackNoteShot(const uint8_t* base, int n, const pd::player::Vec& from, const pd::player::Vec& to);
 void PdPulsarNoteShot(const uint8_t* base, int n, const pd::player::Vec& from, const pd::player::Vec& to) {
   namespace pu = pd::pulsar;
+  PdHijackNoteShot(base, n, from, to);  // a hovering gun is hit in the same way
   if (n < 0 || pu::g_orbs.empty() || !pu::g_rules.shootable || pu::g_shots.size() >= 64) return;
   pu::g_shots.push_back({PulsarVec(from), PulsarVec(to), PdGeminiName(base, n)});
 }
@@ -17956,6 +17984,1417 @@ uint32_t PdGasRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   return gdl;
 }
 
+// ---- The Hijack (pd_hijack.h) -----------------------------------------------------------------------------
+REXCVAR_DEFINE_INT32(pd_hijack_range, 2500, "PerfectDark", "Hijack: how far Turn reaches, units");
+REXCVAR_DEFINE_INT32(pd_hijack_pull_range, 1200, "PerfectDark", "Hijack: how far Snatch's beam reaches, units");
+REXCVAR_DEFINE_DOUBLE(pd_hijack_pull_device, 0.5, "PerfectDark", "Hijack: the beam pulls a device in after this long, seconds");
+REXCVAR_DEFINE_DOUBLE(pd_hijack_pull_gun, 1.0, "PerfectDark", "Hijack: the beam pulls an enemy's gun in after this long, seconds");
+REXCVAR_DEFINE_DOUBLE(pd_hijack_jam, 3.0, "PerfectDark", "Hijack: an enemy's gun misfires and jams this long, seconds");
+REXCVAR_DEFINE_DOUBLE(pd_hijack_sentry_wait, 1.5, "PerfectDark", "Hijack: a sentry that changed sides holds its fire this long, seconds");
+REXCVAR_DEFINE_DOUBLE(pd_hijack_mine_arms, 1.5, "PerfectDark", "Hijack: a mine that changed sides can go off after this long, seconds");
+REXCVAR_DEFINE_DOUBLE(pd_hijack_gun_time, 15.0, "PerfectDark", "Hijack: a launched gun hovers this long, seconds");
+REXCVAR_DEFINE_DOUBLE(pd_hijack_gun_health, 4.0, "PerfectDark", "Hijack: how much damage a hovering gun takes (8 = full health)");
+REXCVAR_DEFINE_INT32(pd_hijack_gun_damage, 60, "PerfectDark", "Hijack: a hovering gun's shots, % of the gun's own damage");
+REXCVAR_DEFINE_INT32(pd_hijack_gun_range, 2000, "PerfectDark", "Hijack: how far a hovering gun sees enemies, units");
+REXCVAR_DEFINE_INT32(pd_hijack_speed, 1500, "PerfectDark", "Hijack: how fast the catch is launched, units a second");
+REXCVAR_DEFINE_DOUBLE(pd_hijack_wait, 0.6, "PerfectDark", "Hijack: the time between two shots of Turn, seconds");
+REXCVAR_DEFINE_INT32(pd_hijack_clip, 6, "PerfectDark", "Hijack: its clip, cells");
+REXCVAR_DEFINE_INT32(pd_hijack_max_ammo, 18, "PerfectDark", "Hijack: the most cells a player carries, the clip's included");
+REXCVAR_DEFINE_INT32(pd_hijack_pickup_cells, 6, "PerfectDark", "Hijack: cells in a pickup");
+REXCVAR_DEFINE_BOOL(pd_temp_hijack_log, false, "PerfectDark", "TEMP_HIJACK: log what it does, and the gun's ammo and state");
+REXCVAR_DEFINE_BOOL(pd_temp_hijack_wide, false, "PerfectDark", "TEMP_HIJACK: it finds what is anywhere in front of it");
+REXCVAR_DEFINE_STRING(pd_temp_hijack_catch, "", "PerfectDark", "TEMP_HIJACK: this PC's player has caught weapon,rounds (one word, the weapon in hex)");
+REXCVAR_DEFINE_STRING(pd_temp_hijack_look, "off", "PerfectDark", "TEMP_HIJACK: this PC's player looks at the nearest gun (hovering), mine, sentry, orb, node or gas (off: at nothing)");
+REXCVAR_DEFINE_BOOL(pd_temp_hijack_walls, false, "PerfectDark", "TEMP_HIJACK: log how far the walls are wherever this PC's player goes");
+REXCVAR_DEFINE_BOOL(pd_temp_hijack_tough, false, "PerfectDark", "TEMP_HIJACK: this PC's player gets their health back at once");
+REXCVAR_DEFINE_BOOL(pd_temp_hijack_joints, false, "PerfectDark", "TEMP_HIJACK: log the gun's joints while it moves");
+
+namespace {
+bool HijackLog() { return REXCVAR_GET(pd_temp_hijack_log); }  // TEMP_HIJACK
+bool hijack_hosting = false;
+pd::hijack::Rules hijack_sent;
+uint32_t hijack_poll_frames = 0;
+
+pd::hijack::Rules PdHijackOwnRules() {
+  pd::hijack::Rules r;
+  const auto seconds = [](double v, double least, double most) { return float(std::clamp(v, least, most)); };
+  r.range = std::clamp(REXCVAR_GET(pd_hijack_range), 100, 10000);
+  r.pull_range = std::clamp(REXCVAR_GET(pd_hijack_pull_range), 100, 10000);
+  r.pull_device = seconds(REXCVAR_GET(pd_hijack_pull_device), 0.05, 30.0);
+  r.pull_gun = seconds(REXCVAR_GET(pd_hijack_pull_gun), 0.05, 30.0);
+  r.jam = seconds(REXCVAR_GET(pd_hijack_jam), 0.0, 60.0);
+  r.sentry_wait = seconds(REXCVAR_GET(pd_hijack_sentry_wait), 0.0, 60.0);
+  r.mine_arms = seconds(REXCVAR_GET(pd_hijack_mine_arms), 0.1, 60.0);
+  r.gun_time = seconds(REXCVAR_GET(pd_hijack_gun_time), 1.0, 300.0);
+  r.gun_health = float(std::clamp(REXCVAR_GET(pd_hijack_gun_health), 0.1, 500.0));
+  r.gun_damage = std::clamp(REXCVAR_GET(pd_hijack_gun_damage), 0, 1000);
+  r.gun_range = std::clamp(REXCVAR_GET(pd_hijack_gun_range), 100, 10000);
+  r.speed = std::clamp(REXCVAR_GET(pd_hijack_speed), 100, 6000);
+  r.wait = seconds(REXCVAR_GET(pd_hijack_wait), 0.1, 60.0);
+  r.clip = std::clamp(REXCVAR_GET(pd_hijack_clip), 1, 100);
+  r.carry_most = std::max(r.clip, std::clamp(REXCVAR_GET(pd_hijack_max_ammo), 1, 1000));
+  r.pickup_cells = std::clamp(REXCVAR_GET(pd_hijack_pickup_cells), 1, 1000);
+  return r;
+}
+void PdHijackLogRules(const char* who, const pd::hijack::Rules& r) {
+  REXLOG_INFO("[hijack] {}: ranges {} and {}; pull {:.2f} s, a gun {:.2f} s; jam {:.2f} s; a sentry waits {:.2f} s, a mine {:.2f} s; hovering gun "
+              "{:.1f} s, health {:.2f}, damage {}%, sees {}; launch {}, wait {:.2f} s, clip {}, carries {}, pickup {}", who, r.range, r.pull_range,
+              r.pull_device, r.pull_gun, r.jam, r.sentry_wait, r.mine_arms, r.gun_time, r.gun_health, r.gun_damage, r.gun_range, r.speed, r.wait,
+              r.clip, r.carry_most, r.pickup_cells);
+}
+
+// The host sends its rules, a joined PC uses them (as PdPulsarRulesFrame).
+void PdHijackRulesFrame() {
+  namespace netplay = rex::kernel::xam::netplay;
+  namespace hj = pd::hijack;
+  const hj::Rules own = PdHijackOwnRules();
+  if (netplay::IsHostingSession()) {
+    if (!hijack_hosting || own != hijack_sent) {
+      const std::vector<uint8_t> blob = hj::EncodeBlob(own);
+      netplay::SetHostBlob(hj::kBlobKey, blob.data(), blob.size());
+      PdHijackLogRules("hosting: rules sent to the joined PCs", own);
+      hijack_hosting = true;
+      hijack_sent = own;
+    }
+    hj::g_rules = own;
+    return;
+  }
+  hijack_hosting = false;
+  if (!netplay::IsJoinedSession()) {
+    hj::g_rules = own;
+    return;
+  }
+  if (++hijack_poll_frames % 30 != 0) return;
+  netplay::HostBlob blob;
+  hj::Rules host;
+  const bool heard = netplay::LatestHostBlob(hj::kBlobKey, &blob) && hj::DecodeBlob(blob.data, &host);
+  if (host != hj::g_rules) PdHijackLogRules(heard ? "joined: the host's rules" : "joined: default rules (nothing heard)", host);
+  hj::g_rules = host;
+}
+}  // namespace
+
+// Each frame (game thread, PdNoteGameFrame): the rules.
+void PdHijackFrame(uint8_t* base) {
+  PdHijackRulesFrame();
+  if (pd::custom::g_installed) pd::hijack::ApplyCapacity(base);
+}
+
+// The player's trigger (0x820F4190, after the gas weapon's), as PdPulsarTrigger.
+uint32_t PdHijackTrigger(uint8_t* base, uint32_t trigger) {
+  namespace hj = pd::hijack;
+  namespace pl = pd::player;
+  const uint32_t player = pl::LoadU32(base, kGVarsCurrentPlayer);
+  if (!player || player != pl::Player(base, 0) || GuestU32(base, kGVarsMpRunning) == 0) return trigger;
+  const uint32_t hand = player + pd::custom::kPlayerHands;
+  if (base[player + pd::custom::kPlayerWeapon] != hj::kWeapon || GuestU32(base, player + kPlayerIsDead) != 0 || pd::dart::HoldsFire()) {
+    hj::g_trigger.was = hj::g_trigger.blocked = true;  // a trigger still held when the gun comes back doesn't count
+    hj::g_trigger.beam = false;
+    return trigger;
+  }
+  const int cells = int32_t(pl::LoadU32(base, hand + pd::psg::kHandLoadedAmmo));
+  const bool idle = pl::LoadU32(base, hand + pd::psg::kHandState) == 0;
+  return hj::Press(hj::g_trigger, trigger != 0, base[hand + pd::psg::kHandFunction] & 1, cells, idle, hj::g_catches.count(PdGeminiName(base, 0)) != 0) ? 1 : 0;
+}
+
+namespace {
+// TEMP_HIJACK: the gun's ammo and state whenever one changes; and (pd_temp_hijack_joints) its joints while it does
+// something (a reload), in the axes of joint 33: place / x axis / z axis.
+void HijackLogGun(PPCContext& ctx, uint8_t* base, uint32_t player) {
+  namespace pl = pd::player;
+  const uint32_t hand = player + pd::custom::kPlayerHands, model = hand + pd::custom::kHandGunModel;
+  const uint32_t state = pl::LoadU32(base, hand + pd::custom::kHandState);
+  static std::string last;
+  static uint32_t since = 0;
+  const std::string now = fmt::format("function {}, state {}, cells {} + {}", base[hand + 3] & 1, state,
+                                      int32_t(pl::LoadU32(base, hand + pd::psg::kHandLoadedAmmo)),
+                                      pl::LoadU32(base, player + pd::psg::kPlayerAmmoHeld + pd::hijack::kAmmoType * 4));
+  const bool changed = now != last;
+  const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
+  if (changed) {
+    last = now;
+    since = frame;
+    REXLOG_INFO("[hijack] gun: {}", now);
+  }
+  if (!REXCVAR_GET(pd_temp_hijack_joints) || (!changed && state == 0)) return;
+  const uint32_t def = pl::LoadU32(base, model + 8), matrices = GuestU32(base, hand + 912);
+  if (!pd::chr::Plausible(def) || !matrices) return;
+  const int count = pl::LoadS16(base, def + 14);
+  constexpr uint32_t kBody = 33;
+  if (count <= int(kBody)) return;
+  rico::Vec axes[4];
+  for (uint32_t r = 0; r < 4; ++r) axes[r] = RicoLoadVec(base, matrices + kBody * 64 + r * 16);
+  const float size2 = std::max(1.0e-6f, rico::Dot(axes[0], axes[0]));
+  std::string text;
+  const auto turned = [&](rico::Vec v) { return rico::Vec{rico::Dot(v, axes[0]) / size2, rico::Dot(v, axes[1]) / size2, rico::Dot(v, axes[2]) / size2}; };
+  for (int j = int(kBody); j < count; ++j) {
+    const rico::Vec at = turned(RicoLoadVec(base, matrices + j * 64 + 48) - axes[3]);
+    text += fmt::format(" | {}: {:.0f} {:.0f} {:.0f}", j, at.x, at.y, at.z);
+  }
+  std::string parts;
+  for (uint32_t part = 0x27; part <= 0x2C; ++part) parts += PsgPartShown(ctx, base, player, part) ? fmt::format(" {:02X}", part) : "";
+  REXLOG_INFO("[hijack] joints at {} (body {:.1f} {:.1f} {:.1f}; parts shown{}){}", frame - since, axes[3].x, axes[3].y, axes[3].z, parts, text);
+}
+}  // namespace
+
+namespace {
+// Of every device and gun: finding it.
+uint8_t HijackHeld(const uint8_t* base, int n) {
+  namespace pl = pd::player;
+  if (n < 0) return 0;
+  if (n < 8) {
+    const uint32_t player = pl::Player(base, n);
+    return player ? base[player + pd::custom::kPlayerWeapon] : 0;
+  }
+  const uint32_t aibot = pd::chr::AibotOf(base, pd::chr::ChrOfMpNumber(base, n));
+  return aibot ? uint8_t(pl::LoadU32(base, aibot + pd::chr::kAibotWeapon)) : 0;
+}
+// A gun's name as the game writes it, in capitals.
+std::string HijackGunName(PPCContext& ctx, uint8_t* base, uint8_t weapon) {
+  const uint32_t def = pd::player::LoadU32(base, pd::custom::kWeapons + weapon * 4u);
+  if (!def) return "GUN";
+  PPCContext call = ctx;
+  call.r1.u64 = ctx.r1.u32 - 0x400;
+  call.r3.u64 = uint32_t(base[def + pd::hijack::kDefShortName]) << 8 | base[def + pd::hijack::kDefShortName + 1];
+  sub_821886E8(call, base);  // langGet
+  std::string name;
+  for (uint32_t at = call.r3.u32; at && base[at] >= 32 && name.size() < 24; ++at) name += char(std::toupper(base[at]));
+  return name.empty() ? "GUN" : name;
+}
+std::string HijackThingName(PPCContext& ctx, uint8_t* base, pd::hijack::Device device, uint8_t weapon) {
+  switch (device) {
+    case pd::hijack::Device::kMine: return "MINE";
+    case pd::hijack::Device::kSentry: return weapon == pd::hijack::kDrone ? "DRONE" : "SENTRY";
+    case pd::hijack::Device::kOrb: return "ORB";
+    case pd::hijack::Device::kNode: return "EMITTER";
+    case pd::hijack::Device::kGas: return "GAS MINE";
+    default: return HijackGunName(ctx, base, weapon);
+  }
+}
+
+// The line by the ammo: what happens to this player's gun, else what theirs holds or does.
+void HijackHudTick(PPCContext& ctx, uint8_t* base, float dt60) {
+  namespace hj = pd::hijack;
+  const std::string me = PdGeminiName(base, 0);
+  hj::Hud hud;
+  hud.holds = HijackHeld(base, 0) == hj::kWeapon;
+  hj::g_note60 = std::max(0.0f, hj::g_note60 - dt60);
+  const auto jam = hj::g_jams.find(me);
+  const auto held = hj::g_catches.find(me);
+  const auto pulled = std::find_if(hj::g_beams.begin(), hj::g_beams.end(), [&](const auto& b) { return b.second.on.device == hj::Device::kGun && b.second.on.owner == me; });
+  const auto gun = std::find_if(hj::g_guns.begin(), hj::g_guns.end(), [&](const hj::Gun& g) { return g.owner == me; });
+  if (!PdPhantomAlive(base, 0)) {
+  } else if (pulled != hj::g_beams.end()) {
+    hud.text = "LOSING YOUR GUN", hud.rgb = 0xFF6A5A;
+    hud.filled = std::clamp(pulled->second.age60 / (hj::g_rules.pull_gun * 60.0f), 0.0f, 1.0f);
+  } else if (jam != hj::g_jams.end()) {
+    hud.text = "GUN JAMMED", hud.rgb = 0xFF6A5A;
+    hud.filled = std::clamp(jam->second.left60 / (hj::g_rules.jam * 60.0f), 0.0f, 1.0f);
+  } else if (hj::g_note60 > 0.0f) {
+    hud.text = hj::g_note;
+  } else if (hud.holds && hj::g_pull.on.device != hj::Device::kNone) {
+    const float need = hj::g_pull.on.device == hj::Device::kGun ? hj::g_rules.pull_gun : hj::g_rules.pull_device;
+    hud.text = "PULLING " + HijackThingName(ctx, base, hj::g_pull.on.device, hj::g_pull.on.weapon), hud.rgb = 0x8FB4FF;
+    hud.filled = std::clamp(hj::g_pull.time60 / std::max(1.0f, need * 60.0f), 0.0f, 1.0f);
+  } else if (hud.holds && held != hj::g_catches.end()) {
+    hud.text = HijackThingName(ctx, base, held->second.device, held->second.weapon) + " CAUGHT", hud.rgb = 0x8FB4FF;
+  } else if (gun != hj::g_guns.end()) {
+    hud.text = fmt::format("{} {}", HijackGunName(ctx, base, gun->weapon), gun->rounds), hud.rgb = 0x8FB4FF;
+    hud.filled = std::clamp(1.0f - gun->age60 / std::max(1.0f, hj::g_rules.gun_time * 60.0f), 0.0f, 1.0f);
+  }
+  std::lock_guard<std::mutex> lock(hj::g_hud_mutex);
+  if (HijackLog() && hud.text != hj::g_hud.text) REXLOG_INFO("[hijack] HUD: \"{}\"", hud.text);  // TEMP_HIJACK
+  hj::g_hud = hud;
+}
+
+// The beams hum, on every PC, as the Charge Dart's coils do (PdDartCoilSounds).
+void HijackHum(PPCContext& ctx, uint8_t* base) {
+  namespace pl = pd::player;
+  static uint32_t handles = 0;
+  if (!handles) {
+    handles = rex::system::kernel_state()->memory()->SystemHeapAlloc(16 * 4);
+    if (!handles) return;
+    std::memset(base + handles, 0, 16 * 4);
+  }
+  for (int n = 0; n < 16; ++n) {
+    const uint32_t handle = handles + uint32_t(n) * 4, sound = pl::LoadU32(base, handle);
+    const std::string who = PdGeminiName(base, n);
+    const bool on = PdPhantomAlive(base, n) && pd::hijack::g_beams.count(who) != 0;
+    if (on == (sound != 0)) continue;
+    const PPCContext saved = ctx;
+    ctx.r1.u64 = saved.r1.u32 - 0x400;
+    if (on) {
+      ctx.r3.u64 = pl::LoadU32(base, pd::dart::kSoundSystem);
+      ctx.r4.u64 = pd::dart::kSoundCoil;
+      ctx.r5.u64 = handle;
+      ctx.r6.u64 = pd::chr::PropOfChr(base, PdGeminiChr(base, who)) + pl::kPropPos;
+      ctx.r7.u64 = pl::LoadU32(base, pl::kGVars + 1196);
+      sub_82242028(ctx, base);  // snd_start
+    } else {
+      ctx.r3.u64 = sound;
+      sub_8224E3B8(ctx, base);  // is it still playing?
+      if (ctx.r3.u32 != 0) {
+        ctx.r3.u64 = sound;
+        sub_8224E310(ctx, base);  // stop it
+      }
+    }
+    ctx = saved;
+  }
+}
+
+// Every mine and sentry that lies somewhere: fn(prop, obj, device).
+template <typename Fn>
+void HijackForEachObject(const uint8_t* base, Fn fn) {
+  namespace hj = pd::hijack;
+  namespace pl = pd::player;
+  const auto look = [&](uint32_t prop, uint32_t obj) {
+    if (!obj || !hj::Live(base, obj, prop) || pl::LoadU32(base, prop + hj::kPropSyncId) == 0xFFFFFFFFu) return;
+    const uint8_t type = base[obj + hj::kObjType];
+    if (type == hj::kTypeWeapon && hj::IsMine(base[obj + hj::kObjWeaponNum]) && pl::LoadS16(base, obj + hj::kObjTimer240) != -1) fn(prop, obj, hj::Device::kMine);
+    if (type == hj::kTypeAutogun && (pl::LoadU32(base, obj + hj::kObjFlags) & pd::drone::kFlagThrownLaptop)) fn(prop, obj, hj::Device::kSentry);
+  };
+  uint32_t prop = pl::LoadU32(base, pd::drone::kPropList);
+  for (int i = 0; prop && i < 4000; ++i) {
+    const uint32_t next = pl::LoadU32(base, prop + pd::drone::kPropNext);
+    const uint8_t type = base[prop];  // 1: an object, 2: a door, 4: a weapon, 3 and 6: fighters
+    if (type == 1 || type == 4) look(prop, pl::LoadU32(base, prop + hj::kPropObj));
+    if (type == 1 || type == 2) {     // what stuck to an object or a door hangs on it, not in the list
+      uint32_t child = pl::LoadU32(base, prop + hj::kPropChild);
+      for (int k = 0; child && k < 64; ++k) {
+        const uint32_t after = pl::LoadU32(base, child + pd::drone::kPropNext);
+        if (base[child] == 1 || base[child] == 4) look(child, pl::LoadU32(base, child + hj::kPropObj));
+        child = after;
+      }
+    }
+    prop = next;
+  }
+}
+uint32_t HijackObjectById(const uint8_t* base, uint32_t id) {
+  uint32_t found = 0;
+  HijackForEachObject(base, [&](uint32_t prop, uint32_t obj, pd::hijack::Device) {
+    if (pd::player::LoadU32(base, prop + pd::hijack::kPropSyncId) == id) found = obj;
+  });
+  return found;
+}
+std::string HijackOwnerOf(const uint8_t* base, uint32_t obj) {
+  return PdGeminiName(base, pd::chr::MpNumberOfChrIndex(base, int(pd::player::LoadU32(base, obj + pd::hijack::kObjHidden) >> 28)));
+}
+rico::Vec HijackPlace(const uint8_t* base, uint32_t prop) { return RicoLoadVec(base, prop + pd::player::kPropPos); }
+rico::Vec HijackRow(const uint8_t* base, uint32_t obj, uint32_t row) {  // an axis of the object, one long
+  return pd::shredder::Unit(RicoLoadVec(base, obj + pd::hijack::kObjRealRot + row * 12));
+}
+uint8_t HijackSentryWeapon(const uint8_t* base, uint32_t obj) { return pd::drone::IsDrone(base, obj) ? pd::hijack::kDrone : pd::hijack::kLaptop; }
+
+void HijackSend(PPCContext& ctx, uint8_t* base, pd::hijack::Message m) {
+  namespace hj = pd::hijack;
+  m.from = PdGeminiName(base, 0);
+  m.number = hj::g_next_message++;
+  const std::vector<uint8_t> data = hj::Encode(m);
+  pd::netmsg::Send(ctx, base, hj::kChannel, data.data(), data.size());
+  hj::g_inbox.push_back(m);
+}
+
+// What `thief` aims at from `eye` along `dir`: the nearest to that line, if nothing is in between. `snatch`: a
+// gun, a mine or a sentry (one's own too, to move it); otherwise any enemy device, and any enemy with a gun.
+// (`seek`: a simulant looks for a device anywhere ahead of it.)
+pd::hijack::Target HijackAim(PPCContext& ctx, uint8_t* base, const std::string& thief, rico::Vec eye, rico::Vec dir, bool snatch, bool seek = false) {
+  namespace hj = pd::hijack;
+  namespace pl = pd::player;
+  const float range = float(snatch ? hj::g_rules.pull_range : hj::g_rules.range);
+  const uint32_t chr = PdGeminiChr(base, thief), scratch = ctx.r1.u32 - 0x400;
+  if (!chr) return {};
+  const float wide = REXCVAR_GET(pd_temp_hijack_wide) ? 1.0e6f : 0.0f;  // TEMP_HIJACK
+  std::vector<std::pair<float, hj::Target>> found;  // how far off the line, for its distance
+  const auto enemy = [&](const std::string& owner) {
+    const uint32_t other = PdGeminiChr(base, owner);
+    return other && owner != thief && SimsEnemies(ctx, base, scratch, chr, other);
+  };
+  const auto device = [&](hj::Device what, const std::string& owner, uint32_t id, uint8_t weapon, rico::Vec at) {
+    const rico::Vec way = at - eye;
+    const float along = rico::Dot(way, dir), off = rico::Length(way - dir * along);
+    if (along < 1.0f || along > range || off > 35.0f + along * (seek ? 0.8f : 0.06f) + wide) return;
+    if (!enemy(owner) && !(snatch && owner == thief)) return;
+    found.push_back({off / along, {what, owner, id, weapon, at}});
+  };
+  HijackForEachObject(base, [&](uint32_t prop, uint32_t obj, hj::Device what) {
+    if (pl::LoadU32(base, obj + hj::kObjHidden) & hj::kHiddenFlying) return;
+    const bool mine = what == hj::Device::kMine;
+    const rico::Vec at = HijackPlace(base, prop) + HijackRow(base, obj, 1) * (mine ? 8.0f : 25.0f);  // off its surface
+    device(what, HijackOwnerOf(base, obj), pl::LoadU32(base, prop + hj::kPropSyncId), mine ? base[obj + hj::kObjWeaponNum] : HijackSentryWeapon(base, obj), at);
+  });
+  if (!snatch) {
+    for (const pd::pulsar::Orb& o : pd::pulsar::g_orbs) device(hj::Device::kOrb, o.owner, o.id, pd::pulsar::kWeapon, o.at);
+    for (const pd::fence::Node& n : pd::fence::g_nodes) {
+      if (n.stuck() && !n.discharges) device(hj::Device::kNode, n.owner, n.id, pd::fence::kWeapon, {(n.at.x + n.foot.x) * 0.5f, (n.at.y + n.foot.y) * 0.5f, (n.at.z + n.foot.z) * 0.5f});
+    }
+    for (const pd::gas::Mine& m : pd::gas::g_mines) {
+      if (m.stuck && m.lit60 < 0.0f) device(hj::Device::kGas, m.owner, m.id, pd::gas::kWeapon, m.at + m.normal * 8.0f);
+    }
+  }
+  for (int n = 0; n < 16 && !seek; ++n) {
+    const std::string who = PdGeminiName(base, n);
+    rico::Vec feet, head;
+    if (who.empty() || who == thief || !PsgBody(base, n, &feet, &head) || !enemy(who)) continue;
+    const uint8_t weapon = HijackHeld(base, n);
+    if (snatch ? !hj::CanSnatch(weapon) : weapon <= 1) continue;  // (any gun jams, this one too)
+    float t = 0.0f;
+    const float off = std::sqrt(rico::SegmentDistance2(eye, eye + dir * range, feet, head, &t));
+    pl::Vec chest;
+    if (!PdGeminiChest(base, who, &chest)) continue;
+    const rico::Vec at{chest.x, chest.y, chest.z};
+    const float away = rico::Length(at - eye);
+    if (away > range || rico::Dot(at - eye, dir) <= 0.0f || off > 40.0f + away * 0.03f + wide) continue;
+    found.push_back({off / std::max(1.0f, away), {hj::Device::kGun, who, 0, weapon, at}});
+  }
+  std::sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+  for (const auto& [off, target] : found) {
+    // The line stops a little before the target: a mine lies in its wall.
+    const rico::Vec way = target.at - eye;
+    const float away = rico::Length(way);
+    const rico::Vec near_it = eye + way * (std::max(0.0f, away - 12.0f) / std::max(1.0f, away));
+    if (PdDroneSees(ctx, base, {eye.x, eye.y, eye.z}, {near_it.x, near_it.y, near_it.z})) return target;
+  }
+  return {};
+}
+
+// ---- Objects of the game: a device changes sides, a mine is thrown, a gun hovers ----
+
+// Guest memory for the calls below, 128 bytes.
+uint32_t HijackBlock() {
+  static uint32_t block = 0;
+  if (!block) block = rex::system::kernel_state()->memory()->SystemHeapAlloc(128);
+  return block;
+}
+
+// `obj` belongs to `owner` now, on this PC: the real one here if this PC runs them, else a copy.
+void HijackGive(uint8_t* base, uint32_t obj, const std::string& owner) {
+  namespace hj = pd::hijack;
+  namespace pl = pd::player;
+  const int n = PdGeminiNumber(base, owner), index = pd::chr::ChrIndexOfMpNumber(base, n);
+  if (index < 0) return;
+  pl::StoreU32(base, obj + hj::kObjHidden, (pl::LoadU32(base, obj + hj::kObjHidden) & 0x0FFFFFFF) | uint32_t(index & 0xF) << 28);
+  base[obj + hj::kObjCopy] = uint8_t((base[obj + hj::kObjCopy] & 0x7F) | (PdGeminiRuns(base, owner) ? 0 : 0x80));
+}
+void HijackFuse(uint8_t* base, uint32_t obj, float seconds) {
+  pd::hijack::ForgetProximity(base, obj);
+  pd::player::StoreS16(base, obj + pd::hijack::kObjTimer240, int16_t(std::clamp(int(seconds * 240.0f), 4, 32000)));
+}
+void HijackMarkTurned(uint8_t* base, uint32_t obj, const std::string& owner, float wait60) {
+  namespace hj = pd::hijack;
+  const uint32_t prop = pd::player::LoadU32(base, obj + hj::kObjProp);
+  std::erase_if(hj::g_turned, [&](const hj::Turned& t) { return t.obj == obj; });
+  hj::g_turned.push_back({obj, prop, owner, wait60});
+}
+// The Swap Mine's own list lets go of a mine without telling anybody that it is gone.
+void HijackLeaveSwapList(uint32_t obj) {
+  std::erase_if(pd::swap::g_mines, [&](const pd::swap::Mine& m) { return m.obj == obj; });
+}
+
+// A device changes sides where it is, on every PC.
+void HijackTurn(PPCContext& ctx, uint8_t* base, const pd::hijack::Message& m) {
+  namespace hj = pd::hijack;
+  namespace pl = pd::player;
+  const hj::Target& t = m.target;
+  bool done = false;
+  rico::Vec at = t.at;
+  if (t.device == hj::Device::kMine) {
+    if (const uint32_t obj = HijackObjectById(base, t.id)) {
+      HijackLeaveSwapList(obj);
+      HijackGive(base, obj, m.owner);
+      base[obj + hj::kObjWeaponNum] = hj::kProximityMine;
+      base[obj + hj::kObjFunction] = 0;
+      HijackFuse(base, obj, hj::g_rules.mine_arms);
+      HijackMarkTurned(base, obj, m.owner, 0.0f);
+      at = HijackPlace(base, pl::LoadU32(base, obj + hj::kObjProp));
+      done = true;
+    }
+  } else if (t.device == hj::Device::kSentry) {
+    if (const uint32_t obj = HijackObjectById(base, t.id)) {
+      if (pd::drone::IsDrone(base, obj)) PdDroneFreeCopy(ctx, base, m.owner, "its owner turned another one");
+      HijackGive(base, obj, m.owner);
+      pl::StoreU32(base, obj + hj::kGunTarget, 0);
+      base[obj + hj::kGunTeams] = 0;  // it shoots at nobody, until HijackTurnedTick
+      if (PdGeminiRuns(base, m.owner)) base[obj + hj::kGunAmmo] = uint8_t(std::clamp<int>(m.rounds, 0, 255));
+      HijackMarkTurned(base, obj, m.owner, hj::g_rules.sentry_wait * 60.0f);
+      at = HijackPlace(base, pl::LoadU32(base, obj + hj::kObjProp));
+      done = true;
+    }
+  } else if (t.device == hj::Device::kOrb) {
+    if (pd::pulsar::Orb* o = pd::pulsar::Find(t.owner, uint16_t(t.id))) {
+      o->owner = m.owner;
+      o->id = uint16_t(m.id);  // a number of the thief's
+      o->triggered60 = -1;
+      at = o->at;
+      done = true;
+    }
+  } else if (t.device == hj::Device::kNode) {
+    for (pd::fence::Node& n : pd::fence::g_nodes) {
+      if (n.owner != t.owner || n.id != t.id) continue;
+      n.owner = m.owner, n.id = uint16_t(m.id);
+      done = true;
+    }
+  } else if (t.device == hj::Device::kGas) {
+    for (pd::gas::Mine& g : pd::gas::g_mines) {
+      if (g.owner != t.owner || g.id != t.id) continue;
+      g.owner = m.owner, g.id = uint16_t(m.id);
+      done = true;
+    }
+  }
+  if (HijackLog()) REXLOG_INFO("[hijack] {} turns {}'s device {} (id {:08X}) at {:.0f} {:.0f} {:.0f}: {}", m.owner, t.owner, int(t.device), t.id, at.x, at.y, at.z, done ? "done" : "not here");
+  if (!done) return;
+  hj::g_flashes.push_back({at, 45.0f, 0.0f});
+  PdPlaySoundAt(ctx, base, pd::gemini::kSoundMark, {at.x, at.y, at.z});
+}
+
+// Taken into the claw: it is no longer where it was, on every PC.
+void HijackRemove(PPCContext& ctx, uint8_t* base, uint32_t obj) {
+  namespace hj = pd::hijack;
+  HijackLeaveSwapList(obj);
+  std::erase_if(hj::g_turned, [&](const hj::Turned& t) { return t.obj == obj; });
+  if (base[obj + hj::kObjType] == hj::kTypeAutogun) {
+    PdDroneFreeObj(ctx, base, obj);
+    return;
+  }
+  hj::ForgetProximity(base, obj);
+  XbowDeleteBolt(base, obj);
+}
+
+// `weapon` thrown by `owner` without anybody holding it: what a PC does when another one throws
+// (sub_82170F28: place, direction, speed, thrower's number, weapon, function, sync id). Its owner's PC makes it the real one.
+uint32_t HijackThrow(PPCContext& ctx, uint8_t* base, const pd::hijack::Message& m) {
+  namespace hj = pd::hijack;
+  namespace pl = pd::player;
+  const int n = PdGeminiNumber(base, m.owner);
+  const uint32_t block = HijackBlock();
+  if (n < 0 || !block) return 0;
+  RicoStoreVec(base, block, m.a);
+  RicoStoreVec(base, block + 16, pd::shredder::Unit(m.b));
+  RicoStoreVec(base, block + 32, m.b);
+  const PPCContext saved = ctx;  // the real context: the maker is one our own hooks look at
+  ctx.r1.u64 = saved.r1.u32 - 0x600;
+  ctx.r3.u64 = block;
+  ctx.r4.u64 = block + 16;
+  ctx.r5.u64 = block + 32;
+  ctx.r6.u64 = uint32_t(pd::chr::ChrIndexOfMpNumber(base, n));
+  ctx.r7.u64 = m.target.weapon;
+  ctx.r8.u64 = m.function;
+  ctx.r9.u64 = m.id;
+  sub_82170F28(ctx, base);
+  ctx = saved;
+  uint32_t found = 0;
+  uint32_t prop = pl::LoadU32(base, pd::drone::kPropList);
+  for (int i = 0; prop && i < 4000 && !found; ++i, prop = pl::LoadU32(base, prop + pd::drone::kPropNext)) {
+    if ((base[prop] == 1 || base[prop] == 4) && pl::LoadU32(base, prop + hj::kPropSyncId) == m.id) found = pl::LoadU32(base, prop + hj::kPropObj);
+  }
+  if (!found) return 0;
+  HijackGive(base, found, m.owner);
+  if (base[found + hj::kObjType] == hj::kTypeAutogun) {
+    base[found + hj::kGunAmmo] = uint8_t(std::clamp<int>(m.rounds, 0, 255));
+  } else if (hj::IsMine(m.target.weapon)) {
+    HijackFuse(base, found, hj::g_rules.mine_arms);
+    HijackMarkTurned(base, found, m.owner, 0.0f);
+  } else if (m.target.weapon != hj::kKnife) {
+    pl::StoreS16(base, found + hj::kObjTimer240, 480);  // a grenade: 2 seconds
+  }
+  return found;
+}
+
+// The picture of a hovering gun: a weapon object of the game that nobody holds (sub_8221E980: model number, gset,
+// chr), put into the level as the maker of thrown things does, but without a flight.
+void HijackMakeGun(PPCContext& ctx, uint8_t* base, pd::hijack::Gun& g) {
+  namespace hj = pd::hijack;
+  namespace pl = pd::player;
+  const uint32_t chr = PdGeminiChr(base, g.owner), block = HijackBlock();
+  g.obj = g.prop = 0;
+  if (!chr || !block) return;
+  PPCContext call = ctx;
+  call.r1.u64 = ctx.r1.u32 - 0x600;
+  call.r3.u64 = g.weapon;
+  sub_821F4C68(call, base);  // the model others see in a hand
+  const int model = call.r3.s32;
+  if (model < 0) return;
+  std::memset(base + block, 0, 16);
+  base[block] = g.weapon;
+  call.r3.u64 = uint32_t(model);
+  call.r4.u64 = block;
+  call.r5.u64 = chr;
+  sub_8221E980(call, base);
+  const uint32_t obj = call.r3.u32, prop = obj ? pl::LoadU32(base, obj + hj::kObjProp) : 0;
+  if (!prop) return;
+  pl::StoreU32(base, obj + hj::kObjFlags, pl::LoadU32(base, obj + hj::kObjFlags) | hj::kFlagUncollectable);
+  pl::StoreS16(base, obj + hj::kObjTimer240, -1);
+  call.r3.u64 = prop;
+  sub_821F7708(call, base);  // into the list of props,
+  call.r3.u64 = prop;
+  sub_821F7518(call, base);  // and shown
+  const rico::Vec at = hj::GunAt(g);
+  const RicoScratch s(ctx);
+  const uint32_t rooms = RicoSafeRooms(base, s, RicoRoomsAt(ctx, base, s, at));
+  for (uint32_t i = 0; i < 8; ++i) pl::StoreS16(base, block + 96 + i * 2, pl::LoadS16(base, rooms + i * 2));
+  pl::StoreS16(base, block + 112, -1);
+  RicoStoreVec(base, block, at);
+  std::memset(base + block + 16, 0, 64);
+  for (uint32_t i = 0; i < 4; ++i) pl::StoreF32(base, block + 16 + i * 20, 1.0f);
+  call.r1.u64 = s.Stack() - 0x200;
+  call.r3.u64 = obj;
+  call.r4.u64 = block;
+  call.r5.u64 = block + 16;
+  call.r6.u64 = block + 96;
+  sub_82212470(call, base);  // obj_place(obj, position, rotation, rooms)
+  g.obj = obj;
+  g.prop = prop;
+  if (HijackLog()) REXLOG_INFO("[hijack] {}'s hovering gun {}: weapon {:02X}, model {:03X}, object {:08X}, room {}", g.owner, g.id, g.weapon, model, obj, pl::LoadS16(base, block + 96));
+}
+
+// The hovering gun's object follows it: where it is, its muzzle (the model's -x) to where it aims.
+void HijackPoseGun(PPCContext& ctx, uint8_t* base, pd::hijack::Gun& g) {
+  namespace hj = pd::hijack;
+  namespace pl = pd::player;
+  if (g.obj && (!hj::Live(base, g.obj, g.prop) || base[g.obj + hj::kObjWeaponNum] != g.weapon || !(pl::LoadU32(base, g.obj + hj::kObjFlags) & hj::kFlagUncollectable))) {
+    if (HijackLog()) REXLOG_INFO("[hijack] {}'s hovering gun {}: its object {:08X} was taken away", g.owner, g.id, g.obj);
+    g.obj = 0;
+  }
+  if (!g.obj && int(g.age60) % 30 == 0) HijackMakeGun(ctx, base, g);
+  if (!g.obj) return;
+  const uint32_t model = pl::LoadU32(base, g.obj + hj::kObjModel);
+  const float scale = (model ? pl::LoadF32(base, model + hj::kModelScale) : 1.0f) * 1.25f;
+  const float c = std::cos(g.pitch);
+  const rico::Vec ahead{std::sin(g.yaw) * c, std::sin(g.pitch), std::cos(g.yaw) * c};
+  const rico::Vec x = ahead * -1.0f, y = pd::shredder::Unit(pd::shredder::Cross(rico::Vec{0.0f, 1.0f, 0.0f}, x)), z = pd::shredder::Cross(x, y);
+  int r = 0;
+  for (const rico::Vec& row : {x, y, z}) RicoStoreVec(base, g.obj + hj::kObjRealRot + uint32_t(r++) * 12, row * scale);
+  const rico::Vec at = hj::GunAt(g) - ahead * (g.kick60 * 1.5f);
+  PdDronePlace(ctx, base, g.prop, g.obj, {at.x, at.y, at.z});
+}
+void HijackDropGun(PPCContext& ctx, uint8_t* base, const std::string& owner) {
+  namespace hj = pd::hijack;
+  for (const hj::Gun& g : hj::g_guns) {
+    if (g.owner == owner && g.obj && hj::Live(base, g.obj, g.prop)) PdDroneFreeObj(ctx, base, g.obj);
+  }
+  std::erase_if(hj::g_guns, [&](const hj::Gun& g) { return g.owner == owner; });
+}
+
+// ---- Taking a gun out of a hand (the PC that runs its holder) ----
+
+// True: it is done with, one way or the other.
+bool HijackTakeGun(PPCContext& ctx, uint8_t* base, const pd::hijack::Message& ask) {
+  namespace hj = pd::hijack;
+  namespace pl = pd::player;
+  const std::string& who = ask.target.owner;
+  const int n = PdGeminiNumber(base, who);
+  if (!PdPhantomAlive(base, n)) return true;
+  const uint8_t weapon = HijackHeld(base, n);
+  if (weapon != ask.target.weapon || !hj::CanSnatch(weapon)) return true;  // it is another one by now
+  hj::Message m = ask;
+  m.kind = hj::kTaken;
+  if (n == 0) {
+    const uint32_t me = pl::Player(base, 0), hand = me + pd::custom::kPlayerHands;
+    constexpr uint32_t kSwitchTo = 5546;  // s8 the weapon being changed to, -1 = none
+    if (base[me + kSwitchTo] != 0xFF) return false;
+    m.rounds = uint16_t(std::clamp(int32_t(pl::LoadU32(base, hand + pd::psg::kHandLoadedAmmo)), 0, 9999));
+    PPCContext call = ctx;
+    call.r1.u64 = ctx.r1.u32 - 0x600;
+    call.r3.u64 = pd::chr::PropOfChr(base, PdGeminiChr(base, ask.owner));
+    call.r4.u64 = 1;
+    sub_8217FED0(call, base);  // bgun_disarm(attacker prop, 1 = take it away without dropping it)
+  } else {
+    const uint32_t chr = PdGeminiChr(base, who), aibot = pd::chr::AibotOf(base, chr);
+    if (!chr || !aibot) return true;
+    m.rounds = uint16_t(std::clamp(int32_t(pl::LoadU32(base, aibot + pd::chr::kAibotLoadedAmmo)), 0, 9999));
+    for (const uint32_t slot : {368u, 372u}) {  // the guns in its hands: props
+      const uint32_t prop = pl::LoadU32(base, chr + slot), obj = prop ? pl::LoadU32(base, prop + hj::kPropObj) : 0;
+      if (obj) pl::StoreU32(base, obj + hj::kObjHidden, pl::LoadU32(base, obj + hj::kObjHidden) | hj::kHiddenDeleting);
+      pl::StoreU32(base, chr + slot, 0);
+    }
+    PPCContext call = ctx;
+    call.r1.u64 = ctx.r1.u32 - 0x600;
+    call.r3.u64 = chr;
+    call.r4.u64 = weapon;
+    sub_820CAF98(call, base);  // out of its inventory
+    call.r3.u64 = chr;
+    call.r4.u64 = 1;
+    call.r5.u64 = 0;
+    sub_820CBC58(call, base);  // fists
+    for (const uint32_t i : {0u, 4u}) pl::StoreU32(base, aibot + pd::chr::kAibotLoadedAmmo + i, 0);
+  }
+  HijackSend(ctx, base, m);
+  return true;
+}
+
+// ---- One message, on every PC (the sender handles its own too) ----
+void HijackHandle(PPCContext& ctx, uint8_t* base, const pd::hijack::Message& m) {
+  namespace hj = pd::hijack;
+  namespace pl = pd::player;
+  if (!hj::g_seen.insert({m.from, m.number}).second) return;  // it came twice
+  const bool ours = PdGeminiNumber(base, m.owner) == 0;
+  if (HijackLog() && m.kind != hj::kFire && m.kind != hj::kBeam) {
+    static const char* const kNames[] = {"", "shot", "ask", "taken", "jam", "beam", "launch", "rest", "fire", "hurt", "end"};
+    REXLOG_INFO("[hijack] message {} of {}: device {} of {} (id {:08X}, weapon {:02X}), snatch {}, id {:08X}, rounds {}, {:.1f}; {:.0f} {:.0f} {:.0f} / {:.1f} {:.1f} {:.1f}",
+                kNames[m.kind], m.owner, int(m.target.device), m.target.owner, m.target.id, m.target.weapon, m.snatch, m.id, m.rounds, m.amount, m.a.x, m.a.y, m.a.z, m.b.x, m.b.y, m.b.z);
+  }
+  if (m.kind == hj::kShot) {
+    hj::g_lines.push_back({m.a, m.b, m.owner, true, uint32_t(m.number) * 7919u + 1u, 0.0f});
+    PdPlaySoundAt(ctx, base, pd::gemini::kSoundEcho, {m.a.x, m.a.y, m.a.z});
+  } else if (m.kind == hj::kAsk) {
+    if (!PdGeminiRuns(base, m.target.owner)) return;
+    if (m.target.device == hj::Device::kGun) {
+      hj::g_taking.push_back({m, 45.0f});
+      return;
+    }
+    hj::Message yes = m;
+    yes.kind = hj::kTaken;
+    const auto listed = [&](const auto& list) {
+      return std::any_of(list.begin(), list.end(), [&](const auto& x) { return x.owner == m.target.owner && x.id == m.target.id; });
+    };
+    if (m.target.device == hj::Device::kOrb ? !listed(pd::pulsar::g_orbs) : m.target.device == hj::Device::kNode ? !listed(pd::fence::g_nodes)
+        : m.target.device == hj::Device::kGas && !listed(pd::gas::g_mines)) return;
+    if (m.target.device == hj::Device::kMine || m.target.device == hj::Device::kSentry) {
+      const uint32_t obj = HijackObjectById(base, m.target.id);
+      if (!obj || HijackOwnerOf(base, obj) != m.target.owner) return;
+      if (m.target.device == hj::Device::kMine && pl::LoadS16(base, obj + hj::kObjTimer240) == 0) return;  // it is going off
+      if (m.target.device == hj::Device::kSentry) yes.rounds = base[obj + hj::kGunAmmo];
+    }
+    HijackSend(ctx, base, yes);
+  } else if (m.kind == hj::kTaken) {
+    const std::string thing = HijackThingName(ctx, base, m.target.device, m.target.weapon);
+    if (PdGeminiNumber(base, m.target.owner) == 0) hj::Note(fmt::format("{} {} YOUR {}", m.owner, m.snatch ? "TOOK" : "TURNED", thing));
+    else if (ours && !m.snatch) hj::Note(thing + " TURNED");
+    if (!m.snatch) {
+      HijackTurn(ctx, base, m);
+      return;
+    }
+    if (m.target.device != hj::Device::kGun) {
+      if (const uint32_t obj = HijackObjectById(base, m.target.id)) HijackRemove(ctx, base, obj);
+    }
+    hj::Catch c{m.target.device, m.target.weapon, 0, m.rounds};
+    // From a hand: what is thrown is launched as what it becomes.
+    if (c.device == hj::Device::kGun && hj::IsMine(c.weapon)) c.device = hj::Device::kMine;
+    if (c.device == hj::Device::kGun && c.weapon == hj::kDrone) c.device = hj::Device::kSentry;
+    hj::g_catches[m.owner] = c;
+    hj::g_beams.erase(m.owner);
+    hj::g_flashes.push_back({m.target.at, 45.0f, 0.0f});
+    PdGeminiSoundAt(ctx, base, pd::gemini::kSoundBind, m.owner);
+    if (!ours) return;
+    hj::g_pull = {};
+    hj::g_trigger.blocked = true;
+    const uint32_t clip = pl::Player(base, 0) + pd::custom::kPlayerHands + pd::psg::kHandLoadedAmmo;
+    if (HijackHeld(base, 0) == hj::kWeapon) pl::StoreU32(base, clip, uint32_t(std::max(0, int32_t(pl::LoadU32(base, clip)) - 1)));
+  } else if (m.kind == hj::kJam) {
+    hj::Jam& jam = hj::g_jams[m.target.owner];
+    jam.left60 = hj::g_rules.jam * 60.0f;
+    hj::g_flashes.push_back({m.b, 35.0f, 0.0f});
+    PdGeminiSoundAt(ctx, base, pd::gemini::kSoundShock, m.target.owner);
+  } else if (m.kind == hj::kBeam) {
+    if (m.target.device == hj::Device::kNone) {
+      hj::g_beams.erase(m.owner);
+    } else {
+      hj::Beam& b = hj::g_beams[m.owner];
+      if (!(b.on == m.target)) b.age60 = 0.0f;
+      b.on = m.target;
+      b.heard60 = 0.0f;
+    }
+  } else if (m.kind == hj::kLaunch) {
+    hj::g_catches.erase(m.owner);
+    hj::g_flashes.push_back({m.a, 30.0f, 0.0f});
+    PdPlaySoundAt(ctx, base, pd::gemini::kSoundSnap, {m.a.x, m.a.y, m.a.z});
+    if (m.target.device == hj::Device::kGun && !hj::IsThrown(m.target.weapon)) {
+      HijackDropGun(ctx, base, m.owner);
+      hj::Gun g;
+      g.owner = m.owner;
+      g.id = uint16_t(m.id);
+      g.weapon = m.target.weapon;
+      g.from = m.a;
+      g.to = m.b;
+      const rico::Vec way = m.b - m.a;
+      g.yaw = std::atan2(way.x, way.z);
+      g.rounds = std::max<int>(m.rounds, hj::kLeastRounds);
+      g.health = hj::g_rules.gun_health;
+      hj::g_guns.push_back(g);
+      return;
+    }
+    const uint32_t obj = HijackThrow(ctx, base, m);
+    if (HijackLog()) REXLOG_INFO("[hijack] launched: object {:08X}", obj);
+    if (obj && ours && m.target.weapon != hj::kDrone) hj::g_flying.push_back({obj, pl::LoadU32(base, obj + hj::kObjProp), m.id, m.a, 0, 0.0f});
+  } else if (m.kind == hj::kRest) {
+    const uint32_t obj = ours ? 0 : HijackObjectById(base, m.id);
+    if (!obj) return;
+    const uint32_t prop = pl::LoadU32(base, obj + hj::kObjProp);
+    if (const uint32_t flight = pl::LoadU32(base, obj + pd::drone::kObjProjectile)) {
+      if (pl::LoadU32(base, obj + hj::kObjHidden) & hj::kHiddenFlying) {  // it ends here (as a drone's: PdDroneBrainTick)
+        pl::StoreU32(base, flight, pl::LoadU32(base, flight) | 0x80000000u);
+        pl::StoreU32(base, obj + pd::drone::kObjProjectile, 0);
+        pl::StoreU32(base, obj + hj::kObjHidden, pl::LoadU32(base, obj + hj::kObjHidden) & ~hj::kHiddenFlying);
+      }
+    }
+    if (HijackLog()) {
+      const rico::Vec was = HijackPlace(base, prop);
+      REXLOG_INFO("[hijack] {:08X} rests; here it was {:.0f} units away", m.id, rico::Length(was - m.a));
+    }
+    if (base[obj + hj::kObjType] == hj::kTypeWeapon) {  // it lies on its surface as there: `b` = away from the surface
+      const float size = rico::Length(RicoLoadVec(base, obj + hj::kObjRealRot + 12));
+      rico::Vec u, v;
+      pd::shredder::Across(m.b, &u, &v);
+      RicoStoreVec(base, obj + hj::kObjRealRot, u * size);
+      RicoStoreVec(base, obj + hj::kObjRealRot + 12, m.b * size);
+      RicoStoreVec(base, obj + hj::kObjRealRot + 24, pd::shredder::Cross(u, m.b) * size);
+    }
+    if (!pl::LoadU32(base, prop + hj::kPropParent)) PdDronePlace(ctx, base, prop, obj, {m.a.x, m.a.y, m.a.z});  // (stuck to a door here: it stays on it)
+  } else if (m.kind == hj::kFire) {
+    hj::g_lines.push_back({m.a, m.b, m.owner, false, uint32_t(m.number), 0.0f});
+    for (hj::Gun& g : hj::g_guns) {
+      if (g.owner != m.owner || g.id != uint16_t(m.id)) continue;
+      g.kick60 = 6.0f;
+      g.target = m.target.owner;
+      const uint32_t def = pl::LoadU32(base, pd::custom::kWeapons + g.weapon * 4u), func = def ? pl::LoadU32(base, def + pd::drone::kDefPrimary) : 0;
+      if (func && base[func + 3] == 1) PdPlaySoundAt(ctx, base, uint16_t(pl::LoadS16(base, func + pd::drone::kFuncSound)), {m.a.x, m.a.y, m.a.z});
+    }
+    if (!m.snatch || !PdGeminiRuns(base, m.target.owner) || !PdPhantomAlive(base, PdGeminiNumber(base, m.target.owner))) return;
+    if (!PdRiposteStopsMessage(base, m.owner, m.target.owner, m.amount)) PdRiposteHurt(ctx, base, m.target.owner, m.amount, m.owner, hj::kWeapon);
+  } else if (m.kind == hj::kHurt) {
+    for (hj::Gun& g : hj::g_guns) {
+      if (g.owner != m.owner || g.id != uint16_t(m.id)) continue;
+      hj::g_flashes.push_back({hj::GunAt(g), 18.0f, 0.0f});
+      if (PdGeminiRuns(base, g.owner)) g.health -= m.amount;
+    }
+  } else if (m.kind == hj::kEnd) {
+    const bool there = std::any_of(hj::g_guns.begin(), hj::g_guns.end(), [&](const hj::Gun& g) { return g.owner == m.owner && g.id == uint16_t(m.id); });
+    if (!there) return;
+    HijackDropGun(ctx, base, m.owner);
+    hj::g_flashes.push_back({m.a, m.snatch ? 90.0f : 50.0f, 0.0f});
+    PdPlaySoundAt(ctx, base, m.snatch ? pd::gemini::kSoundShock : pd::gemini::kSoundSnap, {m.a.x, m.a.y, m.a.z});
+  }
+}
+
+// ---- The thief's PC: the beam and the launch ----
+
+void HijackTellBeam(PPCContext& ctx, uint8_t* base, const pd::hijack::Target& on) {
+  pd::hijack::Message m;
+  m.kind = pd::hijack::kBeam;
+  m.owner = PdGeminiName(base, 0);
+  m.target = on;
+  HijackSend(ctx, base, m);
+}
+
+void HijackPullTick(PPCContext& ctx, uint8_t* base, float dt60) {
+  namespace hj = pd::hijack;
+  hj::Pull& p = hj::g_pull;
+  const std::string me = PdGeminiName(base, 0);
+  static float told60 = 0.0f;
+  hj::Target aimed;
+  if (hj::g_trigger.beam && PdPhantomAlive(base, 0) && !hj::g_catches.count(me)) {
+    const uint32_t player = pd::player::Player(base, 0);
+    aimed = HijackAim(ctx, base, me, RicoLoadVec(base, player + rico::kPlayerCamera), PdPlayerAim(ctx, base, player), true);
+    if (aimed.device == hj::Device::kGun && PdRiposteStopsMessage(base, me, aimed.owner, 1.0f)) aimed = {};
+  }
+  told60 += dt60;
+  if (!(aimed == p.on)) {
+    const bool was = p.on.device != hj::Device::kNone, is = aimed.device != hj::Device::kNone;
+    p = {aimed, 0.0f, -1.0f};
+    if (was || is) HijackTellBeam(ctx, base, aimed), told60 = 0.0f;
+  } else if (p.on.device != hj::Device::kNone && told60 > 30.0f) {
+    HijackTellBeam(ctx, base, aimed), told60 = 0.0f;
+  }
+  if (p.on.device == hj::Device::kNone) return;
+  p.on.at = aimed.at;
+  p.time60 += dt60;
+  if (p.asked60 >= 0.0f) {
+    p.asked60 += dt60;
+    if (p.asked60 < hj::kAnswer60) return;
+    if (HijackLog()) REXLOG_INFO("[hijack] no answer about {}'s device {}", p.on.owner, int(p.on.device));
+    p = {};
+    hj::g_trigger.blocked = true;
+    HijackTellBeam(ctx, base, {});
+    return;
+  }
+  const float need = p.on.device == hj::Device::kGun ? hj::g_rules.pull_gun : hj::g_rules.pull_device;
+  if (p.time60 < need * 60.0f) return;
+  p.asked60 = 0.0f;
+  hj::Message m;
+  m.kind = hj::kAsk;
+  m.snatch = true;
+  m.owner = me;
+  m.target = p.on;
+  HijackSend(ctx, base, m);
+}
+
+// Turn, from `eye` along `dir`: this PC's player, or a simulant on the host.
+void HijackFireTurn(PPCContext& ctx, uint8_t* base, const std::string& who, rico::Vec eye, rico::Vec dir, bool bot = false) {
+  namespace hj = pd::hijack;
+  hj::Target t = bot ? HijackAim(ctx, base, who, eye, dir, false, true) : hj::Target{};
+  if (t.device == hj::Device::kNone) t = HijackAim(ctx, base, who, eye, dir, false);
+  hj::Message shot;
+  shot.kind = hj::kShot;
+  shot.owner = who;
+  shot.a = eye;
+  if (t.device == hj::Device::kNone) {
+    rico::Vec at, normal;
+    const float reach = float(hj::g_rules.range);
+    shot.b = PulsarWall(ctx, base, eye, eye + dir * reach, &at, &normal) ? at : eye + dir * reach;
+  } else {
+    shot.b = t.at;
+  }
+  HijackSend(ctx, base, shot);
+  if (t.device == hj::Device::kNone) return;
+  hj::Message m;
+  m.kind = t.device == hj::Device::kGun ? hj::kJam : hj::kAsk;
+  m.owner = who;
+  m.target = t;
+  m.b = t.at;
+  m.id = 0x8000u | (hj::g_next_message & 0x7FFFu);  // an orb's, emitter's or gas mine's number as the thief's
+  if (t.device == hj::Device::kGun && PdRiposteStopsMessage(base, who, t.owner, 1.0f)) return;
+  HijackSend(ctx, base, m);
+}
+
+void HijackLaunch(PPCContext& ctx, uint8_t* base) {
+  namespace hj = pd::hijack;
+  namespace pl = pd::player;
+  const std::string me = PdGeminiName(base, 0);
+  const auto held = hj::g_catches.find(me);
+  if (held == hj::g_catches.end() || !PdPhantomAlive(base, 0)) return;
+  const hj::Catch c = held->second;
+  const uint32_t player = pl::Player(base, 0);
+  const rico::Vec eye = RicoLoadVec(base, player + rico::kPlayerCamera), dir = PdPlayerAim(ctx, base, player);
+  const float clear = PdDroneWallDist(ctx, base, {eye.x, eye.y, eye.z}, {dir.x, dir.y, dir.z}, hj::kFlightFar + 60.0f);
+  hj::Message m;
+  m.kind = hj::kLaunch;
+  m.owner = me;
+  m.rounds = uint16_t(std::clamp(c.rounds, 0, 9999));
+  m.target.device = c.device;
+  m.target.weapon = c.weapon;
+  m.a = eye + dir * std::clamp(clear - 20.0f, 0.0f, 40.0f);
+  if (c.device == hj::Device::kGun && !hj::IsThrown(c.weapon)) {
+    m.id = hj::g_next_message;
+    m.b = eye + dir * std::max(0.0f, clear - 60.0f);
+  } else {
+    if (hj::IsMine(c.weapon)) m.target.weapon = hj::kProximityMine;
+    if (c.weapon == hj::kKnife || c.weapon == hj::kLaptop) m.function = 1;  // the function that throws it
+    m.b = dir * (float(hj::g_rules.speed) / 60.0f);
+    PPCContext call = ctx;
+    call.r1.u64 = ctx.r1.u32 - 0x600;
+    call.r3.u64 = pl::LoadU32(base, 0x826646D4);  // the game's network object:
+    sub_82283F98(call, base);                     // a new id, which all copies of a thrown thing share
+    m.id = call.r3.u32;
+  }
+  HijackSend(ctx, base, m);
+}
+
+// The hovering guns: they fly to their place and look for enemies there. Their owner's PC decides.
+void HijackGunsTick(PPCContext& ctx, uint8_t* base, float dt60) {
+  namespace hj = pd::hijack;
+  std::vector<std::string> gone;
+  for (hj::Gun& g : hj::g_guns) {
+    g.age60 += dt60;
+    g.kick60 = std::max(0.0f, g.kick60 - dt60);
+    const rico::Vec at = hj::GunAt(g);
+    pd::player::Vec chest;
+    if (!g.target.empty() && PdGeminiChest(base, g.target, &chest)) {
+      const rico::Vec way = rico::Vec{chest.x, chest.y, chest.z} - at;
+      const float turn = 0.12f * dt60;
+      g.yaw += std::clamp(pd::drone::AngleDiff(g.yaw, std::atan2(way.x, way.z)), -turn, turn);
+      g.pitch += std::clamp(std::atan2(way.y, std::hypot(way.x, way.z)) - g.pitch, -turn, turn);
+    } else {
+      g.yaw = std::fmod(g.yaw + 0.02f * dt60 * std::min(1.0f, g.age60 / hj::kFlight60), 6.2831853f);
+      g.pitch *= 0.95f;
+    }
+    HijackPoseGun(ctx, base, g);
+    const bool ours = PdGeminiRuns(base, g.owner);
+    if (PdGeminiNumber(base, g.owner) < 0 || (!ours && g.age60 > hj::g_rules.gun_time * 60.0f + 300.0f)) gone.push_back(g.owner);
+    if (!ours) continue;
+    if (g.age60 > hj::g_rules.gun_time * 60.0f || g.rounds <= 0 || g.health <= 0.0f) {
+      hj::Message m;
+      m.kind = hj::kEnd;
+      m.owner = g.owner;
+      m.id = g.id;
+      m.a = at;
+      m.snatch = g.health <= 0.0f;
+      if (g.wait60 < 1.0e6f) HijackSend(ctx, base, m);
+      g.wait60 = 1.0e7f;  // told once
+      continue;
+    }
+    if (g.age60 < hj::kFlight60) continue;
+    g.wait60 -= dt60;
+    g.look60 -= dt60;
+    const uint32_t me = PdGeminiChr(base, g.owner), scratch = ctx.r1.u32 - 0x400;
+    if (g.look60 <= 0.0f && me) {
+      g.look60 = 10.0f;
+      float best = float(hj::g_rules.gun_range);
+      std::string found;
+      for (int n = 0; n < 16; ++n) {
+        const std::string who = PdGeminiName(base, n);
+        if (who.empty() || who == g.owner || !PdPhantomAlive(base, n) || !PdGeminiChest(base, who, &chest)) continue;
+        const float away = rico::Length(rico::Vec{chest.x, chest.y, chest.z} - at);
+        const uint32_t chr = PdGeminiChr(base, who);
+        if (away >= best || PdDroneCloakHides(base, chr) || !SimsEnemies(ctx, base, scratch, me, chr)) continue;
+        if (!PdDroneSees(ctx, base, {at.x, at.y, at.z}, chest)) continue;
+        best = away;
+        found = who;
+      }
+      if (found != g.target) g.wait60 = std::max(g.wait60, 15.0f);  // it needs a moment to aim
+      g.target = found;
+    }
+    if (g.wait60 > 0.0f || g.target.empty() || !PdGeminiChest(base, g.target, &chest)) continue;
+    const rico::Vec to{chest.x, chest.y, chest.z};
+    const hj::Fire fire = hj::FireOf(base, g.weapon, pd::custom::kWeapons);
+    static std::mt19937 rng(std::random_device{}());
+    const auto chance = [&](float a, float b) { return std::uniform_real_distribution<float>(a, b)(rng); };
+    g.wait60 = fire.every60;
+    --g.rounds;
+    hj::Message m;
+    m.kind = hj::kFire;
+    m.owner = g.owner;
+    m.id = g.id;
+    m.target.device = hj::Device::kGun;
+    m.target.owner = g.target;
+    m.snatch = chance(0.0f, 100.0f) < float(fire.hits);
+    m.amount = fire.damage * float(hj::g_rules.gun_damage) / 100.0f;
+    const rico::Vec way = pd::shredder::Unit(to - at);
+    m.a = at + way * 22.0f;
+    m.b = m.snatch ? to : to + way * 150.0f + rico::Vec{chance(-45.0f, 45.0f), chance(-10.0f, 60.0f), chance(-45.0f, 45.0f)};
+    HijackSend(ctx, base, m);
+    PdGasNoteShot(base, PdGeminiNumber(base, g.owner), {m.a.x, m.a.y, m.a.z}, {m.b.x, m.b.y, m.b.z}, false);
+  }
+  for (const std::string& owner : gone) HijackDropGun(ctx, base, owner);
+
+  // Shots of the fighters this PC runs that hit one.
+  std::vector<hj::Shot> shots;
+  shots.swap(hj::g_shots);
+  for (const hj::Shot& s : shots) {
+    for (const hj::Gun& g : hj::g_guns) {
+      const rico::Vec at = hj::GunAt(g);
+      float along = 0.0f;
+      if (std::sqrt(rico::SegmentDistance2(s.from, s.to, at, at + rico::Vec{0.0f, 0.1f, 0.0f}, &along)) > hj::kGunRadius) continue;
+      const uint32_t me = PdGeminiChr(base, g.owner), other = PdGeminiChr(base, s.by);
+      if (!me || !other || s.by == g.owner || !SimsEnemies(ctx, base, ctx.r1.u32 - 0x400, me, other)) continue;
+      hj::Message m;
+      m.kind = hj::kHurt;
+      m.owner = g.owner;
+      m.id = g.id;
+      m.target.owner = s.by;
+      m.amount = s.damage;
+      HijackSend(ctx, base, m);
+      break;
+    }
+  }
+}
+
+// Devices that changed sides, and launched ones on their way.
+void HijackTurnedTick(PPCContext& ctx, uint8_t* base, float dt60) {
+  namespace hj = pd::hijack;
+  namespace pl = pd::player;
+  std::erase_if(hj::g_turned, [&](const hj::Turned& t) { return !hj::Live(base, t.obj, t.prop); });
+  for (hj::Turned& t : hj::g_turned) {
+    if (t.wait60 <= 0.0f) continue;
+    t.wait60 -= dt60;
+    pl::StoreU32(base, t.obj + hj::kGunTarget, 0);
+    const uint32_t chr = PdGeminiChr(base, t.owner);
+    if (t.wait60 <= 0.0f && chr) base[t.obj + hj::kGunTeams] = uint8_t(~base[chr + hj::kChrTeam]);
+  }
+  for (hj::Flying& f : hj::g_flying) {
+    f.age60 += dt60;
+    if (!hj::Live(base, f.obj, f.prop)) {
+      f.age60 = 1.0e6f;
+      continue;
+    }
+    const rico::Vec at = HijackPlace(base, f.prop);
+    f.still = rico::Length(at - f.last) < 0.5f ? f.still + 1 : 0;
+    f.last = at;
+    if (f.still < 6 || f.age60 < 10.0f) continue;
+    hj::Message m;
+    m.kind = hj::kRest;
+    m.owner = PdGeminiName(base, 0);
+    m.id = f.id;
+    m.a = at;
+    m.b = HijackRow(base, f.obj, 1);
+    HijackSend(ctx, base, m);
+    f.age60 = 1.0e6f;
+  }
+  std::erase_if(hj::g_flying, [](const hj::Flying& f) { return f.age60 > 900.0f; });
+}
+
+void HijackJamsTick(const uint8_t* base, float dt60) {
+  namespace hj = pd::hijack;
+  static std::mt19937 rng(std::random_device{}());
+  const auto chance = [&](float a, float b) { return std::uniform_real_distribution<float>(a, b)(rng); };
+  for (auto& [who, jam] : hj::g_jams) {
+    jam.left60 -= dt60;
+    jam.firing60 -= dt60;
+    jam.next60 -= dt60;
+    if (jam.next60 <= 0.0f) jam.next60 = chance(25.0f, 60.0f), jam.firing60 = chance(4.0f, 12.0f);
+  }
+  std::erase_if(hj::g_jams, [&](const auto& j) { return j.second.left60 <= 0.0f || !PdPhantomAlive(base, PdGeminiNumber(base, j.first)); });
+}
+
+// Is this fighter's gun being pulled at?
+bool HijackPulledAt(const std::string& who) {
+  for (const auto& [thief, beam] : pd::hijack::g_beams) {
+    if (beam.on.device == pd::hijack::Device::kGun && beam.on.owner == who) return true;
+  }
+  return false;
+}
+}  // namespace
+
+void PdHijackOnPacket(const pd::netmsg::Packet& p) {
+  pd::hijack::Message m;
+  if (pd::hijack::Decode(p.data, &m)) pd::hijack::g_inbox.push_back(m);
+}
+
+// The player's trigger again (0x820F4190), before all of our guns' own: a jammed gun doesn't do what it is told,
+// and goes off by itself now and then. What is thrown only jams.
+uint32_t PdHijackJam(uint8_t* base, uint32_t trigger) {
+  namespace hj = pd::hijack;
+  namespace pl = pd::player;
+  const uint32_t player = pl::LoadU32(base, kGVarsCurrentPlayer);
+  if ((hj::g_jams.empty() && hj::g_beams.empty()) || !player || player != pl::Player(base, 0) || GuestU32(base, kGVarsMpRunning) == 0) return trigger;
+  const uint8_t weapon = base[player + pd::custom::kPlayerWeapon];
+  const std::string me = PdGeminiName(base, 0);
+  if (weapon <= 1) return trigger;
+  if (HijackPulledAt(me)) return 0;
+  const auto jam = hj::g_jams.find(me);
+  if (jam == hj::g_jams.end()) return trigger;
+  return jam->second.firing60 > 0.0f && !hj::IsThrown(weapon) ? 1 : 0;
+}
+// A simulant's, on the host (0x820C88A8): it only jams.
+void PdHijackBotFiring(const uint8_t* base, uint32_t chr, uint32_t& firing) {
+  namespace hj = pd::hijack;
+  if (!firing || (hj::g_jams.empty() && hj::g_beams.empty())) return;
+  const std::string who = PdGeminiName(base, PdPhantomNumberOfChr(base, chr));
+  if (hj::g_jams.count(who) || HijackPulledAt(who)) firing = 0;
+}
+
+// A simulant's shot, on the host (PdBotShot): the game has taken its cell. It only knows Turn.
+void PdHijackBotShot(PPCContext& ctx, uint8_t* base, uint32_t chr, const pd::player::Vec& from, const pd::player::Vec& to) {
+  const rico::Vec eye = PulsarVec(from), way = PulsarVec(to) - eye;
+  if (rico::Length(way) > 1.0f) HijackFireTurn(ctx, base, PdGeminiName(base, PdPhantomNumberOfChr(base, chr)), eye, pd::shredder::Unit(way), true);
+}
+
+// Shots of the fighters this PC runs, as PdPulsarNoteShot.
+void PdHijackNoteShot(const uint8_t* base, int n, const pd::player::Vec& from, const pd::player::Vec& to) {
+  namespace hj = pd::hijack;
+  if (n < 0 || hj::g_guns.empty() || hj::g_shots.size() >= 64) return;
+  hj::g_shots.push_back({PulsarVec(from), PulsarVec(to), PdGeminiName(base, n), hj::FireOf(base, HijackHeld(base, n), pd::custom::kWeapons).damage});
+}
+
+namespace {
+// TEMP_HIJACK: the rounds in the gun of a fighter that this PC runs.
+std::string HijackLogClip(const uint8_t* base, int n) {
+  namespace pl = pd::player;
+  if (n == 0) return fmt::format(" ({} rounds, health {:.1f})", int32_t(pl::LoadU32(base, pl::Player(base, 0) + pd::custom::kPlayerHands + pd::psg::kHandLoadedAmmo)), pl::LoadF32(base, pl::Player(base, 0) + pd::gemini::kPlayerHealth) * 8.0f);
+  if (n < 8 || !PdGeminiRuns(base, PdGeminiName(base, n))) return "";
+  const uint32_t aibot = pd::chr::AibotOf(base, PdGeminiChr(base, PdGeminiName(base, n)));
+  return aibot ? fmt::format(" ({} rounds)", int32_t(pl::LoadU32(base, aibot + pd::chr::kAibotLoadedAmmo))) : "";
+}
+// TEMP_HIJACK: once a second, every device here: whose, what, its fuse, whether it is a copy, where.
+void HijackLogState(const uint8_t* base) {
+  namespace hj = pd::hijack;
+  namespace pl = pd::player;
+  static float wait60 = 0.0f;
+  if ((wait60 -= pd::phantom::g_dt60) > 0.0f) return;
+  wait60 = 60.0f;
+  std::string text;
+  HijackForEachObject(base, [&](uint32_t prop, uint32_t obj, hj::Device what) {
+    const rico::Vec at = HijackPlace(base, prop);
+    const bool mine = what == hj::Device::kMine;
+    text += fmt::format(" | {} {:02X} {:08X} of {}{}{} {} {:.0f} {:.0f} {:.0f}", mine ? "mine" : "sentry", mine ? base[obj + hj::kObjWeaponNum] : HijackSentryWeapon(base, obj),
+                        pl::LoadU32(base, prop + hj::kPropSyncId), HijackOwnerOf(base, obj), (base[obj + hj::kObjCopy] & 0x80) ? " copy" : "",
+                        (pl::LoadU32(base, obj + hj::kObjHidden) & hj::kHiddenFlying) ? " flying" : "",
+                        mine ? fmt::format("fuse {}", pl::LoadS16(base, obj + hj::kObjTimer240)) : fmt::format("rounds {} teams {:02X}", base[obj + hj::kGunAmmo], base[obj + hj::kGunTeams]), at.x, at.y, at.z);
+  });
+  for (const hj::Gun& g : hj::g_guns) {
+    const rico::Vec at = hj::GunAt(g);
+    text += fmt::format(" | gun {:02X} of {}, rounds {}, health {:.1f}, at {}, object {:08X}, {:.0f} {:.0f} {:.0f}", g.weapon, g.owner, g.rounds, g.health, g.target, g.obj, at.x, at.y, at.z);
+  }
+  for (const auto& [who, c] : hj::g_catches) text += fmt::format(" | {} holds {:02X} ({} rounds)", who, c.weapon, c.rounds);
+  for (int n = 0; n < 16; ++n) {
+    if (PdPhantomAlive(base, n)) text += fmt::format(" | {} has {:02X}{}{}", PdGeminiName(base, n), HijackHeld(base, n), HijackLogClip(base, n), hj::g_jams.count(PdGeminiName(base, n)) ? " JAMMED" : "");
+  }
+  REXLOG_INFO("[hijack] state{}", text);
+}
+
+// TEMP_HIJACK: pd_temp_hijack_walls: from the eye, every 45 degrees of `tp`'s and `look`'s theta, whenever the player has moved.
+void HijackLogWalls(PPCContext& ctx, uint8_t* base) {
+  static rico::Vec last{};
+  if (!PdPhantomAlive(base, 0)) return;
+  const rico::Vec eye = RicoLoadVec(base, pd::player::Player(base, 0) + rico::kPlayerCamera);
+  if (rico::Length(eye - last) < 60.0f) return;
+  last = eye;
+  std::string text;
+  for (int a = 0; a < 360; a += 45) {
+    const float r = float(a) * 0.0174533f;
+    rico::Vec at, normal;
+    const rico::Vec end = eye + rico::Vec{-std::sin(r), 0.0f, std::cos(r)} * 5000.0f;
+    text += fmt::format(" {}:{:.0f}", a, PulsarWall(ctx, base, eye, end, &at, &normal) ? rico::Length(at - eye) : 5000.0f);
+  }
+  REXLOG_INFO("[hijack] walls from {:.0f} {:.0f} {:.0f}:{}", eye.x, eye.y, eye.z, text);
+}
+
+// TEMP_HIJACK: pd_temp_hijack_catch "21,1": this PC's player holds that, as if snatched out of a hand.
+void HijackTestCatch(const uint8_t* base) {
+  namespace hj = pd::hijack;
+  static std::string last;
+  const std::string text = REXCVAR_GET(pd_temp_hijack_catch);
+  if (text == std::exchange(last, text) || text.empty()) return;
+  unsigned weapon = 0;
+  int rounds = 0;
+  if (std::sscanf(text.c_str(), "%x,%d", &weapon, &rounds) != 2) return;
+  const bool sentry = weapon == hj::kDrone || weapon > 0xFF;  // 10e = a Laptop that stood somewhere
+  const hj::Device what = hj::IsMine(uint8_t(weapon)) ? hj::Device::kMine : sentry ? hj::Device::kSentry : hj::Device::kGun;
+  hj::g_catches[PdGeminiName(base, 0)] = {what, uint8_t(weapon), 0, rounds};
+}
+
+// TEMP_HIJACK: pd_temp_hijack_look.
+void HijackTestLook(uint8_t* base) {
+  namespace hj = pd::hijack;
+  namespace pl = pd::player;
+  const std::string what = REXCVAR_GET(pd_temp_hijack_look);
+  if (what == "off" || !PdPhantomAlive(base, 0)) return;
+  const uint32_t player = pl::Player(base, 0);
+  const rico::Vec eye = RicoLoadVec(base, player + rico::kPlayerCamera);
+  const std::string me = PdGeminiName(base, 0);  // (only what others own)
+  float best = 1.0e9f;
+  rico::Vec at;
+  const auto offer = [&](const char* name, rico::Vec here) {
+    if (what == name && rico::Length(here - eye) < best) best = rico::Length(here - eye), at = here;
+  };
+  HijackForEachObject(base, [&](uint32_t prop, uint32_t obj, hj::Device device) {
+    if (HijackOwnerOf(base, obj) != me) offer(device == hj::Device::kMine ? "mine" : "sentry", HijackPlace(base, prop) + HijackRow(base, obj, 1) * (device == hj::Device::kMine ? 8.0f : 25.0f));
+  });
+  for (int n = 1; n < 16; ++n) {
+    pl::Vec chest;
+    if (PdPhantomAlive(base, n) && PdGeminiChest(base, PdGeminiName(base, n), &chest)) offer(n >= 8 ? "sim" : "foe", {chest.x, chest.y, chest.z});
+  }
+  for (const hj::Gun& g : hj::g_guns) if (g.owner != me) offer("gun", hj::GunAt(g));
+  for (const pd::pulsar::Orb& o : pd::pulsar::g_orbs) if (o.owner != me) offer("orb", o.at);
+  for (const pd::fence::Node& n : pd::fence::g_nodes) if (n.owner != me) offer("node", PulsarVec(n.at));
+  for (const pd::gas::Mine& m : pd::gas::g_mines) if (m.owner != me) offer("gas", m.at);
+  if (best > 1.0e8f) return;
+  float theta, verta;
+  pl::AnglesTowards({eye.x, eye.y, eye.z}, {at.x, at.y, at.z}, &theta, &verta);
+  TestSetLook(base, player, theta, verta);
+}
+
+// Where a beam ends: at the gun in the victim's hands, or at the device.
+rico::Vec HijackBeamEnd(const uint8_t* base, const pd::hijack::Beam& b) {
+  namespace hj = pd::hijack;
+  rico::Vec at = b.on.at;
+  if (b.on.device == hj::Device::kGun) {
+    if (DartMuzzle(base, b.on.owner, &at)) return at;
+  } else if (const uint32_t obj = HijackObjectById(base, b.on.id)) {
+    at = HijackPlace(base, pd::player::LoadU32(base, obj + hj::kObjProp));
+  }
+  return at;
+}
+}  // namespace
+
+// Where the gun in the hands is, noted before the game draws it, while its matrices are good (as PulsarPoseGun).
+PulsarGun hijack_gun;
+void HijackNoteGun(const uint8_t* base, uint32_t player) {
+  namespace pl = pd::player;
+  const uint32_t hand = player + pd::custom::kPlayerHands, matrices = GuestU32(base, hand + 912);
+  const uint32_t def = pl::LoadU32(base, hand + pd::custom::kHandGunModel + 8);
+  hijack_gun.known = false;
+  if (!pd::chr::Plausible(def) || !matrices || pl::LoadS16(base, def + 14) <= int(pd::hijack::kBodyJoint)) return;
+  for (uint32_t r = 0; r < 4; ++r) hijack_gun.body[r] = DartFromView(base, player, RicoLoadVec(base, matrices + pd::hijack::kBodyJoint * 64 + r * 16));
+  hijack_gun.body[3] = hijack_gun.body[3] + RicoLoadVec(base, player + rico::kPlayerCamera);
+  hijack_gun.unit = rico::Length(hijack_gun.body[0]) * 10.0f;
+  hijack_gun.known = hijack_gun.unit > 0.01f && hijack_gun.unit < 100.0f;
+}
+
+// In the player's render (PdRenderBeams): the beams, the shots, the light on what changed sides.
+uint32_t PdHijackRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
+  namespace hj = pd::hijack;
+  namespace pl = pd::player;
+  const uint32_t player = pl::LoadU32(base, pl::kGVars + 1188);
+  if (!player) return gdl;
+  const bool held = player == pl::Player(base, 0) && base[player + pd::custom::kPlayerWeapon] == hj::kWeapon;
+  if (held && HijackLog()) HijackLogGun(ctx, base, player);  // TEMP_HIJACK
+  if (held) HijackNoteGun(base, player);
+  if (hj::g_beams.empty() && hj::g_lines.empty() && hj::g_flashes.empty() && hj::g_turned.empty() && hj::g_guns.empty() && hj::g_jams.empty() && hj::g_catches.empty()) return gdl;
+  const DartTextures lights = DartTexturesFor(base);
+  if (!lights.beam) return gdl;
+  ShredWantTextures(ctx, base, {lights.beam, lights.ring, lights.spark});
+  const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
+  const float clock = pd::dart::g_clock60;
+  const auto spark = [&](rico::Vec at, float size, uint32_t rgb, float alpha, float turn = 0.0f) {
+    gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(rgb, alpha), {DartBillboard(at, camera, size, turn)});
+  };
+  const auto strip = [&](const std::vector<rico::Vec>& points, float width, uint32_t rgb, float alpha) {
+    std::vector<ShredQuad> quads;
+    DartStrip(points, camera, width, quads);
+    gdl = DartDraw(ctx, base, gdl, lights.beam, DartColour(rgb, alpha), quads);
+  };
+
+  for (const auto& [thief, beam] : hj::g_beams) {
+    rico::Vec from;
+    if (!DartMuzzle(base, thief, &from)) continue;
+    const rico::Vec to = HijackBeamEnd(base, beam);
+    const bool own = PdGeminiNumber(base, thief) == 0;
+    const auto middle = [&](float t) { return from + (to - from) * t; };
+    for (int k = 0; k < 3; ++k) {
+      const auto points = DartLightning(middle, 18, k, 3, 13.0f, 5.0f, uint32_t(clock / 4.0f) + uint32_t(k) * 31u, own ? &camera : nullptr);
+      strip(points, 3.2f, hj::kBlue, 0.55f);
+      strip(points, 0.9f, hj::kPale, 0.8f);
+    }
+    // Rings of light run along it to the claw: it pulls.
+    for (int k = 0; k < 5; ++k) {
+      const float t = 1.0f - std::fmod(clock * 0.022f + float(k) * 0.2f, 1.0f);
+      gdl = DartDraw(ctx, base, gdl, lights.ring, DartColour(hj::kPale, 0.7f * std::min(1.0f, t * 4.0f)), {DartBillboard(middle(t), camera, 6.0f + 16.0f * t, clock * 0.05f)});
+    }
+    spark(to, 26.0f + 6.0f * std::sin(clock * 0.4f), hj::kBlue, 0.8f, clock * 0.1f);
+    spark(from, 12.0f, hj::kPale, 0.6f, clock * -0.1f);
+  }
+  for (const hj::Line& l : hj::g_lines) {
+    rico::Vec a = l.a;
+    if (l.turn) DartMuzzle(base, l.owner, &a);
+    const float left = 1.0f - l.age60 / (l.turn ? hj::kTurnLine60 : hj::kGunLine60);
+    if (l.turn) {
+      const bool own = PdGeminiNumber(base, l.owner) == 0;
+      const auto middle = [&](float t) { return a + (l.b - a) * t; };
+      strip({a, middle(0.5f), l.b}, 5.0f * left, hj::kBlue, 0.7f * left);
+      strip({a, middle(0.5f), l.b}, 1.6f, hj::kPale, left);
+      strip(DartLightning(middle, 18, 0, 1, 12.0f * (1.0f - left), 8.0f, l.seed, own ? &camera : nullptr), 2.0f, hj::kBlue, 0.8f * left);
+      spark(l.b, 30.0f * left, hj::kPale, left);
+      spark(a, 16.0f * left, hj::kBlue, left);
+    } else {
+      strip({l.a, l.b}, 1.6f, 0xFFE2A8, 0.85f * left);
+      spark(l.a, 14.0f * left, 0xFFD890, left);
+    }
+  }
+  for (const hj::Turned& t : hj::g_turned) {
+    if (!hj::Live(base, t.obj, t.prop)) continue;
+    const float beat = 0.5f + 0.5f * std::sin(clock * 0.12f);
+    const bool sentry = base[t.obj + hj::kObjType] == hj::kTypeAutogun;
+    const rico::Vec at = HijackPlace(base, t.prop) + HijackRow(base, t.obj, 1) * (sentry ? 26.0f : 6.0f);
+    spark(at, 9.0f + 7.0f * beat, hj::kBlue, 0.55f + 0.4f * beat);
+    spark(at, 4.0f, hj::kPale, 0.9f);
+  }
+  for (const hj::Gun& g : hj::g_guns) {
+    const rico::Vec at = hj::GunAt(g);
+    gdl = DartDraw(ctx, base, gdl, lights.ring, DartColour(hj::kBlue, 0.5f), {DartBillboard(at, camera, 30.0f + 3.0f * std::sin(clock * 0.1f), clock * 0.03f)});
+    spark(at, 34.0f, hj::kBlue, 0.22f, clock * 0.02f);
+    if (!g.obj) spark(at, 14.0f, hj::kPale, 0.9f);
+  }
+  for (const auto& [who, jam] : hj::g_jams) {  // sparks fly from a jammed gun
+    rico::Vec at;
+    if (PdGeminiNumber(base, who) == 0 || !DartMuzzle(base, who, &at)) continue;
+    for (int k = 0; k < 3; ++k) {
+      const uint32_t beat = uint32_t(clock / 5.0f) * 3u + uint32_t(k);
+      const rico::Vec off{pd::dart::Noise(beat, 1, 1) - 0.5f, pd::dart::Noise(beat, 2, 2) - 0.5f, pd::dart::Noise(beat, 3, 3) - 0.5f};
+      spark(at + off * 34.0f, 5.0f + 6.0f * pd::dart::Noise(beat, 4, 4), hj::kPale, 0.9f);
+    }
+    spark(at, 20.0f, hj::kBlue, 0.35f);
+  }
+  for (const auto& [who, c] : hj::g_catches) {
+    rico::Vec at;
+    if (PdGeminiNumber(base, who) == 0 || HijackHeld(base, PdGeminiNumber(base, who)) != hj::kWeapon || !DartMuzzle(base, who, &at)) continue;
+    spark(at, 17.0f + 3.0f * std::sin(clock * 0.15f), hj::kBlue, 0.8f);
+    spark(at, 8.0f, hj::kPale, 0.9f);
+  }
+  for (const hj::Flash& f : hj::g_flashes) {
+    const float left = 1.0f - f.age60 / hj::kFlash60;
+    gdl = DartDraw(ctx, base, gdl, lights.ring, DartColour(hj::kBlue, left), {DartBillboard(f.at, camera, f.size * (1.6f - left))});
+    spark(f.at, f.size * left, hj::kPale, left);
+  }
+  return gdl;
+}
+
+// Right after the game drew the gun (PdHookRenderOnGun).
+uint32_t PdHijackGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
+  namespace hj = pd::hijack;
+  namespace pl = pd::player;
+  const uint32_t player = pl::LoadU32(base, pl::kGVars + 1188);
+  if (!player || player != pl::Player(base, 0) || base[player + pd::custom::kPlayerWeapon] != hj::kWeapon) return gdl;
+  if (GuestU32(base, player + kPlayerIsDead) != 0 || !hijack_gun.known) return gdl;
+  const std::string me = PdGeminiName(base, 0);
+  const auto held = hj::g_catches.find(me);
+  const bool pulling = hj::g_beams.count(me) != 0;
+  if (held == hj::g_catches.end() && !pulling) return gdl;
+  const DartTextures lights = DartTexturesFor(base);
+  if (!lights.beam) return gdl;
+  constexpr float kFine = 100.0f;  // steps a unit: the gun is small and right before the camera
+  const float clock = pd::dart::g_clock60, unit = hijack_gun.unit;
+  const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
+  const auto place = [&](float x, float y, float z) {
+    return hijack_gun.body[3] + (hijack_gun.body[0] * (x - hj::kBodyOrigin[0]) + hijack_gun.body[1] * (y - hj::kBodyOrigin[1]) + hijack_gun.body[2] * (z - hj::kBodyOrigin[2])) * 10.0f;
+  };
+  const auto spark = [&](rico::Vec at, float size, uint32_t rgb, float alpha, float turn = 0.0f) {
+    gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(rgb, alpha), {DartBillboard(at, camera, size * unit, turn)}, kFine);
+  };
+  const rico::Vec middle = place(hj::kHoldAt[0], hj::kHoldAt[1], hj::kHoldAt[2]);
+  const float beat = 0.5f + 0.5f * std::sin(clock * 0.15f);
+  // From each prong's tip a thread of lightning to what lies between them.
+  for (int k = 0; k < 3; ++k) {
+    constexpr float kProng[3] = {62.0f, 180.0f, 298.0f};
+    const float a = kProng[k] * 3.1415927f / 180.0f;
+    const rico::Vec tip = place(8.0f * std::sin(a), hj::kHoldAt[1] + 8.0f * std::cos(a), 85.0f);
+    const auto way = [&](float t) { return tip + (middle - tip) * t; };
+    std::vector<ShredQuad> quads;
+    DartStrip(DartLightning(way, 8, k, 3, 1.6f * unit, 1.0f * unit, uint32_t(clock / 4.0f) + uint32_t(k) * 17u, &camera), camera, 0.5f * unit, quads);
+    gdl = DartDraw(ctx, base, gdl, lights.beam, DartColour(hj::kPale, 0.85f), quads, kFine);
+    spark(tip, 1.8f, hj::kBlue, 0.8f);
+  }
+  spark(middle, pulling ? 5.0f + 2.0f * beat : 9.0f + beat, hj::kBlue, 0.85f, clock * 0.05f);
+  if (held != hj::g_catches.end()) {
+    spark(middle, 4.5f, 0xFFFFFF, 0.95f);
+    gdl = DartDraw(ctx, base, gdl, lights.ring, DartColour(hj::kPale, 0.8f), {DartBillboard(middle, camera, (6.5f + 0.8f * beat) * unit, clock * 0.04f)}, kFine);
+  }
+  return gdl;
+}
+
+// Once a frame on every PC (PdTestPlayerTick).
+void PdHijackTick(PPCContext& ctx, uint8_t* base) {
+  namespace hj = pd::hijack;
+  namespace pl = pd::player;
+  static uint32_t last_frame = 0;
+  const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
+  if (frame < last_frame) hj::Reset();  // a new level
+  last_frame = frame;
+  if (GuestU32(base, kGVarsMpRunning) == 0) return;
+  const float dt60 = pd::phantom::g_dt60;
+  hj::g_trigger.wait60 = std::max(0.0f, hj::g_trigger.wait60 - dt60);
+  for (hj::Line& l : hj::g_lines) l.age60 += dt60;
+  std::erase_if(hj::g_lines, [](const hj::Line& l) { return l.age60 >= (l.turn ? hj::kTurnLine60 : hj::kGunLine60); });
+  for (hj::Flash& f : hj::g_flashes) f.age60 += dt60;
+  std::erase_if(hj::g_flashes, [](const hj::Flash& f) { return f.age60 >= hj::kFlash60; });
+  // The catch of someone who dies or leaves is lost, and so is a beam nobody has spoken of for a while.
+  std::erase_if(hj::g_catches, [&](const auto& c) { return !PdPhantomAlive(base, PdGeminiNumber(base, c.first)); });
+  for (auto& [who, beam] : hj::g_beams) beam.age60 += dt60, beam.heard60 += dt60;
+  std::erase_if(hj::g_beams, [&](const auto& b) { return b.second.heard60 > 90.0f || !PdPhantomAlive(base, PdGeminiNumber(base, b.first)); });
+
+  // This PC's player fires.
+  if (std::exchange(hj::g_trigger.turn, false) && PdPhantomAlive(base, 0)) {
+    const uint32_t me = pl::Player(base, 0), clip = me + pd::custom::kPlayerHands + pd::psg::kHandLoadedAmmo;
+    const int cells = int32_t(pl::LoadU32(base, clip));
+    if (cells > 0) {
+      hj::g_trigger.wait60 = hj::g_rules.wait * 60.0f;
+      pl::StoreU32(base, clip, uint32_t(cells - 1));
+      HijackFireTurn(ctx, base, PdGeminiName(base, 0), RicoLoadVec(base, me + rico::kPlayerCamera), PdPlayerAim(ctx, base, me));
+    }
+  }
+  if (std::exchange(hj::g_trigger.launch, false)) HijackLaunch(ctx, base);
+  HijackPullTick(ctx, base, dt60);
+
+  // Guns this PC has to take out of a hand.
+  std::vector<hj::Taking> taking;
+  taking.swap(hj::g_taking);
+  for (hj::Taking& t : taking) {
+    t.left60 -= dt60;
+    if (!HijackTakeGun(ctx, base, t.ask) && t.left60 > 0.0f) hj::g_taking.push_back(t);
+  }
+  HijackJamsTick(base, dt60);
+  HijackTurnedTick(ctx, base, dt60);
+  HijackGunsTick(ctx, base, dt60);
+  HijackHudTick(ctx, base, dt60);
+  HijackHum(ctx, base);
+  if (HijackLog()) HijackLogState(base);  // TEMP_HIJACK
+  if (REXCVAR_GET(pd_temp_hijack_walls)) HijackLogWalls(ctx, base);  // TEMP_HIJACK
+  HijackTestCatch(base);  // TEMP_HIJACK
+  HijackTestLook(base);   // TEMP_HIJACK
+  if (REXCVAR_GET(pd_temp_hijack_tough) && PdPhantomAlive(base, 0)) pl::StoreF32(base, pl::Player(base, 0) + pd::gemini::kPlayerHealth, 1.0f);  // TEMP_HIJACK
+
+  std::vector<hj::Message> inbox;
+  inbox.swap(hj::g_inbox);
+  for (const hj::Message& m : inbox) HijackHandle(ctx, base, m);
+}
+
 // The custom network message's inbox, once a frame on the game thread: each packet to its
 // mod by channel.
 void PdNetMsgTick(PPCContext& ctx, uint8_t* base) {
@@ -17971,6 +19410,7 @@ void PdNetMsgTick(PPCContext& ctx, uint8_t* base) {
     if (p.channel == pd::pulsar::kChannel) PdPulsarOnPacket(p);
     if (p.channel == pd::hydra::kChannel) PdHydraOnPacket(p);
     if (p.channel == pd::gas::kChannel) PdGasOnPacket(p);
+    if (p.channel == pd::hijack::kChannel) PdHijackOnPacket(p);
     if (pd::swap::Gone g; p.channel == pd::swap::kChannel && pd::swap::DecodeGone(p.data, &g)) pd::swap::g_gone_in.push_back(g);
     if (pd::crossbow::Told t; p.channel == pd::crossbow::kChannel && pd::crossbow::Decode(p.data, &t)) pd::crossbow::g_told_in.push_back(t);
   });
@@ -18426,6 +19866,7 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   PdPulsarTick(ctx, base);        // the orb launcher: orbs, sensors, bursts
   PdHydraTick(ctx, base);         // the Hydra: hits, chains, marks
   PdGasTick(ctx, base);           // the gas weapon: mines, clouds, fire
+  PdHijackTick(ctx, base);        // the Hijack: what is turned, jammed, snatched
   PdAutopilotTick(ctx, base);     // the autopilot (test pipe only)
   PdRecorderTick(ctx, base);      // the flight recorder (`auto record` only)
 
@@ -18914,6 +20355,7 @@ void PdNoteGameFrame(uint8_t* base) {
   PdPulsarFrame(base);
   PdHydraFrame(base);
   PdGasFrame(base);
+  PdHijackFrame(base);
   PdSlowFrame(base);
   PdChamFrame(base);
   PdSwapFrame(base);

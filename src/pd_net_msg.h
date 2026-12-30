@@ -34,6 +34,7 @@
 //   17 the Swap Mine (pd_swap.h): mines that are gone
 //   18 the gas weapon (pd_gas.h): mines, clouds, fire
 //   19 the Demolition Bow (pd_crossbow.h): how many bolts are left, and that they were set off
+//   21 the Hijack (pd_hijack.h): what is turned, jammed, snatched, launched (20: Argos, on its own branch)
 // (1-6 were the mechanics probes' own, kept free for when they come back:
 // tools/debug-bank/mechanics-probes/.)
 //

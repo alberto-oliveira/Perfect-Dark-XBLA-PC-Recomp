@@ -1,0 +1,21 @@
+# Scenario "hijack-handson", client 1: the same guns, a target for the host; then left to the player.
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+wait 1000
+tp -150 50 640 0
+give 0x02
+give 0x0A
+give 0x0E
+give 0x3B
+give 0x21
+equip 0x21
+wait 1500
+look 155 0
+trig 0 255 100            # a mine on the wall
+wait 1200
+equip 0x0A
+wait 1000
+look 0 0
+log hijack-handson client1: END

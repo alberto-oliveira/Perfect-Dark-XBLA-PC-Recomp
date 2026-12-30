@@ -394,6 +394,14 @@ gun tex_0D3B.hdr
 gun tex_0D3C.bin
 gun tex_0D3C.hdr
 
+# The Hijack: made from scratch (make_hijack.py)
+gun file_031C.bin
+gun file_031D.bin
+gun file_031E.bin
+gun file_031F.bin
+gun tex_0F98.bin
+gun tex_0F98.hdr
+
 # Custom maps: they take free stage slots in folder order, so keep this order.
 map atrium
 map spires

@@ -1,0 +1,50 @@
+# Scenario "hijack-sims": simulants with the Hijack (step 9 of docs/plans/hijack.md): 2 copies, 2 simulants.
+# Every weapon on the floor is a Hijack: they pick it up and jam guns with it; client 1 leaves mines for them to turn.
+cvar pd_temp_hijack_log true
+cvar pd_mp_weapons 64,64,64,64,64,64,64,64,64,64
+pokeb 826418B0 40         # the 6 weapon slots: the Hijack (menu index 64 = 0x40)
+pokeb 826418B1 40
+pokeb 826418B2 40
+pokeb 826418B3 40
+pokeb 826418B4 40
+pokeb 826418B5 40
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x43 # Felicity
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 0         # MeatSim
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2         # NormalSim
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4000
+signal inmatch
+waitsignal placed {clients} 60
+tp 0 50 900 180
+give 0x0A
+equip 0x0A
+until x > 99999 8
+wait 6000
+bots
+end
+signal done
+wait 1000
+log hijack-sims: END

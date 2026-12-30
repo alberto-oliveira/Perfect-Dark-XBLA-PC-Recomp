@@ -72,6 +72,7 @@
 #include "pd_scorpion.h"       // the Scorpion: its texts
 #include "pd_pulsar.h"         // the orb launcher: its texts
 #include "pd_gas.h"            // the gas weapon: its texts
+#include "pd_hijack.h"         // the Hijack: its texts
 #include "pd_riposte.h"        // the Riposte: its functions' names, its HUD
 #include "pd_hydra.h"          // the Hydra: its texts, its HUD
 #include "pd_aim_sens.h"       // aim sensitivity: slower mouse turn while aiming / zoomed
@@ -5671,7 +5672,10 @@ class PerfectDarkApp : public rex::ReXApp {
                      {pd::hydra::kTextCells, pd::hydra::kCellsName},
                      {pd::gas::kTextMine, pd::gas::kMineName},
                      {pd::gas::kTextIgniter, pd::gas::kIgniterName},
-                     {pd::gas::kTextMines, pd::gas::kMinesName}};
+                     {pd::gas::kTextMines, pd::gas::kMinesName},
+                     {pd::hijack::kTextTurn, pd::hijack::kTurnName},
+                     {pd::hijack::kTextSnatch, pd::hijack::kSnatchName},
+                     {pd::hijack::kTextCells, pd::hijack::kCellsName}};
     for (const auto& t : kPsgTexts) {
       std::string was;
       for (uint32_t a = GuestTextAddress(mem, t.tid); a && was.size() < 40 && ReadGuestU8(mem, a) >= ' '; ++a) was += char(ReadGuestU8(mem, a));
@@ -7733,6 +7737,31 @@ class PerfectDarkApp : public rex::ReXApp {
   // enemy", "Tied to <name> 41s - hit another", "<name> = <name> 41s"; "Bound to <name> 20s" for a
   // player bound by somebody else, a row higher, as their own gun may use that place. It blinks when
   // the bond is about to snap. For a moment instead of it: "Bond snapped", "Already bound" and so on.
+  // The Hijack's line by the ammo (pd_hijack.h Hud), with a bar under it for what takes time.
+  static void DrawHijack() {
+    pd::hijack::Hud hud;
+    {
+      std::lock_guard<std::mutex> lock(pd::hijack::g_hud_mutex);
+      hud = pd::hijack::g_hud;
+    }
+    if (hud.text.empty()) return;
+    PerfectDarkApp* app = current_instance_;  // the game hides its ammo while a menu is open: so does this
+    if (!app || !app->runtime() || !app->runtime()->memory() || MenuFindDialog(app->runtime()->memory())) return;
+    const PictureRect pic = PicturePixels(ImGui::GetIO());
+    const float scale = pic.h / 720.0f, size = 16.0f * scale, shade = std::max(1.0f, scale);
+    ImDrawList* draw = ImGui::GetForegroundDrawList();
+    ImFont* font = ImGui::GetFont();
+    const ImVec2 extent = font->CalcTextSizeA(size, FLT_MAX, 0.0f, hud.text.c_str());
+    const float right = pic.x + pic.w * (1173.0f / 1280.0f);
+    const ImVec2 at(right - extent.x, pic.y + 634.0f * scale - extent.y * (hud.holds ? 2.6f : 2.9f));
+    const ImU32 colour = IM_COL32(hud.rgb >> 16 & 0xFF, hud.rgb >> 8 & 0xFF, hud.rgb & 0xFF, 255);
+    draw->AddText(font, size, ImVec2(at.x + shade, at.y + shade), IM_COL32(0, 0, 0, 220), hud.text.c_str());
+    draw->AddText(font, size, at, colour, hud.text.c_str());
+    if (hud.filled < 0.0f) return;
+    const float wide = 110.0f * scale, y = at.y + extent.y + 3.0f * scale;
+    draw->AddRectFilled(ImVec2(right - wide, y), ImVec2(right, y + 4.0f * scale), IM_COL32(0, 0, 0, 160));
+    draw->AddRectFilled(ImVec2(right - wide, y), ImVec2(right - wide + wide * hud.filled, y + 4.0f * scale), colour);
+  }
   static void DrawGemini() {
     namespace gm = pd::gemini;
     gm::Hud hud;
@@ -12052,6 +12081,7 @@ inline void PerfectDarkInputTracker::OnDraw(ImGuiIO& /*io*/) {
   PerfectDarkApp::DrawPhantom();
   PerfectDarkApp::DrawDrone();
   PerfectDarkApp::DrawGemini();
+  PerfectDarkApp::DrawHijack();
   PerfectDarkApp::DrawDartStun();
   PerfectDarkApp::DrawDartCharge();
   PerfectDarkApp::DrawHydra();

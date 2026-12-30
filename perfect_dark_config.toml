@@ -2448,6 +2448,12 @@ address = 0x821184E8
 name = "PdHookSees"
 registers = ["r27", "r29", "r31"]
 
+# bot_tick_unpaused, `bl chr_set_hand_firing`: r3 = the simulant, r4 = the hand, r5 = firing: the Hijack jams it.
+[[midasm_hook]]
+address = 0x820C88A8
+name = "PdHookHijackBotFiring"
+registers = ["r3", "r5"]
+
 # The player's tick has found what the crosshair is on (player + 5708; r11 = the player): gas can hide it.
 [[midasm_hook]]
 address = 0x8218B460

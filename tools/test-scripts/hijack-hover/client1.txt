@@ -1,0 +1,42 @@
+# Scenario "hijack-hover", client 1: is shot at, then shoots a gun down.
+cvar pd_temp_hijack_log true
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+wait 1000
+tp 0 50 -300 180
+signal placed-{copy}
+waitsignal gun1 1 60
+tp near Zqhost 700
+wait 600
+face Zqhost
+wait 1500
+shot hover-seen
+waitsignal gun2 1 60
+give 0x02
+equip 0x02
+wait 1500
+face Zqhost 6
+cvar pd_temp_hijack_look gun
+wait 300
+trig 0 255 100
+wait 500
+trig 0 255 100
+wait 500
+trig 0 255 100
+wait 500
+trig 0 255 100
+wait 500
+trig 0 255 100
+wait 500
+trig 0 255 100
+wait 500
+trig 0 255 100
+wait 500
+trig 0 255 100
+wait 500
+cvar pd_temp_hijack_look off
+signal hit
+waitsignal done 1 120
+log hijack-hover client1: END
