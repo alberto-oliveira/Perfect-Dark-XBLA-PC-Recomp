@@ -473,6 +473,10 @@ def islands(mesh):
     return groups.values()
 
 
+CAGE = {}                      # how far outside a part's low shape its rays start, where 0.30 isn't right
+RIGHT, MARGIN = 0.65, 0.005    # how large the right side of a gun is in the picture, and the space between islands
+
+
 def unwrap(low):
     """Faces with the attribute 'mapped' keep the texture coordinates they were made with (hydra_model.py)."""
     select(list(low.values()))
@@ -497,7 +501,7 @@ def unwrap(low):
             n = sum((p.normal * p.area for p in faces), Vector()) / max(area, 1e-6)
             k = DETAIL.get(name, 1.0)  # Blender's axes: x left, -y forward, z up
             if n.z < -0.6: k *= 0.5      # the underside,
-            elif n.x < -0.5: k *= 0.65   # the right side
+            elif n.x < -0.5: k *= RIGHT  # the right side
             elif n.y < -0.8 or (n.y > 0.8 and name not in ('rear', 'housing')): k *= 0.55  # the front, inner ends
             for p in faces:
                 for l in p.loop_indices: uv[l].uv *= k
@@ -505,7 +509,7 @@ def unwrap(low):
     bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.mesh.select_all(action='SELECT')
     bpy.ops.uv.select_all(action='SELECT')
-    bpy.ops.uv.pack_islands(margin=0.005, rotate=True, rotate_method='AXIS_ALIGNED')
+    bpy.ops.uv.pack_islands(margin=MARGIN, rotate=True, rotate_method='AXIS_ALIGNED')
     bpy.ops.object.mode_set(mode='OBJECT')
 
 
@@ -535,6 +539,7 @@ def bake(high, low, picture='shredder'):
             h.hide_render = n != name and (n in JOINT or name in JOINT)
         for o in low.values(): o.hide_render = o is not obj
         select([high[name], obj], active=obj)
+        bk.cage_extrusion = CAGE.get(name, 0.30)
         bk.use_clear = first
         first = False
         bpy.ops.object.bake(type='COMBINED')

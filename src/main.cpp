@@ -2645,9 +2645,8 @@ uint32_t ShredDrawQuads(PPCContext& ctx, uint8_t* base, uint32_t gdl, uint32_t c
   command(sub_8224FE48, 0);
   command(sub_8224FDD8, 192);
   // The N64's render modes: see-through surfaces, tested against the depth (G_RM_AA_ZB_XLU_SURF), or solid ones,
-  // which also write it (G_RM_AA_ZB_OPA_SURF).
-  if (solid) command(sub_8224FEB8, 0x442078, 0x112078);
-  else command(sub_8224FEB8, 0x4049D8, 0x1049D8);
+  // which also write it (G_RM_AA_ZB_OPA_SURF, below).
+  command(sub_8224FEB8, 0x4049D8, 0x1049D8);
   command(sub_8224FDB8, 0);
   command(sub_8224FF18, 0);
   command(sub_8224FE28, 3072);
@@ -2680,9 +2679,15 @@ uint32_t ShredDrawQuads(PPCContext& ctx, uint8_t* base, uint32_t gdl, uint32_t c
     sub_82196E58(call, base);  // tex_select
     gdl = pl::LoadU32(base, list);
   }
+  // (tex_select has just set the see-through mode again: without this the back of a solid thing shows through its front.)
+  if (solid) command(sub_8224FEB8, 0x442078, 0x112078);
 
   // The quads, four at a time (16 corners is the most one command loads).
   const float width = float(base[config + 4]) * 32.0f, height = float(base[config + 5]) * 32.0f;
+  // The game reads a texture half a texel (16 of these units) further on, and its texels are those of the N64's small
+  // picture: on ours of 1024 x 1024 that is 16 pixels, and a model's faces would show a strip of their neighbours' part of
+  // it. The glows and beams were made with it, so only solid things are put right.
+  const float half = solid ? 16.0f : 0.0f;
   for (size_t first = 0; first < quads.size(); first += 4) {
     const uint32_t count = uint32_t(std::min<size_t>(4, quads.size() - first));
     const uint32_t corners = alloc(sub_821472B0, count * 4);
@@ -2695,8 +2700,8 @@ uint32_t ShredDrawQuads(PPCContext& ctx, uint8_t* base, uint32_t gdl, uint32_t c
       pl::StoreS16(base, at + 2, whole(v.y));
       pl::StoreS16(base, at + 4, whole(v.z));
       pl::StoreS16(base, at + 6, 0);  // +7: which colour (the only one)
-      pl::StoreS16(base, at + 8, whole(q.s[i % 4] * width));
-      pl::StoreS16(base, at + 10, whole(q.t[i % 4] * height));
+      pl::StoreS16(base, at + 8, whole(q.s[i % 4] * width - half));
+      pl::StoreS16(base, at + 10, whole(q.t[i % 4] * height - half));
     }
     emit(0xA4000000 | ((count * 4 - 1) << 20), corners);
     // Up to four triangles a command, two a quad. The first word holds each one's third
@@ -18732,9 +18737,11 @@ struct ArgosPlace {
   rico::Vec operator()(rico::Vec p) const { return at + x * p.x + y * p.y + z * p.z; }
 };
 
-// Adds a part (pd_argos_mesh.h) to `out`; it is made `length` times as long.
+// Adds a part (pd_argos_mesh.h) to `out`; it is made `length` times as long. With a `camera`, for closed parts, the faces
+// that look away from it are left out: on a leg they are so near the front ones that both would flicker.
 template <size_t kFaces>
-void ArgosPart(const pd::argos::MeshFace (&mesh)[kFaces], const ArgosPlace& place, std::vector<ShredQuad>& out, float length = 1.0f) {
+void ArgosPart(const pd::argos::MeshFace (&mesh)[kFaces], const ArgosPlace& place, std::vector<ShredQuad>& out, float length = 1.0f,
+               const rico::Vec* camera = nullptr) {
   for (const pd::argos::MeshFace& face : mesh) {
     ShredQuad q;
     for (int k = 0; k < 4; ++k) {
@@ -18742,6 +18749,8 @@ void ArgosPart(const pd::argos::MeshFace (&mesh)[kFaces], const ArgosPlace& plac
       q.s[k] = face.corner[k][3];
       q.t[k] = face.corner[k][4];
     }
+    const rico::Vec looks = pd::shredder::Cross(q.corner[1] - q.corner[0], q.corner[3] - q.corner[0]);
+    if (camera && rico::Dot(looks, *camera - q.corner[0]) <= 0.0f) continue;
     out.push_back(q);
   }
 }
@@ -18790,7 +18799,7 @@ uint32_t ArgosDrawSpider(PPCContext& ctx, uint8_t* base, uint32_t gdl, const Dar
 
   std::vector<ShredQuad> metal, lens, glow, core;
   metal.reserve(400);
-  ArgosPart(ar::kShellMesh, body, metal);
+  ArgosPart(ar::kShellMesh, body, metal, 1.0f, &camera);
   const bool moving = s.function == ar::kHunter && s.state == ar::kAttacks && s.speed.x * s.speed.x + s.speed.z * s.speed.z > 1.0f;
   for (int i = 0; i < ar::kLegs; ++i) {
     const ar::Leg leg = ar::LegAt(i, s.stands, s.walk / size, moving);
@@ -18799,8 +18808,8 @@ uint32_t ArgosDrawSpider(PPCContext& ctx, uint8_t* base, uint32_t gdl, const Dar
     const float gap = ar::kKneeGap * size;
     const float thigh = std::max(1.0f, rico::Length(knee - hip) - gap), shin = std::max(1.0f, rico::Length(toe - knee) - gap);
     const rico::Vec below = knee + sh::Unit(toe - knee) * gap;
-    ArgosPart(ar::kThighMesh, ArgosBone(hip, knee, up, size), metal, thigh / (10.0f * size));
-    ArgosPart(ar::kShinMesh, ArgosBone(below, toe, up, size), metal, shin / (10.0f * size));
+    ArgosPart(ar::kThighMesh, ArgosBone(hip, knee, up, size), metal, thigh / (10.0f * size), &camera);
+    ArgosPart(ar::kShinMesh, ArgosBone(below, toe, up, size), metal, shin / (10.0f * size), &camera);
     const rico::Vec nearer = knee + sh::Unit(camera - knee) * (1.2f * size);  // before the metal's ends, not inside them
     glow.push_back(DartBillboard(nearer, camera, (3.2f + 2.0f * s.eye) * size));
     core.push_back(DartBillboard(nearer, camera, 1.5f * size));

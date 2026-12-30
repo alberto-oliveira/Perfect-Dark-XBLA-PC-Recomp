@@ -134,15 +134,16 @@ def build(high):
         husk = [(-2.9, 0.6), (-2.2, 1.6), (-0.8, 2.3), (0.8, 2.3), (0.8, 2.12), (-0.8, 2.12), (-2.1, 1.4), (-2.7, 0.5)]
         g.add('shell', 'gunmetal', arc(husk if high else [husk[k] for k in (0, 2, 3, 4, 7)], 20 if s > 0 else 200, 160 if s > 0 else 340, r(20, 6), tuple(rest + Vector((s * 0.5, s * 0.4, 0)))), 0.03)
 
-    # The saddle: a low, flat body between the grip and the egg, that rises to a hinge on each side.
-    saddle = [(-3.0, 1.1, -3.5, -2.7, 0.3), (-1.4, 2.2, -4.6, -2.45, 0.7), (2.6, 2.6, -4.7, -2.45, 0.8), (6.4, 1.8, -4.2, -2.6, 0.55), (8.4, 0.7, -3.6, -3.0, 0.2)]
+    # The saddle: a low, flat body between the grip and the egg, that rises to a hinge on each side. Over the hand (behind
+    # z = 3) it is as thin and narrow as the Tranquilizer, or it cuts into the hand; before the fingers it is deeper.
+    saddle = [(-0.3, 0.9, -2.75, -2.5, 0.1), (0.6, 1.5, -3.05, -2.42, 0.25), (2.6, 1.8, -3.25, -2.45, 0.32), (4.6, 2.1, -4.0, -2.45, 0.6), (6.6, 1.7, -4.0, -2.6, 0.5), (8.4, 0.7, -3.5, -3.0, 0.2)]
     g.add('body', 'gunmetal', hard(loft(*saddle), 25), 0.14)
-    for z in (-0.6, 2.9): g.detail('body', 'gap', gun.seam, saddle, z, 0.13)
+    for z in (3.4, 6.0): g.detail('body', 'gap', gun.seam, saddle, z, 0.13)
     for s in (1, -1):
-        f = gun.flank(s, saddle[1], saddle[2])
-        if high: gun.neon(g, 'body', f, [(-0.4, -3.6), (1.8, -3.6)], 'line', 0.16, 0.4)
+        f = gun.flank(s, saddle[3], saddle[4])
+        if high: gun.neon(g, 'body', f, [(4.75, -3.2), (5.8, -3.2)], 'line', 0.16, 0.4)
         # The arm up to the hinge, and the hinge: a flat drum with a lit ring.
-        g.add('body', 'gunmetal', beam([(s * 2.2, -3.7, 1.4), (s * 3.9, -2.9, 1.1), (s * 4.65, -1.2, 0.4), (s * 4.75, 0.0, 0.0)], (1.5, 1.35, 1.1, 0.95), (0.75, 0.62, 0.5, 0.4), [(0, -1, 0), (s * 0.7, -0.7, 0), (s, -0.2, 0), (s, 0, 0)]), 0.12)
+        g.add('body', 'gunmetal', beam([(s * 1.4, -2.85, 2.0), (s * 3.7, -2.35, 1.5), (s * 4.65, -1.0, 0.5), (s * 4.75, 0.0, 0.0)], (1.3, 1.25, 1.1, 0.95), (0.38, 0.45, 0.45, 0.4), [(0, -1, 0), (s * 0.7, -0.7, 0), (s, -0.2, 0), (s, 0, 0)]), 0.12)
         turn = lambda steps: [(s * a, b) for a, b in steps]
         g.add('body', 'alloy', revolve(turn([(4.15, 0.05), (4.15, 1.35), (4.35, 1.55), (5.2, 1.55), (5.45, 1.3), (5.45, 0.05)]), r(48, 20), (0, 0, 0), 'x', closed=False), 0.05)
         g.detail('body', 'gap', revolve, turn([(5.40, 0.72), (5.47, 0.72), (5.47, 1.08), (5.40, 1.08)]), 48, (0, 0, 0), 'x', False)
@@ -164,11 +165,12 @@ def build(high):
         g.add('fangs', 'ball', revolve([(-0.85, 0.04), (-0.6, 0.62), (0.0, 0.85), (0.6, 0.62), (0.85, 0.04)], r(28, 12), (s * 4.85, 0.8, 8.8), closed=False), 0)
         g.add('fangs', 'gunmetal', beam([(s * 4.7, 0.8, 9.6), (s * 4.3, 0.75, 12.0), (s * 3.3, 0.6, 14.4), (s * 2.3, 0.4, 15.9)], (0.6, 0.62, 0.4, 0.08), (0.36, 0.42, 0.28, 0.06), [(s, 0, 0), (s, 0, 0.2), (s, 0, 0.6), (s, 0, 0.7)]), 0.08)
 
-    # The grip: round, a little bent, with a cap; its button is before the finger. No guard.
-    grip = [(-2.6, -0.1, 1.9, 1.4), (-4.4, 0.15, 1.65, 1.3), (-6.6, 0.0, 1.85, 1.45), (-8.8, -0.25, 1.8, 1.4), (-10.3, -0.4, 1.7, 1.3)]
+    # The grip: round, a little bent, with a cap; its button is before the finger. No guard. It is as thick as the
+    # Tranquilizer's all along, because the hand is closed around that one.
+    grip = [(-2.9, 1.5, 1.2, 1.2), (-4.25, 0.95, 1.5, 1.2), (-5.4, 0.4, 1.5, 1.12), (-6.5, 0.1, 1.38, 1.02), (-8.0, -0.2, 1.38, 0.96), (-9.4, -0.3, 1.6, 1.0), (-10.3, -0.35, 1.8, 1.3)]
     g.add('grip', 'rubber', rings([grip_ring(z, y, d, w, 0.08) for y, z, d, w in grip][::-1]), 0.14)
     g.add('grip', 'alloy', rings([grip_ring(z, y, d, w, 0.08) for y, z, d, w in ((-11.3, -0.5, 1.4, 1.0), (-11.0, -0.5, 1.85, 1.4), (-10.2, -0.4, 1.9, 1.5))]), 0.08)
-    g.add('grip', 'steel', beam([(0, -5.0, 2.0), (0, -5.0, 2.75)], (0.55, 0.5), (0.75, 0.65), [(0, 1, 0)] * 2), 0.12)
+    g.add('grip', 'steel', beam([(0, -4.7, 1.9), (0, -4.7, 2.5)], (0.5, 0.45), (0.6, 0.5), [(0, 1, 0)] * 2), 0.12)
     return g
 
 
