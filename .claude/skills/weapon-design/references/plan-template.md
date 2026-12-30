@@ -58,9 +58,9 @@ From the code research (`docs/research/<name>.md`).
 **Model, in parallel**
 | # | Step | Checked by |
 |---|---|---|
-| | Shape | you, in Blender |
-| | Textures | you, in Blender |
+| | Shape and textures, version 1 | Claude's renders |
 | | Into the game, and what depends on the model | script |
+| | The hands-on | you, in the game and in Blender |
 
 **Both done:** the hands-on, your changes, cleanup and docs, PR to `dev`.
 

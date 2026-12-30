@@ -1,0 +1,30 @@
+# Scenario "argos-laser" (the Watcher; src/main.cpp ArgosBurn): 3 copies, no simulants, Felicity's corridor, the real numbers.
+# (1) client 1 looks for 1.5 s: 0.4 s nothing, then bites that grow; it stops at once when they look away. (2) client 2
+# looks too: only the first is burnt, then the other. (3) the Warden's barrier stops it. (4) client 1 stares until they die:
+# the host's kill.
+cvar pd_temp_argos_log true
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 500
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 67 30
+wait 2000
+signal inmatch
+waitsignal placed {clients} 60
+tp -1450 -20 -1035 270
+wait 700
+cvar pd_temp_argos_at -900,-100,-1035,0
+wait 1500
+signal one
+waitsignal first 1 40
+signal two
+waitsignal second 1 40
+signal three
+waitsignal third 1 40
+signal four
+wait 3000
+shot laser-host
+wait 2500
+signal done
+log argos-laser: END

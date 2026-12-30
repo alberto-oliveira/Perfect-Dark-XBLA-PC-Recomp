@@ -27,6 +27,7 @@
 #include "pd_pulsar.h"          // the orb launcher
 #include "pd_gas.h"             // the gas weapon
 #include "pd_hydra.h"           // the Hydra
+#include "pd_argos.h"           // the Argos R1
 #include "pd_slow.h"            // the Slow Gun
 #include "pd_chameleon.h"       // the Chameleon
 #include "pd_sniper.h"          // the sniper's camo (it shares the Chameleon's cloak hooks)
@@ -141,6 +142,7 @@ bool PdGeminiStops(const uint8_t* base, int attacker, int victim);
 uint32_t PdDartTrigger(uint8_t* base, uint32_t trigger);
 void PdGasSees(const uint8_t* base, uint32_t viewer, uint32_t target, uint32_t& seen);
 uint32_t PdGasGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
+uint32_t PdArgosGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 void PdGasAimed(uint8_t* base, uint32_t player);
 uint32_t PdRiposteTrigger(uint8_t* base, uint32_t trigger);
 uint32_t PdPsgTrigger(uint8_t* base, uint32_t trigger);
@@ -155,6 +157,8 @@ void PdFenceNoteShot(uint8_t* base, int n, const pd::player::Vec& from, const pd
 void PdFenceWalk(uint8_t* base, uint32_t delta);
 uint32_t PdPulsarTrigger(uint8_t* base, uint32_t trigger);
 uint32_t PdGasTrigger(uint8_t* base, uint32_t trigger);
+uint32_t PdArgosTrigger(uint8_t* base, uint32_t trigger);
+void PdArgosNoteBoom(const pd::player::Vec& at, float radius);
 void PdGasPickedUp(PPCContext& ctx, uint8_t* base);
 void PdGasNoteBoom(const pd::player::Vec& at, float radius, int type);
 uint32_t PdHydraTrigger(uint8_t* base, uint32_t trigger);
@@ -884,6 +888,7 @@ uint32_t PdCustomPickupRounds(uint8_t weapon, uint32_t rounds) {
     case pd::pulsar::kWeapon: return uint32_t(pd::pulsar::g_rules.pickup_orbs);
     case pd::hydra::kWeapon: return uint32_t(pd::hydra::g_rules.pickup_cells);
     case pd::gas::kWeapon: return uint32_t(pd::gas::g_rules.pickup_mines);
+    case pd::argos::kWeapon: return uint32_t(pd::argos::g_rules.pickup);
     case pd::psg::kWeapon: return uint32_t(pd::psg::g_rules.pickup_cells);
     case pd::swap::kWeapon: return uint32_t(pd::swap::g_rules.pickup_mines);
     default: return rounds;
@@ -1482,6 +1487,7 @@ void PdHookRenderOnGun(PPCRegister& r3) {
   r3.u64 = PdHydraGunRender(HookContext(), HookBase(), r3.u32);
   r3.u64 = PdDroneGunRender(HookContext(), HookBase(), r3.u32);
   r3.u64 = PdGasGunRender(HookContext(), HookBase(), r3.u32);
+  r3.u64 = PdArgosGunRender(HookContext(), HookBase(), r3.u32);
 }
 
 // chr_damage's entry (sub_82128200; r3 chr, f1 damage, r6 gset, r7 the attacker's prop):
@@ -1873,6 +1879,10 @@ void PdHookSnipeBotInterval(PPCRegister& r3, PPCRegister& r30) {
     r3.u64 = uint32_t(pd::hydra::BotInterval(pd::dart::g_bot_now, int(r3.u32)));
     return;
   }
+  if (r30.u32 == pd::argos::kWeapon) {  // the Argos': a spider every three seconds or so
+    r3.u64 = r3.u32 + uint32_t(pd::argos::g_rules.wait * 60.0f) + 120;
+    return;
+  }
   if (r30.u32 == pd::gas::kWeapon) {  // the gas weapon's: time for a cloud to grow before the next one
     r3.u64 = r3.u32 + uint32_t(pd::gas::g_rules.wait * 60.0f) + 90;
     return;
@@ -1933,6 +1943,7 @@ void PdHookDroneExplosion(PPCRegister& r26, PPCRegister& r29, PPCRegister& r30, 
   pd::drone::g_booms.push_back({at, pl::LoadF32(base, r26.u32 + pd::drone::kExplosionRadius),
                                 pl::LoadF32(base, r26.u32 + pd::drone::kExplosionDamage), int(r29.s32)});
   PdGasNoteBoom(at, pl::LoadF32(base, r26.u32 + pd::drone::kExplosionRadius), int(r29.s32));  // it may light gas
+  PdArgosNoteBoom(at, pl::LoadF32(base, r26.u32 + pd::drone::kExplosionRadius));  // or destroy a spider
 }
 
 // The thrown-projectile maker sub_821709E8 (this PC's throws, other PCs' replayed throws) at
@@ -2228,7 +2239,7 @@ void PdHookPhantomViewColour(PPCRegister& r4) {
 void PdHookDartTrigger(PPCRegister& r3) {
   const uint32_t trigger = PdPsgTrigger(HookBase(), PdRiposteTrigger(HookBase(), PdDartTrigger(HookBase(), r3.u32)));
   r3.u64 = PdHydraTrigger(HookBase(), PdPulsarTrigger(HookBase(), PdScorpTrigger(HookBase(), PdFenceTrigger(HookBase(), trigger))));
-  r3.u64 = PdGasTrigger(HookBase(), r3.u32);
+  r3.u64 = PdArgosTrigger(HookBase(), PdGasTrigger(HookBase(), r3.u32));
 }
 // The same step as it walks (`bl bwalk_apply_move_data` at 0x820F4498; r3 = the input).
 void PdHookDartWalk(PPCRegister& r3) { PdDartWalk(HookBase(), r3.u32); }

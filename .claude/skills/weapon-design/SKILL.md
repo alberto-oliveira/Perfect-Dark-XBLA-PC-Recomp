@@ -1,6 +1,6 @@
 ---
 name: weapon-design
-description: The workflow for custom weapons in this Perfect Dark mod, from a loose idea to a merged PR - designing the mechanic with the user, code research, the plan, building it for netplay, modelling it in Blender with the user's review, scripted tests, the final hands-on and cleanup. Use it whenever the user wants a new weapon, brainstorms weapon ideas or mechanics, picks one up from docs/research/next-weapons.md or TODO.md, sends back a gun model they edited or marked in Blender, or wants to rework, rebalance, rename or give a new look to an existing custom weapon, even if they only say "let's do the spider next" or "I have an idea for a gun". Not for maps, characters, simulant behaviour or friends releases.
+description: The workflow for custom weapons in this Perfect Dark mod, from a loose idea to a merged PR - designing the mechanic with the user, code research, the plan, building it for netplay, modelling it in Blender, scripted tests, the final hands-on where the user judges it in the game and in Blender, and cleanup. Use it whenever the user wants a new weapon, brainstorms weapon ideas or mechanics, picks one up from docs/research/next-weapons.md or TODO.md, sends back a gun model they edited or marked in Blender, or wants to rework, rebalance, rename or give a new look to an existing custom weapon, even if they only say "let's do the spider next" or "I have an idea for a gun". Not for maps, characters, simulant behaviour or friends releases.
 ---
 
 # Weapon design
@@ -12,8 +12,8 @@ description: The workflow for custom weapons in this Perfect Dark mod, from a lo
 | 1. Concept | The user has chosen the mechanic and its open questions |
 | 2. Code research | Every question about the engine is answered, or marked as needing a probe |
 | 3. Plan | The user approves `docs/plans/<name>.md` |
-| 4. Build: mechanics and model, in parallel | Every rule passes its scripted test, and the user has approved the model and textures in Blender |
-| 5. Hands-on in the game | The user has nothing left to change |
+| 4. Build: mechanics and model, in parallel | Every rule passes its scripted test, and version 1 of the model is in the game with its textures |
+| 5. Hands-on, in the game and in Blender | The user has nothing left to change |
 | 6. Finish | The PR to `dev` is open |
 
 Start at the stage the request is in. A new default value or a renamed gun needs only the change, a test and the docs. A new look for an existing gun is the model track alone.
@@ -22,8 +22,9 @@ Start at the stage the request is in. A new default value or a renamed gun needs
 - Start and close test copies.
 - Close copies of your own checkout that you didn't start: they are most likely forgotten ones. List them first and close them by process id, not by name. Leave the other checkout's copies alone, because another session may be testing with them; the two sets can run side by side.
 - Commit each step once its scripted test passes, before the user's hands-on.
+- Make version 1 of the model, shape and textures, and put it in the game without showing it first.
 
-**Save the user's time for the end.** Everything in the game that needs their hands or eyes waits for one hands-on in stage 5. Before that, they are only needed for decisions and for the two reviews in Blender.
+**Save the user's time for the end.** Everything in the game that needs their hands or eyes waits for one hands-on in stage 5. Before that, they are only needed for decisions. The model is judged there too, in the game and in Blender side by side.
 
 ## 1. Concept
 
@@ -85,7 +86,7 @@ The research document needs the weapon's feature branch. If it doesn't exist yet
 
 ## 4. Build
 
-Two tracks run side by side. Bakes run in the background while you write or test mechanics; the model waits in Blender for the user while the mechanics go on. Don't measure frame rate during a bake, because it slows the game.
+Two tracks run side by side. Bakes run in the background while you write or test mechanics. Neither track waits for the user. Don't measure frame rate during a bake, because it slows the game.
 
 ### Mechanics track
 
@@ -112,26 +113,32 @@ The **placeholder** is the vanilla gun whose skeleton was chosen, with its own m
 
 Read [references/model-and-look.md](references/model-and-look.md) first. In short:
 
-1. Build the shape, save it as a Blender file, open Blender with it and ask the user to check.
-2. Go through rounds until the shape is approved. The user may edit the model or mark it up.
-3. Bake the textures, open them in Blender under light close to the game's, and ask again.
-4. When both are approved, import the model into the game and settle the plan's model exceptions.
-5. Check by script that it draws in first person, third person and on the floor, and through the reload.
+1. Build the shape and judge it yourself from your own renders, against the plan's direction and the user's taste. Improve it until you would show it.
+2. Bake the textures and judge them the same way.
+3. Import the model into the game and settle the plan's model exceptions.
+4. Check by script that it draws in first person, third person and on the floor, and through the reload. Look closely at the hands, and compare the game's pictures with Blender's.
+5. Save the review file for the hands-on. Don't open it yet.
+
+Ask the user during this track only about something the plan leaves open and that would be expensive to redo, such as a different skeleton.
 
 If an approach fails, use the plan's fallback and say so. If there is none, ask instead of quietly changing the design.
 
-## 5. Hands-on in the game
+## 5. Hands-on, in the game and in Blender
 
 Once both tracks are done, run `<name>-handson` yourself, then send the user everything `CLAUDE.md` asks for in a test request. Set it up so that one person can judge it alone, with the other copies as targets.
 
-**Ask about the model first**, since this is the first time they see it in the game:
+**Open the model in Blender when you send the request**, so the user has both at once ([references/model-and-look.md](references/model-and-look.md), "The hands-on"). Each has its own job:
+- **The game** shows how it works in practice: size, hands, movement, light.
+- **Blender** is where they point out what must change, by marking the model, editing it, or in words.
+
+**Ask about the model first**, since this is the first time they see it:
 1. In first person: place, size, hands.
 2. In third person: in another player's hands, and on the floor.
 3. How it animates: draw, fire, every reload, change of function.
 
 **Then how it plays:** without reading anything, is it clear what both functions do? Is it fair to the victim? Which F8 values feel right? The sounds, the name. Say what you could not check.
 
-After each round, add a table to the plan (what the user asked for, how it was done), leave alone what they liked, and turn the values they settled on into the defaults. If a comment can be read two ways, ask. Changes to the model go back through Blender before the next hands-on.
+After each round, add a table to the plan (what the user asked for, how it was done), leave alone what they liked, and turn the values they settled on into the defaults. If a comment can be read two ways, ask. A changed model goes straight into the game again, and its new review file is opened with the next hands-on. If they ask for a new look rather than a fix, put two or three versions side by side in one Blender file and let them pick before it goes into the game.
 
 ## 6. Finish
 

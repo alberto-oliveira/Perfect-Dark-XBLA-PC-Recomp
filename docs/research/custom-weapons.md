@@ -1479,6 +1479,21 @@ with the SuperDragon's body, both its ammos and both its reloads.
 | Pictures that face the camera, next to a wall | The wall cuts them in a straight line. Each puff is moved away from what is close to it and made as small as the place asks. |
 | Model numbers | 0x1B7 is taken by it; 0x1A1 looked free but is the Chronos's. |
 
+## The Argos R1, the spider launcher (branch argos, 2026-12-29)
+
+Plan: docs/plans/argos.md; research: docs/research/argos.md. Weapon 0x3A (the AutoSurgeon's number, used only in solo missions)
+on the DY357's rules, with the Tranquilizer's body.
+
+| Question | Answer |
+|---|---|
+| Solid things drawn by our code | `ShredDrawQuads(..., solid)`: the N64 mode G_RM_AA_ZB_OPA_SURF, set again after `tex_select` (0x82196E58), which puts its own see-through one. Faces that look away are left out by us, or thin parts flicker. |
+| Where a texture lands | The game reads it half a texel further on, counted in the N64's small picture: 16 pixels on ours of 1024. On a mapped model each face then shows a strip of its neighbour. `solid` takes it off; the glows and beams keep it, they were made with it. The picture's height counts from the top, Blender's from the bottom. |
+| Who is looking | Each PC knows only its own player's view (the host the simulants'), and says when it begins and ends. |
+| Something that runs after a player | The PC of whoever it chases moves it (their crosshair is exact only there) and sends 10 places a second; without news for 1.5 s the owner's PC takes it back. The floor: `TestFindGround`, step by step, 45 up and 120 down at most. |
+| An explosion that hurts nobody | It spreads from the first room in its list. Where rooms overlap that can be the wrong one: `ExplodeAt` puts the room whose floor is below first. Used by the Argos, Pulsar, Toxious and Scorpion. |
+| The Tranquilizer's joints | 33 body, rests at (0, -2.5, 0); 35 the capsule thrown out, 36 the one in the gun, 38 the hand's; 37 turns with the hinge and has no part. Reload: 1 the old one flies out, 39 the new one is in. The hand is closed round a grip 1.0 to one side, up to 1.7 at its top. |
+| Our own room light | `ArgosLight`: the spider's metal follows its room's brightness. |
+
 ## Last looks: the Demolition Bow, the Swap Mine, the Drone, the Longshot (branch last-looks, 2026-12-27)
 
 Plan: docs/plans/last-looks.md. Models from scratch for the four that still looked like the game's guns

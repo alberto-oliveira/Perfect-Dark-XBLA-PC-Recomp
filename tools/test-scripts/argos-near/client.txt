@@ -1,0 +1,7 @@
+# Scenario "argos-near", the client: only there.
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 90
+waitsignal done 1 100
+log argos-near: END

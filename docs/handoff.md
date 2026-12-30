@@ -174,20 +174,21 @@ Script traps: `btn y` next weapon, `btn b` previous, `btn rb` switches function 
 | 0x4E | Pulsar DD-4E | 61 | 8 DY357 (body: 13 RC-P120) | 4CC4 | 2B4-2B7 | 0x1A7 | D98-D9C, D9E-D9F | PLSR |
 | 0x4D | Hydra | 62 | 8 DY357 (body: 12 Callisto) | 4CC0 | 2B8-2BB | 0x1AB | D94 | HYDR |
 | 0x39 | Toxious N5 (`pd_gas.h`) | 63 | 8 DY357 (body: 18 SuperDragon, both ammos) | 4C3F | 2BC-2BF | 0x1B7 | D9D, F83-F92, D32-D3C | GASM |
-| 0x45 | Wraith Hands (not offered) | 64 | 26 knife | 4CDD | 295-298 | 0x1A2 | with the Phantom's | - |
+| 0x3A | Argos R1 (`pd_argos.h`) | 64 | 8 DY357 (body: 28 Tranquilizer) | 4C42-4C44, 4C48 | 318-31B | 0x1B4 | F9B (gun), F9C (spider) | ARGO |
+| 0x45 | Wraith Hands (not offered) | 65 | 26 knife | 4CDD | 295-298 | 0x1A2 | with the Phantom's | - |
 
-- **Function bits:** the last free one is **shared** (`kSharedFuncBitWeapon`, `PdSharedBitTick`), used by the PSG, the Arclight MKII, the Scorpion, the Pulsar, the Hydra and the Toxious N5. Every new weapon joins it with `true` at that place of its `kList` row.
+- **Function bits:** the last free one is **shared** (`kSharedFuncBitWeapon`, `PdSharedBitTick`), used by the PSG, the Arclight MKII, the Scorpion, the Pulsar, the Hydra, the Toxious N5 and the Argos R1. Every new weapon joins it with `true` at that place of its `kList` row.
 - **Faces**: slot i uses files 2A0+2i / 2A1+2i and texture D20+i; slots 0-3 are taken. **Conflict:** slots 4 and 5 are the Shredder's files 2A8-2AB, and slots 4 and up run into its textures. Move one of them before adding a fifth face.
 - **Outfits**: slot i uses files 2D0+2i, 2D1+2i, hands 2F0+2i, 2F1+2i, textures from D40; slots 0-3 are taken.
 - **The Carom LX's old files** (277-27A, textures D02-D04) still sit in override folders and in mods.5: don't reuse them yet.
 - **Remote Turret** (branch only): files 27B-27E, textures D05-D06, and the sniper's number and model.
 - **Textures the stages draw can't be taken over either**, or that arena shows the weapon's picture (Grid's floor, 2026-12-29): between D00 and FFF they are D00, D76, DAA, DAE (Chicago: D00, DAA, DAE; Villa and Sewers: DAE; D76: a solo stage) and DA6-DA9 (Grid). D01 is only in a solo stage. Found by reading `textures` of every bg file with `tools/maps/pdmap/bg.py`; a log of one arena is not enough.
 - **Resident textures can't be taken over**: D42, D72, D74, DA0-DA5, DB7-E9C (between D00 and FFF).
-- **Function and other texts taken**: 4C3F, 4C8A-4C93, 4CBC, 4CBF, 4CC0-4CD3, 4CDA, 4CDB, 4CDF, 4CE0, 4CE7, 4CEA-4CEE, 4CF3-4CF6. (4CE8 is "Boost", which looks like the Combat Boost's: leave it.)
-- **Ammo types taken**: 0x10 Scorpion, 0x11 Chronos, 0x17 Toxious N5 (its Igniter takes pistol rounds, type 1), 0x18 Hydra, 0x19 Pulsar, 0x1A Charge Dart Rifle, 0x1B PSG, 0x1C Gemini, 0x1D Drone, 0x1E Thunder Fence, 0x1F Swap Mine. A crate has slots for types 1-19 only; a weapon with another type gets crates with `kCrateAsPickup` in its table entry (`src/pd_weapons.h`, `docs/plans/custom-ammo-crates.md`).
+- **Function and other texts taken**: 4C3F, 4C42-4C44, 4C48, 4C8A-4C93, 4CBC, 4CBF, 4CC0-4CD3, 4CDA, 4CDB, 4CDF, 4CE0, 4CE7, 4CEA-4CEE, 4CF3-4CF6. (4CE8 is "Boost", which looks like the Combat Boost's: leave it.)
+- **Ammo types taken**: 0x10 Scorpion, 0x11 Chronos, 0x16 Argos R1, 0x17 Toxious N5 (its Igniter takes pistol rounds, type 1), 0x18 Hydra, 0x19 Pulsar, 0x1A Charge Dart Rifle, 0x1B PSG, 0x1C Gemini, 0x1D Drone, 0x1E Thunder Fence, 0x1F Swap Mine. A crate has slots for types 1-19 only; a weapon with another type gets crates with `kCrateAsPickup` in its table entry (`src/pd_weapons.h`, `docs/plans/custom-ammo-crates.md`).
 - **Other blob keys**: WEAP, HCAP, STGE, MAPS, GUNM, SIMN, ATMO.
-- **Message channels** (`pd_net_msg.h`): 1-6 kept for the parked mechanics, 7 Drone, 8 Gemini, 9 Shredder, 10 Charge Dart Rifle, 11 Riposte, 12 PSG, 13 Thunder Fence, 14 Scorpion, 15 Pulsar, 16 Hydra, 17 Swap Mine, 18 Toxious N5, 19 Demolition Bow.
-- **Rows of the game's explosion table taken**: 10 Toxious N5, 15 Pulsar, 19 Scorpion, 20 Detonator.
+- **Message channels** (`pd_net_msg.h`): 1-6 kept for the parked mechanics, 7 Drone, 8 Gemini, 9 Shredder, 10 Charge Dart Rifle, 11 Riposte, 12 PSG, 13 Thunder Fence, 14 Scorpion, 15 Pulsar, 16 Hydra, 17 Swap Mine, 18 Toxious N5, 19 Demolition Bow, 20 Argos R1.
+- **Rows of the game's explosion table taken**: 5 Argos R1, 10 Toxious N5, 15 Pulsar, 19 Scorpion, 20 Detonator.
 - **Map slots**: Atrium stage 0x3A, Spires 0x3E; free: 0x3F, 0x40, 0x46, 0x48-0x4B. Don't use 0x24, 0x2B, 0x36, 0x4C.
 - **Keys**: F3 menu dump (dev), F8 mod menu, F9 arena modifiers, F12 screenshot, K held = give up, P in a Character dialog = pick a face donor.
 
@@ -204,7 +205,7 @@ All merged into `dev`. "Bank" = its debug code is in `tools/debug-bank/`.
 | Solo stages (#3, #36) | Villa, Chicago, Area 51, Carrington Institute as arenas (built from the solo setup) | `pd_stages.h`, `pd_stage_layouts.h` |
 | Test pipeline (#4) | scripted copies | `tools/test-scripts/` |
 | Free play | an autopilot plays the three copies by themselves, many matches in a row, and a script compares what each copy saw | `pd_autopilot.h`, `pd_autopilot_weapons.h`, `pd_flight_recorder.h`; `tools/freeplay/`; `docs/plans/free-play.md`; what it found: `docs/research/free-play-findings.md` |
-| Demolition Bow (Detonator Crossbow in the code, #5), Carom LX (#7, #9; replaced by the Shredder, #45), Chronos (#11), Chameleon (#12), Swap Mine (#20), Longshot (#22), Phantom (#35), Drone (#39), Gemini (#43), Shredder (#45), Charge Dart Rifle (#48), Warden (`pd_riposte.h`), PSG, Arclight MKII (`pd_fence.h`), Scorpion, Pulsar DD-4E (`pd_pulsar.h`), Hydra, Toxious N5 (`pd_gas.h`) | custom weapons | own header each; `docs/research/custom-weapons.md`; plans for the last ten. New looks for Chronos, the Chameleon (now the Stalker) and the Phantom: `docs/plans/weapon-visuals.md`; for the Demolition Bow, the Swap Mine, the Drone and the Longshot: `docs/plans/last-looks.md` |
+| Demolition Bow (Detonator Crossbow in the code, #5), Carom LX (#7, #9; replaced by the Shredder, #45), Chronos (#11), Chameleon (#12), Swap Mine (#20), Longshot (#22), Phantom (#35), Drone (#39), Gemini (#43), Shredder (#45), Charge Dart Rifle (#48), Warden (`pd_riposte.h`), PSG, Arclight MKII (`pd_fence.h`), Scorpion, Pulsar DD-4E (`pd_pulsar.h`), Hydra, Toxious N5 (`pd_gas.h`), Argos R1 (`pd_argos.h`) | custom weapons | own header each; `docs/research/custom-weapons.md`; plans for the last eleven. New looks for Chronos, the Chameleon (now the Stalker) and the Phantom: `docs/plans/weapon-visuals.md`; for the Demolition Bow, the Swap Mine, the Drone and the Longshot: `docs/plans/last-looks.md` |
 | Custom gun models (#8) | Blender to game, loose files, texture slots | `pd_file_override.h`; `docs/research/gun-models.md`, `tools/models/README.md` |
 | Friends release (#13, #23, #26, #42, #68) | private ZIP, updates off, MODS page | `packaging/`; `docs/friends-release*.md` |
 | Weapon fixes and tuning (#14), simulants use custom guns (#15) | | `pd_weapon_tuning.h`, `pd_chr.h` |

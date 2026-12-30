@@ -1,0 +1,83 @@
+# Scenario "argos-hands" (2 copies): how the Tranquilizer is held: hands-idle, its shot (hands-s..), its reload
+# (hands-r00.., about every 80 ms), and from the client: hands-other, hands-side.
+cvar pd_temp_argos_log true
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 500
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 67 30
+wait 1500
+signal inmatch
+tp 3048 -660 473 90
+look 90 0
+give 28
+equip 28
+wait 1500
+shot hands-idle
+waitsignal seen 1 30
+trig 0 255 60
+shot hands-s0
+wait 60
+shot hands-s1
+wait 60
+shot hands-s2
+wait 60
+shot hands-s3
+wait 60
+wait 900
+btn x 60
+shot hands-r00
+wait 60
+shot hands-r01
+wait 60
+shot hands-r02
+wait 60
+shot hands-r03
+wait 60
+shot hands-r04
+wait 60
+shot hands-r05
+wait 60
+shot hands-r06
+wait 60
+shot hands-r07
+wait 60
+shot hands-r08
+wait 60
+shot hands-r09
+wait 60
+shot hands-r10
+wait 60
+shot hands-r11
+wait 60
+shot hands-r12
+wait 60
+shot hands-r13
+wait 60
+shot hands-r14
+wait 60
+shot hands-r15
+wait 60
+shot hands-r16
+wait 60
+shot hands-r17
+wait 60
+shot hands-r18
+wait 60
+shot hands-r19
+wait 60
+shot hands-r20
+wait 60
+shot hands-r21
+wait 60
+shot hands-r22
+wait 60
+shot hands-r23
+wait 60
+shot hands-r24
+wait 60
+shot hands-r25
+wait 60
+signal done
+log argos-hands: END

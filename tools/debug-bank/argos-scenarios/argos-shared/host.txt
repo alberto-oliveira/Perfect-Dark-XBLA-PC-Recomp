@@ -1,0 +1,52 @@
+# Scenario "argos-shared" (code that the Argos changed and other guns use): 2 copies, no simulants, Felicity's corridor, where
+# rooms overlap. (1) the Pulsar's blast without its shards, (2) the Scorpion's salvo, (3) the Toxious' fire:
+# after each one the client's log must say "health" with less than before.
+cvar pd_temp_argos_log true
+cvar pd_pulsar_shards 0
+cvar pd_pulsar_speed 500
+cvar pd_pulsar_floats 0.3
+cvar pd_pulsar_fuse 0.3
+cvar pd_gas_poison 0         # so that the fire's damage shows
+cvar pd_scorp_damage 0.05  # (at full strength a salvo can kill, and then nobody is there for the fire)
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 500
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 67 30
+wait 2000
+signal inmatch
+waitsignal placed {clients} 60
+tp -1200 -20 -1035 270
+look 270 4
+give 0x4E
+equip 0x4E
+wait 2000
+log argos-shared: (1) the Pulsar
+trig 0 255 100
+wait 1000
+shot shared-pulsar
+wait 4000
+give 0x4C
+equip 0x4C
+wait 2500
+log argos-shared: (2) the Scorpion
+trig 0 255 100
+wait 500
+shot shared-scorp
+wait 5000
+give 0x39
+equip 0x39
+wait 2500
+log argos-shared: (3) the Toxious, gas
+trig 0 255 100
+wait 5000
+btn rb
+wait 1500
+log argos-shared: (3) the Toxious, fire
+trig 0 255 100
+wait 1000
+shot shared-gas
+wait 5000
+signal done
+log argos-shared: END

@@ -1,14 +1,14 @@
 # TODO
 
 Everything that is still open, in every mod: work in progress, bugs, tests, tuning and ideas.
-Last checked: 2026-12-29.
+Last checked: 2026-12-30.
 
 **Keeping it up to date:** when an item is done, delete it in the same PR. A new mod adds what it leaves open.
 The details stay in the linked docs; this file only says what is left. Claude doesn't start an item unasked.
 
 ## 1. In progress
 
-- [ ] The next weapons from the research: Hanging Volley + Echo Gun, Hijack, the "don't look" spider, Blackout. Findings: `docs/research/next-weapons.md`. The in-game checks all pass (section 8; their code is in `tools/debug-bank/weapon-probes/`). Left: the designs, with the user
+- [ ] The next weapons from the research: Hanging Volley + Echo Gun, Hijack, Blackout. Findings: `docs/research/next-weapons.md`. The in-game checks all pass (section 8; their code is in `tools/debug-bank/weapon-probes/`). Left: the designs, with the user
 
 ## 2. Bugs
 
@@ -18,6 +18,7 @@ The details stay in the linked docs; this file only says what is left. Claude do
 - [ ] Demolition Bow: with packet loss, one PC can miss a bolt that hasn't gone off yet (17 against 16 for 13.7 s in one free play match on Grid with 1% loss, 2026-12-29). Not looked into
 - [ ] Pulsar DD-4E and Shredder: the game gives the top of a crate as the way ANY side of it faces, so what bounces off a crate's side should climb it. Seen with glass, where it is fixed; not looked at with crates
 - [ ] Arclight MKII: a fence can join through a thin wall, by the edge of Felicity's window: the game's line test sees that wall from one side only. To do: `PdFenceLink` in `src/main.cpp` tests the line both ways
+- [ ] Swap Mine and the Phantom's punch: their explosions take their rooms from the game's own list, not from `ExplodeAt` (`src/main.cpp`), which puts the right one first where rooms overlap. Probably fine, never tested in such a place (Felicity's corridor; `argos-shared` in `tools/debug-bank/argos-scenarios/` shows how)
 - [ ] PSG, Arclight MKII, Scorpion: a clip as large as all the ammo a player carries (only when raised in F8) leaves no spares. The Pulsar has the fix: `SpareMost` in `src/pd_pulsar.h`
 - [ ] Charge Dart Rifle: a simulant showed as stunned for 3.4 s on both joined PCs, but not on the host (free play 20261227-205948, chain-01, match 4, 21:06:46, no lag; seen once, cause unknown)
 - [ ] Crates of weapons without ammo are drawn but can't be taken
@@ -53,8 +54,13 @@ The notes of these weapons say that teammates were never tried. By script, 3 cop
 - [ ] Scorpion: a teammate in its cone isn't locked on
 - [ ] Pulsar DD-4E: Proximity orbs don't go off for the shooter's teammates
 - [ ] Toxious N5: a teammate's gas neither poisons nor burns
+- [ ] Argos R1: a teammate doesn't wake a spider and isn't poisoned, but is hurt by the blast
 
 ### Single weapons
+
+**Argos R1**
+- [ ] Its autopilot and stress tests: `docs/plans/argos-autopilot.md`
+- [ ] Hunters seldom reach a simulant (1 to 2 blasts in 90 s with two of them): is that enough in a real match?
 
 **Toxious N5**
 - [ ] The Drone's shots light the gas (in the code; it didn't fire in the test)

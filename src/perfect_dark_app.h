@@ -74,6 +74,7 @@
 #include "pd_gas.h"            // the gas weapon: its texts
 #include "pd_riposte.h"        // the Riposte: its functions' names, its HUD
 #include "pd_hydra.h"          // the Hydra: its texts, its HUD
+#include "pd_argos.h"          // the Argos R1: its texts
 #include "pd_aim_sens.h"       // aim sensitivity: slower mouse turn while aiming / zoomed
 #include "pd_stages.h"         // pd_solo_stages: the solo mission stages as arenas
 #include "pd_custom_maps.h"    // custom maps: new stages in free test slots
@@ -5671,7 +5672,10 @@ class PerfectDarkApp : public rex::ReXApp {
                      {pd::hydra::kTextCells, pd::hydra::kCellsName},
                      {pd::gas::kTextMine, pd::gas::kMineName},
                      {pd::gas::kTextIgniter, pd::gas::kIgniterName},
-                     {pd::gas::kTextMines, pd::gas::kMinesName}};
+                     {pd::gas::kTextMines, pd::gas::kMinesName},
+                     {pd::argos::kTextWatcher, pd::argos::kWatcherName},
+                     {pd::argos::kTextHunter, pd::argos::kHunterName},
+                     {pd::argos::kTextSpiders, pd::argos::kSpidersName}};
     for (const auto& t : kPsgTexts) {
       std::string was;
       for (uint32_t a = GuestTextAddress(mem, t.tid); a && was.size() < 40 && ReadGuestU8(mem, a) >= ' '; ++a) was += char(ReadGuestU8(mem, a));

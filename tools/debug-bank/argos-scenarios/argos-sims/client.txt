@@ -1,0 +1,13 @@
+# Scenario "argos-sims", the client: fights back by itself.
+cvar pd_temp_argos_log true
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+signal placed-{copy}
+auto on
+auto skill 40
+auto loadout 0x3A,0x0A
+waitsignal done 1 240
+auto off
+log argos-sims: END

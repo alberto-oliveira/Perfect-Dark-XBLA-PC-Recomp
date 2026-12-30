@@ -1,0 +1,55 @@
+# Scenario "argos-beam", client 2: beside them, takes the pictures.
+cvar pd_temp_argos_log true
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 90
+wait 500
+tp -1000 -20 -1000 270
+look 90 0
+signal placed-{copy}
+waitsignal looks 1 90
+wait 500
+look 289 -52
+wait 600
+shot side-warning
+wait 700
+shot side-warning2
+wait 1500
+shot side-burns
+wait 150
+shot side-burns2
+wait 1500
+shot side-strong
+signal seen
+waitsignal stream 1 60
+wait 300
+shot side-stream
+signal streamed
+look 90 0
+waitsignal chased 1 60
+tp -1420 -20 -1000 270
+look 274 -14
+wait 200
+shot burst-0
+wait 120
+shot burst-1
+wait 120
+shot burst-2
+wait 120
+shot burst-3
+wait 120
+shot burst-4
+wait 120
+shot burst-5
+wait 120
+shot burst-6
+wait 120
+shot burst-7
+wait 120
+shot burst-8
+wait 120
+shot burst-9
+wait 1000
+signal done
+log argos-beam: END

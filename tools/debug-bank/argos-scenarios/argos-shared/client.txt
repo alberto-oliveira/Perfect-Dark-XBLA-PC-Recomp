@@ -1,0 +1,11 @@
+# Scenario "argos-shared", the client: stands in the corridor, hit by all three.
+cvar pd_temp_argos_log true
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 90
+wait 1000
+tp -950 -20 -1035 90
+signal placed-{copy}
+waitsignal done 1 100
+log argos-shared: END
