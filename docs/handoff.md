@@ -244,6 +244,7 @@ All merged into `dev`. "Bank" = its debug code is in `tools/debug-bank/`.
 
 **Maps**
 - `dev`'s map tools lack three fixes that are only on `tower`: rooms for glass floor pads, "light-pad" rooms (without them a map where every room sees every other can crash, lr 820D179C / 820D8644, mostly on clients), and `Map.tex_wrap`. Bring them over before making another open map.
+- Glass: the game's line tests miss panes (`src/pd_glass.h` says how). Use `GlassBetween` in `src/main.cpp`, or `PdDartWall` with `glass`. A broken pane keeps its object and its shape for 20 s and only loses prop+1 bit 4. Whether glass stops a weapon's arcs and pulls is a setting of the weapon (`pd_dart_glass`, `pd_psg_glass`, `pd_fence_glass`, `pd_hydra_glass`).
 - A room holds at most 5461 vertices (64 KB), or it draws garbage. A map with glass needs at least one portal.
 - One-way waypoint links must be written at both ends with their flags, or simulants crash the game.
 - Spawn degrees and the test pipe's angle differ: facing north, +x is on your left.

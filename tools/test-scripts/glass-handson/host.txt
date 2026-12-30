@@ -1,0 +1,27 @@
+# Scenario "glass-handson" (glass stops the custom weapons: the user's check by hand): 2 copies (no
+# simulants), left in the match. Runs after lobby-host.txt; the lobby's arena (Felicity). Needs the model
+# files: start it with -ExtraArgs pd_file_override. The host stands before a bulletproof pane, with the
+# weapons that used to go through it, a Falcon 2 and a CMP150; the client stands behind the pane.
+# F8: "Glass stops ..." in Charge Dart Rifle, PSG, Arclight MKII and Hydra switch it off for arcs and pulls.
+
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 5000
+give 2                       # Falcon 2
+give 0x0A                    # CMP150
+give 0x4A                    # PSG
+give 0x4E                    # Pulsar DD-4E
+give 0x4B                    # Arclight MKII
+give 0x46                    # Drone
+give 0x52                    # Shredder
+give 0x48                    # Charge Dart Rifle
+give 0x4D                    # Hydra
+equip 0x4E
+tp 3048 -660 473 0
+wait 200
+look 0 6
+log glass-handson: host ready, play by hand
+log glass-handson: END

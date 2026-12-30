@@ -1,0 +1,9 @@
+# Scenario "glass-s", client 2: a target. See host.txt.
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+cvar pd_temp_glass true
+tp 1300 -660 473 270
+waitsignal done 1 120
+log glass-s: END

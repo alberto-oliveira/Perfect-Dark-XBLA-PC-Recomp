@@ -65,6 +65,7 @@ struct Rules {
   int pull_edge = 150;       // and at the edge of its radius
   float burst = 8.0f;        // the burst's damage, the same everywhere in its radius: 8 or more kills, shield or not
   int burst_radius = 250;
+  bool glass = true;         // a pane of glass stops the pull and the burst
   int clip = 3;              // cells
   int carry_most = 9;        // cells a player can carry, the clip's included
   int pickup_cells = 6;      // cells in a pickup
@@ -76,13 +77,13 @@ template <typename R, typename F>
 inline void EachValue(R& r, F f) {
   f(r.touch, 100), f(r.speed, 1), f(r.back_speed, 1), f(r.range, 1), f(r.idle, 1);
   f(r.pull_time, 100), f(r.pull_radius, 1), f(r.pull_speed, 1), f(r.pull_edge, 1);
-  f(r.burst, 100), f(r.burst_radius, 1);
+  f(r.burst, 100), f(r.burst_radius, 1), f(r.glass, 1);
   f(r.clip, 1), f(r.carry_most, 1), f(r.pickup_cells, 1);
 }
 
 // The host blob: [version], then a u16 (big-endian) for each value.
 constexpr uint32_t kBlobKey = 0x5053474E;  // "PSGN"
-constexpr uint8_t kBlobVersion = 1;
+constexpr uint8_t kBlobVersion = 2;
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
   std::vector<uint8_t> blob{kBlobVersion};
   EachValue(r, [&](const auto& v, int parts) {

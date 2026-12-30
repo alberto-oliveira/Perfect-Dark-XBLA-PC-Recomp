@@ -85,6 +85,7 @@ struct Rules {
   int mark_step_cells = 1;   // and each step this many more
   int mark_speed = 3000;     // how fast its orb flies, units a second
   bool mark_owner = true;    // its chains strike the shooter too, when they come near
+  bool glass = true;         // a pane of glass stops its chains
   // The gun.
   float wait = 0.4f;         // between two shots, seconds
   int clip = 12;
@@ -99,11 +100,11 @@ inline void EachValue(R& r, F f) {
   f(r.hit, 100), f(r.hit_step, 100), f(r.hop, 100), f(r.hops, 1), f(r.hops_step, 1), f(r.reach, 1), f(r.every, 100);
   f(r.mark_hit, 100), f(r.mark_near, 100), f(r.mark_bearer, 100), f(r.mark_chains, 1), f(r.mark_step, 1);
   f(r.mark_reach, 1), f(r.mark_every, 100), f(r.mark_time, 100);
-  f(r.mark_cells, 1), f(r.mark_step_cells, 1), f(r.mark_speed, 1), f(r.mark_owner, 1);
+  f(r.mark_cells, 1), f(r.mark_step_cells, 1), f(r.mark_speed, 1), f(r.mark_owner, 1), f(r.glass, 1);
   f(r.wait, 100), f(r.clip, 1), f(r.carry_most, 1), f(r.pickup_cells, 1);
 }
 constexpr uint32_t kBlobKey = 0x48594452;  // "HYDR"
-constexpr uint8_t kBlobVersion = 2;
+constexpr uint8_t kBlobVersion = 3;
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
   std::vector<uint8_t> blob{kBlobVersion};
   EachValue(r, [&](const auto& v, int parts) {

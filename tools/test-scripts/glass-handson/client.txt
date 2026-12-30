@@ -1,0 +1,12 @@
+# Scenario "glass-handson", client: behind the pane, then play by hand. Runs after lobby-client.txt.
+
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 5000
+give 2                       # Falcon 2
+give 0x0A                    # CMP150
+give 0x4C                    # Scorpion
+tp 3048 -660 900 180
+log glass-handson: client ready, play by hand
+log glass-handson: END
