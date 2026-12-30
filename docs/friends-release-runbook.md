@@ -89,52 +89,43 @@ Get-Content "$env:TEMP\friends-release.log" -Tail 25
 Check the end of the log:
 - `exit 0`
 - `ZIP:      ...\out\release\Perfect-Dark-Mods-v<VERSION>.zip` with the new version
-- `Mod pack: 274 gun model files, 2 custom maps (atrium, spires), 4 photo faces, 38 outfit
-  files and 1 saved roster` (mods.6): the counts change only if step 3 changed `modpack.txt`
+- `Mod pack: 338 gun model files, 2 custom maps (atrium, spires), 4 photo faces, 38 outfit
+  files and 1 saved roster` (mods.7): the counts change only if step 3 changed `modpack.txt`
 - `Audit:` with `no forbidden items`, `none identical` and `no personal data`
 - `Copied to F:\share\Perfect-Dark-Mods-v<VERSION>.zip`
 
 Compiler warnings earlier in the log are normal. Anything else (an error, a failed audit, a
 missing file) means **STOP**: report the last 40 lines of the log.
 
-## 6. Make the test install
+## 6. Check the ZIP
 
-Copy the previous release's test install and extract the new ZIP over it, the same way a
-friend updates. `<OLD>` is the previous version, `<NEW>` the new one. Check first that the
-old install has `Perfect Dark\resources\assets` (an imported game) and that its
-`resources\runtime\version.txt` names `<OLD>`. `$old` is the folder that holds
-`Perfect Dark.exe` and `resources`: since
-2026-12-27 it is `F:\share\Perfect-Dark-mods-v0.9.1-full\Perfect Dark`, which the user updates by
-hand (leave it as it is, and copy from it).
+No test install: the user extracts the ZIP over `F:\share\Perfect-Dark-mods-v0.9.1-full` by hand, the
+same way a friend updates. Don't touch that folder. Only check what is in the ZIP:
 
 ```powershell
-$old = '<the folder holding the old Perfect Dark.exe>'
-$new = 'F:\share\Perfect-Dark-mods-v<NEW>'
-if (Test-Path $new) { throw "$new already exists" }
-New-Item -ItemType Directory $new | Out-Null
-Copy-Item -LiteralPath $old -Destination "$new\Perfect Dark" -Recurse
-Remove-Item -LiteralPath "$new\Perfect Dark\resources\modpack" -Recurse -Force
-Expand-Archive -LiteralPath "F:\share\Perfect-Dark-Mods-v<NEW>.zip" -DestinationPath $new -Force
-(Get-ChildItem "$new\Perfect Dark\resources\modpack" -Recurse -File).Count
-Select-String -Path "$new\Perfect Dark\resources\userdata\perfect_dark.toml" -Pattern '^pd_file_override'
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$zip = [IO.Compression.ZipFile]::OpenRead('F:\share\Perfect-Dark-Mods-v<NEW>.zip')
+$names = $zip.Entries | Where-Object Name | ForEach-Object { $_.FullName -replace '\\', '/' }
+$zip.Dispose()
+($names -like '*resources/modpack/*').Count
+$names -like '*resources/runtime/mod_settings.toml'
 ```
 
 - The file count is the gun files, 5 per map, 4 per face plus `faces.toml`, and the outfit
-  files plus `outfits.toml`, and the roster (mods.6: 274 + 10 + 17 + 39 + 1 = 341).
-- The mod pack is deleted before extracting, as friends do: an old install can keep files a
-  release no longer ships (the mods.4 install still had mods.2's Remote Turret files).
-- `pd_file_override = true` must be printed.
-- `resources\runtime\mod_settings.toml` must be there (since mods.5): the release's mod
-  settings, which replace the friend's own on the first start.
+  files plus `outfits.toml`, and the roster (mods.7: 338 + 10 + 17 + 39 + 1 = 405).
+- `mod_settings.toml` must be listed (since mods.5): the release's mod settings, which replace
+  the friend's own on the first start.
 
-Tell the user that friends should delete `resources\modpack` before extracting, above all when
-`modpack.txt` dropped a file since the previous release.
+Tell the user that `resources\modpack` must be deleted before extracting, above all when
+`modpack.txt` dropped a file since the previous release: an old install keeps files that a
+release no longer ships.
 
 ## 7. The guide page for the friends
 
 `F:\share\Perfect-Dark-Mods-v<NEW>.html`, in Portuguese: what each version brought, and a card for
-every custom weapon with its picture. Copy the last version's page and change the copy. It is not in
-git and not in the ZIP.
+every custom weapon with its picture. Copy the last version's page and change the copy (`guide-mods7.py` in
+`F:\Workspace\pd-models\friends-guide\` made the mods.7 page from the mods.6 one). It is not in git and not in the ZIP.
+Never mention the Toxious N5's hidden property (`docs/plans/gas.md`, "Poison").
 - Take the numbers from the defaults in `src/main.cpp` and from `packaging\mod_settings.toml`, not
   from `docs/plans`: the plans keep the first values.
 - The pictures are the Blender renders in `F:\Workspace\pd-models\<weapon>\...\view_three.png`,
@@ -155,15 +146,13 @@ git push -u origin friends-release-N
 
 Tell the user:
 - the ZIP path (`F:\share\Perfect-Dark-Mods-v<NEW>.zip`), its size and SHA256 (from the log)
-- the test install: `F:\share\Perfect-Dark-mods-v<NEW>\Perfect Dark\Perfect Dark.exe`
-- the test to run: start it, check that Settings shows the new version, then host from the
-  dev build and join from the test install (2 players). On the same PC the test install needs
-  its own address: `net_address = "127.0.0.2"` in its `resources\userdata\perfect_dark.toml`
-  (the dev host is `127.0.0.1`), set before both copies start (a host started while the other
-  copy had no address can fail the join: restart the host), then Join Match > Direct Connect
-  to `127.0.0.1`. Close the test install when done:
-  its exe is `Perfect Dark.exe`, so `Stop-Process -Name perfect_dark` doesn't close it, and
-  a stray copy blocks the dev host's ports 1000/1001.
+- the test to run, once the user has installed the ZIP: check that Settings shows the new version,
+  then host from the dev build and join from the install (2 players), with Join Match > Direct
+  Connect to `127.0.0.1`. On the same PC the install needs its own address: `net_address =
+  "127.0.0.2"` in its `resources\userdata\perfect_dark.toml` (the dev host is `127.0.0.1`)
+- if the join fails: look for `bind to port 1000 failed` in the host's log. The install was open
+  without that address when the host started (or a stray copy was): set it, then restart the host.
+  The install's exe is `Perfect Dark.exe`, so `Stop-Process -Name perfect_dark` doesn't close it
 - the host's command: `"tools\Run Test Copies.bat" -Copies 1 -Scenario release-handson -ExtraArgs pd_file_override`.
   The scenario opens the lobby and gives the host the release's defaults (update its `cvar` lines first)
 - anything friends must do by hand (delete `resources\modpack` before extracting; client-side
