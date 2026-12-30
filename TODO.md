@@ -8,7 +8,7 @@ The details stay in the linked docs; this file only says what is left. Claude do
 
 ## 1. In progress
 
-Nothing.
+- [ ] The next weapons from the research: Hanging Volley + Echo Gun, Hijack, the "don't look" spider, Blackout. Findings: `docs/research/next-weapons.md`. The in-game checks all pass (section 8; their code is in `tools/debug-bank/weapon-probes/`). Left: the designs, with the user
 
 ## 2. Bugs
 
@@ -52,8 +52,12 @@ The notes of these weapons say that teammates were never tried. By script, 3 cop
 - [ ] Hydra: hops and marks skip teammates; a teammate near a marked enemy isn't struck
 - [ ] Scorpion: a teammate in its cone isn't locked on
 - [ ] Pulsar DD-4E: Proximity orbs don't go off for the shooter's teammates
+- [ ] Toxious N5: a teammate's gas neither poisons nor burns
 
 ### Single weapons
+
+**Toxious N5**
+- [ ] The Drone's shots light the gas (in the code; it didn't fire in the test)
 
 **Hydra**
 - [ ] A simulant shoots at a raised Warden barrier (by script)

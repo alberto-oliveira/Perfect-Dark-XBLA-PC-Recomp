@@ -119,6 +119,12 @@ inline const std::vector<Playbook> kPlaybooks = {
         {"mark", kSecond, kTarget, {{0.1f, 2.6f, kFire}, {0.6f, 1.5f}}},
         {"mark another", kSecond, kOther, {{0.1f, 1.4f, kFire}, {0.6f, 1.0f}}},
         {"change while charging", kAny, kTarget, {{0.8f, 1.6f, kFire}, {0.2f, 0.4f, kPress | kFire}, {0.5f, 0.8f}}}}},
+    {0x39, false, {  // the gas weapon
+        {"mine at them", kFirst, kTarget, {{0.1f, 0.2f, kFire}, {1.5f, 3.0f}}},
+        {"mine anywhere", kFirst, kAnyone, {{0.1f, 0.2f, kFire}, {1.5f, 5.0f}}},
+        {"mine, then light it", kFirst, kTarget, {{0.1f, 0.2f, kFire}, {1.0f, 2.2f}, {0.7f, 1.0f, kPress}, {0.1f, 0.2f, kFire},
+                                                  {0.3f, 0.5f}, {0.1f, 0.2f, kFire}, {0.6f, 1.0f}}},
+        {"igniter", kSecond, kTarget, {{0.1f, 0.2f, kFire}, {0.2f, 0.4f}}}}},
     {0x43, false, {  // Phantom
         {"haunt", kFirst, kTarget, {{0.1f, 0.2f, kFire}, {1.5f, 3.0f}}},
         {"exorcise", kSecond, kTarget, {{0.1f, 0.2f, kFire}, {0.8f, 1.5f}}}}},

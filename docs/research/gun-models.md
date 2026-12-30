@@ -135,6 +135,7 @@ Callers:
   - sub-mesh `{first triangle, triangle count, texture number | flags << 16}`;
   - skinned vertex, 48 bytes: `{xyz, uv, normal, ARGB, 2 weights, 3 bone indices + count}`;
   - u16 indices.
+  - A joint that carries nothing in the original mesh (its bone matrix is the identity, e.g. 34 to 38 of the SuperDragon) can't carry a new part: what hangs on it isn't drawn, whatever its bone matrix or its joint matrix is set to (tried 2026-12-28; why isn't known). A part that needs its own joint can borrow that of the reload's spare magazine, which is free outside a reload: `gas_on_hand_joint` in `make_gas.py`, `GasPoseGun` in main.cpp.
   - Positions are model space, at about 1/10 of N64 units.
   - Textures are XBLA HD ones (Falcon 2: 0x14D1, 512x512 DXT1).
   - The meaning of `flags`, the small table at `+0x1C`, and 36-byte unskinned vertices are not yet known.
@@ -202,7 +203,7 @@ Callers:
   - **gotcha:** the loader passes the record's size field to XMemDecompress *by pointer*, which writes back the OLD inflated size. The serve hook therefore uses the slot's size and writes it back each time.
 - **R4 passed:** slot 0xD01 (a 32x48 8888 panel never loaded in an MP match) became a 256x256 DXT1 with mips (12288 -> 65536 bytes) and drew correctly.
   - Slot choice: a TEMP log of every texture a match loads (874 on the test arena); 2010 streamed slots from 0xD00 up were never loaded there.
-  - Checking every arena is left for the mod.
+  - Before taking a slot, run `tools/models/slot_users.py`: it reads every stage, model and mesh. (The gas weapon first took 0xDA6-0xDB6, and Grid's floor showed its canister.)
 
 ## 9. Third person and pickup (R5, inside R1/R7)
 - Third-person meshes are unskinned (36-byte vertices, 1 group, bone 0). The same writer handles them; the third-person template is 0x348 -> 0x842.

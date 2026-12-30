@@ -355,7 +355,7 @@ constexpr float kBoltTail = 0.1f;  // the light's place along the bolt's model, 
 //   - how many bolts it has left, when that changes and twice a second while there are any. A PC that has more
 //     of them for a while deletes the oldest ones. (Only copies older than a second: a new bolt's
 //     shot can arrive before the message that counts it.)
-constexpr uint8_t kChannel = 18;            // pd_net_msg.h
+constexpr uint8_t kChannel = 19;            // pd_net_msg.h
 constexpr uint32_t kTellEvery = 30;         // level frames
 constexpr uint32_t kExtraFor = 20;          // that long there must be too many
 constexpr uint32_t kExtraOlderThan = 60;    // and that old must one be to go

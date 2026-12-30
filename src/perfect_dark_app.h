@@ -71,6 +71,7 @@
 #include "pd_fence.h"          // the Thunder Fence: its texts
 #include "pd_scorpion.h"       // the Scorpion: its texts
 #include "pd_pulsar.h"         // the orb launcher: its texts
+#include "pd_gas.h"            // the gas weapon: its texts
 #include "pd_riposte.h"        // the Riposte: its functions' names, its HUD
 #include "pd_hydra.h"          // the Hydra: its texts, its HUD
 #include "pd_aim_sens.h"       // aim sensitivity: slower mouse turn while aiming / zoomed
@@ -5667,12 +5668,15 @@ class PerfectDarkApp : public rex::ReXApp {
                      {pd::pulsar::kTextOrbs, pd::pulsar::kOrbsName},
                      {pd::hydra::kTextChain, pd::hydra::kChainName},
                      {pd::hydra::kTextMark, pd::hydra::kMarkName},
-                     {pd::hydra::kTextCells, pd::hydra::kCellsName}};
+                     {pd::hydra::kTextCells, pd::hydra::kCellsName},
+                     {pd::gas::kTextMine, pd::gas::kMineName},
+                     {pd::gas::kTextIgniter, pd::gas::kIgniterName},
+                     {pd::gas::kTextMines, pd::gas::kMinesName}};
     for (const auto& t : kPsgTexts) {
       std::string was;
       for (uint32_t a = GuestTextAddress(mem, t.tid); a && was.size() < 40 && ReadGuestU8(mem, a) >= ' '; ++a) was += char(ReadGuestU8(mem, a));
       const bool ok = OverrideText(mem, t.tid, (std::string(t.name) + "\n").c_str());
-      REXLOG_INFO("[custom] PSG/Arclight/Pulsar/Hydra: text 0x{:04X} = \"{}\" (was \"{}\"){}", t.tid, t.name, was, ok ? "" : ": text not loaded, not replaced");
+      REXLOG_INFO("[custom] PSG/Arclight/Pulsar/Hydra/Gas: text 0x{:04X} = \"{}\" (was \"{}\"){}", t.tid, t.name, was, ok ? "" : ": text not loaded, not replaced");
     }
     // The Charge Dart Rifle's two functions and its cells (pd_dart.h): solo-only texts.
     static const struct {

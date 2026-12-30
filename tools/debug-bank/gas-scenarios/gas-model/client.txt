@@ -1,0 +1,13 @@
+# Scenario "gas-model", the client: holds the gun for the picture.
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+tp -1000 -20 -1035 90
+give 0x39
+equip 0x39
+signal placed-{copy}
+waitsignal pose 1 120
+tp -1000 -20 -1035 90
+waitsignal done 1 120
+log gas-model: END
