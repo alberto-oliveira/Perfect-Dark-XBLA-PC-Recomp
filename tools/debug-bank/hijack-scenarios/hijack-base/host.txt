@@ -1,0 +1,96 @@
+# Scenario "hijack-base" (the Hijack itself; src/pd_hijack.h): 2 copies, no simulants. Read the "[hijack] gun:" lines.
+#   (1, 2) a shot, the reload, the change of function; the joints are logged.
+#   (3) the shared function bit: its function kept while another custom weapon is in hand.
+#   (4) crates and the pickup.
+cvar pd_temp_hijack_log true
+cvar pd_mp_weapons 64,64,64,64,64,64,64,64,64,64
+pokeb 826418B0 40         # the 6 weapon slots: the Hijack (menu index 64 = 0x40)
+pokeb 826418B1 40
+pokeb 826418B2 40
+pokeb 826418B3 40
+pokeb 826418B4 40
+pokeb 826418B5 3B         # the Thunder Fence (59)
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x43 # Felicity
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4000
+signal inmatch
+waitsignal placed {clients} 60
+crates start
+log hijack-base: (4) the pickup, before anything is given
+tp pickup 0
+wait 2500
+crates picked
+tp crate 1
+wait 2500
+crates crated
+# A pickup must not bring the game's own weapon for its ammo type: "returned 1" = the player didn't have it yet.
+log hijack-base: (4) the ECM Mine (0x35) must return 1
+give 0x35
+log hijack-base: (4) the same for the Thunder Fence: 0x57 must return 1
+tp pickup 5
+wait 2500
+crates fenced
+give 0x57
+equip 0x3B
+wait 2000
+shot base-hand
+log hijack-base: (2) a shot, then the reload
+cvar pd_temp_hijack_joints true
+trig 0 255 100
+wait 1200
+btn x
+wait 300
+shot base-reload-1
+wait 500
+shot base-reload-2
+wait 500
+shot base-reload-3
+wait 3000
+cvar pd_temp_hijack_joints false
+log hijack-base: (2) six shots, then empty
+trig 0 255 100
+wait 900
+trig 0 255 100
+wait 900
+trig 0 255 100
+wait 900
+trig 0 255 100
+wait 900
+trig 0 255 100
+wait 900
+trig 0 255 100
+wait 900
+trig 0 255 100
+wait 4000
+log hijack-base: (2) the change of function
+btn rb
+wait 2000
+shot base-snatch
+log hijack-base: (3) the shared bit
+give 0x4A
+equip 0x4A
+wait 2500
+equip 0x3B
+wait 2500
+btn rb
+wait 2000
+equip 0x4A
+wait 2500
+equip 0x3B
+wait 2500
+signal done
+wait 1000
+log hijack-base: END

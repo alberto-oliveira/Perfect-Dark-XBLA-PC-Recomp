@@ -394,7 +394,7 @@ gun tex_0D3B.hdr
 gun tex_0D3C.bin
 gun tex_0D3C.hdr
 
-# The Hijack: made from scratch (make_hijack.py)
+# The CI Rogue: made from scratch (make_hijack.py)
 gun file_031C.bin
 gun file_031D.bin
 gun file_031E.bin

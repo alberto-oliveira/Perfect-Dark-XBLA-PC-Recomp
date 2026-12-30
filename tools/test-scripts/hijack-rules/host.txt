@@ -1,0 +1,78 @@
+# Scenario "hijack-rules": what the CI Rogue (src/pd_hijack.h) does, without debug code: 2 copies, no simulants. Read the
+# pictures (rules-*, with the on-screen texts) of both copies, and the weapons in the `pos` lines.
+#   (1) Turn on client 1's Remote Mine: a blue light, "TURNED YOUR MINE" on its screen.
+#   (2) Turn on client 1's gun: "GUN FAULTY", then it jams or fires by itself. The host sets 12 s, a glitch every 2.
+#   (3) Snatch ready: brackets round client 1's K7. The beam takes it: client 1 has weapon 1 in the last `pos`
+#       (the host sees the gun in their hands for up to 2.4 s more: they put it away first).
+#   (4) It is launched and hovers.
+cvar pd_mp_weapons 15,15,15,15,15,15,15,15,15,15
+pokeb 826418B0 0F
+pokeb 826418B1 0F
+pokeb 826418B2 0F
+pokeb 826418B3 0F
+pokeb 826418B4 0F
+pokeb 826418B5 0F
+cvar pd_hijack_faulty 12
+cvar pd_hijack_glitch_every 2
+cvar pd_hijack_mine_arms 60  # so that it does not kill client 1 in (2)
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x43 # Felicity
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4000
+signal inmatch
+waitsignal placed 1 60
+tp 0 50 900 180
+give 0x3B
+equip 0x3B
+wait 2500
+log hijack-rules: (1) the mine
+look 147.5 -1
+wait 500
+trig 0 255 100
+wait 600
+wshot rules-mine
+signal mine-turned
+wait 1500
+log hijack-rules: (2) a faulty gun
+signal gun
+waitsignal gun-ready 1 30
+face Zqclient
+wait 200
+trig 0 255 100
+wait 400
+signal faulty
+wait 13500
+log hijack-rules: (3) Snatch
+btn rb
+wait 1200
+face Zqclient
+wait 300
+wshot rules-marks
+pos before
+trig 0 255 1300
+wait 2500                 # let go, before the next pull launches it
+wshot rules-caught
+log hijack-rules: (4) the launch
+look 120 5
+wait 200
+trig 0 255 100
+wait 500
+wshot rules-hover
+wait 700
+wshot rules-hover-2
+pos after
+signal done
+wait 1000
+log hijack-rules: END

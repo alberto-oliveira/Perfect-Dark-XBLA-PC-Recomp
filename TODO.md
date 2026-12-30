@@ -8,7 +8,7 @@ The details stay in the linked docs; this file only says what is left. Claude do
 
 ## 1. In progress
 
-- [ ] The next weapons from the research: Hanging Volley + Echo Gun, Hijack, the "don't look" spider, Blackout. Findings: `docs/research/next-weapons.md`. The in-game checks all pass (section 8; their code is in `tools/debug-bank/weapon-probes/`). Left: the designs, with the user
+- [ ] The next weapons from the research: Hanging Volley + Echo Gun, the "don't look" spider, Blackout. Findings: `docs/research/next-weapons.md`. The in-game checks all pass (section 8; their code is in `tools/debug-bank/weapon-probes/`). Left: the designs, with the user
 
 ## 2. Bugs
 
@@ -53,11 +53,17 @@ The notes of these weapons say that teammates were never tried. By script, 3 cop
 - [ ] Scorpion: a teammate in its cone isn't locked on
 - [ ] Pulsar DD-4E: Proximity orbs don't go off for the shooter's teammates
 - [ ] Toxious N5: a teammate's gas neither poisons nor burns
+- [ ] CI Rogue: a teammate's devices and gun can't be turned or snatched, and a launched gun doesn't shoot them
 
 ### Single weapons
 
 **Toxious N5**
 - [ ] The Drone's shots light the gas (in the code; it didn't fire in the test)
+
+**CI Rogue** (by script)
+- [ ] The thief dies while holding a catch or pulling: the catch is gone on every PC
+- [ ] The Warden's barrier stops both functions and a hovering gun's shots
+- [ ] The autopilot's list: `docs/plans/hijack-autopilot.md` (free play doesn't know this weapon yet)
 
 **Hydra**
 - [ ] A simulant shoots at a raised Warden barrier (by script)

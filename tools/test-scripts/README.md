@@ -305,10 +305,10 @@ python tools/freeplay/run.py --stress --seconds 300
   - `gas-grid` (2 copies): pictures of Grid's floor and walls, then a mine, its cloud and its fire there.
   - `gas-handson` (3 copies): no simulants; everyone gets it, a Falcon 2 and a CMP150, the clients stand in
     front of the host, and you play by hand (what to look at is at the top of its host.txt).
-- The Hijack (0x3B, `src/pd_hijack.h`; docs/plans/hijack.md), with `-ExtraArgs pd_file_override` and
+- The CI Rogue (0x3B, `src/pd_hijack.h`; docs/plans/hijack.md), with `-ExtraArgs pd_file_override` and
   make_hijack.py's files installed:
-  - `hijack-turn` (3 copies): client 1 sets every kind of device, the host turns it.
-  - `hijack-snatch` (3 copies): devices and guns pulled in and launched, two thieves at one gun.
+  - `hijack-base` (2 copies): shot, reload, change of function, crates; that a pickup brings no other weapon.
+  - `hijack-rules` (2 copies): a mine turned, a faulty gun, Snatch, the launch. Read its pictures and `pos` lines.
   - `hijack-handson` (3 copies): no simulants; everyone gets it, a Falcon 2, a CMP150, a Laptop Gun and mines, the
     clients stand in front of the host, and you play by hand (what to look at is at the top of its host.txt).
 - The new looks of the Demolition Bow, Swap Mine, Drone and Longshot (docs/plans/last-looks.md), with
@@ -495,6 +495,9 @@ code back: they are in `tools/debug-bank/pulsar-scenarios/`.
 The Hydra's (the charge, the chain with two and three targets, the mark and its shooter, a Warden's barrier,
 pictures, the model, simulants, host rules) need its debug code back: they are in
 `tools/debug-bank/hydra-scenarios/`.
+
+The CI Rogue's (every kind of device, the glitches, two thieves at one gun, the hovering gun, simulants) need its debug
+code back: they are in `tools/debug-bank/hijack-scenarios/`.
 
 The Toxious N5's (mines, clouds, hiding, poison, what lights the gas, the fire, the model, simulants, host rules)
 need its debug code back: they are in `tools/debug-bank/gas-scenarios/`. The checks for the next weapons are in

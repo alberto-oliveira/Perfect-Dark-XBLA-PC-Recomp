@@ -69,6 +69,8 @@ set up; the second is a second gun.
 
 ## 3. Hijack
 
+**Done: the CI Rogue** (`docs/plans/hijack.md`).
+
 ### 1st function: enemy devices
 
 **Game objects** (Laptop sentry, mines). Every PC has a copy, and two fields say whose it is: [tested] for the sentry (section 8)

@@ -49,7 +49,7 @@ constexpr uint16_t kTextSnatch = 0x4C83;
 constexpr uint16_t kTextCells = 0x4C87;
 inline const char* const kTurnName = "Turn";
 inline const char* const kSnatchName = "Snatch";
-inline const char* const kCellsName = "Hijack Cells";
+inline const char* const kCellsName = "Rogue Cells";
 
 // ---- The rules (the host's, pd_hijack_* in mod_settings.toml) ----------------------------------
 struct Rules {

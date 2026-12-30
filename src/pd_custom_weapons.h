@@ -224,11 +224,11 @@ inline constexpr Weapon kList[] = {
     // own model (make_gas.py): first person 0x2BC (mesh 0x2BD), third person and pickup 0x2BE (mesh 0x2BF)
     // as model 0x1B7 (a door of the Cetan ship, in no arena).
     {0x39, 8, 0x4C3F, "Toxious N5", 0, 0, 0, 18, 0x2BC, 0x2BC, 0x1B7, 0x2BE, true, 0, true},
-    // The Hijack (pd_hijack.h): it turns enemy devices and guns against them. The Cyclone's body (weapon 11: its
+    // The CI Rogue, "Hijack" in the code (pd_hijack.h): it turns enemy devices and guns against them. The Cyclone's body (weapon 11: its
     // skeleton, animations and reload) on the DY357's rules. Number: the Explosives' (0x3B, solo only); name: the
     // text 0x4C40 (solo only). Its own model (make_hijack.py): first person 0x31C (mesh 0x31D), third person and
     // pickup 0x31E (mesh 0x31F) as model 0x1A3 (a shuttle's door, in no arena).
-    {0x3B, 8, 0x4C40, "Hijack", 0, 0, 0, 11, 0x31C, 0x31C, 0x1A3, 0x31E, true, 0, true},
+    {0x3B, 8, 0x4C40, "CI Rogue", 0, 0, 0, 11, 0x31C, 0x31C, 0x1A3, 0x31E, true, 0, true},
     // The Wraith Hands: what the ghost holds (pd_phantom.h), never a pickup and not in the
     // weapon slots. The Combat Knife underneath (0x1A): its slash, made the ghost's strong
     // punch. Number: a key card's (0x45, solo only); name: the Skedar Bomb's text (0x4CDD, solo

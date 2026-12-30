@@ -1,4 +1,4 @@
-# Hijack: autopilot tests
+# CI Rogue ("Hijack" in the code): autopilot tests
 
 **Status:** not run yet. **Weapon:** 0x3B, menu index 64 (65 once Argos is merged), branch `hijack`. The plan: [hijack.md](hijack.md).
 

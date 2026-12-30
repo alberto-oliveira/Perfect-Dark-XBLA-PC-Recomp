@@ -1,8 +1,7 @@
-# Scenario "hijack-base" (the Hijack itself; src/pd_hijack.h): 2 copies, no simulants. Read the "[hijack] gun:" lines.
-#   (1, 2) a shot, the reload, the change of function; the joints are logged.
+# Scenario "hijack-base" (the CI Rogue itself; src/pd_hijack.h): 2 copies, no simulants. Look at its pictures.
+#   (1, 2) a shot, the reload, the change of function.
 #   (3) the shared function bit: its function kept while another custom weapon is in hand.
 #   (4) crates and the pickup.
-cvar pd_temp_hijack_log true
 cvar pd_mp_weapons 64,64,64,64,64,64,64,64,64,64
 pokeb 826418B0 40         # the 6 weapon slots: the Hijack (menu index 64 = 0x40)
 pokeb 826418B1 40
@@ -48,7 +47,6 @@ equip 0x3B
 wait 2000
 shot base-hand
 log hijack-base: (2) a shot, then the reload
-cvar pd_temp_hijack_joints true
 trig 0 255 100
 wait 1200
 btn x
@@ -59,7 +57,6 @@ shot base-reload-2
 wait 500
 shot base-reload-3
 wait 3000
-cvar pd_temp_hijack_joints false
 log hijack-base: (2) six shots, then empty
 trig 0 255 100
 wait 900

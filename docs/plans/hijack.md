@@ -1,7 +1,6 @@
-# Hijack: a gadget that turns the enemy's devices and guns against them
+# CI Rogue: a gadget that turns the enemy's devices and guns against them
 
-**Status:** your first hands-on is done, its changes are built; waiting for the second one (started 2026-12-29, branch `hijack`). "Hijack" in the code; the name is open.
-The user was away when this was written and has not approved it line by line; their decisions are listed below.
+**Status:** finished, approved by the user in the game 2026-12-30 (started 2026-12-29, branch `hijack`). "Hijack" in the code; the name is the user's.
 
 ## Context
 The user wants to capture what the opponent leaves behind (mines, Laptop sentries, drones) and the opponent's weapon.
@@ -104,7 +103,7 @@ Each step is committed once its scripted test passes.
 - Copies of a launched mine don't match (step 3). Fallback: a point of ours that becomes the object where it lands.
 - A Drone that changes owner has two brains or none (step 4). Fallback: Drones can only be snatched.
 
-**Debug code (`TEMP_HIJACK`):** `pd_temp_hijack_log`; forced states as the steps need them.
+**Debug code:** removed, kept in `tools/debug-bank/hijack.cpp`; the scenarios of the steps are in `tools/debug-bank/hijack-scenarios/`.
 
 ## Your rounds
 **2026-12-30, the first:** you like it; more an annoying gun than a killer, which is fun in itself. Shots, sounds and reload are fine.
@@ -126,8 +125,10 @@ Each step is committed once its scripted test passes.
 | The CMP150's flash is more orange than the Falcon's | So it is in the game itself: they have different pictures, and no mod replaces them |
 | 30 fps while walking with Snatch | Not reproduced. Finding the marks takes at most 0.024 ms a frame on average, and the test ran at 60 fps with them on. In your session all three copies slowed at the same moment, just before the other session's Blender saved a bake |
 
-Approved: the brackets, the claws and the back, the glitches (30 s, about every 3 s). The CMP150's flash is as in the original game (checked by the user). Open: the user's own look at the frame rate, and the name.
+Approved: the brackets, the claws and the back, the glitches (30 s, about every 3 s). The CMP150's flash is as in the original game (checked by the user). The frame rate looked good when the user checked it again. The name is theirs: CI Rogue.
 
 ## Verification
-Main clone, monitor 1: `"tools\Build and Test.bat" -Copies 3 -MuteAll -Scenario hijack-<name> -ExtraArgs pd_file_override`. Sounds, feel and on-screen texts can't be judged by script.
+Main clone, monitor 1: `"tools\Build and Test.bat" -Copies 3 -MuteAll -Scenario hijack-<name> -ExtraArgs pd_file_override`. Sounds and feel can't be judged by script.
+Kept: `hijack-base` (the gun, its pickup), `hijack-rules` (Turn, Snatch and launch, without debug code), `hijack-handson`.
+**Never tested:** teammates; the thief dying with a catch; the Warden's barrier; the owner of a turned device leaving the match.
 **Left for the autopilot:** `docs/plans/hijack-autopilot.md`.

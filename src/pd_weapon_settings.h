@@ -515,7 +515,7 @@ inline const std::vector<Section>& Sections() {
            {"pd_gas_pickup_mines", "Mines in a pickup.", true, {"Mines in a pickup", 1, 100, 1, ""}},
            {"pd_gas_rounds", "The Igniter's magazine, rounds.", true, {"Magazine: rounds", 1, 100, 1, ""}},
        }},
-      {"Hijack",
+      {"CI Rogue",
        {
            {"pd_hijack_range", "How far Turn reaches, units.", true, {"Turn: reach", 100, 10000, 100, ""}},
            {"pd_hijack_faulty", "An enemy's gun that was hit is faulty this long, seconds.", true, {"Turn: gun is faulty", 0, 300, 1, "s"}},
