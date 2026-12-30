@@ -7,6 +7,7 @@ cvar pd_pulsar_speed 500
 cvar pd_pulsar_floats 0.3
 cvar pd_pulsar_fuse 0.3
 cvar pd_gas_poison 0         # so that the fire's damage shows
+cvar pd_scorp_damage 0.05  # (at full strength a salvo can kill, and then nobody is there for the fire)
 waitplayers {players} 120
 waitsignal ready {clients} 120
 wait 500

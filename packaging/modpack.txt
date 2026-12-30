@@ -45,6 +45,16 @@ gun tex_0D2C.hdr
 gun tex_0D2D.bin
 gun tex_0D2D.hdr
 
+# The Argos R1: made from scratch, launcher and spider (make_argos.py)
+gun file_0318.bin
+gun file_0319.bin
+gun file_031A.bin
+gun file_031B.bin
+gun tex_0F9B.bin
+gun tex_0F9B.hdr
+gun tex_0F9C.bin
+gun tex_0F9C.hdr
+
 # Chronos (make_slowgun.py)
 gun file_027F.bin
 gun file_0280.bin

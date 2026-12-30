@@ -1,6 +1,6 @@
 # Argos R1: autopilot tests
 
-**Status:** not run yet. **Weapon:** 0x3A, menu index 64, branch `argos`.
+**Status:** not run yet. **Weapon:** 0x3A, menu index 64. The final numbers: end of [argos.md](argos.md).
 
 ## The weapon in short
 
@@ -49,7 +49,7 @@ Awkward uses: launch at a wall one is touching, at a player right in front, into
 
 - The number of spiders on every PC, each with owner, number, function, state and place, once a second.
 - States and how long each may last: noticing 0.4 s, crouching 0.35 s, leaping at most 1 s. A running one without news for 1.5 s must go back to sleep.
-- Log lines `[argos]` with `pd_temp_argos_log true` (if it is still in the code; otherwise in `tools/debug-bank/argos.cpp`).
+- Log lines `[argos]` from `pd_temp_argos_log`: no longer in the code, put them back from `tools/debug-bank/argos.cpp`.
 
 ## Known and accepted
 

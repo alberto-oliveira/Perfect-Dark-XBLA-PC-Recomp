@@ -1,7 +1,8 @@
 # Argos R1: code research (branch `argos`, 2026-12-29)
 
 A launcher that deploys a spider which attacks whoever looks at it. First thoughts: `next-weapons.md`, section 5.
-Reading only: nothing here was run for this weapon.
+Reading only: nothing here was run for this weapon. What was built, and where it differs: `docs/plans/argos.md`. (The launcher's
+body became the Tranquilizer's, not the AR34's of section 7, and `PulsarExplosion` is now `ExplodeAt`.)
 
 **The design it has to serve** (the user's decisions)
 - A gun that launches the spider, not something thrown by hand. dataDyne. 2 spiders a player, a setting.

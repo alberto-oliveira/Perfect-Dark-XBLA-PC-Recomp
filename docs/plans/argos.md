@@ -1,6 +1,6 @@
 # Argos R1: a launcher whose spiders attack whoever looks at them
 
-**Status:** in progress, approved 2026-12-29. Mechanics (steps 1 to 9) built and tested by script; the launcher's shape is approved, so are its textures ("looks pretty good"). The user's first hands-on: "look and behave great", with a few refinements, done and tested by script ("The first hands-on", at the end). Next: the user's look at those. Branch `argos`, in the worktree `F:\Workspace\git\pd-wt`. The main clone isn't touched.
+**Status:** finished 2026-12-30 (branch `argos`). The sections below are in the order things happened: where they differ, the last one counts. The final numbers are at the end.
 
 ## Context
 
@@ -265,3 +265,24 @@ owner's PC took the Hunter for abandoned and put it to sleep before it leapt (`a
 | The spider is a bit plain: more metallic and reflective | Dark polished gunmetal with lighter plates, lit by a "showroom" of its own (`argos_spider_model.py`). Chosen from three, after trying a bright steel shell in the game |
 
 An idea left out: reflections that move with the view.
+
+"It looks perfect now", with one glitch: a spider launched from close to a wall was only seen from afar. A spider is left out for its
+first five frames, so that it doesn't fill the screen, and its age stood still once it had landed. Walls and ceilings had it,
+the floor only when nearer than one stands. Test: `argos-near`.
+
+## Final numbers
+
+Full health is 8. All are `[host]` settings, `pd_argos_*`.
+
+| | Watcher | | Hunter |
+|---|---|---|---|
+| Range | 2000 | Sight | 1500 |
+| Warning | 0.4 s | Warning, crouch | 0.4 s, 0.35 s |
+| Laser | 1 a second, 2.5 after 2 s | Runs, pounces within | 550 a second, 250 |
+| Against simulants | 50% | Blast | 2 within 220, and 8 lasers of 0.7 |
+| | | Poison | 4 times 0.4 |
+
+2 spiders a player, 2 hits each, 80% of the model's size. Clip 1, carries 6, a pickup gives 2.
+
+**Never tested:** teammates (checked in the code only), long matches and players leaving in the middle of a chase
+(`argos-autopilot.md`), the metal in every arena's light.
