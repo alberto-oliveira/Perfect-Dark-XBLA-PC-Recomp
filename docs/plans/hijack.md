@@ -126,6 +126,8 @@ Each step is committed once its scripted test passes.
 | The CMP150's flash is more orange than the Falcon's | So it is in the game itself: they have different pictures, and no mod replaces them |
 | 30 fps while walking with Snatch | Not reproduced. Finding the marks takes at most 0.024 ms a frame on average, and the test ran at 60 fps with them on. In your session all three copies slowed at the same moment, just before the other session's Blender saved a bake |
 
+Approved: the brackets, the claws and the back, the glitches (30 s, about every 3 s). The CMP150's flash is as in the original game (checked by the user). Open: the user's own look at the frame rate, and the name.
+
 ## Verification
 Main clone, monitor 1: `"tools\Build and Test.bat" -Copies 3 -MuteAll -Scenario hijack-<name> -ExtraArgs pd_file_override`. Sounds, feel and on-screen texts can't be judged by script.
 **Left for the autopilot:** `docs/plans/hijack-autopilot.md`.
