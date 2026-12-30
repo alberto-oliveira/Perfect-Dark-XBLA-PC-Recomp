@@ -40,4 +40,6 @@ against their exact shapes. `GlassBetween` in `src/main.cpp` is the one entry to
 | Atrium's glass roof: Arclight emitter | Stopped |
 | Free play on Felicity, Grid and Atrium with these weapons, 5 simulants, lag and 1% loss | 60 fps, no crash, 0 findings |
 
-Not tested, and two older bugs found on the way: `TODO.md`. The debug code is in `tools/debug-bank/glass.cpp`.
+The user's hands-on (2026-12-29, `glass-handson`, 2 players on Felicity): everything works, nothing to change.
+
+Not tested by script, and two older bugs found on the way: `TODO.md`. The debug code is in `tools/debug-bank/glass.cpp`.
