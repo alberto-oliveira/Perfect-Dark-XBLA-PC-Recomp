@@ -19470,7 +19470,18 @@ void PdHijackTick(PPCContext& ctx, uint8_t* base) {
   HijackTurnedTick(ctx, base, dt60);
   HijackGunsTick(ctx, base, dt60);
   HijackHudTick(ctx, base, dt60);
+  const auto cost_start = std::chrono::steady_clock::now();  // TEMP_HIJACK: what the marks cost, once a second
   HijackMarksTick(ctx, base, dt60);
+  if (HijackLog()) {  // TEMP_HIJACK
+    static float total = 0.0f, most = 0.0f;
+    static int frames = 0;
+    const float us = std::chrono::duration<float, std::micro>(std::chrono::steady_clock::now() - cost_start).count();
+    total += us, most = std::max(most, us);
+    if (++frames == 60) {
+      REXLOG_INFO("[hijack] marks cost: {:.0f} us a frame, {:.0f} at most, {} marks", total / 60.0f, most, hj::g_marks.size());
+      total = most = 0.0f, frames = 0;
+    }
+  }
   HijackHum(ctx, base);
   if (HijackLog()) HijackLogState(base);  // TEMP_HIJACK
   if (REXCVAR_GET(pd_temp_hijack_walls)) HijackLogWalls(ctx, base);  // TEMP_HIJACK

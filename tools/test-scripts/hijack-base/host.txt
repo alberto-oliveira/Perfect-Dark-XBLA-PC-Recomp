@@ -9,7 +9,7 @@ pokeb 826418B1 40
 pokeb 826418B2 40
 pokeb 826418B3 40
 pokeb 826418B4 40
-pokeb 826418B5 40
+pokeb 826418B5 3B         # the Thunder Fence (59)
 pick 825FA258             # Game Settings
 waitmenu 825F9FA4
 pick 58B9                 # Advanced Setup
@@ -36,6 +36,14 @@ crates picked
 tp crate 1
 wait 2500
 crates crated
+# A pickup must not bring the game's own weapon for its ammo type: "returned 1" = the player didn't have it yet.
+log hijack-base: (4) the ECM Mine (0x35) must return 1
+give 0x35
+log hijack-base: (4) the same for the Thunder Fence: 0x57 must return 1
+tp pickup 5
+wait 2500
+crates fenced
+give 0x57
 equip 0x3B
 wait 2000
 shot base-hand

@@ -118,6 +118,14 @@ Each step is committed once its scripted test passes.
 | Show what can be snatched | Brackets and a name on every target, a cross on what can't be taken |
 | No snatching of custom weapons | Only the game's own guns, from the Falcon 2 to the Remote Mine |
 
+**2026-12-30, the second (first remarks):**
+
+| You saw | Found |
+|---|---|
+| Picking up a Hijack also gives an ECM Mine | A bug: its ammo type is the ECM Mine's, and the game gives the weapon with that ammo. Fixed (`PdHookAmmoWithoutWeapon`), also for the Thunder Fence, which brought weapon 0x57. `hijack-base` checks both |
+| The CMP150's flash is more orange than the Falcon's | So it is in the game itself: they have different pictures, and no mod replaces them |
+| 30 fps while walking with Snatch | Not reproduced. Finding the marks takes at most 0.024 ms a frame on average, and the test ran at 60 fps with them on. In your session all three copies slowed at the same moment, just before the other session's Blender saved a bake |
+
 ## Verification
 Main clone, monitor 1: `"tools\Build and Test.bat" -Copies 3 -MuteAll -Scenario hijack-<name> -ExtraArgs pd_file_override`. Sounds, feel and on-screen texts can't be judged by script.
 **Left for the autopilot:** `docs/plans/hijack-autopilot.md`.

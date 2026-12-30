@@ -2327,6 +2327,13 @@ void PdHookSwapBotCollect(PPCRegister& r10, PPCRegister& r11) {
 // The walk tick's fall step, gravity just loaded into f13 (0x821039C0): gravity zones.
 void PdHookMapGravity(PPCRegister& f13, PPCRegister& r11) { PdMapGravity(f13, r11); }
 
+// Ammo was picked up (sub_8220C8B0, r31 = its type), and the game is about to look whether its weapon comes with it, as
+// a mine's does. Not for the types that our weapons took over from solo-only ones: picking up a Hijack gave an ECM Mine.
+bool PdHookAmmoWithoutWeapon(PPCRegister& r31) {
+  if (pd::player::LoadU32(HookBase(), pd::phantom::kGVarsMpRunning) == 0) return false;  // solo has the real ones
+  return r31.u32 == pd::hijack::kAmmoType || r31.u32 == pd::fence::kAmmoType;
+}
+
 // ---- Fixes of the game's own glitches (pd_game_fixes.h) -----------------------------------
 // The walk tick, a player landing (0x82103BC0, r11 = the player): true = no landing dip.
 bool PdHookLandingDip(PPCRegister& r11) { return PdLandsSoftly(HookBase(), r11.u32); }
