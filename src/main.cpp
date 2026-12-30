@@ -17410,7 +17410,7 @@ void GasBurns(PPCContext& ctx, uint8_t* base, pd::gas::Mine& m) {
     for (const gas::Puff& p : m.puffs) {
       const rico::Vec at = gas::PuffAt(p, grown);
       if (p.burns60 > m.lit60 || rico::Length(at - chest) > gas::PuffSize(p, grown)) continue;
-      if (PdDartWall(ctx, base, PulsarGuest(at), PulsarGuest(chest))) continue;
+      if (PdDartWall(ctx, base, PulsarGuest(at), PulsarGuest(chest), true)) continue;
       m.burned.insert(who);
       // The thrower too, but not their teammates.
       if (who != m.owner && !SimsEnemies(ctx, base, ctx.r1.u32 - 0x400, PdGeminiChr(base, m.owner), PdGeminiChr(base, who))) break;
@@ -17516,7 +17516,7 @@ void GasBotsIgnite(PPCContext& ctx, uint8_t* base, float dt60) {
       const rico::Vec chest = i == n ? me : GasBody(base, i, &here);
       caught = here && gas::Inside(m, chest) && SimsEnemies(ctx, base, ctx.r1.u32 - 0x400, chr, PdGeminiChr(base, PdGeminiName(base, i)));
     }
-    if (!caught || gas::Inside(m, me) || rico::Length(m.at - me) > 2500.0f || PdDartWall(ctx, base, PulsarGuest(me), PulsarGuest(m.at))) continue;
+    if (!caught || gas::Inside(m, me) || rico::Length(m.at - me) > 2500.0f || PdDartWall(ctx, base, PulsarGuest(me), PulsarGuest(m.at), true)) continue;
     if ((m.caught60 += dt60) < gas::kBotWaits60) continue;
     m.caught60 = 0.0f;
     PdGasNoteShot(base, n, PulsarGuest(me), PulsarGuest(m.at), true);
