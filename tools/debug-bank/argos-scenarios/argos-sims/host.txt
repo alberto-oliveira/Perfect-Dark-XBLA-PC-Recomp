@@ -1,0 +1,61 @@
+# Scenario "argos-sims" (simulants with the Argos, and as its victims): 2 copies + 2 simulants (Hard), Felicity, every
+# weapon that lies around is the Argos. About 90 seconds: read "fired #8/..", whom they wake for, who burns, who is caught.
+# The two players fight with an Argos and a CMP150, so the simulants are attacked too, and shoot at the host.
+cvar pd_temp_argos_log true
+cvar pd_mp_weapons 64,64,64,64,64,64,64,64,64,64
+pokeb 826418B0 40
+pokeb 826418B1 40
+pokeb 826418B2 40
+pokeb 826418B3 40
+pokeb 826418B4 40
+pokeb 826418B5 40
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 3
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 3
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4000
+signal inmatch
+waitsignal placed {clients} 60
+auto on
+auto skill 40
+auto loadout 0x3A,0x0A
+wait 15000
+bots at-15
+shot sims-0
+wait 15000
+bots at-30
+shot sims-1
+wait 15000
+bots at-45
+shot sims-2
+wait 15000
+bots at-60
+shot sims-3
+wait 15000
+bots at-75
+shot sims-4
+wait 15000
+bots at-90
+shot sims-5
+auto off
+signal done
+log argos-sims: END

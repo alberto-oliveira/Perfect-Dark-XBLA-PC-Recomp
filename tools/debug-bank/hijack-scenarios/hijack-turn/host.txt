@@ -3,13 +3,13 @@
 cvar pd_hijack_mine_arms 60   # turned mines stay quiet until the last part
 cvar pd_temp_hijack_log true
 cvar pd_temp_hijack_tough true
-cvar pd_mp_weapons 64,64,64,64,64,64,64,64,64,64
-pokeb 826418B0 40         # the 6 weapon slots: the Hijack (menu index 64 = 0x40)
-pokeb 826418B1 40
-pokeb 826418B2 40
-pokeb 826418B3 40
-pokeb 826418B4 40
-pokeb 826418B5 40
+cvar pd_mp_weapons 65,65,65,65,65,65,65,65,65,65
+pokeb 826418B0 41         # the 6 weapon slots: the Hijack (menu index 65 = 0x41)
+pokeb 826418B1 41
+pokeb 826418B2 41
+pokeb 826418B3 41
+pokeb 826418B4 41
+pokeb 826418B5 41
 pick 825FA258             # Game Settings
 waitmenu 825F9FA4
 pick 58B9                 # Advanced Setup

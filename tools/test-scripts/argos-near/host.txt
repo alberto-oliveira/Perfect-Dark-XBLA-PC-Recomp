@@ -1,0 +1,39 @@
+# Scenario "argos-near" (2 copies): spiders launched from right in front of a wall, at the floor and at the ceiling, and
+# looked at from there. Pictures near-wall, near-floor, near-ceiling: the spider must be in each. (One that landed within
+# five frames used to be drawn only from afar.)
+cvar pd_argos_laser 0
+cvar pd_argos_laser_full 0
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 500
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 67 30
+wait 2000
+signal inmatch
+tp -1225 -20 -965 0       # (Felicity's corridor)
+give 0x3A
+equip 0x3A
+wait 2000
+look 0 0
+wait 400
+trig 0 255 100
+wait 1500
+shot near-wall
+wait 1500
+tp -1225 -20 -1000 270    # (nearer the wall the floor is glass)
+wait 300
+look 270 -65
+wait 400
+trig 0 255 100
+wait 1500
+shot near-floor
+wait 1500
+look 270 80
+wait 400
+trig 0 255 100
+wait 1500
+shot near-ceiling
+wait 300
+signal done
+log argos-near: END

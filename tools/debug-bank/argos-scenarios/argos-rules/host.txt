@@ -1,0 +1,44 @@
+# Scenario "argos-rules" (2 copies): the host sets every pd_argos_* setting away from its default; the client must log the
+# same values ("[argos] joined: the host's rules"), and its gun holds three.
+cvar pd_temp_argos_log true
+cvar pd_argos_most 3
+cvar pd_argos_size 110
+cvar pd_argos_hits 3
+cvar pd_argos_angle 12
+cvar pd_argos_range 1600
+cvar pd_argos_sight 1200
+cvar pd_argos_warning 0.6
+cvar pd_argos_laser 2.25
+cvar pd_argos_laser_full 6.0
+cvar pd_argos_laser_grows 3.0
+cvar pd_argos_laser_bots 40
+cvar pd_argos_run 440
+cvar pd_argos_stops 1.5
+cvar pd_argos_swerve 6
+cvar pd_argos_pause 0.375
+cvar pd_argos_pounce 200
+cvar pd_argos_crouch 0.525
+cvar pd_argos_blast 6.0
+cvar pd_argos_blast_reach 176
+cvar pd_argos_shards 5
+cvar pd_argos_shard_damage 1.2
+cvar pd_argos_poison_ticks 5
+cvar pd_argos_poison 0.6
+cvar pd_argos_speed 1200
+cvar pd_argos_wait 1.2
+cvar pd_argos_clip 3
+cvar pd_argos_max_ammo 7
+cvar pd_argos_pickup 3
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4000
+signal inmatch
+waitsignal placed {clients} 60
+give 0x3A
+equip 0x3A
+wait 3000
+signal done
+log argos-rules: END

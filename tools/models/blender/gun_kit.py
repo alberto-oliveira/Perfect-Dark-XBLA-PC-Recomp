@@ -417,7 +417,7 @@ def place_lamps(g, colour, power, lights=None):
 
 # ---- The steps every gun goes through ----------------------------------------------------------------
 
-def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, tp_at, tp_ratio=0.6, spare=(), hidden=(), pose=None, fine=False, tp_pose=None, eye=None, lamps=None, tp_only=(), weights=None):
+def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, tp_at, tp_ratio=0.6, spare=(), hidden=(), pose=None, fine=False, tp_pose=None, eye=None, lamps=None, tp_only=(), weights=None, reference=None, lights=None):
     """Makes <name>_fp.glb, <name>_tp.glb and <name>.png in the out folder.
     build(high) -> the Gun; slot = 'tex_XXXX'; joints = the object name of each part that is not on
     the body (g0_bone33); shine = how strongly a part mirrors; detail = how much texture it gets;
@@ -431,12 +431,15 @@ def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, t
     level, (place, degrees high, ahead, up); lamps = the colour and power of the lamps that `lamp` asks for,
     or {material: (colour, power)} for `neon`'s; tp_only = parts only the third person has (what the game code draws on the
     gun in the hands); weights = {object: (its own joint, f)}, for parts that bend: f((x, y, z)) -> {joint: how much
-    of the point moves with it}, the rest moves with the object's own joint."""
+    of the point moves with it}, the rest moves with the object's own joint; reference = (the game gun's .glb, where its
+    middle is), to compare with in the file that `--shape --review <version>` saves for the user; lights = {material: colour}:
+    what the game code lights up, shown lit in the pictures and in the file that `--review <version>` saves after the bake."""
     os.makedirs(OUT, exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     if '--shape' in ARGS:       # a quick look at the shape: no texture
         shape_pictures(name, build, tuple(spare) if tp_pose else () if pose else (*spare, *hidden), pose)
         if eye: eye_picture(eye, os.path.join(OUT, 'shape_eye.png'))
+        if '--review' in ARGS: review_file(f'{name}_shape_v{ARGS[ARGS.index("--review") + 1]}', reference)
         return
     sh.studio()
     sh.JOINT, sh.DETAIL = joints, detail   # the Shredder's unwrap and bake look them up
@@ -461,8 +464,15 @@ def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, t
         o.data.materials.clear()
         o.data.materials.append(bpy.data.materials.get(look) or kit.game_material(image, look))
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, f'{name}.blend'))
-    if '--no-render' not in ARGS: kit.pictures([o for n, o in low.items() if n not in spare and n not in hidden], os.path.join(OUT, 'view'))
+    seen = [(n, o) for n, o in low.items() if n not in spare and n not in hidden]
+    shown = posed_copies(seen, low, build, pose, lights or {}) if pose and tp_pose else []
+    if '--no-render' not in ARGS: kit.pictures(shown or [o for _, o in seen], os.path.join(OUT, 'view'))
     if eye: eye_picture(eye, os.path.join(OUT, 'view_eye.png'))
+    if shown:
+        if '--review' in ARGS: review_file(f'{name}_textures_v{ARGS[ARGS.index("--review") + 1]}', None)
+        for o in shown: bpy.data.objects.remove(o)
+        for o in low.values(): o.hide_render = False
+        for o in low.values(): o.hide_set(False)
 
     copies = []
     for part, o in low.items():
@@ -490,6 +500,30 @@ def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, t
     joined = {joint: join(parts, joint) for joint, parts in by_joint.items()}
     bones = [skeleton([(joined[o], *w) for o, w in weights.items()])] if weights else []
     kit.export(list(joined.values()), os.path.join(OUT, f'{name}_fp.glb'), bones)
+
+
+def posed_copies(seen, low, build, pose, lights):
+    """The parts as the game's hands hold them, for the pictures, with what the game code lights up lit."""
+    out = []
+    for part, o in seen:
+        c = o.copy()
+        c.data = c.data.copy()
+        bpy.context.scene.collection.objects.link(c)
+        out.append(pose(part, c) or c)
+    names = {part for part, _ in seen}
+    for part, material, o in build(False).pieces:
+        if part not in names or material not in lights:
+            bpy.data.objects.remove(o)
+            continue
+        for v in o.data.vertices: v.co += v.normal * 0.02
+        pose(part, o)
+        o.data.materials.clear()
+        o.data.materials.append(bpy.data.materials.get('game light ' + material) or shine_of('game light ' + material, lights[material]))
+        out.append(o)
+    for o in low.values():
+        o.hide_render = True
+        o.hide_set(True)
+    return out
 
 
 def skeleton(objects):
@@ -541,6 +575,32 @@ def eye_picture(eye, path):
     bpy.ops.render.render(write_still=True)
 
 
+def review_file(name, reference):
+    """<name>.blend, for the user to look at, change or mark: it opens in the camera at the player's eye, and has the
+    game gun in a hidden collection."""
+    path = os.path.join(OUT, name + '.blend')
+    if os.path.exists(path): sys.exit(f'{path} is there already: give the review a new number')
+    scene = bpy.context.scene
+    if reference:
+        file, middle = reference
+        box = bpy.data.collections.new('reference')
+        scene.collection.children.link(box)
+        before = set(scene.objects)
+        bpy.ops.import_scene.gltf(filepath=file)
+        for o in set(scene.objects) - before:
+            for c in list(o.users_collection): c.objects.unlink(o)
+            box.objects.link(o)
+            if not o.parent: o.location.x -= middle
+        box.hide_viewport = box.hide_render = True
+    for screen in bpy.data.screens:
+        for area in screen.areas:
+            if area.type != 'VIEW_3D': continue
+            area.spaces[0].region_3d.view_perspective = 'CAMERA'
+            area.spaces[0].shading.type = 'MATERIAL'
+    bpy.ops.wm.save_as_mainfile(filepath=path)
+    print('saved for review:', path)
+
+
 def shape_pictures(name, build, leave_out, pose):
     """--shape: the game's version in plain colours, one for each material (about 15 seconds)."""
     colours = {}
@@ -555,7 +615,9 @@ def shape_pictures(name, build, leave_out, pose):
             k = len(colours)
             m.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (*SHAPE_COLOURS.get(material, (0.2 + 0.1 * (k % 4),) * 3), 1)
             colours[material] = m
+        o.data.materials.clear()        # (a boolean cut leaves empty places)
         o.data.materials.append(colours[material])
+        o.name = part
     kit.lights()
     seen = [o for o in bpy.context.scene.objects if o.type == 'MESH' and not o.hide_render]
     print(f'[{name}] {triangles(seen)} triangles')

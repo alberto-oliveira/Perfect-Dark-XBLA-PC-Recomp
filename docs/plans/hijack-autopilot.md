@@ -1,6 +1,6 @@
 # CI Rogue ("Hijack" in the code): autopilot tests
 
-**Status:** not run yet. **Weapon:** 0x3B, menu index 64 (65 once Argos is merged), branch `hijack`. The plan: [hijack.md](hijack.md).
+**Status:** not run yet. **Weapon:** 0x3B, menu index 65, branch `hijack`. The plan: [hijack.md](hijack.md).
 
 ## The weapon in short
 - **Turn** (1st function, 1 cell): a shot at an enemy's device makes it the shooter's: Timed, Proximity, Remote and Swap Mines (all become a Proximity Mine that goes off for anyone), Laptop sentry, Drone, Pulsar orb, Thunder Fence emitter, gas mine. At an enemy, the gun in their hands is faulty for 30 seconds: about every 3 seconds it jams or fires by itself for 1 second.

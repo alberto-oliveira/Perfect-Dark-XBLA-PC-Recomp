@@ -1,0 +1,29 @@
+# Scenario "argos-hunt", client 1: chased.
+cvar pd_temp_argos_log true
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 90
+wait 500
+tp -900 -20 -1035 90
+look 270 0
+wait 800
+signal placed-{copy}
+waitsignal one 1 60
+log argos-hunt: (1) looks
+look 90 -20
+wait 1100
+shot hunt-runs
+wait 100
+look 270 0
+wait 2500
+signal first
+waitsignal two 1 60
+look 90 -30
+waitsignal second 1 60
+waitsignal three 1 60
+log argos-hunt: (3) looks, then leaves
+look 90 -12
+wait 1500
+log argos-hunt: END
+leavematch 30

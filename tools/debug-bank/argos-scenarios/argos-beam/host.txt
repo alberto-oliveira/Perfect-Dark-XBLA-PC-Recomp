@@ -1,0 +1,31 @@
+# Scenario "argos-beam" (how the Watcher's laser and the Hunter's explosion look): 3 copies, no simulants, Felicity's corridor.
+# Client 1 is the victim, client 2 stands beside and takes the pictures. No damage. (1) the warning, made long, then the
+# laser; (2) the game's own Laser, its stream, to compare; (3) the explosion with its lasers.
+cvar pd_temp_argos_log true
+cvar pd_argos_laser 0
+cvar pd_argos_laser_full 0
+cvar pd_argos_warning 3
+cvar pd_argos_blast 0.1
+cvar pd_argos_shard_damage 0
+cvar pd_argos_poison_ticks 0
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 500
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 67 30
+wait 2000
+signal inmatch
+waitsignal placed {clients} 60
+tp -1450 -20 -1035 270
+wait 700
+cvar pd_temp_argos_at -900,-100,-1035,0
+wait 1500
+signal one
+waitsignal first 1 60
+cvar pd_argos_warning 0.4
+cvar pd_temp_argos_at -900,-100,-1034,1
+wait 1500
+signal three
+waitsignal done 1 60
+log argos-beam: END

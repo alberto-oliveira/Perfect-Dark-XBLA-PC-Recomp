@@ -1,0 +1,41 @@
+# Scenario "argos-beam", client 1: the victim.
+cvar pd_temp_argos_log true
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 90
+wait 500
+tp -1150 -20 -1035 270
+look 90 0
+wait 800
+signal placed-{copy}
+waitsignal one 1 60
+look 270 -33
+signal looks
+wait 1500
+shot beam-warning
+wait 2200
+shot beam-burns
+wait 1200
+shot beam-strong
+waitsignal seen 1 60
+look 90 0
+give 0x1D                 # the Laser
+equip 0x1D
+wait 2500
+btn rb
+wait 1200
+look 270 -24
+trig 0 255 3500
+wait 500
+shot beam-stream
+signal stream
+wait 3500
+look 90 0
+waitsignal streamed 1 60
+signal first
+waitsignal three 1 60
+look 270 -33
+signal chased
+waitsignal done 1 60
+log argos-beam: END

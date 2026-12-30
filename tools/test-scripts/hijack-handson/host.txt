@@ -18,12 +18,12 @@ choosestage 825DDF58 0x43 # Felicity
 waitmenu 825FAF74
 pick 58BD                 # Finished Setup
 waitmenu 825FA134
-cvar pd_mp_weapons 64,64,64,64,64,64,64,64,64,64
-pokeb 826418B0 01         # the 6 weapon slots: Falcon 2 (menu index 1), CMP150 (9), Laptop (0D), the Hijack (64 = 0x40)
-pokeb 826418B1 40
-pokeb 826418B2 40
+cvar pd_mp_weapons 65,65,65,65,65,65,65,65,65,65
+pokeb 826418B0 01         # the 6 weapon slots: Falcon 2 (menu index 1), CMP150 (9), Laptop (0D), the Hijack (65 = 0x41)
+pokeb 826418B1 41
+pokeb 826418B2 41
 pokeb 826418B3 09
-pokeb 826418B4 40
+pokeb 826418B4 41
 pokeb 826418B5 0D
 waitplayers {players} 120
 waitsignal ready {clients} 120

@@ -141,7 +141,7 @@ Rules underneath: the DY357's, with a trigger of our own, as in our last guns [t
 
 ## 8. Numbers
 
-Argos (not merged) has 0x3A, menu index 64, ammo 0x16, channel 20, "ARGO". So:
+Argos (merged first, 2026-12-30) has 0x3A, menu index 64, ammo 0x16, channel 20, "ARGO". So:
 
 | What | Number |
 |---|---|

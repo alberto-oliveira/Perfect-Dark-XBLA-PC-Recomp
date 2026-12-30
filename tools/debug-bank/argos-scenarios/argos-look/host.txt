@@ -1,0 +1,36 @@
+# Scenario "argos-look" (who looks at a spider; src/main.cpp ArgosLooks): 3 copies, no simulants, Felicity. Nothing attacks (warning
+# 10 s, no damage). Client 1's log says before each part what it expects: "looks" or "looks away" must follow, or neither.
+cvar pd_temp_argos_log true
+cvar pd_argos_laser 0
+cvar pd_argos_laser_full 0
+cvar pd_argos_warning 10
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 500
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 67 30
+wait 2000
+signal inmatch
+waitsignal placed {clients} 60
+tp -1400 -20 -1035 270
+wait 700
+cvar pd_temp_argos_at -900,-100,-1035,0
+wait 1200
+log argos-look: the owner looks: nothing
+look 270 -17
+wait 1000
+look 90 0
+signal start
+waitsignal range 1 60
+cvar pd_argos_range 150
+wait 1500
+cvar pd_argos_range 2000
+wait 1500
+signal ranged
+waitsignal glass 1 60
+cvar pd_temp_argos_at 3048,-600,473,0
+wait 1500
+signal set
+waitsignal done {clients} 120
+log argos-look: END

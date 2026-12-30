@@ -78,7 +78,7 @@ It must not be mistaken for a Cyclone from the side.
 - **Hovering gun:** a free weapon object (`sub_8221E980`) with the gun's own model, placed as the Drone. Its shots are ours.
 
 **Files:** new `src/pd_hijack.h`, `tools/models/make_hijack.py`, `tools/models/blender/hijack_model.py`, scenarios `hijack-*`, `docs/plans/hijack-autopilot.md`; changed: the list in the skill's build checklist.
-**Numbers:** weapon 0x3B, menu index 64 (65 once Argos is merged), ammo type 0x20, channel 21, rules key "HIJK", the shared function bit. Files, model, textures and texts are picked in step 1.
+**Numbers:** weapon 0x3B, menu index 65, ammo type 0x20, channel 21, rules key "HIJK", the shared function bit. Files, model, textures and texts are picked in step 1.
 
 ## Steps
 Each step is committed once its scripted test passes.

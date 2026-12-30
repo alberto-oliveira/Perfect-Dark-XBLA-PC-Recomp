@@ -305,6 +305,12 @@ python tools/freeplay/run.py --stress --seconds 300
   - `gas-grid` (2 copies): pictures of Grid's floor and walls, then a mine, its cloud and its fire there.
   - `gas-handson` (3 copies): no simulants; everyone gets it, a Falcon 2 and a CMP150, the clients stand in
     front of the host, and you play by hand (what to look at is at the top of its host.txt).
+- The Argos R1 (0x3A, `src/pd_argos.h`; docs/plans/argos.md), with `-ExtraArgs pd_file_override` and make_argos.py's
+  files installed:
+  - `argos-handson` (3 copies): no simulants; everyone gets it, a Falcon 2 and a CMP150; each client launches a
+    spider at the start, then all play by hand (what to look at: in the script).
+  - `argos-near` (2 copies): pictures of spiders launched from right in front of a wall, at the floor and at the ceiling.
+  - The development scenarios are in `tools/debug-bank/argos-scenarios/`.
 - The CI Rogue (0x3B, `src/pd_hijack.h`; docs/plans/hijack.md), with `-ExtraArgs pd_file_override` and
   make_hijack.py's files installed:
   - `hijack-base` (2 copies): shot, reload, change of function, crates; that a pickup brings no other weapon.
