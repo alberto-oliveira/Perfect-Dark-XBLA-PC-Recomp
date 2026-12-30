@@ -18,7 +18,7 @@ import sys
 CUSTOM = {0x51: "Demolition Bow", 0x52: "Shredder", 0x44: "Chronos", 0x4F: "Stalker", 0x50: "Swap Mine",
           0x42: "Longshot", 0x43: "Phantom", 0x46: "Drone", 0x47: "Gemini", 0x48: "Charge Dart Rifle",
           0x49: "Warden", 0x4A: "PSG", 0x4B: "Arclight MKII", 0x4C: "Scorpion", 0x4E: "Pulsar DD-4E", 0x4D: "Hydra",
-          0x39: "Toxious N5"}
+          0x39: "Toxious N5", 0x3A: "Argos R1"}
 # The longest each effect may last without a break, in seconds, with a margin on the default settings.
 LONGEST = {"stun": 8, "coil": 30, "bond": 45, "salvo": 15, "spirit": 15, "ghost": 90, "my slow": 65, "my haste": 15,
            "my wall": 20, "my static": 10, "mark": 45}
@@ -180,6 +180,81 @@ def agree(copies):
                                           f"{p['a']['w'].get(key, 0)} against {p['b']['w'].get(key, 0)}")
 
 
+# The Argos R1's spiders (src/pd_argos.h), as each snapshot lists them:
+# [owner/number, function, state, x, y, z, whom it attacks, how many look at it, how far it is off its floor or wall].
+FLIES, SLEEPS, NOTICES, ATTACKS, CROUCHES, LEAPS = range(6)
+STATES = ("flies", "sleeps", "notices", "attacks", "crouches", "leaps")
+LONGEST_STATE = {FLIES: 6, NOTICES: 2, CROUCHES: 2.5, LEAPS: 2.5}  # seconds, with a margin for a lost message
+
+
+def spiders(copies):
+    for c in copies:
+        for m in c.starts:
+            snaps = [dict(t=s["t"], sp={x[0]: x for x in s.get("spiders", [])}, who=s["who"]) for s in c.of(m)]
+            for name in sorted({n for s in snaps for n in s["sp"]}):
+                mine = lambda test: [(a, b) for a, b in spells(snaps, lambda s: name in s["sp"] and test(s["sp"][name], s))]
+                owner = name.rsplit("/", 1)[0]
+                for state, longest in LONGEST_STATE.items():
+                    for a, b in mine(lambda x, s: x[2] == state):
+                        if b - a > longest * 1000:
+                            yield Finding("spider stuck in a state", m, a, c.name, f"{name} {STATES[state]} for {(b - a) / 1000:.1f} s")
+                for a, b in mine(lambda x, s: x[2] in (NOTICES, ATTACKS, CROUCHES, LEAPS) and s["who"].get(x[6], [0] * 5)[4] == 1):
+                    if b - a > 2500:
+                        yield Finding("spider after a dead one", m, a, c.name, f"{name} for {(b - a) / 1000:.1f} s")
+                for a, b in mine(lambda x, s: owner not in s["who"]):
+                    if b - a > 2000:
+                        yield Finding("spider without owner", m, a, c.name, f"{name} for {(b - a) / 1000:.1f} s")
+                for a, b in mine(lambda x, s: x[1] == 1 and x[2] in (SLEEPS, ATTACKS) and (x[8] > 60 or x[8] < -20)):
+                    if b - a > 1000:
+                        x = next(s["sp"][name] for s in snaps if s["t"] == a)
+                        yield Finding("hunter off the floor", m, a, c.name, f"{name} for {(b - a) / 1000:.1f} s: {x}")
+                for a, b in mine(lambda x, s: x[1] == 0 and x[2] != FLIES and x[8] == 1):
+                    if b - a > 1500:
+                        x = next(s["sp"][name] for s in snaps if s["t"] == a)
+                        yield Finding("watcher on nothing", m, a, c.name, f"{name} for {(b - a) / 1000:.1f} s: {x}")
+        # The same spider on two copies.
+        for o in copies[copies.index(c) + 1:]:
+            for m in sorted(set(c.starts) & set(o.starts)):
+                pairs, j, theirs = [], 0, o.of(m)
+                for s in c.of(m):
+                    while j + 1 < len(theirs) and abs(theirs[j + 1]["t"] - s["t"]) <= abs(theirs[j]["t"] - s["t"]):
+                        j += 1
+                    if theirs and abs(theirs[j]["t"] - s["t"]) < 200:
+                        pairs.append(dict(t=s["t"], a={x[0]: x for x in s.get("spiders", [])}, b={x[0]: x for x in theirs[j].get("spiders", [])}))
+                both = f"{c.name} / {o.name}"
+                for name in sorted({n for p in pairs for n in list(p["a"]) + list(p["b"])}):
+                    here = lambda p: name in p["a"] and name in p["b"]
+                    far = lambda p: sum((u - v) ** 2 for u, v in zip(p["a"][name][3:6], p["b"][name][3:6])) ** 0.5
+                    tests = (("spider on one copy only", lambda p: (name in p["a"]) != (name in p["b"]), 2000),
+                             ("spider in two places", lambda p: here(p) and far(p) > 150, 1500),
+                             ("spider's state differs", lambda p: here(p) and p["a"][name][2] != p["b"][name][2], 2000))
+                    for check, test, least in tests:
+                        for t0, t1 in spells(pairs, test):
+                            if t1 - t0 >= least:
+                                p = next(p for p in pairs if p["t"] == t0)
+                                yield Finding(check, m, t0, both, f"{name} for {(t1 - t0) / 1000:.1f} s: {p['a'].get(name)} against {p['b'].get(name)}")
+
+
+def hunts(copies):
+    """What came of the spiders, as the host saw it: [(line, players, simulants)]."""
+    host = copies[0]
+    rows = collections.Counter()
+    kind = lambda who: "bot" if who.startswith("#") else "player"
+    for c in copies:
+        for r in c.rows:
+            if r["e"] == "dealt" and r["w"] == 0x3A:
+                rows["damage by laser and poison", kind(r["on"])] += r["dmg"]
+            if r["e"] == "argos" and r["what"] in ("poisons", "stopped by a barrier"):
+                rows[r["what"], kind(r["who"])] += 1
+            if c is host and r["e"] == "argos":
+                name = ("Watcher " if r["f"] == 0 else "Hunter ") + r["what"]
+                if r["what"] in ("fired", "breaks", "folds", "stuck"):
+                    rows[name, "by " + kind(r["s"])] += 1
+                elif r["what"] in ("wakes", "stops", "crouches", "leaps", "burst"):
+                    rows[name, kind(r["who"])] += 1
+    return rows
+
+
 def performance(copies):
     for c in copies:
         for m in c.starts:
@@ -300,7 +375,7 @@ def main():
     copies.sort(key=lambda c: (c.name != "Zqhost", c.name))
     if not copies:
         sys.exit("no recordings in " + str(args.folder))
-    found = [f for check in (alive, leftovers, movement, effects, agree, performance) for f in check(copies)]
+    found = [f for check in (alive, leftovers, movement, effects, agree, spiders, performance) for f in check(copies)]
     found += list(logs(args.folder, copies))
 
     table = weapons(copies)
@@ -334,6 +409,14 @@ def main():
     if things:
         lines += ["", f"| Effect or thing | Times it began ({', '.join(c.name for c in copies)}) |", "|---|---|"]
         lines += [f"| {kind} | {' / '.join(map(str, n))} |" for kind, n in sorted(things.items())]
+    rows = hunts(copies)
+    if rows:
+        lines += ["", "| Argos R1 | of players' / at players | of simulants' / at simulants |", "|---|---|---|"]
+        for what in sorted({w for w, _ in rows}):
+            lines.append(f"| {what} | {rows[what, 'player'] + rows[what, 'by player']:.0f} | {rows[what, 'bot'] + rows[what, 'by bot']:.0f} |")
+        most = [max((len(s.get("spiders", [])) for s in c.snaps), default=0) for c in copies]
+        lasers = [max((s.get("lasers", 0) for s in c.snaps), default=0) for c in copies]
+        lines += ["", f"Most spiders at once: {most}; most lasers in the air (256 is the limit): {lasers}"]
     walks = walking(args.folder)
     if walks:
         lines += ["", "| Arena (stage) | Walked | Took another way | Found no way | Stuck |", "|---|---|---|---|---|"]

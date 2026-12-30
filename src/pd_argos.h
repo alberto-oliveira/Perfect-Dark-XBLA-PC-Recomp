@@ -397,6 +397,7 @@ enum Kind : uint8_t {
   kBreaks = 13,    // it is destroyed
   kFolds = 14,     // its owner has too many: it folds up and is gone
 };
+inline const char* const kKindNames[] = {"", "fired", "moves", "stuck", "looks", "looks away", "wakes", "runs", "stops", "crouches", "leaps", "burst", "hit", "breaks", "folds"};  // for the flight recorder
 struct Message {
   Kind kind = kFired;
   uint8_t function = 0;

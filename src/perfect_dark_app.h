@@ -6726,6 +6726,10 @@ class PerfectDarkApp : public rex::ReXApp {
     } else if (c.verb == "crates") {  // crates [tag]: log every ammo crate, and the custom ammo simulants carry
       request.action = pd::player::Action::kCrates;
       request.tag = arg(0);
+    } else if (c.verb == "team") {  // team <player> <0-7> | team off (each copy says it for itself)
+      request.action = pd::player::Action::kTeam;
+      if (arg(0) != "off") set_player(arg(0));
+      request.a = arg(0) == "off" ? -1.0f : num(1);
     } else if (c.verb == "ammo") {  // ammo <type> <rounds>: the local player's spare rounds of an ammo type
       request.action = pd::player::Action::kAmmo;
       request.number = int(std::strtol(arg(0).c_str(), nullptr, 0));

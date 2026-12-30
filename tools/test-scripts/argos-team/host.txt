@@ -1,0 +1,51 @@
+# Scenario "argos-team" (a team game; src/main.cpp ArgosEnemy): 3 copies, no simulants, Felicity's corridor. The host and client 1
+# are team 0, client 2 is team 1. Each copy records to logs/freeplay-*.jsonl; what must be in there:
+# (1) a Watcher: client 1 stares at it for 2 s: no "looks". Then client 2: "wakes", "burns" client 2 only.
+# (2) a Hunter: the same; it runs at client 2, who stands beside client 1: "poisons" client 2 only, both are "hurt".
+# (3) no team game any more: client 1 looks at a Watcher: "wakes" for client 1.
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 500
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 67 30
+wait 2000
+auto record
+signal inmatch
+team Zqhost 0
+team Zqclient 0
+team Zqclient2 1
+waitsignal placed {clients} 60
+tp -1250 -20 -1035 270
+give 0x3A
+equip 0x3A
+wait 2500
+look 270 -45
+wait 400
+auto mark watcher 1
+trig 0 255 100
+wait 1500
+signal one
+waitsignal first 2 60
+auto mark hunter 2
+btn rb 100
+wait 2500
+look 270 -45
+wait 400
+trig 0 255 100
+wait 1500
+signal two
+waitsignal second 2 60
+auto mark noteams 3
+team off
+btn rb 100
+wait 2500
+look 270 -45
+wait 400
+trig 0 255 100
+wait 1500
+signal three
+waitsignal third 2 60
+auto mark done 0
+wait 500
+log argos-team: END
