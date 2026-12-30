@@ -1,0 +1,178 @@
+# Argos R1: a launcher whose spiders attack whoever looks at them
+
+**Status:** in progress, approved 2026-12-29. Branch `argos`, in the worktree `F:\Workspace\git\pd-wt`. The main clone isn't touched.
+
+## Context
+
+You want a trap that attacks when it is looked at. No other weapon of ours uses the victim's eyes. To shoot the spider you have to look at it, and that is what wakes it. Research: `docs/research/argos.md`.
+
+**Your decisions**
+- A gun that deploys the spider, not something thrown by hand. dataDyne. Name: Argos R1.
+- 1st function: a continuous laser at whoever looks.
+- 2nd function: it runs at whoever looks, swerves from their crosshair, stops a moment after they look away, pounces, explodes and poisons.
+- Only enemies wake it. The blast hurts everyone near, you included.
+- 2 spiders a player, as a setting. Whoever doesn't look can walk past.
+
+## How it plays
+
+| | 1st function: Watcher | 2nd function: Hunter |
+|---|---|---|
+| Does | Sticks to floor, wall or ceiling, and burns whoever looks at it | Waits on the floor, and runs at whoever looks at it |
+| Eye | Red | Green |
+| Ammo | One spider | One spider, the same supply |
+| Best at | Guarding your back, a door, a corridor | Breaking up a fight, chasing someone out |
+
+"Watcher" and "Hunter" are working names for the functions.
+
+**Looking** means that the spider is within 15 degrees of the middle of your view, in range, with no wall or glass between. With a scope the angle shrinks by as much as the view is zoomed.
+
+**Watcher**
+1. The eye opens and turns to you, with a rising sound and a thin beam that does nothing for 0.4 s.
+2. Then it burns, more the longer you stare. Looking away stops it at once.
+3. One target at a time: the first who looked.
+
+**Hunter**
+1. The eye opens and it stands up, 0.4 s.
+2. It runs at you in short zigzags. When your crosshair gets close it swerves, then pauses for a moment: that is when to hit it.
+3. It stops 1 s after you look away, and goes back to sleep where it is.
+4. Within 250 units it crouches for 0.35 s, leaps and explodes. From the crouch on, looking away doesn't stop it.
+5. The blast poisons the enemies it hits: one tick a second. There is no cloud.
+6. Launched at a wall or a ceiling, it drops to the floor first. If it can't reach you, it gets as near as it can and waits.
+
+**Both**
+- Two hits destroy a spider, and any explosion does. A Hunter that is shot doesn't explode: shooting it in time is the reward.
+- A third spider makes your oldest one fold up and disappear.
+- They stay until destroyed, also after you die, as mines do. They go when you leave the match.
+- Kills are the owner's. A shield takes the damage first, and a Warden's barrier stops the laser.
+- Alone against one enemy it still works: put it near yourself, and aiming at you means looking at it.
+
+**What people see:** the victim sees the eye open and hears it. A bystander sees the beam or the run. You see your own spiders with a dim eye.
+
+**Starting values:** `[host]` settings `pd_argos_*`, also in F8 (full health = 8)
+
+| Setting | Start | Setting | Start |
+|---|---|---|---|
+| Spiders a player | 2 | Run speed | 550 units a second (a player runs about 480) |
+| Hits to destroy one | 2 | Stops after you look away | 1 s |
+| Looking angle | 15 degrees | Swerves when the crosshair is within | 8 degrees |
+| Laser range | 2000 units | Pause after a swerve | 0.25 s |
+| Hunter's sight | 1500 units | Pounces within | 250 units |
+| Warning before either attacks | 0.4 s | Blast damage / reach | 4 / 220 units |
+| Laser, at first / after 2 s | 1.5 / 4 a second | Poison | 4 ticks of 0.4 |
+| Laser against simulants | 50% | Clip / carried / pickup | 2 / 6 / 2 |
+
+The laser is weaker against simulants because they can't choose to look away.
+
+## The skeleton and the placeholder
+
+**The AR34's body**, with the DY357's rules underneath, as in our last guns. None of our weapons use it. In its reload the old magazine is gone at frame 21, the new one is in the hand at 50 and is seated at 72: time for the hand to bring in a folded spider.
+
+- **Placeholder:** the AR34's own model. The spider starts as a plain box with an eye and stick legs.
+- **Depends on the model:** where the spider leaves the gun, the spider seen in the gun, the eye's light, the reload's timing.
+- **Fallback:** the Dragon's body, also unused.
+
+## The model
+
+**The launcher.** dataDyne: dark gunmetal, clean bevels, thin edges of light, no wear.
+- **Signature:** an open cradle at the front that holds the next spider, folded, its eye looking ahead. The eye is red or green with the function, and dark when the gun is empty. Now and then it looks around.
+- **Reload:** the hand pushes a folded spider up into the cradle from below, and its eye lights up.
+- **Not like the AR34:** a short, heavy front and no long barrel. I compare the outlines before you see it.
+
+**The spider.** About 35 units across: a low, smooth, dark shell, eight thin metal legs with two joints, one large camera eye with lids. Folded, it is a capsule that fits the cradle.
+
+## How it works
+
+- **The spiders are ours, not game objects**, as the Pulsar's orbs and the Toxious' mines: named by owner and number, the same on every PC.
+- **Every PC knows only what its own player looks at**, and says so in a message.
+
+| Decided | By |
+|---|---|
+| Landing, health, whom it attacks, the oldest one goes | the owner's PC (the host for simulants) |
+| The laser's damage | the victim's PC, so looking away works at once |
+| Running, swerving, pouncing | the PC of whoever it chases: only there is the crosshair exact. It sends 10 places a second, and the owner's PC takes over if that player dies or leaves |
+| The explosion | the owner's PC, where the runner's PC says |
+
+| For | Reused (`src/main.cpp` unless named) |
+|---|---|
+| Launch, flight, sticking | `src/pd_gas.h` `Step`, `PulsarWall`, `PdPulsarLaunch` as a pattern |
+| Running | `TestFindGround`, `PulsarWall` |
+| Looking | `PdDroneSees`, `ZoomFactor` (`src/pd_aim_sens.h`), `SimsEnemies` |
+| Beam and buzz | `DartStrip`, `DartDraw`, `PdDartCoilSounds` as a pattern |
+| Damage, barrier | `PdRiposteHurt`, `PdRiposteStopsMessage` |
+| Poison | the Charge Dart Rifle's `g_poisons` as a pattern |
+| Shots and blasts that hit it | `PdPulsarNoteShot`, `PdPulsarNoteBotShot`, `PdHookDroneExplosion` |
+| Explosion | `PulsarExplosion`, with a row of its own |
+| Weapon, ammo, rules, messages | `InstallFunctions`, `AddAmmoName`, `EachValue` (`src/pd_psg.h`), `src/pd_net_msg.h` |
+
+**Files**
+- **New:** `src/pd_argos.h`, `src/pd_argos_mesh.h` (the spider's shape, exported from Blender), `tools/models/make_argos.py`, `tools/models/blender/argos_model.py`, scenarios `argos-*`, `docs/plans/argos.md`, `docs/plans/argos-autopilot.md`.
+- **Changed:** `src/main.cpp`, `src/perfect_dark_app.h`, `src/pd_custom_weapons.h`, `src/pd_weapon_settings.h`, `src/pd_weapons.h` (crates), `src/pd_net_msg.h` (channel list), `packaging/`, `docs/`, `TODO.md`. No new hook is expected.
+
+**Numbers:** weapon 0x3A (AutoSurgeon, solo only), menu index 64 (the Wraith Hands move to 65), ammo type 0x16, message channel 20, rules key "ARGO", the shared function bit. Files, model number, textures (checked with `slot_users.py`), texts and explosion row are picked in step 1.
+
+## Proven and new
+
+| Piece | |
+|---|---|
+| Launch, sticking, beam, damage, poison, blast, being shot | tested by earlier weapons |
+| Knowing who looks; the solid drawing mode; the AR34's reload | read in the code |
+| Running over floors and stairs; one PC handing the spider to another | parts tested, the whole is new |
+
+## Steps
+
+**Mechanics, on the placeholder.** Each step is committed once its test passes.
+
+| # | Step | Scripted test (copies) |
+|---|---|---|
+| 0 | This plan to `docs/plans/argos.md` | - |
+| 1 | The weapon: AR34 body, ammo, reload, function change, pickup, crates | `argos-base` (2) |
+| 2 | **Probes:** running after the host; boxes in the solid drawing mode | `argos-run` (2): Felicity, G5's stairs, Villa's slopes. Height above the floor, times stuck, frame time |
+| 3 | Launch, sticking, the limit of two, being shot and blown up | `argos-stick` (3): same place on every PC |
+| 4 | Looking: angle, range, wall, glass, zoom, teammates left out | `argos-look` (3): each with and without |
+| 5 | Watcher: warning, beam, growing damage, one target, credit, shield, barrier | `argos-laser` (3) |
+| 6 | Hunter: waking, zigzag, swerve, stopping, falling asleep, the PC that runs it changing | `argos-hunt` (3): compares the three positions; the chased player dies, and leaves |
+| 7 | Pounce, blast, poison; shot in time it doesn't explode; the owner hurt too, but not poisoned | `argos-blast` (3) |
+| 8 | Legs, eye, sounds, texts, F8 rows, the host's rules on the others | `argos-rules` (2), screenshots |
+| 9 | Simulants as users and as victims, also one that shoots the host | `argos-sims` (2 + 2 simulants) |
+
+**Model, in parallel**
+
+| # | Step | Checked by |
+|---|---|---|
+| M1 | Shape of the launcher and the spider (folded, standing, running, crouching) | you, in Blender |
+| M2 | Textures of both | you, in Blender |
+| M3 | Into the game, and what depends on the model | script: `argos-model` (2) |
+
+**Both done:** the hands-on, your changes, cleanup to `tools/debug-bank/`, docs, PR to `dev`.
+
+**Main risks**
+
+| Risk | Settled in | If it fails |
+|---|---|---|
+| Running looks wrong on stairs or gets stuck | 2 | Short hops from place to place, which need the floor only where it lands. If those fail too, I ask you |
+| The spider jumps about when another PC takes over | 6 | The owner's PC always runs it, and the swerve answers the crosshair a little late |
+| The solid drawing mode doesn't work | 2 | Parts sorted from back to front, as the Pulsar's orb |
+| It shines in dark rooms | 8 | A darker skin, with only the eye bright |
+| Staring is punished too hard in small arenas | hands-on | Angle, warning and damage are settings |
+
+**Debug code (`TEMP_ARGOS`):** `pd_temp_argos_log` (looks, targets, hand-overs, damage on every PC), `pd_temp_argos_at` (a spider at a given point), `pd_temp_argos_hold` (a pose or beam that stays on for screenshots).
+
+## Verification
+
+- From the worktree: `"tools\Build and Test.bat" -Copies 3 -MuteAll -Scenario argos-hunt -ExtraArgs pd_file_override`. The scripts pick the worktree's own copies and monitor 2.
+- I run these myself, list the `perfect_dark` processes first, and leave the main clone's copies alone.
+- I read the logs of all PCs and the screenshots. I can't judge sounds, feel or fairness.
+- Teammates: checked in the code only, unless a scenario can set up teams.
+
+**Your hands-on, at the end:** `"tools\Build and Test.bat" -Copies 3 -Mute -Scenario argos-handson -ExtraArgs pd_file_override`
+
+Three copies on Felicity, no simulants, no Shields; every custom slot is the Argos, with a Falcon 2 and a CMP150. The clients launch spiders at the start, so you can be the victim alone.
+
+1. The launcher in first person, in another player's hands and on the floor; its reload and change of function.
+2. The spider: its shape, its walk, the eye.
+3. Without reading anything: is it clear that looking wakes it, and what each function does?
+4. As the victim: do you notice it in time? Is there a fair way out?
+5. The swerve: clever, or annoying?
+6. Numbers in F8, sounds, the names of the two functions.
+
+**Left for the autopilot:** `docs/plans/argos-autopilot.md`, filled in while building: many spiders at once, ledges and pits, lifts, players leaving in the middle of a chase.
