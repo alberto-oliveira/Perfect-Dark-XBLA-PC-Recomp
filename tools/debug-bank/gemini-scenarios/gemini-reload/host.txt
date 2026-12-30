@@ -1,0 +1,131 @@
+# Scenario "gemini-reload": 3 copies, -ExtraArgs pd_file_override. The host empties its Gemini and reloads:
+# pictures of the swelling that runs over the gun when the cell has gone in. Meanwhile everybody is hurt
+# a few times and dies once (TEMP_VOICE: whose voice each PC plays).
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 4000
+tp -1272 -20 -1035 270
+signal inmatch
+waitsignal placed {clients} 60
+give 0x47
+equip 0x47
+wait 2500
+look 270 0
+wait 300
+shot gr-idle
+trig 0 255 100
+wait 1200
+trig 0 255 100
+wait 500                     # (empty: it reloads by itself)
+wait 25
+shot gr-00
+wait 25
+shot gr-01
+wait 25
+shot gr-02
+wait 25
+shot gr-03
+wait 25
+shot gr-04
+wait 25
+shot gr-05
+wait 25
+shot gr-06
+wait 25
+shot gr-07
+wait 25
+shot gr-08
+wait 25
+shot gr-09
+wait 25
+shot gr-10
+wait 25
+shot gr-11
+wait 25
+shot gr-12
+wait 25
+shot gr-13
+wait 25
+shot gr-14
+wait 25
+shot gr-15
+wait 25
+shot gr-16
+wait 25
+shot gr-17
+wait 25
+shot gr-18
+wait 25
+shot gr-19
+wait 25
+shot gr-20
+wait 25
+shot gr-21
+wait 25
+shot gr-22
+wait 25
+shot gr-23
+wait 25
+shot gr-24
+wait 25
+shot gr-25
+wait 25
+shot gr-26
+wait 25
+shot gr-27
+wait 25
+shot gr-28
+wait 25
+shot gr-29
+wait 25
+shot gr-30
+wait 25
+shot gr-31
+wait 25
+shot gr-32
+wait 25
+shot gr-33
+wait 25
+shot gr-34
+wait 25
+shot gr-35
+wait 25
+shot gr-36
+wait 25
+shot gr-37
+wait 25
+shot gr-38
+wait 25
+shot gr-39
+wait 25
+shot gr-40
+wait 25
+shot gr-41
+wait 25
+shot gr-42
+wait 25
+shot gr-43
+log gemini-reload: voices
+signal hurt
+cvar pd_temp_gemini_hurt 0.5
+wait 2500
+signal hurt
+cvar pd_temp_gemini_hurt 0.5
+wait 6000
+signal die
+cvar pd_temp_gemini_hurt 100
+wait 2500
+btn a
+wait 1000
+btn a
+wait 1000
+btn a
+wait 1000
+btn a
+wait 2500
+cvar pd_temp_gemini_hurt 0.5
+wait 1500
+log gemini-reload: END

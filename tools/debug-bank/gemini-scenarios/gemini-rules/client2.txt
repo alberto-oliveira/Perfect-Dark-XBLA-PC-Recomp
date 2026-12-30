@@ -19,6 +19,14 @@ btn a
 wait 1000
 btn a
 wait 1000
+btn a
+wait 1000
+btn a
+wait 1000
+btn a
+wait 1000
+btn a
+wait 1000
 tp -1055 -150 -995 90        # waits until the player is back
 signal back-{copy}
 waitsignal hurt2 1 60
@@ -29,6 +37,20 @@ waitsignal away 1 60
 tp -1431 -620 180 0
 waitsignal shield 1 60
 cvar pd_temp_gemini_shield 1
+waitsignal rise 1 60
+cvar pd_temp_gemini_kills true
+btn a
+wait 1000
+btn a
+wait 1000
+btn a
+wait 1000
+btn a
+wait 1000
+btn a
+wait 1000
+tp -1055 -150 -995 90
+signal risen-{copy}
 waitsignal leave 1 60
 log gemini-rules: END
 wait 300

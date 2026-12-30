@@ -1,5 +1,7 @@
 # Gemini: a weapon that ties two lives together
 
+> **Reworked 2026-12-28** (`gemini-rework.md`): marks instead of the cord, and Bind and Self-Bind are one function; the second one is Sever. Where the two documents differ, the new one is right.
+
 ## Context
 
 You asked me to try designing a custom weapon again, with guidelines: interesting but not silly, concept first, at home in Perfect Dark's universe, preferably an untested mechanic, and a real answer to "why not just kill them?". Its model and textures are to be made from scratch. The Cuckoo failed on theme and because its joke was the mechanic, so this one starts from a tactical problem.

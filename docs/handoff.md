@@ -18,7 +18,7 @@ clone). Snapshot of 2026-12-24, `dev` at 14f52d3 (PRs #44 and #45).
 | `dev` | Everything merged, up to the Charge Dart Rifle (PR #48), the weapon visuals (PR #49), the Warden (PR #50), the PSG (PR #51), the Arclight MKII ("Thunder Fence" in the code, PR #52), the Scorpion (PR #54), the Pulsar DD-4E (PR #55), the custom ammo crates and their respawn fix (PRs #56, #57), the Charge Dart Rifle's charge text and blur (PR #58), the small glitches (PR #59), free play and its fixes (PRs #60, #63), the Hydra (PR #61) and the new looks of the Demolition Bow, Swap Mine, Drone and Longshot (PR #64). Their model files aren't in git: copy them, or run the `tools/models/make_*.py` scripts | Ask the user what is next (`TODO.md`); new mods branch from `dev` |
 | Tower map (branch `tower`, 11 commits not in `dev`) | Parked by the user, playable. Holds fixes to the map tools that `dev` lacks (section 9, Maps) | Only if the user resumes it |
 | Remote Turret (branch `remote-turret`, 7 commits not in `dev`) | On hold: engine limits on sloped surfaces | Only if the user resumes it |
-| Friends release | `0.9.1-mods.6` sent 2026-12-27 and played online with friends. It has everything in `dev`, with Gemini switched off (`kSwitchedOff` in `src/pd_custom_weapons.h`) |
+| Friends release | `0.9.1-mods.6` sent 2026-12-27 and played online with friends. It has everything in `dev`, with Gemini switched off. Since its rework (`docs/plans/gemini-rework.md`) Gemini is on again: the next release's guide page needs it back (its generators are in `F:\Workspace\pd-models\friends-guide\`) |
 
 ## 2. Setting up another machine
 
@@ -170,7 +170,7 @@ Script traps: `btn y` next weapon, `btn b` previous, `btn rb` switches function 
 | 0x49 | Warden (in the code: Riposte) | 57 | 16 K7 Avenger | 4CEF | 2C4-2C7 | 0x1B9 | D88-D89 | RIPO |
 | 0x4A | PSG | 58 | 8 DY357 (body: 20 Reaper) | 4CC8 | 2C8-2CB | 0x1BA | D8C-D8F | PSGN |
 | 0x4B | Arclight MKII (in the code: Thunder Fence) | 59 | 8 DY357 (body: 23 Devastator) | 4CCC | 2CC-2CF | 0x1A8 | D90-D91 | FENC |
-| 0x4C | Scorpion | 60 | 8 DY357 (body: 24 Rocket Launcher) | 4CD0 | 2B0-2B3 | 0x1B0 | D92-D93 | SCRP |
+| 0x4C | Scorpion | 60 | 8 DY357 (body: 24 Rocket Launcher) | 4CD0 | 2B0-2B3 | 0x1B0 | D92-D93 (green), D02-D03 (blue) | SCRP |
 | 0x4E | Pulsar DD-4E | 61 | 8 DY357 (body: 13 RC-P120) | 4CC4 | 2B4-2B7 | 0x1A7 | D98-D9C, D9E-D9F | PLSR |
 | 0x4D | Hydra | 62 | 8 DY357 (body: 12 Callisto) | 4CC0 | 2B8-2BB | 0x1AB | D94 | HYDR |
 | 0x39 | Toxious N5 (`pd_gas.h`) | 63 | 8 DY357 (body: 18 SuperDragon, both ammos) | 4C3F | 2BC-2BF | 0x1B7 | D9D, F83-F92, D32-D3C | GASM |
@@ -181,11 +181,12 @@ Script traps: `btn y` next weapon, `btn b` previous, `btn rb` switches function 
 - **Outfits**: slot i uses files 2D0+2i, 2D1+2i, hands 2F0+2i, 2F1+2i, textures from D40; slots 0-3 are taken.
 - **The Carom LX's old files** (277-27A, textures D02-D04) still sit in override folders and in mods.5: don't reuse them yet.
 - **Remote Turret** (branch only): files 27B-27E, textures D05-D06, and the sniper's number and model.
+- **Textures the stages draw can't be taken over either**, or that arena shows the weapon's picture (Grid's floor, 2026-12-29): between D00 and FFF they are D00, D76, DAA, DAE (Chicago: D00, DAA, DAE; Villa and Sewers: DAE; D76: a solo stage) and DA6-DA9 (Grid). D01 is only in a solo stage. Found by reading `textures` of every bg file with `tools/maps/pdmap/bg.py`; a log of one arena is not enough.
 - **Resident textures can't be taken over**: D42, D72, D74, DA0-DA5, DB7-E9C (between D00 and FFF).
 - **Function and other texts taken**: 4C3F, 4C8A-4C93, 4CBC, 4CBF, 4CC0-4CD3, 4CDA, 4CDB, 4CDF, 4CE0, 4CE7, 4CEA-4CEE, 4CF3-4CF6. (4CE8 is "Boost", which looks like the Combat Boost's: leave it.)
 - **Ammo types taken**: 0x10 Scorpion, 0x11 Chronos, 0x17 Toxious N5 (its Igniter takes pistol rounds, type 1), 0x18 Hydra, 0x19 Pulsar, 0x1A Charge Dart Rifle, 0x1B PSG, 0x1C Gemini, 0x1D Drone, 0x1E Thunder Fence, 0x1F Swap Mine. A crate has slots for types 1-19 only; a weapon with another type gets crates with `kCrateAsPickup` in its table entry (`src/pd_weapons.h`, `docs/plans/custom-ammo-crates.md`).
 - **Other blob keys**: WEAP, HCAP, STGE, MAPS, GUNM, SIMN, ATMO.
-- **Message channels** (`pd_net_msg.h`): 1-6 kept for the parked mechanics, 7 Drone, 8 Gemini, 9 Shredder, 10 Charge Dart Rifle, 11 Riposte, 12 PSG, 13 Thunder Fence, 14 Scorpion, 15 Pulsar, 16 Hydra, 18 Toxious N5.
+- **Message channels** (`pd_net_msg.h`): 1-6 kept for the parked mechanics, 7 Drone, 8 Gemini, 9 Shredder, 10 Charge Dart Rifle, 11 Riposte, 12 PSG, 13 Thunder Fence, 14 Scorpion, 15 Pulsar, 16 Hydra, 17 Swap Mine, 18 Toxious N5, 19 Demolition Bow.
 - **Rows of the game's explosion table taken**: 10 Toxious N5, 15 Pulsar, 19 Scorpion, 20 Detonator.
 - **Map slots**: Atrium stage 0x3A, Spires 0x3E; free: 0x3F, 0x40, 0x46, 0x48-0x4B. Don't use 0x24, 0x2B, 0x36, 0x4C.
 - **Keys**: F3 menu dump (dev), F8 mod menu, F9 arena modifiers, F12 screenshot, K held = give up, P in a Character dialog = pick a face donor.

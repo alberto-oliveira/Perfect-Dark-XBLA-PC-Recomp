@@ -30,6 +30,7 @@
 // Header-only, like pd_weapons.h.
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -250,8 +251,8 @@ static_assert(OfferedFirst(), "weapons not offered in the slots must come last i
 // Randomize All Slots never picks them, and a saved slot that holds one is Disabled
 // (pd::weapons::g_switched_off). Everything else of theirs stays, their place in kList too, as the
 // saved slots go by position. To switch a weapon on again, take its number out.
-// 0x47 Gemini: two or more bonds at once cost frame rate (docs/research/free-play-findings.md, 11).
-inline constexpr uint8_t kSwitchedOff[] = {0x47};
+// None now.
+inline constexpr std::array<uint8_t, 0> kSwitchedOff{};
 constexpr bool SwitchedOff(uint32_t number) {
   for (const uint8_t off : kSwitchedOff) {
     if (off == number) return true;
@@ -286,7 +287,7 @@ constexpr uint16_t kBotSecondaryGoal = 0x4000;
 // Simulants use only the primary of these: the Detonator's Detonate, the Chameleon's
 // Sonar Pulse (user's decision, 2026-11-30), the Swap Mine's Teleport (the host
 // teleports simulants itself: main.cpp PdSwapBotsTick), the sniper's Thermal Visor
-// (a view for players) and Gemini's Self-Bind are player-only. The Charge Dart Rifle's Shock
+// (a view for players) and Gemini's Sever are player-only. The Charge Dart Rifle's Shock
 // Coil starts from a primary shot (main.cpp PdDartBotShot); the Riposte's barrier is raised when a
 // simulant is hit (PdRiposteBotHit).
 inline bool BotPrimaryOnly(uint32_t number) {

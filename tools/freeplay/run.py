@@ -110,6 +110,8 @@ def play(chain, folder, args):
         sys.exit("copies of this checkout are already running, and this script did not start them: stopping")
     began = time.time()
     extra = "pd_file_override"
+    if args.extra:
+        extra += " " + args.extra
     if args.lag:
         extra += f" net_sim_latency=60 net_sim_jitter=15 net_sim_loss={args.loss}"
     out = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
@@ -176,6 +178,7 @@ def main():
     ap.add_argument("--mischief", type=int, default=15)
     ap.add_argument("--lag", action="store_true", help="60 ms, 15 ms jitter, 1%% loss")
     ap.add_argument("--loss", type=int, default=1, help="with --lag: how much is lost, %%")
+    ap.add_argument("--extra", default="", help="more settings for the copies, name=value (short: a command line holds 255 characters)")
     args = ap.parse_args()
     if args.stress:
         args.chain = 1  # fresh copies for each weapon: a crash costs one match, and the memory can be compared

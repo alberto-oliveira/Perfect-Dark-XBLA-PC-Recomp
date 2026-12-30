@@ -1,0 +1,8 @@
+# Scenario "scorp-glass-break", client 2: only there. See host.txt.
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal done 1 120
+wait 500
+shot client-end
+log scorp-glass-break: END

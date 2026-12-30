@@ -41,7 +41,7 @@ Blank lines are skipped, and `#` starts a comment, either on its own line or aft
 
 | Command | |
 |---|---|
-| `btn <a\|b\|x\|y\|start\|back\|up\|down\|left\|right\|lb\|rb\|ls\|rs> [ms]` | press a button (ls / rs = a stick press) |
+| `btn <a\|b\|x\|y\|start\|back\|up\|down\|left\|right\|lb\|rb\|ls\|rs> [ms]` | press a button (ls / rs = a stick press); several at once: `a+x` |
 | `stick <lx> <ly> <ms>` / `rstick <x> <y> <ms>` | hold a stick (raw values, -32768..32767) |
 | `trig <left> <right> <ms>` | hold the triggers (0..255) |
 | `wait <ms>` | pause the script |
@@ -317,12 +317,12 @@ python tools/freeplay/run.py --stress --seconds 300
     ordinary one; what each gives, that a full player leaves them, when they come back, and with the
     shuffle that they follow their pickup's new weapon. What to read is at the top of its host.txt.
   - `crates-sims` (2 copies + 2 NormalSims): the simulants take them (`[weapons] a crate of weapon` lines).
-- Gemini (0x47, `src/pd_gemini.h`; docs/plans/gemini.md):
+- Gemini (0x47, `src/pd_gemini.h`; docs/plans/gemini-rework.md):
   - `gemini-handson` (3 copies, `-ExtraArgs pd_file_override`, with make_gemini.py's files
-    installed): no simulants; everyone gets Gemini, a Falcon 2, a Phoenix and a Rocket
+    installed): no simulants; everyone gets Gemini, a Falcon 2, a CMP150 and a Rocket
     Launcher, then play by hand. The rules are in the host script's comments. The development
     scenarios (`gemini-rules`, `-echo`, `-bind`, `-immune`, `-look`, `-model`, `-ammo`,
-    `-sims`) used the removed test switches and are kept in `tools/debug-bank/gemini-scenarios/`.
+    `-sims`, `-reload`) used the removed test switches and are kept in `tools/debug-bank/gemini-scenarios/`.
 - Aim sensitivity (`src/pd_aim_sens.h`):
   - `aim-sens` (2 copies): each copy measures its own mouse turn (`mouse 100 0`) with
     `pd_aim_sensitivity 50`: not aiming (12° at sensitivity 1.5), aiming the Falcon 2 (6°),
@@ -481,7 +481,7 @@ The Arclight MKII's (nodes, blocking, the overload, pictures, simulants, host ru
 the PSG) are in `tools/debug-bank/thunder-fence-scenarios/`.
 
 The Scorpion's (firing and reload, the two salvos and whom they seek, the model, the look and sounds,
-simulants) are in `tools/debug-bank/scorpion-scenarios/`.
+simulants, glass) are in `tools/debug-bank/scorpion-scenarios/`.
 
 The Pulsar's (flight, bursts, the sensor, waiting orbs, pictures, simulants, host rules) need its debug
 code back: they are in `tools/debug-bank/pulsar-scenarios/`.

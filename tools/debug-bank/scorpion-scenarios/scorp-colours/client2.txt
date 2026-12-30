@@ -1,0 +1,6 @@
+# Scenario "scorp-colours", client 2: only there. See host.txt.
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal fly 1 90
+log scorp-colours: END

@@ -539,3 +539,19 @@ void PdRecolourModelLoaded(uint8_t* base, uint32_t model, uint32_t model_x8) {
   if (number == 0x10D || number == 0x198) RecolourDump(base, file_id, model);  // the crossbow's, the Hammer's
 }
 // ---- end TEMP_RECOLOUR -----------------------------------------------------------------
+
+// ---- Bolts that stayed on the other PCs (2026-12-28, with the Gemini rework) ----
+// At the start of PdXbowRender, after `frame` (src/main.cpp): how many bolts of each player are there on this PC,
+// logged when it changes. The scenario bow-detonate (detonator-crossbow-scenarios/) reads it. Removed in the
+// rework's cleanup commit.
+  {  // TEMP_XBOW: the live bolts of each owner, when that changes
+    std::string text;
+    for (int n = 0; n < 8; ++n) {
+      int live = 0;
+      for (const auto& [obj, place] : xbow::g_bolt_places) live += frame - place.frame <= 2 && xbow::OwnerPlayer(base, obj) == n;
+      if (live) text += fmt::format(" {}:{}", xbow::PlayerName(base, n), live);
+    }
+    static std::string last;
+    if (text != last) REXLOG_INFO("[xbow] live:{}", text.empty() ? " none" : text);
+    last = text;
+  }
