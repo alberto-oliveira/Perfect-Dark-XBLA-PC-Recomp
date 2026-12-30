@@ -213,9 +213,10 @@ def showroom_world():
     tree.links.new(background.outputs[0], out.inputs[0])
 
 
-# The spider's own metals: a bright steel shell with dark plates (the user's choice of three). (colour, roughness, edges)
-METALS = {'gunmetal': ((0.40, 0.42, 0.46), 0.13, (0.90, 0.94, 1.0)), 'alloy': ((0.13, 0.137, 0.155), 0.14, (0.60, 0.65, 0.72)),
-          'ring': ((0.20, 0.21, 0.24), 0.18, (0.70, 0.75, 0.82)), 'steel': ((0.60, 0.62, 0.66), 0.14, (0.95, 0.97, 1.0))}
+# The spider's own metals: dark polished gunmetal with lighter plates (the user's choice, after trying a bright steel shell in
+# the game). (colour, roughness, edges)
+METALS = {'gunmetal': ((0.135, 0.142, 0.165), 0.17, (0.60, 0.65, 0.72)), 'alloy': ((0.30, 0.32, 0.36), 0.14, (0.80, 0.85, 0.92)),
+          'ring': ((0.34, 0.36, 0.40), 0.20, (0.80, 0.85, 0.92)), 'steel': ((0.52, 0.54, 0.58), 0.16, (0.95, 0.97, 1.0))}
 
 
 def metals():

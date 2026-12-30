@@ -262,6 +262,6 @@ owner's PC took the Hunter for abandoned and put it to sleep before it leapt (`a
 |---|---|
 | The spider's texture looks weird: bright and dark patches | The game reads a texture half a texel of the N64's small picture further on: 16 pixels on ours, so faces showed strips of their neighbours. Put right for solid things (`ShredDrawQuads`). The picture was also upside down, and the shell's pieces are now baked one by one, without black areas |
 | The grip clips with the hand | The grip and the body above it follow the Tranquilizer's where the hand is |
-| The spider is a bit plain: more metallic and reflective | A bright steel shell with dark plates, lit by a "showroom" of its own (`argos_spider_model.py`), chosen in Blender from three |
+| The spider is a bit plain: more metallic and reflective | Dark polished gunmetal with lighter plates, lit by a "showroom" of its own (`argos_spider_model.py`). Chosen from three, after trying a bright steel shell in the game |
 
 An idea left out: reflections that move with the view.
