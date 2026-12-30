@@ -1,0 +1,46 @@
+# Scenario "hijack-handson" (the Hijack: the user's check by hand): 3 copies, no simulants, left in the match.
+# Start it with -ExtraArgs pd_file_override. Felicity, no Shields. Every custom weapon that lies around is this one, with
+# the Falcon 2, the CMP150 and the Laptop Gun; everyone starts with all four and Proximity Mines. Client 1 leaves a mine
+# on the wall and stands with a CMP150, client 2 with a Scorpion: one person can try everything on them.
+# What to look at:
+#   1. The gun: in the hands, in another player's hands, on the floor; the reload.
+#   2. Turn (1st function): shoot the mine on the wall (a blue light: it is yours); shoot a client, then try to fire there.
+#   3. Snatch (2nd function): hold it on the mine, then on a client's gun; pull the trigger again to launch the catch.
+#   4. On the clients: do you understand what happened to your gun? (F8, Hijack, for every number.)
+#   5. Snatch ready: brackets round what it can take; client 2's Scorpion, a custom gun, gets a red cross.
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x43 # Felicity
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+cvar pd_mp_weapons 65,65,65,65,65,65,65,65,65,65
+pokeb 826418B0 01         # the 6 weapon slots: Falcon 2 (menu index 1), CMP150 (9), Laptop (0D), the Hijack (65 = 0x41)
+pokeb 826418B1 41
+pokeb 826418B2 41
+pokeb 826418B3 09
+pokeb 826418B4 41
+pokeb 826418B5 0D
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4000
+signal inmatch
+tp 0 50 900 180
+wait 500
+give 0x02                 # Falcon 2
+give 0x0A                 # CMP150
+give 0x0E                 # Laptop Gun
+give 0x21                 # Proximity Mine
+give 0x3B                 # the Hijack
+equip 0x3B
+log hijack-handson: host ready, play by hand
+wait 2500
+shot hijack-handson
+log hijack-handson: END

@@ -8,7 +8,7 @@ The details stay in the linked docs; this file only says what is left. Claude do
 
 ## 1. In progress
 
-- [ ] The next weapons from the research: Hanging Volley + Echo Gun, Hijack, Blackout. Findings: `docs/research/next-weapons.md`. The in-game checks all pass (section 8; their code is in `tools/debug-bank/weapon-probes/`). Left: the designs, with the user
+- [ ] The next weapons from the research: Hanging Volley + Echo Gun, Blackout. Findings: `docs/research/next-weapons.md`. The in-game checks all pass (section 8; their code is in `tools/debug-bank/weapon-probes/`). Left: the designs, with the user
 
 ## 2. Bugs
 
@@ -55,6 +55,7 @@ The notes of these weapons say that teammates were never tried. By script, 3 cop
 - [ ] Pulsar DD-4E: Proximity orbs don't go off for the shooter's teammates
 - [ ] Toxious N5: a teammate's gas neither poisons nor burns
 - [ ] Argos R1: a teammate doesn't wake a spider and isn't poisoned, but is hurt by the blast
+- [ ] CI Rogue: a teammate's devices and gun can't be turned or snatched, and a launched gun doesn't shoot them
 
 ### Single weapons
 
@@ -64,6 +65,11 @@ The notes of these weapons say that teammates were never tried. By script, 3 cop
 
 **Toxious N5**
 - [ ] The Drone's shots light the gas (in the code; it didn't fire in the test)
+
+**CI Rogue** (by script)
+- [ ] The thief dies while holding a catch or pulling: the catch is gone on every PC
+- [ ] The Warden's barrier stops both functions and a hovering gun's shots
+- [ ] The autopilot's list: `docs/plans/hijack-autopilot.md` (free play doesn't know this weapon yet)
 
 **Hydra**
 - [ ] A simulant shoots at a raised Warden barrier (by script)
@@ -116,6 +122,7 @@ Claude leaves these numbers alone until the user gives new ones, then makes them
 ## 5. Ideas, none started
 
 **Weapons**
+- [ ] CI Rogue: turn (or snatch) the Argos R1's spiders. The two were built in parallel, so it leaves them alone
 - [ ] Pulsar DD-4E: a few refinements of the model (ask the user which)
 - [ ] Push Gun: the knockback is measured (`docs/research/custom-weapons.md`); open question: which arenas have deadly drops
 - [ ] More weapons from the parked mechanics (`docs/plans/mechanics-probes.md`)

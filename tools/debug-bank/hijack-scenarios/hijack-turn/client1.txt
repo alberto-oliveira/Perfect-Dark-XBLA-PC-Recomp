@@ -1,0 +1,121 @@
+# Scenario "hijack-turn", client 1: sets a device whenever the host asks for one.
+cvar pd_temp_hijack_log true
+cvar pd_temp_hijack_tough true
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+wait 1000
+tp -150 50 740 180
+signal placed-{copy}
+waitsignal go-node 1 60
+tp -150 50 740 180
+give 0x4B
+equip 0x4B
+wait 2300
+look 155 -8
+wait 200
+trig 0 255 100
+wait 1600
+signal set-node
+waitsignal go-gas 1 60
+tp -150 50 740 180
+give 0x39
+equip 0x39
+wait 2300
+look 160 -12
+wait 200
+trig 0 255 100
+wait 1600
+signal set-gas
+waitsignal go-orb 1 60
+tp -150 50 740 180
+give 0x4E
+equip 0x4E
+wait 2300
+btn rb
+wait 900
+look 180 0
+wait 200
+trig 0 255 100
+wait 300
+signal set-orb
+waitsignal go-timed 1 60
+tp -150 50 740 180
+give 0x20
+equip 0x20
+wait 2300
+look 180 0
+wait 200
+trig 0 255 100
+wait 1600
+signal set-timed
+waitsignal go-remote 1 60
+tp -150 50 740 180
+give 0x22
+equip 0x22
+wait 2300
+look 155 0
+wait 200
+trig 0 255 100
+wait 1600
+signal set-remote
+waitsignal go-swap 1 60
+tp -150 50 740 180
+give 0x50
+equip 0x50
+wait 2300
+look 205 0
+wait 700
+trig 0 255 60
+wait 1600
+signal set-swap
+waitsignal go-last 1 60
+tp -150 50 740 180
+give 0x22
+equip 0x22
+wait 2300
+look 152 0
+wait 200
+trig 0 255 100
+wait 1600
+signal set-last
+waitsignal walk 1 30
+cvar pd_temp_hijack_tough false
+tp -300 50 460 180
+wait 1000
+signal walked
+cvar pd_temp_hijack_tough true
+# The mine killed this player: fire brings them back, once the game lets them.
+wait 2500
+trig 0 255 100
+wait 1500
+trig 0 255 100
+wait 1500
+trig 0 255 100
+wait 1500
+signal risen
+waitsignal go-laptop 1 60
+tp -150 50 740 180
+give 0x0E
+equip 0x0E
+wait 2300
+btn rb
+wait 900
+look 135 -10
+wait 200
+trig 0 255 100
+wait 1600
+signal set-laptop
+waitsignal go-drone 1 60
+tp -150 50 740 180
+give 0x46
+equip 0x46
+wait 2300
+look 160 5
+wait 200
+trig 0 255 100
+wait 1000
+signal set-drone
+waitsignal done 1 60
+log hijack-turn client1: END

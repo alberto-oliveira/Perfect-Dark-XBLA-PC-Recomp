@@ -1,0 +1,137 @@
+# Scenario "hijack-turn": the 1st function on every kind of device (step 4 of docs/plans/hijack.md): 3 copies.
+# Client 1 sets a device, the host turns it; the logs of all three must name the same new owner.
+cvar pd_hijack_mine_arms 60   # turned mines stay quiet until the last part
+cvar pd_temp_hijack_log true
+cvar pd_temp_hijack_tough true
+cvar pd_mp_weapons 65,65,65,65,65,65,65,65,65,65
+pokeb 826418B0 41         # the 6 weapon slots: the Hijack (menu index 65 = 0x41)
+pokeb 826418B1 41
+pokeb 826418B2 41
+pokeb 826418B3 41
+pokeb 826418B4 41
+pokeb 826418B5 41
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x43 # Felicity
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4000
+signal inmatch
+waitsignal placed {clients} 60
+tp 0 50 900 180
+give 0x3B
+equip 0x3B
+wait 2500
+log hijack-turn: node: an emitter
+signal go-node
+waitsignal set-node 1 40
+cvar pd_temp_hijack_look node
+wait 350
+shot turn-node-1
+trig 0 255 100
+wait 300
+shot turn-node-2
+wait 900
+cvar pd_temp_hijack_look off
+log hijack-turn: gas: a gas mine
+signal go-gas
+waitsignal set-gas 1 40
+cvar pd_temp_hijack_look gas
+wait 350
+shot turn-gas-1
+trig 0 255 100
+wait 300
+shot turn-gas-2
+wait 900
+cvar pd_temp_hijack_look off
+log hijack-turn: orb: a Pulsar orb (proximity)
+signal go-orb
+waitsignal set-orb 1 40
+cvar pd_temp_hijack_look orb
+wait 350
+shot turn-orb-1
+trig 0 255 100
+wait 300
+shot turn-orb-2
+wait 900
+cvar pd_temp_hijack_look off
+log hijack-turn: timed: a timed mine
+signal go-timed
+waitsignal set-timed 1 40
+cvar pd_temp_hijack_look mine
+wait 350
+shot turn-timed-1
+trig 0 255 100
+wait 300
+shot turn-timed-2
+wait 900
+cvar pd_temp_hijack_look off
+log hijack-turn: remote: a remote mine
+signal go-remote
+waitsignal set-remote 1 40
+cvar pd_temp_hijack_look mine
+wait 350
+shot turn-remote-1
+trig 0 255 100
+wait 300
+shot turn-remote-2
+wait 900
+cvar pd_temp_hijack_look off
+log hijack-turn: swap: a Swap Mine
+signal go-swap
+waitsignal set-swap 1 40
+cvar pd_temp_hijack_look mine
+wait 350
+shot turn-swap-1
+trig 0 255 100
+wait 300
+shot turn-swap-2
+wait 900
+cvar pd_temp_hijack_look off
+log hijack-turn: last: a remote mine turned with the normal 1.5 seconds, and its thrower walks up to it
+cvar pd_hijack_mine_arms 1.5
+signal go-last
+waitsignal set-last 1 40
+cvar pd_temp_hijack_look mine
+wait 350
+trig 0 255 100
+wait 2500
+cvar pd_temp_hijack_look off
+signal walk
+waitsignal walked 1 20
+waitsignal risen 1 30
+log hijack-turn: laptop: a Laptop sentry
+signal go-laptop
+waitsignal set-laptop 1 40
+cvar pd_temp_hijack_look sentry
+wait 350
+shot turn-laptop-1
+trig 0 255 100
+wait 300
+shot turn-laptop-2
+wait 900
+cvar pd_temp_hijack_look off
+log hijack-turn: drone: a Drone
+signal go-drone
+waitsignal set-drone 1 40
+cvar pd_temp_hijack_look sentry
+wait 350
+shot turn-drone-1
+trig 0 255 100
+wait 300
+shot turn-drone-2
+wait 900
+cvar pd_temp_hijack_look off
+signal done
+wait 500
+log hijack-turn: END

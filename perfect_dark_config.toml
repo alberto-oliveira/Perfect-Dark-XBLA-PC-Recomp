@@ -2428,6 +2428,15 @@ name = "PdHookThrowRepeated"
 registers = ["r6", "r7", "r9"]
 jump_address_on_true = 0x822B3078
 
+# Ammo was picked up (sub_8220C8B0, r31 = its type): the thrown weapons' ammo brings the weapon too. The Hijack
+# has the ECM Mines' type (0x20) and the Thunder Fence type 0x1E, so their pickups also gave weapons 0x35 and 0x57.
+# True = no weapon comes with it. (The types before these, the mines and grenades, are done by now.)
+[[midasm_hook]]
+address = 0x8220C9B4
+name = "PdHookAmmoWithoutWeapon"
+registers = ["r31"]
+jump_address_on_true = 0x8220CA0C
+
 # The drawing of a remastered mesh (sub_82269470): the mesh it draws (r27 = its header, 0 = none), and
 # for each of its parts the texture's number just before it is bound (`bl 0x8226b128`, r5). The Scorpion's
 # gun has two textures (main.cpp PdScorpGunTexture).
@@ -2447,6 +2456,12 @@ registers = ["r5"]
 address = 0x821184E8
 name = "PdHookSees"
 registers = ["r27", "r29", "r31"]
+
+# bot_tick_unpaused, `bl chr_set_hand_firing`: r3 = the simulant, r4 = the hand, r5 = firing: the Hijack jams it.
+[[midasm_hook]]
+address = 0x820C88A8
+name = "PdHookHijackBotFiring"
+registers = ["r3", "r5"]
 
 # The player's tick has found what the crosshair is on (player + 5708; r11 = the player): gas can hide it.
 [[midasm_hook]]

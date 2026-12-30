@@ -26,6 +26,7 @@
 #include "pd_scorpion.h"        // the Scorpion
 #include "pd_pulsar.h"          // the orb launcher
 #include "pd_gas.h"             // the gas weapon
+#include "pd_hijack.h"          // the Hijack
 #include "pd_hydra.h"           // the Hydra
 #include "pd_argos.h"           // the Argos R1
 #include "pd_slow.h"            // the Slow Gun
@@ -99,6 +100,7 @@ uint32_t PdMapSky(PPCContext& ctx, uint8_t* base, uint32_t skybox);
 uint32_t PdArenaRowLabel(PPCContext& ctx, uint8_t* base);
 bool PdRandomArena(uint32_t* stage);
 uint32_t PdScorpGunTexture(uint32_t texture, bool skinned);
+uint32_t PdHijackGunTexture(uint32_t texture, bool skinned);
 
 void PdXbowBoltCreated(uint8_t* base, uint32_t obj);
 bool PdXbowBoltTick(PPCContext& ctx, uint8_t* base, uint32_t prop, uint32_t obj);
@@ -159,6 +161,10 @@ uint32_t PdPulsarTrigger(uint8_t* base, uint32_t trigger);
 uint32_t PdGasTrigger(uint8_t* base, uint32_t trigger);
 uint32_t PdArgosTrigger(uint8_t* base, uint32_t trigger);
 void PdArgosNoteBoom(const pd::player::Vec& at, float radius);
+uint32_t PdHijackTrigger(uint8_t* base, uint32_t trigger);
+uint32_t PdHijackJam(uint8_t* base, uint32_t trigger);
+void PdHijackBotFiring(const uint8_t* base, uint32_t chr, uint32_t& firing);
+uint32_t PdHijackGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 void PdGasPickedUp(PPCContext& ctx, uint8_t* base);
 void PdGasNoteBoom(const pd::player::Vec& at, float radius, int type);
 uint32_t PdHydraTrigger(uint8_t* base, uint32_t trigger);
@@ -889,6 +895,7 @@ uint32_t PdCustomPickupRounds(uint8_t weapon, uint32_t rounds) {
     case pd::hydra::kWeapon: return uint32_t(pd::hydra::g_rules.pickup_cells);
     case pd::gas::kWeapon: return uint32_t(pd::gas::g_rules.pickup_mines);
     case pd::argos::kWeapon: return uint32_t(pd::argos::g_rules.pickup);
+    case pd::hijack::kWeapon: return uint32_t(pd::hijack::g_rules.pickup_cells);
     case pd::psg::kWeapon: return uint32_t(pd::psg::g_rules.pickup_cells);
     case pd::swap::kWeapon: return uint32_t(pd::swap::g_rules.pickup_mines);
     default: return rounds;
@@ -1193,7 +1200,7 @@ bool PdHookCustomLeftHandNoCache(PPCRegister& r14, PPCRegister& r25) {
   namespace custom = pd::custom;
   uint8_t* base = HookBase();
   const uint8_t held = base[r25.u32 + custom::kPlayerWeapon];
-  if (held == pd::psg::kWeapon || held == pd::fence::kWeapon || held == pd::scorpion::kWeapon || held == pd::pulsar::kWeapon) return true;
+  if (held == pd::psg::kWeapon || held == pd::fence::kWeapon || held == pd::scorpion::kWeapon || held == pd::pulsar::kWeapon || held == pd::hijack::kWeapon) return true;
   if (r14.u32 != 1) return false;  // the left hand
   const int i = custom::IndexOf(uint8_t(base[r25.u32 + custom::kPlayerWeapon]));
   return i >= 0 && custom::g_left_model[i];
@@ -1422,7 +1429,8 @@ void PdHookBeamColour(PPCRegister& r25, PPCRegister& r29, PPCRegister& f29) {
       base[r29.u32 + rico::kBeamWeapon] == pd::fence::kWeapon ||
       base[r29.u32 + rico::kBeamWeapon] == pd::scorpion::kWeapon ||
       base[r29.u32 + rico::kBeamWeapon] == pd::pulsar::kWeapon ||
-      base[r29.u32 + rico::kBeamWeapon] == pd::hydra::kWeapon) {
+      base[r29.u32 + rico::kBeamWeapon] == pd::hydra::kWeapon ||
+      base[r29.u32 + rico::kBeamWeapon] == pd::hijack::kWeapon) {
     base[r25.u32 + 3] = 0;
     f29.f64 = f29.f64 * 0.01;
     return;
@@ -1488,6 +1496,7 @@ void PdHookRenderOnGun(PPCRegister& r3) {
   r3.u64 = PdDroneGunRender(HookContext(), HookBase(), r3.u32);
   r3.u64 = PdGasGunRender(HookContext(), HookBase(), r3.u32);
   r3.u64 = PdArgosGunRender(HookContext(), HookBase(), r3.u32);
+  r3.u64 = PdHijackGunRender(HookContext(), HookBase(), r3.u32);
 }
 
 // chr_damage's entry (sub_82128200; r3 chr, f1 damage, r6 gset, r7 the attacker's prop):
@@ -1887,6 +1896,10 @@ void PdHookSnipeBotInterval(PPCRegister& r3, PPCRegister& r30) {
     r3.u64 = r3.u32 + uint32_t(pd::gas::g_rules.wait * 60.0f) + 90;
     return;
   }
+  if (r30.u32 == pd::hijack::kWeapon) {  // the Hijack's: a player's wait, and a second more
+    r3.u64 = r3.u32 + uint32_t(pd::hijack::g_rules.wait * 60.0f) + 60;
+    return;
+  }
   if (r30.u32 != pd::sniper::kWeapon) return;
   r3.u64 = uint32_t(pd::sniper::BotShotInterval(HookBase(), int32_t(r3.u32)));
 }
@@ -2237,9 +2250,15 @@ void PdHookPhantomViewColour(PPCRegister& r4) {
 // bgun_tick_gameplay` at 0x820F4190; r3 = is it pressed): the charge, the coil and the stun.
 // Then the Riposte's barrier (pd_riposte.h) and the PSG's orb (pd_psg.h), which hold the trigger back too.
 void PdHookDartTrigger(PPCRegister& r3) {
-  const uint32_t trigger = PdPsgTrigger(HookBase(), PdRiposteTrigger(HookBase(), PdDartTrigger(HookBase(), r3.u32)));
+  const uint32_t trigger = PdPsgTrigger(HookBase(), PdRiposteTrigger(HookBase(), PdDartTrigger(HookBase(), PdHijackJam(HookBase(), r3.u32))));
   r3.u64 = PdHydraTrigger(HookBase(), PdPulsarTrigger(HookBase(), PdScorpTrigger(HookBase(), PdFenceTrigger(HookBase(), trigger))));
-  r3.u64 = PdArgosTrigger(HookBase(), PdGasTrigger(HookBase(), r3.u32));
+  r3.u64 = PdHijackTrigger(HookBase(), PdArgosTrigger(HookBase(), PdGasTrigger(HookBase(), r3.u32)));
+}
+// bot_tick_unpaused's call to chr_set_hand_firing (0x820C88A8; r3 = the simulant, r5 = firing): a gun jammed by the Hijack.
+void PdHookHijackBotFiring(PPCRegister& r3, PPCRegister& r5) {
+  uint32_t firing = r5.u32;
+  PdHijackBotFiring(HookBase(), r3.u32, firing);
+  r5.u64 = firing;
 }
 // The same step as it walks (`bl bwalk_apply_move_data` at 0x820F4498; r3 = the input).
 void PdHookDartWalk(PPCRegister& r3) { PdDartWalk(HookBase(), r3.u32); }
@@ -2319,6 +2338,13 @@ void PdHookSwapBotCollect(PPCRegister& r10, PPCRegister& r11) {
 // The walk tick's fall step, gravity just loaded into f13 (0x821039C0): gravity zones.
 void PdHookMapGravity(PPCRegister& f13, PPCRegister& r11) { PdMapGravity(f13, r11); }
 
+// Ammo was picked up (sub_8220C8B0, r31 = its type), and the game is about to look whether its weapon comes with it, as
+// a mine's does. Not for the types that our weapons took over from solo-only ones: picking up a Hijack gave an ECM Mine.
+bool PdHookAmmoWithoutWeapon(PPCRegister& r31) {
+  if (pd::player::LoadU32(HookBase(), pd::phantom::kGVarsMpRunning) == 0) return false;  // solo has the real ones
+  return r31.u32 == pd::hijack::kAmmoType || r31.u32 == pd::fence::kAmmoType;
+}
+
 // ---- Fixes of the game's own glitches (pd_game_fixes.h) -----------------------------------
 // The walk tick, a player landing (0x82103BC0, r11 = the player): true = no landing dip.
 bool PdHookLandingDip(PPCRegister& r11) { return PdLandsSoftly(HookBase(), r11.u32); }
@@ -2334,7 +2360,7 @@ void PdHookMapSky(PPCRegister& r3) { r3.u64 = PdMapSky(HookContext(), HookBase()
 // parts' textures, just before it is bound (r5 = the number).
 static bool g_mesh_skinned = false;
 void PdHookMeshBegins(PPCRegister& r27) { g_mesh_skinned = r27.u32 && pd::custom::LoadU32(HookBase(), r27.u32 + 20) != 0; }
-void PdHookMeshTexture(PPCRegister& r5) { r5.u64 = PdScorpGunTexture(r5.u32, g_mesh_skinned); }
+void PdHookMeshTexture(PPCRegister& r5) { r5.u64 = PdHijackGunTexture(PdScorpGunTexture(r5.u32, g_mesh_skinned), g_mesh_skinned); }
 
 // What the player aims at, once the game has found it (pd_gas.h).
 void PdHookAimedAt(PPCRegister& r11) { PdGasAimed(HookBase(), r11.u32); }

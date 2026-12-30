@@ -1,0 +1,39 @@
+# Scenario "hijack-rules", client 1: a mine on the wall, then a K7 Avenger in hand; it never pulls the trigger of the K7.
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+wait 1000
+tp -150 50 740 180
+give 0x22
+equip 0x22
+wait 2300
+look 152 0
+wait 200
+trig 0 255 100
+wait 1600
+signal placed-{copy}
+waitsignal mine-turned 1 60
+wshot rules-victim-mine
+waitsignal gun 1 60
+tp -150 50 640 0
+give 0x10
+equip 0x10
+wait 2500
+signal gun-ready
+waitsignal faulty 1 30
+wait 300
+wshot rules-faulty-1
+wait 900
+wshot rules-faulty-2
+wait 900
+wshot rules-faulty-3
+wait 900
+wshot rules-faulty-4
+wait 900
+wshot rules-faulty-5
+wait 900
+wshot rules-faulty-6
+waitsignal done 1 120
+wshot rules-victim-end
+log hijack-rules client1: END

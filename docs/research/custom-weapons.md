@@ -1494,6 +1494,20 @@ on the DY357's rules, with the Tranquilizer's body.
 | The Tranquilizer's joints | 33 body, rests at (0, -2.5, 0); 35 the capsule thrown out, 36 the one in the gun, 38 the hand's; 37 turns with the hinge and has no part. Reload: 1 the old one flies out, 39 the new one is in. The hand is closed round a grip 1.0 to one side, up to 1.7 at its top. |
 | Our own room light | `ArgosLight`: the spider's metal follows its room's brightness. |
 
+## The CI Rogue, "Hijack" in the code (branch hijack, 2026-12-29)
+
+Plan: docs/plans/hijack.md; what was read in the code before: docs/research/hijack.md. Weapon 0x3B (the Explosives' number,
+used only in solo missions) on the DY357's rules, with the Cyclone's body and reload.
+
+| Question | Answer |
+|---|---|
+| A gun that hangs in the air | A free weapon object: `sub_8221E980(model, gset, chr)`, then `obj_place` `sub_82212470` with its place, rotation and rooms every frame, and the "uncollectable" flag. The game can reuse such an object: check its number, prop and flag before each use, and make it again. Its shots are ours. |
+| Throwing a mine or a sentry without having it | The thief's PC calls the maker `sub_821709E8`, the others the replay `sub_82170F28` with the same sync id. Where it stuck is sent once it rests, and the copies move there. |
+| Another owner for a device | obj + 64 (top 4 bits) is the owner, obj + 91 bit 0x80 marks a copy. Enough for a sentry. A mine gets the proximity mine's number too, and never asks whose it is. |
+| Taking a player's gun | `bgun_disarm` with r4 = 1 only takes it out of the inventory: the hands go on showing it. The hands' flags and the rocket view are reset by us, then the fists are equipped. It does nothing during a change of weapon: try again for a few frames. |
+| A gun that fires by itself | The trigger at 0x820F4190: r3 = 1 holds it down for an automatic gun; any other one needs it let go between two shots. The same random numbers on every PC (`dart::Noise`) keep the glitches at the same moments without a message for each. |
+| Two colours of lights on one gun | Two textures; `PdHookMeshTexture` changes the number for the gun in hand only. Ask for the second one before it is needed. |
+
 ## Last looks: the Demolition Bow, the Swap Mine, the Drone, the Longshot (branch last-looks, 2026-12-27)
 
 Plan: docs/plans/last-looks.md. Models from scratch for the four that still looked like the game's guns

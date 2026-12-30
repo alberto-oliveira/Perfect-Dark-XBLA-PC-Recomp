@@ -1,0 +1,71 @@
+# Scenario "hijack-launch": what was caught, launched (step 3 of docs/plans/hijack.md): 3 copies. The same mine at the same place on every PC, one explosion.
+cvar pd_temp_hijack_log true
+cvar pd_mp_weapons 65,65,65,65,65,65,65,65,65,65
+pokeb 826418B0 41         # the 6 weapon slots: the Hijack (menu index 65 = 0x41)
+pokeb 826418B1 41
+pokeb 826418B2 41
+pokeb 826418B3 41
+pokeb 826418B4 41
+pokeb 826418B5 41
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x43 # Felicity
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4000
+signal inmatch
+waitsignal placed {clients} 60
+tp 0 50 900 180
+give 0x3B
+equip 0x3B
+wait 2500
+btn rb                    # Snatch
+wait 1200
+log hijack-launch: (1) a proximity mine, up to a wall
+cvar pd_temp_hijack_catch 21,1
+look 180 0
+wait 400
+trig 0 255 100
+wait 2500
+shot launch-mine
+log hijack-launch: (2) a mine on the floor
+cvar pd_temp_hijack_catch 50,1
+look 135 -30
+wait 400
+trig 0 255 100
+wait 2500
+log hijack-launch: (3) a Laptop sentry with 77 rounds
+cvar pd_temp_hijack_catch 10e,77
+look 90 -20
+wait 400
+trig 0 255 100
+wait 3500
+shot launch-sentry
+log hijack-launch: (4) a grenade
+cvar pd_temp_hijack_catch 1e,1
+look 45 5
+wait 400
+trig 0 255 100
+wait 3500
+log hijack-launch: (5) a drone
+cvar pd_temp_hijack_catch 46,1
+look 150 5
+wait 400
+trig 0 255 100
+wait 3500
+shot launch-drone
+log hijack-launch: (6) the host walks up to its own mine on the floor
+wait 500
+signal done
+wait 1500
+log hijack-launch: END

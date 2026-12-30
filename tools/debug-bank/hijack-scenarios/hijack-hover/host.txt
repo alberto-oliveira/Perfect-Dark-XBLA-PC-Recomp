@@ -1,0 +1,60 @@
+# Scenario "hijack-hover": a gun that hovers and shoots (steps 2 and 7): 2 copies. It is drawn on both, shoots the client, and is shot down.
+cvar pd_temp_hijack_log true
+cvar pd_mp_weapons 65,65,65,65,65,65,65,65,65,65
+pokeb 826418B0 41         # the 6 weapon slots: the Hijack (menu index 65 = 0x41)
+pokeb 826418B1 41
+pokeb 826418B2 41
+pokeb 826418B3 41
+pokeb 826418B4 41
+pokeb 826418B5 41
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x43 # Felicity
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4000
+signal inmatch
+waitsignal placed {clients} 60
+tp 0 50 900 180
+give 0x3B
+equip 0x3B
+wait 2500
+btn rb                    # Snatch
+wait 1200
+log hijack-hover: (1) a Falcon 2, nobody in sight
+cvar pd_temp_hijack_catch 2,8
+wait 500
+shot hover-held
+trig 0 255 100
+wait 1500
+shot hover-falcon
+signal gun1
+wait 4000
+log hijack-hover: (2) one of our own guns replaces it: the Scorpion
+cvar pd_temp_hijack_catch 4c,8
+look 150 0
+wait 400
+trig 0 255 100
+wait 2500
+shot hover-scorpion
+signal gun2
+waitsignal hit 1 40
+wait 1500
+log hijack-hover: (3) a CMP150 until it is empty
+cvar pd_temp_hijack_catch 9,12
+wait 400
+trig 0 255 100
+wait 9000
+signal done
+wait 1500
+log hijack-hover: END
