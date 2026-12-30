@@ -1,0 +1,67 @@
+# Scenario "argos-base" (the Argos R1 itself; src/pd_argos.h): 2 copies, no simulants, Felicity. Read "[argos] gun:".
+#   (1) a pickup and a crate; (2) both functions fire, the reload, the change of function; (3) an empty gun.
+cvar pd_temp_argos_log true
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x43
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+cvar pd_mp_weapons 64,64,64,64,64,64,64,64,64,64
+pokeb 826418B0 40
+pokeb 826418B1 40
+pokeb 826418B2 40
+pokeb 826418B3 40
+pokeb 826418B4 40
+pokeb 826418B5 40
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4000
+signal inmatch
+waitsignal placed {clients} 60
+crates start
+tp pickup 0
+wait 2500
+crates picked
+tp crate 1
+wait 2500
+crates crated
+tp -1225 -20 -1035 270
+equip 0x3A
+wait 2000
+shot base-hand
+log argos-base: (2) Watcher
+look 270 10
+trig 0 255 100
+wait 350
+shot base-fired
+wait 1500
+log argos-base: (2) Hunter
+btn rb
+wait 1500
+trig 0 255 100
+wait 1200
+shot base-reload
+wait 3500
+shot base-spiders
+log argos-base: (3) until it is empty
+trig 0 255 100
+wait 1500
+trig 0 255 100
+wait 4000
+trig 0 255 100
+wait 1500
+trig 0 255 100
+wait 3500
+log argos-base: give
+give 0x3A
+wait 2500
+signal done
+log argos-base: END

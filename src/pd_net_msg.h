@@ -34,6 +34,7 @@
 //   17 the Swap Mine (pd_swap.h): mines that are gone
 //   18 the gas weapon (pd_gas.h): mines, clouds, fire
 //   19 the Demolition Bow (pd_crossbow.h): how many bolts are left, and that they were set off
+//   20 the Argos (pd_argos.h): spiders, who looks at them, where they run, bursts
 // (1-6 were the mechanics probes' own, kept free for when they come back:
 // tools/debug-bank/mechanics-probes/.)
 //

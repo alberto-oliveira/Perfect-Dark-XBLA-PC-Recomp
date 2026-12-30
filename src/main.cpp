@@ -20,6 +20,7 @@
 #include "pd_pulsar.h"          // the orb launcher
 #include "pd_gas.h"             // the gas weapon
 #include "pd_hydra.h"           // the Hydra
+#include "pd_argos.h"           // the Argos R1
 #include "pd_slow.h"            // the Slow Gun
 #include "pd_chameleon.h"       // the Chameleon
 #include "pd_swap.h"            // the Swap Mine
@@ -2566,9 +2567,9 @@ bool DrawRoomFor(const uint8_t* base, uint32_t gdl, size_t quads) {
 // description (12 bytes: number, width at +4, height at +5). The corners become whole numbers,
 // ten a unit, from the first quad's first corner: all must be within 3200 units of it. `steps`: more than
 // ten a unit, for small things right before the camera (100: within 320 units). `walls` = false: seen
-// through walls and everything else.
+// through walls and everything else. `solid`: they also hide each other, and whatever is drawn later behind them.
 uint32_t ShredDrawQuads(PPCContext& ctx, uint8_t* base, uint32_t gdl, uint32_t config, uint32_t rgba,
-                        const std::vector<ShredQuad>& quads, float steps = 10.0f, bool walls = true) {
+                        const std::vector<ShredQuad>& quads, float steps = 10.0f, bool walls = true, bool solid = false) {
   namespace pl = pd::player;
   if (quads.empty() || !DrawRoomFor(base, gdl, quads.size())) return gdl;
   const rico::Vec origin = quads[0].corner[0];
@@ -2642,7 +2643,10 @@ uint32_t ShredDrawQuads(PPCContext& ctx, uint8_t* base, uint32_t gdl, uint32_t c
   command(sub_822501B0, final_mtx, 2);  // the matrix
   command(sub_8224FE48, 0);
   command(sub_8224FDD8, 192);
-  command(sub_8224FEB8, 0x4049D8, 0x1049D8);  // see-through surfaces, tested against the depth
+  // The N64's render modes: see-through surfaces, tested against the depth (G_RM_AA_ZB_XLU_SURF), or solid ones,
+  // which also write it (G_RM_AA_ZB_OPA_SURF).
+  if (solid) command(sub_8224FEB8, 0x442078, 0x112078);
+  else command(sub_8224FEB8, 0x4049D8, 0x1049D8);
   command(sub_8224FDB8, 0);
   command(sub_8224FF18, 0);
   command(sub_8224FE28, 3072);
@@ -2934,6 +2938,7 @@ uint32_t PdScorpRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdPulsarRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdHydraRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdGasRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
+uint32_t PdArgosRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 void DronePoseLauncher(uint8_t* base);
 void XbowPoseBolt(PPCContext& ctx, uint8_t* base);
 uint32_t PdXbowRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
@@ -2958,6 +2963,7 @@ uint32_t PdRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   gdl = PdPulsarRender(ctx, base, gdl);
   gdl = PdHydraRender(ctx, base, gdl);
   gdl = PdGeminiRender(ctx, base, gdl);
+  gdl = PdArgosRender(ctx, base, gdl);
   gdl = PdGasRender(ctx, base, gdl);  // last: it hides what is behind it
   if (pd::recorder::g_recorder.on) {  // how full the frame's drawing buffers are (PdDrawingBuffers)
     const uint32_t at = (base[0x8262BF88] & 1) * 4;
@@ -3836,6 +3842,8 @@ void PdScorpBotShot(PPCContext& ctx, uint8_t* base, uint32_t chr, pd::player::Ve
 void PdPulsarBotShot(PPCContext& ctx, uint8_t* base, uint32_t chr, pd::player::Vec from, pd::player::Vec to);
 void PdPulsarNoteBotShot(const uint8_t* base, uint32_t chr, const pd::player::Vec& from, const pd::player::Vec& to);
 void PdGasBotShot(PPCContext& ctx, uint8_t* base, uint32_t chr, pd::player::Vec from, pd::player::Vec to);
+void PdArgosBotShot(PPCContext& ctx, uint8_t* base, uint32_t chr, pd::player::Vec from, pd::player::Vec to);
+void PdArgosNoteShot(const uint8_t* base, int n, const pd::player::Vec& from, const pd::player::Vec& to);
 void PdGasNoteBotShot(const uint8_t* base, uint32_t chr, const pd::player::Vec& from, const pd::player::Vec& to);
 void PdHydraBotShot(PPCContext& ctx, uint8_t* base, uint32_t chr, pd::player::Vec from, pd::player::Vec to);
 void PdBotShot(PPCContext& ctx, uint8_t* base, uint32_t sp, uint32_t chr) {
@@ -3845,6 +3853,10 @@ void PdBotShot(PPCContext& ctx, uint8_t* base, uint32_t sp, uint32_t chr) {
   const uint8_t weapon = base[sp + 144];
   if (weapon == pd::pulsar::kWeapon) {  // its orbs: the host launches them
     if (!netplay::IsJoinedSession()) PdPulsarBotShot(ctx, base, chr, pl::LoadVec(base, sp + 152), pl::LoadVec(base, sp + 200));
+    return;
+  }
+  if (weapon == pd::argos::kWeapon) {  // its spiders: the same
+    if (!netplay::IsJoinedSession()) PdArgosBotShot(ctx, base, chr, pl::LoadVec(base, sp + 152), pl::LoadVec(base, sp + 200));
     return;
   }
   if (weapon == pd::gas::kWeapon) {  // its mines and its Igniter: the same
@@ -7343,6 +7355,17 @@ void PdCustomInstall(uint8_t* base) {
                          : 0,
                      psg_alloc);
     REXLOG_INFO("[gas] functions: Gas Mine {:08X}, Igniter {:08X}, rounds {:08X}", pd::gas::g_func_mine, pd::gas::g_func_igniter, pd::gas::g_ammo_rounds);
+    // The Argos R1: the AR34's body (pd_argos.h).
+    namespace ar = pd::argos;
+    const int argos_index = pd::custom::IndexOf(ar::kWeapon);
+    pd::psg::InstallFunctions(base, pd::custom::kWeapons, ar::kWeapon, ar::kAr34, ar::kTextWatcher, ar::kTextHunter,
+                              &ar::g_func_watcher, &ar::g_func_hunter, psg_alloc);
+    pd::psg::InstallAmmo(base, pd::custom::kWeapons, ar::kWeapon, ar::kAr34, ar::kAmmoType,
+                         argos_index >= 0 && pd::custom::g_entries
+                             ? pd::custom::g_entries + uint32_t(argos_index) * pd::weapons::kWeaponEntrySize
+                             : 0,
+                         psg_alloc);
+    REXLOG_INFO("[argos] functions: Watcher {:08X}, Hunter {:08X}", ar::g_func_watcher, ar::g_func_hunter);
   }
   REXLOG_INFO("[shred] functions: Ricochet {:08X}, Scatter {:08X}", pd::shredder::g_func_ricochet,
               pd::shredder::g_func_scatter);
@@ -7437,6 +7460,7 @@ void PdCustomInstall(uint8_t* base) {
     pd::swap::g_ammo_names = pd::psg::AddAmmoName(base, alloc, pd::swap::g_ammo_names, pd::pulsar::kAmmoType, pd::pulsar::kTextOrbs);
     pd::swap::g_ammo_names = pd::psg::AddAmmoName(base, alloc, pd::swap::g_ammo_names, pd::hydra::kAmmoType, pd::hydra::kTextCells);
     pd::swap::g_ammo_names = pd::psg::AddAmmoName(base, alloc, pd::swap::g_ammo_names, pd::gas::kAmmoType, pd::gas::kTextMines);
+    pd::swap::g_ammo_names = pd::psg::AddAmmoName(base, alloc, pd::swap::g_ammo_names, pd::argos::kAmmoType, pd::argos::kTextSpiders);
   }
   for (int i = 0; i < pd::custom::kCount; ++i) {
     const pd::tuning::Weapon& t = pd::tuning::g_weapons[i];
@@ -7472,6 +7496,7 @@ void PdTuningFrame(uint8_t* base) {
   set(pd::pulsar::kWeapon, 100, 100, pd::pulsar::g_rules.clip);  // the same
   set(pd::hydra::kWeapon, 100, pd::hydra::FireRate(), pd::hydra::g_rules.clip);  // its damage: ApplyDamage
   set(pd::gas::kWeapon, 100, 100, pd::gas::g_rules.clip);  // its shot's damage and magazine: ApplyEachFrame
+  set(pd::argos::kWeapon, 100, 100, pd::argos::g_rules.clip);  // it never fires a shot: only its clip
   if (pd::custom::g_installed) tuning::Apply(base);
 }
 
@@ -10768,16 +10793,16 @@ void DartStrip(const std::vector<rico::Vec>& points, rico::Vec camera, float wid
 // Draws the strips: a wide glow in `rgb`, or a thin core. ShredDrawQuads wants everything within
 // 3200 units of its first corner, so a long beam goes in parts.
 uint32_t DartDraw(PPCContext& ctx, uint8_t* base, uint32_t gdl, uint32_t texture, uint32_t colour,
-                  const std::vector<ShredQuad>& quads, float steps = 10.0f, bool walls = true) {
+                  const std::vector<ShredQuad>& quads, float steps = 10.0f, bool walls = true, bool solid = false) {
   std::vector<ShredQuad> part;
   for (const ShredQuad& q : quads) {
     if (!part.empty() && (rico::Length(q.corner[2] - part[0].corner[0]) > 2800.0f || part.size() >= 64)) {
-      gdl = ShredDrawQuads(ctx, base, gdl, texture, colour, part, steps, walls);
+      gdl = ShredDrawQuads(ctx, base, gdl, texture, colour, part, steps, walls, solid);
       part.clear();
     }
     part.push_back(q);
   }
-  return ShredDrawQuads(ctx, base, gdl, texture, colour, part, steps, walls);
+  return ShredDrawQuads(ctx, base, gdl, texture, colour, part, steps, walls, solid);
 }
 
 // A square that faces the camera.
@@ -15294,6 +15319,7 @@ uint32_t PdPulsarTrigger(uint8_t* base, uint32_t trigger) {
 // the tick looks whether it hit an orb.
 void PdPulsarNoteShot(const uint8_t* base, int n, const pd::player::Vec& from, const pd::player::Vec& to) {
   namespace pu = pd::pulsar;
+  PdArgosNoteShot(base, n, from, to);  // the Argos' spiders can be shot too
   if (n < 0 || pu::g_orbs.empty() || !pu::g_rules.shootable || pu::g_shots.size() >= 64) return;
   pu::g_shots.push_back({PulsarVec(from), PulsarVec(to), PdGeminiName(base, n)});
 }
@@ -17956,6 +17982,774 @@ uint32_t PdGasRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   return gdl;
 }
 
+// ---- The Argos R1 (pd_argos.h) ----------------------------------------------------------------------------
+REXCVAR_DEFINE_INT32(pd_argos_most, 2, "PerfectDark", "Argos R1: the most spiders one player has out; one more and the oldest folds up");
+REXCVAR_DEFINE_INT32(pd_argos_hits, 2, "PerfectDark", "Argos R1: how many shots destroy a spider (any explosion does)");
+REXCVAR_DEFINE_INT32(pd_argos_angle, 15, "PerfectDark", "Argos R1: a player looks at a spider when it is this near the middle of their view, degrees");
+REXCVAR_DEFINE_INT32(pd_argos_range, 2000, "PerfectDark", "Argos R1: a Watcher is woken from this far, units");
+REXCVAR_DEFINE_INT32(pd_argos_sight, 1500, "PerfectDark", "Argos R1: a Hunter is woken from this far, units");
+REXCVAR_DEFINE_DOUBLE(pd_argos_warning, 0.4, "PerfectDark", "Argos R1: the time between waking and attacking, seconds");
+REXCVAR_DEFINE_DOUBLE(pd_argos_laser, 1.5, "PerfectDark", "Argos R1: the laser's damage a second at first (8 = full health)");
+REXCVAR_DEFINE_DOUBLE(pd_argos_laser_full, 4.0, "PerfectDark", "Argos R1: the laser's damage a second at its strongest (8 = full health)");
+REXCVAR_DEFINE_DOUBLE(pd_argos_laser_grows, 2.0, "PerfectDark", "Argos R1: the laser is at its strongest after this long, seconds");
+REXCVAR_DEFINE_INT32(pd_argos_laser_bots, 50, "PerfectDark", "Argos R1: the laser's damage to simulants, %");
+REXCVAR_DEFINE_INT32(pd_argos_run, 550, "PerfectDark", "Argos R1: how fast a Hunter runs, units a second (a player: about 480)");
+REXCVAR_DEFINE_DOUBLE(pd_argos_stops, 1.0, "PerfectDark", "Argos R1: a Hunter stops this long after its target looked away, seconds");
+REXCVAR_DEFINE_INT32(pd_argos_swerve, 8, "PerfectDark", "Argos R1: a Hunter swerves when the crosshair is this near, degrees (0: never)");
+REXCVAR_DEFINE_DOUBLE(pd_argos_pause, 0.25, "PerfectDark", "Argos R1: a Hunter stands still this long after a swerve, seconds");
+REXCVAR_DEFINE_INT32(pd_argos_pounce, 250, "PerfectDark", "Argos R1: a Hunter leaps from this near, units");
+REXCVAR_DEFINE_DOUBLE(pd_argos_crouch, 0.35, "PerfectDark", "Argos R1: a Hunter crouches this long before it leaps, seconds");
+REXCVAR_DEFINE_DOUBLE(pd_argos_blast, 4.0, "PerfectDark", "Argos R1: the damage of a Hunter's explosion (8 = full health)");
+REXCVAR_DEFINE_INT32(pd_argos_blast_reach, 220, "PerfectDark", "Argos R1: how far a Hunter's explosion reaches, units");
+REXCVAR_DEFINE_INT32(pd_argos_poison_ticks, 4, "PerfectDark", "Argos R1: how many times its poison hurts, once a second");
+REXCVAR_DEFINE_DOUBLE(pd_argos_poison, 0.4, "PerfectDark", "Argos R1: the damage each time its poison hurts (8 = full health)");
+REXCVAR_DEFINE_INT32(pd_argos_speed, 1500, "PerfectDark", "Argos R1: how fast a spider is launched, units a second");
+REXCVAR_DEFINE_DOUBLE(pd_argos_wait, 0.8, "PerfectDark", "Argos R1: the time between two launches, seconds");
+REXCVAR_DEFINE_INT32(pd_argos_clip, 2, "PerfectDark", "Argos R1: its clip, spiders");
+REXCVAR_DEFINE_INT32(pd_argos_max_ammo, 6, "PerfectDark", "Argos R1: the most spiders a player carries, the clip's included");
+REXCVAR_DEFINE_INT32(pd_argos_pickup, 2, "PerfectDark", "Argos R1: spiders in a pickup");
+REXCVAR_DEFINE_BOOL(pd_temp_argos_log, false, "PerfectDark", "TEMP_ARGOS: log every message, look, bite and place of the spiders");
+REXCVAR_DEFINE_STRING(pd_temp_argos_at, "", "PerfectDark", "TEMP_ARGOS: x,y,z,function: this player launches a spider there, straight down");
+REXCVAR_DEFINE_BOOL(pd_temp_argos_stare, false, "PerfectDark", "TEMP_ARGOS: this PC's player looks at every enemy spider, wherever it is");
+REXCVAR_DEFINE_BOOL(pd_temp_argos_hold, false, "PerfectDark", "TEMP_ARGOS: Hunters chased by this PC never leap");
+
+namespace {
+bool argos_hosting = false;
+pd::argos::Rules argos_sent;
+uint32_t argos_poll_frames = 0;
+
+pd::argos::Rules PdArgosOwnRules() {
+  pd::argos::Rules r;
+  r.most = std::clamp(REXCVAR_GET(pd_argos_most), 1, 8);
+  r.hits = std::clamp(REXCVAR_GET(pd_argos_hits), 1, 100);
+  r.angle = std::clamp(REXCVAR_GET(pd_argos_angle), 1, 60);
+  r.range = std::clamp(REXCVAR_GET(pd_argos_range), 100, 10000);
+  r.sight = std::clamp(REXCVAR_GET(pd_argos_sight), 100, 10000);
+  r.warning = float(std::clamp(REXCVAR_GET(pd_argos_warning), 0.0, 10.0));
+  r.laser = float(std::clamp(REXCVAR_GET(pd_argos_laser), 0.0, 100.0));
+  r.laser_full = float(std::clamp(REXCVAR_GET(pd_argos_laser_full), 0.0, 100.0));
+  r.laser_grows = float(std::clamp(REXCVAR_GET(pd_argos_laser_grows), 0.0, 60.0));
+  r.laser_bots = std::clamp(REXCVAR_GET(pd_argos_laser_bots), 0, 500);
+  r.run = std::clamp(REXCVAR_GET(pd_argos_run), 50, 2000);
+  r.stops = float(std::clamp(REXCVAR_GET(pd_argos_stops), 0.0, 60.0));
+  r.swerve = std::clamp(REXCVAR_GET(pd_argos_swerve), 0, 60);
+  r.pause = float(std::clamp(REXCVAR_GET(pd_argos_pause), 0.0, 10.0));
+  r.pounce = std::clamp(REXCVAR_GET(pd_argos_pounce), 50, 1000);
+  r.crouch = float(std::clamp(REXCVAR_GET(pd_argos_crouch), 0.0, 10.0));
+  r.blast = float(std::clamp(REXCVAR_GET(pd_argos_blast), 0.0, 100.0));
+  r.blast_reach = std::clamp(REXCVAR_GET(pd_argos_blast_reach), 10, 2000);
+  r.poison_ticks = std::clamp(REXCVAR_GET(pd_argos_poison_ticks), 0, 60);
+  r.poison = float(std::clamp(REXCVAR_GET(pd_argos_poison), 0.0, 50.0));
+  r.speed = std::clamp(REXCVAR_GET(pd_argos_speed), 200, 6000);
+  r.wait = float(std::clamp(REXCVAR_GET(pd_argos_wait), 0.1, 30.0));
+  r.clip = std::clamp(REXCVAR_GET(pd_argos_clip), 1, 20);
+  r.carry_most = std::max(r.clip, std::clamp(REXCVAR_GET(pd_argos_max_ammo), 1, 200));
+  r.pickup = std::clamp(REXCVAR_GET(pd_argos_pickup), 1, 100);
+  return r;
+}
+void PdArgosLogRules(const char* who, const pd::argos::Rules& r) {
+  REXLOG_INFO("[argos] {}: most {}, hits {}; looking {} degrees, {} / {} units, warning {:.2f} s; laser {:.2f} to {:.2f} in {:.2f} s, simulants {}%; "
+              "runs {}, stops after {:.2f} s, swerves within {}, pause {:.2f} s, leaps from {} after {:.2f} s; blast {:.2f} within {}, poison {} x {:.2f}; "
+              "launch {}, wait {:.2f} s, clip {}, carries {}, pickup {}", who, r.most, r.hits, r.angle, r.range, r.sight, r.warning, r.laser, r.laser_full,
+              r.laser_grows, r.laser_bots, r.run, r.stops, r.swerve, r.pause, r.pounce, r.crouch, r.blast, r.blast_reach, r.poison_ticks, r.poison,
+              r.speed, r.wait, r.clip, r.carry_most, r.pickup);
+}
+
+// The host sends its rules, a joined PC uses them (as PdPsgRulesFrame).
+void PdArgosRulesFrame() {
+  namespace netplay = rex::kernel::xam::netplay;
+  namespace ar = pd::argos;
+  const ar::Rules own = PdArgosOwnRules();
+  if (netplay::IsHostingSession()) {
+    if (!argos_hosting || own != argos_sent) {
+      const std::vector<uint8_t> blob = ar::EncodeBlob(own);
+      netplay::SetHostBlob(ar::kBlobKey, blob.data(), blob.size());
+      PdArgosLogRules("hosting: rules sent to the joined PCs", own);
+      argos_hosting = true;
+      argos_sent = own;
+    }
+    ar::g_rules = own;
+    return;
+  }
+  argos_hosting = false;
+  if (!netplay::IsJoinedSession()) {
+    ar::g_rules = own;
+    return;
+  }
+  if (++argos_poll_frames % 30 != 0) return;
+  netplay::HostBlob blob;
+  ar::Rules host;
+  const bool heard = netplay::LatestHostBlob(ar::kBlobKey, &blob) && ar::DecodeBlob(blob.data, &host);
+  if (host != ar::g_rules) PdArgosLogRules(heard ? "joined: the host's rules" : "joined: default rules (nothing heard)", host);
+  ar::g_rules = host;
+}
+}  // namespace
+
+// Each frame (game thread, PdNoteGameFrame): the rules.
+void PdArgosFrame(uint8_t* base) {
+  PdArgosRulesFrame();
+  if (!pd::custom::g_installed) return;
+  pd::argos::ApplyCapacity(base);
+  pd::argos::InstallBlast(base);
+}
+
+// The player's trigger (0x820F4190, after the gas weapon's), as PdPulsarTrigger.
+uint32_t PdArgosTrigger(uint8_t* base, uint32_t trigger) {
+  namespace ar = pd::argos;
+  namespace pl = pd::player;
+  const uint32_t player = pl::LoadU32(base, kGVarsCurrentPlayer);
+  if (!player || player != pl::Player(base, 0) || GuestU32(base, kGVarsMpRunning) == 0) return trigger;
+  const uint32_t hand = player + pd::custom::kPlayerHands;
+  if (base[player + pd::custom::kPlayerWeapon] != ar::kWeapon || GuestU32(base, player + kPlayerIsDead) != 0 || pd::dart::HoldsFire()) {
+    ar::g_trigger.was = ar::g_trigger.blocked = true;  // a trigger still held when the gun comes back doesn't count
+    return trigger;
+  }
+  const int loaded = int32_t(pl::LoadU32(base, hand + pd::psg::kHandLoadedAmmo));
+  const bool idle = pl::LoadU32(base, hand + pd::psg::kHandState) == 0;
+  return ar::Press(ar::g_trigger, trigger != 0, loaded, idle) ? 1 : 0;
+}
+
+// A shot of a fighter this PC runs (PdPulsarNoteShot): the tick looks whether it hit a spider.
+void PdArgosNoteShot(const uint8_t* base, int n, const pd::player::Vec& from, const pd::player::Vec& to) {
+  namespace ar = pd::argos;
+  if (n < 0 || ar::g_spiders.empty() || ar::g_shots.size() >= 64) return;
+  ar::g_shots.push_back({PulsarVec(from), PulsarVec(to), PdGeminiName(base, n)});
+}
+// Every explosion, on every PC (0x8214A0A0).
+void PdArgosNoteBoom(const pd::player::Vec& at, float radius) {
+  if (!pd::argos::g_spiders.empty() && pd::argos::g_booms.size() < 32) pd::argos::g_booms.push_back({PulsarVec(at), radius});
+}
+
+namespace {
+void PdArgosSend(PPCContext& ctx, uint8_t* base, pd::argos::Message m) {
+  namespace ar = pd::argos;
+  m.from = PdGeminiName(base, 0);
+  m.number = ar::g_next_message++;
+  if (m.kind == ar::kFired) m.id = m.number;
+  const std::vector<uint8_t> data = ar::Encode(m);
+  pd::netmsg::Send(ctx, base, ar::kChannel, data.data(), data.size());
+  ar::g_inbox.push_back(m);
+}
+// A message about spider `s`, with where it is.
+void PdArgosTell(PPCContext& ctx, uint8_t* base, pd::argos::Kind kind, const pd::argos::Spider& s, rico::Vec speed = {}, const std::string& who = "") {
+  pd::argos::Message m;
+  m.kind = kind;
+  m.function = s.function;
+  m.id = s.id;
+  m.age60 = uint16_t(std::min(s.age60, 0xFFFF));
+  m.at = s.at;
+  m.speed = speed;
+  m.owner = s.owner;
+  m.who = who;
+  PdArgosSend(ctx, base, m);
+}
+
+// `owner` launches a spider from `eye` along `dir` (as PdPulsarLaunch).
+void PdArgosLaunch(PPCContext& ctx, uint8_t* base, const std::string& owner, rico::Vec eye, rico::Vec dir, uint8_t function) {
+  namespace ar = pd::argos;
+  constexpr float kAhead = 45.0f, kBody = 8.0f;
+  rico::Vec wall, normal;
+  const bool near_wall = PulsarWall(ctx, base, eye, eye + dir * (kAhead + kBody), &wall, &normal);
+  ar::Message m;
+  m.kind = ar::kFired;
+  m.function = function;
+  m.owner = owner;
+  m.at = eye + dir * (near_wall ? std::max(0.0f, rico::Length(wall - eye) - kBody) : kAhead);
+  m.speed = dir * float(ar::g_rules.speed);
+  PdArgosSend(ctx, base, m);
+}
+
+// Is `who` an enemy of the owner of a spider?
+bool ArgosEnemy(PPCContext& ctx, uint8_t* base, const std::string& owner, const std::string& who) {
+  if (who == owner) return false;
+  const uint32_t a = PdGeminiChr(base, owner), b = PdGeminiChr(base, who);
+  return a && b && SimsEnemies(ctx, base, ctx.r1.u32 - 0x400, a, b);
+}
+
+// How far `point` is from the middle of a fighter's view, degrees, and where their eye is. Only for the
+// fighters this PC runs. With a scope the picture is larger, so the same angle counts for more.
+float ArgosOff(uint8_t* base, int n, rico::Vec point, rico::Vec* eye) {
+  namespace pl = pd::player;
+  constexpr float kDegrees = 57.29578f;
+  if (n < 8) {
+    const uint32_t me = pl::Player(base, 0);
+    *eye = RicoLoadVec(base, me + rico::kPlayerCamera);
+    const rico::Vec way = point - *eye;
+    const float l = std::max(1.0f, rico::Length(way)), along = rico::Dot(way, RicoLoadVec(base, me + pl::kCamLook)) / l;
+    return std::acos(std::clamp(along, -1.0f, 1.0f)) * kDegrees / pd::aimsens::ZoomFactor(pd::sniper::ViewFovY(base, me));
+  }
+  // A simulant: which way it faces. It has no view up or down, so what is far above or below it isn't seen.
+  rico::Vec feet;
+  const uint32_t aibot = pd::chr::AibotOf(base, pd::chr::ChrOfMpNumber(base, n));
+  if (!aibot || !PsgBody(base, n, &feet, eye)) return 180.0f;
+  const float turn = pl::LoadF32(base, aibot + pd::sims::kAibotLookAngle);
+  const rico::Vec way = point - *eye;
+  const float level = std::max(1.0f, std::hypot(way.x, way.z));
+  if (std::abs(way.y) > level * 0.7f) return 180.0f;
+  return std::acos(std::clamp((way.x * std::sin(turn) + way.z * std::cos(turn)) / level, -1.0f, 1.0f)) * kDegrees;
+}
+
+// Nothing between two points: neither what one sees (walls, objects, glass) nor what one walks into.
+bool ArgosClear(PPCContext& ctx, uint8_t* base, rico::Vec from, rico::Vec to) {
+  rico::Vec at, normal;
+  return !PulsarWall(ctx, base, from, to, &at, &normal) && PdDroneSees(ctx, base, PulsarGuest(from), PulsarGuest(to));
+}
+
+// Who of the fighters this PC runs begins or stops to look at a spider.
+void ArgosLooks(PPCContext& ctx, uint8_t* base, const pd::argos::Spider& s) {
+  namespace ar = pd::argos;
+  if (!ar::Landed(s) || s.state >= ar::kCrouches) return;
+  for (int n = 0; n < 16; n = n == 0 ? 8 : n + 1) {  // this PC's player, then the simulants
+    if (n >= 8 && !pd::chr::RunsSimulants(base)) return;
+    const std::string who = PdGeminiName(base, n);
+    const bool was = std::find(s.lookers.begin(), s.lookers.end(), who) != s.lookers.end();
+    bool looks = PdPhantomAlive(base, n) && ArgosEnemy(ctx, base, s.owner, who);
+    rico::Vec eye;
+    const rico::Vec middle = ar::Middle(s);
+    const float wider = was ? ar::kKeepsLooking : 1.0f;
+    looks = looks && ArgosOff(base, n, middle, &eye) < float(ar::g_rules.angle) * wider && rico::Length(middle - eye) < ar::Reach(s) * wider &&
+            ArgosClear(ctx, base, eye, middle);
+    if (n == 0 && REXCVAR_GET(pd_temp_argos_stare)) looks = PdPhantomAlive(base, 0) && ArgosEnemy(ctx, base, s.owner, who);  // TEMP_ARGOS
+    if (looks != was) PdArgosTell(ctx, base, looks ? ar::kLooks : ar::kLooksAway, s, {}, who);
+  }
+}
+
+rico::Vec ArgosShown(const pd::argos::Spider& s) { return s.at + s.shown_off; }
+
+// It attacks `who` from now on.
+void ArgosWake(pd::argos::Spider& s, const std::string& who) {
+  namespace ar = pd::argos;
+  ar::Enter(s, ar::kNotices);
+  s.target = who;
+  s.burn60 = s.tick60 = s.away60 = s.swerve60 = s.pause60 = s.calm60 = s.zig60 = s.stuck60 = s.heard60 = 0.0f;
+  s.nearest = 1.0e6f;
+  s.tell60 = 0;
+  s.speed = {};
+}
+void ArgosSleep(pd::argos::Spider& s) {
+  pd::argos::Enter(s, pd::argos::kSleeps);
+  s.target.clear();
+  s.speed = {};
+}
+
+// One message, on every PC (the sender handles its own too).
+void PdArgosHandle(PPCContext& ctx, uint8_t* base, const pd::argos::Message& m) {
+  namespace ar = pd::argos;
+  if (!ar::g_seen.insert({m.from, m.number}).second) return;  // it came twice
+  const bool ours = PdGeminiRuns(base, m.owner);
+  if (REXCVAR_GET(pd_temp_argos_log)) {  // TEMP_ARGOS
+    static const char* const kNames[] = {"", "fired", "moves", "stuck", "looks", "looks away", "wakes", "runs", "stops", "crouches", "leaps", "BURST", "hit", "breaks", "folds"};
+    REXLOG_INFO("[argos] {} {}/{} f{} at {:.0f} {:.0f} {:.0f}, speed {:.2f} {:.2f} {:.2f}, who '{}' (from {})", kNames[m.kind], m.owner, m.id, m.function, m.at.x, m.at.y,
+                m.at.z, m.speed.x, m.speed.y, m.speed.z, m.who, m.from);
+  }
+  if (m.kind == ar::kFired) {
+    ar::Spider s;
+    s.owner = m.owner;
+    s.id = m.id;
+    s.function = m.function;
+    s.at = m.at;
+    s.speed = m.speed;
+    const float across = std::max(0.01f, std::hypot(m.speed.x, m.speed.z));
+    s.faces = {m.speed.x / across, 0.0f, m.speed.z / across};
+    s.shown_off = {-m.speed.z / across * 14.0f, -14.0f, m.speed.x / across * 14.0f};  // from the gun, not from the eye
+    ar::g_spiders.push_back(s);
+    ar::g_shots_lit.push_back({m.owner, m.at, m.function, 0.0f});
+    PdPlaySoundAt(ctx, base, pd::gas::kSoundThrow, PulsarGuest(m.at));
+    if (!ours) return;
+    // One more than allowed: the oldest folds up.
+    int more = -ar::g_rules.most;
+    for (const ar::Spider& other : ar::g_spiders) more += other.owner == m.owner;
+    for (size_t i = 0; i < ar::g_spiders.size() && more > 0; ++i) {
+      if (ar::g_spiders[i].owner != m.owner) continue;
+      PdArgosTell(ctx, base, ar::kFolds, ar::g_spiders[i]);
+      --more;
+    }
+    return;
+  }
+  ar::Spider* s = ar::Find(m.owner, m.id);
+  if (!s) return;  // it is gone
+  const bool runner = !s->target.empty() && PdGeminiRuns(base, s->target);
+  // It is where the message says; it is drawn gliding there.
+  const auto place = [&] {
+    const rico::Vec was = ArgosShown(*s);
+    s->at = m.at;
+    s->shown_off = was - m.at;
+    if (rico::Length(s->shown_off) > 300.0f) s->shown_off = {};
+  };
+  switch (m.kind) {
+    case ar::kMoves:
+      place();
+      ar::Enter(*s, ar::kFlies);
+      s->speed = m.speed;
+      s->halted = false;
+      s->target.clear();
+      s->touched60 = s->age60 + 20;
+      return;
+    case ar::kStuck:
+      place();
+      ArgosSleep(*s);
+      s->halted = false;
+      s->normal = m.speed;
+      PdPlaySoundAt(ctx, base, pd::gas::kSoundStick, PulsarGuest(m.at));
+      return;
+    case ar::kLooks:
+      if (std::find(s->lookers.begin(), s->lookers.end(), m.who) == s->lookers.end()) s->lookers.push_back(m.who);
+      return;
+    case ar::kLooksAway: std::erase(s->lookers, m.who); return;
+    case ar::kWakes:
+      if (s->state != ar::kSleeps) return;
+      ArgosWake(*s, m.who);
+      PdPlaySoundAt(ctx, base, pd::gemini::kSoundEcho, PulsarGuest(ar::Middle(*s)));
+      return;
+    case ar::kRuns:
+      if (runner || s->target.empty()) return;  // the runner's own; or it has stopped meanwhile
+      place();
+      if (s->state != ar::kAttacks) ar::Enter(*s, ar::kAttacks);
+      s->speed = m.speed;
+      s->heard60 = 0.0f;
+      return;
+    case ar::kStops:
+      place();
+      ArgosSleep(*s);
+      s->normal = {0.0f, 1.0f, 0.0f};
+      return;
+    case ar::kCrouch:
+      if (!runner) place();
+      ar::Enter(*s, ar::kCrouches);
+      s->faces = m.speed;
+      s->speed = {};
+      s->heard60 = 0.0f;
+      PdPlaySoundAt(ctx, base, pd::gemini::kSoundShock, PulsarGuest(m.at));
+      return;
+    case ar::kLeap:
+      if (!runner) place();
+      ar::Enter(*s, ar::kLeaps);
+      s->speed = m.speed;
+      s->heard60 = 0.0f;
+      return;
+    case ar::kHit:
+      PdPlaySoundAt(ctx, base, pd::gemini::kSoundShock, PulsarGuest(m.at));
+      if (ours && ++s->hits >= ar::g_rules.hits) PdArgosTell(ctx, base, ar::kBreaks, *s, {}, m.who);
+      return;
+    case ar::kBurst: {
+      const std::string owner = m.owner;
+      const rico::Vec at = m.at + rico::Vec{0.0f, 10.0f, 0.0f};
+      std::erase_if(ar::g_spiders, [&](const ar::Spider& x) { return x.id == m.id && x.owner == owner; });
+      ar::g_sparks.push_back({at, m.function, true, 0.0f});
+      // The explosion is its owner's; the poison is dealt by the PC of whoever is poisoned.
+      if (ours && ar::g_rules.blast > 0.0f) PulsarExplosion(ctx, base, at, PdGeminiNumber(base, owner), ar::kBlastRow);
+      for (int n = 0; n < 16; ++n) {
+        const std::string who = PdGeminiName(base, n);
+        bool there = false;
+        const rico::Vec chest = GasBody(base, n, &there);
+        if (!there || !PdGeminiRuns(base, who) || ar::g_rules.poison_ticks <= 0 || rico::Length(chest - at) > float(ar::g_rules.blast_reach)) continue;
+        if (!ArgosEnemy(ctx, base, owner, who) || PdDartWall(ctx, base, PulsarGuest(at), PulsarGuest(chest), true)) continue;
+        ar::g_poisons[who] = {ar::g_rules.poison_ticks, 60.0f, owner};
+        if (REXCVAR_GET(pd_temp_argos_log)) REXLOG_INFO("[argos] {} is poisoned by {}", who, owner);  // TEMP_ARGOS
+      }
+      return;
+    }
+    case ar::kBreaks:
+    case ar::kFolds:
+      ar::g_sparks.push_back({ar::Middle(*s), s->function, m.kind == ar::kBreaks, 0.0f});
+      PdPlaySoundAt(ctx, base, m.kind == ar::kBreaks ? pd::gemini::kSoundShock : pd::gas::kSoundStick, PulsarGuest(m.at));
+      std::erase_if(ar::g_spiders, [&](const ar::Spider& x) { return x.id == m.id && x.owner == m.owner; });
+      return;
+    default: return;
+  }
+}
+
+// A Watcher burns its target, on the target's PC.
+void ArgosBurn(PPCContext& ctx, uint8_t* base, pd::argos::Spider& s, float dt60) {
+  namespace ar = pd::argos;
+  constexpr float kEvery60 = 15.0f;  // four bites a second
+  s.burn60 += dt60;
+  if ((s.tick60 -= dt60) > 0.0f) return;
+  s.tick60 += kEvery60;
+  float damage = ar::LaserDamage(s.burn60) * kEvery60 / 60.0f;
+  if (PdGeminiNumber(base, s.target) >= 8) damage *= float(ar::g_rules.laser_bots) / 100.0f;
+  const bool stopped = PdRiposteStopsMessage(base, s.owner, s.target, damage);
+  if (REXCVAR_GET(pd_temp_argos_log)) REXLOG_INFO("[argos] {}/{} burns {} for {:.2f} after {:.2f} s{}", s.owner, s.id, s.target, damage, s.burn60 / 60.0f, stopped ? ": a barrier stops it" : "");  // TEMP_ARGOS
+  if (!stopped) PdRiposteHurt(ctx, base, s.target, damage, s.owner, ar::kWeapon);
+}
+
+// The floor under (or just above) a point.
+bool ArgosFloor(PPCContext& ctx, uint8_t* base, rico::Vec at, float* height) {
+  const TestGround g = TestFindGround(ctx, base, PulsarGuest(at), -1, 0);
+  *height = g.ground;
+  return g.room >= 0;
+}
+
+// One step of a Hunter, on the PC of whoever it chases.
+void ArgosHunt(PPCContext& ctx, uint8_t* base, pd::argos::Spider& s) {
+  namespace ar = pd::argos;
+  static std::mt19937 rng(std::random_device{}());
+  const auto random = [&] { return std::uniform_real_distribution<float>(0.0f, 1.0f)(rng); };
+  const auto wall = [&](rico::Vec from, rico::Vec to, rico::Vec* at, rico::Vec* normal) { return PulsarWall(ctx, base, from, to, at, normal); };
+  const auto floor = [&](rico::Vec at, float* height) { return ArgosFloor(ctx, base, at, height); };
+  const int n = PdGeminiNumber(base, s.target);
+  rico::Vec feet, head;
+  const bool there = PsgBody(base, n, &feet, &head);
+  if (s.state == ar::kCrouches) {
+    if (s.since60 < ar::g_rules.crouch * 60.0f) return;
+    const rico::Vec to = there ? feet + (head - feet) * 0.6f : s.at + s.faces * 150.0f;
+    const rico::Vec speed = ar::LeapSpeed(s.at, to, ar::kLeapSeconds);
+    PdArgosTell(ctx, base, ar::kLeap, s, speed);
+    ar::Enter(s, ar::kLeaps);  // (at once here: the message comes back only after the other steps)
+    s.speed = speed;
+    return;
+  }
+  if (s.state == ar::kLeaps) {
+    if (s.halted) return;
+    const rico::Vec was = s.at;
+    const uint8_t function = std::exchange(s.function, ar::kWatcher);  // (a leaping Hunter goes off at any surface)
+    bool ends = ar::Fly(s, wall) || s.since60 > ar::kLeapMost60;
+    s.function = function;
+    s.normal = {0.0f, 1.0f, 0.0f};
+    for (int i = 0; i < 16 && !ends; ++i) ends = PdGeminiName(base, i) != s.owner && PsgAway(base, i, PulsarGuest(was), PulsarGuest(s.at)) < ar::kLeapHits;
+    if (!ends) return;
+    s.halted = true;
+    PdArgosTell(ctx, base, ar::kBurst, s, {}, s.target);
+    return;
+  }
+  if (s.state != ar::kAttacks) return;
+
+  const bool looks = std::find(s.lookers.begin(), s.lookers.end(), s.target) != s.lookers.end();
+  s.away60 = looks ? 0.0f : s.away60 + 1.0f;
+  if (!there || s.away60 > ar::g_rules.stops * 60.0f) {
+    PdArgosTell(ctx, base, ar::kStops, s, {}, s.target);
+    ArgosSleep(s);
+    return;
+  }
+  const rico::Vec was = s.at, to = feet - s.at;
+  const float distance = std::hypot(to.x, to.z);
+  if (!REXCVAR_GET(pd_temp_argos_hold) && distance < float(ar::g_rules.pounce) && std::abs(to.y) < 200.0f && ArgosClear(ctx, base, ar::Middle(s), feet + (head - feet) * 0.6f)) {
+    const rico::Vec faces = to * (1.0f / std::max(1.0f, distance));
+    PdArgosTell(ctx, base, ar::kCrouch, s, {faces.x, 0.0f, faces.z}, s.target);
+    ar::Enter(s, ar::kCrouches);
+    s.speed = {};
+    return;
+  }
+  // No nearer for a while: it stands and waits, and tries again.
+  if (distance < s.nearest - 20.0f) s.nearest = distance, s.stuck60 = 0.0f;
+  else s.stuck60 += 1.0f;
+  if (s.stuck60 > ar::kGivesUp60 * 2.0f) s.stuck60 = 0.0f, s.nearest = 1.0e6f;
+  rico::Vec dir;
+  float fast = 0.0f;
+  if (s.stuck60 < ar::kGivesUp60) {
+    // The crosshair, which leaves the middle of the view while aiming. (A simulant's: which way it faces.)
+    rico::Vec eye;
+    float off = ArgosOff(base, n, ar::Middle(s), &eye);
+    if (n == 0) {
+      const rico::Vec way = pd::shredder::Unit(ar::Middle(s) - eye);
+      off = std::acos(std::clamp(rico::Dot(way, PdPlayerAim(ctx, base, pd::player::Player(base, 0))), -1.0f, 1.0f)) * 57.29578f;
+    }
+    const float swerve = s.swerve60;
+    fast = ar::Steer(s, to, off, &dir, random);
+    if (REXCVAR_GET(pd_temp_argos_log) && swerve <= 0.0f && s.swerve60 > 0.0f) REXLOG_INFO("[argos] {}/{} swerves, the crosshair {:.1f} degrees away", s.owner, s.id, off);  // TEMP_ARGOS
+  }
+  float height = 0.0f;
+  if (fast > 0.0f) ar::Walk(s, dir, fast * float(ar::g_rules.run) / 60.0f, floor, wall);
+  if (floor(s.at + rico::Vec{0.0f, 5.0f, 0.0f}, &height)) ar::Fall(s, height);
+  const rico::Vec moved = s.at - was;
+  if (--s.tell60 > 0) return;
+  s.tell60 = ar::kTellEvery60;
+  PdArgosTell(ctx, base, ar::kRuns, s, moved * 60.0f, s.target);
+}
+
+// A spider whose owner this PC runs: whom it attacks, and when it has lost whoever ran it.
+void ArgosDecide(PPCContext& ctx, uint8_t* base, pd::argos::Spider& s, float dt60) {
+  namespace ar = pd::argos;
+  if (s.state == ar::kSleeps && s.since60 > 12.0f && !s.lookers.empty()) {
+    PdArgosTell(ctx, base, ar::kWakes, s, {}, s.lookers.front());
+    return;
+  }
+  if (s.state == ar::kSleeps) {
+    // The door it stuck to has moved away: it falls on.
+    if (int(s.since60 / 15.0f) == int((s.since60 + dt60) / 15.0f)) return;
+    rico::Vec at, normal;
+    if (PulsarWall(ctx, base, s.at + s.normal * 5.0f, s.at - s.normal * 10.0f, &at, &normal)) return;
+    ar::Spider falls = s;
+    falls.at = s.at + s.normal * 8.0f;
+    PdArgosTell(ctx, base, ar::kMoves, falls);
+    return;
+  }
+  if (s.function == ar::kHunter && s.state >= ar::kNotices && !PdGeminiRuns(base, s.target) && s.heard60 > ar::kSilence60) PdArgosTell(ctx, base, ar::kStops, s, {}, s.target);
+}
+}  // namespace
+
+void PdArgosOnPacket(const pd::netmsg::Packet& p) {
+  pd::argos::Message m;
+  if (pd::argos::Decode(p.data, &m)) pd::argos::g_inbox.push_back(m);
+}
+
+// A simulant's shot, on the host (PdBotShot): it launches a spider towards where it aimed, one or the other kind.
+void PdArgosBotShot(PPCContext& ctx, uint8_t* base, uint32_t chr, pd::player::Vec from, pd::player::Vec to) {
+  namespace ar = pd::argos;
+  const int n = PdPhantomNumberOfChr(base, chr);
+  const rico::Vec a = PulsarVec(from), way = PulsarVec(to) - a;
+  const float distance = rico::Length(way);
+  if (n < 8 || n >= 16 || distance < 1.0f) return;
+  const float flight = std::min(distance / float(ar::g_rules.speed), 1.0f);
+  const rico::Vec up{0.0f, 0.5f * ar::kGravity * flight / float(ar::g_rules.speed), 0.0f};
+  PdArgosLaunch(ctx, base, PdGeminiName(base, n), a, pd::shredder::Unit(way * (1.0f / distance) + up), std::rand() % 2 ? ar::kHunter : ar::kWatcher);
+}
+
+namespace {
+// TEMP_ARGOS: the gun's state whenever it changes, a spider where a test wants one, and each spider's place now and then.
+void ArgosTest(PPCContext& ctx, uint8_t* base) {
+  namespace ar = pd::argos;
+  namespace pl = pd::player;
+  static std::string last_at, last_gun;
+  const std::string at = REXCVAR_GET(pd_temp_argos_at);
+  if (at != std::exchange(last_at, at)) {
+    ar::Message m;
+    int function = 0;
+    if (std::sscanf(at.c_str(), "%f,%f,%f,%d", &m.at.x, &m.at.y, &m.at.z, &function) >= 3) {
+      m.kind = ar::kFired;
+      m.owner = PdGeminiName(base, 0);
+      m.function = uint8_t(function & 1);
+      m.speed = {0.0f, -100.0f, 0.0f};
+      PdArgosSend(ctx, base, m);
+    }
+  }
+  if (!REXCVAR_GET(pd_temp_argos_log)) return;
+  const uint32_t player = pl::Player(base, 0), hand = player + pd::custom::kPlayerHands;
+  if (player && base[player + pd::custom::kPlayerWeapon] == ar::kWeapon) {
+    const std::string gun = fmt::format("function {}, state {}, clip {} + {}", base[hand + pd::psg::kHandFunction] & 1, pl::LoadU32(base, hand + pd::psg::kHandState),
+                                        int32_t(pl::LoadU32(base, hand + pd::psg::kHandLoadedAmmo)), pl::LoadU32(base, player + pd::psg::kPlayerAmmoHeld + ar::kAmmoType * 4));
+    if (gun != last_gun) REXLOG_INFO("[argos] gun: {}", last_gun = gun);
+  }
+  static float next60 = 0.0f;
+  if ((next60 -= pd::phantom::g_dt60) > 0.0f) return;
+  next60 = 12.0f;
+  for (const ar::Spider& s : ar::g_spiders) {
+    const TestGround g = TestFindGround(ctx, base, {s.at.x, s.at.y + 30.0f, s.at.z}, -1, 0);
+    REXLOG_INFO("[argos] at: {}/{} f{} state {} {:.0f} {:.0f} {:.0f}, {:.1f} above the floor, stuck {:.0f}, lookers {}, frame {:.2f}", s.owner, s.id, s.function, int(s.state),
+                s.at.x, s.at.y, s.at.z, g.room >= 0 ? s.at.y - g.ground : -999.0f, s.stuck60, s.lookers.size(), pd::phantom::g_dt60);
+  }
+}
+}  // namespace
+
+// Once a frame on every PC (PdTestPlayerTick).
+void PdArgosTick(PPCContext& ctx, uint8_t* base) {
+  namespace ar = pd::argos;
+  namespace pl = pd::player;
+  static uint32_t last_frame = 0;
+  const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
+  if (frame < last_frame) ar::Reset();  // a new level
+  last_frame = frame;
+  if (GuestU32(base, kGVarsMpRunning) == 0) return;
+  const float dt60 = pd::phantom::g_dt60;
+  ar::g_trigger.wait60 = std::max(0.0f, ar::g_trigger.wait60 - dt60);
+  ar::g_kick60 = std::max(0.0f, ar::g_kick60 - dt60);
+  for (ar::Lit& l : ar::g_shots_lit) l.age60 += dt60;
+  std::erase_if(ar::g_shots_lit, [](const ar::Lit& l) { return l.age60 >= ar::kLit60; });
+  for (ar::Spark& s : ar::g_sparks) s.age60 += dt60;
+  std::erase_if(ar::g_sparks, [](const ar::Spark& s) { return s.age60 >= ar::kSpark60; });
+  // Its owner left the match, or it fell out of the world.
+  std::erase_if(ar::g_spiders, [&](const ar::Spider& s) { return PdGeminiNumber(base, s.owner) < 0 || (s.state == ar::kFlies && s.age60 > 900 && s.since60 > 900.0f); });
+
+  // This PC's player launches one.
+  if (std::exchange(ar::g_trigger.order, false) && PdPhantomAlive(base, 0)) {
+    const uint32_t me = pl::Player(base, 0), hand = me + pd::custom::kPlayerHands;
+    const int loaded = int32_t(pl::LoadU32(base, hand + pd::psg::kHandLoadedAmmo));
+    if (loaded > 0 && base[me + pd::custom::kPlayerWeapon] == ar::kWeapon) {
+      ar::g_trigger.wait60 = ar::g_rules.wait * 60.0f;
+      ar::g_kick60 = ar::kKick60;
+      pl::StoreU32(base, hand + pd::psg::kHandLoadedAmmo, uint32_t(loaded - 1));
+      PdArgosLaunch(ctx, base, PdGeminiName(base, 0), RicoLoadVec(base, me + rico::kPlayerCamera), PdPlayerAim(ctx, base, me),
+                    base[hand + pd::psg::kHandFunction] & 1);
+    }
+  }
+
+  const auto wall = [&](rico::Vec from, rico::Vec to, rico::Vec* at, rico::Vec* normal) { return PulsarWall(ctx, base, from, to, at, normal); };
+  ar::g_part60 += std::min(dt60, 10.0f);
+  const int steps = int(ar::g_part60);
+  ar::g_part60 -= float(steps);
+  for (ar::Spider& s : ar::g_spiders) {
+    const bool ours = PdGeminiRuns(base, s.owner);
+    s.since60 += dt60;
+    s.heard60 += dt60;
+    std::erase_if(s.lookers, [&](const std::string& who) { return !PdPhantomAlive(base, PdGeminiNumber(base, who)); });
+    for (int i = 0; i < steps; ++i) s.shown_off = s.shown_off * 0.85f;
+
+    // In the air.
+    if (s.state == ar::kFlies && !s.halted) {
+      const rico::Vec was = s.at;
+      for (int i = 0; i < steps && !s.halted; ++i) s.halted = ar::Fly(s, wall);
+      if (s.halted && ours) PdArgosTell(ctx, base, ar::kStuck, s, s.normal);
+      for (int n = 0; n < 16 && !s.halted && ours && steps > 0 && s.age60 >= s.touched60; ++n) {
+        rico::Vec feet, head;
+        if (PdGeminiName(base, n) == s.owner || PsgAway(base, n, PulsarGuest(was), PulsarGuest(s.at)) > rico::kPlayerRadius + 6.0f || !PsgBody(base, n, &feet, &head)) continue;
+        ar::BounceOff(s, feet);
+        PdArgosTell(ctx, base, ar::kMoves, s, s.speed, PdGeminiName(base, n));
+        break;
+      }
+    }
+    ArgosLooks(ctx, base, s);
+
+    // It attacks.
+    const bool runs_target = !s.target.empty() && PdGeminiRuns(base, s.target);
+    const bool looked_at = std::find(s.lookers.begin(), s.lookers.end(), s.target) != s.lookers.end();
+    if (s.state == ar::kNotices && s.since60 >= ar::g_rules.warning * 60.0f) ar::Enter(s, ar::kAttacks);
+    if (s.function == ar::kWatcher && s.state >= ar::kNotices) {
+      if (!looked_at) ArgosSleep(s);
+      else if (s.state == ar::kAttacks && runs_target) ArgosBurn(ctx, base, s, dt60);
+    } else if (s.function == ar::kHunter && s.state >= ar::kAttacks) {
+      for (int i = 0; i < steps; ++i) {
+        if (runs_target) {
+          ArgosHunt(ctx, base, s);
+        } else if (s.state == ar::kLeaps) {
+          s.speed.y -= ar::kGravity / 60.0f;
+          s.at = s.at + s.speed * (s.since60 < ar::kLeapMost60 ? 1.0f / 60.0f : 0.0f);
+        } else if (s.state == ar::kAttacks && s.heard60 < 12.0f) {  // on its way until the next word
+          s.at.x += s.speed.x / 60.0f;
+          s.at.z += s.speed.z / 60.0f;
+          float height = 0.0f;
+          if (ArgosFloor(ctx, base, s.at + rico::Vec{0.0f, 25.0f, 0.0f}, &height)) s.at.y = std::max(height, s.at.y - 12.0f);
+          const float step = std::hypot(s.speed.x, s.speed.z) / 60.0f;
+          s.walk += step;
+          if (step > 0.5f) s.faces = {s.speed.x / (step * 60.0f), 0.0f, s.speed.z / (step * 60.0f)};
+        }
+      }
+    }
+    if (ours) ArgosDecide(ctx, base, s, dt60);
+
+    // Its eye opens, it stands up, it turns to whom it watches.
+    const float eye = s.state >= ar::kNotices ? 1.0f : 0.15f, stands = s.state <= ar::kSleeps || s.state == ar::kCrouches ? 0.0f : s.function == ar::kHunter ? 1.0f : 0.5f;
+    s.eye += (eye - s.eye) * std::min(1.0f, 0.18f * dt60);
+    s.stands += (stands - s.stands) * std::min(1.0f, 0.2f * dt60);
+    pd::player::Vec chest;
+    if (s.state >= ar::kNotices && (s.function == ar::kWatcher || s.state == ar::kNotices) && PdGeminiChest(base, s.target, &chest)) {
+      s.faces = s.faces + (pd::shredder::Unit(PulsarVec(chest) - ar::Middle(s)) - s.faces) * std::min(1.0f, 0.25f * dt60);
+    }
+  }
+
+  // The poison: one tick a second, until its victim dies.
+  for (auto it = ar::g_poisons.begin(); it != ar::g_poisons.end();) {
+    ar::Poison& p = it->second;
+    const std::string who = it->first;
+    if (!PdPhantomAlive(base, PdGeminiNumber(base, who))) p.ticks = 0;
+    if (p.ticks > 0 && (p.next60 -= dt60) <= 0.0f) {
+      p.next60 += 60.0f;
+      --p.ticks;
+      if (REXCVAR_GET(pd_temp_argos_log)) REXLOG_INFO("[argos] poison hurts {}, {} more", who, p.ticks);  // TEMP_ARGOS
+      PdRiposteHurt(ctx, base, who, ar::g_rules.poison, p.by, ar::kWeapon);
+    }
+    it = p.ticks <= 0 ? ar::g_poisons.erase(it) : std::next(it);
+  }
+
+  // Shots, on the PC of whoever fired, and explosions, on the PC of the spider's owner.
+  std::vector<ar::Shot> shots;
+  shots.swap(ar::g_shots);
+  std::vector<ar::Boom> booms;
+  booms.swap(ar::g_booms);
+  for (const ar::Spider& s : ar::g_spiders) {
+    const rico::Vec middle = ar::Middle(s);
+    const auto hit = std::find_if(shots.begin(), shots.end(), [&](const ar::Shot& shot) {
+      float along = 0.0f;
+      return std::sqrt(rico::SegmentDistance2(shot.from, shot.to, middle, middle + rico::Vec{0.0f, 0.1f, 0.0f}, &along)) < ar::kTargetRadius;
+    });
+    if (hit != shots.end()) PdArgosTell(ctx, base, ar::kHit, s, {}, hit->by);  // (one a frame: a shotgun's pellets are one shot)
+    if (!PdGeminiRuns(base, s.owner)) continue;
+    if (std::any_of(booms.begin(), booms.end(), [&](const ar::Boom& b) { return b.radius > 0.0f && rico::Length(b.at - middle) < b.radius; })) PdArgosTell(ctx, base, ar::kBreaks, s, {}, "a blast");
+  }
+
+  std::vector<ar::Message> inbox;
+  inbox.swap(ar::g_inbox);
+  for (const ar::Message& m : inbox) PdArgosHandle(ctx, base, m);
+
+  ArgosTest(ctx, base);  // TEMP_ARGOS
+}
+
+// ---- The Argos R1: drawing ----
+namespace {
+// A box along `a` to `b`, `wide` and `high` to either side. Its faces go to `shades` by how much light falls on them.
+void ArgosBox(rico::Vec a, rico::Vec b, rico::Vec up, float wide, float high, std::vector<ShredQuad> (&shades)[4]) {
+  namespace sh = pd::shredder;
+  const rico::Vec along = sh::Unit(b - a), side = sh::Unit(sh::Cross(up, along)), top = sh::Cross(along, side);
+  const auto face = [&](rico::Vec middle, rico::Vec u, rico::Vec v, rico::Vec normal) {
+    const float light = std::clamp(0.45f + 0.55f * rico::Dot(normal, rico::Vec{0.30f, 0.85f, 0.42f}), 0.0f, 0.999f);
+    ShredQuad q;
+    q.corner[0] = middle - u - v;
+    q.corner[1] = middle + u - v;
+    q.corner[2] = middle - u + v;
+    q.corner[3] = middle + u + v;
+    for (int k = 0; k < 4; ++k) q.s[k] = q.t[k] = 0.5f;
+    shades[int(light * 4.0f)].push_back(q);
+  };
+  const rico::Vec middle = (a + b) * 0.5f, l = (b - a) * 0.5f, w = side * wide, h = top * high;
+  face(middle + h, w, l, top);
+  face(middle - h, w, l, top * -1.0f);
+  face(middle + w, h, l, side);
+  face(middle - w, h, l, side * -1.0f);
+  face(b, w, h, along);
+  face(a, w, h, along * -1.0f);
+}
+
+// The placeholder spider: boxes, and its eye.
+uint32_t ArgosDrawSpider(PPCContext& ctx, uint8_t* base, uint32_t gdl, const DartTextures& lights, rico::Vec camera, const pd::argos::Spider& s) {
+  namespace ar = pd::argos;
+  namespace sh = pd::shredder;
+  const rico::Vec at = ArgosShown(s), up = s.normal;
+  rico::Vec ahead = s.faces - up * rico::Dot(s.faces, up);
+  if (rico::Length(ahead) < 0.05f) ahead = std::abs(up.y) < 0.9f ? rico::Vec{0.0f, 1.0f, 0.0f} : rico::Vec{0.0f, 0.0f, 1.0f};
+  ahead = sh::Unit(ahead - up * rico::Dot(ahead, up));
+  const rico::Vec left = sh::Cross(up, ahead);
+  const auto place = [&](rico::Vec p) { return at + left * p.x + up * p.y + ahead * p.z; };
+  std::vector<ShredQuad> shades[4];
+  const float body = 4.0f + 7.0f * s.stands;
+  ArgosBox(place({0.0f, body + 1.0f, -12.0f}), place({0.0f, body + 1.0f, 11.0f}), up, 8.0f, 4.5f, shades);
+  const bool moving = s.function == ar::kHunter && s.state == ar::kAttacks;
+  for (int i = 0; i < ar::kLegs; ++i) {
+    const ar::Leg leg = ar::LegAt(i, s.stands, s.walk, moving);
+    ArgosBox(place(leg.hip), place(leg.knee), up, 1.1f, 1.1f, shades);
+    ArgosBox(place(leg.knee), place(leg.foot), up, 0.8f, 0.8f, shades);
+  }
+  constexpr uint32_t kGrey[4] = {0x16181CFF, 0x2A2D33FF, 0x454A52FF, 0x6A717BFF};
+  for (int i = 0; i < 4; ++i) gdl = DartDraw(ctx, base, gdl, lights.spark, kGrey[i], shades[i], 40.0f, true, true);
+  const rico::Vec eye = place({0.0f, body + 2.0f, 12.5f});
+  const uint32_t rgb = ar::kColour[s.function];
+  gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(rgb, 0.25f + 0.75f * s.eye), {DartBillboard(eye, camera, 4.0f + 9.0f * s.eye)}, 40.0f);
+  return DartDraw(ctx, base, gdl, lights.spark, DartColour(0xFFFFFF, s.eye), {DartBillboard(eye, camera, 1.5f + 2.0f * s.eye)}, 40.0f);
+}
+}  // namespace
+
+// In the player's render (PdRenderBeams): the spiders, the lasers, and the light at a gun that has fired.
+uint32_t PdArgosRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
+  namespace ar = pd::argos;
+  const uint32_t player = pd::player::LoadU32(base, pd::player::kGVars + 1188);
+  if (!player || (ar::g_spiders.empty() && ar::g_shots_lit.empty() && ar::g_sparks.empty())) return gdl;
+  const DartTextures lights = DartTexturesFor(base);
+  if (!lights.beam) return gdl;
+  ShredWantTextures(ctx, base, {lights.beam, lights.ring, lights.spark});
+  const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
+  for (const ar::Spider& s : ar::g_spiders) {
+    if (s.age60 < 5 && rico::Length(s.at - camera) < 120.0f) continue;  // just launched, it would fill the screen
+    gdl = ArgosDrawSpider(ctx, base, gdl, lights, camera, s);
+  }
+  for (const ar::Spider& s : ar::g_spiders) {
+    pd::player::Vec chest;
+    if (s.function != ar::kWatcher || s.state < ar::kNotices || !PdGeminiChest(base, s.target, &chest)) continue;
+    // Thin while it only warns; then it grows with its damage.
+    const float strong = s.state == ar::kAttacks ? 0.5f + 0.5f * std::min(1.0f, s.since60 / std::max(1.0f, ar::g_rules.laser_grows * 60.0f)) : 0.0f;
+    const rico::Vec from = ar::Middle(s) + pd::shredder::Unit(PulsarVec(chest) - ar::Middle(s)) * 12.0f;
+    gdl = DartBeams(ctx, base, gdl, lights.beam, camera, {{from, PulsarVec(chest)}}, ar::kColour[0], 2.0f + 9.0f * strong, 0.35f + 0.65f * strong);
+  }
+  for (const ar::Lit& l : ar::g_shots_lit) {
+    rico::Vec at = l.at;
+    if (PdGeminiNumber(base, l.owner) == 0) DartMuzzle(base, l.owner, &at);  // this PC's own gun moves with the view
+    const float left = 1.0f - l.age60 / ar::kLit60;
+    gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(ar::kColour[l.function], left), {DartBillboard(at, camera, 12.0f + 14.0f * (1.0f - left))});
+  }
+  for (const ar::Spark& s : ar::g_sparks) {
+    const float left = 1.0f - s.age60 / ar::kSpark60;
+    gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(ar::kColour[s.function], left), {DartBillboard(s.at, camera, (s.broken ? 45.0f : 20.0f) * (1.2f - left))});
+  }
+  return gdl;
+}
+
 // The custom network message's inbox, once a frame on the game thread: each packet to its
 // mod by channel.
 void PdNetMsgTick(PPCContext& ctx, uint8_t* base) {
@@ -17971,6 +18765,7 @@ void PdNetMsgTick(PPCContext& ctx, uint8_t* base) {
     if (p.channel == pd::pulsar::kChannel) PdPulsarOnPacket(p);
     if (p.channel == pd::hydra::kChannel) PdHydraOnPacket(p);
     if (p.channel == pd::gas::kChannel) PdGasOnPacket(p);
+    if (p.channel == pd::argos::kChannel) PdArgosOnPacket(p);
     if (pd::swap::Gone g; p.channel == pd::swap::kChannel && pd::swap::DecodeGone(p.data, &g)) pd::swap::g_gone_in.push_back(g);
     if (pd::crossbow::Told t; p.channel == pd::crossbow::kChannel && pd::crossbow::Decode(p.data, &t)) pd::crossbow::g_told_in.push_back(t);
   });
@@ -18200,6 +18995,7 @@ void PdRecorderTick(PPCContext& ctx, uint8_t* base) {
   for (const auto& n : pd::fence::g_nodes) ++count["fence " + n.owner];
   for (const auto& o : pd::pulsar::g_orbs) ++count["pulsar " + o.owner];
   for (const auto& m : pd::gas::g_mines) ++count["gas " + m.owner];
+  for (const auto& s : pd::argos::g_spiders) ++count["argos " + s.owner];
   for (const auto& s : pd::scorpion::g_salvos) count["salvo " + s.owner] += s.Flying() ? 1 : 0;
   for (const auto& [owner, bond] : pd::gemini::g_bonds) ++count["bond " + bond.a + "+" + bond.b];
   for (const auto& m : pd::swap::g_mines) ++count["swap " + PdGeminiName(base, m.owner)];
@@ -18426,6 +19222,7 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   PdPulsarTick(ctx, base);        // the orb launcher: orbs, sensors, bursts
   PdHydraTick(ctx, base);         // the Hydra: hits, chains, marks
   PdGasTick(ctx, base);           // the gas weapon: mines, clouds, fire
+  PdArgosTick(ctx, base);         // the Argos: spiders, lasers, hunts
   PdAutopilotTick(ctx, base);     // the autopilot (test pipe only)
   PdRecorderTick(ctx, base);      // the flight recorder (`auto record` only)
 
@@ -18914,6 +19711,7 @@ void PdNoteGameFrame(uint8_t* base) {
   PdPulsarFrame(base);
   PdHydraFrame(base);
   PdGasFrame(base);
+  PdArgosFrame(base);
   PdSlowFrame(base);
   PdChamFrame(base);
   PdSwapFrame(base);
