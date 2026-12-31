@@ -105,7 +105,8 @@ The notes of these weapons say that teammates were never tried. By script, 3 cop
 
 ### Graphics and the game's own glitches
 
-- [ ] The view sinking while running: the fix has not met the glitch yet. When it happens, look for `[fixes] the head animation gave a height` in the log; no such line means another cause (by hand, in normal play)
+- [ ] The view sinking while running: its cause (a made-up head height as an animation starts) is fixed with the players' height (PR #79), so it should be gone. If it still happens, look for `[fixes] the head animation gave a height` in the log; no such line means another cause (by hand, in normal play)
+- [ ] The custom weapons' light effects are now drawn once a frame, not once for every player (PR #80): check by eye that none is missing or dimmer. Scenario `effects-handson`, 3 copies
 - [ ] Vulkan with the mods; every test so far used D3D12 (by script and by hand)
 - [ ] What ambient occlusion costs at Render Scale 2 (by script)
 - [ ] The two new rows in Settings > Graphics: how they look (by hand)
