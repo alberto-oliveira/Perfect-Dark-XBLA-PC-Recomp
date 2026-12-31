@@ -323,8 +323,8 @@ python tools/freeplay/run.py --stress --seconds 300
   - `looks-handson` (2 copies): no simulants; everyone gets the four, a Falcon 2 and a CMP150, the client stands in
     front of the host, and you play by hand (what to look at is at the top of its host.txt).
 - The custom weapons' light effects, all drawn by `ShredDrawQuads` (`src/main.cpp`), with `-ExtraArgs pd_file_override`:
-  - `effects-handson` (3 copies): no simulants; the 16 weapons that use it, 8 with the host and 8 with client 1, each
-    with a Falcon 2 and a CMP150; client 2 is a target. Play by hand (what to look at is at the top of its host.txt).
+  - `effects-handson` (3 copies): no simulants; the 16 weapons that use it, 8 with the host and 8 with each client,
+    and a Falcon 2 and a CMP150. Play by hand (what to look at is at the top of its host.txt).
 - A friends release (docs/friends-release-runbook.md, step 9), with `-Copies 1` and `-ExtraArgs pd_file_override`:
   - `release-handson`: the dev build hosts with the release's defaults, and the new release's test install joins by
     hand; you press Start, then play by hand (what to look at is at the top of its host.txt).

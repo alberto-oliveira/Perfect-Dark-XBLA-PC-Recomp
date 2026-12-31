@@ -7,10 +7,9 @@
 # It takes 3 copies: with one player the change does nothing.
 # Who has what (a fighter carries 10 weapons at most), each with a Falcon 2 and a CMP150:
 #   host:     Demolition Bow, Shredder, Chronos, Phantom, Drone, Gemini, Charge Dart Rifle, Warden
-#   client 1: PSG, Arclight MKII, Scorpion, Pulsar DD-4E, Hydra, Toxious N5, Argos R1, CI Rogue
-#   client 2: only the Falcon 2 and the CMP150: a target, and the bystander's view
-# To rearm after dying: Felicity has 10 weapon places, so the first 10 (Demolition Bow to Arclight MKII)
-# lie around. A pickup that is taken comes back as another of the 16 (the shuffle), which brings in the rest.
+#   clients 1 and 2: PSG, Arclight MKII, Scorpion, Pulsar DD-4E, Hydra, Toxious N5, Argos R1, CI Rogue
+# Dying loses them. The host's eight, the PSG and the Arclight MKII lie around (Felicity has only 10 weapon
+# places). The last six don't: if client 1 dies, client 2 still has them; after that, start the test again.
 # For each weapon and function, look from the shooter's window, the target's and the bystander's:
 #   1. the lights on the gun; 2. the shot, beam or trail; 3. the hit, blast or cloud; 4. what stays there.
 
@@ -20,9 +19,8 @@ pokeb 826418B2 31         # Chronos (49)
 pokeb 826418B3 35         # Phantom (53)
 pokeb 826418B4 36         # Drone (54)
 pokeb 826418B5 37         # Gemini (55)
-# Slots 7-16: Charge Dart Rifle, Warden, PSG, Arclight MKII, Scorpion, Pulsar, Hydra, Toxious N5, Argos R1, CI Rogue
-cvar pd_mp_weapons 56,57,58,59,60,61,62,63,64,65
-cvar pd_mp_weapon_shuffle true
+# Slots 7-10: Charge Dart Rifle, Warden, PSG, Arclight MKII
+cvar pd_mp_weapons 56,57,58,59
 waitplayers {players} 120
 waitsignal ready {clients} 120
 wait 1000
