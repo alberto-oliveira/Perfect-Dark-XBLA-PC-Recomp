@@ -13,5 +13,6 @@ wait 1000
 pick 825FA2F8             # Start
 waitmenu none 60
 wait 2000
+tp -180 -700 165 0
 simdump match
 log outfit-handson: in the match, hands-on from here

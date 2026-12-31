@@ -3,4 +3,6 @@
 pick 825FA2F8                # Ready
 signal ready-{copy}
 waitmenu none 120
+wait 5000
+tp -{copy}50 -700 450 180
 log pickup-handson: client ready, play by hand

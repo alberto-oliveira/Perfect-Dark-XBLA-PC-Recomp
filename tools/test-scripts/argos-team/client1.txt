@@ -8,31 +8,32 @@ team Zqhost 0
 team Zqclient 0
 team Zqclient2 1
 wait 500
-tp -900 -20 -1060 270
+tp -210 -700 515 0
 signal placed-{copy}
 waitsignal one 1 60
 auto mark mate-stares 1
-look 90 -36
+look 180 -36
 wait 2500
-look 270 0
+look 0 0
 wait 500
 signal enemy1
 signal first-{copy}
 waitsignal two 1 60
 auto mark mate-stares 2
-look 90 -36
+look 180 -36
 wait 2500
-look 270 0
+look 0 0
 wait 500
 signal enemy2
 signal second-{copy}
 waitsignal three 1 60
 team off
+tp -210 -700 515 0        # back: the Hunter's blast threw this copy down the corridor
 wait 500
 auto mark enemy-stares 3
-look 90 -36
+look 180 -36
 wait 2000
-look 270 0
+look 0 0
 wait 500
 signal third-{copy}
 log argos-team: END
