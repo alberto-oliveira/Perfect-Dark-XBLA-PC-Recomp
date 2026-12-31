@@ -12170,6 +12170,9 @@ double PdRiposteBlast(const uint8_t* base, uint32_t chr, uint32_t attacker_prop,
   const int victim = PdPhantomNumberOfChr(base, chr);
   const int attacker = PdPhantomNumberOfProp(base, attacker_prop);
   if (!at || victim < 0 || attacker < 0) return damage;
+  if (pd::recorder::g_recorder.on) {  // (a big explosion burns on: many of these)
+    pd::recorder::g_recorder.Write("blast", fmt::format("\"by\":\"{}\",\"on\":\"{}\",\"dmg\":{:.3f}", PdGeminiName(base, attacker), PdGeminiName(base, victim), damage));
+  }
   pd::player::Vec from = pd::player::LoadVec(base, at), chest;
   if (PdGeminiChest(base, PdGeminiName(base, victim), &chest) && std::hypot(from.x - chest.x, from.z - chest.z) < ri::kAtTheBody) {
     PdGeminiChest(base, PdGeminiName(base, attacker), &from);
@@ -12321,6 +12324,9 @@ void PdRiposteBlasts(PPCContext& ctx, uint8_t* base, float dt60) {
 void PdRiposteHurt(PPCContext& ctx, uint8_t* base, const std::string& who, float damage, const std::string& by, uint8_t weapon) {
   const uint32_t chr = PdGeminiChr(base, who);
   if (!chr || damage <= 0.0f) return;
+  if (pd::recorder::g_recorder.on) {  // the flight recorder: damage our weapons deal by themselves (lasers, poison, touches)
+    pd::recorder::g_recorder.Write("dealt", fmt::format("\"by\":\"{}\",\"on\":\"{}\",\"dmg\":{:.2f},\"w\":{}", by, who, damage, weapon));
+  }
   const float shield = std::max(0.0f, LoadF32(base, chr + pd::gemini::kChrShield));
   const float taken = std::min(shield, damage);
   if (taken > 0.0f) PdDartSetShield(ctx, base, chr, shield - taken);
@@ -18291,6 +18297,13 @@ void ArgosSleep(pd::argos::Spider& s) {
   s.speed = {};
 }
 
+// The flight recorder (test matches): something about a spider, as this PC sees it.
+void ArgosNote(const char* what, const std::string& owner, uint16_t id, uint8_t function, const std::string& who, rico::Vec at) {
+  if (!pd::recorder::g_recorder.on) return;
+  pd::recorder::g_recorder.Write("argos", fmt::format("\"what\":\"{}\",\"s\":\"{}/{}\",\"f\":{},\"who\":\"{}\",\"at\":[{:.0f},{:.0f},{:.0f}]", what,
+                                                      owner, id, function, who, at.x, at.y, at.z));
+}
+
 // `owner` has more spiders out than allowed: the oldest fold up. (Also after the CI Rogue has turned one.)
 void ArgosKeepMost(PPCContext& ctx, uint8_t* base, const std::string& owner) {
   namespace ar = pd::argos;
@@ -18309,6 +18322,7 @@ void PdArgosHandle(PPCContext& ctx, uint8_t* base, const pd::argos::Message& m) 
   namespace ar = pd::argos;
   if (!ar::g_seen.insert({m.from, m.number}).second) return;  // it came twice
   const bool ours = PdGeminiRuns(base, m.owner);
+  if (m.kind != ar::kRuns) ArgosNote(ar::kKindNames[m.kind], m.owner, m.id, m.function, m.who, m.at);
   if (m.kind == ar::kFired) {
     ar::Spider s;
     s.owner = m.owner;
@@ -18415,6 +18429,7 @@ void PdArgosHandle(PPCContext& ctx, uint8_t* base, const pd::argos::Message& m) 
         if (!there || !PdGeminiRuns(base, who) || ar::g_rules.poison_ticks <= 0 || rico::Length(chest - at) > float(ar::g_rules.blast_reach)) continue;
         if (!ArgosEnemy(ctx, base, owner, who) || PdDartWall(ctx, base, PulsarGuest(at), PulsarGuest(chest), true)) continue;
         ar::g_poisons[who] = {ar::g_rules.poison_ticks, 60.0f, owner};
+        ArgosNote("poisons", owner, m.id, m.function, who, at);
       }
       return;
     }
@@ -18440,6 +18455,7 @@ void ArgosBurn(PPCContext& ctx, uint8_t* base, pd::argos::Spider& s, float dt60)
   const pd::player::Vec eye = PulsarGuest(ar::Middle(s));
   const bool stopped = PdRiposteStopsMessage(base, s.owner, s.target, damage, &eye);
   if (!stopped) PdRiposteHurt(ctx, base, s.target, damage, s.owner, ar::kWeapon);
+  ArgosNote(stopped ? "stopped by a barrier" : "burns", s.owner, s.id, s.function, s.target, s.at);
 }
 
 // The floor under (or just above) a point.
@@ -20655,6 +20671,7 @@ void PdRecorderTick(PPCContext& ctx, uint8_t* base) {
     out += fmt::format("{}\"{}\":[{:.0f},{:.0f},{:.0f},{},{}]", first ? "" : ",", name, at.x, at.y, at.z, weapon, down ? 1 : 0);
     first = false;
   }
+  std::string after;  // written behind it
   // What the weapons have in the world, as "name": what. Only what is there is written.
   out += "},\"w\":{";
   std::map<std::string, int> count;
@@ -20680,6 +20697,23 @@ void PdRecorderTick(PPCContext& ctx, uint8_t* base) {
   if (pd::slow::g_haste60 > 0.0f) ++count["my haste"];
   if (pd::phantom::g_ghost.on) ++count["my ghost"];
   if (pd::dart::g_static60 > 0.0f) ++count["my static"];
+  // Each spider of the Argos: owner/number, function, state, where, whom it attacks, how many look at it, and how far it is
+  // above the floor (a Hunter; -999: there is none) or 1 if it hangs on nothing (a Watcher that has landed).
+  std::string spiders;
+  for (const auto& s : pd::argos::g_spiders) {
+    float off = 0.0f;
+    if (s.function == pd::argos::kHunter) {
+      const TestGround g = TestFindGround(ctx, base, {s.at.x, s.at.y + 25.0f, s.at.z}, -1, 0);
+      off = g.room >= 0 ? s.at.y - g.ground : -999.0f;
+    } else if (pd::argos::Landed(s)) {
+      rico::Vec at, normal;
+      off = PulsarWall(ctx, base, s.at + s.normal * 5.0f, s.at - s.normal * 10.0f, &at, &normal) ? 0.0f : 1.0f;
+    }
+    spiders += fmt::format("{}[\"{}/{}\",{},{},{:.0f},{:.0f},{:.0f},\"{}\",{},{:.0f}]", spiders.empty() ? "" : ",", s.owner, s.id, s.function,
+                           int(s.state), s.at.x, s.at.y, s.at.z, s.target, s.lookers.size(), off);
+  }
+  if (!spiders.empty()) after += ",\"spiders\":[" + spiders + "]";
+  if (!pd::shredder::g_bolts.empty()) after += fmt::format(",\"lasers\":{}", pd::shredder::g_bolts.size());
   // The CI Rogue's, and everything it can change the owner of: the copies must agree on whose each mine and sentry is.
   for (const auto& [who, beam] : pd::hijack::g_beams) ++count["beam " + who];
   for (const auto& [who, c] : pd::hijack::g_catches) ++count["catch " + who];
@@ -20694,7 +20728,7 @@ void PdRecorderTick(PPCContext& ctx, uint8_t* base) {
     out += fmt::format("{}\"{}\":{}", first ? "" : ",", name, n);
     first = false;
   }
-  out += "}";
+  out += "}" + after;
   static int snaps = 0;
   if (++snaps % 20 == 0) {  // every 5 s: the memory in use
     PROCESS_MEMORY_COUNTERS memory{};
@@ -21092,6 +21126,25 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
         for (uint32_t t = 0x10; t < 0x20; ++t) carried += fmt::format(" {:X}:{}", t, int(pl::LoadU32(base, held + t * 4)));
         REXLOG_INFO("[test] crates {}: bot{} carries{}", r.tag, n, carried);
       }
+      break;
+    }
+    case pl::Action::kTeam: {
+      // A team game without going through the menus: the option's bit, and the fighter's team in their record (one bit
+      // a team) and in their config, which the record is filled from at each new life.
+      constexpr uint32_t kOptions = 0x826418A4, kTeamsOn = 2;
+      const uint32_t options = pl::LoadU32(base, kOptions);
+      pl::StoreU32(base, kOptions, r.a < 0.0f ? options & ~kTeamsOn : options | kTeamsOn);
+      if (r.a < 0.0f) break;
+      const bool bot = r.number >= pl::kBotTarget;
+      const int n = bot ? r.number - pl::kBotTarget : r.number;
+      if (n < 0 || n >= 8) break;
+      const uint32_t config = bot ? pd::characters::BotConfig(n)
+                                  : pl::kConfigs + pl::LoadU32(base, pd::crossbow::kPlayerStats + uint32_t(n) * 128 + 112) * pl::kConfigSize;
+      const uint32_t chr = bot ? pd::chr::Bot(base, n) : ChrOfProp(base, pl::PropOf(base, pl::Player(base, n)));
+      const int team = std::clamp(int(r.a), 0, 7);
+      base[config + pd::characters::kConfigTeam] = uint8_t(team);
+      if (chr) base[chr + pd::sims::kChrTeam] = uint8_t(1 << team);
+      REXLOG_INFO("[test] team: {} {} is in team {} (record 0x{:08X})", bot ? "simulant" : "player", n, team, chr);
       break;
     }
     case pl::Action::kAmmo:

@@ -130,6 +130,7 @@ inline const std::vector<Playbook> kPlaybooks = {
         {"Watcher anywhere", kFirst, kAnyone, {{0.1f, 0.2f, kFire}, {1.0f, 3.0f}}},
         {"Watcher on a wall", kFirst, kAnyone, {{0.5f, 0.8f, kLookWall}, {0.1f, 0.2f, kLookWall | kFire}, {1.0f, 3.0f}}},
         {"Hunter at them", kSecond, kTarget, {{0.1f, 0.2f, kFire}, {2.0f, 4.0f}}},
+        {"Hunter anywhere", kSecond, kAnyone, {{0.1f, 0.2f, kFire}, {1.0f, 3.0f}}},
         {"fire, then change", kAny, kAnyone, {{0.1f, 0.2f, kFire}, {0.3f, 0.6f}, {0.5f, 0.8f, kPress}, {0.1f, 0.2f, kFire}, {1.0f, 2.0f}}}}},
     {0x3B, false, {  // CI Rogue: Snatch is held for a second on a gun, half a second on a device; the next pull launches
         {"turn", kFirst, kTarget, {{0.1f, 0.2f, kFire}, {0.7f, 1.5f}}},

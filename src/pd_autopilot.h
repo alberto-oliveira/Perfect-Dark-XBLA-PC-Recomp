@@ -525,8 +525,9 @@ struct Pilot {
     }
     if (step_until == 0) {  // it begins: the right function first
       if (move->function != kAny && (move->function == kSecond) != s.second) {
-        if (s.now - function_at > 0.6) {
-          if (++function_tries > 4) move = nullptr, function_tries = 0, move_wait = s.now + 1.0;
+        // (Some guns need most of a second for it, the Argos for one: a second press too soon would undo the first.)
+        if (s.now - function_at > 1.3) {
+          if (++function_tries > 3) move = nullptr, function_tries = 0, move_wait = s.now + 1.0;
           function_at = s.now;
           c->function = true;
         }

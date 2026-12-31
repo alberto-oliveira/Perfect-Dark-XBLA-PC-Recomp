@@ -286,5 +286,5 @@ Full health is 8. All are `[host]` settings, `pd_argos_*`.
 
 **The CI Rogue** can turn or snatch a spider since branch `rogue-spiders`: `docs/plans/hijack.md`.
 
-**Never tested:** teammates (checked in the code only), long matches and players leaving in the middle of a chase
-(`argos-autopilot.md`), the metal in every arena's light.
+**Tested later by the autopilot** (teammates, long matches, players leaving, stress): [argos-autopilot.md](argos-autopilot.md).
+**Never tested:** the metal in every arena's light.
