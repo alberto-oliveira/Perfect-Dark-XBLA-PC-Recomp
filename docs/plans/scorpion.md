@@ -133,3 +133,5 @@ All steps done; the user approved it after two hands-ons ("very fun to use"; the
 - **Scenarios:** the plan's `scorp-fly`, `scorp-seek3` and `scorp-guide` became part of `scorp-seek`. The development scenarios are in `tools/debug-bank/scorpion-scenarios/`.
 
 **An older crash, found in a hands-on and fixed here:** leaving a match with simulants crashed both joined PCs (exe+0x2A194E). For about the first four frames of the next stage, the game's list of characters still holds the freed ones, whose prop pointers are garbage. `pd::chr::IsLiveChr` now reads a prop only if it lies in the game's own prop array (`IsProp`). `sims-leave` checks it.
+
+**Known look (2026-12-31):** the lamps on the gun look a little odd in dark places. The user saw it and chose to leave it.
