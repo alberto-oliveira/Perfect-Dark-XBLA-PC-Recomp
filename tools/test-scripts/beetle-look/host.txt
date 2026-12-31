@@ -54,16 +54,16 @@ equip 0x18
 signal drop
 waitsignal ready-to-drop 1 30
 tp -180 -700 165 0
-wait 1800
-aimat Zqclient -40
+wait 3000
+aimat Zqclient -60
 wait 200
 trig 0 255 100
 wait 1500
 crates floor
 equip 0x01
 wait 1200
-tp -180 -700 510 0
-look 0 -58
+tp -180 -700 400 0        # (out of reach, or the host picks it up)
+look 0 -38
 wait 7000                 # the smoke
 shot look-floor
 signal done
