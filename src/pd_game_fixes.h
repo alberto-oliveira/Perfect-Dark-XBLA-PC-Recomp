@@ -10,13 +10,16 @@
 //      (measured: -200 units, when it is always 141 to 160). The game smooths the height, so the
 //      view sinks by a third and takes a second to come back up. Those frames are left out
 //      (SaneHeadHeight).
+//      The same made other players' heights run away, until nobody could see or hit them. Where it
+//      comes from is put right too (SaneHeadStart).
 //   3. Felicity's sliding door at the end of the big hall (pad 76). It opens into a hollow wall,
 //      but its face ends up exactly in the wall's own plane (x = -17), so the two flicker
 //      through each other. The door now slides a little deeper as it opens (SlideDeeper). Its
 //      closed place must stay the game's own: it closes the portal between the two rooms, and a
 //      closed door off the portal's plane isn't drawn from the other room (the sky shows).
 //
-// Header-only, C++17. The hooks are in main.cpp: PdMapGravity, PdLandsSoftly, PdSaneHead, PdDoorSlide.
+// Header-only, C++17. The hooks are in main.cpp: PdMapGravity, PdLandsSoftly, PdSaneHead,
+// PdHeadAnimStart, PdDoorSlide.
 #pragma once
 
 #include <algorithm>
@@ -81,6 +84,28 @@ inline float SaneHeadHeight(const uint8_t* base, uint32_t player, float height) 
     return height;
   }
   return stand * (g_head_height > 0.0f ? g_head_height : 1.0f);
+}
+
+// Where those heights come from. A player's walk switches between two head animations, and the new one
+// can start in the middle between two keyframes. The game then works out the height at the keyframe
+// before, so that the line to the next one goes through today's height:
+//     before = now - (next - now) * x / (1 - x)        x = how far it is to the next one, 0 to 1
+// With x near 1 this is anything, and when the next frame reads it with a small x, the head goes there.
+// The next start begins from that height: that is how other players' heights ran away, to nan.
+// The height at the next keyframe comes straight from the animation, so it can be trusted (98 to 109 units while
+// walking and standing): the one before is kept near it.
+constexpr uint32_t kHeadModel = 1124;  // struct model: the head's, in the player
+constexpr uint32_t kRootNext = 40;     // f32: its root's height at the next keyframe
+constexpr uint32_t kRootBefore = 56;   // f32: and at the one before
+constexpr float kKeyApart = 0.15f;     // two keyframes are never this far apart (a part of the height; measured: 0.05)
+
+// Keeps the height before, just worked out, near the next one. Returns true if it was changed.
+inline bool SaneHeadStart(uint8_t* base, uint32_t root) {
+  const float next = pl::LoadF32(base, root + kRootNext), before = pl::LoadF32(base, root + kRootBefore);
+  if (!(next > 0.0f) || std::abs(before - next) <= next * kKeyApart) return false;  // (false for a nan)
+  const float sane = std::isnan(before) ? next : std::clamp(before, next * (1.0f - kKeyApart), next * (1.0f + kKeyApart));
+  pl::StoreF32(base, root + kRootBefore, sane);
+  return true;
 }
 
 // ---- 3. Doors that show through their wall -------------------------------------------------------

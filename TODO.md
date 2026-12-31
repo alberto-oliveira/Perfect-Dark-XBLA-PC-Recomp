@@ -14,7 +14,6 @@ The details stay in the linked docs; this file only says what is left. Claude do
 
 - [ ] Every message of the game that arrives twice is probably handled twice, hits too. Seen for thrown weapons (fixed: `src/pd_throws.h`), with 5-15% loss; shots that make a projectile too (fixed there as well). Hits were not looked into
 - [ ] Swap Mine: a simulant can fall under the level after a teleport (very rare). A safety net is in, but has not met the case yet: look for `fell out of the level` in the host's log. `docs/research/free-play-findings.md`, 14
-- [ ] **A player's height can run away** until it isn't a number: others can't see or hit them, and on their own PC they die over and over. Seen three times on 2026-12-30, never before; cause unknown. `docs/research/free-play-findings.md`, 15
 - [ ] Argos R1: every spider is always drawn in full: slower from about 10 spiders on, and past about 18 some aren't drawn but still attack. `docs/plans/argos-autopilot.md`, bug 1
 - [ ] Argos R1: with packet loss, a spider can be missing on one PC, or its chase not shown there. Same file, bug 2
 - [ ] Argos R1: a few spiders fall through the floor and are lost (about 1 in 200). Same file, bug 3
