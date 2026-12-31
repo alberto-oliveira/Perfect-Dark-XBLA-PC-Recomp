@@ -44,13 +44,15 @@ blow up. The rules:
   latest. Simulants fade away from about 3 s on, so most of what is seen is the fall itself.
 
 **The start.** The body takes over the last two poses it was drawn in, so a running character falls
-running. Then it gets the push of what killed it:
+running (never faster than a person: an animation can jump in its last frame). Then it gets the push of
+what killed it:
 
 - The PC that works a hit out knows its direction, damage and body part (`chr_damage`, r5 / f1 / r8). The
   part that was hit gets more of the push, so a shot in the shoulder turns the body.
 - The other PCs only get the hit message (who, whom, how much): there the push goes from the attacker to
   the victim, on the chest.
 - An explosion less than 40 ticks old within 5 m pushes every part away from it, the near ones harder.
+  Nobody gets a message about somebody's own rocket, so this doesn't need a known hit.
 
 **What follows the body.** The character's prop still follows the death animation that nobody sees.
 Moving it could disturb the network and the respawns, so instead the three things the game shows at its
@@ -92,3 +94,16 @@ Ragdolls: "Push of the hit".
 | `ragdoll-auto` | autopilots and simulants fight; `tools/ragdoll-lab/film.py` films the bodies, the logs give floors, joints and cost |
 | `ragdoll-handson` | for the user's hands-on |
 
+### Results of the scripted tests (2026-12-31)
+
+- The lab, 200 deaths in each of 8 scenes: at most 7 of 200 end in an odd pose (stairs), and every body
+  comes to rest. Before the edges and the calming down, 17-45% never did.
+- Free play, 17 matches with 3 copies on 11 arenas (8 of them with 8 simulants and a slow connection, 3 with players
+  leaving and coming back), and `sims-leave`: no crash, no body that failed. About 250 bodies at rest:
+  none deeper than 3 units in a floor, joints never more than 0.1 apart.
+- The limit on the starting speed and the longer wait between a hit and its death came after the first
+  14 matches; the last 3, `sims-leave`, `ragdoll-looks` and `ragdoll-handson` ran with them.
+- Cost in those: 0.2-0.5 ms a frame on average while bodies move, 1.6 ms in the worst frame, with 3-4
+  bodies at once.
+- A body can lie well above "the floor" the game reports: it lies on an object (crate, platform), which
+  the game's floor query leaves out and its line test finds.

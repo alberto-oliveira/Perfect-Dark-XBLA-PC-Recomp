@@ -32,6 +32,7 @@
 #include <chrono>  // TEMP_RAGDOLL
 #include <cmath>
 #include <cstdint>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -222,8 +223,14 @@ struct Skeleton {
   float along[kNumParts];
 };
 
+// By modeldef. Emptied at each new level, which may load another model at the same address.
+inline std::unordered_map<uint32_t, Skeleton>& Skeletons() {
+  static std::unordered_map<uint32_t, Skeleton> skeletons;
+  return skeletons;
+}
+
 inline const Skeleton& SkeletonOf(const uint8_t* base, uint32_t modeldef) {
-  static std::unordered_map<uint32_t, Skeleton> cache;
+  auto& cache = Skeletons();
   auto it = cache.find(modeldef);
   if (it != cache.end()) return it->second;
   Skeleton& sk = cache[modeldef];
@@ -356,10 +363,11 @@ struct LastHit {
   V3 speed;             // what the hit gives the body, units per tick
   int part = kChest;    // the part hit; A = the body's left side here, B = its right side
 };
-inline LastHit& HitOf(uint32_t chr) {
+inline std::unordered_map<uint32_t, LastHit>& Hits() {  // by chr
   static std::unordered_map<uint32_t, LastHit> hits;
-  return hits[chr];
+  return hits;
 }
+inline LastHit& HitOf(uint32_t chr) { return Hits()[chr]; }
 
 // The game's hit parts (N64 HITPART_*).
 inline int PartOfHit(uint32_t hitpart) {
@@ -446,9 +454,12 @@ inline void PushBody(const uint8_t* base, Ragdoll& r) {
   Body& b = r.body;
   const float strength = float(REXCVAR_GET(pd_ragdoll_hit)) / 100.0f;
   const LastHit& hit = HitOf(r.chr);
-  const bool was_hit = r.died - hit.time < 12.0f;  // else: a fall, poison, the give-up key
+  // Else: a fall, poison, the give-up key. With a slow connection a hit can be known well before the
+  // death it caused.
+  const bool was_hit = r.died - hit.time < 30.0f;
   V3 blast;
-  const bool blown = was_hit && BlastNear(base, b.part[kChest].x, &blast);
+  // Also without a hit: nobody is told about somebody's own rocket.
+  const bool blown = BlastNear(base, b.part[kChest].x, &blast);
   if (blown) {
     // Every part away from the blast and up, the near ones faster, so that the body also turns.
     for (Rigid& part : b.part) {
@@ -468,9 +479,9 @@ inline void PushBody(const uint8_t* base, Ragdoll& r) {
   }
   if (REXCVAR_GET(pd_ragdoll_log)) {  // TEMP_RAGDOLL
     const V3 v = b.part[kChest].v, at = b.part[kPelvis].x;
-    REXLOG_INFO("[ragdoll] start chr {:08X}{} {:.0f} ticks after the death at {:.0f} {:.0f} {:.0f}: {} part {} speed {:.1f} {:.1f} {:.1f}, "
+    REXLOG_INFO("[ragdoll] start chr {:08X}{} {:.0f} ticks after the death at {:.0f} {:.0f} {:.0f}: {} {:.0f} ticks before, part {} speed {:.1f} {:.1f} {:.1f}, "
                 "chest speed {:.1f} {:.1f} {:.1f}", r.chr, r.player ? " (player)" : "", Clock() - r.died, at.x, at.y, at.z,
-                blown ? "blast" : was_hit ? "hit" : "no hit", hit.part, hit.speed.x, hit.speed.y, hit.speed.z, v.x, v.y, v.z);
+                blown ? "blast" : was_hit ? "hit" : "no hit", r.died - hit.time, hit.part, hit.speed.x, hit.speed.y, hit.speed.z, v.x, v.y, v.z);
   }
 }
 
@@ -595,10 +606,11 @@ struct GameWorld : World {
 struct PoseHistory {
   Pose last, before;
 };
-inline PoseHistory& HistoryOf(uint32_t chr) {
+inline std::unordered_map<uint32_t, PoseHistory>& Histories() {  // by chr
   static std::unordered_map<uint32_t, PoseHistory> histories;
-  return histories[chr];
+  return histories;
 }
+inline PoseHistory& HistoryOf(uint32_t chr) { return Histories()[chr]; }
 
 // The first time a dying body is on screen: the physics takes over from here.
 inline void StartBody(const uint8_t* base, Ragdoll& r, const Skeleton& sk, const Mtx* world) {
@@ -627,11 +639,18 @@ inline void StartBody(const uint8_t* base, Ragdoll& r, const Skeleton& sk, const
   const pl::Vec at = pl::LoadVec(base, pd::chr::PropOfChr(base, r.chr) + pl::kPropPos);
   start.seed = uint32_t(int(at.x / 50.0f) * 73 + int(at.z / 50.0f) * 179);
   SetUp(r.body, start);
-  // An animation may jump from one frame to the next: no part starts faster than a sprint.
+  // An animation may jump from one frame to the next, and the network puts characters right. So the body
+  // starts no faster than a sprint, and not upwards (it may be falling), and each part's own movement
+  // on top of that is a person's.
+  const auto at_most = [](const V3& v, float most) {
+    const float length = Length(v);
+    return length > most ? v * (most / length) : v;
+  };
+  const V3 pelvis = r.body.part[kPelvis].v;
+  const V3 run = at_most({pelvis.x, 0, pelvis.z}, 7.0f) + V3{0, std::clamp(pelvis.y, -20.0f, 1.0f), 0};
   for (Rigid& part : r.body.part) {
-    const float speed = Length(part.v), turning = Length(part.w);
-    if (speed > 9.0f) part.v = part.v * (9.0f / speed);
-    if (turning > 0.25f) part.w = part.w * (0.25f / turning);
+    part.v = run + at_most(part.v - pelvis, 4.0f);
+    part.w = at_most(part.w, 0.25f);
   }
   PushBody(base, r);
   r.body.age = std::min(Clock() - r.died, 60.0f);  // first seen late: limp already
@@ -670,17 +689,24 @@ inline void LogRest(const Ragdoll& r) {
   const Body& b = r.body;
   float deepest = 0, highest = -1e9f, gap = 0;
   int walls = 0;
+  std::string held;  // what holds it up: ball, kind, height above the pelvis's floor
   for (const Ball& ball : b.balls) {
     const V3 at = PointAt(b.part[ball.part], ball.at);
     if (ball.floor.on) deepest = std::max(deepest, ball.floor.at + ball.radius - Dot(ball.floor.normal, at));
     if (ball.floor.on) highest = std::max(highest, Dot(ball.floor.normal, at) - ball.floor.at);
     walls += ball.wall.on + ball.wall2.on;
+    const auto holds = [&](const char* kind, const Plane& p) {
+      if (p.on && p.normal.y > 0.2f && Dot(p.normal, at) - p.at < ball.radius + 1.0f)
+        held += fmt::format(" {}{}:{:.0f}({:.1f})", kind, &ball - b.balls.data(), at.y, p.normal.y);
+    };
+    holds("f", ball.floor), holds("w", ball.wall), holds("v", ball.wall2);
+    if (ball.edge.on) held += fmt::format(" e{}:{:.0f}", &ball - b.balls.data(), ball.edge.at.y);
   }
   for (int i = 1; i < kNumParts; ++i) gap = std::max(gap, Length(PointAt(b.part[kParent[i]], b.joint_at[i]) - JointOf(b.part[i])));
   const V3 at = b.part[kPelvis].x;
   REXLOG_INFO("[ragdoll] rest chr {:08X} after {:.0f} ticks at {:.0f} {:.0f} {:.0f}: deepest {:.1f} highest {:.0f} walls {} joint gap {:.1f}, "
-              "pelvis up {:.2f} front {:.2f}, bed {:.0f}", r.chr, b.age, at.x, at.y, at.z, deepest, highest, walls, gap,
-              Rotate(b.part[kPelvis].q, {0, 1, 0}).y, Rotate(b.part[kPelvis].q, {0, 0, 1}).y, r.bed);
+              "pelvis up {:.2f} front {:.2f}, bed {:.0f}, others {}, held by{}", r.chr, b.age, at.x, at.y, at.z, deepest, highest, walls, gap,
+              Rotate(b.part[kPelvis].q, {0, 1, 0}).y, Rotate(b.part[kPelvis].q, {0, 0, 1}).y, r.bed, b.others.size(), held);
 }
 inline void LogCost(double us, int awake, int queries) {
   static double total = 0, most = 0;
@@ -700,7 +726,8 @@ inline void LogCost(double us, int awake, int queries) {
 // Two bodies whose hips are further apart than this can't touch.
 constexpr float kBodyReach = 230.0f;
 
-// Ragdoll::bed when the game finds no floor under a sleeping body (it lies over an edge): it stays asleep.
+// Ragdoll::bed when the game finds no floor under a sleeping body: it lies on an object (only the rays
+// meet those) or over an edge. It stays asleep.
 constexpr float kNoBed = 1e9f;
 
 // ---- Entry points -------------------------------------------------------------------------------
@@ -898,6 +925,14 @@ inline void Tick(PPCContext& ctx, uint8_t* base) {
       if (&other != r && other.moving && Length(other.body.part[kPelvis].x - r->body.part[kPelvis].x) < kBodyReach)
         AddObstacles(other.body, obstacles);
     for (int i = 0; i < ticks; ++i) Tick(world, r->body, gravity, kBallsPerTick, obstacles);
+    // Numbers that make no sense must not reach the game: the body starts again from the animation.
+    bool sane = true;
+    for (const Rigid& part : r->body.part) sane = sane && Length(part.x) < 1e6f && Length(part.v) < 1e4f && std::fabs(part.q.w) < 2.0f;
+    if (!sane) {
+      REXLOG_WARN("[ragdoll] chr {:08X}: the physics failed, started again", r->chr);
+      r->moving = false;
+      continue;
+    }
     if (REXCVAR_GET(pd_ragdoll_log) && age < 100 && r->body.age >= 100) {  // TEMP_RAGDOLL: tools/ragdoll-lab/film.py films it now
       const V3 at = MiddleOf(*r);
       const pl::Vec prop = pl::LoadVec(base, pd::chr::PropOfChr(base, r->chr) + pl::kPropPos);
@@ -944,6 +979,12 @@ inline void TickOnce(PPCContext& ctx, uint8_t* base) {
   static uint32_t last = 0xFFFFFFFF;
   const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
   if (frame == last) return;
+  if (frame < last) {  // a new level: other models and characters, maybe at the same addresses
+    Ragdolls().clear();
+    Skeletons().clear();
+    Hits().clear();
+    Histories().clear();
+  }
   last = frame;
   Tick(ctx, base);
 }
