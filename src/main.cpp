@@ -20496,9 +20496,8 @@ void PdHijackTick(PPCContext& ctx, uint8_t* base) {
 // ---- The Beetle (pd_beetle.h) -----------------------------------------------------------------------------------------------------
 REXCVAR_DEFINE_INT32(pd_beetle_speed, 900, "PerfectDark", "Beetle: how fast it flies out, units a second");
 REXCVAR_DEFINE_INT32(pd_beetle_back_speed, 1100, "PerfectDark", "Beetle: how fast it comes back, units a second");
-REXCVAR_DEFINE_INT32(pd_beetle_range, 4000, "PerfectDark", "Beetle: the longest way out, units");
-REXCVAR_DEFINE_BOOL(pd_beetle_grid, true, "PerfectDark", "Beetle: it turns by right angles (off: it follows the view smoothly)");
-REXCVAR_DEFINE_INT32(pd_beetle_turn, 25, "PerfectDark", "Beetle: the view turned this far turns the beetle, degrees");
+REXCVAR_DEFINE_INT32(pd_beetle_range, 4000, "PerfectDark", "Beetle: the farthest it flies from its owner, units");
+REXCVAR_DEFINE_INT32(pd_beetle_turn_speed, 200, "PerfectDark", "Beetle: how fast it turns towards the sight, degrees a second");
 REXCVAR_DEFINE_DOUBLE(pd_beetle_shot, 0.45, "PerfectDark", "Beetle: the damage of one of its shots (8 = full health)");
 REXCVAR_DEFINE_DOUBLE(pd_beetle_rate, 3.0, "PerfectDark", "Beetle: its shots a second");
 REXCVAR_DEFINE_INT32(pd_beetle_accuracy, 75, "PerfectDark", "Beetle: how many of its shots hit, %");
@@ -20528,8 +20527,7 @@ pd::beetle::Rules PdBeetleOwnRules() {
   r.speed = std::clamp(REXCVAR_GET(pd_beetle_speed), 50, 10000);
   r.back_speed = std::clamp(REXCVAR_GET(pd_beetle_back_speed), 50, 10000);
   r.range = std::clamp(REXCVAR_GET(pd_beetle_range), 200, 20000);
-  r.grid = REXCVAR_GET(pd_beetle_grid);
-  r.turn = std::clamp(REXCVAR_GET(pd_beetle_turn), 5, 60);
+  r.turn = std::clamp(REXCVAR_GET(pd_beetle_turn_speed), 0, 2000);
   r.shot = number(REXCVAR_GET(pd_beetle_shot), 0.0, 500.0);
   r.rate = number(REXCVAR_GET(pd_beetle_rate), 0.1, 20.0);
   r.accuracy = std::clamp(REXCVAR_GET(pd_beetle_accuracy), 0, 100);
@@ -20546,8 +20544,8 @@ pd::beetle::Rules PdBeetleOwnRules() {
   return r;
 }
 void PdBeetleLogRules(const char* who, const pd::beetle::Rules& r) {
-  REXLOG_INFO("[beetle] {}: speed {} / {}, range {}, grid {} at {} degrees; shot {:.2f}, {:.1f} a second, {}% hit within {}; {} hits destroy it; laser {:.2f} after {:.2f} s at {}, reach {}; "
-              "wait {:.2f} s; {} in a pickup, {} at most; way shown {}", who, r.speed, r.back_speed, r.range, r.grid, r.turn, r.shot, r.rate, r.accuracy, r.reach, r.hits, r.laser, r.warning,
+  REXLOG_INFO("[beetle] {}: speed {} / {}, range {}, turns {} degrees a second; shot {:.2f}, {:.1f} a second, {}% hit within {}; {} hits destroy it; laser {:.2f} after {:.2f} s at {}, reach {}; "
+              "wait {:.2f} s; {} in a pickup, {} at most; way shown {}", who, r.speed, r.back_speed, r.range, r.turn, r.shot, r.rate, r.accuracy, r.reach, r.hits, r.laser, r.warning,
               r.laser_speed, r.laser_reach, r.wait, r.pickup, r.most, r.path);
 }
 
@@ -20812,17 +20810,37 @@ void BeetleProbeWays(PPCContext& ctx, uint8_t* base) {
 }
 
 // ---- Flying it (the PC that runs its owner) ----
-// A step, along whatever is in the way. False: that stops it.
-bool BeetleStep(PPCContext& ctx, uint8_t* base, pd::beetle::Beetle& b, rico::Vec step) {
+// A step, along whatever is in the way; b.touches and b.stopped say what became of it.
+void BeetleStep(PPCContext& ctx, uint8_t* base, pd::beetle::Beetle& b, rico::Vec step) {
   namespace be = pd::beetle;
   constexpr float kStand = pd::drone::kClearSide + 2.0f;  // it stops this far before a wall (nearer, PdDroneKeepClear pushes it back)
-  constexpr float kCreeps = 0.25f;  // less than this much of the step is left: it stands before a wall, and doesn't creep along it
+  constexpr float kCreeps = 0.08f;  // less than this much of the step is left: it stands
+  constexpr float kKeeps = 1.8f;    // along a wall it loses less of its speed than it would by the angle alone
   const float wanted = rico::Length(step);
-  if (wanted < 0.01f) return true;
-  rico::Vec to = b.at;
+  b.touches = b.stopped = false;
+  if (wanted < 0.01f) return;
+  if (b.round > 0.0f) {  // on its way round something that sticks out of a wall
+    const float far_out = std::min(b.round, wanted);
+    rico::Vec at, normal;
+    if (!PulsarWall(ctx, base, b.at, b.at + b.outwards * (far_out + be::kBody), &at, &normal)) {
+      b.round -= far_out;
+      b.at = b.at + b.outwards * far_out;
+      b.touches = true;
+      return;
+    }
+    b.round = 0.0f;
+  }
+  // The floor: it stays over it, and follows it up a staircase.
+  float floor = 0.0f;
+  if (ArgosFloor(ctx, base, b.at, &floor) && b.at.y + step.y < floor + be::kOverFloor && step.y < 0.0f) {
+    step.y = std::max(step.y, std::min(0.0f, floor + be::kOverFloor - b.at.y));
+    b.touches = true;
+  }
+  rico::Vec to = b.at, wall{}, along{};  // the first wall in its way, and the way along it
   for (int k = 0; k < 3; ++k) {
-    const float length = rico::Length(step);
-    if (length < 0.01f) break;
+    float length = rico::Length(step);
+    if (length < wanted * kCreeps) break;
+    if (b.touches) step = step * (std::min(wanted, length * kKeeps) / length), length = rico::Length(step);
     rico::Vec at, normal;
     if (!PulsarWall(ctx, base, to, to + step * ((length + kStand) / length), &at, &normal)) {
       to = to + step;
@@ -20831,74 +20849,28 @@ bool BeetleStep(PPCContext& ctx, uint8_t* base, pd::beetle::Beetle& b, rico::Vec
     // The part of the step that goes into the wall is taken out, and it stays away from it.
     const float room = rico::Dot(to - at, normal) - kStand;
     step = step - normal * std::min(0.0f, rico::Dot(step, normal) + std::max(0.0f, room));
+    b.touches = true;
+    if (k == 0) wall = normal, along = step;
     if (k == 2) break;  // a corner: it stays
   }
-  if (rico::Length(to - b.at) < wanted * kCreeps) return false;
-  b.at = to;
-  return true;
+  b.stopped = rico::Length(to - b.at) < wanted * kCreeps;
+  if (!b.stopped) {
+    b.at = to;
+  } else if (const float length = rico::Length(along); length > wanted * 0.2f) {
+    // It would go on along the wall but for something on it: if that is no deeper than this, it flies round it.
+    for (const float out : {45.0f, 90.0f}) {
+      rico::Vec at, normal;
+      const rico::Vec beside = b.at + wall * out;
+      if (PulsarWall(ctx, base, b.at, beside + wall * be::kBody, &at, &normal)) break;
+      if (PulsarWall(ctx, base, beside, beside + along * (90.0f / length), &at, &normal)) continue;
+      b.outwards = wall, b.round = out;
+      break;
+    }
+  }
 }
 
-// Is there room to fly on one of the grid's ways? `ahead`: this much is asked for to turn there (0: it flies that way already).
-bool BeetleOpen(PPCContext& ctx, uint8_t* base, const pd::beetle::Beetle& b, int way, float ahead) {
-  namespace be = pd::beetle;
-  const rico::Vec dir = be::WayOf(way);
-  rico::Vec at, normal;
-  if (way >= be::kUp) {  // to start it takes a little more than to go on: a staircase would make it stutter
-    float floor = 0.0f;
-    if (way == be::kDown && ArgosFloor(ctx, base, b.at, &floor) && b.at.y - floor < be::kOverFloor + (ahead > 0.0f ? 25.0f : 4.0f)) return false;
-    return !PulsarWall(ctx, base, b.at, b.at + dir * (ahead > 0.0f ? 75.0f : 40.0f), &at, &normal);
-  }
-  if (ahead <= 0.0f) return true;  // (BeetleStep stops it)
-  // Three lines side by side: a gap narrower than that is none.
-  const rico::Vec side = be::WayOf((way + 1) % 4);
-  for (const float out : {0.0f, be::kHalfWide, -be::kHalfWide}) {
-    const rico::Vec from = b.at + side * out;
-    if (out != 0.0f && PulsarWall(ctx, base, b.at, from, &at, &normal)) return false;
-    if (PulsarWall(ctx, base, from, from + dir * ahead, &at, &normal)) return false;
-  }
-  return true;
-}
-
-// Its owner looks along `dir`: the way it flies now.
-void BeetleSteer(PPCContext& ctx, uint8_t* base, pd::beetle::Beetle& b, rico::Vec dir, float dt60) {
-  namespace be = pd::beetle;
-  be::Heading& h = b.heading;
-  const bool starts = h.way < 0;
-  if (!be::g_rules.grid) {
-    if (starts || rico::Length(h.free) < 0.5f) h.free = dir;
-    const float angle = std::acos(std::clamp(rico::Dot(h.free, dir), -1.0f, 1.0f)), most = be::kFreeTurn / 57.29578f * dt60 / 60.0f;
-    h.free = angle <= most ? dir : pd::shredder::Unit(h.free + (dir - h.free) * (most / angle));
-    h.way = 0;
-    return;
-  }
-  int way = be::Ask(h, dir, float(be::g_rules.turn));
-  if (way >= be::kUp && !BeetleOpen(ctx, base, b, way, way == h.way ? 0.0f : be::kNook)) way = h.level;
-  // A view that lies between two ways has a second choice: the other one of the two.
-  const float off = be::Off(h, dir);
-  const int second = std::abs(off) < be::kBetween ? -1 : (h.level + (off > 0.0f ? 1 : 3)) % 4;
-  if (starts) {
-    h.way = way < be::kUp && second >= 0 && !BeetleOpen(ctx, base, b, way, be::kNook) && BeetleOpen(ctx, base, b, second, be::kNook) ? second : way;
-    h.free = be::WayOf(h.way);
-    return;
-  }
-  // Flying past, it takes only a real opening, not a niche. When its own way ends, any room will do; and with none on the side that
-  // it is asked to, it goes along the wall by its second choice until there is one.
-  const bool ends = b.stopped || (h.way >= be::kUp && !BeetleOpen(ctx, base, b, h.way, 0.0f));
-  int next = h.way;
-  if (way != h.way && BeetleOpen(ctx, base, b, way, ends ? be::kNook : be::kOpening)) next = way;
-  else if (ends && second >= 0 && second != h.way && BeetleOpen(ctx, base, b, second, be::kNook)) next = second;
-  if (next != h.way) {
-    if (REXCVAR_GET(pd_temp_beetle_log)) REXLOG_INFO("[beetle] {}#{} turns {} -> {} at ({:.0f} {:.0f} {:.0f})", b.owner, b.id, h.way, next, b.at.x, b.at.y, b.at.z);  // TEMP_BEETLE
-    h.way = next;
-    b.stopped = false;
-    b.trail.Turn(b.at);
-    b.send60 = 1000.0f;  // the others hear of it at once
-  }
-  h.free = next >= be::kUp && !BeetleOpen(ctx, base, b, next, 0.0f) ? rico::Vec{} : be::WayOf(next);  // (at the ceiling or the floor it waits)
-}
-
-// It flies for `dt60`: ahead the way its owner looks (`dir`), back along the way it came, or not at all.
-void BeetleFly(PPCContext& ctx, uint8_t* base, pd::beetle::Beetle& b, pd::beetle::Order order, rico::Vec dir, float dt60) {
+// It flies for `dt60`: ahead (`wanted`: the direction it is asked to turn to), back along the way it came, or not at all.
+void BeetleFly(PPCContext& ctx, uint8_t* base, pd::beetle::Beetle& b, pd::beetle::Order order, rico::Vec wanted, float dt60) {
   namespace be = pd::beetle;
   const float seconds = dt60 / 60.0f;
   const rico::Vec was = b.at;
@@ -20906,25 +20878,27 @@ void BeetleFly(PPCContext& ctx, uint8_t* base, pd::beetle::Beetle& b, pd::beetle
     b.pace += (float(be::g_rules.back_speed) - b.pace) * (1.0f - std::pow(0.8f, dt60));
     b.at = b.trail.Back(b.at, b.pace * seconds);
     b.heading = {};
-    b.stopped = false;
+    b.stopped = b.touches = false;
   } else {
-    b.pace += ((order == be::kAhead ? float(be::g_rules.speed) : 0.0f) - b.pace) * (1.0f - std::pow(order == be::kAhead ? 0.8f : 0.7f, dt60));
-    if (order == be::kAhead) BeetleSteer(ctx, base, b, dir, dt60);
-    const rico::Vec way = b.heading.free;
-    if (order == be::kHover) b.heading.way = -1;  // the next time it starts anew (but it still rolls out this way)
-    if (b.pace > 5.0f && (order == be::kAhead || !b.stopped)) {
-      b.stopped = !BeetleStep(ctx, base, b, way * (b.pace * seconds));
-      if (b.stopped) b.pace = 0.0f;
+    const bool ahead = order == be::kAhead && rico::Length(wanted) > 0.5f;
+    b.pace += ((ahead ? float(be::g_rules.speed) : 0.0f) - b.pace) * (1.0f - std::pow(ahead ? 0.8f : 0.7f, dt60));
+    if (ahead) {
+      const float turn = float(be::g_rules.turn) / 57.29578f * seconds * (b.touches ? be::kTouchTurns : 1.0f);
+      b.heading = rico::Length(b.heading) < 0.5f ? wanted : be::Turned(b.heading, wanted, turn);
     }
-    b.at = PulsarVec(PdDroneKeepClear(ctx, base, PulsarGuest(b.at)));
-    // Over the floor: up a staircase, too.
+    if (b.pace > 5.0f && (ahead || !b.stopped)) {
+      BeetleStep(ctx, base, b, b.heading * (b.pace * seconds));
+    } else if (!ahead) {
+      b.heading = {};  // it hovers: the next time it starts straight away in the new direction
+    }
+    const rico::Vec clear = PulsarVec(PdDroneKeepClear(ctx, base, PulsarGuest(b.at)));
+    if (rico::Length(clear - b.at) > 0.5f) b.touches = true;
+    b.at = clear;
     if (float floor = 0.0f; ArgosFloor(ctx, base, b.at, &floor) && b.at.y - floor < be::kOverFloor - 2.0f) {
       const rico::Vec up{0.0f, std::min(be::kOverFloor - (b.at.y - floor), 500.0f * seconds), 0.0f};
       rico::Vec at, normal;
       if (!PulsarWall(ctx, base, b.at, b.at + up + rico::Vec{0.0f, be::kBody, 0.0f}, &at, &normal)) b.at = b.at + up;
     }
-    // The longest way out.
-    if (b.trail.Length(b.at) > float(be::g_rules.range) && b.trail.Length(b.at) > b.trail.Length(was)) b.at = was, b.stopped = true;
     b.trail.Go(b.at);
   }
   b.speed = seconds > 0.0f ? (b.at - was) * (1.0f / seconds) : rico::Vec{};
@@ -21010,8 +20984,8 @@ void BeetleCuts(PPCContext& ctx, uint8_t* base, pd::beetle::Beetle& b, int owner
   }
 }
 
-// One frame of a beetle whose owner, fighter `n`, this PC runs. `ahead` = where they look. False: it is gone, or about to be.
-bool BeetleOwn(PPCContext& ctx, uint8_t* base, pd::beetle::Beetle& b, int n, pd::beetle::Order order, rico::Vec ahead, float dt60) {
+// One frame of a beetle whose owner, fighter `n`, this PC runs. `wanted`: BeetleFly. False: it is gone, or about to be.
+bool BeetleOwn(PPCContext& ctx, uint8_t* base, pd::beetle::Beetle& b, int n, pd::beetle::Order order, rico::Vec wanted, float dt60) {
   namespace be = pd::beetle;
   pd::player::Vec chest;
   if (!PdPhantomAlive(base, n) || !PdGeminiChest(base, b.owner, &chest)) {
@@ -21027,7 +21001,7 @@ bool BeetleOwn(PPCContext& ctx, uint8_t* base, pd::beetle::Beetle& b, int n, pd:
   if (b.state == be::kReturns) {
     BeetleTravel(ctx, base, b, home, float(be::g_rules.back_speed) * 1.4f, true, dt60);
   } else if (n < 8) {
-    BeetleFly(ctx, base, b, order, ahead, dt60);
+    BeetleFly(ctx, base, b, order, wanted, dt60);
     // Wound back to where it left, but its owner has gone on: it follows them.
     if (order == be::kBack && b.trail.Length(b.at) < 1.0f) be::Enter(b, be::kReturns);
   }
@@ -21257,7 +21231,13 @@ void BeetlePlayer(PPCContext& ctx, uint8_t* base, float dt60) {
     return BeetleCall(ctx, base, *b);
   }
   const bool back = be::g_aim.back && !young, ahead = t.forward || young || t.laser;
-  if (!BeetleOwn(ctx, base, *b, 0, back ? be::kBack : ahead ? be::kAhead : be::kHover, PdPlayerAim(ctx, base, player), dt60)) return;
+  rico::Vec wanted{};
+  if (ahead && !back && b->state == be::kFlies) {
+    const rico::Vec dir = PdPlayerAim(ctx, base, player);
+    const float surface = rico::Length(PulsarVec(ScorpAimPoint(ctx, base, eye, dir, PdGeminiChr(base, me))) - eye);
+    wanted = be::Wanted(b->at, eye, dir, surface, float(be::g_rules.range));
+  }
+  if (!BeetleOwn(ctx, base, *b, 0, back ? be::kBack : ahead ? be::kAhead : be::kHover, wanted, dt60)) return;
 
   // The laser's way, as they would see it run.
   be::g_preview = {};
@@ -21430,11 +21410,11 @@ void PdBeetleTick(PPCContext& ctx, uint8_t* base) {
 
   if (REXCVAR_GET(pd_temp_beetle_log)) {  // TEMP_BEETLE
     static float log60 = 0.0f;
-    if ((log60 += dt60) >= 30.0f) {
+    if ((log60 += dt60) >= 12.0f) {
       log60 = 0.0f;
       for (const auto& [owner, b] : be::g_beetles) {
-        REXLOG_INFO("[beetle] {}#{} state {} at ({:.0f} {:.0f} {:.0f}) speed {:.0f} hits {} target '{}' way {} trail {} of {:.0f}", owner, b.id, int(b.state), b.at.x, b.at.y, b.at.z,
-                    rico::Length(b.speed), b.hits, b.target, b.heading.way, b.trail.corners.size(), b.trail.Length(b.at));
+        REXLOG_INFO("[beetle] {}#{} state {} at ({:.0f} {:.0f} {:.0f}) speed {:.0f} hits {} target '{}' touches {} trail {} of {:.0f}", owner, b.id, int(b.state), b.at.x, b.at.y, b.at.z,
+                    rico::Length(b.speed), b.hits, b.target, b.touches, b.trail.corners.size(), b.trail.Length(b.at));
       }
     }
   }

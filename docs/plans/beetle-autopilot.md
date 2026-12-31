@@ -3,7 +3,7 @@
 **Status:** not run yet. **Weapon:** 0x3E, menu index 66, branch `beetle`. Plan and rules: [beetle.md](beetle.md).
 
 ## The weapon in short
-- **Trigger held:** a beetle flies ahead along the arena's axes; a view turned by 25 degrees turns it by a right angle at the next opening. Let go, it hovers. **Aim button held:** it winds back along the way it came and lands.
+- **Trigger held:** a beetle flies ahead and turns towards the crosshair, 200 degrees a second, but never comes nearer. Let go, it hovers. **Aim button held:** it winds back along the way it came and lands.
 - It shoots by itself at the nearest enemy that it sees within 600 units.
 - **Snapback (2nd function):** letting go of the trigger, or a tap, calls it home as a laser along the way it came. The laser goes through doors, crates and glass, and hurts each enemy on it once.
 - One beetle out a player. A pickup gives 2, 6 at most; none grow back. With none left, the gun is gone.
@@ -16,7 +16,7 @@
 | Laser | Snapback | past an enemy | hold 0.5 to 1.5 s, let go | 300 to 2000 |
 | Tap to call | Snapback | anywhere, one is out | tap | any |
 
-Awkward uses: changing function or weapon while it is out; pulling and pushing at once; walking away before calling it; flying it in circles, up a staircase, down a shaft, over an edge; changing `pd_beetle_grid` while it is out; dying while the laser runs; sending it straight into a wall or the floor.
+Awkward uses: changing function or weapon while it is out; pulling and pushing at once; walking away before calling it; flying it in circles, up a staircase, down a shaft, over an edge; dying while the laser runs; sending it straight into a wall or the floor.
 
 ## What to test
 | # | Priority | Situation | Why it could fail | What counts as wrong |

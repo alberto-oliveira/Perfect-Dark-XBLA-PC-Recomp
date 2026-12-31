@@ -325,7 +325,7 @@ python tools/freeplay/run.py --stress --seconds 300
   - `beetle-ways` (2 copies): in five arenas, 150 squared ways home between random places are worked out and logged.
   - `beetle-aim` (2 copies): the aim button with a beetle out and without one, held and as a switch (it
     writes the player's setting, and puts it back).
-  - `beetle-fly` (3 copies): round a corner by turning the view, wound back, home to an owner who has gone on, stopped by a door, a tap, up and down, off the grid; all three PCs agree on the places.
+  - `beetle-fly` (3 copies): round a corner by turning the view, wound back, home to an owner who has gone on, stopped by a door, a tap, up and down, a view swung to and fro; all three PCs agree on the places.
   - `beetle-rules` (3 copies): shot down, the next one, the last one lost to a rocket, a new gun, the host's settings.
   - `beetle-laser` (3 copies): back along the way it came: enemies on it, an owner who has gone on, past a teammate, against a Warden.
   - `beetle-ends` (3 copies): another gun in hand, the owner's death and the gun they drop, a disarm, a leaver.

@@ -571,9 +571,8 @@ inline const std::vector<Section>& Sections() {
        {
            {"pd_beetle_speed", "How fast the beetle flies out, units a second (a player runs about 480).", true, {"Speed out", 50, 10000, 50, ""}},
            {"pd_beetle_back_speed", "How fast it comes back, units a second.", true, {"Speed back", 50, 10000, 50, ""}},
-           {"pd_beetle_range", "The longest way out, units.", true, {"Longest way out", 200, 20000, 100, ""}},
-           {"pd_beetle_grid", "On: it turns by right angles, along the arena's axes. Off: it follows the view smoothly.", true, {"Turns by right angles"}},
-           {"pd_beetle_turn", "The view turned this far, degrees, turns the beetle to that side.", true, {"View turned by", 5, 60, 5, ""}},
+           {"pd_beetle_range", "The farthest it flies from its owner, units.", true, {"Farthest from its owner", 200, 20000, 100, ""}},
+           {"pd_beetle_turn_speed", "How fast it turns towards the sight, degrees a second. The Guided Salvo has 200.", true, {"Turns", 0, 2000, 20, ""}},
            {"pd_beetle_shot", "The damage of one of its shots (8 = full health).", true, {"Shot: damage", 0, 50, 0.05, ""}},
            {"pd_beetle_rate", "Its shots a second.", true, {"Shots a second", 0.1, 20, 0.1, ""}},
            {"pd_beetle_accuracy", "How many of its shots hit, %.", true, {"Shots that hit", 0, 100, 5, "%"}},

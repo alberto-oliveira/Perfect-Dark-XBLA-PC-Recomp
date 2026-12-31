@@ -1,5 +1,5 @@
-# Scenario "beetle-laser": 3 copies. The beetle flies up the corridor past both clients (z 650 and 850) and into the side corridor
-# at z 1099; the laser runs back along that way. (1) with the function on Snapback: letting go calls it; each client is hurt
+# Scenario "beetle-laser": 3 copies. The beetle flies up the corridor past both clients (z 650 and 850) and swings
+# into the side corridor at z 1099; the laser runs back along that way. (1) with the function on Snapback: letting go calls it; each client is hurt
 # once. (1b) from Hunt, by a tap, with the way shown before. (2) its owner has gone round a wall: the laser still ends where the
 # beetle left, and client 1 behind a wall is not hurt. (3) client 1 is a teammate: only client 2 is hurt, by shots and laser.
 # (4) client 2 raises a Warden's barrier towards it: nothing gets through.
@@ -21,7 +21,7 @@ wait 1200
 log beetle-laser: (1) let go
 look 0 0
 trig 0 255 1700
-wait 500
+wait 950
 look 330 0
 wait 3000
 log beetle-laser: (1b) a tap calls it
@@ -29,7 +29,7 @@ btn rb                    # Hunt: it hovers
 wait 1000
 look 0 0
 trig 0 255 1700
-wait 500
+wait 950
 look 330 0
 wait 1700
 look 0 0

@@ -1,6 +1,6 @@
 # The Beetle: a gun whose beetle you fly with your view
 
-**Status:** 2026-12-31, branch `beetle`: first hands-on done, its changes built and tested by script ("Round 1" at the end); waiting for the second one. "Beetle" is the working name. Research: `docs/research/beetle.md`.
+**Status:** 2026-12-31, branch `beetle`: two hands-ons done ("Round 1" and "Round 2" at the end). The model is final. Open: a new idea for Snapback. "Beetle" is the working name. Research: `docs/research/beetle.md`.
 
 ## Context
 You like steering the Scorpion's Guided Salvo with the mouse, and want that as a weapon of its own: a flying beetle that you move, and that shoots at enemies by itself. None of our weapons lets you choose where a gun hovers. The Drone picks its own place, and the Scorpion's missiles end where they land.
@@ -8,7 +8,7 @@ You like steering the Scorpion's Guided Salvo with the mouse, and want that as a
 **Your decisions**
 - Hold the trigger: it flies out, steered by your view. Hold the aim button: it comes back.
 - The 2nd function brings it home as a laser, in right-angle turns, through doors and objects.
-- Since round 1: it turns by right angles instead of flying to the crosshair, and comes back along the way it came.
+- Since round 1 it comes back along the way it came. Since round 2 it flies as the Guided Salvo does (round 1 tried right-angle turns).
 - Changing weapon brings it home without the laser.
 - Skedar look, palette left to me. Modelled as the Shrike was: version 1 goes into the game without a review first.
 - **Supply like mines or grenades:** you carry a number of beetles, and picking up the weapon again gives more. No ammo crates, and none grow back.
@@ -16,13 +16,13 @@ You like steering the Scorpion's Guided Salvo with the mouse, and want that as a
 ## How it plays
 | | 1st function: Hunt | 2nd function: Snapback |
 |---|---|---|
-| Trigger held | It flies ahead from where it is. Turn your view to a side, and it takes the next opening on that side | The same |
+| Trigger held | It flies ahead and turns towards your crosshair, as a Guided Salvo | The same |
 | Trigger let go | It hovers there and keeps shooting | It goes home as a laser |
 | A quick tap | Sends it out a short way; it hovers | One that is out comes home at once, as a laser |
 | Best at | Holding a corner or a doorway you can't see through | Cutting down everyone between it and you |
 
 **In both functions**
-- **Steering:** it flies along the arena's axes: four level ways, up and down. What counts is the direction of your view, not the point under the crosshair. Turned by 25 degrees it asks for a right-angle turn, which it takes at the next real opening (300 units deep: it flies past niches). Blocked with nowhere to turn yet, it goes along the wall if your view leans that way. Look up or down by 30 degrees and it climbs or sinks until the ceiling or the floor, then flies on. Before a wall it waits.
+- **Steering:** as a missile of the Scorpion's Guided Salvo. It always flies ahead and turns towards the point under your crosshair, 200 degrees a second. That point is never nearer than the beetle itself, so a near wall doesn't pull it back: it slides along walls, swings round pillars and corners, and stays on your line of sight. However far you turn, it keeps its distance; only the aim button brings it nearer.
 - **The aim button** winds it back along exactly the way it came. Let go and it hovers there. Wind it all the way and it lands on the gun; if you have moved on, it follows you home from there. It never sets off the laser.
 - With no beetle out, the aim button aims as usual.
 - It shoots by itself at the nearest enemy that it can see and that is close to it.
@@ -51,13 +51,13 @@ You like steering the Scorpion's Guided Salvo with the mouse, and want that as a
 | Setting | Start | Setting | Start |
 |---|---|---|---|
 | Speed out / back | 900 / 1100 units a second | Laser damage | 4 |
-| Longest way out | 4000 units | Laser warning | 0.3 s |
+| Farthest from you | 4000 units | Laser warning | 0.3 s |
 | Shot damage / shots a second | 0.45 / 3 | Laser speed | 5000 units a second |
 | Shots that hit | 75% | Laser's reach to the sides | 45 units |
 | It shoots within | 600 units | Wait before the next launch | 0.8 s |
 | Hits to destroy it | 3 | Beetles in a pickup | 2 |
 | Path shown to you | on | Most you can carry | 6 |
-| Turns by right angles | on (off: it follows the view smoothly, 200 degrees a second) | View turned by | 25 degrees |
+| Turns | 200 degrees a second | | |
 
 ## The skeleton and the placeholder
 **The Mauler's body** on the DY357's rules, as in our last guns. It is Skedar, held in one hand, and none of our weapons use it. Three of its joints are free for our code to move. The Mauler's own model is the placeholder in the hand; the flying beetle starts as a plain box.
@@ -185,3 +185,10 @@ Scripted runs, muted, which I start and close myself: `"tools\Build and Test.bat
 | A more grid-like movement in both functions | Yes, for flying, winding back and the laser. A switch in F8 ("Turns by right angles") makes it follow the view smoothly, to compare |
 
 **Also changed:** simulants' beetles fly the squared way to their target, and their laser runs back along it. A beetle that comes home because its owner changed weapon still takes the shortest way, squared.
+
+## Round 2 (2026-12-31)
+| You said | What was done |
+|---|---|
+| The model is perfect | Version 2 is final |
+| The movement feels off, not like the Scorpion's missiles | The grid is gone. The beetle uses the Guided Salvo's steering: the same turning speed, always flying, towards the point under the crosshair. One difference: that point is never nearer than the beetle |
+| Snapback doesn't feel good and needs a new idea | Not changed yet |

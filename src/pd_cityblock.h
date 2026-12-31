@@ -145,14 +145,9 @@ struct Trail {
 
   bool Empty() const { return corners.empty(); }
   void Start(Vec at) { corners = {at}, since.clear(); }
-  // It turns here.
-  void Turn(Vec at) {
-    if (corners.empty() || ricochet::Length(at - corners.back()) > 1.0f) corners.push_back(at);
-    since.clear();
-  }
   // It has come to `at`. A corner is made where the way has bent by more than kBend.
   void Go(Vec at) {
-    constexpr float kEvery = 15.0f, kBend = 12.0f, kSame = 14.0f;
+    constexpr float kEvery = 15.0f, kBend = 12.0f, kSame = 14.0f, kMeets = 45.0f, kLoop = 250.0f;
     if (corners.empty()) return Start(at);
     // Back along the piece before: that piece gets shorter again, instead of a second one on top of it.
     while (corners.size() >= 2 && ricochet::Length(at - corners.back()) > 1.0f) {
@@ -161,6 +156,19 @@ struct Trail {
       if (along < 0.0f || along > length - 1.0f || ricochet::Length(from + way * (along / std::max(length, 1.0f)) - at) > kSame) break;
       corners.pop_back();
       since.clear();
+    }
+    // Back at a place where it has been: the loop since then is dropped.
+    float loop = ricochet::Length(at - corners.back());
+    for (size_t i = corners.size() - 1; i-- > 0;) {
+      const Vec from = corners[i], way = corners[i + 1] - from;
+      const float length2 = ricochet::Dot(way, way), t = length2 > 0.0f ? std::clamp(ricochet::Dot(at - from, way) / length2, 0.0f, 1.0f) : 0.0f;
+      loop += std::sqrt(length2);
+      if (loop - std::sqrt(length2) * t < kLoop || ricochet::Length(from + way * t - at) > kMeets) continue;
+      const Vec meets = from + way * t;
+      corners.resize(i + 1);
+      if (ricochet::Length(meets - from) > 1.0f) corners.push_back(meets);
+      since.clear();
+      break;
     }
     if (since.empty() || ricochet::Length(at - since.back()) >= kEvery) since.push_back(at);
     const Vec from = corners.back(), way = at - from;

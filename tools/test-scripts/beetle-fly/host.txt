@@ -1,8 +1,9 @@
-# Scenario "beetle-fly" (src/main.cpp BeetleFly): 3 copies, Felicity's main corridor (z 165 to 1654; another one leaves it to +x at
-# z 1099). The `[beetle] ... at` lines of all three logs must agree. (1) the view turned by 30 degrees while it flies: it
-# passes two niches (z 629 and 1036) and turns into the side corridor. (1b) turned only when it stands at the end wall. (2) the aim button winds it back round the corner; let go, it hovers; again, it lands.
+# Scenario "beetle-fly" (src/main.cpp BeetleFly): 3 copies, Felicity's main corridor (z 165 to 2200; others leave it to +x at
+# z 1099 and at its end). The `[beetle] ... at` lines of all three logs must agree. (1) the view turned by 30 degrees while it
+# flies: it goes round the corner in an arc and stays near the line of sight. (1b) turned only when it stands at the end wall.
+# (1c) turned by 90 degrees: it stays at its distance. (2) the aim button winds it back; let go, it hovers; again, it lands.
 # (3) its owner has gone elsewhere: from where it left it follows them home. (4) a closed door stops it. (5) a tap; up and down.
-# (6) off the grid: it follows the view smoothly.
+# (6) the view swung to and fro: loops in its way are dropped.
 cvar pd_temp_beetle_log true
 waitplayers {players} 120
 waitsignal ready {clients} 120
@@ -38,6 +39,14 @@ wait 1300
 shot fly-end-wall
 trig 255 0 3500
 wait 3600
+log beetle-fly: (1c) by 90 degrees
+look 0 0
+trig 0 255 2600
+wait 900
+look 270 0
+wait 1900
+trig 255 0 3500
+wait 3600
 log beetle-fly: (3) back to an owner who has gone on
 look 0 0
 trig 0 255 900
@@ -68,20 +77,23 @@ wait 900
 look 0 0
 trig 255 0 1200
 wait 1500
-log beetle-fly: (6) off the grid
-cvar pd_beetle_grid false
-wait 500
+log beetle-fly: (6) to and fro
 look 0 0
-trig 0 255 2000
-wait 900
-look 330 0
-wait 400
-look 285 0
-wait 1100
+trig 0 255 4500
+wait 700
+look 340 0
+wait 600
+look 20 0
+wait 600
+look 340 10
+wait 600
+look 20 -10
+wait 600
+look 0 0
+wait 1500
 shot fly-free
-trig 255 0 2500
-wait 2800
-cvar pd_beetle_grid true
+trig 255 0 4000
+wait 4200
 signal done
 wait 500
 log beetle-fly: END

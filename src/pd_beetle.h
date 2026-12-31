@@ -1,8 +1,9 @@
 // Perfect Dark XBLA PC Recomp - the Beetle, the gun that sends out a flying beetle, custom weapon 0x3E.
 //
-// The beetle turns when its owner turns their view, and shoots by itself at enemies near it. One is out at a time.
-//   - The trigger held: it flies ahead, from where it is and along the arena's axes. A view turned by more than `turn` degrees
-//     to a side turns it by a right angle to that side, at the next opening (Heading below, and main.cpp BeetleSteer). So it goes round corners.
+// The beetle is flown with the view, and shoots by itself at enemies near it. One is out at a time.
+//   - The trigger held: it flies as a missile of the Guided Salvo does (pd_scorpion.h): always ahead, turning towards the point
+//     under the sight. But that point is never nearer than the beetle itself (Goal below), so a wall in front of it doesn't
+//     pull it back: it slides along walls and goes round corners, and stays on its owner's line of sight.
 //     Let go: it hovers.
 //   - The aim button held, while it is out: it goes back along exactly the way it came; at its start it lands on the gun.
 //   - 1st function, Hunt: letting go of the trigger leaves it hovering.
@@ -59,9 +60,8 @@ inline const char* const kSnapbackName = "Snapback";
 struct Rules {
   int speed = 900;            // units a second (a player runs about 480)
   int back_speed = 1100;
-  int range = 4000;           // the longest way out
-  bool grid = true;           // it turns by right angles; false: it follows the view smoothly
-  int turn = 25;              // the view turned this far, degrees, turns it
+  int range = 4000;           // the farthest from its owner
+  int turn = 200;             // how fast it turns, degrees a second (as a missile of the Guided Salvo)
   float shot = 0.45f;         // one shot's damage
   float rate = 3.0f;          // shots a second
   int accuracy = 75;          // % that hit
@@ -80,11 +80,11 @@ struct Rules {
 // Every value in turn, with how many parts of one the message keeps (as pd_psg.h EachValue).
 template <typename R, typename F>
 inline void EachValue(R& r, F f) {
-  f(r.speed, 1), f(r.back_speed, 1), f(r.range, 1), f(r.grid, 1), f(r.turn, 1), f(r.shot, 100), f(r.rate, 100), f(r.accuracy, 1), f(r.reach, 1), f(r.hits, 1);
+  f(r.speed, 1), f(r.back_speed, 1), f(r.range, 1), f(r.turn, 1), f(r.shot, 100), f(r.rate, 100), f(r.accuracy, 1), f(r.reach, 1), f(r.hits, 1);
   f(r.laser, 100), f(r.warning, 100), f(r.laser_speed, 1), f(r.laser_reach, 1), f(r.wait, 100), f(r.pickup, 1), f(r.most, 1), f(r.path, 1);
 }
 constexpr uint32_t kBlobKey = 0x42454554;  // "BEET"
-constexpr uint8_t kBlobVersion = 2;
+constexpr uint8_t kBlobVersion = 3;
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
   std::vector<uint8_t> blob{kBlobVersion};
   EachValue(r, [&](const auto& v, int parts) {
@@ -180,60 +180,31 @@ inline bool TakeAim(Aim& a, bool aims, bool toggles, bool out) {
 }
 
 // ---- Steering --------------------------------------------------------------------------------------------------------
-// Only the direction of the view counts, not the point under the sight: the beetle flies that way from where it is.
-//
-// On the grid it has six ways to go: four level ones (0 = +z, 1 = +x, 2 = -z, 3 = -x), up and down. Nobody has to look exactly
-// along one: a view that turns by more than `turn` degrees off the way takes the next one to that side, and the beetle keeps that
-// one until the view is back again, or has come round to the new way and leaves it by as much.
-constexpr int kUp = 4, kDown = 5;
-inline Vec WayOf(int way) {
-  constexpr Vec kWays[6] = {{0, 0, 1}, {1, 0, 0}, {0, 0, -1}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}};
-  return kWays[way];
+constexpr float kLead = 400.0f;       // it is led this far ahead of it along the line of sight
+constexpr float kTouchTurns = 4.0f;   // along a wall it turns this many times as fast: there it has no arc to fly
+// The direction it wants to fly in. `surface`: how far off the point under the sight is.
+inline Vec Wanted(Vec at, Vec eye, Vec dir, float surface, float range) {
+  const Vec out = at - eye;
+  const float far_off = ricochet::Length(out);
+  Vec want = eye + dir * std::min(std::max(surface, far_off + kLead), range) - at;
+  // However far the view turns, it doesn't come nearer: it flies round its owner instead. (For that there is the aim button.)
+  if (far_off > 1.0f) want = want - out * (std::min(0.0f, ricochet::Dot(want, out)) / (far_off * far_off));
+  const float length = ricochet::Length(want);
+  return length > 20.0f ? want * (1.0f / length) : Vec{};
 }
-struct Heading {
-  int way = -1;            // the way it flies (-1: not known yet)
-  int level = 0;           // the level way that the view asks for,
-  float least = 0.0f, most = 0.0f;  // and between which angles from it, degrees, the view may be without asking for the next one
-  bool steep = false;      // the view asks for up or down
-  Vec free{};              // the direction it flies
-};
-constexpr float kFreeTurn = 200.0f;  // off the grid it turns this fast, degrees a second (as a Guided Salvo)
-// The view's angle from its level way, degrees: more = towards the next number.
-inline float Off(const Heading& h, Vec dir) { return std::remainder(std::atan2(dir.x, dir.z) * 57.29578f - 90.0f * float(h.level), 360.0f); }
-// The next level way to one side (1 or -1).
-inline void Side(Heading& h, int side, float turn) {
-  constexpr float kBackBy = 10.0f;  // the view has to come back this much further than it went
-  h.level = (h.level + side + 4) % 4;
-  if (side > 0) h.least = h.most - 90.0f - kBackBy, h.most = turn;
-  else h.most = h.least + 90.0f + kBackBy, h.least = -turn;
-}
-// The way that a view along `dir` asks for.
-inline int Ask(Heading& h, Vec dir, float turn) {
-  const float pitch = std::asin(std::clamp(dir.y, -1.0f, 1.0f)) * 57.29578f;
-  if (h.way < 0) {  // it starts: the nearest way
-    h.level = (int(std::lround(std::atan2(dir.x, dir.z) * 57.29578f / 90.0f)) + 4) % 4;
-    const float off = Off(h, dir);
-    h.least = std::min(off, 0.0f) - turn;
-    h.most = std::max(off, 0.0f) + turn;
-  }
-  for (int i = 0; i < 4; ++i) {
-    const float off = Off(h, dir);
-    if (off > h.most) Side(h, 1, turn);
-    else if (off < h.least) Side(h, -1, turn);
-    else break;
-  }
-  if (std::abs(Off(h, dir)) < turn * 0.6f) h.least = -turn, h.most = turn;
-  h.steep = std::abs(pitch) > turn + (h.steep ? 0.0f : 5.0f);
-  return !h.steep ? h.level : pitch > 0.0f ? kUp : kDown;
+// `from`, turned towards `to` by `most` radians at most (both of length 1).
+inline Vec Turned(Vec from, Vec to, float most) {
+  const float angle = std::acos(std::clamp(ricochet::Dot(from, to), -1.0f, 1.0f));
+  if (angle <= most) return to;
+  Vec across = to - from * ricochet::Dot(to, from);
+  float length = ricochet::Length(across);
+  if (length < 0.001f) across = {from.z, 0.0f, -from.x}, length = std::max(0.001f, ricochet::Length(across));  // right behind it: to the side
+  return from * std::cos(most) + across * (std::sin(most) / length);
 }
 
 // ---- The beetles (every PC has all of them: one a fighter) ------------------------------------------------------------
 constexpr float kBody = 16.0f;       // it keeps this far off a wall
 constexpr float kTarget = 24.0f;     // a shot this near to its middle hits it
-constexpr float kOpening = 300.0f;   // flying past, it turns to a side when this much is free there (less is a niche),
-constexpr float kNook = 80.0f;       // when its own way has ended, when this much is,
-constexpr float kHalfWide = 24.0f;   // an opening is as wide as this to both sides of the beetle
-constexpr float kBetween = 20.0f;    // a view so many degrees off its way lies between two ways
 constexpr float kOverFloor = 70.0f;  // it stays this high over the floor
 constexpr float kLands = 110.0f;     // that near to its owner's chest it is home
 constexpr float kLinked = 300.0f;    // the laser runs on to the gun if that is this near to where the beetle left,
@@ -267,9 +238,12 @@ struct Beetle {
   float length = 0.0f, run = 0.0f, was_run = 0.0f;  // how long the path is, and how far the beam has come
   // Only on the PC that flies it:
   cityblock::Trail trail;        // the way it came
-  Heading heading;
+  Vec heading{};                 // the direction it flies in (none: it hovered)
   float pace = 0.0f;             // how fast it flies
-  bool stopped = false;          // something is in its way
+  bool stopped = false;          // something is in its way,
+  bool touches = false;          // or beside it
+  Vec outwards{};                // round something on a wall it flies this way first,
+  float round = 0.0f;            // for this far
   std::set<std::string> cut;     // whom the laser has hit
   float seen60 = 0.0f, next60 = 0.0f, send60 = 0.0f;
   std::vector<Vec> route;        // the way it takes by itself: home, or a simulant's to its target
