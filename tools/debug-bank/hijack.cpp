@@ -4,7 +4,7 @@
 // Removed in: the cleanup commit that added this file; last in place in 8a96551. The development scenarios that used it
 // are in hijack-scenarios/ (hijack-base, without its joint log, and hijack-handson stay in tools/test-scripts).
 // Put back and removed again on branch rogue-spiders (from f13c60d and 1a28204, with argos.cpp's), for the scenarios
-// hijack-spiders, -teams, -ends, -leave and -race: the state now has spiders, beams and teams, and the look takes
+// hijack-spiders, -teams, -ends, -leave, -race, -guns and -rest: the state now has spiders, beams and teams, and the look takes
 // `spider` and `mine@Zqclient` (only that player's).
 //
 // What for (set with `cvar` by the test scripts):

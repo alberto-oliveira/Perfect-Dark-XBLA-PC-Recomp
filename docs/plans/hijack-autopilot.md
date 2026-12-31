@@ -20,13 +20,13 @@ hovering guns, though: the autopilot turns well, but seldom holds the beam on a 
 | 1 | Two thieves | passed when the weapon was built (`hijack-snatch`) |
 | 2 | Someone leaves | **2 bugs fixed:** a leaver's turned sentry, hovering gun, spiders, orbs, gas mines and emitters stayed on the others. Now gone after 4 s (`hijack-leave`) |
 | 3 | The match ends | nothing left over in the next one, also with 300 s |
-| 4 | A new sentry after one was turned | not reached: the script's second Laptop was never turned |
+| 4 | A new sentry after one was turned | passed: the turned one goes on every PC at once, the new one works for the victim and can be turned too (`hijack-rest`) |
 | 5 | A mine on a door | passed (`hijack-race`) |
 | 6 | The gun changes as it is taken | six tries: taken or kept, never both. **1 bug fixed:** the victim's next gun was blocked for 1.5 s |
-| 7 | The Warden's barrier | stops Turn and the hovering gun's shots. **1 bug fixed:** it had to face the thief instead of the gun (`hijack-ends`) |
+| 7 | The Warden's barrier | nothing is snatched from whoever holds it, and raising it in the middle of a pull breaks the pull (`hijack-rest`). Stops Turn and the hovering gun's shots. **1 bug fixed:** it had to face the thief instead of the gun (`hijack-ends`) |
 | 8 | Very late messages | owners of mines differed for up to 10 s, once; nothing stayed different |
 | | The thief dies while pulling, or holding a catch | gone on every PC (`hijack-ends`) |
-| | Teammates | their mines and guns can't be taken, a hovering gun leaves them alone (`hijack-teams`) |
+| | Teammates | their mines, guns and spiders can't be taken, a hovering gun leaves them alone (`hijack-teams`, `hijack-rest`) |
 | | Spiders | turned, snatched, launched, over the limit (`hijack-spiders`) |
 
 | Stress | Result |
@@ -41,7 +41,7 @@ hovering guns, though: the autopilot turns well, but seldom holds the beam on a 
 - A mine can have another owner on one PC: whoever shoots it owns it there. That is the original game's own rule (`obj_damage`), and only decides who gets the kill.
 - Twice that day the graphics driver was reset by Windows and every open copy crashed at the same moment (`TODO.md`).
 
-**Not tested:** a fourth player, ten minutes in a row, a teammate's spider, number 4 above, the barrier against Snatch.
+**Not tested:** a fourth player, ten minutes in a row.
 
 ## The weapon in short
 - **Turn** (1st function, 1 cell): a shot at an enemy's device makes it the shooter's: Timed, Proximity, Remote and Swap Mines (all become a Proximity Mine that goes off for anyone), Laptop sentry, Drone, Pulsar orb, Thunder Fence emitter, gas mine. At an enemy, the gun in their hands is faulty for 30 seconds: about every 3 seconds it jams or fires by itself for 1 second.

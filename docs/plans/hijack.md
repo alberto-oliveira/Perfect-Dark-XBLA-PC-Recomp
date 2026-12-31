@@ -28,7 +28,7 @@ Research: `docs/research/hijack.md`.
 
 **Rules**
 - Teammates and their devices are never affected. Your own device can be snatched, to move it.
-- Walls, glass and a raised Warden barrier stop both functions.
+- Walls and glass stop both functions. A raised Warden barrier protects its holder's gun, not a device behind it.
 - A pull takes 0.5 s for a device and 1 s for a gun. Losing sight of the target, going out of range, or the victim changing weapon starts it again.
 - The game keeps one place a player for a Laptop sentry **or** a Drone. Launching either replaces the one you have out.
   A turned one stays in its first owner's place: when they put out another, the turned one goes.

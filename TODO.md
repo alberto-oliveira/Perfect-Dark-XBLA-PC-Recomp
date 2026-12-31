@@ -69,7 +69,6 @@ The notes of these weapons say that teammates were never tried. By script, 3 cop
 
 **CI Rogue**
 - [ ] By hand: a turned spider's blue light, and how it feels to turn or snatch one
-- [ ] By script: a sentry turned, then its victim puts up another; the Warden's barrier against Snatch; a teammate's spider
 
 **Toxious N5**
 - [ ] The Drone's shots light the gas (in the code; it didn't fire in the test)
