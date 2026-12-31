@@ -328,6 +328,7 @@ python tools/freeplay/run.py --stress --seconds 300
   - `beetle-fly` (3 copies): round a corner by turning the view, wound back, home to an owner who has gone on, stopped by a door, a tap, up and down, a view swung to and fro; all three PCs agree on the places.
   - `beetle-rules` (3 copies): shot down, the next one, the last one lost to a rocket, a new gun, the host's settings.
   - `beetle-eyes` (3 copies): the view through the beetle: in and out, its lasers round a corner, a teammate, a Warden, shot down, death.
+  - `beetle-eyes-look` (3 copies): pictures of that view, of the lasers and of the shots, from inside and from right beside the beetle.
   - `beetle-ends` (3 copies): another gun in hand, the owner's death and the gun they drop, a disarm, a leaver.
   - `beetle-sims` (2 copies, 2 simulants): simulants with it, and hit by it.
   - `beetle-look` (2 copies): pictures of the model in the hand, on the floor and in the air.

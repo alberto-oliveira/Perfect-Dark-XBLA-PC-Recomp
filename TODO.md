@@ -31,7 +31,6 @@ The details stay in the linked docs; this file only says what is left. Claude do
 - [ ] Swap Mine: a mine that stuck on the thrower's PC fell on past the wall on the two others (free play 20261230-203440, match 4, 20:41:17, no lag; seen once)
 - [ ] A player who leaves the match while dead isn't noticed by `PdHasLeft` (`src/main.cpp`): their orbs, spiders and turned devices stay
 - [ ] The graphics driver stopped and was reset by Windows twice on 2026-12-30 (15:48 and 21:27, `nvlddmkm` 153 and `Display` 4101 in the event log). Every open copy, of both checkouts, crashed at that moment (`guest lr 8226280C`). Unknown: whether the game causes it or five copies and Blender on one card are too much
-- [ ] Stage looks (F9) on Enhanced: guns and objects stay bright in dark places, as in Felicity's ducts; on Classic they darken as they should (same spot compared, 2026-12-31). `PdAtmoObjects` in `src/main.cpp` puts the look's light shade in place of the game's dark one. Until fixed: Classic
 - [ ] Crates of weapons without ammo are drawn but can't be taken
 - [ ] A joined PC's Weapons menu shows its own slots, not the host's
 - [ ] Drone: deployed with your nose against a wall, it has no room ahead and fills the view for a moment (seen in `drone-replace`)

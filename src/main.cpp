@@ -20499,12 +20499,13 @@ REXCVAR_DEFINE_INT32(pd_beetle_back_speed, 1100, "PerfectDark", "Beetle: how fas
 REXCVAR_DEFINE_INT32(pd_beetle_range, 4000, "PerfectDark", "Beetle: the farthest it flies from its owner, units");
 REXCVAR_DEFINE_INT32(pd_beetle_turn_speed, 200, "PerfectDark", "Beetle: how fast it turns towards the sight, degrees a second");
 REXCVAR_DEFINE_DOUBLE(pd_beetle_shot, 0.45, "PerfectDark", "Beetle: the damage of one of its shots (8 = full health)");
-REXCVAR_DEFINE_DOUBLE(pd_beetle_rate, 3.0, "PerfectDark", "Beetle: its shots a second");
+REXCVAR_DEFINE_DOUBLE(pd_beetle_rate, 1.5, "PerfectDark", "Beetle: its shots a second");
 REXCVAR_DEFINE_INT32(pd_beetle_accuracy, 75, "PerfectDark", "Beetle: how many of its shots hit, %");
 REXCVAR_DEFINE_INT32(pd_beetle_reach, 600, "PerfectDark", "Beetle: it shoots at enemies this near to it, units");
 REXCVAR_DEFINE_INT32(pd_beetle_hits, 3, "PerfectDark", "Beetle: how many shots destroy it");
 REXCVAR_DEFINE_DOUBLE(pd_beetle_eyes_shot, 1.0, "PerfectDark", "Beetle Eyes: the damage of a laser that its owner shoots (8 = full health)");
-REXCVAR_DEFINE_DOUBLE(pd_beetle_eyes_rate, 4.0, "PerfectDark", "Beetle Eyes: those lasers a second");
+REXCVAR_DEFINE_DOUBLE(pd_beetle_eyes_rate, 2.0, "PerfectDark", "Beetle Eyes: those lasers a second");
+REXCVAR_DEFINE_DOUBLE(pd_beetle_eyes_wait, 0.6, "PerfectDark", "Beetle Eyes: it hovers for this long before its owner looks through it, seconds");
 REXCVAR_DEFINE_BOOL(pd_beetle_eyes_lines, true, "PerfectDark", "Beetle Eyes: the view has the lines of the Slayer's");
 REXCVAR_DEFINE_DOUBLE(pd_beetle_wait, 0.8, "PerfectDark", "Beetle: the time from one that is home or lost to the next, seconds");
 REXCVAR_DEFINE_INT32(pd_beetle_pickup, 2, "PerfectDark", "Beetle: how many a pickup gives");
@@ -20512,6 +20513,7 @@ REXCVAR_DEFINE_INT32(pd_beetle_most, 6, "PerfectDark", "Beetle: the most a playe
 REXCVAR_DEFINE_BOOL(pd_temp_beetle_log, false, "PerfectDark", "TEMP_BEETLE: log every message and where every beetle is");
 REXCVAR_DEFINE_INT32(pd_temp_beetle_ways, 0, "PerfectDark", "TEMP_BEETLE: work out this many ways between random places, one a frame");
 REXCVAR_DEFINE_STRING(pd_temp_beetle_look, "off", "PerfectDark", "TEMP_BEETLE: this PC's player looks at beetle@name, foe@name or x,y,z (off: at nothing)");
+REXCVAR_DEFINE_STRING(pd_temp_beetle_head, "", "PerfectDark", "TEMP_BEETLE: where the camera is behind the beetle's head, and the head's size: up,ahead,size");
 REXCVAR_DEFINE_BOOL(pd_temp_beetle_tough, false, "PerfectDark", "TEMP_BEETLE: this PC's player gets their health back at once");
 
 namespace {
@@ -20533,14 +20535,15 @@ pd::beetle::Rules PdBeetleOwnRules() {
   r.hits = std::clamp(REXCVAR_GET(pd_beetle_hits), 1, 100);
   r.laser = number(REXCVAR_GET(pd_beetle_eyes_shot), 0.0, 500.0);
   r.laser_rate = number(REXCVAR_GET(pd_beetle_eyes_rate), 0.1, 20.0);
+  r.eyes_wait = number(REXCVAR_GET(pd_beetle_eyes_wait), 0.0, 10.0);
   r.wait = number(REXCVAR_GET(pd_beetle_wait), 0.0, 30.0);
   r.pickup = std::clamp(REXCVAR_GET(pd_beetle_pickup), 1, 99);
   r.most = std::clamp(REXCVAR_GET(pd_beetle_most), 1, 99);
   return r;
 }
 void PdBeetleLogRules(const char* who, const pd::beetle::Rules& r) {
-  REXLOG_INFO("[beetle] {}: speed {} / {}, range {}, turns {} degrees a second; shot {:.2f}, {:.1f} a second, {}% hit within {}; {} hits destroy it; through its eyes {:.2f}, {:.1f} a second; "
-              "wait {:.2f} s; {} in a pickup, {} at most", who, r.speed, r.back_speed, r.range, r.turn, r.shot, r.rate, r.accuracy, r.reach, r.hits, r.laser, r.laser_rate,
+  REXLOG_INFO("[beetle] {}: speed {} / {}, range {}, turns {} degrees a second; shot {:.2f}, {:.1f} a second, {}% hit within {}; {} hits destroy it; through its eyes {:.2f}, {:.1f} a second, after {:.1f} s; "
+              "wait {:.2f} s; {} in a pickup, {} at most", who, r.speed, r.back_speed, r.range, r.turn, r.shot, r.rate, r.accuracy, r.reach, r.hits, r.laser, r.laser_rate, r.eyes_wait,
               r.wait, r.pickup, r.most);
 }
 
@@ -21021,6 +21024,24 @@ void BeetleSpent(const uint8_t* base, const std::string& owner) {
   else if (const auto it = be::g_bot_counts.find(owner); it != be::g_bot_counts.end()) it->second = std::max(0, it->second - 1);
 }
 
+// How a beetle in the air lies: it hangs with its tail a little down, and bobs.
+ArgosPlace BeetleBody(rico::Vec at, rico::Vec faces, float clock) {
+  namespace sh = pd::shredder;
+  constexpr float kSize = pd::beetle::kWorldSize, kHangs = 14.0f / 57.29578f;
+  rico::Vec ahead = sh::Unit(faces);
+  ahead = sh::Unit({ahead.x, std::clamp(ahead.y, -0.6f, 0.6f), ahead.z});
+  const rico::Vec left = sh::Unit(sh::Cross({0.0f, 1.0f, 0.0f}, ahead)), up = sh::Cross(ahead, left);
+  const rico::Vec z = ahead * std::cos(kHangs) + up * std::sin(kHangs), y = up * std::cos(kHangs) - ahead * std::sin(kHangs);
+  return {at + up * (1.6f * std::sin(clock * 0.13f)), left * kSize, y * kSize, z * kSize};
+}
+float BeetleClock(const pd::beetle::Beetle& b) { return pd::dart::g_clock60 + float(b.id) * 9.0f; }  // (they don't all beat at once)
+// One of its eyes in the world, 0 = the left one.
+rico::Vec BeetleEye(const ArgosPlace& body, int eye) {
+  const rico::Vec at = pd::beetle::kEye;
+  return body({eye ? -at.x : at.x, at.y, at.z});
+}
+rico::Vec BeetleEye(const pd::beetle::Beetle& b, int eye) { return BeetleEye(BeetleBody(b.at + b.shown, b.faces, BeetleClock(b)), eye); }
+
 // One message, on every PC (the sender handles its own too).
 void BeetleHandle(PPCContext& ctx, uint8_t* base, const pd::beetle::Message& m) {
   namespace be = pd::beetle;
@@ -21070,7 +21091,9 @@ void BeetleHandle(PPCContext& ctx, uint8_t* base, const pd::beetle::Message& m) 
     b->shot60 = 0.0f;
     b->target = m.who;
     rico::Vec to = PulsarVec(chest);
-    const rico::Vec from = b->at + b->shown, way = pd::shredder::Unit(to - from);
+    const int eye = std::exchange(b->eye, b->eye ^ 1);  // its eyes take turns
+    b->flare60[eye] = 0.0f;
+    const rico::Vec from = BeetleEye(*b, eye), way = pd::shredder::Unit(to - from);
     if (m.value) {  // a miss: it passes beside them, on the same side on every PC, and flies on a little
       rico::Vec u, v;
       pd::shredder::Across(way, &u, &v);
@@ -21087,7 +21110,8 @@ void BeetleHandle(PPCContext& ctx, uint8_t* base, const pd::beetle::Message& m) 
     PdPlaySoundAt(ctx, base, be::kSoundBreak, PulsarGuest(b->at));
     if (PdGeminiRuns(base, m.owner) && b->hits >= be::g_rules.hits) BeetleTell(ctx, base, be::kBreaks, *b, m.who);
   } else if (m.kind == be::kLasers) {
-    if (be::g_beams.size() < 64) be::g_beams.push_back({m.at, m.speed, 0.0f});
+    if (be::g_beams.size() < 64) be::g_beams.push_back({m.owner, {BeetleEye(*b, 0), BeetleEye(*b, 1)}, m.speed, 0.0f});
+    b->flare60[0] = b->flare60[1] = 0.0f;
     BeetleSpark(m.speed, m.who.empty() ? 12.0f : 24.0f);
     PdPlaySoundAt(ctx, base, PdDroneLaserSound(base, 0), PulsarGuest(m.at));
     if (!m.who.empty()) hurt(be::g_rules.laser, PulsarGuest(m.at));
@@ -21189,8 +21213,7 @@ void BeetleLaser(PPCContext& ctx, uint8_t* base, const pd::beetle::Beetle& b, ri
     if (away < best) best = away, m.who = who;
   }
   if (!m.who.empty() && !SimsEnemies(ctx, base, ctx.r1.u32 - 0x400, PdGeminiChr(base, b.owner), PdGeminiChr(base, m.who))) m.who.clear();
-  const rico::Vec side = pd::shredder::Unit(pd::shredder::Cross({0.0f, 1.0f, 0.0f}, dir)), up = pd::shredder::Cross(dir, side);
-  m.at = b.at + up * be::kJaw.y + dir * std::min(be::kJaw.z, rico::Length(PulsarVec(end) - b.at) * 0.5f);
+  m.at = b.at;
   m.speed = PulsarVec(end);
   PdPulsarNoteShot(base, 0, PulsarGuest(b.at), end);  // orbs, spiders and other beetles in its way,
   PdGasNoteShot(base, 0, PulsarGuest(b.at), end, false);  // and gas
@@ -21216,10 +21239,12 @@ void BeetlePlayer(PPCContext& ctx, uint8_t* base, float dt60) {
 
   if (b->state != be::kReturns && !holds) be::Enter(*b, be::kReturns);
   const bool young = b->age60 < be::kLeast60;  // a tap sends it out a little way
+  // The view goes in once it has hovered for a while: whoever only stops it for a moment can fly on.
+  be::g_hovers60 = b->state == be::kFlies && !young && !t.forward && !be::g_aim.back ? be::g_hovers60 + dt60 : 0.0f;
   if (b->state == be::kWatches) {
     if (be::g_aim.back) be::Enter(*b, be::kReturns);  // the aim button sends it home
     else if (!eyes || !alive) be::Enter(*b, be::kFlies);
-  } else if (b->state == be::kFlies && eyes && alive && !young && !t.forward && !be::g_aim.back) {
+  } else if (b->state == be::kFlies && eyes && alive && be::g_hovers60 >= be::g_rules.eyes_wait * 60.0f) {
     BeetleLookThrough(ctx, base, player, *b);
   }
   if (b->state != be::kWatches) BeetleLookAway(base, player, alive);
@@ -21358,7 +21383,7 @@ void PdBeetleTick(PPCContext& ctx, uint8_t* base) {
 
   // What every PC does with every beetle.
   for (auto& [owner, b] : be::g_beetles) {
-    b.age60 += dt60, b.state60 += dt60, b.heard60 += dt60, b.hurt60 += dt60, b.shot60 += dt60;
+    b.age60 += dt60, b.state60 += dt60, b.heard60 += dt60, b.hurt60 += dt60, b.shot60 += dt60, b.flare60[0] += dt60, b.flare60[1] += dt60;
     b.shown = b.shown * std::pow(0.84f, dt60);
     if (!PdGeminiRuns(base, owner) && b.heard60 < be::kSilence60) b.at = b.at + b.speed * (dt60 / 60.0f);  // on its way until the next news
     // It looks where it flies, or at whom it shoots.
@@ -21500,17 +21525,8 @@ void BeetlePoseGun(uint8_t* base, uint32_t player) {
 }
 
 // A beetle in the air: its body, its open wing cases, and its wings, a blur of light.
-void BeetleDrawFlying(rico::Vec at, rico::Vec faces, float phase, rico::Vec camera, std::vector<ShredQuad>& metal, std::vector<ShredQuad>& wings, std::vector<ShredQuad>& eyes) {
+void BeetleDrawFlying(const ArgosPlace& body, float clock, rico::Vec camera, std::vector<ShredQuad>& metal, std::vector<ShredQuad>& wings) {
   namespace be = pd::beetle;
-  namespace sh = pd::shredder;
-  const float clock = pd::dart::g_clock60 + phase, size = be::kWorldSize;
-  rico::Vec ahead = sh::Unit(faces);
-  ahead = sh::Unit({ahead.x, std::clamp(ahead.y, -0.6f, 0.6f), ahead.z});
-  const rico::Vec left = sh::Unit(sh::Cross({0.0f, 1.0f, 0.0f}, ahead)), up = sh::Cross(ahead, left);
-  // It hangs with its tail a little down, and bobs.
-  constexpr float kHangs = 14.0f / 57.29578f;
-  const rico::Vec z = ahead * std::cos(kHangs) + up * std::sin(kHangs), y = up * std::cos(kHangs) - ahead * std::sin(kHangs);
-  const ArgosPlace body{at + up * (1.6f * std::sin(clock * 0.13f)), left * size, y * size, z * size};
   ArgosPart(be::kBodyMesh, body, metal, 1.0f, &camera);
   const float open = 0.92f + 0.08f * std::sin(clock * 1.7f);
   for (const float side : {1.0f, -1.0f}) {
@@ -21534,9 +21550,76 @@ void BeetleDrawFlying(rico::Vec at, rico::Vec faces, float phase, rico::Vec came
       q.corner[3] = root + out * 13.0f + body.z * 2.0f;
       wings.push_back(q);
     }
-    const rico::Vec eye = body({side * 2.2f, 0.8f, 5.6f});
-    eyes.push_back(DartBillboard(eye + sh::Unit(camera - eye) * 2.0f, camera, 5.0f));
   }
+}
+
+// The light of an eye: small and steady, and for a moment after its shot (`since60`) a flare with a white heart. `unit` = one
+// unit of the mesh.
+void BeetleEyeLight(rico::Vec eye, rico::Vec camera, float unit, float since60, std::vector<ShredQuad>& glow, std::vector<ShredQuad>& core) {
+  const float flare = std::max(0.0f, 1.0f - since60 / pd::beetle::kBeam60);
+  eye = eye + pd::shredder::Unit(camera - eye) * unit;  // before the head, not half in it
+  glow.push_back(DartBillboard(eye, camera, unit * (1.5f + 3.5f * flare)));
+  if (flare > 0.0f) core.push_back(DartBillboard(eye, camera, unit * 2.2f * flare, pd::dart::g_clock60 * 0.2f));
+}
+
+// In the beetle's own view: its head, held still before the camera. Only the faces of the head are used.
+ArgosPlace BeetleHeadPlace(const uint8_t* base, uint32_t player, rico::Vec camera, const pd::beetle::Beetle& b) {
+  namespace be = pd::beetle;
+  namespace pl = pd::player;
+  rico::Vec seen = be::kHeadSeen;
+  float size = be::kHeadSize;
+  std::sscanf(REXCVAR_GET(pd_temp_beetle_head).c_str(), "%f,%f,%f", &seen.y, &seen.z, &size);  // TEMP_BEETLE
+  const rico::Vec look = RicoLoadVec(base, player + pl::kCamLook), up = RicoLoadVec(base, player + pl::kCamUp);
+  seen.z += 0.5f * std::max(0.0f, 1.0f - std::min(b.flare60[0], b.flare60[1]) / be::kHeadKick60);  // the jolt of a shot
+  seen.y += 0.05f * std::sin(BeetleClock(b) * 0.13f);
+  const ArgosPlace place{camera, pd::shredder::Cross(up, look) * size, up * size, look * size};
+  return {place(seen * -1.0f), place.x, place.y, place.z};
+}
+void BeetleDrawHead(const ArgosPlace& place, rico::Vec camera, std::vector<ShredQuad>& out) {
+  namespace be = pd::beetle;
+  static be::MeshFace head[std::size(be::kBodyMesh)] = {};  // (what stays empty has no area, and is never drawn)
+  static size_t faces = 0;
+  if (faces == 0) {
+    for (const be::MeshFace& f : be::kBodyMesh) {
+      const auto all = [&](auto test) { return std::all_of(std::begin(f.corner), std::end(f.corner), test); };
+      if (!all([](const float (&c)[5]) { return c[2] >= be::kHeadFrom && std::abs(c[0]) < 4.0f; })) continue;  // (farther out: a leg)
+      head[faces++] = f;
+      // The back of the head is hidden in the shield, and its texture shows it: all of it gets one dark spot's colour.
+      if (all([](const float (&c)[5]) { return c[2] < be::kHeadFrom + 0.2f; })) {
+        for (auto& c : head[faces - 1].corner) c[3] = be::kHeadBack[0], c[4] = be::kHeadBack[1];
+      }
+    }
+  }
+  ArgosPart(head, place, out, 1.0f, &camera);
+}
+// Its two lasers as their owner sees them: thin at the eyes, right before the camera, and wider the farther away.
+uint32_t BeetleOwnLasers(PPCContext& ctx, uint8_t* base, uint32_t gdl, uint32_t texture, const ArgosPlace& head, rico::Vec to, rico::Vec camera, float left) {
+  namespace be = pd::beetle;
+  namespace sh = pd::shredder;
+  std::vector<ShredQuad> close[2], rest[2];  // the glow and the core; what is close needs the finer steps
+  for (int eye = 0; eye < 2; ++eye) {
+    const rico::Vec from = BeetleEye(head, eye), way = to - from, side = sh::Unit(sh::Cross(way, camera - from));
+    const float length = rico::Length(way), first = std::min(1.0f, 150.0f / std::max(1.0f, length));
+    const float thin = 0.11f, wide = std::clamp(length * 0.012f, thin, 1.0f);
+    for (int k = 0; k < 2; ++k) {
+      const auto piece = [&](float a, float b, std::vector<ShredQuad>& out) {
+        ShredQuad q{{}, {0.0f, 1.0f, 0.0f, 1.0f}, {0.25f, 0.25f, 0.75f, 0.75f}};
+        for (int c = 0; c < 4; ++c) {
+          const float t = c >> 1 ? b : a, width = (thin + (wide - thin) * t) * (k ? 1.0f : 3.4f) * (0.4f + 0.6f * left);
+          q.corner[c] = from + way * t + side * (c & 1 ? -width : width);
+        }
+        out.push_back(q);
+      };
+      piece(0.0f, first, close[k]);
+      if (first < 1.0f) piece(first, 1.0f, rest[k]);
+    }
+  }
+  for (int k = 0; k < 2; ++k) {
+    const uint32_t colour = k ? DartColour(0xFFFFFF, left) : DartColour(be::kColour, left * 0.75f);
+    gdl = DartDraw(ctx, base, gdl, texture, colour, close[k], 100.0f);
+    gdl = DartDraw(ctx, base, gdl, texture, colour, rest[k]);
+  }
+  return gdl;
 }
 }  // namespace
 
@@ -21555,9 +21638,15 @@ uint32_t PdBeetleRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   if (skin) ShredWantTextures(ctx, base, {skin, skin, skin});  // (it takes three)
   std::vector<ShredQuad> glow, core, metal, wings;
   std::vector<std::vector<rico::Vec>> shots;
-  const auto flying = [&](rico::Vec at, rico::Vec faces, float phase) {
+  const auto flying = [&](rico::Vec at, rico::Vec faces, float clock, float left60, float right60) {
     if (rico::Length(at - camera) < 30.0f || !ArgosInView(base, player, camera, at, be::kDrawRadius * be::kWorldSize)) return;
-    if (skin) return BeetleDrawFlying(at, faces, phase, camera, metal, wings, glow);
+    if (skin) {
+      const ArgosPlace body = BeetleBody(at, faces, clock);
+      BeetleDrawFlying(body, clock, camera, metal, wings);
+      BeetleEyeLight(BeetleEye(body, 0), camera, be::kWorldSize, left60, glow, core);
+      BeetleEyeLight(BeetleEye(body, 1), camera, be::kWorldSize, right60, glow, core);
+      return;
+    }
     glow.push_back(DartBillboard(at, camera, 16.0f));
     core.push_back(DartBillboard(at + faces * 6.0f, camera, 6.0f));
   };
@@ -21565,15 +21654,10 @@ uint32_t PdBeetleRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
     rico::Vec perch;
     if (!BeetlePerch(base, l.owner, &perch) || rico::Length(perch - l.from) > 600.0f) continue;
     const float t = std::min(1.0f, l.age60 / be::kGlide60);
-    flying(l.from + (perch - l.from) * t, l.faces, 0.0f);
+    flying(l.from + (perch - l.from) * t, l.faces, pd::dart::g_clock60, 100.0f, 100.0f);
   }
   for (const auto& [owner, b] : be::g_beetles) {
-    flying(b.at + b.shown, b.faces, float(b.id) * 9.0f);
-    if (b.state != be::kWatches || (owner == PdGeminiName(base, 0) && be::g_view.on)) continue;
-    // Someone looks through it: its eyes shine.
-    const rico::Vec front = b.at + b.shown + b.faces * 12.0f;
-    glow.push_back(DartBillboard(front, camera, 26.0f + 4.0f * std::sin(pd::dart::g_clock60 * 0.2f)));
-    core.push_back(DartBillboard(front, camera, 9.0f));
+    flying(b.at + b.shown, b.faces, BeetleClock(b), b.flare60[0], b.flare60[1]);
   }
   if (!metal.empty()) gdl = DartDraw(ctx, base, gdl, skin, 0xDCDCDCFF, metal, 40.0f, true, true);
   if (!wings.empty()) gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(be::kPale, 0.30f), wings, 40.0f);
@@ -21583,15 +21667,33 @@ uint32_t PdBeetleRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
     if (head - tail > 1.0f) shots.push_back({s.from + way * (tail / length), s.from + way * (head / length)});
   }
   if (!shots.empty()) gdl = DartBeams(ctx, base, gdl, lights.beam, camera, shots, be::kColour, 1.1f, 0.9f);
-  for (const be::Beam& l : be::g_beams) {
-    const float left = 1.0f - l.age60 / be::kBeam60;
-    const rico::Vec way = pd::shredder::Unit(l.to - l.from), side = pd::shredder::Unit(pd::shredder::Cross({0.0f, 1.0f, 0.0f}, way)) * be::kJaw.x;
-    // Whoever shoots them from inside sees them come in from outside the picture.
-    const bool mine = be::g_view.on && rico::Length(l.from - camera) < 60.0f;
-    const rico::Vec from = mine ? l.from - way * (be::kJaw.z - 4.0f) : l.from;
-    gdl = DartBeams(ctx, base, gdl, lights.beam, camera, {{from + side, l.to}, {from - side, l.to}}, be::kColour, (0.4f + 0.9f * left) * (mine ? 0.6f : 1.0f), left);
+  // This PC's player looks through theirs: its head, and the lasers from the eyes in the picture.
+  const be::Beetle* inside = be::g_view.on ? be::Find(PdGeminiName(base, 0)) : nullptr;
+  const ArgosPlace head = inside ? BeetleHeadPlace(base, player, camera, *inside) : ArgosPlace{};
+  if (inside && skin) {
+    std::vector<ShredQuad> faces;
+    BeetleDrawHead(head, camera, faces);
+    gdl = DartDraw(ctx, base, gdl, skin, 0xDCDCDCFF, faces, 100.0f, true, true);
   }
-  gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(be::kColour, 0.9f), glow);
+  for (be::Beam& l : be::g_beams) {
+    const float left = 1.0f - l.age60 / be::kBeam60;
+    const be::Beetle* b = be::Find(l.owner);
+    if (b && b == inside) {
+      gdl = BeetleOwnLasers(ctx, base, gdl, lights.beam, head, l.to, camera, left);
+      continue;
+    }
+    if (b) l.from[0] = BeetleEye(*b, 0), l.from[1] = BeetleEye(*b, 1);
+    // (Their start is drawn a little nearer to the camera, or from the side a jaw would hide it.)
+    const auto start = [&](rico::Vec eye) { return eye + pd::shredder::Unit(camera - eye) * (2.2f * be::kWorldSize); };
+    gdl = DartBeams(ctx, base, gdl, lights.beam, camera, {{start(l.from[0]), l.to}, {start(l.from[1]), l.to}}, be::kColour, 0.35f + 0.55f * left, left);
+  }
+  if (inside) {
+    std::vector<ShredQuad> close_glow, close_core;
+    for (int eye = 0; eye < 2; ++eye) BeetleEyeLight(BeetleEye(head, eye), camera, be::kHeadSize * 0.32f, inside->flare60[eye], close_glow, close_core);
+    gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(be::kEyeColour, 0.8f), close_glow, 100.0f);
+    gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(0xFFFFFF, 0.9f), close_core, 100.0f);
+  }
+  gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(skin ? be::kEyeColour : be::kColour, 0.9f), glow);
   gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(0xFFFFFF, 0.9f), core);
   for (const be::Spark& s : be::g_sparks) {
     const float left = 1.0f - s.age60 / be::kSpark60;

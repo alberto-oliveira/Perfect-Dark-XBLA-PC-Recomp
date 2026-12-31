@@ -7,8 +7,8 @@
 //     Let go: it hovers.
 //   - The aim button held, while it is out: it goes back along exactly the way it came; at its start it lands on the gun.
 //   - 1st function, Hunt: letting go of the trigger leaves it hovering, and it goes on shooting by itself.
-//   - 2nd function, Beetle Eyes: letting go puts its owner's view into the beetle (View below). They look around with it, the
-//     trigger shoots lasers from its jaws, and their body stands where it was. The aim button sends it home, and Hunt gives
+//   - 2nd function, Beetle Eyes: a moment after letting go, its owner's view is in the beetle (View below). They look around
+//     with it, the trigger shoots lasers from its eyes, and their body stands where it was. The aim button sends it home, and Hunt gives
 //     the view back and leaves it hovering.
 //   - Another gun in hand: it comes home by itself, the shortest way.
 //
@@ -64,12 +64,13 @@ struct Rules {
   int range = 4000;           // the farthest from its owner
   int turn = 200;             // how fast it turns, degrees a second (as a missile of the Guided Salvo)
   float shot = 0.45f;         // one shot's damage
-  float rate = 3.0f;          // shots a second
+  float rate = 1.5f;          // shots a second
   int accuracy = 75;          // % that hit
   int reach = 600;            // it shoots at enemies this near to it
   int hits = 3;               // shots that destroy it
   float laser = 1.0f;         // the damage of a laser that its owner shoots, looking through it
-  float laser_rate = 4.0f;    // those lasers a second
+  float laser_rate = 2.0f;    // those lasers a second
+  float eyes_wait = 0.6f;     // it has to hover this long before they look through it, seconds
   float wait = 0.8f;          // after one is home or lost, until the next can leave, seconds
   int pickup = 2;             // beetles in a pickup
   int most = 6;               // that one can carry, the one outside included
@@ -79,10 +80,10 @@ struct Rules {
 template <typename R, typename F>
 inline void EachValue(R& r, F f) {
   f(r.speed, 1), f(r.back_speed, 1), f(r.range, 1), f(r.turn, 1), f(r.shot, 100), f(r.rate, 100), f(r.accuracy, 1), f(r.reach, 1), f(r.hits, 1);
-  f(r.laser, 100), f(r.laser_rate, 100), f(r.wait, 100), f(r.pickup, 1), f(r.most, 1);
+  f(r.laser, 100), f(r.laser_rate, 100), f(r.eyes_wait, 100), f(r.wait, 100), f(r.pickup, 1), f(r.most, 1);
 }
 constexpr uint32_t kBlobKey = 0x42454554;  // "BEET"
-constexpr uint8_t kBlobVersion = 4;
+constexpr uint8_t kBlobVersion = 5;
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
   std::vector<uint8_t> blob{kBlobVersion};
   EachValue(r, [&](const auto& v, int parts) {
@@ -227,6 +228,8 @@ struct Beetle {
   uint16_t heard = 0;      // the number of the last message about where it is
   int hits = 0;
   float hurt60 = 100.0f, shot60 = 100.0f;  // since it was hit; since it shot
+  float flare60[2] = {100.0f, 100.0f};     // since its left and its right eye shot
+  int eye = 0;                             // Hunt: which one is next
   // Only on the PC that flies it:
   cityblock::Trail trail;        // the way it came
   Vec heading{};                 // the direction it flies in (none: it hovered)
@@ -268,7 +271,7 @@ enum Kind : uint8_t {
   kBreaks = 5,  // it is destroyed
   kHome = 6,    // it is back in the gun
   kLost = 7,    // it is gone without a sound: its owner died, or lost the gun
-  kLasers = 8,  // its owner shoots its lasers, from between its jaws (`at`) to `speed`; it hits `who` (empty: nobody)
+  kLasers = 8,  // its owner shoots its lasers, from between its eyes (`at`) to `speed`; it hits `who` (empty: nobody)
 };
 struct Message {
   Kind kind = kLeaves;
@@ -319,6 +322,7 @@ inline std::vector<Boom> g_booms;
 
 // ---- How it looks and sounds ----------------------------------------------------------------------------------------------
 constexpr uint32_t kColour = 0xA64BFF, kPale = 0xE8CCFF;  // violet, with more red in it than the PSG's
+constexpr uint32_t kEyeColour = 0xFF4FD0;                 // its eyes: an orchid, nearer to pink
 constexpr uint16_t kSoundLeave = 0x005B;    // cloak on
 constexpr uint16_t kSoundHome = 0x80A6;     // a knife's click
 constexpr uint16_t kSoundBreak = 0x8079;    // a knife on metal
@@ -331,8 +335,9 @@ struct Streak {  // a shot in the air
 constexpr float kStreakSpeed = 6000.0f, kStreakLength = 90.0f;
 inline std::vector<Streak> g_streaks;
 constexpr float kBeam60 = 11.0f;
-struct Beam {  // the two lasers of a shot through its eyes: they stand for a moment, from the jaws to where they meet
-  Vec from{}, to{};
+struct Beam {  // the two lasers of a shot through its eyes: they stand for a moment, from both eyes to where they meet
+  std::string owner;  // whose beetle: they stay at its eyes while it moves
+  Vec from[2], to{};
   float age60 = 0.0f;
 };
 inline std::vector<Beam> g_beams;
@@ -348,6 +353,7 @@ inline std::vector<Spark> g_sparks;
 constexpr uint32_t kTexGun = 0xF9F, kTexBeetle = 0xFA0;  // tools/models/make_beetle.py
 constexpr float kWorldSize = 1.8f;
 constexpr float kDrawRadius = 20.0f;       // it fits into this, in the mesh's units
+constexpr Vec kEye{2.2f, 0.95f, 5.6f};     // its left eye; the right one: x the other way
 constexpr Vec kHinge{1.0f, 1.9f, 2.2f};    // where the left wing case turns; the right one: x the other way
 // A direction of a wing case that is open by `share`, 0 to 1: it swings out and up.
 inline Vec CaseTurn(Vec v, float side, float share) {
@@ -398,7 +404,13 @@ inline View g_view;
 constexpr uint32_t kPlayerVisionMode = 16;      // u16: 2 = the Slayer's picture; 3 = one frame of static, then 0
 constexpr uint16_t kVisionStatic = 3;
 constexpr uint32_t kBandA = 0xCFA0FFFF, kBandB = 0xF2E6FFFF;  // the picture's lines, RGBA: violet, pale violet
-constexpr Vec kJaw{7.0f, -7.0f, 24.0f};         // where its lasers start, one from each jaw: to the side, up, ahead of its middle
+inline float g_hovers60 = 0.0f;                 // for how long the beetle has waited for its owner's view: the trigger let go, nothing else
+// Its head is drawn before the camera, as a gun would be: seen from just behind it, over it, in the mesh's units.
+constexpr float kHeadFrom = 4.2f;               // what of the mesh lies ahead of this is the head, with the eyes and the jaws
+constexpr Vec kHeadSeen{0.0f, 2.6f, 1.4f};      // where the camera is in the mesh
+constexpr float kHeadBack[2] = {0.2406f, 0.1178f};  // a dark spot of the texture
+constexpr float kHeadSize = 1.3f;               // so big that the tips of the jaws are still nearer than any wall (kBody)
+constexpr float kHeadKick60 = 10.0f;            // it jolts back for this long after a shot
 constexpr float kSightAhead = 14.0f;            // its sight is drawn so far before the camera: nearer than any wall (kBody)
 inline bool g_view_drawing = false;             // the picture being drawn is this one
 
@@ -419,6 +431,7 @@ inline void Reset() {
   g_landings.clear();
   g_look = {};
   g_view = {};
+  g_hovers60 = 0.0f;
 }
 
 }  // namespace pd::beetle

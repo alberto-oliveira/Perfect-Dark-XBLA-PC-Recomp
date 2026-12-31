@@ -580,11 +580,11 @@ inline const std::vector<Section>& Sections() {
            {"pd_beetle_hits", "Shots that destroy it. An explosion always does.", true, {"Hits to destroy it", 1, 100, 1, ""}},
            {"pd_beetle_eyes_shot", "Beetle Eyes: the damage of a laser that its owner shoots (8 = full health).", true, {"Eyes: laser damage", 0, 50, 0.05, ""}},
            {"pd_beetle_eyes_rate", "Beetle Eyes: those lasers a second.", true, {"Eyes: lasers a second", 0.1, 20, 0.25, ""}},
+           {"pd_beetle_eyes_wait", "Beetle Eyes: it hovers for this long before its owner looks through it, seconds.", true, {"Eyes: wait before the view", 0, 10, 0.1, "s"}},
            {"pd_beetle_eyes_lines", "Beetle Eyes: the view has the lines of the Slayer's.", false, {"Eyes: lines in the view"}},
            {"pd_beetle_wait", "The time from a beetle that is home or lost to the next, seconds.", true, {"Wait before the next", 0, 30, 0.1, "s"}},
            {"pd_beetle_pickup", "Beetles in a pickup.", true, {"Beetles in a pickup", 1, 99, 1, ""}},
            {"pd_beetle_most", "The most beetles a player carries, the one outside included.", true, {"Most beetles", 1, 99, 1, ""}},
-           {"pd_beetle_path", "Snapback: its owner sees the way of the laser before they call it.", true, {"Laser: way shown"}},
        }},
       {"Hydra",
        {

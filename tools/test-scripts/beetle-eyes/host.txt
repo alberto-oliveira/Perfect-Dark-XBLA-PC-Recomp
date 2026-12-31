@@ -22,8 +22,12 @@ wait 1000
 log beetle-eyes: (1) the view goes in
 look 0 0
 pos before
-trig 0 255 950
-wait 1700
+trig 0 255 550
+wait 850                  # let go for 0.3 s only, then on: the view must not go in yet
+trig 0 255 400
+wait 700
+pos not-yet
+wait 900
 shot eyes-in
 cvar pd_temp_beetle_look foe@Zqclient
 wait 600
@@ -86,7 +90,7 @@ team Zqclient2 1
 waitsignal teamed 2 30
 look 0 0
 trig 0 255 950
-wait 1700
+wait 2000
 cvar pd_temp_beetle_look foe@Zqclient
 wait 500
 trig 0 255 700
