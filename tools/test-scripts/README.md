@@ -127,6 +127,7 @@ Weapon numbers (N64 order): 1 Unarmed, 2 Falcon 2, 6 Mauler, 14 Laptop Gun, 19 S
 | `auto loadout <weapon> ...` | weapons it gets at every new life, one of them in hand |
 | `auto skill <0-100>` | how fast it reacts and how well it aims (50) |
 | `auto mischief <percent>` | how often it interrupts what it is doing with something odd (0) |
+| `auto only <word>` | only moves with that word in their name, where a weapon has some (no word: all) |
 | `auto seed <n>` | its random numbers |
 | `auto status` | a log line: goals set and reached, times stuck, distance walked |
 | `auto record` | write what this copy sees to `logs\freeplay-<process id>.jsonl` from now on (`src/pd_flight_recorder.h`) |

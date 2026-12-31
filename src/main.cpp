@@ -21020,6 +21020,11 @@ void BeetleHandle(PPCContext& ctx, uint8_t* base, const pd::beetle::Message& m) 
     return;
   }
   if (!be::g_seen.insert({m.from, m.number}).second) return;  // it came twice
+  if (pd::recorder::g_recorder.on) {
+    static const char* const kWhat[] = {"?", "leaves", "", "shoots", "is hit", "breaks", "is home", "is lost", "lasers"};
+    pd::recorder::g_recorder.Write("beetle", fmt::format("\"what\":\"{}\",\"b\":\"{}/{}\",\"who\":\"{}\",\"miss\":{},\"known\":{}", kWhat[m.kind < 9 ? m.kind : 0],
+                                                          m.owner, m.id, m.who, m.kind == be::kShoots && m.value ? 1 : 0, b && b->id == m.id ? 1 : 0));
+  }
   const auto hurt = [&](float damage, const pd::player::Vec& from) {
     const bool stopped = PdRiposteStopsMessage(base, m.owner, m.who, damage, &from);
     if (!stopped && PdGeminiRuns(base, m.who) && PdPhantomAlive(base, PdGeminiNumber(base, m.who))) PdRiposteHurt(ctx, base, m.who, damage, m.owner, be::kWeapon);
@@ -21836,6 +21841,21 @@ void PdRecorderTick(PPCContext& ctx, uint8_t* base) {
   was_dead = dead;
   if (!dead && health > 0.0f) pd::recorder::g_death_noted = false;
 
+  // A beetle that this PC flies must not pass through a wall of the arena (doors, crates and glass don't count).
+  static std::map<std::string, rico::Vec> beetles_were;
+  std::map<std::string, rico::Vec> beetles_are;
+  for (const auto& [owner, b] : pd::beetle::g_beetles) {
+    if (!PdGeminiRuns(base, owner)) continue;
+    const std::string id = fmt::format("{}/{}", owner, b.id);
+    beetles_are[id] = b.at;
+    const auto it = beetles_were.find(id);
+    constexpr uint32_t kWallsOnly = 0x20;
+    if (it == beetles_were.end() || rico::Length(b.at - it->second) < 1.0f || PdSwapLineClear(ctx, base, PulsarGuest(it->second), PulsarGuest(b.at), kWallsOnly)) continue;
+    rec.Write("beetle", fmt::format("\"what\":\"through a wall\",\"b\":\"{}\",\"state\":{},\"back\":{},\"at\":[{:.0f},{:.0f},{:.0f}]", id, int(b.state),
+                                    owner == PdGeminiName(base, 0) && pd::beetle::g_aim.back ? 1 : 0, b.at.x, b.at.y, b.at.z));
+  }
+  beetles_were = std::move(beetles_are);
+
   if (now - last < 0.25) return;
   const uint32_t hand = player + pd::custom::kPlayerHands;
   std::string out = fmt::format("\"stage\":{},\"f\":{},\"fps\":{:.0f},\"slowest\":{:.0f}", pl::LoadU32(base, 0x826492E0),
@@ -21910,6 +21930,18 @@ void PdRecorderTick(PPCContext& ctx, uint8_t* base) {
                            int(s.state), s.at.x, s.at.y, s.at.z, s.target, s.lookers.size(), off);
   }
   if (!spiders.empty()) after += ",\"spiders\":[" + spiders + "]";
+  // Each beetle of the Hunter: owner/number, state, where, hits. And what this PC's player has: how many, whether the gun is
+  // theirs, whether they look through one, whether they call it back, and how long until the next view (60ths of a second).
+  std::string beetles;
+  for (const auto& [owner, b] : pd::beetle::g_beetles) {
+    beetles += fmt::format("{}[\"{}/{}\",{},{:.0f},{:.0f},{:.0f},{}]", beetles.empty() ? "" : ",", owner, b.id, int(b.state), b.at.x, b.at.y, b.at.z, b.hits);
+  }
+  if (!beetles.empty()) after += ",\"beetles\":[" + beetles + "]";
+  const auto& supply = pd::beetle::g_supply;
+  if (supply.owned || supply.count || pd::beetle::g_view.on) {
+    after += fmt::format(",\"hunter\":[{},{},{},{},{:.0f}]", supply.count, supply.owned ? 1 : 0, pd::beetle::g_view.on ? 1 : 0, pd::beetle::g_aim.back ? 1 : 0,
+                         pd::beetle::g_eyes_rest60);
+  }
   if (!pd::shredder::g_bolts.empty()) after += fmt::format(",\"lasers\":{}", pd::shredder::g_bolts.size());
   // The CI Rogue's, and everything it can change the owner of: the copies must agree on whose each mine and sentry is.
   for (const auto& [who, beam] : pd::hijack::g_beams) ++count["beam " + who];
@@ -21969,6 +22001,8 @@ void PdAutopilotCommands(const uint8_t* base) {
       p.mischief = std::clamp(std::atoi(word(1).c_str()), 0, 100);
     } else if (word(0) == "skill") {
       p.skill = std::clamp(std::atoi(word(1).c_str()), 0, 100);
+    } else if (word(0) == "only") {  // auto only <word> (none: every move)
+      p.only = word(1);
     } else if (word(0) == "loadout") {  // auto loadout <weapon> ...: given at every new life
       p.loadout.clear();
       for (size_t i = 1; i < words.size(); ++i) p.loadout.push_back(int(std::strtol(words[i].c_str(), nullptr, 0)));
@@ -22041,6 +22075,10 @@ void PdAutopilotTick(PPCContext& ctx, uint8_t* base) {
   s.now = now;
   s.dt = dt;
   s.eye = pl::LoadVec(base, prop + pl::kPropPos);
+  if (const pd::beetle::Beetle* b = pd::beetle::g_view.on ? pd::beetle::Find(PdGeminiName(base, 0)) : nullptr) {
+    s.through = true;
+    s.eye = PulsarGuest(b->at);
+  }
   s.feet = pl::LoadF32(base, player + pl::kManGround);
   s.theta = pl::LoadF32(base, player + pl::kTheta);
   s.verta = pl::LoadF32(base, player + pl::kTheta + 0x10);

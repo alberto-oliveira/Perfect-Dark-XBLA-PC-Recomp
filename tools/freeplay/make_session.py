@@ -2,7 +2,7 @@
 
     python tools/freeplay/make_session.py session.json
 
-session.json: {"matches": [{"stage": "0x43", "seconds": 40}, ...]}. For each match:
+session.json: {"copies": 3, "matches": [{"stage": "0x43", "seconds": 40}, ...]}. For each match:
     stage     the arena's stage number, as text
     seconds   how long the autopilots play
     sims      (optional) the simulants' difficulties, 0-5: [2, 2, 4] is three of them
@@ -83,8 +83,8 @@ def setup(m, copy):
     return lines
 
 
-def scripts(matches):
-    host, *clients = [["# Written by tools/freeplay/make_session.py", "auto record"] for _ in range(3)]
+def scripts(matches, copies):
+    host, *clients = [["# Written by tools/freeplay/make_session.py", "auto record"] for _ in range(copies)]
     for k, m in enumerate(matches, 1):
         name = f"m{k}"
         def play(copy):
@@ -127,9 +127,9 @@ def scripts(matches):
 
 def main():
     session = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
-    texts = scripts(session["matches"])
+    texts = scripts(session["matches"], session.get("copies", 3))
     ROOT.mkdir(parents=True, exist_ok=True)
-    for name, text in zip(("host", "client1", "client2"), texts):
+    for name, text in zip(("host", "client1", "client2", "client3"), texts):
         (ROOT / f"{name}.txt").write_text(text, encoding="ascii")
     print(f"{len(session['matches'])} matches -> {ROOT}")
 

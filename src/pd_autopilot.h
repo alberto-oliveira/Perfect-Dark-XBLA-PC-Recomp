@@ -183,6 +183,7 @@ struct Senses {
   float theta = 0.0f, verta = 0.0f;  // where it looks, degrees
   int weapon = 0;        // in the right hand
   bool second = false;   // its 2nd function is chosen
+  bool through = false;  // it looks through the Hunter's beetle: `eye` is the beetle's place, and the body stands still
   int loaded = 0;        // rounds in the clip
   std::vector<Fighter> fighters;  // the living ones
   std::function<bool(const Vec&, const Vec&)> wall;  // is there one between two points?
@@ -235,6 +236,7 @@ struct Pilot {
   int goals = 0, reached = 0, reroutes = 0, stuck = 0, noway = 0;
   float walked = 0.0f;
   Vec last;
+  std::string only;                 // `auto only <word>`: moves with that word in their name, where a weapon has some
   std::vector<std::string> events;  // what the glue should log
 
   // Fighting.
@@ -503,6 +505,13 @@ struct Pilot {
     for (const Move& m : book.moves) {
       if (m.who == kAnyone || (sees && on_target && (m.who != kNear || near_target))) fit.push_back(&m);
     }
+    if (!only.empty()) {
+      std::vector<const Move*> named;
+      for (const Move* m : fit) {
+        if (std::string(m->name).find(only) != std::string::npos) named.push_back(m);
+      }
+      if (!named.empty()) fit = std::move(named);
+    }
     // With nobody in sight, not all the time: a player walks about too.
     if (fit.empty() || (!sees && Random01() > 0.25f)) {
       move_wait = s.now + 0.3 + (sees ? 0.0 : 1.5 * Random01());
@@ -595,8 +604,22 @@ struct Pilot {
     }
   }
 
+  // Looking through the beetle: no walking, it fights from there or looks around.
+  Controls TickThrough(const Senses& s) {
+    Controls c;
+    sees = Fight(s, &c);
+    if (!sees) TurnTo(s, s.theta + (int(s.now / 6.0) % 2 ? 30.0f : -30.0f), -5.0f, 70.0f, &c);
+    Play(s, sees, &c);
+    Handle(s, &c);
+    way.clear();  // the body stands still: afterwards it looks for a way anew
+    stuck_since = 0;
+    StartStep(s);
+    return c;
+  }
+
   Controls Tick(const Senses& s) {
     Controls c;
+    if (s.through) return TickThrough(s);
     if (Dist(last, s.eye) < 200.0f) walked += Dist(last, s.eye);  // (more is a respawn)
     last = s.eye;
     float theta = s.theta;
