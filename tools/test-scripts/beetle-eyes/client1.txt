@@ -1,25 +1,27 @@
-# Scenario "beetle-laser", client 1: in the corridor, then behind the door.
+# Scenario "beetle-eyes", client 1: round the corner, out of the host's sight.
 cvar pd_temp_beetle_tough true
 cvar pd_temp_beetle_log true
 pick 825FA2F8             # Ready
 signal ready-{copy}
 waitmenu none 120
 waitsignal inmatch 1 90
-tp -180 -700 650 0
+tp 330 -700 1070 90
 signal placed-{copy}
-wait 9000
-shot laser-seen
-waitsignal door 1 90
-tp 60 -700 158 270
-signal behind
-waitsignal teams 1 90
+waitsignal teams 1 200
 team Zqhost 0
 team Zqclient 0
 team Zqclient2 1
-tp -180 -700 650 0
 signal teamed-{copy}
 waitsignal warden 1 90
 team off
-tp -400 -700 -174 0
+give 0x49
+equip 0x49
+wait 2000
+btn rb
+wait 800
+cvar pd_temp_beetle_look beetle@Zqhost
+wait 200
+trig 0 255 6000
+signal wall
 waitsignal done 1 90
-log beetle-laser client1: END
+log beetle-eyes client1: END

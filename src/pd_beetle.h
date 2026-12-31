@@ -6,10 +6,11 @@
 //     pull it back: it slides along walls and goes round corners, and stays on its owner's line of sight.
 //     Let go: it hovers.
 //   - The aim button held, while it is out: it goes back along exactly the way it came; at its start it lands on the gun.
-//   - 1st function, Hunt: letting go of the trigger leaves it hovering.
-//   - 2nd function, Snapback: letting go sends it back along the way it came as a laser, through doors, crates and glass, and
-//     hurts every enemy on that way once. The way (pd_cityblock.h Trail) ends where it left, or on the gun if that is near.
-//   - Another gun in hand: it comes home by itself, the shortest way and without the laser.
+//   - 1st function, Hunt: letting go of the trigger leaves it hovering, and it goes on shooting by itself.
+//   - 2nd function, Beetle Eyes: letting go puts its owner's view into the beetle (View below). They look around with it, the
+//     trigger shoots lasers from its jaws, and their body stands where it was. The aim button sends it home, and Hunt gives
+//     the view back and leaves it hovering.
+//   - Another gun in hand: it comes home by itself, the shortest way.
 //
 // Its supply works like mines: a pickup gives some, another pickup more, and one that is destroyed is gone. No ammo type of
 // the game is free, so the count is ours (Supply) and only shown as the gun's clip.
@@ -18,7 +19,7 @@
 //
 // The beetle is not an object of the game. Its owner's PC (the host, for simulants) flies it, picks its targets, counts the
 // hits it takes and remembers its way; it tells the others where it is ten times a second, and they glide after it.
-// The laser's way is sent once, and every PC runs the laser along it. Whoever is hit takes the damage on the PC that runs them.
+// Whoever is hit takes the damage on the PC that runs them.
 //
 // Header-only, C++17. The game glue is in main.cpp, "The Beetle". Plan: docs/plans/beetle.md.
 #pragma once
@@ -48,13 +49,13 @@ using ricochet::Vec;
 constexpr uint8_t kWeapon = 0x3E;    // pd_custom_weapons.h: the Tracer Bug's number (solo only)
 constexpr uint8_t kChannel = 23;     // pd_net_msg.h
 constexpr uint8_t kMauler = 6;       // the weapon whose body it has
-constexpr uint8_t kHunt = 0, kSnapback = 1;  // its functions
+constexpr uint8_t kHunt = 0, kEyes = 1;  // its functions
 
 // Texts of solo-only items, replaced at startup (the weapon's name is in pd_custom_weapons.h).
 constexpr uint16_t kTextHunt = 0x4C3C;      // "CamSpy"
-constexpr uint16_t kTextSnapback = 0x4C3D;  // "DrugSpy"
+constexpr uint16_t kTextEyes = 0x4C3D;      // "DrugSpy"
 inline const char* const kHuntName = "Hunt";
-inline const char* const kSnapbackName = "Snapback";
+inline const char* const kEyesName = "Beetle Eyes";
 
 // ---- The rules (the host's, pd_beetle_* in mod_settings.toml; full health = 8) -------------------------------------
 struct Rules {
@@ -67,24 +68,21 @@ struct Rules {
   int accuracy = 75;          // % that hit
   int reach = 600;            // it shoots at enemies this near to it
   int hits = 3;               // shots that destroy it
-  float laser = 4.0f;         // the laser's damage
-  float warning = 0.3f;       // the laser's line is shown this long before it runs, seconds
-  int laser_speed = 5000;
-  int laser_reach = 45;       // to the middle of a body beside it
+  float laser = 1.0f;         // the damage of a laser that its owner shoots, looking through it
+  float laser_rate = 4.0f;    // those lasers a second
   float wait = 0.8f;          // after one is home or lost, until the next can leave, seconds
   int pickup = 2;             // beetles in a pickup
   int most = 6;               // that one can carry, the one outside included
-  bool path = true;           // its owner sees the way home before they call it
 };
 
 // Every value in turn, with how many parts of one the message keeps (as pd_psg.h EachValue).
 template <typename R, typename F>
 inline void EachValue(R& r, F f) {
   f(r.speed, 1), f(r.back_speed, 1), f(r.range, 1), f(r.turn, 1), f(r.shot, 100), f(r.rate, 100), f(r.accuracy, 1), f(r.reach, 1), f(r.hits, 1);
-  f(r.laser, 100), f(r.warning, 100), f(r.laser_speed, 1), f(r.laser_reach, 1), f(r.wait, 100), f(r.pickup, 1), f(r.most, 1), f(r.path, 1);
+  f(r.laser, 100), f(r.laser_rate, 100), f(r.wait, 100), f(r.pickup, 1), f(r.most, 1);
 }
 constexpr uint32_t kBlobKey = 0x42454554;  // "BEET"
-constexpr uint8_t kBlobVersion = 3;
+constexpr uint8_t kBlobVersion = 4;
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
   std::vector<uint8_t> blob{kBlobVersion};
   EachValue(r, [&](const auto& v, int parts) {
@@ -107,7 +105,7 @@ inline bool DecodeBlob(const std::vector<uint8_t>& blob, Rules* r) {
 inline bool operator==(const Rules& a, const Rules& b) { return EncodeBlob(a) == EncodeBlob(b); }
 inline bool operator!=(const Rules& a, const Rules& b) { return !(a == b); }
 inline Rules g_rules;
-inline uint32_t g_func_hunt = 0, g_func_snapback = 0;
+inline uint32_t g_func_hunt = 0, g_func_eyes = 0;
 
 // ---- The supply ------------------------------------------------------------------------------------------------------
 // The ammo definition says type 0 ("no ammo") and "no reserve": the HUD shows only the clip, the game never reloads the
@@ -136,18 +134,16 @@ struct Trigger {
   bool was = false;
   bool blocked = false;  // held since before the gun was ready for it: it has to be let go first
   float wait60 = 0.0f;   // until the next one can leave
-  bool forward = false;  // it is held: the beetle flies out
-  bool goes = false;     // the orders for the tick: one leaves,
-  bool laser = false;    // or it comes home as the laser
+  bool forward = false;  // it is held: the beetle flies out, or shoots
+  bool goes = false;     // the order for the tick: one leaves
 };
 inline Trigger g_trigger;
 // One look at the trigger. `out` = the beetle is outside and listens; `inside` = how many are in the gun.
-inline void Press(Trigger& t, bool pressed, uint8_t function, bool out, int inside, bool idle) {
-  const bool down = pressed && !t.was, up = !pressed && t.was && !t.blocked;
+inline void Press(Trigger& t, bool pressed, bool out, int inside, bool idle) {
+  const bool down = pressed && !t.was;
   t.was = pressed;
   if (!pressed) t.blocked = false;
   t.forward = pressed && !t.blocked;
-  if (up && function == kSnapback && (out || t.goes)) t.laser = true;
   if (out || !down || t.blocked || inside <= 0) return;
   if (!idle || t.wait60 > 0.0f) t.was = false;  // not ready yet: a held trigger counts once it is
   else t.goes = true;
@@ -207,19 +203,16 @@ constexpr float kBody = 16.0f;       // it keeps this far off a wall
 constexpr float kTarget = 24.0f;     // a shot this near to its middle hits it
 constexpr float kOverFloor = 70.0f;  // it stays this high over the floor
 constexpr float kLands = 110.0f;     // that near to its owner's chest it is home
-constexpr float kLinked = 300.0f;    // the laser runs on to the gun if that is this near to where the beetle left,
-constexpr float kLinkStraight = 120.0f;  // and without a corner if it is this near
 constexpr float kNotice60 = 20.0f;   // it looks at a new target for this long before it shoots
 constexpr float kSend60 = 6.0f;      // its place is sent this often
 constexpr float kSilence60 = 24.0f;  // without news it hangs still after this long
-constexpr float kFade60 = 18.0f;     // the laser fades for this long after its run
 
 // What it is told to do, by its owner or by the code that flies a simulant's.
 enum Order { kHover, kAhead, kBack };
 enum State : uint8_t {
   kFlies = 0,   // it is flown, or hovers
   kReturns = 1, // it comes home by itself
-  kLaser = 2,   // it is the laser: first the warning line, then the run
+  kWatches = 2, // it hovers, and its owner looks through its eyes
 };
 struct Beetle {
   std::string owner;
@@ -227,15 +220,13 @@ struct Beetle {
   State state = kFlies;
   Vec at{}, speed{};       // units, and units a second
   Vec faces{0, 0, 1};
+  Vec looks{0, 0, 1};      // kWatches: where its owner looks
   std::string target;      // whom it shoots at
   Vec shown{};             // it is drawn this far beside its place: it glides, and leaves the gun, not the eye
   float age60 = 0.0f, state60 = 0.0f, heard60 = 0.0f;
   uint16_t heard = 0;      // the number of the last message about where it is
   int hits = 0;
   float hurt60 = 100.0f, shot60 = 100.0f;  // since it was hit; since it shot
-  // The laser.
-  std::vector<Vec> path;
-  float length = 0.0f, run = 0.0f, was_run = 0.0f;  // how long the path is, and how far the beam has come
   // Only on the PC that flies it:
   cityblock::Trail trail;        // the way it came
   Vec heading{};                 // the direction it flies in (none: it hovered)
@@ -244,7 +235,6 @@ struct Beetle {
   bool touches = false;          // or beside it
   Vec outwards{};                // round something on a wall it flies this way first,
   float round = 0.0f;            // for this far
-  std::set<std::string> cut;     // whom the laser has hit
   float seen60 = 0.0f, next60 = 0.0f, send60 = 0.0f;
   std::vector<Vec> route;        // the way it takes by itself: home, or a simulant's to its target
   float route_far = 0.0f;        // how far along it it is
@@ -261,15 +251,10 @@ inline void Enter(Beetle& b, State state) {
   b.route.clear();
 }
 
-// How far the laser has come after `state60`, up to its end.
-inline float Run(const Beetle& b) {
-  return std::clamp((b.state60 - g_rules.warning * 60.0f) * float(g_rules.laser_speed) / 60.0f, 0.0f, b.length);
-}
-
 // ---- Simulants (the host runs them) ------------------------------------------------------------------------------------
 struct Bot {
   std::string target;     // whom its beetle is after
-  float laser60 = 0.0f;   // until it calls it home
+  float home60 = 0.0f;    // until it calls it home
   float wait60 = 0.0f;    // until it sends another
 };
 inline std::map<std::string, Bot> g_bots;
@@ -277,59 +262,42 @@ inline std::map<std::string, Bot> g_bots;
 // ---- The messages --------------------------------------------------------------------------------------------------------
 enum Kind : uint8_t {
   kLeaves = 1,  // `owner`'s beetle leaves the gun at `at`, with `speed`
-  kMoves = 2,   // it is there, flies with `speed`, and is in state `value`
+  kMoves = 2,   // it is there, flies with `speed`, and is in state `value` (kWatches: `speed` = where it looks)
   kShoots = 3,  // from `at` at `who`; `value`: 0 = it hits, else a miss to a side picked by it
   kHurt = 4,    // `who` shot it
   kBreaks = 5,  // it is destroyed
   kHome = 6,    // it is back in the gun
   kLost = 7,    // it is gone without a sound: its owner died, or lost the gun
-  kCalled = 8,  // it goes home as the laser, along `points`
-  kCuts = 9,    // the laser hits `who`; `at` = where it came from
+  kLasers = 8,  // its owner shoots its lasers, from between its jaws (`at`) to `speed`; it hits `who` (empty: nobody)
 };
-constexpr size_t kPointsMost = 18;  // (netmsg::kMaxData)
 struct Message {
   Kind kind = kLeaves;
   uint8_t id = 0, value = 0;
   Vec at{}, speed{};
-  std::vector<Vec> points;
   std::string owner, who;
   std::string from;  // the gamertag of the PC that sends it, and its count of messages
   uint16_t number = 0;
 };
 inline std::vector<uint8_t> Encode(const Message& m) {
-  std::vector<uint8_t> out{m.kind, m.id, m.value, uint8_t(m.points.size()), uint8_t(m.number >> 8), uint8_t(m.number)};
+  std::vector<uint8_t> out{m.kind, m.id, m.value, uint8_t(m.number >> 8), uint8_t(m.number)};
   for (const float v : {m.at.x, m.at.y, m.at.z, m.speed.x, m.speed.y, m.speed.z}) netmsg::PutF32(out, v);
-  for (const Vec& p : m.points) {  // whole units, two bytes each: a way has many corners
-    for (const float v : {p.x, p.y, p.z}) {
-      const int u = std::clamp(int(std::lround(v)), -32767, 32767);
-      out.push_back(uint8_t(u >> 8));
-      out.push_back(uint8_t(u));
-    }
-  }
   for (const std::string* s : {&m.owner, &m.who, &m.from}) netmsg::PutName(out, *s);
   return out;
 }
 inline bool Decode(const std::vector<uint8_t>& in, Message* m) {
-  constexpr size_t kVectors = 6, kPoints = kVectors + 6 * 4;
-  if (in.size() < kPoints || in[0] < kLeaves || in[0] > kCuts || in[3] > kPointsMost) return false;
-  size_t at = kPoints + size_t(in[3]) * 6;
-  if (in.size() < at + 3) return false;
+  constexpr size_t kVectors = 5;
+  size_t at = kVectors + 6 * 4;
+  if (in.size() < at + 3 || in[0] < kLeaves || in[0] > kLasers) return false;
   m->kind = Kind(in[0]);
   m->id = in[1], m->value = in[2];
-  m->number = uint16_t(in[4] << 8 | in[5]);
+  m->number = uint16_t(in[3] << 8 | in[4]);
   const uint8_t* p = &in[kVectors];
   for (float* v : {&m->at.x, &m->at.y, &m->at.z, &m->speed.x, &m->speed.y, &m->speed.z}) {
     *v = netmsg::GetF32(p);
     if (!std::isfinite(*v)) return false;
     p += 4;
   }
-  m->points.clear();
-  for (size_t k = 0; k < in[3]; ++k) {
-    float v[3];
-    for (float& f : v) f = float(int16_t(p[0] << 8 | p[1])), p += 2;
-    m->points.push_back({v[0], v[1], v[2]});
-  }
-  if ((m->kind == kCalled && m->points.size() < 2) || (m->kind == kMoves && m->value > kReturns)) return false;
+  if (m->kind == kMoves && m->value > kWatches) return false;
   return netmsg::GetName(in, &at, &m->owner) && netmsg::GetName(in, &at, &m->who) && netmsg::GetName(in, &at, &m->from);
 }
 inline uint16_t g_next_message = 1;
@@ -354,8 +322,7 @@ constexpr uint32_t kColour = 0xA64BFF, kPale = 0xE8CCFF;  // violet, with more r
 constexpr uint16_t kSoundLeave = 0x005B;    // cloak on
 constexpr uint16_t kSoundHome = 0x80A6;     // a knife's click
 constexpr uint16_t kSoundBreak = 0x8079;    // a knife on metal
-constexpr uint16_t kSoundWarn = 0x0064;     // a shield being hit: all along the way when it is called, so whoever stands there hears it
-constexpr uint16_t kSoundLaser = 0x808C;    // the CamSpy being hit: at every corner as the laser comes past
+constexpr uint16_t kSoundSee = 0x0064;      // a shield being hit: its owner looks through it, or no longer
 constexpr uint32_t kSoundsMost = 8;
 struct Streak {  // a shot in the air
   Vec from{}, to{};
@@ -363,6 +330,12 @@ struct Streak {  // a shot in the air
 };
 constexpr float kStreakSpeed = 6000.0f, kStreakLength = 90.0f;
 inline std::vector<Streak> g_streaks;
+constexpr float kBeam60 = 11.0f;
+struct Beam {  // the two lasers of a shot through its eyes: they stand for a moment, from the jaws to where they meet
+  Vec from{}, to{};
+  float age60 = 0.0f;
+};
+inline std::vector<Beam> g_beams;
 struct Spark {
   Vec at{};
   float size = 20.0f, age60 = 0.0f;
@@ -412,17 +385,22 @@ struct GunLook {
 };
 inline GunLook g_look;
 
-struct Fade {  // a laser that has arrived
-  std::vector<Vec> points;
-  float age60 = 0.0f;
+// ---- Through its eyes (this PC's player) -----------------------------------------------------------------------------------
+// The game puts the camera at the player's eyes once a frame; the hook there (0x821005E0) puts it at the beetle instead. The
+// player still turns the view as ever, but their walk's input is empty, their gun isn't drawn, and their own body is.
+// Afterwards they look where they looked before.
+struct View {
+  bool on = false;
+  float theta = 0.0f, verta = 0.0f;  // where they looked before
+  float next60 = 0.0f;               // until the next laser
 };
-inline std::vector<Fade> g_fades;
-
-// The way home as this PC's player sees it before they call it.
-struct Preview {
-  std::vector<Vec> points;
-};
-inline Preview g_preview;
+inline View g_view;
+constexpr uint32_t kPlayerVisionMode = 16;      // u16: 2 = the Slayer's picture; 3 = one frame of static, then 0
+constexpr uint16_t kVisionStatic = 3;
+constexpr uint32_t kBandA = 0xCFA0FFFF, kBandB = 0xF2E6FFFF;  // the picture's lines, RGBA: violet, pale violet
+constexpr Vec kJaw{7.0f, -7.0f, 24.0f};         // where its lasers start, one from each jaw: to the side, up, ahead of its middle
+constexpr float kSightAhead = 14.0f;            // its sight is drawn so far before the camera: nearer than any wall (kBody)
+inline bool g_view_drawing = false;             // the picture being drawn is this one
 
 inline void Reset() {
   g_supply = {};
@@ -436,11 +414,11 @@ inline void Reset() {
   g_shots.clear();
   g_booms.clear();
   g_streaks.clear();
+  g_beams.clear();
   g_sparks.clear();
-  g_fades.clear();
   g_landings.clear();
   g_look = {};
-  g_preview = {};
+  g_view = {};
 }
 
 }  // namespace pd::beetle

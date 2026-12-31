@@ -321,13 +321,13 @@ python tools/freeplay/run.py --stress --seconds 300
     clients stand in front of the host, and you play by hand (what to look at is at the top of its host.txt).
 - The Beetle (0x3E, `src/pd_beetle.h`; docs/plans/beetle.md), with `-ExtraArgs pd_file_override`. Its `[beetle]` log lines say
   what each PC knows of every beetle:
-  - `beetle-base` (2 copies): the count from pickups, out, hover, home, the laser, the change of function.
+  - `beetle-base` (2 copies): the count from pickups, out, hover, home, the view through it, the change of function.
   - `beetle-ways` (2 copies): in five arenas, 150 squared ways home between random places are worked out and logged.
   - `beetle-aim` (2 copies): the aim button with a beetle out and without one, held and as a switch (it
     writes the player's setting, and puts it back).
   - `beetle-fly` (3 copies): round a corner by turning the view, wound back, home to an owner who has gone on, stopped by a door, a tap, up and down, a view swung to and fro; all three PCs agree on the places.
   - `beetle-rules` (3 copies): shot down, the next one, the last one lost to a rocket, a new gun, the host's settings.
-  - `beetle-laser` (3 copies): back along the way it came: enemies on it, an owner who has gone on, past a teammate, against a Warden.
+  - `beetle-eyes` (3 copies): the view through the beetle: in and out, its lasers round a corner, a teammate, a Warden, shot down, death.
   - `beetle-ends` (3 copies): another gun in hand, the owner's death and the gun they drop, a disarm, a leaver.
   - `beetle-sims` (2 copies, 2 simulants): simulants with it, and hit by it.
   - `beetle-look` (2 copies): pictures of the model in the hand, on the floor and in the air.

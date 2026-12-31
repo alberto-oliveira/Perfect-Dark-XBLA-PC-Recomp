@@ -5682,7 +5682,7 @@ class PerfectDarkApp : public rex::ReXApp {
                      {pd::hijack::kTextSnatch, pd::hijack::kSnatchName},
                      {pd::hijack::kTextCells, pd::hijack::kCellsName},
                      {pd::beetle::kTextHunt, pd::beetle::kHuntName},
-                     {pd::beetle::kTextSnapback, pd::beetle::kSnapbackName}};
+                     {pd::beetle::kTextEyes, pd::beetle::kEyesName}};
     for (const auto& t : kPsgTexts) {
       std::string was;
       for (uint32_t a = GuestTextAddress(mem, t.tid); a && was.size() < 40 && ReadGuestU8(mem, a) >= ' '; ++a) was += char(ReadGuestU8(mem, a));

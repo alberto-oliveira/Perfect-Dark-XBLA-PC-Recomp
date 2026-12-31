@@ -1,6 +1,6 @@
 # Scenario "beetle-base" (the Beetle itself; src/pd_beetle.h): 2 copies, no simulants.
 #   (1) a pickup gives the gun with 2 beetles, (2) two more pickups make it 4 and 6, (3) a fourth stays on the floor.
-#   (4) one leaves, hovers, and the aim button brings it home. (5) Snapback: it leaves and comes home as the laser.
+#   (4) one leaves, hovers, and the aim button brings it home. (5) Beetle Eyes: it leaves, the view goes into it, and the aim button brings both home.
 #   (6) its function is kept while another custom weapon is in hand; put away with one out, that one comes home by itself.
 cvar pd_temp_beetle_log true
 cvar pd_mp_weapons 66,66,66,66,66,66,66,66,66,66
@@ -44,17 +44,15 @@ shot beetle-out
 trig 255 0 2500
 wait 3000
 shot beetle-home
-log beetle-base: (5) Snapback
+log beetle-base: (5) Beetle Eyes
 btn rb
 wait 1200
-pos snapback
+pos eyes
 trig 0 255 900
 wait 700
-shot beetle-way
-wait 400
-shot beetle-warns
-wait 200
-shot beetle-laser
+wait 900
+shot beetle-eyes
+trig 255 0 150
 wait 2500
 log beetle-base: (6) another gun
 give 0x4A

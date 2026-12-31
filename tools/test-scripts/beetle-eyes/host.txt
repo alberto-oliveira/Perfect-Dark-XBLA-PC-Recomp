@@ -1,0 +1,110 @@
+# Scenario "beetle-eyes": 3 copies. The 2nd function, Beetle Eyes: letting go of the trigger puts the view into the beetle.
+# (1) it flies up the corridor and the view goes in; the body stays where it is, also with the stick pushed; the lasers hit
+# client 1, whom one can't see from where the host stands. (2) Hunt gives the view back and the beetle hovers; Beetle Eyes takes
+# it again. (3) the aim button: the view is back, looking where it did before, and the beetle comes home. (4) shot down by client
+# 2 while the host looks through it. (5) another gun in hand. (6) client 1 is a teammate: not hurt. (7) client 1 raises a
+# Warden's barrier: stopped. (8) death while looking through it.
+cvar pd_temp_beetle_log true
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 3500
+signal inmatch
+waitsignal placed {clients} 60
+give 0x3E
+equip 0x3E
+tp -180 -700 165 0
+wait 2500
+btn rb
+wait 1000
+log beetle-eyes: (1) the view goes in
+look 0 0
+pos before
+trig 0 255 950
+wait 1700
+shot eyes-in
+cvar pd_temp_beetle_look foe@Zqclient
+wait 600
+shot eyes-enemy
+stick 0 32767 900
+trig 0 255 900
+wait 60
+shot eyes-shoots-a
+wait 60
+shot eyes-shoots-b
+wait 1100
+pos in-view
+cvar pd_temp_beetle_look off
+look 180 0
+wait 400
+shot eyes-own-body
+log beetle-eyes: (2) Hunt, and back in
+btn rb
+wait 900
+pos hunt
+shot eyes-hunt
+btn rb
+wait 900
+pos in-again
+log beetle-eyes: (3) the aim button
+look 90 20
+wait 300
+trig 255 0 120
+wait 400
+pos aim
+wait 2500
+shot eyes-home
+log beetle-eyes: (4) shot down
+look 0 0
+trig 0 255 700
+wait 1500
+signal shoot
+waitsignal shot 1 40
+wait 600
+pos shot-down
+shot eyes-lost
+wait 1500
+log beetle-eyes: (5) another gun
+give 0x02
+give 0x3E
+wait 500
+look 0 0
+trig 0 255 700
+wait 1500
+equip 0x02
+wait 2500
+pos other-gun
+equip 0x3E
+wait 2500
+log beetle-eyes: (6) a teammate
+signal teams
+team Zqhost 0
+team Zqclient 0
+team Zqclient2 1
+waitsignal teamed 2 30
+look 0 0
+trig 0 255 950
+wait 1700
+cvar pd_temp_beetle_look foe@Zqclient
+wait 500
+trig 0 255 700
+wait 900
+log beetle-eyes: (7) the Warden
+signal warden
+team off
+waitsignal wall 1 30
+trig 0 255 700
+wait 900
+cvar pd_temp_beetle_look off
+log beetle-eyes: (8) death
+signal kill
+waitsignal killed 1 40
+wait 300
+pos dead
+shot eyes-dead
+wait 1500
+signal done
+wait 500
+log beetle-eyes: END

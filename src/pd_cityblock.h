@@ -184,13 +184,6 @@ struct Trail {
     corners.push_back(since[bend - 1]);
     since.erase(since.begin(), since.begin() + long(bend));
   }
-  // The whole line, from the start to `at`.
-  std::vector<Vec> Points(Vec at) const {
-    std::vector<Vec> out = corners;
-    out.push_back(at);
-    Tidy(&out);
-    return out;
-  }
   float Length(Vec at) const { return corners.empty() ? 0.0f : cityblock::Length(corners) + ricochet::Length(at - corners.back()); }
   // Winds it back by so many units from `at`: where it is then. At the start it is empty but for that.
   Vec Back(Vec at, float units) {
@@ -207,20 +200,5 @@ struct Trail {
     return at;
   }
 };
-
-// At most `most` corners: the ones that matter least go.
-inline void Thin(std::vector<Vec>* points, size_t most) {
-  while (points->size() > std::max<size_t>(most, 2)) {
-    size_t least = 1;
-    float least_off = 1.0e18f;
-    for (size_t i = 1; i + 1 < points->size(); ++i) {
-      const Vec from = (*points)[i - 1], way = (*points)[i + 1] - from, to = (*points)[i] - from;
-      const float length2 = ricochet::Dot(way, way), t = length2 > 0.0f ? std::clamp(ricochet::Dot(to, way) / length2, 0.0f, 1.0f) : 0.0f;
-      const float off = ricochet::Length(way * t - to);
-      if (off < least_off) least_off = off, least = i;
-    }
-    points->erase(points->begin() + long(least));
-  }
-}
 
 }  // namespace pd::cityblock

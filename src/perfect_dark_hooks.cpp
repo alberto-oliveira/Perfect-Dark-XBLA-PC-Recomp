@@ -167,6 +167,10 @@ uint32_t PdHijackTrigger(uint8_t* base, uint32_t trigger);
 uint32_t PdBeetleTrigger(uint8_t* base, uint32_t trigger);
 void PdBeetleAim(PPCContext& ctx, uint8_t* base);
 bool PdBeetleFull(const uint8_t* base);
+bool PdBeetleSeesThrough(const uint8_t* base);
+bool PdBeetleViewPicture(const uint8_t* base);
+uint32_t PdBeetleCamera(PPCContext& ctx, uint8_t* base, uint32_t at);
+void PdBeetleWalk(uint8_t* base, uint32_t move);
 void PdBeetleNoteBoom(const pd::player::Vec& at, float radius);
 uint32_t PdHijackJam(uint8_t* base, uint32_t trigger);
 void PdHijackBotFiring(const uint8_t* base, uint32_t chr, uint32_t& firing);
@@ -1614,6 +1618,21 @@ bool PdHookCustomGunStays(PPCRegister& r31) { return pd::custom::IsCustom(r31.u3
 // The player's input step (sub_820F2988) once it knows whether the player aims (0x820F34A0): while a beetle is out, the
 // button is ours.
 void PdHookBeetleAim() { PdBeetleAim(HookContext(), HookBase()); }
+// The player's tick (sub_820FF678) as it puts the camera at the player's eyes (0x821005E0: r3 = the place, a copy on the stack;
+// r6, r7 = the place and the rooms from which the camera's own rooms are found): while they look through their beetle, it goes there.
+void PdHookBeetleCamera(PPCRegister& r3, PPCRegister& r6, PPCRegister& r7) {
+  const uint32_t from = PdBeetleCamera(HookContext(), HookBase(), r3.u32);
+  if (!from) return;
+  r6.u64 = from;
+  r7.u64 = from + 16;
+}
+// The gun renderer (sub_821761F8) at its start: no gun in the beetle's view (true = nothing is drawn).
+bool PdHookBeetleHidesGun() { return PdBeetleSeesThrough(HookBase()); }
+// Is a player's own body needed (sub_820FD4A8 at 0x820FD6C4; r11 = the camera's mode, r30 = the player)? Yes for the CamSpy's
+// view (2), and so for the beetle's.
+void PdHookBeetleOwnBody(PPCRegister& r11, PPCRegister& r30) {
+  if (pd::beetle::g_view.on && r30.u32 == pd::player::Player(HookBase(), 0)) r11.u64 = 2;
+}
 
 // The gun renderer (sub_821761F8) just before it blends a charging Mauler's colour
 // (`bl colour_blend` at 0x821767D0; r3 = the colour it blends towards, r29 = the hand):
@@ -2262,12 +2281,14 @@ void PdHookPhantomThrow(PPCRegister& r1, PPCRegister& r27, PPCRegister& f29, PPC
 // (true jumps into that branch, 0x8218BA48), in cyan (PdHookPhantomViewColour).
 bool PdHookPhantomSlayerView(PPCRegister& r11) {
   pd::phantom::g_view_drawing = PdPhantomGhostSees(HookBase(), r11.u32, pd::phantom::GhostView::kSlayer);
-  return pd::phantom::g_view_drawing;
+  pd::beetle::g_view_drawing = !pd::phantom::g_view_drawing && PdBeetleViewPicture(HookBase());  // the same, in violet
+  return pd::phantom::g_view_drawing || pd::beetle::g_view_drawing;
 }
 
 // The Slayer interlace (sub_82156898) as it sets a band's colour (gDPSetEnvColor at
 // 0x82156A60, r4 = RGBA): the ghost's bands are cyan and pale cyan instead of yellow.
 void PdHookPhantomViewColour(PPCRegister& r4) {
+  if (pd::beetle::g_view_drawing) r4.u64 = r4.u32 == pd::phantom::kSlayerBandA ? pd::beetle::kBandA : pd::beetle::kBandB;
   if (!pd::phantom::g_view_drawing) return;
   r4.u64 = r4.u32 == pd::phantom::kSlayerBandA ? pd::phantom::kViewBandA : pd::phantom::kViewBandB;
 }
@@ -2288,7 +2309,11 @@ void PdHookHijackBotFiring(PPCRegister& r3, PPCRegister& r5) {
   r5.u64 = firing;
 }
 // The same step as it walks (`bl bwalk_apply_move_data` at 0x820F4498; r3 = the input).
-void PdHookDartWalk(PPCRegister& r3) { PdDartWalk(HookBase(), r3.u32); }
+// So is that of one who looks through their beetle.
+void PdHookDartWalk(PPCRegister& r3) {
+  PdDartWalk(HookBase(), r3.u32);
+  PdBeetleWalk(HookBase(), r3.u32);
+}
 // chr_tick_child, once a held gun is posed (0x821088A0): the muzzle others see.
 void PdHookDartSeenGun(PPCRegister& r27, PPCRegister& r31, PPCRegister& r28) { PdDartSeenGun(HookBase(), r27.u32, r31.u32, r28.u32); }
 
