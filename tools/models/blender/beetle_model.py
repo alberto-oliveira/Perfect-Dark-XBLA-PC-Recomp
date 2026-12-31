@@ -4,8 +4,9 @@
 #   ... --loose      the beetle by itself, as it flies: beetle.json and beetle.png, which the game code draws
 #
 # The design: Skedar, but not a gun: a perch. A short claw of a grip carries a cradle of two long hooked talons, and between
-# them sits the beetle, in full view: a scarab whose shell shines from violet to green-gold. The gun itself is plain dark slate,
-# so that the beetle is what one looks at; the light in both is violet.
+# them sits the beetle, in full view. Everything is cut in flat facets, as from a block: the gun out of dark slate, engraved with
+# rows of Skedar signs, traces and drilled discs as the Slayer is; the beetle out of stone, with a carapace like a cut diamond
+# in two layers and a great pair of jaws. The light in both is violet; on the beetle it comes out from between the two layers.
 #
 # How it is made: with gun_kit.py's steps. The Mauler's skeleton holds it:
 #   joint 33          the perch
@@ -21,13 +22,13 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
+import random
 import gemini_model as kit
 import gun_kit as gun
 import shredder_model as sh
-from gemini_model import spline
-from gun_kit import bar, facet, facet_face, grip_ring, hard, loft
+from gun_kit import bar, drawing, facet, facet_face, grip_ring, grow, hard, loft, ribbon
 from mathutils import Matrix, Vector
-from shredder_model import Gun, make_object, rings, screws
+from shredder_model import Gun, circle, make_object, rings, screws
 
 # ---- Where the beetle sits. src/pd_beetle.h has the same numbers (kSeat, kSeatRise, kHinge): keep them alike -----------
 SEAT = (0.0, 5.0, 9.6)          # the beetle's middle, on the gun
@@ -48,114 +49,165 @@ def smooth_out(obj):
     return obj
 
 
-def talon(points, count=11, put=lambda p: p, angle=20, up=(0, 1, 0)):
-    """A claw along a curve through points (x, y, z, half wide, half tall): six flat sides that end in a
-    point. `up`: any direction that the curve never takes."""
-    out = []
-    centre = lambda t: Vector(spline([p[:3] for p in points], t))
-    for r in range(count):
-        t = r / (count - 1)
-        c = centre(t)
-        d = (centre(t + 0.01) - centre(t - 0.01)).normalized()
-        side = Vector(up).cross(d).normalized()
-        top = d.cross(side)
-        w, h = (max(0.03, v) for v in spline([p[3:5] for p in points], t))
-        out.append([put(tuple(c + side * (a * w) + top * (b * h))) for a, b in ((1, 0.05), (0.42, 0.85), (-0.42, 0.85), (-1, 0.05), (-0.42, -0.85), (0.42, -0.85))])
-    return hard(rings(out), angle)
+# How a shard is cut, across (1 = outwards) and up: a broad flat outer face, and an edge on its inner side.
+SLAB = ((1, 0.55), (0.25, 1), (-0.75, 0.55), (-1, 0), (-0.75, -0.55), (0.25, -1), (1, -0.55))
+SPIKE = ((1, 0), (0, 1), (-1, 0), (0, -1))
+
+
+def shard(points, cut=SPIKE, put=lambda p: p, side=1, up=(0, 1, 0)):
+    """A claw of straight pieces, all flat faces and hard edges, through points (x, y, z, half wide, half tall). `up`: any direction
+    that it never takes. Returns it and, for each piece, how to draw on it: flat(piece, k) = (the face between the points k and k + 1
+    of `cut`, half its length, half its height)."""
+    at = [Vector(p[:3]) for p in points]
+    out, solid, outwards = [], [], []
+    for i, p in enumerate(points):
+        d = ((at[i] - at[i - 1]).normalized() if i else Vector()) + ((at[i + 1] - at[i]).normalized() if i < len(at) - 1 else Vector())
+        d.normalize()
+        across = Vector(up).cross(d).normalized() * side
+        top = d.cross(across) * side
+        ring = [at[i] + across * (a * p[3]) + top * (b * p[4]) for a, b in cut]
+        out.append([put(tuple(q)) for q in ring])
+        solid.append([Vector(q) for q in out[-1]])
+
+    def flat(piece, k):
+        near, far, n = solid[piece], solid[piece + 1], len(cut)
+        a, b, c, d = near[(k + 1) % n], near[k], far[(k + 1) % n], far[k]     # upper and lower corner, here and at the next point
+        middle, u = (a + b + c + d) / 4, ((c + d) - (a + b)).normalized()
+        v = a - b + c - d
+        v = (v - u * v.dot(u)).normalized()
+        inside = sum((*near, *far), Vector()) / (2 * n)
+        face = drawing(middle, u, v, middle - inside)
+        face.at += face.n * max(0.0, *((p - middle).dot(face.n) * 0.8 for p in (a, b, c, d)))      # (its corners don't lie quite in one plane)
+        return face, (c + d - a - b).length / 4, ((a - b).length + (c - d).length) / 4
+    return hard(rings(out), 8), flat
+
+
+# The Skedar signs, as they are cut into the Slayer's sides: strokes in a square of 1 by 1.
+SIGNS = [[[(0.8, 0.9), (0.2, 0.5), (0.8, 0.1)]], [[(0.2, 0.9), (0.8, 0.5), (0.2, 0.1)]], [[(0.1, 0.2), (0.5, 0.8), (0.9, 0.2)]], [[(0.5, 0.1), (0.5, 0.9)]],
+         [[(0.5, 0.95), (0.9, 0.5), (0.5, 0.05), (0.1, 0.5), (0.5, 0.95)]], [[(0.15, 0.9), (0.15, 0.1), (0.8, 0.1)]], [[(0.3, 0.1), (0.3, 0.9)], [(0.7, 0.1), (0.7, 0.9)]],
+         [[(0.35, 0.5), (0.65, 0.5)]], [[(0.1, 0.1), (0.9, 0.9)], [(0.6, 0.1), (0.9, 0.4)]], [[(0.2, 0.9), (0.8, 0.9), (0.8, 0.1)], [(0.2, 0.4), (0.4, 0.4)]]]
+
+
+def signs(g, part, face, u0, u1, v, size, seed, colour=None):
+    """A line of signs from u0 to u1, standing on v, `size` high: cut into the metal, or alight (`colour`: the material)."""
+    if not g.high: return
+    dice = random.Random(seed)
+    dark, bright = [], []
+    u = u0
+    while u + size * 0.8 <= u1:
+        for stroke in dice.choice(SIGNS):
+            path = [(u + x * size * 0.8, v + y * size) for x, y in stroke]
+            dark += ribbon(path, size * 0.20)
+            bright += ribbon([(x + size * 0.05, y - size * 0.10) for x, y in path], size * 0.12)
+        u += size * (1.0 if dice.random() < 0.8 else 1.7)
+    if colour:
+        g.detail(part, 'gap', face.shapes, [grow(p, size * 0.05) for p in dark], 0.030)
+        g.detail(part, colour, face.shapes, dark, 0.036)
+        return
+    g.detail(part, 'lip', face.shapes, bright, 0.030)
+    g.detail(part, 'gap', face.shapes, dark, 0.036)
+
+
+def discs(g, part, face, places, r=0.32, glass=False):
+    """Drilled discs with a bright rim; `glass`: a light in each."""
+    if not g.high: return
+    for size, material, lift in ((1.35, 'lip', 0.030), (1.1, 'gap', 0.034)): g.detail(part, material, face.shapes, [circle(u, v, r * size, 10) for u, v in places], lift)
+    if glass: g.detail(part, 'green', gun.glass, face, [circle(u, v, r * 0.85, 10) for u, v in places], 0.040)
 
 
 # ---- The beetle ---------------------------------------------------------------------------------------------------------------
-BACK, FRONT = -7.4, 2.2         # the wing cases, along
-WIDE, TALL = 3.85, 3.0
+# One half of its shell: a diamond's half, cut in facets that meet in one high point. Points (x, y, z), round its edge from the
+# middle line in front; then the high point. Two of them lie one on the other.
+LOWER = [(0.06, 2.9, 1.7), (2.5, 2.35, 2.6), (4.5, 0.55, 0.3), (4.75, -0.35, -1.9), (2.75, -0.1, -5.6), (0.06, 0.35, -8.7), (0.06, 2.75, -3.2)]
+LOWER_TOP = (2.35, 2.45, -1.7)
+UPPER = [(0.32, 3.75, 0.7), (1.8, 3.5, 1.15), (3.3, 2.5, -0.8), (3.0, 2.15, -2.6), (1.45, 2.25, -4.9), (0.32, 2.35, -6.4), (0.32, 3.75, -2.6)]
+UPPER_TOP = (1.55, 3.95, -1.5)
 
 
-def hull(z):
-    """The back's half width and height at z."""
-    if z < -1.4: k = math.sqrt(max(0.0, 1 - ((z + 1.4) / (BACK - 0.05 + 1.4)) ** 2)) ** 0.9
-    else: k = 1 - 0.10 * ((z + 1.4) / (FRONT + 1.4)) ** 2
-    return WIDE * k, TALL * k
+def gem(edge, top, thick, side, put, grown=0.0):
+    """A plate of stone: facets from `top` down to `edge`, and a flat back `thick` under it. `grown`: larger by so much all round, and flat."""
+    n = len(edge)
+    cx, cz = sum(p[0] for p in edge) / n, sum(p[2] for p in edge) / n
+    out = [grown / max(0.5, math.hypot(x - cx, z - cz)) for x, _, z in edge]
+    rim = [(max(0.06, x + (x - cx) * k), y, z + (z - cz) * k) for (x, y, z), k in zip(edge, out)]
+    lower = [(cx + (x - cx) * 0.93, y - thick, cz + (z - cz) * 0.93) for x, y, z in rim]
+    verts = [put((side * x, y, z)) for x, y, z in (*rim, *lower, top, (cx, sum(p[1] for p in lower) / n, cz))]
+    faces = [f for i in range(n) for j in [(i + 1) % n] for f in ((i, j, 2 * n), (i, j, n + j, n + i), (n + i, n + j, 2 * n + 1))]
+    return hard(make_object(verts, faces), 6)
 
 
-def on_back(z, a, less=0.0):
-    """The point of the back at z, `a` degrees down from its middle line (to its left), `less` under the surface."""
-    w, h = hull(z)
-    a = math.radians(a)
-    return ((w - less) * math.sin(a), (h - less) * math.cos(a) * (1.0 if math.cos(a) > 0 else 0.5), z)
+def across_facet(a, b, c, side, put, mirror=False):
+    """The facet through the points a, b (its lower edge) and c, to draw on from the middle of a-b."""
+    a, b, c = (Vector(put((side * p[0], p[1], p[2]))) for p in (a, b, c))
+    u = (b - a).normalized()
+    v = (c - a) - u * (c - a).dot(u)
+    out = u.cross(v)
+    if out.dot(Vector(put((0, 1, 0))) - Vector(put((0, 0, 0)))) < 0: out = -out
+    return drawing((a + b) / 2, u, v, out)
 
 
 def wing_case(g, part, put, side):
-    """One of the two halves of its shell, ribbed along."""
-    rows = [BACK + 0.02 + (FRONT - BACK - 0.02) * (k / 11) ** 1.35 for k in range(12)]
-    if g.high: rows = [a + (b - a) * q / 4 for a, b in zip(rows, rows[1:]) for q in range(4)] + [rows[-1]]
-    count = 72 if g.high else 9
-    first, last = 2.6, 104.0
-    out = []
-    for z in rows:
-        # The ribs: four grooves that fade towards both ends.
-        fade = min(1.0, max(0.0, (z - BACK - 0.8) / 2.0), max(0.0, (FRONT - 0.2 - z) / 1.2))
-        cut = []
-        for i in range(count + 1):
-            a = first + (last - first) * i / count
-            groove = 0.0
-            if g.high:
-                for at in (22, 41, 60, 78): groove = max(groove, math.exp(-((a - at) / 2.2) ** 2))
-            cut.append(on_back(z, a, 0.17 * groove * fade))
-        cut += [on_back(z, first + (last - first) * i / count, 0.30) for i in range(count, -1, -1)]
-        out.append([put((side * x, y, q)) for x, y, q in cut])
-    o = rings(out)
-    o.data.set_sharp_from_angle(angle=math.radians(50))
-    g.add(part, 'scarab', o, 0)
+    """One of the two halves of its shell: two layers of stone, with light between them."""
+    g.add(part, 'stone', gem(LOWER, LOWER_TOP, 0.45, side, put), 0)
+    g.add(part, 'stone', gem(UPPER, UPPER_TOP, 0.55, side, put), 0)
+    if not g.high: return
+    # The light under the upper layer: a plate a little larger, that shows as a line round it.
+    glow = [(x, y - 0.42, z) for x, y, z in UPPER]
+    g.pieces.append((part, 'hot', gem(glow, (UPPER_TOP[0], UPPER_TOP[1] - 0.7, UPPER_TOP[2]), 0.10, side, put, 0.13)))
+    # Signs cut into the outer facets of both layers.
+    face = across_facet(LOWER[2], LOWER[3], LOWER_TOP, side, put)
+    signs(g, part, face, -0.9, 0.95, 0.30, 0.62, 3)
+    face = across_facet(LOWER[3], LOWER[4], LOWER_TOP, side, put)
+    signs(g, part, face, -1.7, 1.5, 0.30, 0.62, 5)
+    face = across_facet(UPPER[3], UPPER[4], UPPER_TOP, side, put)
+    gun.lines(g, part, face, [[(-0.9, 0.30), (0.9, 0.30), (0.3, 1.0)]], 0.12)
+    face = across_facet(UPPER[2], UPPER[3], UPPER_TOP, side, put)
+    gun.lines(g, part, face, [[(-0.55, 0.35), (0.55, 0.35)], [(-0.35, 0.75), (0.35, 0.75)]], 0.12)
 
 
 def beetle(g, body, left, right, put):
     """The beetle in three parts, about its own middle. `put`: from its places to the model's."""
-    r = lambda h, l: h if g.high else l
     for part, side in ((left, 1), (right, -1)): wing_case(g, part, put, side)
 
     # What the wing cases cover: the body, with bands of light across it, which show when they are open, and in the thin gap
     # between the two.
-    under = []
-    for k in range(9):
-        z = BACK + 0.9 + (FRONT + 1.0 - BACK - 0.9) * k / 8
-        w, h = hull(min(z, FRONT))
-        w, h = max(0.1, w - 0.75), max(0.1, h - 0.62)
-        under.append([put((w * math.sin(a), h * math.cos(a) if math.cos(a) > 0 else 1.5 * math.cos(a) * (w / WIDE) ** 0.5, z)) for a in (2 * math.pi * (i + 0.5) / 14 for i in range(14))])
-    g.add(body, 'belly', rings(under), 0)
+    #        z    half wide, top, its shoulder, low
+    under = [(-7.4, 0.35, 0.55, 0.2, -0.3), (-5.0, 1.75, 1.35, 0.4, -1.0), (-1.8, 3.1, 2.15, 0.2, -1.5), (1.4, 2.6, 2.1, 0.5, -1.4), (3.0, 2.1, 1.7, 0.5, -1.1)]
+    cuts = [[(0, top, z), (w * 0.62, top - 0.35, z), (w, y, z), (w * 0.6, low, z), (-w * 0.6, low, z), (-w, y, z), (-w * 0.62, top - 0.35, z)] for z, w, top, y, low in under]
+    g.add(body, 'belly', hard(rings([[put(p) for p in c] for c in cuts]), 8), 0)
     if g.high:
-        for z in (-5.2, -3.7, -2.2, -0.7, 0.8):
-            strip = []
-            for e in (-0.16, 0.16):
-                w, h = hull(z + e)
-                w, h = w - 0.735, h - 0.605
-                strip.append([put((w * math.sin(a), h * math.cos(a), z + e)) for a in (math.radians(-62 + 124 * i / 20) for i in range(21))])
-            band = [(i, i + 1, 22 + i, 21 + i) for i in range(20)]
-            g.pieces.append((body, 'hot', smooth_out(outward(make_object([p for s in strip for p in s], band), put))))
-        seam = []
-        for i in range(25):
-            z = BACK + 1.0 + (FRONT - BACK - 1.2) * i / 24
-            for e in (-0.09, 0.09): seam.append(put((e, hull(z)[1] - 0.59, z)))
-        g.pieces.append((body, 'hot', outward(make_object(seam, [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(24)]), put)))
+        for z in (-5.2, -3.8, -2.4, -1.0, 0.4):
+            a, b = next((a, b) for a, b in zip(cuts, cuts[1:]) if a[0][2] <= z <= b[0][2])
+            at = lambda i, q: tuple(Vector(a[i]).lerp(Vector(b[i]), (q - a[0][2]) / (b[0][2] - a[0][2])) + Vector((0, 0.05, 0)))
+            strip = [put(at(i, z + e - 0.35 * abs(k - 2) * 0.5)) for e in (-0.16, 0.16) for k, i in enumerate((5, 6, 0, 1, 2))]
+            g.pieces.append((body, 'hot', outward(make_object(strip, [(i, i + 1, 6 + i, 5 + i) for i in range(4)]), put)))
+        seam = [put((e, 0.05 + (cuts[1][0][1] + (cuts[2][0][1] - cuts[1][0][1]) * min(1.0, i / 10)), -5.0 + 6.2 * i / 20)) for i in range(21) for e in (-0.09, 0.09)]
+        g.pieces.append((body, 'hot', outward(make_object(seam, [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(20)]), put)))
 
-    # The shield behind its head.
-    shield = [(2.15, 2.75, 2.15, -0.7), (2.75, 3.25, 2.55, -0.8), (3.7, 3.15, 2.45, -0.8), (4.8, 2.45, 1.85, -0.7), (5.35, 1.75, 1.3, -0.6)]
-    cuts = []
-    for z, w, h, low in shield:
-        half = [(w * math.sin(a) ** 0.85, h * math.cos(a)) for a in (math.radians(90 * i / 6) for i in range(7))]
-        ring = [(-x, y) for x, y in half[:0:-1]] + half + [(w * 0.8, low), (-w * 0.8, low)]
-        cuts.append([put((x, y, z - 0.55 * (abs(x) / w) ** 2)) for x, y in ring])     # its sides reach back over the wing cases' shoulders
-    g.add(body, 'scarab', rings(cuts), 0.10)
-    # The head: a wedge, with an eye on each side and the two jaws.
-    head = [(4.6, 1.75, -0.7, 1.25, 0.45, 0.0), (6.0, 1.6, -0.6, 0.95, 0.45, 0.0), (7.1, 1.0, -0.45, 0.45, 0.3, 0.0)]
-    g.add(body, 'plate', hard(rings([[put(p) for p in gun.section(*s)] for s in head]), 25), 0.08)
+    # The shield behind its head: a wedge of stone whose corners point back over the shell, and a smaller one on it.
+    def wedge(sections, material):
+        rows = [[(0, top, z), (w * 0.55, top - 0.25, z - 0.1), (w, y, z - sweep), (w * 0.75, low, z), (-w * 0.75, low, z), (-w, y, z - sweep), (-w * 0.55, top - 0.25, z - 0.1)]
+                for z, w, top, y, low, sweep in sections]
+        g.add(body, material, hard(rings([[put(p) for p in r] for r in rows]), 8), 0)
+    wedge([(1.5, 3.0, 2.7, 1.5, -0.8, 1.0), (2.3, 3.75, 3.35, 1.1, -0.9, 1.5), (4.0, 3.1, 2.55, 0.8, -0.8, 0.6), (4.9, 2.1, 1.45, 0.5, -0.6, 0.0)], 'stone')
+    wedge([(1.55, 1.2, 3.45, 3.1, 2.0, 0.0), (2.3, 2.0, 3.85, 3.2, 2.0, 0.6), (4.1, 0.9, 2.95, 2.6, 1.6, 0.0)], 'plate')
+    # The head: low and broad, with an eye on each corner.
+    wedge([(4.3, 1.9, 1.3, 0.5, -0.7, 0.0), (5.4, 2.35, 1.25, 0.35, -0.75, 0.2), (6.5, 1.75, 0.65, 0.2, -0.6, 0.0)], 'plate')
     for s in (1, -1):
-        eye = [(4.95, 0.10), (5.15, 0.42), (5.55, 0.55), (5.95, 0.42), (6.15, 0.10)]
-        g.add(body, 'hot', rings([[put((s * (1.62 + q * 0.75 * math.cos(t)), 0.45 + q * math.sin(t), z)) for t in (2 * math.pi * i / 8 for i in range(8))] for z, q in eye]), 0)
-        g.add(body, 'plate', talon([(s * 0.75, 0.0, 6.6, 0.42, 0.42), (s * 1.75, 0.05, 7.9, 0.40, 0.36), (s * 1.85, 0.25, 9.4, 0.28, 0.26), (s * 0.75, 0.45, 10.7, 0.03, 0.03)], 8, put), 0.04)
+        eye = [(1.55, 1.12, 4.9), (2.55, 0.62, 5.0), (2.45, 0.42, 6.1), (1.55, 0.86, 6.15)]
+        g.add(body, 'hot', hard(rings([[put((s * x, y + e, z)) for x, y, z in eye] for e in (-0.35, 0.16)]), 8), 0)
+        # The jaws, as long as its head and shield together: out, then ahead side by side, with a tooth and a hook.
+        jaw = [(1.25, 0.0, 5.4, 0.80, 0.75), (2.6, 0.05, 7.2, 0.92, 0.90), (2.85, 0.25, 9.8, 0.74, 0.78), (2.15, 0.5, 11.9, 0.54, 0.56), (0.7, 0.7, 13.3, 0.03, 0.03)]
+        o, flat = shard([(s * x, *q) for x, *q in jaw], SLAB, put, s)
+        g.add(body, 'stone', o, 0)
+        for face, long, tall in (flat(1, 6), flat(2, 6)): gun.neon(g, body, face, [(-long * 0.75, 0.0), (long * 0.75, 0.0)], 'hot', 0.13, 0.15)
+        for z, x, y in ((8.2, 2.3, 0.1), (10.1, 2.4, 0.3)):
+            g.add(body, 'stone', shard([(s * x, y, z, 0.42, 0.42), (s * (x - 1.25), y + 0.12, z + 0.75, 0.03, 0.03)], SPIKE, put, s)[0], 0)
         # Its legs: from under the shell out, over a knee and down.
-        for z, out, ahead, toe in ((3.0, 4.6, 2.6, 0.2), (-0.6, 4.9, 0.2, -0.6), (-3.6, 4.3, -2.6, -1.4)):
-            knee = (s * out, 0.55, z + ahead * 0.55)
-            g.add(body, 'plate', talon([(s * 2.3, -0.75, z, 0.40, 0.46), (s * (2.3 + out) / 2, 0.05, z + ahead * 0.3, 0.42, 0.52), (*knee, 0.22, 0.26)], 4, put), 0.04)
-            g.add(body, 'plate', talon([(s * (out - 0.1), 0.62, z + ahead * 0.52, 0.24, 0.30), (s * (out + 0.35), -0.85, z + ahead * 0.8, 0.20, 0.24), (s * (out - 0.25), -2.35, z + ahead + toe, 0.03, 0.03)], 4, put), 0.03)
+        for z, out, ahead, toe in ((3.0, 4.9, 2.4, 0.4), (-0.6, 5.5, 0.2, -0.6), (-3.6, 4.6, -2.6, -1.6)):
+            knee = (s * out, 0.75, z + ahead * 0.55)
+            g.add(body, 'plate', shard([(s * 2.0, -0.75, z, 0.45, 0.50), (*knee, 0.38, 0.44)], SPIKE, put, s)[0], 0)
+            g.add(body, 'plate', shard([(s * (out - 0.35), 0.95, z + ahead * 0.50, 0.10, 0.12), (s * (out + 0.15), 0.35, z + ahead * 0.66, 0.36, 0.42), (s * (out + 0.1), -2.55, z + ahead + toe, 0.03, 0.03)], SPIKE, put, s)[0], 0)
 
 
 def outward(obj, put):
@@ -168,55 +220,91 @@ def outward(obj, put):
 
 # ---- The perch ------------------------------------------------------------------------------------------------------------------
 #          z     half wide, low, high, cut, lean
-PALM = [(-11.6, 0.35, 3.3, 4.2, 0.12, -0.6), (-9.6, 1.35, 1.9, 4.6, 0.45, -0.7), (-5.0, 2.35, 0.6, 4.6, 0.9, -0.4), (0.0, 2.75, 0.3, 4.1, 1.05, 0.0),
-        (3.6, 2.35, 0.5, 3.3, 0.9, 0.5), (4.6, 1.9, 0.8, 2.9, 0.7, 0.4)]
+PALM = [(-11.8, 0.35, 3.2, 4.3, 0.12, -0.6), (-9.4, 1.45, 1.9, 4.7, 0.55, -0.7), (-5.0, 2.45, 0.6, 4.7, 1.0, -0.4), (0.6, 2.75, 0.3, 4.1, 1.15, 0.0),
+        (4.6, 1.9, 0.8, 2.9, 0.7, 0.4)]
 TONGUE = [(3.4, 1.55, 0.9, 2.5, 0.5, 0.0), (9.0, 1.15, 1.0, 2.35, 0.45, 0.0), (14.0, 0.85, 1.5, 2.6, 0.35, 0.0), (17.2, 0.25, 2.5, 3.1, 0.12, 0.0)]
 
 
 def horn(s):
-    """The talon on side s, from the palm round the beetle to its point in front."""
-    return [(s * 1.9, 2.5, 0.4, 1.0, 1.6), (s * 4.7, 2.9, 3.2, 1.2, 2.1), (s * 6.7, 4.0, 8.4, 1.1, 1.95), (s * 6.5, 5.7, 14.2, 0.82, 1.4), (s * 4.3, 7.3, 19.0, 0.48, 0.80), (s * 1.4, 7.4, 22.2, 0.04, 0.05)]
+    """The talon on side s: five straight pieces from the palm round the beetle to its point in front."""
+    return [(s * 1.9, 2.5, 0.2, 0.9, 1.7), (s * 5.3, 3.0, 3.6, 1.0, 2.5), (s * 7.1, 4.2, 9.4, 0.95, 2.35), (s * 6.7, 5.9, 15.6, 0.75, 1.75), (s * 5.1, 7.0, 20.4, 0.48, 1.0), (s * 2.7, 7.2, 24.0, 0.04, 0.05)]
 
 
 def build(high):
     g = Gun(high)
     # The palm, where the grip meets the talons.
-    g.add('palm', 'slate', hard(loft(*PALM), 12), 0.15)
-    # Three scales along its back, each over the next, as on a Skedar's.
-    for z, w, h in ((-7.2, 1.5, 0.75), (-3.8, 1.75, 0.85), (-0.2, 1.9, 0.85)):
-        y = 4.55 if z < -4 else 4.6 if z < -1 else 4.05
-        scale = [(z + 3.4, w * 0.62, y - 0.75, y - 0.1, 0.25, 0.0), (z + 1.2, w, y - 0.75, y + h * 0.55, 0.4, 0.0), (z - 1.6, w * 0.72, y - 0.6, y + h, 0.4, 0.0), (z - 3.4, 0.12, y + h * 0.45, y + h * 1.02, 0.08, 0.0)]
-        g.add('scales', 'plate', hard(loft(*scale[::-1]), 12), 0.08)
+    g.add('palm', 'slate', hard(loft(*PALM), 8), 0)
     for s in (1, -1):
-        # A plate over its side, let in above the hand, and one line of light along it.
-        outline = [(2.6, 3.0), (-2.6, 3.9), (-7.6, 3.5), (-5.4, 1.7), (1.0, 1.3)]
-        g.add('plates', 'slate', facet(s, outline, 2.1, 3.15, 0.80, (0.1, 0.0)), 0.08)
-        face = facet_face(outline, 0.80, (0.1, 0.0))
-        side = gun.on_side(s, 3.15)
-        low = gun.grow(face, -0.42)
-        gun.neon(g, 'plates', side, [low[2], low[3], low[4]], 'hot', 0.18, 0.25)
-        screws(g, 'plates', side, [gun.grow(face, -0.6)[0]], 0.2)
+        for a, b, u0, u1, seed in ((PALM[2], PALM[3], -4.6, 0.3, 41), (PALM[1], PALM[2], -8.6, -5.3, 42)): signs(g, 'palm', gun.corner(s, a, b), u0, u1, 0.42 if seed == 41 else 0.32, 0.72 if seed == 41 else 0.6, seed)
+    # Three scales along its back, each over the next: arrow heads, cut to an edge along their middle.
+    for z, w, h in ((-7.4, 1.6, 0.9), (-3.8, 1.9, 1.0), (0.0, 2.05, 1.0)):
+        y = 4.6 if z < -1 else 4.1
+        rows = [[(0, y + h * 1.05, z - 3.6), (0.10, y + h * 0.8, z - 3.55), (0.10, y - 0.5, z - 3.3), (-0.10, y - 0.5, z - 3.3), (-0.10, y + h * 0.8, z - 3.55)],
+                [(0, y + h, z - 0.6), (w, y + 0.05, z - 1.3), (w * 0.9, y - 0.75, z - 1.2), (-w * 0.9, y - 0.75, z - 1.2), (-w, y + 0.05, z - 1.3)],
+                [(0, y + 0.05, z + 2.8), (w * 0.62, y - 0.35, z + 2.2), (w * 0.5, y - 0.9, z + 2.2), (-w * 0.5, y - 0.9, z + 2.2), (-w * 0.62, y - 0.35, z + 2.2)]]
+        g.add('scales', 'plate', hard(rings(rows), 8), 0)
+        for s in (1, -1):       # a chevron on each half
+            a, b, c = ((s * p[0], p[1], p[2]) for p in (rows[1][1], rows[0][0], rows[1][0]))
+            face = across_facet(a, b, c, 1, lambda p: p)
+            way = 1 if face.u.z < 0 else -1     # (towards the rear tip)
+            gun.lines(g, 'scales', face, [[(-1.15 * way, 0.34), (1.0 * way, 0.34)], [(-1.05 * way, 0.68), (0.35 * way, 0.68)]], 0.15)
+    for s in (1, -1):
+        # A plate over its side, let in above the hand, with the Slayer's rows of signs, one of them alight.
+        outline = [(3.0, 2.7), (1.4, 3.9), (-7.4, 4.1), (-9.4, 3.3), (-5.6, 1.35), (1.2, 0.95)]
+        g.add('plates', 'slate', facet(s, outline, 2.0, 3.2, 0.86, (0.1, 0.0)), 0)
+        face = facet_face(outline, 0.86, (0.1, 0.0))
+        side = gun.on_side(s, 3.2)
+        gun.border(g, 'plates', side, face, 0.24, 0.12)
+        for row, (u0, u1) in enumerate(((-6.4, 0.6), (-5.6, 1.6), (-4.8, 0.9))):
+            signs(g, 'plates', side, u0, u1, 3.08 - row * 0.76, 0.62, 11 + row, 'hot' if row == 1 else None)
+        discs(g, 'plates', side, [(1.75, 2.05), (1.25, 1.45)], 0.20, True)
+        # Its upper edge, the broadest face that its owner sees.
+        edge = across_facet(*((x * s, y, z) for x, (z, y) in ((3.2, face[1]), (3.2, face[2]), (2.0, outline[2]))), 1, lambda p: p)
+        signs(g, 'plates', edge, -3.5, 3.5, 0.26, 0.80, 15)
 
-        # The talon, with a vein of light on its inner side, that shines on the beetle.
-        g.add('talons', 'slate', talon(horn(s), 15), 0.09)
+        # The talon. On its outer faces: signs near the palm, a panel of violet glass, then traces that run to the point.
+        o, flat = shard(horn(s), SLAB, side=s)
+        g.add('talons', 'slate', o, 0)
+        for k in (0, 1, 2):
+            face, long, tall = flat(k, 6)
+            if k == 1:
+                gun.lines(g, 'talons', face, [[(-long * 0.92, e * (tall - 0.20)), (long * 0.92, e * (tall - 0.20))] for e in (1, -1)], 0.13)
+                for row in range(2): signs(g, 'talons', face, -long * 0.88, long * (0.62 if row else 0.88), tall - 1.30 - row * 1.05, 0.86, 21 + row)
+                discs(g, 'talons', face, [(long * 0.78, -0.50)], 0.30, True)
+            elif k == 2:
+                pane = [(-long * 0.86, -tall * 0.60), (long * 0.10, -tall * 0.46), (long * 0.30, tall * 0.46), (-long * 0.86, tall * 0.60)]
+                if g.high: gun.inlay(g, 'talons', face, pane, 4, 0.12, 0.24, 0.07)
+                gun.lines(g, 'talons', face, [[(long * 0.38, 0.42), (long * 0.62, 0.42), (long * 0.72, 0.16), (long * 0.95, 0.16)], [(long * 0.30, -0.30), (long * 0.62, -0.30), (long * 0.72, -0.14), (long * 0.95, -0.14)]], 0.13)
+            else:
+                for row in range(2): signs(g, 'talons', face, -long * 0.80, long * 0.80, tall - 1.05 - row * 1.02, 0.80, 51 + row)
+                discs(g, 'talons', face, [(-long * 0.35, 0.42 - tall), (0.0, 0.42 - tall), (long * 0.35, 0.42 - tall)], 0.17)
+        face, long, tall = flat(3, 6)
+        gun.lines(g, 'talons', face, [[(-long * 0.95, 0.16), (long * 0.55, 0.10)], [(-long * 0.95, -0.14), (long * 0.20, -0.10)]], 0.13)
+        # And on top, which its owner sees: signs on the outer slope, a trace on the inner one.
+        for k in (0, 1, 2):
+            face, long, tall = flat(k, 0)
+            signs(g, 'talons', face, -long * (0.85 if k else 0.45), long * (0.45 if k == 2 else 0.85), -min(0.36, tall * 0.62), min(0.72, tall * 1.24), 31 + k)
+            face, long, tall = flat(k, 1)
+            gun.lines(g, 'talons', face, [[(-long * 0.9, 0.12), (-long * 0.1, 0.12), (long * 0.1, -0.12), (long * 0.9, -0.12)]], 0.13)
+        # A vein of light along its inner edge, that shines on the beetle.
         if high:
-            inner = []
-            path = lambda t: spline(horn(s), t)
-            for i in range(41):
-                t = 0.24 + 0.60 * i / 40
-                x, y, z, w, h = path(t)
-                inner.append((x - s * w * 0.985, y + 0.05 * h, z, 0.10 * min(1.0, i / 6, (40 - i) / 6) + 0.012, 0.13 * min(1.0, i / 6, (40 - i) / 6) + 0.012))
-                if i % 4 == 2: g.__dict__.setdefault('neons', {}).setdefault('hot', []).append(((x - s * (w + 0.7), y + 0.2, z), 0.35))
-            g.pieces.append(('talons', 'hot', kit.loft('vein', inner, 60, 8)))
+            path = horn(s)
+            for a, b in zip(path[1:4], path[2:5]):
+                rows = []
+                for t in (0.06, 0.94):
+                    x, y, z, w, h = (p + (q - p) * t for p, q in zip(a, b))
+                    rows.append([(x - s * (w * 0.93 + e), y + v, z) for e, v in ((0.13, 0.0), (0.0, 0.17), (0.0, -0.17))])
+                g.pieces.append(('talons', 'hot', rings(rows)))
+                for t in (0.2, 0.5, 0.8):
+                    x, y, z, w, h = (p + (q - p) * t for p, q in zip(a, b))
+                    g.__dict__.setdefault('neons', {}).setdefault('hot', []).append(((x - s * (w + 0.7), y + 0.2, z), 0.35))
         # Its barbs, that point back.
-        for t, long in ((0.40, 3.6), (0.60, 2.9)):
-            x, y, z, w, h = spline(horn(s), t)
-            g.add('talons', 'slate', talon([(x, y + 0.2, z + 0.9, w * 0.75, h * 0.62), (x + s * 1.35, y + 0.75, z - 0.5, w * 0.5, h * 0.40), (x + s * 2.3, y + 1.7, z + 0.9 - long, 0.04, 0.04)], 6), 0.06)
-        # A ring where it leaves the palm.
-        g.add('collars', 'steel', talon([(s * 2.75, 2.60, 1.05, 1.24, 2.02), (s * 3.45, 2.68, 1.75, 1.30, 2.16)], 2), 0.10)
+        for i, t, long in ((1, 0.75, 4.6), (2, 0.85, 3.8)):
+            x, y, z, w, h = (p + (q - p) * t for p, q in zip(horn(s)[i], horn(s)[i + 1]))
+            g.add('talons', 'slate', shard([(x, y + 0.3, z + 1.4, w * 0.7, h * 0.55), (x + s * 1.5, y + 1.2, z - 0.4, w * 0.62, h * 0.42), (x + s * 2.1, y + 2.4, z + 1.2 - long, 0.03, 0.03)], SPIKE, side=s)[0], 0)
 
     # The tongue that the beetle stands on. With the beetle gone its light shows.
-    g.add('tongue', 'plate', hard(loft(*TONGUE), 12), 0.10)
+    g.add('tongue', 'plate', hard(loft(*TONGUE), 8), 0)
     top = gun.crown(TONGUE[0], TONGUE[1])
     gun.neon(g, 'tongue', top, [(4.6, 0.0), (8.6, 0.0)], 'hot', 0.42, 0.5)
     top = gun.crown(TONGUE[1], TONGUE[2])
@@ -232,10 +320,10 @@ def build(high):
             low_, top_ = (grip_ring(q + e * 0.4, h + e, d + 0.03, w + 0.03, 0.34) for e in (-0.14, 0.14))
             g.detail('grip', 'gap', rings, [low_, top_], False)
     heel = [(-10.6, -7.9, 2.85, 1.75), (-11.9, -8.3, 2.9, 1.75), (-12.7, -8.5, 2.3, 1.35)]
-    g.add('heel', 'slate', hard(rings([grip_ring(q, h, d, w, 0.34) for h, q, d, w in heel][::-1]), 20), 0.10)
-    g.add('heel', 'steel', talon([(0, -12.6, -10.2, 0.75, 0.70), (0, -12.7, -11.9, 0.55, 0.50), (0, -11.6, -13.4, 0.04, 0.04)], 6), 0.05)
+    g.add('heel', 'slate', hard(rings([grip_ring(q, h, d, w, 0.34) for h, q, d, w in heel][::-1]), 8), 0)
+    g.add('heel', 'steel', shard([(0, -12.6, -10.2, 0.75, 0.70), (0, -12.8, -11.9, 0.55, 0.50), (0, -11.4, -13.8, 0.04, 0.04)])[0], 0)
     # The guard: a claw in front of the finger; and the trigger.
-    g.add('guard', 'slate', talon([(0, 1.3, 5.6, 0.62, 0.62), (0, -1.4, 6.3, 0.52, 0.50), (0, -3.4, 4.2, 0.40, 0.38), (0, -4.0, 1.6, 0.05, 0.05)], 9, up=(0, 0.5, 1)), 0.06)
+    g.add('guard', 'slate', shard([(0, 1.3, 5.6, 0.62, 0.62), (0, -1.6, 6.5, 0.55, 0.52), (0, -3.7, 4.4, 0.42, 0.40), (0, -4.2, 1.4, 0.05, 0.05)], up=(0, 0.5, 1))[0], 0)
     g.add('guard', 'steel', bar([(1.2, 0.9, 1.0, 0.0), (1.7, -0.9, 1.0, 0.1), (2.3, -2.1, 0.9, 0.4)], 0.40, 0.34), 0.05)
 
     beetle(g, 'beetle', 'case_l', 'case_r', seated)
@@ -248,12 +336,12 @@ DETAIL = {'palm': 0.9, 'plates': 1.0, 'talons': 0.95, 'collars': 0.8, 'scales': 
 VIOLET, PALE = (0.50, 0.045, 1.0), (0.86, 0.66, 1.0)
 
 
-def sleek(name, colour, bright, edges, rough, slope, glare=0.8, every=1.0):
+def sleek(name, colour, bright, edges, rough, slope, glare=0.8, every=1.0, round_=0.10, metal=1.0):
     """New, polished metal without a scratch, with reflections that slant over its flat faces: each one starts sharp and
     fades out, as a lamp's does on a car. (A flat face mirrors only one spot of the room, and would bake as one plain tone.)
     `slope`: how they lie (across, up, along); `every`: how close together."""
     n = sh.Nodes(name)
-    soft = n('Bevel', {'Radius': 0.5}, samples=12)
+    soft = n('Bevel', {'Radius': round_}, samples=12)
     bend = n('VectorMath', {0: n('NewGeometry', out=1), 1: n('Bevel', {'Radius': 0.12}, samples=8)}, operation='DOT_PRODUCT', out=1)
     corners = n.ramp(n('AmbientOcclusion', {'Distance': 1.2}, out=1, samples=12), 0.80, 0.25)
     pos = n('NewGeometry')
@@ -265,42 +353,53 @@ def sleek(name, colour, bright, edges, rough, slope, glare=0.8, every=1.0):
     c = n.mix(n.math('MULTIPLY', broad, glare), colour, bright)
     c = n.mix(n.math('MULTIPLY', n.ramp(n.math('SUBTRACT', 1.0, bend), 0.02, 0.10), 0.9), c, edges)
     c = n.mix(n.math('MULTIPLY', corners, 0.7), c, tuple(v * 0.2 for v in colour))
-    return n.done(n('BsdfPrincipled', {'Base Color': c, 'Roughness': rough, 'Metallic': 1.0, 'Normal': soft}))
+    return n.done(n('BsdfPrincipled', {'Base Color': c, 'Roughness': rough, 'Metallic': metal, 'Normal': soft}))
 
 
-def scarab(name):
-    """The beetle's shell: a metal whose colour follows the way it faces, as a scarab's does: violet on its back, through a
-    deep blue-green to green-gold down its sides. Dark: it is polished metal, not paint."""
+def stone(name, colour, light, edges, rough=0.62):
+    """Cut stone: dark, grained and flecked, paler where it was chipped along its edges. Not metal: it mirrors nothing, so every
+    facet keeps one tone of its own."""
     n = sh.Nodes(name)
-    soft = n('Bevel', {'Radius': 0.25}, samples=12)
-    facing = n('SeparateXYZ', {'Vector': soft}, out=2)
-    corners = n.ramp(n('AmbientOcclusion', {'Distance': 0.8}, out=1, samples=12), 0.75, 0.25)
-    c = n.mix(n.ramp(facing, 0.00, 0.40), (0.085, 0.066, 0.008), (0.008, 0.060, 0.022))
-    c = n.mix(n.ramp(facing, 0.38, 0.70), c, (0.006, 0.020, 0.060))
-    c = n.mix(n.ramp(facing, 0.66, 0.96), c, (0.046, 0.007, 0.095))
-    # What it mirrors: a long lamp to each side draws one sharp line along each half of the back, fading downwards, and a thin
-    # one beside it; as on a polished car.
-    side = n.math('ABSOLUTE', n('SeparateXYZ', {'Vector': soft}, out=0))
-    glow = n.mix(n.ramp(facing, 0.30, 0.90), (0.42, 0.46, 0.12), (0.42, 0.24, 0.72))
-    lamp = n.math('MULTIPLY', n.ramp(side, 0.340, 0.365), n.ramp(side, 0.60, 0.38))
-    thin = n.math('MULTIPLY', n.ramp(side, 0.655, 0.670), n.ramp(side, 0.715, 0.700))
-    c = n.mix(n.math('MULTIPLY', n.math('MULTIPLY', lamp, 0.62), n.ramp(facing, 0.2, 0.5)), c, glow)
-    c = n.mix(n.math('MULTIPLY', n.math('MULTIPLY', thin, 0.40), n.ramp(facing, 0.2, 0.5)), c, glow)
-    c = n.mix(n.math('MULTIPLY', corners, 0.75), c, (0.002, 0.001, 0.003))
-    return n.done(n('BsdfPrincipled', {'Base Color': c, 'Roughness': 0.17, 'Metallic': 1.0, 'Normal': soft}))
+    pos, edge, dirt, broad, fine, streaks = sh.wear(n, 0.16)
+    grain = n('TexNoise', {'Vector': pos, 'Scale': 9.0, 'Detail': 6.0, 'Roughness': 0.8})
+    c = n.mix(n.ramp(broad, 0.36, 0.66), colour, light)
+    c = n.mix(n.math('MULTIPLY', n.ramp(grain, 0.40, 0.70), 0.45), c, tuple(v * 1.9 for v in light))
+    c = n.mix(n.math('MULTIPLY', n.ramp(fine, 0.60, 0.40), 0.40), c, tuple(v * 0.45 for v in colour))
+    # Each facet its own tone, more than the lamps give: by the way it faces (up, outwards, ahead).
+    faces = lambda k: n('SeparateXYZ', {'Vector': n('NewGeometry', out=1)}, out=k)
+    facing = n.math('ADD', n.math('MULTIPLY', faces(2), 0.95), n.math('ADD', n.math('MULTIPLY', n.math('ABSOLUTE', faces(0)), -0.55), n.math('MULTIPLY', faces(1), -0.75)))
+    c = n.mix(n.math('MULTIPLY', n.ramp(facing, 0.75, -0.10), 0.85), c, tuple(v * 0.22 for v in colour))
+    c = n.mix(n.math('MULTIPLY', n.ramp(facing, 0.70, 1.15), 0.50), c, tuple(v * 1.8 for v in light))
+    c = n.mix(n.math('MULTIPLY', edge, 0.85), c, edges)
+    c = n.mix(n.math('MULTIPLY', dirt, 0.65), c, tuple(v * 0.15 for v in colour))
+    return n.done(n('BsdfPrincipled', {'Base Color': c, 'Roughness': rough, 'Metallic': 0.0}))
+
+
+def violet_glass(name):
+    """The panes: deep violet at the rim, brighter where the light gathers (gun_kit.py skedar_green, in this gun's colour)."""
+    n = sh.Nodes(name)
+    parts = n.tree.nodes.new('ShaderNodeSeparateColor')
+    n.tree.links.new(n('Attribute', attribute_name='glass'), parts.inputs[0])
+    cloud = n('TexNoise', {'Vector': n('NewGeometry'), 'Scale': 0.9, 'Detail': 5.0, 'Roughness': 0.65})
+    gather = n.math('ADD', n.math('MULTIPLY', parts.outputs[1], 0.5), n.math('MULTIPLY', n.math('SUBTRACT', cloud, 0.5), 0.9))
+    t = n.math('MULTIPLY', parts.outputs[0], n.math('ADD', gather, 0.45), clamp=True)
+    c = n.mix(n.ramp(t, 0.0, 0.45), (0.010, 0.002, 0.026), (0.105, 0.012, 0.260))
+    c = n.mix(n.ramp(t, 0.40, 1.0), c, (0.42, 0.10, 0.95))
+    return n.done(n('Emission', {'Color': c, 'Strength': 1.0}))
 
 
 def materials():
-    return {'slate': sleek('slate', (0.0062, 0.0098, 0.0125), (0.052, 0.074, 0.088), (0.34, 0.42, 0.47), 0.15, (0.9, 0.5, 1.0), 0.80, 0.055),
-            'plate': sleek('plate', (0.014, 0.014, 0.019), (0.082, 0.080, 0.105), (0.42, 0.42, 0.52), 0.17, (0.9, 0.5, 1.0), 0.60, 0.11),
+    return {'slate': sleek('slate', (0.021, 0.032, 0.040), (0.070, 0.098, 0.115), (0.34, 0.42, 0.47), 0.32, (0.9, 0.5, 1.0), 0.70, 0.055, metal=0.45),
+            'plate': sleek('plate', (0.017, 0.016, 0.023), (0.078, 0.076, 0.100), (0.42, 0.42, 0.52), 0.28, (0.9, 0.5, 1.0), 0.60, 0.11, metal=0.6),
             'steel': gun.clean('steel', (0.085, 0.095, 0.105), 0.17, (0.66, 0.74, 0.80)),
-            'scarab': scarab('scarab'),
+            'stone': stone('stone', (0.040, 0.036, 0.050), (0.085, 0.078, 0.100), (0.40, 0.37, 0.45)),
+            'green': violet_glass('green'), 'lip': sh.flat('lip', (0.20, 0.26, 0.30)),
             'belly': gun.clean('belly', (0.020, 0.010, 0.030), 0.25, (0.20, 0.12, 0.30)),
             'gap': sh.flat('gap', (0.003, 0.003, 0.004)), 'rubber': sh.rubber(),
             'hot': gun.shine_of('hot', VIOLET), 'hot_core': gun.shine_of('hot_core', PALE)}
 
 
-gun.SHAPE_COLOURS.update({'slate': (0.05, 0.065, 0.075), 'plate': (0.085, 0.085, 0.10), 'steel': (0.36, 0.39, 0.42), 'scarab': (0.12, 0.22, 0.20), 'belly': (0.05, 0.02, 0.08),
+gun.SHAPE_COLOURS.update({'slate': (0.05, 0.065, 0.075), 'plate': (0.085, 0.085, 0.10), 'steel': (0.36, 0.39, 0.42), 'stone': (0.20, 0.19, 0.23), 'green': (0.25, 0.04, 0.5), 'lip': (0.2, 0.2, 0.2), 'gap': (0.01, 0.01, 0.01), 'belly': (0.05, 0.02, 0.08),
                           'hot': (0.55, 0.08, 1.0), 'hot_core': (0.9, 0.75, 1)})
 
 APART = {'body': (0, 0, 0), 'case_l': (20, 0, 0), 'case_r': (-20, 0, 0)}       # apart, so that none shades another
