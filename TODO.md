@@ -117,7 +117,6 @@ The notes of these weapons say that teammates were never tried. By script, 3 cop
 Claude leaves these numbers alone until the user gives new ones, then makes them the defaults.
 
 - [ ] Hydra: the cells of a mark, then the damage
-- [ ] Ragdolls: how hard the killing hit pushes a body (F8 panel, Ragdolls, "Push of the hit", 100)
 - [ ] Charge Dart Rifle: the blur
 - [ ] Pulsar DD-4E: the ricochets
 - [ ] Custom weapons' tint: "a bit strong" (`pd_custom_tint_strength`, 60)

@@ -365,8 +365,8 @@ python tools/freeplay/run.py --stress --seconds 300
   - `ragdoll-handson` (2 copies + a MeatSim and an EasySim, `-Vars stage=0x43`, `0x20` or `0x2C`): pistol,
     automatics, Shotgun, Grenade and Rocket Launcher in the slots and in both players' hands, then
     play by hand.
-  - `ragdoll-auto` (2 copies on autopilot + 4 simulants, `-Vars stage=0x43,ragdoll=true`): they fight on by
-    themselves, for the logs and for `tools/ragdoll-lab/film.py`.
+  - The rework's `ragdoll-looks` (staged deaths, filmed) and `ragdoll-auto` (autopilots fight, for the logs) used
+    the removed verb `hurt` and the removed logs; they are in `tools/debug-bank/ragdoll-rework-scenarios/`.
   - The first ragdoll's development scenarios (`ragdoll-probe`, `-statue`, `-fall`, `-deaths`,
     `-walls`, `-stress`) used the removed test verbs `hurt` and `giveup`; they are in
     `tools/debug-bank/ragdoll-scenarios/`.

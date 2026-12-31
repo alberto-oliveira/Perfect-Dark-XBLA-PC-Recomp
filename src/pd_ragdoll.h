@@ -29,10 +29,8 @@
 #pragma once
 
 #include <algorithm>
-#include <chrono>  // TEMP_RAGDOLL
 #include <cmath>
 #include <cstdint>
-#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -49,7 +47,6 @@ REXCVAR_DECLARE(bool, pd_ragdoll);               // ragdolls on dying characters
 REXCVAR_DECLARE(int32_t, pd_ragdoll_gravity);    // % of the game's gravity
 REXCVAR_DECLARE(int32_t, pd_ragdoll_max);        // bodies moving at once
 REXCVAR_DECLARE(int32_t, pd_ragdoll_hit);        // % of the push of the hit that killed
-REXCVAR_DECLARE(bool, pd_ragdoll_log);           // TEMP_RAGDOLL: a log line for each death
 
 namespace pd::ragdoll {
 
@@ -346,7 +343,6 @@ struct Ragdoll {
   int16_t rooms[8];                  // the rooms the body is in, -1 ended (for the collision queries)
   float rooms_time = -1000;
   float bed = 0;                     // the height of the floor it fell asleep on
-  float drawn = 0;                   // TEMP_RAGDOLL: when it was last drawn
   uint32_t looked = 0;               // when that floor was last looked at (level frame)
 };
 
@@ -476,12 +472,6 @@ inline void PushBody(const uint8_t* base, Ragdoll& r) {
       if (b.side[side_a] < 0) part = is_a ? part + 3 : side_a;
     }
     Hit(b, part, hit.speed * strength);
-  }
-  if (REXCVAR_GET(pd_ragdoll_log)) {  // TEMP_RAGDOLL
-    const V3 v = b.part[kChest].v, at = b.part[kPelvis].x;
-    REXLOG_INFO("[ragdoll] start chr {:08X}{} {:.0f} ticks after the death at {:.0f} {:.0f} {:.0f}: {} {:.0f} ticks before, part {} speed {:.1f} {:.1f} {:.1f}, "
-                "chest speed {:.1f} {:.1f} {:.1f}", r.chr, r.player ? " (player)" : "", Clock() - r.died, at.x, at.y, at.z,
-                blown ? "blast" : was_hit ? "hit" : "no hit", r.died - hit.time, hit.part, hit.speed.x, hit.speed.y, hit.speed.z, v.x, v.y, v.z);
   }
 }
 
@@ -683,46 +673,6 @@ inline void RebuildJoints(Ragdoll& r) {
   }
 }
 
-// ---- TEMP_RAGDOLL: logs ------------------------------------------------------------------------------------
-inline void LogRest(const Ragdoll& r) {
-  if (!REXCVAR_GET(pd_ragdoll_log)) return;
-  const Body& b = r.body;
-  float deepest = 0, highest = -1e9f, gap = 0;
-  int walls = 0;
-  std::string held;  // what holds it up: ball, kind, height above the pelvis's floor
-  for (const Ball& ball : b.balls) {
-    const V3 at = PointAt(b.part[ball.part], ball.at);
-    if (ball.floor.on) deepest = std::max(deepest, ball.floor.at + ball.radius - Dot(ball.floor.normal, at));
-    if (ball.floor.on) highest = std::max(highest, Dot(ball.floor.normal, at) - ball.floor.at);
-    walls += ball.wall.on + ball.wall2.on;
-    const auto holds = [&](const char* kind, const Plane& p) {
-      if (p.on && p.normal.y > 0.2f && Dot(p.normal, at) - p.at < ball.radius + 1.0f)
-        held += fmt::format(" {}{}:{:.0f}({:.1f})", kind, &ball - b.balls.data(), at.y, p.normal.y);
-    };
-    holds("f", ball.floor), holds("w", ball.wall), holds("v", ball.wall2);
-    if (ball.edge.on) held += fmt::format(" e{}:{:.0f}", &ball - b.balls.data(), ball.edge.at.y);
-  }
-  for (int i = 1; i < kNumParts; ++i) gap = std::max(gap, Length(PointAt(b.part[kParent[i]], b.joint_at[i]) - JointOf(b.part[i])));
-  const V3 at = b.part[kPelvis].x;
-  REXLOG_INFO("[ragdoll] rest chr {:08X} after {:.0f} ticks at {:.0f} {:.0f} {:.0f}: deepest {:.1f} highest {:.0f} walls {} joint gap {:.1f}, "
-              "pelvis up {:.2f} front {:.2f}, bed {:.0f}, others {}, held by{}", r.chr, b.age, at.x, at.y, at.z, deepest, highest, walls, gap,
-              Rotate(b.part[kPelvis].q, {0, 1, 0}).y, Rotate(b.part[kPelvis].q, {0, 0, 1}).y, r.bed, b.others.size(), held);
-}
-inline void LogCost(double us, int awake, int queries) {
-  static double total = 0, most = 0;
-  static int frames = 0, asked = 0, bodies = 0;
-  if (!REXCVAR_GET(pd_ragdoll_log) || awake == 0) return;
-  total += us;
-  most = std::max(most, us);
-  asked += queries;
-  bodies = std::max(bodies, awake);
-  if (++frames < 200) return;
-  REXLOG_INFO("[ragdoll] cost: {:.0f} us a frame, {:.0f} at most, {:.1f} queries, up to {} bodies awake", total / frames, most,
-              double(asked) / frames, bodies);
-  total = most = 0;
-  frames = asked = bodies = 0;
-}
-
 // Two bodies whose hips are further apart than this can't touch.
 constexpr float kBodyReach = 230.0f;
 
@@ -771,7 +721,6 @@ inline void OnPose(uint8_t* base, uint32_t r1, uint32_t model, uint32_t chr) {
     StartBody(base, *r, sk, world);
     return;  // this frame still shows the animation's pose, which is where the body starts
   }
-  r->drawn = Clock();  // TEMP_RAGDOLL
   for (int m = 0; m < sk.nummatrices; ++m) {
     const Mtx world = Mul(r->local[m], r->joint[sk.part_of[m]]);
     StoreMtx(base, matrices + uint32_t(m) * 64, Mul(world, render));
@@ -908,7 +857,6 @@ inline void Tick(PPCContext& ctx, uint8_t* base) {
   if (awake.size() > most) awake.resize(most);
 
   GameWorld world(ctx, base);
-  const auto t0 = std::chrono::steady_clock::now();  // TEMP_RAGDOLL
   const float gravity = float(REXCVAR_GET(pd_ragdoll_gravity)) / 100.0f;
   for (Ragdoll* r : awake) {
     if (Clock() - r->rooms_time >= kRoomsEvery && world.Spare() > 0) {
@@ -916,8 +864,7 @@ inline void Tick(PPCContext& ctx, uint8_t* base) {
       r->rooms_time = Clock();
     }
     world.rooms = r->rooms;
-    const float age = r->body.age;
-    world.doors = age < 60.0f;  // while it falls; a door that closes on a lying body goes through it instead of bending it
+    world.doors = r->body.age < 60.0f;  // while it falls; a door that closes on a lying body goes through it instead of bending it
     // The other bodies next to it, as they lie at the start of this frame.
     static thread_local std::vector<Obstacle> obstacles;
     obstacles.clear();
@@ -933,20 +880,12 @@ inline void Tick(PPCContext& ctx, uint8_t* base) {
       r->moving = false;
       continue;
     }
-    if (REXCVAR_GET(pd_ragdoll_log) && age < 100 && r->body.age >= 100) {  // TEMP_RAGDOLL: tools/ragdoll-lab/film.py films it now
-      const V3 at = MiddleOf(*r);
-      const pl::Vec prop = pl::LoadVec(base, pd::chr::PropOfChr(base, r->chr) + pl::kPropPos);
-      REXLOG_INFO("[ragdoll] lies chr {:08X} at {:.0f} {:.0f} {:.0f}, drawn {:.0f} ticks ago, {:.0f} from its prop, rooms {} {} {}", r->chr, at.x,
-                  at.y, at.z, Clock() - r->drawn, Length(at - V3{prop.x, prop.y, prop.z}), r->rooms[0], r->rooms[1], r->rooms[2]);
-    }
     if (r->body.asleep) {
       world.FindRooms(r->body.part[kPelvis].x, r->rooms);
       if (!world.Floor(r->body.part[kPelvis].x, &r->bed)) r->bed = kNoBed;
-      LogRest(*r);  // TEMP_RAGDOLL
     }
     if (ticks > 0) RebuildJoints(*r);
   }
-  LogCost(std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count(), int(awake.size()), world.queries);  // TEMP_RAGDOLL
 
   // A sleeping body wakes up when the floor under it moves (a lift).
   for (auto& [chr, r] : ragdolls) {

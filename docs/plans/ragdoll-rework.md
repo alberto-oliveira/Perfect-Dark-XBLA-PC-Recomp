@@ -88,10 +88,13 @@ Ragdolls: "Push of the hit".
 
 ## Tests
 
+`ragdoll-looks`, `ragdoll-auto` and `film.py` needed the test code that was removed at the end: all of it is in
+`tools/debug-bank/ragdoll-rework.cpp` and `ragdoll-rework-scenarios/`.
+
 | Scenario | What it shows |
 |---|---|
 | `ragdoll-looks` | staged deaths (pistol front / back, shotgun, rifle, rocket) filmed from the side |
-| `ragdoll-auto` | autopilots and simulants fight; `tools/ragdoll-lab/film.py` films the bodies, the logs give floors, joints and cost |
+| `ragdoll-auto` | autopilots and simulants fight; `film.py` films the bodies, the logs give floors, joints and cost |
 | `ragdoll-handson` | for the user's hands-on |
 
 ### Results of the scripted tests (2026-12-31)
@@ -107,3 +110,7 @@ Ragdolls: "Push of the hit".
   bodies at once.
 - A body can lie well above "the floor" the game reports: it lies on an object (crate, platform), which
   the game's floor query leaves out and its line test finds.
+
+### The user's hands-on (2026-12-31)
+
+"For all tests I did it looks pretty good": the settings stay at their defaults.

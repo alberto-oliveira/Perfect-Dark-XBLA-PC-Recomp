@@ -919,7 +919,6 @@ REXCVAR_DEFINE_INT32(pd_ragdoll_gravity, 100, "PerfectDark", "Ragdolls: gravity 
 REXCVAR_DEFINE_INT32(pd_ragdoll_max, 8, "PerfectDark", "Ragdolls: how many bodies can move at once");
 REXCVAR_DEFINE_INT32(pd_ragdoll_hit, 100, "PerfectDark",
                      "Ragdolls: how hard the hit that kills pushes the body, in %");
-REXCVAR_DEFINE_BOOL(pd_ragdoll_log, false, "PerfectDark", "TEMP_RAGDOLL: log every death and the cost");
 
 REXCVAR_DEFINE_INT32(pd_aim_sensitivity, 100, "PerfectDark",
                      "Mouse turn speed while aiming (Aim button held), in percent of Mouse Sensitivity "
@@ -5331,25 +5330,6 @@ bool PdSwapMoveBot(PPCContext& ctx, uint8_t* base, uint32_t chr, const pd::playe
   return call.r3.u32 != 0;
 }
 
-// TEMP_RAGDOLL: the simulant that the test verb `hurt botN here` holds on its spot until it dies.
-struct HeldBot {
-  uint32_t chr = 0;
-  pd::player::Vec at;
-  int16_t room = 0;
-  float theta = 0;
-  int frames = 0;  // at most
-};
-HeldBot g_held_bot;
-void PdRagdollHoldTick(PPCContext& ctx, uint8_t* base) {
-  HeldBot& h = g_held_bot;
-  if (!h.chr || --h.frames < 0 || !pd::chr::IsLiveChr(base, h.chr) || pd::chr::IsDown(base, h.chr)) {
-    h.chr = 0;
-    return;
-  }
-  const pd::player::Vec now = pd::player::LoadVec(base, pd::chr::PropOfChr(base, h.chr) + pd::player::kPropPos);
-  if (std::hypot(now.x - h.at.x, now.z - h.at.z) > 12.0f) PdSwapMoveBot(ctx, base, h.chr, h.at, h.room, h.theta);
-}
-
 // The host, each frame: a simulant that dropped out of the level as it was moved goes back
 // (pd_swap.h, "A simulant moved out of the level").
 void PdSwapFallenTick(PPCContext& ctx, uint8_t* base) {
@@ -5675,7 +5655,6 @@ void PdSwapPlayerTick(PPCContext& ctx, uint8_t* base) {
   PdSwapTrimMines(ctx, base, 0);
   if (host) {
     for (int n = 8; n < 16; ++n) PdSwapTrimMines(ctx, base, n);
-    PdRagdollHoldTick(ctx, base);  // TEMP_RAGDOLL
     PdSwapFallenTick(ctx, base);
     PdSwapBotsTick(ctx, base);
   }
@@ -21013,19 +20992,6 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
       TestSetLook(base, player, r.a, r.b);
       REXLOG_INFO("[test] look {:.1f} {:.1f}", r.a, r.b);
       break;
-    case pl::Action::kHurt: {  // TEMP_RAGDOLL: damage (chr+256) up to just under maxdamage (chr+260)
-      const uint32_t chr = pd::chr::Bot(base, r.number);
-      if (chr) pl::StoreF32(base, chr + pd::chr::kChrDamage, pl::LoadF32(base, chr + 260) - 0.1f);
-      bool moved = false;
-      if (chr && r.tag == "here") {  // and stand it where this player stands, facing the way this player looks
-        const uint32_t me = pl::PropOf(base, player);
-        g_held_bot = {chr, pl::LoadVec(base, me + pl::kPropPos), pl::LoadS16(base, me + pl::kPropRooms),
-                      pl::LoadF32(base, player + pl::kTheta), 1200};
-        moved = PdSwapMoveBot(ctx, base, chr, g_held_bot.at, g_held_bot.room, g_held_bot.theta);
-      }
-      REXLOG_INFO("[test] hurt bot{}: chr {:08X}{}", r.number, chr, moved ? ", moved here" : "");
-      break;
-    }
     case pl::Action::kMouse: {
       // The same call the mouse driver makes once per input poll (on this thread too), so
       // the movement takes the real path: sensitivity, aim factor, and in a network
