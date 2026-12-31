@@ -23,7 +23,7 @@ Working name: Beetle. Reading only: nothing here was run for this weapon.
 | 3 | Can it be steered without delay, and be in the same place for everyone? | Yes: its owner's PC flies it and sends its place 10 times a second, as the Drone's | [tested] parts |
 | 4 | Does it stay out of walls? | The Drone's push out of walls, plus sliding along them | [tested], sliding [guess] |
 | 5 | Shooting at enemies near it, being shot down | The Drone's and the Pulsar's code | [tested] |
-| 6 | Its ammo | No ammo type is free: none, only a clip that fills up again by itself | [tested] on branch `shrike` |
+| 6 | Its supply | No ammo type is free, so our code counts the beetles and shows the number as the clip. More come from picking the weapon up again | clip [tested] on branch `shrike`, pickup [code] |
 | 7 | Which body? | The Mauler's | [code] |
 | 8 | Simulants | The host flies theirs | [guess], as the PSG's orb |
 | 9 | Free numbers | Enough | [code] |
@@ -84,11 +84,19 @@ about 150 units in front of the eye. So turning the view swings the beetle, and 
 - The owner's PC decides who is hit, as the head passes: each enemy once (`PsgAway` measures the distance to a piece of the path [tested]).
 - The path ends where the owner stood when it was called. If they walked on, the beetle flies the rest without hurting.
 
-## 6. Ammo: none
+## 6. The supply: like mines, without an ammo type
 
-All 33 types are taken (the CI Rogue got the last free one). The Shrike solved this on its branch [tested there]: type 0 in the ammo definition, the flag "no reserve", and a clip that our code writes. The HUD shows only the clip.
+All 33 ammo types are taken (the CI Rogue got the last free one). The Shrike solved this on its branch [tested there]: type 0 in the ammo definition, the flag "no reserve", and a clip that our code writes. The HUD shows only the clip.
 
-**What it means for the design:** there is nothing to pick up. The gun holds a brood, 2 beetles to start with. One that comes home is back at once; one that is lost grows again after some seconds. So losing it still costs something.
+The user wants it as with mines and grenades: carry a number, pick the weapon up again for more, no crates, none grow back. Read in the pickup code [code]:
+
+| Question | Answer |
+|---|---|
+| Can it be picked up again while you carry it? | Yes, always. The test (`obj_test_for_pickup`, `sub_8221D290`) asks for the ammo type at 0x8221D494, and with type 0 it jumps straight to "yes" (0x8221D838) |
+| Where do we add to the count? | In the pickup handler `sub_8221CAD8`. With type 0 it skips the game's own ammo part and lands at 0x8221D020, where `PdHookGasPickup` already is (r25 = the weapon object) |
+| How does a full player leave it there? | A new hook at 0x8221D498: past the test, to 0x8221DAFC ("no") |
+| The gun goes when none are left | `bgun_disarm` with r4 = 1, as the CI Rogue takes a gun [tested]; for a simulant `sub_820CAF98` |
+| A trap | The Tracer Bug's number is refused when the object's timer (+98) isn't negative, as for a placed mine. The Shrike's number has the same test, and its pickups work. A dropped gun is to be tested |
 
 **The alternative**, ammo types given out per match (`next-weapons.md`, section 7, step B), would change ten weapons for this one.
 
@@ -129,7 +137,7 @@ All 33 types are taken (the CI Rogue got the last free one). The Shrike solved t
 
 ## What the design should take from this
 
-1. No ammo to pick up: a brood that grows back.
+1. No ammo type and no crates: a number of beetles, counted by our code, and more from picking the weapon up again.
 2. The way home needs its own test in every arena before anything is built on it (probe A).
 3. Glass and closed doors stop the beetle but not the laser. That is a rule players will notice, and a good one.
 4. The CI Rogue can't take the beetle in the first version.

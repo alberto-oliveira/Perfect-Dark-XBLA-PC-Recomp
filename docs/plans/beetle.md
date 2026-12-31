@@ -1,0 +1,158 @@
+# The Beetle: a gun whose beetle you fly with your view
+
+**Status:** in progress, 2026-12-31, branch `beetle` (from `dev`, main clone). "Beetle" is the working name. Research: `docs/research/beetle.md`.
+
+## Context
+You like steering the Scorpion's Guided Salvo with the mouse, and want that as a weapon of its own: a flying beetle that you move, and that shoots at enemies by itself. None of our weapons lets you choose where a gun hovers. The Drone picks its own place, and the Scorpion's missiles end where they land.
+
+**Your decisions**
+- Hold the trigger: it flies to where you look. Hold the aim button: it comes back.
+- The 2nd function brings it home as a laser, along corridors in right-angle turns, through doors and objects.
+- Changing weapon brings it home without the laser.
+- Skedar look, palette left to me. Modelled as the Shrike was: version 1 goes into the game without a review first.
+- **Supply like mines or grenades:** you carry a number of beetles, and picking up the weapon again gives more. No ammo crates, and none grow back.
+
+## How it plays
+| | 1st function: Hunt | 2nd function: Snapback |
+|---|---|---|
+| Trigger held | It flies to the point under your crosshair | The same |
+| Trigger let go | It hovers there and keeps shooting | It goes home as a laser |
+| A quick tap | Sends it out a short way; it hovers | One that is out comes home at once, as a laser |
+| Best at | Holding a corner or a doorway you can't see through | Cutting down everyone between it and you |
+
+**In both functions**
+- **The aim button** pulls it back along your line of sight, still steered by the mouse. Let go and it hovers there. Pull it all the way and it lands on the gun. It never sets off the laser.
+- With no beetle out, the aim button aims as usual.
+- It shoots by itself at the nearest enemy that it can see and that is close to it.
+
+**The laser**
+1. A thin line shows its whole path for 0.3 s.
+2. The beam runs along it, round the corners, and hurts each enemy on it once.
+3. It passes through doors, crates and glass, not through walls. It ends where you stood when you called it.
+4. With Snapback chosen and a beetle out, you see the path faintly before you call, so you can line it up. Only you see that.
+
+**Rules**
+- One beetle out a player. It is never loose: when you die, leave or lose the gun, it dies.
+- **The supply:** a pickup gives 2, and you carry 6 at most, the one that is out included. A full player leaves the pickup on the floor. The gun shows how many you have.
+- One that comes home is yours again. One that is destroyed is gone. With none left, the gun is gone too, until you pick up another. While your last one is out, the gun stays in your hands.
+- When you die or are disarmed, all your beetles are lost. The dropped gun is a normal pickup of 2.
+- Neither its shots nor the laser hurt you or your teammates. It doesn't see cloaked players.
+- Walls, closed doors and glass stop the beetle: it slides along them.
+- Three hits destroy it, and so does any explosion. A Warden's barrier stops its shots and the laser.
+- No way to walk between you and it, as from a roof: the laser takes three straight legs, but hurts nobody behind a wall.
+- Kills are yours. The CI Rogue can't take the beetle in this version.
+
+**What people see:** a buzzing beetle with violet lights, short violet shots, and the warning line before the laser.
+**Counterplay:** shoot it down, leave the corridor when the line appears, or rush its owner, who has no other gun in hand.
+**Alone against one enemy:** it peeks round corners for you, and the laser rewards getting it behind them.
+
+**Starting values:** all `[host]` settings `pd_beetle_*`, also in F8 (full health = 8)
+| Setting | Start | Setting | Start |
+|---|---|---|---|
+| Speed out / back | 900 / 1100 units a second | Laser damage | 4 |
+| Farthest from you | 3000 units | Laser warning | 0.3 s |
+| Shot damage / shots a second | 0.45 / 3 | Laser speed | 5000 units a second |
+| Shots that hit | 75% | Laser's reach to the sides | 45 units |
+| It shoots within | 600 units | Wait before the next launch | 0.8 s |
+| Hits to destroy it | 3 | Beetles in a pickup | 2 |
+| Path shown to you | on | Most you can carry | 6 |
+
+## The skeleton and the placeholder
+**The Mauler's body** on the DY357's rules, as in our last guns. It is Skedar, held in one hand, and none of our weapons use it. Three of its joints are free for our code to move. The Mauler's own model is the placeholder in the hand; the flying beetle starts as a plain box.
+**Depends on the model:** where the beetle leaves and lands, its wing cases, the lights on the gun.
+**Fallback:** the Callisto's body with its eight free joints, proven by the Shrike.
+
+## The model
+- **The gun is a perch, not a gun with a barrel.** A short Skedar claw-grip ends in a cradle of two hooked claws, with the beetle sitting between them in full view.
+- **Its state shows:** the beetle opens its wing cases and leaves; the cradle stays empty while it is out. If it is lost, the next one climbs out of the grip into the cradle and folds its wings.
+- **Colours:** dark, polished Skedar slate. The beetle's shell has a scarab's sheen, running from violet to green-gold. The lights and the laser are violet, a redder one than the PSG's. No bone, no rust, no flat colour panels.
+- **The flying beetle** is a mesh that our code draws, as the Argos' spider: open wing cases, blurred wings, tucked legs, two lights for eyes.
+- **The way of working, as with the Shrike:** shape judged from my own renders, then the textures, straight into the game, and the review file opened in Blender with the hands-on. I use the Shrike's clean metal (`sleek()` on its branch).
+
+## How it works
+| Who decides | What |
+|---|---|
+| The owner's PC (the host for simulants) | Flies the beetle, so steering has no delay. Picks targets, works out the way home, decides the laser's hits, counts the beetle's health |
+| Every PC | Draws it, gliding between the places it is sent 10 times a second. Runs the laser along the path, which is sent once |
+| The PC of whoever is hit | Deals the damage |
+
+| For | Reused code (`src/main.cpp` unless named) |
+|---|---|
+| Trigger, orders, messages, rules | `src/pd_psg.h` as the pattern |
+| The point under the crosshair | `ScorpAimPoint` |
+| Keeping out of walls, sight, choosing a target | `PdDroneKeepClear`, `PdDroneWallDist`, `PdDroneSees`, `PdDroneFindTarget` as the pattern |
+| The way home | `Graph::Route` in `src/pd_autopilot.h`, `PdSwapLineClear` with the walls' flag only |
+| Hits, damage, the Warden | `PsgAway`, `PdRiposteHurt`, `PdRiposteStopsMessage` |
+| Being shot, and explosions | `PdPulsarNoteShot`, `PdPulsarNoteBotShot`, the Argos' `PdArgosNoteBoom` |
+| Drawing | `DartBeams`, `ShredDrawQuads`, `DrawRoomFor`; `ArgosPoseGun` for the joints |
+| The count of beetles | our own, shown as the clip: the Shrike's `InstallAmmo` (branch `shrike`), `PdHookShredShells` |
+| More from a pickup | the hook at 0x8221D020 (`PdHookGasPickup`) |
+| The gun goes when none are left | the CI Rogue's way of taking a gun: `sub_8217FED0`, for simulants `sub_820CAF98` |
+
+**Two new hooks**
+- 0x820F34A0, in the player's input step, where the game has just worked out whether you aim. While a beetle is out, our code takes the button and the game doesn't see it.
+- 0x8221D498, in the pickup test: a player who carries the most leaves the weapon on the floor.
+
+**New files:** `src/pd_beetle.h` (rules, flight, messages), `src/pd_cityblock.h` (the squared path, usable by other weapons), `src/pd_beetle_mesh.h` (made by the model script), `tools/models/make_beetle.py`, `tools/models/blender/beetle_model.py`, scenarios.
+**Changed:** `src/main.cpp`, `src/perfect_dark_hooks.cpp`, `perfect_dark_config.toml`, `src/pd_custom_weapons.h`, `src/pd_weapon_settings.h`, `src/pd_net_msg.h`, `src/perfect_dark_app.h`, `packaging/`, the docs.
+**Numbers:** weapon 0x3E, menu index 66, files 0x324-0x327, textures 0xF9F (gun) and 0xFA0 (beetle), texts 0x4C3C-0x4C3E, channel 23, rules key "BEET", the shared function bit, a third-person model number to be picked in step 1.
+
+**The Shrike** keeps its branch and its own numbers. Both weapons want menu index 66, so whichever is merged second moves up by one. Both also use the main clone's build folder: once I build the Beetle, playing the Shrike means switching to its branch and building again.
+
+## Proven and new
+| Piece | State |
+|---|---|
+| Following the crosshair; a thing of ours in the same place on every PC; targets, damage, being shot down | tested by earlier weapons |
+| Finding a way through an arena | tested by the autopilot |
+| A gun without an ammo type, its number shown as the clip | tested on the Shrike's branch |
+| Taking a gun away without dropping it | tested by the CI Rogue |
+| Taking the aim button; picking the gun up again for more beetles | read in the code |
+| Squaring the way; sliding along walls; the Mauler's joints moved by code | new |
+
+## Steps
+**Mechanics, on the placeholder.** Each step is committed once its test passes.
+| # | Step | Scripted test (copies) |
+|---|---|---|
+| 0 | Plan into `docs/plans/beetle.md`; the research corrected; the numbers checked | build |
+| 1 | The weapon: draw, both functions, the count: first pickup, a second one, the most, none left, a dropped gun | `beetle-base` (2) |
+| 2 | **Probe:** ways home between many places on Felicity, G5, Villa, Atrium and Spires | `beetle-ways` (1): found or not, corners, walls crossed, time taken |
+| 3 | **Probe:** the aim button taken with a beetle out, normal without; hold and toggle settings | `beetle-aim` (2) |
+| 4 | Flight: out, back, hover, landing, walls, doors, coming back from behind a corner | `beetle-fly` (3): the same place on every PC |
+| 5 | Its shots; being shot down; the next one, and the last one lost | `beetle-rules` (3) |
+| 6 | The laser: warning, corners, one hit each, doors and glass, a teammate, the Warden | `beetle-laser` (3) |
+| 7 | The ends: death, weapon change, disarm, leaving | `beetle-ends` (3) |
+| 8 | Simulants, using it and hit by it | `beetle-sims` (2, plus 2 simulants, needed here) |
+| 9 | Sounds, effects, texts; the host's settings on the joined PCs | `beetle-rules` |
+
+**Model, in parallel**
+| # | Step | Checked by |
+|---|---|---|
+| A | Gun and beetle: shape, then textures, version 1 | my renders, beside the Mauler and the Slayer |
+| B | Into the game: joints, wing cases, the next beetle climbing in, where it lands | `beetle-look` (2): in hand, in others' hands, on the floor, flying |
+| C | The review file, and the hands-on | you, in the game and in Blender |
+
+**Both done:** your hands-on, your changes, cleanup and docs, PR to `dev`.
+
+**Main risks**
+| Risk | Settled in | Fallback |
+|---|---|---|
+| The squared way looks messy on stairs or slanted corridors | step 2 | square it only on level ground, and follow the ramp on stairs |
+| Working out the way costs frame time | step 2 | spread it over several frames |
+| The beetle catches on door frames and corners | step 4 | it follows the way home's points round the corner |
+| The Mauler's joints don't move what hangs on them | step B | the Callisto's body |
+
+**Debug code (`TEMP_BEETLE`):** a log of each state, place and message on every PC, the ways drawn in the world, and a beetle that stays put for pictures.
+
+## Verification
+Scripted runs, muted, which I start and close myself: `"tools\Build and Test.bat" -Copies 3 -MuteAll -Scenario beetle-laser -ExtraArgs pd_file_override`. They can't judge feel, sounds or on-screen texts.
+
+**Your hands-on, at the end:** `"tools\Build and Test.bat" -Copies 3 -Mute -Scenario beetle-handson -ExtraArgs pd_file_override`, on Felicity's main corridor. You can do it alone, with the other two copies as targets. Every custom slot is the Beetle, with a Falcon 2 and a CMP150, no shields and no simulants. The model is open in Blender.
+1. The model: in your hand, in another player's, on the floor, and the beetle in flight.
+2. Its animations: leaving, landing, the next one climbing in.
+3. Before reading anything: is it clear what both functions do?
+4. Does steering with trigger and aim feel right? Are the speeds?
+5. The laser: can you line it up, and could you get out of its way?
+6. Shot damage, laser damage, 2 beetles a pickup and 6 at most: which F8 values feel right?
+7. The sounds, and the name. Ideas: Beetle, Khepri, Scarab, Harrower.
+
+**Left for the autopilot:** `docs/plans/beetle-autopilot.md`, written while building.
