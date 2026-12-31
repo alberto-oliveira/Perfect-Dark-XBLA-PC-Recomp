@@ -1,0 +1,37 @@
+# Scenario "beetle-ends", client 1: kills the host, then disarms it.
+cvar pd_temp_beetle_tough true
+cvar pd_temp_beetle_log true
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 90
+tp -250 -700 450 180
+give 0x10
+equip 0x10
+signal placed-{copy}
+waitsignal kill 1 90
+cvar pd_temp_beetle_look foe@Zqhost
+wait 500
+trig 0 255 5000
+wait 5000
+cvar pd_temp_beetle_look off
+signal killed
+waitsignal disarm 1 90
+equip 0x01
+wait 1500
+btn rb
+wait 1200
+tp near Zqhost 70
+wait 300
+cvar pd_temp_beetle_look foe@Zqhost
+wait 300
+trig 0 255 100
+wait 1200
+trig 0 255 100
+wait 1200
+trig 0 255 100
+wait 800
+cvar pd_temp_beetle_look off
+signal disarmed
+waitsignal done 1 120
+log beetle-ends client1: END

@@ -322,7 +322,16 @@ python tools/freeplay/run.py --stress --seconds 300
 - The Beetle (0x3E, `src/pd_beetle.h`; docs/plans/beetle.md), with `-ExtraArgs pd_file_override`. Its `[beetle]` log lines say
   what each PC knows of every beetle:
   - `beetle-base` (2 copies): the count from pickups, out, hover, home, the laser, the change of function.
-  - `beetle-ways` (1 copy): in five arenas, 150 squared ways home between random places are worked out and logged.
+  - `beetle-ways` (2 copies): in five arenas, 150 squared ways home between random places are worked out and logged.
+  - `beetle-aim` (2 copies): the aim button with a beetle out and without one, held and as a switch (it
+    writes the player's setting, and puts it back).
+  - `beetle-fly` (3 copies): out, pulled back from behind a corner, stopped by a door, a tap; all three PCs agree on the places.
+  - `beetle-rules` (3 copies): shot down, the next one, the last one lost to a rocket, a new gun, the host's settings.
+  - `beetle-laser` (3 copies): two enemies on its way, through a door, past a teammate, against a Warden.
+  - `beetle-ends` (3 copies): another gun in hand, the owner's death and the gun they drop, a disarm, a leaver.
+  - `beetle-sims` (2 copies, 2 simulants): simulants with it, and hit by it.
+  - `beetle-look` (2 copies): pictures of the model in the hand, on the floor and in the air.
+  - `beetle-handson` (3 copies): the check by hand.
 - The new looks of the Demolition Bow, Swap Mine, Drone and Longshot (docs/plans/last-looks.md), with
   `-ExtraArgs pd_file_override`:
   - `looks-handson` (2 copies): no simulants; everyone gets the four, a Falcon 2 and a CMP150, the client stands in

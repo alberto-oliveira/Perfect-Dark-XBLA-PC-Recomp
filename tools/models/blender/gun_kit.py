@@ -468,8 +468,8 @@ def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, t
     shown = posed_copies(seen, low, build, pose, lights or {}) if pose and tp_pose else []
     if '--no-render' not in ARGS: kit.pictures(shown or [o for _, o in seen], os.path.join(OUT, 'view'))
     if eye: eye_picture(eye, os.path.join(OUT, 'view_eye.png'))
+    if '--review' in ARGS: review_file(f'{name}_textures_v{ARGS[ARGS.index("--review") + 1]}', None)
     if shown:
-        if '--review' in ARGS: review_file(f'{name}_textures_v{ARGS[ARGS.index("--review") + 1]}', None)
         for o in shown: bpy.data.objects.remove(o)
         for o in low.values(): o.hide_render = False
         for o in low.values(): o.hide_set(False)

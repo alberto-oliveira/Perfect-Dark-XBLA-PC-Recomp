@@ -1,6 +1,6 @@
 # The Beetle: a gun whose beetle you fly with your view
 
-**Status:** in progress, 2026-12-31, branch `beetle` (from `dev`, main clone). "Beetle" is the working name. Research: `docs/research/beetle.md`.
+**Status:** built and tested by script, 2026-12-31, branch `beetle`; waiting for the first hands-on. "Beetle" is the working name. Research: `docs/research/beetle.md`.
 
 ## Context
 You like steering the Scorpion's Guided Salvo with the mouse, and want that as a weapon of its own: a flying beetle that you move, and that shoots at enemies by itself. None of our weapons lets you choose where a gun hovers. The Drone picks its own place, and the Scorpion's missiles end where they land.
@@ -156,3 +156,18 @@ Scripted runs, muted, which I start and close myself: `"tools\Build and Test.bat
 7. The sounds, and the name. Ideas: Beetle, Khepri, Scarab, Harrower.
 
 **Left for the autopilot:** `docs/plans/beetle-autopilot.md`, written while building.
+
+## How it was built (2026-12-31)
+**Every rule has its script** (`tools/test-scripts/beetle-*`), and all pass, on every PC of the match.
+
+| Changed from the plan | Why |
+|---|---|
+| A beetle that is pulled back and can't see its owner takes the laser's way, through doors too | Flying there on its own, it stuck to a corner of the wall |
+| The laser's line stays until the beam has gone all along it | It vanished when the beam left, just when a victim needs it |
+| A teammate in the sight doesn't count as the place to fly to | One who walked by would pull the beetle back to them |
+| `beetle-ways` and `beetle-aim` need 2 copies | A match needs two players |
+| One hook more: 0x821808E0 (`PdHookCustomGunStays`) | The game takes weapons 0x3D-0x3F out of the inventory when their ammo type is empty |
+
+**Measured:** the way home takes 0.2 to 1.2 ms to work out, 7 ms at worst (Spires). A way to walk was found for all places on Felicity and for 9 of 10 or more in the other arenas.
+
+**Not tested by script:** how steering feels, the sounds, the texts on the screen, two beetles shooting each other's owners for minutes on end (the autopilot's part: `beetle-autopilot.md`).

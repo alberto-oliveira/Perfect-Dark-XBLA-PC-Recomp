@@ -56,7 +56,7 @@ inline bool Turn(Vec a, Vec b, const Clear& clear, int* last, std::vector<Vec>* 
   for (int i = 1; i < 3; ++i) {
     if (std::abs(Axis(way, i)) > std::abs(Axis(way, longest))) longest = i;
   }
-  const float worth = std::max(25.0f, 0.06f * std::abs(Axis(way, longest)));
+  const float worth = std::max(40.0f, 0.07f * std::abs(Axis(way, longest)));
   std::vector<int> axes{longest};
   Vec pieces[3]{};
   for (int i = 0; i < 3; ++i) {
@@ -88,14 +88,15 @@ inline bool Turn(Vec a, Vec b, const Clear& clear, int* last, std::vector<Vec>* 
   return false;
 }
 
-// Takes out points that are no corners: two at the same place, or one in the middle of a straight piece.
+// Takes out points that are no corners: two at the same place, one in the middle of a straight piece, or one where the way
+// only turns back on itself.
 inline void Tidy(std::vector<Vec>* points) {
   std::vector<Vec> out;
   for (const Vec& p : *points) {
     if (!out.empty() && ricochet::Length(p - out.back()) < 1.0f) continue;
     if (out.size() >= 2) {
       const Vec before = out.back() - out[out.size() - 2], next = p - out.back();
-      if (ricochet::Dot(before, next) > 0.9995f * ricochet::Length(before) * ricochet::Length(next)) out.pop_back();
+      if (std::abs(ricochet::Dot(before, next)) > 0.9995f * ricochet::Length(before) * ricochet::Length(next)) out.pop_back();
     }
     out.push_back(p);
   }

@@ -1,0 +1,26 @@
+# Scenario "beetle-laser", client 2: round the corner; then with a Warden.
+cvar pd_temp_beetle_tough true
+cvar pd_temp_beetle_log true
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 90
+tp -180 -700 850 0
+signal placed-{copy}
+waitsignal teams 1 120
+team Zqhost 0
+team Zqclient 0
+team Zqclient2 1
+signal teamed-{copy}
+waitsignal warden 1 90
+team off
+give 0x49
+equip 0x49
+wait 2000
+btn rb
+wait 800
+look 0 0                  # the laser comes from there
+trig 0 255 9000
+signal wall
+waitsignal done 1 90
+log beetle-laser client2: END

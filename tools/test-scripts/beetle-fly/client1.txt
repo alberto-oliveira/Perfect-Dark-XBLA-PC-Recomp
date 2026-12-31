@@ -1,0 +1,16 @@
+# Scenario "beetle-fly", client 1: looks on.
+cvar pd_temp_beetle_tough true
+cvar pd_temp_beetle_log true
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 90
+tp -250 -700 450 0
+signal placed-{copy}
+cvar pd_temp_beetle_look beetle@Zqhost
+wait 3000
+shot fly-seen1-a
+wait 900
+shot fly-seen1-b
+waitsignal done 1 90
+log beetle-fly client1: END

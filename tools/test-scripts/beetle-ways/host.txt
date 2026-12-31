@@ -1,5 +1,5 @@
-# Scenario "beetle-ways" (src/pd_cityblock.h): 1 copy. In five arenas, 150 ways between random places are worked out and
-# logged ("[beetle] way ..."): found or not, how many corners, how long it took. out/ways.py draws them.
+# Scenario "beetle-ways" (src/pd_cityblock.h): 2 copies. In five arenas, 150 ways between random places are worked out and
+# logged ("[beetle] way ..."): found or not, how many corners, how long it took.
 cvar pd_temp_beetle_log true
 cvar pd_mp_weapons 66,66,66,66,66,66,66,66,66,66
 pokeb 826418B0 42         # the 6 weapon slots: the Beetle (menu index 66 = 0x42)
@@ -21,12 +21,15 @@ waitmenu 825FAF74
 pick 58BD                 # Finished Setup
 waitmenu 825FA134
 wait 500
+waitsignal ready1 {clients} 60
+wait 1000
 pick 825FA2F8             # Start
 waitmenu none 60
 wait 3500
 log beetle-ways: stage 0x43
 cvar pd_temp_beetle_ways 150
 wait 6000
+signal over1
 leavematch 40
 pressuntil b 825FA134 40
 wait 800
@@ -42,12 +45,15 @@ waitmenu 825FAF74
 pick 58BD                 # Finished Setup
 waitmenu 825FA134
 wait 500
+waitsignal ready2 {clients} 60
+wait 1000
 pick 825FA2F8             # Start
 waitmenu none 60
 wait 3500
 log beetle-ways: stage 0x20
 cvar pd_temp_beetle_ways 151
 wait 6000
+signal over2
 leavematch 40
 pressuntil b 825FA134 40
 wait 800
@@ -63,12 +69,15 @@ waitmenu 825FAF74
 pick 58BD                 # Finished Setup
 waitmenu 825FA134
 wait 500
+waitsignal ready3 {clients} 60
+wait 1000
 pick 825FA2F8             # Start
 waitmenu none 60
 wait 3500
 log beetle-ways: stage 0x2C
 cvar pd_temp_beetle_ways 152
 wait 6000
+signal over3
 leavematch 40
 pressuntil b 825FA134 40
 wait 800
@@ -84,12 +93,15 @@ waitmenu 825FAF74
 pick 58BD                 # Finished Setup
 waitmenu 825FA134
 wait 500
+waitsignal ready4 {clients} 60
+wait 1000
 pick 825FA2F8             # Start
 waitmenu none 60
 wait 3500
 log beetle-ways: stage 0x3A
 cvar pd_temp_beetle_ways 153
 wait 6000
+signal over4
 leavematch 40
 pressuntil b 825FA134 40
 wait 800
@@ -105,12 +117,15 @@ waitmenu 825FAF74
 pick 58BD                 # Finished Setup
 waitmenu 825FA134
 wait 500
+waitsignal ready5 {clients} 60
+wait 1000
 pick 825FA2F8             # Start
 waitmenu none 60
 wait 3500
 log beetle-ways: stage 0x3E
 cvar pd_temp_beetle_ways 154
 wait 6000
+signal over5
 leavematch 40
 pressuntil b 825FA134 40
 wait 800

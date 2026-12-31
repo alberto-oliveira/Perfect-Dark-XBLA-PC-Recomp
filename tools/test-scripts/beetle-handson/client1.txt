@@ -1,0 +1,15 @@
+# Scenario "beetle-handson", client 1: the same gun, a target in front of the host; then left to the player.
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+wait 1500
+tp -250 -700 450 180
+give 0x02                 # Falcon 2
+give 0x0A                 # CMP150
+give 0x3E                 # the Beetle
+equip 0x3E
+log beetle-handson: client 1 ready, play by hand
+wait 2500
+shot beetle-handson
+log beetle-handson: END

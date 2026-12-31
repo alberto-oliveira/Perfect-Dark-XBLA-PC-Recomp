@@ -1,0 +1,24 @@
+# Scenario "beetle-ends", client 2: takes the gun that the dead host dropped, sends a beetle, and leaves.
+cvar pd_temp_beetle_tough true
+cvar pd_temp_beetle_log true
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 90
+tp -110 -700 900 180
+signal placed-{copy}
+waitsignal drop 1 90
+crates drop
+tp -92 -700 -209 0         # (it falls near here, not always in reach; in (3) client 1 picks one up)
+wait 1500
+pos took
+tp -110 -700 900 180
+waitsignal leave 1 90
+give 0x3E
+equip 0x3E
+wait 2500
+trig 0 255 700
+wait 1000
+leavematch 40
+signal left
+log beetle-ends client2: END

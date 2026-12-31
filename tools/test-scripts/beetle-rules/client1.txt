@@ -1,0 +1,25 @@
+# Scenario "beetle-rules", client 1: shoots the beetle.
+cvar pd_temp_beetle_tough true
+cvar pd_temp_beetle_log true
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 90
+tp -250 -700 450 0
+give 0x02
+equip 0x02
+signal placed-{copy}
+waitsignal shoot 1 90
+cvar pd_temp_beetle_look beetle@Zqhost
+wait 500
+shot rules-target
+trig 0 255 80
+wait 600
+trig 0 255 80
+wait 600
+trig 0 255 80
+wait 250
+signal shot
+cvar pd_temp_beetle_look off
+waitsignal done 1 90
+log beetle-rules client1: END

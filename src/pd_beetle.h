@@ -120,6 +120,7 @@ struct Supply {
   int count = 0;       // how many this PC's player has, the one outside included
   bool owned = false;  // the gun was theirs a moment ago
   int picked = 0;      // pickups since then (the pickup's hook)
+  bool lost = false;   // the last one that was out never came home: the next one climbs out of the grip
   uint8_t other = 1;   // the last other gun in hand: it comes back when the last beetle is gone (1 = bare hands)
 };
 inline Supply g_supply;
@@ -212,7 +213,7 @@ struct Beetle {
   float seen60 = 0.0f, next60 = 0.0f, send60 = 0.0f;
   float stuck60 = 0.0f;          // it gets no nearer for this long
   std::vector<Vec> round;        // the way round what stops it
-  size_t round_at = 0;
+  float round_far = 0.0f;        // how far along it it is
 };
 inline std::map<std::string, Beetle> g_beetles;  // by owner
 inline Beetle* Find(const std::string& owner) {
@@ -320,6 +321,8 @@ constexpr uint32_t kColour = 0xA64BFF, kPale = 0xE8CCFF;  // violet, with more r
 constexpr uint16_t kSoundLeave = 0x005B;    // cloak on
 constexpr uint16_t kSoundHome = 0x80A6;     // a knife's click
 constexpr uint16_t kSoundBreak = 0x8079;    // a knife on metal
+constexpr uint16_t kSoundWarn = 0x0064;     // a shield being hit: all along the way when it is called, so whoever stands there hears it
+constexpr uint16_t kSoundLaser = 0x808C;    // the CamSpy being hit: at every corner as the laser comes past
 constexpr uint32_t kSoundsMost = 8;
 struct Streak {  // a shot in the air
   Vec from{}, to{};
@@ -333,6 +336,47 @@ struct Spark {
 };
 constexpr float kSpark60 = 16.0f;
 inline std::vector<Spark> g_sparks;
+
+// The mesh (pd_beetle_mesh.h, tools/models/blender/beetle_model.py, whose numbers these are): x = its left, y = up, z = ahead,
+// about its middle. In the air it is drawn kWorldSize times as big as on the gun.
+constexpr uint32_t kTexGun = 0xF9F, kTexBeetle = 0xFA0;  // tools/models/make_beetle.py
+constexpr float kWorldSize = 1.8f;
+constexpr float kDrawRadius = 20.0f;       // it fits into this, in the mesh's units
+constexpr Vec kHinge{1.0f, 1.9f, 2.2f};    // where the left wing case turns; the right one: x the other way
+// A direction of a wing case that is open by `share`, 0 to 1: it swings out and up.
+inline Vec CaseTurn(Vec v, float side, float share) {
+  const float up = 38.0f / 57.29578f * share, out = -side * 62.0f / 57.29578f * share;
+  v = {v.x, v.y * std::cos(up) - v.z * std::sin(up), v.y * std::sin(up) + v.z * std::cos(up)};
+  return {v.x * std::cos(out) + v.z * std::sin(out), v.y, v.z * std::cos(out) - v.x * std::sin(out)};
+}
+
+struct Landing {  // back in reach of its owner's gun: it glides the rest of the way
+  std::string owner;
+  Vec from{}, faces{};
+  float age60 = 0.0f;
+};
+constexpr float kGlide60 = 9.0f;
+inline std::vector<Landing> g_landings;
+
+// The gun in the hands (first person). Its mesh is all on the Mauler's body joint, but for the beetle, which has the joints
+// of the Mauler's magazines: the game code poses them every frame.
+constexpr uint32_t kBodyJoint = 33, kBeetleJoint = 37, kLeftCaseJoint = 34, kRightCaseJoint = 38;
+constexpr Vec kBodyRest{0.0f, 1.1f, -1.7f}, kBeetleRest{0.0f, -1.7f, 12.0f};  // where the joints rest in the mesh
+constexpr Vec kLeftCaseRest{0.0f, 9.8f, -0.7f}, kRightCaseRest{10.0f, -6.2f, 10.8f};
+constexpr Vec kSeat{0.0f, 5.0f, 9.6f};     // the beetle's middle on the gun,
+constexpr float kSeatRise = 7.0f;          // with its head up by so many degrees
+constexpr float kKick60 = 9.0f, kSettle60 = 26.0f, kClimb60 = 42.0f;
+struct GunLook {
+  bool known = false;       // posed this frame
+  Vec perch{};              // the beetle's middle on the gun, in the world
+  bool sits = false;        // one is on it
+  float kick60 = 0.0f;      // since one left (counts down)
+  float knock = 0.0f;       // the jolt of one that lands
+  float sits60 = 1000.0f;   // since this one took its place,
+  bool climbs = false;      // coming up out of the grip, not landing
+  float open = 0.0f;        // its wing cases, 0 to 1
+};
+inline GunLook g_look;
 
 struct Fade {  // a laser that has arrived
   std::vector<Vec> points;
@@ -361,6 +405,8 @@ inline void Reset() {
   g_streaks.clear();
   g_sparks.clear();
   g_fades.clear();
+  g_landings.clear();
+  g_look = {};
   g_preview = {};
 }
 
