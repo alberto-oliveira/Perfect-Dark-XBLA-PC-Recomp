@@ -4,6 +4,7 @@
 # Between two log lines of this scenario, count the lines "kind" of a shot (pd::beetle::kShoots).
 cvar pd_temp_beetle_log true
 cvar pd_beetle_rate 6
+cvar pd_beetle_back_shoots true
 waitplayers {players} 120
 waitsignal ready {clients} 120
 wait 1000
@@ -43,7 +44,6 @@ log beetle-back: (4) off, another gun
 equip 0x02
 wait 2500
 log beetle-back: (4) over
-cvar pd_beetle_back_shoots true
 cvar pd_beetle_rate 1.5
 wait 500
 signal done

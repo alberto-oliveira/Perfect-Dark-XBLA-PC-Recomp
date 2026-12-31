@@ -567,7 +567,7 @@ inline const std::vector<Section>& Sections() {
            {"pd_hijack_max_ammo", "The most cells a player carries, the clip's included.", true, {"Most cells", 1, 1000, 1, ""}},
            {"pd_hijack_pickup_cells", "Cells in a pickup.", true, {"Cells in a pickup", 1, 1000, 1, ""}},
        }},
-      {"Beetle",
+      {"Hunter",
        {
            {"pd_beetle_speed", "How fast the beetle flies out, units a second (a player runs about 480).", true, {"Speed out", 50, 10000, 50, ""}},
            {"pd_beetle_back_speed", "How fast it comes back, units a second.", true, {"Speed back", 50, 10000, 50, ""}},

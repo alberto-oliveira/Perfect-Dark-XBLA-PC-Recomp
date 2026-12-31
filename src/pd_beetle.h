@@ -1,4 +1,5 @@
-// Perfect Dark XBLA PC Recomp - the Beetle, the gun that sends out a flying beetle, custom weapon 0x3E.
+// Perfect Dark XBLA PC Recomp - the Hunter, the gun that sends out a flying beetle, custom weapon 0x3E ("Beetle" in
+// the code, its working name).
 //
 // The beetle is flown with the view, and shoots by itself at enemies near it. One is out at a time.
 //   - The trigger held: it flies as a missile of the Guided Salvo does (pd_scorpion.h): always ahead, turning towards the point
@@ -6,10 +7,10 @@
 //     pull it back: it slides along walls and goes round corners, and stays on its owner's line of sight.
 //     Let go: it hovers.
 //   - The aim button held, while it is out: it goes back along exactly the way it came; at its start it lands on the gun.
-//   - 1st function, Hunt: letting go of the trigger leaves it hovering, and it goes on shooting by itself.
-//   - 2nd function, Beetle Eyes: a moment after letting go, its owner's view is in the beetle (View below). They look around
-//     with it, the trigger shoots lasers from its eyes, and their body stands where it was. The aim button sends it home, and Hunt gives
-//     the view back and leaves it hovering.
+//   - 1st function, Prowl ("Hunt" in the code): letting go of the trigger leaves it hovering, and it goes on shooting by itself.
+//   - 2nd function, Beetle Eyes: with the trigger let go, its owner's view is in the beetle (View below). They look around
+//     with it, the trigger shoots lasers from its eyes, and their body stands where it was. The aim button sends it home, and Prowl gives
+//     the view back and leaves it hovering. The view can't go in again at once (g_eyes_rest60).
 //   - Another gun in hand: it comes home by itself, the shortest way.
 //
 // Its supply works like mines: a pickup gives some, another pickup more, and one that is destroyed is gone. No ammo type of
@@ -54,7 +55,7 @@ constexpr uint8_t kHunt = 0, kEyes = 1;  // its functions
 // Texts of solo-only items, replaced at startup (the weapon's name is in pd_custom_weapons.h).
 constexpr uint16_t kTextHunt = 0x4C3C;      // "CamSpy"
 constexpr uint16_t kTextEyes = 0x4C3D;      // "DrugSpy"
-inline const char* const kHuntName = "Hunt";
+inline const char* const kHuntName = "Prowl";
 inline const char* const kEyesName = "Beetle Eyes";
 
 // ---- The rules (the host's, pd_beetle_* in mod_settings.toml; full health = 8) -------------------------------------
@@ -71,7 +72,7 @@ struct Rules {
   float laser = 1.0f;         // the damage of a laser that its owner shoots, looking through it
   float laser_rate = 2.0f;    // those lasers a second
   float eyes_rest = 3.0f;     // after they have looked through one, until they can again, seconds
-  bool back_shoots = true;    // it shoots by itself on its way back too
+  bool back_shoots = false;   // it shoots by itself on its way back too
   float wait = 0.8f;          // after one is home or lost, until the next can leave, seconds
   int pickup = 2;             // beetles in a pickup
   int most = 6;               // that one can carry, the one outside included

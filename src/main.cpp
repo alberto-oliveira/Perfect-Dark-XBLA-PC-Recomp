@@ -20504,7 +20504,7 @@ REXCVAR_DEFINE_INT32(pd_beetle_hits, 3, "PerfectDark", "Beetle: how many shots d
 REXCVAR_DEFINE_DOUBLE(pd_beetle_eyes_shot, 1.0, "PerfectDark", "Beetle Eyes: the damage of a laser that its owner shoots (8 = full health)");
 REXCVAR_DEFINE_DOUBLE(pd_beetle_eyes_rate, 2.0, "PerfectDark", "Beetle Eyes: those lasers a second");
 REXCVAR_DEFINE_DOUBLE(pd_beetle_eyes_cooldown, 3.0, "PerfectDark", "Beetle Eyes: the time from the end of the view to the next, seconds");
-REXCVAR_DEFINE_BOOL(pd_beetle_back_shoots, true, "PerfectDark", "Beetle: it shoots by itself on its way back too");
+REXCVAR_DEFINE_BOOL(pd_beetle_back_shoots, false, "PerfectDark", "Beetle: it shoots by itself on its way back too");
 REXCVAR_DEFINE_BOOL(pd_beetle_eyes_lines, true, "PerfectDark", "Beetle Eyes: the view has the lines of the Slayer's");
 REXCVAR_DEFINE_DOUBLE(pd_beetle_wait, 0.8, "PerfectDark", "Beetle: the time from one that is home or lost to the next, seconds");
 REXCVAR_DEFINE_INT32(pd_beetle_pickup, 2, "PerfectDark", "Beetle: how many a pickup gives");
