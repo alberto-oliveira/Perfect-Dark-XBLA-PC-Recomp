@@ -1,6 +1,47 @@
 # CI Rogue ("Hijack" in the code): autopilot tests
 
-**Status:** not run yet. **Weapon:** 0x3B, menu index 65, branch `hijack`. The plan: [hijack.md](hijack.md).
+**Status:** run 2026-12-30 with 3 copies on branch `rogue-spiders`; the results are right below. **Weapon:** 0x3B, menu index 65. The plan: [hijack.md](hijack.md).
+
+## Results
+**No crash of the game in 16 free-play matches** (the weapon was held for about 1700 s). Every catch and
+every hovering gun was there on every PC in the match, and faulty guns differed by one at most. There were only 9 catches and 6
+hovering guns, though: the autopilot turns well, but seldom holds the beam on a gun for a whole second. The scenarios cover Snatch better.
+
+| Session | Matches | Folder in `out/freeplay/` |
+|---|---|---|
+| Everybody has it, plus a mine, a Laptop or an automatic gun | 5 | 20261230-203440 |
+| The same with lag: 60 ms, 1% loss | 5 | 20261230-204519 |
+| The same with 600 ms each way | 2 | 20261230-205825 |
+| A hovering gun and a faulty gun both last 300 s, 8 simulants | 2 | 20261230-210240 |
+| Stress: 8 simulants, Felicity, only this weapon, 5 minutes (after one with the CMP150, to compare) | 1 + 1 | 20261230-210831 |
+
+| # | Situation | Result |
+|---|---|---|
+| 1 | Two thieves | passed when the weapon was built (`hijack-snatch`) |
+| 2 | Someone leaves | **2 bugs fixed:** a leaver's turned sentry, hovering gun, spiders, orbs, gas mines and emitters stayed on the others. Now gone after 4 s (`hijack-leave`) |
+| 3 | The match ends | nothing left over in the next one, also with 300 s |
+| 4 | A new sentry after one was turned | not reached: the script's second Laptop was never turned |
+| 5 | A mine on a door | passed (`hijack-race`) |
+| 6 | The gun changes as it is taken | six tries: taken or kept, never both. **1 bug fixed:** the victim's next gun was blocked for 1.5 s |
+| 7 | The Warden's barrier | stops Turn and the hovering gun's shots. **1 bug fixed:** it had to face the thief instead of the gun (`hijack-ends`) |
+| 8 | Very late messages | owners of mines differed for up to 10 s, once; nothing stayed different |
+| | The thief dies while pulling, or holding a catch | gone on every PC (`hijack-ends`) |
+| | Teammates | their mines and guns can't be taken, a hovering gun leaves them alone (`hijack-teams`) |
+| | Spiders | turned, snatched, launched, over the limit (`hijack-spiders`) |
+
+| Stress | Result |
+|---|---|
+| 1 | 60 fps on all three PCs, memory steady |
+| 2 | Three hovering CMP150s for 15 s, three times: alike on every PC (`hijack-guns`). Whether each shot arrived was not counted |
+| 3 | 12 of 20 mines were there when it began: one chain of explosions, no crash (`hijack-race`) |
+| 4 | Nothing outlived its owner or the match |
+
+**Worth knowing**
+- Each new hit starts the 30 s again, and simulants use Turn too. With 8 of them that have only this weapon, guns stayed faulty for up to 300 s.
+- A mine can have another owner on one PC: whoever shoots it owns it there. That is the original game's own rule (`obj_damage`), and only decides who gets the kill.
+- Twice that day the graphics driver was reset by Windows and every open copy crashed at the same moment (`TODO.md`).
+
+**Not tested:** a fourth player, ten minutes in a row, a teammate's spider, number 4 above, the barrier against Snatch.
 
 ## The weapon in short
 - **Turn** (1st function, 1 cell): a shot at an enemy's device makes it the shooter's: Timed, Proximity, Remote and Swap Mines (all become a Proximity Mine that goes off for anyone), Laptop sentry, Drone, Pulsar orb, Thunder Fence emitter, gas mine. At an enemy, the gun in their hands is faulty for 30 seconds: about every 3 seconds it jams or fires by itself for 1 second.

@@ -1,0 +1,170 @@
+# Scenario "hijack-race", client 1: the victim.
+cvar pd_temp_hijack_log true
+cvar pd_temp_hijack_tough true
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 90
+wait 500
+tp 200 -700 115 90
+give 0x22
+equip 0x22
+wait 1500
+signal placed-{copy}
+waitsignal door 1 60
+look 90 0
+wait 200
+trig 0 255 100
+wait 1500
+signal doored
+waitsignal open 1 60
+tp 100 -700 115 90
+wait 200
+btn a
+waitsignal sentry 1 60
+tp -150 50 740 180
+give 0x0E
+equip 0x0E
+wait 1800
+btn rb
+wait 900
+look 135 -10
+wait 200
+trig 0 255 100
+wait 1300
+signal sentry1
+waitsignal another 1 60
+give 0x0E
+wait 500
+equip 0x0E
+wait 1500
+look 225 -10
+wait 200
+trig 0 255 100
+wait 1300
+signal sentry2
+waitsignal ready0 1 60
+give 0x10
+give 0x02
+wait 300
+equip 0x10
+wait 1700
+pos before0
+signal armed0
+waitsignal p0 1 30
+wait 700
+equip 0x02
+wait 1500
+pos after0
+waitsignal ready1 1 60
+give 0x10
+give 0x02
+wait 300
+equip 0x10
+wait 1700
+pos before1
+signal armed1
+waitsignal p1 1 30
+wait 810
+equip 0x02
+wait 1500
+pos after1
+waitsignal ready2 1 60
+give 0x10
+give 0x02
+wait 300
+equip 0x10
+wait 1700
+pos before2
+signal armed2
+waitsignal p2 1 30
+wait 920
+equip 0x02
+wait 1500
+pos after2
+waitsignal ready3 1 60
+give 0x10
+give 0x02
+wait 300
+equip 0x10
+wait 1700
+pos before3
+signal armed3
+waitsignal p3 1 30
+wait 1030
+equip 0x02
+wait 1500
+pos after3
+waitsignal ready4 1 60
+give 0x10
+give 0x02
+wait 300
+equip 0x10
+wait 1700
+pos before4
+signal armed4
+waitsignal p4 1 30
+wait 1140
+equip 0x02
+wait 1500
+pos after4
+waitsignal ready5 1 60
+give 0x10
+give 0x02
+wait 300
+equip 0x10
+wait 1700
+pos before5
+signal armed5
+waitsignal p5 1 30
+wait 1250
+equip 0x02
+wait 1500
+pos after5
+waitsignal mines 1 60
+give 0x22
+equip 0x22
+wait 1800
+look 0 -5
+wait 60
+trig 0 255 80
+wait 900
+look 36 -20
+wait 60
+trig 0 255 80
+wait 900
+look 72 -5
+wait 60
+trig 0 255 80
+wait 900
+look 108 -20
+wait 60
+trig 0 255 80
+wait 900
+look 144 -5
+wait 60
+trig 0 255 80
+wait 900
+look 180 -20
+wait 60
+trig 0 255 80
+wait 900
+look 216 -5
+wait 60
+trig 0 255 80
+wait 900
+look 252 -20
+wait 60
+trig 0 255 80
+wait 900
+look 288 -5
+wait 60
+trig 0 255 80
+wait 900
+look 324 -20
+wait 60
+trig 0 255 80
+wait 900
+signal mined-{copy}
+waitsignal done 1 60
+log hijack-race client1: END

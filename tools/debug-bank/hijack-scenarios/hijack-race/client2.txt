@@ -1,0 +1,69 @@
+# Scenario "hijack-race", client 2: pulls the mine off the door; lays mines.
+cvar pd_temp_hijack_log true
+cvar pd_temp_hijack_tough true
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 90
+wait 500
+tp 260 -700 170 90
+give 0x3B
+equip 0x3B
+wait 1800
+btn rb
+signal placed-{copy}
+waitsignal pull 1 60
+tp 100 -700 115 90
+cvar pd_temp_hijack_look mine@Zqhost
+wait 300
+trig 0 255 1500
+wait 1700
+cvar pd_temp_hijack_look off
+waitsignal mines 1 120
+tp -50 50 800 0
+give 0x22
+equip 0x22
+wait 1800
+look 18 -5
+wait 60
+trig 0 255 80
+wait 900
+look 54 -20
+wait 60
+trig 0 255 80
+wait 900
+look 90 -5
+wait 60
+trig 0 255 80
+wait 900
+look 126 -20
+wait 60
+trig 0 255 80
+wait 900
+look 162 -5
+wait 60
+trig 0 255 80
+wait 900
+look 198 -20
+wait 60
+trig 0 255 80
+wait 900
+look 234 -5
+wait 60
+trig 0 255 80
+wait 900
+look 270 -20
+wait 60
+trig 0 255 80
+wait 900
+look 306 -5
+wait 60
+trig 0 255 80
+wait 900
+look 342 -20
+wait 60
+trig 0 255 80
+wait 900
+signal mined-{copy}
+waitsignal done 1 60
+log hijack-race client2: END

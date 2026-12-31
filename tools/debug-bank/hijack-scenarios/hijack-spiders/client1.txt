@@ -1,0 +1,49 @@
+# Scenario "hijack-spiders", client 1: its spiders are taken.
+cvar pd_temp_hijack_log true
+cvar pd_temp_argos_log true
+cvar pd_temp_hijack_tough true
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 90
+wait 500
+tp -900 -20 -1035 270
+give 0x3A
+equip 0x3A
+signal placed-{copy}
+waitsignal s1 1 60
+cvar pd_temp_argos_at -1150,-60,-1035,0
+wait 1500
+signal set1
+waitsignal look1 1 60
+look 90 -25
+wait 2500
+shot spider-burns-me
+look 270 0
+waitsignal s2 1 60
+cvar pd_temp_argos_at -1050,-60,-1035,1
+wait 1200
+signal set2
+waitsignal look2 1 60
+cvar pd_temp_hijack_look spider@Zqhost
+wait 3500
+cvar pd_temp_hijack_look off
+look 270 0
+waitsignal s3 1 60
+cvar pd_temp_argos_at -1000,-60,-1035,1
+wait 1200
+signal set3
+waitsignal s4 1 60
+cvar pd_argos_most 9
+cvar pd_temp_argos_at -1200,-60,-1000,0
+wait 700
+cvar pd_temp_argos_at -1150,-60,-1070,0
+wait 1200
+signal set4
+waitsignal s5 1 60
+cvar pd_temp_argos_at -1150,-60,-1035,1
+wait 1200
+signal set5
+waitsignal done 1 120
+wait 500
+log hijack-spiders client1: END

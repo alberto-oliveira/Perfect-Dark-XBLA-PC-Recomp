@@ -3,6 +3,9 @@
 //
 // Removed in: the cleanup commit that added this file; last in place in 8a96551. The development scenarios that used it
 // are in hijack-scenarios/ (hijack-base, without its joint log, and hijack-handson stay in tools/test-scripts).
+// Put back and removed again on branch rogue-spiders (from f13c60d and 1a28204, with argos.cpp's), for the scenarios
+// hijack-spiders, -teams, -ends, -leave and -race: the state now has spiders, beams and teams, and the look takes
+// `spider` and `mine@Zqclient` (only that player's).
 //
 // What for (set with `cvar` by the test scripts):
 // - pd_temp_hijack_log: every message, turned device, glitch, mark and on-screen text; the gun's state; once a second
@@ -143,9 +146,11 @@ void HijackLogState(const uint8_t* base) {
     const rico::Vec at = hj::GunAt(g);
     text += fmt::format(" | gun {:02X} of {}, rounds {}, health {:.1f}, at {}, object {:08X}, {:.0f} {:.0f} {:.0f}", g.weapon, g.owner, g.rounds, g.health, g.target, g.obj, at.x, at.y, at.z);
   }
+  for (const pd::argos::Spider& p : pd::argos::g_spiders) text += fmt::format(" | spider f{} {}/{} state {} lookers {} at {:.0f} {:.0f} {:.0f}{}", p.function, p.owner, p.id, int(p.state), p.lookers.size(), p.at.x, p.at.y, p.at.z, p.turned ? " TURNED" : "");
+  for (const auto& [who, b] : hj::g_beams) text += fmt::format(" | beam of {} on {}", who, b.on.owner);
   for (const auto& [who, c] : hj::g_catches) text += fmt::format(" | {} holds {:02X} ({} rounds)", who, c.weapon, c.rounds);
   for (int n = 0; n < 16; ++n) {
-    if (PdPhantomAlive(base, n)) text += fmt::format(" | {} has {:02X}{}{}", PdGeminiName(base, n), HijackHeld(base, n), HijackLogClip(base, n), hj::FaultOf(PdGeminiName(base, n), HijackHeld(base, n)) ? " FAULTY" : "");
+    if (PdPhantomAlive(base, n)) text += fmt::format(" | {} t{:02X} has {:02X}{}{}", PdGeminiName(base, n), base[PdGeminiChr(base, PdGeminiName(base, n)) + hj::kChrTeam], HijackHeld(base, n), HijackLogClip(base, n), hj::FaultOf(PdGeminiName(base, n), HijackHeld(base, n)) ? " FAULTY" : "");
   }
   REXLOG_INFO("[hijack] state{}", text);
 }
@@ -185,27 +190,29 @@ void HijackTestCatch(const uint8_t* base) {
 void HijackTestLook(uint8_t* base) {
   namespace hj = pd::hijack;
   namespace pl = pd::player;
-  const std::string what = REXCVAR_GET(pd_temp_hijack_look);
+  std::string what = REXCVAR_GET(pd_temp_hijack_look), only_of;  // "mine@Zqclient": only that fighter's
+  if (const size_t at = what.find('@'); at != std::string::npos) only_of = what.substr(at + 1), what.resize(at);
   if (what == "off" || !PdPhantomAlive(base, 0)) return;
   const uint32_t player = pl::Player(base, 0);
   const rico::Vec eye = RicoLoadVec(base, player + rico::kPlayerCamera);
   const std::string me = PdGeminiName(base, 0);  // (only what others own)
   float best = 1.0e9f;
   rico::Vec at;
-  const auto offer = [&](const char* name, rico::Vec here) {
-    if (what == name && rico::Length(here - eye) < best) best = rico::Length(here - eye), at = here;
+  const auto offer = [&](const char* name, rico::Vec here, const std::string& owner) {
+    if (what == name && owner != me && (only_of.empty() || only_of == owner) && rico::Length(here - eye) < best) best = rico::Length(here - eye), at = here;
   };
   HijackForEachObject(base, [&](uint32_t prop, uint32_t obj, hj::Device device) {
-    if (HijackOwnerOf(base, obj) != me) offer(device == hj::Device::kMine ? "mine" : "sentry", HijackPlace(base, prop) + HijackRow(base, obj, 1) * (device == hj::Device::kMine ? 8.0f : 25.0f));
+    offer(device == hj::Device::kMine ? "mine" : "sentry", HijackPlace(base, prop) + HijackRow(base, obj, 1) * (device == hj::Device::kMine ? 8.0f : 25.0f), HijackOwnerOf(base, obj));
   });
   for (int n = 1; n < 16; ++n) {
     pl::Vec chest;
-    if (PdPhantomAlive(base, n) && PdGeminiChest(base, PdGeminiName(base, n), &chest)) offer(n >= 8 ? "sim" : "foe", {chest.x, chest.y, chest.z});
+    if (PdPhantomAlive(base, n) && PdGeminiChest(base, PdGeminiName(base, n), &chest)) offer(n >= 8 ? "sim" : "foe", {chest.x, chest.y, chest.z}, PdGeminiName(base, n));
   }
-  for (const hj::Gun& g : hj::g_guns) if (g.owner != me) offer("gun", hj::GunAt(g));
-  for (const pd::pulsar::Orb& o : pd::pulsar::g_orbs) if (o.owner != me) offer("orb", o.at);
-  for (const pd::fence::Node& n : pd::fence::g_nodes) if (n.owner != me) offer("node", PulsarVec(n.at));
-  for (const pd::gas::Mine& m : pd::gas::g_mines) if (m.owner != me) offer("gas", m.at);
+  for (const hj::Gun& g : hj::g_guns) offer("gun", hj::GunAt(g), g.owner);
+  for (const pd::pulsar::Orb& o : pd::pulsar::g_orbs) offer("orb", o.at, o.owner);
+  for (const pd::fence::Node& n : pd::fence::g_nodes) offer("node", PulsarVec(n.at), n.owner);
+  for (const pd::gas::Mine& m : pd::gas::g_mines) offer("gas", m.at, m.owner);
+  for (const pd::argos::Spider& p : pd::argos::g_spiders) offer("spider", pd::argos::Middle(p), p.owner);
   if (best > 1.0e8f) return;
   float theta, verta;
   pl::AnglesTowards({eye.x, eye.y, eye.z}, {at.x, at.y, at.z}, &theta, &verta);
