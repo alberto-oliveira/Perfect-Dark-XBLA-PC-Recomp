@@ -639,9 +639,9 @@ inline const std::vector<Section>& Sections() {
       {"Ragdolls (each PC its own)",
        {
            {"pd_ragdoll", "true = dying characters fall as limp bodies; false = the game's death animations.", false, {"Ragdolls"}},
-           {"pd_ragdoll_push",
-            "How much of the death animation's speed a body keeps when it goes limp, %: higher throws bodies further.",
-            false, {"Push", 0, 500, 10, "%"}},
+           {"pd_ragdoll_hit",
+            "How hard the hit that kills pushes the body, %: 0 = it drops where it stood, higher throws it further.",
+            false, {"Push of the hit", 0, 300, 10, "%"}},
            {"pd_ragdoll_gravity", "Gravity on the bodies, % of the game's own.", false, {"Gravity", 0, 300, 10, "%"}},
            {"pd_ragdoll_max",
             "How many bodies can move at once; beyond it, the oldest one stops where it is (saves time on slow PCs).",

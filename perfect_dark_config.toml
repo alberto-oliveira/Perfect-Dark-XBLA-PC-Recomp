@@ -584,6 +584,13 @@ address = 0x820DCE2C
 name = "PdHookAtmoEnv"
 registers = ["r3", "r4"]
 
+# Stage Looks: no object fog of the game's own (env_get_obj_shade_mode returns 2, its
+# "fog is off" answer, at 0x820DD380).
+[[midasm_hook]]
+address = 0x820DD370
+name = "PdHookObjectFog"
+jump_address_on_true = 0x820DD380
+
 [[midasm_hook]]
 address = 0x822672C4
 name = "PdHookShadeAlpha"
@@ -1741,7 +1748,7 @@ registers = ["r10"]
 [[midasm_hook]]
 address = 0x82128200
 name = "PdHookCustomPower"
-registers = ["r3", "r6", "r7", "r8", "r9", "f1"]
+registers = ["r3", "r5", "r6", "r7", "r8", "r9", "f1"]
 return_on_true = true  # a simulant's Riposte stopped the hit (pd_riposte.h)
 
 # chr_damage where r20 has become "this hit makes dizzy" (the gset is at 716(r1)): a Demolition Bow's
@@ -2331,6 +2338,26 @@ registers = ["r27", "r31", "r28"]
 [[midasm_hook]]
 address = 0x82111FF4
 name = "PdHookRagdollFrame"
+
+# Ragdolls: what the game shows at a dead character's prop goes to where its body is. Its shadow:
+# chr_render sub_821130D8 at the bl to gfx_render_radial_shadow (r27 = the chr; f1 x, f2 ground, f3 z).
+[[midasm_hook]]
+address = 0x82113AFC
+name = "PdHookRagdollShadow"
+registers = ["r27", "f1", "f2", "f3"]
+
+# The blood under it: splats_create sub_821640D0 with the place it falls from in the shot record
+# (r21 = the kind of blood, r26 = the prop, r31 = the shot).
+[[midasm_hook]]
+address = 0x82164230
+name = "PdHookRagdollBlood"
+registers = ["r21", "r26", "r31"]
+
+# Whether it is on screen: pos_is_onscreen sub_8220F668 as it begins (r3 = the prop, r4 = the position's address).
+[[midasm_hook]]
+address = 0x8220F668
+name = "PdHookRagdollOnScreen"
+registers = ["r1", "r3", "r4"]
 
 # botact_get_shoot_interval60 sub_820CD540 (r3 = the weapon, kept in r30) just after it
 # summed a shot function's unk24 + unk25 into r3 (0x820CD5A8): a simulant waits only that

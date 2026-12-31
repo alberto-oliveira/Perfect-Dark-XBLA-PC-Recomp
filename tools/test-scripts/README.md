@@ -230,6 +230,8 @@ python tools/freeplay/run.py --stress --seconds 300
   - `light-handson` (2 copies, no simulants): `-Vars stage=<n>,looks=<0-1>,ao=<0-2>,lift=<0..0.55>`;
     the atmospheres Off, AO and Shadow Lift set on both copies; up to the match start, then
     play by hand.
+  - `dark-handson` (2 copies, no simulants): `-Vars looks=<0-1>` (Classic / Enhanced); Felicity with the Falcon 2 and
+    the CMP150, to compare guns, objects and players in dark places with the Stage Looks
   - `light-lift` (2 copies; Shadow Lift): `-Vars stage=<n>,time=<0-2>,x,y,z,th,verta`
     (Complex's spawn: `stage=0x1F,x=0,y=0,z=0,th=90,verta=-5`). The host shoots the view with
     `color_shadow_lift` Off / Light / Normal / Heavy (`lift-<stage>-t<time>-<level>`); under
@@ -377,9 +379,12 @@ python tools/freeplay/run.py --stress --seconds 300
     `invfull`, used the removed test switches; it is in
     `tools/debug-bank/simulant-inventory-fix-scenarios/`.
 - Ragdolls (`src/pd_ragdoll.h`):
-  - `ragdoll-handson` (2 copies + 4 MeatSims): every weapon slot holds the Falcon 2, Shotgun,
-    Grenade or Rocket Launcher; both players get the Shotgun and the Rocket Launcher, then
-    play by hand. The development scenarios (`ragdoll-probe`, `-statue`, `-fall`, `-deaths`,
+  - `ragdoll-handson` (2 copies + a MeatSim and an EasySim, `-Vars stage=0x43`, `0x20` or `0x2C`): pistol,
+    automatics, Shotgun, Grenade and Rocket Launcher in the slots and in both players' hands, then
+    play by hand.
+  - The rework's `ragdoll-looks` (staged deaths, filmed) and `ragdoll-auto` (autopilots fight, for the logs) used
+    the removed verb `hurt` and the removed logs; they are in `tools/debug-bank/ragdoll-rework-scenarios/`.
+  - The first ragdoll's development scenarios (`ragdoll-probe`, `-statue`, `-fall`, `-deaths`,
     `-walls`, `-stress`) used the removed test verbs `hurt` and `giveup`; they are in
     `tools/debug-bank/ragdoll-scenarios/`.
 - 8 simulants online (`PdHookKeepEightSims`, perfect_dark_hooks.cpp):

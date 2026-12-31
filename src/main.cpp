@@ -203,23 +203,18 @@ uint32_t PdAtmoBrightness(uint8_t* base, uint32_t brightness, int32_t room) {
 // The objects' shade colour (FogCol at r9+6080..6092): true if written here. An
 // atmosphere blends them toward its shade colour (Blackout: less while gunfire lights the
 // room); a darker shade the game asked for (a room with its lights off) still wins.
-// A Stage Look replaces the game's own object fog with its light shade (see below).
+// A Stage Look adds a light haze to the shade the game asked for (see below).
 bool PdAtmoObjects(uint8_t* base, uint32_t r9, float game_alpha) {
   namespace pl = pd::player;
   const pd::atmo::Look& look = pd::atmo::g_look;
   if (look.stage_look) {
-    // With the fog on, the game shades each object toward the fog colour by its own fog
-    // amount, far stronger than the walls' haze (a crate 8 m away goes solid). A Stage
-    // Look puts its light shade in place of that; the game's darkness (a black shade: a
-    // room with its lights off, a cloak) still comes through as it is.
-    const bool game_dark = pl::LoadF32(base, r9 + 6080) <= 0.004f && pl::LoadF32(base, r9 + 6084) <= 0.004f &&
-                           pl::LoadF32(base, r9 + 6088) <= 0.004f;
-    const float a = look.sa;
-    if (game_dark && game_alpha > a) return false;
-    pl::StoreF32(base, r9 + 6080, look.sr);
-    pl::StoreF32(base, r9 + 6084, look.sg);
-    pl::StoreF32(base, r9 + 6088, look.sb);
-    pl::StoreF32(base, r9 + 6092, a);
+    // What the game asked for here is the room's darkness (a dark grey, not always black),
+    // the same as on Classic: its own object fog is off (PdStageLookOn). The haze goes over
+    // it, and fades out as the shade gets stronger, so a dark place stays dark.
+    float rgba[4] = {pl::LoadF32(base, r9 + 6080), pl::LoadF32(base, r9 + 6084), pl::LoadF32(base, r9 + 6088),
+                     game_alpha};
+    pd::atmo::HazeOverShade(look, rgba);
+    for (uint32_t i = 0; i < 4; ++i) pl::StoreF32(base, r9 + 6080 + 4 * i, rgba[i]);
     return true;
   }
   if (!look.shade) return false;
@@ -230,6 +225,9 @@ bool PdAtmoObjects(uint8_t* base, uint32_t r9, float game_alpha) {
   pl::StoreF32(base, r9 + 6092, std::max(a, game_alpha));
   return true;
 }
+
+// Whether a Stage Look is on. The game then skips its own object fog (PdHookObjectFog).
+bool PdStageLookOn() { return pd::atmo::g_look.stage_look; }
 
 constexpr uint32_t kFogTable = 0x825C1288;         // envtype1[44 B], s16 stage first
 constexpr uint32_t kFogEntrySize = 44;
@@ -919,8 +917,8 @@ REXCVAR_DEFINE_BOOL(pd_keep_gun_function, true, "PerfectDark",
 REXCVAR_DEFINE_BOOL(pd_ragdoll, true, "PerfectDark", "Ragdolls: dying characters fall as limp bodies");
 REXCVAR_DEFINE_INT32(pd_ragdoll_gravity, 100, "PerfectDark", "Ragdolls: gravity on the bodies, % of the game's own");
 REXCVAR_DEFINE_INT32(pd_ragdoll_max, 8, "PerfectDark", "Ragdolls: how many bodies can move at once");
-REXCVAR_DEFINE_INT32(pd_ragdoll_push, 150, "PerfectDark",
-                     "Ragdolls: how much of the death animation's speed a body keeps when it goes limp, in %");
+REXCVAR_DEFINE_INT32(pd_ragdoll_hit, 100, "PerfectDark",
+                     "Ragdolls: how hard the hit that kills pushes the body, in %");
 
 REXCVAR_DEFINE_INT32(pd_aim_sensitivity, 100, "PerfectDark",
                      "Mouse turn speed while aiming (Aim button held), in percent of Mouse Sensitivity "

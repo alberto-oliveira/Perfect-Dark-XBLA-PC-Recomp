@@ -276,17 +276,16 @@ DISPLAY
   default.
 
 RAGDOLLS
-  A human character who dies (a simulant or a player) goes limp from where the
-  hit left it and falls as a body: it slumps against walls, rolls down to the
-  floor below, and its head, hat and gun stay with it. Skedar and other
-  creatures keep their usual death animations. Each PC works the bodies out by
-  itself, so a body may lie a little differently on each player's screen; the
-  match itself is not affected.
-  In the F8 panel (MOD SETTINGS), under "Ragdolls (each PC its own)": on or off, the
-  push (how much of the death's speed the body keeps), the gravity, and how
-  many bodies can move at once (beyond it, the oldest stop where they are).
-  Bodies can still clip a little into walls, and they don't collide with each
-  other.
+  A human character who dies (a simulant or a player) goes limp and falls as a
+  body, the way the hit pushed it: the knees give in, a blast throws it, it
+  slumps against walls and tumbles down stairs, and its head, hat and gun stay
+  with it. Skedar and other creatures keep their usual death animations. Each PC
+  works the bodies out by itself, so a body may lie a little differently on each
+  player's screen; the match itself is not affected.
+  In the F8 panel (MOD SETTINGS), under "Ragdolls (each PC its own)": on or off, how
+  hard the killing hit pushes the body, the gravity, and how many bodies can
+  move at once (beyond it, the oldest stop where they are). Bodies fall on top
+  of each other, but nobody bumps into them.
 
 MOD SETTINGS (F8)
   F8 opens a panel with every setting of the custom weapons, the simulants and

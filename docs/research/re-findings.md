@@ -368,6 +368,7 @@ How to read it:
 
 - env_choose_and_apply sub_820DCE20 (with fog sub_820DC718, without sub_820DCB70). Fog table 0x825C1288 (s16 stage, 44 B); Deep Sea's override entry's stage field 0x825C1364.
 - lights_set_for_room sub_821519C8 builds the N64 lights at r31 (hook point 0x82151A9C). Room brightness sub_82151418 = br_flash (room+82) + settled (room+75).
+- The objects' own fog: env_get_obj_shade_mode sub_820DD370 (prop r3, f32 out[4] r4; only called by obj_render and the chr renderer): 2 = none (exit 0x820DD380), 1 = blend by out[3], 0 = past the fog, not drawn. obj_merge_colour_fracs sub_82203A00 mixes it into the shade. The first-person gun has none. The shade itself, prop_calculate_shade_colour sub_82203548 = the floor's colour x the room's light, so a dark room's is a dark grey, not black.
 - sub_820C15C0 runs EVERY FRAME; lv_init sub_8218A528 is the once-per-stage-load place.
 
 ## Hits, blasts and single shots (2026-12-25, the Riposte)
@@ -379,6 +380,15 @@ How to read it:
 - A hit worked out on the PC that runs the victim (a simulant hit on the host, or the host's OWN PLAYER hit by a simulant) takes the health inside chr_damage; sub_821274A0 is not called (byte 145(r1) = "the victim is remote"). chr_damage's f1 is before the hit part's factor (head 8: x4; body 15: x2, 200: x1, 201: x0.5; `PartMultiplier` in pd_sniper.h).
 - Weapon function +0x10 holds burst flags (0xF); the K7's is 0x2 (3 rounds). A copy of its function set to type "single" still fires 3 rounds until they are cleared.
 - Text 0x4CE8 is "Boost" (the Combat Boost): don't replace it. 0x4CEF is used only in the solo game.
+
+## Characters: skeleton, death, drawing (2026-12-31, ragdoll rework)
+- Human skeleton (skel 9): 15 joints; matrices 15-18 are blends that the remastered meshes don't use. A limb's bone lies along its joint's own x axis (+ or - by side and model), local z = the way the body faces. Joint ranges in the game's animations: elbow -2..-118 degrees and knee 0..123, both pure hinges; the forearm doesn't twist, the hand does (+-100).
+- A multiplayer death is chr_die sub_82122718, which gets no hit data: the death animation is picked at random. Direction, damage and body part are only known in chr_damage sub_82128200 (r5 vector, f1, r8), on the PC that works the hit out; the others get sub_821274A0 (r3 attacker, r4 victim: numbers in the match; f2 health).
+- Number in the match -> character: the configurations of g_MpAllChrPtrs (0x826418C0), in the same order, are at 0x82642030; player configurations 0x82641950 + 216 n (numbers 0-7), simulant ones 0x826414F8 + 116 n (numbers 8 and up).
+- Props: a freed prop keeps its type byte but loses its record (prop+4 = 0). An explosion prop is type 7; its record's age is an s16 at +976, and it burns on long after the blast.
+- chr_render sub_821130D8: the blob shadow is the call at 0x82113AFC (f1 x, f2 chr->ground, f3 z, f5 radius). splats_create sub_821640D0 (blood; r10 type: 0 hit, 1 puddle under a dead body, 2 drops), splat_create_one sub_82163C38. pos_is_onscreen sub_8220F668 (r3 prop, r4 position, f1 size, r6).
+- Collision: the ground test sub_820E7CE8 counts everything (CDTYPE_ALL); the line test sub_820E4E88 takes CDTYPE bits in r6, and OBJS (0x01), CLOSEDDOORS (0x1000) work there as in the N64 code.
+- A dead simulant fades away from about 3 s after its death and respawns at about 5.4 s.
 
 ## Odds and ends (from the per-mod notes)
 
