@@ -158,6 +158,17 @@ Argos (merged first, 2026-12-30) has 0x3A, menu index 64, ammo 0x16, channel 20,
 - **As victims:** guns taken and jammed by the host (section 4). They don't notice a turned mine, as they don't notice any mine.
 - **As users:** 1st function yes, on enemies' guns only. Their owner numbers don't fit a sentry (4 and up never send its aim), so no devices, and no Snatch at first.
 
+## Spiders, and players who leave (branch `rogue-spiders`, 2026-12-30) [tested]
+
+- **Spiders** are ours (`pd_argos.h`), named across PCs by owner + number. The old owner's PC says yes and sends the spider's place
+  and surface with it, because a running Hunter is a little apart on every PC. The new owner gives it a number of their own.
+- **A player who left** keeps their body, name and number on the other PCs. The sign is: alive, with weapon 0 in the hands, for
+  more than 4 seconds (`PdHasLeft`). The dead have weapon 0 too, so they don't count. One who leaves while dead isn't noticed.
+- What they had turned or launched is then removed by our own code on every PC (`HijackTurnedTick`).
+- **A late beam message:** after a snatch the last "beam" message could arrive after the answer, and the victim's next gun was then
+  blocked for 1.5 s. The thief now says when the beam ends.
+- **A hovering gun against the Warden:** the barrier must face the gun, not the thief, so its shots carry the gun's place.
+
 ## Probes: the first steps of the plan
 
 | | Probe | Copies | If it fails |

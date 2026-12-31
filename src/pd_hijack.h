@@ -1,6 +1,6 @@
 // Perfect Dark XBLA PC Recomp - the Hijack, the device and gun thief, custom weapon 0x3B.
 //
-//   - 1st function, Turn: a shot at an enemy's device (mine, Laptop sentry, drone, orb, emitter) makes it the
+//   - 1st function, Turn: a shot at an enemy's device (mine, Laptop sentry, drone, orb, emitter, spider) makes it the
 //     shooter's, where it stands. On an enemy it makes the gun in their hands faulty for a
 //     while: every few seconds it jams for a moment, or goes off by itself. Another gun works.
 //   - 2nd function, Snatch: held on a device or on an enemy's gun (one of the game's own), a beam pulls it into the claw. The next pull of
@@ -153,6 +153,7 @@ enum class Device : uint8_t {
   kNode = 4,    // owner + number; Turn only
   kGas = 5,
   kGun = 6,     // a fighter's gun
+  kSpider = 7,  // an Argos' spider: owner + number too, for both functions
 };
 struct Target {
   Device device = Device::kNone;
@@ -202,7 +203,7 @@ inline bool Live(const uint8_t* base, uint32_t obj, uint32_t prop) {
 // ---- What everybody has caught, the beams and the jams ---------------------------------------------------
 struct Catch {
   Device device = Device::kNone;
-  uint8_t weapon = 0, function = 0;
+  uint8_t weapon = 0, function = 0;  // (the function: a spider's kind)
   int rounds = 0;
 };
 inline std::map<std::string, Catch> g_catches;  // by thief
@@ -348,7 +349,7 @@ inline std::vector<uint8_t> Encode(const Message& m) {
 }
 inline bool Decode(const std::vector<uint8_t>& in, Message* m) {
   constexpr size_t kNames = 9 + 2 * 4 + 7 * 4;
-  if (in.size() < kNames + 3 || in[0] < kShot || in[0] > kEnd || in[3] > uint8_t(Device::kGun)) return false;
+  if (in.size() < kNames + 3 || in[0] < kShot || in[0] > kEnd || in[3] > uint8_t(Device::kSpider)) return false;
   m->kind = Kind(in[0]);
   m->function = in[1] & 1;
   m->snatch = in[2] != 0;
