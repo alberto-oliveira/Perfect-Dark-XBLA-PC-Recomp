@@ -71,6 +71,7 @@ bool PdDefaultAutoAim();
 uint32_t PdRoomBrightnessFloor(uint32_t brightness);
 uint32_t PdAtmoBrightness(uint8_t* base, uint32_t brightness, int32_t room);  // map atmospheres
 bool PdAtmoObjects(uint8_t* base, uint32_t r9, float game_alpha);
+bool PdStageLookOn();
 void PdAtmoEnv(uint8_t* base, uint32_t& stage, uint32_t& allowoverride);
 bool PdAspect43();
 float PdDarkRoomObjectVisibility();
@@ -777,6 +778,12 @@ void PdHookAtmoEnv(PPCRegister& r3, PPCRegister& r4) {
   r3.u64 = stage;
   r4.u64 = over;
 }
+
+// env_get_obj_shade_mode (sub_820DD370), at its start: how much an object or a character is
+// blended toward the fog colour. A Stage Look turns the fog on for the walls' far haze, but
+// this blend is far stronger (a crate 8 m away goes solid) and lightens the dark shade of a
+// dark room. True = the function's own "no fog" exit, as with the fog off.
+bool PdHookObjectFog() { return PdStageLookOn(); }
 
 // After `stfs f9,6092(r9)` (FogCol.a): the stored alpha goes through the dark-room
 // remap. f12/f11/f10 still hold r, g, b; f9 itself is left as it was.

@@ -584,6 +584,13 @@ address = 0x820DCE2C
 name = "PdHookAtmoEnv"
 registers = ["r3", "r4"]
 
+# Stage Looks: no object fog of the game's own (env_get_obj_shade_mode returns 2, its
+# "fog is off" answer, at 0x820DD380).
+[[midasm_hook]]
+address = 0x820DD370
+name = "PdHookObjectFog"
+jump_address_on_true = 0x820DD380
+
 [[midasm_hook]]
 address = 0x822672C4
 name = "PdHookShadeAlpha"

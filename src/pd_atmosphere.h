@@ -173,6 +173,22 @@ inline Look LookOfStage(const StageLook& s) {
   return k;
 }
 
+// A Stage Look's haze over the shade the game asked for an object (rgba, 0-1; changed in
+// place). A shade is drawn as model * (1 - a) + rgb * a, so two shades one after the other
+// make one: what is left of the model is the product of both (1 - a), and the colour is
+// the average of the two, each weighed by how much of it shows.
+// The haze is full on an object with no shade and none on a fully dark one.
+inline void HazeOverShade(const Look& look, float rgba[4]) {
+  const float game = std::clamp(rgba[3], 0.0f, 1.0f);
+  const float haze = look.sa * (1.0f - game);
+  const float shows = game * (1.0f - haze);  // the game's shade, seen through the haze
+  const float total = shows + haze;
+  if (total <= 0.0f) return;
+  const float colour[3] = {look.sr, look.sg, look.sb};
+  for (int i = 0; i < 3; ++i) rgba[i] = (rgba[i] * shows + colour[i] * haze) / total;
+  rgba[3] = total;
+}
+
 // The values below were picked from screenshots on Villa, Complex, Area 51 and the
 // Atrium (scenario atmo). `stage` is the stage being loaded, 0 for one with no Stage Look
 // to use (a custom map, or a stage whose own fog shows).

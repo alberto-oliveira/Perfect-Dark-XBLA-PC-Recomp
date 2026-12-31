@@ -230,6 +230,8 @@ python tools/freeplay/run.py --stress --seconds 300
   - `light-handson` (2 copies, no simulants): `-Vars stage=<n>,looks=<0-1>,ao=<0-2>,lift=<0..0.55>`;
     the atmospheres Off, AO and Shadow Lift set on both copies; up to the match start, then
     play by hand.
+  - `dark-handson` (2 copies, no simulants): `-Vars looks=<0-1>` (Classic / Enhanced); Felicity with the Falcon 2 and
+    the CMP150, to compare guns, objects and players in dark places with the Stage Looks
   - `light-lift` (2 copies; Shadow Lift): `-Vars stage=<n>,time=<0-2>,x,y,z,th,verta`
     (Complex's spawn: `stage=0x1F,x=0,y=0,z=0,th=90,verta=-5`). The host shoots the view with
     `color_shadow_lift` Off / Light / Normal / Heavy (`lift-<stage>-t<time>-<level>`); under
