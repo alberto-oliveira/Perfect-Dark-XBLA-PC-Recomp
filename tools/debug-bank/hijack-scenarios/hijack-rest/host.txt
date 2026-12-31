@@ -1,0 +1,123 @@
+# Scenario "hijack-rest": 3 copies in a team game (client 2 is with the host, client 1 is the enemy), no simulants.
+#  (1) Turn, then Snatch, on a spider of each: the teammate's stays theirs.
+#  (2) client 1's sentry is turned, then client 1 puts up another: the turned one goes; the new one can be turned too.
+#  (3) Snatch against the Warden: nothing is taken from behind its barrier, nor from someone who changes to it while the
+#      beam pulls; and the K7 is taken once it is in the hands again.
+cvar pd_temp_hijack_log true
+cvar pd_temp_hijack_tough true
+cvar pd_hijack_max_ammo 99
+cvar pd_hijack_clip 30
+cvar pd_hijack_faulty 0
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+choose 5016 1 15           # Teams
+wait 500
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 500
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 67 30
+wait 2000
+signal inmatch
+waitsignal placed {clients} 60
+tp 0 50 900 180
+give 0x3B
+equip 0x3B
+wait 2500
+log hijack-rest: (1) spiders, Turn
+cvar pd_temp_hijack_look spider@Zqclient2
+wait 500
+trig 0 255 100
+wait 400
+cvar pd_temp_hijack_look off
+wait 700
+cvar pd_temp_hijack_look spider@Zqclient
+wait 500
+trig 0 255 100
+wait 400
+cvar pd_temp_hijack_look off
+wait 700
+log hijack-rest: (1) spiders, Snatch
+btn rb
+signal spider2
+waitsignal spider2-done 1 30
+wait 300
+wait 700
+cvar pd_temp_hijack_look spider@Zqclient2
+wait 500
+trig 0 255 1200
+wait 1500
+cvar pd_temp_hijack_look off
+wait 700
+cvar pd_temp_hijack_look spider@Zqclient
+wait 500
+trig 0 255 1200
+wait 1500
+cvar pd_temp_hijack_look off
+wait 700
+look 0 0
+wait 300
+trig 0 255 100
+wait 1500
+log hijack-rest: (2) sentries
+btn rb
+signal sentry1
+waitsignal sentry1-done 1 30
+wait 300
+cvar pd_temp_hijack_look sentry@Zqclient
+wait 500
+trig 0 255 100
+wait 400
+cvar pd_temp_hijack_look off
+wait 1500
+signal sentry2
+waitsignal sentry2-done 1 30
+wait 300
+cvar pd_temp_hijack_look sentry@Zqclient
+wait 500
+trig 0 255 100
+wait 400
+cvar pd_temp_hijack_look off
+wait 1500
+log hijack-rest: (3) the barrier is up
+btn rb
+signal wall
+waitsignal wall-done 1 30
+wait 300
+cvar pd_temp_hijack_look foe@Zqclient
+wait 500
+trig 0 255 1800
+wait 2100
+cvar pd_temp_hijack_look off
+wait 700
+log hijack-rest: (3) the Warden comes up during a pull
+signal k7
+waitsignal k7-done 1 30
+cvar pd_hijack_pull_gun 2.5
+wait 700
+cvar pd_temp_hijack_look foe@Zqclient
+wait 500
+trig 0 255 4200
+wait 800
+signal change
+wait 3700
+cvar pd_temp_hijack_look off
+cvar pd_hijack_pull_gun 1
+log hijack-rest: (3) and without it
+signal again
+waitsignal again-done 1 30
+wait 300
+cvar pd_temp_hijack_look foe@Zqclient
+wait 500
+trig 0 255 1800
+wait 2100
+cvar pd_temp_hijack_look off
+wait 700
+signal done
+wait 800
+log hijack-rest: END

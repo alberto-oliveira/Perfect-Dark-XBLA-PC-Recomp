@@ -158,6 +158,7 @@ python tools/freeplay/run.py --stress --seconds 300
 ```
 
 - `--always` puts one weapon in everybody's hands in every match, beside the others: for a new weapon.
+- `--regular 0x21,0x0E` picks the normal guns; together with `--always`, everybody also gets one of them.
 - `--stress` plays one match for each weapon on Felicity with 8 simulants, where that weapon is the only one
   (about 100 minutes; `--weapons` picks some). Compare with its first match, the CMP150.
 - `run.py` plans the matches from a seed (arena, weapons, simulants, the way to end), plays them in
@@ -506,8 +507,8 @@ The Hydra's (the charge, the chain with two and three targets, the mark and its 
 pictures, the model, simulants, host rules) need its debug code back: they are in
 `tools/debug-bank/hydra-scenarios/`.
 
-The CI Rogue's (every kind of device, the glitches, two thieves at one gun, the hovering gun, simulants) need its debug
-code back: they are in `tools/debug-bank/hijack-scenarios/`.
+The CI Rogue's (every kind of device, the Argos' spiders, the glitches, two thieves at one gun, the hovering gun, simulants,
+teams, a thief who dies or leaves, a gun that changes as it is taken) need its debug code back: they are in `tools/debug-bank/hijack-scenarios/`.
 
 The Toxious N5's (mines, clouds, hiding, poison, what lights the gas, the fire, the model, simulants, host rules)
 need its debug code back: they are in `tools/debug-bank/gas-scenarios/`. The checks for the next weapons are in

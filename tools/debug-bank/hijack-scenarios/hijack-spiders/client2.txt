@@ -1,0 +1,14 @@
+# Scenario "hijack-spiders", client 2: stands by.
+cvar pd_temp_hijack_log true
+cvar pd_temp_argos_log true
+cvar pd_temp_hijack_tough true
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 90
+wait 500
+tp 0 50 900 180
+signal placed-{copy}
+waitsignal done 1 200
+wait 500
+log hijack-spiders client2: END

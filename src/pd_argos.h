@@ -176,6 +176,8 @@ struct Spider {
   bool halted = false;         // it hit something here; its owner's PC has not said yet where it stuck
   Vec shown_off{};             // it is drawn this far from where it is: a correction is not seen as a jump
   int hits = 0;                // shots so far (counted by its owner's PC)
+  bool turned = false;         // the CI Rogue has made it somebody else's: a blue light shows it
+  float blind60 = 0.0f;        // nobody can wake it for so long, because of that
   std::string target;          // whom it attacks
   std::vector<std::string> lookers;  // who looks at it, the first one first
 

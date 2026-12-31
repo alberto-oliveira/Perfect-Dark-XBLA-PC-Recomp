@@ -1,0 +1,30 @@
+# Scenario "hijack-ends", client 2: shoots the thief dead.
+cvar pd_temp_hijack_log true
+cvar pd_temp_hijack_tough true
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 90
+wait 500
+tp -200 50 1050 180
+give 0x14
+equip 0x14
+wait 1500
+signal placed-{copy}
+waitsignal kill1 1 90
+cvar pd_temp_hijack_look foe@Zqhost
+wait 1500
+trig 0 255 5000
+wait 5000
+cvar pd_temp_hijack_look off
+signal killed1
+waitsignal kill2 1 90
+cvar pd_temp_hijack_look foe@Zqhost
+wait 1500
+trig 0 255 5000
+wait 5000
+cvar pd_temp_hijack_look off
+signal killed2
+tp -1340 -20 -1035 90
+waitsignal done 1 90
+log hijack-ends client2: END
