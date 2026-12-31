@@ -4,7 +4,7 @@ signal ready-{copy}
 waitmenu none 120
 waitsignal inmatch 1 60
 wait 1500
-tp -1000 -20 -1070 90
+tp -250 -700 450 180
 give 0x02                 # Falcon 2
 give 0x0A                 # CMP150
 give 0x4A                 # PSG

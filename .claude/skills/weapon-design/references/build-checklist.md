@@ -52,7 +52,7 @@ More in `docs/handoff.md`, sections 3 and 9.
 
 - `trig` returns at once, `stick` and `rstick` wait: a `wait` after `trig` must include the hold.
 - `equip` needs `give` first, and the first change of function after `give` is ignored.
-- In Felicity's corridor (z -1035), test from about x -1225. At x -1450 you are outside the map, and a wall at x -1332 stops shots.
+- Hands-on scenarios on Felicity start in the main corridor (places in `CLAUDE.md`). In its ducts (z -1035), used by older scripted tests, test from about x -1225. At x -1450 you are outside the map, and a wall at x -1332 stops shots.
 - Hits near a wall prove nothing about movement. Test pushes, stuns and pulls in the open.
 - `tp near bot` can put someone inside an effect or out of its reach. Check positions before calling a rule broken.
 - A long `-ExtraArgs` loses its end without a word: the game reads 255 characters of its command line.

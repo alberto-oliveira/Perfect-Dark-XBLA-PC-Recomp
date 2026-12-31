@@ -56,6 +56,7 @@ The main clone and the worktree each have a host and two clients, and both sets 
 - The host's window is not muted, the clients' are: `-Mute`.
 - Simulants only when strictly necessary, and at most 2: one of Meat difficulty, the other Easy.
 - The arena depends on what the test needs: closed spaces on Felicity (stage 0x43), verticality on G5 Building (0x20), open spaces on Villa (0x2C).
+- On Felicity everyone starts in the main corridor, at the foot of the stairs, not in the ducts: host `tp -180 -700 165 0`, client 1 `tp -250 -700 450 180`, client 2 `tp -110 -700 450 180`.
 - No Shields.
 - Always include pistols and automatic weapons, to test how the mod behaves with them.
 - When a custom weapon is being developed, every custom weapon slot is that weapon, and regular weapons are included too.
