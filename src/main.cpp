@@ -917,8 +917,8 @@ REXCVAR_DEFINE_BOOL(pd_keep_gun_function, true, "PerfectDark",
 REXCVAR_DEFINE_BOOL(pd_ragdoll, true, "PerfectDark", "Ragdolls: dying characters fall as limp bodies");
 REXCVAR_DEFINE_INT32(pd_ragdoll_gravity, 100, "PerfectDark", "Ragdolls: gravity on the bodies, % of the game's own");
 REXCVAR_DEFINE_INT32(pd_ragdoll_max, 8, "PerfectDark", "Ragdolls: how many bodies can move at once");
-REXCVAR_DEFINE_INT32(pd_ragdoll_push, 150, "PerfectDark",
-                     "Ragdolls: how much of the death animation's speed a body keeps when it goes limp, in %");
+REXCVAR_DEFINE_INT32(pd_ragdoll_hit, 100, "PerfectDark",
+                     "Ragdolls: how hard the hit that kills pushes the body, in %");
 
 REXCVAR_DEFINE_INT32(pd_aim_sensitivity, 100, "PerfectDark",
                      "Mouse turn speed while aiming (Aim button held), in percent of Mouse Sensitivity "

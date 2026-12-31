@@ -1508,7 +1508,7 @@ void PdHookRenderOnGun(PPCRegister& r3) {
 // A sniper shot first gets the damage for the part it hit (r8 = the hit part; r9 = "the
 // shield takes it first", cleared for a killing head shot: main.cpp PdSnipeDamage).
 // True: the function returns at once, as a Riposte's barrier stopped the hit (pd_riposte.h).
-bool PdHookCustomPower(PPCRegister& r3, PPCRegister& r6, PPCRegister& r7, PPCRegister& r8, PPCRegister& r9,
+bool PdHookCustomPower(PPCRegister& r3, PPCRegister& r5, PPCRegister& r6, PPCRegister& r7, PPCRegister& r8, PPCRegister& r9,
                        PPCRegister& f1) {
   uint32_t damage_shield = r9.u32;
   f1.f64 = PdSnipeDamage(HookBase(), r6.u32, r8.u32, &damage_shield, f1.f64);
@@ -1520,7 +1520,9 @@ bool PdHookCustomPower(PPCRegister& r3, PPCRegister& r6, PPCRegister& r7, PPCReg
   f1.f64 = PdGeminiImmune(HookBase(), r3.u32, r7.u32, f1.f64);  // fighters a Gemini bond makes immune
   PdHydraTouch(HookBase(), r3.u32, r6.u32, r7.u32);  // whom a Hydra's shot reached, barrier or not
   PdRiposteNote(HookBase(), r3.u32, r6.u32, r7.u32, r9.u32);  // what a Riposte's barrier lets through
-  return PdRiposteStopsHere(HookBase(), r3.u32, r7.u32, r8.u32, f1.f64);
+  if (PdRiposteStopsHere(HookBase(), r3.u32, r7.u32, r8.u32, f1.f64)) return true;
+  pd::ragdoll::NoteDamage(HookBase(), r3.u32, r5.u32, r8.u32, f1.f64);  // the push, if it kills
+  return false;
 }
 
 // chr_damage where it has decided whether the hit makes dizzy (0x8212852C; r20 = whether, the shot's gset
@@ -1552,6 +1554,7 @@ bool PdHookSlowHitEntry(PPCRegister& r1, PPCRegister& r3, PPCRegister& r4, PPCRe
                         PPCRegister& f2) {
   if (PdGeminiStops(HookBase(), int(r3.u32), int(r4.u32))) f1.f64 = f2.f64 = 0.0;
   if (PdRiposteHitEntry(HookBase(), int(r3.u32), int(r4.u32), f2.f64, false)) return true;
+  pd::ragdoll::NoteHitMessage(HookBase(), int(r3.u32), int(r4.u32), f2.f64);
   uint32_t disarm = r10.u32;
   PdSlowHitEntry(HookBase(), r1.u32, &disarm, r3.u32, r4.u32);
   r10.u64 = disarm;
@@ -1814,6 +1817,19 @@ void PdHookRagdollPose(PPCRegister& r1, PPCRegister& r22, PPCRegister& r29) {
 // once per level frame (pd_ragdoll.h).
 void PdHookRagdollFrame() {
   pd::ragdoll::TickOnce(HookContext(), HookBase());
+}
+
+// A dead character's shadow (0x82113AFC), its blood (0x82164230) and the test whether it is on screen
+// (0x8220F668): at its ragdoll's place (pd_ragdoll.h).
+void PdHookRagdollShadow(PPCRegister& r27, PPCRegister& f1, PPCRegister& f2, PPCRegister& f3) {
+  pd::ragdoll::OnShadow(r27.u32, &f1.f64, &f2.f64, &f3.f64);
+}
+void PdHookRagdollBlood(PPCRegister& r21, PPCRegister& r26, PPCRegister& r31) {
+  pd::ragdoll::OnBlood(HookBase(), r26.u32, r31.u32, r21.u32);
+}
+void PdHookRagdollOnScreen(PPCRegister& r1, PPCRegister& r3, PPCRegister& r4) {
+  static const uint32_t scratch = rex::system::kernel_state()->memory()->SystemHeapAlloc(16);
+  r4.u64 = pd::ragdoll::OnScreenTest(HookContext(), HookBase(), r1.u32, r3.u32, r4.u32, scratch);
 }
 
 // The first-person hands' render (sub_821761F8 at 0x82176768; r28 = their tint, RGBA): under

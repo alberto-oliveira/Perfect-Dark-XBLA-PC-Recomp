@@ -1,0 +1,157 @@
+# Scenario "ragdoll-looks", client: the camera. Written by make.py. Runs after lobby-client.txt.
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+wait 1500
+tp 2790 -660 400 270
+waitsignal placed0 1 90
+tp 2790 -660 400 270
+face bot0 -12
+signal watching0
+waitsignal killed0 1 60
+wait 150
+face bot0 -14
+shot looks-0-0
+wait 150
+face bot0 -14
+shot looks-0-1
+wait 150
+face bot0 -14
+shot looks-0-2
+wait 150
+face bot0 -14
+shot looks-0-3
+wait 250
+face bot0 -14
+shot looks-0-4
+wait 400
+face bot0 -14
+shot looks-0-5
+wait 900
+face bot0 -14
+shot looks-0-6
+wait 1500
+face bot0 -14
+shot looks-0-7
+signal filmed0
+waitsignal placed1 1 90
+tp 2790 -660 400 270
+face bot0 -12
+signal watching1
+waitsignal killed1 1 60
+wait 150
+face bot0 -14
+shot looks-1-0
+wait 150
+face bot0 -14
+shot looks-1-1
+wait 150
+face bot0 -14
+shot looks-1-2
+wait 150
+face bot0 -14
+shot looks-1-3
+wait 250
+face bot0 -14
+shot looks-1-4
+wait 400
+face bot0 -14
+shot looks-1-5
+wait 900
+face bot0 -14
+shot looks-1-6
+wait 1500
+face bot0 -14
+shot looks-1-7
+signal filmed1
+waitsignal placed2 1 90
+tp 2790 -660 400 270
+face bot0 -12
+signal watching2
+waitsignal killed2 1 60
+wait 150
+face bot0 -14
+shot looks-2-0
+wait 150
+face bot0 -14
+shot looks-2-1
+wait 150
+face bot0 -14
+shot looks-2-2
+wait 150
+face bot0 -14
+shot looks-2-3
+wait 250
+face bot0 -14
+shot looks-2-4
+wait 400
+face bot0 -14
+shot looks-2-5
+wait 900
+face bot0 -14
+shot looks-2-6
+wait 1500
+face bot0 -14
+shot looks-2-7
+signal filmed2
+waitsignal placed3 1 90
+tp 2790 -660 400 270
+face bot0 -12
+signal watching3
+waitsignal killed3 1 60
+wait 150
+face bot0 -14
+shot looks-3-0
+wait 150
+face bot0 -14
+shot looks-3-1
+wait 150
+face bot0 -14
+shot looks-3-2
+wait 150
+face bot0 -14
+shot looks-3-3
+wait 250
+face bot0 -14
+shot looks-3-4
+wait 400
+face bot0 -14
+shot looks-3-5
+wait 900
+face bot0 -14
+shot looks-3-6
+wait 1500
+face bot0 -14
+shot looks-3-7
+signal filmed3
+waitsignal placed4 1 90
+tp 2790 -660 400 270
+face bot0 -12
+signal watching4
+waitsignal killed4 1 60
+wait 150
+face bot0 -14
+shot looks-4-0
+wait 150
+face bot0 -14
+shot looks-4-1
+wait 150
+face bot0 -14
+shot looks-4-2
+wait 150
+face bot0 -14
+shot looks-4-3
+wait 250
+face bot0 -14
+shot looks-4-4
+wait 400
+face bot0 -14
+shot looks-4-5
+wait 900
+face bot0 -14
+shot looks-4-6
+wait 1500
+face bot0 -14
+shot looks-4-7
+signal filmed4
+wait 4000

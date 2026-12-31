@@ -1,0 +1,142 @@
+# Scenario "ragdoll-looks", written by make.py. Runs after lobby-host.txt. 2 copies + 1 simulant.
+cvar pd_mp_weapons 1,1,1,1,1,1,1,1,1,1
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 {stage}
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054                 # Add Simulant
+waitmenu 5065
+choose 825DE11C 0
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Ready / Start
+waitmenu none 60
+wait 3500
+
+give 2
+give 15
+give 19
+give 24
+log death 0: pistol-front
+equip 2
+wait 1700
+tp 3048 -660 473 0
+wait 200
+hurt bot0 here
+signal placed0
+waitsignal watching0 1 60
+tp 3048 -660 640 180
+wait 300
+hurt bot0
+face bot0
+trig 0 255 250
+signal killed0
+face bot0
+trig 0 255 250
+shot looks-host-0-0
+wait 900
+shot looks-host-0-1
+waitsignal filmed0 1 60
+shot looks-host-0-2
+wait 2600               # bot0 respawns
+log death 1: pistol-back
+equip 2
+wait 1700
+tp 3048 -660 473 180
+wait 200
+hurt bot0 here
+signal placed1
+waitsignal watching1 1 60
+tp 3048 -660 640 180
+wait 300
+hurt bot0
+face bot0
+trig 0 255 250
+signal killed1
+face bot0
+trig 0 255 250
+shot looks-host-1-0
+wait 900
+shot looks-host-1-1
+waitsignal filmed1 1 60
+shot looks-host-1-2
+wait 2600               # bot0 respawns
+log death 2: shotgun-side
+equip 19
+wait 1700
+tp 3048 -660 473 90
+wait 200
+hurt bot0 here
+signal placed2
+waitsignal watching2 1 60
+tp 3048 -660 620 180
+wait 300
+hurt bot0
+face bot0
+trig 0 255 250
+signal killed2
+face bot0
+trig 0 255 250
+shot looks-host-2-0
+wait 900
+shot looks-host-2-1
+waitsignal filmed2 1 60
+shot looks-host-2-2
+wait 2600               # bot0 respawns
+log death 3: rifle-front
+equip 15
+wait 1700
+tp 3048 -660 473 0
+wait 200
+hurt bot0 here
+signal placed3
+waitsignal watching3 1 60
+tp 3048 -660 720 180
+wait 300
+hurt bot0
+face bot0
+trig 0 255 250
+signal killed3
+face bot0
+trig 0 255 250
+shot looks-host-3-0
+wait 900
+shot looks-host-3-1
+waitsignal filmed3 1 60
+shot looks-host-3-2
+wait 2600               # bot0 respawns
+log death 4: rocket
+equip 24
+wait 1700
+tp 3048 -660 473 0
+wait 200
+hurt bot0 here
+signal placed4
+waitsignal watching4 1 60
+tp 3048 -660 950 180
+wait 300
+hurt bot0
+face bot0
+trig 0 255 250
+signal killed4
+face bot0
+trig 0 255 250
+shot looks-host-4-0
+wait 900
+shot looks-host-4-1
+waitsignal filmed4 1 60
+shot looks-host-4-2
+wait 2600               # bot0 respawns
+log ragdoll-looks: END

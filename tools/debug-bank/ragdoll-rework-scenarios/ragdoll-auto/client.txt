@@ -1,0 +1,11 @@
+# Scenario "ragdoll-auto", client: the autopilot plays this one too.
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+cvar pd_ragdoll {ragdoll}
+wait 3000
+auto loadout 0x02 0x0D 0x1E
+auto skill 60
+auto seed 4
+auto on
+log ragdoll-auto: client plays by itself
