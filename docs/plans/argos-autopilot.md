@@ -99,7 +99,7 @@ the other checkout's game crashed in the same second). It was played again to th
 3. **A few spiders fall through the floor** (22 of 5233 in the two long stress matches, 5 of 224 in the chain of six). After 5 s they are cleared away, so
    only the shot is lost. About half had landed before, and fell after something moved them.
 4. **A Watcher hangs in the air while it is looked at.** When the lift or door under it leaves, it only falls once it sleeps: 3 s in one case.
-5. Not the Argos's, but found here: a player's height that runs away, and two small ones. See `docs/research/free-play-findings.md`, 15 to 17.
+5. Not the Argos's, but found here: a player's height that runs away (fixed), and two small ones. See `docs/research/free-play-findings.md`, 15 to 17.
 
 ### Do Hunters reach simulants?
 

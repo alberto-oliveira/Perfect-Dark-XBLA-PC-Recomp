@@ -21520,6 +21520,19 @@ bool PdLandsSoftly(const uint8_t* base, uint32_t player) {
   return pd::fixes::LandsSoftly();
 }
 
+// An animation just started between two keyframes, and the game worked out the model's height at the one before
+// (pd_game_fixes.h, SaneHeadStart). Every body goes through here: only the players' heads are looked after.
+void PdHeadAnimStart(uint8_t* base, uint32_t model, uint32_t root) {
+  namespace pl = pd::player;
+  for (int n = 0; n < 8; ++n) {
+    const uint32_t player = pl::Player(base, n);
+    if (player && model == player + pd::fixes::kHeadModel) {
+      pd::fixes::SaneHeadStart(base, root);
+      return;
+    }
+  }
+}
+
 // The head update (sub_820F0150, at 0x820F068C) is about to hand on this frame's head: its place at
 // sp+80 (x, y = the height, z), its up at sp+96 and look at sp+112 (pd_game_fixes.h: the sinking view).
 void PdSaneHead(uint8_t* base, uint32_t sp) {

@@ -2164,6 +2164,14 @@ name = "PdHookLandingDip"
 registers = ["r11"]
 jump_address_on_true = 0x82103C28
 
+# An animation starts in the middle between two keyframes (sub_82195E48, N64 modelSetAnimation2):
+# the model's height at the keyframe before was just worked out backwards and stored (r29 = the
+# model, r30 = its root's data). Kept sensible for the players' heads.
+[[midasm_hook]]
+address = 0x82196220
+name = "PdHookAnimStart"
+registers = ["r29", "r30"]
+
 # door_init (sub_8221F690), the door's start (+140) and slide (+152) just stored (r31 = the
 # door): a door slides deeper into its wall, so the open door doesn't show through it.
 [[midasm_hook]]

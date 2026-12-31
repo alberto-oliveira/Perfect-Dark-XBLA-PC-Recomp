@@ -226,7 +226,7 @@ under 60 means "heavier than the others", not what a player would see.
 - **Change:** for half a second after a move, a simulant that is far under the level is put back where it was
   (`PdSwapFallenTick`). It has not met the case yet.
 
-### 15. A player's height runs away (seen, cause unknown)
+### 15. A player's height runs away (fixed 2026-12-30)
 
 - **What happens:** the height at which a PC has a player grows about threefold every frame, until it isn't a number any more. Nobody
   can see or hit them there, and on their own PC they fall and die over and over.
@@ -235,7 +235,12 @@ under 60 means "heavier than the others", not what a player would see.
     Client 2 had the same for 4 s.
   - 20261230-213301, chain-01 (Felicity, 9 fps), 21:36:45: Zqclient on their own PC, from the frame in which they died, for 83 s and through
     several lives. Client 2 had it for themselves for 1 s.
-- **Not known:** whether the Argos has a part in it (everybody had one), or something else merged since 2026-12-29.
+- **Why:** a glitch of the original game, not of a weapon. A player's height includes that of a head animation. When a new one starts in
+  the middle between two keyframes, the game works out the height at the keyframe before by dividing by what is left to the next one.
+  Close to the next one the result is anything, a later frame can land on it, and the next start goes on from there. One minute on
+  Complex gave -1105 to 5079, when normal is 98 to 109. On a player's own PC an earlier fix (the sinking view) hid it until they died;
+  other PCs' copies of them had no protection.
+- **Fixed:** `SaneHeadStart` in `src/pd_game_fixes.h` keeps that height near the next keyframe's, for every player on every PC.
 - `analyze.py` skipped such lines without a word; it now reports them as `height runs away`.
 
 ### 16. Phantom: the last match's ghost shows for a second (seen)
