@@ -1,0 +1,20 @@
+# Scenario "beetle-rules", client 2: the rocket.
+cvar pd_temp_beetle_tough true
+cvar pd_temp_beetle_log true
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 90
+tp -110 -700 330 0
+give 0x18
+equip 0x18
+signal placed-{copy}
+waitsignal rocket 1 90
+cvar pd_temp_beetle_look -180,-764,1330
+wait 500
+trig 0 255 80
+wait 2500
+signal boom
+cvar pd_temp_beetle_look off
+waitsignal done 1 90
+log beetle-rules client2: END

@@ -1,0 +1,69 @@
+# Scenario "beetle-aim": 2 copies. The aim button with a beetle out and without one; `mouse 0 0` logs whether the player aims.
+# (1) held to aim: aims without a beetle, calls it back with one, and aims again once it is home. (2) the same with the
+# setting that turns aiming on and off with a press (the player's settings 0x826419C0, bit 0x10).
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 3500
+signal inmatch
+peek 826419C0 4 aimsetting   # expect ..64: if not, change the last byte in the two pokeb lines below
+tp -180 -700 165 0
+give 0x3E
+equip 0x3E
+wait 2500
+look 0 0
+log beetle-aim: (1) held, none out: aims
+trig 255 0 700
+wait 400
+mouse 0 0
+wait 900
+log beetle-aim: (1) held, one out: comes back, no aiming
+trig 0 255 1000
+wait 1500
+trig 255 0 400
+wait 250
+mouse 0 0
+wait 700
+trig 255 0 2500           # held on after it has landed: still no aiming
+wait 2000
+mouse 0 0
+wait 1200
+trig 255 0 700
+wait 400
+log beetle-aim: (1) home, pressed again: aims
+mouse 0 0
+wait 900
+log beetle-aim: (2) a press, none out: aims
+pokeb 826419C3 74
+wait 200
+trig 255 0 100
+wait 500
+mouse 0 0
+trig 255 0 100
+wait 500
+log beetle-aim: (2) pressed again: no aiming
+mouse 0 0
+log beetle-aim: (2) one out: a press calls it, the next one stops it
+trig 0 255 1000
+wait 1500
+trig 255 0 100
+wait 350
+mouse 0 0
+trig 255 0 100
+wait 900
+trig 255 0 100            # and home
+wait 2500
+log beetle-aim: (2) home: no aiming, a press aims
+mouse 0 0
+trig 255 0 100
+wait 500
+mouse 0 0
+trig 255 0 100
+wait 500
+pokeb 826419C3 64
+peek 826419C0 4 aimsetting-after
+signal done
+wait 500
+log beetle-aim: END

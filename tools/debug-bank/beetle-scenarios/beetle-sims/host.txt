@@ -1,0 +1,64 @@
+# Scenario "beetle-sims": 2 copies + 2 NormalSims (needed: they are what is tested), Felicity, every weapon on the floor is the
+# Beetle. The simulants find it and use it on the players and on each other; the host steers its own at them. In the host's log:
+# their supply, launches, shots, calls and lasers; in the client's: the same beetles in the same places.
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2         # NormalSim
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2         # NormalSim
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+cvar pd_temp_beetle_log true
+cvar pd_temp_beetle_tough true
+cvar pd_mp_weapon_shuffle false
+cvar pd_mp_weapons 66,66,66,66,66,66,66,66,66,66
+pokeb 826418B0 42
+pokeb 826418B1 42
+pokeb 826418B2 42
+pokeb 826418B3 42
+pokeb 826418B4 42
+pokeb 826418B5 42
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 500
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4000
+signal inmatch
+give 0x3E
+equip 0x3E
+tp -180 -700 165 0
+wait 12000
+bots t12
+wait 12000
+bots t24
+wait 12000
+bots t36
+log beetle-sims: (2) the host's beetle against a simulant
+tp near bot0 260
+wait 300
+trig 0 255 700
+wait 1500
+bots shot-at
+tp near bot0 260
+btn rb
+wait 900
+trig 0 255 700
+wait 2500
+bots cut
+wait 10000
+bots t60
+signal done
+wait 500
+log beetle-sims: END

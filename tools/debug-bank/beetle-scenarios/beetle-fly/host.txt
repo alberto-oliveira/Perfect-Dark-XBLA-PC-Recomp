@@ -1,0 +1,99 @@
+# Scenario "beetle-fly" (src/main.cpp BeetleFly): 3 copies, Felicity's main corridor (z 165 to 2200; others leave it to +x at
+# z 1099 and at its end). The `[beetle] ... at` lines of all three logs must agree. (1) the view turned by 30 degrees while it
+# flies: it goes round the corner in an arc and stays near the line of sight. (1b) turned only when it stands at the end wall.
+# (1c) turned by 90 degrees: it stays at its distance. (2) the aim button winds it back; let go, it hovers; again, it lands.
+# (3) its owner has gone elsewhere: from where it left it follows them home. (4) a closed door stops it. (5) a tap; up and down.
+# (6) the view swung to and fro: loops in its way are dropped.
+cvar pd_temp_beetle_log true
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 3500
+signal inmatch
+waitsignal placed {clients} 60
+tp -180 -700 165 0
+give 0x3E
+equip 0x3E
+wait 2500
+log beetle-fly: (1) into the side corridor
+look 0 0
+trig 0 255 2200
+wait 500
+look 330 0
+wait 2200
+shot fly-round
+log beetle-fly: (2) back round the corner
+trig 255 0 500
+wait 1200
+shot fly-back
+trig 255 0 2500
+wait 2600
+log beetle-fly: (1b) from the end wall
+look 0 0
+trig 0 255 3000
+wait 2200
+look 330 0
+wait 1300
+shot fly-end-wall
+trig 255 0 3500
+wait 3600
+log beetle-fly: (1c) by 90 degrees
+look 0 0
+trig 0 255 2600
+wait 900
+look 270 0
+wait 1900
+trig 255 0 3500
+wait 3600
+log beetle-fly: (3) back to an owner who has gone on
+look 0 0
+trig 0 255 900
+wait 1300
+tp 300 -700 400 0
+wait 400
+trig 255 0 5000
+wait 5400
+log beetle-fly: (4) a door
+tp 200 -700 115 90
+wait 700
+trig 0 255 1000
+wait 1300
+shot fly-door
+trig 255 0 1500
+wait 1800
+log beetle-fly: (5) a tap, then up and down
+tp -180 -700 165 0
+wait 500
+trig 0 255 60
+wait 900
+look 0 45
+trig 0 255 700
+wait 1000
+look 0 -45
+trig 0 255 500
+wait 900
+look 0 0
+trig 255 0 1200
+wait 1500
+log beetle-fly: (6) to and fro
+look 0 0
+trig 0 255 4500
+wait 700
+look 340 0
+wait 600
+look 20 0
+wait 600
+look 340 10
+wait 600
+look 20 -10
+wait 600
+look 0 0
+wait 1500
+shot fly-free
+trig 255 0 4000
+wait 4200
+signal done
+wait 500
+log beetle-fly: END

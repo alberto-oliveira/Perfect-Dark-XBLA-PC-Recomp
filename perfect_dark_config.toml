@@ -2498,6 +2498,48 @@ address = 0x820C88A8
 name = "PdHookHijackBotFiring"
 registers = ["r3", "r5"]
 
+# The player's input step sub_820F2988, where every way of working out whether the player aims (player + 296) has met
+# (loc_820F34A0): while a beetle is out, the aim button calls it back (src/pd_beetle.h).
+[[midasm_hook]]
+address = 0x820F34A0
+name = "PdHookBeetleAim"
+
+# Through the beetle's eyes (its 2nd function). player_tick sub_820FF678, normal branch, at its call of
+# player_move_camera_from_pos_rooms (r3 = the place, on the stack; r6, r7 = the place and rooms it is found from).
+[[midasm_hook]]
+address = 0x821005E0
+name = "PdHookBeetleCamera"
+registers = ["r3", "r6", "r7"]
+
+# The first-person gun renderer sub_821761F8 at its start: no gun in that view.
+[[midasm_hook]]
+address = 0x821761F8
+name = "PdHookBeetleHidesGun"
+return_on_true = true
+
+# player_tick_third_person sub_820FD4A8 (r11 = the camera's mode, r30 = the player): one's own body is animated and drawn for
+# the CamSpy's view (2), and so for the beetle's.
+[[midasm_hook]]
+address = 0x820FD6C4
+name = "PdHookBeetleOwnBody"
+registers = ["r11", "r30"]
+
+# obj_test_for_pickup sub_8221D290 after `bl bgun_get_ammo_type_for_weapon` (r28 = the weapon on the floor): whoever carries
+# the most beetles leaves it there (loc_8221DAFC: not picked up).
+[[midasm_hook]]
+address = 0x8221D498
+name = "PdHookBeetlePickupTest"
+registers = ["r28"]
+jump_address_on_true = 0x8221DAFC
+
+# The player's tick (sub_821807A0) takes the grenades, mines and gadgets without ammo out of the inventory, by a list of
+# weapon numbers (r31) that has 0x3D-0x3F in it: a custom weapon with such a number stays (loc_82180948).
+[[midasm_hook]]
+address = 0x821808E0
+name = "PdHookCustomGunStays"
+registers = ["r31"]
+jump_address_on_true = 0x82180948
+
 # The player's tick has found what the crosshair is on (player + 5708; r11 = the player): gas can hide it.
 [[midasm_hook]]
 address = 0x8218B460

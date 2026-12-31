@@ -1,7 +1,7 @@
 # TODO
 
 Everything that is still open, in every mod: work in progress, bugs, tests, tuning and ideas.
-Last checked: 2026-12-30.
+Last checked: 2026-12-31.
 
 **Keeping it up to date:** when an item is done, delete it in the same PR. A new mod adds what it leaves open.
 The details stay in the linked docs; this file only says what is left. Claude doesn't start an item unasked.
@@ -70,6 +70,10 @@ The notes of these weapons say that teammates were never tried. By script, 3 cop
 **CI Rogue**
 - [ ] By hand: a turned spider's blue light, and how it feels to turn or snatch one
 
+**Hunter** ("Beetle" in the code)
+- [ ] Teach the autopilot to use it, then its tests and stress tests: `docs/plans/beetle-autopilot.md`. The user's wish: full matches, every player and all 8 simulants with it
+- [ ] The CI Rogue can't take or turn the beetle: decide whether it should
+
 **Toxious N5**
 - [ ] The Drone's shots light the gas (in the code; it didn't fire in the test)
 
@@ -129,6 +133,8 @@ Claude leaves these numbers alone until the user gives new ones, then makes them
 - [ ] More weapons from the parked mechanics (`docs/plans/mechanics-probes.md`)
 - [ ] A weapon with the Hydra's first colours, obsidian and magenta (kept outside git, in `F:\Workspace\pd-models\hydra-v1-obsidian`)
 - [ ] Simulants detonate their Demolition Bow bolts
+- [ ] The user's other idea for the Hunter: a beetle that clings to the nearest player and bursts in lasers, without flames, when another enemy comes near; it hurts both (`docs/plans/beetle.md`, round 3)
+- [ ] The view through something of ours that hangs in the arena (the Hunter's Beetle Eyes) for another weapon
 
 **Look**
 - [ ] Glow on a gun's coloured parts, drawn as the muzzle flash is

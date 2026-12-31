@@ -1,0 +1,71 @@
+# Scenario "beetle-look": 2 copies, pictures of the model in the game: in the hand, leaving and landing, the empty cradle, the
+# next one climbing in, in another player's hands, on the floor, and flying close by.
+cvar pd_temp_beetle_log true
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 3500
+signal inmatch
+waitsignal placed {clients} 60
+tp -180 -700 165 0
+wait 2500
+shot look-before
+give 0x3E
+equip 0x3E
+wait 350
+shot look-draw
+wait 2200
+look 0 0
+wait 300
+shot look-idle
+trig 0 255 900
+wait 60
+shot look-leaves-a
+wait 100
+shot look-leaves-b
+wait 1200
+shot look-empty
+trig 255 0 2000
+wait 1050
+shot look-lands-a
+wait 100
+shot look-lands-b
+wait 100
+shot look-lands-c
+wait 1000
+btn rb
+wait 300
+shot look-function
+wait 1500
+equip 0x01                # (nothing of ours in the way)
+wait 1500
+tp near Zqclient 130
+aimat Zqclient -30
+wait 700
+shot look-others
+tp near Zqclient 75
+aimat Zqclient -30
+wait 600
+shot look-others-near
+give 0x18                 # a rocket for whoever holds it: the gun falls to the floor
+equip 0x18
+signal drop
+waitsignal ready-to-drop 1 30
+tp -180 -700 165 0
+wait 3000
+aimat Zqclient -60
+wait 200
+trig 0 255 100
+wait 1500
+crates floor
+equip 0x01
+wait 1200
+tp -180 -700 400 0        # (out of reach, or the host picks it up)
+look 0 -38
+wait 7000                 # the smoke
+shot look-floor
+signal done
+wait 500
+log beetle-look: END

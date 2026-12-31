@@ -1,0 +1,66 @@
+# Scenario "beetle-eyes-look" (development): 3 copies. Pictures of Beetle Eyes: the head in the view from several places, the
+# lasers from the eyes, and the same from outside (client 2). Many lasers a second, so that a picture always has some.
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 3500
+signal inmatch
+waitsignal placed {clients} 60
+give 0x3E
+equip 0x3E
+cvar pd_beetle_eyes_rate 6
+cvar pd_beetle_eyes_shot 0
+tp -180 -700 165 0
+wait 2500
+btn rb
+wait 1000
+look 0 0
+trig 0 255 700
+wait 2200
+pos view
+cvar pd_temp_beetle_look foe@Zqclient
+signal near
+waitsignal beside 1 30
+shot look-still
+cvar pd_temp_beetle_head 3.0,1.4,1.3
+wait 100
+shot look-a
+cvar pd_temp_beetle_head 2.3,0.8,1.4
+wait 100
+shot look-b
+cvar pd_temp_beetle_head 2.7,1.0,1.4
+wait 100
+shot look-c
+cvar pd_temp_beetle_head 2.6,1.4,1.3
+trig 0 255 3500
+signal shooting
+wait 400
+shot look-shoots-a
+wait 90
+shot look-shoots-b
+wait 90
+shot look-shoots-c
+cvar pd_temp_beetle_look off
+look 60 10
+wait 500
+shot look-wall-a
+wait 90
+shot look-wall-b
+look 60 -50
+wait 500
+shot look-floor
+wait 1800
+cvar pd_beetle_eyes_rate 2
+cvar pd_beetle_eyes_shot 1
+cvar pd_beetle_rate 6
+btn rb                    # Hunt: its own shots at client 1
+cvar pd_temp_beetle_look off
+signal hunts
+wait 4500
+cvar pd_beetle_rate 1.5
+wait 300
+signal done
+wait 500
+log beetle-eyes-look: END

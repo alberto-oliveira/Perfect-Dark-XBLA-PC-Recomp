@@ -73,6 +73,7 @@
 #include "pd_pulsar.h"         // the orb launcher: its texts
 #include "pd_gas.h"            // the gas weapon: its texts
 #include "pd_hijack.h"         // the Hijack: its texts
+#include "pd_beetle.h"         // the Beetle: its texts
 #include "pd_riposte.h"        // the Riposte: its functions' names, its HUD
 #include "pd_hydra.h"          // the Hydra: its texts, its HUD
 #include "pd_argos.h"          // the Argos R1: its texts
@@ -5679,7 +5680,9 @@ class PerfectDarkApp : public rex::ReXApp {
                      {pd::argos::kTextSpiders, pd::argos::kSpidersName},
                      {pd::hijack::kTextTurn, pd::hijack::kTurnName},
                      {pd::hijack::kTextSnatch, pd::hijack::kSnatchName},
-                     {pd::hijack::kTextCells, pd::hijack::kCellsName}};
+                     {pd::hijack::kTextCells, pd::hijack::kCellsName},
+                     {pd::beetle::kTextHunt, pd::beetle::kHuntName},
+                     {pd::beetle::kTextEyes, pd::beetle::kEyesName}};
     for (const auto& t : kPsgTexts) {
       std::string was;
       for (uint32_t a = GuestTextAddress(mem, t.tid); a && was.size() < 40 && ReadGuestU8(mem, a) >= ' '; ++a) was += char(ReadGuestU8(mem, a));

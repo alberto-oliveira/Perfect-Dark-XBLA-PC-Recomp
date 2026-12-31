@@ -1,0 +1,6 @@
+# Scenario "beetle-aim", client 1: only there because a match needs two.
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal done 1 120
+log beetle-aim client1: END

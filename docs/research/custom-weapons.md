@@ -1508,6 +1508,22 @@ used only in solo missions) on the DY357's rules, with the Cyclone's body and re
 | A gun that fires by itself | The trigger at 0x820F4190: r3 = 1 holds it down for an automatic gun; any other one needs it let go between two shots. The same random numbers on every PC (`dart::Noise`) keep the glitches at the same moments without a message for each. |
 | Two colours of lights on one gun | Two textures; `PdHookMeshTexture` changes the number for the gun in hand only. Ask for the second one before it is needed. |
 
+## The Hunter, "Beetle" in the code (branch beetle, 2026-12-31)
+
+Plan: docs/plans/beetle.md; what was read in the code before: docs/research/beetle.md. Weapon 0x3E (the Tracer Bug's number,
+used only in solo missions) on the DY357's rules, with the Mauler's body.
+
+| Question | Answer |
+|---|---|
+| A supply without an ammo type | The ammo definition says type 0 and "no reserve" (flag 1). The game then never reloads the gun, never takes it for empty and always lets it be picked up again; the count is ours, written into the hand's clip every frame. A full player leaves the gun on the floor: 0x8221D498. |
+| Weapon numbers 0x3D-0x3F | The player's tick takes them out of the inventory when their ammo type is empty (the list at 0x821808E0). `PdHookCustomGunStays` keeps ours. |
+| The aim button for something else | 0x820F34A0: every way of working out "aims" (player + 296) has met there. `sub_821DBBC8(pad)` = the setting, 0 when aiming is held. The hook hides the aim from the game as long as a beetle is out, and until the button is let go after it is home. |
+| The view from any place | 0x821005E0, the camera's place and rooms: give both, or walls are missing. No gun in that view: 0x821761F8. One's own body: 0x820FD6C4. The walk's input is emptied at 0x820F4498. Afterwards the old angles are put back. |
+| A model right before the camera | Drawn by our code in the picture's own axes (the camera's look and up), nearer than any wall can come, with `DartDraw` at 100 steps, or it shakes. |
+| Steering like the Guided Salvo without coming back | The point it flies to is never nearer than the beetle itself. |
+| Going back the way it came | `Trail` in `src/pd_cityblock.h` keeps the way as corners and drops those that aren't needed. |
+| The Mauler's joints | 33 body; 34, 37 and 38 are free for our code: the wing cases and the beetle hang there (`BeetlePoseGun`). |
+
 ## Last looks: the Demolition Bow, the Swap Mine, the Drone, the Longshot (branch last-looks, 2026-12-27)
 
 Plan: docs/plans/last-looks.md. Models from scratch for the four that still looked like the game's guns

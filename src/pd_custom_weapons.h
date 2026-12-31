@@ -234,6 +234,11 @@ inline constexpr Weapon kList[] = {
     // text 0x4C40 (solo only). Its own model (make_hijack.py): first person 0x31C (mesh 0x31D), third person and
     // pickup 0x31E (mesh 0x31F) as model 0x1A3 (a shuttle's door, in no arena).
     {0x3B, 8, 0x4C40, "CI Rogue", 0, 0, 0, 11, 0x31C, 0x31C, 0x1A3, 0x31E, true, 0, true},
+    // The Hunter, "Beetle" in the code (pd_beetle.h): it sends out a flying beetle that goes where its owner looks. The Mauler's body (weapon 6: its
+    // skeleton and how it is held) on the DY357's rules. Number: the Tracer Bug's (0x3E, solo only); name: the text 0x4C3E
+    // (solo only). Its own model (make_beetle.py): first person 0x324 (mesh 0x325), third person and pickup 0x326 (mesh
+    // 0x327) as model 0x1A6 (a paper of a Carrington Institute mission, in no arena).
+    {0x3E, 8, 0x4C3E, "Hunter", 0, 0, 0, 6, 0x324, 0x324, 0x1A6, 0x326, true, 0, true},
     // The Wraith Hands: what the ghost holds (pd_phantom.h), never a pickup and not in the
     // weapon slots. The Combat Knife underneath (0x1A): its slash, made the ghost's strong
     // punch. Number: a key card's (0x45, solo only); name: the Skedar Bomb's text (0x4CDD, solo
@@ -303,7 +308,8 @@ constexpr uint16_t kBotSecondaryGoal = 0x4000;
 inline bool BotPrimaryOnly(uint32_t number) {
   return number == 0x51 || number == 0x4F || number == 0x50 || number == 0x42 || number == 0x43 || number == 0x45 ||
          number == 0x47 || number == 0x48 || number == 0x49 || number == 0x4A || number == 0x4B || number == 0x4C ||
-         number == 0x4E || number == 0x4D || number == 0x39 || number == 0x3A || number == 0x3B;
+         number == 0x4E || number == 0x4D || number == 0x39 || number == 0x3A || number == 0x3B ||
+         number == 0x3E;
 }
 
 // Simulants never use these (their row has no ammo goals, so botinv_tick never picks
@@ -330,6 +336,7 @@ inline uint32_t BotAs(uint32_t number) {
     case 0x39: return 2;   // the gas weapon: the same (its mines and Igniter are ours: PdGasBotShot)
     case 0x3A: return 2;   // the Argos: the same (its spiders are ours)
     case 0x3B: return 2;   // the Hijack: the same (its shot is ours)
+    case 0x3E: return 2;   // the Hunter: the same (what it sends out is ours)
     case 0x44: return 6;   // Chronos: the Mauler's charge
     case 0x4F: return 22;  // Chameleon: the Farsight's shots through walls
     case 0x50: return 34;  // Swap Mine: thrown as a remote mine

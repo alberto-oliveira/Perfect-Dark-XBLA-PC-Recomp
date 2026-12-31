@@ -1,0 +1,51 @@
+# Scenario "beetle-back": 2 copies. pd_beetle_back_shoots: the beetle flies past client 1, hovers far beyond them, and the aim
+# button winds it back. (1) on: it shoots at them on the way. (2) off: it doesn't, (3) but stopped beside them it does again.
+# (4) off, and another gun in hand calls it home: no shots. Six shots a second, so that each pass has some.
+# Between two log lines of this scenario, count the lines "kind" of a shot (pd::beetle::kShoots).
+cvar pd_temp_beetle_log true
+cvar pd_beetle_rate 6
+cvar pd_beetle_back_shoots true
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 3500
+signal inmatch
+waitsignal placed {clients} 60
+give 0x02
+give 0x3E
+equip 0x3E
+tp -180 -700 165 0
+wait 2500
+look 0 0
+trig 0 255 1500
+wait 2200
+log beetle-back: (1) on, back
+trig 255 0 2500
+wait 2700
+log beetle-back: (1) over
+cvar pd_beetle_back_shoots false
+wait 900
+trig 0 255 1500
+wait 2200
+log beetle-back: (2) off, back
+trig 255 0 900
+wait 850
+log beetle-back: (3) stops beside them
+wait 1500
+log beetle-back: (3) over, back
+trig 255 0 2000
+wait 2200
+log beetle-back: (2) over
+trig 0 255 1500
+wait 2200
+log beetle-back: (4) off, another gun
+equip 0x02
+wait 2500
+log beetle-back: (4) over
+cvar pd_beetle_rate 1.5
+wait 500
+signal done
+wait 500
+log beetle-back: END

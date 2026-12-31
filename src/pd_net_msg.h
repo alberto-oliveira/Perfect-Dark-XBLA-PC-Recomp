@@ -36,6 +36,7 @@
 //   19 the Demolition Bow (pd_crossbow.h): how many bolts are left, and that they were set off
 //   20 the Argos (pd_argos.h): spiders, who looks at them, where they run, bursts
 //   21 the Hijack (pd_hijack.h): what is turned, jammed, snatched, launched
+//   23 the Hunter (pd_beetle.h): beetles that leave, where they are, their shots, their lasers
 // (1-6 were the mechanics probes' own, kept free for when they come back:
 // tools/debug-bank/mechanics-probes/.)
 //

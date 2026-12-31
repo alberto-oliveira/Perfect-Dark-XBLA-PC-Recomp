@@ -1,0 +1,57 @@
+# Scenario "beetle-ends": 3 copies. (1) another gun in hand: it comes home by itself, without the laser. (2) its owner dies:
+# it is gone everywhere, and so is the supply; the gun lies on the floor. (3) disarmed: client 1 picks the gun up and has 2 beetles. (4) client 2
+# leaves the match with a beetle in the air.
+cvar pd_temp_beetle_log true
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 3500
+signal inmatch
+waitsignal placed {clients} 60
+give 0x02
+give 0x3E
+equip 0x3E
+tp -180 -700 165 0
+wait 2500
+log beetle-ends: (1) another gun
+look 0 0
+trig 0 255 900
+wait 1300
+equip 0x02
+wait 2500
+equip 0x3E
+wait 2500
+log beetle-ends: (2) death
+trig 0 255 900
+wait 1300
+signal kill
+waitsignal killed 1 30
+pos after-death
+signal drop
+wait 3000
+btn a                     # respawn: any button, once the death screen allows it
+wait 1500
+btn a
+wait 2500
+log beetle-ends: (3) disarmed
+give 0x3E
+equip 0x3E
+tp -180 -700 165 0
+wait 2500
+trig 0 255 900
+wait 1300
+signal disarm
+waitsignal disarmed 1 30
+wait 1500
+pos after-disarm
+log beetle-ends: (4) a leaver
+signal leave
+waitsignal left 1 90
+wait 6000                 # a leaver is noticed after 4 s
+log beetle-ends: its beetle must be gone by now
+wait 1000
+signal done
+wait 500
+log beetle-ends: END

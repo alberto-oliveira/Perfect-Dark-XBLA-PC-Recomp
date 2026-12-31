@@ -321,6 +321,13 @@ python tools/freeplay/run.py --stress --seconds 300
   - `hijack-rules` (2 copies): a mine turned, a faulty gun, Snatch, the launch. Read its pictures and `pos` lines.
   - `hijack-handson` (3 copies): no simulants; everyone gets it, a Falcon 2, a CMP150, a Laptop Gun and mines, the
     clients stand in front of the host, and you play by hand (what to look at is at the top of its host.txt).
+- The Hunter (0x3E, "Beetle" in the code, `src/pd_beetle.h`; docs/plans/beetle.md), with `-ExtraArgs pd_file_override` and
+  make_beetle.py's files installed:
+  - `beetle-aim` (2 copies): the aim button with a beetle out and without one, held and as a switch (it
+    writes the player's setting, and puts it back). Read its `mouse 0 0` lines.
+  - `beetle-handson` (3 copies): no simulants; everyone gets it, a Falcon 2 and a CMP150, the clients stand in front of
+    the host, and you play by hand (what to look at is at the top of its host.txt).
+  - The development scenarios are in `tools/debug-bank/beetle-scenarios/`.
 - The new looks of the Demolition Bow, Swap Mine, Drone and Longshot (docs/plans/last-looks.md), with
   `-ExtraArgs pd_file_override`:
   - `looks-handson` (2 copies): no simulants; everyone gets the four, a Falcon 2 and a CMP150, the client stands in

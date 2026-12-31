@@ -414,6 +414,16 @@ gun tex_0F98.hdr
 gun tex_0F99.bin
 gun tex_0F99.hdr
 
+# The Hunter ("Beetle" in the code): made from scratch, the gun and the flying beetle (make_beetle.py)
+gun file_0324.bin
+gun file_0325.bin
+gun file_0326.bin
+gun file_0327.bin
+gun tex_0F9F.bin
+gun tex_0F9F.hdr
+gun tex_0FA0.bin
+gun tex_0FA0.hdr
+
 # Custom maps: they take free stage slots in folder order, so keep this order.
 map atrium
 map spires

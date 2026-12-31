@@ -1,0 +1,36 @@
+# Scenario "beetle-ways", client: only there because a match needs two.
+pick 825FA2F8                # Ready
+signal ready1-{copy}
+waitmenu none 120
+waitsignal over1 1 120
+wait 500
+pressuntil b 825FA134 60
+wait 1000
+pick 825FA2F8                # Ready
+signal ready2-{copy}
+waitmenu none 120
+waitsignal over2 1 120
+wait 500
+pressuntil b 825FA134 60
+wait 1000
+pick 825FA2F8                # Ready
+signal ready3-{copy}
+waitmenu none 120
+waitsignal over3 1 120
+wait 500
+pressuntil b 825FA134 60
+wait 1000
+pick 825FA2F8                # Ready
+signal ready4-{copy}
+waitmenu none 120
+waitsignal over4 1 120
+wait 500
+pressuntil b 825FA134 60
+wait 1000
+pick 825FA2F8                # Ready
+signal ready5-{copy}
+waitmenu none 120
+waitsignal over5 1 120
+wait 500
+pressuntil b 825FA134 60
+wait 1000
