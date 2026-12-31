@@ -1,0 +1,108 @@
+# Scenario "hijack-spiders": the CI Rogue on the Argos R1's spiders. 3 copies, no simulants, Felicity's corridor.
+# The host is the thief, client 1 owns the spiders, client 2 stands by. All three logs must agree on every spider.
+#  (1) a sleeping Watcher is turned: it burns client 1, no longer the host.  (2) a Hunter that runs at the host is turned:
+#  it sleeps, then hunts client 1.  (3) a crouching one can't be taken.  (4) one more than allowed: the oldest folds.
+#  (5) Snatch and launch: the same kind, the thief's.
+cvar pd_temp_hijack_log true
+cvar pd_temp_argos_log true
+cvar pd_temp_hijack_tough true
+cvar pd_argos_blast 0
+cvar pd_argos_poison_ticks 0
+cvar pd_argos_shards 0
+cvar pd_hijack_faulty 0       # (a shot past a spider may hit client 1's gun)
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 500
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 67 30
+wait 2000
+signal inmatch
+waitsignal placed {clients} 60
+tp -1280 -20 -1035 270
+give 0x3B
+equip 0x3B
+wait 2500
+log hijack-spiders: (1) a sleeping Watcher
+signal s1
+waitsignal set1 1 30
+cvar pd_temp_hijack_look spider
+wait 150
+trig 0 255 100
+wait 150
+cvar pd_temp_hijack_look off
+wait 500
+shot spider-turned
+look 0 40
+wait 1200
+signal look1
+wait 3000
+log hijack-spiders: (2) a running Hunter
+cvar pd_argos_run 130
+cvar pd_argos_pounce 60
+wait 700
+signal s2
+waitsignal set2 1 30
+cvar pd_temp_hijack_look spider
+wait 1500
+trig 0 255 100
+wait 300
+cvar pd_temp_hijack_look off
+look 0 40
+wait 1500
+cvar pd_argos_run 550
+cvar pd_argos_pounce 250
+wait 700
+signal look2
+wait 4000
+log hijack-spiders: (3) a crouching Hunter
+cvar pd_argos_crouch 5
+cvar pd_argos_pounce 600
+wait 700
+signal s3
+waitsignal set3 1 30
+cvar pd_temp_hijack_look spider
+wait 1600
+trig 0 255 100
+wait 700
+trig 0 255 100
+wait 300
+cvar pd_temp_hijack_look off
+look 0 40
+wait 5000
+log hijack-spiders: (4) the third one: the oldest folds up
+signal s4
+waitsignal set4 1 30
+until x > 99999 3
+cvar pd_temp_hijack_look spider
+wait 150
+trig 0 255 100
+wait 500
+cvar pd_temp_hijack_look off
+look 0 40
+wait 700
+end
+wait 1500
+log hijack-spiders: (5) Snatch and launch
+cvar pd_argos_crouch 0.35
+cvar pd_argos_pounce 50
+cvar pd_argos_run 130
+btn rb
+wait 1200
+signal s5
+waitsignal set5 1 30
+cvar pd_temp_hijack_look spider
+wait 300
+wshot spider-marks
+trig 0 255 900
+wait 1100
+cvar pd_temp_hijack_look off
+look 270 0
+wait 800
+wshot spider-caught
+trig 0 255 100
+wait 1500
+shot spider-launched
+signal done
+wait 1500
+log hijack-spiders: END

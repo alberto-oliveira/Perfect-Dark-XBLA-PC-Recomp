@@ -9486,6 +9486,22 @@ int PdGeminiNumber(const uint8_t* base, const std::string& name) {
   return name[0] == '#' ? std::atoi(name.c_str() + 1) : pd::player::PlayerByName(base, name);
 }
 
+// Has this fighter left the match? A leaver keeps their body, name and number on the other PCs, and it stands there alive
+// with weapon 0, which nobody who plays has for long: bare hands are weapon 1. (The dead have 0 too, so they don't count,
+// and neither do the first four seconds: a new life starts with it. Whoever leaves while dead isn't noticed.)
+float g_holds_nothing60[8] = {};  // by player number
+void PdLeaversTick(const uint8_t* base) {
+  for (int n = 1; n < 8; ++n) {
+    const uint32_t player = pd::player::Player(base, n);
+    const bool nothing = player && base[player + pd::custom::kPlayerWeapon] == 0 && PdPhantomAlive(base, n);
+    g_holds_nothing60[n] = nothing ? g_holds_nothing60[n] + pd::phantom::g_dt60 : 0.0f;
+  }
+}
+bool PdHasLeft(const uint8_t* base, const std::string& name) {
+  const int n = PdGeminiNumber(base, name);
+  return n < 0 || (n < 8 && g_holds_nothing60[n] > 240.0f);
+}
+
 // `attacker` is about to hurt `victim` (multiplayer numbers): noted if a bond holds the victim.
 void PdGeminiBlame(const uint8_t* base, int attacker, int victim) {
   namespace gm = pd::gemini;
@@ -14200,7 +14216,7 @@ void PdFenceTick(PPCContext& ctx, uint8_t* base) {
   const size_t before = fe::g_nodes.size();
   std::vector<fe::Node> spent;
   std::erase_if(fe::g_nodes, [&](const fe::Node& n) {  // too old, or its owner left the match
-    const bool gone = n.age60 >= float(fe::g_rules.node_life) * 60.0f || PdGeminiNumber(base, n.owner) < 0;
+    const bool gone = n.age60 >= float(fe::g_rules.node_life) * 60.0f || PdHasLeft(base, n.owner);
     if (gone) spent.push_back(n);
     return gone;
   });
@@ -15643,7 +15659,7 @@ void PdPulsarTick(PPCContext& ctx, uint8_t* base) {
   std::erase_if(pu::g_flashes, [](const pu::Flash& f) { return f.age60 >= pu::kFlash60; });
   for (pu::Lit& l : pu::g_shots_lit) l.age60 += dt60;
   std::erase_if(pu::g_shots_lit, [](const pu::Lit& l) { return l.age60 >= pu::kLit60; });
-  std::erase_if(pu::g_orbs, [&](const pu::Orb& o) { return PdGeminiNumber(base, o.owner) < 0; });  // its owner left the match
+  std::erase_if(pu::g_orbs, [&](const pu::Orb& o) { return PdHasLeft(base, o.owner); });  // its owner left the match
 
   // This PC's player fires.
   if (std::exchange(pu::g_trigger.order, false) && PdPhantomAlive(base, 0)) {
@@ -17627,7 +17643,7 @@ void PdGasTick(PPCContext& ctx, uint8_t* base) {
   std::erase_if(gas::g_shots_lit, [](const gas::Lit& l) { return l.age60 >= gas::kLit60; });
   std::erase_if(gas::g_mines, [&](const gas::Mine& m) {
     // Gone, its owner left the match, or it fell out of the world.
-    return gas::Gone(m) || PdGeminiNumber(base, m.owner) < 0 || (!m.stuck && m.age60 > 900);
+    return gas::Gone(m) || PdHasLeft(base, m.owner) || (!m.stuck && m.age60 > 900);
   });
 
   // This PC's player throws a mine.
@@ -18235,7 +18251,7 @@ bool ArgosClear(PPCContext& ctx, uint8_t* base, rico::Vec from, rico::Vec to) {
 // Who of the fighters this PC runs begins or stops to look at a spider.
 void ArgosLooks(PPCContext& ctx, uint8_t* base, const pd::argos::Spider& s) {
   namespace ar = pd::argos;
-  if (!ar::Landed(s) || s.state >= ar::kCrouches) return;
+  if (!ar::Landed(s) || s.state >= ar::kCrouches || s.blind60 > 0.0f) return;
   for (int n = 0; n < 16; n = n == 0 ? 8 : n + 1) {  // this PC's player, then the simulants
     if (n >= 8 && !pd::chr::RunsSimulants(base)) return;
     const std::string who = PdGeminiName(base, n);
@@ -18288,6 +18304,19 @@ void ArgosNote(const char* what, const std::string& owner, uint16_t id, uint8_t 
                                                       owner, id, function, who, at.x, at.y, at.z));
 }
 
+// `owner` has more spiders out than allowed: the oldest fold up. (Also after the CI Rogue has turned one.)
+void ArgosKeepMost(PPCContext& ctx, uint8_t* base, const std::string& owner) {
+  namespace ar = pd::argos;
+  if (!PdGeminiRuns(base, owner)) return;
+  int more = -ar::g_rules.most;
+  for (const ar::Spider& s : ar::g_spiders) more += s.owner == owner;
+  for (size_t i = 0; i < ar::g_spiders.size() && more > 0; ++i) {
+    if (ar::g_spiders[i].owner != owner) continue;
+    PdArgosTell(ctx, base, ar::kFolds, ar::g_spiders[i]);
+    --more;
+  }
+}
+
 // One message, on every PC (the sender handles its own too).
 void PdArgosHandle(PPCContext& ctx, uint8_t* base, const pd::argos::Message& m) {
   namespace ar = pd::argos;
@@ -18308,14 +18337,7 @@ void PdArgosHandle(PPCContext& ctx, uint8_t* base, const pd::argos::Message& m) 
     ar::g_shots_lit.push_back({m.owner, m.at, m.function, 0.0f});
     PdPlaySoundAt(ctx, base, pd::gas::kSoundThrow, PulsarGuest(m.at));
     if (!ours) return;
-    // One more than allowed: the oldest folds up.
-    int more = -ar::g_rules.most;
-    for (const ar::Spider& other : ar::g_spiders) more += other.owner == m.owner;
-    for (size_t i = 0; i < ar::g_spiders.size() && more > 0; ++i) {
-      if (ar::g_spiders[i].owner != m.owner) continue;
-      PdArgosTell(ctx, base, ar::kFolds, ar::g_spiders[i]);
-      --more;
-    }
+    ArgosKeepMost(ctx, base, m.owner);
     return;
   }
   ar::Spider* s = ar::Find(m.owner, m.id);
@@ -18576,7 +18598,7 @@ void PdArgosTick(PPCContext& ctx, uint8_t* base) {
   for (ar::Spark& s : ar::g_sparks) s.age60 += dt60;
   std::erase_if(ar::g_sparks, [](const ar::Spark& s) { return s.age60 >= ar::kSpark60; });
   // Its owner left the match, or it fell out of the world.
-  std::erase_if(ar::g_spiders, [&](const ar::Spider& s) { return PdGeminiNumber(base, s.owner) < 0 || (s.state == ar::kFlies && s.since60 > 300.0f); });
+  std::erase_if(ar::g_spiders, [&](const ar::Spider& s) { return PdHasLeft(base, s.owner) || (s.state == ar::kFlies && s.since60 > 300.0f); });
 
   // This PC's player launches one.
   if (std::exchange(ar::g_trigger.order, false) && PdPhantomAlive(base, 0)) {
@@ -18599,6 +18621,7 @@ void PdArgosTick(PPCContext& ctx, uint8_t* base) {
     const bool ours = PdGeminiRuns(base, s.owner);
     s.since60 += dt60;
     s.heard60 += dt60;
+    s.blind60 = std::max(0.0f, s.blind60 - dt60);
     std::erase_if(s.lookers, [&](const std::string& who) { return !PdPhantomAlive(base, PdGeminiNumber(base, who)); });
     for (int i = 0; i < steps; ++i) s.shown_off = s.shown_off * 0.85f;
     ArgosLight(ctx, base, s, dt60);
@@ -19159,6 +19182,7 @@ std::string HijackThingName(PPCContext& ctx, uint8_t* base, pd::hijack::Device d
     case pd::hijack::Device::kOrb: return "ORB";
     case pd::hijack::Device::kNode: return "EMITTER";
     case pd::hijack::Device::kGas: return "GAS MINE";
+    case pd::hijack::Device::kSpider: return "SPIDER";
     default: return HijackGunName(ctx, base, weapon);
   }
 }
@@ -19318,6 +19342,10 @@ void HijackForEachTarget(PPCContext& ctx, uint8_t* base, const std::string& thie
     const rico::Vec at = HijackPlace(base, prop) + HijackRow(base, obj, 1) * (mine ? 8.0f : 25.0f);  // off its surface
     device(what, HijackOwnerOf(base, obj), pl::LoadU32(base, prop + hj::kPropSyncId), mine ? base[obj + hj::kObjWeaponNum] : HijackSentryWeapon(base, obj), at);
   });
+  // A spider that is about to leap goes off in a moment: too late for it.
+  for (const pd::argos::Spider& s : pd::argos::g_spiders) {
+    if (pd::argos::Landed(s) && s.state < pd::argos::kCrouches) device(hj::Device::kSpider, s.owner, s.id, pd::argos::kWeapon, pd::argos::Middle(s));
+  }
   if (!snatch) {
     for (const pd::pulsar::Orb& o : pd::pulsar::g_orbs) device(hj::Device::kOrb, o.owner, o.id, pd::pulsar::kWeapon, o.at);
     for (const pd::fence::Node& n : pd::fence::g_nodes) {
@@ -19387,7 +19415,7 @@ void HijackMarksTick(PPCContext& ctx, uint8_t* base, float dt60) {
       s.used60 = 0.0f;
       if (s.age60 > 8.0f) s.now = HijackSees(ctx, base, eye, t.at), s.age60 = 0.0f;
       if (!s.now) return;
-      const float around = t.device == hj::Device::kGun ? 42.0f : t.device == hj::Device::kSentry ? 28.0f : 15.0f;
+      const float around = t.device == hj::Device::kGun ? 42.0f : t.device == hj::Device::kSentry ? 28.0f : t.device == hj::Device::kSpider ? 20.0f : 15.0f;
       marks.push_back({m.x, m.y, around * scale / std::max(1.0f, away), can, t == hj::g_pull.on, HijackThingName(ctx, base, t.device, t.weapon)});
     });
   }
@@ -19475,6 +19503,31 @@ void HijackTurn(PPCContext& ctx, uint8_t* base, const pd::hijack::Message& m) {
     for (pd::gas::Mine& g : pd::gas::g_mines) {
       if (g.owner != t.owner || g.id != t.id) continue;
       g.owner = m.owner, g.id = uint16_t(m.id);
+      done = true;
+    }
+  } else if (t.device == hj::Device::kSpider) {
+    namespace ar = pd::argos;
+    const auto it = std::find_if(ar::g_spiders.begin(), ar::g_spiders.end(), [&](const ar::Spider& s) { return s.owner == t.owner && s.id == t.id; });
+    if (it != ar::g_spiders.end()) {
+      // It forgets whom it was after and sleeps for a moment, as a sentry holds its fire. It lies where it was on its old
+      // owner's PC: a running Hunter is not at quite the same place everywhere. What is still said about it under
+      // its old name finds nobody.
+      ar::Spider s = *it;
+      ar::g_spiders.erase(it);
+      s.owner = m.owner;
+      s.id = uint16_t(m.id);
+      s.shown_off = ArgosShown(s) - m.a;
+      s.at = m.a;
+      s.normal = m.b;
+      s.lookers.clear();  // every PC looks again who sees it, among the enemies of its new owner
+      s.hits = 0;
+      s.turned = true;
+      // (Never quite 0: a look must not reach its new owner's PC before this message does.)
+      s.blind60 = std::max(0.25f, hj::g_rules.sentry_wait) * 60.0f;
+      ArgosSleep(s);
+      at = ar::Middle(s);
+      ar::g_spiders.push_back(s);  // the last one: its new owner's older ones fold up first
+      ArgosKeepMost(ctx, base, m.owner);
       done = true;
     }
   }
@@ -19665,6 +19718,8 @@ bool HijackTakeGun(PPCContext& ctx, uint8_t* base, const pd::hijack::Message& as
   return true;
 }
 
+void HijackTellBeam(PPCContext& ctx, uint8_t* base, const pd::hijack::Target& on);
+
 // ---- One message, on every PC (the sender handles its own too) ----
 void HijackHandle(PPCContext& ctx, uint8_t* base, const pd::hijack::Message& m) {
   namespace hj = pd::hijack;
@@ -19687,6 +19742,13 @@ void HijackHandle(PPCContext& ctx, uint8_t* base, const pd::hijack::Message& m) 
     };
     if (m.target.device == hj::Device::kOrb ? !listed(pd::pulsar::g_orbs) : m.target.device == hj::Device::kNode ? !listed(pd::fence::g_nodes)
         : m.target.device == hj::Device::kGas && !listed(pd::gas::g_mines)) return;
+    if (m.target.device == hj::Device::kSpider) {
+      const pd::argos::Spider* s = pd::argos::Find(m.target.owner, uint16_t(m.target.id));
+      if (!s || !pd::argos::Landed(*s) || s->state >= pd::argos::kCrouches) return;
+      yes.function = s->function;
+      yes.a = s->at;
+      yes.b = s->normal;
+    }
     if (m.target.device == hj::Device::kMine || m.target.device == hj::Device::kSentry) {
       const uint32_t obj = HijackObjectById(base, m.target.id);
       if (!obj || HijackOwnerOf(base, obj) != m.target.owner) return;
@@ -19702,10 +19764,12 @@ void HijackHandle(PPCContext& ctx, uint8_t* base, const pd::hijack::Message& m) 
       HijackTurn(ctx, base, m);
       return;
     }
-    if (m.target.device != hj::Device::kGun) {
+    if (m.target.device == hj::Device::kSpider) {
+      std::erase_if(pd::argos::g_spiders, [&](const pd::argos::Spider& s) { return s.owner == m.target.owner && s.id == m.target.id; });
+    } else if (m.target.device != hj::Device::kGun) {
       if (const uint32_t obj = HijackObjectById(base, m.target.id)) HijackRemove(ctx, base, obj);
     }
-    hj::Catch c{m.target.device, m.target.weapon, 0, m.rounds};
+    hj::Catch c{m.target.device, m.target.weapon, m.function, m.rounds};
     // From a hand: what is thrown is launched as what it becomes.
     if (c.device == hj::Device::kGun && hj::IsMine(c.weapon)) c.device = hj::Device::kMine;
     hj::g_catches[m.owner] = c;
@@ -19715,6 +19779,7 @@ void HijackHandle(PPCContext& ctx, uint8_t* base, const pd::hijack::Message& m) 
     if (!ours) return;
     hj::g_pull = {};
     hj::g_trigger.blocked = true;
+    HijackTellBeam(ctx, base, {});  // or a late word about the beam lights it again, and stops the victim's next gun for a moment
     const uint32_t clip = pl::Player(base, 0) + pd::custom::kPlayerHands + pd::psg::kHandLoadedAmmo;
     if (HijackHeld(base, 0) == hj::kWeapon) pl::StoreU32(base, clip, uint32_t(std::max(0, int32_t(pl::LoadU32(base, clip)) - 1)));
   } else if (m.kind == hj::kJam) {
@@ -19752,6 +19817,7 @@ void HijackHandle(PPCContext& ctx, uint8_t* base, const pd::hijack::Message& m) 
       hj::g_guns.push_back(g);
       return;
     }
+    if (m.target.device == hj::Device::kSpider) return;  // the Argos' own message brings it (HijackLaunch)
     const uint32_t obj = HijackThrow(ctx, base, m);
     if (obj && ours && m.target.weapon != hj::kDrone) hj::g_flying.push_back({obj, pl::LoadU32(base, obj + hj::kObjProp), m.id, m.a, 0, 0.0f});
   } else if (m.kind == hj::kRest) {
@@ -19784,7 +19850,9 @@ void HijackHandle(PPCContext& ctx, uint8_t* base, const pd::hijack::Message& m) 
       if (func && base[func + 3] == 1) PdPlaySoundAt(ctx, base, uint16_t(pl::LoadS16(base, func + pd::drone::kFuncSound)), {m.a.x, m.a.y, m.a.z});
     }
     if (!m.snatch || !PdGeminiRuns(base, m.target.owner) || !PdPhantomAlive(base, PdGeminiNumber(base, m.target.owner))) return;
-    if (!PdRiposteStopsMessage(base, m.owner, m.target.owner, m.amount)) PdRiposteHurt(ctx, base, m.target.owner, m.amount, m.owner, hj::kWeapon);
+    // A Warden's barrier has to face the gun, not its owner.
+    const pl::Vec from = PulsarGuest(m.a);
+    if (!PdRiposteStopsMessage(base, m.owner, m.target.owner, m.amount, &from)) PdRiposteHurt(ctx, base, m.target.owner, m.amount, m.owner, hj::kWeapon);
   } else if (m.kind == hj::kHurt) {
     for (hj::Gun& g : hj::g_guns) {
       if (g.owner != m.owner || g.id != uint16_t(m.id)) continue;
@@ -19896,6 +19964,11 @@ void HijackLaunch(PPCContext& ctx, uint8_t* base) {
   m.target.device = c.device;
   m.target.weapon = c.weapon;
   m.a = eye + dir * std::clamp(clear - 20.0f, 0.0f, 40.0f);
+  if (c.device == hj::Device::kSpider) {  // from here on it is one like any other of this player's
+    HijackSend(ctx, base, m);
+    PdArgosLaunch(ctx, base, me, eye, dir, c.function);
+    return;
+  }
   if (c.device == hj::Device::kGun && !hj::IsThrown(c.weapon)) {
     m.id = hj::g_next_message;
     m.b = eye + dir * std::max(0.0f, clear - 60.0f);
@@ -19932,7 +20005,7 @@ void HijackGunsTick(PPCContext& ctx, uint8_t* base, float dt60) {
     }
     HijackPoseGun(ctx, base, g);
     const bool ours = PdGeminiRuns(base, g.owner);
-    if (PdGeminiNumber(base, g.owner) < 0 || (!ours && g.age60 > hj::g_rules.gun_time * 60.0f + 300.0f)) gone.push_back(g.owner);
+    if (PdHasLeft(base, g.owner) || (!ours && g.age60 > hj::g_rules.gun_time * 60.0f + 300.0f)) gone.push_back(g.owner);
     if (!ours) continue;
     if (g.age60 > hj::g_rules.gun_time * 60.0f || g.rounds <= 0 || g.health <= 0.0f) {
       hj::Message m;
@@ -20016,6 +20089,10 @@ void HijackTurnedTick(PPCContext& ctx, uint8_t* base, float dt60) {
   namespace hj = pd::hijack;
   namespace pl = pd::player;
   std::erase_if(hj::g_turned, [&](const hj::Turned& t) { return !hj::Live(base, t.obj, t.prop); });
+  // Whose new owner has left: no PC runs it any more, so it would stand there and do nothing.
+  std::vector<uint32_t> orphans;
+  for (const hj::Turned& t : hj::g_turned) if (PdHasLeft(base, t.owner)) orphans.push_back(t.obj);
+  for (const uint32_t obj : orphans) HijackRemove(ctx, base, obj);
   for (hj::Turned& t : hj::g_turned) {
     if (t.wait60 <= 0.0f) continue;
     t.wait60 -= dt60;
@@ -20116,6 +20193,8 @@ rico::Vec HijackBeamEnd(const uint8_t* base, const pd::hijack::Beam& b) {
   rico::Vec at = b.on.at;
   if (b.on.device == hj::Device::kGun) {
     if (DartMuzzle(base, b.on.owner, &at)) return at;
+  } else if (b.on.device == hj::Device::kSpider) {
+    if (const pd::argos::Spider* s = pd::argos::Find(b.on.owner, uint16_t(b.on.id))) at = pd::argos::Middle(*s) + s->shown_off;
   } else if (const uint32_t obj = HijackObjectById(base, b.on.id)) {
     at = HijackPlace(base, pd::player::LoadU32(base, obj + hj::kObjProp));
   }
@@ -20153,7 +20232,8 @@ uint32_t PdHijackRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
     const bool loaded = amber && base[record + 50] == 0 && base[record + 51] == 3;
     hj::g_amber_gun = loaded && (base[player + pd::custom::kPlayerHands + pd::psg::kHandFunction] & 1) == hj::kSnatch;
   }
-  if (hj::g_beams.empty() && hj::g_lines.empty() && hj::g_flashes.empty() && hj::g_turned.empty() && hj::g_guns.empty() && hj::g_faults.empty() && hj::g_catches.empty()) return gdl;
+  if (hj::g_beams.empty() && hj::g_lines.empty() && hj::g_flashes.empty() && hj::g_turned.empty() && hj::g_guns.empty() && hj::g_faults.empty() && hj::g_catches.empty() &&
+      std::none_of(pd::argos::g_spiders.begin(), pd::argos::g_spiders.end(), [](const pd::argos::Spider& s) { return s.turned; })) return gdl;
   const DartTextures lights = DartTexturesFor(base);
   if (!lights.beam) return gdl;
   ShredWantTextures(ctx, base, {lights.beam, lights.ring, lights.spark});
@@ -20204,9 +20284,15 @@ uint32_t PdHijackRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
       spark(l.a, 14.0f * left, 0xFFD890, left);
     }
   }
+  const float beat = 0.5f + 0.5f * std::sin(clock * 0.12f);
+  for (const pd::argos::Spider& s : pd::argos::g_spiders) {
+    if (!s.turned) continue;
+    const rico::Vec back = ArgosShown(s) + s.normal * ((pd::argos::BodyHigh(s.stands) + 7.0f) * pd::argos::Size());
+    spark(back, 7.0f + 5.0f * beat, hj::kBlue, 0.55f + 0.4f * beat);
+    spark(back, 3.0f, hj::kPale, 0.9f);
+  }
   for (const hj::Turned& t : hj::g_turned) {
     if (!hj::Live(base, t.obj, t.prop)) continue;
-    const float beat = 0.5f + 0.5f * std::sin(clock * 0.12f);
     const bool sentry = base[t.obj + hj::kObjType] == hj::kTypeAutogun;
     const rico::Vec at = HijackPlace(base, t.prop) + HijackRow(base, t.obj, 1) * (sentry ? 26.0f : 6.0f);
     spark(at, 9.0f + 7.0f * beat, hj::kBlue, 0.55f + 0.4f * beat);
@@ -20310,7 +20396,7 @@ void PdHijackTick(PPCContext& ctx, uint8_t* base) {
   for (hj::Flash& f : hj::g_flashes) f.age60 += dt60;
   std::erase_if(hj::g_flashes, [](const hj::Flash& f) { return f.age60 >= hj::kFlash60; });
   // The catch of someone who dies or leaves is lost, and so is a beam nobody has spoken of for a while.
-  std::erase_if(hj::g_catches, [&](const auto& c) { return !PdPhantomAlive(base, PdGeminiNumber(base, c.first)); });
+  std::erase_if(hj::g_catches, [&](const auto& c) { return PdHasLeft(base, c.first) || !PdPhantomAlive(base, PdGeminiNumber(base, c.first)); });
   for (auto& [who, beam] : hj::g_beams) beam.age60 += dt60, beam.heard60 += dt60;
   std::erase_if(hj::g_beams, [&](const auto& b) { return b.second.heard60 > 90.0f || !PdPhantomAlive(base, PdGeminiNumber(base, b.first)); });
 
@@ -20628,6 +20714,14 @@ void PdRecorderTick(PPCContext& ctx, uint8_t* base) {
   }
   if (!spiders.empty()) after += ",\"spiders\":[" + spiders + "]";
   if (!pd::shredder::g_bolts.empty()) after += fmt::format(",\"lasers\":{}", pd::shredder::g_bolts.size());
+  // The CI Rogue's, and everything it can change the owner of: the copies must agree on whose each mine and sentry is.
+  for (const auto& [who, beam] : pd::hijack::g_beams) ++count["beam " + who];
+  for (const auto& [who, c] : pd::hijack::g_catches) ++count["catch " + who];
+  for (const auto& g : pd::hijack::g_guns) ++count["hover " + g.owner];
+  for (const auto& [key, fault] : pd::hijack::g_faults) ++count[fmt::format("faulty {}+{}", key.first, key.second)];
+  HijackForEachObject(base, [&](uint32_t, uint32_t obj, pd::hijack::Device what) {
+    ++count[(what == pd::hijack::Device::kMine ? "mine " : "sentry ") + HijackOwnerOf(base, obj)];
+  });
   first = true;
   for (const auto& [name, n] : count) {
     if (n <= 0) continue;
@@ -20817,6 +20911,7 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   namespace pl = pd::player;
   const uint32_t player = pl::Player(base, 0);
   if (!player || pl::LoadU32(base, 0x82648BF8 + 1188) != player) return;  // not the local player's turn
+  PdLeaversTick(base);     // who has left the match
   PdSharedBitTick(base);   // custom weapons that share one function bit
   PdShredTick(ctx, base);  // the Shredder's bolts and waves (once a level frame)
   PdSlowPlayerTick(ctx, base);  // Chronos: stolen time, aged clip, rewind, poison

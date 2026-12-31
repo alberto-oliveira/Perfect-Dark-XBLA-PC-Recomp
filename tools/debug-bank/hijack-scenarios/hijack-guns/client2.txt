@@ -1,0 +1,32 @@
+# Scenario "hijack-guns", client 2: the same as the host.
+cvar pd_temp_hijack_log true
+cvar pd_temp_hijack_tough true
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+wait 1000
+tp -150 50 1040 180
+give 0x3B
+equip 0x3B
+wait 2500
+btn rb                       # Snatch
+wait 800
+signal placed-{copy}
+waitsignal round0 1 60
+cvar pd_temp_hijack_catch 0a,190
+wait 400
+trig 0 255 100
+wait 16500
+waitsignal round1 1 60
+cvar pd_temp_hijack_catch 0a,191
+wait 400
+trig 0 255 100
+wait 16500
+waitsignal round2 1 60
+cvar pd_temp_hijack_catch 0a,192
+wait 400
+trig 0 255 100
+wait 16500
+waitsignal done 1 60
+log hijack-guns client2: END

@@ -1,0 +1,78 @@
+# Scenario "hijack-leave": 3 copies and a MeatSim (so that the match goes on).
+#  (1) client 2, a thief, leaves: it has turned the host's sentry, its hovering gun is out. The gun must be gone on both others.
+#  (2) client 1 leaves, whose sentry, mine and spider the host has turned: they stay and work for the host.
+cvar pd_temp_hijack_log true
+cvar pd_temp_hijack_tough true
+cvar pd_hijack_mine_arms 60
+cvar pd_hijack_gun_time 100
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 0         # MeatSim
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 500
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 67 30
+wait 2000
+signal inmatch
+waitsignal placed {clients} 60
+tp 0 50 900 180
+give 0x0E
+equip 0x0E
+wait 2000
+btn rb
+wait 900
+look 135 -10
+wait 200
+trig 0 255 100
+wait 1500
+give 0x10
+equip 0x10
+wait 1500
+log hijack-leave: (1) client 2 turns the sentry, takes the gun and leaves
+signal rob
+waitsignal gone2 1 60
+wait 6000
+log hijack-leave: nothing of client 2 may be left
+wait 1200
+log hijack-leave: (2) client 1's devices, then it leaves
+signal lay
+waitsignal laid 1 30
+give 0x3B
+equip 0x3B
+wait 2500
+cvar pd_temp_hijack_look sentry@Zqclient
+wait 250
+trig 0 255 100
+wait 300
+cvar pd_temp_hijack_look off
+wait 700
+cvar pd_temp_hijack_look mine@Zqclient
+wait 250
+trig 0 255 100
+wait 300
+cvar pd_temp_hijack_look off
+wait 700
+cvar pd_temp_hijack_look spider@Zqclient
+wait 250
+trig 0 255 100
+wait 300
+cvar pd_temp_hijack_look off
+wait 700
+signal go1
+wait 9000
+shot leave-after
+wait 1000
+log hijack-leave: END

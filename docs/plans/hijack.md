@@ -22,12 +22,13 @@ Research: `docs/research/hijack.md`.
 | On a mine | It becomes your proximity mine | Pulled off its place, then launched: it sticks and is your proximity mine |
 | On a Laptop sentry or a Drone | Yours after 1.5 s | Pulled in, then launched: yours |
 | On a Pulsar orb, Arclight emitter, Toxious mine | Yours | Not in this version |
+| On an Argos R1's spider | Yours: it goes to sleep, then wakes for whoever looks at it, its first owner too | Pulled in, then launched: yours, still a Watcher or a Hunter |
 | On an enemy | Their gun is faulty for 30 s: about every 3 s it jams, or goes off by itself, for 1 s | One of the game's own guns jams while the beam holds, then leaves their hands. Launched, it hovers and fires at your enemies |
 | Ammo | 1 cell | 1 cell a catch; launching is free |
 
 **Rules**
 - Teammates and their devices are never affected. Your own device can be snatched, to move it.
-- Walls, glass and a raised Warden barrier stop both functions.
+- Walls and glass stop both functions. A raised Warden barrier protects its holder's gun, not a device behind it.
 - A pull takes 0.5 s for a device and 1 s for a gun. Losing sight of the target, going out of range, or the victim changing weapon starts it again.
 - The game keeps one place a player for a Laptop sentry **or** a Drone. Launching either replaces the one you have out.
   A turned one stays in its first owner's place: when they put out another, the turned one goes.
@@ -36,6 +37,9 @@ Research: `docs/research/hijack.md`.
 - The fault stays with the gun: another gun works. A second hit only makes it last longer. A simulant's faulty gun only jams. Mines and grenades in the victim's hand are launched, they don't hover.
 - What you hold is lost when you die. Changing weapon keeps it.
 - Kills go to the thief.
+- A spider can be taken while it sleeps, wakes, burns or runs, not once it crouches to leap. After a turn nobody wakes it for as long as a turned sentry waits.
+  It counts as one of the thief's (`pd_argos_most`, 2): over that, their oldest folds up.
+- When a player leaves the match, everything they own from the custom weapons goes, turned devices too. What others turned from them stays.
 
 **What the thief sees:** the gun's lights are blue in Turn and amber in Snatch. With Snatch ready, brackets and a name mark everything in reach and in sight that can be taken; a dim red cross marks a gun that can't.
 **What people see:** a turned device gets a small blue light, so anyone can tell. The victim sees the beam and hears it. The thief sees on the gun what is caught.
@@ -130,5 +134,5 @@ Approved: the brackets, the claws and the back, the glitches (30 s, about every 
 ## Verification
 Main clone, monitor 1: `"tools\Build and Test.bat" -Copies 3 -MuteAll -Scenario hijack-<name> -ExtraArgs pd_file_override`. Sounds and feel can't be judged by script.
 Kept: `hijack-base` (the gun, its pickup), `hijack-rules` (Turn, Snatch and launch, without debug code), `hijack-handson`.
-**Never tested:** teammates; the thief dying with a catch; the Warden's barrier; the owner of a turned device leaving the match.
-**Left for the autopilot:** `docs/plans/hijack-autopilot.md`.
+**Tested later** (branch `rogue-spiders`, 2026-12-30): spiders, teammates, the thief's death, the Warden, leavers, free play, stress. Results and what is still untested: `docs/plans/hijack-autopilot.md`.
+**A turned spider's look** (its blue light) was only seen in pictures, not judged by the user yet.

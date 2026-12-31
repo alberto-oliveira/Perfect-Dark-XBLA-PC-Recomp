@@ -1,0 +1,22 @@
+# Scenario "hijack-teams", client1: a Remote Mine on the wall, then a K7 Avenger in hand.
+cvar pd_temp_hijack_log true
+cvar pd_temp_hijack_tough true
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 90
+wait 500
+tp -150 50 740 180
+give 0x22
+equip 0x22
+wait 2300
+look 152 0
+wait 200
+trig 0 255 100
+wait 1500
+give 0x10
+equip 0x10
+wait 1500
+signal placed-{copy}
+waitsignal done 1 90
+log hijack-teams client1: END

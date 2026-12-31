@@ -27,6 +27,11 @@ The details stay in the linked docs; this file only says what is left. Claude do
 - [ ] Swap Mine and the Phantom's punch: their explosions take their rooms from the game's own list, not from `ExplodeAt` (`src/main.cpp`), which puts the right one first where rooms overlap. Probably fine, never tested in such a place (Felicity's corridor; `argos-shared` in `tools/debug-bank/argos-scenarios/` shows how)
 - [ ] PSG, Arclight MKII, Scorpion: a clip as large as all the ammo a player carries (only when raised in F8) leaves no spares. The Pulsar has the fix: `SpareMost` in `src/pd_pulsar.h`
 - [ ] Charge Dart Rifle: a simulant showed as stunned for 3.4 s on both joined PCs, but not on the host (free play 20261227-205948, chain-01, match 4, 21:06:46, no lag; seen once, cause unknown)
+- [ ] Charge Dart Rifle: with lag, its coil can stay drawn on one joined PC for as long as the match lasts (90 s, free play 20261230-204519). Cause: `g_coils` in `src/pd_dart.h` ends only with the "off" message, and an "on" that comes late or twice lights it again. The CI Rogue's beam had the same; there it also ends when nobody speaks of it for 1.5 s
+- [ ] A joined player whose music is picked again in the first ten seconds of a match (an early death did it) has the game stand still for up to 3 s: `PdMpChooseTrack` in `src/main.cpp` waits 1.5 s for the host's pick, twice
+- [ ] Swap Mine: a mine that stuck on the thrower's PC fell on past the wall on the two others (free play 20261230-203440, match 4, 20:41:17, no lag; seen once)
+- [ ] A player who leaves the match while dead isn't noticed by `PdHasLeft` (`src/main.cpp`): their orbs, spiders and turned devices stay
+- [ ] The graphics driver stopped and was reset by Windows twice on 2026-12-30 (15:48 and 21:27, `nvlddmkm` 153 and `Display` 4101 in the event log). Every open copy, of both checkouts, crashed at that moment (`guest lr 8226280C`). Unknown: whether the game causes it or five copies and Blender on one card are too much
 - [ ] Crates of weapons without ammo are drawn but can't be taken
 - [ ] A joined PC's Weapons menu shows its own slots, not the host's
 - [ ] Drone: deployed with your nose against a wall, it has no room ahead and fills the view for a moment (seen in `drone-replace`)
@@ -60,17 +65,14 @@ The notes of these weapons say that teammates were never tried. By script, 3 cop
 - [ ] Scorpion: a teammate in its cone isn't locked on
 - [ ] Pulsar DD-4E: Proximity orbs don't go off for the shooter's teammates
 - [ ] Toxious N5: a teammate's gas neither poisons nor burns
-- [ ] CI Rogue: a teammate's devices and gun can't be turned or snatched, and a launched gun doesn't shoot them
 
 ### Single weapons
 
+**CI Rogue**
+- [ ] By hand: a turned spider's blue light, and how it feels to turn or snatch one
+
 **Toxious N5**
 - [ ] The Drone's shots light the gas (in the code; it didn't fire in the test)
-
-**CI Rogue** (by script)
-- [ ] The thief dies while holding a catch or pulling: the catch is gone on every PC
-- [ ] The Warden's barrier stops both functions and a hovering gun's shots
-- [ ] The autopilot's list: `docs/plans/hijack-autopilot.md` (free play doesn't know this weapon yet)
 
 **Hydra**
 - [ ] A simulant shoots at a raised Warden barrier (by script)
@@ -123,7 +125,6 @@ Claude leaves these numbers alone until the user gives new ones, then makes them
 ## 5. Ideas, none started
 
 **Weapons**
-- [ ] CI Rogue: turn (or snatch) the Argos R1's spiders. The two were built in parallel, so it leaves them alone
 - [ ] Pulsar DD-4E: a few refinements of the model (ask the user which)
 - [ ] Push Gun: the knockback is measured (`docs/research/custom-weapons.md`); open question: which arenas have deadly drops
 - [ ] More weapons from the parked mechanics (`docs/plans/mechanics-probes.md`)
