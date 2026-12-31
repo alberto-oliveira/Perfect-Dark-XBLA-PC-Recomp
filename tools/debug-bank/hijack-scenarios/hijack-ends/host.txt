@@ -1,0 +1,92 @@
+# Scenario "hijack-ends": 3 copies, no simulants. Client 1 is robbed, client 2 kills the thief.
+#  (1) the host dies while the beam pulls: client 1 keeps its gun, no beam is left anywhere.
+#  (2) the host dies with a catch: it is gone on every PC, and the next life holds nothing.
+#  (3) the Warden: its barrier stops Turn from the front, not from behind; and a hovering gun's shots.
+cvar pd_temp_hijack_log true
+cvar pd_hijack_pull_gun 30
+cvar pd_hijack_max_ammo 99
+cvar pd_hijack_clip 30
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 500
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 67 30
+wait 2000
+signal inmatch
+waitsignal placed {clients} 60
+tp 0 50 900 180
+give 0x3B
+equip 0x3B
+wait 2500
+btn rb
+wait 1200
+log hijack-ends: (1) dies while pulling
+cvar pd_temp_hijack_look foe@Zqclient
+wait 200
+signal kill1
+trig 0 255 12000
+waitsignal killed1 1 30
+cvar pd_temp_hijack_look off
+signal alive1
+wait 2500
+btn a
+wait 2500
+pos after-1
+log hijack-ends: (2) dies with a catch
+cvar pd_hijack_pull_gun 1
+tp 0 50 900 180
+give 0x3B
+equip 0x3B                # (it is still in Snatch: the function is remembered)
+wait 3700
+cvar pd_temp_hijack_look foe@Zqclient
+wait 250
+trig 0 255 1700
+wait 1900
+cvar pd_temp_hijack_look off
+wait 700
+wait 500
+signal kill2
+waitsignal killed2 1 30
+wait 2500
+btn a
+wait 2500
+log hijack-ends: (3) the Warden
+cvar pd_temp_hijack_tough true
+cvar pd_hijack_faulty 0
+cvar pd_hijack_gun_damage 10
+tp 0 50 900 180
+give 0x3B
+equip 0x3B
+wait 2500
+btn rb
+signal wall
+waitsignal wall-up 1 30
+wait 800
+cvar pd_temp_hijack_look foe@Zqclient
+wait 250
+trig 0 255 100
+wait 300
+cvar pd_temp_hijack_look off
+wait 700
+signal back
+wait 1200
+cvar pd_temp_hijack_look foe@Zqclient
+wait 250
+trig 0 255 100
+wait 300
+cvar pd_temp_hijack_look off
+wait 700
+signal front
+wait 1500
+cvar pd_temp_hijack_catch 10,60
+wait 300
+btn rb
+wait 1000
+look 152 12
+wait 200
+trig 0 255 100
+wait 9000
+signal done
+wait 1000
+log hijack-ends: END

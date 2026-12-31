@@ -37,15 +37,15 @@ ARENAS = {0x32: "Skedar", 0x29: "Pipes", 0x17: "Ravine", 0x20: "G5 Building", 0x
           0x3D: "Car Park", 0x25: "Temple", 0x1F: "Complex", 0x43: "Felicity",
           0x2C: "Carrington Villa", 0x1D: "Chicago", 0x2F: "Area 51", 0x2D: "Carrington Institute",
           0x3A: "Atrium", 0x3E: "Spires"}
-CUSTOM = [0x51, 0x52, 0x44, 0x4F, 0x50, 0x42, 0x43, 0x46, 0x47, 0x48, 0x49, 0x4A, 0x4B, 0x4C, 0x4E, 0x4D, 0x39]
+CUSTOM = [0x51, 0x52, 0x44, 0x4F, 0x50, 0x42, 0x43, 0x46, 0x47, 0x48, 0x49, 0x4A, 0x4B, 0x4C, 0x4E, 0x4D, 0x39, 0x3A, 0x3B]
 REGULAR = [0x02, 0x05, 0x06, 0x08, 0x0A, 0x0D, 0x0E, 0x10, 0x13, 0x14, 0x18, 0x1E]
-# The weapon slots (pd_mp_weapons) take table indices: the custom weapons are 47 to 63.
+# The weapon slots (pd_mp_weapons) take table indices: the custom weapons are 47 to 65.
 INDEX = {0x51: 47, 0x52: 48, 0x44: 49, 0x4F: 50, 0x50: 51, 0x42: 52, 0x43: 53, 0x46: 54, 0x47: 55, 0x48: 56,
-         0x49: 57, 0x4A: 58, 0x4B: 59, 0x4C: 60, 0x4E: 61, 0x4D: 62, 0x39: 63, 0x0A: 9}
+         0x49: 57, 0x4A: 58, 0x4B: 59, 0x4C: 60, 0x4E: 61, 0x4D: 62, 0x39: 63, 0x3A: 64, 0x3B: 65, 0x0A: 9}
 # The weapons worth a stress test, the ones that put most into the world first: the Demolition Bow, Pulsar,
 # Scorpion, Arclight MKII, Hydra, PSG, Shredder, Drone, Swap Mine, Gemini, Phantom, Charge Dart Rifle, Warden,
 # Chronos. (Not the Stalker and the Longshot, which shoot as regular guns do.) 0x0A, the CMP150, is the comparison.
-STRESS = [0x0A, 0x51, 0x4E, 0x4C, 0x4B, 0x4D, 0x4A, 0x52, 0x46, 0x50, 0x47, 0x43, 0x48, 0x49, 0x44, 0x39]
+STRESS = [0x0A, 0x51, 0x4E, 0x4C, 0x4B, 0x4D, 0x4A, 0x52, 0x46, 0x50, 0x47, 0x43, 0x48, 0x49, 0x44, 0x39, 0x3A, 0x3B]
 STRESS_SIMS = [1, 2, 2, 2, 2, 3, 3, 3]  # difficulties: good enough to fight, bad enough to let people live
 
 
@@ -83,6 +83,7 @@ def plan(args, rng):
         pool = [int(w, 0) for w in args.weapons.split(",")] if args.weapons else CUSTOM
         always = [int(args.always, 0)] if args.always else []
         rest = [w for w in pool if w not in always]
+        regular = [int(w, 0) for w in args.regular.split(",")] if args.regular else REGULAR
         six = min((always + rng.sample(rest, min(6 - len(always), len(rest))) for _ in range(60)), key=novelty)
         for i, a in enumerate(six):
             for b in six[i + 1:]:
@@ -96,7 +97,7 @@ def plan(args, rng):
         matches.append({
             "stage": f"0x{stage:X}", "arena": ARENAS.get(stage, "?"), "seconds": args.seconds,
             "sims": [rng.randint(0, 4) for _ in range(sims)], "end": end, "skill": rng.randint(50, 90),
-            "loadouts": [[six[i % len(six)], six[(i + 3) % len(six)], *(always or [rng.choice(REGULAR)])] for i in range(3)],
+            "loadouts": [[six[i % len(six)], six[(i + 3) % len(six)], *(always if always and not args.regular else [*always, rng.choice(regular)])] for i in range(3)],
             "slots": [INDEX[w] for w in six], "mischief": args.mischief, "seed": rng.randint(1, 9999)})
     return matches
 
@@ -172,6 +173,7 @@ def main():
     ap.add_argument("--arena", help="always this stage number")
     ap.add_argument("--weapons", help="only these custom weapons, e.g. 0x48,0x4A")
     ap.add_argument("--always", help="this custom weapon is in every match, and everybody has it")
+    ap.add_argument("--regular", help="the regular guns to draw from, e.g. 0x21,0x0E; with --always, everybody gets one too")
     ap.add_argument("--stress", action="store_true", help="one weapon a match, everywhere (see above)")
     ap.add_argument("--sims", type=int, help="always this many simulants (0-8)")
     ap.add_argument("--end", default="mix", choices=["mix", "host", "time", "score", "rejoin"])

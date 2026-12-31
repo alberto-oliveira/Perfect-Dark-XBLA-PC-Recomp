@@ -131,6 +131,20 @@ inline const std::vector<Playbook> kPlaybooks = {
         {"Watcher on a wall", kFirst, kAnyone, {{0.5f, 0.8f, kLookWall}, {0.1f, 0.2f, kLookWall | kFire}, {1.0f, 3.0f}}},
         {"Hunter at them", kSecond, kTarget, {{0.1f, 0.2f, kFire}, {2.0f, 4.0f}}},
         {"fire, then change", kAny, kAnyone, {{0.1f, 0.2f, kFire}, {0.3f, 0.6f}, {0.5f, 0.8f, kPress}, {0.1f, 0.2f, kFire}, {1.0f, 2.0f}}}}},
+    {0x3B, false, {  // CI Rogue: Snatch is held for a second on a gun, half a second on a device; the next pull launches
+        {"turn", kFirst, kTarget, {{0.1f, 0.2f, kFire}, {0.7f, 1.5f}}},
+        {"turn anything", kFirst, kAnyone, {{0.1f, 0.2f, kFire}, {0.7f, 2.0f}}},
+        {"snatch and launch", kSecond, kTarget, {{1.3f, 1.9f, kFire}, {0.4f, 1.5f}, {0.1f, 0.2f, kFire}, {0.5f, 2.0f}}},
+        {"snatch anything", kSecond, kAnyone, {{0.7f, 1.6f, kFire}, {0.4f, 1.0f}, {0.1f, 0.2f, kFire}, {0.5f, 1.5f}}},
+        {"let go too soon", kSecond, kTarget, {{0.3f, 0.8f, kFire}, {0.2f, 0.5f}}},
+        {"change while pulling", kSecond, kTarget, {{0.4f, 0.9f, kFire}, {0.2f, 0.4f, kPress | kFire}, {0.3f, 0.6f}}}}},
+    // What it can take from others, thrown rather than fired.
+    {0x20, false, {{"throw", kFirst, kAnyone, {{0.1f, 0.2f, kFire}, {1.5f, 4.0f}}}}},  // Timed Mine
+    {0x21, false, {{"throw", kFirst, kAnyone, {{0.1f, 0.2f, kFire}, {1.5f, 4.0f}}}}},  // Proximity Mine
+    {0x22, false, {{"throw", kFirst, kAnyone, {{0.1f, 0.2f, kFire}, {1.5f, 4.0f}}}}},  // Remote Mine
+    {0x0E, false, {  // Laptop Gun: the 2nd function puts it up as a sentry
+        {"burst", kFirst, kTarget, {{0.3f, 1.0f, kFire}, {0.12f, 0.3f}}},
+        {"sentry", kSecond, kAnyone, {{0.1f, 0.2f, kFire}, {2.0f, 5.0f}}}}},
     {0x43, false, {  // Phantom
         {"haunt", kFirst, kTarget, {{0.1f, 0.2f, kFire}, {1.5f, 3.0f}}},
         {"exorcise", kSecond, kTarget, {{0.1f, 0.2f, kFire}, {0.8f, 1.5f}}}}},
