@@ -149,6 +149,8 @@ inline void InstallBlast(uint8_t* base) {
 constexpr float kGravity = 1000.0f;     // units a second, each second
 constexpr float kMiddle = 12.0f;        // its middle is this far above what it stands on, at full size
 constexpr float kTargetRadius = 26.0f;  // a shot this near its middle hits it, at full size
+constexpr float kDrawRadius = 45.0f;    // all of it, its lights too, is this near its feet, at full size
+constexpr size_t kDrawWhole = 24;       // the most that are drawn whole at once; of the others only the lights
 inline float Size() { return float(g_rules.size) / 100.0f; }
 constexpr float kKeepsLooking = 1.2f;   // the angle is this much wider for whoever looks already
 

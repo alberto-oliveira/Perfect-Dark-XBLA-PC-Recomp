@@ -88,11 +88,17 @@ the other checkout's game crashed in the same second). It was played again to th
 
 ### Bugs
 
-1. **Many spiders slow the game down, and past about 18 some are not drawn.** Every spider is drawn with all its detail wherever it is,
-   behind the camera and across the level too: about 40 KB of the drawing buffer each. From about 10 on, the frame rate falls (three
-   copies on one PC make it look worse than it is). At 80% of the buffer our drawing leaves things out (`DrawRoomFor`), so a
-   spider can burn someone who can't see it, and other weapons' effects go missing too. In that state one of the game's own checks also fails, thousands of
-   times a second (`tw/td trap hit` in the log); which one wasn't traced. Idea: don't draw what is out of view, and draw the far ones simpler.
+1. **Many spiders slowed the game down, and past about 18 some were not drawn: fixed 2026-12-31** (branch `spider-drawing`). A spider takes
+   13 KB of the drawing buffer, but took three times that: the game runs the player's render once a frame for every player in the match, and what
+   we drew in the others' turns was never seen. That was so for the effects of nearly every custom weapon; `ShredDrawQuads` now draws in this PC's own
+   turn only. Spiders out of view are skipped, and of more than 24 in view the farthest are only lights (`kDrawWhole`). They look the same as before.
+   From about 500 KB on the game slows down badly, and one of its own checks fails thousands of times a second (`tw/td trap hit` in the log;
+   which one wasn't traced). Now it stays below that. Felicity, 8 simulants, only the Argos (median of all PCs, fullest buffer):
+
+   | Spiders in the arena | Before | After |
+   |---|---|---|
+   | 10 to 29, 2 each (the default) | about 40 to 55 fps, 819 KB (our limit) | 60 fps, 296 KB |
+   | 40 to 60, 8 each | 9 fps, 851 KB | 51 to 53 fps, 434 KB |
 2. **With packet loss, a spider can be missing on one PC.** "It has landed" can arrive before "it was launched" (2 of 240, counting
    each PC, at 1% loss) and is then thrown away: on that PC the spider hangs where it landed for 5 s and disappears, while the others keep it.
    "It wakes" before "it has landed" is lost the same way: that PC doesn't show the chase. (`PdArgosHandle`)

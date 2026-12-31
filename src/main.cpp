@@ -2570,9 +2570,12 @@ bool DrawRoomFor(const uint8_t* base, uint32_t gdl, size_t quads) {
 // ten a unit, from the first quad's first corner: all must be within 3200 units of it. `steps`: more than
 // ten a unit, for small things right before the camera (100: within 320 units). `walls` = false: seen
 // through walls and everything else. `solid`: they also hide each other, and whatever is drawn later behind them.
+// The game runs the player's render once a frame for every player in the match, not only for this PC's, and what is drawn
+// in the others' turns is never seen: it only filled the frame's buffers (three times as fast in a match of three).
 uint32_t ShredDrawQuads(PPCContext& ctx, uint8_t* base, uint32_t gdl, uint32_t config, uint32_t rgba,
                         const std::vector<ShredQuad>& quads, float steps = 10.0f, bool walls = true, bool solid = false) {
   namespace pl = pd::player;
+  if (pl::LoadU32(base, pl::kGVars + 1188) != pl::Player(base, 0)) return gdl;  // somebody else's turn
   if (quads.empty() || !DrawRoomFor(base, gdl, quads.size())) return gdl;
   const rico::Vec origin = quads[0].corner[0];
   constexpr float kFarthest = 30000.0f;  // of the world's middle (beam_render has the same check)
@@ -18760,7 +18763,22 @@ rico::Vec ArgosEye(const pd::argos::Spider& s) {
   return ArgosFoot(s)({eye.x, pd::argos::BodyHigh(s.stands) + eye.y, eye.z});
 }
 
-uint32_t ArgosDrawSpider(PPCContext& ctx, uint8_t* base, uint32_t gdl, const DartTextures& lights, uint32_t skin, rico::Vec camera, const pd::argos::Spider& s) {
+// Whether anything within `radius` of `at` can be on the screen of `player`, whose camera is at `camera`.
+bool ArgosInView(const uint8_t* base, uint32_t player, rico::Vec camera, rico::Vec at, float radius) {
+  namespace sh = pd::shredder;
+  constexpr float kWidest = 2.4f;  // the widest screen, its width over its height (21:9)
+  const rico::Vec look = sh::Unit(RicoLoadVec(base, player + pd::player::kCamLook)), up = sh::Unit(RicoLoadVec(base, player + pd::player::kCamUp));
+  const rico::Vec to = at - camera;
+  const float ahead = rico::Dot(to, look);
+  // How far half the view's height, and half its width, reach one unit ahead. (Zoomed in, less.)
+  const float high = std::tan(pd::sniper::ViewFovY(base, player) * 0.5f / 57.29578f), wide = high * kWidest;
+  // The view's edges are planes through the camera: is it further than `radius` beyond one?
+  const auto beyond = [&](float across, float edge) { return std::abs(across) - ahead * edge > radius * std::sqrt(1.0f + edge * edge); };
+  return ahead > -radius && !beyond(rico::Dot(to, up), high) && !beyond(rico::Dot(to, sh::Cross(look, up)), wide);
+}
+
+// `whole` = false: only its lights.
+uint32_t ArgosDrawSpider(PPCContext& ctx, uint8_t* base, uint32_t gdl, const DartTextures& lights, uint32_t skin, rico::Vec camera, const pd::argos::Spider& s, bool whole) {
   namespace ar = pd::argos;
   namespace sh = pd::shredder;
   const float size = ar::Size();
@@ -18791,11 +18809,11 @@ uint32_t ArgosDrawSpider(PPCContext& ctx, uint8_t* base, uint32_t gdl, const Dar
   eye.at = ArgosEye(s);
   for (const bool lower : {false, true}) ArgosPart(ar::kLidMesh, ArgosLid(eye, kOpen * s.eye, lower), metal);
   const uint32_t grey = uint32_t(std::clamp(s.light < 0.0f ? 1.0f : s.light, 0.0f, 1.0f) * 255.0f);
-  gdl = DartDraw(ctx, base, gdl, skin, grey << 24 | grey << 16 | grey << 8 | 0xFF, metal, 40.0f, true, true);
+  if (whole) gdl = DartDraw(ctx, base, gdl, skin, grey << 24 | grey << 16 | grey << 8 | 0xFF, metal, 40.0f, true, true);
   // The glass shines in the function's colour, and so does the air before it once the eye is open.
   ArgosPart(ar::kLensMesh, eye, lens);
   const uint32_t rgb = ar::kColour[s.function];
-  gdl = DartDraw(ctx, base, gdl, skin, DartColour(rgb, 1.0f), lens, 40.0f, true, true);
+  if (whole) gdl = DartDraw(ctx, base, gdl, skin, DartColour(rgb, 1.0f), lens, 40.0f, true, true);
   gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(rgb, 0.35f + 0.65f * s.eye), glow, 40.0f);
   gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(0xFFFFFF, 0.25f + 0.65f * s.eye), core, 40.0f);
   const rico::Vec before = eye({0.0f, 0.0f, 2.5f});
@@ -18988,8 +19006,9 @@ uint32_t PdArgosGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
 uint32_t PdArgosRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   namespace ar = pd::argos;
   const uint32_t player = pd::player::LoadU32(base, pd::player::kGVars + 1188);
-  if (player && player == pd::player::Player(base, 0)) ArgosPoseGun(ctx, base, player);
-  if (!player || (ar::g_spiders.empty() && ar::g_shots_lit.empty() && ar::g_sparks.empty())) return gdl;
+  if (!player || player != pd::player::Player(base, 0)) return gdl;  // (ShredDrawQuads: only this PC's own turn is seen)
+  ArgosPoseGun(ctx, base, player);
+  if ((ar::g_spiders.empty() && ar::g_shots_lit.empty() && ar::g_sparks.empty())) return gdl;
   const DartTextures lights = DartTexturesFor(base);
   if (!lights.beam) return gdl;
   const uint32_t skin = SkinTexture(base, ar::kTexSpider);
@@ -18997,11 +19016,17 @@ uint32_t PdArgosRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   ShredWantTextures(ctx, base, {lights.beam, lights.ring, lights.spark});
   ShredWantTextures(ctx, base, {skin, skin, skin});  // (it takes three)
   const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
+  std::vector<std::pair<float, const ar::Spider*>> seen;  // how far away each is that is on the screen
   for (const ar::Spider& s : ar::g_spiders) {
+    const float away = rico::Length(ArgosShown(s) - camera);
     // Just launched, it would fill the screen. (Its age stands still once it has landed.)
-    if (!ar::Landed(s) && s.age60 < 5 && rico::Length(s.at - camera) < 120.0f) continue;
-    gdl = ArgosDrawSpider(ctx, base, gdl, lights, skin, camera, s);
+    if (!ar::Landed(s) && s.age60 < 5 && away < 120.0f) continue;
+    if (ArgosInView(base, player, camera, ArgosShown(s), ar::kDrawRadius * ar::Size())) seen.emplace_back(away, &s);
   }
+  // A whole one takes 13 KB of the frame's 1 MB (DrawRoomFor), and from about 500 KB on the game slows down badly: with very
+  // many, only the nearest are whole.
+  std::sort(seen.begin(), seen.end());
+  for (size_t i = 0; i < seen.size(); ++i) gdl = ArgosDrawSpider(ctx, base, gdl, lights, skin, camera, *seen[i].second, i < ar::kDrawWhole);
   for (const ar::Spider& s : ar::g_spiders) {
     pd::player::Vec chest;
     if (s.function != ar::kWatcher || s.state < ar::kNotices || !PdGeminiChest(base, s.target, &chest)) continue;
