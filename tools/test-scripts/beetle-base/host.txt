@@ -1,0 +1,72 @@
+# Scenario "beetle-base" (the Beetle itself; src/pd_beetle.h): 2 copies, no simulants.
+#   (1) a pickup gives the gun with 2 beetles, (2) two more pickups make it 4 and 6, (3) a fourth stays on the floor.
+#   (4) one leaves, hovers, and the aim button brings it home. (5) Snapback: it leaves and comes home as the laser.
+#   (6) its function is kept while another custom weapon is in hand; put away with one out, that one comes home by itself.
+cvar pd_temp_beetle_log true
+cvar pd_mp_weapons 66,66,66,66,66,66,66,66,66,66
+pokeb 826418B0 42         # the 6 weapon slots: the Beetle (menu index 66 = 0x42)
+pokeb 826418B1 42
+pokeb 826418B2 42
+pokeb 826418B3 42
+pokeb 826418B4 42
+pokeb 826418B5 42
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4000
+signal inmatch
+waitsignal placed {clients} 60
+log beetle-base: (1) the first pickup
+tp pickup 0
+wait 2500
+crates first
+pos first
+log beetle-base: (2) two more
+tp pickup 1
+wait 1500
+tp pickup 2
+wait 1500
+log beetle-base: (3) one too many
+tp pickup 3
+wait 1500
+crates full
+tp -180 -700 165 0
+equip 0x3E
+wait 2500
+shot beetle-hand
+log beetle-base: (4) out, hover, home
+look 0 0
+trig 0 255 700
+wait 1700
+shot beetle-out
+trig 255 0 2500
+wait 3000
+shot beetle-home
+log beetle-base: (5) Snapback
+btn rb
+wait 1200
+pos snapback
+trig 0 255 900
+wait 700
+shot beetle-way
+wait 400
+shot beetle-warns
+wait 200
+shot beetle-laser
+wait 2500
+log beetle-base: (6) another gun
+give 0x4A
+equip 0x4A
+wait 2500
+equip 0x3E
+wait 2500
+pos kept
+trig 0 255 400
+wait 500
+equip 0x4A
+wait 3500
+signal done
+wait 1000
+log beetle-base: END

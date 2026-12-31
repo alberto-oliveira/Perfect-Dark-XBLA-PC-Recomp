@@ -319,6 +319,10 @@ python tools/freeplay/run.py --stress --seconds 300
   - `hijack-rules` (2 copies): a mine turned, a faulty gun, Snatch, the launch. Read its pictures and `pos` lines.
   - `hijack-handson` (3 copies): no simulants; everyone gets it, a Falcon 2, a CMP150, a Laptop Gun and mines, the
     clients stand in front of the host, and you play by hand (what to look at is at the top of its host.txt).
+- The Beetle (0x3E, `src/pd_beetle.h`; docs/plans/beetle.md), with `-ExtraArgs pd_file_override`. Its `[beetle]` log lines say
+  what each PC knows of every beetle:
+  - `beetle-base` (2 copies): the count from pickups, out, hover, home, the laser, the change of function.
+  - `beetle-ways` (1 copy): in five arenas, 150 squared ways home between random places are worked out and logged.
 - The new looks of the Demolition Bow, Swap Mine, Drone and Longshot (docs/plans/last-looks.md), with
   `-ExtraArgs pd_file_override`:
   - `looks-handson` (2 copies): no simulants; everyone gets the four, a Falcon 2 and a CMP150, the client stands in

@@ -119,12 +119,12 @@ The user wants it as with mines and grenades: carry a number, pick the weapon up
 
 | What | Number |
 |---|---|
-| Weapon | 0x3E (the Tracer Bug's, solo only). The code that compares with it: aiming sway and pickups treat it as the Shrike's 0x3D, and `sub_82172C20` ("needed for the mission", with the timed and remote mine), read here as harmless |
+| Weapon | 0x3E (the Tracer Bug's, solo only). The code that compares with it: aiming sway and pickups treat it as the Shrike's 0x3D, and the player's tick `sub_821807A0` takes weapons 0x3D-0x3F out of the inventory while no ammo is held for them [tested; hook 0x821808E0 `PdHookCustomGunStays`; the Shrike needs it too], and `sub_82172C20` ("needed for the mission", with the timed and remote mine), read here as harmless |
 | Menu index | 66; the Shrike has 66 on its own branch, so whichever is merged second moves up by one |
 | Files | 0x324-0x327 (character animation files of the first mission's scenes; the Shrike's 0x320-0x323 are of the same kind) |
 | Textures | 0xF9F (gun), 0xFA0 (beetle): free by `slot_users.py` |
 | Texts | 0x4C3C-0x4C3E (CamSpy, DrugSpy, BombSpy: solo only) |
-| Third-person model | one of 0x1A5, 0x1A6, 0x1A9, 0x1AA (solo props): to be checked with the arenas |
+| Third-person model | 0x1A6 (a "sensitive info" prop of one solo mission that is no arena of ours). 0x1A5, 0x1A9 and 0x1AA are props of arenas |
 | Message channel | 23 |
 | Rules key | "BEET" |
 | Explosion row, ammo type | none |
