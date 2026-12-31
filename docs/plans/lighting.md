@@ -175,6 +175,12 @@ Blackout's trick, generalised:
   object toward the fog colour by its own fog amount (FogCol alpha up to 1), far stronger
   than the walls' haze: a crate 8 m away turned solid. A Stage Look writes its light shade
   in place of it, and the game's black shade (dark rooms, cloaks) still comes through.
+  **Changed 2026-12-31:** that kept guns and objects bright in dark places (Felicity's
+  ducts). A dark room's shade is black only at times: it is the floor's colour times the
+  room's light, and the object fog had mixed the haze into it. Now the object fog is skipped
+  (`PdHookObjectFog`), and the light shade is laid over the game's own, fading out as that
+  gets darker (`pd::atmo::HazeOverShade`). Checked by hand on Felicity against Classic
+  (scenario `dark-handson`).
 - **Gunfire Light:** a far-only haze (start ≥ 950) counts as no visible fog, so a flash
   over a Stage Look is the turned-round light, and the haze comes back as it fades.
 - **Skipped:** a custom map, or a stage with its own fog entry (none of the table's

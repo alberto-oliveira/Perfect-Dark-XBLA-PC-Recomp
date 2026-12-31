@@ -368,6 +368,7 @@ How to read it:
 
 - env_choose_and_apply sub_820DCE20 (with fog sub_820DC718, without sub_820DCB70). Fog table 0x825C1288 (s16 stage, 44 B); Deep Sea's override entry's stage field 0x825C1364.
 - lights_set_for_room sub_821519C8 builds the N64 lights at r31 (hook point 0x82151A9C). Room brightness sub_82151418 = br_flash (room+82) + settled (room+75).
+- The objects' own fog: env_get_obj_shade_mode sub_820DD370 (prop r3, f32 out[4] r4; only called by obj_render and the chr renderer): 2 = none (exit 0x820DD380), 1 = blend by out[3], 0 = past the fog, not drawn. obj_merge_colour_fracs sub_82203A00 mixes it into the shade. The first-person gun has none. The shade itself, prop_calculate_shade_colour sub_82203548 = the floor's colour x the room's light, so a dark room's is a dark grey, not black.
 - sub_820C15C0 runs EVERY FRAME; lv_init sub_8218A528 is the once-per-stage-load place.
 
 ## Hits, blasts and single shots (2026-12-25, the Riposte)
