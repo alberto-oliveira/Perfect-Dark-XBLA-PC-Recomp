@@ -8,20 +8,20 @@ team Zqhost 0
 team Zqclient 0
 team Zqclient2 1
 wait 500
-tp -900 -20 -1000 270
+tp -150 -700 515 0
 signal placed-{copy}
 waitsignal enemy1 1 60
 auto mark enemy-stares 1
-look 90 -36
+look 180 -36
 wait 1500
-look 270 0
+look 0 0
 wait 500
 signal first-{copy}
 waitsignal enemy2 1 60
 auto mark enemy-stares 2
-look 90 -36
+look 180 -36
 wait 7000
-look 270 0
+look 0 0
 signal second-{copy}
 waitsignal three 1 60
 team off

@@ -24,6 +24,7 @@ waitplayers 2 1800
 log release-handson: the install joined; press Start once it is Ready
 waitmenu none 1800
 wait 4500
+tp -180 -700 165 0
 give 0x02                 # Falcon 2
 give 0x0A                 # CMP150
 give 0x44                 # Chronos

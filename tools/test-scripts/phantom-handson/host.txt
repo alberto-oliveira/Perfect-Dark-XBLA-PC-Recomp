@@ -34,6 +34,7 @@ wait 1000
 pick 825FA2F8                # Ready / Start
 waitmenu none 60
 wait 5000
+tp -180 -700 165 0
 give 2                       # Falcon 2
 give 0x43                    # the Phantom
 equip 0x43

@@ -1,0 +1,48 @@
+# Scenario "effects-handson" (the custom weapons' light effects: the user's check by hand): 3 copies (no
+# simulants), left in the match. Runs after lobby-host.txt; the lobby's arena (Felicity). Needs the model
+# files: start it with -ExtraArgs pd_file_override.
+# Why: each copy used to draw these effects once for EVERY player in the match, though only its own
+# player's picture is ever seen. Now it draws them once (ShredDrawQuads, src/main.cpp). Nothing should
+# look different, so what to look for is an effect that is missing, dimmer, flickering, or in the wrong place.
+# It takes 3 copies: with one player the change does nothing.
+# Who has what (a fighter carries 10 weapons at most), each with a Falcon 2 and a CMP150:
+#   host:     Demolition Bow, Shredder, Chronos, Phantom, Drone, Gemini, Charge Dart Rifle, Warden
+#   clients 1 and 2: PSG, Arclight MKII, Scorpion, Pulsar DD-4E, Hydra, Toxious N5, Argos R1, CI Rogue
+# Dying loses them. The host's eight, the PSG and the Arclight MKII lie around (Felicity has only 10 weapon
+# places). The last six don't: if client 1 dies, client 2 still has them; after that, start the test again.
+# For each weapon and function, look from the shooter's window, the target's and the bystander's:
+#   1. the lights on the gun; 2. the shot, beam or trail; 3. the hit, blast or cloud; 4. what stays there.
+
+pokeb 826418B0 2F         # weapon slots 1-6 (menu indices): Demolition Bow (47)
+pokeb 826418B1 30         # Shredder (48)
+pokeb 826418B2 31         # Chronos (49)
+pokeb 826418B3 35         # Phantom (53)
+pokeb 826418B4 36         # Drone (54)
+pokeb 826418B5 37         # Gemini (55)
+# Slots 7-10: Charge Dart Rifle, Warden, PSG, Arclight MKII
+cvar pd_mp_weapons 56,57,58,59
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4500
+signal inmatch
+tp -180 -700 165 0
+wait 500
+give 0x02                 # Falcon 2
+give 0x0A                 # CMP150
+give 0x51                 # Demolition Bow
+give 0x52                 # Shredder
+give 0x44                 # Chronos
+give 0x43                 # Phantom
+give 0x46                 # Drone
+give 0x47                 # Gemini
+give 0x48                 # Charge Dart Rifle
+give 0x49                 # Warden
+equip 0x48
+crates effects
+wait 2500
+shot effects-handson
+log effects-handson: ready, play by hand
+log effects-handson: END
