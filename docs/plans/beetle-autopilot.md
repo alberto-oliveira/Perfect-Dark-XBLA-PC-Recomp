@@ -1,17 +1,17 @@
-# The Beetle: autopilot tests
+# The Hunter ("Beetle" in the code): autopilot tests
 
-**Status:** not run yet. **Weapon:** 0x3E, menu index 66, branch `beetle`. Plan and rules: [beetle.md](beetle.md).
+**Status:** not run yet. **Weapon:** 0x3E, menu index 66. Everybody's beetle needs `src/pd_autopilot_weapons.h` and `tools/freeplay` to know the weapon first; they don't yet. Plan and rules: [beetle.md](beetle.md).
 
 ## The weapon in short
-- **Trigger held:** a beetle flies ahead and turns towards the crosshair, 200 degrees a second, but never comes nearer. Let go, it hovers. **Aim button held (Hunt):** it winds back along the way it came and lands.
-- It shoots by itself at the nearest enemy that it sees within 600 units, on its way back too (`pd_beetle_back_shoots`).
-- **Beetle Eyes (2nd function):** letting go of the trigger puts the view into the beetle, 3 s after the last view ended at the earliest (until then it hovers and hunts). The trigger then shoots lasers (1 damage, 2 a second), the aim button sends the beetle home, and the body stands still.
+- **Trigger held:** a beetle flies ahead and turns towards the crosshair, 200 degrees a second, but never comes nearer. Let go, it hovers. **Aim button held (Prowl):** it winds back along the way it came and lands.
+- It shoots by itself at the nearest enemy that it sees within 600 units, but not on its way back (`pd_beetle_back_shoots`, off).
+- **Beetle Eyes (2nd function):** letting go of the trigger puts the view into the beetle, 3 s after the last view ended at the earliest (until then it hovers and shoots by itself). The trigger then shoots lasers (1 damage, 2 a second), the aim button sends the beetle home, and the body stands still.
 - One beetle out a player. A pickup gives 2, 6 at most; none grow back. With none left, the gun is gone.
 
 ## How the autopilot should use it
 | Action | Function | Aim at | Trigger and timing | Good distance |
 |---|---|---|---|---|
-| Send and hover | Hunt | an enemy, or a doorway; turn the view by 30 to 90 degrees on the way | hold 0.5 to 3 s | 300 to 2000 |
+| Send and hover | Prowl | an enemy, or a doorway; turn the view by 30 to 90 degrees on the way | hold 0.5 to 3 s | 300 to 2000 |
 | Bring it back | either | anywhere | aim button for 1 to 3 s | any |
 | Look and shoot | Beetle Eyes | past a corner, then from the beetle at an enemy | hold 0.5 to 1.5 s, let go; hold again to shoot | 300 to 2000 |
 | Leave the view | Beetle Eyes | anywhere | aim button, function button, or another gun | any |
@@ -31,9 +31,11 @@ Awkward uses: changing function or weapon while it is out; pulling and pushing a
 ## Stress tests
 | # | Setup | Limit it pushes | What counts as wrong |
 |---|---|---|---|
-| 1 | 3 players, 8 simulants, all with the Beetle, Felicity, 10 minutes | quads a frame (about 550 for each beetle in view), 8 engine sounds, messages | crash; frames over 33 ms that come with the number of beetles |
-| 2 | The same on Villa and Spires | the way home: up to 7 ms on Spires | the same |
-| 3 | Shots a second 20, reach 3000 | streaks and sounds | crash |
+| 1 | **The user's wish, and the most important one:** a full match in which everybody has the Hunter and nothing else. 8 simulants and every player (3 copies on this PC; 4 if one more can be set up, which makes the most characters the game takes, 12). Felicity, 10 minutes, one beetle each in the air as often as possible | quads a frame (about 550 for each beetle in view), 8 engine sounds, messages of up to 12 beetles | crash; frames over 33 ms that come with the number of beetles; a beetle that is not on every PC |
+| 2 | The same on Villa and Spires | the way home: up to 7 ms on Spires, for several simulants' beetles at once | the same |
+| 3 | The same as 1, with all players in Beetle Eyes most of the time, among the simulants' beetles; cooldown 0 | the view goes in and out all the time, close to other beetles, while the bodies die | the same; a view that stays; a player who can't walk |
+| 4 | Three such matches in a row, each ending with beetles out and players in the view | what is left for the next match | a beetle, a view or a count from the last match |
+| 5 | As 1, with shots a second 20, reach 3000, shots on the way back on | streaks, sounds and hits | crash |
 
 ## What to record
 Each PC's beetles: owner, id, state (0 flies, 1 comes home, 2 looked through), place, hits. The local player's count. Log lines: `[beetle]`.

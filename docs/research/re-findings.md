@@ -390,6 +390,14 @@ How to read it:
 - Collision: the ground test sub_820E7CE8 counts everything (CDTYPE_ALL); the line test sub_820E4E88 takes CDTYPE bits in r6, and OBJS (0x01), CLOSEDDOORS (0x1000) work there as in the N64 code.
 - A dead simulant fades away from about 3 s after its death and respawns at about 5.4 s.
 
+## Aim, the view, pickups (2026-12-31, the Hunter)
+
+- 0x820F34A0 (player's input step sub_820F2988): where all ways of working out whether the player aims have met; player + 296 (s32) = aims. sub_821DBBC8(pad): 0 = aim is held, else a press turns it on or off. In the options word 0x826419C0 that is bit 0x10 of the last byte.
+- 0x821005E0 (player_tick sub_820FF678, at its call of player_move_camera_from_pos_rooms): r3 = the camera's place, r6 / r7 = the place and rooms it is found from. player + 16 (u16): 2 = the Slayer's picture, 3 = one frame of static.
+- 0x820FD6C4 (player_tick_third_person sub_820FD4A8, r11 = camera mode): mode 2, the CamSpy's, also draws one's own body.
+- 0x8221D498 (obj_test_for_pickup sub_8221D290, r28 = the weapon on the floor): jump to 0x8221DAFC = it stays there.
+- 0x821808E0 (player's tick sub_821807A0, r31 = a weapon number): 0x3D-0x3F and the grenades and mines leave the inventory when their ammo is empty; 0x82180948 = this one stays. inv_find_single_weapon sub_82105A18(weapon): the item or 0.
+
 ## Odds and ends (from the per-mod notes)
 
 - bgun_get_weapon_num is also inlined, right hand only, in sub_8217BE78, sub_8217BF08, sub_8217D148, sub_8217D528; and at 0x82180F70 (statistics only).

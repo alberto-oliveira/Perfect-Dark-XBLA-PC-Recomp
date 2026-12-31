@@ -1,7 +1,6 @@
 # Scenario "beetle-aim": 2 copies. The aim button with a beetle out and without one; `mouse 0 0` logs whether the player aims.
 # (1) held to aim: aims without a beetle, calls it back with one, and aims again once it is home. (2) the same with the
 # setting that turns aiming on and off with a press (the player's settings 0x826419C0, bit 0x10).
-cvar pd_temp_beetle_log true
 waitplayers {players} 120
 waitsignal ready {clients} 120
 wait 1000

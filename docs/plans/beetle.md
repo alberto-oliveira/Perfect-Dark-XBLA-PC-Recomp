@@ -1,6 +1,6 @@
-# The Beetle: a gun whose beetle you fly with your view
+# The Hunter ("Beetle" in the code): a gun whose beetle you fly with your view
 
-**Status:** 2026-12-31, branch `beetle`: five rounds of changes ("Round 1" to "Round 5" at the end). The model and the flight are final. The 2nd function is Beetle Eyes, which you like; the changes from rounds 4 and 5 wait for your hands-on. "Beetle" is the working name. Research: `docs/research/beetle.md`.
+**Status:** 2026-12-31, branch `beetle`: done, after five rounds of changes ("Round 1" to "Round 5" and "The end", below). The name is Hunter, in line with the Skedar's Mauler, Reaper and Slayer. "Beetle" was the working name and stays in the code, as "Hunt" does for the 1st function, now called Prowl; the older parts below still use both. Everything the user has seen is approved. Research: `docs/research/beetle.md`.
 
 ## Context
 You like steering the Scorpion's Guided Salvo with the mouse, and want that as a weapon of its own: a flying beetle that you move, and that shoots at enemies by itself. None of our weapons lets you choose where a gun hovers. The Drone picks its own place, and the Scorpion's missiles end where they land.
@@ -14,7 +14,7 @@ You like steering the Scorpion's Guided Salvo with the mouse, and want that as a
 - **Supply like mines or grenades:** you carry a number of beetles, and picking up the weapon again gives more. No ammo crates, and none grow back.
 
 ## How it plays
-| | 1st function: Hunt | 2nd function: Beetle Eyes |
+| | 1st function: Prowl | 2nd function: Beetle Eyes |
 |---|---|---|
 | Trigger held | It flies ahead and turns towards your crosshair, as a Guided Salvo | The same |
 | Trigger let go | It hovers there and shoots by itself | It hovers there, and you look through its eyes |
@@ -25,14 +25,14 @@ You like steering the Scorpion's Guided Salvo with the mouse, and want that as a
 - **Steering:** as a missile of the Scorpion's Guided Salvo. It always flies ahead and turns towards the point under your crosshair, 200 degrees a second. That point is never nearer than the beetle itself, so a near wall doesn't pull it back: it slides along walls, swings round pillars and corners, and stays on your line of sight. However far you turn, it keeps its distance; only the aim button brings it nearer.
 - **The aim button** winds it back along exactly the way it came. Let go and it hovers there. Wind it all the way and it lands on the gun; if you have moved on, it follows you home from there.
 - With no beetle out, the aim button aims as usual.
-- It shoots by itself at the nearest enemy that it can see and that is close to it, unless you look through it. It does so on its way back too; a setting turns that off.
+- It shoots by itself at the nearest enemy that it can see and that is close to it, unless you look through it. On its way back it holds its fire; a setting lets it shoot there too.
 
 **Beetle Eyes**
 1. Let go of the trigger, and your view goes into the beetle. The picture is the Slayer's, with violet lines and a sight of its own, and you see the beetle's head and jaws in front of you.
 2. The mouse looks around, in every direction. The beetle doesn't move.
 3. The trigger shoots lasers from both eyes, at the sight. The first thing in their way stops them.
 4. Your body stands still where it was, and can be hurt. You can see it from the beetle.
-5. **Out again:** the aim button sends the beetle home. The function button (back to Hunt) leaves it hovering, and it shoots by itself again. Another gun in hand, your death or the beetle's end it too. You then look where you looked before.
+5. **Out again:** the aim button sends the beetle home. The function button (back to Prowl) leaves it hovering, and it shoots by itself again. Another gun in hand, your death or the beetle's end it too. You then look where you looked before.
 6. **Cooldown:** the next view has to wait 3 s after the last one ended, with a new beetle too. A beetle that hovers before that shoots by itself, and a ring closes in on your crosshair. When it has closed, the view goes in.
 
 **Rules**
@@ -59,7 +59,7 @@ You like steering the Scorpion's Guided Salvo with the mouse, and want that as a
 | Shots that hit | 75% | Beetles in a pickup | 2 |
 | It shoots within | 600 units | Most you can carry | 6 |
 | Hits to destroy it | 3 | Eyes: cooldown | 3 s |
-| Shoots on the way back | on | | |
+| Shoots on the way back | off | | |
 
 ## The skeleton and the placeholder
 **The Mauler's body** on the DY357's rules, as in our last guns. It is Skedar, held in one hand, and none of our weapons use it. Three of its joints are free for our code to move. The Mauler's own model is the placeholder in the hand; the flying beetle starts as a plain box.
@@ -76,8 +76,8 @@ You like steering the Scorpion's Guided Salvo with the mouse, and want that as a
 ## How it works
 | Who decides | What |
 |---|---|
-| The owner's PC (the host for simulants) | Flies the beetle, so steering has no delay. Picks targets, works out the way home, decides the laser's hits, counts the beetle's health |
-| Every PC | Draws it, gliding between the places it is sent 10 times a second. Runs the laser along the path, which is sent once |
+| The owner's PC (the host for simulants) | Flies the beetle, so steering has no delay. Picks targets, works out the way home, decides the lasers' hits, counts the beetle's health |
+| Every PC | Draws it, gliding between the places it is sent 10 times a second. Draws its shots and its lasers |
 | The PC of whoever is hit | Deals the damage |
 
 | For | Reused code (`src/main.cpp` unless named) |
@@ -162,7 +162,7 @@ Scripted runs, muted, which I start and close myself: `"tools\Build and Test.bat
 **Left for the autopilot:** `docs/plans/beetle-autopilot.md`, written while building.
 
 ## How it was built (2026-12-31)
-**Every rule has its script** (`tools/test-scripts/beetle-*`), and all pass, on every PC of the match.
+**Every rule has its script** (`beetle-*`: `beetle-aim` and `beetle-handson` in `tools/test-scripts/`, the others in `tools/debug-bank/beetle-scenarios/`), and all pass, on every PC of the match.
 
 | Changed from the plan | Why |
 |---|---|
@@ -224,3 +224,15 @@ Scripted runs, muted, which I start and close myself: `"tools\Build and Test.bat
 |---|---|
 | The cooldown is meant for using Beetle Eyes again, so that it can't be spammed | 3 s from the end of a view to the next (F8: "Eyes: cooldown"), however the view ended. A ring that closes in on the crosshair shows it. The 0.6 s wait of round 4 is gone: the first view goes in at once |
 | An option for the beetle's shots on its way back (aim button) | "Shoots on the way back" in F8, a setting of the host. On, as it was. Off, it also holds its fire when another gun in hand calls it home. Let go of the aim button and it hovers and shoots again |
+
+## The end (2026-12-31)
+| You said | What was done |
+|---|---|
+| The cooldown, the rate of fire, the jaws, the lasers from the eyes and the sounds are good | Final |
+| No shooting on the way back by default | "Shoots on the way back" is off. On, it is as before |
+| The name: Hunter, in line with the other Skedar weapons | Its 1st function was "Hunt", so that is now "Prowl" |
+| The stress test: full matches, simulants and players all with beetles | First in the list of `beetle-autopilot.md` |
+
+**After the cleanup** (debug code out, `dev` merged in): `beetle-aim`, `beetle-handson`, and `beetle-eyes`, `beetle-base`, `beetle-sims` without their debug lines, read from pictures. The full set ran just before it, on the same `dev`.
+
+**Never tested:** long matches, lag and lost messages (the autopilot's part), a fourth player, a match in teams with Prowl's own shots, Beetle Eyes in arenas other than Felicity.

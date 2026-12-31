@@ -414,7 +414,7 @@ gun tex_0F98.hdr
 gun tex_0F99.bin
 gun tex_0F99.hdr
 
-# The Beetle: made from scratch, the gun and the flying beetle (make_beetle.py)
+# The Hunter ("Beetle" in the code): made from scratch, the gun and the flying beetle (make_beetle.py)
 gun file_0324.bin
 gun file_0325.bin
 gun file_0326.bin

@@ -1,4 +1,4 @@
-# Scenario "beetle-handson" (the Beetle: the user's check by hand): 3 copies, no simulants, left in the match.
+# Scenario "beetle-handson" (the Hunter: the user's check by hand): 3 copies, no simulants, left in the match.
 # Start it with -ExtraArgs pd_file_override. Felicity, no Shields. Every custom weapon that lies around is this one, with
 # the Falcon 2 and the CMP150; everyone starts with all three. One person alone can play the host against the other two.
 # What to look at:
@@ -8,9 +8,9 @@
 #   4. Beetle Eyes, the 2nd function: hold the trigger, fly it round a corner, let go. Look around, shoot (trigger), send it home
 #      (aim button), or change the function: the view comes back and it stays there, shooting by itself.
 #   5. The same view from outside: does one notice the beetle that looks at them, and the body that stands still?
-#   6. The numbers in F8 (Beetle): "Shots a second", "Eyes: laser damage", "Eyes: lasers a second", "Eyes: cooldown",
+#   6. The numbers in F8 (Hunter): "Shots a second", "Eyes: laser damage", "Eyes: lasers a second", "Eyes: cooldown",
 #      "Shoots on the way back" (on or off), "Eyes: lines in the view".
-#   7. The sounds, and the name.
+#   7. The sounds.
 pick 825FA258             # Game Settings
 waitmenu 825F9FA4
 pick 58B9                 # Advanced Setup
@@ -22,7 +22,7 @@ waitmenu 825FAF74
 pick 58BD                 # Finished Setup
 waitmenu 825FA134
 cvar pd_mp_weapons 66,66,66,66,66,66,66,66,66,66
-pokeb 826418B0 01         # the 6 weapon slots: Falcon 2 (menu index 1), CMP150 (9), the Beetle (66 = 0x42)
+pokeb 826418B0 01         # the 6 weapon slots: Falcon 2 (menu index 1), CMP150 (9), the Hunter (66 = 0x42)
 pokeb 826418B1 42
 pokeb 826418B2 42
 pokeb 826418B3 09
@@ -39,7 +39,7 @@ tp -180 -700 165 0
 wait 500
 give 0x02                 # Falcon 2
 give 0x0A                 # CMP150
-give 0x3E                 # the Beetle
+give 0x3E                 # the Hunter
 equip 0x3E
 log beetle-handson: host ready, play by hand
 wait 2500
