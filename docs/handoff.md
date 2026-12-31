@@ -213,7 +213,7 @@ All merged into `dev`. "Bank" = its debug code is in `tools/debug-bank/`.
 | Custom maps (#16, #18, #19) | Atrium, Spires; Python map scripts, Blender mockups | `pd_custom_maps.h`, `pd_map_mechanics.h`; `tools/maps/README.md`, `BLENDER.md` |
 | Simulant behaviours (#21), inventory crash (#27), 8 simulants (#32) | retaliate, sidestep, retreat, lose track... | `pd_sims.h`, `pd_waypoints.h`; `docs/research/simulants.md` |
 | Keep gun function (#25), aim sensitivity (#28) | small comforts | plans |
-| Ragdolls (#30) | cosmetic, each PC its own | `pd_ragdoll.h`; plan "Findings" |
+| Ragdolls (#30, reworked in the `ragdoll-rework` PR) | cosmetic, each PC its own; rigid bodies with joint limits | `pd_ragdoll_physics.h`, `pd_ragdoll.h`; `docs/plans/ragdoll-rework.md`; `tools/ragdoll-lab/` runs it without the game |
 | Mod menu (#31), `mod_settings.toml` (#41) | F8 panel; settings file replaced by each release | `pd_mod_menu.h`, `pd_weapon_settings.h` |
 | Character customization (#33), faces and outfits (#34), voice fix (#38) | any head on any body, simulant profiles and roster, photo faces, new outfits | `pd_characters.h`, `pd_sim_profiles.h`, `pd_sim_roster.h`, `pd_perfect_heads.h`, `pd_outfits.h`; `tools/faces`, `tools/outfits` |
 | Atmospheres (#36), lighting (#40) | Dusk/Night/Blackout/Fog; stage looks, ambient occlusion, shadow lift, baked maps | `pd_atmosphere.h`, `pd_lighting.h`; `docs/research/lighting.md` |

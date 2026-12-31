@@ -179,10 +179,11 @@ inline int PlayerByName(const uint8_t* base, const std::string& name) {
 // kBots: log every simulant (pd_chr.h). face/tp near also take a simulant, written
 // bot0..bot7: its number is then kBotTarget + n.
 // kSims: log every simulant's behaviour state (pd_sims.h).
+// kHurt (TEMP_RAGDOLL): leaves simulant `number` one hit from death, so a scripted shot kills it.
 // kMouse: move the mouse by (a, b) counts, as the mouse driver reports it (aim sensitivity tests).
 // kCrates: log the ammo crates. kAmmo: `a` spare rounds of ammo type `number`.
 // kTeam: fighter `number` is in team `a` (0-7) and it is a team game; `a` below 0: no team game any more.
-enum class Action { kNone, kGive, kEquip, kLook, kFace, kTeleport, kTeleportNear, kPos, kBots, kSims, kMouse,
+enum class Action { kNone, kGive, kEquip, kLook, kFace, kTeleport, kTeleportNear, kPos, kBots, kSims, kMouse, kHurt,
                     kCrates, kAmmo, kTeam };
 constexpr int kBotTarget = 100;
 

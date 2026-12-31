@@ -1,14 +1,18 @@
-# Scenario "ragdoll-handson" (ragdoll mod: the user's check by hand): 2 copies + 4
-# MeatSims (they hardly fight back), left in the match. Runs after lobby-host.txt.
-# Weapons: the 6 slots and slots 7-16 hold only the Falcon 2, Shotgun, Grenade and Rocket
-# Launcher (table indices 1, 18, 28, 23); both players also get the Shotgun and the
-# Rocket Launcher.
+# Scenario "ragdoll-handson" (ragdolls: the user's check by hand): 2 copies + a MeatSim and an EasySim,
+# left in the match. Runs after lobby-host.txt.
+#   -Vars stage=0x43   (Felicity, closed; 0x20 = G5 Building, heights; 0x2C = Villa, open)
+# Weapons: the slots and slots 7-16 hold the Falcon 2, CMP150, Shotgun, Dragon, Grenade and Rocket
+# Launcher (table indices 1, 9, 18, 14, 28, 23); both players also get all six.
 
-cvar pd_mp_weapons 1,18,28,23,18,23,1,18,28,23
+cvar pd_mp_weapons 1,9,18,14,28,23,1,9,18,14
 
 pick 825FA258             # Game Settings
 waitmenu 825F9FA4
 pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 {stage}
 waitmenu 825FAF74
 pick 5019                 # Simulants
 waitmenu 825DE27C
@@ -18,15 +22,7 @@ choose 825DE11C 0         # MeatSim
 waitmenu 825DE27C
 pick 5054                 # Add Simulant
 waitmenu 5065
-choose 825DE11C 0         # MeatSim
-waitmenu 825DE27C
-pick 5054                 # Add Simulant
-waitmenu 5065
-choose 825DE11C 0         # MeatSim
-waitmenu 825DE27C
-pick 5054                 # Add Simulant
-waitmenu 5065
-choose 825DE11C 0         # MeatSim
+choose 825DE11C 1         # EasySim
 waitmenu 825DE27C
 btn b
 waitmenu 825FAF74
@@ -34,11 +30,13 @@ pick 58BD                 # Finished Setup
 waitmenu 825FA134
 
 pokeb 826418B0 01        # Falcon 2
-pokeb 826418B1 12        # Shotgun
-pokeb 826418B2 1C        # Grenade
-pokeb 826418B3 17        # Rocket Launcher
-pokeb 826418B4 12        # Shotgun
+pokeb 826418B1 09        # CMP150
+pokeb 826418B2 12        # Shotgun
+pokeb 826418B3 0E        # Dragon
+pokeb 826418B4 1C        # Grenade
 pokeb 826418B5 17        # Rocket Launcher
+pokeb 826418AA 13        # Time limit: 20 minutes
+pokeb 826418AB 64        # no score limit
 signal slots
 
 waitplayers {players} 120
@@ -47,8 +45,11 @@ wait 1000
 pick 825FA2F8             # Ready / Start
 waitmenu none 60
 wait 3000
-tp -180 -700 165 0
+give 2
+give 10
+give 15
+give 29
+give 24
 give 19                   # Shotgun
-give 24                   # Rocket Launcher
 equip 19
 log ragdoll-handson: host ready, play by hand

@@ -6688,6 +6688,10 @@ class PerfectDarkApp : public rex::ReXApp {
       request.action = pd::player::Action::kLook;
       request.a = num(0);
       request.b = num(1);
+    } else if (c.verb == "hurt") {  // hurt botN [here] (TEMP_RAGDOLL, host): botN dies at the next hit
+      request.action = pd::player::Action::kHurt;
+      request.number = std::atoi(arg(0).c_str() + (arg(0).rfind("bot", 0) == 0 ? 3 : 0));
+      request.tag = arg(1);  // "here": also move it to this player's spot
     } else if (c.verb == "mouse") {  // mouse <dx> <dy>: mouse movement in counts (right, down)
       request.action = pd::player::Action::kMouse;
       request.a = num(0);

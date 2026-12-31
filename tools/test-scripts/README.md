@@ -362,9 +362,12 @@ python tools/freeplay/run.py --stress --seconds 300
     `invfull`, used the removed test switches; it is in
     `tools/debug-bank/simulant-inventory-fix-scenarios/`.
 - Ragdolls (`src/pd_ragdoll.h`):
-  - `ragdoll-handson` (2 copies + 4 MeatSims): every weapon slot holds the Falcon 2, Shotgun,
-    Grenade or Rocket Launcher; both players get the Shotgun and the Rocket Launcher, then
-    play by hand. The development scenarios (`ragdoll-probe`, `-statue`, `-fall`, `-deaths`,
+  - `ragdoll-handson` (2 copies + a MeatSim and an EasySim, `-Vars stage=0x43`, `0x20` or `0x2C`): pistol,
+    automatics, Shotgun, Grenade and Rocket Launcher in the slots and in both players' hands, then
+    play by hand.
+  - `ragdoll-auto` (2 copies on autopilot + 4 simulants, `-Vars stage=0x43,ragdoll=true`): they fight on by
+    themselves, for the logs and for `tools/ragdoll-lab/film.py`.
+  - The first ragdoll's development scenarios (`ragdoll-probe`, `-statue`, `-fall`, `-deaths`,
     `-walls`, `-stress`) used the removed test verbs `hurt` and `giveup`; they are in
     `tools/debug-bank/ragdoll-scenarios/`.
 - 8 simulants online (`PdHookKeepEightSims`, perfect_dark_hooks.cpp):
