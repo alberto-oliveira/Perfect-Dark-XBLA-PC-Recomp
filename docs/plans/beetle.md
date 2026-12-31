@@ -1,6 +1,6 @@
 # The Beetle: a gun whose beetle you fly with your view
 
-**Status:** 2026-12-31, branch `beetle`: two hands-ons done ("Round 1" and "Round 2" at the end). The model is final. Open: a new idea for Snapback. "Beetle" is the working name. Research: `docs/research/beetle.md`.
+**Status:** 2026-12-31, branch `beetle`: three hands-ons done ("Round 1" to "Round 3" at the end). The model and the flight are final. Open: which new 2nd function replaces Snapback. "Beetle" is the working name. Research: `docs/research/beetle.md`.
 
 ## Context
 You like steering the Scorpion's Guided Salvo with the mouse, and want that as a weapon of its own: a flying beetle that you move, and that shoots at enemies by itself. None of our weapons lets you choose where a gun hovers. The Drone picks its own place, and the Scorpion's missiles end where they land.
@@ -192,3 +192,11 @@ Scripted runs, muted, which I start and close myself: `"tools\Build and Test.bat
 | The model is perfect | Version 2 is final |
 | The movement feels off, not like the Scorpion's missiles | The grid is gone. The beetle uses the Guided Salvo's steering: the same turning speed, always flying, towards the point under the crosshair. One difference: that point is never nearer than the beetle |
 | Snapback doesn't feel good and needs a new idea | Not changed yet |
+
+## Round 3 (2026-12-31)
+| You said | What was done |
+|---|---|
+| The flight is perfect | Settled: Guided Salvo steering, 900 / 1100 units a second, 200 degrees a second |
+| 2nd function, idea 1: it attaches to the nearest player, and explodes in lasers (no flames) when another enemy comes near, hurting both | To be chosen |
+| 2nd function, idea 2: you see through its eyes, turn without moving, and shoot lasers | To be chosen |
+| Dark places hardly darken the guns any more | Not the Beetle: "Stage looks" was on (Enhanced) on the main clone's host. A bug of that option, in `TODO.md` |
