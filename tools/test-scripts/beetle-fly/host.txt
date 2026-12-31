@@ -1,6 +1,8 @@
-# Scenario "beetle-fly" (src/main.cpp BeetleFly): 3 copies, Felicity's main corridor. The `[beetle] ... at` lines of all three
-# logs must agree. (1) out, a turn of the view while it flies, hover. (2) behind a corner: the owner stands somewhere else
-# and pulls: it finds its way round. (3) a closed door stops it. (4) a tap.
+# Scenario "beetle-fly" (src/main.cpp BeetleFly): 3 copies, Felicity's main corridor (z 165 to 1654; another one leaves it to +x at
+# z 1099). The `[beetle] ... at` lines of all three logs must agree. (1) the view turned by 30 degrees while it flies: it
+# passes two niches (z 629 and 1036) and turns into the side corridor. (1b) turned only when it stands at the end wall. (2) the aim button winds it back round the corner; let go, it hovers; again, it lands.
+# (3) its owner has gone elsewhere: from where it left it follows them home. (4) a closed door stops it. (5) a tap; up and down.
+# (6) off the grid: it follows the view smoothly.
 cvar pd_temp_beetle_log true
 waitplayers {players} 120
 waitsignal ready {clients} 120
@@ -14,24 +16,37 @@ tp -180 -700 165 0
 give 0x3E
 equip 0x3E
 wait 2500
-log beetle-fly: (1) out, along a turning view
+log beetle-fly: (1) into the side corridor
 look 0 0
-trig 0 255 1500
+trig 0 255 2200
 wait 500
-look 8 -3
-wait 300
-look -4 4
-wait 300
+look 330 0
+wait 2200
+shot fly-round
+log beetle-fly: (2) back round the corner
+trig 255 0 500
+wait 1200
+shot fly-back
+trig 255 0 2500
+wait 2600
+log beetle-fly: (1b) from the end wall
 look 0 0
-wait 900
-shot fly-out
-log beetle-fly: (2) round the corner
+trig 0 255 3000
+wait 2200
+look 330 0
+wait 1300
+shot fly-end-wall
+trig 255 0 3500
+wait 3600
+log beetle-fly: (3) back to an owner who has gone on
+look 0 0
+trig 0 255 900
+wait 1300
 tp 300 -700 400 0
 wait 400
 trig 255 0 5000
 wait 5400
-shot fly-round
-log beetle-fly: (3) a door
+log beetle-fly: (4) a door
 tp 200 -700 115 90
 wait 700
 trig 0 255 1000
@@ -39,12 +54,34 @@ wait 1300
 shot fly-door
 trig 255 0 1500
 wait 1800
-log beetle-fly: (4) a tap
+log beetle-fly: (5) a tap, then up and down
+tp -180 -700 165 0
+wait 500
 trig 0 255 60
 wait 900
-shot fly-tap
+look 0 45
+trig 0 255 700
+wait 1000
+look 0 -45
+trig 0 255 500
+wait 900
+look 0 0
 trig 255 0 1200
 wait 1500
+log beetle-fly: (6) off the grid
+cvar pd_beetle_grid false
+wait 500
+look 0 0
+trig 0 255 2000
+wait 900
+look 330 0
+wait 400
+look 285 0
+wait 1100
+shot fly-free
+trig 255 0 2500
+wait 2800
+cvar pd_beetle_grid true
 signal done
 wait 500
 log beetle-fly: END

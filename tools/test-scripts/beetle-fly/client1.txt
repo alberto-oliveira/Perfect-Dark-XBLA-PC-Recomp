@@ -8,7 +8,7 @@ waitsignal inmatch 1 90
 tp -250 -700 450 0
 signal placed-{copy}
 cvar pd_temp_beetle_look beetle@Zqhost
-wait 3000
+wait 1600
 shot fly-seen1-a
 wait 900
 shot fly-seen1-b

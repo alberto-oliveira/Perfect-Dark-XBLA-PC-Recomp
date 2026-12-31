@@ -1,6 +1,8 @@
-# Scenario "beetle-laser": 3 copies. The beetle hangs round the corner at the corridor's far end, the owner calls it from the
-# other end. (1) both clients stand on the way (z 650 and 850): each is hurt once. (2) through a door: client 1 behind it. (3) client 1 is a
-# teammate: only client 2 is hurt, by shots and laser. (4) client 2 raises a Warden's barrier towards it: nothing gets through.
+# Scenario "beetle-laser": 3 copies. The beetle flies up the corridor past both clients (z 650 and 850) and into the side corridor
+# at z 1099; the laser runs back along that way. (1) with the function on Snapback: letting go calls it; each client is hurt
+# once. (1b) from Hunt, by a tap, with the way shown before. (2) its owner has gone round a wall: the laser still ends where the
+# beetle left, and client 1 behind a wall is not hurt. (3) client 1 is a teammate: only client 2 is hurt, by shots and laser.
+# (4) client 2 raises a Warden's barrier towards it: nothing gets through.
 cvar pd_temp_beetle_log true
 waitplayers {players} 120
 waitsignal ready {clients} 120
@@ -12,24 +14,33 @@ signal inmatch
 waitsignal placed {clients} 60
 give 0x3E
 equip 0x3E
-tp -180 -700 1099 270
+tp -180 -700 240 0
 wait 2500
 btn rb
 wait 1200
-log beetle-laser: (1) round the corner
-look 270 0
-trig 0 255 1000           # let go: it comes home at once, a straight line
-wait 2500
+log beetle-laser: (1) let go
+look 0 0
+trig 0 255 1700
+wait 500
+look 330 0
+wait 3000
 log beetle-laser: (1b) a tap calls it
 btn rb                    # Hunt: it hovers
 wait 1000
-look 270 0
-trig 0 255 1000
-wait 1200
-tp -180 -700 240 0
+look 0 0
+trig 0 255 1700
+wait 500
+look 330 0
+wait 1700
+look 0 0
 btn rb
-wait 1300
+wait 1000
 shot laser-way
+look 25 -10
+wait 200
+shot laser-way-turned
+look 0 0
+wait 200
 trig 0 255 60
 wait 250
 shot laser-warns
@@ -41,51 +52,38 @@ wait 110
 shot laser-fades
 wait 1500
 shot laser-after
-log beetle-laser: (2) a door
+log beetle-laser: (2) the owner has gone on
 signal door
 waitsignal behind 1 30
 btn rb
 wait 1000
+look 0 0
+trig 0 255 1200
+wait 1600
 tp 300 -700 700 180
-wait 300
-trig 0 255 1000
-wait 1200
-tp -180 -700 165 270
 btn rb
 wait 1200
-shot laser-door
+shot laser-gone
 trig 0 255 60
 wait 2000
+tp -180 -700 240 0
 log beetle-laser: (3) a teammate
 signal teams
 team Zqhost 0
 team Zqclient 0
 team Zqclient2 1
 waitsignal teamed 2 30
-btn rb
-tp -180 -700 1099 270
-wait 1200
-trig 0 255 1000
-wait 1200
-tp -180 -700 240 0
-btn rb
-wait 1200
-trig 0 255 60
-wait 2000
+wait 800
+look 0 0
+trig 0 255 1200           # (Snapback: letting go calls it)
+wait 3200
 log beetle-laser: (4) the Warden
 signal warden
 team off
 waitsignal wall 1 30
-btn rb
-tp -180 -700 1099 270
-wait 1200
-trig 0 255 1000
-wait 1200
-tp -180 -700 240 0
-btn rb
-wait 1200
-trig 0 255 60
-wait 2000
+look 0 0
+trig 0 255 1200
+wait 3200
 signal done
 wait 500
 log beetle-laser: END

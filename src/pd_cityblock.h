@@ -1,5 +1,6 @@
 // Perfect Dark XBLA PC Recomp - a way through the arena in "city blocks": straight pieces along the world's axes (x, y, z)
-// with right-angled corners, as a taxi drives through a town. Made for the Beetle's laser (pd_beetle.h).
+// with right-angled corners, as a taxi drives through a town. Made for the Beetle (pd_beetle.h), which comes home like that.
+// Also Trail, at the end: the way that something has flown, kept as the corners of a line, to go back along.
 //
 // The arenas have a net of points that the simulants walk along (pd_autopilot.h, Graph). Its shortest way from one place to
 // another is a zigzag of slanted steps. Square() turns that list of stops into right angles:
@@ -135,6 +136,83 @@ inline Way Blind(Vec a, Vec b) {
   Turn(a, b, [](Vec, Vec) { return true; }, &last, &way.points);
   Tidy(&way.points);
   return way;
+}
+
+// The way something has flown: the corners of a line from where it started to where it is.
+struct Trail {
+  std::vector<Vec> corners;  // the first is the start; where it is now is not one of them
+  std::vector<Vec> since;    // where it has been since the last corner, every few units
+
+  bool Empty() const { return corners.empty(); }
+  void Start(Vec at) { corners = {at}, since.clear(); }
+  // It turns here.
+  void Turn(Vec at) {
+    if (corners.empty() || ricochet::Length(at - corners.back()) > 1.0f) corners.push_back(at);
+    since.clear();
+  }
+  // It has come to `at`. A corner is made where the way has bent by more than kBend.
+  void Go(Vec at) {
+    constexpr float kEvery = 15.0f, kBend = 12.0f, kSame = 14.0f;
+    if (corners.empty()) return Start(at);
+    // Back along the piece before: that piece gets shorter again, instead of a second one on top of it.
+    while (corners.size() >= 2 && ricochet::Length(at - corners.back()) > 1.0f) {
+      const Vec from = corners[corners.size() - 2], way = corners.back() - from;
+      const float length = ricochet::Length(way), along = length > 0.0f ? ricochet::Dot(at - from, way) / length : 0.0f;
+      if (along < 0.0f || along > length - 1.0f || ricochet::Length(from + way * (along / std::max(length, 1.0f)) - at) > kSame) break;
+      corners.pop_back();
+      since.clear();
+    }
+    if (since.empty() || ricochet::Length(at - since.back()) >= kEvery) since.push_back(at);
+    const Vec from = corners.back(), way = at - from;
+    const float length2 = ricochet::Dot(way, way);
+    size_t bend = 0;
+    float most = kBend;
+    for (size_t i = 0; i < since.size(); ++i) {
+      const float t = length2 > 0.0f ? std::clamp(ricochet::Dot(since[i] - from, way) / length2, 0.0f, 1.0f) : 0.0f;
+      const float off = ricochet::Length(from + way * t - since[i]);
+      if (off > most) most = off, bend = i + 1;
+    }
+    if (!bend) return;
+    corners.push_back(since[bend - 1]);
+    since.erase(since.begin(), since.begin() + long(bend));
+  }
+  // The whole line, from the start to `at`.
+  std::vector<Vec> Points(Vec at) const {
+    std::vector<Vec> out = corners;
+    out.push_back(at);
+    Tidy(&out);
+    return out;
+  }
+  float Length(Vec at) const { return corners.empty() ? 0.0f : cityblock::Length(corners) + ricochet::Length(at - corners.back()); }
+  // Winds it back by so many units from `at`: where it is then. At the start it is empty but for that.
+  Vec Back(Vec at, float units) {
+    since.clear();
+    while (!corners.empty()) {
+      const Vec way = corners.back() - at;
+      const float length = ricochet::Length(way);
+      if (length > units) return at + way * (units / length);
+      units -= length;
+      at = corners.back();
+      if (corners.size() == 1) break;
+      corners.pop_back();
+    }
+    return at;
+  }
+};
+
+// At most `most` corners: the ones that matter least go.
+inline void Thin(std::vector<Vec>* points, size_t most) {
+  while (points->size() > std::max<size_t>(most, 2)) {
+    size_t least = 1;
+    float least_off = 1.0e18f;
+    for (size_t i = 1; i + 1 < points->size(); ++i) {
+      const Vec from = (*points)[i - 1], way = (*points)[i + 1] - from, to = (*points)[i] - from;
+      const float length2 = ricochet::Dot(way, way), t = length2 > 0.0f ? std::clamp(ricochet::Dot(to, way) / length2, 0.0f, 1.0f) : 0.0f;
+      const float off = ricochet::Length(way * t - to);
+      if (off < least_off) least_off = off, least = i;
+    }
+    points->erase(points->begin() + long(least));
+  }
 }
 
 }  // namespace pd::cityblock
