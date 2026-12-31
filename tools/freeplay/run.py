@@ -138,7 +138,8 @@ def play(chain, folder, args):
 def newest_logs(began):
     logs = []
     for f in FOLDERS:
-        new = [p for p in (f / "logs").glob("perfect_dark_*.log") if p.stat().st_ctime >= began - 1]
+        # (Not the parts of a very long log, perfect_dark_12.3.log: they are renamed while we look.)
+        new = [p for p in (f / "logs").glob("perfect_dark_*.log") if p.stem.count(".") == 0 and p.stat().st_ctime >= began - 1]
         logs.append(max(new, key=lambda p: p.stat().st_ctime, default=None))
     return logs
 

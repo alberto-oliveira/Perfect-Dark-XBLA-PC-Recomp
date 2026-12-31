@@ -284,5 +284,5 @@ Full health is 8. All are `[host]` settings, `pd_argos_*`.
 
 2 spiders a player, 2 hits each, 80% of the model's size. Clip 1, carries 6, a pickup gives 2.
 
-**Never tested:** teammates (checked in the code only), long matches and players leaving in the middle of a chase
-(`argos-autopilot.md`), the metal in every arena's light.
+**Tested later by the autopilot** (teammates, long matches, players leaving, stress): [argos-autopilot.md](argos-autopilot.md).
+**Never tested:** the metal in every arena's light.

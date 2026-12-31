@@ -14,6 +14,13 @@ The details stay in the linked docs; this file only says what is left. Claude do
 
 - [ ] Every message of the game that arrives twice is probably handled twice, hits too. Seen for thrown weapons (fixed: `src/pd_throws.h`), with 5-15% loss; shots that make a projectile too (fixed there as well). Hits were not looked into
 - [ ] Swap Mine: a simulant can fall under the level after a teleport (very rare). A safety net is in, but has not met the case yet: look for `fell out of the level` in the host's log. `docs/research/free-play-findings.md`, 14
+- [ ] **A player's height can run away** until it isn't a number: others can't see or hit them, and on their own PC they die over and over. Seen three times on 2026-12-30, never before; cause unknown. `docs/research/free-play-findings.md`, 15
+- [ ] Argos R1: every spider is always drawn in full: slower from about 10 spiders on, and past about 18 some aren't drawn but still attack. `docs/plans/argos-autopilot.md`, bug 1
+- [ ] Argos R1: with packet loss, a spider can be missing on one PC, or its chase not shown there. Same file, bug 2
+- [ ] Argos R1: a few spiders fall through the floor and are lost (about 1 in 200). Same file, bug 3
+- [ ] Argos R1: a Watcher whose lift or door leaves hangs in the air while someone looks at it. Same file, bug 4
+- [ ] Phantom: whoever was the ghost when a match ended shows as one for a second in the next. `docs/research/free-play-findings.md`, 16
+- [ ] Swap Mine: one of a simulant's mines was missing on a joined PC for 70 s, without lag (seen once). Same file, 17
 - [ ] Arclight MKII: simulants can get through a beam. Cause and what to try: `docs/plans/thunder-fence.md`, "Open bug"
 - [ ] Demolition Bow: with packet loss, one PC can miss a bolt that hasn't gone off yet (17 against 16 for 13.7 s in one free play match on Grid with 1% loss, 2026-12-29). Not looked into
 - [ ] Pulsar DD-4E and Shredder: the game gives the top of a crate as the way ANY side of it faces, so what bounces off a crate's side should climb it. Seen with glass, where it is fixed; not looked at with crates
@@ -54,14 +61,9 @@ The notes of these weapons say that teammates were never tried. By script, 3 cop
 - [ ] Scorpion: a teammate in its cone isn't locked on
 - [ ] Pulsar DD-4E: Proximity orbs don't go off for the shooter's teammates
 - [ ] Toxious N5: a teammate's gas neither poisons nor burns
-- [ ] Argos R1: a teammate doesn't wake a spider and isn't poisoned, but is hurt by the blast
 - [ ] CI Rogue: a teammate's devices and gun can't be turned or snatched, and a launched gun doesn't shoot them
 
 ### Single weapons
-
-**Argos R1**
-- [ ] Its autopilot and stress tests: `docs/plans/argos-autopilot.md`
-- [ ] Hunters seldom reach a simulant (1 to 2 blasts in 90 s with two of them): is that enough in a real match?
 
 **Toxious N5**
 - [ ] The Drone's shots light the gas (in the code; it didn't fire in the test)

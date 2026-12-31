@@ -226,6 +226,27 @@ under 60 means "heavier than the others", not what a player would see.
 - **Change:** for half a second after a move, a simulant that is far under the level is put back where it was
   (`PdSwapFallenTick`). It has not met the case yet.
 
+### 15. A player's height runs away (seen, cause unknown)
+
+- **What happens:** the height at which a PC has a player grows about threefold every frame, until it isn't a number any more. Nobody
+  can see or hit them there, and on their own PC they fall and die over and over.
+- **Seen three times on 2026-12-30**, in two sessions, and in none of the 74 chains recorded before:
+  - 20261230-213831, chain-01, match 2 (Complex, 60 fps), 21:44:04: the host has Zqclient at 228, 2519, 2 x 10^11... while they walk, for 99 s.
+    Client 2 had the same for 4 s.
+  - 20261230-213301, chain-01 (Felicity, 9 fps), 21:36:45: Zqclient on their own PC, from the frame in which they died, for 83 s and through
+    several lives. Client 2 had it for themselves for 1 s.
+- **Not known:** whether the Argos has a part in it (everybody had one), or something else merged since 2026-12-29.
+- `analyze.py` skipped such lines without a word; it now reports them as `height runs away`.
+
+### 16. Phantom: the last match's ghost shows for a second (seen)
+
+- Whoever is the ghost when a match ends is shown as the ghost on the other PCs during the first second of the next one. Seen in both
+  cases where it could happen (20261230-201143, match 3; 20261230-201718, match 2).
+
+### 17. Swap Mine: a simulant's mine is missing on a joined PC (seen)
+
+- 20261230-201143, match 1, G5 Building, no lag: 2 mines on two PCs, 1 on client 2, for 70 s. The limit removed one there that the others kept.
+
 ### Not counted as bugs
 
 - Simulants stood still for a while at two spots on Felicity, in several matches: (-712, -382, -326) and (-394, -660, 448).

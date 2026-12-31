@@ -97,6 +97,7 @@ join order (the local player is always 0), so scripts are safer with names.
 | `tp crate <n>` / `tp pickup <n>` | move onto ammo crate or weapon pickup `n`, as `crates` numbers them |
 | `crates [tag]` | log every ammo crate and weapon pickup (there or taken, the crate's filled slots and custom ammo), and the custom ammo each simulant carries |
 | `ammo <type> <rounds>` | set the local player's spare rounds of an ammo type (`0x1A`: docs/handoff.md section 7) |
+| `team <player> <0-7>` / `team off` | from now on it is a team game and that player (or `bot0`..) is in that team; every copy has to say it, for every player (`argos-team` is an example). It writes to the game directly: the lobby's own Teams menus aren't used |
 | `pos [tag]` | log every player's position, room, view, weapon and knockback speed |
 | `bots [tag]` | log every simulant: position, weapon and function, clip, damage taken, blur, cloak |
 | `simdump [tag]` | log the slot mask, the simulant Edit Simulant is editing, and every player and simulant config: name, head, body (and a simulant's personality and difficulty); works in the menus and in a match |

@@ -23,6 +23,8 @@ CUSTOM = {0x51: "Demolition Bow", 0x52: "Shredder", 0x44: "Chronos", 0x4F: "Stal
 LONGEST = {"stun": 8, "coil": 30, "bond": 45, "salvo": 15, "spirit": 15, "ghost": 90, "my slow": 65, "my haste": 15,
            "my wall": 20, "my static": 10, "mark": 45}
 
+NOT_A_NUMBER = 999999999
+
 Finding = collections.namedtuple("Finding", "check match t who text")
 
 
@@ -30,6 +32,7 @@ class Copy:
     def __init__(self, path):
         self.path, self.rows, self.name = path, [], path.stem
         for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            line = re.sub(r"(?<=[\[,:])-?(?:nan|inf)(?:\(ind\))?(?=[,\]}])", str(NOT_A_NUMBER), line)  # (JSON has no nan)
             try:
                 self.rows.append(json.loads(line))
             except ValueError:
@@ -104,6 +107,11 @@ def movement(copies):
                     for a, b in spells([s for s in snaps if name in s["who"]], lambda s: s["who"][name][4]):
                         if b - a > 20000:
                             yield Finding("stays dead", m, a, c.name, f"{name} for {(b - a) / 1000:.0f} s")
+                # A height that no arena has. (A simulant that isn't in the match yet is at 0, 0, very low.)
+                for a, b in spells([s for s in snaps if name in s["who"]],
+                                   lambda s: abs(s["who"][name][1]) > 20000 and (s["who"][name][0] or s["who"][name][2])):
+                    first = next(s for s in snaps if s["t"] == a)
+                    yield Finding("height runs away", m, a, c.name, f"{name} for {(b - a) / 1000:.1f} s, from {first['who'][name][:3]}")
                 # Out of the level: far below everybody else.
                 floor = min((s["who"][n][1] for s in snaps for n in s["who"] if n != name), default=None)
                 if floor is not None:
@@ -192,7 +200,9 @@ def spiders(copies):
         for m in c.starts:
             snaps = [dict(t=s["t"], sp={x[0]: x for x in s.get("spiders", [])}, who=s["who"]) for s in c.of(m)]
             for name in sorted({n for s in snaps for n in s["sp"]}):
-                mine = lambda test: [(a, b) for a, b in spells(snaps, lambda s: name in s["sp"] and test(s["sp"][name], s))]
+                here = [i for i, s in enumerate(snaps) if name in s["sp"]]
+                part = snaps[here[0]:here[-1] + 2]  # only while it was there: there can be thousands of spiders
+                mine = lambda test: [(a, b) for a, b in spells(part, lambda s: name in s["sp"] and test(s["sp"][name], s))]
                 owner = name.rsplit("/", 1)[0]
                 for state, longest in LONGEST_STATE.items():
                     for a, b in mine(lambda x, s: x[2] == state):
@@ -204,8 +214,9 @@ def spiders(copies):
                 for a, b in mine(lambda x, s: owner not in s["who"]):
                     if b - a > 2000:
                         yield Finding("spider without owner", m, a, c.name, f"{name} for {(b - a) / 1000:.1f} s")
-                for a, b in mine(lambda x, s: x[1] == 1 and x[2] in (SLEEPS, ATTACKS) and (x[8] > 60 or x[8] < -20)):
-                    if b - a > 1000:
+                # (Asleep it may rest on a crate or a ledge, which isn't the level's floor; running it falls to the floor.)
+                for a, b in mine(lambda x, s: x[1] == 1 and x[2] == ATTACKS and (x[8] > 60 or x[8] < -20)):
+                    if b - a > 1500:
                         x = next(s["sp"][name] for s in snaps if s["t"] == a)
                         yield Finding("hunter off the floor", m, a, c.name, f"{name} for {(b - a) / 1000:.1f} s: {x}")
                 for a, b in mine(lambda x, s: x[1] == 0 and x[2] != FLIES and x[8] == 1):
@@ -222,16 +233,21 @@ def spiders(copies):
                     if theirs and abs(theirs[j]["t"] - s["t"]) < 200:
                         pairs.append(dict(t=s["t"], a={x[0]: x for x in s.get("spiders", [])}, b={x[0]: x for x in theirs[j].get("spiders", [])}))
                 both = f"{c.name} / {o.name}"
-                for name in sorted({n for p in pairs for n in list(p["a"]) + list(p["b"])}):
+                when = collections.defaultdict(list)
+                for i, p in enumerate(pairs):
+                    for n in set(p["a"]) | set(p["b"]):
+                        when[n].append(i)
+                for name, at in sorted(when.items()):
+                    part = pairs[at[0]:at[-1] + 2]
                     here = lambda p: name in p["a"] and name in p["b"]
                     far = lambda p: sum((u - v) ** 2 for u, v in zip(p["a"][name][3:6], p["b"][name][3:6])) ** 0.5
                     tests = (("spider on one copy only", lambda p: (name in p["a"]) != (name in p["b"]), 2000),
                              ("spider in two places", lambda p: here(p) and far(p) > 150, 1500),
                              ("spider's state differs", lambda p: here(p) and p["a"][name][2] != p["b"][name][2], 2000))
                     for check, test, least in tests:
-                        for t0, t1 in spells(pairs, test):
+                        for t0, t1 in spells(part, test):
                             if t1 - t0 >= least:
-                                p = next(p for p in pairs if p["t"] == t0)
+                                p = next(p for p in part if p["t"] == t0)
                                 yield Finding(check, m, t0, both, f"{name} for {(t1 - t0) / 1000:.1f} s: {p['a'].get(name)} against {p['b'].get(name)}")
 
 
@@ -250,7 +266,7 @@ def hunts(copies):
                 name = ("Watcher " if r["f"] == 0 else "Hunter ") + r["what"]
                 if r["what"] in ("fired", "breaks", "folds", "stuck"):
                     rows[name, "by " + kind(r["s"])] += 1
-                elif r["what"] in ("wakes", "stops", "crouches", "leaps", "burst"):
+                elif r["what"] in ("wakes", "stops", "crouches", "burst"):
                     rows[name, kind(r["who"])] += 1
     return rows
 

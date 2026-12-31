@@ -1,6 +1,6 @@
 # Argos R1: autopilot tests
 
-**Status:** not run yet. **Weapon:** 0x3A, menu index 64. The final numbers: end of [argos.md](argos.md).
+**Status:** run 2026-12-30 (results at the end); five bugs found, none fixed yet. **Weapon:** 0x3A, menu index 64. The final numbers: end of [argos.md](argos.md).
 
 ## The weapon in short
 
@@ -49,7 +49,7 @@ Awkward uses: launch at a wall one is touching, at a player right in front, into
 
 - The number of spiders on every PC, each with owner, number, function, state and place, once a second.
 - States and how long each may last: noticing 0.4 s, crouching 0.35 s, leaping at most 1 s. A running one without news for 1.5 s must go back to sleep.
-- Log lines `[argos]` from `pd_temp_argos_log`: no longer in the code, put them back from `tools/debug-bank/argos.cpp`.
+- All of this is in the flight recorder since 2026-12-30 (`spiders` in each snapshot, `argos` events), and `tools/freeplay/analyze.py` checks it.
 
 ## Known and accepted
 
@@ -58,3 +58,56 @@ Awkward uses: launch at a wall one is touching, at a player right in front, into
 - A spider through glass is not "seen", though one can see it.
 - A Hunter's 8 lasers are in the Shredder's list (`g_bolts`, 256 at most) with the Pulsar's and the Shredder's own: with many of them at once, some lasers are left out.
 - The laser can be burning one player while another looks at the spider unharmed: one target at a time.
+
+## Results (2026-12-30)
+
+Three copies on one PC. Sessions are in `out/freeplay/20261230-*` (not in git). 23 ordinary matches (every player has an Argos,
+0 to 8 simulants, 14 arenas, some with 60 ms, 15 ms jitter and 1% loss), and the stress matches below.
+
+One chain of six was cut short in its third match by the PC's graphics driver, which stopped responding (Windows' event 4101;
+the other checkout's game crashed in the same second). It was played again to the end. No crash came from the game.
+
+| What to test | Result |
+|---|---|
+| 1. The chased one dies, leaves, is teleported | pass: no Hunter kept after a dead or missing player |
+| 2. The owner leaves | pass: no spider without its owner for over 2 s (two matches in which a player left and came back) |
+| 3. Stairs, slopes, ledges | pass on the ground: no Hunter ran above or under the floor for over 1.5 s. Bug 3 below is about spiders in the air |
+| 4. Watchers on things that move | mostly: bug 4 |
+| 5. Two lookers, one after the other | pass: no Hunter in two places while it ran |
+| 6. Warden's barrier against the laser | it stopped 50 bites. Whether it also stops the blast wasn't looked at |
+| 7. Ghost, Chameleon, cloaked looker | no crash and no stuck state |
+| Teammates (`argos-team`, 3 copies) | pass: one who stares wakes neither kind, an enemy beside them does; only the enemy is poisoned, the blast hurts both |
+
+| Stress | Frame rate (worst PC), slowest 5% | Most spiders | Fullest drawing buffer | Result |
+|---|---|---|---|---|
+| CMP150, to compare, 3 min | 60, 60 | 0 | 61 KB | |
+| 1. Felicity, 8 simulants, 20 min | 39, 31 | 23 | 819 KB (our limit) | bugs 1 and 3 |
+| 2. The same, 8 spiders each, 4 min | 9, 8 | 86 | 851 KB | bug 1, and spiders missing on a PC for up to 71 s |
+| 3. Villa, blast damage 0.5, 20 min | 38, 29 | 25 | 819 KB | bugs 1 and 3; every burst was seen by all |
+| 4. Six matches in a row, 3 min each | 60, 55 | 9 | 604 KB | pass: nothing left over |
+
+### Bugs
+
+1. **Many spiders slow the game down, and past about 18 some are not drawn.** Every spider is drawn with all its detail wherever it is,
+   behind the camera and across the level too: about 40 KB of the drawing buffer each. From about 10 on, the frame rate falls (three
+   copies on one PC make it look worse than it is). At 80% of the buffer our drawing leaves things out (`DrawRoomFor`), so a
+   spider can burn someone who can't see it, and other weapons' effects go missing too. In that state one of the game's own checks also fails, thousands of
+   times a second (`tw/td trap hit` in the log); which one wasn't traced. Idea: don't draw what is out of view, and draw the far ones simpler.
+2. **With packet loss, a spider can be missing on one PC.** "It has landed" can arrive before "it was launched" (2 of 240, counting
+   each PC, at 1% loss) and is then thrown away: on that PC the spider hangs where it landed for 5 s and disappears, while the others keep it.
+   "It wakes" before "it has landed" is lost the same way: that PC doesn't show the chase. (`PdArgosHandle`)
+3. **A few spiders fall through the floor** (22 of 5233 in the two long stress matches, 5 of 224 in the chain of six). After 5 s they are cleared away, so
+   only the shot is lost. About half had landed before, and fell after something moved them.
+4. **A Watcher hangs in the air while it is looked at.** When the lift or door under it leaves, it only falls once it sleeps: 3 s in one case.
+5. Not the Argos's, but found here: a player's height that runs away, and two small ones. See `docs/research/free-play-findings.md`, 15 to 17.
+
+### Do Hunters reach simulants?
+
+| | Chases | Ended in a blast | The blast hurt the target | Poisoned it |
+|---|---|---|---|---|
+| Players, ordinary matches | 50 | 35 (70%) | 24 (48%) | 24 |
+| Simulants, ordinary matches | 86 | 45 (52%) | 21 (24%) | 21 |
+| Players, stress 1 and 3, and the cut chain | 392 | 202 (52%) | 140 (36%) | 124 |
+| Simulants, stress 1 and 3, and the cut chain | 1678 | 658 (39%) | 296 (18%) | 224 |
+
+So they do reach them, about half as often as players. Most of the other chases end because the simulant looks away.
