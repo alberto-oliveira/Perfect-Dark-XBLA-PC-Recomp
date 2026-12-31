@@ -1,6 +1,6 @@
 # The Beetle: a gun whose beetle you fly with your view
 
-**Status:** 2026-12-31, branch `beetle`: four hands-ons done ("Round 1" to "Round 4" at the end). The model and the flight are final. The 2nd function is Beetle Eyes, which you like; its changes from round 4 wait for your hands-on. "Beetle" is the working name. Research: `docs/research/beetle.md`.
+**Status:** 2026-12-31, branch `beetle`: five rounds of changes ("Round 1" to "Round 5" at the end). The model and the flight are final. The 2nd function is Beetle Eyes, which you like; the changes from rounds 4 and 5 wait for your hands-on. "Beetle" is the working name. Research: `docs/research/beetle.md`.
 
 ## Context
 You like steering the Scorpion's Guided Salvo with the mouse, and want that as a weapon of its own: a flying beetle that you move, and that shoots at enemies by itself. None of our weapons lets you choose where a gun hovers. The Drone picks its own place, and the Scorpion's missiles end where they land.
@@ -25,14 +25,15 @@ You like steering the Scorpion's Guided Salvo with the mouse, and want that as a
 - **Steering:** as a missile of the Scorpion's Guided Salvo. It always flies ahead and turns towards the point under your crosshair, 200 degrees a second. That point is never nearer than the beetle itself, so a near wall doesn't pull it back: it slides along walls, swings round pillars and corners, and stays on your line of sight. However far you turn, it keeps its distance; only the aim button brings it nearer.
 - **The aim button** winds it back along exactly the way it came. Let go and it hovers there. Wind it all the way and it lands on the gun; if you have moved on, it follows you home from there.
 - With no beetle out, the aim button aims as usual.
-- It shoots by itself at the nearest enemy that it can see and that is close to it, unless you look through it.
+- It shoots by itself at the nearest enemy that it can see and that is close to it, unless you look through it. It does so on its way back too; a setting turns that off.
 
 **Beetle Eyes**
-1. Let go of the trigger, and 0.6 s later your view goes into the beetle. Press again before that, and it flies on. The picture is the Slayer's, with violet lines and a sight of its own, and you see the beetle's head and jaws in front of you.
+1. Let go of the trigger, and your view goes into the beetle. The picture is the Slayer's, with violet lines and a sight of its own, and you see the beetle's head and jaws in front of you.
 2. The mouse looks around, in every direction. The beetle doesn't move.
 3. The trigger shoots lasers from both eyes, at the sight. The first thing in their way stops them.
 4. Your body stands still where it was, and can be hurt. You can see it from the beetle.
 5. **Out again:** the aim button sends the beetle home. The function button (back to Hunt) leaves it hovering, and it shoots by itself again. Another gun in hand, your death or the beetle's end it too. You then look where you looked before.
+6. **Cooldown:** the next view has to wait 3 s after the last one ended, with a new beetle too. A beetle that hovers before that shoots by itself, and a ring closes in on your crosshair. When it has closed, the view goes in.
 
 **Rules**
 - One beetle out a player. It is never loose: when you die, leave or lose the gun, it dies.
@@ -57,7 +58,8 @@ You like steering the Scorpion's Guided Salvo with the mouse, and want that as a
 | Shot damage / shots a second | 0.45 / 1.5 | Wait before the next launch | 0.8 s |
 | Shots that hit | 75% | Beetles in a pickup | 2 |
 | It shoots within | 600 units | Most you can carry | 6 |
-| Hits to destroy it | 3 | Eyes: wait before the view | 0.6 s |
+| Hits to destroy it | 3 | Eyes: cooldown | 3 s |
+| Shoots on the way back | on | | |
 
 ## The skeleton and the placeholder
 **The Mauler's body** on the DY357's rules, as in our last guns. It is Skedar, held in one hand, and none of our weapons use it. Three of its joints are free for our code to move. The Mauler's own model is the placeholder in the hand; the flying beetle starts as a plain box.
@@ -214,5 +216,11 @@ Scripted runs, muted, which I start and close myself: `"tools\Build and Test.bat
 | Beetle Eyes: "the realization of the turret weapon that I wanted, and a much better and more interesting at that" | It stays |
 | The lasers come out of nothing; two small shines instead of the big one, only when it shoots; eyes in another tint, the lasers from them | The big shine is gone. The lasers start at the two eyes and stay on them while the beetle moves and turns. The eyes glow a little in an orchid tint, and flare with a white heart for as long as the laser stands. Hunt's shots come from the eyes too, in turns |
 | See its jaws in the 1st person view, and the lasers from the eyes there | The head and the jaws of the same model are drawn before the camera. They jolt with each shot |
-| A small cooldown before the 1st person view | The view goes in after 0.6 s of hovering, a new setting. Letting go for a moment and flying on works now. The same time has to pass after leaving the view |
+| A small cooldown before the 1st person view | Misread as a wait before the view; round 5 replaced it |
 | Slower fire in both modes | Half as fast: Hunt 1.5 a second (was 3), Beetle Eyes 2 (was 4). The damage of a shot is the same |
+
+## Round 5 (2026-12-31)
+| You said | What was done |
+|---|---|
+| The cooldown is meant for using Beetle Eyes again, so that it can't be spammed | 3 s from the end of a view to the next (F8: "Eyes: cooldown"), however the view ended. A ring that closes in on the crosshair shows it. The 0.6 s wait of round 4 is gone: the first view goes in at once |
+| An option for the beetle's shots on its way back (aim button) | "Shoots on the way back" in F8, a setting of the host. On, as it was. Off, it also holds its fire when another gun in hand calls it home. Let go of the aim button and it hovers and shoots again |

@@ -4,8 +4,8 @@
 
 ## The weapon in short
 - **Trigger held:** a beetle flies ahead and turns towards the crosshair, 200 degrees a second, but never comes nearer. Let go, it hovers. **Aim button held (Hunt):** it winds back along the way it came and lands.
-- It shoots by itself at the nearest enemy that it sees within 600 units.
-- **Beetle Eyes (2nd function):** 0.6 s after letting go of the trigger the view is in the beetle. The trigger then shoots lasers (1 damage, 2 a second), the aim button sends the beetle home, and the body stands still.
+- It shoots by itself at the nearest enemy that it sees within 600 units, on its way back too (`pd_beetle_back_shoots`).
+- **Beetle Eyes (2nd function):** letting go of the trigger puts the view into the beetle, 3 s after the last view ended at the earliest (until then it hovers and hunts). The trigger then shoots lasers (1 damage, 2 a second), the aim button sends the beetle home, and the body stands still.
 - One beetle out a player. A pickup gives 2, 6 at most; none grow back. With none left, the gun is gone.
 
 ## How the autopilot should use it

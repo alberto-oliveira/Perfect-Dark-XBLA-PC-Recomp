@@ -70,7 +70,8 @@ struct Rules {
   int hits = 3;               // shots that destroy it
   float laser = 1.0f;         // the damage of a laser that its owner shoots, looking through it
   float laser_rate = 2.0f;    // those lasers a second
-  float eyes_wait = 0.6f;     // it has to hover this long before they look through it, seconds
+  float eyes_rest = 3.0f;     // after they have looked through one, until they can again, seconds
+  bool back_shoots = true;    // it shoots by itself on its way back too
   float wait = 0.8f;          // after one is home or lost, until the next can leave, seconds
   int pickup = 2;             // beetles in a pickup
   int most = 6;               // that one can carry, the one outside included
@@ -80,10 +81,10 @@ struct Rules {
 template <typename R, typename F>
 inline void EachValue(R& r, F f) {
   f(r.speed, 1), f(r.back_speed, 1), f(r.range, 1), f(r.turn, 1), f(r.shot, 100), f(r.rate, 100), f(r.accuracy, 1), f(r.reach, 1), f(r.hits, 1);
-  f(r.laser, 100), f(r.laser_rate, 100), f(r.eyes_wait, 100), f(r.wait, 100), f(r.pickup, 1), f(r.most, 1);
+  f(r.laser, 100), f(r.laser_rate, 100), f(r.eyes_rest, 100), f(r.back_shoots, 1), f(r.wait, 100), f(r.pickup, 1), f(r.most, 1);
 }
 constexpr uint32_t kBlobKey = 0x42454554;  // "BEET"
-constexpr uint8_t kBlobVersion = 5;
+constexpr uint8_t kBlobVersion = 6;
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
   std::vector<uint8_t> blob{kBlobVersion};
   EachValue(r, [&](const auto& v, int parts) {
@@ -404,7 +405,8 @@ inline View g_view;
 constexpr uint32_t kPlayerVisionMode = 16;      // u16: 2 = the Slayer's picture; 3 = one frame of static, then 0
 constexpr uint16_t kVisionStatic = 3;
 constexpr uint32_t kBandA = 0xCFA0FFFF, kBandB = 0xF2E6FFFF;  // the picture's lines, RGBA: violet, pale violet
-inline float g_hovers60 = 0.0f;                 // for how long the beetle has waited for its owner's view: the trigger let go, nothing else
+inline float g_eyes_rest60 = 0.0f;              // until the view can go in again,
+inline bool g_eyes_waits = false;               // and a beetle hovers there and waits for that
 // Its head is drawn before the camera, as a gun would be: seen from just behind it, over it, in the mesh's units.
 constexpr float kHeadFrom = 4.2f;               // what of the mesh lies ahead of this is the head, with the eyes and the jaws
 constexpr Vec kHeadSeen{0.0f, 2.6f, 1.4f};      // where the camera is in the mesh
@@ -431,7 +433,8 @@ inline void Reset() {
   g_landings.clear();
   g_look = {};
   g_view = {};
-  g_hovers60 = 0.0f;
+  g_eyes_rest60 = 0.0f;
+  g_eyes_waits = false;
 }
 
 }  // namespace pd::beetle

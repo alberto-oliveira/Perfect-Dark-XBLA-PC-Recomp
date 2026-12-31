@@ -5,11 +5,11 @@
 #   1. The gun in the hand, in another player's hands and on the floor; the beetle on it and in the air.
 #   2. How it moves: the beetle leaves, lands, the next one climbs in.
 #   3. Without reading anything: is it clear what both functions do?
-#   4. Beetle Eyes, the 2nd function: hold the trigger, fly it round a corner, let go and wait a moment. Look around, shoot (trigger), send it home
+#   4. Beetle Eyes, the 2nd function: hold the trigger, fly it round a corner, let go. Look around, shoot (trigger), send it home
 #      (aim button), or change the function: the view comes back and it stays there, shooting by itself.
 #   5. The same view from outside: does one notice the beetle that looks at them, and the body that stands still?
-#   6. The numbers in F8 (Beetle): "Shots a second", "Eyes: laser damage", "Eyes: lasers a second", "Eyes: wait before the view",
-#      "Eyes: lines in the view".
+#   6. The numbers in F8 (Beetle): "Shots a second", "Eyes: laser damage", "Eyes: lasers a second", "Eyes: cooldown",
+#      "Shoots on the way back" (on or off), "Eyes: lines in the view".
 #   7. The sounds, and the name.
 pick 825FA258             # Game Settings
 waitmenu 825F9FA4

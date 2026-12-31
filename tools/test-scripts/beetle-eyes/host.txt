@@ -1,7 +1,7 @@
 # Scenario "beetle-eyes": 3 copies. The 2nd function, Beetle Eyes: letting go of the trigger puts the view into the beetle.
 # (1) it flies up the corridor and the view goes in; the body stays where it is, also with the stick pushed; the lasers hit
 # client 1, whom one can't see from where the host stands. (2) Hunt gives the view back and the beetle hovers; Beetle Eyes takes
-# it again. (3) the aim button: the view is back, looking where it did before, and the beetle comes home. (4) shot down by client
+# it again, but only once the cooldown of 3 s is over: until then a ring closes in on the crosshair. (3) the aim button: the view is back, looking where it did before, and the beetle comes home. (4) shot down by client
 # 2 while the host looks through it. (5) another gun in hand. (6) client 1 is a teammate: not hurt. (7) client 1 raises a
 # Warden's barrier: stopped. (8) death while looking through it.
 cvar pd_temp_beetle_log true
@@ -22,12 +22,8 @@ wait 1000
 log beetle-eyes: (1) the view goes in
 look 0 0
 pos before
-trig 0 255 550
-wait 850                  # let go for 0.3 s only, then on: the view must not go in yet
-trig 0 255 400
-wait 700
-pos not-yet
-wait 900
+trig 0 255 950
+wait 2450
 shot eyes-in
 cvar pd_temp_beetle_look foe@Zqclient
 wait 600
@@ -50,7 +46,12 @@ wait 900
 pos hunt
 shot eyes-hunt
 btn rb
-wait 900
+wait 400
+pos not-yet               # 1.3 s after the view ended
+shot eyes-ring-a
+wait 1000
+shot eyes-ring-b
+wait 1500
 pos in-again
 log beetle-eyes: (3) the aim button
 look 90 20

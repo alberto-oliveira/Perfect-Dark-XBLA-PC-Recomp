@@ -326,6 +326,7 @@ python tools/freeplay/run.py --stress --seconds 300
   - `beetle-aim` (2 copies): the aim button with a beetle out and without one, held and as a switch (it
     writes the player's setting, and puts it back).
   - `beetle-fly` (3 copies): round a corner by turning the view, wound back, home to an owner who has gone on, stopped by a door, a tap, up and down, a view swung to and fro; all three PCs agree on the places.
+  - `beetle-back` (2 copies): on its way back past an enemy it shoots, or with the setting off it doesn't.
   - `beetle-rules` (3 copies): shot down, the next one, the last one lost to a rocket, a new gun, the host's settings.
   - `beetle-eyes` (3 copies): the view through the beetle: in and out, its lasers round a corner, a teammate, a Warden, shot down, death.
   - `beetle-eyes-look` (3 copies): pictures of that view, of the lasers and of the shots, from inside and from right beside the beetle.

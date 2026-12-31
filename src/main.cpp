@@ -20505,7 +20505,8 @@ REXCVAR_DEFINE_INT32(pd_beetle_reach, 600, "PerfectDark", "Beetle: it shoots at 
 REXCVAR_DEFINE_INT32(pd_beetle_hits, 3, "PerfectDark", "Beetle: how many shots destroy it");
 REXCVAR_DEFINE_DOUBLE(pd_beetle_eyes_shot, 1.0, "PerfectDark", "Beetle Eyes: the damage of a laser that its owner shoots (8 = full health)");
 REXCVAR_DEFINE_DOUBLE(pd_beetle_eyes_rate, 2.0, "PerfectDark", "Beetle Eyes: those lasers a second");
-REXCVAR_DEFINE_DOUBLE(pd_beetle_eyes_wait, 0.6, "PerfectDark", "Beetle Eyes: it hovers for this long before its owner looks through it, seconds");
+REXCVAR_DEFINE_DOUBLE(pd_beetle_eyes_cooldown, 3.0, "PerfectDark", "Beetle Eyes: the time from the end of the view to the next, seconds");
+REXCVAR_DEFINE_BOOL(pd_beetle_back_shoots, true, "PerfectDark", "Beetle: it shoots by itself on its way back too");
 REXCVAR_DEFINE_BOOL(pd_beetle_eyes_lines, true, "PerfectDark", "Beetle Eyes: the view has the lines of the Slayer's");
 REXCVAR_DEFINE_DOUBLE(pd_beetle_wait, 0.8, "PerfectDark", "Beetle: the time from one that is home or lost to the next, seconds");
 REXCVAR_DEFINE_INT32(pd_beetle_pickup, 2, "PerfectDark", "Beetle: how many a pickup gives");
@@ -20535,15 +20536,16 @@ pd::beetle::Rules PdBeetleOwnRules() {
   r.hits = std::clamp(REXCVAR_GET(pd_beetle_hits), 1, 100);
   r.laser = number(REXCVAR_GET(pd_beetle_eyes_shot), 0.0, 500.0);
   r.laser_rate = number(REXCVAR_GET(pd_beetle_eyes_rate), 0.1, 20.0);
-  r.eyes_wait = number(REXCVAR_GET(pd_beetle_eyes_wait), 0.0, 10.0);
+  r.eyes_rest = number(REXCVAR_GET(pd_beetle_eyes_cooldown), 0.0, 60.0);
+  r.back_shoots = REXCVAR_GET(pd_beetle_back_shoots);
   r.wait = number(REXCVAR_GET(pd_beetle_wait), 0.0, 30.0);
   r.pickup = std::clamp(REXCVAR_GET(pd_beetle_pickup), 1, 99);
   r.most = std::clamp(REXCVAR_GET(pd_beetle_most), 1, 99);
   return r;
 }
 void PdBeetleLogRules(const char* who, const pd::beetle::Rules& r) {
-  REXLOG_INFO("[beetle] {}: speed {} / {}, range {}, turns {} degrees a second; shot {:.2f}, {:.1f} a second, {}% hit within {}; {} hits destroy it; through its eyes {:.2f}, {:.1f} a second, after {:.1f} s; "
-              "wait {:.2f} s; {} in a pickup, {} at most", who, r.speed, r.back_speed, r.range, r.turn, r.shot, r.rate, r.accuracy, r.reach, r.hits, r.laser, r.laser_rate, r.eyes_wait,
+  REXLOG_INFO("[beetle] {}: speed {} / {}, range {}, turns {} degrees a second; shot {:.2f}, {:.1f} a second, {}% hit within {}; {} hits destroy it; shoots on its way back {}; through its eyes {:.2f}, {:.1f} a second, again after {:.1f} s; "
+              "wait {:.2f} s; {} in a pickup, {} at most", who, r.speed, r.back_speed, r.range, r.turn, r.shot, r.rate, r.accuracy, r.reach, r.hits, r.back_shoots, r.laser, r.laser_rate, r.eyes_rest,
               r.wait, r.pickup, r.most);
 }
 
@@ -21003,7 +21005,9 @@ bool BeetleOwn(PPCContext& ctx, uint8_t* base, pd::beetle::Beetle& b, int n, pd:
     BeetleTell(ctx, base, be::kHome, b);
     return false;
   }
-  if (b.state != be::kWatches) BeetleHunt(ctx, base, b, n, dt60);
+  const bool hunts = b.state != be::kWatches && (be::g_rules.back_shoots || !(returns || order == be::kBack));
+  if (hunts) BeetleHunt(ctx, base, b, n, dt60);
+  else b.seen60 = 0.0f;  // it has to notice them anew
   // Where it is, for the others: often while it moves or looks around.
   const bool still = rico::Length(b.speed) < 10.0f && b.state != be::kWatches;
   if ((b.send60 += dt60) >= (still ? 5.0f : 1.0f) * be::kSend60) {
@@ -21194,6 +21198,7 @@ void BeetleLookAway(uint8_t* base, uint32_t player, bool alive) {
   if (alive) TestSetLook(base, player, be::g_view.theta, be::g_view.verta);  // as before
   pd::player::StoreS16(base, player + be::kPlayerVisionMode, int16_t(be::kVisionStatic));
   be::g_view = {};
+  be::g_eyes_rest60 = be::g_rules.eyes_rest * 60.0f;
   be::g_trigger.blocked = be::g_trigger.was;  // a trigger still held doesn't send it on
   if (REXCVAR_GET(pd_temp_beetle_log)) REXLOG_INFO("[beetle] the view is back");  // TEMP_BEETLE
 }
@@ -21229,6 +21234,8 @@ void BeetlePlayer(PPCContext& ctx, uint8_t* base, float dt60) {
   if (!player || me.empty()) return;
   be::Trigger& t = be::g_trigger;
   t.wait60 = std::max(0.0f, t.wait60 - dt60);
+  be::g_eyes_rest60 = std::max(0.0f, be::g_eyes_rest60 - dt60);
+  be::g_eyes_waits = false;
   BeetleSupply(ctx, base, player, me);
   const bool holds = base[player + pd::custom::kPlayerWeapon] == be::kWeapon, alive = PdPhantomAlive(base, 0);
   const bool eyes = holds && (base[hand + pd::psg::kHandFunction] & 1) == be::kEyes;
@@ -21239,13 +21246,13 @@ void BeetlePlayer(PPCContext& ctx, uint8_t* base, float dt60) {
 
   if (b->state != be::kReturns && !holds) be::Enter(*b, be::kReturns);
   const bool young = b->age60 < be::kLeast60;  // a tap sends it out a little way
-  // The view goes in once it has hovered for a while: whoever only stops it for a moment can fly on.
-  be::g_hovers60 = b->state == be::kFlies && !young && !t.forward && !be::g_aim.back ? be::g_hovers60 + dt60 : 0.0f;
   if (b->state == be::kWatches) {
     if (be::g_aim.back) be::Enter(*b, be::kReturns);  // the aim button sends it home
     else if (!eyes || !alive) be::Enter(*b, be::kFlies);
-  } else if (b->state == be::kFlies && eyes && alive && be::g_hovers60 >= be::g_rules.eyes_wait * 60.0f) {
-    BeetleLookThrough(ctx, base, player, *b);
+  } else if (b->state == be::kFlies && eyes && alive && !young && !t.forward && !be::g_aim.back) {
+    // It hovers: the view goes in. Too soon after the last time it waits there, and hunts meanwhile.
+    be::g_eyes_waits = be::g_eyes_rest60 > 0.0f;
+    if (!be::g_eyes_waits) BeetleLookThrough(ctx, base, player, *b);
   }
   if (b->state != be::kWatches) BeetleLookAway(base, player, alive);
 
@@ -21705,6 +21712,12 @@ uint32_t PdBeetleRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
     const rico::Vec sight = camera + PdPlayerAim(ctx, base, player) * be::kSightAhead;
     gdl = DartDraw(ctx, base, gdl, lights.ring, DartColour(be::kPale, 0.9f), {DartBillboard(sight, camera, 0.55f)}, 100.0f, false);
     gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(0xFFFFFF, 1.0f), {DartBillboard(sight, camera, 0.22f)}, 100.0f, false);
+  }
+  // The view can't go in yet: a ring closes in on the crosshair, and is as small as the one above when it does.
+  if (be::g_eyes_waits) {
+    const float left = std::min(1.0f, be::g_eyes_rest60 / std::max(1.0f, be::g_rules.eyes_rest * 60.0f));
+    const rico::Vec sight = camera + PdPlayerAim(ctx, base, player) * be::kSightAhead;
+    gdl = DartDraw(ctx, base, gdl, lights.ring, DartColour(be::kPale, 0.9f - 0.5f * left), {DartBillboard(sight, camera, 0.55f + 1.6f * left)}, 100.0f, false);
   }
   return gdl;
 }
