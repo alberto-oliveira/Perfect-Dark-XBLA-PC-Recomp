@@ -21079,6 +21079,10 @@ void BeetleHandle(PPCContext& ctx, uint8_t* base, const pd::beetle::Message& m) 
     if (!stopped && PdGeminiRuns(base, m.who) && PdPhantomAlive(base, PdGeminiNumber(base, m.who))) PdRiposteHurt(ctx, base, m.who, damage, m.owner, be::kWeapon);
   };
   if (m.kind == be::kLeaves) {
+    if (const auto it = be::g_ended.find(m.owner); it != be::g_ended.end() && it->second.id == m.id) {  // it is gone already
+      be::g_ended.erase(it);
+      return;
+    }
     be::Beetle fresh;
     fresh.owner = m.owner;
     fresh.id = m.id;
@@ -21095,7 +21099,10 @@ void BeetleHandle(PPCContext& ctx, uint8_t* base, const pd::beetle::Message& m) 
     PdPlaySoundAt(ctx, base, be::kSoundLeave, PulsarGuest(m.at));
     return;
   }
-  if (!b || b->id != m.id) return;
+  if (!b || b->id != m.id) {
+    if (m.kind == be::kBreaks || m.kind == be::kHome || m.kind == be::kLost) be::g_ended[m.owner] = {m.id, 0.0f};
+    return;
+  }
   if (m.kind == be::kShoots) {
     pd::player::Vec chest;
     if (!PdGeminiChest(base, m.who, &chest)) return;
@@ -21351,6 +21358,8 @@ void PdBeetleTick(PPCContext& ctx, uint8_t* base) {
   const float dt60 = std::min(pd::phantom::g_dt60, 12.0f);
   for (be::Spark& s : be::g_sparks) s.age60 += dt60;
   std::erase_if(be::g_sparks, [](const be::Spark& s) { return s.age60 >= be::kSpark60; });
+  for (auto& [owner, ended] : be::g_ended) ended.age60 += dt60;
+  std::erase_if(be::g_ended, [](const auto& e) { return e.second.age60 >= be::kLate60; });
   for (be::Beam& l : be::g_beams) l.age60 += dt60;
   std::erase_if(be::g_beams, [](const be::Beam& l) { return l.age60 >= be::kBeam60; });
   for (be::Landing& l : be::g_landings) l.age60 += dt60;
