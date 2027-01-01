@@ -18,6 +18,8 @@ Step 6 on the Tower, before -> after (the arenas by Rare: 41-84%, Ravine 21%):
 - spread of texture sizes (log2): 0.30 -> 0.93 (Rare 0.61-1.17); surface off the axes: 0.4% -> 0.7% (Rare 2-31%)
 - The first measure of this plan, triangle corners on picture corners, went down (40% -> 16%). It counts every corner cut around a crate or a pillar, so it says little about a wall; the outlines replace it.
 
+The dressed Tower passes the five `custom-tower*` scenarios; the Atrium and Spires, rebuilt with the final tools, pass `custom-atrium`, `custom-atrium-bots`, `custom-spires` and `custom-spires-bots`.
+
 Found on the way: a room's 64 light colours were chosen by rounding, which made pink and green patches. They are now chosen by clustering, for every map.
 
 Hall 1 and Arena 1 were dressed by `tools/maps/maps/tower_dress.py`, and the whole Tower got the finer light (`pd_sun`).
