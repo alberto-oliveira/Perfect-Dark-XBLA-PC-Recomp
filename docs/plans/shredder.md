@@ -152,7 +152,7 @@ How a part gets a joint of its own: `docs/research/gun-models.md`, "XBLA mesh fo
 
 | Asked for | Done |
 |---|---|
-| The barrel in sight in first person | The eye is above and to the left, so the housing's front edge hid it. The housing is 5 shorter at the front and 2.5 further back, with a nose that narrows; the barrel stands out 13.5 (was 4.2), with a wider muzzle with bright rims. The whole gun is 3.2 longer, and the flash moved with it |
+| The barrel in sight in first person | The eye is above and to the left, so the housing's front edge hid it. The housing is 3.6 shorter and 2.5 further back, with a nose that narrows; the barrel stands out 13.5 (was 4.2), with a wider muzzle with bright rims. The whole gun is 3.2 longer, and the flash moved with it |
 
 **Every PC needs this build and these model files together:** the old build draws the new model with its drum and front out of place.
 
