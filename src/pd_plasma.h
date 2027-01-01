@@ -1,0 +1,381 @@
+// Perfect Dark XBLA PC Recomp - the Plasma Rifle, custom weapon 0x3F, a guest after Turok 2's.
+//
+//   - 1st function, Plasma Blast: a thick, light green bolt that explodes on whatever it meets. Slow and strong.
+//     Every enemy its explosion reaches is coated with plasma for some seconds (Afterglow, below).
+//   - 2nd function, Plasma Sniper: always scoped (Scope below), with a visor of its own (pd_plasma_visor.h). It shoots a
+//     small, fast, dark green ball. Only a direct hit hurts; where it lands it leaves a Residue (below).
+//
+// The two feed each other:
+//   - Afterglow: coated enemies are seen through walls in this gun's scope, cloaked or not. So: blast, then snipe.
+//   - Residue: a Plasma Blast near a residue sets it off too, and that one others near it. So: snipe, then blast.
+//
+// The AR34's body (its skeleton, animations and reload) on the DY357's rules, with a trigger of our own as the PSG's.
+// It eats the FarSight's ammo: no ammo type of the game is free.
+//
+// Shots, residues and coats are not objects of the game. The PC that runs the shooter (the host, for simulants) decides what
+// a shot hits, who is coated and what goes off, and tells the others; every PC flies and draws them by the same rules.
+// Whoever is hurt takes the damage on the PC that runs them.
+//
+// Header-only, C++17. The game glue is in main.cpp, "The Plasma Rifle". Plan: docs/plans/plasma-rifle.md.
+#pragma once
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <map>
+#include <string>
+#include <type_traits>
+#include <vector>
+
+#include "pd_net_msg.h"
+#include "pd_player.h"
+#include "pd_psg.h"
+#include "pd_ricochet.h"  // Vec
+
+namespace pd::plasma {
+
+namespace pl = pd::player;
+using ricochet::Vec;
+
+constexpr uint8_t kWeapon = 0x3F;        // pd_custom_weapons.h: the Target Amplifier's number (solo only)
+constexpr uint8_t kChannel = 24;         // pd_net_msg.h
+constexpr uint8_t kAr34 = 17;            // the weapon whose body and reload it has
+constexpr uint8_t kFarsight = 0x16;      // and whose ammo
+constexpr uint32_t kAmmoType = 6;
+constexpr uint8_t kBlast = 0, kSniper = 1;  // its functions
+
+// Texts that nothing shows in multiplayer, replaced at startup (the weapon's name is in pd_custom_weapons.h).
+constexpr uint16_t kTextBlast = 0x4CBA;
+constexpr uint16_t kTextSniper = 0x4CBB;
+inline const char* const kBlastName = "Plasma Blast";
+inline const char* const kSniperName = "Plasma Sniper";
+
+// ---- The rules (the host's, pd_plasma_* in mod_settings.toml; full health = 8) ---------------------------------------
+constexpr int kZooms = 3;
+struct Rules {
+  float hit = 5.0f;             // the bolt's own hit
+  float blast = 2.5f;           // its explosion, at most
+  int blast_reach = 220;        // units
+  int speed = 3500;             // units a second
+  float wait = 1.1f;            // until the next shot, seconds
+  int cost = 2;                 // rounds
+  float body = 3.5f;            // the ball's hit
+  float head = 9.0f;
+  int ball_speed = 9000;
+  float ball_wait = 0.9f;
+  int ball_cost = 1;
+  float glow = 5.0f;            // Afterglow lasts this long, seconds
+  float residue = 8.0f;         // a residue does
+  int most = 3;                 // residues of one player
+  float burst = 2.5f;           // the damage of one that goes off, at its middle
+  int burst_reach = 180;
+  bool chain = true;            // it sets off others
+  float zoom[kZooms] = {3.0f, 6.0f, 12.0f};
+  int walk = 40;                // % of the walking speed in the scope
+  bool marks = true;            // the visor's marks ahead of enemies
+  int clip = 10;
+  int pickup = 20;              // rounds in a pickup
+};
+
+// Every value in turn, with how many parts of one the message keeps (as pd_psg.h EachValue).
+template <typename R, typename F>
+inline void EachValue(R& r, F f) {
+  f(r.hit, 100), f(r.blast, 100), f(r.blast_reach, 1), f(r.speed, 1), f(r.wait, 100), f(r.cost, 1);
+  f(r.body, 100), f(r.head, 100), f(r.ball_speed, 1), f(r.ball_wait, 100), f(r.ball_cost, 1);
+  f(r.glow, 100), f(r.residue, 100), f(r.most, 1), f(r.burst, 100), f(r.burst_reach, 1), f(r.chain, 1);
+  for (auto& z : r.zoom) f(z, 100);
+  f(r.walk, 1), f(r.marks, 1), f(r.clip, 1), f(r.pickup, 1);
+}
+constexpr uint32_t kBlobKey = 0x504C534D;  // "PLSM"
+constexpr uint8_t kBlobVersion = 1;
+inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
+  std::vector<uint8_t> blob{kBlobVersion};
+  EachValue(r, [&](const auto& v, int parts) {
+    const int u = std::clamp(int(std::lround(float(v) * float(parts))), 0, 0xFFFF);
+    blob.push_back(uint8_t(u >> 8));
+    blob.push_back(uint8_t(u));
+  });
+  return blob;
+}
+inline bool DecodeBlob(const std::vector<uint8_t>& blob, Rules* r) {
+  if (blob.size() != EncodeBlob(*r).size() || blob[0] != kBlobVersion) return false;
+  size_t at = 1;
+  EachValue(*r, [&](auto& v, int parts) {
+    const int u = blob[at] << 8 | blob[at + 1];
+    at += 2;
+    v = std::remove_reference_t<decltype(v)>(float(u) / float(parts));
+  });
+  return true;
+}
+inline bool operator==(const Rules& a, const Rules& b) { return EncodeBlob(a) == EncodeBlob(b); }
+inline bool operator!=(const Rules& a, const Rules& b) { return !(a == b); }
+inline Rules g_rules;
+inline uint32_t g_func_blast = 0, g_func_sniper = 0;
+
+// What one shot of a function costs, never more than the clip holds.
+inline int Cost(uint32_t function) { return std::clamp(function == kBlast ? g_rules.cost : g_rules.ball_cost, 1, std::max(1, g_rules.clip)); }
+inline float Wait60(uint32_t function) { return (function == kBlast ? g_rules.wait : g_rules.ball_wait) * 60.0f; }
+
+// ---- Its ammo: the FarSight's ---------------------------------------------------------------------------------------
+inline uint32_t g_entry = 0;  // its row of the multiplayer weapon table
+// The AR34's ammo definition (which also says how the gun reloads) for the FarSight's type. Ammo crates have a slot for that
+// type, so its row only names it, as the FarSight's own does, and crates and simulants need nothing of ours.
+template <typename Alloc>
+inline void InstallAmmo(uint8_t* base, uint32_t weapons_table, uint32_t entry, Alloc alloc) {
+  psg::InstallAmmo(base, weapons_table, kWeapon, kAr34, kAmmoType, 0, alloc);
+  g_entry = entry;
+  if (!entry) return;
+  base[entry + 1] = uint8_t(kAmmoType);
+  base[entry + 3] = base[entry + 4] = 0;
+  base[entry + 5] |= 0x80;
+}
+// Each frame: the rounds in a pickup, and in the crate beside it.
+inline void ApplyPickup(uint8_t* base) {
+  if (g_entry) base[g_entry + 2] = uint8_t(std::clamp(g_rules.pickup, 1, 250));  // (255 means something else: pd_weapons.h)
+}
+
+// ---- Its aim settings --------------------------------------------------------------------------------------------------
+// A weapon's aim settings begin with the angle of its view while it aims, which the game reads each frame (sub_82185DD0). Ours
+// are a copy, so that the scope can write there. Without the "manual zoom" flag the movement keys don't change the zoom.
+constexpr uint32_t kDefAim = 0x24, kAimSize = 0x20, kAimFlags = 0x1C, kAimManualZoom = 1;
+constexpr float kBlastFov = 40.0f;  // aiming with the blast: 1.5x
+inline uint32_t g_aim_settings = 0;
+template <typename Alloc>
+inline void InstallAimSettings(uint8_t* base, uint32_t weapons_table, Alloc alloc) {
+  const uint32_t def = pl::LoadU32(base, weapons_table + kWeapon * 4u), from = def ? pl::LoadU32(base, def + kDefAim) : 0;
+  const uint32_t own = from ? alloc(kAimSize) : 0;
+  if (!own) return;
+  std::copy_n(base + from, kAimSize, base + own);
+  pl::StoreF32(base, own, kBlastFov);
+  pl::StoreU32(base, def + kDefAim, own);
+  g_aim_settings = own;
+}
+
+// The explosion has a row of its own in the game's table (pd_crossbow.h kExplosionTable says what is in one): row 24, which
+// only a cutscene of a solo mission uses. It is the rocket's, with our reach and damage.
+constexpr uint32_t kBlastRow = 24, kRocketRow = 13;
+constexpr uint32_t kBlastTable = 0x825CBC70, kBlastRowSize = 44;
+constexpr uint32_t kRowBlastRadius = 0x14, kRowDamageRadius = 0x18, kRowDamage = 0x28;
+inline void InstallBlast(uint8_t* base) {
+  const uint32_t own = kBlastTable + kBlastRow * kBlastRowSize;
+  std::copy_n(base + kBlastTable + kRocketRow * kBlastRowSize, kBlastRowSize, base + own);
+  pl::StoreF32(base, own + kRowBlastRadius, float(g_rules.blast_reach) * 0.6f);
+  pl::StoreF32(base, own + kRowDamageRadius, float(g_rules.blast_reach));
+  pl::StoreF32(base, own + kRowDamage, g_rules.blast / 8.0f);  // (why 8: pd_pulsar.h InstallBlast)
+}
+
+// ---- The trigger (this PC's player) -----------------------------------------------------------------------------------
+struct Trigger {
+  bool was = false;
+  bool blocked = false;  // held since before the gun was ready for it: it has to be let go first
+  float wait60 = 0.0f;   // until the next shot,
+  float whole60 = 1.0f;  // and how long that wait was (the visor's ring and the gun's coils show it)
+  bool order = false;    // fire (the trigger's hook can't call the game, so the tick does it)
+};
+inline Trigger g_trigger;
+// One look at the trigger. Held, it fires on and on. Returns what the gun is told: a click only when the clip has too little
+// for a shot, so that it reloads (or, with nothing left, does what an empty gun does).
+inline bool Press(Trigger& t, bool pressed, int rounds, int cost, bool idle) {
+  const bool down = pressed && !t.was;
+  t.was = pressed;
+  if (!pressed) t.blocked = false;
+  if (!pressed || t.blocked) return false;
+  if (rounds < cost) return down;
+  if (idle && t.wait60 <= 0.0f) t.order = true;
+  return false;
+}
+// How far it has recharged, 0 to 1.
+inline float Charge(const Trigger& t) { return 1.0f - std::clamp(t.wait60 / std::max(1.0f, t.whole60), 0.0f, 1.0f); }
+
+// ---- The scope (this PC's player) -------------------------------------------------------------------------------------
+// While it is open the game is told that the player aims, and the aim button steps the zoom. The game has just worked out its
+// own answer (player + 296, at 0x820F34A0). There are two settings for the button: hold, where that answer is the button
+// itself, and toggle, where each press turns round what stood there before, which is what we left.
+constexpr float kOpens60 = 15.0f, kCloses60 = 8.0f;
+struct Scope {
+  bool on = false;
+  int level = 0;
+  float open = 0.0f;       // 0 to 1: how far it has opened (the visor)
+  float step60 = 100.0f;   // since the last step of the zoom
+  bool was = false;        // hold: the button at the last look
+};
+inline Scope g_scope;
+// Returns what the game is told. `wanted`: the scope should be open now.
+inline bool TakeAim(Scope& s, bool aims, bool toggles, bool wanted) {
+  const bool button = aims, before = s.was;
+  s.was = button;
+  if (wanted != s.on) {  // it opens or closes: a button that is down already doesn't count
+    s.on = wanted;
+    return wanted;
+  }
+  if (!s.on) return aims;
+  const bool pressed = toggles ? !button : button && !before;
+  if (pressed) {
+    s.level = (s.level + 1) % kZooms;
+    s.step60 = 0.0f;
+  }
+  return true;
+}
+// The game keeps a view's zoom as its angle: 60 degrees is no zoom.
+inline float ZoomFov(const Scope& s) { return 60.0f / std::clamp(g_rules.zoom[s.level], 1.0f, 60.0f); }
+
+// ---- The shots --------------------------------------------------------------------------------------------------------
+constexpr float kBoltRadius = 10.0f, kBallRadius = 4.0f;
+constexpr float kLife60 = 300.0f;     // a shot that meets nothing is gone after this
+constexpr float kHeadHigh = 30.0f;    // the top of a body, units, is its head,
+constexpr float kHeadWide = 16.0f;    // and it is this thick (a body: ricochet::kPlayerRadius)
+struct Shot {
+  std::string owner;
+  uint16_t id = 0;         // with `owner` it names the shot
+  uint8_t function = kBlast;
+  Vec at{}, was{}, from{}, dir{};
+  Vec off{};               // it is drawn this far beside its place: it leaves the gun, not the eye
+  float age60 = 0.0f;
+  bool flying = true;
+  float ended60 = 0.0f;    // since it ended: its trail fades
+};
+inline std::vector<Shot> g_shots;
+inline float Radius(const Shot& s) { return s.function == kBlast ? kBoltRadius : kBallRadius; }
+inline Shot* FindShot(const std::string& owner, uint16_t id) {
+  const auto it = std::find_if(g_shots.begin(), g_shots.end(), [&](const Shot& s) { return s.id == id && s.owner == owner; });
+  return it == g_shots.end() ? nullptr : &*it;
+}
+constexpr float kTrail60 = 40.0f;
+
+// Does a line from `a` to `b` meet a body, and where: the head, or the rest? `along`: how far along the line, 0 to 1.
+enum Part : uint8_t { kNoPart = 0, kBodyPart = 1, kHeadPart = 2 };
+inline Part Meets(Vec a, Vec b, Vec feet, Vec top, float radius, float* along) {
+  const Vec chin{top.x, std::max(feet.y, top.y - kHeadHigh), top.z};
+  float s = 0.0f;
+  const float head = kHeadWide + radius, body = ricochet::kPlayerRadius + radius;
+  const bool meets_head = ricochet::SegmentDistance2(a, b, chin, top, &s) <= head * head;
+  if (meets_head) *along = s;
+  // The rest of the body ends at the shoulders: a shot beside the head misses.
+  const Vec shoulders{top.x, std::max(feet.y, chin.y - ricochet::kPlayerRadius), top.z};
+  const bool meets_body = ricochet::SegmentDistance2(a, b, feet, shoulders, &s) <= body * body;
+  if (meets_head) return kHeadPart;
+  if (meets_body) *along = s;
+  return meets_body ? kBodyPart : kNoPart;
+}
+
+// The explosions this PC owes the game, which has room for six at once: a few tries each.
+struct Blast {
+  std::string owner;
+  Vec at{};
+  int tries = 0;
+};
+constexpr int kTriesMost = 20;
+inline std::vector<Blast> g_blasts;
+
+// ---- Afterglow: who is coated -------------------------------------------------------------------------------------------
+struct Coat {
+  std::string by;
+  float left60 = 0.0f, whole60 = 1.0f;
+};
+inline std::map<std::string, Coat> g_coats;  // by whom it is on
+inline const Coat* CoatOf(const std::string& who) {
+  const auto it = g_coats.find(who);
+  return it == g_coats.end() ? nullptr : &it->second;
+}
+
+// ---- Residue --------------------------------------------------------------------------------------------------------------
+constexpr float kOffWall = 3.0f;
+constexpr float kChain60 = 7.0f;  // from one burst to the next
+struct Residue {
+  std::string owner;
+  uint16_t id = 0;       // its ball's
+  Vec at{}, normal{};    // on a wall: where, and the way the wall faces
+  std::string on;        // on a person: who,
+  float high = 0.0f;     // how far up from the feet,
+  float turn = 0.0f;     // and on which side: an angle from the way they face
+  float age60 = 0.0f;
+  float check60 = 0.0f;  // its owner's PC: since it looked whether the wall is still there
+};
+inline std::vector<Residue> g_residues;  // of everyone, the oldest first
+inline Residue* FindResidue(const std::string& owner, uint16_t id) {
+  const auto it = std::find_if(g_residues.begin(), g_residues.end(), [&](const Residue& r) { return r.id == id && r.owner == owner; });
+  return it == g_residues.end() ? nullptr : &*it;
+}
+// A residue that a blast, or another residue, has reached: on the PC of whoever fired the blast, until it goes off.
+struct Fuse {
+  std::string owner, by;
+  uint16_t id = 0;
+  float left60 = 0.0f;
+};
+inline std::vector<Fuse> g_fuses;
+// A burst's damage this far from its middle: half at the edge, none past it.
+inline float BurstDamage(float away) {
+  const float reach = float(std::max(1, g_rules.burst_reach));
+  return away >= reach ? 0.0f : g_rules.burst * (1.0f - 0.5f * away / reach);
+}
+
+// ---- The messages ----------------------------------------------------------------------------------------------------------
+enum Kind : uint8_t {
+  kFired = 1,   // `owner` shot `id` (this message's number) from `a` along `b`; `value`: the function
+  kBlown = 2,   // that bolt exploded at `a`; `who`: whom it hit, if anybody
+  kLanded = 3,  // that ball ended at `a`; `b`: the wall's normal; `who`: whom it hit, `value`: their Part; `x`, `y`: where
+                // its residue is on them (Residue::high, turn)
+  kCoats = 4,   // `owner` coated `who`
+  kBursts = 5,  // residue `id` of `owner` goes off at `a`, for the credit of `who`
+  kFades = 6,   // residue `id` of `owner` is gone without a burst
+};
+constexpr uint8_t kFlagStays = 0x80;  // kLanded, in `value`: it leaves a residue
+struct Message {
+  Kind kind = kFired;
+  uint8_t value = 0;
+  uint16_t id = 0;
+  Vec a{}, b{};
+  float x = 0.0f, y = 0.0f;
+  std::string owner, who;
+  std::string from;  // the gamertag of the PC that sends it, and its count of messages
+  uint16_t number = 0;
+};
+inline std::vector<uint8_t> Encode(const Message& m) {
+  std::vector<uint8_t> out{m.kind, m.value};
+  for (const uint16_t v : {m.id, m.number}) out.push_back(uint8_t(v >> 8)), out.push_back(uint8_t(v));
+  for (const float v : {m.a.x, m.a.y, m.a.z, m.b.x, m.b.y, m.b.z, m.x, m.y}) netmsg::PutF32(out, v);
+  for (const std::string* s : {&m.owner, &m.who, &m.from}) netmsg::PutName(out, *s);
+  return out;
+}
+inline bool Decode(const std::vector<uint8_t>& in, Message* m) {
+  size_t at = 6;
+  if (in.size() < at + 8 * 4 + 3 || in[0] < kFired || in[0] > kFades) return false;
+  m->kind = Kind(in[0]);
+  m->value = in[1];
+  m->id = uint16_t(in[2] << 8 | in[3]), m->number = uint16_t(in[4] << 8 | in[5]);
+  for (float* v : {&m->a.x, &m->a.y, &m->a.z, &m->b.x, &m->b.y, &m->b.z, &m->x, &m->y}) {
+    *v = netmsg::GetF32(&in[at]);
+    if (!std::isfinite(*v)) return false;
+    at += 4;
+  }
+  if (m->kind == kFired && m->value > kSniper) return false;
+  return netmsg::GetName(in, &at, &m->owner) && netmsg::GetName(in, &at, &m->who) && netmsg::GetName(in, &at, &m->from);
+}
+inline uint16_t g_next_message = 1;
+inline netmsg::Seen g_seen;  // the messages already used here
+inline std::vector<Message> g_inbox;
+
+// ---- How it looks ------------------------------------------------------------------------------------------------------------
+constexpr uint32_t kLight = 0x8CFF6A;  // the blast's green
+constexpr uint32_t kDark = 0x1FA83C;   // the ball's
+constexpr uint32_t kPale = 0xE4FFD8;   // the hot middle of both
+struct Flash {  // a burst of light that grows and fades; every impact leaves one
+  Vec at{};
+  uint32_t rgb = kLight;
+  float size = 60.0f, life60 = 20.0f, age60 = 0.0f;
+};
+inline std::vector<Flash> g_flashes;
+constexpr float kKick60 = 16.0f;
+inline float g_kick60 = 0.0f;       // the gun's recoil, counting down
+inline uint8_t g_kick_function = kBlast;
+
+inline void Reset() {
+  g_trigger = {};
+  g_scope = {};
+  g_shots.clear(), g_blasts.clear(), g_coats.clear(), g_residues.clear(), g_fuses.clear(), g_flashes.clear();
+  g_inbox.clear();
+  g_seen.clear();
+  g_kick60 = 0.0f;
+}
+
+}  // namespace pd::plasma

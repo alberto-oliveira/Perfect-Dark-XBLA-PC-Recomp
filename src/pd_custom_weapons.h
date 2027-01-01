@@ -239,6 +239,11 @@ inline constexpr Weapon kList[] = {
     // (solo only). Its own model (make_beetle.py): first person 0x324 (mesh 0x325), third person and pickup 0x326 (mesh
     // 0x327) as model 0x1A6 (a paper of a Carrington Institute mission, in no arena).
     {0x3E, 8, 0x4C3E, "Hunter", 0, 0, 0, 6, 0x324, 0x324, 0x1A6, 0x326, true, 0, true},
+    // The Plasma Rifle (pd_plasma.h), after Turok 2's: a heavy bolt that explodes, and a plasma sniper. The AR34's body (weapon 17:
+    // its skeleton, animations and reload) on the DY357's rules, with the FarSight's ammo. Number: the Target Amplifier's
+    // (0x3F, solo only); name: the text 0x4CD9 (used by nothing). Its own model (make_plasma.py): first person 0x328 (mesh
+    // 0x329), third person and pickup 0x32A (mesh 0x32B) as model 0x1AD (half a hangar door of one solo mission, in no arena).
+    {0x3F, 8, 0x4CD9, "Plasma Rifle", 0, 0, 0, 17, 0x328, 0x328, 0x1AD, 0x32A, true, 0, true},
     // The Wraith Hands: what the ghost holds (pd_phantom.h), never a pickup and not in the
     // weapon slots. The Combat Knife underneath (0x1A): its slash, made the ghost's strong
     // punch. Number: a key card's (0x45, solo only); name: the Skedar Bomb's text (0x4CDD, solo
@@ -309,7 +314,7 @@ inline bool BotPrimaryOnly(uint32_t number) {
   return number == 0x51 || number == 0x4F || number == 0x50 || number == 0x42 || number == 0x43 || number == 0x45 ||
          number == 0x47 || number == 0x48 || number == 0x49 || number == 0x4A || number == 0x4B || number == 0x4C ||
          number == 0x4E || number == 0x4D || number == 0x39 || number == 0x3A || number == 0x3B ||
-         number == 0x3E;
+         number == 0x3E || number == 0x3F;
 }
 
 // Simulants never use these (their row has no ammo goals, so botinv_tick never picks
@@ -337,6 +342,7 @@ inline uint32_t BotAs(uint32_t number) {
     case 0x3A: return 2;   // the Argos: the same (its spiders are ours)
     case 0x3B: return 2;   // the Hijack: the same (its shot is ours)
     case 0x3E: return 2;   // the Hunter: the same (what it sends out is ours)
+    case 0x3F: return 2;   // the Plasma Rifle: the same (its bolts are ours)
     case 0x44: return 6;   // Chronos: the Mauler's charge
     case 0x4F: return 22;  // Chameleon: the Farsight's shots through walls
     case 0x50: return 34;  // Swap Mine: thrown as a remote mine

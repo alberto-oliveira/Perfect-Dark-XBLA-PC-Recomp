@@ -23,6 +23,7 @@
 #include "pd_argos.h"           // the Argos R1
 #include "pd_argos_mesh.h"      // its spider's shape
 #include "pd_beetle.h"          // the Beetle
+#include "pd_plasma.h"          // the Plasma Rifle
 #include "pd_beetle_mesh.h"     // its shape in the air
 #include "pd_hijack.h"          // the Hijack
 #include "pd_slow.h"            // the Slow Gun
@@ -2977,6 +2978,7 @@ uint32_t PdGasRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdArgosRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdBeetleRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 uint32_t PdHijackRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
+uint32_t PdPlasmaRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
 void DronePoseLauncher(uint8_t* base);
 void XbowPoseBolt(PPCContext& ctx, uint8_t* base);
 uint32_t PdXbowRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
@@ -3004,6 +3006,7 @@ uint32_t PdRenderBeams(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   gdl = PdArgosRender(ctx, base, gdl);
   gdl = PdBeetleRender(ctx, base, gdl);
   gdl = PdHijackRender(ctx, base, gdl);
+  gdl = PdPlasmaRender(ctx, base, gdl);
   gdl = PdGasRender(ctx, base, gdl);  // last: it hides what is behind it
   if (pd::recorder::g_recorder.on) {  // how full the frame's drawing buffers are (PdDrawingBuffers)
     const uint32_t at = (base[0x8262BF88] & 1) * 4;
@@ -3888,6 +3891,7 @@ void PdGasNoteBotShot(const uint8_t* base, uint32_t chr, const pd::player::Vec& 
 void PdHydraBotShot(PPCContext& ctx, uint8_t* base, uint32_t chr, pd::player::Vec from, pd::player::Vec to);
 void PdHijackBotShot(PPCContext& ctx, uint8_t* base, uint32_t chr, const pd::player::Vec& from, const pd::player::Vec& to);
 void PdBeetleBotShot(PPCContext& ctx, uint8_t* base, uint32_t chr, const pd::player::Vec& from, const pd::player::Vec& to);
+void PdPlasmaBotShot(PPCContext& ctx, uint8_t* base, uint32_t chr, const pd::player::Vec& from, const pd::player::Vec& to);
 void PdBotShot(PPCContext& ctx, uint8_t* base, uint32_t sp, uint32_t chr) {
   namespace pl = pd::player;
   namespace netplay = rex::kernel::xam::netplay;
@@ -3907,6 +3911,10 @@ void PdBotShot(PPCContext& ctx, uint8_t* base, uint32_t sp, uint32_t chr) {
   }
   if (weapon == pd::beetle::kWeapon) {
     if (!netplay::IsJoinedSession()) PdBeetleBotShot(ctx, base, chr, pl::LoadVec(base, sp + 152), pl::LoadVec(base, sp + 200));
+    return;
+  }
+  if (weapon == pd::plasma::kWeapon) {  // its bolts: the same
+    if (!netplay::IsJoinedSession()) PdPlasmaBotShot(ctx, base, chr, pl::LoadVec(base, sp + 152), pl::LoadVec(base, sp + 200));
     return;
   }
   if (weapon == pd::gas::kWeapon) {  // its mines and its Igniter: the same
@@ -6748,6 +6756,7 @@ void PdPhantomWantFire(PPCContext& ctx, uint8_t* base) {
 uint32_t PdPhantomFireTable(PPCContext& ctx, uint8_t* base, uint32_t exp, uint32_t table) {
   namespace ph = pd::phantom;
   // The gas's burst is green (pd_gas.h).
+  if (exp && base[exp + ph::kExplosionType] == pd::plasma::kBlastRow && pd::gas::g_fire_table) return pd::gas::g_fire_table;  // the Plasma Rifle's too
   if (exp && base[exp + ph::kExplosionType] == pd::gas::kBlastRow) {
     PdGasShapeFire(base, exp);
     if (pd::gas::g_fire_table) return pd::gas::g_fire_table;
@@ -7447,6 +7456,18 @@ void PdCustomInstall(uint8_t* base) {
       pd::player::StoreU32(base, def + pd::psg::kDefFlags, pd::player::LoadU32(base, def + pd::psg::kDefFlags) & ~kDualWield);
     }
     REXLOG_INFO("[beetle] functions: Hunt {:08X}, Beetle Eyes {:08X}", be::g_func_hunt, be::g_func_eyes);
+    // The Plasma Rifle: the same on the AR34, with the FarSight's ammo (pd_plasma.h).
+    namespace pz = pd::plasma;
+    const int plasma_index = pd::custom::IndexOf(pz::kWeapon);
+    pd::psg::InstallFunctions(base, pd::custom::kWeapons, pz::kWeapon, pz::kAr34, pz::kTextBlast, pz::kTextSniper,
+                              &pz::g_func_blast, &pz::g_func_sniper, psg_alloc);
+    pz::InstallAmmo(base, pd::custom::kWeapons,
+                    plasma_index >= 0 && pd::custom::g_entries
+                        ? pd::custom::g_entries + uint32_t(plasma_index) * pd::weapons::kWeaponEntrySize
+                        : 0,
+                    psg_alloc);
+    pz::InstallAimSettings(base, pd::custom::kWeapons, psg_alloc);
+    REXLOG_INFO("[plasma] functions: Blast {:08X}, Sniper {:08X}, aim settings {:08X}", pz::g_func_blast, pz::g_func_sniper, pz::g_aim_settings);
   }
   REXLOG_INFO("[shred] functions: Ricochet {:08X}, Scatter {:08X}", pd::shredder::g_func_ricochet,
               pd::shredder::g_func_scatter);
@@ -7580,6 +7601,7 @@ void PdTuningFrame(uint8_t* base) {
   set(pd::hijack::kWeapon, 100, 100, pd::hijack::g_rules.clip);  // it never fires a shot: only its clip
   set(pd::gas::kWeapon, 100, 100, pd::gas::g_rules.clip);  // its shot's damage and magazine: ApplyEachFrame
   set(pd::beetle::kWeapon, 100, 100, pd::beetle::g_rules.most);  // the same (and our tick writes the clip)
+  set(pd::plasma::kWeapon, 100, 100, pd::plasma::g_rules.clip);  // the same
   set(pd::argos::kWeapon, 100, 100, pd::argos::g_rules.clip);  // it never fires a shot: only its clip
   if (pd::custom::g_installed) tuning::Apply(base);
 }
@@ -21691,6 +21713,593 @@ uint32_t PdBeetleRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   return gdl;
 }
 
+// ---- The Plasma Rifle (pd_plasma.h) ---------------------------------------------------------------------------------
+REXCVAR_DEFINE_DOUBLE(pd_plasma_hit, 5.0, "PerfectDark", "Plasma Rifle: the damage of the blast's bolt itself (8 = full health)");
+REXCVAR_DEFINE_DOUBLE(pd_plasma_blast, 2.5, "PerfectDark", "Plasma Rifle: the most damage of its explosion, added to the bolt's (8 = full health)");
+REXCVAR_DEFINE_INT32(pd_plasma_blast_reach, 220, "PerfectDark", "Plasma Rifle: how far that explosion reaches, units");
+REXCVAR_DEFINE_INT32(pd_plasma_speed, 3500, "PerfectDark", "Plasma Rifle: how fast the bolt flies, units a second");
+REXCVAR_DEFINE_DOUBLE(pd_plasma_wait, 1.1, "PerfectDark", "Plasma Rifle: the time between two blasts, seconds");
+REXCVAR_DEFINE_INT32(pd_plasma_cost, 2, "PerfectDark", "Plasma Rifle: the rounds a blast costs");
+REXCVAR_DEFINE_DOUBLE(pd_plasma_body, 3.5, "PerfectDark", "Plasma Rifle: the sniper's damage to the body (8 = full health)");
+REXCVAR_DEFINE_DOUBLE(pd_plasma_head, 9.0, "PerfectDark", "Plasma Rifle: the sniper's damage to the head (8 = full health)");
+REXCVAR_DEFINE_INT32(pd_plasma_ball_speed, 9000, "PerfectDark", "Plasma Rifle: how fast the sniper's ball flies, units a second");
+REXCVAR_DEFINE_DOUBLE(pd_plasma_ball_wait, 0.9, "PerfectDark", "Plasma Rifle: the time between two balls, seconds");
+REXCVAR_DEFINE_INT32(pd_plasma_ball_cost, 1, "PerfectDark", "Plasma Rifle: the rounds a ball costs");
+REXCVAR_DEFINE_DOUBLE(pd_plasma_glow, 5.0, "PerfectDark", "Plasma Rifle: how long whoever a blast reached glows in the scope, seconds (0 = never)");
+REXCVAR_DEFINE_DOUBLE(pd_plasma_residue, 8.0, "PerfectDark", "Plasma Rifle: how long a ball's residue stays, seconds (0 = it leaves none)");
+REXCVAR_DEFINE_INT32(pd_plasma_most, 3, "PerfectDark", "Plasma Rifle: the most residues one player has; one more puts out the oldest");
+REXCVAR_DEFINE_DOUBLE(pd_plasma_burst, 2.5, "PerfectDark", "Plasma Rifle: the most damage of a residue that a blast sets off (8 = full health)");
+REXCVAR_DEFINE_INT32(pd_plasma_burst_reach, 180, "PerfectDark", "Plasma Rifle: how far such a burst reaches, units");
+REXCVAR_DEFINE_BOOL(pd_plasma_chain, true, "PerfectDark", "Plasma Rifle: a residue that goes off sets off others near it");
+REXCVAR_DEFINE_DOUBLE(pd_plasma_zoom_1, 3.0, "PerfectDark", "Plasma Rifle: the scope's first zoom");
+REXCVAR_DEFINE_DOUBLE(pd_plasma_zoom_2, 6.0, "PerfectDark", "Plasma Rifle: the scope's second zoom");
+REXCVAR_DEFINE_DOUBLE(pd_plasma_zoom_3, 12.0, "PerfectDark", "Plasma Rifle: the scope's third zoom");
+REXCVAR_DEFINE_INT32(pd_plasma_walk, 40, "PerfectDark", "Plasma Rifle: how fast one walks in the scope, %");
+REXCVAR_DEFINE_BOOL(pd_plasma_marks, true, "PerfectDark", "Plasma Rifle: the visor marks where to aim at a moving enemy");
+REXCVAR_DEFINE_INT32(pd_plasma_clip, 10, "PerfectDark", "Plasma Rifle: its clip, rounds");
+REXCVAR_DEFINE_INT32(pd_plasma_pickup, 20, "PerfectDark", "Plasma Rifle: rounds in a pickup (the FarSight's ammo)");
+
+namespace {
+bool plasma_hosting = false;
+pd::plasma::Rules plasma_sent;
+uint32_t plasma_poll_frames = 0;
+
+pd::plasma::Rules PdPlasmaOwnRules() {
+  const auto number = [](double v, double least, double most) { return float(std::clamp(v, least, most)); };
+  pd::plasma::Rules r;
+  r.hit = number(REXCVAR_GET(pd_plasma_hit), 0.0, 500.0);
+  r.blast = number(REXCVAR_GET(pd_plasma_blast), 0.0, 500.0);
+  r.blast_reach = std::clamp(REXCVAR_GET(pd_plasma_blast_reach), 1, 5000);
+  r.speed = std::clamp(REXCVAR_GET(pd_plasma_speed), 100, 30000);
+  r.wait = number(REXCVAR_GET(pd_plasma_wait), 0.1, 60.0);
+  r.cost = std::clamp(REXCVAR_GET(pd_plasma_cost), 1, 100);
+  r.body = number(REXCVAR_GET(pd_plasma_body), 0.0, 500.0);
+  r.head = number(REXCVAR_GET(pd_plasma_head), 0.0, 500.0);
+  r.ball_speed = std::clamp(REXCVAR_GET(pd_plasma_ball_speed), 100, 60000);
+  r.ball_wait = number(REXCVAR_GET(pd_plasma_ball_wait), 0.1, 60.0);
+  r.ball_cost = std::clamp(REXCVAR_GET(pd_plasma_ball_cost), 1, 100);
+  r.glow = number(REXCVAR_GET(pd_plasma_glow), 0.0, 120.0);
+  r.residue = number(REXCVAR_GET(pd_plasma_residue), 0.0, 120.0);
+  r.most = std::clamp(REXCVAR_GET(pd_plasma_most), 1, 12);
+  r.burst = number(REXCVAR_GET(pd_plasma_burst), 0.0, 500.0);
+  r.burst_reach = std::clamp(REXCVAR_GET(pd_plasma_burst_reach), 1, 5000);
+  r.chain = REXCVAR_GET(pd_plasma_chain);
+  r.zoom[0] = number(REXCVAR_GET(pd_plasma_zoom_1), 1.0, 60.0);
+  r.zoom[1] = number(REXCVAR_GET(pd_plasma_zoom_2), 1.0, 60.0);
+  r.zoom[2] = number(REXCVAR_GET(pd_plasma_zoom_3), 1.0, 60.0);
+  r.walk = std::clamp(REXCVAR_GET(pd_plasma_walk), 0, 100);
+  r.marks = REXCVAR_GET(pd_plasma_marks);
+  r.clip = std::clamp(REXCVAR_GET(pd_plasma_clip), 1, 100);
+  r.pickup = std::clamp(REXCVAR_GET(pd_plasma_pickup), 1, 250);
+  return r;
+}
+void PdPlasmaLogRules(const char* who, const pd::plasma::Rules& r) {
+  REXLOG_INFO("[plasma] {}: bolt {:.2f}, explosion {:.2f} within {}, speed {}, wait {:.2f} s, costs {}; ball {:.2f} / head {:.2f}, speed {}, "
+              "wait {:.2f} s, costs {}; glow {:.2f} s; residue {:.2f} s, most {}, burst {:.2f} within {}, chain {}; zoom {:.1f} {:.1f} {:.1f}, "
+              "walk {}%, marks {}; clip {}, pickup {}", who, r.hit, r.blast, r.blast_reach, r.speed, r.wait, r.cost, r.body, r.head, r.ball_speed,
+              r.ball_wait, r.ball_cost, r.glow, r.residue, r.most, r.burst, r.burst_reach, r.chain, r.zoom[0], r.zoom[1], r.zoom[2], r.walk, r.marks,
+              r.clip, r.pickup);
+}
+
+// The host sends its rules, a joined PC uses them (as PdPsgRulesFrame).
+void PdPlasmaRulesFrame() {
+  namespace netplay = rex::kernel::xam::netplay;
+  namespace pz = pd::plasma;
+  const pz::Rules own = PdPlasmaOwnRules();
+  if (netplay::IsHostingSession()) {
+    if (!plasma_hosting || own != plasma_sent) {
+      const std::vector<uint8_t> blob = pz::EncodeBlob(own);
+      netplay::SetHostBlob(pz::kBlobKey, blob.data(), blob.size());
+      PdPlasmaLogRules("hosting: rules sent to the joined PCs", own);
+      plasma_hosting = true;
+      plasma_sent = own;
+    }
+    pz::g_rules = own;
+    return;
+  }
+  plasma_hosting = false;
+  if (!netplay::IsJoinedSession()) {
+    pz::g_rules = own;
+    return;
+  }
+  if (++plasma_poll_frames % 30 != 0) return;
+  netplay::HostBlob blob;
+  pz::Rules host;
+  const bool heard = netplay::LatestHostBlob(pz::kBlobKey, &blob) && pz::DecodeBlob(blob.data, &host);
+  if (host != pz::g_rules) PdPlasmaLogRules(heard ? "joined: the host's rules" : "joined: default rules (nothing heard)", host);
+  pz::g_rules = host;
+}
+
+// Is this the turn of this PC's player, in a match, alive, with the gun in hand? Then the player, else 0.
+uint32_t PlasmaHolder(const uint8_t* base) {
+  const uint32_t player = pd::player::LoadU32(base, kGVarsCurrentPlayer);
+  if (!player || player != pd::player::Player(base, 0) || GuestU32(base, kGVarsMpRunning) == 0) return 0;
+  return base[player + pd::custom::kPlayerWeapon] == pd::plasma::kWeapon && GuestU32(base, player + kPlayerIsDead) == 0 ? player : 0;
+}
+uint32_t PlasmaFunction(const uint8_t* base, uint32_t player) { return base[player + pd::custom::kPlayerHands + pd::psg::kHandFunction] & 1; }
+}  // namespace
+
+// Each frame (game thread, PdNoteGameFrame): the rules.
+void PdPlasmaFrame(uint8_t* base) {
+  PdPlasmaRulesFrame();
+  if (!pd::custom::g_installed) return;
+  pd::plasma::ApplyPickup(base);
+  pd::plasma::InstallBlast(base);
+}
+
+// The player's trigger (0x820F4190, after the Hunter's), as PdPulsarTrigger.
+uint32_t PdPlasmaTrigger(uint8_t* base, uint32_t trigger) {
+  namespace pz = pd::plasma;
+  namespace pl = pd::player;
+  const uint32_t player = pl::LoadU32(base, kGVarsCurrentPlayer);
+  if (!player || player != pl::Player(base, 0) || GuestU32(base, kGVarsMpRunning) == 0) return trigger;
+  if (!PlasmaHolder(base) || pd::dart::HoldsFire()) {
+    pz::g_trigger.was = pz::g_trigger.blocked = true;  // a trigger still held when the gun comes back doesn't count
+    return trigger;
+  }
+  const uint32_t hand = player + pd::custom::kPlayerHands;
+  return pz::Press(pz::g_trigger, trigger != 0, int32_t(pl::LoadU32(base, hand + pd::psg::kHandLoadedAmmo)), pz::Cost(PlasmaFunction(base, player)),
+                   pl::LoadU32(base, hand + pd::psg::kHandState) == 0) ? 1 : 0;
+}
+
+// ---- What the shots do ----
+namespace {
+void PlasmaSend(PPCContext& ctx, uint8_t* base, pd::plasma::Message m) {
+  namespace pz = pd::plasma;
+  m.from = PdGeminiName(base, 0);
+  m.number = pz::g_next_message++;
+  if (m.kind == pz::kFired) m.id = m.number;
+  const std::vector<uint8_t> data = pz::Encode(m);
+  pd::netmsg::Send(ctx, base, pz::kChannel, data.data(), data.size());
+  pz::g_inbox.push_back(m);
+}
+void PlasmaLaunch(PPCContext& ctx, uint8_t* base, const std::string& owner, rico::Vec eye, rico::Vec dir, uint8_t function) {
+  pd::plasma::Message m;
+  m.kind = pd::plasma::kFired;
+  m.value = function;
+  m.owner = owner;
+  m.a = eye, m.b = dir;
+  PlasmaSend(ctx, base, m);
+}
+
+// What this PC's player asked for with the trigger.
+void PlasmaOrder(PPCContext& ctx, uint8_t* base) {
+  namespace pz = pd::plasma;
+  namespace pl = pd::player;
+  const uint32_t me = PlasmaHolder(base);
+  if (!me) return;
+  const uint32_t function = PlasmaFunction(base, me), clip = me + pd::custom::kPlayerHands + pd::psg::kHandLoadedAmmo;
+  const int rounds = int32_t(pl::LoadU32(base, clip)) - pz::Cost(function);
+  if (rounds < 0) return;
+  pl::StoreU32(base, clip, uint32_t(rounds));
+  pz::g_trigger.wait60 = pz::g_trigger.whole60 = pz::Wait60(function);
+  pz::g_kick60 = pz::kKick60;
+  pz::g_kick_function = uint8_t(function);
+  PlasmaLaunch(ctx, base, PdGeminiName(base, 0), RicoLoadVec(base, me + rico::kPlayerCamera), PdPlayerAim(ctx, base, me), uint8_t(function));
+}
+
+// Are these two enemies? (gamertags; nobody is their own.)
+bool PlasmaEnemies(PPCContext& ctx, uint8_t* base, const std::string& a, const std::string& b) {
+  const uint32_t one = PdGeminiChr(base, a), other = PdGeminiChr(base, b);
+  return one && other && one != other && SimsEnemies(ctx, base, ctx.r1.u32 - 0x400, one, other);
+}
+// Does the raised barrier of `who` (pd_riposte.h) cover them from `at`? Only asks: nothing is stored in it.
+bool PlasmaBarrier(const uint8_t* base, const std::string& who, rico::Vec at) {
+  const int n = PdGeminiNumber(base, who);
+  const pd::riposte::Wall* wall = PdRiposteWallOf(base, n);
+  const auto shown = pd::riposte::g_shown.find(who);
+  const bool up = wall ? wall->up : shown != pd::riposte::g_shown.end() && shown->second.up;
+  return up && PdRiposteCovers(base, n, PulsarGuest(at));
+}
+
+// Where a residue is now. False: whoever it was on is dead or gone.
+bool PlasmaResidueAt(const uint8_t* base, const pd::plasma::Residue& r, rico::Vec* at) {
+  *at = r.at;
+  if (r.on.empty()) return true;
+  rico::Vec feet, top;
+  pd::player::Vec place;
+  int16_t room = 0;
+  float theta = 0.0f;
+  const int n = PdGeminiNumber(base, r.on);
+  if (n < 0 || !PsgBody(base, n, &feet, &top) || !PdRipostePlaceOf(base, n, &place, &room, &theta)) return false;
+  const float a = theta * 3.14159265f / 180.0f + r.turn;
+  *at = {feet.x - std::sin(a) * 20.0f, feet.y + std::min(r.high, top.y - feet.y), feet.z + std::cos(a) * 20.0f};
+  return true;
+}
+
+// On the PC of whoever fired: `by`'s blast, or a residue it set off, lights the residues within `reach` of `at`.
+void PlasmaLight(PPCContext& ctx, uint8_t* base, rico::Vec at, float reach, const std::string& by, float after60) {
+  namespace pz = pd::plasma;
+  for (const pz::Residue& r : pz::g_residues) {
+    rico::Vec place;
+    const bool lit = std::any_of(pz::g_fuses.begin(), pz::g_fuses.end(), [&](const pz::Fuse& f) { return f.id == r.id && f.owner == r.owner; });
+    if (lit || !PlasmaResidueAt(base, r, &place) || rico::Length(place - at) > reach || PdDartWall(ctx, base, PulsarGuest(at), PulsarGuest(place), true)) continue;
+    pz::g_fuses.push_back({r.owner, by, r.id, after60});
+  }
+}
+
+// A shot of a fighter this PC runs, after it flew a frame: what did it meet?
+void PlasmaHits(PPCContext& ctx, uint8_t* base, pd::plasma::Shot& s) {
+  namespace pz = pd::plasma;
+  const int owner = PdGeminiNumber(base, s.owner);
+  const float step = rico::Length(s.at - s.was);
+  if (owner < 0 || step < 0.01f) return;
+  // Orbs, spiders, beetles and the like on its way take it as they take any shot.
+  if (owner == 0) PdPulsarNoteShot(base, 0, PulsarGuest(s.was), PulsarGuest(s.at));
+  else PdPulsarNoteBotShot(base, PdGeminiChr(base, s.owner), PulsarGuest(s.was), PulsarGuest(s.at));
+
+  pd::shredder::Bolt line;
+  line.dir = s.dir;
+  ShredNextSurface(ctx, base, line, s.was, -1);
+  float reach = step;
+  const bool wall = line.wall && line.to_go <= step + pz::Radius(s);
+  if (wall) reach = std::max(0.0f, line.to_go);
+  std::string who;
+  pz::Part part = pz::kNoPart;
+  const rico::Vec end = s.was + s.dir * reach;
+  float nearest = 2.0f;
+  for (int n = 0; n < 16; ++n) {
+    rico::Vec feet, top;
+    float along = 0.0f;
+    if (n == owner || !PsgBody(base, n, &feet, &top)) continue;
+    const pz::Part met = pz::Meets(s.was, end, feet, top, pz::Radius(s), &along);
+    if (met == pz::kNoPart || along >= nearest) continue;
+    const std::string name = PdGeminiName(base, n);
+    if (!PlasmaEnemies(ctx, base, s.owner, name)) continue;  // it passes through teammates
+    nearest = along, who = name, part = met;
+  }
+  if (who.empty() && !wall && s.age60 < pz::kLife60) return;
+
+  s.flying = false;
+  pz::Message m;
+  m.owner = s.owner;
+  m.id = s.id;
+  m.who = who;
+  m.a = who.empty() ? s.was + s.dir * std::max(0.0f, reach - pz::kOffWall) : s.was + s.dir * (reach * nearest);
+  m.b = line.normal;
+  if (s.function == pz::kBlast) {
+    m.kind = pz::kBlown;
+    PlasmaSend(ctx, base, m);
+    pz::g_blasts.push_back({s.owner, m.a, 0});
+    // Afterglow: every enemy the explosion reaches, whom no wall and no barrier covers.
+    for (int n = 0; n < 16; ++n) {
+      const std::string name = PdGeminiName(base, n);
+      pd::player::Vec chest;
+      if (pz::g_rules.glow <= 0.0f || n == owner || PsgAway(base, n, PulsarGuest(m.a), PulsarGuest(m.a)) > float(pz::g_rules.blast_reach)) continue;
+      if (!PdGeminiChest(base, name, &chest) || !PlasmaEnemies(ctx, base, s.owner, name)) continue;
+      if (name != who && PdDartWall(ctx, base, PulsarGuest(m.a), chest, true)) continue;
+      pz::Message c;
+      c.kind = pz::kCoats;
+      c.owner = s.owner;
+      c.who = name;
+      c.a = m.a;
+      PlasmaSend(ctx, base, c);
+    }
+    PlasmaLight(ctx, base, m.a, float(pz::g_rules.blast_reach), s.owner, 4.0f);
+    return;
+  }
+  m.kind = pz::kLanded;
+  m.value = part;
+  if (pz::g_rules.residue > 0.0f && (wall || !who.empty())) m.value |= pz::kFlagStays;
+  pd::player::Vec place;
+  rico::Vec feet, top;
+  int16_t room = 0;
+  float theta = 0.0f;
+  const int victim = who.empty() ? -1 : PdGeminiNumber(base, who);
+  if (victim >= 0 && PsgBody(base, victim, &feet, &top) && PdRipostePlaceOf(base, victim, &place, &room, &theta)) {
+    m.x = m.a.y - feet.y;
+    // The side it came from, from the way they face.
+    m.y = std::atan2(s.dir.x, -s.dir.z) - theta * 3.14159265f / 180.0f;
+  }
+  PlasmaSend(ctx, base, m);
+}
+
+// One message, on every PC (the sender handles its own too).
+void PlasmaHandle(PPCContext& ctx, uint8_t* base, const pd::plasma::Message& m) {
+  namespace pz = pd::plasma;
+  if (!pz::g_seen.Add(m.from, m.number)) return;  // it came twice
+  const auto end = [&] {
+    if (pz::Shot* s = pz::FindShot(m.owner, m.id)) s->flying = false, s->at = m.a, s->ended60 = 0.0f;
+  };
+  const bool runs = !m.who.empty() && PdGeminiRuns(base, m.who) && PdPhantomAlive(base, PdGeminiNumber(base, m.who));
+  if (m.kind == pz::kFired) {
+    pz::Shot s;
+    s.owner = m.owner;
+    s.id = m.id;
+    s.function = m.value;
+    s.at = s.was = s.from = m.a;
+    s.dir = pd::shredder::Unit(m.b);
+    // It flies from the eye, exactly along the sight, but is seen to leave the gun: to the right and below.
+    const float flat = std::max(0.01f, std::hypot(s.dir.x, s.dir.z));
+    const bool scoped = s.function == pz::kSniper && m.owner == PdGeminiName(base, 0);
+    s.off = scoped ? rico::Vec{0.0f, -14.0f, 0.0f} : s.dir * 50.0f + rico::Vec{-s.dir.z / flat, -0.9f, s.dir.x / flat} * 14.0f;
+    pz::g_shots.push_back(s);
+  } else if (m.kind == pz::kBlown) {
+    end();
+    if (runs && !PdRiposteStopsMessage(base, m.owner, m.who, pz::g_rules.hit)) PdRiposteHurt(ctx, base, m.who, pz::g_rules.hit, m.owner, pz::kWeapon);
+  } else if (m.kind == pz::kLanded) {
+    end();
+    pz::g_flashes.push_back({m.a, pz::kDark, 46.0f, 16.0f});
+    const int part = m.value & 3;
+    bool stopped = false;
+    if (!m.who.empty()) {
+      const float damage = part == pz::kHeadPart ? pz::g_rules.head : pz::g_rules.body;
+      stopped = runs ? PdRiposteStopsMessage(base, m.owner, m.who, damage) : PlasmaBarrier(base, m.who, m.a);
+      if (runs && !stopped) PdRiposteHurt(ctx, base, m.who, damage, m.owner, pz::kWeapon);
+    }
+    if (!(m.value & pz::kFlagStays) || stopped) return;
+    pz::Residue r;
+    r.owner = m.owner;
+    r.id = m.id;
+    r.at = m.a, r.normal = m.b;
+    r.on = m.who;
+    r.high = m.x, r.turn = m.y;
+    pz::g_residues.push_back(r);
+    while (std::count_if(pz::g_residues.begin(), pz::g_residues.end(), [&](const pz::Residue& o) { return o.owner == m.owner; }) > pz::g_rules.most) {
+      pz::g_residues.erase(std::find_if(pz::g_residues.begin(), pz::g_residues.end(), [&](const pz::Residue& o) { return o.owner == m.owner; }));
+    }
+  } else if (m.kind == pz::kCoats) {
+    if (PlasmaBarrier(base, m.who, m.a) || !PdPhantomAlive(base, PdGeminiNumber(base, m.who))) return;
+    pz::g_coats[m.who] = {m.owner, pz::g_rules.glow * 60.0f, pz::g_rules.glow * 60.0f};
+  } else if (m.kind == pz::kFades) {
+    std::erase_if(pz::g_residues, [&](const pz::Residue& r) { return r.id == m.id && r.owner == m.owner; });
+  } else if (m.kind == pz::kBursts) {
+    if (!pz::FindResidue(m.owner, m.id)) return;  // another blast was first
+    std::erase_if(pz::g_residues, [&](const pz::Residue& r) { return r.id == m.id && r.owner == m.owner; });
+    pz::g_flashes.push_back({m.a, pz::kLight, float(pz::g_rules.burst_reach) * 0.8f, 26.0f});
+    PdPlaySoundAt(ctx, base, pd::scorpion::kSoundBurst, PulsarGuest(m.a));
+    // `who` fired the blast that set it off: it hurts their enemies and themselves.
+    for (int n = 0; n < 16; ++n) {
+      const std::string name = PdGeminiName(base, n);
+      pd::player::Vec chest;
+      if (!PdGeminiRuns(base, name) || !PdPhantomAlive(base, n) || !PdGeminiChest(base, name, &chest)) continue;
+      const float damage = pz::BurstDamage(PsgAway(base, n, PulsarGuest(m.a), PulsarGuest(m.a)));
+      if (damage <= 0.0f || (name != m.who && !PlasmaEnemies(ctx, base, m.who, name)) || PdDartWall(ctx, base, PulsarGuest(m.a), chest, true)) continue;
+      const pd::player::Vec from = PulsarGuest(m.a);
+      if (name != m.who && PdRiposteStopsMessage(base, m.who, name, damage, &from)) continue;
+      PdRiposteHurt(ctx, base, name, damage, m.who, pz::kWeapon);
+    }
+  }
+}
+
+// The residues: how long they last, those on the people, and the ones that go off.
+void PlasmaResidues(PPCContext& ctx, uint8_t* base, float dt60) {
+  namespace pz = pd::plasma;
+  std::vector<pz::Message> tell;
+  for (pz::Residue& r : pz::g_residues) {
+    r.age60 += dt60;
+    if (!r.on.empty() || !PdGeminiRuns(base, r.owner) || (r.check60 += dt60) < 15.0f) continue;
+    // On a door that has opened it would hang in the air: it goes out.
+    r.check60 = 0.0f;
+    pd::shredder::Bolt line;
+    line.dir = r.normal * -1.0f;
+    ShredNextSurface(ctx, base, line, r.at + r.normal * 6.0f, -1);
+    if (line.wall && line.to_go < 30.0f) continue;
+    pz::Message m;
+    m.kind = pz::kFades;
+    m.owner = r.owner;
+    m.id = r.id;
+    tell.push_back(m);
+  }
+  rico::Vec at;
+  std::erase_if(pz::g_residues, [&](const pz::Residue& r) {
+    return r.age60 >= pz::g_rules.residue * 60.0f || PdHasLeft(base, r.owner) || !PlasmaResidueAt(base, r, &at);
+  });
+  std::vector<pz::Fuse> due;
+  for (pz::Fuse& f : pz::g_fuses) {
+    if ((f.left60 -= dt60) <= 0.0f) due.push_back(f);
+  }
+  for (const pz::Fuse& f : due) {
+    const pz::Residue* r = pz::FindResidue(f.owner, f.id);
+    if (!r || !PlasmaResidueAt(base, *r, &at)) continue;
+    pz::Message m;
+    m.kind = pz::kBursts;
+    m.owner = f.owner;
+    m.id = f.id;
+    m.who = f.by;
+    m.a = at;
+    tell.push_back(m);
+    if (pz::g_rules.chain) PlasmaLight(ctx, base, at, float(pz::g_rules.burst_reach), f.by, pz::kChain60);
+  }
+  std::erase_if(pz::g_fuses, [](const pz::Fuse& f) { return f.left60 <= 0.0f; });
+  for (const pz::Message& m : tell) PlasmaSend(ctx, base, m);
+}
+}  // namespace
+
+void PdPlasmaOnPacket(const pd::netmsg::Packet& p) {
+  pd::plasma::Message m;
+  if (pd::plasma::Decode(p.data, &m)) pd::plasma::g_inbox.push_back(m);
+}
+
+// A simulant's shot, on the host (PdBotShot): the game has taken one round of it, and a bolt leaves.
+void PdPlasmaBotShot(PPCContext& ctx, uint8_t* base, uint32_t chr, const pd::player::Vec& from, const pd::player::Vec& to) {
+  const int n = PdPhantomNumberOfChr(base, chr);
+  const rico::Vec a = PulsarVec(from), b = PulsarVec(to);
+  if (n < 8 || n >= 16 || rico::Length(b - a) < 1.0f) return;
+  const uint32_t clip = pd::chr::AibotOf(base, chr) + pd::chr::kAibotLoadedAmmo;
+  const int rounds = int32_t(pd::player::LoadU32(base, clip)) - (pd::plasma::Cost(pd::plasma::kBlast) - 1);
+  pd::player::StoreU32(base, clip, uint32_t(std::max(0, rounds)));
+  PlasmaLaunch(ctx, base, PdGeminiName(base, n), a, pd::shredder::Unit(b - a), pd::plasma::kBlast);
+}
+
+// Once a frame on every PC (PdTestPlayerTick).
+void PdPlasmaTick(PPCContext& ctx, uint8_t* base) {
+  namespace pz = pd::plasma;
+  namespace pl = pd::player;
+  static uint32_t last_frame = 0;
+  const uint32_t frame = pl::LoadU32(base, pl::kLevelFrames);
+  if (frame < last_frame) pz::Reset();  // a new level
+  last_frame = frame;
+  if (GuestU32(base, kGVarsMpRunning) == 0) return;
+  const float dt60 = std::min(pd::phantom::g_dt60, 12.0f);
+  pz::g_trigger.wait60 = std::max(0.0f, pz::g_trigger.wait60 - dt60);
+  pz::g_kick60 = std::max(0.0f, pz::g_kick60 - dt60);
+  for (pz::Flash& f : pz::g_flashes) f.age60 += dt60;
+  std::erase_if(pz::g_flashes, [](const pz::Flash& f) { return f.age60 >= f.life60; });
+  for (auto& [who, c] : pz::g_coats) c.left60 -= dt60;
+  std::erase_if(pz::g_coats, [&](const auto& c) {
+    return c.second.left60 <= 0.0f || PdHasLeft(base, c.second.by) || !PdPhantomAlive(base, PdGeminiNumber(base, c.first));
+  });
+
+  const RicoLoadsRooms loads(8);  // for the walls that shots meet where this PC's player doesn't look
+  for (pz::Shot& s : pz::g_shots) {
+    s.age60 += dt60;
+    s.off = s.off * std::pow(0.80f, dt60);
+    if (!s.flying) {
+      s.ended60 += dt60;
+      continue;
+    }
+    s.was = s.at;
+    s.at = s.at + s.dir * (float(s.function == pz::kBlast ? pz::g_rules.speed : pz::g_rules.ball_speed) * dt60 / 60.0f);
+    if (PdGeminiRuns(base, s.owner)) PlasmaHits(ctx, base, s);
+    else if (s.age60 > pz::kLife60 + 60.0f) s.flying = false;  // (should the message that ends it get lost)
+  }
+  std::erase_if(pz::g_shots, [&](const pz::Shot& s) { return PdGeminiNumber(base, s.owner) < 0 || (!s.flying && s.ended60 > pz::kTrail60); });
+
+  // The explosions.
+  std::vector<pz::Blast> blasts;
+  blasts.swap(pz::g_blasts);
+  for (pz::Blast& b : blasts) {
+    const int n = PdGeminiNumber(base, b.owner);
+    if (n >= 0 && !ExplodeAt(ctx, base, b.at, n, pz::kBlastRow) && ++b.tries < pz::kTriesMost) pz::g_blasts.push_back(b);
+  }
+  PlasmaResidues(ctx, base, dt60);
+  if (std::exchange(pz::g_trigger.order, false)) PlasmaOrder(ctx, base);
+  std::vector<pz::Message> inbox;
+  inbox.swap(pz::g_inbox);
+  for (const pz::Message& m : inbox) PlasmaHandle(ctx, base, m);
+}
+
+// ---- The Plasma Rifle: its scope ----
+// The aim button (0x820F34A0, after the Hunter's): with the 2nd function the scope is open by itself, and the button zooms.
+void PdPlasmaAim(PPCContext& ctx, uint8_t* base) {
+  namespace pz = pd::plasma;
+  namespace pl = pd::player;
+  constexpr uint32_t kPlayerAims = 296;                          // the player's s32 insightaimmode
+  constexpr uint32_t kGVarsPlayerStats = 1192, kPlayerPad = 112;  // (as PdBeetleAim)
+  const uint32_t player = pl::LoadU32(base, kGVarsCurrentPlayer);
+  if (!player || player != pl::Player(base, 0) || GuestU32(base, kGVarsMpRunning) == 0) return;
+  const uint32_t hand = player + pd::custom::kPlayerHands;
+  const bool holds = PlasmaHolder(base) != 0;
+  const bool wanted = holds && PlasmaFunction(base, player) == pz::kSniper && pl::LoadU32(base, hand + pd::psg::kHandState) == 0 && !pd::dart::HoldsFire();
+  if (!holds) pz::g_scope.level = 0;
+  if (holds && pz::g_aim_settings) pl::StoreF32(base, pz::g_aim_settings, wanted ? pz::ZoomFov(pz::g_scope) : pz::kBlastFov);
+  if (!wanted && !pz::g_scope.on) return;  // nothing of ours
+  PPCContext call = ctx;
+  call.r1.u64 = ctx.r1.u32 - 0x400;
+  call.r3.u64 = pl::LoadU32(base, pl::LoadU32(base, pl::kGVars + kGVarsPlayerStats) + kPlayerPad);
+  sub_821DBBC8(call, base);  // the setting: 0 = aim is held, else each press turns it on or off
+  const bool was_on = pz::g_scope.on;
+  const int level = pz::g_scope.level;
+  const bool aims = pz::TakeAim(pz::g_scope, pl::LoadU32(base, player + kPlayerAims) != 0, call.r3.s32 != 0, wanted);
+  pl::StoreU32(base, player + kPlayerAims, aims ? 1 : 0);
+  if (pz::g_scope.on != was_on || pz::g_scope.level != level) {
+    REXLOG_INFO("[plasma] TEMP_PLASMA scope {} at {:.0f}x", pz::g_scope.on ? "open" : "closed", pz::g_rules.zoom[pz::g_scope.level]);
+  }
+}
+// The walk step (0x820F4498; `move` = its input): slower in the scope.
+void PdPlasmaWalk(uint8_t* base, uint32_t move) {
+  namespace pl = pd::player;
+  if (!pd::plasma::g_scope.on || !PlasmaHolder(base)) return;
+  for (const uint32_t at : pd::dart::kMoveInput) {
+    pl::StoreU32(base, move + at, uint32_t(int32_t(float(int32_t(pl::LoadU32(base, move + at))) * float(pd::plasma::g_rules.walk) / 100.0f)));
+  }
+}
+
+// ---- The Plasma Rifle: drawing ----
+// In the player's render (PdRenderBeams): the shots, what they leave behind, and who is coated.
+uint32_t PdPlasmaRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
+  namespace pz = pd::plasma;
+  const uint32_t player = pd::player::LoadU32(base, pd::player::kGVars + 1188);
+  if (!player || player != pd::player::Player(base, 0)) return gdl;
+  const bool held = base[player + pd::custom::kPlayerWeapon] == pz::kWeapon;
+  if (held && GuestU32(base, player + kPlayerIsDead) == 0) DartNoteGun(base, player);
+  if (!held && pz::g_shots.empty() && pz::g_flashes.empty() && pz::g_residues.empty() && pz::g_coats.empty()) return gdl;
+  if (pd::gas::g_fire_table) GasWantFire(ctx, base);  // the explosion burns in the gas weapon's green fire
+  const DartTextures lights = DartTexturesFor(base);
+  const PhantomTextures soft = PhantomTexturesFor(base);
+  if (!lights.beam || !soft.soul) return gdl;
+  ShredWantTextures(ctx, base, {lights.beam, lights.ring, lights.spark});
+  ShredWantTextures(ctx, base, {soft.ribbon, soft.soul, soft.soul});
+  const rico::Vec camera = RicoLoadVec(base, player + rico::kPlayerCamera);
+  const float clock = pd::dart::g_clock60;
+  const bool scoped = held && pz::g_scope.on;
+
+  for (const pz::Shot& s : pz::g_shots) {
+    const bool blast = s.function == pz::kBlast;
+    const uint32_t rgb = blast ? pz::kLight : pz::kDark;
+    const rico::Vec head = s.at + s.off;
+    const float flown = rico::Length(s.at - s.from);
+    // The trail: thin, from near the gun to the head; it fades once the shot has ended.
+    const float fade = s.flying ? 1.0f : 1.0f - s.ended60 / pz::kTrail60;
+    if (flown > 30.0f && fade > 0.0f) {
+      const rico::Vec tail = s.at - s.dir * std::min(flown, blast ? 420.0f : 2400.0f);
+      std::vector<RibbonPoint> trail;
+      for (int i = 0; i <= 8; ++i) {
+        const float t = float(i) / 8.0f;
+        const rico::Vec at = tail + (head - tail) * t;
+        trail.push_back({at, (blast ? 7.0f : 2.2f) * (1.0f + (1.0f - fade)), (blast ? 0.5f : 0.6f) * t * fade * PhantomNearFade(at, camera)});
+      }
+      gdl = PhantomRibbons(ctx, base, gdl, soft.ribbon, camera, rgb, {trail});
+    }
+    if (!s.flying) continue;
+    const float beat = 1.0f + 0.15f * std::sin(clock * 0.9f + float(s.id));
+    if (blast) {
+      const rico::Vec tail = head - s.dir * std::min(130.0f, flown + 20.0f);
+      gdl = DartBeams(ctx, base, gdl, lights.beam, camera, {{tail, head}}, rgb, 9.0f * beat, 1.0f);
+    }
+    gdl = DartDraw(ctx, base, gdl, soft.soul, DartColour(rgb, 0.95f), {DartBillboard(head, camera, (blast ? 42.0f : 13.0f) * beat, clock * 0.1f)});
+    gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(pz::kPale, 1.0f), {DartBillboard(head, camera, (blast ? 24.0f : 7.0f) * beat, clock * -0.17f)});
+  }
+
+  for (const pz::Flash& f : pz::g_flashes) {
+    const float t = f.age60 / f.life60, left = 1.0f - t, grown = std::sqrt(t);
+    gdl = DartDraw(ctx, base, gdl, soft.soul, DartColour(f.rgb, left), {DartBillboard(f.at, camera, f.size * (0.4f + 0.8f * grown), t * 2.0f)});
+    gdl = DartDraw(ctx, base, gdl, lights.ring, DartColour(f.rgb, left * 0.8f), {DartBillboard(f.at, camera, f.size * (0.3f + 1.1f * grown), 0.0f)});
+    gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(pz::kPale, left * left), {DartBillboard(f.at, camera, f.size * 0.5f * (0.6f + 0.4f * grown), -t)});
+  }
+
+  // Residues: a blob that beats, and dims in its last second.
+  for (const pz::Residue& r : pz::g_residues) {
+    rico::Vec at;
+    if (!PlasmaResidueAt(base, r, &at)) continue;
+    const float left = std::clamp((pz::g_rules.residue * 60.0f - r.age60) / 60.0f, 0.0f, 1.0f), born = std::min(1.0f, r.age60 / 8.0f);
+    const float beat = 0.85f + 0.15f * std::sin(clock * 0.12f + float(r.id));
+    gdl = DartDraw(ctx, base, gdl, soft.soul, DartColour(pz::kDark, 0.9f * left), {DartBillboard(at, camera, 17.0f * beat * born)});
+    gdl = DartDraw(ctx, base, gdl, soft.soul, DartColour(pz::kLight, 0.9f * left), {DartBillboard(at, camera, 8.0f * beat * born)});
+  }
+
+  // Afterglow: in the scope a figure of light, through walls. Everybody else sees the plasma drip off them.
+  const std::string me = PdGeminiName(base, 0);
+  for (const auto& [who, c] : pz::g_coats) {
+    rico::Vec feet, top;
+    if (who == me || !PsgBody(base, PdGeminiNumber(base, who), &feet, &top)) continue;
+    const float left = std::clamp(c.left60 / 40.0f, 0.0f, 1.0f);
+    if (scoped && PlasmaEnemies(ctx, base, me, who)) {
+      const float high = top.y - feet.y;
+      // Head, chest, hips, knees, feet: how far up, and how wide.
+      constexpr float kGlow[][2] = {{0.94f, 0.13f}, {0.74f, 0.24f}, {0.56f, 0.21f}, {0.34f, 0.17f}, {0.12f, 0.14f}};
+      std::vector<ShredQuad> glow, core;
+      for (const auto& g : kGlow) {
+        const rico::Vec at = feet + rico::Vec{0.0f, high * g[0], 0.0f};
+        glow.push_back(DartBillboard(at, camera, high * g[1] * 1.5f));
+        core.push_back(DartBillboard(at, camera, high * g[1] * 0.8f));
+      }
+      gdl = DartDraw(ctx, base, gdl, soft.soul, DartColour(pz::kLight, 0.55f * left), glow, 10.0f, false);
+      gdl = DartDraw(ctx, base, gdl, soft.soul, DartColour(pz::kPale, 0.5f * left), core, 10.0f, false);
+      continue;
+    }
+    std::vector<ShredQuad> drips;
+    for (int i = 0; i < 7; ++i) {
+      const float phase = float(i) * 0.37f, t = std::fmod(clock * 0.018f + phase, 1.0f), a = float(i) * 2.4f;
+      const rico::Vec at{feet.x + std::cos(a) * 19.0f, top.y - 25.0f - (top.y - feet.y - 30.0f) * t, feet.z + std::sin(a) * 19.0f};
+      drips.push_back(DartBillboard(at, camera, 4.5f * (1.0f - 0.5f * t)));
+    }
+    gdl = DartDraw(ctx, base, gdl, soft.soul, DartColour(pz::kLight, 0.9f * left), drips);
+  }
+  return gdl;
+}
+
 // The custom network message's inbox, once a frame on the game thread: each packet to its
 // mod by channel.
 void PdNetMsgTick(PPCContext& ctx, uint8_t* base) {
@@ -21709,6 +22318,7 @@ void PdNetMsgTick(PPCContext& ctx, uint8_t* base) {
     if (p.channel == pd::argos::kChannel) PdArgosOnPacket(p);
     if (p.channel == pd::beetle::kChannel) PdBeetleOnPacket(p);
     if (p.channel == pd::hijack::kChannel) PdHijackOnPacket(p);
+    if (p.channel == pd::plasma::kChannel) PdPlasmaOnPacket(p);
     if (pd::swap::Gone g; p.channel == pd::swap::kChannel && pd::swap::DecodeGone(p.data, &g)) pd::swap::g_gone_in.push_back(g);
     if (pd::crossbow::Told t; p.channel == pd::crossbow::kChannel && pd::crossbow::Decode(p.data, &t)) pd::crossbow::g_told_in.push_back(t);
   });
@@ -22229,6 +22839,7 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
   PdArgosTick(ctx, base);         // the Argos: spiders, lasers, hunts
   PdHijackTick(ctx, base);        // the Hijack: what is turned, jammed, snatched
   PdBeetleTick(ctx, base);        // the Beetle: where they fly, their shots, their lasers
+  PdPlasmaTick(ctx, base);        // the Plasma Rifle: its shots, residues, who is coated
   PdAutopilotTick(ctx, base);     // the autopilot (test pipe only)
   PdRecorderTick(ctx, base);      // the flight recorder (`auto record` only)
 
@@ -22749,6 +23360,7 @@ void PdNoteGameFrame(uint8_t* base) {
   PdArgosFrame(base);
   PdBeetleFrame();
   PdHijackFrame(base);
+  PdPlasmaFrame(base);
   PdSlowFrame(base);
   PdChamFrame(base);
   PdSwapFrame(base);

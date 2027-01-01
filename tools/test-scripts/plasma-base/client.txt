@@ -1,0 +1,15 @@
+# Scenario "plasma-base", client: holds the weapon where the host can see it.
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+wait 1000
+tp -180 -700 520 180
+signal placed-{copy}
+give 0x3F
+wait 500
+equip 0x3F
+wait 2500
+shot plasma-seen
+waitsignal done 1 120
+log plasma-base client: END
