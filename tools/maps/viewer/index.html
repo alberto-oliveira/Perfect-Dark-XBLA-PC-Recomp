@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Map viewer</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+<canvas id="view"></canvas>
+<canvas id="ink"></canvas>
+<div id="labels"></div>
+<div id="cross"></div>
+
+<aside id="left">
+  <h1 id="name">Loading…</h1>
+  <p id="status"></p>
+  <div id="modes" class="row"></div>
+  <div class="row">
+    <button id="walk" title="Walk with the map's collision, or fly through everything (F)">Walk</button>
+    <label><input type="checkbox" id="showObjects" checked>Doors, glass, lifts</label>
+    <label><input type="checkbox" id="showMarks">Spawns, weapons</label>
+  </div>
+  <input id="filter" type="search" placeholder="Jump to a room, spawn, weapon…">
+  <ul id="places"></ul>
+</aside>
+
+<aside id="right">
+  <div class="row">
+    <h2>Notes</h2>
+    <button id="draw" title="Draw over the view (P)">Draw</button>
+    <label><input type="checkbox" id="showDone">Show OK ones</label>
+  </div>
+  <p id="hint">Click a surface to pin a note on it.</p>
+  <ul id="notes"></ul>
+</aside>
+
+<div id="pen" hidden>
+  <span>Draw on the view.</span>
+  <span id="colours"></span>
+  <button id="undo">Undo</button>
+  <button id="penSave">Write the note</button>
+  <button id="penCancel">Cancel</button>
+</div>
+
+<form id="editor" hidden>
+  <p id="editorAbout"></p>
+  <textarea id="editorText" rows="4" placeholder="What do you want to say about this?"></textarea>
+  <div class="row"><button type="submit">Save note</button><button type="button" id="editorCancel">Cancel</button></div>
+</form>
+
+<div id="hud"></div>
+<div id="error" hidden></div>
+<script type="module" src="/viewer.js"></script>
+</html>

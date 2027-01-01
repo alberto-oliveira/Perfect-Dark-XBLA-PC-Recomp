@@ -70,3 +70,6 @@ desktop.ini
 
 # The scripts of a free-play session (tools/freeplay/make_session.py writes them).
 /tools/test-scripts/_session/
+# --- Notes left on a map in the viewer (tools/maps/view.py) -----------------
+# Their pictures show the game's own textures.
+tools/maps/maps/*.notes/
