@@ -69,12 +69,15 @@ def _low_overhead(ceilings, x, z, y):
     underside, a room's ceiling) too low above the floor at y: less than
     HEADROOM, plus SLOPE_HEADROOM if it slopes?
     A floor top only shows a solid's top (_covered); a hanging ramp's top can
-    be well over a person's height while its underside is too low to pass."""
+    be well over a person's height while its underside is too low to pass.
+    A solid standing right on the floor at y (its underside in the same plane) counts
+    too: the point would be inside it (the Tower's walls are blocks on blocks, and
+    130 of its waypoints were inside them)."""
     for c in ceilings:
         if not c["box"][0] <= x <= c["box"][2] or not c["box"][1] <= z <= c["box"][3]:
             continue
         h = c["height"](x, z)
-        if h is not None and y + 1 < h < y + c["need"]:
+        if h is not None and (y + 1 < h < y + c["need"] or c["solid"] and abs(h - y) <= 1):
             return True
     return False
 
@@ -111,11 +114,74 @@ def _plane_height(pts):
     return h
 
 
-def _segment_hits_wall(p, q, walls):
+class _WallGrid:
+    """The walls sorted into squares seen from above, so that a link is tested only
+    against the walls near it (on the Tower, testing all of them took 7 s)."""
+    CELL = 400
+
+    def __init__(self, walls):
+        self.cells = defaultdict(list)
+        for i, w in enumerate(walls):
+            b = w["box"]
+            for key in self._keys(b[0], b[2], b[3], b[5]):
+                self.cells[key].append((i, w))
+
+    def _keys(self, x0, z0, x1, z1):
+        c = self.CELL
+        return [(i, j) for i in range(math.floor(x0 / c), math.floor(x1 / c) + 1)
+                for j in range(math.floor(z0 / c), math.floor(z1 / c) + 1)]
+
+    def near(self, p, q):
+        found = {}
+        for key in self._keys(min(p[0], q[0]), min(p[2], q[2]), max(p[0], q[0]), max(p[2], q[2])):
+            found.update(self.cells.get(key, ()))
+        return found.values()
+
+
+def _under_solid(floors, ceilings, x, z, y):
+    """Is the first thing over (x, y, z) a top with nothing under it? Then the point is
+    inside a solid that is open below, as the space under a flight of stairs."""
+    def first(items):
+        hs = [c["height"](x, z) for c in items
+              if c["box"][0] <= x <= c["box"][2] and c["box"][1] <= z <= c["box"][3]]
+        return min((h for h in hs if h is not None and h > y + 1), default=math.inf)
+    # (glass floors are one surface, seen from both sides)
+    return first(f for f in floors if f["face"].kind != "glass") < first(ceilings) - 2
+
+
+def _inside_solid(p, grid):
+    """Is p (on a floor) inside something solid that stands through the floor, as a pillar
+    going up several storeys? Then the nearest wall is seen from its back in all four
+    directions. (One direction isn't enough: across an open side, the first wall may be
+    the back of another room's.)"""
+    a = (p[0], p[1] + 60, p[2])
+    return all(_sees_back(a, k, sign, grid) for k in (0, 2) for sign in (1, -1))
+
+
+def _sees_back(a, k, sign, grid):
+    """Looking from a along axis k (0 x, 2 z): is the nearest wall seen from its back?"""
+    for far in range(25):                                # one grid cell further each time
+        o, b = list(a), list(a)
+        o[k] += sign * far * grid.CELL
+        b[k] += sign * (far + 1) * grid.CELL
+        nearest = None
+        for w in grid.near(o, b):
+            n = w["n"]
+            if n[k] and _seg_poly(a, b, w):
+                d = (w["d"] - sum(n[c] * a[c] for c in range(3) if c != k)) / n[k]
+                if nearest is None or abs(d - a[k]) < nearest[0]:
+                    nearest = (abs(d - a[k]), n[k] * sign)
+        if nearest:
+            return nearest[1] > 0
+    return False
+
+
+def _segment_hits_wall(p, q, grid):
     """Does the segment p-q (raised to knee and chest height) cross a wall?"""
     # Measured from the higher end, so the riser at the top of stairs or the
     # edge of the ledge they lead to doesn't count as a wall.
     top = max(p[1], q[1])
+    walls = grid.near(p, q)
     for lift in (STEP_UP + 5, 110):
         a = (p[0], top + lift, p[2])
         b = (q[0], top + lift, q[2])
@@ -210,7 +276,9 @@ def add_waypoints(m, faces, pads, report, fixed=(), exclude=(), blockers=()):
             # Looking down, drawn or not: what a person walking under it hits.
             xs = [p[0] for p in f.pts]
             zs = [p[2] for p in f.pts]
-            ceilings.append({"box": (min(xs), min(zs), max(xs), max(zs)), "height": _plane_height(f.pts),
+            # solid: a block's underside, not the ceiling of the room below (which may lie
+            # in one plane with the floor above it)
+            ceilings.append({"solid": f.kind != "ceiling", "box": (min(xs), min(zs), max(xs), max(zs)), "height": _plane_height(f.pts),
                              "need": HEADROOM + (SLOPE_HEADROOM if f.normal[1] > -0.999 else 0)})
         if f.collide == FLOOR:
             xs = [p[0] for p in f.pts]
@@ -232,6 +300,7 @@ def add_waypoints(m, faces, pads, report, fixed=(), exclude=(), blockers=()):
         walls.append({"n": n, "d": sum(n[k] * pts[0][k] for k in range(3)), "pts": pts,
                       "box": tuple(min(p[k] for p in pts) for k in range(3)) +
                              tuple(max(p[k] for p in pts) for k in range(3))})
+    wall_grid = _WallGrid(walls)
     safe = [f for f in floors if not f["die"]]
 
     # 1. sample points
@@ -245,6 +314,8 @@ def add_waypoints(m, faces, pads, report, fixed=(), exclude=(), blockers=()):
                 continue        # inside a solid standing on this floor
             if _low_overhead(ceilings, x, z, y):
                 continue        # under a ramp or a slab, too low to stand
+            if _under_solid(floors, ceilings, x, z, y) or _inside_solid((x, y, z), wall_grid):
+                continue        # under solid stairs, or in a pillar that stands through this floor
             if any(e[0] <= x <= e[2] and e[1] <= z <= e[3] and e[4] <= y <= e[5] for e in exclude):
                 continue        # a lift shaft
             points.append((x, y, z, fl["face"].room.index))
@@ -288,7 +359,7 @@ def add_waypoints(m, faces, pads, report, fixed=(), exclude=(), blockers=()):
             if abs(rise) > STEP_DOWN:
                 return False, False
             prev = g
-        if up and down or _segment_hits_wall(p, q, walls):
+        if up and down or _segment_hits_wall(p, q, wall_grid):
             return False, False
         return not up, not down
 
