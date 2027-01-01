@@ -59,7 +59,16 @@ export function hidden(p) {                        // is something drawn between
 }
 export const cameraNow = () => [...cam.pos, cam.yaw, cam.pitch].map(v => Math.round(v * 1000) / 1000);
 export function goTo([x, y, z, yaw, pitch]) { cam.pos = [x, y, z]; cam.yaw = yaw; cam.pitch = pitch; fall = 0; wake(); }
-export function setFrozen(on) { frozen = on; keys = {}; if (on) document.exitPointerLock(); }
+// Writing a note or drawing: the camera stands still and the mouse is free. Afterwards the mouse
+// looks around again, if it did before.
+let lookAfter = false;
+const looking = () => !!document.pointerLockElement;
+const startLooking = () => canvas.requestPointerLock()?.catch?.(() => {});   // refused just after Esc: click again
+export function setFrozen(on) {
+  frozen = on; keys = {};
+  if (on) { lookAfter = looking(); document.exitPointerLock(); }
+  else if (lookAfter) { lookAfter = false; startLooking(); }
+}
 export function snapshot(ink) {                    // the view (and the drawing on it) as a PNG
   render();
   const c = document.createElement('canvas'), k = Math.min(1, 1280 / canvas.width);
@@ -111,29 +120,24 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyF') setWalking(!walking);
   if (e.code === 'KeyP') notes.startDrawing();
   if (e.code === 'KeyH') document.body.classList.toggle('clean');
-  if (e.code === 'KeyL') document.pointerLockElement ? document.exitPointerLock() : canvas.requestPointerLock();
   wake();
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { keys = {}; });
-document.addEventListener('pointerlockchange', () => document.body.classList.toggle('locked', !!document.pointerLockElement));
+document.addEventListener('pointerlockchange', () => { document.body.classList.toggle('locked', looking()); wake(); });
 
-function turn(dx, dy, k) {
-  cam.yaw -= dx * k; cam.pitch = Math.max(-1.55, Math.min(1.55, cam.pitch - dy * k)); wake();
-}
-let press = null;                                  // where the mouse went down: a click pins, a drag looks
-canvas.addEventListener('pointerdown', e => { document.activeElement?.blur(); press = { x: e.clientX, y: e.clientY, moved: false }; canvas.setPointerCapture(e.pointerId); });
-canvas.addEventListener('pointermove', e => {
-  if (frozen) return;
-  if (document.pointerLockElement) return turn(e.movementX, e.movementY, 0.0022);
-  if (!press) return;
-  if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > 4) press.moved = true;
-  if (press.moved) turn(-e.movementX, -e.movementY, 0.003);   // dragging pulls the picture along
+// The mouse works as in the game: a click on the view takes it, moving it looks around (up is up),
+// Esc gives it back. While looking, a click pins a note on what the ring in the middle is over.
+canvas.addEventListener('mousemove', e => {
+  if (frozen || !looking()) return;
+  cam.yaw -= e.movementX * 0.0025;
+  cam.pitch = Math.max(-1.55, Math.min(1.55, cam.pitch - e.movementY * 0.0025)); wake();
 });
-canvas.addEventListener('pointerup', e => {
-  const click = press && !press.moved; press = null;
-  if (!click || frozen || e.button !== 0) return;
-  const hit = document.pointerLockElement ? pick(innerWidth / 2, innerHeight / 2) : pick(e.clientX, e.clientY);
+canvas.addEventListener('click', () => {
+  document.activeElement?.blur();                  // the keys go to the view, not to the search box
+  if (frozen) return;
+  if (!looking()) return startLooking();
+  const hit = pick(innerWidth / 2, innerHeight / 2);
   if (hit) notes.startPin(hit);
 });
 addEventListener('resize', () => wake());
@@ -234,7 +238,7 @@ function placeLabels() {
 let last = 0, awake = 0, running = false;
 export function wake() { awake = performance.now() + 400; if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); } }
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now;
   const k = c => keys[c] ? 1 : 0, { F, R } = axes();
   const ahead = k('KeyW') + k('ArrowUp') - k('KeyS') - k('ArrowDown'), side = k('KeyD') - k('KeyA'), up = k('KeyE') + k('Space') - k('KeyQ');
   const spin = k('ArrowLeft') - k('ArrowRight'), fast = k('ShiftLeft') + k('ShiftRight') ? 1 : 0;
@@ -245,7 +249,7 @@ function frame(now) {
     walk((a[0] * ahead + R[0] * side) * v, (a[1] * ahead + R[2] * side) * v, dt);
     if (fall) awake = now + 400;
   } else {
-    const v = (fast ? 2700 : 800) * dt;
+    const v = (fast ? 1800 : 600) * dt;
     cam.pos = cam.pos.map((c, i) => c + (F[i] * ahead + R[i] * side + (i === 1 ? up : 0)) * v);
   }
   render(); placeLabels(); notes.frame(); hud();
@@ -262,7 +266,7 @@ function hud() {
   if (!S) return;
   const [x, y, z] = cam.pos.map(Math.round), deg = Math.round(((cam.yaw * 180 / Math.PI) % 360 + 360) % 360);
   $('hud').innerHTML = `<b></b><span>x ${x}  y ${y - EYE} (feet)  z ${z}  facing ${deg}°</span>` +
-    `<span>${walking ? 'WASD walk' : 'WASD fly, Q/E down/up'}, Shift fast, drag to look (L: mouse look), click: note, P: draw, F: walk/fly, 1-6: modes, H: hide panels</span>`;
+    `<span>${looking() ? 'click: note, Esc: free the mouse' : '<b>click the view to look around</b>'}, ${walking ? 'WASD walk' : 'WASD fly, Q/E down/up'}, Shift fast, P: draw, F: walk/fly, 1-6: modes, H: hide panels</span>`;
   $('hud').firstChild.textContent = roomHere() + (walking && deadly ? ' (deadly floor)' : '');
 }
 

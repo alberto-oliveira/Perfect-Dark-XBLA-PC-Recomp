@@ -28,9 +28,9 @@ A map is a TrenchBroom file, `maps/<name>.map`. The round, without the game:
 ### The viewer
 
 `view.py` takes a map in `maps/` (its `.map` if there is one), any `.map` or script, or one of the game's own arenas by name (`felicity`), to compare. It runs on this PC only.
-- **Move:** WASD, the mouse dragged (or `L` to lock it), Shift for faster. `F` switches between walking, with the map's collision, and flying. `H` hides the panels.
+- **Move:** click the view and the mouse looks around as in the game, Esc frees it. WASD moves, Shift for faster, `Q`/`E` down and up. `F` switches between walking, with the map's collision, and flying. `H` hides the panels.
 - **Modes** (`1`-`6`): textured, light only, collision, the simulants' paths, problems... Problems jump to their spot when clicked.
-- **Notes:** click a surface to pin a note; `P` draws over the view. A note keeps its place, camera, room, texture and picture, in `maps/<name>.notes/` (not in git: the pictures show the game's textures).
+- **Notes:** while looking around, a click pins a note on what the ring in the middle is over; `P` draws over the view. A note keeps its place, camera, room, texture and picture, in `maps/<name>.notes/` (not in git: the pictures show the game's textures).
 - Claude reads them with `view.py tower --notes` and answers with `view.py tower --answer 3 "text"`. The answer shows up on the page; "Mark OK" closes the note, a reply opens it again.
 - Doors, glass and lifts are simple shapes, and the sky is a plain colour.
 

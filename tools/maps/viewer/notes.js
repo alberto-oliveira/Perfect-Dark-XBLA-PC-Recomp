@@ -46,7 +46,7 @@ export class Notes {
 
   // ---- making a note ----
   startPin(hit) {
-    this.stop(); this.pending = { kind: 'pin', ...hit };
+    this.stop(); setFrozen(true); this.pending = { kind: 'pin', ...hit };
     this.openEditor(`Pin in ${hit.room}, texture ${hit.tex}`);
     refreshLabels();
   }
@@ -90,7 +90,7 @@ export class Notes {
   render() {
     const typed = $('notes').querySelector('textarea')?.value || '';      // keep a half-written reply
     const list = this.visible();
-    $('hint').textContent = list.length ? '' : 'Click a surface to pin a note on it, or press Draw.';
+    $('hint').textContent = list.length ? '' : 'Click the view to look around, then click again to pin a note on what the ring is over. Or press Draw.';
     $('notes').replaceChildren(...list.map(n => {
       const li = el('li', { className: n.status });
       li.append(el('div', { className: 'head', onclick: () => this.go(n), title: 'Go there' },
