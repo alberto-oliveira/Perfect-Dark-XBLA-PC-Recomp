@@ -2,6 +2,7 @@
 #   (1) a pickup and a crate: 20 Energy Cells each, in the Charge Dart Rifle's supply.
 #   (2) shots of both functions, the reload with too little for a blast, the change of function.
 #   (3) the shared function bit: its function is kept while another custom weapon is in hand.
+cvar pd_plasma_clip 10       # (the numbers below count on it: the default is 8)
 cvar pd_mp_weapons 67,67,67,67,67,67,67,67,67,67
 pokeb 826418B0 43         # the 6 weapon slots: the Plasma Rifle (menu index 67 = 0x43)
 pokeb 826418B1 43

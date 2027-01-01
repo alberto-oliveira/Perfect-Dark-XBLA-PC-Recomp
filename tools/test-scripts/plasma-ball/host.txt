@@ -5,6 +5,9 @@
 #   (3) client 2 is a teammate in the way: the ball passes through.
 #   (4) residue: one on client 1 and two on the floor; then a blast sets all of them off, one after the other.
 #   (5) four balls into the floor: the first residue is gone. Nobody lights them: they fade.
+cvar pd_plasma_clip 10       # (this script counts on these three: the defaults are 8, 2 and 5)
+cvar pd_plasma_most 3
+cvar pd_plasma_residue 8
 cvar pd_plasma_body 0.5
 cvar pd_plasma_head 1
 cvar pd_plasma_hit 0.2

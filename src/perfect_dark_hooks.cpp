@@ -1447,6 +1447,15 @@ void PdHookBeamColour(PPCRegister& r25, PPCRegister& r29, PPCRegister& f29) {
     f29.f64 = f29.f64 * double(dr::kPulseWidth) / 100.0;
     return;
   }
+  // A Plasma Blast's ray (pd_plasma.h kBeamLooks).
+  if (const pd::plasma::BeamLook* look = pd::plasma::LookOfBeam(r29.u32)) {
+    base[r25.u32] = uint8_t(look->rgb >> 16);
+    base[r25.u32 + 1] = uint8_t(look->rgb >> 8);
+    base[r25.u32 + 2] = uint8_t(look->rgb);
+    base[r25.u32 + 3] = 0xFF;
+    f29.f64 = look->width * pd::plasma::g_beam_grown * 10.0f;  // (the game draws in tenths)
+    return;
+  }
   // The game's own tracer of a Gemini, a Shredder, a Charge Dart Rifle or a (simulant's) PSG shot: not
   // seen, the twin sparks (the bolt, the beams, the orb) stand for it.
   if (base[r29.u32 + rico::kBeamWeapon] == pd::gemini::kWeapon ||

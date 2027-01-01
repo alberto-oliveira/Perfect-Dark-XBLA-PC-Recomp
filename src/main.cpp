@@ -21717,21 +21717,21 @@ uint32_t PdBeetleRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
 }
 
 // ---- The Plasma Rifle (pd_plasma.h) ---------------------------------------------------------------------------------
-REXCVAR_DEFINE_DOUBLE(pd_plasma_hit, 5.0, "PerfectDark", "Plasma Rifle: the damage of the blast's bolt itself (8 = full health)");
-REXCVAR_DEFINE_DOUBLE(pd_plasma_blast, 2.5, "PerfectDark", "Plasma Rifle: the most damage of its explosion, added to the bolt's (8 = full health)");
+REXCVAR_DEFINE_DOUBLE(pd_plasma_hit, 4.0, "PerfectDark", "Plasma Rifle: the damage of the blast's bolt itself (8 = full health)");
+REXCVAR_DEFINE_DOUBLE(pd_plasma_blast, 1.5, "PerfectDark", "Plasma Rifle: the most damage of its explosion, added to the bolt's (8 = full health)");
 REXCVAR_DEFINE_INT32(pd_plasma_blast_reach, 180, "PerfectDark", "Plasma Rifle: how far that explosion reaches, units");
 REXCVAR_DEFINE_INT32(pd_plasma_speed, 7000, "PerfectDark", "Plasma Rifle: how fast the bolt flies, units a second");
 REXCVAR_DEFINE_DOUBLE(pd_plasma_wait, 1.1, "PerfectDark", "Plasma Rifle: the time between two blasts, seconds");
 REXCVAR_DEFINE_INT32(pd_plasma_cost, 2, "PerfectDark", "Plasma Rifle: the rounds a blast costs");
-REXCVAR_DEFINE_DOUBLE(pd_plasma_body, 3.5, "PerfectDark", "Plasma Rifle: the sniper's damage to the body (8 = full health)");
+REXCVAR_DEFINE_DOUBLE(pd_plasma_body, 3.0, "PerfectDark", "Plasma Rifle: the sniper's damage to the body (8 = full health)");
 REXCVAR_DEFINE_DOUBLE(pd_plasma_head, 9.0, "PerfectDark", "Plasma Rifle: the sniper's damage to the head (8 = full health)");
 REXCVAR_DEFINE_INT32(pd_plasma_ball_speed, 9000, "PerfectDark", "Plasma Rifle: how fast the sniper's ball flies, units a second");
 REXCVAR_DEFINE_DOUBLE(pd_plasma_ball_wait, 0.9, "PerfectDark", "Plasma Rifle: the time between two balls, seconds");
 REXCVAR_DEFINE_INT32(pd_plasma_ball_cost, 1, "PerfectDark", "Plasma Rifle: the rounds a ball costs");
-REXCVAR_DEFINE_DOUBLE(pd_plasma_glow, 5.0, "PerfectDark", "Plasma Rifle: how long whoever a blast reached glows in the scope, seconds (0 = never)");
-REXCVAR_DEFINE_DOUBLE(pd_plasma_residue, 8.0, "PerfectDark", "Plasma Rifle: how long a ball's residue stays, seconds (0 = it leaves none)");
-REXCVAR_DEFINE_INT32(pd_plasma_most, 3, "PerfectDark", "Plasma Rifle: the most residues one player has; one more puts out the oldest");
-REXCVAR_DEFINE_DOUBLE(pd_plasma_burst, 2.5, "PerfectDark", "Plasma Rifle: the most damage of a residue that a blast sets off (8 = full health)");
+REXCVAR_DEFINE_DOUBLE(pd_plasma_glow, 7.0, "PerfectDark", "Plasma Rifle: how long whoever a blast reached glows in the scope, seconds (0 = never)");
+REXCVAR_DEFINE_DOUBLE(pd_plasma_residue, 5.0, "PerfectDark", "Plasma Rifle: how long a ball's residue stays, seconds (0 = it leaves none)");
+REXCVAR_DEFINE_INT32(pd_plasma_most, 2, "PerfectDark", "Plasma Rifle: the most residues one player has; one more puts out the oldest");
+REXCVAR_DEFINE_DOUBLE(pd_plasma_burst, 2.0, "PerfectDark", "Plasma Rifle: the most damage of a residue that a blast sets off (8 = full health)");
 REXCVAR_DEFINE_INT32(pd_plasma_burst_reach, 180, "PerfectDark", "Plasma Rifle: how far such a burst reaches, units");
 REXCVAR_DEFINE_BOOL(pd_plasma_chain, true, "PerfectDark", "Plasma Rifle: a residue that goes off sets off others near it");
 REXCVAR_DEFINE_DOUBLE(pd_plasma_zoom_1, 3.0, "PerfectDark", "Plasma Rifle: the scope's first zoom");
@@ -21739,9 +21739,9 @@ REXCVAR_DEFINE_DOUBLE(pd_plasma_zoom_2, 6.0, "PerfectDark", "Plasma Rifle: the s
 REXCVAR_DEFINE_DOUBLE(pd_plasma_zoom_3, 12.0, "PerfectDark", "Plasma Rifle: the scope's third zoom");
 REXCVAR_DEFINE_INT32(pd_plasma_walk, 40, "PerfectDark", "Plasma Rifle: how fast one walks in the scope, %");
 REXCVAR_DEFINE_BOOL(pd_plasma_marks, true, "PerfectDark", "Plasma Rifle: the visor marks where to aim at a moving enemy");
-REXCVAR_DEFINE_INT32(pd_plasma_clip, 10, "PerfectDark", "Plasma Rifle: its clip, rounds");
+REXCVAR_DEFINE_INT32(pd_plasma_clip, 8, "PerfectDark", "Plasma Rifle: its clip, rounds");
 REXCVAR_DEFINE_INT32(pd_plasma_pickup, 20, "PerfectDark", "Plasma Rifle: Energy Cells in a pickup (the Charge Dart Rifle's ammo)");
-REXCVAR_DEFINE_STRING(pd_plasma_sound, "beam", "PerfectDark", "Plasma Rifle: the blast's sound: beam, beam_heavy, beam_sharp or cannon");
+REXCVAR_DEFINE_STRING(pd_plasma_sound, "beam_heavy", "PerfectDark", "Plasma Rifle: the blast's sound: beam_heavy, beam, beam_sharp or cannon");
 REXCVAR_DEFINE_STRING(pd_plasma_ball_sound, "bolt", "PerfectDark", "Plasma Rifle: the sniper's sound: bolt, thump, rifle or laser");
 REXCVAR_DEFINE_INT32(pd_plasma_visor_bright, 100, "PerfectDark", "Plasma Rifle: how bright the scope's visor is, %");
 REXCVAR_DEFINE_BOOL(pd_plasma_visor_moves, true, "PerfectDark", "Plasma Rifle: the visor's lights beat and blink");
@@ -22066,7 +22066,7 @@ void PlasmaHandle(PPCContext& ctx, uint8_t* base, const pd::plasma::Message& m) 
     s.off = scoped ? rico::Vec{0.0f, -14.0f, 0.0f} : s.dir * 50.0f + rico::Vec{-s.dir.z / flat, -0.9f, s.dir.x / flat} * 14.0f;
     if (!scoped && m.owner == PdGeminiName(base, 0) && PlasmaHolder(base) && dart_gun.known) s.off = PlasmaGunPoint(0.0f, pz::kMuzzle[0], pz::kMuzzle[1]) - s.at;
     if (s.function == pz::kBlast) {
-      // The ray is drawn straight to where it will end, if nobody moves: at the first wall or person on its line.
+      // The ray's line, which never changes again: from the muzzle to the first wall or person on the line of the sight.
       s.muzzle = s.at + s.off;
       pd::shredder::Bolt line;
       line.dir = s.dir;
@@ -22078,6 +22078,7 @@ void PlasmaHandle(PPCContext& ctx, uint8_t* base, const pd::plasma::Message& m) 
         if (PdGeminiName(base, n) == m.owner || !PsgBody(base, n, &feet, &top)) continue;
         if (pz::Meets(s.at, s.at + s.dir * s.way, feet, top, pz::kBoltRadius, &along) != pz::kNoPart) s.way *= along;
       }
+      s.line = pd::shredder::Unit(s.at + s.dir * s.way - s.muzzle);
     }
     pz::g_shots.push_back(s);
     const pd::player::Vec from = PulsarGuest(s.at + s.dir * 30.0f);
@@ -22495,6 +22496,30 @@ uint32_t PdPlasmaGunTexture(uint32_t texture, bool skinned) {
   return texture == pz::kTexGun && skinned && pz::g_sniper_skin ? pz::kTexSniper : texture;
 }
 
+// One layer of the blast's ray: a beam of the game's own (pz::kBeamType) between two points. PdHookBeamColour gives it its colour
+// and width (pz::kBeamLooks), by its place in our pool.
+uint32_t PlasmaBeam(PPCContext& ctx, uint8_t* base, uint32_t gdl, int layer, rico::Vec from, rico::Vec to) {
+  namespace pz = pd::plasma;
+  namespace pl = pd::player;
+  if (!pz::g_beam_pool) pz::g_beam_pool = rex::system::kernel_state()->memory()->SystemHeapAlloc(pz::kBeams * pz::kBeamSize);
+  if (!pz::g_beam_pool) return gdl;
+  const uint32_t beam = pz::g_beam_pool + uint32_t(layer) * pz::kBeamSize;
+  const float length = rico::Length(to - from);
+  RicoBeamCreate(ctx, base, beam, pz::kBeamType, from, to);
+  // All of it at once: how far the shot has flown is known here, so the game doesn't move it.
+  pl::StoreF32(base, beam + rico::kBeamMaxDist, length);
+  pl::StoreF32(base, beam + rico::kBeamMinDist, length);
+  pl::StoreF32(base, beam + rico::kBeamDist, 0.0f);
+  PPCContext call = ctx;
+  call.r1.u64 = ctx.r1.u32 - 0x600;
+  call.r3.u64 = gdl;
+  call.r4.u64 = beam;
+  call.r5.u64 = 1;  // hidden by what is in front
+  call.r6.u64 = 0;
+  sub_82182A30(call, base);  // beam_render
+  return call.r3.u32;
+}
+
 // In the player's render (PdRenderBeams): the shots, what they leave behind, and who is coated.
 uint32_t PdPlasmaRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   namespace pz = pd::plasma;
@@ -22523,39 +22548,22 @@ uint32_t PdPlasmaRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
     const float flown = rico::Length(s.at - s.from);
     const float fade = s.flying ? 1.0f : 1.0f - s.ended60 / pz::kTrail60;  // its trail goes once the shot has ended
     if (s.function == pz::kBlast) {
-      // A ray, thick and straight, from the muzzle to its front; then its end follows. A faint line stays where it was.
-      const float end = s.age60 * float(pz::g_rules.speed) / 60.0f - pz::kRayLong;
-      // As long as it is still coming out of this player's gun, it starts at the muzzle, wherever that is now.
-      if (end < 0.0f && s.owner == own && held && dart_gun.known) s.muzzle = PlasmaGunPoint(0.0f, pz::kMuzzle[0], pz::kMuzzle[1]);
-      // Its flat strips all face the camera the same way, worked out where it starts. Worked out at every point, they would twist
-      // for the shooter, who looks along the ray's far part.
-      const rico::Vec across = pd::shredder::Unit(pd::shredder::Cross(pz::RayAt(s, 100.0f) - s.muzzle, camera - s.muzzle));
-      const auto line = [&](float from, float width, uint32_t rgb, float alpha) {
-        std::vector<ShredQuad> strips;
-        rico::Vec last{}, last_side{};
-        for (int i = 0; i <= 10; ++i) {
-          const float along = from + (flown - from) * float(i * i) / 100.0f;  // (closer together near the gun, where one is near)
-          const float grown = std::min(1.0f, 0.5f + along / 1000.0f);         // narrower at the muzzle, or it would fill the view
-          const rico::Vec at = pz::RayAt(s, along);
-          const rico::Vec side = across * (width * grown);
-          if (i) {
-            ShredQuad q;
-            q.corner[0] = last + last_side, q.corner[1] = last - last_side, q.corner[2] = at + side, q.corner[3] = at - side;
-            for (int k = 0; k < 4; ++k) q.s[k] = k & 1 ? 1.0f : 0.0f, q.t[k] = k >> 1 ? 0.75f : 0.25f;
-            strips.push_back(q);
-          }
-          last = at, last_side = side;
-        }
-        gdl = DartDraw(ctx, base, gdl, lights.beam, DartColour(rgb, alpha), strips);
-      };
-      if (flown > 1.0f && fade > 0.0f) line(0.0f, 9.0f, pz::kRay, 0.3f * fade * fade);
-      const float from = std::max(0.0f, end);
-      if (flown - from < 1.0f) continue;
+      // The Laser's beam: a streak on a line that stays where it was when it was fired, whatever the gun does since. Its tail
+      // leaves the muzzle soon after its head, and runs into the target after it.
+      if (!std::exchange(s.lined, true) && s.owner == own && held && dart_gun.known) {  // (the muzzle known till now is a frame old)
+        s.muzzle = PlasmaGunPoint(0.0f, pz::kMuzzle[0], pz::kMuzzle[1]);
+        s.line = pd::shredder::Unit(s.from + s.dir * s.way - s.muzzle);
+      }
+      const float head = flown, tail = std::max(0.0f, s.age60 * float(pz::g_rules.speed) / 60.0f - pz::kRayLong);
+      if (head - tail < 1.0f) continue;
       const float beat = 1.0f + 0.08f * std::sin(clock * 1.3f + float(s.id));
-      line(from, 30.0f * beat, pz::kRay, 0.75f);
-      line(from, 15.0f * beat, pz::kPale, 1.0f);
-      line(from, 10.0f, pz::kPale, 1.0f);  // (twice: nearly white)
-      const rico::Vec front = pz::RayAt(s, flown);
+      pz::g_beam_grown = std::min(1.0f, 0.4f + tail / 800.0f) * beat;
+      for (int i = 0; i < pz::kBeams; ++i) gdl = PlasmaBeam(ctx, base, gdl, i, s.muzzle + s.line * tail, s.muzzle + s.line * head);
+      const rico::Vec front = s.muzzle + s.line * head;
+      if (tail > 0.0f) {  // its rear end, which the game's beam has cut off square
+        const rico::Vec rear = s.muzzle + s.line * tail;
+        gdl = DartDraw(ctx, base, gdl, soft.soul, DartColour(pz::kRay, 0.9f * PhantomNearFade(rear, camera)), {DartBillboard(rear, camera, pz::kBeamLooks[0].width * 1.1f * pz::g_beam_grown)});
+      }
       gdl = DartDraw(ctx, base, gdl, soft.soul, DartColour(pz::kRay, 0.9f * PhantomNearFade(front, camera)), {DartBillboard(front, camera, (s.flying ? 24.0f : 38.0f) * beat, clock * 0.1f)});
       continue;
     }

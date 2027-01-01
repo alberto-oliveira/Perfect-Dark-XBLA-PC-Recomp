@@ -55,27 +55,27 @@ inline const char* const kSniperName = "Plasma Sniper";
 // ---- The rules (the host's, pd_plasma_* in mod_settings.toml; full health = 8) ---------------------------------------
 constexpr int kZooms = 3;
 struct Rules {
-  float hit = 5.0f;             // the bolt's own hit
-  float blast = 2.5f;           // its explosion, at most
+  float hit = 4.0f;             // the bolt's own hit
+  float blast = 1.5f;           // its explosion, at most
   int blast_reach = 180;        // units
   int speed = 7000;             // units a second
   float wait = 1.1f;            // until the next shot, seconds
   int cost = 2;                 // rounds
-  float body = 3.5f;            // the ball's hit
+  float body = 3.0f;            // the ball's hit
   float head = 9.0f;
   int ball_speed = 9000;
   float ball_wait = 0.9f;
   int ball_cost = 1;
-  float glow = 5.0f;            // Afterglow lasts this long, seconds
-  float residue = 8.0f;         // a residue does
-  int most = 3;                 // residues of one player
-  float burst = 2.5f;           // the damage of one that goes off, at its middle
+  float glow = 7.0f;            // Afterglow lasts this long, seconds
+  float residue = 5.0f;         // a residue does
+  int most = 2;                 // residues of one player
+  float burst = 2.0f;           // the damage of one that goes off, at its middle
   int burst_reach = 180;
   bool chain = true;            // it sets off others
   float zoom[kZooms] = {3.0f, 6.0f, 12.0f};
   int walk = 40;                // % of the walking speed in the scope
   bool marks = true;            // the visor's marks ahead of enemies
-  int clip = 10;
+  int clip = 8;
   int pickup = 20;              // rounds in a pickup
 };
 
@@ -245,8 +245,9 @@ struct Shot {
   uint8_t function = kBlast;
   Vec at{}, was{}, from{}, dir{};
   Vec off{};               // it is drawn this far beside its place: it leaves the gun, not the eye
-  Vec muzzle{};            // the ray starts here,
-  float way = 1.0f;        // and ends this far along the line of the sight, as far as one knows when it leaves
+  Vec muzzle{}, line{};    // the ray's own line: from the muzzle to where the line of the sight ends,
+  float way = 1.0f;        // this far from the eye, as far as one knows when it leaves
+  bool lined = false;      // this PC's own: its line has been set from the gun as it is drawn in that frame
   float age60 = 0.0f;
   bool flying = true;
   float ended60 = 0.0f;    // since it ended: its trail fades
@@ -258,13 +259,25 @@ inline Shot* FindShot(const std::string& owner, uint16_t id) {
   return it == g_shots.end() ? nullptr : &*it;
 }
 constexpr float kTrail60 = 40.0f;
-// The blast is seen as a ray this long. It leaves the gun's muzzle and runs into its target's place, its end after its front.
-constexpr float kRayLong = 1500.0f;
-// Where the ray is seen, this far along its way: on the straight line from the muzzle to where it ends. (It would show a bend
-// if it only came onto the line of the sight on its way, as soon as its shooter walks and sees it from the side.)
-inline Vec RayAt(const Shot& s, float along) {
-  const float way = std::max(1.0f, s.flying ? s.way : ricochet::Length(s.at - s.from));
-  return s.muzzle + (s.from + s.dir * way - s.muzzle) * (along / way);
+// The blast is seen as the game's own Laser beam, larger and green: a streak this long that runs along a line fixed when it is
+// fired. (Tied to the gun instead, as it was first, it swings like a stick when its shooter turns.)
+constexpr float kRayLong = 700.0f;
+// The beam is that of the Laser's 2nd function, the Stream: the same texture, without the round flare that the 1st one's has at
+// its near end, which at this size would hide the target from whoever shoots.
+constexpr int8_t kBeamType = -2;
+// It is drawn in layers, one over the other. A beam's texture is blue at its edges, so a colour can only take from that.
+struct BeamLook {
+  uint32_t rgb;
+  float width;  // half of it, units
+};
+constexpr BeamLook kBeamLooks[] = {{0x6AFF3C, 32.0f}, {0xB4FF9C, 20.0f}, {0xE4FFD8, 11.0f}};
+constexpr int kBeams = int(sizeof(kBeamLooks) / sizeof(kBeamLooks[0]));
+constexpr uint32_t kBeamSize = 44;  // struct beam (pd_ricochet.h)
+inline uint32_t g_beam_pool = 0;    // one for each layer
+inline float g_beam_grown = 1.0f;   // the one being drawn: narrower at the muzzle, or it would fill the view
+inline const BeamLook* LookOfBeam(uint32_t beam) {
+  const uint32_t i = (beam - g_beam_pool) / kBeamSize;
+  return g_beam_pool && beam >= g_beam_pool && i < uint32_t(kBeams) ? &kBeamLooks[i] : nullptr;
 }
 
 // Does a line from `a` to `b` meet a body, and where: the head, or the rest? `along`: how far along the line, 0 to 1.
@@ -455,8 +468,8 @@ struct ShotSound {
   struct { uint16_t sound; float pitch; } parts[2];  // (0 = none)
 };
 constexpr ShotSound kBlastSounds[] = {
-    {"beam", {{kLaser, 0.55f}, {kLaser, 0.80f}}},          // the Laser, deep and doubled
-    {"beam_heavy", {{kLaser, 0.60f}, {kMaulerShot, 0.80f}}},  // with the Mauler's weight under it
+    {"beam_heavy", {{kLaser, 0.60f}, {kMaulerShot, 0.80f}}},  // the Laser, deep, with the Mauler's weight under it
+    {"beam", {{kLaser, 0.55f}, {kLaser, 0.80f}}},          // the Laser alone, doubled
     {"beam_sharp", {{kLaser, 0.75f}, {kFarsightShot, 1.50f}}},
     {"cannon", {{kFarsightShot, 1.0f}, {kMaulerShot, 1.0f}}},  // the first version's
 };

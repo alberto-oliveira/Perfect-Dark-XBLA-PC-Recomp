@@ -613,7 +613,7 @@ inline const std::vector<Section>& Sections() {
            {"pd_plasma_marks", "The visor marks where to aim at a moving enemy.", true, {"Visor: marks ahead"}},
            {"pd_plasma_clip", "Its clip, rounds.", true, {"Clip", 1, 100, 1, ""}},
            {"pd_plasma_pickup", "Energy Cells in a pickup (the Charge Dart Rifle's ammo; how many one carries is set there too).", true, {"Rounds in a pickup", 1, 250, 1, ""}},
-           {"pd_plasma_sound", "Plasma Blast: how it sounds, on this PC.", false, {"Blast: sound", 0, 0, 0, "", "beam beam_heavy beam_sharp cannon"}},
+           {"pd_plasma_sound", "Plasma Blast: how it sounds, on this PC.", false, {"Blast: sound", 0, 0, 0, "", "beam_heavy beam beam_sharp cannon"}},
            {"pd_plasma_ball_sound", "Plasma Sniper: how it sounds, on this PC.", false, {"Sniper: sound", 0, 0, 0, "", "bolt thump rifle laser"}},
            {"pd_plasma_visor_bright", "How bright the scope's visor is, on this PC, %.", false, {"Visor: brightness", 20, 100, 10, "%"}},
            {"pd_plasma_visor_moves", "The visor's lights beat and blink, on this PC.", false, {"Visor: lights move"}},

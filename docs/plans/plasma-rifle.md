@@ -1,6 +1,6 @@
 # Plasma Rifle: a heavy plasma gun and a plasma sniper that feed each other
 
-**Status:** in progress since 2027-01-01, branch `plasma-rifle`. Built; two rounds of hands-on worked in, waiting for the third. What changed since this plan: the last sections.
+**Status:** in progress since 2027-01-01, branch `plasma-rifle`. Built; three rounds of hands-on worked in, waiting for the fourth. What changed since this plan: the last sections.
 
 ## Context
 You want Turok 2's Plasma Rifle as a guest weapon: a slow, heavy shot that is satisfying to fire, and a sniper as the 2nd function. Its frame should follow your pictures closely, with textures closer to Perfect Dark's.
@@ -90,7 +90,7 @@ A ring of plasma held by three clamps, as in the gun's canister. Every part says
 **Counterplay:** keep away from walls with the bolt coming. Once coated, don't run in a straight line, and wait the 5 s out. Change direction often under the sniper: the mark assumes you go on as you are. A scoped player is slow and sees little around them.
 **Alone against one enemy:** everything works. Both combinations need only one target.
 
-**Starting values:** all `[host]` settings `pd_plasma_*`, also in F8 (full health = 8)
+**Starting values** (today's: the last section): all `[host]` settings `pd_plasma_*`, also in F8 (full health = 8)
 | Setting | Start | Setting | Start |
 |---|---|---|---|
 | Blast: direct hit | 5 | Afterglow | 5 s |
@@ -256,3 +256,20 @@ Left alone, as you liked them: the scope and the visor.
 | The scope blinked while it was being opened | Between two things that the gun does, such as the change of function and a reload, it is idle for a frame or two, and the scope opened just then (in your match's log: open for 2 frames). It now waits 0.1 s. Closing it with the aim button held also dropped the aim for one frame |
 | Another sound for the 2nd shot | Both shots had the Laser's. The ball now has a short, high crack (the FarSight's and the Mauler's, higher). F8 has three more: "Sniper: sound", for this PC only |
 | Ammo from another gun than the FarSight's orbs | The Charge Dart Rifle's Energy Cells: the other gun after Turok 2's, and the name suits both. A pickup or crate of this gun still gives 20. How many one carries is the Dart Rifle's setting (48) |
+
+## Hands-on, round 3
+
+| You asked for | Done |
+|---|---|
+| The monitor turned a little to the side, as one would hold the gun | Turned 25 degrees to the gun's left, where the head of whoever holds it is |
+| Your values as the defaults | The table below. What isn't in it stays as it was |
+| The blast's ray bends if one turns while shooting: use one of the game's beams | It is now the game's own beam, that of the Laser's Stream (`beam_create`, `beam_render`; the 1st function's has a round flare that hid the target), drawn three times over, larger and green. Its line is fixed in the world when it is fired, as the Laser's: before, its start stayed on the gun and its end on the target, so it swung between them. The streak is shorter too (700 units, it was 1500), so it is out of the barrel in a tenth of a second. The faint line that stayed behind it is gone |
+
+| Setting | Was | Now |
+|---|---|---|
+| Blast: direct hit / explosion at most | 5 / 2.5 | 4 / 1.5 |
+| Ball: body (the head stays at 9) | 3.5 | 3 |
+| Afterglow | 5 s | 7 s |
+| Residue: lasts / most / burst damage | 8 s / 3 / 2.5 | 5 s / 2 / 2 |
+| Clip | 10 | 8 |
+| Blast: sound | `beam` | `beam_heavy` |

@@ -7,7 +7,8 @@
 # cut-corner collar in front back to a ribbed canister. The stock is two fifths of its length and the barrel a quarter; the
 # grip leans forward; the magazine is flat and rectangular, with a blue edge. Green plasma shines between the canister's ribs.
 # On the bar stands a small scope, which the original doesn't have: a lens in front, and behind it a monitor that shows its user
-# the sniper's visor (the Containment ring, src/pd_plasma_visor.h), so that one can tell that this gun has a scope.
+# the sniper's visor (the Containment ring, src/pd_plasma_visor.h), so that one can tell that this gun has a scope. The gun is
+# held to the right of the head, so the monitor is turned a little to the left, towards the eyes.
 #
 # How it is made: with gun_kit.py's steps. The AR34's skeleton animates it:
 #   joint 33          the gun's body
@@ -31,6 +32,7 @@ BARREL, THIN = 0.9, -4.6            # the heights of the two barrels
 CAN, CAN_R = 4.0, 2.45              # the canister's axis and radius
 RIBS = [-15.4 + k * 1.34 for k in range(8)]
 MAG = -18.8                         # where the magazine stands
+TURNED = math.radians(25)           # the monitor, to the gun's left (+x)
 
 
 def face_light(g, part, face, outline, frame=0.22):
@@ -65,6 +67,12 @@ def magazine(g, part, move):
         g.detail(part, 'gap', on_side(s, s * dx + 1.1).shapes, [rect(z + 2.95, z + 3.15, dy - 20.6, dy - 8.2), rect(z - 3.15, z - 2.95, dy - 20.6, dy - 8.2)], 0.012)
 
 
+def turned(p):
+    """A point of the monitor, as if it faced straight back, turned to the left about its own middle."""
+    x, y, z = p[0], p[1], p[2] - 6.2
+    return (x * math.cos(TURNED) - z * math.sin(TURNED), y, 6.2 + x * math.sin(TURNED) + z * math.cos(TURNED))
+
+
 def scope(g, n):
     """The scope on the bar (whose top is at y 6): two feet, a slim body with a lens in front, a monitor at the back."""
     for z in (8.6, 14.2): g.add('scope', 'steel', loft((z - 0.7, 0.9, 5.3, 7.0, 0.2), (z + 0.7, 0.9, 5.3, 7.0, 0.2)), 0.06)
@@ -77,9 +85,12 @@ def scope(g, n):
     g.detail('scope_lens', 'gap', revolve, [(14.6, 1.41), (14.74, 1.42)], 96, at, 'z', False)
     # The monitor leans back, towards the eye. Its face: across, and up from its lower edge.
     wide, low, high, lean = 2.35, 6.3, 10.1, 1.1
-    g.add('monitor', 'gunmetal', sh.slab([(5.0, low), (5.0 + lean, high), (6.9 + lean, high), (7.6, low + 0.4), (7.2, low)], wide, 0.3), 0.08)
+    case = sh.slab([(5.0, low), (5.0 + lean, high), (6.9 + lean, high), (7.6, low + 0.4), (7.2, low)], wide, 0.3)
+    for v in case.data.vertices: v.co = sh.to_blender(turned((v.co.x, v.co.z, -v.co.y)))  # (its y is our z, backwards)
+    g.add('monitor', 'gunmetal', case, 0.08)
     tall = math.hypot(high - low, lean)
-    f = gun.drawing((0, low, 5.0), (1, 0, 0), (0, (high - low) / tall, lean / tall), (0, 0.3, -1))
+    c, s = math.cos(TURNED), math.sin(TURNED)
+    f = gun.drawing(turned((0, low, 5.0)), (c, 0, s), (-s * lean / tall, (high - low) / tall, c * lean / tall), (s, 0.3, -c))
     x, y0, y1 = wide - 0.5, 0.5, tall - 0.5
     g.detail('monitor', 'lip', f.shapes, [rect(-x - 0.12, x + 0.12, y0 - 0.12, y1 + 0.12)], 0.012)
     g.detail('monitor', 'screen', f.shapes, [rect(-x, x, y0, y1)], 0.02)

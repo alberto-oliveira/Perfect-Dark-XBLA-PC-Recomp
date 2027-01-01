@@ -4,8 +4,8 @@
 
 ## The weapon in short
 [The plan](plasma-rifle.md) has all rules and numbers.
-- **Plasma Blast (1st):** a light green bolt that explodes. Every enemy it reaches is coated for 5 s (Afterglow).
-- **Plasma Sniper (2nd):** always scoped. A fast dark green ball; a direct hit hurts. It leaves a residue for 8 s, on a wall or on a person, 3 a player at most.
+- **Plasma Blast (1st):** a light green bolt that explodes. Every enemy it reaches is coated for 7 s (Afterglow).
+- **Plasma Sniper (2nd):** always scoped. A fast dark green ball; a direct hit hurts. It leaves a residue for 5 s, on a wall or on a person, 2 a player at most.
 - A blast that reaches a residue makes it burst, and that one others near it.
 - In the scope, coated enemies are seen through walls.
 
@@ -14,7 +14,7 @@
 |---|---|---|---|---|
 | Blast | 1st | Chest or feet | Held: one shot every 1.1 s | 250-1200 |
 | Snipe | 2nd | Head or chest, ahead of a runner | Tap, 0.9 s between | 600 and more |
-| Snipe, then blast | 2nd, then 1st | The same enemy | A ball, change function, a blast within 8 s | 250-1200 |
+| Snipe, then blast | 2nd, then 1st | The same enemy | A ball, change function, a blast within 5 s | 250-1200 |
 | Zoom | 2nd | - | The aim button, 1-4 times | any |
 | Awkward | both | A wall close by; the floor | Change function right after a shot, reload in the scope, drop or swap the gun in the scope, die in it | under 150 |
 

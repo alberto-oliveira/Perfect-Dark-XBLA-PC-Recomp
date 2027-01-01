@@ -110,6 +110,39 @@ stick 32767 0 50
 wait 1500
 tp -180 -700 165 0
 wait 500
+log plasma-ray: (2c) slow, while its shooter turns: the ray has to stay where it was fired
+look 0 0
+wait 300
+trig 0 255 100
+wait 120
+shot ray-turn-1
+look 8 0
+wait 40
+shot ray-turn-2
+look 16 0
+wait 40
+shot ray-turn-3
+look 24 0
+wait 40
+shot ray-turn-4
+look 32 0
+wait 40
+shot ray-turn-5
+wait 1500
+log plasma-ray: (2d) the same at its own speed
+cvar pd_plasma_speed 7000
+look 0 0
+wait 300
+trig 0 255 60
+look 6 0
+shot ray-fast-1
+look 12 0
+shot ray-fast-2
+look 18 0
+shot ray-fast-3
+look 24 0
+shot ray-fast-4
+wait 1500
 log plasma-ray: (3) the ball
 cvar pd_plasma_ball_speed 1700
 look 0 0
