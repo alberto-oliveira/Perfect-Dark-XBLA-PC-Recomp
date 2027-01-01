@@ -1,7 +1,7 @@
 # Map workflow: TrenchBroom converter + browser viewer with notes (pilot: the Tower)
 
 ## Status (2027-01-01)
-Steps 1-6 are done. Step 7: round A brought six notes and then seven more, all worked in; the user reviews the result next.
+Steps 1-6 are done. Step 7: round A brought six notes and then seven more, all worked in and OKed (the last one, the jump pads' place, fixed after their review). **Paused by the user on 2027-01-01**, before round B (they edit `tower.map` in TrenchBroom) and the hands-on.
 
 | Step | What the check showed |
 |---|---|
