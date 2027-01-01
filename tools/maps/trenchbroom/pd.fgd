@@ -1,0 +1,89 @@
+// Perfect Dark custom maps, for TrenchBroom (installed by install.py).
+// 1 unit = 2.5 cm: a player is 64 units tall, a step 16 at most, a doorway 88 wide and 88 high.
+// Ordinary pieces are walls, floors and props: drawn and solid. Keep each room's in its layer.
+
+@SolidClass = worldspawn : "The map" [
+    pd_name(string) : "Name in the menu"
+    pd_sky(string) : "Sky, as a map script names it (empty: none)"
+    pd_cell(integer) : "Size of the pieces the light is worked out on (cm)" : 240
+]
+
+// ---- pieces ----
+
+@SolidClass color(90 200 120) = pd_room : "A room: one box. The game draws and lights room by room" [
+    name(string) : "Name"
+    ambient(string) : "Light everywhere in it (red green blue)" : "70 70 76"
+    lit(string) : "How strong its lamps are" : "1"
+    floortype(integer) : "Sound of the steps" : 2
+    sky(choices) : "Open to the sky" : 0 = [ 0 : "No" 1 : "Yes" ]
+]
+@SolidClass color(200 200 200) = pd_detail : "Drawn, not solid: signs, stains, small trims" []
+@SolidClass color(255 60 40) = pd_deadly : "Whoever stands on a floor inside it dies" []
+@SolidClass color(255 170 60) = pd_zone : "A speed or gravity zone" [
+    kind(choices) : "Kind" : "speed" = [ "speed" : "Speed" "gravity" : "Gravity" ]
+    factor(string) : "Times the normal" : "1.6"
+]
+
+// ---- doors, glass, lifts, ladders ----
+
+@SolidClass color(70 120 200) = pd_door : "A door, in an opening between two rooms" [
+    kind(choices) : "Look" : "slide" = [ "slide" : "Sliding" "rusty" : "Rusty, pushed open" "a52" : "Area 52" ]
+    automatic(choices) : "Opens by itself" : 1 = [ 0 : "No, with Use" 1 : "Yes" ]
+]
+@SolidClass color(140 210 255) = pd_glass : "Glass: a window, a pane, or a floor (its top is the glass; may be turned)" [
+    unbreakable(choices) : "Unbreakable" : 0 = [ 0 : "No" 1 : "Yes" ]
+    walkable(choices) : "A floor: simulants walk on it" : 1 = [ 0 : "No" 1 : "Yes" ]
+    skylight(choices) : "A skylight, not a floor" : 0 = [ 0 : "No" 1 : "Yes" ]
+]
+@SolidClass color(255 60 60) = pd_laser : "Laser beams across an opening" [ beams(integer) : "Beams" : 4 ]
+@SolidClass color(230 190 90) = pd_lift : "A lift: the piece is its platform (or cab) at the first stop" [
+    stops(string) : "Floors: heights as shown here, 2 to 4 (0 240 480)"
+    waits(string) : "Where simulants wait, from its middle: x y, one per stop, with | between (empty: found)"
+    kind(choices) : "Kind" : "platform" = [ "platform" : "Open platform" "elevator" : "Closed cab with doors" ]
+    axis(choices) : "Cab: doors face" : "north-south" = [ "north-south" : "North or south" "east-west" : "East or west" ]
+    sides(string) : "Cab: the door's side at each stop, + (north, east) or - (+ - +)"
+    speed(string) : "Cab: speed" : "1"
+    wait(integer) : "Cab: simulants wait this far from it (cm)" : 160
+]
+@SolidClass color(190 140 80) = pd_ladder : "A ladder: a thin piece in front of a wall" [
+    face(choices) : "The climber's side" : "north" = [ "north" : "North" "south" : "South" "east" : "East" "west" : "West" ]
+    bots(choices) : "Simulants" : "1" = [ "1" : "Climb it" "down" : "Only drop down it" "0" : "Ignore it" ]
+    top(string) : "Where one steps off, from the middle of its foot: x y z (empty: behind its top)"
+]
+
+// ---- points ----
+
+@PointClass size(-12 -12 0, 12 12 64) color(60 220 90) = pd_spawn : "A player's spawn, feet on the floor" [ angle(integer) : "Facing" : 0 ]
+@PointClass size(-8 -8 0, 8 8 8) color(240 200 40) = pd_weapon : "A weapon spot" [
+    crate(string) : "Its ammo crate, from it: x y (none: no crate)" : "-28 0"
+]
+@PointClass size(-16 -16 0, 16 16 8) color(200 90 255) = pd_teleport : "A teleporter" [
+    target(target_destination) : "Goes to"
+    radius(integer) : "Size (cm)" : 60
+]
+@PointClass size(-12 -12 0, 12 12 64) color(150 60 220) = pd_teleport_dest : "Where a teleporter leads" [
+    targetname(target_source) : "Name"
+    angle(integer) : "Facing" : 0
+]
+@PointClass size(-16 -16 0, 16 16 8) color(60 220 220) = pd_jumppad : "A jump pad" [
+    target(target_destination) : "Throws to"
+    apex(integer) : "Height of the jump (cm)" : 250
+    radius(integer) : "Size (cm)" : 60
+]
+@PointClass size(-12 -12 0, 12 12 64) color(40 150 150) = pd_jump_dest : "Where a jump pad throws to" [ targetname(target_source) : "Name" ]
+@PointClass size(-8 -8 0, 8 8 16) color(150 150 90) = pd_drop : "Simulants jump down from here" [ target(target_destination) : "Lands at" ]
+@PointClass size(-8 -8 0, 8 8 16) color(110 110 60) = pd_drop_dest : "Where they land" [ targetname(target_source) : "Name" ]
+@PointClass size(-6 -6 -6, 6 6 6) color(255 255 200) = pd_light : "A lamp (see it lit in the browser viewer)" [
+    _color(color255) : "Colour" : "255 245 230"
+    radius(integer) : "Reaches (cm)" : 1200
+]
+@PointClass size(-12 -12 -12, 12 12 12) color(255 220 90) = pd_sun : "The finer light: shadows and dark corners. One per map; where it stands doesn't matter" [
+    direction(string) : "Towards the sun: x y z (empty: no sun)"
+    _color(color255) : "The sun's colour" : "255 230 200"
+    strength(string) : "The sun's strength" : "1"
+    shadow_keep(string) : "Light left in a lamp's shadow, 0 to 1" : "0.25"
+    corners(string) : "How dark corners get, 0 to 1" : "0.55"
+    corner_size(integer) : "How far from a corner (cm)" : 160
+    ambient(string) : "Times the rooms' own light" : "1"
+]
+@PointClass size(-12 -12 -12, 12 12 12) color(255 40 160) = pd_note : "A note for Claude: put it on the spot and write in text" [ text(string) : "What to change" : "" ]

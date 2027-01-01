@@ -10,7 +10,9 @@ export.py and the viewer run them on every build. Each finding is a dict:
 """
 import os
 import sys
+import math
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
@@ -125,41 +127,44 @@ def first_hits(P, N, eye, D):
     return out
 
 
-def _leaves_by(m, faces, p, v):
+def _leaves_by(rooms, barriers, p, v):
     """A ray that hits nothing: follow it through the rooms to where it leaves the map.
-    Returns (spot, axis, sign, room), or None if it leaves by the open sky or an open side."""
-    rooms = [r for r in m.rooms if not getattr(r, "padding", False)]
-    lo, hi = np.array([r.lo for r in rooms], float), np.array([r.hi for r in rooms], float)
-    here = np.nonzero(((p >= lo) & (p <= hi)).all(1))[0]
-    if not len(here):
+    rooms: [(lo, hi, room)], barriers: [(lo, hi)]. Returns (spot, axis, sign, room), or None
+    if it leaves by the open sky or an open side. (Plain numbers, not numpy: for a few dozen
+    rooms at a time that is many times faster.)"""
+    def holding(q, but=None):
+        for k, (lo, hi, _) in enumerate(rooms):
+            if k != but and lo[0] <= q[0] <= hi[0] and lo[1] <= q[1] <= hi[1] and lo[2] <= q[2] <= hi[2]:
+                return k
         return None
-    k, at = here[0], p
+    along = lambda d: (at[0] + v[0] * d, at[1] + v[1] * d, at[2] + v[2] * d)
+    k, at = holding(p), p
+    if k is None:
+        return None
     for _ in range(3 * len(rooms)):
-        with np.errstate(divide="ignore", invalid="ignore"):
-            out = np.where(v > 0, (hi[k] - at) / v, np.where(v < 0, (lo[k] - at) / v, np.inf))
-        axis = int(out.argmin())
-        at = at + v * out[axis]
+        lo, hi, r = rooms[k]
+        out = [(hi[c] - at[c]) / v[c] if v[c] > 0 else (lo[c] - at[c]) / v[c] if v[c] < 0 else math.inf for c in range(3)]
+        axis = out.index(min(out))
+        at = along(out[axis])
         # into the next room, perhaps through a wall's thickness
+        nxt = None
         for depth in range(1, MAX_WALL + 2, 20):
-            q = at + v * (depth / abs(v[axis]))
-            nxt = [i for i in np.nonzero(((q >= lo) & (q <= hi)).all(1))[0] if i != k]
-            if nxt:
+            q = along(depth / abs(v[axis]))
+            nxt = holding(q, k)
+            if nxt is not None:
                 break
-        if nxt:
-            k = nxt[0]
-            at = q
+        if nxt is not None:
+            k, at = nxt, q
             continue
-        r, sign = rooms[k], 1 if v[axis] > 0 else -1
-        q = at + v * (1.0 / abs(v[axis]))
-        if any(o.ceiling_tex is None and q[1] >= o.hi[1] - 1 and o.lo[0] <= q[0] <= o.hi[0] and o.lo[2] <= q[2] <= o.hi[2]
-               for o in rooms):
-            return None                                     # over the top of a room open to the sky
+        sign = 1 if v[axis] > 0 else -1
         if axis == 1 and sign > 0 and r.ceiling_tex is None:
             return None                                     # the sky
-        for lo_f, hi_f in faces["barriers"]:
-            if (at >= lo_f - 2).all() and (at <= hi_f + 2).all():
-                return None                                 # an open side, behind its invisible wall
-        return at, axis, sign, r
+        q = along(1.0 / abs(v[axis]))
+        if any(o.ceiling_tex is None and q[1] >= b[1] - 1 and a[0] <= q[0] <= b[0] and a[2] <= q[2] <= b[2] for a, b, o in rooms):
+            return None                                     # over the top of a room open to the sky
+        if any(all(a[c] - 2 <= at[c] <= b[c] + 2 for c in range(3)) for a, b in barriers):
+            return None                                     # an open side, behind its invisible wall
+        return np.array(at), axis, sign, r
     return None
 
 
@@ -184,13 +189,19 @@ def views(d, m, points, name):
     up = np.array([[0.0, 1.0, 0.0]])
     D = directions(RAYS)
     backs, holes, seen, total = {}, {}, 0, 0
-    bar = {"barriers": [(np.min(f.pts, axis=0), np.max(f.pts, axis=0)) for f in m.the_faces if f.collide == BARRIER]
-           if m else []}
-    for eye in eyes:
+    rooms = [([float(c) for c in r.lo], [float(c) for c in r.hi], r) for r in m.rooms if not getattr(r, "padding", False)] if m else []
+    barriers = [([min(p[c] for p in f.pts) for c in range(3)], [max(p[c] for p in f.pts) for c in range(3)])
+                for f in m.the_faces if f.collide == BARRIER] if m else []
+
+    def look(eye):
         room_above = first_hits(P, N, eye - (0, EYE, 0), up)[0][0][0]
         if room_above < EYE + 20:                        # a duct: the eyes of someone crawling
             eye = eye - (0, EYE - room_above / 2, 0)
-        (front, _), (t, i) = first_hits(P, N, eye, D)
+        return eye, first_hits(P, N, eye, D)
+
+    with ThreadPoolExecutor(4) as pool:                  # (numpy lets threads work side by side)
+        looks = list(pool.map(look, eyes))
+    for eye, ((front, _), (t, i)) in looks:
         hit = np.isfinite(front)
         total += len(D)
         # a back with a front right behind it isn't noticed: a floor in one plane with the
@@ -204,7 +215,7 @@ def views(d, m, points, name):
             backs[key] = (n + 1, a, nrm)
         if m:
             for k in np.nonzero(~hit)[0]:
-                left = _leaves_by(m, bar, eye, D[k])
+                left = _leaves_by(rooms, barriers, eye.tolist(), D[k].tolist())
                 if left:
                     at, axis, sign, r = left
                     key = (r.name, axis, sign, *(at // 400))

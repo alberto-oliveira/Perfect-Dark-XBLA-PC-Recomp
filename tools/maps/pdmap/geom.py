@@ -249,6 +249,7 @@ class Room:
         self.solids = []       # (kind, args)
         self.index = 0         # bg room number, set by Map.rooms order (1-based)
         self.lit = lit         # vertex light strength scale (1 = normal)
+        self.layer = None      # to_map.py: the layer for its pieces (None = one named after it)
         self.open_sides = open_sides  # walls left out ("n", "s", "e", "w"): see Map.room
 
     def light(self, pos, colour=(255, 245, 230), radius=1200):
@@ -336,11 +337,12 @@ class Room:
         else:
             # it faces into the room: away from the nearer wall
             sign = -1 if abs(lo[axis] - self.hi[axis]) < abs(lo[axis] - self.lo[axis]) else 1
-        self.solids.append(("ladder", dict(lo=lo, hi=hi, tex=tex, axis=axis, sign=sign)))
+        self.solids.append(("ladder", dict(lo=lo, hi=hi, tex=tex, axis=axis, sign=sign, top=tuple(top), bots=bots)))
         bottom = [(lo[0] + hi[0]) / 2, lo[1], (lo[2] + hi[2]) / 2]
         bottom[axis] += sign * 70
         if bots == "down":
             self.map.drop(top, bottom)
+            self.map.drops[-1]["ladder"] = True
         elif bots:
             self.map.ladders.append(dict(bottom=tuple(bottom), top=tuple(top)))
         return self
@@ -388,6 +390,11 @@ class Map:
         self.spawns = []       # (pos, facing degrees)
         self.weapons = []      # pos (location order = the weapon slots' order)
         self.settings = {}     # extra map.txt lines
+        # For to_map.py, which turns a script into a TrenchBroom map: the layer that what is
+        # made from here on goes to (None = its room's), and place_block's and place_slab's
+        # pieces as they were asked for, before they were cut at the rooms' limits.
+        self.layer = None
+        self.placed = []
         self.density = density # texels per unit
         self.cell = cell       # max face piece size for lighting
         self.objects = []      # engine mechanics: (kind, dict) for build.py / objects.py
@@ -450,11 +457,16 @@ class Map:
         if a52:
             # Area 52's automatic double door: it splits across the middle (the
             # top half rises, the bottom half sinks)
-            self.objects.append(("door_a52", dict(opening=op)))
+            self._object("door_a52", dict(opening=op))
             self._a52_frame(op, height)
         elif slider or rusty:
-            self.objects.append(("door", dict(opening=op, automatic=auto and not rusty, rusty=rusty)))
+            self._object("door", dict(opening=op, automatic=auto and not rusty, rusty=rusty))
         return op
+
+    def _object(self, kind, about):
+        """One of the engine's mechanics, for objects.py."""
+        about["layer"] = self.layer
+        self.objects.append((kind, about))
 
     def _a52_frame(self, op, height, jamb=40, depth=20):
         """A frame round an Area 52 door, in the room whose face the door's pad is
@@ -484,7 +496,7 @@ class Map:
         (unbreakable=True: OBJFLAG_INVINCIBLE. NOT a bulletproof pane: it
         looks whole when shot but loses its collision, Tower step 1)."""
         op = self._doorway(a, b, at, width, height, bottom)
-        self.objects.append(("glass", dict(opening=op, unbreakable=unbreakable)))
+        self._object("glass", dict(opening=op, unbreakable=unbreakable))
         return op
 
     def flat_glass(self, lo, hi):
@@ -492,7 +504,7 @@ class Map:
         at height lo[1]: Grid's glass object with its pad turned so that its
         thickness points up. Tinted and see-through (the sky shows through);
         shooting it breaks it, as in a window."""
-        self.objects.append(("glass_flat", dict(lo=tuple(lo), hi=tuple(hi))))
+        self._object("glass_flat", dict(lo=tuple(lo), hi=tuple(hi)))
 
     def glass_pane(self, lo, hi, walkable=True, unbreakable=False):
         """A free-standing breakable glass pane over the box lo..hi; it needs
@@ -508,8 +520,8 @@ class Map:
         flat = lo[1] == hi[1]
         if not flat and lo[0] != hi[0] and lo[2] != hi[2]:
             raise ValueError("glass_pane: flat (same y) or upright (same x or z)")
-        self.objects.append(("glass_pane", dict(lo=lo, hi=hi, flat=flat, walkable=flat and walkable,
-                                                unbreakable=unbreakable)))
+        self._object("glass_pane", dict(lo=lo, hi=hi, flat=flat, walkable=flat and walkable,
+                                                unbreakable=unbreakable))
 
     def glass_strip(self, centre, y, length, width, angle, walkable=True, unbreakable=False):
         """A walkable glass floor pane turned about y: centred at centre = (x, z),
@@ -518,8 +530,8 @@ class Map:
         vectors turned (the Tower's diamond rings)."""
         a = math.radians(angle)
         d = (math.sin(a), math.cos(a))                   # along the strip (x, z)
-        self.objects.append(("glass_strip", dict(centre=tuple(centre), y=y, length=length, width=width, dir=d,
-                                                 walkable=walkable, unbreakable=unbreakable)))
+        self._object("glass_strip", dict(centre=tuple(centre), y=y, length=length, width=width, dir=d,
+                                                 walkable=walkable, unbreakable=unbreakable))
 
     @staticmethod
     def strip_corners(centre, length, width, d):
@@ -534,7 +546,7 @@ class Map:
         """A doorway closed by laser beams: see and shoot through it, but
         touching it hurts and it can't be crossed."""
         op = self._doorway(a, b, at, width, height, bottom)
-        self.objects.append(("laser", dict(opening=op, beams=beams)))
+        self._object("laser", dict(opening=op, beams=beams))
         return op
 
     def lift(self, rooms, x, z, wait=(0, 200)):
@@ -601,6 +613,7 @@ class Map:
         carries on in the next room)."""
         lo, hi = [min(a, b) for a, b in zip(lo, hi)], [max(a, b) for a, b in zip(lo, hi)]
         placed = False
+        self.placed.append(("block", dict(lo=lo, hi=hi, **kw), self.layer, rooms))
         for r in rooms or self.rooms:
             ilo = [max(lo[k], r.lo[k]) for k in range(3)]
             ihi = [min(hi[k], r.hi[k]) for k in range(3)]
@@ -608,6 +621,7 @@ class Map:
                 continue
             skip = [(k, -1) for k in range(3) if ilo[k] > lo[k]] + [(k, 1) for k in range(3) if ihi[k] < hi[k]]
             r.block(tuple(ilo), tuple(ihi), skip=skip, **kw)
+            r.solids[-1][1]["placed"] = True
             placed = True
         if not placed:
             raise ValueError(f"place_block: {lo}..{hi} is in no room")
@@ -617,6 +631,7 @@ class Map:
         of `rooms` (default: all) it crosses; the edges made by the clipping
         are left out (it carries on in the next room)."""
         placed = False
+        self.placed.append(("slab", dict(pts=pts, y=y, thick=thick, **kw), self.layer, rooms))
         for r in rooms or self.rooms:
             if not (r.lo[1] < y <= r.hi[1] or r.lo[1] < y - thick < r.hi[1]):
                 continue
@@ -628,6 +643,7 @@ class Map:
             if len(poly) < 3:
                 continue
             r.slab([(p[0], p[1]) for p in poly], y, thick, cut=[i for i, p in enumerate(poly) if p[2]], **kw)
+            r.solids[-1][1]["placed"] = True
             placed = True
         if not placed:
             raise ValueError(f"place_slab: {pts} at {y} is in no room")
@@ -703,18 +719,25 @@ class Map:
         for lower, upper in zip(rooms, rooms[1:]):
             lo, hi = box(-ha, ha, -hl, hl, upper.lo[1], upper.lo[1])
             self.connect(lower, upper, lo, hi)
-        stop_rooms = [r for r, sd in zip(rooms, sides) if sd is not None]
-        sides = [sd for sd in sides if sd is not None]
+        self.add_elevator(x, z, [r.lo[1] for r, sd in zip(rooms, sides) if sd is not None],
+                          [sd for sd in sides if sd is not None], axis, wait, speed)
+
+    def add_elevator(self, x, z, ys, sides, axis="z", wait=160, speed=1.0):
+        """The cab, its doors and the bots' pads, in a shaft that is already there: its stops
+        at the heights ys, each with its doors on side "+" or "-" along `axis`."""
+        from .objects import CAB_HALF_ALONG, LIFT_DOOR_HALF
+        ax = AXES[axis]
+        hl, DW, wing = CAB_HALF_ALONG + 5, 40, 2 * LIFT_DOOR_HALF + 20      # as in elevator()
+        plane = hl + DW / 2
         waits = []
         for sd in sides:
             w = [0.0, 0.0]
             w[0 if ax == 0 else 1] = (1 if sd == "+" else -1) * (plane + wait)
             waits.append(tuple(w))
-        lo, hi = box(-wing, wing, -hl - DW, hl + DW, 0, 0)
-        L = dict(kind="elevator", stops=[(x, r.lo[1], z) for r in stop_rooms], waits=waits, axis=ax,
-                 sides=[1 if sd == "+" else -1 for sd in sides], plane=plane, speed=speed,
-                 exclude=(lo[0], lo[2], hi[0], hi[2]))
-        self.lifts.append(L)
+        hx, hz = (hl + DW, wing) if ax == 0 else (wing, hl + DW)
+        self.lifts.append(dict(kind="elevator", stops=[(x, y, z) for y in ys], waits=waits, axis=ax,
+                               sides=[1 if sd == "+" else -1 for sd in sides], plane=plane, speed=speed, wait=wait,
+                               exclude=(x - hx, z - hz, x + hx, z + hz)))
 
     def shuttle(self, a, b, size=(280, 160), wait=150, waits=None):
         """A moving platform (Base's lift) running back and forth between stops
@@ -808,7 +831,11 @@ class Map:
                 out.extend(getattr(self, "_" + kind + "_faces")(r, **a))
         for op in self.openings:
             out.extend(self._tunnel_faces(op))
-        # A ramp's back wall goes when a floor carries on at its top (auto mode).
+        return self.drop_ramp_backs(out)
+
+    @staticmethod
+    def drop_ramp_backs(out):
+        """A ramp's back wall goes when a floor carries on at its top (auto mode)."""
         floors = [f for f in out if f.collide == FLOOR and f.kind != "stairs-collision"]
         keep = []
         for f in out:
@@ -904,7 +931,7 @@ class Map:
         upper[yi] = cut
         return [(tuple(lower), band_tex), (tuple(upper), tex)]
 
-    def _block_faces(self, r, lo, hi, tex, top, die, collide=True, skip=()):
+    def _block_faces(self, r, lo, hi, tex, top, die, collide=True, skip=(), placed=False):
         faces = []
         for axis in range(3):
             for sign in (-1, 1):
@@ -932,7 +959,7 @@ class Map:
                                   "top" if is_top else "side", die=die and is_top, floortype=r.floortype))
         return faces
 
-    def _slab_faces(self, r, pts, y, thick, tex, top, cut=()):
+    def _slab_faces(self, r, pts, y, thick, tex, top, cut=(), placed=False):
         y0 = y - thick
         n = len(pts)
         cx = sum(p[0] for p in pts) / n
@@ -950,7 +977,7 @@ class Map:
                               "side"))
         return faces
 
-    def _ladder_faces(self, r, lo, hi, tex, axis, sign):
+    def _ladder_faces(self, r, lo, hi, tex, axis, sign, top=None, bots=True):
         other = 2 if axis == 0 else 0
         pts = plane_pts(axis, lo[axis], (min(lo[1], hi[1]), min(lo[other], hi[other]),
                                          max(lo[1], hi[1]), max(lo[other], hi[other])) if axis == 0 else

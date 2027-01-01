@@ -1,14 +1,15 @@
-"""Export a map script to a custom map folder the game loads.
+"""Export a map to a custom map folder the game loads.
 
-  python -I tools/maps/export.py tools/maps/maps/hello.py [out folder]
+  python tools/maps/export.py tools/maps/maps/tower.map [out folder]
 
-The map script defines `MAP` (a pdmap.geom.Map). The default output folder
-is game/DataFiles/custom_maps/<script name>. Writes bg.bin, tiles.bin,
+The map is a TrenchBroom .map, or a script that defines `MAP` (a pdmap.geom.Map). The
+default output folder is game/DataFiles/custom_maps/<file name>. Writes bg.bin, tiles.bin,
 pads.bin, setup.bin, map.txt, preview.png and report.txt, and checks the
 result by reading the files back with pdmap's readers.
 """
 import os
 import runpy
+import shutil
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -28,8 +29,22 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 
 
 def load_source(path):
-    """The Map a file describes."""
+    """The Map a file describes: a script's MAP, or a TrenchBroom .map."""
+    if path.lower().endswith(".map"):
+        from pdmap.mapsource import MapFromFile
+        return MapFromFile(path)
     return runpy.run_path(path)["MAP"]
+
+
+def compare_with_last(path, out):
+    """Was a whole room moved since the last export? A copy of the .map is kept beside the
+    game's files, to compare the next one with."""
+    from pdmap.mapfile import MapFile
+    from pdmap.mapsource import moved_layers
+    last = os.path.join(out, "source.map")
+    found = moved_layers(MapFile.load(last), MapFile.load(path)) if os.path.exists(last) else []
+    shutil.copy(path, last)
+    return found
 
 
 def export(script, out=None):
@@ -47,6 +62,8 @@ def export(script, out=None):
     assert PadsFile.parse(files["pads.bin"]).write(keep_stored=True) == files["pads.bin"], "pads: not stable"
 
     os.makedirs(out, exist_ok=True)
+    if script.lower().endswith(".map"):
+        m.problems += compare_with_last(script, out)
     for fname, data in files.items():
         with open(os.path.join(out, fname), "wb") as f:
             f.write(data)

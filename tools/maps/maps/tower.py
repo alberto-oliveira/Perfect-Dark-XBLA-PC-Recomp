@@ -130,6 +130,8 @@ air = {}
 for name, y0, y1, h, hall in LEVELS:
     air[name] = air_level(name, y0, y1, h + T if hall else h, FACADE.get(name, TEX["s_wall"]))
 all_air = [r for boxes in air.values() for r in boxes]
+for r in all_air:
+    r.layer = "outside"                         # (layers: only for to_map.py)
 
 # Every face the abyss, the air, the arenas and the Crown share is open. (The halls are
 # left out: their floors and ceilings touch the arenas, and must stay solid.)
@@ -173,10 +175,13 @@ for side in "nsew":
 
 # ---- the rock pillars ---------------------------------------------------------------------
 # Four, from the abyss's floor up to the Crown's: cover in every hall and arena.
+MAP.layer = "pillars"
 for sx in (-1, 1):
     for sz in (-1, 1):
         x, z = sx * 700, sz * 700
         MAP.place_block((x - 100, 0, z - 100), (x + 100, Y_CR, z + 100), tex=TEX["rock"])
+
+MAP.layer = None
 
 # ---- stairs and hatches -----------------------------------------------------------------
 # Hall 1 -> Arena 1: along the north wall's west half, rising east (the north door at
@@ -337,7 +342,9 @@ def tower(key):
 
 
 for key in TOWERS:
+    MAP.layer = f"tower {key.upper()}"
     tower(key)
+MAP.layer = "bridges"
 
 # ---- the bridges --------------------------------------------------------------------------
 # Glass, 2.4 m wide, without railings: from each hall's doors out to ring 1 (Hall 1) or
@@ -363,6 +370,7 @@ PIECE_TEX = {"S": dict(tex=TEX["r_wall2"], top=TEX["r_floor"]), "B": dict(tex=TE
 # faces; N and S sides run the full width, E and W between them; each side is split
 # at its tower. In order: N-w, N-e, E-n, E-s, S-e, S-w, W-s, W-n.
 R0, R1 = 2000, 2240
+MAP.layer = "ring 1"
 RING1 = [((-R1, R0), (0, R1)), ((0, R0), (R1, R1)), ((R0, 0), (R1, R0)), ((R0, -R0), (R1, 0)),
          ((0, -R1), (R1, -R0)), ((-R1, -R1), (0, -R0)), ((-R1, -R0), (-R0, 0)), ((-R1, 0), (-R0, R0))]
 for ((x0, z0), (x1, z1)), kind in zip(RING1, RING_KINDS["ring1"]):
@@ -383,6 +391,7 @@ C = (D_IN + D_OUT) / 4                          # a side's centre: (C, C) for NE
 LENGTH = (2250 - (D_IN - 2250)) * 2 ** 0.5      # 2828: inner corners at (2250, 250)
 for y, ring in ((Y_H2 + UP, "ring2"), (Y_H3 + UP, "ring3")):
     kinds = iter(RING_KINDS[ring])
+    MAP.layer = f"ring {ring[-1]}"
     for qx, qz in ((1, 1), (-1, 1), (-1, -1), (1, -1)):
         d = (-qx / 2 ** 0.5, qz / 2 ** 0.5)       # from its E/W end towards its N/S end
         angle = math.degrees(math.atan2(d[0], d[1]))
@@ -393,6 +402,8 @@ for y, ring in ((Y_H2 + UP, "ring2"), (Y_H3 + UP, "ring3")):
                 MAP.glass_strip(centre, y + 2, LENGTH / 2, WIDTH, angle)
             else:
                 MAP.place_slab(Map.strip_corners(centre, LENGTH / 2, WIDTH, d), y + 2, SLAB + 2, **PIECE_TEX[kind])
+
+MAP.layer = None
 
 # ---- cover ---------------------------------------------------------------------------------
 # Low crates and walls to fight round (the mockup's): Hall 1's rubble, Arena 1's crates
