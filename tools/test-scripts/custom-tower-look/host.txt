@@ -28,7 +28,7 @@ tp 0 1250 -1000 0
 look 0 10
 wait 900
 shot look-hall1-n
-tp -1500 1850 -1500 45
+tp -1300 1850 -1300 45
 look 45 0
 wait 900
 shot look-arena1
@@ -80,7 +80,7 @@ tp 2300 4650 140 225
 look 225 -15
 wait 900
 shot look-perch
-tp -700 4150 -700 45
+tp -620 4150 -620 45
 look 45 25
 wait 900
 shot look-crystal

@@ -14,11 +14,13 @@ Everything is checked as it is built; problems go into the report.
 """
 import math
 from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
 from . import materials as materials_mod
 from . import bake as bake_mod
+from . import brushes
 from .bg import BgFile, BgRoom, Portal, VBASE, G_VTX, G_COL, G_TRI4, G_ENDDL, G_TEXCMD
 from .binio import Writer
 from .geom import FLOOR, WALL, LADDER, BARRIER, Face
@@ -118,10 +120,20 @@ def uv_axes(normal):
 # ---- pieces ------------------------------------------------------------------------
 
 def pieces(face, cell):
-    """Cut a face into smaller polygons (quads: a grid; others: as is)."""
-    pts = face.pts
+    return split(face.pts, cell)
+
+
+def split(pts, cell):
+    """Cut a face into smaller polygons, so that the light can change across it (quads: a
+    grid; others: halved along the map's axes until they are small enough)."""
     if len(pts) != 4:
-        return [pts]
+        size = [max(p[k] for p in pts) - min(p[k] for p in pts) for k in range(3)]
+        axis = size.index(max(size))
+        if size[axis] <= cell:
+            return [pts]
+        plane = tuple(1.0 if k == axis else 0.0 for k in range(3))
+        halves = brushes.cut(pts, plane, min(p[axis] for p in pts) + size[axis] / 2)
+        return [q for half in halves if half for q in split(half, cell)]
     a, b, c, d = pts
     lu = max(math.dist(a, b), math.dist(d, c))
     lv = max(math.dist(a, d), math.dist(b, c))
@@ -137,6 +149,69 @@ def pieces(face, cell):
             out.append([at(i / nu, j / nv), at((i + 1) / nu, j / nv), at((i + 1) / nu, (j + 1) / nv),
                         at(i / nu, (j + 1) / nv)])
     return out
+
+
+# The game draws at most 50,000 triangle corners in a frame (sub_8226BA00). Past that it writes
+# beyond its buffer and complains once for every triangle ("tw/td trap hit (type 22)" in the log),
+# which alone pulls it down to 7 fps.
+MOST_TRIANGLES = 50000 // 3
+EVEN = 14               # of 255: a light this close to a straight run from corner to corner needs no cut
+
+
+def lit_pieces(pts, cell, light, most, even=EVEN):
+    """The pieces of split(), but cut only where the light needs it: an evenly lit wall stays one
+    piece. light: a corner -> its colour.
+    most: no piece longer than this (a texture coordinate has 16 bits). Saves about a third of the triangles, of which the game
+    draws at most MOST_TRIANGLES in a frame."""
+    fine = split(pts, cell)
+    if len(fine) == 1:
+        return fine
+    off = lambda a, b: max(abs(x - y) for x, y in zip(a, b))
+    if len(pts) != 4:
+        cols = [light(p) for q in fine for p in q]
+        small = all(math.dist(p, q) <= most for p in pts for q in pts)
+        return [pts] if small and all(max(c[k] for c in cols) - min(c[k] for c in cols) <= even for k in range(3)) else fine
+    # split() made a grid, row by row: find the coarsest one that shows the same light
+    a, b, c, d = pts
+    wide, high = max(math.dist(a, b), math.dist(d, c)), max(math.dist(a, d), math.dist(b, c))
+    nu = max(1, math.ceil(wide / cell))
+    nv = len(fine) // nu
+    col = {}                                     # the light at each crossing of the fine grid
+    for k, q in enumerate(fine):
+        i, j = divmod(k, nv)
+        for p, at in zip(q, ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))):
+            col[at] = light(p)
+
+    def shows_same(mu, mv):
+        su, sv = nu // mu, nv // mv
+        if wide / mu > most or high / mv > most:
+            return (mu, mv) == (nu, nv)
+        for (i, j), c in col.items():
+            i0, j0 = min(i // su, mu - 1) * su, min(j // sv, mv - 1) * sv
+            u, v = (i - i0) / su, (j - j0) / sv
+            four = (col[i0, j0], col[i0 + su, j0], col[i0 + su, j0 + sv], col[i0, j0 + sv])
+            # as the game draws it: two triangles, (0, 1, 2) and (0, 2, 3)
+            w = (1 - u, u - v, v, 0) if u >= v else (1 - v, 0, u, v - u)
+            if off(c, [sum(f * k[n] for f, k in zip(w, four)) for n in range(3)]) > even:
+                return False
+        return True
+    grids = [(mu, mv) for mu in range(1, nu + 1) if nu % mu == 0 for mv in range(1, nv + 1) if nv % mv == 0]
+    for mu, mv in sorted(grids, key=lambda g: g[0] * g[1]):
+        if shows_same(mu, mv):
+            break
+    su, sv = nu // mu, nv // mv
+    return [(fine[i * su * nv + j * sv][0], fine[(i * su + su - 1) * nv + j * sv][1],
+             fine[(i * su + su - 1) * nv + j * sv + sv - 1][2], fine[i * su * nv + j * sv + sv - 1][3])
+            for i in range(mu) for j in range(mv)]
+
+
+def real(pts):
+    """A polygon as the files hold it, in whole cm, each corner once; None if nothing is left
+    of it. A cut can leave slivers that round to a line: the game divides by the size of a
+    collision polygon, and by zero for those (hundreds of times a frame on the Tower)."""
+    pts = [tuple(round(c) for c in p) for p in pts]
+    pts = [p for i, p in enumerate(pts) if p != pts[i - 1]]
+    return pts if len(pts) > 2 and brushes.area(pts) >= 1 else None
 
 
 # ---- the room display list ---------------------------------------------------
@@ -322,15 +397,20 @@ def build(m, report=None, mats=None, paths=True):
     if m.bake is not None:
         occ = bake_mod.Occluders(faces)
         plain_sum = baked_sum = 0
+        jobs = []
         for r in rooms:
             near = [r] + sorted(neighbours[r.index], key=lambda x: x.index)
             keys = []
             for f in faces:
                 if f.room is r and f.tex is not None:
-                    for poly in pieces(f, m.cell):
+                    for poly in pieces(f, r.cell or m.cell):
                         keys.extend((tuple(p), tuple(f.normal)) for p in poly)
             keys = list(dict.fromkeys(keys))
-            cols = bake_mod.bake_room(m.bake, occ, r, near, keys)
+            jobs.append((r, near, keys))
+        # Several rooms at once: nearly all the time goes into numpy, which lets threads run together.
+        with ThreadPoolExecutor(4) as pool:
+            baked_rooms = list(pool.map(lambda j: bake_mod.bake_room(m.bake, occ, *j), jobs))
+        for (r, near, keys), cols in zip(jobs, baked_rooms):
             for k, c in zip(keys, cols):
                 baked[(r.index,) + k] = c
             # The plain bake's colours, to compare the brightness.
@@ -357,7 +437,14 @@ def build(m, report=None, mats=None, paths=True):
             n64w, n64h = (mats[f.tex]["n64"] if f.tex in mats else (32, 32)) or (32, 32)
             (ua, us), (va, vs) = uv_axes(f.normal)
             textures_used.add(f.tex)
-            for poly in pieces(f, m.cell):
+            if baked and m.even_light:
+                # 1024 texels fit; up to two repeats of the texture go to the shift below
+                scale = max(math.hypot(*a[:3]) for a in f.texmap) if f.texmap else m.density * max(abs(us), abs(vs)) * 2
+                cut = lit_pieces(f.pts, r.cell or m.cell, lambda p: baked[(r.index, tuple(p), tuple(f.normal))], 860 / scale,
+                                 EVEN * 3 if f.detail else EVEN)          # (trims are small)
+            else:
+                cut = pieces(f, r.cell or m.cell)
+            for poly in cut:
                 vs_ = []
                 for p in poly:
                     col = baked[(r.index, tuple(p), tuple(f.normal))] if baked else light_vertex(r, near, p, f.normal)
@@ -401,6 +488,8 @@ def build(m, report=None, mats=None, paths=True):
                     key = (round(p[0] - px), round(p[1] - py), round(p[2] - pz), round(s), round(t),
                            index[q[col]])
                     keys.append(key)
+                if not real([k[:3] for k in keys]):
+                    continue
                 new = [k for k in dict.fromkeys(keys) if k not in bmap]
                 if len(bverts) + len(new) > VTX_BATCH:
                     batches.append((bverts, btris))
@@ -427,6 +516,13 @@ def build(m, report=None, mats=None, paths=True):
             report.warn(f"room {r.name}: {nverts} vertices ({nverts * 12} B) pass the game's 64 KB a room: "
                         f"it draws garbage; raise Map(cell=...) (now {m.cell}) or split the room")
         room_data[r.index] = (batches_by_tex, palette, nverts, ntris)
+
+    total = sum(d[3] for d in room_data.values())
+    report.info(f"{total} triangles in all; the game draws at most {MOST_TRIANGLES} in a frame")
+    # With everything in view (open maps come close) the players, guns and effects need their share too.
+    if total > MOST_TRIANGLES * 0.93:
+        report.warn(f"{total} triangles: seen all at once they'd leave too little of the game's {MOST_TRIANGLES} a frame "
+                    f"for the players and effects; raise pd_cell or use simpler shapes")
 
     # ---- the bg file ----
     bg = BgFile()
@@ -493,7 +589,9 @@ def build(m, report=None, mats=None, paths=True):
     for f in faces:
         if f.collide is None:
             continue
-        pts = [tuple(int(round(c)) for c in p) for p in f.pts]
+        pts = real(f.pts)
+        if not pts:
+            continue
         if f.collide == FLOOR:
             flags = FLOOR1 | FLOOR2 | BLOCK_SIGHT | BLOCK_SHOOT
             if f.step:

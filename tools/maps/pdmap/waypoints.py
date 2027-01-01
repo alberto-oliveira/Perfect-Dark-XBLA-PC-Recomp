@@ -264,6 +264,78 @@ def _samples(fl):
                 yield x, z
 
 
+def _straight(fl):
+    """Do all its edges run along x or z?"""
+    pts = fl["face"].pts
+    return all(abs(p[0] - q[0]) < 1e-6 or abs(p[2] - q[2]) < 1e-6 for p, q in zip(pts, pts[1:] + pts[:1]))
+
+
+def _floor_samples(floors, whole=False):
+    """(floor, x, z) of every sample. A floor face on its own is sampled by _samples. But a
+    floor with cut corners, or with a turned piece standing on it, comes in many odd
+    fragments, each too narrow for a point: those are put together again first. whole: put
+    every floor together (.map files, where a wall's edge may divide any floor anywhere)."""
+    levels = defaultdict(list)
+    for fl in floors:
+        flat = fl["face"].normal[1] > 0.9999
+        levels[(fl["face"].room.index, round(fl["face"].pts[0][1])) if flat else id(fl)].append(fl)
+    fragments, together = set(), []
+    for level in levels.values():
+        todo = list(level)
+        while todo:
+            group, grow = [], [todo.pop(0)]
+            while grow:                                    # everything that touches it
+                a = grow.pop()
+                group.append(a)
+                b = a["box"]
+                near = [f for f in todo if f["box"][0] <= b[2] + 1 and f["box"][2] >= b[0] - 1 and
+                        f["box"][1] <= b[3] + 1 and f["box"][3] >= b[1] - 1]
+                todo = [f for f in todo if not any(f is n for n in near)]
+                grow += near
+            odd = sum(not _straight(f) for f in group)
+            if (odd or whole) and not (len(group) == 1 and len(group[0]["face"].pts) == 4):
+                together.append(group)
+                fragments.update(id(f) for f in group)
+    for fl in floors:
+        if id(fl) not in fragments:
+            yield from ((fl, x, z) for x, z in _samples(fl))
+    for group in together:
+        yield from _group_samples(group)
+
+
+def _group_samples(group, step=35):
+    """Points over several fragments of one floor: MARGIN from the edges of them together, and
+    about SPACING apart. Done on a fine grid: which of its points lie on the floor, and which
+    of those have only floor within MARGIN?"""
+    import numpy as np
+    x0, z0 = (min(f["box"][k] for f in group) for k in (0, 1))
+    x1, z1 = (max(f["box"][k] for f in group) for k in (2, 3))
+    xs, zs = np.arange(x0 + step / 2, x1, step), np.arange(z0 + step / 2, z1, step)
+    X, Z = np.meshgrid(xs, zs, indexing="ij")
+    on = np.full(X.shape, -1)
+    for i, f in enumerate(group):
+        pts = [(p[0], p[2]) for p in f["face"].pts]
+        sides = [(b[0] - a[0]) * (Z - a[1]) - (b[1] - a[1]) * (X - a[0]) for a, b in zip(pts, pts[1:] + pts[:1])]
+        on[np.all([s >= -1 for s in sides], axis=0) | np.all([s <= 1 for s in sides], axis=0)] = i
+    kept = []
+    for r in (round(MARGIN / step), 1):                    # then the passages too narrow for that margin
+        wide = np.pad(on >= 0, r)
+        free = np.ones(on.shape, dtype=bool)
+        for i in range(-r, r + 1):
+            for j in range(-r, r + 1):
+                if i * i + j * j <= r * r + 1:
+                    free &= wide[r + i:r + i + on.shape[0], r + j:r + j + on.shape[1]]
+        for i, j in np.argwhere(free):
+            p = (float(xs[i]), float(zs[j]))
+            if all(math.dist(p, q) >= SPACING - step / 2 for q in kept):
+                kept.append(p)
+                yield group[on[i, j]], *p
+    for fl in group:                                       # and ledges too narrow for both
+        for p in _samples(fl) if _straight(fl) else ():
+            if all(math.dist(p, q) >= SPACING for q in kept):
+                yield fl, *p
+
+
 def add_waypoints(m, faces, pads, report, fixed=(), exclude=(), blockers=()):
     """fixed: extra waypoints given as (pad, links to other fixed ones by index,
     link to the nearby floor's waypoints?, one-way links to other fixed ones):
@@ -272,7 +344,7 @@ def add_waypoints(m, faces, pads, report, fixed=(), exclude=(), blockers=()):
     blockers: extra polygons the bots can't cross (laser gates)."""
     floors, walls, ceilings = [], [], []
     for f in faces:
-        if f.normal[1] < -0.3:
+        if f.normal[1] < -0.3 and not f.detail:
             # Looking down, drawn or not: what a person walking under it hits.
             xs = [p[0] for p in f.pts]
             zs = [p[2] for p in f.pts]
@@ -305,20 +377,19 @@ def add_waypoints(m, faces, pads, report, fixed=(), exclude=(), blockers=()):
 
     # 1. sample points
     points = []          # (x, y, z, room)
-    for fl in safe:
-        for x, z in _samples(fl):
-            y = fl["height"](x, z)
-            if y is None:
-                continue
-            if _covered(floors, x, z, y):
-                continue        # inside a solid standing on this floor
-            if _low_overhead(ceilings, x, z, y):
-                continue        # under a ramp or a slab, too low to stand
-            if _under_solid(floors, ceilings, x, z, y) or _inside_solid((x, y, z), wall_grid):
-                continue        # under solid stairs, or in a pillar that stands through this floor
-            if any(e[0] <= x <= e[2] and e[1] <= z <= e[3] and e[4] <= y <= e[5] for e in exclude):
-                continue        # a lift shaft
-            points.append((x, y, z, fl["face"].room.index))
+    for fl, x, z in _floor_samples(safe, getattr(m, "whole_floors", False)):
+        y = fl["height"](x, z)
+        if y is None:
+            continue
+        if _covered(floors, x, z, y):
+            continue        # inside a solid standing on this floor
+        if _low_overhead(ceilings, x, z, y):
+            continue        # under a ramp or a slab, too low to stand
+        if _under_solid(floors, ceilings, x, z, y) or _inside_solid((x, y, z), wall_grid):
+            continue        # under solid stairs, or in a pillar that stands through this floor
+        if any(e[0] <= x <= e[2] and e[1] <= z <= e[3] and e[4] <= y <= e[5] for e in exclude):
+            continue        # a lift shaft
+        points.append((x, y, z, fl["face"].room.index))
     # drop near-duplicates (faces sharing edges)
     uniq = []
     for p in points:

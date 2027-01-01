@@ -1,7 +1,7 @@
 # Map workflow: TrenchBroom converter + browser viewer with notes (pilot: the Tower)
 
 ## Status (2027-01-01)
-Steps 1-6 are done; step 7 waits for the user.
+Steps 1-6 are done. Step 7: round A brought six notes, all worked in; the user reviews the result next.
 
 | Step | What the check showed |
 |---|---|
@@ -23,6 +23,31 @@ The dressed Tower passes the five `custom-tower*` scenarios; the Atrium and Spir
 Found on the way: a room's 64 light colours were chosen by rounding, which made pink and green patches. They are now chosen by clustering, for every map.
 
 Hall 1 and Arena 1 were dressed by `tools/maps/maps/tower_dress.py`, and the whole Tower got the finer light (`pd_sun`).
+
+### Round A (2027-01-01): six notes from the viewer
+Worked in by `tools/maps/maps/tower_round1.py`. Routes, heights, doors and floors stay where they were.
+
+| Note | What was done |
+|---|---|
+| The watchtowers are one long texture | Tan relief, a moulding at every floor, cut corners, a wide foot, a cap |
+| The obelisk isn't what was meant | A needle pointed at both ends, as the one over Rare's Skedar arena (stage geometry there, not an object), and four claws under it |
+| Parts connect poorly, all is blocky | The halls' and arenas' corners cut off, sloped cornices, balconies shaped to meet the diagonal bridges square on, with brackets |
+| Hall 2's studs outside | Calm steel plates, framed windows; the outermost panes are narrower because of the cut corners |
+| Arena 1's pillars should look like their feet | Dark carved shafts with cut corners, on the upper floors too. Hall 1 is dim: tan there |
+| Bridges need rails and poles | Beams under the edges, slim spikes as posts, a low hanging rail on every bridge. Only drawn: you walk and fall through them |
+
+What the tools learned from it:
+- Surfaces with more than four corners are cut into lighting pieces too (before, a big one stayed whole and broke the build).
+- Simulant points are placed over a whole floor, not each fragment of it (`_floor_samples`). Maps without turned pieces come out the same to the byte.
+- The light is worked out faster (rooms in parallel, rays only against what is near them); thin `pd_detail` pieces cast no shadow.
+- A note on glass, or a drawing over it, keeps its place.
+- **The game draws at most 16,666 triangles in a frame** (50,000 corners; `sub_8226BA00`). Past that it writes beyond its buffer and logs "trap hit (type 22)" once per triangle. The first version of this round had 29,756 (12,998 before it) and fell to 7 fps on ring 2, while every scripted run still passed. Now 15,458, at 52-60 fps in all 16 views of `custom-tower-weight`, without a complaint. How:
+  - Splinters from cutting round other pieces are joined again (`brushes.join`).
+  - The light is still worked out finely, but a surface is only cut where the light really changes (`lit_pieces`).
+  - Simpler trims: posts are spikes, trims are `pd_detail` (they don't cut the walls behind them) and stay inside one room.
+  - Every build reports its triangles, and warns when there are too many. Atrium 9,510, Spires 13,914, Rare's arenas about 2,000.
+- Slivers that round to a line are dropped from the drawing and the collision (`real()`); no harm from them was seen.
+- The same floor in different fragments put the path points of a watchtower 30 cm from its walls, and a simulant stood there a whole match. A `.map` always samples whole floors now (`whole_floors`).
 
 ## Context
 Our custom arenas don't look like Perfect Dark, and judging one means entering the game. Measured on 2026-12-31:

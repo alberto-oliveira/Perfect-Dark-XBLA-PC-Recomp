@@ -60,7 +60,7 @@ class Dress:
         for b, lo, hi in self.pieces(layer):
             if which(lo, hi):
                 for s, (n, _) in zip(self.solids[id(b)].sides, self.solids[id(b)].planes):
-                    if s.tex != "pd/skip":
+                    if "tex_" in s.tex:                    # not pd/skip, nor the pd/ramp over the stairs
                         self.repaint(s, n, top if n[1] > 0.7 and top else tex)
                 b.changed()
 

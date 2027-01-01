@@ -93,7 +93,7 @@ the other checkout's game crashed in the same second). It was played again to th
    we drew in the others' turns was never seen. That was so for the effects of nearly every custom weapon; `ShredDrawQuads` now draws in this PC's own
    turn only. Spiders out of view are skipped, and of more than 24 in view the farthest are only lights (`kDrawWhole`). They look the same as before.
    From about 500 KB on the game slows down badly, and one of its own checks fails thousands of times a second (`tw/td trap hit` in the log;
-   which one wasn't traced). Now it stays below that. Felicity, 8 simulants, only the Argos (median of all PCs, fullest buffer):
+   traced 2027-01-01: more than 16,666 triangles in a frame, `sub_8226BA00`, see `docs/research/re-findings.md`). Now it stays below that. Felicity, 8 simulants, only the Argos (median of all PCs, fullest buffer):
 
    | Spiders in the arena | Before | After |
    |---|---|---|

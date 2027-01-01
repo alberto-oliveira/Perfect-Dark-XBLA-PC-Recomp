@@ -26,6 +26,7 @@ from .geom import Map, Opening, Light, Face, FLOOR, WALL, BARRIER, LADDER, NOCOL
 from .mapfile import MapFile, UNIT, to_game, dir_to_game, numbers
 
 SIZES = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "texsizes.json")
+THIN = 30            # cm: a piece that is only drawn and thinner than this casts no shadow
 STEP = 45            # cm: the highest step the stairs under a pd/ramp may have
 FACES = {"north": (2, 1), "south": (2, -1), "east": (0, 1), "west": (0, -1)}     # axis, sign
 
@@ -53,6 +54,8 @@ class MapFromFile(Map):
         if self.sky and self.sky not in SKIES:
             raise ValueError(f"pd_sky \"{self.sky}\": use one of {', '.join(SKIES)}")
         self.problems, self.notes = [], []
+        self.even_light = True                             # pdmap/build.py lit_pieces
+        self.whole_floors = True                           # pdmap/waypoints.py _floor_samples
         self._mats = materials.load()
         with open(SIZES, encoding="utf-8") as h:
             self._png = {int(k, 16): v for k, v in json.load(h).items()}
@@ -82,6 +85,7 @@ class MapFromFile(Map):
             r = self.room(name, boxes[0].lo, boxes[0].hi, floor=0, wall=0, ceiling=None if _flag(e, "sky", "0") else 0,
                           ambient=numbers(e.get("ambient"), (70, 70, 76)), floortype=int(e.num("floortype", 2)),
                           lit=e.num("lit", 1.0))
+            r.cell = e.num("pd_cell", 0) or None           # its own size of lighting pieces
             for o in self.rooms[:-1]:
                 if all(min(r.hi[k], o.hi[k]) - max(r.lo[k], o.lo[k]) > 1 for k in range(3)):
                     self._say(f"rooms {o.name} and {r.name} overlap", [(max(r.lo[k], o.lo[k]) + min(r.hi[k], o.hi[k])) / 2 for k in range(3)])
@@ -194,17 +198,20 @@ class MapFromFile(Map):
                 continue
             tex = self._number(s.sides[side].tex)
             if tex is None:
+                if s.role == "detail":                     # left out on purpose, and nothing to fall through
+                    continue
                 c = brushes.sub(tuple(sum(p[k] for p in poly) / len(poly) for k in range(3)), (0, 0, 0))
                 old = skipped.get(room.name, (0, None))
                 skipped[room.name] = (old[0] + brushes.area(poly), old[1] or c)
-                if s.role == "detail":
-                    continue
             c = tuple(sum(p[k] for p in poly) / len(poly) for k in range(3))
             solid = s.role == "solid" and id(s) not in self._steps
             collide = NOCOLLIDE if not solid or n[1] < -0.3 else FLOOR if up else WALL
             face = Face(poly, tex, n, collide, room, "floor" if up else "side", floortype=room.floortype,
                         die=up and any(d.holds(c, 15) for d in self._deadly),
                         texmap=self._texmap(s.sides[side], tex) if tex is not None else None)
+            # a rail's or a post's shadow is narrower than what the light is worked out for
+            face.detail = s.role == "detail"
+            face.thin = face.detail and min(s.hi[k] - s.lo[k] for k in range(3)) < THIN
             if tex is not None and self._wraps(face):
                 self.tex_wrap.add(tex)
             if collide == WALL and not self._upright(poly):

@@ -57,7 +57,12 @@ export class Notes {
   write() {                                        // after the drawing: what it is about
     if (!this.strokes.length) return this.stop();
     const all = this.strokes.flatMap(s => s.points), mid = i => all.reduce((a, p) => a + p[i], 0) / all.length;
-    const hit = pick(innerWidth / 2 + mid(0) * innerHeight, innerHeight / 2 + mid(1) * innerHeight) || {};
+    // where it is: what lies under its middle, or else under the line nearest to the middle
+    const m = [mid(0), mid(1)], far = p => Math.hypot(p[0] - m[0], p[1] - m[1]);
+    const tries = [m, ...all.sort((a, b) => far(a) - far(b)).filter((_, i) => i % 5 === 0)];
+    let hit = null;
+    for (const p of tries) if ((hit = pick(innerWidth / 2 + p[0] * innerHeight, innerHeight / 2 + p[1] * innerHeight))) break;
+    hit ||= {};
     this.pending = { kind: 'drawing', strokes: this.strokes, ...hit };
     $('pen').hidden = true;
     this.openEditor(hit.room ? `Drawing in ${hit.room}, texture ${hit.tex}` : 'Drawing');

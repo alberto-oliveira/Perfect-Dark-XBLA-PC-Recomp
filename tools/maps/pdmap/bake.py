@@ -18,6 +18,7 @@ room on the big rooms.
 numpy does the ray tests: for a batch of rays, every drawn triangle near them
 (Moller-Trumbore, vectorised).
 """
+import functools
 import math
 
 try:
@@ -43,6 +44,12 @@ class Bake:
 
 # ---- the drawn triangles -------------------------------------------------------------
 
+def cross(a, b):
+    """np.cross for plain rows of (x, y, z): the same numbers in a third of the time."""
+    ax, ay, az, bx, by, bz = a[..., 0], a[..., 1], a[..., 2], b[..., 0], b[..., 1], b[..., 2]
+    return np.stack([ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx], axis=-1)
+
+
 class Occluders:
     """Every drawn face as triangles (v0, edge 1, edge 2) and their bounding boxes."""
 
@@ -52,7 +59,7 @@ class Occluders:
                              "(python tools/maps/export.py ...), with numpy installed")
         tris = []
         for f in faces:
-            if f.tex is None:   # invisible (barriers, triggers): light passes
+            if f.tex is None or f.thin:   # invisible (barriers, triggers) or a rail: light passes
                 continue
             pts = f.pts
             for k in range(1, len(pts) - 1):
@@ -67,7 +74,7 @@ class Occluders:
     def __len__(self):
         return len(self.v0)
 
-    def blocked(self, orig, dirs, tmax, chunk=192):
+    def blocked(self, orig, dirs, tmax, chunk=48):
         """For each ray (origin, unit direction, length): does it hit a drawn triangle?"""
         out = np.zeros(len(orig), dtype=bool)
         for s in range(0, len(orig), chunk):
@@ -77,18 +84,22 @@ class Occluders:
             ends = o + d * tm[:, None]
             box_lo = np.minimum(o, ends).min(axis=0) - 1.0
             box_hi = np.maximum(o, ends).max(axis=0) + 1.0
-            near = np.all((self.hi >= box_lo) & (self.lo <= box_hi), axis=1)
-            if not near.any():
+            near = np.nonzero(np.all((self.hi >= box_lo) & (self.lo <= box_hi), axis=1))[0]
+            if len(near):                # the big box may hold much that no single ray comes near
+                lo, hi = np.minimum(o, ends) - 1.0, np.maximum(o, ends) + 1.0
+                by_ray = np.all((self.hi[None, near] >= lo[:, None]) & (self.lo[None, near] <= hi[:, None]), axis=2)
+                near = near[by_ray.any(axis=0)]
+            if not len(near):
                 continue
             v0, e1, e2 = self.v0[near], self.e1[near], self.e2[near]
             # Moller-Trumbore for every (ray, triangle): rays on axis 0, triangles on axis 1.
-            p = np.cross(d[:, None, :], e2[None, :, :])
+            p = cross(d[:, None, :], e2[None, :, :])
             det = np.einsum("tk,rtk->rt", e1, p)
             ok = np.abs(det) > 1e-9
             inv = np.where(ok, 1.0 / np.where(ok, det, 1.0), 0.0)
             tv = o[:, None, :] - v0[None, :, :]
             u = np.einsum("rtk,rtk->rt", tv, p) * inv
-            q = np.cross(tv, e1[None, :, :])
+            q = cross(tv, e1[None, :, :])
             v = np.einsum("rk,rtk->rt", d, q) * inv
             t = np.einsum("tk,rtk->rt", e2, q) * inv
             hit = ok & (u >= 0) & (v >= 0) & (u + v <= 1) & (t > 1e-3) & (t < tm[:, None])
@@ -98,6 +109,7 @@ class Occluders:
 
 # ---- the hemisphere rays -------------------------------------------------------------
 
+@functools.lru_cache(maxsize=None)                       # a map has few different normals
 def hemisphere(n, count):
     """`count` directions around the normal n (cosine-weighted, a fixed spiral), as rows."""
     n = np.asarray(n, dtype=np.float64)
@@ -133,7 +145,7 @@ def bake_room(bake, occ, room, near, points):
     if bake.ao > 0 and bake.ao_rays > 0:
         orig, dirs = [], []
         for i in range(count):
-            for d in hemisphere(N[i], bake.ao_rays):
+            for d in hemisphere(tuple(N[i]), bake.ao_rays):
                 orig.append(base[i])
                 dirs.append(d)
         orig, dirs = np.asarray(orig), np.asarray(dirs)

@@ -68,6 +68,8 @@ class Face:
         self.step = step
         self.die = die
         self.floortype = floortype
+        self.detail = False              # only drawn: you walk through it
+        self.thin = False                # a rail, a post: too thin to cast a shadow (pdmap/bake.py)
 
 
 def _side_letter(axis, sign):
@@ -250,6 +252,7 @@ class Room:
         self.index = 0         # bg room number, set by Map.rooms order (1-based)
         self.lit = lit         # vertex light strength scale (1 = normal)
         self.layer = None      # to_map.py: the layer for its pieces (None = one named after it)
+        self.cell = None       # its own max piece size for lighting (None = the map's)
         self.open_sides = open_sides  # walls left out ("n", "s", "e", "w"): see Map.room
 
     def light(self, pos, colour=(255, 245, 230), radius=1200):
@@ -397,6 +400,7 @@ class Map:
         self.placed = []
         self.density = density # texels per unit
         self.cell = cell       # max face piece size for lighting
+        self.even_light = False  # True: cut only where the light changes (pdmap/build.py lit_pieces)
         self.objects = []      # engine mechanics: (kind, dict) for build.py / objects.py
         self.lifts = []
         self.ladders = []      # (bottom, top) waypoint pairs for the bots

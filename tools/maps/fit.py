@@ -42,7 +42,8 @@ def untouched(side, normal, density, texels, png):
     """Is it as the editor (or to_map.py) put it: along the world's axes, from its middle?"""
     (ua, _), (va, _) = uv_axes(normal)
     along = lambda axis, k: abs((-axis[0], axis[2], axis[1])[k]) > 0.999        # a TrenchBroom axis, in ours
-    if abs(side.u[3]) > 0.01 or abs(side.v[3]) > 0.01 or not along(side.u, ua) or not along(side.v, va):
+    flat = (ua, 2 - ua) if ua != 1 and abs(abs(normal[0]) - abs(normal[2])) < 0.01 else (ua,)    # at 45 degrees either will do
+    if abs(side.u[3]) > 0.01 or abs(side.v[3]) > 0.01 or not any(along(side.u, k) for k in flat) or not along(side.v, va):
         return False
     script = [t / (p * UNIT * density) for t, p in zip(texels, png)]
     return any(abs(side.sx - a) < 1e-4 and abs(side.sy - b) < 1e-4 for a, b in (script, (NEW, NEW)))

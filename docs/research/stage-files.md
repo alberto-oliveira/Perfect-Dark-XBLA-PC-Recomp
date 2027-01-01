@@ -97,6 +97,8 @@ python -I tools\maps\metrics.py F:\Workspace\pd-unpack\files
 
 **A room's vertices must stay under 64 KB** (5461 vertices of 12 bytes). Past that the game draws garbage: stretched, untextured triangles that use the room's first vertices in place of the later ones, so an offset is 16-bit somewhere between the display list (24-bit offsets) and the draw. Found on Spires (2026-12-04): the atria had 5500 to 7171 vertices; with `Map(cell=360)` (bigger lighting pieces) they're at 3100 to 4300 and draw cleanly. `build.py` warns when a room passes the limit.
 
+**A frame holds at most 16,666 triangles** (2027-01-01, the Tower). Everything of the N64 kind that is in view (rooms, effects) goes through `sub_8226BA00` one triangle at a time, into an index list of 50,000 corners; `sub_8226BBC0` keeps the vertices, also 50,000. Each only logs `tw/td trap hit (type 22)` when it is full and writes on beyond the end. The flood of log lines (tens of thousands a second) is also slow: 7 to 50 fps. From one place a player saw up to 87% of the Tower, so an open map should stay below about 15,500 in all: `build.py` reports the number and warns. The same check is what many Argos spiders ran into.
+
 ## Engine addresses for the mechanics (XBLA)
 - **Falling and gravity:** the walk tick `sub_821032A0` (N64 bondwalk.c ~953). Player fields:
   - +116 `vv_manground` (feet height)

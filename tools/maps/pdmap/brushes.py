@@ -60,6 +60,54 @@ def cut(pts, n, d):
     return (back if len(back) > 2 else None), (front if len(front) > 2 else None)
 
 
+def _joined(a, b, n):
+    """Two flat polygons that share a whole edge as one, if that one is convex; else None."""
+    near = lambda p, q: abs(p[0] - q[0]) + abs(p[1] - q[1]) + abs(p[2] - q[2]) < 3 * EPS
+    for i in range(len(a)):
+        for j in range(len(b)):
+            if near(a[i], b[j]) and near(a[i - 1], b[(j + 1) % len(b)]):
+                # round a from the edge's end to its start, then on round b
+                ring = a[i:] + a[:i] + (b[j + 1:] + b[:j + 1])[1:-1]
+                out = []
+                for k, p in enumerate(ring):
+                    u, v = sub(p, ring[k - 1]), sub(ring[(k + 1) % len(ring)], p)
+                    turn = dot(cross(u, v), n) / (math.sqrt(dot(u, u) * dot(v, v)) or 1)
+                    if turn < -1e-4:
+                        return None                        # a dent
+                    if turn > 1e-4:
+                        out.append(p)                      # a corner; in the middle of a straight edge it goes
+                return out if len(out) > 2 else None
+    return None
+
+
+def join(parts, n):
+    """Cutting round many pieces leaves splinters: put together again what makes a convex whole.
+    Every triangle counts, the game draws at most 16,666 in a frame."""
+    parts = [p if _turns(p, n) else p[::-1] for p in parts]
+    found = len(parts) > 1
+    while found:
+        found = None
+        for i in range(len(parts)):
+            for j in range(i + 1, len(parts)):
+                whole = _joined(parts[i], parts[j], n)
+                # the one that saves the most corners first
+                if whole and (found is None or len(parts[i]) + len(parts[j]) - len(whole) > found[0]):
+                    found = (len(parts[i]) + len(parts[j]) - len(whole), i, j, whole)
+        if found:
+            _, i, j, whole = found
+            parts = [p for k, p in enumerate(parts) if k not in (i, j)] + [whole]
+    return parts
+
+
+def _turns(pts, n):
+    """Do its corners run anticlockwise seen from the front?"""
+    t = (0.0, 0.0, 0.0)
+    for i in range(1, len(pts) - 1):
+        c = cross(sub(pts[i], pts[0]), sub(pts[i + 1], pts[0]))
+        t = (t[0] + c[0], t[1] + c[1], t[2] + c[2])
+    return dot(t, n) > 0
+
+
 # ---- a solid piece ---------------------------------------------------------------------
 
 class Solid:
@@ -234,7 +282,9 @@ def visible(solids, where):
                     parts, others = [part], near
                 for t in others:
                     parts = [q for p in parts for q in _uncovered(p, n, t)]
-                for p in parts:
+                turned = _turns(part, n)
+                for p in join(parts, n):
+                    p = p if _turns(p, n) == turned else p[::-1]     # round the way the side had it
                     if area(p) <= 1:
                         continue
                     if sp.gap:                             # a gap may run through another room

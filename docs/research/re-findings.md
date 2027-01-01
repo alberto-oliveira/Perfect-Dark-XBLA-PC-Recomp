@@ -101,6 +101,7 @@ How to read it:
 - Host settings to joined PCs: netplay::SetHostBlob / LatestHostBlob (one blob per key, max 192 B; keys in use: docs/handoff.md section 7).
 
 ## Models and rendering (2026-11-22, detonator crossbow mod stage 3)
+- **Triangles a frame (2027-01-01):** `sub_8226BA00(r3 = draw state, r4-r6 = corners)` adds one triangle: index count at +896 (at most 50,000), vertex count at +892 (`sub_8226BBC0`, at most 50,000, vertices of 52 bytes). Past that it asserts through `825A3420`, which ends in `twi 31,r0,22`: "tw/td trap hit (type 22)" in our log. It writes on regardless. `tools/re/stack_sample.py <pid>` found it: it samples the stacks of a running copy and names the game functions in them.
 
 - Projectiles (bolts = weapon 86 objects) go through the same obj_render -> scenario_highlight_prop colour (0x821E1900) as pickups, and through chr_render_attached_object (0x8210A0AC) when stuck in a player: one overlay hook colours both (stage 5 blinking bolts: vary the overlay strength by g_Vars+0x0C).
 - g_ModelStates 0x825F42E8, 8 B per model number: {u32 loaded file (0 until loaded), u16 file id, u16 scale}. Crossbow third-person model 0x10D = file 0x360; Hammer 0x198 = file 0x75E. setupLoadModeldef = sub_821FD640(model number): loads via sub_82196A58(file id) and stores at 0x821FD678 (r3 = model, r30 = number*8). Pickups use the MP table entry's model (+6).

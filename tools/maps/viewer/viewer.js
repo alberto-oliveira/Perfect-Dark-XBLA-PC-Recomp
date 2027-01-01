@@ -47,6 +47,11 @@ export function toScreen(p) {
 // What is at this screen point: the spot, its room and texture.
 export function pick(x, y) {
   const d = screenRay(x, y), h = S && rayHit(S.P, cam.pos, d, { front: true });
+  const o = S && rayHit(S.solidObjects, cam.pos, d, { far: h ? h.t : Infinity });
+  if (o) {                                         // a glass floor, a lift... in front of it
+    const at = cam.pos.map((c, i) => c + d[i] * o.t);
+    return { at, normal: d.map(c => -c), room: roomAt(at), tex: 'of a glass or lift' };
+  }
   if (!h) return null;
   const k = h.i * 9, P = S.P, e1 = [0, 1, 2].map(i => P[k + 3 + i] - P[k + i]), e2 = [0, 1, 2].map(i => P[k + 6 + i] - P[k + i]);
   const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]], l = Math.hypot(...n);
@@ -257,8 +262,8 @@ function frame(now) {
   else { running = false; slow = 0; placeLabels(); if (S) history.replaceState(null, '', '#' + [...cameraNow(), mode, walking ? 1 : 0].join(',')); }
 }
 
-function roomHere() {
-  const inside = S.rooms.filter(r => cam.pos.every((c, i) => c >= r.lo[i] && c <= r.hi[i]));
+function roomAt(p) {
+  const inside = S.rooms.filter(r => p.every((c, i) => c >= r.lo[i] && c <= r.hi[i]));
   const size = r => (r.hi[0] - r.lo[0]) * (r.hi[1] - r.lo[1]) * (r.hi[2] - r.lo[2]);
   return inside.sort((a, b) => size(a) - size(b))[0]?.name || 'outside every room';
 }
@@ -267,7 +272,7 @@ function hud() {
   const [x, y, z] = cam.pos.map(Math.round), deg = Math.round(((cam.yaw * 180 / Math.PI) % 360 + 360) % 360);
   $('hud').innerHTML = `<b></b><span>x ${x}  y ${y - EYE} (feet)  z ${z}  facing ${deg}°</span>` +
     `<span>${looking() ? 'click: note, Esc: free the mouse' : '<b>click the view to look around</b>'}, ${walking ? 'WASD walk' : 'WASD fly, Q/E down/up'}, Shift fast, P: draw, F: walk/fly, 1-6: modes, H: hide panels</span>`;
-  $('hud').firstChild.textContent = roomHere() + (walking && deadly ? ' (deadly floor)' : '');
+  $('hud').firstChild.textContent = roomAt(cam.pos) + (walking && deadly ? ' (deadly floor)' : '');
 }
 
 // ---- the panels --------------------------------------------------------------------------
