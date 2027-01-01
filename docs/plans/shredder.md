@@ -123,7 +123,7 @@ What came out differently from the plan, or was learned on the way:
 
 **Asked for:** closer to Turok 2's Shredder, above all in first person: its round drum, and its bulkier front before the barrel. The paint stays as it was. If possible, the drum turns and the barrel recoils when it fires.
 
-**The shape** (front to back): a short barrel; the big housing, with its vents, red "S-52" and slot; the ribbed pump under it; a 10-sided drum with two rows of olive plates and a ring of blue lights; the receiver; the small rear block. A bar runs along the top. 2068 triangles in the hands, 1350 in third person. The materials, the wear and the texture slot (0xD28) are the first model's, baked again for the new shape. No new numbers are used.
+**The shape** (front to back): a barrel with a wide muzzle; the eight-sided housing, with its vents, red "S-52" and slot; the ribbed pump under it; a 10-sided drum with two rows of olive plates and a ring of blue lights; the receiver; the small rear block. A bar runs along the top. 2208 triangles in the hands, 1448 in third person. The materials, the wear and the texture slot (0xD28) are the first model's, baked again for the new shape. No new numbers are used.
 
 **What moves** (`ShredPoseGun` in `src/main.cpp`, its numbers in `src/pd_shredder.h`), in the player's own view only:
 
@@ -147,6 +147,12 @@ How a part gets a joint of its own: `docs/research/gun-models.md`, "XBLA mesh fo
 | Slimmer parts, a sleeker gun | Same length. Housing 11.4 wide -> 8.0, barrel 5.1 -> 3.9, pump, breech, rear block and top bar slimmer, the bar lower |
 | The drum not fatter than the rest | Radius 5.9 -> 4.2, a little less than the housing's; 1.2 shorter |
 | No "half circle" before the barrel; try an octagon | The housing is a regular octagon round the barrel. On each side: vents and "S-52" on the upper slope, the blue slot on the upright wall, the red stripes below |
+
+**Hands-on round 2 (2027-01-01):** "looks great now", with one thing to adjust: the barrel could not be seen in first person.
+
+| Asked for | Done |
+|---|---|
+| The barrel in sight in first person | The eye is above and to the left, so the housing's front edge hid it. The housing is 5 shorter at the front and 2.5 further back, with a nose that narrows; the barrel stands out 13.5 (was 4.2), with a wider muzzle with bright rims. The whole gun is 3.2 longer, and the flash moved with it |
 
 **Every PC needs this build and these model files together:** the old build draws the new model with its drum and front out of place.
 
