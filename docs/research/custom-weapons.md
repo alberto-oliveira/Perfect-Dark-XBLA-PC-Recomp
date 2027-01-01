@@ -1525,6 +1525,24 @@ used only in solo missions) on the DY357's rules, with the Mauler's body.
 | Walls that only show (high ones, ceilings) | Their triangles (`g_Rooms` room + 68) exist only while the room is loaded (room + 2, u16), and the game loads rooms its player sees. `RicoLoadsRooms` lets the wall test load them. Found by the autopilot: beetles left the level. |
 | The Mauler's joints | 33 body; 34, 37 and 38 are free for our code: the wing cases and the beetle hang there (`BeetlePoseGun`). |
 
+## The Plasma Rifle (branch plasma-rifle, 2027-01-01)
+
+Plan: docs/plans/plasma-rifle.md; what was read in the code before: docs/research/plasma-rifle.md. Weapon 0x3F (the Target
+Amplifier's number, used only in solo missions) on the DY357's rules, with the AR34's body.
+
+| Question | Answer |
+|---|---|
+| A scope that is open by itself | The Hunter's hook at 0x820F34A0 writes 1 to player + 296. With the "toggle" setting each press turns round what stood there, so a press is seen as a 0. |
+| Why a scope may blink | Between two things that the gun does (a change of function, then a reload) the hand is idle for a frame or two. Open only after 0.1 s of it (`plasma::Wanted`). |
+| A zoom of our own | Each frame the game reads the angle from the weapon's aim settings (definition + 0x24, first float; 60 degrees = no zoom). The gun has a copy of its own, and the scope writes there. |
+| Walking while aiming | The walk's input (0x820F4498) is empty then, but it still has the stick's place at + 112 and + 148. Scaled into + 168 (strafe, full at 36) and + 172 (walk, full at 51). |
+| No sight of the game's | player + 6092 holds the reasons for none, as bits; 0x4000 is ours. |
+| A beam that doesn't swing | Its line must not change after the shot. Tied to the gun at one end and to its target at the other, it turns like a stick when its shooter does. |
+| The game's own beams, larger | `beam_create` + `beam_render` on a beam of our own, type -2 (the Laser's Stream). Type 29 (the Laser) has a round flare at its near end, which at this size hides the target. Colour and width: `PdHookBeamColour`, by the beam's address; the width is in tenths of a unit. |
+| An explosion without smoke | Byte + 0x24 of its row = 0. |
+| Sharing an ammo type | The gun's ammo definition names the other gun's type; the name of the ammo and the most one carries are set at that gun. |
+| An interface of our own over the picture | A list of shapes, worked out on the game's side and drawn by the app (`pd_plasma_visor.h`, `DrawPlasma`). The test pipe's `shot` leaves it out. |
+
 ## Last looks: the Demolition Bow, the Swap Mine, the Drone, the Longshot (branch last-looks, 2026-12-27)
 
 Plan: docs/plans/last-looks.md. Models from scratch for the four that still looked like the game's guns

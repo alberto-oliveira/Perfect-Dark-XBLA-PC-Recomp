@@ -1,7 +1,8 @@
 # Plasma Rifle: code research (branch `plasma-rifle`, 2027-01-01)
 
 A guest weapon after Turok 2's Plasma Rifle. 1st function: a slow, heavy, light green shot that explodes. 2nd: a plasma sniper that scopes by itself.
-This is reading only; nothing was run.
+This is reading only; nothing was run. What was built differs in places (the ammo, the shape of the blast): `docs/plans/plasma-rifle.md`, and for what
+turned out about the engine `custom-weapons.md`, "The Plasma Rifle".
 
 **How sure each claim is:** **[tested]** = proven in a match by an earlier mod; **[code]** = read in the game's or our code; **[guess]** = not checked.
 

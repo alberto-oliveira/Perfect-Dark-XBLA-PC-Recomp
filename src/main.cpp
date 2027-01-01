@@ -22045,10 +22045,6 @@ pd::player::Vec PlasmaSide(const uint8_t* base, const std::string& owner, const 
 void PlasmaHandle(PPCContext& ctx, uint8_t* base, const pd::plasma::Message& m) {
   namespace pz = pd::plasma;
   if (!pz::g_seen.Add(m.from, m.number)) return;  // it came twice
-  {  // TEMP_PLASMA: every event
-    constexpr const char* kNames[] = {"?", "fired", "blown", "landed", "coats", "bursts", "fades"};
-    REXLOG_INFO("[plasma] TEMP_PLASMA {} {} #{} value {:02X} at {:.0f} {:.0f} {:.0f} on '{}' (from {}) b {:.2f} {:.2f} {:.2f}", m.owner, kNames[m.kind], m.id, m.value, m.a.x, m.a.y, m.a.z, m.who, m.from, m.b.x, m.b.y, m.b.z);
-  }
   const auto end = [&] {
     if (pz::Shot* s = pz::FindShot(m.owner, m.id)) s->flying = false, s->at = m.a, s->ended60 = 0.0f;
   };
@@ -22223,17 +22219,6 @@ void PdPlasmaTick(PPCContext& ctx, uint8_t* base) {
   last_frame = frame;
   if (GuestU32(base, kGVarsMpRunning) == 0) return;
   const float dt60 = std::min(pd::phantom::g_dt60, 12.0f);
-  {  // TEMP_PLASMA: this PC's player being hurt, and the clip
-    static float had = 0.0f;
-    static uint32_t rounds = 0;
-    const float has = PdGeminiReadLife(base, PdGeminiName(base, 0)).value;
-    if (std::fabs(has - had) > 0.005f) REXLOG_INFO("[plasma] TEMP_PLASMA health {:.2f} -> {:.2f}", had, has);
-    had = has;
-    const uint32_t player = PlasmaHolder(base);
-    const uint32_t clip = player ? pl::LoadU32(base, player + pd::custom::kPlayerHands + pd::psg::kHandLoadedAmmo) : rounds;
-    if (clip != rounds) REXLOG_INFO("[plasma] TEMP_PLASMA clip {} -> {}", int32_t(rounds), int32_t(clip));
-    rounds = clip;
-  }
   pz::g_trigger.wait60 = std::max(0.0f, pz::g_trigger.wait60 - dt60);
   PlasmaKick(base, dt60);
   if (const uint32_t player = PlasmaHolder(base); !player) {
@@ -22295,13 +22280,6 @@ void PdPlasmaAim(PPCContext& ctx, uint8_t* base) {
   const uint32_t state = pl::LoadU32(base, hand + pd::psg::kHandState), function = PlasmaFunction(base, player);
   const bool ready = holds && function == pz::kSniper && state == 0 && !pd::dart::HoldsFire() && !pz::g_menu;
   const bool wanted = pz::Wanted(pz::g_scope, ready, pd::phantom::g_dt60);
-  {  // TEMP_PLASMA: everything that decides about the scope, when it changes
-    static std::string last;
-    const std::string now = std::string("holds ") + (holds ? "1" : "0") + " function " + std::to_string(function) + " state " + std::to_string(state) +
-                            " held fire " + (pd::dart::HoldsFire() ? "1" : "0") + " menu " + (pz::g_menu ? "1" : "0") + " aims " + std::to_string(pl::LoadU32(base, player + kPlayerAims)) + " options " + std::to_string(pl::LoadU32(base, 0x82641950 + 112));
-    if (holds && now != last) REXLOG_INFO("[plasma] TEMP_PLASMA scope: {} (ready {})", now, ready);
-    last = now;
-  }
   if (!holds) pz::g_scope.level = 0;
   // The visor has a sight of its own: the game's is off while it is open.
   const uint32_t off = pl::LoadU32(base, player + pz::kSightOff), ours = wanted ? off | pz::kSightOffOurs : off & ~pz::kSightOffOurs;
@@ -22312,13 +22290,8 @@ void PdPlasmaAim(PPCContext& ctx, uint8_t* base) {
   call.r1.u64 = ctx.r1.u32 - 0x400;
   call.r3.u64 = pl::LoadU32(base, pl::LoadU32(base, pl::kGVars + kGVarsPlayerStats) + kPlayerPad);
   sub_821DBBC8(call, base);  // the setting: 0 = aim is held, else each press turns it on or off
-  const bool was_on = pz::g_scope.on;
-  const int level = pz::g_scope.level;
   const bool aims = pz::TakeAim(pz::g_scope, pl::LoadU32(base, player + kPlayerAims) != 0, call.r3.s32 != 0, wanted);
   pl::StoreU32(base, player + kPlayerAims, aims ? 1 : 0);
-  if (pz::g_scope.on != was_on || pz::g_scope.level != level) {
-    REXLOG_INFO("[plasma] TEMP_PLASMA scope {} at {:.0f}x", pz::g_scope.on ? "open" : "closed", pz::g_rules.zoom[pz::g_scope.level]);
-  }
 }
 // No gun in the scope's picture (PdHookBeetleHidesGun), once it is half open.
 bool PdPlasmaHidesGun(const uint8_t* base) { return pd::plasma::g_scope.on && pd::plasma::g_scope.open > 0.5f && PlasmaHolder(base); }
@@ -22331,15 +22304,6 @@ void PlasmaVisor(PPCContext& ctx, uint8_t* base, float dt60) {
   const std::string name = PdGeminiName(base, 0);
   pz::Scope& scope = pz::g_scope;
   if (!player) scope.on = false;
-  if (player && me) {  // TEMP_PLASMA: the view's angle turns round (each time the zoom changes its mind)
-    static float last = 60.0f, way = 0.0f;
-    const float now = pd::sniper::ViewFovY(base, me), change = now - last;
-    if (std::fabs(change) > 0.05f) {
-      if (change * way <= 0.0f) REXLOG_INFO("[plasma] TEMP_PLASMA view goes {} from {:.1f}", change > 0 ? "out" : "in", last);
-      way = change;
-    }
-    last = now;
-  }
   scope.open = std::clamp(scope.open + (scope.on ? dt60 / pz::kOpens60 : -dt60 / pz::kCloses60), 0.0f, 1.0f);
   scope.step60 += dt60;
   pz::g_hit60 += dt60;
@@ -22415,14 +22379,6 @@ void PlasmaVisor(PPCContext& ctx, uint8_t* base, float dt60) {
 void PdPlasmaWalk(uint8_t* base, uint32_t move) {
   namespace pl = pd::player;
   if (!PlasmaHolder(base)) return;
-  {  // TEMP_PLASMA: what the walk is told
-    static uint32_t count = 0;
-    std::string all;
-    for (uint32_t at = 0; at < 184; at += 4) {
-      if (const int32_t v = int32_t(pl::LoadU32(base, move + at))) all += " " + std::to_string(at) + "=" + std::to_string(v);
-    }
-    if (++count % 20 == 0) REXLOG_INFO("[plasma] TEMP_PLASMA move{}", all);
-  }
   if (!pd::plasma::g_scope.on) return;
   // Aiming, the game leaves the walk empty and keeps the stick's place for the view. So we fill it in from there.
   const auto part = [&](uint32_t at, float full) {
@@ -23237,12 +23193,6 @@ void PdTestPlayerTick(PPCContext& ctx, uint8_t* base) {
       // aimat <player> <dy> (r.c == 2): at its eyes + dy instead.
       if (r.c >= 2.0f) {
         target.y += r.b;
-        // TEMP_PLASMA: 3 = at the Plasma Rifle's mark ahead of them.
-        const auto walker = pd::plasma::g_walkers.find(PdGeminiName(base, r.number));
-        if (r.c == 3.0f && walker != pd::plasma::g_walkers.end()) {
-          const rico::Vec ahead = pd::plasma::Ahead(RicoLoadVec(base, player + rico::kPlayerCamera), {target.x, target.y, target.z}, walker->second.speed);
-          target = {ahead.x, ahead.y, ahead.z};
-        }
       } else if (r.number < pl::kBotTarget) {
         target.y -= 40.0f;
       }

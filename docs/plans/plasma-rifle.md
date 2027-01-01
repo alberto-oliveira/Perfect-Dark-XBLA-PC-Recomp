@@ -1,6 +1,6 @@
 # Plasma Rifle: a heavy plasma gun and a plasma sniper that feed each other
 
-**Status:** in progress since 2027-01-01, branch `plasma-rifle`. Built; four rounds of hands-on worked in; waiting for your last look at the scope. What changed since this plan: the last sections.
+**Status:** COMPLETE, 2027-01-01 (branch `plasma-rifle`). "Looks perfect now." Where the plan and the last sections differ, the last sections count.
 
 ## Context
 You want Turok 2's Plasma Rifle as a guest weapon: a slow, heavy shot that is satisfying to fire, and a sniper as the 2nd function. Its frame should follow your pictures closely, with textures closer to Perfect Dark's.
@@ -281,3 +281,20 @@ Left alone, as you liked them: the scope and the visor.
 | You asked for | Done |
 |---|---|
 | The monitor where you put it in `plasma_textures_v5.blend`, so that it doesn't hide the barrel, and the scope made to fit | The monitor is exactly there. The scope ends a little earlier, with a closed, tapered back, and no eyepiece, which the monitor would cover. A short neck with a tilt pivot holds the monitor from behind, in place of the hinge. The light on the scope's side moved forward, out from under the neck |
+
+## The final numbers
+
+| Plasma Blast | | Plasma Sniper | |
+|---|---|---|---|
+| Hit / explosion at most / reach | 4 / 1.5 / 180 units | Body / head | 3 / 9 |
+| Speed, time between, cost | 7000, 1.1 s, 2 rounds | Speed, time between, cost | 9000, 0.9 s, 1 round |
+| Afterglow | 7 s | Residue: lasts / most | 5 s / 2 a player |
+| | | Residue: burst / reach / sets off others | 2 / 180 units / yes |
+
+Clip 8; 20 Energy Cells in a pickup or crate, from the supply it shares with the Charge Dart Rifle. Zoom 3x, 6x, 12x; 40% walking speed in the scope.
+
+## Never tested
+- A residue on a door that opens, coated enemies who cloak, and the gun being taken away while its user is scoped.
+- What the scripts can't reach is in [the autopilot document](plasma-rifle-autopilot.md).
+
+The debug code and the development scenarios are in `tools/debug-bank/` (`plasma.cpp`, `plasma-scenarios/`).

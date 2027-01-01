@@ -6709,7 +6709,7 @@ class PerfectDarkApp : public rex::ReXApp {
                                      // (0 = the head, -40 = the chest, -110 = the legs)
       request.action = pd::player::Action::kFace;
       set_player(arg(0));
-      request.c = arg(2) == "ahead" ? 3.0f : 2.0f;  // 2 = b is a height offset from the eyes (3: TEMP_PLASMA, its mark)
+      request.c = 2.0f;  // b is a height offset from the eyes
       request.b = num(1);
     } else if (c.verb == "tp" && arg(0) == "near") {  // tp near <player> <distance>
       request.action = pd::player::Action::kTeleportNear;
@@ -6958,10 +6958,6 @@ class PerfectDarkApp : public rex::ReXApp {
             WritePng(path, image);
             if (com) CoUninitialize();
           }).detach();
-          {  // TEMP_PLASMA: the visor isn't in the picture; tools/visor_preview.py paints it on
-            const auto shapes = PlasmaShapes();
-            if (!shapes.empty()) std::ofstream(folder / (arg(0) + ".visor.txt")) << pd::plasma::visor::Dump(shapes);
-          }
           REXLOG_INFO("[test] shot {} (stage {}), capture {:.1f} ms", arg(0), ReadGuestU32(mem, kStageNum), capture_ms);
         } else {
           REXLOG_INFO("[test] shot {}: no frame", arg(0));

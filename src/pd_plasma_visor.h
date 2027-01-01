@@ -11,8 +11,8 @@
 //   numbers   the zoom at the lower left, the distance under the sight at the lower right
 //
 // This file only turns the State below into a list of flat shapes. perfect_dark_app.h (DrawPlasma) draws them over the
-// game's picture, and tools/visor_preview.py can paint the same list on a screenshot, which the game's own screenshots
-// leave out. Places are in half screen heights from the middle of the picture, y down: the picture is 2 high, and at 16:9
+// game's picture. The game's own screenshots leave it out; tools/debug-bank/plasma.cpp has what wrote the list to a file, to
+// paint it on one. Places are in half screen heights from the middle of the picture, y down: the picture is 2 high, and at 16:9
 // 3.56 wide. Header-only, C++17, and it needs nothing of the game.
 #pragma once
 
@@ -321,24 +321,6 @@ inline std::vector<Shape> Shapes(const State& s) {
   else std::snprintf(text, sizeof text, "--- m");
   late.Text({0.90f, 0.53f}, text, s.on_enemy ? kWhite : kLight, 0.95f, 0.060f, 0.0f);
   for (Drawing* part : {&glass, &d, &late}) out.insert(out.end(), std::make_move_iterator(part->shapes.begin()), std::make_move_iterator(part->shapes.end()));
-  return out;
-}
-
-// The list as text, for tools/visor_preview.py: kind, width, align, colour, points, text.
-inline std::string Dump(const std::vector<Shape>& shapes) {
-  std::string out;
-  char part[96];
-  for (const Shape& s : shapes) {
-    std::snprintf(part, sizeof part, "%d %.4f %.2f %.3f,%.3f,%.3f,%.3f", int(s.kind), s.wide, s.align, s.colour.r, s.colour.g, s.colour.b, s.colour.a);
-    out += part;
-    for (size_t i = 0; i < s.at.size(); ++i) {
-      std::snprintf(part, sizeof part, " %.4f,%.4f", s.at[i].x, s.at[i].y);
-      out += part;
-      if (i < s.corners.size()) std::snprintf(part, sizeof part, ",%.3f,%.3f,%.3f,%.3f", s.corners[i].r, s.corners[i].g, s.corners[i].b, s.corners[i].a), out += part;
-    }
-    if (!s.text.empty()) out += " |" + s.text;
-    out += "\n";
-  }
   return out;
 }
 

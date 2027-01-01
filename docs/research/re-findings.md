@@ -398,6 +398,11 @@ How to read it:
 - 0x8221D498 (obj_test_for_pickup sub_8221D290, r28 = the weapon on the floor): jump to 0x8221DAFC = it stays there.
 - 0x821808E0 (player's tick sub_821807A0, r31 = a weapon number): 0x3D-0x3F and the grenades and mines leave the inventory when their ammo is empty; 0x82180948 = this one stays. inv_find_single_weapon sub_82105A18(weapon): the item or 0.
 
+- player + 6092 (u32, read at sub_82178918): the reasons for having no sight, as bits; 0 = the sight is drawn. 0x4000 is the Plasma Rifle's.
+- The walk's input at 0x820F4498: + 20 by the stick, + 112 / + 148 the stick's x / y (up to 75, also while aiming), + 168 strafe (full speed from 36), + 172 walk (from 51).
+- Aim settings (weapon definition + 0x24, 32 bytes): + 0 f32 the view's angle while aiming (read each frame by sub_82185DD0), + 0x1C flags (1 = manual zoom).
+- Explosion table row: + 0x24 (u8) smoke type, 0 = none.
+
 ## Rooms in memory (2026-12-31)
 
 - g_Rooms = *0x82629620, 140 bytes a room: +2 (u16) loaded: 0 = not, else frames since it was last seen; +64 number of vertex batches, +68 the batches (0 when not loaded), +128 size.
