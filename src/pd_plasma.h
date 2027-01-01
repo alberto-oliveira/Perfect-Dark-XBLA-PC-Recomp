@@ -10,7 +10,7 @@
 //   - Residue: a Plasma Blast near a residue sets it off too, and that one others near it. So: snipe, then blast.
 //
 // The AR34's body (its skeleton, animations and reload) on the DY357's rules, with a trigger of our own as the PSG's.
-// It eats the FarSight's ammo: no ammo type of the game is free.
+// It eats the Charge Dart Rifle's Energy Cells (pd_dart.h), the other gun after Turok 2's: no ammo type of the game is free.
 //
 // Shots, residues and coats are not objects of the game. The PC that runs the shooter (the host, for simulants) decides what
 // a shot hits, who is coated and what goes off, and tells the others; every PC flies and draws them by the same rules.
@@ -28,6 +28,7 @@
 #include <type_traits>
 #include <vector>
 
+#include "pd_dart.h"  // whose ammo it shares
 #include "pd_net_msg.h"
 #include "pd_plasma_visor.h"
 #include "pd_player.h"
@@ -42,8 +43,7 @@ using ricochet::Vec;
 constexpr uint8_t kWeapon = 0x3F;        // pd_custom_weapons.h: the Target Amplifier's number (solo only)
 constexpr uint8_t kChannel = 24;         // pd_net_msg.h
 constexpr uint8_t kAr34 = 17;            // the weapon whose body and reload it has
-constexpr uint8_t kFarsight = 0x16;      // and whose ammo
-constexpr uint32_t kAmmoType = 6;
+constexpr uint32_t kAmmoType = dart::kAmmoType;  // the Charge Dart Rifle's: its name, and how many one carries, are set there
 constexpr uint8_t kBlast = 0, kSniper = 1;  // its functions
 
 // Texts that nothing shows in multiplayer, replaced at startup (the weapon's name is in pd_custom_weapons.h).
@@ -118,22 +118,12 @@ inline uint32_t g_func_blast = 0, g_func_sniper = 0;
 inline int Cost(uint32_t function) { return std::clamp(function == kBlast ? g_rules.cost : g_rules.ball_cost, 1, std::max(1, g_rules.clip)); }
 inline float Wait60(uint32_t function) { return (function == kBlast ? g_rules.wait : g_rules.ball_wait) * 60.0f; }
 
-// ---- Its ammo: the FarSight's ---------------------------------------------------------------------------------------
-inline uint32_t g_entry = 0;  // its row of the multiplayer weapon table
-// The AR34's ammo definition (which also says how the gun reloads) for the FarSight's type. Ammo crates have a slot for that
-// type, so its row only names it, as the FarSight's own does, and crates and simulants need nothing of ours.
+// ---- Its ammo: the Charge Dart Rifle's ------------------------------------------------------------------------------
+// The AR34's ammo definition (which also says how the gun reloads) for the Dart Rifle's type. What a pickup or a crate gives is
+// ours (g_rules.pickup: perfect_dark_hooks.cpp PdCustomPickupRounds).
 template <typename Alloc>
 inline void InstallAmmo(uint8_t* base, uint32_t weapons_table, uint32_t entry, Alloc alloc) {
-  psg::InstallAmmo(base, weapons_table, kWeapon, kAr34, kAmmoType, 0, alloc);
-  g_entry = entry;
-  if (!entry) return;
-  base[entry + 1] = uint8_t(kAmmoType);
-  base[entry + 3] = base[entry + 4] = 0;
-  base[entry + 5] |= 0x80;
-}
-// Each frame: the rounds in a pickup, and in the crate beside it.
-inline void ApplyPickup(uint8_t* base) {
-  if (g_entry) base[g_entry + 2] = uint8_t(std::clamp(g_rules.pickup, 1, 250));  // (255 means something else: pd_weapons.h)
+  psg::InstallAmmo(base, weapons_table, kWeapon, kAr34, kAmmoType, entry, alloc);
 }
 
 // ---- Its aim settings --------------------------------------------------------------------------------------------------
@@ -203,14 +193,23 @@ inline float Charge(const Trigger& t) { return 1.0f - std::clamp(t.wait60 / std:
 // own answer (player + 296, at 0x820F34A0). There are two settings for the button: hold, where that answer is the button
 // itself, and toggle, where each press turns round what stood there before, which is what we left.
 constexpr float kOpens60 = 15.0f, kCloses60 = 8.0f;
+// Between two things that the gun does (it changes its function, then reloads) it is idle for a frame or two. So the scope
+// opens only after this long without anything that closes it, or it would blink there.
+constexpr float kSettles60 = 6.0f;
 struct Scope {
   bool on = false;
+  float settled60 = 0.0f;
   int level = 0;
   float open = 0.0f;       // 0 to 1: how far it has opened (the visor)
   float step60 = 100.0f;   // since the last step of the zoom
   bool was = false;        // hold: the button at the last look
 };
 inline Scope g_scope;
+// Once a frame. `ready`: the 2nd function is chosen and nothing is in the way. Returns whether the scope should be open.
+inline bool Wanted(Scope& s, bool ready, float dt60) {
+  s.settled60 = ready ? s.settled60 + dt60 : 0.0f;
+  return ready && (s.on || s.settled60 >= kSettles60);
+}
 inline int g_zoom_from = 0;  // the zoom before the last step
 // Returns what the game is told. `wanted`: the scope should be open now.
 inline bool TakeAim(Scope& s, bool aims, bool toggles, bool wanted) {
@@ -218,7 +217,7 @@ inline bool TakeAim(Scope& s, bool aims, bool toggles, bool wanted) {
   s.was = button;
   if (wanted != s.on) {  // it opens or closes: a button that is down already doesn't count
     s.on = wanted;
-    return wanted;
+    return wanted || (button && !toggles);  // (closed with the button held: the player goes on aiming, without a frame in between)
   }
   if (!s.on) return aims;
   const bool pressed = toggles ? !button : button && !before;
@@ -246,7 +245,8 @@ struct Shot {
   uint8_t function = kBlast;
   Vec at{}, was{}, from{}, dir{};
   Vec off{};               // it is drawn this far beside its place: it leaves the gun, not the eye
-  Vec gun{};               // the same as it left, which doesn't change (the ray)
+  Vec muzzle{};            // the ray starts here,
+  float way = 1.0f;        // and ends this far along the line of the sight, as far as one knows when it leaves
   float age60 = 0.0f;
   bool flying = true;
   float ended60 = 0.0f;    // since it ended: its trail fades
@@ -260,12 +260,11 @@ inline Shot* FindShot(const std::string& owner, uint16_t id) {
 constexpr float kTrail60 = 40.0f;
 // The blast is seen as a ray this long. It leaves the gun's muzzle and runs into its target's place, its end after its front.
 constexpr float kRayLong = 1500.0f;
-constexpr float kRayJoins = 400.0f;  // from the muzzle, beside the eye, it has come onto the line of the sight after this
-// Where the ray is seen, this far along its way. `way`: how long that way is. (The shooter sees it straight, as the muzzle,
-// the eye and the line of the sight lie in one plane.)
-inline Vec RayAt(const Shot& s, float along, float way) {
-  const float join = std::clamp(way, 1.0f, kRayJoins);
-  return s.from + s.dir * along + s.gun * std::max(0.0f, 1.0f - along / join);
+// Where the ray is seen, this far along its way: on the straight line from the muzzle to where it ends. (It would show a bend
+// if it only came onto the line of the sight on its way, as soon as its shooter walks and sees it from the side.)
+inline Vec RayAt(const Shot& s, float along) {
+  const float way = std::max(1.0f, s.flying ? s.way : ricochet::Length(s.at - s.from));
+  return s.muzzle + (s.from + s.dir * way - s.muzzle) * (along / way);
 }
 
 // Does a line from `a` to `b` meet a body, and where: the head, or the rest? `along`: how far along the line, 0 to 1.
@@ -446,25 +445,34 @@ inline void InstallView(uint8_t* base, uint32_t weapons_table) {
 }
 constexpr uint32_t kSightOff = 6092, kSightOffOurs = 0x4000;  // the player's "no sight" reasons (sub_82178918), and ours
 
-// Sounds: the ball has the Laser's. The blast has two of the game's at once, each at a pitch of its own (1 = as it is); which
-// two is a setting of this PC (pd_plasma_sound), as no script can judge them.
-constexpr uint16_t kSoundBall = 0x8043, kSoundStep = 0x8079;
+// Sounds: a shot has one or two of the game's at once, each at a pitch of its own (1 = as it is). Which ones are settings of this
+// PC (pd_plasma_sound, pd_plasma_ball_sound), as no script can judge them. The first of each list is the default.
+constexpr uint16_t kSoundStep = 0x8079;
 constexpr uint16_t kLaser = 0x8043, kFarsightShot = 0x813E, kMaulerShot = 0x805B;  // (the Mauler's charged one)
-struct BlastSound {
+constexpr uint16_t kRifleShot = 0x8058, kLauncherShot = 0x8073, kZap = 0x808C;     // the Sniper Rifle, a grenade launcher, the CamSpy being hit
+struct ShotSound {
   const char* name;
-  struct { uint16_t sound; float pitch; } parts[2];
+  struct { uint16_t sound; float pitch; } parts[2];  // (0 = none)
 };
-constexpr BlastSound kBlastSounds[] = {
+constexpr ShotSound kBlastSounds[] = {
     {"beam", {{kLaser, 0.55f}, {kLaser, 0.80f}}},          // the Laser, deep and doubled
     {"beam_heavy", {{kLaser, 0.60f}, {kMaulerShot, 0.80f}}},  // with the Mauler's weight under it
     {"beam_sharp", {{kLaser, 0.75f}, {kFarsightShot, 1.50f}}},
     {"cannon", {{kFarsightShot, 1.0f}, {kMaulerShot, 1.0f}}},  // the first version's
 };
-inline const BlastSound& SoundOf(const std::string& name) {
-  for (const BlastSound& s : kBlastSounds) {
+// The ball's: none of the first three has the Laser, which the blast has.
+constexpr ShotSound kBallSounds[] = {
+    {"bolt", {{kFarsightShot, 1.45f}, {kMaulerShot, 1.60f}}},  // a short, high crack of energy
+    {"thump", {{kLauncherShot, 1.30f}, {kMaulerShot, 1.50f}}},
+    {"rifle", {{kRifleShot, 1.15f}, {kZap, 1.50f}}},
+    {"laser", {{kLaser, 1.0f}, {0, 1.0f}}},                // the first version's
+};
+template <size_t N>
+inline const ShotSound& SoundOf(const ShotSound (&list)[N], const std::string& name) {
+  for (const ShotSound& s : list) {
     if (name == s.name) return s;
   }
-  return kBlastSounds[0];
+  return list[0];
 }
 
 // ---- The visor's own memory (pd_plasma_visor.h draws it) -----------------------------------------------------------------------

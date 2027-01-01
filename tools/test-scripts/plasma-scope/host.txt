@@ -1,0 +1,144 @@
+# Scenario "plasma-scope" (does the Plasma Rifle's scope blink?): 2 copies, no simulants, Felicity's main corridor.
+# Every way to choose and leave the sniper in a hurry. Read the "scope:" lines of the host's log: no "scope open" may be
+# followed by "scope closed" within a few frames, unless a button was pressed in between.
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 500
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 67 30
+wait 2000
+signal inmatch
+waitsignal placed {clients} 60
+tp -180 -700 165 0
+give 0x3F
+equip 0x3F
+wait 2500
+log plasma-scope: (1) the function button alone, slowly then fast
+btn rb
+wait 1500
+btn rb
+wait 1500
+btn rb
+wait 500
+btn rb
+wait 500
+btn rb
+wait 250
+btn rb
+wait 250
+btn rb
+wait 120
+btn rb
+wait 120
+wait 1500
+log plasma-scope: (2) the function button, then reload shortly after
+trig 0 255 100
+wait 1400
+log plasma-scope: gap 50
+btn rb
+wait 50
+btn x
+wait 3200
+trig 0 255 100
+wait 1400
+log plasma-scope: gap 100
+btn rb
+wait 100
+btn x
+wait 3200
+trig 0 255 100
+wait 1400
+log plasma-scope: gap 150
+btn rb
+wait 150
+btn x
+wait 3200
+trig 0 255 100
+wait 1400
+log plasma-scope: gap 200
+btn rb
+wait 200
+btn x
+wait 3200
+trig 0 255 100
+wait 1400
+log plasma-scope: gap 300
+btn rb
+wait 300
+btn x
+wait 3200
+trig 0 255 100
+wait 1400
+log plasma-scope: gap 500
+btn rb
+wait 500
+btn x
+wait 3200
+log plasma-scope: (3) reload, then the function button during it
+trig 0 255 100
+wait 1400
+log plasma-scope: gap 100
+btn x
+wait 100
+btn rb
+wait 3000
+trig 0 255 100
+wait 1400
+log plasma-scope: gap 600
+btn x
+wait 600
+btn rb
+wait 3000
+trig 0 255 100
+wait 1400
+log plasma-scope: gap 1200
+btn x
+wait 1200
+btn rb
+wait 3000
+trig 0 255 100
+wait 1400
+log plasma-scope: gap 1600
+btn x
+wait 1600
+btn rb
+wait 3000
+log plasma-scope: (4) with the aim button held
+trig 255 0 3000
+wait 600
+btn rb
+wait 1200
+btn rb
+wait 2200
+trig 255 0 3000
+wait 600
+btn rb
+wait 1200
+btn rb
+wait 2200
+log plasma-scope: (5) the zoom, and shots, while walking
+btn rb
+wait 1000
+trig 255 0 100
+stick 0 32767 350
+trig 255 0 100
+stick 0 32767 350
+trig 255 0 100
+stick 0 32767 350
+trig 255 0 100
+stick 0 32767 350
+trig 0 255 1500
+stick 0 32767 1500
+wait 1000
+btn rb
+wait 1000
+log plasma-scope: (6) the last round, and the trigger held on through the reload
+btn rb
+wait 800
+trig 0 255 14000
+wait 15000
+shot scope-end
+signal done
+wait 1000
+log plasma-scope: END

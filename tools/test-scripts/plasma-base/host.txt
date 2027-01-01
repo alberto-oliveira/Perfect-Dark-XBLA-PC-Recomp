@@ -1,5 +1,5 @@
 # Scenario "plasma-base" (the Plasma Rifle itself; src/pd_plasma.h): 2 copies, no simulants. Look at its pictures.
-#   (1) a pickup and a crate: 20 rounds each, in the FarSight's supply.
+#   (1) a pickup and a crate: 20 Energy Cells each, in the Charge Dart Rifle's supply.
 #   (2) shots of both functions, the reload with too little for a blast, the change of function.
 #   (3) the shared function bit: its function is kept while another custom weapon is in hand.
 cvar pd_mp_weapons 67,67,67,67,67,67,67,67,67,67

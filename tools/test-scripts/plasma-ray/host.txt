@@ -89,6 +89,27 @@ wait 15
 shot ray-slowhit-6
 wait 15
 wait 1800
+log plasma-ray: (2b) slow, while its shooter walks sideways
+look 0 0
+wait 300
+stick 32767 0 300
+trig 0 255 100
+stick 32767 0 40
+shot ray-walk-1
+stick 32767 0 50
+shot ray-walk-2
+stick 32767 0 50
+shot ray-walk-3
+stick 32767 0 50
+shot ray-walk-4
+stick 32767 0 50
+shot ray-walk-5
+stick 32767 0 50
+shot ray-walk-6
+stick 32767 0 50
+wait 1500
+tp -180 -700 165 0
+wait 500
 log plasma-ray: (3) the ball
 cvar pd_plasma_ball_speed 1700
 look 0 0

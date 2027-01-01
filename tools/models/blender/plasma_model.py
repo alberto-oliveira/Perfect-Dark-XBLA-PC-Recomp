@@ -6,6 +6,8 @@
 # Perfect Dark's clean dark metal. Its signature is the frame: an open skeleton stock, and a bar that runs from the
 # cut-corner collar in front back to a ribbed canister. The stock is two fifths of its length and the barrel a quarter; the
 # grip leans forward; the magazine is flat and rectangular, with a blue edge. Green plasma shines between the canister's ribs.
+# On the bar stands a small scope, which the original doesn't have: a lens in front, and behind it a monitor that shows its user
+# the sniper's visor (the Containment ring, src/pd_plasma_visor.h), so that one can tell that this gun has a scope.
 #
 # How it is made: with gun_kit.py's steps. The AR34's skeleton animates it:
 #   joint 33          the gun's body
@@ -61,6 +63,36 @@ def magazine(g, part, move):
         g.detail(part + '_steel', 'blue_core', f.shapes, [rect(z - 1.45, z - 1.0, dy - 23.9, dy - 9.2)], 0.026)
         g.detail(part + '_steel', 'gap', f.shapes, [rect(z + 0.9, z + 1.05, dy - 24.3, dy - 8.8)], 0.012)
         g.detail(part, 'gap', on_side(s, s * dx + 1.1).shapes, [rect(z + 2.95, z + 3.15, dy - 20.6, dy - 8.2), rect(z - 3.15, z - 2.95, dy - 20.6, dy - 8.2)], 0.012)
+
+
+def scope(g, n):
+    """The scope on the bar (whose top is at y 6): two feet, a slim body with a lens in front, a monitor at the back."""
+    for z in (8.6, 14.2): g.add('scope', 'steel', loft((z - 0.7, 0.9, 5.3, 7.0, 0.2), (z + 0.7, 0.9, 5.3, 7.0, 0.2)), 0.06)
+    body = [(6.4, 1.5, 6.5, 9.3, 0.5), (11.6, 1.35, 6.6, 9.1, 0.5), (12.4, 1.1, 6.9, 8.8, 0.5)]
+    g.add('scope', 'frame', loft(*body), 0.1)
+    for s in (1, -1): face_light(g, 'scope', flank(s, body[0], body[1]), [(8.4, 7.75), (10.4, 7.75), (10.4, 8.05), (8.4, 8.05)], 0.09)
+    at = (0, 7.85, 0)
+    g.add('scope_lens', 'gunmetal', revolve([(12.0, 1.0), (13.0, 1.3), (16.6, 1.5), (17.0, 1.38), (16.9, 1.15), (16.2, 1.1), (16.1, 0.05)], n, at, closed=False), 0)
+    g.detail('scope_lens', 'glass', revolve, [(16.28, 1.06), (16.28, 0.05)], 48, at, 'z', False)
+    g.detail('scope_lens', 'gap', revolve, [(14.6, 1.41), (14.74, 1.42)], 96, at, 'z', False)
+    # The monitor leans back, towards the eye. Its face: across, and up from its lower edge.
+    wide, low, high, lean = 2.35, 6.3, 10.1, 1.1
+    g.add('monitor', 'gunmetal', sh.slab([(5.0, low), (5.0 + lean, high), (6.9 + lean, high), (7.6, low + 0.4), (7.2, low)], wide, 0.3), 0.08)
+    tall = math.hypot(high - low, lean)
+    f = gun.drawing((0, low, 5.0), (1, 0, 0), (0, (high - low) / tall, lean / tall), (0, 0.3, -1))
+    x, y0, y1 = wide - 0.5, 0.5, tall - 0.5
+    g.detail('monitor', 'lip', f.shapes, [rect(-x - 0.12, x + 0.12, y0 - 0.12, y1 + 0.12)], 0.012)
+    g.detail('monitor', 'screen', f.shapes, [rect(-x, x, y0, y1)], 0.02)
+    # What it shows: the ring with its three clamps, the sight, and a row of cells below.
+    mid, size = (y0 + y1) / 2 + 0.18, 1.02
+    spot = lambda a, q: (q * math.sin(a), mid + q * math.cos(a))
+    arc = lambda a, b, q0, q1: [spot(a, q0), spot(a, q1), spot(b, q1), spot(b, q0)]
+    steps = 48
+    g.detail('monitor', 'green', f.shapes, [arc(k * math.tau / steps, (k + 1) * math.tau / steps, size - 0.1, size + 0.1) for k in range(steps)], 0.028)
+    g.detail('monitor', 'green_core', f.shapes, [arc(a - 0.17, a + 0.17, size - 0.2, size + 0.28) for a in (0.0, math.tau / 3, -math.tau / 3)], 0.036)
+    g.detail('monitor', 'green_core', f.shapes, [circle(0, mid, 0.13, 16)] + [arc(a - 0.06 / 0.4, a + 0.06 / 0.4, 0.3, 0.55) for a in (k * math.pi / 2 for k in range(4))], 0.036)
+    g.detail('monitor', 'green', f.shapes, [rect(-1.3 + k * 0.45, -0.98 + k * 0.45, y0 + 0.14, y0 + 0.36) for k in range(6)], 0.03)
+    light_at(g, f.point(0, mid, 0.6), 0.25)
 
 
 def build(high):
@@ -141,6 +173,8 @@ def build(high):
     g.detail('carry', 'gap', f.shapes, [rect(1.4, 9.8, -0.42, 0.42)], 0.015)
     g.detail('carry', 'black', f.shapes, [rect(1.5, 9.7, -0.33, 0.33)], 0.02)
 
+    scope(g, r(48, 14))
+
     # ---- The barrels: a long one with bands above, a thin one below ----
     at = (0, BARREL, 0)
     g.add('barrel', 'gunmetal', revolve([(26.6, 2.1), (33.2, 2.1)], n, at, closed=False), 0)
@@ -181,9 +215,9 @@ def build(high):
 
 JOINTS = {'mag': 'g1_bone38', 'mag_steel': 'g1_bone38', 'new': 'g2_bone39', 'new_steel': 'g2_bone39'}   # all other parts: g0_bone33
 SHINE = {'body': 22, 'canister_cap': 17, 'saddle': 14, 'butt': 10, 'grip': 18, 'panel': 18, 'rivets': 30, 'canister': 18, 'coils': 0, 'canister_steel': 32, 'cradle': 8, 'tube': 28, 'guard': 12, 'collar': 17, 'carry': 16, 'barrel': 32, 'barrel_rings': 12,
-         'barrel_thin': 24, 'well': 8, 'mag': 9, 'mag_steel': 26, 'new': 9, 'new_steel': 26, 'stock': 22}
+         'barrel_thin': 24, 'well': 8, 'mag': 9, 'mag_steel': 26, 'new': 9, 'new_steel': 26, 'stock': 22, 'scope': 20, 'scope_lens': 18, 'monitor': 12}
 DETAIL = {'canister_cap': 0.9, 'saddle': 0.9, 'butt': 0.3, 'body': 1.15, 'panel': 1.1, 'rivets': 0.8, 'canister': 1.0, 'coils': 0.5, 'canister_steel': 1.15, 'cradle': 0.4, 'tube': 0.8, 'guard': 0.8, 'collar': 1.0, 'carry': 0.9, 'barrel': 0.8,
-          'barrel_rings': 0.7, 'barrel_thin': 0.5, 'grip': 0.45, 'well': 0.5, 'mag': 0.55, 'mag_steel': 0.45, 'new': 0.55, 'new_steel': 0.45, 'stock': 0.4}
+          'barrel_rings': 0.7, 'barrel_thin': 0.5, 'grip': 0.45, 'well': 0.5, 'mag': 0.55, 'mag_steel': 0.45, 'new': 0.55, 'new_steel': 0.45, 'stock': 0.4, 'scope': 0.9, 'scope_lens': 0.9, 'monitor': 1.5}
 GREEN = (0.10, 1.0, 0.14)
 
 
@@ -194,10 +228,11 @@ def materials():
             'black': sh.flat('black', (0.005, 0.005, 0.006)), 'gap': sh.flat('gap', (0.003, 0.003, 0.003)), 'lip': sh.flat('lip', (0.10, 0.105, 0.11)), 'rubber': sh.rubber(),
             'lit': gun.lit('lit', (0.01, 0.20, 0.02), GREEN, (0.72, 1.0, 0.70)),
             'green': gun.shine_of('green', (0.05, 0.62, 0.08)), 'green_core': gun.shine_of('green_core', (0.50, 1.0, 0.50)),
+            'screen': gun.shine_of('screen', (0.004, 0.06, 0.014)), 'glass': gun.shine_of('glass', (0.02, 0.22, 0.06)),
             'blue': gun.shine_of('blue', (0.10, 0.36, 0.85)), 'blue_core': gun.shine_of('blue_core', (0.55, 0.82, 1.0))}
 
 
-gun.SHAPE_COLOURS.update({'steel': (0.33, 0.35, 0.37), 'frame': (0.14, 0.15, 0.16), 'blue': (0.1, 0.4, 0.9), 'blue_core': (0.6, 0.85, 1.0), 'gunmetal': (0.045, 0.048, 0.052), 'green': (0.1, 0.9, 0.15), 'green_core': (0.5, 1.0, 0.5), 'black': (0.01, 0.01, 0.01), 'lit': (0.2, 1.0, 0.2)})
+gun.SHAPE_COLOURS.update({'screen': (0.01, 0.12, 0.03), 'glass': (0.05, 0.4, 0.12), 'steel': (0.33, 0.35, 0.37), 'frame': (0.14, 0.15, 0.16), 'blue': (0.1, 0.4, 0.9), 'blue_core': (0.6, 0.85, 1.0), 'gunmetal': (0.045, 0.048, 0.052), 'green': (0.1, 0.9, 0.15), 'green_core': (0.5, 1.0, 0.5), 'black': (0.01, 0.01, 0.01), 'lit': (0.2, 1.0, 0.2)})
 
 if __name__ == '__main__':
     # Third person and the eye: measured on the AR34's two meshes and a screenshot of it.

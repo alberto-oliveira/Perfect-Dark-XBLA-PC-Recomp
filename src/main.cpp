@@ -7458,7 +7458,7 @@ void PdCustomInstall(uint8_t* base) {
       pd::player::StoreU32(base, def + pd::psg::kDefFlags, pd::player::LoadU32(base, def + pd::psg::kDefFlags) & ~kDualWield);
     }
     REXLOG_INFO("[beetle] functions: Hunt {:08X}, Beetle Eyes {:08X}", be::g_func_hunt, be::g_func_eyes);
-    // The Plasma Rifle: the same on the AR34, with the FarSight's ammo (pd_plasma.h).
+    // The Plasma Rifle: the same on the AR34, with the Charge Dart Rifle's ammo (pd_plasma.h).
     namespace pz = pd::plasma;
     const int plasma_index = pd::custom::IndexOf(pz::kWeapon);
     pd::psg::InstallFunctions(base, pd::custom::kWeapons, pz::kWeapon, pz::kAr34, pz::kTextBlast, pz::kTextSniper,
@@ -21740,8 +21740,9 @@ REXCVAR_DEFINE_DOUBLE(pd_plasma_zoom_3, 12.0, "PerfectDark", "Plasma Rifle: the 
 REXCVAR_DEFINE_INT32(pd_plasma_walk, 40, "PerfectDark", "Plasma Rifle: how fast one walks in the scope, %");
 REXCVAR_DEFINE_BOOL(pd_plasma_marks, true, "PerfectDark", "Plasma Rifle: the visor marks where to aim at a moving enemy");
 REXCVAR_DEFINE_INT32(pd_plasma_clip, 10, "PerfectDark", "Plasma Rifle: its clip, rounds");
-REXCVAR_DEFINE_INT32(pd_plasma_pickup, 20, "PerfectDark", "Plasma Rifle: rounds in a pickup (the FarSight's ammo)");
+REXCVAR_DEFINE_INT32(pd_plasma_pickup, 20, "PerfectDark", "Plasma Rifle: Energy Cells in a pickup (the Charge Dart Rifle's ammo)");
 REXCVAR_DEFINE_STRING(pd_plasma_sound, "beam", "PerfectDark", "Plasma Rifle: the blast's sound: beam, beam_heavy, beam_sharp or cannon");
+REXCVAR_DEFINE_STRING(pd_plasma_ball_sound, "bolt", "PerfectDark", "Plasma Rifle: the sniper's sound: bolt, thump, rifle or laser");
 REXCVAR_DEFINE_INT32(pd_plasma_visor_bright, 100, "PerfectDark", "Plasma Rifle: how bright the scope's visor is, %");
 REXCVAR_DEFINE_BOOL(pd_plasma_visor_moves, true, "PerfectDark", "Plasma Rifle: the visor's lights beat and blink");
 
@@ -21829,7 +21830,6 @@ uint32_t PlasmaFunction(const uint8_t* base, uint32_t player) { return base[play
 void PdPlasmaFrame(uint8_t* base) {
   PdPlasmaRulesFrame();
   if (!pd::custom::g_installed) return;
-  pd::plasma::ApplyPickup(base);
   pd::plasma::InstallBlast(base);
 }
 
@@ -21845,7 +21845,7 @@ uint32_t PdPlasmaTrigger(uint8_t* base, uint32_t trigger) {
   }
   const uint32_t hand = player + pd::custom::kPlayerHands;
   return pz::Press(pz::g_trigger, trigger != 0, int32_t(pl::LoadU32(base, hand + pd::psg::kHandLoadedAmmo)), pz::Cost(PlasmaFunction(base, player)),
-                   pl::LoadU32(base, hand + pd::psg::kHandState) == 0) ? 1 : 0;
+                   pl::LoadU32(base, hand + pd::psg::kHandState) == 0 && (PlasmaFunction(base, player) == pz::kBlast || pz::g_scope.on)) ? 1 : 0;  // (no ball before the scope is there)
 }
 
 // ---- What the shots do ----
@@ -22065,11 +22065,27 @@ void PlasmaHandle(PPCContext& ctx, uint8_t* base, const pd::plasma::Message& m) 
     const bool scoped = s.function == pz::kSniper && m.owner == PdGeminiName(base, 0);
     s.off = scoped ? rico::Vec{0.0f, -14.0f, 0.0f} : s.dir * 50.0f + rico::Vec{-s.dir.z / flat, -0.9f, s.dir.x / flat} * 14.0f;
     if (!scoped && m.owner == PdGeminiName(base, 0) && PlasmaHolder(base) && dart_gun.known) s.off = PlasmaGunPoint(0.0f, pz::kMuzzle[0], pz::kMuzzle[1]) - s.at;
-    s.gun = s.off;
+    if (s.function == pz::kBlast) {
+      // The ray is drawn straight to where it will end, if nobody moves: at the first wall or person on its line.
+      s.muzzle = s.at + s.off;
+      pd::shredder::Bolt line;
+      line.dir = s.dir;
+      ShredNextSurface(ctx, base, line, s.at, -1);
+      s.way = line.wall ? line.to_go : 30000.0f;
+      for (int n = 0; n < 16; ++n) {
+        rico::Vec feet, top;
+        float along = 0.0f;
+        if (PdGeminiName(base, n) == m.owner || !PsgBody(base, n, &feet, &top)) continue;
+        if (pz::Meets(s.at, s.at + s.dir * s.way, feet, top, pz::kBoltRadius, &along) != pz::kNoPart) s.way *= along;
+      }
+    }
     pz::g_shots.push_back(s);
     const pd::player::Vec from = PulsarGuest(s.at + s.dir * 30.0f);
-    if (s.function == pz::kSniper) PdPlaySoundAt(ctx, base, pz::kSoundBall, from);
-    else for (const auto& part : pz::SoundOf(REXCVAR_GET(pd_plasma_sound)).parts) PdPlaySoundAt(ctx, base, part.sound, from, part.pitch);
+    const pz::ShotSound& sound = s.function == pz::kSniper ? pz::SoundOf(pz::kBallSounds, REXCVAR_GET(pd_plasma_ball_sound))
+                                                           : pz::SoundOf(pz::kBlastSounds, REXCVAR_GET(pd_plasma_sound));
+    for (const auto& part : sound.parts) {
+      if (part.sound) PdPlaySoundAt(ctx, base, part.sound, from, part.pitch);
+    }
   } else if (m.kind == pz::kBlown) {
     end();
     pz::g_fires.push_back({m.a});
@@ -22275,7 +22291,16 @@ void PdPlasmaAim(PPCContext& ctx, uint8_t* base) {
   if (!player || player != pl::Player(base, 0) || GuestU32(base, kGVarsMpRunning) == 0) return;
   const uint32_t hand = player + pd::custom::kPlayerHands;
   const bool holds = PlasmaHolder(base) != 0;
-  const bool wanted = holds && PlasmaFunction(base, player) == pz::kSniper && pl::LoadU32(base, hand + pd::psg::kHandState) == 0 && !pd::dart::HoldsFire() && !pz::g_menu;
+  const uint32_t state = pl::LoadU32(base, hand + pd::psg::kHandState), function = PlasmaFunction(base, player);
+  const bool ready = holds && function == pz::kSniper && state == 0 && !pd::dart::HoldsFire() && !pz::g_menu;
+  const bool wanted = pz::Wanted(pz::g_scope, ready, pd::phantom::g_dt60);
+  {  // TEMP_PLASMA: everything that decides about the scope, when it changes
+    static std::string last;
+    const std::string now = std::string("holds ") + (holds ? "1" : "0") + " function " + std::to_string(function) + " state " + std::to_string(state) +
+                            " held fire " + (pd::dart::HoldsFire() ? "1" : "0") + " menu " + (pz::g_menu ? "1" : "0") + " aims " + std::to_string(pl::LoadU32(base, player + kPlayerAims)) + " options " + std::to_string(pl::LoadU32(base, 0x82641950 + 112));
+    if (holds && now != last) REXLOG_INFO("[plasma] TEMP_PLASMA scope: {} (ready {})", now, ready);
+    last = now;
+  }
   if (!holds) pz::g_scope.level = 0;
   // The visor has a sight of its own: the game's is off while it is open.
   const uint32_t off = pl::LoadU32(base, player + pz::kSightOff), ours = wanted ? off | pz::kSightOffOurs : off & ~pz::kSightOffOurs;
@@ -22305,6 +22330,15 @@ void PlasmaVisor(PPCContext& ctx, uint8_t* base, float dt60) {
   const std::string name = PdGeminiName(base, 0);
   pz::Scope& scope = pz::g_scope;
   if (!player) scope.on = false;
+  if (player && me) {  // TEMP_PLASMA: the view's angle turns round (each time the zoom changes its mind)
+    static float last = 60.0f, way = 0.0f;
+    const float now = pd::sniper::ViewFovY(base, me), change = now - last;
+    if (std::fabs(change) > 0.05f) {
+      if (change * way <= 0.0f) REXLOG_INFO("[plasma] TEMP_PLASMA view goes {} from {:.1f}", change > 0 ? "out" : "in", last);
+      way = change;
+    }
+    last = now;
+  }
   scope.open = std::clamp(scope.open + (scope.on ? dt60 / pz::kOpens60 : -dt60 / pz::kCloses60), 0.0f, 1.0f);
   scope.step60 += dt60;
   pz::g_hit60 += dt60;
@@ -22484,23 +22518,25 @@ uint32_t PdPlasmaRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   const float clock = pd::dart::g_clock60;
   const bool scoped = held && pz::g_scope.on;
 
-  for (const pz::Shot& s : pz::g_shots) {
+  const std::string own = PdGeminiName(base, 0);
+  for (pz::Shot& s : pz::g_shots) {
     const float flown = rico::Length(s.at - s.from);
     const float fade = s.flying ? 1.0f : 1.0f - s.ended60 / pz::kTrail60;  // its trail goes once the shot has ended
     if (s.function == pz::kBlast) {
       // A ray, thick and straight, from the muzzle to its front; then its end follows. A faint line stays where it was.
       const float end = s.age60 * float(pz::g_rules.speed) / 60.0f - pz::kRayLong;
-      const float way = s.flying ? pz::kRayJoins : flown;  // (while it flies nobody knows how far it goes)
+      // As long as it is still coming out of this player's gun, it starts at the muzzle, wherever that is now.
+      if (end < 0.0f && s.owner == own && held && dart_gun.known) s.muzzle = PlasmaGunPoint(0.0f, pz::kMuzzle[0], pz::kMuzzle[1]);
       // Its flat strips all face the camera the same way, worked out where it starts. Worked out at every point, they would twist
       // for the shooter, who looks along the ray's far part.
-      const rico::Vec across = pd::shredder::Unit(pd::shredder::Cross(s.dir, camera - pz::RayAt(s, 0.0f, way)));
+      const rico::Vec across = pd::shredder::Unit(pd::shredder::Cross(pz::RayAt(s, 100.0f) - s.muzzle, camera - s.muzzle));
       const auto line = [&](float from, float width, uint32_t rgb, float alpha) {
         std::vector<ShredQuad> strips;
         rico::Vec last{}, last_side{};
         for (int i = 0; i <= 10; ++i) {
           const float along = from + (flown - from) * float(i * i) / 100.0f;  // (closer together near the gun, where one is near)
           const float grown = std::min(1.0f, 0.5f + along / 1000.0f);         // narrower at the muzzle, or it would fill the view
-          const rico::Vec at = pz::RayAt(s, along, way);
+          const rico::Vec at = pz::RayAt(s, along);
           const rico::Vec side = across * (width * grown);
           if (i) {
             ShredQuad q;
@@ -22519,7 +22555,7 @@ uint32_t PdPlasmaRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
       line(from, 30.0f * beat, pz::kRay, 0.75f);
       line(from, 15.0f * beat, pz::kPale, 1.0f);
       line(from, 10.0f, pz::kPale, 1.0f);  // (twice: nearly white)
-      const rico::Vec front = pz::RayAt(s, flown, way);
+      const rico::Vec front = pz::RayAt(s, flown);
       gdl = DartDraw(ctx, base, gdl, soft.soul, DartColour(pz::kRay, 0.9f * PhantomNearFade(front, camera)), {DartBillboard(front, camera, (s.flying ? 24.0f : 38.0f) * beat, clock * 0.1f)});
       continue;
     }

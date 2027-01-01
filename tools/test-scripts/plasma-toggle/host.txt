@@ -1,0 +1,54 @@
+# Scenario "plasma-toggle" (its scope with the game's "toggle" aiming: each press turns it on or off): 2 copies, no simulants, Felicity's main corridor.
+# Read the "scope:" lines of the host's log: no "scope open" may be
+# followed by "scope closed" within a few frames, unless a button was pressed in between.
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 500
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 67 30
+wait 2000
+signal inmatch
+waitsignal placed {clients} 60
+tp -180 -700 165 0
+give 0x3F
+equip 0x3F
+wait 1000
+pokeb 826419C3 74        # the "toggle" aiming (bit 0x10 of the options, 0x64 by default)
+wait 1000
+log plasma-toggle: (1) aim on, the sniper, back, aim off
+trig 255 0 100
+wait 800
+btn rb
+wait 1000
+btn rb
+wait 1000
+trig 255 0 100
+wait 600
+log plasma-toggle: (2) the zoom, a shot, a reload, the zoom
+btn rb
+wait 800
+trig 255 0 100
+wait 400
+trig 255 0 100
+wait 400
+trig 0 255 100
+wait 1200
+btn x
+wait 3000
+trig 255 0 100
+wait 600
+log plasma-toggle: (3) the aim button pressed together with the function button, then close together
+btn rb
+wait 800
+trig 255 0 100
+btn rb
+wait 800
+btn rb
+trig 255 0 100
+wait 800
+btn rb
+wait 800
+signal done
+wait 1000
+log plasma-toggle: END

@@ -1,7 +1,7 @@
 # Scenario "plasma-sims" (simulants with the Plasma Rifle): 2 copies + 2 NormalSims, Felicity, every weapon slot is the gun.
 #   (1) The simulants pick it up and shoot it at the players and at each other: "fired" lines of simulants, "blown" on
 #       people, coats; health lines on both PCs.
-#   (2) The host's player shoots a ball and a blast at each of them: they are hurt (the `bots` lines), coated, and carry residue.
+#   (2, first, before they can kill the host) The host's player shoots a ball and a blast at each of them: they are hurt (the `bots` lines), coated, and carry residue.
 pick 825FA258             # Game Settings
 waitmenu 825F9FA4
 pick 58B9                 # Advanced Setup
@@ -38,11 +38,7 @@ signal inmatch
 tp -180 -700 165 0
 give 0x3F
 equip 0x3F
-bots t0
-wait 15000
-bots t15
-wait 15000
-bots t30
+wait 2500
 log plasma-sims: (2) the host shoots at them
 tp near bot0 250
 wait 200
@@ -59,7 +55,12 @@ trig 0 255 100
 wait 1500
 bots ball
 shot sims-ball
+log plasma-sims: (1) the simulants fight
+bots t0
 wait 15000
+bots t15
+wait 15000
+bots t30
 bots end
 signal done
 wait 1000

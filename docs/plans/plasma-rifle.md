@@ -1,6 +1,6 @@
 # Plasma Rifle: a heavy plasma gun and a plasma sniper that feed each other
 
-**Status:** in progress since 2027-01-01, branch `plasma-rifle`. Built, with version 2 of its model; waiting for the first hands-on. What came out differently: the last section.
+**Status:** in progress since 2027-01-01, branch `plasma-rifle`. Built; two rounds of hands-on worked in, waiting for the third. What changed since this plan: the last sections.
 
 ## Context
 You want Turok 2's Plasma Rifle as a guest weapon: a slow, heavy shot that is satisfying to fire, and a sniper as the 2nd function. Its frame should follow your pictures closely, with textures closer to Perfect Dark's.
@@ -12,7 +12,7 @@ On its own the sniper would be near the Longshot, and the two functions wouldn't
 - Twists: **Afterglow** and **Plasma residue**. Visor: **Tracking visor**.
 - In the scope you walk slowly, and the aim button zooms.
 - The ball is fast but visible.
-- It shares the FarSight's ammo. With both guns in a match, they eat from one supply.
+- It shares the FarSight's ammo. With both guns in a match, they eat from one supply. (Since round 2: the Charge Dart Rifle's.)
 - A visor of our own design, its interface included: the **Containment ring**.
 
 **My additions, which you can strike out**
@@ -147,7 +147,7 @@ The shooter's PC (the host for simulants) decides launches, hits, who is coated 
 
 **New files:** `src/pd_plasma.h`, `src/pd_plasma_visor.h`, `tools/visor_preview.py`, `tools/models/make_plasma.py`, `tools/models/blender/plasma_model.py`, scenarios `tools/test-scripts/plasma-*`, `docs/plans/plasma-rifle-autopilot.md`.
 **Changed files:** `src/main.cpp`, `src/pd_custom_weapons.h`, `src/pd_weapon_settings.h`, `src/pd_net_msg.h`, `src/perfect_dark_app.h`, `src/perfect_dark_hooks.cpp`, `packaging/modpack.txt`. One new hook, to switch off the game's own sight (`gset_get_sight`, its XBLA address to be found in step 1).
-**Numbers:** weapon 0x3F, menu index 67 (the Wraith Hands move up), files 0x328-0x32B, textures 0xFA1-0xFA2, texts 0x4CD9, 0x4CBA, 0x4CBB and 0x4CF1, model 0x1AD, explosion row 24, ammo type 6 (the FarSight's), channel 24, rules key "PLSM", the shared function bit. All are confirmed in step 1.
+**Numbers:** weapon 0x3F, menu index 67 (the Wraith Hands move up), files 0x328-0x32B, textures 0xFA1-0xFA2, texts 0x4CD9, 0x4CBA, 0x4CBB and 0x4CF1, model 0x1AD, explosion row 24, ammo type 0x1A (the Charge Dart Rifle's), channel 24, rules key "PLSM", the shared function bit. All are confirmed in step 1.
 The paused Shrike branch also adds a menu row; whichever is merged second moves up by one.
 
 ## Proven and new
@@ -245,3 +245,14 @@ From `docs/research/plasma-rifle.md`.
 | A more beam-like sound for the 1st shot | The Laser's, deep and doubled. F8 has three more to compare, for this PC only: "Blast: sound" |
 
 Left alone, as you liked them: the scope and the visor.
+
+## Hands-on, round 2 (2027-01-01)
+"Looks almost perfect now."
+
+| You asked for | Done |
+|---|---|
+| Something on the gun that says it has a scope, such as a small monitor | A slim scope on the carry bar: a green lens in front, and a monitor at the back that shows the visor's ring, clamps, sight and cells. One sees it in first person |
+| The ray bends if one shoots while moving | It ran from the muzzle onto the line of the sight, a bend that only shows from the side. Now it is one straight line from the muzzle to where it will end, and its start stays at the muzzle while it is still coming out |
+| The scope blinked while it was being opened | Between two things that the gun does, such as the change of function and a reload, it is idle for a frame or two, and the scope opened just then (in your match's log: open for 2 frames). It now waits 0.1 s. Closing it with the aim button held also dropped the aim for one frame |
+| Another sound for the 2nd shot | Both shots had the Laser's. The ball now has a short, high crack (the FarSight's and the Mauler's, higher). F8 has three more: "Sniper: sound", for this PC only |
+| Ammo from another gun than the FarSight's orbs | The Charge Dart Rifle's Energy Cells: the other gun after Turok 2's, and the name suits both. A pickup or crate of this gun still gives 20. How many one carries is the Dart Rifle's setting (48) |
