@@ -104,5 +104,5 @@ The two longest matches on Felicity, with the three players, ran before the fixe
 
 ### Left as it is
 
-- A beetle on its own way home sometimes crosses a wall: mostly simulants' on Spires (36 times in 10 minutes), a few times elsewhere. It doesn't shoot then.
+- A beetle on its own way home sometimes crosses a wall: mostly simulants' on Spires (36 times in 10 minutes), a few times elsewhere. It doesn't shoot then. Accepted by the user on 2027-01-01: a minor visual oddity, not to be fixed.
 - Over the roofs it can still see the whole arena in Beetle Eyes, up to 1500 above the floor.

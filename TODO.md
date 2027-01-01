@@ -75,7 +75,6 @@ The notes of these weapons say that teammates were never tried. By script, 3 cop
 **Hunter** ("Beetle" in the code)
 - [ ] A match in teams: Prowl's own shots leave teammates alone (by script)
 - [ ] How Beetle Eyes looks in arenas other than Felicity (by hand)
-- [ ] On its own way home a beetle sometimes crosses a wall, mostly simulants' on Spires: decide whether it matters. `docs/plans/beetle-autopilot.md`, "Left as it is"
 - [ ] The CI Rogue can't take or turn the beetle: decide whether it should
 
 **Toxious N5**
