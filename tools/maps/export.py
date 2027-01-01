@@ -18,13 +18,24 @@ from pdmap.bg import BgFile  # noqa: E402
 from pdmap.tiles import TilesFile  # noqa: E402
 from pdmap.pads import PadsFile  # noqa: E402
 
+try:
+    import checks
+    from pdmap.drawn import Drawn
+except ImportError:      # python -I hides a numpy installed with pip --user
+    checks = None
+
 REPO = os.path.dirname(os.path.dirname(HERE))
+
+
+def load_source(path):
+    """The Map a file describes."""
+    return runpy.run_path(path)["MAP"]
 
 
 def export(script, out=None):
     name = os.path.splitext(os.path.basename(script))[0]
     out = out or os.path.join(REPO, "game", "DataFiles", "custom_maps", name)
-    m = runpy.run_path(script)["MAP"]
+    m = load_source(script)
     files, report, extra = builder.build(m)
 
     # Read everything back: the files must parse with the same readers that
@@ -50,8 +61,13 @@ def export(script, out=None):
             f.write(f"{k} = {v}\n")
         for k, v in m.mechanics_settings().items():
             f.write(f"{k} = {v}\n")
+    found = []
+    if checks:
+        found, lines = checks.run(Drawn(bg), m, extra["points"], extra["faces"])
+        report.lines += lines
     preview.render(m, extra["faces"], extra["points"], extra["links"], os.path.join(out, "preview.png"))
-    text = "\n".join(report.lines + [f"WARNING: {w}" for w in report.warnings])
+    text = "\n".join(report.lines + [f"WARNING: {w}" for w in report.warnings] +
+                     [f"CHECK {p['kind']}: {p['text']}, {p['room']}, at {p['at']}" for p in found])
     with open(os.path.join(out, "report.txt"), "w", encoding="utf-8") as f:
         f.write(text + "\n")
     print(text)
