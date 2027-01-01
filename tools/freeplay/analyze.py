@@ -360,6 +360,8 @@ def flights(copies):
             if r["e"] != "beetle" or r["what"] == "through a wall":
                 continue
             seen[r["what"]] += 1
+            if r["what"] == "came twice":  # (thrown away: only with lag and lost messages are there any)
+                continue
             if not r["known"] and r["what"] not in ("leaves",):
                 seen["of a beetle unknown here"] += 1
             if i == 0:

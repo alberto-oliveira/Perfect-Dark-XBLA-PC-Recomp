@@ -47,7 +47,9 @@
 #include <cstdint>
 #include <cstring>
 #include <functional>
+#include <map>
 #include <mutex>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -80,6 +82,35 @@ inline bool GetName(const std::vector<uint8_t>& in, size_t* at, std::string* nam
   *at += 1 + in[*at];
   return true;
 }
+
+// The messages of a mod that were already used here, by who sent them and their number: one that comes twice counts once.
+// The numbers have 16 bits and start over after 65535, within minutes when a mod sends many. So the ones far behind a
+// sender's newest are forgotten; otherwise, a new message with an old number would be thrown away.
+class Seen {
+ public:
+  // True for a message that is new here.
+  bool Add(const std::string& from, uint16_t number) {
+    Sender& s = senders_[from];
+    if (s.numbers.empty() || int16_t(number - s.newest) > 0) {
+      s.newest = number;
+      if (uint16_t(number - s.tidied) >= 1024) {
+        s.tidied = number;
+        std::erase_if(s.numbers, [&](uint16_t n) { return uint16_t(s.newest - n) > kKeep; });
+      }
+    }
+    return s.numbers.insert(number).second;
+  }
+  void clear() { senders_.clear(); }
+
+ private:
+  static constexpr uint16_t kKeep = 8192;  // a message that comes twice comes within seconds: far fewer numbers than this
+  struct Sender {
+    uint16_t newest = 0;  // the newest number, and the one at which the old ones were last forgotten
+    uint16_t tidied = 0;
+    std::set<uint16_t> numbers;
+  };
+  std::map<std::string, Sender> senders_;
+};
 
 constexpr uint8_t kMagic1 = 0x5A;     // in +112 and first on the wire
 constexpr uint8_t kMagic2 = 0xC3;     // second on the wire (where the lift number goes)

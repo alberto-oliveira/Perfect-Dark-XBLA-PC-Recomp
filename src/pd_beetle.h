@@ -307,7 +307,7 @@ inline bool Decode(const std::vector<uint8_t>& in, Message* m) {
 }
 inline uint16_t g_next_message = 1;
 inline uint8_t g_next_id = 1;
-inline std::set<std::pair<std::string, uint16_t>> g_seen;  // the messages already used here
+inline netmsg::Seen g_seen;  // the messages already used here
 inline std::vector<Message> g_inbox;
 
 // Shots of fighters this PC runs, and explosions, since the last tick: did they hit a beetle?

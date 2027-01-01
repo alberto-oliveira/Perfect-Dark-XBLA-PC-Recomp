@@ -2136,6 +2136,30 @@ uint32_t ChrOfProp(const uint8_t* base, uint32_t prop) { return prop ? pd::playe
 // nobody can reach (the user's check: shots there made sparks but no bounce).
 // True with the nearest hit's point, unit normal (facing back along the line)
 // and room.
+//
+// A room has these triangles only while it is loaded (room+68, g_Rooms at *0x82629620, 140 bytes a room), and the game loads
+// it when this PC's player sees it. Something that flies where they don't look finds no such walls there, and leaves the
+// level. RicoLoadsRooms lets the test load the rooms it needs, as the game does (bg_load_room sub_820D88A0), a few a frame.
+int rico_loads_left = 0;
+struct RicoLoadsRooms {  // for as long as it lives; `ctx` of the tests must be the thread's own (HookContext)
+  explicit RicoLoadsRooms(int most) { rico_loads_left = most; }
+  ~RicoLoadsRooms() { rico_loads_left = 0; }
+};
+void RicoNeedsRoom(PPCContext& ctx, uint8_t* base, int16_t room) {
+  namespace pl = pd::player;
+  constexpr uint32_t kRooms = 0x82629620, kRoomSize = 140, kLoaded = 2;  // u16: 0 = not loaded, else frames since it was seen
+  if (rico_loads_left <= 0 || room <= 0) return;
+  const uint32_t at = pl::LoadU32(base, kRooms) + uint32_t(room) * kRoomSize;
+  if (pl::LoadS16(base, at + kLoaded) == 0) {
+    --rico_loads_left;
+    const PPCContext saved = ctx;
+    ctx.r1.u64 = ctx.r1.u32 - 0x800;  // below the scratch memory of the tests
+    ctx.r3.u64 = uint32_t(room);
+    sub_820D88A0(ctx, base);
+    ctx = saved;
+  }
+  if (pl::LoadS16(base, at + kLoaded) != 0) pl::StoreS16(base, at + kLoaded, 1);  // it is needed: not to be unloaded yet
+}
 bool RicoFindWallVisible(PPCContext& ctx, uint8_t* base, const RicoScratch& s, rico::Vec from, rico::Vec to,
                          uint32_t fromrooms, rico::Vec* at, rico::Vec* normal, int16_t* room) {
   namespace pl = pd::player;
@@ -2159,6 +2183,7 @@ bool RicoFindWallVisible(PPCContext& ctx, uint8_t* base, const RicoScratch& s, r
     const int16_t r = pl::LoadS16(base, s.crossed + uint32_t(i) * 2);
     if (r < 0) break;
     if (!RicoValidRoom(base, r)) continue;  // (never seen: the game's own list)
+    RicoNeedsRoom(ctx, base, r);
     call = ctx;
     call.r1.u64 = s.Stack();
     call.r3.u64 = s.seg_from;
@@ -20881,7 +20906,28 @@ void BeetleFly(PPCContext& ctx, uint8_t* base, pd::beetle::Beetle& b, pd::beetle
     const rico::Vec clear = PulsarVec(PdDroneKeepClear(ctx, base, PulsarGuest(b.at)));
     if (rico::Length(clear - b.at) > 0.5f) b.touches = true;
     b.at = clear;
-    if (float floor = 0.0f; ArgosFloor(ctx, base, b.at, &floor) && b.at.y - floor < be::kOverFloor - 2.0f) {
+    float floor = 0.0f;
+    bool grounded = ArgosFloor(ctx, base, b.at, &floor);
+    if (float there = 0.0f; !grounded && ArgosFloor(ctx, base, was, &there)) {
+      // Nothing below it any more: the edge of the level, as behind Villa's roofs, where no wall stops it. (A gap in the floor
+      // is narrower than this.) It stays over the last floor; up and down it still goes.
+      constexpr float kGap = 80.0f;
+      float beyond = 0.0f;
+      const rico::Vec way{b.at.x - was.x, 0.0f, b.at.z - was.z};
+      if (rico::Length(way) > 0.01f && !ArgosFloor(ctx, base, b.at + pd::shredder::Unit(way) * kGap, &beyond)) {
+        b.at = {was.x, b.at.y, was.z};
+        b.touches = true;
+        grounded = ArgosFloor(ctx, base, b.at, &floor);
+        if (!grounded) b.at = was, floor = there, grounded = true;
+      }
+    }
+    // The open sky: over the roofs it goes no higher than this. (Inside a room, as in Spires' hall, it may.)
+    constexpr float kSky = 1500.0f;
+    if (grounded && b.at.y > was.y && b.at.y - floor > kSky) {
+      const RicoScratch s(ctx);
+      if (pd::player::LoadS16(base, RicoRoomsAt(ctx, base, s, b.at)) < 0 || pd::player::LoadS16(base, s.inrooms) < 0) b.at.y = was.y, b.touches = true;
+    }
+    if (grounded && b.at.y - floor < be::kOverFloor - 2.0f) {
       const rico::Vec up{0.0f, std::min(be::kOverFloor - (b.at.y - floor), 500.0f * seconds), 0.0f};
       rico::Vec at, normal;
       if (!PulsarWall(ctx, base, b.at, b.at + up + rico::Vec{0.0f, be::kBody, 0.0f}, &at, &normal)) b.at = b.at + up;
@@ -21019,7 +21065,10 @@ void BeetleHandle(PPCContext& ctx, uint8_t* base, const pd::beetle::Message& m) 
     if (b->state != be::State(m.value)) be::Enter(*b, be::State(m.value));
     return;
   }
-  if (!be::g_seen.insert({m.from, m.number}).second) return;  // it came twice
+  if (!be::g_seen.Add(m.from, m.number)) {  // it came twice
+    if (pd::recorder::g_recorder.on) pd::recorder::g_recorder.Write("beetle", fmt::format("\"what\":\"came twice\",\"b\":\"{}/{}\",\"kind\":{}", m.owner, m.id, int(m.kind)));
+    return;
+  }
   if (pd::recorder::g_recorder.on) {
     static const char* const kWhat[] = {"?", "leaves", "", "shoots", "is hit", "breaks", "is home", "is lost", "lasers"};
     pd::recorder::g_recorder.Write("beetle", fmt::format("\"what\":\"{}\",\"b\":\"{}/{}\",\"who\":\"{}\",\"miss\":{},\"known\":{}", kWhat[m.kind < 9 ? m.kind : 0],
@@ -21325,6 +21374,7 @@ void PdBeetleTick(PPCContext& ctx, uint8_t* base) {
     if (b.shot60 < 45.0f && PdGeminiChest(base, b.target, &chest)) faces = PulsarVec(chest) - b.at;
     if (rico::Length(faces) > 60.0f) b.faces = pd::shredder::Unit(b.faces + (pd::shredder::Unit(faces) - b.faces) * std::min(1.0f, 0.2f * dt60));
   }
+  const RicoLoadsRooms loads(8);  // for the walls that beetles meet where this PC's player doesn't look
   BeetlePlayer(ctx, base, dt60);
   if (pd::chr::RunsSimulants(base)) BeetleBots(ctx, base, dt60);
 
