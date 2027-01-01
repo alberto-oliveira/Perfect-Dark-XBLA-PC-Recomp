@@ -6,9 +6,10 @@
 # Perfect Dark's clean dark metal. Its signature is the frame: an open skeleton stock, and a bar that runs from the
 # cut-corner collar in front back to a ribbed canister. The stock is two fifths of its length and the barrel a quarter; the
 # grip leans forward; the magazine is flat and rectangular, with a blue edge. Green plasma shines between the canister's ribs.
-# On the bar stands a small scope, which the original doesn't have: a lens in front, and beside its rear end a monitor that shows its user
+# On the bar stands a small scope, which the original doesn't have: a lens in front, and at its rear end a monitor that shows its user
 # the sniper's visor (the Containment ring, src/pd_plasma_visor.h), so that one can tell that this gun has a scope. The gun is
-# held to the right of the head, so the monitor hangs on the scope's left side, where the eyes are.
+# held to the right of the head, so the monitor stands to the left above the scope, where the eyes are, but not so
+# far left that it would hide the barrel.
 #
 # How it is made: with gun_kit.py's steps. The AR34's skeleton animates it:
 #   joint 33          the gun's body
@@ -32,7 +33,7 @@ BARREL, THIN = 0.9, -4.6            # the heights of the two barrels
 CAN, CAN_R = 4.0, 2.45              # the canister's axis and radius
 RIBS = [-15.4 + k * 1.34 for k in range(8)]
 MAG = -18.8                         # where the magazine stands
-SCREEN = (3.96, 0.32, -0.58)        # how far the monitor is from right behind the scope: to its left (+x), up, back. The user's own placing
+SCREEN = (2.373, 1.378, -0.58)      # how far the monitor is from right behind the scope: to its left (+x), up, back. The user's own placing
 
 
 def face_light(g, part, face, outline, frame=0.22):
@@ -68,30 +69,28 @@ def magazine(g, part, move):
 
 
 def scope(g, n):
-    """The scope on the bar (whose top is at y 6): two feet, a slim body with a lens in front, a monitor on a hinge at its left rear."""
+    """The scope on the bar (whose top is at y 6): two feet, a slim body with a lens in front, a monitor on a neck at its rear, up to the left."""
     for z in (8.6, 14.2): g.add('scope', 'steel', loft((z - 0.7, 0.9, 5.3, 7.0, 0.2), (z + 0.7, 0.9, 5.3, 7.0, 0.2)), 0.06)
-    body = [(6.4, 1.5, 6.5, 9.3, 0.5), (11.6, 1.35, 6.6, 9.1, 0.5), (12.4, 1.1, 6.9, 8.8, 0.5)]
+    body = [(7.7, 1.05, 6.95, 8.85, 0.4), (8.15, 1.5, 6.5, 9.3, 0.5), (11.6, 1.35, 6.6, 9.1, 0.5), (12.4, 1.1, 6.9, 8.8, 0.5)]
     g.add('scope', 'frame', loft(*body), 0.1)
-    for s in (1, -1): face_light(g, 'scope', flank(s, body[0], body[1]), [(8.4, 7.75), (10.4, 7.75), (10.4, 8.05), (8.4, 8.05)], 0.09)
+    for s in (1, -1): face_light(g, 'scope', flank(s, body[1], body[2]), [(10.0, 7.7), (11.3, 7.7), (11.3, 8.0), (10.0, 8.0)], 0.09)
     at = (0, 7.85, 0)
     g.add('scope_lens', 'gunmetal', revolve([(12.0, 1.0), (13.0, 1.3), (16.6, 1.5), (17.0, 1.38), (16.9, 1.15), (16.2, 1.1), (16.1, 0.05)], n, at, closed=False), 0)
     g.detail('scope_lens', 'glass', revolve, [(16.28, 1.06), (16.28, 0.05)], 48, at, 'z', False)
     g.detail('scope_lens', 'gap', revolve, [(14.6, 1.41), (14.74, 1.42)], 96, at, 'z', False)
-    # The scope's rear end: a small eyepiece.
-    end = gun.drawing((0, 0, 6.4), (1, 0, 0), (0, 1, 0), (0, 0, -1))
-    for paint, size, up in (('lip', 0.98, 0.012), ('black', 0.84, 0.02), ('glass', 0.52, 0.028)): g.detail('scope', paint, end.shapes, [circle(0, 7.9, size, 40)], up)
     # The monitor leans back, towards the eye. Its face: across, and up from its lower edge.
     dx, dy, dz = SCREEN
     wide, low, high, lean, near = 2.35, 6.3 + dy, 10.1 + dy, 1.1, 5.0 + dz
     g.add('monitor', 'gunmetal', sh.slab([(near, low), (near + lean, high), (near + 1.9 + lean, high), (near + 2.6, low + 0.4), (near + 2.2, low)], wide, 0.3, dx), 0.08)
-    # The hinge that holds it, and its front side, which others see: seams, slots and two screws.
-    g.add('hinge', 'steel', sh.box(1.1, 2.3, 7.3, 8.9, 6.7, 7.75), 0.1)
-    g.add('hinge', 'steel', revolve([(6.95, 0.05), (6.95, 0.42), (9.25, 0.42), (9.25, 0.05)], n, (1.72, 0, 7.75), 'y', closed=False), 0)
+    # The neck that holds it: out of the scope's upper left edge, back into the middle of the monitor, with the pivot it tilts on.
+    level = lambda x0, x1, y0, y1, z, cut: [(x1 - cut, y0, z), (x1, y0 + cut, z), (x1, y1 - cut, z), (x1 - cut, y1, z), (x0 + cut, y1, z), (x0, y1 - cut, z), (x0, y0 + cut, z), (x0 + cut, y0, z)]
+    g.add('neck', 'frame', gun.hard(rings([level(1.4, 3.2, 8.5, 10.1, 7.0, 0.3), level(1.3, 3.1, 8.4, 10.0, 7.9, 0.3), level(-0.6, 1.1, 7.5, 9.0, 10.2, 0.3)])), 0.08)
+    g.add('pivot', 'steel', revolve([(0.95, 0.05), (0.95, 0.5), (1.05, 0.6), (3.45, 0.6), (3.55, 0.5), (3.55, 0.05)], n, (0, 9.25, 7.85), 'x', closed=False), 0)
+    # The monitor's front side, which others see: a seam and four screws.
     rise = math.hypot(0.4, high - low - 0.4)
     back = gun.drawing((dx, low + 0.4, near + 2.6), (1, 0, 0), (0, (high - low - 0.4) / rise, 0.4 / rise), (0, 0, 1))
-    g.detail('monitor', 'gap', back.shapes, [rect(-1.5, 1.7, 0.45, 0.55), rect(-1.5, 1.7, 2.75, 2.85)], 0.012)
-    g.detail('monitor', 'black', back.shapes, [rect(-0.7 + k * 0.5, -0.45 + k * 0.5, 0.95, 2.35) for k in range(4)], 0.02)
-    screws(g, 'monitor', back, [(1.75, 0.35), (1.75, 2.95)], 0.16)
+    g.detail('monitor', 'gap', back.shapes, [rect(-2.0, 2.0, 2.55, 2.63)], 0.012)
+    screws(g, 'monitor', back, [(u, v) for u in (-1.75, 1.75) for v in (0.35, 2.95)], 0.16)
     tall = math.hypot(high - low, lean)
     f = gun.drawing((dx, low, near), (1, 0, 0), (0, (high - low) / tall, lean / tall), (0, 0.3, -1))
     x, y0, y1 = wide - 0.5, 0.5, tall - 0.5
@@ -229,9 +228,9 @@ def build(high):
 
 JOINTS = {'mag': 'g1_bone38', 'mag_steel': 'g1_bone38', 'new': 'g2_bone39', 'new_steel': 'g2_bone39'}   # all other parts: g0_bone33
 SHINE = {'body': 22, 'canister_cap': 17, 'saddle': 14, 'butt': 10, 'grip': 18, 'panel': 18, 'rivets': 30, 'canister': 18, 'coils': 0, 'canister_steel': 32, 'cradle': 8, 'tube': 28, 'guard': 12, 'collar': 17, 'carry': 16, 'barrel': 32, 'barrel_rings': 12,
-         'barrel_thin': 24, 'well': 8, 'mag': 9, 'mag_steel': 26, 'new': 9, 'new_steel': 26, 'stock': 22, 'scope': 20, 'scope_lens': 18, 'monitor': 12, 'hinge': 28}
+         'barrel_thin': 24, 'well': 8, 'mag': 9, 'mag_steel': 26, 'new': 9, 'new_steel': 26, 'stock': 22, 'scope': 20, 'scope_lens': 18, 'monitor': 12, 'neck': 16, 'pivot': 28}
 DETAIL = {'canister_cap': 0.9, 'saddle': 0.9, 'butt': 0.3, 'body': 1.15, 'panel': 1.1, 'rivets': 0.8, 'canister': 1.0, 'coils': 0.5, 'canister_steel': 1.15, 'cradle': 0.4, 'tube': 0.8, 'guard': 0.8, 'collar': 1.0, 'carry': 0.9, 'barrel': 0.8,
-          'barrel_rings': 0.7, 'barrel_thin': 0.5, 'grip': 0.45, 'well': 0.5, 'mag': 0.55, 'mag_steel': 0.45, 'new': 0.55, 'new_steel': 0.45, 'stock': 0.4, 'scope': 0.9, 'scope_lens': 0.9, 'monitor': 1.5, 'hinge': 0.8}
+          'barrel_rings': 0.7, 'barrel_thin': 0.5, 'grip': 0.45, 'well': 0.5, 'mag': 0.55, 'mag_steel': 0.45, 'new': 0.55, 'new_steel': 0.45, 'stock': 0.4, 'scope': 0.9, 'scope_lens': 0.9, 'monitor': 1.5, 'neck': 0.9, 'pivot': 0.9}
 GREEN = (0.10, 1.0, 0.14)
 
 

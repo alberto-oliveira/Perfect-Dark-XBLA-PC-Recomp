@@ -43,6 +43,9 @@ wait 1000
 equip 0x3F
 wait 2000
 shot plasma-hand
+look 0 0
+signal held
+waitsignal looked 1 30
 log plasma-base: (2) four blasts
 trig 0 255 100
 wait 120

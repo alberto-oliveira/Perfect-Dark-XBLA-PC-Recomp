@@ -1,6 +1,6 @@
 # Plasma Rifle: a heavy plasma gun and a plasma sniper that feed each other
 
-**Status:** in progress since 2027-01-01, branch `plasma-rifle`. Built; three rounds of hands-on worked in, waiting for the fourth. What changed since this plan: the last sections.
+**Status:** in progress since 2027-01-01, branch `plasma-rifle`. Built; four rounds of hands-on worked in; waiting for your last look at the scope. What changed since this plan: the last sections.
 
 ## Context
 You want Turok 2's Plasma Rifle as a guest weapon: a slow, heavy shot that is satisfying to fire, and a sniper as the 2nd function. Its frame should follow your pictures closely, with textures closer to Perfect Dark's.
@@ -273,3 +273,11 @@ Left alone, as you liked them: the scope and the visor.
 | Residue: lasts / most / burst damage | 8 s / 3 / 2.5 | 5 s / 2 / 2 |
 | Clip | 10 | 8 |
 | Blast: sound | `beam` | `beam_heavy` |
+
+## Hands-on, round 4
+
+"The beam looks great now", and no more blinking.
+
+| You asked for | Done |
+|---|---|
+| The monitor where you put it in `plasma_textures_v5.blend`, so that it doesn't hide the barrel, and the scope made to fit | The monitor is exactly there. The scope ends a little earlier, with a closed, tapered back, and no eyepiece, which the monitor would cover. A short neck with a tilt pivot holds the monitor from behind, in place of the hinge. The light on the scope's side moved forward, out from under the neck |

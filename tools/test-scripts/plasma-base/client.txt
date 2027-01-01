@@ -11,5 +11,17 @@ wait 500
 equip 0x3F
 wait 2500
 shot plasma-seen
+waitsignal held 1 60         # the gun in the host's hands, from both sides
+tp -100 -700 270 180
+face Zqhost
+wait 300
+shot plasma-theirs-left
+tp -270 -700 260 180
+face Zqhost
+wait 300
+shot plasma-theirs-right
+tp -180 -700 520 180
+wait 300
+signal looked
 waitsignal done 1 120
 log plasma-base client: END
