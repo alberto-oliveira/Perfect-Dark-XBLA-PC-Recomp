@@ -1,0 +1,12 @@
+# Scenario "plasma-scope", client 1: only stands there.
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 90
+tp -290 -700 760 180
+give 0x3F
+equip 0x3F
+wait 2000
+signal placed-{copy}
+waitsignal done 1 200
+log plasma-scope client 1: END

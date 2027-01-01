@@ -1,0 +1,71 @@
+# Scenario "plasma-blast" (the Plasma Rifle's 1st function; src/pd_plasma.h): 3 copies, no simulants, Felicity's main
+# corridor. Read the "TEMP_PLASMA" lines of all three logs. Small damages, so that nobody dies.
+#   (1) a direct hit on client 1: client 1 loses 1 + up to 0.5; client 2, 110 units behind, less than 0.5. Both are coated.
+#   (2) client 2 stands 500 units away: only client 1 is coated. Then client 1 goes behind a wall: seen through it in the scope.
+#   (3) client 2 is the host's teammate, in the way: the bolt passes through them and hits client 1, who alone is coated.
+#   (4) at the floor before the host's own feet: the host is hurt.
+cvar pd_plasma_hit 1
+cvar pd_plasma_blast 0.5
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 500
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 67 30
+wait 2000
+signal inmatch
+waitsignal placed {clients} 60
+tp -180 -700 165 0
+give 0x3F
+equip 0x3F
+wait 2500
+log plasma-blast: (1) a direct hit
+face Zqclient
+wait 200
+trig 0 255 100
+wait 60
+shot blast-1
+wait 60
+shot blast-2
+wait 100
+shot blast-3
+wait 120
+shot blast-4
+wait 1500
+shot blast-coated
+signal one
+waitsignal second-ready 1 30
+wait 5000
+log plasma-blast: (2) out of reach
+face Zqclient
+wait 200
+trig 0 255 100
+wait 1200
+signal two
+btn rb
+wait 1200
+shot blast-glow-wall
+btn rb
+wait 1200
+signal hide-done
+waitsignal three-ready 2 30
+wait 5000
+team Zqhost 0
+team Zqclient 1
+team Zqclient2 0
+log plasma-blast: (3) through a teammate
+face Zqclient
+wait 200
+trig 0 255 100
+wait 2000
+shot blast-mate
+team off
+log plasma-blast: (4) at the own feet
+look 0 -60
+wait 400
+trig 0 255 100
+wait 1500
+shot blast-self
+signal done
+wait 1000
+log plasma-blast: END

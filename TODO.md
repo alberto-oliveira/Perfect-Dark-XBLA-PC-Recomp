@@ -1,7 +1,7 @@
 # TODO
 
 Everything that is still open, in every mod: work in progress, bugs, tests, tuning and ideas.
-Last checked: 2026-12-31.
+Last checked: 2027-01-01.
 
 **Keeping it up to date:** when an item is done, delete it in the same PR. A new mod adds what it leaves open.
 The details stay in the linked docs; this file only says what is left. Claude doesn't start an item unasked.
@@ -76,6 +76,10 @@ The notes of these weapons say that teammates were never tried. By script, 3 cop
 - [ ] A match in teams: Prowl's own shots leave teammates alone (by script)
 - [ ] How Beetle Eyes looks in arenas other than Felicity (by hand)
 - [ ] The CI Rogue can't take or turn the beetle: decide whether it should
+
+**Plasma Rifle**
+- [ ] Its autopilot tests: `docs/plans/plasma-rifle-autopilot.md`
+- [ ] Residue on a door that opens, coated enemies who cloak, and the gun being taken away while one is scoped (by script or by hand)
 
 **Toxious N5**
 - [ ] The Drone's shots light the gas (in the code; it didn't fire in the test)

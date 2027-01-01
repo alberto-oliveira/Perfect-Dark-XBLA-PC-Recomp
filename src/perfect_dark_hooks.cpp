@@ -28,6 +28,7 @@
 #include "pd_gas.h"             // the gas weapon
 #include "pd_hijack.h"          // the Hijack
 #include "pd_beetle.h"          // the Beetle
+#include "pd_plasma.h"          // the Plasma Rifle
 #include "pd_hydra.h"           // the Hydra
 #include "pd_argos.h"           // the Argos R1
 #include "pd_slow.h"            // the Slow Gun
@@ -104,6 +105,9 @@ uint32_t PdArenaRowLabel(PPCContext& ctx, uint8_t* base);
 bool PdRandomArena(uint32_t* stage);
 uint32_t PdScorpGunTexture(uint32_t texture, bool skinned);
 uint32_t PdHijackGunTexture(uint32_t texture, bool skinned);
+uint32_t PdPlasmaGunTexture(uint32_t texture, bool skinned);
+uint32_t PdPlasmaGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
+bool PdPlasmaHidesGun(const uint8_t* base);
 
 void PdXbowBoltCreated(uint8_t* base, uint32_t obj);
 bool PdXbowBoltTick(PPCContext& ctx, uint8_t* base, uint32_t prop, uint32_t obj);
@@ -166,6 +170,9 @@ uint32_t PdArgosTrigger(uint8_t* base, uint32_t trigger);
 void PdArgosNoteBoom(const pd::player::Vec& at, float radius);
 uint32_t PdHijackTrigger(uint8_t* base, uint32_t trigger);
 uint32_t PdBeetleTrigger(uint8_t* base, uint32_t trigger);
+uint32_t PdPlasmaTrigger(uint8_t* base, uint32_t trigger);
+void PdPlasmaAim(PPCContext& ctx, uint8_t* base);
+void PdPlasmaWalk(uint8_t* base, uint32_t move);
 void PdBeetleAim(PPCContext& ctx, uint8_t* base);
 bool PdBeetleFull(const uint8_t* base);
 bool PdBeetleSeesThrough(const uint8_t* base);
@@ -194,6 +201,7 @@ void PdDartWalk(uint8_t* base, uint32_t move);
 void PdDartSeenGun(const uint8_t* base, uint32_t chr, uint32_t obj, uint32_t model);
 double PdGeminiImmune(const uint8_t* base, uint32_t chr, uint32_t attacker_prop, double damage);
 bool PdPhantomBlastImmune(const uint8_t* base, uint32_t chr);
+bool PdPlasmaBlastShown(const uint8_t* base, uint32_t at);
 int32_t PdPhantomAlpha(const uint8_t* base, uint32_t chr, int32_t alpha);
 bool PdPhantomOnRadar(const uint8_t* base, uint32_t chr);
 uint32_t PdPhantomBlastColour(const uint8_t* base, uint32_t exp, uint32_t colour);
@@ -914,6 +922,7 @@ uint32_t PdCustomPickupRounds(uint8_t weapon, uint32_t rounds) {
     case pd::argos::kWeapon: return uint32_t(pd::argos::g_rules.pickup);
     case pd::hijack::kWeapon: return uint32_t(pd::hijack::g_rules.pickup_cells);
     case pd::beetle::kWeapon: return 0;  // it has no ammo: its count is ours
+    case pd::plasma::kWeapon: return uint32_t(pd::plasma::g_rules.pickup);
     case pd::psg::kWeapon: return uint32_t(pd::psg::g_rules.pickup_cells);
     case pd::swap::kWeapon: return uint32_t(pd::swap::g_rules.pickup_mines);
     default: return rounds;
@@ -1218,7 +1227,7 @@ bool PdHookCustomLeftHandNoCache(PPCRegister& r14, PPCRegister& r25) {
   namespace custom = pd::custom;
   uint8_t* base = HookBase();
   const uint8_t held = base[r25.u32 + custom::kPlayerWeapon];
-  if (held == pd::psg::kWeapon || held == pd::fence::kWeapon || held == pd::scorpion::kWeapon || held == pd::pulsar::kWeapon || held == pd::hijack::kWeapon || held == pd::beetle::kWeapon) return true;
+  if (held == pd::psg::kWeapon || held == pd::fence::kWeapon || held == pd::scorpion::kWeapon || held == pd::pulsar::kWeapon || held == pd::hijack::kWeapon || held == pd::beetle::kWeapon || held == pd::plasma::kWeapon) return true;
   if (r14.u32 != 1) return false;  // the left hand
   const int i = custom::IndexOf(uint8_t(base[r25.u32 + custom::kPlayerWeapon]));
   return i >= 0 && custom::g_left_model[i];
@@ -1438,6 +1447,15 @@ void PdHookBeamColour(PPCRegister& r25, PPCRegister& r29, PPCRegister& f29) {
     f29.f64 = f29.f64 * double(dr::kPulseWidth) / 100.0;
     return;
   }
+  // A Plasma Blast's ray (pd_plasma.h kBeamLooks).
+  if (const pd::plasma::BeamLook* look = pd::plasma::LookOfBeam(r29.u32)) {
+    base[r25.u32] = uint8_t(look->rgb >> 16);
+    base[r25.u32 + 1] = uint8_t(look->rgb >> 8);
+    base[r25.u32 + 2] = uint8_t(look->rgb);
+    base[r25.u32 + 3] = 0xFF;
+    f29.f64 = look->width * pd::plasma::g_beam_grown * 10.0f;  // (the game draws in tenths)
+    return;
+  }
   // The game's own tracer of a Gemini, a Shredder, a Charge Dart Rifle or a (simulant's) PSG shot: not
   // seen, the twin sparks (the bolt, the beams, the orb) stand for it.
   if (base[r29.u32 + rico::kBeamWeapon] == pd::gemini::kWeapon ||
@@ -1449,7 +1467,8 @@ void PdHookBeamColour(PPCRegister& r25, PPCRegister& r29, PPCRegister& f29) {
       base[r29.u32 + rico::kBeamWeapon] == pd::pulsar::kWeapon ||
       base[r29.u32 + rico::kBeamWeapon] == pd::hydra::kWeapon ||
       base[r29.u32 + rico::kBeamWeapon] == pd::hijack::kWeapon ||
-      base[r29.u32 + rico::kBeamWeapon] == pd::beetle::kWeapon) {
+      base[r29.u32 + rico::kBeamWeapon] == pd::beetle::kWeapon ||
+      base[r29.u32 + rico::kBeamWeapon] == pd::plasma::kWeapon) {
     base[r25.u32 + 3] = 0;
     f29.f64 = f29.f64 * 0.01;
     return;
@@ -1491,6 +1510,7 @@ void PdHookShotCreated() { PdShotCreated(HookContext(), HookBase()); }
 void PdHookShredShells(PPCRegister& r10, PPCRegister& r11, PPCRegister& r28) {
   if (r10.u32 == pd::shredder::kWeapon && r28.u32 == pd::shredder::kRicochet) r11.u64 = uint32_t(pd::shredder::g_rules.shells);
   if (r10.u32 == pd::dart::kWeapon && r28.u32 == pd::dart::kCharge) r11.u64 = uint32_t(pd::dart::g_rules.cells[0]);
+  if (r10.u32 == pd::plasma::kWeapon) r11.u64 = uint32_t(pd::plasma::Cost(r28.u32 & 1));
   if (r10.u32 == pd::beetle::kWeapon) r11.u64 = 0;  // with the last beetle outside, the gun stays in the hand
 }
 
@@ -1517,6 +1537,7 @@ void PdHookRenderOnGun(PPCRegister& r3) {
   r3.u64 = PdGasGunRender(HookContext(), HookBase(), r3.u32);
   r3.u64 = PdArgosGunRender(HookContext(), HookBase(), r3.u32);
   r3.u64 = PdHijackGunRender(HookContext(), HookBase(), r3.u32);
+  r3.u64 = PdPlasmaGunRender(HookContext(), HookBase(), r3.u32);
 }
 
 // chr_damage's entry (sub_82128200; r3 chr, f1 damage, r6 gset, r7 the attacker's prop):
@@ -1627,7 +1648,10 @@ bool PdHookBeetlePickupTest(PPCRegister& r28) {
 bool PdHookCustomGunStays(PPCRegister& r31) { return pd::custom::IsCustom(r31.u32); }
 // The player's input step (sub_820F2988) once it knows whether the player aims (0x820F34A0): while a beetle is out, the
 // button is ours.
-void PdHookBeetleAim() { PdBeetleAim(HookContext(), HookBase()); }
+void PdHookBeetleAim() {
+  PdBeetleAim(HookContext(), HookBase());
+  PdPlasmaAim(HookContext(), HookBase());  // and the Plasma Rifle's scope
+}
 // The player's tick (sub_820FF678) as it puts the camera at the player's eyes (0x821005E0: r3 = the place, a copy on the stack;
 // r6, r7 = the place and the rooms from which the camera's own rooms are found): while they look through their beetle, it goes there.
 void PdHookBeetleCamera(PPCRegister& r3, PPCRegister& r6, PPCRegister& r7) {
@@ -1637,7 +1661,7 @@ void PdHookBeetleCamera(PPCRegister& r3, PPCRegister& r6, PPCRegister& r7) {
   r7.u64 = from + 16;
 }
 // The gun renderer (sub_821761F8) at its start: no gun in the beetle's view (true = nothing is drawn).
-bool PdHookBeetleHidesGun() { return PdBeetleSeesThrough(HookBase()); }
+bool PdHookBeetleHidesGun() { return PdBeetleSeesThrough(HookBase()) || PdPlasmaHidesGun(HookBase()); }  // (nor in the Plasma Rifle's scope)
 // Is a player's own body needed (sub_820FD4A8 at 0x820FD6C4; r11 = the camera's mode, r30 = the player)? Yes for the CamSpy's
 // view (2), and so for the beetle's.
 void PdHookBeetleOwnBody(PPCRegister& r11, PPCRegister& r30) {
@@ -1964,6 +1988,10 @@ void PdHookSnipeBotInterval(PPCRegister& r3, PPCRegister& r30) {
     r3.u64 = r3.u32 + uint32_t(pd::hijack::g_rules.wait * 60.0f) + 60;
     return;
   }
+  if (r30.u32 == pd::plasma::kWeapon) {  // the Plasma Rifle's: a player's wait, and half a second more
+    r3.u64 = r3.u32 + uint32_t(pd::plasma::g_rules.wait * 60.0f) + 30;
+    return;
+  }
   if (r30.u32 == pd::beetle::kWeapon) {  // the Beetle's: now and then (PdBeetleBotShot)
     r3.u64 = r3.u32 + 60;
     return;
@@ -2275,7 +2303,7 @@ bool PdHookPhantomBotInvTick(PPCRegister& r3) { return PdPhantomBotInvLocked(Hoo
 // explosions (main.cpp PdPhantomBlastImmune): true returns at once.
 // A Riposte's barrier stops a part of a blast from the front (r6 = who set it off, r7 = where).
 bool PdHookPhantomBlast(PPCRegister& r3, PPCRegister& r6, PPCRegister& r7, PPCRegister& f1) {
-  if (PdPhantomBlastImmune(HookBase(), r3.u32)) return true;
+  if (PdPhantomBlastImmune(HookBase(), r3.u32) || PdPlasmaBlastShown(HookBase(), r7.u32)) return true;
   const double left = PdRiposteBlast(HookBase(), r3.u32, r6.u32, r7.u32, f1.f64);
   if (left < 0.0) return true;  // dealt with by a message
   f1.f64 = left;
@@ -2324,6 +2352,7 @@ void PdHookDartTrigger(PPCRegister& r3) {
   const uint32_t trigger = PdPsgTrigger(HookBase(), PdRiposteTrigger(HookBase(), PdDartTrigger(HookBase(), PdHijackJam(HookBase(), r3.u32))));
   r3.u64 = PdHydraTrigger(HookBase(), PdPulsarTrigger(HookBase(), PdScorpTrigger(HookBase(), PdFenceTrigger(HookBase(), trigger))));
   r3.u64 = PdBeetleTrigger(HookBase(), PdHijackTrigger(HookBase(), PdArgosTrigger(HookBase(), PdGasTrigger(HookBase(), r3.u32))));
+  r3.u64 = PdPlasmaTrigger(HookBase(), r3.u32);
 }
 // bot_tick_unpaused's call to chr_set_hand_firing (0x820C88A8; r3 = the simulant, r5 = firing): a gun jammed by the Hijack.
 void PdHookHijackBotFiring(PPCRegister& r3, PPCRegister& r5) {
@@ -2336,6 +2365,7 @@ void PdHookHijackBotFiring(PPCRegister& r3, PPCRegister& r5) {
 void PdHookDartWalk(PPCRegister& r3) {
   PdDartWalk(HookBase(), r3.u32);
   PdBeetleWalk(HookBase(), r3.u32);
+  PdPlasmaWalk(HookBase(), r3.u32);
 }
 // chr_tick_child, once a held gun is posed (0x821088A0): the muzzle others see.
 void PdHookDartSeenGun(PPCRegister& r27, PPCRegister& r31, PPCRegister& r28) { PdDartSeenGun(HookBase(), r27.u32, r31.u32, r28.u32); }
@@ -2438,7 +2468,7 @@ void PdHookMapSky(PPCRegister& r3) { r3.u64 = PdMapSky(HookContext(), HookBase()
 // parts' textures, just before it is bound (r5 = the number).
 static bool g_mesh_skinned = false;
 void PdHookMeshBegins(PPCRegister& r27) { g_mesh_skinned = r27.u32 && pd::custom::LoadU32(HookBase(), r27.u32 + 20) != 0; }
-void PdHookMeshTexture(PPCRegister& r5) { r5.u64 = PdHijackGunTexture(PdScorpGunTexture(r5.u32, g_mesh_skinned), g_mesh_skinned); }
+void PdHookMeshTexture(PPCRegister& r5) { r5.u64 = PdPlasmaGunTexture(PdHijackGunTexture(PdScorpGunTexture(r5.u32, g_mesh_skinned), g_mesh_skinned), g_mesh_skinned); }
 
 // What the player aims at, once the game has found it (pd_gas.h).
 void PdHookAimedAt(PPCRegister& r11) { PdGasAimed(HookBase(), r11.u32); }

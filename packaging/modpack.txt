@@ -424,6 +424,16 @@ gun tex_0F9F.hdr
 gun tex_0FA0.bin
 gun tex_0FA0.hdr
 
+# The Plasma Rifle: made from scratch (make_plasma.py)
+gun file_0328.bin
+gun file_0329.bin
+gun file_032A.bin
+gun file_032B.bin
+gun tex_0FA1.bin
+gun tex_0FA1.hdr
+gun tex_0FA2.bin
+gun tex_0FA2.hdr
+
 # Custom maps: they take free stage slots in folder order, so keep this order.
 map atrium
 map spires

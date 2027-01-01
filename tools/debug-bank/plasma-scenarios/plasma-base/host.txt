@@ -1,0 +1,92 @@
+# Scenario "plasma-base" (the Plasma Rifle itself; src/pd_plasma.h): 2 copies, no simulants. Look at its pictures.
+#   (1) a pickup and a crate: 20 Energy Cells each, in the Charge Dart Rifle's supply.
+#   (2) shots of both functions, the reload with too little for a blast, the change of function.
+#   (3) the shared function bit: its function is kept while another custom weapon is in hand.
+cvar pd_plasma_clip 10       # (the numbers below count on it: the default is 8)
+cvar pd_mp_weapons 67,67,67,67,67,67,67,67,67,67
+pokeb 826418B0 43         # the 6 weapon slots: the Plasma Rifle (menu index 67 = 0x43)
+pokeb 826418B1 43
+pokeb 826418B2 43
+pokeb 826418B3 43
+pokeb 826418B4 43
+pokeb 826418B5 43
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x43 # Felicity
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4000
+signal inmatch
+waitsignal placed {clients} 60
+crates start
+log plasma-base: (1) the pickup, before anything is given
+tp pickup 0
+wait 2500
+crates picked
+pos picked
+tp crate 1
+wait 2500
+crates crated
+pos crated
+tp -180 -700 165 0
+wait 1000
+equip 0x3F
+wait 2000
+shot plasma-hand
+look 0 0
+signal held
+waitsignal looked 1 30
+log plasma-base: (2) four blasts
+trig 0 255 100
+wait 120
+shot plasma-blast
+wait 1500
+trig 0 255 100
+wait 1500
+trig 0 255 100
+wait 1500
+trig 0 255 100
+wait 1500
+pos four-blasts
+log plasma-base: (2) the sniper: one ball leaves 1 round
+btn rb
+wait 1500
+shot plasma-scope
+trig 0 255 100
+wait 120
+shot plasma-ball
+wait 1500
+pos one-ball
+log plasma-base: (2) back to the blast with 1 round: too few, so it reloads by itself
+btn rb
+wait 350
+shot plasma-reload-1
+wait 350
+shot plasma-reload-2
+wait 400
+shot plasma-reload-3
+wait 2500
+pos reloaded
+log plasma-base: (3) the shared bit
+btn rb
+wait 1500
+give 0x4A
+equip 0x4A
+wait 2500
+equip 0x3F
+wait 2500
+pos shared-bit
+shot plasma-shared
+signal done
+wait 1000
+log plasma-base: END

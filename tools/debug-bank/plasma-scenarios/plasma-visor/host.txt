@@ -1,0 +1,112 @@
+# Scenario "plasma-visor" (the Plasma Rifle's visor and model): 2 copies, no simulants, Felicity's main corridor. Its
+# pictures have the visor beside them as shapes (<name>.visor.txt): tools/visor_preview.py paints it on.
+#   (1) the gun in the hand, both functions; the muzzle; the reload.
+#   (2) the scope: open, recharging, a hit, each zoom.
+#   (3) client 1 walks across: brackets, and the mark ahead. Two balls at the mark (read the log: they should hit).
+#   (4) client 1 is coated, then goes behind a wall: seen in the scope.
+#   (5) a menu: the scope closes, and opens again after it.
+cvar pd_plasma_body 0.3
+cvar pd_plasma_head 0.3
+cvar pd_plasma_hit 0.2
+cvar pd_plasma_blast 0.2
+cvar pd_plasma_glow 20
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 500
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 67 30
+wait 2000
+signal inmatch
+waitsignal placed {clients} 60
+tp -180 -700 165 0
+give 0x3F
+equip 0x3F
+wait 2500
+log plasma-visor: (1) the gun
+look 0 0
+wait 200
+shot vis-hand
+trig 0 255 100
+shot vis-muzzle-1
+wait 30
+shot vis-muzzle-2
+wait 60
+shot vis-muzzle-3
+wait 400
+shot vis-cooling
+wait 1000
+btn x
+wait 300
+shot vis-reload-1
+wait 300
+shot vis-reload-2
+wait 300
+shot vis-reload-3
+wait 300
+shot vis-reload-4
+wait 1800
+log plasma-visor: (2) the scope
+btn rb
+wait 100
+shot vis-opening
+wait 900
+face Zqclient
+wait 300
+shot vis-open
+trig 0 255 100
+wait 60
+shot vis-hit
+wait 300
+shot vis-charging
+wait 1200
+trig 255 0 150
+wait 500
+shot vis-6x
+trig 255 0 150
+wait 500
+shot vis-12x
+trig 255 0 150
+wait 500
+log plasma-visor: (3) a runner
+signal run
+wait 900
+face Zqclient
+wait 100
+shot vis-runner-1
+aimat Zqclient -40 ahead
+trig 0 255 60
+wait 1100
+shot vis-runner-2
+aimat Zqclient -40 ahead
+trig 0 255 60
+wait 1150
+aimat Zqclient -40 ahead
+trig 0 255 60
+waitsignal ran 1 20
+log plasma-visor: (4) coated, and behind a wall
+btn rb
+wait 1000
+face Zqclient
+wait 200
+trig 0 255 100
+wait 1500
+btn rb
+wait 1000
+shot vis-coated
+signal hide
+waitsignal hidden 1 20
+wait 300
+face Zqclient
+wait 400
+shot vis-wall
+log plasma-visor: (5) a menu
+btn start
+wait 1500
+shot vis-menu
+btn start
+wait 1500
+shot vis-after-menu
+signal done
+wait 1000
+log plasma-visor: END

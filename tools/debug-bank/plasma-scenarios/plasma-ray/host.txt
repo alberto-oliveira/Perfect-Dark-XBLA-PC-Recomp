@@ -1,0 +1,160 @@
+# Scenario "plasma-ray" (how the Plasma Rifle's shots look): 2 copies, no simulants, Felicity's main corridor. Pictures only.
+#   (1) the blast as it is, down the corridor and at client 1. (2) the same four times as slow, to see the ray whole.
+#   (3) the ball, slow, from the side.
+cvar pd_plasma_hit 0
+cvar pd_plasma_blast 0
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 500
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 67 30
+wait 2000
+signal inmatch
+waitsignal placed {clients} 60
+tp -180 -700 165 0
+give 0x3F
+equip 0x3F
+wait 2500
+log plasma-ray: (1) as it is
+look 0 0
+wait 300
+trig 0 255 100
+wait 40
+shot ray-hall-1
+wait 15
+shot ray-hall-2
+wait 15
+shot ray-hall-3
+wait 15
+shot ray-hall-4
+wait 15
+shot ray-hall-5
+wait 15
+shot ray-hall-6
+wait 15
+wait 1800
+face Zqclient
+wait 200
+trig 0 255 100
+wait 40
+shot ray-hit-1
+wait 15
+shot ray-hit-2
+wait 15
+shot ray-hit-3
+wait 15
+shot ray-hit-4
+wait 15
+shot ray-hit-5
+wait 15
+shot ray-hit-6
+wait 15
+wait 1800
+cvar pd_plasma_speed 1700
+wait 300
+log plasma-ray: (2) slow
+look 0 0
+wait 300
+signal side
+trig 0 255 100
+wait 40
+shot ray-slow-1
+wait 15
+shot ray-slow-2
+wait 15
+shot ray-slow-3
+wait 15
+shot ray-slow-4
+wait 15
+shot ray-slow-5
+wait 15
+shot ray-slow-6
+wait 15
+wait 1800
+face Zqclient
+wait 200
+trig 0 255 100
+wait 40
+shot ray-slowhit-1
+wait 15
+shot ray-slowhit-2
+wait 15
+shot ray-slowhit-3
+wait 15
+shot ray-slowhit-4
+wait 15
+shot ray-slowhit-5
+wait 15
+shot ray-slowhit-6
+wait 15
+wait 1800
+log plasma-ray: (2b) slow, while its shooter walks sideways
+look 0 0
+wait 300
+stick 32767 0 300
+trig 0 255 100
+stick 32767 0 40
+shot ray-walk-1
+stick 32767 0 50
+shot ray-walk-2
+stick 32767 0 50
+shot ray-walk-3
+stick 32767 0 50
+shot ray-walk-4
+stick 32767 0 50
+shot ray-walk-5
+stick 32767 0 50
+shot ray-walk-6
+stick 32767 0 50
+wait 1500
+tp -180 -700 165 0
+wait 500
+log plasma-ray: (2c) slow, while its shooter turns: the ray has to stay where it was fired
+look 0 0
+wait 300
+trig 0 255 100
+wait 120
+shot ray-turn-1
+look 8 0
+wait 40
+shot ray-turn-2
+look 16 0
+wait 40
+shot ray-turn-3
+look 24 0
+wait 40
+shot ray-turn-4
+look 32 0
+wait 40
+shot ray-turn-5
+wait 1500
+log plasma-ray: (2d) the same at its own speed
+cvar pd_plasma_speed 7000
+look 0 0
+wait 300
+trig 0 255 60
+look 6 0
+shot ray-fast-1
+look 12 0
+shot ray-fast-2
+look 18 0
+shot ray-fast-3
+look 24 0
+shot ray-fast-4
+wait 1500
+log plasma-ray: (3) the ball
+cvar pd_plasma_ball_speed 1700
+look 0 0
+btn rb
+wait 1200
+signal ball
+trig 0 255 100
+wait 40
+shot ray-ball-1
+wait 200
+shot ray-ball-2
+wait 2500
+signal done
+wait 1000
+log plasma-ray: END
