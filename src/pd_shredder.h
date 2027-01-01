@@ -317,7 +317,7 @@ constexpr uint32_t kArmFirst = 17, kArmLast = 32, kWristJoint = 18;  // the left
 constexpr Vec kBodyRest{-0.02f, 8.67f, -25.22f};  // where the body's joint rests, in the mesh
 constexpr Vec kPumpRest{-0.02f, 9.84f, 0.0f};     // and the pump's
 constexpr Vec kWristRest{6.0f, 6.5f, 1.7f};       // and the left wrist, holding the Shotgun's pump
-constexpr Vec kDrumAxis{0.0f, 12.0f, 0.0f};       // a point on the line (along the gun) the drum turns about
+constexpr Vec kDrumAxis{0.0f, 12.4f, 0.0f};       // a point on the line (along the gun) the drum turns about
 constexpr float kChamber = 6.2831853f / 10.0f;    // ten chambers
 constexpr float kArmDown = 3.0f;                  // how much lower the hand holds our pump
 constexpr float kPumpTravel = 0.45f;              // how much of the Shotgun's pump stroke (7.1) ours makes

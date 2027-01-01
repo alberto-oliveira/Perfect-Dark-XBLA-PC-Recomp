@@ -123,7 +123,7 @@ What came out differently from the plan, or was learned on the way:
 
 **Asked for:** closer to Turok 2's Shredder, above all in first person: its round drum, and its bulkier front before the barrel. The paint stays as it was. If possible, the drum turns and the barrel recoils when it fires.
 
-**The shape** (front to back): a short barrel; the big housing, with its vents, red "S-52" and slot; the ribbed pump under it; a 10-sided drum with two rows of olive plates and a ring of blue lights; the receiver; the small rear block. A bar runs along the top. 2112 triangles in the hands, 1382 in third person. The materials, the wear and the texture slot (0xD28) are the first model's, baked again for the new shape. No new numbers are used.
+**The shape** (front to back): a short barrel; the big housing, with its vents, red "S-52" and slot; the ribbed pump under it; a 10-sided drum with two rows of olive plates and a ring of blue lights; the receiver; the small rear block. A bar runs along the top. 2068 triangles in the hands, 1350 in third person. The materials, the wear and the texture slot (0xD28) are the first model's, baked again for the new shape. No new numbers are used.
 
 **What moves** (`ShredPoseGun` in `src/main.cpp`, its numbers in `src/pd_shredder.h`), in the player's own view only:
 
@@ -139,6 +139,14 @@ Joint 36 is also where the shot starts. With the front on it, the shot still sta
 How a part gets a joint of its own: `docs/research/gun-models.md`, "XBLA mesh format".
 
 **Checked by script** (`shred-gun`, `shred-floor`, 2 copies): idle, both functions, the pump, the reload, another player's view from three sides, the gun on the floor.
+
+**Hands-on round 1 (2027-01-01):** "looks great, a pretty good recreation", but too chunky: Turok 2's first-person view makes every gun look fat, and the drum was fatter than the rest.
+
+| Asked for | Done |
+|---|---|
+| Slimmer parts, a sleeker gun | Same length. Housing 11.4 wide -> 8.0, barrel 5.1 -> 3.9, pump, breech, rear block and top bar slimmer, the bar lower |
+| The drum not fatter than the rest | Radius 5.9 -> 4.2, a little less than the housing's; 1.2 shorter |
+| No "half circle" before the barrel; try an octagon | The housing is a regular octagon round the barrel. On each side: vents and "S-52" on the upper slope, the blue slot on the upright wall, the red stripes below |
 
 **Every PC needs this build and these model files together:** the old build draws the new model with its drum and front out of place.
 

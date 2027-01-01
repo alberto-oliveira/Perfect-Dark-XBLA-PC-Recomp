@@ -6,7 +6,7 @@
 #     after each bounce, up to 5 bounces.
 #   - Ricochet (2nd function, 2 shells): one strong bolt, up to 8 bounces. A direct hit does 4.5, 25% less a bounce.
 # To look at (the second model, 2027-01-01):
-#   1. In your hands: the drum and the bulkier front, their size and place on the screen, the hands.
+#   1. In your hands: the slimmer drum and the eight-sided front, their size and place on the screen, the hands.
 #   2. What moves: the front's recoil, the drum's spin after a shot and its turn for each shell loaded, the pump.
 #   3. In another player's hands, and on the floor.
 pick 825FA258             # Game Settings
