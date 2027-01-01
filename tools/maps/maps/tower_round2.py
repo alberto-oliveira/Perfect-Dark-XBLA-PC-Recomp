@@ -167,6 +167,9 @@ def pads(d):
         if e.cls not in ("pd_teleport", "pd_jumppad"):
             continue
         x, y, z = e.origin()
+        if e.cls == "pd_jumppad":                          # wholly on its balcony, which ends at z = -500
+            x, z = x - 20, z + 40
+            e.props["origin"] = f"{-x / 2.5:g} {z / 2.5:g} {y / 2.5:g}"
         if e.cls == "pd_teleport":
             tex, cuts, way = TELEPORTER, [115] * 4, (0.0, 1.0)
         else:
