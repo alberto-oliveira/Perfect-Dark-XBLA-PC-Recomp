@@ -1,7 +1,7 @@
 # Map workflow: TrenchBroom converter + browser viewer with notes (pilot: the Tower)
 
 ## Status (2027-01-01)
-Steps 1-6 are done. Step 7: round A brought six notes, all worked in; the user reviews the result next.
+Steps 1-6 are done. Step 7: round A brought six notes and then seven more, all worked in; the user reviews the result next.
 
 | Step | What the check showed |
 |---|---|
@@ -48,6 +48,25 @@ What the tools learned from it:
   - Every build reports its triangles, and warns when there are too many. Atrium 9,510, Spires 13,914, Rare's arenas about 2,000.
 - Slivers that round to a line are dropped from the drawing and the collision (`real()`); no harm from them was seen.
 - The same floor in different fragments put the path points of a watchtower 30 cm from its walls, and a simulant stood there a whole match. A `.map` always samples whole floors now (`whole_floors`).
+
+### Round A, second batch (2027-01-01): seven notes
+Worked in by `tools/maps/maps/tower_round2.py`.
+
+| Note | What was done |
+|---|---|
+| Bridges: all glass or all stone | One material per side of a ring, the same on opposite sides. Ring 1: stone N and S, glass E and W. Ring 2: stone NW and SE. Ring 3: stone NE and SW. Every watchtower keeps one solid way round. A spawn and a weapon moved to ring 1's south side, which is stone |
+| A flying block | Arena 1's block hung over the stairs; it is on the floor beside them. No other piece hangs |
+| Teleporters, jump pads | Low pads with pictures of our own: blue rings; arrows and a striped edge, pointing where the pad throws you |
+| Bridges 20 cm over the floors | A short slope at every doorway and arena edge |
+| Naked joints | Ring 1's bridges meet on stone landings with a border and a bracket; a carved point under each corner |
+| The death plane | A glowing toxic pit, with green light on what stands in it. Lava and plasma are a word away (`PITS` in `tools/maps/textures/make.py`, and the colour of the five lamps) |
+
+- **Our own textures on a stage work** (`tools/maps/textures/`): they take the place of 0x0FA3-0x0FA5, which no match draws. Everybody in a match needs the files.
+- A `.map`'s islands of path points are joined by the shortest longer link one can walk (`LONG_LINK`).
+- **Simulants hung in the watchtowers' ladder hatches** (up to two minutes, in round A's runs too): path points at a ladder's foot made them brush it and climb by accident. `pd_ladder` with `bots` 0 or down now keeps points away from its foot, and only the topmost ladders keep a way down. Gone in three matches of three minutes.
+- Checked: the five `custom-tower*` scenarios end without a complaint; 15,370 triangles. After the ladder change only the simulant match was run again (nothing drawn or solid changed).
+- Left, in `TODO.md`: simulants who stay put after being punched dizzy.
+- Frame rate: the 52-60 fps and 7 fps above were measured while another game was open at times, so they are rough; the triangle limit doesn't depend on that. The last tour (32-57 fps) ran next to two copies of the worktree. To be measured again on a quiet PC.
 
 ## Context
 Our custom arenas don't look like Perfect Dark, and judging one means entering the game. Measured on 2026-12-31:

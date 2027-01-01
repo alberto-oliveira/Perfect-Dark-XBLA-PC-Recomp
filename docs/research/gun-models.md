@@ -204,6 +204,7 @@ Callers:
 - **R4 passed:** slot 0xD01 (a 32x48 8888 panel never loaded in an MP match) became a 256x256 DXT1 with mips (12288 -> 65536 bytes) and drew correctly.
   - Slot choice: a TEMP log of every texture a match loads (874 on the test arena); 2010 streamed slots from 0xD00 up were never loaded there.
   - Before taking a slot, run `tools/models/slot_users.py`: it reads every stage, model and mesh. (The gas weapon first took 0xDA6-0xDB6, and Grid's floor showed its canister.)
+  - It works for a stage's own surfaces too: the Tower's pit and pads are 0x0FA3-0x0FA5 (`tools/maps/textures/`, 2027-01-01).
 
 ## 9. Third person and pickup (R5, inside R1/R7)
 - Third-person meshes are unskinned (36-byte vertices, 1 group, bone 0). The same writer handles them; the third-person template is 0x348 -> 0x842.

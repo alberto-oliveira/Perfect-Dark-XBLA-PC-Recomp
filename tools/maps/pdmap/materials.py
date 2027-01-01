@@ -87,9 +87,17 @@ def build_table(files_dir, textures_raw_path):
     return table
 
 
+OWN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "textures", "own.json")
+
+
 def load():
     with open(DATA, encoding="utf-8") as f:
-        return {int(k): v for k, v in json.load(f).items()}
+        table = {int(k): v for k, v in json.load(f).items()}
+    # our own textures (textures/make.py) are drawn as the texture they were made like
+    with open(OWN, encoding="utf-8") as f:
+        for k, v in json.load(f).items():
+            table[int(k, 16)] = dict(table[int(v["like"], 16)], n64=v["n64"], bg_files=[], uses=0)
+    return table
 
 
 if __name__ == "__main__":

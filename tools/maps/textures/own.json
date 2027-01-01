@@ -1,0 +1,5 @@
+{
+  "0FA3": {"like": "089E", "n64": [32, 16], "what": "toxic pit"},
+  "0FA4": {"like": "089E", "n64": [128, 32], "what": "jump pad"},
+  "0FA5": {"like": "089E", "n64": [64, 64], "what": "teleporter"}
+}

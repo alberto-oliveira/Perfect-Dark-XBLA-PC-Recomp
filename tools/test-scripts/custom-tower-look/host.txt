@@ -84,6 +84,26 @@ tp -620 4150 -620 45
 look 45 25
 wait 900
 shot look-crystal
+tp -1250 1250 700 0
+look 0 -35
+wait 900
+shot look-teleporter
+tp 2540 1270 -270 180
+look 180 -50
+wait 900
+shot look-jumppad
+tp 2120 1270 -420 0
+look 0 -35
+wait 900
+shot look-landing
+tp 1350 1250 0 270
+look 270 -15
+wait 900
+shot look-doorway
+tp 1550 1850 -900 215
+look 215 -60
+wait 900
+shot look-pit
 log custom-tower-look: END
 signal host-done
 wait 2000

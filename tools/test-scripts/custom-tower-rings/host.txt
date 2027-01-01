@@ -7,8 +7,8 @@
 #  bridge   Hall 2 -> the E tower, through the sliding door and over the glass
 #  rings    round ring 1 (corner to corner, pos at each corner: y 1379 = on it), and
 #           each diamond side of rings 2 and 3 from balcony to balcony (y 2579 / 3679)
-#  glass    stand on ring 1's N-w glass and shoot it out (a fall into the abyss); on
-#           the E-s steel piece shoot down (it stays)
+#  glass    stand on ring 1's W-n glass and shoot it out (a fall into the abyss); on
+#           its N stone side shoot down (it stays)
 # tp: y = 50 over the floor (glass isn't a floor for tp). Game theta: 0 = +z (north),
 # 90 = -x (west), 180 = -z (south), 270 = +x (east).
 
@@ -169,35 +169,35 @@ stick 0 32000 300
 end
 pos bridge-h2-e  # x > 2300, y 2559 (in the E tower)
 
-# ---- ring 1, corner to corner (from the N-e stone piece) ----
+# ---- ring 1, corner to corner (stone N and S, glass E and W) ----
 tp 200 1250 2120 270
 look 270 0
 wait 400
-until x > 2080 30
+until x > 2080 70
 stick 0 32000 250
 end
 pos r1-ne
 look 180 0
 wait 300
-until z < -2080 40
+until z < -2080 70
 stick 0 32000 250
 end
 pos r1-se
 look 90 0
 wait 300
-until x < -2080 40
+until x < -2080 70
 stick 0 32000 250
 end
 pos r1-sw
 look 0 0
 wait 300
-until z > 2080 40
+until z > 2080 70
 stick 0 32000 250
 end
 pos r1-nw
 look 270 0
 wait 300
-until x > 0 30
+until x > 0 70
 stick 0 32000 250
 end
 pos r1-n  # y 1379 all the way
@@ -206,28 +206,28 @@ pos r1-n  # y 1379 all the way
 tp 2350 2450 350 45
 look 45 0
 wait 400
-until z > 2250 40
+until z > 2250 70
 stick 0 32000 250
 end
 pos r2-45  # y 2559
 tp -350 2450 2350 135
 look 135 0
 wait 400
-until x < -2250 40
+until x < -2250 70
 stick 0 32000 250
 end
 pos r2-135  # y 2559
 tp -2350 2450 -350 225
 look 225 0
 wait 400
-until z < -2250 40
+until z < -2250 70
 stick 0 32000 250
 end
 pos r2-225  # y 2559
 tp 350 2450 -2350 315
 look 315 0
 wait 400
-until x > 2250 40
+until x > 2250 70
 stick 0 32000 250
 end
 pos r2-315  # y 2559
@@ -235,45 +235,45 @@ pos r2-315  # y 2559
 tp 2350 3550 350 45
 look 45 0
 wait 400
-until z > 2250 40
+until z > 2250 70
 stick 0 32000 250
 end
 pos r3-45  # y 3659
 tp -350 3550 2350 135
 look 135 0
 wait 400
-until x < -2250 40
+until x < -2250 70
 stick 0 32000 250
 end
 pos r3-135  # y 3659
 tp -2350 3550 -350 225
 look 225 0
 wait 400
-until z < -2250 40
+until z < -2250 70
 stick 0 32000 250
 end
 pos r3-225  # y 3659
 tp 350 3550 -2350 315
 look 315 0
 wait 400
-until x > 2250 40
+until x > 2250 70
 stick 0 32000 250
 end
 pos r3-315  # y 3659
 
-# ---- glass: shoot out ring 1's N-w pane from on it ----
+# ---- glass: shoot out ring 1's W-n pane from on it ----
 give 2
 wait 300
 equip 2
 wait 500
-tp 200 1250 2120 90
-look 90 0
+tp -2120 1250 300 0
+look 0 0
 wait 400
-until x < -900 30
+until z > 900 30
 stick 0 32000 250
 end
 pos on-glass
-look 90 -89
+look 0 -89
 wait 300
 track 20
 trig 0 255 80
@@ -297,7 +297,7 @@ wait 400
 wait 2500
 track off
 pos glass-after  # fell: y near 0 or respawned
-# ---- steel: ring 1's E-s piece, shot from on it ----
+# ---- stone: ring 1's N side, shot from on it ----
 wait 4000
 btn a                        # respawn (any button, once the death screen allows it)
 wait 1500
@@ -307,10 +307,10 @@ give 2
 wait 300
 equip 2
 wait 500
-tp 2120 1250 -1000 180
+tp 1000 1250 2120 180
 look 180 -89
 wait 400
-pos on-steel
+pos on-stone
 trig 0 255 80
 wait 400
 trig 0 255 80
@@ -330,6 +330,6 @@ wait 400
 trig 0 255 80
 wait 400
 wait 1000
-pos steel-after  # still on it: y 1379
+pos stone-after  # still on it: y 1379
 signal host-done
 log custom-tower-rings: host END

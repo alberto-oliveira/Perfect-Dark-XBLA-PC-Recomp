@@ -17,6 +17,7 @@ from . import notes as notes_mod
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 UNPACKED = os.environ.get("PD_UNPACK", "F:/Workspace/pd-unpack")
+OWN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "textures")    # ours: textures/make.py
 PAGES = {"/": ("index.html", "text/html"), "/viewer.js": ("viewer.js", "text/javascript"),
          "/gl.js": ("gl.js", "text/javascript"), "/notes.js": ("notes.js", "text/javascript"),
          "/style.css": ("style.css", "text/css")}
@@ -121,8 +122,8 @@ def make_handler(stage, where, port):
                     return self._json(dict(error="not found"), 404)
                 # png/ has every texture without its transparency, png-alpha/ the see-through
                 # ones with it (README.md, "The viewer", says how both are made)
-                clear = f"{UNPACKED}/png-alpha/{name}"
-                self._file(clear if os.path.exists(clear) else f"{UNPACKED}/png/{name}", "image/png")
+                places = [f"{OWN}/{name}", f"{UNPACKED}/png-alpha/{name}", f"{UNPACKED}/png/{name}"]
+                self._file(next((p for p in places if os.path.exists(p)), places[-1]), "image/png")
             else:
                 self._json(dict(error="not found"), 404)
 

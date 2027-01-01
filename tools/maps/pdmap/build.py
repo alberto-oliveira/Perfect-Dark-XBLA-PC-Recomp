@@ -437,17 +437,18 @@ def build(m, report=None, mats=None, paths=True):
             n64w, n64h = (mats[f.tex]["n64"] if f.tex in mats else (32, 32)) or (32, 32)
             (ua, us), (va, vs) = uv_axes(f.normal)
             textures_used.add(f.tex)
+            glows = f.tex in m.glow                       # it shines: no light falls on it
             if baked and m.even_light:
                 # 1024 texels fit; up to two repeats of the texture go to the shift below
                 scale = max(math.hypot(*a[:3]) for a in f.texmap) if f.texmap else m.density * max(abs(us), abs(vs)) * 2
-                cut = lit_pieces(f.pts, r.cell or m.cell, lambda p: baked[(r.index, tuple(p), tuple(f.normal))], 860 / scale,
+                cut = lit_pieces(f.pts, r.cell or m.cell, lambda p: (255, 255, 255) if glows else baked[(r.index, tuple(p), tuple(f.normal))], 860 / scale,
                                  EVEN * 3 if f.detail else EVEN)          # (trims are small)
             else:
                 cut = pieces(f, r.cell or m.cell)
             for poly in cut:
                 vs_ = []
                 for p in poly:
-                    col = baked[(r.index, tuple(p), tuple(f.normal))] if baked else light_vertex(r, near, p, f.normal)
+                    col = (255, 255, 255) if glows else baked[(r.index, tuple(p), tuple(f.normal))] if baked else light_vertex(r, near, p, f.normal)
                     raw_cols[col] += 1
                     if f.texmap:  # placed in an editor: texels = the point along each axis + an offset
                         s, t = (32 * (p[0] * a[0] + p[1] * a[1] + p[2] * a[2] + a[3]) for a in f.texmap)
@@ -790,6 +791,7 @@ def build(m, report=None, mats=None, paths=True):
         fixed.append((Pad(pos=(int(x), int(y) + 50, int(z))), [], True, [base + 1]))
         fixed.append((Pad(pos=(int(tx), int(ty) + 50, int(tz))), [], True, []))
 
+    exclude += m.keep_off
     from . import waypoints
     # No waypoints on a glazed window's sill (the floor of its tunnel through the
     # wall): the bots would walk into the glass to reach them.

@@ -27,6 +27,7 @@ from .pads import Pad, Waypoint, Waygroup
 SPACING = 200
 MARGIN = 70        # keep points this far inside a floor face
 LINK = 330         # longest link
+LONG_LINK = 500    # ... and between two areas that would stay apart otherwise (.map files)
 GROUP_SIZE = 10
 PAD_HEIGHT = 63    # vanilla pads sit this far above the floor
 STEP_UP = 45       # the most a point may rise over the floor between it and the next
@@ -449,6 +450,26 @@ def add_waypoints(m, faces, pads, report, fixed=(), exclude=(), blockers=()):
                     blocked.add((i, j))  # a step down from j to i: no way up
                 if not back:
                     blocked.add((j, i))
+
+    # Points may fall just too far apart where a floor ends at a room's edge or narrows: areas
+    # with no link between them get the shortest longer one that can be walked both ways.
+    if getattr(m, "whole_floors", False):
+        area = list(range(len(points)))              # union-find: each point's way to its area
+
+        def area_of(i):
+            while area[i] != i:
+                area[i] = i = area[area[i]]
+            return i
+        for i in links:
+            for j in links[i]:
+                area[area_of(i)] = area_of(j)
+        far = sorted((math.dist(p[:3], q[:3]), i, j) for i, p in enumerate(points) for j, q in enumerate(points[:i])
+                     if abs(p[0] - q[0]) < LONG_LINK and abs(p[2] - q[2]) < LONG_LINK and area_of(i) != area_of(j))
+        for d, i, j in far:
+            if LINK < d <= LONG_LINK and area_of(i) != area_of(j) and walkable(points[i], points[j]) == (True, True):
+                links[i].add(j)
+                links[j].add(i)
+                area[area_of(i)] = area_of(j)
 
     def one_way(u, v):
         return (u, v) in blocked or (v, u) in blocked

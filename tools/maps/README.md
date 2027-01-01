@@ -13,7 +13,7 @@ The custom maps mod (`docs/plans/custom-maps.md`). The file formats and design m
 | `to_map.py <map>` | Turns a map script into its first `.map`, once. |
 | `checks.py`, `texrules.py` | What `export.py` and the viewer check by themselves (flicker, holes, backs of walls, texture sizes, a room moved by accident); how large and where Rare used each texture (`data/texrules.json`). |
 | `export.py <.map or map script> [out]` | Builds a map into a custom map folder (`game/DataFiles/custom_maps/<name>`: bg, tiles, pads, setup, map.txt, preview.png, report.txt). |
-| `maps/` | The maps: `tower.map` is the Tower (`tower.py` was its script and isn't run any more; `tower_dress.py` and `tower_round1.py` are how it got its look by code). The map scripts: `atrium.py` and `spires.py` (the finished maps), `range.py` (the Sniper Range, the sniper's test map) and `hello.py` (the smallest example). Only the Atrium and Spires are installed in `game/DataFiles/custom_maps`; the Sniper Range and the Tower are parked in `game/DataFiles/custom_maps_off` (move a folder back to load it). Maps load in folder order after the Solo Missions, so test scenarios find a map's Arena row with `choosestage 825DDF58 <stage>` rather than a row number. The pilot, Proving Grounds, which uses every mechanic (lift, laser gate, pit, jump pad, gravity zone), is kept in `tools/debug-bank/custom-maps-dev-scenarios/pilot.py`. |
+| `maps/` | The maps: `tower.map` is the Tower (`tower.py` was its script and isn't run any more; `tower_dress.py`, `tower_round1.py` and `tower_round2.py` are how it got its look by code). The map scripts: `atrium.py` and `spires.py` (the finished maps), `range.py` (the Sniper Range, the sniper's test map) and `hello.py` (the smallest example). Only the Atrium and Spires are installed in `game/DataFiles/custom_maps`; the Sniper Range and the Tower are parked in `game/DataFiles/custom_maps_off` (move a folder back to load it). Maps load in folder order after the Solo Missions, so test scenarios find a map's Arena row with `choosestage 825DDF58 <stage>` rather than a row number. The pilot, Proving Grounds, which uses every mechanic (lift, laser gate, pit, jump pad, gravity zone), is kept in `tools/debug-bank/custom-maps-dev-scenarios/pilot.py`. |
 | `from_obj.py <mockup.obj>` | A starter map script from a Blender mockup exported as OBJ (`BLENDER.md`: how to model, name and export it; `examples/mockup.obj`). |
 | `copy_arena.py`, `texture_sheet.py` | A vanilla arena as a custom map (loader tests); contact sheets of the textures vanilla rooms use. |
 
@@ -67,6 +67,8 @@ What made our maps look wallpapered: pictures at sizes Rare never used, cut off 
 - Boxes alone look like boxes: cut corners, sloped cornices, brackets and mouldings. `maps/tower_round1.py` has functions for them (`hull`, `moulding`, `cut_plane`, `railing`).
 - Rails and posts are `pd_detail`. A piece thinner than 30 cm there casts no shadow. Rare hung some panels upside down (`02EA`, `02EF`).
 - A room has 64 light colours at most; the exporter picks the best 64.
+
+**Textures of our own:** `textures/make.py` draws them and packs them for the game (to `game/DataFiles/override`, which everybody in a match needs); `textures/own.json` lists them. The game takes no new textures, so each one replaces one that no match draws: check with `tools/models/slot_users.py`, and look for "new header" in the game's log. The map's `pd_glow` lists textures drawn at full brightness whatever the light, such as the Tower's pit and pads.
 
 ## Writing a map as a script (`pdmap/geom.py`)
 

@@ -9,6 +9,7 @@ The details stay in the linked docs; this file only says what is left. Claude do
 ## 1. In progress
 
 - [ ] **Map workflow** (branch `map-workflow`, `docs/plans/map-workflow.md`): the browser viewer with notes, TrenchBroom maps and texture fitting are done, with the Tower as the first map. Left: the user's reviews of the Tower (viewer, then TrenchBroom), `tower-handson`, cleanup, PR
+- [ ] **Tower, simulants:** one that was punched dizzy can stay put for a minute after it wears off (Hall 3, by the elevator; seen twice in five matches), and they get caught fighting in the 80 cm gap behind Hall 1's stairs. Also measure the frame rate again with nothing else open (`custom-tower-weight`)
 - [ ] The next weapons from the research: Hanging Volley + Echo Gun, Blackout. Findings: `docs/research/next-weapons.md`. The in-game checks all pass (section 8; their code is in `tools/debug-bank/weapon-probes/`). Left: the designs, with the user
 
 ## 2. Bugs

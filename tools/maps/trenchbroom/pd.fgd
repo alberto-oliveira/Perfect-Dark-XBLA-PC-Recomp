@@ -6,6 +6,7 @@
     pd_name(string) : "Name in the menu"
     pd_sky(string) : "Sky, as a map script names it (empty: none)"
     pd_cell(integer) : "Size of the pieces the light is worked out on (cm)" : 240
+    pd_glow(string) : "Textures that shine by themselves, by number: 06E2 0FA4"
 ]
 
 // ---- pieces ----

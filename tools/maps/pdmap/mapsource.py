@@ -54,6 +54,7 @@ class MapFromFile(Map):
         if self.sky and self.sky not in SKIES:
             raise ValueError(f"pd_sky \"{self.sky}\": use one of {', '.join(SKIES)}")
         self.problems, self.notes = [], []
+        self.glow = {int(t, 16) for t in (w.get("pd_glow") or "").split()}     # textures drawn at full brightness
         self.even_light = True                             # pdmap/build.py lit_pieces
         self.whole_floors = True                           # pdmap/waypoints.py _floor_samples
         self._mats = materials.load()
@@ -405,6 +406,14 @@ class MapFromFile(Map):
         tex = next((self._number(d.tex) for d in s.sides if self._number(d.tex) is not None), 0xE3)
         self._ladders.append((room, dict(lo=tuple(lo), hi=tuple(hi), tex=tex, axis=axis, sign=sign)))
         bots = e.get("bots", "1")
+        if bots != "1":
+            # No path points where the ladder is climbed: a bot that only crosses the room would
+            # brush it, go up without meaning to and hang in the hatch.
+            a, b = list(lo), list(hi)
+            a[axis], b[axis] = sorted((lo[axis], lo[axis] + sign * 140))
+            a[2 - axis] -= 50
+            b[2 - axis] += 50
+            self.keep_off.append((a[0], a[2], b[0], b[2], lo[1] - 30, lo[1] + 30))
         if bots == "0":
             return
         step = to_game(numbers(e.get("top"))) if e.get("top") else None

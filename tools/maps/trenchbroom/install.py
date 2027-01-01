@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.dirname(HERE))
 from pdmap import materials  # noqa: E402
 from pdmap.build import C0_S_SHIFT, C0_T_SHIFT, C0_MIRROR  # noqa: E402
 
-PNG = [r"F:\Workspace\pd-unpack\png-alpha", r"F:\Workspace\pd-unpack\png"]     # see-through ones first
+PNG = [os.path.join(os.path.dirname(HERE), "textures"), r"F:\Workspace\pd-unpack\png-alpha", r"F:\Workspace\pd-unpack\png"]     # ours, then the see-through ones
 OUT = os.path.join(os.environ["APPDATA"], "TrenchBroom", "games", "PerfectDark")
 SIZES = os.path.join(os.path.dirname(HERE), "data", "texsizes.json")
 

@@ -400,6 +400,8 @@ class Map:
         self.placed = []
         self.density = density # texels per unit
         self.cell = cell       # max face piece size for lighting
+        self.keep_off = []    # (x0, z0, x1, z1, y0, y1): places without waypoints for the bots
+        self.glow = set()      # textures that shine by themselves: no light falls on them
         self.even_light = False  # True: cut only where the light changes (pdmap/build.py lit_pieces)
         self.objects = []      # engine mechanics: (kind, dict) for build.py / objects.py
         self.lifts = []
