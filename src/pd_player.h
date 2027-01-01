@@ -139,7 +139,7 @@ inline void AnglesTowards(const Vec& from, const Vec& to, float* theta, float* v
   *verta = float(std::atan2(dy, std::sqrt(dx * dx + dz * dz)) * kDeg);
 }
 
-// One line describing player n: position, first room, view, weapon, knockback.
+// One line describing player n: position, first room, view, weapon, knockback, health, shield.
 inline std::string Describe(const uint8_t* base, int n) {
   const uint32_t player = Player(base, n);
   const uint32_t prop = PropOf(base, player);
@@ -148,10 +148,12 @@ inline std::string Describe(const uint8_t* base, int n) {
   const Vec push = LoadVec(base, player + kShotSpeed);
   char text[256];
   std::snprintf(text, sizeof(text),
-                "player %d at %.1f %.1f %.1f room %d theta %.1f weapon %d push %.3f %.3f boost %u/%d", n, pos.x,
+                "player %d at %.1f %.1f %.1f room %d theta %.1f weapon %d push %.3f %.3f boost %u/%d health %.2f shield %.1f",
+                n, pos.x,
                 pos.y, pos.z, LoadS16(base, prop + kPropRooms), LoadF32(base, player + kTheta),
                 int(int8_t(base[player + kWeapon])), push.x, push.z, base[player + kBoostOn],
-                int(LoadU32(base, player + kBoostTime)));
+                int(LoadU32(base, player + kBoostTime)), LoadF32(base, player + 228),  // +228 = bondhealth (1 = full)
+                LoadF32(base, LoadU32(base, prop + 4) + 0x180));  // the prop's chr: +0x180 = its shield (8 = full)
   return text;
 }
 

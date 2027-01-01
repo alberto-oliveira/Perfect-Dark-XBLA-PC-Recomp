@@ -1,0 +1,23 @@
+# Scenario "shred-floor" (the Shredder on the floor, its third-person model): 2 copies, no simulants,
+# -ExtraArgs pd_file_override. Runs after lobby-host.txt, Felicity's corridor. The client shoots the host
+# dead and takes pictures of the gun that is left.
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 4000
+pos spawned
+tp -180 -700 165 0
+wait 200
+pos moved
+cvar pd_shred_split_damage 20   # (a Scatter's direct hit)
+give 0x52
+equip 0x52
+signal inmatch
+waitsignal hit1 1 60
+pos hit1
+waitsignal hit2 1 60
+pos hit2
+waitsignal done 1 90
+log shred-floor: END

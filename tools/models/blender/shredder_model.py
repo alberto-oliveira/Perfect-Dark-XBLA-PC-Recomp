@@ -2,15 +2,17 @@
 #
 #   blender --background --factory-startup --python shredder_model.py -- <out dir> [--quick] [--no-render]
 #
-# The design: Turok 2's Shredder as a Perfect Dark gun. A dark barrel runs through a big framed
-# housing with olive panels, a red marking and a recessed slot; a row of energy cells hangs
-# below it. Behind it: a ribbed olive pump, an open receiver, a small rear block, a slanted grip.
+# The design: Turok 2's Shredder as a Perfect Dark gun. At the front a bulky framed housing with olive
+# panels, vents, a red marking and a recessed slot, and a short thick muzzle. Under it the pump: a row of
+# ribbed dark cells, which the left hand holds. Behind it a bare dark barrel and the big round drum with
+# its ten chambers; a dark bar runs over the drum to the small rear block with the slanted grip.
 #
 # How it is made (the same way as Gemini, whose helpers it uses):
 #   1. The gun is a list of PIECES (prisms, tubes, plates) in the game's gun coordinates:
 #      x = left, y = up, z = forward, in XBLA mesh units. The Shotgun's skeleton animates it, so
-#      the grip, the trigger and the pump sit where the Shotgun's are (joint 34 = the pump and
-#      the bolt, 38 = the shell in the left hand).
+#      the grip and the trigger sit where the Shotgun's are. Joint 34 = the pump, 38 = the shell in
+#      the left hand, 35 = the drum, 36 = the front (barrel, housing, top bar), which a shot throws
+#      back: our code moves those two (src/main.cpp ShredPoseGun), and holds the left hand lower.
 #   2. LOW: the pieces as they are, the game's version. HIGH: the same pieces with rounded edges,
 #      plus details that exist only as paint in the game: screws, gaps, vents, the marking.
 #   3. Four procedural materials (olive paint, gunmetal, steel, rubber). The paint chips where
@@ -179,14 +181,20 @@ def lettering(text, u, v, height):
 
 # ---- The gun -----------------------------------------------------------------------------------------
 
-# The housing's outline, seen from the front: flat top, wide slopes (the marking's place), upright
-# sides (the slot's), a narrower bottom that the cells hang under.
-HOUSING = [(1.2, 17.5), (3.9, 14.7), (3.9, 11.2), (2.8, 9.9), (-2.8, 9.9), (-3.9, 11.2), (-3.9, 14.7), (-1.2, 17.5)]
-PUMP = [(1.1, 15.7), (2.35, 14.6), (2.35, 12.2), (1.6, 10.6), (1.5, 8.4), (0.8, 7.7),
-        (-0.8, 7.7), (-1.5, 8.4), (-1.6, 10.6), (-2.35, 12.2), (-2.35, 14.6), (-1.1, 15.7)]
-RECEIVER = [(1.1, 15.9), (2.1, 14.8), (2.1, 10.6), (1.4, 9.5), (-1.4, 9.5), (-2.1, 10.6), (-2.1, 14.8), (-1.1, 15.9)]
+# Outlines seen from the front, left side first, from the top down. The housing: a flat top, a slope
+# with the vents, a steeper one with the marking, an upright side with the slot.
+HOUSING = [(1.5, 18.4), (4.0, 17.3), (5.5, 14.4), (5.5, 11.2), (4.0, 9.6), (-4.0, 9.6), (-5.5, 11.2), (-5.5, 14.4), (-4.0, 17.3), (-1.5, 18.4)]
+# The pump: as wide as the Shotgun's where the hand closes round it, but 3 lower (pd_shredder.h kArmDown).
+PUMP = [(1.9, 10.2), (2.5, 9.4), (2.4, 8.6), (1.6, 7.6), (1.5, 5.5), (0.8, 4.8), (-0.8, 4.8), (-1.5, 5.5), (-1.6, 7.6), (-2.4, 8.6), (-2.5, 9.4), (-1.9, 10.2)]
+PUMP_MID = (0.0, 8.0)
+BREECH = [(1.1, 15.3), (2.2, 14.2), (2.2, 10.4), (1.4, 9.5), (-1.4, 9.5), (-2.2, 10.4), (-2.2, 14.2), (-1.1, 15.3)]
 REAR = [(1.3, 16.7), (2.45, 15.55), (2.45, 12.2), (1.7, 11.3), (-1.7, 11.3), (-2.45, 12.2), (-2.45, 15.55), (-1.3, 16.7)]
-FRONT_END = 26.6
+HOUSING_BACK, PANEL_BACK, PANEL_FRONT, FRONT_END = 3.6, 6.6, 23.3, 26.6
+
+# The drum turns one chamber a shell, so its ten sides must look alike wherever they stand: the game's
+# version is ONE slice, baked as the side that faces up and left, and repeated ten times (gun_kit.py `repeat`).
+CHAMBERS, DRUM_Y, DRUM_R, SLICE = 10, 12.0, 5.9, 54   # its axis's height = pd_shredder.h kDrumAxis
+DRUM_BACK, DRUM_FRONT = -15.6, -3.4
 
 
 def slope(outline, i, z, side):  # the face between two outline points, to draw on; u runs so that text reads
@@ -195,90 +203,165 @@ def slope(outline, i, z, side):  # the face between two outline points, to draw 
     return Face((-x1, y1, z), (0, 0, 1), (x1 - x0, y0 - y1, 0))
 
 
+def facets(outline, steps, **k):
+    """A `shell` whose sides stay flat, however small the angle between them."""
+    o = shell(outline, steps, **k)
+    o.data.set_sharp_from_angle(angle=math.radians(16))
+    return o
+
+
+def drum_ring(steps):
+    """A ten-sided body round the drum's axis, one flat side up: steps = [(z, radius to a corner), ...]."""
+    angles = [2 * math.pi * i / CHAMBERS for i in range(CHAMBERS)]
+    o = rings([[(r * math.cos(a), DRUM_Y + r * math.sin(a), z) for a in angles] for z, r in steps], closed=False)
+    o.data.set_sharp_from_angle(angle=math.radians(16))
+    return o
+
+
+def one_slice(obj):
+    """Only the side of a drum_ring that faces up and left."""
+    import bmesh
+    b = bmesh.new()
+    b.from_mesh(obj.data)
+    def away(f):
+        c = f.calc_center_median()  # Blender's axes: x left, z up
+        return abs((math.degrees(math.atan2(c.z - DRUM_Y, c.x)) - SLICE + 180) % 360 - 180) > 10
+    bmesh.ops.delete(b, geom=[f for f in b.faces if away(f)], context='FACES')
+    b.to_mesh(obj.data)
+    b.free()
+    return obj
+
+
+def build_drum(g):
+    def add(part, material, steps, bevel): g.add(part, material, drum_ring(steps) if g.high else one_slice(drum_ring(steps)), bevel)
+    k = math.cos(math.pi / CHAMBERS)        # from a corner's radius to a side's
+    back, front, r = DRUM_BACK, DRUM_FRONT, DRUM_R
+    add('drum', 'steel', [(back + 0.35, r * 0.80), (back, r * 0.83), (back, r * 0.92), (back + 0.6, r), (back + 1.7, r), (back + 1.7, r * 0.95)], 0.10)
+    add('drum', 'metal', [(back + 1.7, r * 0.945), (front - 1.5, r * 0.945)], 0.05)
+    add('drum', 'steel', [(front - 1.5, r * 0.95), (front - 1.5, r), (front - 0.6, r), (front, r * 0.92), (front, r * 0.83), (front - 0.35, r * 0.80)], 0.10)
+    add('drum_face', 'metal', [(back + 0.35, r * 0.80), (back + 0.35, 1.3)], 0)
+    add('drum_front', 'metal', [(front - 0.35, 1.0), (front - 0.35, r * 0.80)], 0)   # (the barrel covers its middle)
+    if not g.high: return
+    a0, a1 = back + 1.7, front - 1.5
+    long, half = a1 - a0, r * 0.945 * math.sin(math.pi / CHAMBERS)
+    mid = long / 2
+    for i in range(CHAMBERS):
+        a = math.radians(90 + 36 * i)
+        c, s = math.cos(a), math.sin(a)
+        out = r * 0.945 * k
+        side = Face((c * out, DRUM_Y + s * out, a1), (0, 0, -1), (-s, c, 0))   # u: 0 to `long`, backwards; v: about the middle
+        # Two olive plates in a dark frame, and a bright band between them with the chamber's light.
+        for u0, u1 in ((0.30, mid - 0.75), (mid + 0.75, long - 0.30)):
+            w, cut = half - 0.30, 0.35
+            plate = [(u0 + cut, -w), (u1 - cut, -w), (u1, -w + cut), (u1, w - cut), (u1 - cut, w), (u0 + cut, w), (u0, w - cut), (u0, -w + cut)]
+            g.detail('drum', 'olive', side.raised, [plate], 0.16)
+            seat = Face(side.point(0, 0, 0.16), side.u, side.v)
+            g.detail('drum', 'gap', seat.shapes, [rect(u0 + 0.75, u1 - 0.75, v - 0.07, v + 0.07) for v in (-0.62, 0.62)], 0.012)
+        g.detail('drum', 'steel', side.raised, [rect(mid - 0.52, mid + 0.52, -half + 0.05, half - 0.05)], 0.22)
+        band = Face(side.point(0, 0, 0.22), side.u, side.v)
+        g.detail('drum', 'gap', band.shapes, [rect(mid - 0.27, mid + 0.27, -0.95, 0.95)], 0.012)
+        g.detail('drum', 'glow', band.shapes, [rect(mid - 0.13, mid + 0.13, -0.80, 0.80)], 0.022)
+        g.detail('drum_front', 'gap', Face((0, DRUM_Y, front - 0.35), (s, -c, 0), (c, s, 0)).shapes, [rect(-0.95, 0.95, 3.9, 4.02), rect(-0.85, 0.85, 3.5, 3.6)], 0.015)
+        # The back, which faces the player: a framed port for each chamber, and a ring of screws further in.
+        face = Face((0, DRUM_Y, back + 0.35), (-s, c, 0), (c, s, 0))           # u: across the port, v: out from the axis
+        face.n = Vector((0, 0, -1))
+        g.detail('drum_face', 'steel', face.raised, [[(-0.95, 3.0), (0.95, 3.0), (1.12, 3.25), (1.12, 4.15), (0.95, 4.35), (-0.95, 4.35), (-1.12, 4.15), (-1.12, 3.25)]], 0.16)
+        port = Face(face.point(0, 0, 0.16), face.u, face.v)
+        port.n = Vector((0, 0, -1))
+        g.detail('drum_face', 'gap', port.shapes, [rect(-0.80, 0.80, 3.28, 4.07)], 0.012)
+        g.detail('drum_face', 'olive', port.shapes, [rect(-0.66, 0.66, 3.40, 3.95)], 0.02)
+        g.detail('drum_face', 'gap', face.shapes, [rect(-0.95, 0.95, 2.66, 2.78), rect(-0.80, 0.80, 2.30, 2.40)], 0.015)
+
+
 def build(high):
     g = Gun(high)
     r = lambda h, l: h if high else l
     random.seed(52)
 
-    # The barrel: seen between the parts, and its end with a collar and a bore.
-    g.add('barrel', 'metal', tube([(-18.5, 1.45), (12.5, 1.45)], r(48, 12), closed=False), 0)
-    g.add('barrel', 'metal', tube([(26.0, 1.75), (28.6, 1.75), (28.8, 2.1), (30.4, 2.1), (30.8, 1.8), (30.8, 1.25), (28.9, 1.15)],
-                                  r(48, 12)), 0.06)
-    g.detail('barrel', 'glow', tube, [(28.95, 1.12), (28.96, 0.1)], 24)
-    for z in (-6.6, -4.6):
-        g.detail('barrel', 'steel', tube, [(z - 0.25, 1.46), (z - 0.2, 1.52), (z + 0.2, 1.52), (z + 0.25, 1.46)], 48)
-    g.add('barrel', 'steel', tube([(-8, 0.85), (12.5, 0.85)], r(32, 8), y=10.1, closed=False), 0)
+    # The barrel: thick and dark between the drum and the housing, then the muzzle: a heavy collar with a bore.
+    g.add('barrel', 'metal', tube([(-3.7, 2.55), (5.6, 2.55)], r(64, 14), closed=False), 0)
+    g.add('barrel', 'steel', tube([(1.0, 2.55), (1.1, 2.75), (2.2, 2.75), (2.3, 2.55)], r(64, 14), closed=False), 0.04)
+    g.detail('barrel', 'gap', tube, [(0.55, 2.565), (0.75, 2.565)], 64, 0.0, AXIS, False)
+    g.add('barrel', 'metal', tube([(26.0, 2.05), (27.3, 2.05), (27.5, 2.55), (30.1, 2.55), (30.8, 2.15), (30.8, 1.45), (28.7, 1.3)], r(48, 12)), 0.06)
+    for z in (28.1, 29.1): g.detail('barrel', 'gap', tube, [(z, 2.57), (z + 0.25, 2.57)], 48, 0.0, AXIS, False)
+    g.detail('barrel', 'glow', tube, [(28.75, 1.27), (28.76, 0.1)], 24)
 
-    # The housing: two bright frames, the olive body between them set a little deeper.
-    g.add('housing', 'steel', shell(HOUSING, [(11.4, 0.80), (12.2, 1.0), (13.9, 1.0), (13.9, 0.93)]), 0.16)
-    g.add('housing', 'olive', shell(HOUSING, [(13.8, 0.945), (24.3, 0.945)], closed=False), 0.08)
-    g.add('housing', 'steel', shell(HOUSING, [(24.2, 0.93), (24.2, 1.0), (25.7, 1.0), (FRONT_END, 0.78)]), 0.16)
+    # The housing: two heavy bright frames, the olive body between them set a little deeper. Its back is a
+    # dark hollow that the barrel comes out of.
+    g.add('housing', 'steel', facets(HOUSING, [(HOUSING_BACK + 2.2, 0.62), (HOUSING_BACK, 0.80), (HOUSING_BACK, 0.90), (HOUSING_BACK + 0.9, 1.04), (PANEL_BACK, 1.04), (PANEL_BACK, 0.93)]), 0.18)
+    g.detail('housing', 'metal', shell, HOUSING, [(HOUSING_BACK + 2.12, 0.64), (HOUSING_BACK + 0.15, 0.80)], (0.0, AXIS), False)
+    g.add('housing', 'olive', facets(HOUSING, [(PANEL_BACK - 0.1, 0.945), (PANEL_FRONT + 0.1, 0.945)], closed=False), 0.08)
+    g.add('housing', 'steel', facets(HOUSING, [(PANEL_FRONT, 0.93), (PANEL_FRONT, 1.04), (PANEL_FRONT + 2.1, 1.04), (FRONT_END, 0.78)]), 0.18)
     inner = [(x * 0.945, AXIS + (y - AXIS) * 0.945) for x, y in HOUSING]
+    outer = [(x * 1.04, AXIS + (y - AXIS) * 1.04) for x, y in HOUSING]
+    long = PANEL_FRONT - PANEL_BACK          # 16.7
     for side in (1, -1):
-        top, wall = slope(inner, 0, 24.2 if side > 0 else 13.9, side), slope(inner, 1, 24.2 if side > 0 else 13.9, side)
-        # u: 0 to 10.3 along the panel, v: 0 to 3.75 up the slope, 0 to 3.3 up the wall
-        g.detail('housing', 'gap', top.shapes, top.frame(0.35, 9.95, 0.3, 3.45, 0.09))
-        g.detail('housing', 'red', top.shapes, lettering('S-52', 1.15, 1.1, 1.65), 0.022)
-        g.detail('housing', 'red', top.shapes, [[(7.15 + k * 0.6, 1.1), (7.45 + k * 0.6, 1.1), (7.9 + k * 0.6, 2.75), (7.6 + k * 0.6, 2.75)]
+        start = PANEL_FRONT if side > 0 else PANEL_BACK
+        vents, top, wall = (slope(inner, i, start, side) for i in range(3))
+        # u: 0 to 16.7 along the panels; v: 0 to 2.4 up the vents' slope, 2.9 up the marking's, 3.0 up the wall
+        g.detail('housing', 'metal', vents.raised, [rect(1.9, 14.8, 0.28, 2.12)], 0.10)
+        seat = Face(vents.point(0, 0, 0.10), vents.u, vents.v)
+        g.detail('housing', 'void', seat.shapes, [rect(2.3 + k * 2.05, 3.85 + k * 2.05, 0.50, 1.90) for k in range(6)], 0.012)
+        g.detail('housing', 'steel', seat.raised, [rect(3.92 + k * 2.05, 4.20 + k * 2.05, 0.42, 1.98) for k in range(5)], 0.14)
+        g.detail('housing', 'gap', top.shapes, top.frame(0.4, long - 0.4, 0.18, 2.74, 0.09))
+        g.detail('housing', 'red', top.shapes, lettering('S-52', 2.6, 0.52, 1.85), 0.022)
+        g.detail('housing', 'red', top.shapes, [[(9.6 + k * 0.85, 0.52), (10.02 + k * 0.85, 0.52), (10.55 + k * 0.85, 2.37), (10.13 + k * 0.85, 2.37)]
                                                for k in range(3)], 0.022)
-        screws(g, 'housing', top, [(0.75, 0.7), (0.75, 3.05), (9.55, 0.7), (9.55, 3.05)])
+        screws(g, 'housing', top, [(1.0, 0.62), (1.0, 2.30), (long - 1.0, 0.62), (long - 1.0, 2.30)], 0.2)
         # the recessed slot: a steel rim round a dark hollow with the shot's blue at its bottom
-        g.detail('housing', 'steel', wall.raised, wall.frame(1.3, 9.0, 0.65, 2.65, 0.24), 0.14)
-        g.detail('housing', 'gap', wall.shapes, [rect(1.5, 8.8, 0.85, 2.45)], 0.03)
-        g.detail('housing', 'glow', wall.shapes, [rect(1.9 + k * 1.15, 2.65 + k * 1.15, 1.02, 1.32) for k in range(6)], 0.045)
-        g.detail('housing', 'metal', wall.raised, [rect(1.75 + k * 1.15, 1.9 + k * 1.15, 0.9, 2.4) for k in range(7)], 0.11)
-        screws(g, 'housing', wall, [(0.65, 1.65), (9.65, 1.65)])
-        for z0, z1 in ((12.35, 13.75), (24.35, 25.6)):  # the frames' own screws and gaps
-            f = slope(HOUSING, 0, z1 if side > 0 else z0, side)
-            screws(g, 'housing', f, [((z1 - z0) / 2, 0.6), ((z1 - z0) / 2, 3.4)], 0.2)
-            f = slope(HOUSING, 1, z1 if side > 0 else z0, side)
-            screws(g, 'housing', f, [((z1 - z0) / 2, 1.75)], 0.2)
-            g.detail('housing', 'gap', f.shapes, [rect(0.1, z1 - z0 - 0.1, 0.55, 0.65), rect(0.1, z1 - z0 - 0.1, 2.85, 2.95)])
-    # The rail on top, with its teeth and a front sight.
-    g.add('rail', 'metal', slab([(12.3, 17.3), (12.7, 18.05), (25.0, 18.05), (25.6, 17.3)], 0.72), 0.06)
-    rail = Face((0.72, 18.05, 24.9), (0, 0, -1), (-1, 0, 0))
-    g.detail('rail', 'gap', rail.shapes, [rect(0.5 + k * 0.75, 0.8 + k * 0.75, 0.05, 1.39) for k in range(15)])
-    g.add('rail', 'steel', slab([(23.6, 18.0), (24.4, 19.0), (24.7, 19.0), (24.8, 18.0)], 0.16), 0.03)
+        g.detail('housing', 'steel', wall.raised, wall.frame(2.0, 14.7, 0.45, 2.55, 0.26), 0.16)
+        g.detail('housing', 'gap', wall.shapes, [rect(2.2, 14.5, 0.65, 2.35)], 0.03)
+        g.detail('housing', 'glow', wall.shapes, [rect(2.75 + k * 1.45, 3.75 + k * 1.45, 0.86, 1.18) for k in range(8)], 0.045)
+        g.detail('housing', 'metal', wall.raised, [rect(2.48 + k * 1.45, 2.66 + k * 1.45, 0.72, 2.28) for k in range(9)], 0.12)
+        screws(g, 'housing', wall, [(1.0, 1.5), (long - 1.0, 1.5)], 0.2)
+        for z0, z1 in ((HOUSING_BACK + 0.9, PANEL_BACK), (PANEL_FRONT, PANEL_FRONT + 2.1)):  # the frames' own screws and gaps
+            at, w = z1 if side > 0 else z0, z1 - z0
+            f = slope(outer, 1, at, side)
+            screws(g, 'housing', f, [(w / 2, 0.55), (w / 2, 2.65)], 0.22)
+            f = slope(outer, 2, at, side)
+            screws(g, 'housing', f, [(w / 2, 1.66)], 0.22)
+            g.detail('housing', 'gap', f.shapes, [rect(0.1, w - 0.1, 0.48, 0.58), rect(0.1, w - 0.1, 2.75, 2.85)])
 
-    # The cells: a ribbed canister at each side, under the housing, with the blue between its ribs.
-    for x in (1.85, -1.85):
-        steps, z = [(12.6, 0.9), (13.0, 1.35)], 13.0
-        for k in range(4):
-            steps += [(z + 0.35, 1.72), (z + 2.0, 1.72), (z + 2.35, 1.30)]
-            z += 2.9
-            if k < 3: steps.append((z, 1.30))
-        steps.append((25.2, 0.85))
-        g.add('cells', 'metal', tube(steps, r(40, 8), x=x, y=9.0), 0.08)
-        for k in range(3):
-            g.detail('cells', 'glow', tube, [(13.0 + 2.9 * k + 2.52, 1.33), (13.0 + 2.9 * k + 2.72, 1.33)], 40, x, 9.0, False)
-
-    # The pump: olive, with ribs, narrower below where the hand holds it. It moves (joint 34).
-    steps, z = [(-1.6, 0.86), (-1.2, 0.97)], -1.2
-    for k in range(5):
-        steps += [(z + 0.5, 0.97), (z + 0.75, 1.06), (z + 1.75, 1.06), (z + 2.0, 0.97)]
-        z += 2.0
-    steps += [(z + 0.9, 0.97), (10.4, 0.86)]
-    g.add('pump', 'olive', shell(PUMP, steps, (0.0, 12.2)), 0.07)
-    for k in range(6):  # the grooves between the ribs are nearly black
-        g.detail('pump', 'gap', shell, PUMP, [(-1.2 + 2.0 * k - 0.12, 0.978), (-1.2 + 2.0 * k + 0.5, 0.978)], (0.0, 12.2), False)
-    for z0, k in ((-1.62, 1.0), (9.55, 1.0)):  # steel ends
-        g.detail('pump', 'steel', shell, PUMP, [(z0, 0.88), (z0 + 0.1, k), (z0 + 0.7, k), (z0 + 0.8, 0.9)], (0.0, 12.2))
-    # The bolt, moving with the pump over the receiver.
-    g.add('bolt', 'steel', shell([(1.0, 16.35), (2.35, 15.0), (2.35, 13.4), (0.2, 13.4), (0.2, 16.35)], [(-14.4, 1.0), (-9.0, 1.0)], (1.3, 14.5)), 0.07)
-    g.add('bolt', 'metal', tube([(-13.2, 0.34), (-12.2, 0.34)], r(16, 6), x=2.75, y=14.2), 0.05)
-    bolt = slope([(1.0, 16.35), (2.35, 15.0)], 0, -9.0, 1)
-    g.detail('bolt', 'gap', bolt.shapes, [rect(3.4 + k * 0.42, 3.55 + k * 0.42, 0.15, 1.75) for k in range(4)])
-
-    # The receiver, with the bolt's track, and an olive cover low on its sides.
-    g.add('receiver', 'metal', shell(RECEIVER, [(-19.5, 1.0), (-8.2, 1.0), (-7.6, 0.88)], (0.0, 12.6)), 0.10)
-    track = slope(RECEIVER, 0, -8.4, 1)
-    g.detail('receiver', 'gap', track.shapes, [rect(0.2, 9.0, 0.15, 1.45)])
+    # The bar on top: from the front sight over the housing and the drum to the rear block, where it slides
+    # in a bracket when the front is thrown back. Bright ribs at its ends, smooth in the middle.
+    low_y, high_y, w = 18.1, 19.1, 0.65
+    g.add('bar', 'metal', slab([(-19.0, low_y), (-19.0, high_y - 0.35), (-18.6, high_y), (24.3, high_y), (25.2, high_y - 0.8), (25.2, low_y)], w, 0.18), 0.06)
     for side in (1, -1):
-        wall = slope(RECEIVER, 1, -8.4 if side > 0 else -17.4, side)
-        g.detail('receiver', 'olive', wall.raised, [[(0.4, 0.35), (8.4, 0.35), (8.4, 2.3), (7.6, 3.0), (1.2, 3.0), (0.4, 2.3)]], 0.10)
-        g.detail('receiver', 'gap', wall.shapes, [[(2.2 + k * 0.7, 0.8), (2.5 + k * 0.7, 0.8), (3.1 + k * 0.7, 2.4), (2.8 + k * 0.7, 2.4)] for k in range(5)], 0.115)
-        g.detail('receiver', 'steel', wall.shapes, [[(2.5 + k * 0.7, 0.8), (2.56 + k * 0.7, 0.8), (3.16 + k * 0.7, 2.4), (3.1 + k * 0.7, 2.4)] for k in range(5)], 0.116)
-        screws(g, 'receiver', Face(wall.point(0, 0, 0.10), wall.u, wall.v), [(0.85, 1.3), (7.95, 1.3)])
+        for first, last in ((-18.0, -11.5), (-3.5, 5.0)):
+            f = Face((side * w, low_y, last if side > 0 else first), (0, 0, -side), (0, 1, 0))
+            n = int((last - first) / 1.05)
+            g.detail('bar', 'steel', f.raised, [rect(0.3 + k * 1.05, 0.72 + k * 1.05, 0.12, 0.84) for k in range(n)], 0.09)
+    lid = Face((w, high_y, 24.0), (0, 0, -1), (-1, 0, 0))
+    g.detail('bar', 'gap', lid.shapes, [rect(0.4 + k * 0.8, 0.72 + k * 0.8, 0.25, 2 * w - 0.25) for k in range(20)])
+    g.detail('bar', 'gap', lid.shapes, [rect(28.6, 29.0, 0.25, 2 * w - 0.25), rect(36.2, 36.6, 0.25, 2 * w - 0.25)])
+    g.add('bar', 'steel', slab([(22.9, high_y - 0.05), (23.7, 20.0), (24.0, 20.0), (24.1, high_y - 0.05)], 0.16), 0.03)
+
+    # The pump: ribbed dark cells under the housing, with the shot's blue between the front ones, which the
+    # hand leaves free. It moves (joint 34).
+    steps, z = [(1.0, 0.84)], 1.0
+    for k in range(7):
+        steps += [(z + 0.15, 0.90), (z + 0.55, 1.05), (z + 2.15, 1.05), (z + 2.55, 0.90)]
+        z += 2.75
+    steps += [(z + 0.1, 0.86), (z + 0.9, 0.70)]
+    g.add('pump', 'metal', shell(PUMP, steps, PUMP_MID), 0.10)
+    for k in range(6):
+        z = 1.0 + 2.75 * (k + 1)
+        g.detail('pump', 'glow' if k >= 3 else 'gap', shell, PUMP, [(z - 0.17, 0.912), (z + 0.12, 0.912)], PUMP_MID, False)
+    for k in range(7):  # a worn bright line along each rib
+        z = 1.0 + 2.75 * k
+        g.detail('pump', 'steel', shell, PUMP, [(z + 1.22, 1.052), (z + 1.48, 1.052)], PUMP_MID, False)
+    # The rod the pump slides on, from the drum's housing forward.
+    g.add('receiver', 'steel', tube([(-3.7, 0.8), (3.0, 0.8)], r(32, 8), y=8.4, closed=False), 0)
+
+    build_drum(g)
+
+    # The breech, between the drum and the rear block; and the bracket the top bar slides in.
+    g.add('receiver', 'metal', shell(BREECH, [(-19.6, 1.0), (-15.9, 1.0), (-15.2, 0.86)], (0.0, 12.4)), 0.10)
+    for side in (1, -1):
+        wall = slope(BREECH, 1, -16.0 if side > 0 else -18.3, side)
+        g.detail('receiver', 'gap', wall.shapes, [[(0.3 + k * 0.62, 0.7), (0.58 + k * 0.62, 0.7), (0.98 + k * 0.62, 3.0), (0.7 + k * 0.62, 3.0)] for k in range(3)])
+    g.add('bracket', 'steel', slab([(-21.0, 16.3), (-20.4, 18.05), (-18.0, 18.05), (-17.4, 17.4), (-17.4, 15.0), (-18.0, 15.0)], 1.0, 0.15), 0.08)
+    for x in (0.82, -0.82): g.add('bracket', 'steel', box(x - 0.13, x + 0.13, 18.0, 18.6, -20.2, -18.3), 0.05)
 
     # The rear block: a small square housing that repeats the front's: frame, olive panel.
     g.add('rear', 'steel', shell(REAR, [(-28.3, 0.80), (-27.6, 1.0), (-26.0, 1.0), (-26.0, 0.93)], (0.0, 14.1)), 0.12)
@@ -327,12 +410,15 @@ def build(high):
     return g
 
 
-JOINT = {'pump': 'g0_bone34', 'bolt': 'g0_bone34', 'spare': 'g1_bone38'}  # all other parts: g0_bone33
+FRONT = 'g0_bone36'
+JOINT = {'pump': 'g0_bone34', 'spare': 'g1_bone38', 'drum': 'g0_bone35', 'drum_face': 'g0_bone35', 'drum_front': 'g0_bone35',
+         'barrel': FRONT, 'housing': FRONT, 'bar': FRONT}  # all other parts: g0_bone33
 # How strongly each part mirrors the surroundings in the game (0-255; the Shotgun's: 40, 10, 0).
-SHINE = {'barrel': 40, 'bolt': 40, 'cells': 25, 'rail': 10, 'guard': 10, 'receiver': 25, 'housing': 10, 'rear': 10, 'pump': 10,
-         'grip': 0, 'spare': 25}
-# How much texture each part gets for its size: more where the player looks.
-DETAIL = {'housing': 1.25, 'rear': 1.35, 'rail': 1.1, 'bolt': 1.1, 'barrel': 0.8, 'grip': 0.75, 'spare': 0.9, 'guard': 0.8}
+SHINE = {'barrel': 40, 'bar': 10, 'guard': 10, 'receiver': 25, 'bracket': 25, 'housing': 10, 'rear': 10, 'pump': 25,
+         'drum': 10, 'drum_face': 10, 'drum_front': 10, 'grip': 0, 'spare': 25}
+# How much texture each part gets for its size: more where the player looks. (The drum's is one slice of ten,
+# and `unwrap` takes what faces back for unseen.)
+DETAIL = {'housing': 1.05, 'rear': 1.3, 'bar': 1.0, 'barrel': 0.8, 'grip': 0.7, 'spare': 0.8, 'guard': 0.7, 'pump': 0.9, 'drum': 1.8, 'drum_face': 3.3}
 
 
 # ---- Materials ------------------------------------------------------------------------------------------
@@ -418,12 +504,19 @@ def glow():
     return n.done(n('Emission', {'Color': c, 'Strength': 1.0}))
 
 
+def void():
+    """An opening: dark whatever the sky above it, which `gap` would mirror a little."""
+    n = Nodes('void')
+    return n.done(n('Emission', {'Color': (0.006, 0.006, 0.007, 1.0), 'Strength': 1.0}))
+
+
 def materials():
     olive, light = (0.040, 0.054, 0.018), (0.072, 0.090, 0.034)
     return {'olive': paint('olive', olive, light), 'dark_olive': paint('dark_olive', tuple(v * 0.45 for v in olive), tuple(v * 0.55 for v in light), 0.5),
             'metal': metal('metal', (0.028, 0.030, 0.035), (0.058, 0.061, 0.068), 0.20, (0.50, 0.52, 0.56)),
             'steel': metal('steel', (0.095, 0.099, 0.107), (0.185, 0.190, 0.200), 0.18, (0.95, 0.96, 0.97)),
-            'rubber': rubber(), 'gap': flat('gap', (0.006, 0.006, 0.007)), 'red': red_paint(olive), 'glow': glow()}
+            'rubber': rubber(), 'gap': flat('gap', (0.006, 0.006, 0.007)), 'red': red_paint(olive), 'glow': glow(),
+            'void': void()}
 
 
 def studio():
@@ -564,45 +657,9 @@ def by_part(gun, mats=None):
 
 
 def main():
-    os.makedirs(OUT, exist_ok=True)
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    studio()
-    high, low = by_part(build(True), materials()), by_part(build(False))
-    print(f'[shredder] {triangles(low.values())} triangles:', {n: triangles([o]) for n, o in low.items()})
-    unwrap(low)
-    image = bake(high, low)
-    for o in high.values(): bpy.data.objects.remove(o)
-    for name, o in low.items():  # one material for each reflection strength, all with the one texture
-        look = SLOT + (f'_e{SHINE[name]}_m0' if SHINE[name] else '')
-        o.data.materials.clear()
-        o.data.materials.append(bpy.data.materials.get(look) or kit.game_material(image, look))
-    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, 'shredder.blend'))
-    if '--no-render' not in ARGS: kit.pictures([o for n, o in low.items() if n != 'spare'], os.path.join(OUT, 'view'))
-
-    # Third person and pickup: the same gun without the parts nobody sees, thinned out, as the
-    # Shotgun's third-person model lies: muzzle along -x, up +z (the numbers fit its size).
-    copies = []
-    for name, o in low.items():
-        if name == 'spare': continue
-        c = o.copy()
-        c.data = c.data.copy()
-        bpy.context.scene.collection.objects.link(c)
-        copies.append(c)
-    tp = join(copies, 'g0_bone0')
-    modify(tp, 'DECIMATE', ratio=0.7)
-    for v in tp.data.vertices:
-        x, y, z = v.co.x, v.co.z, -v.co.y
-        v.co = to_blender((-z * TP_SCALE + TP_AT[0], -x * TP_SCALE + TP_AT[1], y * TP_SCALE + TP_AT[2]))
-    tp.data.materials.clear()
-    tp.data.materials.append(bpy.data.materials.get(SLOT) or kit.game_material(image, SLOT))
-    fix_normals(tp)
-    print(f'[shredder] third person: {triangles([tp])} triangles')
-    kit.export([tp], os.path.join(OUT, 'shredder_tp.glb'))
-    bpy.data.objects.remove(tp)
-
-    by_joint = {}
-    for name, o in low.items(): by_joint.setdefault(JOINT.get(name, 'g0_bone33'), []).append(o)
-    kit.export([join(parts, joint) for joint, parts in by_joint.items()], os.path.join(OUT, 'shredder_fp.glb'))
+    import gun_kit  # (here: it borrows this file's helpers itself)
+    gun_kit.make('shredder', build, materials, SLOT, JOINT, SHINE, DETAIL, 0.0, TP_SCALE, TP_AT, tp_ratio=0.7, spare=('spare',),
+                 eye=(10.0, 27.0, -40.1, 55, 2.0), repeat={part: (CHAMBERS, (0.0, DRUM_Y)) for part in ('drum', 'drum_face', 'drum_front')})
 
 
 TP_SCALE, TP_AT = 10.0, (-164.0, -5.5, -90.0)  # measured: puts it where the Shotgun's third-person model lies

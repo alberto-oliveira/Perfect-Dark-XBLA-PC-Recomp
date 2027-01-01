@@ -98,7 +98,7 @@ join order (the local player is always 0), so scripts are safer with names.
 | `crates [tag]` | log every ammo crate and weapon pickup (there or taken, the crate's filled slots and custom ammo), and the custom ammo each simulant carries |
 | `ammo <type> <rounds>` | set the local player's spare rounds of an ammo type (`0x1A`: docs/handoff.md section 7) |
 | `team <player> <0-7>` / `team off` | from now on it is a team game and that player (or `bot0`..) is in that team; every copy has to say it, for every player (`argos-team` is an example). It writes to the game directly: the lobby's own Teams menus aren't used |
-| `pos [tag]` | log every player's position, room, view, weapon and knockback speed |
+| `pos [tag]` | log every player's position, room, view, weapon, knockback speed, health (1 = full) and shield (8 = full; both right only for the PC's own player) |
 | `bots [tag]` | log every simulant: position, weapon and function, clip, damage taken, blur, cloak |
 | `simdump [tag]` | log the slot mask, the simulant Edit Simulant is editing, and every player and simulant config: name, head, body (and a simulant's personality and difficulty); works in the menus and in a match |
 | `simname <slot> [name...]` | a simulant's name, as Edit Simulant > Name stores it when the typing box closes (no name = the game's own again) |
@@ -216,8 +216,12 @@ python tools/freeplay/run.py --stress --seconds 300
 - `gunfar` (2 copies, `-ExtraArgs pd_file_override`): the client screenshots the host's
   third-person Falcon 2 from 250, 700 and 1500 units (texture mip levels).
 - `shred-handson` (3 copies, `-ExtraArgs pd_file_override`, make_shredder.py's files
-  installed): everyone gets the Shredder (0x52), the Shotgun, the SuperDragon and the Mauler,
-  then play by hand.
+  installed): everyone gets the Shredder (0x52), the Falcon 2, the CMP150, the Shotgun and the
+  SuperDragon, then play by hand. No Shields: in the lobby's own weapon set one lies where the host is
+  put on Felicity (`tp -180 -700 165 0`), and the host wears it at once.
+- `shred-gun` (2 copies, same files): pictures of the Shredder's model and its moving parts: a shot, the
+  pump, a Ricochet, the reload, and the client's view from three sides.
+- `shred-floor` (2 copies, same files): the client shoots the host dead; pictures of the gun on the floor.
 - `visuals-handson` (2 copies, `-ExtraArgs pd_file_override`, the files of make_slowgun.py,
   make_chameleon.py and make_phantom.py installed): the 2026-12 looks of Chronos, the Chameleon
   and the Phantom, with a Falcon, a Magnum, a Mauler and a Slayer to compare. No simulants; left in the match.

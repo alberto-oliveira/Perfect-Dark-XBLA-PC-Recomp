@@ -1,0 +1,34 @@
+# Scenario "shred-floor", the client: kills the host, looks at the gun on the floor. Runs after lobby-client.txt.
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 90
+give 0x52
+equip 0x52
+tp -180 -700 450 180
+wait 1500
+face Zqhost
+wait 500
+trig 0 255 100               # the first hit: a shield takes it, if the host has one
+wait 1500
+signal hit1
+face Zqhost
+wait 300
+trig 0 255 100
+wait 1500
+signal hit2
+wait 1500
+tp -180 -700 340 180
+look 180 -35
+wait 700
+shot sg-floor1
+tp -60 -700 200 90
+look 90 -35
+wait 700
+shot sg-floor2
+tp -180 -700 260 180
+look 180 -50
+wait 700
+shot sg-floor3
+signal done
+log shred-floor: END

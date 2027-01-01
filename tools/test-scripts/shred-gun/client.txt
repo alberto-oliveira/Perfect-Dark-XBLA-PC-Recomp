@@ -1,0 +1,27 @@
+# Scenario "shred-gun", the client: looks at the host's Shredder. Runs after lobby-client.txt.
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 90
+give 0x52
+equip 0x52
+tp -250 -700 300 90
+wait 1500
+face Zqhost
+wait 500
+signal placed
+waitsignal front 1 90
+face Zqhost
+wait 300
+shot sg-c-front
+signal front-seen
+waitsignal side 1 30
+wait 400
+shot sg-c-side
+signal side-seen
+waitsignal back 1 30
+wait 400
+shot sg-c-behind
+signal back-seen
+waitsignal done 1 120
+log shred-gun: END

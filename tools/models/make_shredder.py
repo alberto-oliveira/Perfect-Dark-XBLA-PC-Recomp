@@ -1,6 +1,6 @@
 # The Shredder (weapon 0x52, src/pd_shredder.h): its textures and its model.
 #
-#   python make_shredder.py <work dir> [--blender <blender.exe>] [--quick] [--no-bake] [--install <override dir>]
+#   python make_shredder.py <work dir> [--blender <blender.exe>] [--quick] [--no-bake] [--review <n>] [--install <override dir>]
 #
 # (Without --blender only the effects are made. --quick: a small, coarse bake for trying things.
 # --no-bake: packs the model that is already in <work dir>.)
@@ -30,6 +30,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import xbla_format as xbla  # noqa: E402
 from recolour import read_png, write_png  # noqa: E402
 
 GAME = os.path.join(HERE, '..', '..', 'game', 'DataFiles')
@@ -215,11 +216,20 @@ def blue_third_person_flash(path):
     open(path, 'wb').write(d)
 
 
-def make_model(work, out, blender, quick, bake):
+def moving_joints(path):
+    """The drum and the front hang on two joints that the Shotgun has but its own mesh doesn't use. They get
+    the body's resting place here; where they are in the game is up to main.cpp ShredPoseGun."""
+    mesh = xbla.read_mesh(open(path, 'rb').read())
+    for joint in (35, 36): mesh['bones'][joint] = mesh['bones'][33]
+    open(path, 'wb').write(xbla.write_mesh(mesh))
+
+
+def make_model(work, out, blender, quick, bake, review):
     model = os.path.join(work, 'model')
     if bake:
         subprocess.run([blender, '--background', '--factory-startup', '--python-exit-code', '1', '--python',
-                        os.path.join(HERE, 'blender', 'shredder_model.py'), '--', model, *(['--quick'] if quick else [])], check=True)
+                        os.path.join(HERE, 'blender', 'shredder_model.py'), '--', model, *(['--quick'] if quick else []),
+                        *(['--review', review] if review else [])], check=True)
     unpack = os.path.join(HERE, 'pdunpack', 'pdunpack.exe')
     subprocess.run([unpack, 'pack', os.path.join(GAME, 'PackedSegFile'), ','.join(f'{d[k]:X}' for d in (FP, TP) for k in ('n64', 'mesh')), work], check=True)
     file = lambda n: os.path.join(work, f'file_{n:04X}.bin')
@@ -227,6 +237,7 @@ def make_model(work, out, blender, quick, bake):
         tool('glb2xbla.py', os.path.join(model, d['glb']), '--template-n64', file(d['n64']), '--template-mesh', file(d['mesh']),
              '--mesh-id', f'{d["new_mesh"]:X}', '--file-id', f'{d["new_n64"]:X}', '-o', out)
     fp, tp = (os.path.join(out, f'file_{d["new_n64"]:04X}.bin') for d in (FP, TP))
+    moving_joints(os.path.join(out, f'file_{FP["new_mesh"]:04X}.bin'))
     flat_flash(fp)
     blue_first_person_flash(fp)
     blue_third_person_flash(tp)
@@ -247,13 +258,14 @@ def main():
     p.add_argument('--blender')
     p.add_argument('--quick', action='store_true')
     p.add_argument('--no-bake', action='store_true')
+    p.add_argument('--review', help='also saves model/shredder_textures_v<REVIEW>.blend, for the user to look at')
     a = p.parse_args()
     out = os.path.join(a.work, 'files')
     os.makedirs(out, exist_ok=True)
     make_effects(a.work, out)
     if a.blender or a.no_bake:
         make_flashes(a.work, out)
-        make_model(a.work, out, a.blender, a.quick, not a.no_bake)
+        make_model(a.work, out, a.blender, a.quick, not a.no_bake, a.review)
     if a.install:
         for name in sorted(os.listdir(out)):
             shutil.copy2(os.path.join(out, name), os.path.join(a.install, name))
