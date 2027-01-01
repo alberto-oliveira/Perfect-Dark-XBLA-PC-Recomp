@@ -233,3 +233,15 @@ From `docs/research/plasma-rifle.md`.
 
 **Checked by script, on every PC:** both shots, damage by distance, head and body, teammates, coats, residue on walls and people, setting it off and the chain, the fourth one, walking and zoom in the scope, out of it for a reload, a menu, another weapon and death, balls at the mark ahead of a runner, the Warden's barrier, the host's settings, simulants shooting it.
 **Never tested:** residue on a door that opens, a cloaked enemy, the scope when the gun is taken or knocked away, the sounds and texts.
+
+## Hands-on, round 1 (2027-01-01)
+| You asked for | Done |
+|---|---|
+| A leaner gun: the stock almost half of it, a longer barrel | Measured on the side picture and built again: the stock 38% of the length, the barrel a quarter, a slimmer body, a smaller canister. It sits a little further aside, and a shot throws it back less, so that its rear doesn't fill the corner |
+| The grip and the magazine as in the picture | The grip leans forward. The magazine is flat and rectangular: a dark cartridge with a longer one on each side, and a blue strip down the edge |
+| The 1st shot a ray, and lighter | A thick straight ray from the muzzle, 1500 units long, nearly white with a light green glow. It flies twice as fast (3500 to 7000 units a second), or it would still look like something thrown |
+| A smaller explosion | Its fire is half as large; its reach went from 220 to 180 units |
+| The 2nd shot smaller and darker | The ball is three quarters as large and a darker green, as are its trail and its flash |
+| A more beam-like sound for the 1st shot | The Laser's, deep and doubled. F8 has three more to compare, for this PC only: "Blast: sound" |
+
+Left alone, as you liked them: the scope and the visor.

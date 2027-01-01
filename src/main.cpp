@@ -21719,8 +21719,8 @@ uint32_t PdBeetleRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
 // ---- The Plasma Rifle (pd_plasma.h) ---------------------------------------------------------------------------------
 REXCVAR_DEFINE_DOUBLE(pd_plasma_hit, 5.0, "PerfectDark", "Plasma Rifle: the damage of the blast's bolt itself (8 = full health)");
 REXCVAR_DEFINE_DOUBLE(pd_plasma_blast, 2.5, "PerfectDark", "Plasma Rifle: the most damage of its explosion, added to the bolt's (8 = full health)");
-REXCVAR_DEFINE_INT32(pd_plasma_blast_reach, 220, "PerfectDark", "Plasma Rifle: how far that explosion reaches, units");
-REXCVAR_DEFINE_INT32(pd_plasma_speed, 3500, "PerfectDark", "Plasma Rifle: how fast the bolt flies, units a second");
+REXCVAR_DEFINE_INT32(pd_plasma_blast_reach, 180, "PerfectDark", "Plasma Rifle: how far that explosion reaches, units");
+REXCVAR_DEFINE_INT32(pd_plasma_speed, 7000, "PerfectDark", "Plasma Rifle: how fast the bolt flies, units a second");
 REXCVAR_DEFINE_DOUBLE(pd_plasma_wait, 1.1, "PerfectDark", "Plasma Rifle: the time between two blasts, seconds");
 REXCVAR_DEFINE_INT32(pd_plasma_cost, 2, "PerfectDark", "Plasma Rifle: the rounds a blast costs");
 REXCVAR_DEFINE_DOUBLE(pd_plasma_body, 3.5, "PerfectDark", "Plasma Rifle: the sniper's damage to the body (8 = full health)");
@@ -21741,6 +21741,7 @@ REXCVAR_DEFINE_INT32(pd_plasma_walk, 40, "PerfectDark", "Plasma Rifle: how fast 
 REXCVAR_DEFINE_BOOL(pd_plasma_marks, true, "PerfectDark", "Plasma Rifle: the visor marks where to aim at a moving enemy");
 REXCVAR_DEFINE_INT32(pd_plasma_clip, 10, "PerfectDark", "Plasma Rifle: its clip, rounds");
 REXCVAR_DEFINE_INT32(pd_plasma_pickup, 20, "PerfectDark", "Plasma Rifle: rounds in a pickup (the FarSight's ammo)");
+REXCVAR_DEFINE_STRING(pd_plasma_sound, "beam", "PerfectDark", "Plasma Rifle: the blast's sound: beam, beam_heavy, beam_sharp or cannon");
 REXCVAR_DEFINE_INT32(pd_plasma_visor_bright, 100, "PerfectDark", "Plasma Rifle: how bright the scope's visor is, %");
 REXCVAR_DEFINE_BOOL(pd_plasma_visor_moves, true, "PerfectDark", "Plasma Rifle: the visor's lights beat and blink");
 
@@ -22064,10 +22065,11 @@ void PlasmaHandle(PPCContext& ctx, uint8_t* base, const pd::plasma::Message& m) 
     const bool scoped = s.function == pz::kSniper && m.owner == PdGeminiName(base, 0);
     s.off = scoped ? rico::Vec{0.0f, -14.0f, 0.0f} : s.dir * 50.0f + rico::Vec{-s.dir.z / flat, -0.9f, s.dir.x / flat} * 14.0f;
     if (!scoped && m.owner == PdGeminiName(base, 0) && PlasmaHolder(base) && dart_gun.known) s.off = PlasmaGunPoint(0.0f, pz::kMuzzle[0], pz::kMuzzle[1]) - s.at;
+    s.gun = s.off;
     pz::g_shots.push_back(s);
     const pd::player::Vec from = PulsarGuest(s.at + s.dir * 30.0f);
-    PdPlaySoundAt(ctx, base, s.function == pz::kBlast ? pz::kSoundBlast : pz::kSoundBall, from);
-    if (s.function == pz::kBlast) PdPlaySoundAt(ctx, base, pz::kSoundBlast2, from);
+    if (s.function == pz::kSniper) PdPlaySoundAt(ctx, base, pz::kSoundBall, from);
+    else for (const auto& part : pz::SoundOf(REXCVAR_GET(pd_plasma_sound)).parts) PdPlaySoundAt(ctx, base, part.sound, from, part.pitch);
   } else if (m.kind == pz::kBlown) {
     end();
     pz::g_fires.push_back({m.a});
@@ -22088,7 +22090,7 @@ void PlasmaHandle(PPCContext& ctx, uint8_t* base, const pd::plasma::Message& m) 
     }
   } else if (m.kind == pz::kLanded) {
     end();
-    pz::g_flashes.push_back({m.a, pz::kDark, 46.0f, 16.0f});
+    pz::g_flashes.push_back({m.a, pz::kBall, 36.0f, 16.0f});
     const int part = m.value & 3;
     bool stopped = false;
     if (!m.who.empty()) {
@@ -22410,7 +22412,7 @@ void PlasmaPoseGun(uint8_t* base, uint32_t player) {
   const float back = std::clamp(t, 0.0f, 1.0f), kick = back * back * (3.0f - 2.0f * back) * (pz::g_kick.function == pz::kBlast ? 1.0f : 0.35f);
   if (kick > 0.0f && pd::chr::Plausible(def) && matrices) {
     for (uint32_t j = 0; j < uint32_t(pl::LoadS16(base, def + kDefNumMatrices)); ++j) {
-      RicoStoreVec(base, matrices + j * 64 + 48, RicoLoadVec(base, matrices + j * 64 + 48) + rico::Vec{1.5f * pz::g_kick.side * kick, 1.0f * kick, 15.0f * kick});
+      RicoStoreVec(base, matrices + j * 64 + 48, RicoLoadVec(base, matrices + j * 64 + 48) + rico::Vec{1.5f * pz::g_kick.side * kick, 1.0f * kick, 11.0f * kick});
     }
   }
   DartNoteGun(base, player);
@@ -22438,19 +22440,19 @@ uint32_t PdPlasmaGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
     const float u = (float(i) + 0.5f) / kLights, lit = std::clamp(charge * 1.4f - u * 0.4f, 0.0f, 1.0f);
     const float beat = 1.0f + 0.08f * std::sin(clock * 0.08f + float(i) * 0.9f);
     const rico::Vec at = PlasmaGunPoint(0.0f, pz::kCanister[0] + pz::kCanister[1] * 0.75f, pz::kCanister[2] + (pz::kCanister[3] - pz::kCanister[2]) * u);
-    glow.push_back(DartBillboard(at, camera, unit * (2.6f + 1.0f * flare) * beat * (0.35f + 0.65f * std::max(lit, flare))));
-    if (flare > 0.0f) hot.push_back(DartBillboard(at, camera, unit * 2.6f * flare));
+    glow.push_back(DartBillboard(at, camera, unit * (1.8f + 0.9f * flare) * beat * (0.35f + 0.65f * std::max(lit, flare))));
+    if (flare > 0.0f) hot.push_back(DartBillboard(at, camera, unit * 1.9f * flare));
   }
-  gdl = DartDraw(ctx, base, gdl, soft.soul, DartColour(rgb, 0.18f + 0.55f * flare), glow);
-  if (!hot.empty()) gdl = DartDraw(ctx, base, gdl, soft.soul, DartColour(pz::kPale, 0.8f * flare), hot);
+  gdl = DartDraw(ctx, base, gdl, soft.soul, DartColour(rgb, 0.18f + 0.35f * flare), glow);
+  if (!hot.empty()) gdl = DartDraw(ctx, base, gdl, soft.soul, DartColour(pz::kPale, 0.5f * flare), hot);
 
   const float flash = 1.0f - age / (pz::g_kick.function == pz::kBlast ? 9.0f : 5.0f);
   if (flash <= 0.0f) return gdl;
   const float size = pz::g_kick.function == pz::kBlast ? 1.0f : 0.4f;
   const rico::Vec muzzle = PlasmaGunPoint(0.0f, pz::kMuzzle[0], pz::kMuzzle[1] + 1.5f);
-  gdl = DartDraw(ctx, base, gdl, soft.soul, DartColour(rgb, 0.9f * flash), {DartBillboard(muzzle, camera, unit * size * (17.0f + 13.0f * (1.0f - flash)), clock * 0.2f)});
-  gdl = DartDraw(ctx, base, gdl, lights.ring, DartColour(rgb, 0.8f * flash), {DartBillboard(muzzle, camera, unit * size * (7.0f + 24.0f * (1.0f - flash)))});
-  return DartDraw(ctx, base, gdl, lights.spark, DartColour(pz::kPale, flash), {DartBillboard(muzzle, camera, unit * size * 13.0f, pz::g_kick.side * 2.0f)});
+  gdl = DartDraw(ctx, base, gdl, soft.soul, DartColour(rgb, 0.8f * flash), {DartBillboard(muzzle, camera, unit * size * (13.0f + 8.0f * (1.0f - flash)), clock * 0.2f)});
+  gdl = DartDraw(ctx, base, gdl, lights.ring, DartColour(rgb, 0.35f * flash), {DartBillboard(muzzle, camera, unit * size * (6.0f + 16.0f * (1.0f - flash)))});
+  return DartDraw(ctx, base, gdl, lights.spark, DartColour(pz::kPale, flash), {DartBillboard(muzzle, camera, unit * size * 9.0f, pz::g_kick.side * 2.0f)});
 }
 
 // The game is about to draw a part of a remastered mesh with this texture (PdHookMeshTexture), as PdScorpGunTexture.
@@ -22483,30 +22485,60 @@ uint32_t PdPlasmaRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   const bool scoped = held && pz::g_scope.on;
 
   for (const pz::Shot& s : pz::g_shots) {
-    const bool blast = s.function == pz::kBlast;
-    const uint32_t rgb = blast ? pz::kLight : pz::kDark;
-    const rico::Vec head = s.at + s.off;
     const float flown = rico::Length(s.at - s.from);
-    // The trail: thin, from near the gun to the head; it fades once the shot has ended.
-    const float fade = s.flying ? 1.0f : 1.0f - s.ended60 / pz::kTrail60;
+    const float fade = s.flying ? 1.0f : 1.0f - s.ended60 / pz::kTrail60;  // its trail goes once the shot has ended
+    if (s.function == pz::kBlast) {
+      // A ray, thick and straight, from the muzzle to its front; then its end follows. A faint line stays where it was.
+      const float end = s.age60 * float(pz::g_rules.speed) / 60.0f - pz::kRayLong;
+      const float way = s.flying ? pz::kRayJoins : flown;  // (while it flies nobody knows how far it goes)
+      // Its flat strips all face the camera the same way, worked out where it starts. Worked out at every point, they would twist
+      // for the shooter, who looks along the ray's far part.
+      const rico::Vec across = pd::shredder::Unit(pd::shredder::Cross(s.dir, camera - pz::RayAt(s, 0.0f, way)));
+      const auto line = [&](float from, float width, uint32_t rgb, float alpha) {
+        std::vector<ShredQuad> strips;
+        rico::Vec last{}, last_side{};
+        for (int i = 0; i <= 10; ++i) {
+          const float along = from + (flown - from) * float(i * i) / 100.0f;  // (closer together near the gun, where one is near)
+          const float grown = std::min(1.0f, 0.5f + along / 1000.0f);         // narrower at the muzzle, or it would fill the view
+          const rico::Vec at = pz::RayAt(s, along, way);
+          const rico::Vec side = across * (width * grown);
+          if (i) {
+            ShredQuad q;
+            q.corner[0] = last + last_side, q.corner[1] = last - last_side, q.corner[2] = at + side, q.corner[3] = at - side;
+            for (int k = 0; k < 4; ++k) q.s[k] = k & 1 ? 1.0f : 0.0f, q.t[k] = k >> 1 ? 0.75f : 0.25f;
+            strips.push_back(q);
+          }
+          last = at, last_side = side;
+        }
+        gdl = DartDraw(ctx, base, gdl, lights.beam, DartColour(rgb, alpha), strips);
+      };
+      if (flown > 1.0f && fade > 0.0f) line(0.0f, 9.0f, pz::kRay, 0.3f * fade * fade);
+      const float from = std::max(0.0f, end);
+      if (flown - from < 1.0f) continue;
+      const float beat = 1.0f + 0.08f * std::sin(clock * 1.3f + float(s.id));
+      line(from, 30.0f * beat, pz::kRay, 0.75f);
+      line(from, 15.0f * beat, pz::kPale, 1.0f);
+      line(from, 10.0f, pz::kPale, 1.0f);  // (twice: nearly white)
+      const rico::Vec front = pz::RayAt(s, flown, way);
+      gdl = DartDraw(ctx, base, gdl, soft.soul, DartColour(pz::kRay, 0.9f * PhantomNearFade(front, camera)), {DartBillboard(front, camera, (s.flying ? 24.0f : 38.0f) * beat, clock * 0.1f)});
+      continue;
+    }
+    // The ball: small and dark, with a thin line behind it that leads back to whoever shot it.
+    const rico::Vec head = s.at + s.off;
     if (flown > 30.0f && fade > 0.0f) {
-      const rico::Vec tail = s.at - s.dir * std::min(flown, blast ? 420.0f : 2400.0f);
+      const rico::Vec tail = s.at - s.dir * std::min(flown, 2400.0f);
       std::vector<RibbonPoint> trail;
       for (int i = 0; i <= 8; ++i) {
         const float t = float(i) / 8.0f;
         const rico::Vec at = tail + (head - tail) * t;
-        trail.push_back({at, (blast ? 7.0f : 2.2f) * (1.0f + (1.0f - fade)), (blast ? 0.5f : 0.6f) * t * fade * PhantomNearFade(at, camera)});
+        trail.push_back({at, 1.7f * (1.0f + (1.0f - fade)), 0.6f * t * fade * PhantomNearFade(at, camera)});
       }
-      gdl = PhantomRibbons(ctx, base, gdl, soft.ribbon, camera, rgb, {trail});
+      gdl = PhantomRibbons(ctx, base, gdl, soft.ribbon, camera, pz::kBall, {trail});
     }
     if (!s.flying) continue;
     const float beat = 1.0f + 0.15f * std::sin(clock * 0.9f + float(s.id));
-    if (blast) {
-      const rico::Vec tail = head - s.dir * std::clamp(flown - 60.0f, 4.0f, 130.0f);  // (not through the eye it came from)
-      gdl = DartBeams(ctx, base, gdl, lights.beam, camera, {{tail, head}}, rgb, 9.0f * beat, 1.0f);
-    }
-    gdl = DartDraw(ctx, base, gdl, soft.soul, DartColour(rgb, 0.95f), {DartBillboard(head, camera, (blast ? 42.0f : 13.0f) * beat, clock * 0.1f)});
-    gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(pz::kPale, 1.0f), {DartBillboard(head, camera, (blast ? 24.0f : 7.0f) * beat, clock * -0.17f)});
+    gdl = DartDraw(ctx, base, gdl, soft.soul, DartColour(pz::kBall, 1.0f), {DartBillboard(head, camera, 10.0f * beat, clock * 0.1f)});
+    gdl = DartDraw(ctx, base, gdl, lights.spark, DartColour(pz::kBallCore, 1.0f), {DartBillboard(head, camera, 5.0f * beat, clock * -0.17f)});
   }
 
   for (const pz::Flash& f : pz::g_flashes) {

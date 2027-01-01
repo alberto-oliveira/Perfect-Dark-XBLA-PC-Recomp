@@ -1,0 +1,106 @@
+# Scenario "plasma-ray" (how the Plasma Rifle's shots look): 2 copies, no simulants, Felicity's main corridor. Pictures only.
+#   (1) the blast as it is, down the corridor and at client 1. (2) the same four times as slow, to see the ray whole.
+#   (3) the ball, slow, from the side.
+cvar pd_plasma_hit 0
+cvar pd_plasma_blast 0
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 500
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 67 30
+wait 2000
+signal inmatch
+waitsignal placed {clients} 60
+tp -180 -700 165 0
+give 0x3F
+equip 0x3F
+wait 2500
+log plasma-ray: (1) as it is
+look 0 0
+wait 300
+trig 0 255 100
+wait 40
+shot ray-hall-1
+wait 15
+shot ray-hall-2
+wait 15
+shot ray-hall-3
+wait 15
+shot ray-hall-4
+wait 15
+shot ray-hall-5
+wait 15
+shot ray-hall-6
+wait 15
+wait 1800
+face Zqclient
+wait 200
+trig 0 255 100
+wait 40
+shot ray-hit-1
+wait 15
+shot ray-hit-2
+wait 15
+shot ray-hit-3
+wait 15
+shot ray-hit-4
+wait 15
+shot ray-hit-5
+wait 15
+shot ray-hit-6
+wait 15
+wait 1800
+cvar pd_plasma_speed 1700
+wait 300
+log plasma-ray: (2) slow
+look 0 0
+wait 300
+signal side
+trig 0 255 100
+wait 40
+shot ray-slow-1
+wait 15
+shot ray-slow-2
+wait 15
+shot ray-slow-3
+wait 15
+shot ray-slow-4
+wait 15
+shot ray-slow-5
+wait 15
+shot ray-slow-6
+wait 15
+wait 1800
+face Zqclient
+wait 200
+trig 0 255 100
+wait 40
+shot ray-slowhit-1
+wait 15
+shot ray-slowhit-2
+wait 15
+shot ray-slowhit-3
+wait 15
+shot ray-slowhit-4
+wait 15
+shot ray-slowhit-5
+wait 15
+shot ray-slowhit-6
+wait 15
+wait 1800
+log plasma-ray: (3) the ball
+cvar pd_plasma_ball_speed 1700
+look 0 0
+btn rb
+wait 1200
+signal ball
+trig 0 255 100
+wait 40
+shot ray-ball-1
+wait 200
+shot ray-ball-2
+wait 2500
+signal done
+wait 1000
+log plasma-ray: END

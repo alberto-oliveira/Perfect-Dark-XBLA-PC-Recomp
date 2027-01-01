@@ -1,6 +1,6 @@
 // Perfect Dark XBLA PC Recomp - the Plasma Rifle, custom weapon 0x3F, a guest after Turok 2's.
 //
-//   - 1st function, Plasma Blast: a thick, light green bolt that explodes on whatever it meets. Slow and strong.
+//   - 1st function, Plasma Blast: a thick, nearly white green ray that explodes on whatever it meets. Slow and strong.
 //     Every enemy its explosion reaches is coated with plasma for some seconds (Afterglow, below).
 //   - 2nd function, Plasma Sniper: always scoped (Scope below), with a visor of its own (pd_plasma_visor.h). It shoots a
 //     small, fast, dark green ball. Only a direct hit hurts; where it lands it leaves a Residue (below).
@@ -57,8 +57,8 @@ constexpr int kZooms = 3;
 struct Rules {
   float hit = 5.0f;             // the bolt's own hit
   float blast = 2.5f;           // its explosion, at most
-  int blast_reach = 220;        // units
-  int speed = 3500;             // units a second
+  int blast_reach = 180;        // units
+  int speed = 7000;             // units a second
   float wait = 1.1f;            // until the next shot, seconds
   int cost = 2;                 // rounds
   float body = 3.5f;            // the ball's hit
@@ -158,11 +158,15 @@ inline void InstallAimSettings(uint8_t* base, uint32_t weapons_table, Alloc allo
 constexpr uint32_t kBlastRow = 24, kRocketRow = 13;
 constexpr uint32_t kBlastTable = 0x825CBC70, kBlastRowSize = 44;
 constexpr uint32_t kRowBlastRadius = 0x14, kRowDamageRadius = 0x18, kRowSmoke = 0x24, kRowDamage = 0x28;
+constexpr float kBlastLook = 0.5f;  // how large it looks, beside the rocket's
 inline void InstallBlast(uint8_t* base) {
   const uint32_t own = kBlastTable + kBlastRow * kBlastRowSize;
   std::copy_n(base + kBlastTable + kRocketRow * kBlastRowSize, kBlastRowSize, base + own);
   pl::StoreF32(base, own + kRowBlastRadius, float(g_rules.blast_reach) * 0.6f);
   pl::StoreF32(base, own + kRowDamageRadius, float(g_rules.blast_reach));
+  for (const uint32_t look : {0x00u, 0x04u, 0x08u, 0x0Cu, 0x10u}) {  // how wide and high it burns, how fast that grows, its flames' size
+    pl::StoreF32(base, own + look, pl::LoadF32(base, own + look) * kBlastLook);
+  }
   pl::StoreF32(base, own + kRowDamage, g_rules.blast / 8.0f);  // for glass and objects; people: BlastDamage
   base[own + kRowSmoke] = 0;  // none: the rocket's hides for seconds whoever the blast coated, just when one wants to snipe them
 }
@@ -242,6 +246,7 @@ struct Shot {
   uint8_t function = kBlast;
   Vec at{}, was{}, from{}, dir{};
   Vec off{};               // it is drawn this far beside its place: it leaves the gun, not the eye
+  Vec gun{};               // the same as it left, which doesn't change (the ray)
   float age60 = 0.0f;
   bool flying = true;
   float ended60 = 0.0f;    // since it ended: its trail fades
@@ -253,6 +258,15 @@ inline Shot* FindShot(const std::string& owner, uint16_t id) {
   return it == g_shots.end() ? nullptr : &*it;
 }
 constexpr float kTrail60 = 40.0f;
+// The blast is seen as a ray this long. It leaves the gun's muzzle and runs into its target's place, its end after its front.
+constexpr float kRayLong = 1500.0f;
+constexpr float kRayJoins = 400.0f;  // from the muzzle, beside the eye, it has come onto the line of the sight after this
+// Where the ray is seen, this far along its way. `way`: how long that way is. (The shooter sees it straight, as the muzzle,
+// the eye and the line of the sight lie in one plane.)
+inline Vec RayAt(const Shot& s, float along, float way) {
+  const float join = std::clamp(way, 1.0f, kRayJoins);
+  return s.from + s.dir * along + s.gun * std::max(0.0f, 1.0f - along / join);
+}
 
 // Does a line from `a` to `b` meet a body, and where: the head, or the rest? `along`: how far along the line, 0 to 1.
 enum Part : uint8_t { kNoPart = 0, kBodyPart = 1, kHeadPart = 2 };
@@ -386,7 +400,10 @@ inline std::vector<Message> g_inbox;
 
 // ---- How it looks ------------------------------------------------------------------------------------------------------------
 constexpr uint32_t kLight = 0x8CFF6A;  // the blast's green
-constexpr uint32_t kDark = 0x1FA83C;   // the ball's
+constexpr uint32_t kRay = 0xB4FF9C;    // its ray's: lighter
+constexpr uint32_t kDark = 0x1FA83C;   // the sniper's
+constexpr uint32_t kBall = 0x0F7A2A;   // its ball's: darker
+constexpr uint32_t kBallCore = 0x59D67A;
 constexpr uint32_t kPale = 0xE4FFD8;   // the hot middle of both
 struct Flash {  // a burst of light that grows and fades; every impact leaves one
   Vec at{};
@@ -419,18 +436,36 @@ constexpr uint32_t kTexGun = 0xFA1, kTexSniper = 0xFA2;  // its texture, and the
 inline bool g_sniper_skin = false;                       // the 2nd is loaded, and wanted
 constexpr float kBodyOrigin[3] = {28.4f, -7.2f, -6.5f};
 constexpr float kMiddleX = 28.4f;
-constexpr float kMuzzle[2] = {-0.6f, 51.1f};             // y, z
-constexpr float kCanister[4] = {5.7f, 3.6f, -9.6f, 2.5f};  // its axis's y, its radius, and from where to where it glows
+constexpr float kMuzzle[2] = {0.9f, 61.8f};              // y, z
+constexpr float kCanister[4] = {4.0f, 2.45f, -15.4f, -6.0f};  // its axis's y, its radius, and from where to where it glows
 constexpr uint32_t kDefPos = 0x2C;                       // in a weapon's definition: the gun's place in the view, x y z,
-constexpr float kViewPos[3] = {11.0f, -25.2f, -36.5f};   // (the AR34's: 11.5, -25.7, -30.5) further off, so that its frame shows
+constexpr float kViewPos[3] = {12.8f, -26.4f, -36.5f};   // (the AR34's: 11.5, -25.7, -30.5) further off, so that its frame shows
 inline void InstallView(uint8_t* base, uint32_t weapons_table) {
   const uint32_t def = pl::LoadU32(base, weapons_table + kWeapon * 4u);
   for (uint32_t i = 0; def && i < 3; ++i) pl::StoreF32(base, def + kDefPos + i * 4, kViewPos[i]);
 }
 constexpr uint32_t kSightOff = 6092, kSightOffOurs = 0x4000;  // the player's "no sight" reasons (sub_82178918), and ours
 
-// Sounds: the blast is two of the game's at once (the FarSight and the Mauler's charged shot), the ball the Laser's.
-constexpr uint16_t kSoundBlast = 0x813E, kSoundBlast2 = 0x805B, kSoundBall = 0x8043, kSoundStep = 0x8079;
+// Sounds: the ball has the Laser's. The blast has two of the game's at once, each at a pitch of its own (1 = as it is); which
+// two is a setting of this PC (pd_plasma_sound), as no script can judge them.
+constexpr uint16_t kSoundBall = 0x8043, kSoundStep = 0x8079;
+constexpr uint16_t kLaser = 0x8043, kFarsightShot = 0x813E, kMaulerShot = 0x805B;  // (the Mauler's charged one)
+struct BlastSound {
+  const char* name;
+  struct { uint16_t sound; float pitch; } parts[2];
+};
+constexpr BlastSound kBlastSounds[] = {
+    {"beam", {{kLaser, 0.55f}, {kLaser, 0.80f}}},          // the Laser, deep and doubled
+    {"beam_heavy", {{kLaser, 0.60f}, {kMaulerShot, 0.80f}}},  // with the Mauler's weight under it
+    {"beam_sharp", {{kLaser, 0.75f}, {kFarsightShot, 1.50f}}},
+    {"cannon", {{kFarsightShot, 1.0f}, {kMaulerShot, 1.0f}}},  // the first version's
+};
+inline const BlastSound& SoundOf(const std::string& name) {
+  for (const BlastSound& s : kBlastSounds) {
+    if (name == s.name) return s;
+  }
+  return kBlastSounds[0];
+}
 
 // ---- The visor's own memory (pd_plasma_visor.h draws it) -----------------------------------------------------------------------
 inline std::atomic<bool> g_menu{false};  // a menu is open (perfect_dark_app.h DrawPlasma): no scope
