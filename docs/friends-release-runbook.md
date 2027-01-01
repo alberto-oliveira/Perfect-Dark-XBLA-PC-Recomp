@@ -62,6 +62,11 @@ git diff --stat "$(git log -1 --format=%H --grep='friends-release' origin/dev)" 
   `packaging\modpack.txt` (follow the existing blocks: one comment line naming the weapon or
   map, then its files). Don't add `zz_range` or the Remote Turret files (027B-027E,
   tex_0D05/0D06): they are left out on purpose.
+- The `game` folder is shared by every branch: a listed file can come from a branch that isn't merged.
+  Compare the maps with the last ZIP's, and ask the user when they differ though `dev`'s `tools/maps`
+  didn't change. For mods.8 the Atrium and Spires of the unmerged `map-workflow` were swapped for
+  `custom_maps_off\<name>-before-map-workflow` while packaging, and put back after it. Until that
+  branch is merged, do the same.
 - The Carom LX's old files (0277-027A, tex_0D04) are no longer shipped (its tex_0D02 and tex_0D03 are the Scorpion's blue ones now): the Shredder
   replaced it.
 
@@ -89,8 +94,8 @@ Get-Content "$env:TEMP\friends-release.log" -Tail 25
 Check the end of the log:
 - `exit 0`
 - `ZIP:      ...\out\release\Perfect-Dark-Mods-v<VERSION>.zip` with the new version
-- `Mod pack: 338 gun model files, 2 custom maps (atrium, spires), 4 photo faces, 38 outfit
-  files and 1 saved roster` (mods.7): the counts change only if step 3 changed `modpack.txt`
+- `Mod pack: 370 gun model files, 2 custom maps (atrium, spires), 4 photo faces, 38 outfit
+  files and 1 saved roster` (mods.8): the counts change only if step 3 changed `modpack.txt`
 - `Audit:` with `no forbidden items`, `none identical` and `no personal data`
 - `Copied to F:\share\Perfect-Dark-Mods-v<VERSION>.zip`
 
@@ -112,7 +117,7 @@ $names -like '*resources/runtime/mod_settings.toml'
 ```
 
 - The file count is the gun files, 5 per map, 4 per face plus `faces.toml`, and the outfit
-  files plus `outfits.toml`, and the roster (mods.7: 338 + 10 + 17 + 39 + 1 = 405).
+  files plus `outfits.toml`, and the roster (mods.8: 370 + 10 + 17 + 39 + 1 = 437).
 - `mod_settings.toml` must be listed (since mods.5): the release's mod settings, which replace
   the friend's own on the first start.
 
@@ -123,8 +128,8 @@ release no longer ships.
 ## 7. The guide page for the friends
 
 `F:\share\Perfect-Dark-Mods-v<NEW>.html`, in Portuguese: what each version brought, and a card for
-every custom weapon with its picture. Copy the last version's page and change the copy (`guide-mods7.py` in
-`F:\Workspace\pd-models\friends-guide\` made the mods.7 page from the mods.6 one). It is not in git and not in the ZIP.
+every custom weapon with its picture. Copy the last version's page and change the copy (`guide-mods8.py` in
+`F:\Workspace\pd-models\friends-guide\` made the mods.8 page from the mods.7 one). It is not in git and not in the ZIP.
 Never mention the Toxious N5's hidden property (`docs/plans/gas.md`, "Poison").
 - Take the numbers from the defaults in `src/main.cpp` and from `packaging\mod_settings.toml`, not
   from `docs/plans`: the plans keep the first values.

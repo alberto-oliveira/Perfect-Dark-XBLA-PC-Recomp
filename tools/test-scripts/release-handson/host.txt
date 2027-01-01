@@ -8,10 +8,10 @@
 # What to look at: the custom models in both players' hands, on the other player and on the floor.
 # Runs after lobby-host.txt.
 
-pokeb 826418B0 31         # the 6 weapon slots (menu indices): Chronos (49 = 0x31)
-pokeb 826418B1 3F         # Toxious N5 (63)
-pokeb 826418B2 37         # Gemini (55)
-pokeb 826418B3 3C         # Scorpion (60)
+pokeb 826418B0 40         # the 6 weapon slots (menu indices): Argos R1 (64 = 0x40)
+pokeb 826418B1 41         # CI Rogue (65)
+pokeb 826418B2 42         # Hunter (66)
+pokeb 826418B3 43         # Plasma Rifle (67)
 pokeb 826418B4 09         # CMP150
 pokeb 826418B5 01         # Falcon 2
 cvar pd_swap_blast_delay 0.5
@@ -19,7 +19,7 @@ cvar pd_cham_xray_distance 3000
 cvar pd_gemini_seconds 45
 cvar pd_gemini_self_seconds 45
 cvar pd_gemini_damage 0.25
-cvar pd_mp_weapons 62,61,58,51
+cvar pd_mp_weapons 48,56,55,63   # Shredder, Charge Dart Rifle, Gemini, Toxious N5
 waitplayers 2 1800
 log release-handson: the install joined; press Start once it is Ready
 waitmenu none 1800
@@ -27,11 +27,11 @@ wait 4500
 tp -180 -700 165 0
 give 0x02                 # Falcon 2
 give 0x0A                 # CMP150
-give 0x44                 # Chronos
-give 0x39                 # Toxious N5
-give 0x47                 # Gemini
-give 0x4C                 # Scorpion
-equip 0x39
+give 0x3A                 # Argos R1
+give 0x3B                 # CI Rogue
+give 0x3E                 # Hunter
+give 0x3F                 # Plasma Rifle
+equip 0x3F
 wait 1500
 shot release-handson
 log release-handson: ready, play by hand
