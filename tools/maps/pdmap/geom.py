@@ -48,11 +48,15 @@ def _norm(v):
 class Face:
     """A convex polygon to draw and/or collide with."""
 
-    def __init__(self, pts, tex, normal, collide, room, kind, step=False, die=False, floortype=0, uv=None):
+    def __init__(self, pts, tex, normal, collide, room, kind, step=False, die=False, floortype=0, uv=None,
+                 texmap=None):
         self.normal = _norm(normal)
         # uv: (texels per unit, origin point) for a face mapped on its own (a ladder:
         # one texture width across); None = the map's density from the world origin.
         self.uv = uv
+        # texmap: the texture's own placement, ((x, y, z, offset) for s, the same for t) in
+        # texels: a side of a .map file, as it was set in TrenchBroom (pdmap/mapsource.py).
+        self.texmap = texmap
         # Put the corners counter-clockwise as seen from the normal's side.
         if len(pts) >= 3 and _dot(_cross(_sub(pts[1], pts[0]), _sub(pts[2], pts[0])), self.normal) < 0:
             pts = list(reversed(pts))
@@ -69,6 +73,33 @@ class Face:
 def _side_letter(axis, sign):
     """A room wall's letter for Map.room(open_sides=...)."""
     return {(0, 1): "e", (0, -1): "w", (2, 1): "n", (2, -1): "s"}.get((axis, sign), "")
+
+
+def fit_texture(lo, hi, axis, sign, tex, repeats=(1, 1)):
+    """Face.texmap that puts the texture `repeats` times over the rect lo..hi, upright and
+    reading the right way round for someone facing it (axis, sign: the side it is seen from)."""
+    w, h = _texture_size(tex)
+    # s runs to the viewer's right, t down. The game's world is a mirror image of a usual
+    # one: facing north (+z), +x is on your left.
+    if axis == 1:
+        (sa, sd), (ta, td) = (0, -1), (2, -1)
+    else:
+        (sa, sd), (ta, td) = ((2, -sign) if axis == 0 else (0, sign)), (1, -1)
+    out = []
+    for (a, d), texels in (((sa, sd), w * repeats[0]), ((ta, td), h * repeats[1])):
+        k = texels / (hi[a] - lo[a]) * d
+        row = [0.0, 0.0, 0.0, -k * (lo[a] if d > 0 else hi[a])]
+        row[a] = k
+        out.append(tuple(row))
+    return tuple(out)
+
+
+def _texture_size(tex, _sizes={}):
+    """A texture's size in texels (the N64's, which texture coordinates count in)."""
+    if not _sizes:
+        from . import materials
+        _sizes.update({t: tuple(m["n64"]) for t, m in materials.load().items() if m.get("n64")})
+    return _sizes.get(tex, (32, 32))
 
 
 def _on_floor(f, x, y, z):
@@ -270,6 +301,15 @@ class Room:
     def decal(self, lo, hi, tex):
         """A patch of floor with its own texture (marks a pad, a strip...)."""
         self.solids.append(("pit", dict(lo=tuple(lo), hi=tuple(hi), tex=tex, die=False)))
+        return self
+
+    def overlay(self, lo, hi, tex, face):
+        """A picture laid on a wall or a floor, drawn only: a graffiti, a stain, a grate.
+        lo..hi is its rect (one axis is constant: the surface it lies on), face the side
+        it is seen from ("+x", "-x", "+y", ...). The texture is fitted to it once. Use a
+        see-through texture (build.is_xlu): the game draws those after the surface
+        behind, so the two don't flicker."""
+        self.solids.append(("overlay", dict(lo=tuple(lo), hi=tuple(hi), tex=tex, face=face)))
         return self
 
     def ladder(self, lo, hi, top, tex=0xE3, face=None, bots=True):
@@ -922,6 +962,14 @@ class Map:
         # (a rung every 50 units on a 100-wide ladder, as Warehouse's)
         origin = (min(lo[0], hi[0]), min(lo[1], hi[1]), min(lo[2], hi[2]))
         return [Face(pts, tex, tuple(normal), LADDER, r, "ladder", uv=(64.0 / width, origin))]
+
+    def _overlay_faces(self, r, lo, hi, tex, face):
+        axis, sign = AXES[face[1]], 1 if face[0] == "+" else -1
+        i, j = [k for k in range(3) if k != axis]
+        normal = [0, 0, 0]
+        normal[axis] = sign
+        return [Face(plane_pts(axis, lo[axis], (lo[i], lo[j], hi[i], hi[j])), tex, tuple(normal), NOCOLLIDE, r,
+                     "overlay", texmap=fit_texture(lo, hi, axis, sign, tex))]
 
     def _pit_faces(self, r, lo, hi, tex, die=True):
         # On the room's floor the floor has a hole for it (_room_faces); anywhere

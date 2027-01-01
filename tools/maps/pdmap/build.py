@@ -127,7 +127,7 @@ def pieces(face, cell):
 # PD's texture command (C0) carries each direction's mode in its first word: s in
 # bits 22-23, t in bits 20-21: 0 wraps, 1 clamps (the vanilla bands and Skedar
 # tiles, mapped once per face there), 2 mirrors.
-C0_S_SHIFT, C0_T_SHIFT, C0_CLAMP = 22, 20, 1
+C0_S_SHIFT, C0_T_SHIFT, C0_CLAMP, C0_MIRROR = 22, 20, 1, 2
 
 
 def unclamp(w0):
@@ -158,15 +158,38 @@ def material_cmds(tex, mats, wrap=False):
     return cmds
 
 
+# The render mode's low half (the B9 command's second word) of a see-through surface:
+# a plain one, and an overlay laid on the surface behind it (a graffiti, a stain).
+XLU_MODES = (0x49D8, 0x4DD8)
+
+
+def is_xlu(tex, mats):
+    """Does the game blend this texture over what's behind it? All of the vanilla arenas'
+    see-through surfaces sit in the rooms' second list, drawn after every opaque one."""
+    return tex in mats and mats[tex]["state"].get("B9", (0, 0))[1] & 0xFFFF in XLU_MODES
+
+
+def is_cut(tex, mats):
+    """An opaque texture with holes: each pixel is drawn or not (render mode bit CVG_X_ALPHA)."""
+    return tex in mats and not is_xlu(tex, mats) and bool(mats[tex]["state"].get("B9", (0, 0))[1] & 0x1000)
+
+
+def mirrored(tex, mats):
+    """(s, t): is the texture drawn mirrored on every other repeat?"""
+    w0 = mats[tex]["c0"][0] if tex in mats else 0
+    return (w0 >> C0_S_SHIFT) & 3 == C0_MIRROR, (w0 >> C0_T_SHIFT) & 3 == C0_MIRROR
+
+
 def build_room_gfx(base, batches_by_tex, mats, wrap=()):
-    """Room gfx block bytes (layout as vanilla: header, one leaf block, pad,
-    empty display list, vertices, colours, the display list).
+    """The room's vertices and its two display lists: the opaque one, and the
+    see-through one (None without see-through surfaces).
 
     batches_by_tex: {tex: [(verts, tris)]}; verts = [(x, y, z, s, t, colour index)],
     tris = [(i, j, k)] indices into verts (< 16)."""
-    verts, colours_used = [], []
-    dl = []
+    verts = []
+    opaque, xlu = [], []
     for tex, batches in batches_by_tex.items():
+        dl = xlu if is_xlu(tex, mats) else opaque
         dl.extend(material_cmds(tex, mats, tex in wrap))
         dl.append((G_COL << 24, 0x0D000000))   # all the room's colours (as vanilla)
         for bverts, btris in batches:
@@ -181,15 +204,22 @@ def build_room_gfx(base, batches_by_tex, mats, wrap=()):
                     w1 |= (x & 0xF) << (t * 8) | (y & 0xF) << (t * 8 + 4)
                     w0 |= (z & 0xF) << (t * 4)
                 dl.append((w0, w1))
-    dl.append((G_ENDDL << 24, 0))
-    return verts, dl
+    for dl in (opaque, xlu):
+        dl.append((G_ENDDL << 24, 0))
+    return verts, opaque, xlu if len(xlu) > 1 else None
 
 
-def room_bytes(base, verts, colours, dl):
+def room_bytes(base, verts, colours, opaque, xlu=None):
+    """Room gfx block bytes (layout as vanilla: header, a leaf block per display list,
+    pad, empty display list, vertices, colours, the display lists). The lists share the
+    vertices and colours, as in Pipes' rooms."""
+    dls = [opaque] + ([xlu] if xlu else [])
     w = Writer()
     w.raw(bytes(0x18))
-    leaf = w.tell()                    # 0x18: the one leaf block
-    w.raw(bytes(0x14))
+    leaves = []                        # from 0x18: one leaf block per display list
+    for _ in dls:
+        leaves.append(w.tell())
+        w.raw(bytes(0x14))
     w.pad_to(8)
     w.u32(G_ENDDL << 24); w.u32(0)    # the empty display list vanilla rooms have
     vtx = w.tell()
@@ -200,19 +230,22 @@ def room_bytes(base, verts, colours, dl):
     for (r, g, b) in colours:
         w.u32((r << 24) | (g << 16) | (b << 8) | 0xFF)
     w.pad_to(8)
-    gdl = w.tell()
-    for w0, w1 in dl:
-        w.u32(w0); w.u32(w1)
+    gdls = []
+    for dl in dls:
+        gdls.append(w.tell())
+        for w0, w1 in dl:
+            w.u32(w0); w.u32(w1)
     w.put_u32(0x00, base + vtx)
     w.put_u32(0x04, base + col)
-    w.put_u32(0x08, base + leaf)       # opaque blocks
-    w.put_u32(0x0C, 0)                 # no translucent blocks
+    w.put_u32(0x08, base + leaves[0])  # opaque blocks
+    w.put_u32(0x0C, base + leaves[1] if xlu else 0)   # see-through blocks
     w.put_u16(0x10, 0xFFFF)            # lights index -1
     w.put_u16(0x12, 0)
-    w.put_u32(leaf + 4, 0)             # leaf: type 0, next none
-    w.put_u32(leaf + 8, base + gdl)
-    w.put_u32(leaf + 12, base + vtx)
-    w.put_u32(leaf + 16, base + col)
+    for leaf, gdl in zip(leaves, gdls):
+        w.put_u32(leaf + 4, 0)         # leaf: type 0, next none
+        w.put_u32(leaf + 8, base + gdl)
+        w.put_u32(leaf + 12, base + vtx)
+        w.put_u32(leaf + 16, base + col)
     return w.bytes()
 
 
@@ -249,7 +282,9 @@ def _add_light_padding(m):
         r.padding = True
 
 
-def build(m, report=None, mats=None):
+def build(m, report=None, mats=None, paths=True):
+    """Returns (files, report, extra). paths=False leaves out the bots' waypoints (slow on a
+    big map): only for a quick look in the viewer."""
     report = report or Report()
     mats = mats if mats is not None else materials_mod.load()
     _add_light_padding(m)
@@ -310,7 +345,9 @@ def build(m, report=None, mats=None):
                 for p in poly:
                     col = baked[(r.index, tuple(p), tuple(f.normal))] if baked else light_vertex(r, near, p, f.normal)
                     raw_cols.add(col)
-                    if f.uv:      # mapped on its own (a ladder)
+                    if f.texmap:  # placed in an editor: texels = the point along each axis + an offset
+                        s, t = (32 * (p[0] * a[0] + p[1] * a[1] + p[2] * a[2] + a[3]) for a in f.texmap)
+                    elif f.uv:    # mapped on its own (a ladder)
                         dens, o = f.uv
                         s = (p[ua] - o[ua]) * us * dens * 32
                         t = (p[va] - o[va]) * vs * dens * 32
@@ -318,10 +355,14 @@ def build(m, report=None, mats=None):
                         s = p[ua] * us * m.density * 32
                         t = p[va] * vs * m.density * 32
                     vs_.append([p, s, t, col])
-                # shift s and t by whole texture repeats to keep them small
-                rep_s, rep_t = n64w * 32, n64h * 32
-                ds = math.floor(min(v[1] for v in vs_) / rep_s) * rep_s
-                dt = math.floor(min(v[2] for v in vs_) / rep_t) * rep_t
+                # Shift s and t by whole texture repeats to keep them small. A mirrored
+                # texture looks the same again only after TWO repeats: shifted by one, this
+                # piece showed the picture flipped next to its neighbours.
+                mirror_s, mirror_t = mirrored(f.tex, mats)
+                rep_s, rep_t = n64w * 32 * (1 + mirror_s), n64h * 32 * (1 + mirror_t)
+                # (+ 0.5: a clamped texture fitted to its face starts at exactly 0)
+                ds = math.floor((min(v[1] for v in vs_) + 0.5) / rep_s) * rep_s
+                dt = math.floor((min(v[2] for v in vs_) + 0.5) / rep_t) * rep_t
                 for v in vs_:
                     v[1] -= ds
                     v[2] -= dt
@@ -402,8 +443,8 @@ def build(m, report=None, mats=None):
         base = VBASE + _primary_size(bg, nrooms)
         for r in rooms:
             batches_by_tex, palette, _, _ = room_data[r.index]
-            verts, dl = build_room_gfx(base, batches_by_tex, mats, m.tex_wrap)
-            data = room_bytes(base, verts, palette, dl)
+            verts, opaque, xlu = build_room_gfx(base, batches_by_tex, mats, m.tex_wrap)
+            data = room_bytes(base, verts, palette, opaque, xlu)
             room_bytes_by_index[r.index] = data
             base += len(data)
     for r in rooms:
@@ -671,8 +712,10 @@ def build(m, report=None, mats=None):
         glass_faces.append(Face(corners, None, (0, 1, 0), FLOOR, room, "glass"))
     # (no waypoints in the light padding rooms)
     wp_faces = [f for f in faces + glass_faces if not getattr(f.room, "padding", False)]
-    wp_points, wp_links = waypoints.add_waypoints(m, wp_faces, pads, report, fixed=fixed, exclude=exclude,
-                                                  blockers=blockers)
+    wp_points, wp_links = [], {}
+    if paths:
+        wp_points, wp_links = waypoints.add_waypoints(m, wp_faces, pads, report, fixed=fixed, exclude=exclude,
+                                                      blockers=blockers)
     pads_bytes = pads.write()
 
     # ---- setup ----
