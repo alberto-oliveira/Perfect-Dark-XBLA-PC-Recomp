@@ -13,7 +13,9 @@ The details stay in the linked docs; this file only says what is left. Claude do
 ## 2. Bugs
 
 - [ ] Every message of the game that arrives twice is probably handled twice, hits too. Seen for thrown weapons (fixed: `src/pd_throws.h`), with 5-15% loss; shots that make a projectile too (fixed there as well). Hits were not looked into
-- [ ] Swap Mine: a simulant can fall under the level after a teleport (very rare). A safety net is in, but has not met the case yet: look for `fell out of the level` in the host's log. `docs/research/free-play-findings.md`, 14
+- [ ] Swap Mine: a simulant can fall under the level after a teleport (very rare). The safety net missed a case on Grid (2026-12-31): it only watches for half a second, probably too short for that one. `docs/research/free-play-findings.md`, 14
+- [ ] Argos R1, Pulsar DD-4E, Toxious N5: what they shoot may pass through high walls and ceilings in rooms that the PC flying it hasn't seen lately, as the Hunter's beetle did. Likely cause of Argos' bug 3, below. Not tested. The cure is one line in each weapon's tick: `RicoLoadsRooms` in `src/main.cpp`
+- [ ] The custom weapons other than the Hunter remember every message number of a match (`g_seen`), and the numbers start over after 65535: in a very long match, messages could be thrown away. The Argos sends the most. The cure: `netmsg::Seen`, as in `src/pd_beetle.h`
 - [ ] Argos R1: with packet loss, a spider can be missing on one PC, or its chase not shown there. Same file, bug 2
 - [ ] Argos R1: a few spiders fall through the floor and are lost (about 1 in 200). Same file, bug 3
 - [ ] Argos R1: a Watcher whose lift or door leaves hangs in the air while someone looks at it. Same file, bug 4
@@ -71,7 +73,8 @@ The notes of these weapons say that teammates were never tried. By script, 3 cop
 - [ ] By hand: a turned spider's blue light, and how it feels to turn or snatch one
 
 **Hunter** ("Beetle" in the code)
-- [ ] Teach the autopilot to use it, then its tests and stress tests: `docs/plans/beetle-autopilot.md`. The user's wish: full matches, every player and all 8 simulants with it
+- [ ] A match in teams: Prowl's own shots leave teammates alone (by script)
+- [ ] How Beetle Eyes looks in arenas other than Felicity (by hand)
 - [ ] The CI Rogue can't take or turn the beetle: decide whether it should
 
 **Toxious N5**

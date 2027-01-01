@@ -307,8 +307,15 @@ inline bool Decode(const std::vector<uint8_t>& in, Message* m) {
 }
 inline uint16_t g_next_message = 1;
 inline uint8_t g_next_id = 1;
-inline std::set<std::pair<std::string, uint16_t>> g_seen;  // the messages already used here
+inline netmsg::Seen g_seen;  // the messages already used here
 inline std::vector<Message> g_inbox;
+// Beetles whose end was told before their start, by owner: with lag, messages can change places. The late "leaves" is ignored.
+struct Ended {
+  uint8_t id = 0;
+  float age60 = 0.0f;
+};
+constexpr float kLate60 = 600.0f;  // no message is later than this
+inline std::map<std::string, Ended> g_ended;
 
 // Shots of fighters this PC runs, and explosions, since the last tick: did they hit a beetle?
 struct Shot {
@@ -425,6 +432,7 @@ inline void Reset() {
   g_beetles.clear();
   g_bots.clear();
   g_seen.clear();
+  g_ended.clear();
   g_inbox.clear();
   g_shots.clear();
   g_booms.clear();

@@ -235,4 +235,6 @@ Scripted runs, muted, which I start and close myself: `"tools\Build and Test.bat
 
 **After the cleanup** (debug code out, `dev` merged in): `beetle-aim`, `beetle-handson`, and `beetle-eyes`, `beetle-base`, `beetle-sims` without their debug lines, read from pictures. The full set ran just before it, on the same `dev`.
 
-**Never tested:** long matches, lag and lost messages (the autopilot's part), a fourth player, a match in teams with Prowl's own shots, Beetle Eyes in arenas other than Felicity.
+**The autopilot's tests** (2026-12-31): long and full matches, lag, a fourth player. Three bugs, fixed: [beetle-autopilot.md](beetle-autopilot.md), "Results".
+
+**Never tested:** a match in teams with Prowl's own shots; how Beetle Eyes looks in arenas other than Felicity.

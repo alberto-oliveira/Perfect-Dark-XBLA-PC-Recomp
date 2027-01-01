@@ -139,6 +139,19 @@ inline const std::vector<Playbook> kPlaybooks = {
         {"snatch anything", kSecond, kAnyone, {{0.7f, 1.6f, kFire}, {0.4f, 1.0f}, {0.1f, 0.2f, kFire}, {0.5f, 1.5f}}},
         {"let go too soon", kSecond, kTarget, {{0.3f, 0.8f, kFire}, {0.2f, 0.5f}}},
         {"change while pulling", kSecond, kTarget, {{0.4f, 0.9f, kFire}, {0.2f, 0.4f, kPress | kFire}, {0.3f, 0.6f}}}}},
+    // The Hunter ("Beetle" in the code). The trigger flies the beetle, and it hovers when let go; Aim calls it back. With the 2nd
+    // function the view then goes into it (Senses::through): the same trigger shoots lasers, Aim or the function button ends it.
+    {0x3E, false, {
+        {"send at them", kFirst, kTarget, {{0.5f, 3.0f, kFire}, {1.0f, 4.0f}}},
+        {"send anywhere", kFirst, kAnyone, {{0.5f, 3.0f, kFire}, {1.0f, 4.0f}}},
+        {"steer round a corner", kFirst, kAnyone, {{0.4f, 1.0f, kFire}, {0.5f, 1.2f, kFire | kLookWall}, {0.4f, 1.2f, kFire | kLookWall}, {1.0f, 3.0f}}},
+        {"call back", kAny, kAnyone, {{1.0f, 3.0f, kAim}, {0.2f, 0.5f}}},
+        {"push and pull", kFirst, kAnyone, {{0.5f, 1.5f, kFire}, {0.3f, 0.8f, kAim}, {0.3f, 0.8f, kFire | kAim}, {0.3f, 0.8f, kFire}, {0.5f, 1.0f}}},
+        {"tap", kFirst, kAnyone, {{0.06f, 0.12f, kFire}, {1.0f, 3.0f}}},
+        {"eyes: go in and shoot", kSecond, kAnyone, {{0.5f, 1.5f, kFire}, {0.6f, 1.0f}, {0.5f, 3.0f, kFire}, {0.5f, 1.5f}, {0.5f, 3.0f, kFire}}},
+        {"eyes: shoot at them", kSecond, kTarget, {{0.5f, 2.5f, kFire}, {0.3f, 1.0f}}},
+        {"eyes: go in, then home", kSecond, kAnyone, {{0.5f, 1.5f, kFire}, {1.0f, 3.0f}, {0.3f, 1.5f, kAim}}},
+        {"eyes: in and out", kSecond, kAnyone, {{0.5f, 1.2f, kFire}, {0.5f, 1.0f}, {0.2f, 0.5f, kPress}, {0.2f, 0.5f, kPress}, {0.5f, 1.0f, kPress}}}}},
     // What it can take from others, thrown rather than fired.
     {0x20, false, {{"throw", kFirst, kAnyone, {{0.1f, 0.2f, kFire}, {1.5f, 4.0f}}}}},  // Timed Mine
     {0x21, false, {{"throw", kFirst, kAnyone, {{0.1f, 0.2f, kFire}, {1.5f, 4.0f}}}}},  // Proximity Mine

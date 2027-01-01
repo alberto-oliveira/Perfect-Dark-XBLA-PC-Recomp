@@ -18,7 +18,7 @@ import sys
 CUSTOM = {0x51: "Demolition Bow", 0x52: "Shredder", 0x44: "Chronos", 0x4F: "Stalker", 0x50: "Swap Mine",
           0x42: "Longshot", 0x43: "Phantom", 0x46: "Drone", 0x47: "Gemini", 0x48: "Charge Dart Rifle",
           0x49: "Warden", 0x4A: "PSG", 0x4B: "Arclight MKII", 0x4C: "Scorpion", 0x4E: "Pulsar DD-4E", 0x4D: "Hydra",
-          0x39: "Toxious N5", 0x3A: "Argos R1", 0x3B: "CI Rogue"}
+          0x39: "Toxious N5", 0x3A: "Argos R1", 0x3B: "CI Rogue", 0x3E: "Hunter"}
 # The longest each effect may last without a break, in seconds, with a margin on the default settings.
 LONGEST = {"stun": 8, "coil": 30, "bond": 45, "salvo": 15, "spirit": 15, "ghost": 90, "my slow": 65, "my haste": 15,
            "my wall": 20, "my static": 10, "mark": 45, "beam": 20, "hover": 18, "faulty": 120}
@@ -271,6 +271,108 @@ def hunts(copies):
     return rows
 
 
+# The Hunter's beetles (src/pd_beetle.h), as each snapshot lists them: [owner/number, state, x, y, z, hits]; and "hunter", what
+# the copy's own player has: [beetles, owns the gun, looks through one, calls it back, 60ths of a second until the next view].
+FLOWN, RETURNS, WATCHES = range(3)
+HUNTER, MOST_BEETLES = 0x3E, 6
+
+
+def beetles(copies):
+    for c in copies:
+        for m in c.starts:
+            snaps = [dict(t=s["t"], be={x[0]: x for x in s.get("beetles", [])}, my=s.get("hunter", [0] * 5), who=s["who"],
+                          clip=s["me"]["clip"]) for s in c.of(m)]
+            def mine(s):
+                return next((x for n, x in s["be"].items() if n.rsplit("/", 1)[0] == c.name), None)
+            up = lambda s: s["who"].get(c.name, [0] * 5)[4] == 0
+            holds = lambda s: up(s) and c.name in s["who"] and s["who"][c.name][3] == HUNTER
+            for check, test, least in (
+                    ("view without a beetle", lambda s: s["my"][2] and (mine(s) is None or mine(s)[1] != WATCHES), 500),
+                    ("beetle watched, but no view", lambda s: not s["my"][2] and mine(s) is not None and mine(s)[1] == WATCHES, 500),
+                    ("view of a dead player", lambda s: s["my"][2] and not up(s), 1000),
+                    ("holds the gun with no beetles", lambda s: holds(s) and s["my"][0] == 0, 2000),
+                    ("too many beetles", lambda s: s["my"][0] > MOST_BEETLES, 0),
+                    ("dead, but has beetles", lambda s: not up(s) and s["my"][0] > 0, 1500),
+                    ("called back, but doesn't arrive", lambda s: s["my"][3] and mine(s) is not None, 10000)):
+                for a, b in spells(snaps, test):
+                    if b - a >= least:
+                        s = next(s for s in snaps if s["t"] == a)
+                        yield Finding(check, m, a, c.name, f"for {(b - a) / 1000:.1f} s: {s['my']}, {mine(s)}")
+            # After a view the body must walk again: 12 s on one spot, alive and without another view, is too long.
+            for a, b in spells(snaps, lambda s: s["my"][2]):
+                then = [s for s in snaps if b < s["t"] <= b + 12000]
+                spots = [s["who"][c.name] for s in then if up(s) and not s["my"][2] and c.name in s["who"]]
+                if len(spots) == len(then) >= 44 and max(abs(p[0] - spots[0][0]) + abs(p[2] - spots[0][2]) for p in spots) < 20:
+                    yield Finding("can't walk after a view", m, b, c.name, f"at {spots[0][:3]}")
+            for name in sorted({n for s in snaps for n in s["be"]}):
+                here = [i for i, s in enumerate(snaps) if name in s["be"]]
+                part, owner = snaps[here[0]:here[-1] + 2], name.rsplit("/", 1)[0]
+                floor = min((w[1] for s in part for w in s["who"].values()), default=0)
+                for check, test, least in (
+                        ("beetle without owner", lambda s: owner not in s["who"], 2000),
+                        ("beetle of a dead one", lambda s: s["who"].get(owner, [0] * 5)[4] == 1, 2000),
+                        ("beetle long on its way home", lambda s: s["be"][name][1] == RETURNS, 9000),
+                        ("beetle out of the level", lambda s: s["be"][name][3] < floor - 1000, 1000)):
+                    for a, b in spells(part, lambda s: name in s["be"] and test(s)):
+                        if b - a >= least:
+                            x = next(s["be"][name] for s in part if s["t"] == a)
+                            yield Finding(check, m, a, c.name, f"{name} for {(b - a) / 1000:.1f} s: {x}")
+        for r in c.rows:
+            if r["e"] == "beetle" and r["what"] == "through a wall":
+                how = ("flown", "comes home by itself", "watched")[r["state"]] + (", called back" if r["back"] else "")
+                yield Finding(f"beetle through a wall ({how})", r["match"], r["t"], c.name, f"{r['b']} at {r['at']}")
+        # The same beetle on two copies.
+        for o in copies[copies.index(c) + 1:]:
+            for m in sorted(set(c.starts) & set(o.starts)):
+                pairs, j, theirs = [], 0, o.of(m)
+                for s in c.of(m):
+                    while j + 1 < len(theirs) and abs(theirs[j + 1]["t"] - s["t"]) <= abs(theirs[j]["t"] - s["t"]):
+                        j += 1
+                    if theirs and abs(theirs[j]["t"] - s["t"]) < 200:
+                        pairs.append(dict(t=s["t"], a={x[0]: x for x in s.get("beetles", [])}, b={x[0]: x for x in theirs[j].get("beetles", [])}))
+                when = collections.defaultdict(list)
+                for i, p in enumerate(pairs):
+                    for n in set(p["a"]) | set(p["b"]):
+                        when[n].append(i)
+                for name, at in sorted(when.items()):
+                    part = pairs[at[0]:at[-1] + 2]
+                    here = lambda p: name in p["a"] and name in p["b"]
+                    far = lambda p: sum((u - v) ** 2 for u, v in zip(p["a"][name][2:5], p["b"][name][2:5])) ** 0.5
+                    for check, test, least in (("beetle on one copy only", lambda p: (name in p["a"]) != (name in p["b"]), 1500),
+                                               ("beetle in two places", lambda p: here(p) and far(p) > 300, 1000),
+                                               ("beetle's state differs", lambda p: here(p) and p["a"][name][1] != p["b"][name][1], 1500),
+                                               ("beetle's hits differ", lambda p: here(p) and p["a"][name][5] != p["b"][name][5], 2000)):
+                        for t0, t1 in spells(part, test):
+                            if t1 - t0 >= least:
+                                p = next(p for p in part if p["t"] == t0)
+                                yield Finding(check, m, t0, f"{c.name} / {o.name}", f"{name} for {(t1 - t0) / 1000:.1f} s: {p['a'].get(name)} against {p['b'].get(name)}")
+
+
+def flights(copies):
+    """What the beetles did, as each beetle's own PC told it: {(what, owner's kind): n}; and the messages each copy got."""
+    rows, got = collections.Counter(), []
+    kind = lambda who: "bot" if who.startswith("#") else "player"
+    for i, c in enumerate(copies):
+        seen = collections.Counter()
+        for r in c.rows:
+            if r["e"] == "dealt" and r["w"] == HUNTER:
+                rows["damage to " + ("simulants" if r["on"].startswith("#") else "players"), kind(r["by"])] += r["dmg"]
+            if r["e"] != "beetle" or r["what"] == "through a wall":
+                continue
+            seen[r["what"]] += 1
+            if r["what"] == "came twice":  # (thrown away: only with lag and lost messages are there any)
+                continue
+            if not r["known"] and r["what"] not in ("leaves",):
+                seen["of a beetle unknown here"] += 1
+            if i == 0:
+                what = r["what"] + (" (misses)" if r.get("miss") else "") + (" at somebody" if r["what"] == "lasers" and r["who"] else "")
+                rows[what, kind(r["b"])] += 1
+        views = sum(1 for m in c.starts for _ in spells(c.of(m), lambda s: s.get("hunter", [0] * 5)[2]))
+        rows["views through it", "player"] += views
+        got.append(seen)
+    return rows, got
+
+
 def performance(copies):
     for c in copies:
         for m in c.starts:
@@ -391,7 +493,7 @@ def main():
     copies.sort(key=lambda c: (c.name != "Zqhost", c.name))
     if not copies:
         sys.exit("no recordings in " + str(args.folder))
-    found = [f for check in (alive, leftovers, movement, effects, agree, spiders, performance) for f in check(copies)]
+    found = [f for check in (alive, leftovers, movement, effects, agree, spiders, beetles, performance) for f in check(copies)]
     found += list(logs(args.folder, copies))
 
     table = weapons(copies)
@@ -433,6 +535,15 @@ def main():
         most = [max((len(s.get("spiders", [])) for s in c.snaps), default=0) for c in copies]
         lasers = [max((s.get("lasers", 0) for s in c.snaps), default=0) for c in copies]
         lines += ["", f"Most spiders at once: {most}; most lasers in the air (256 is the limit): {lasers}"]
+    rows, got = flights(copies)
+    if any(rows.values()):
+        lines += ["", "| Hunter | players | simulants |", "|---|---|---|"]
+        lines += [f"| {what} | {rows[what, 'player']:.0f} | {rows[what, 'bot']:.0f} |" for what in sorted({w for w, _ in rows})]
+        most = [max((len(s.get("beetles", [])) for s in c.snaps), default=0) for c in copies]
+        usual = [sorted(len(s.get("beetles", [])) for s in c.snaps if s["match"]) for c in copies]
+        lines += ["", f"Beetles at once: most {most}, median {[u[len(u) // 2] if u else 0 for u in usual]}",
+                  "", f"| Messages got ({', '.join(c.name for c in copies)}) | |", "|---|---|"]
+        lines += [f"| {what} | {' / '.join(str(g[what]) for g in got)} |" for what in sorted({w for g in got for w in g})]
     walks = walking(args.folder)
     if walks:
         lines += ["", "| Arena (stage) | Walked | Took another way | Found no way | Stuck |", "|---|---|---|---|---|"]

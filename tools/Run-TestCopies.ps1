@@ -17,6 +17,8 @@
       | [client 1] [client 2] |
       +-----------------------+
 
+  With four copies (only with -Folders) the host is at the top left and client 3 at the top right.
+
   -Monitors chooses other monitors: one number for every copy (2), or one per copy
   in the order host, client 1, client 2 (1,2,2 or "1 2 2"; it is split here, because
   a list given through powershell -File, as the .bat does, arrives as one string).
@@ -79,7 +81,7 @@
   .\tools\Run-TestCopies.ps1 -Copies 3 -MuteAll
 #>
 param(
-    [ValidateRange(1, 3)][int]$Copies = 2,
+    [ValidateRange(1, 4)][int]$Copies = 2,
     [string[]]$Monitors = @(),
     [switch]$Mute,
     [switch]$MuteAll,
@@ -109,6 +111,7 @@ foreach ($pair in @(($Vars -join ',') -split '[,\s]+' | Where-Object { $_ -ne ''
     $varTable[$name] = $value
 }
 if ($Folders.Count -eq 0) {
+    if ($Copies -gt 3) { throw 'A fourth copy has no usual folder: name all four with -Folders' }
     # <workspace>\git\pd -> <workspace>\pd-clients\pd-client, as in Copy-TestCopies.ps1.
     $clientsDir = Join-Path (Split-Path -Parent (Split-Path -Parent $repo)) 'pd-clients'
     $name = Split-Path -Leaf $repo   # pd, or pd-wt for the worktree
@@ -252,11 +255,11 @@ for ($k = 0; $k -lt $placed.Count; $k++) {
 
     # The middle of the copy's place: top centre, bottom left or bottom right.
     $centreX = switch ($copy) {
-        0 { $area.Left + $halfWidth }
+        0 { if ($Copies -gt 3) { $area.Left + [int]($halfWidth / 2) } else { $area.Left + $halfWidth } }
         1 { $area.Left + [int]($halfWidth / 2) }
-        2 { $area.Left + $halfWidth + [int]($halfWidth / 2) }
+        default { $area.Left + $halfWidth + [int]($halfWidth / 2) }
     }
-    $top = if ($copy -eq 0) { $area.Top } else { $area.Top + $halfHeight }
+    $top = if ($copy -eq 0 -or $copy -eq 3) { $area.Top } else { $area.Top + $halfHeight }
     [void][PdTest.Win32]::MoveWindow($window, $centreX - [int]($width / 2), $top, $width, $height, $true)
     Write-Host "Copy ${copy}: monitor $($placed[$k].Monitor), window $width x $height"
 }

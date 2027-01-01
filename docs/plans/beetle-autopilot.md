@@ -1,6 +1,6 @@
 # The Hunter ("Beetle" in the code): autopilot tests
 
-**Status:** not run yet. **Weapon:** 0x3E, menu index 66. Everybody's beetle needs `src/pd_autopilot_weapons.h` and `tools/freeplay` to know the weapon first; they don't yet. Plan and rules: [beetle.md](beetle.md).
+**Status:** run 2026-12-31 (results at the end): three bugs found, all fixed. **Weapon:** 0x3E, menu index 66. Plan and rules: [beetle.md](beetle.md).
 
 ## The weapon in short
 - **Trigger held:** a beetle flies ahead and turns towards the crosshair, 200 degrees a second, but never comes nearer. Let go, it hovers. **Aim button held (Prowl):** it winds back along the way it came and lands.
@@ -46,3 +46,63 @@ Each PC's beetles: owner, id, state (0 flies, 1 comes home, 2 looked through), p
 - Simulants don't use Beetle Eyes.
 - Seen from outside, the gun in another player's hands always shows a beetle.
 - Simulants don't shoot at beetles.
+
+## Results (2026-12-31)
+
+Three copies on one PC, and once four. The sessions are in `out/freeplay/20261231-*` (not in git). 20 ordinary matches (every player has a
+Hunter beside another weapon, 0 to 8 simulants), 10 of them with 60 ms, 15 ms jitter and 1% loss, and the stress matches below, in which
+everybody has the Hunter and every pickup is one.
+
+No crash came from the game. One run ended in the title menu when Windows reset the graphics driver; it was played again.
+
+| What to test | Result |
+|---|---|
+| 1. The owner dies, leaves, loses the gun | pass: no beetle without a living owner for over 2 s |
+| 2. The gun after the last beetle | pass: nobody held it with none left |
+| 3. Many pickups | pass: never more than 6 |
+| 4. Wound back, in every arena | pass: each arrived. In a few cases one cut a wall's corner |
+| 5. Lag and lost messages | bug 3. After the fix, with 3% loss: one beetle in two places for 1 s, one hit not shown on one PC |
+| 6. The view, in every arena | pass: no view without its beetle, and everybody could walk afterwards. What it looks like can't be told from the recordings |
+
+| Stress (8 simulants) | Frames a second, worst PC: median, slowest 5% | Most beetles at once | Fullest drawing buffer | Result |
+|---|---|---|---|---|
+| CMP150, to compare, 2 min | 60, 60 | 0 | 73 KB | |
+| 1. Felicity, 15 min | 60, 60 | 11 | 137 KB | bug 1 |
+| 1. The same with 4 players, so 12 characters, 3 min | 60, 60 | 12 | 154 KB | pass, nothing to report |
+| 2. Villa, 10 min | 60, 60 | 11 | 134 KB | pass |
+| 2. Spires, 10 min | 58, 40 | 10 | 153 KB | as with the CMP150 there: 59, 41 |
+| 3. Only Beetle Eyes, cooldown 0, 7 min | 60, 60 | 11 | 136 KB | pass: 187 views |
+| 4. Three matches in a row | 60, 60 | 11 | 135 KB | pass: nothing left over |
+| 5. 20 shots a second, reach 3000, shots on the way back, 12 min | 60, 60 | 10 | 129 KB | pass |
+| Felicity, 3% loss, 7 min | 60, 60 | 11 | 136 KB | pass |
+
+Simulants do use it: 779 launches in the 15 minutes, against 213 of the three players. Every message reached every PC, but for a single shot in three of the matches.
+The two longest matches on Felicity, with the three players, ran before the fixes below; all the others after bugs 1 and 2 were fixed.
+
+### Bugs
+
+1. **Beetles flew through walls and ceilings, and out of the level: fixed.** High walls and most ceilings are only in the geometry one sees,
+   and a room has that only while it is loaded, which the game does when this PC's player sees it. Where they don't look, the beetle met
+   nothing. `RicoNeedsRoom` (`src/main.cpp`) now loads the rooms that a beetle's wall test needs (0.15 ms a room, 0.65 at worst, 8 a frame at most).
+   Two more rules for where there is no wall at all: it stays over the last floor at the edge of the level, and under the open sky goes no
+   higher than 1500 above the floor. Measured with about 200 random flights of 5 to 15 s in each arena (`pd_temp_beetle_fuzz`):
+
+   | Flights that got out | Felicity | Villa | Atrium |
+   |---|---|---|---|
+   | before | 67 of 201 | 48 of 202 | 48 of 407 |
+   | with the rooms loaded | 2 of 201 | 13 of 202 | 0 of 203 |
+   | with the two rules too | 0 of 201 | 0 of 203 | 0 of 203 |
+
+   (The first two rows also count flights far up into the open sky, which only Villa has of these.) With everything, G5, Spires, Chicago and the
+   Carrington Institute had 1 each, of up to 200. Area 51's far corners, where nobody can walk, still have no floor to hold it.
+2. **After about 25 minutes of a full match, messages would have been thrown away: fixed.** Each message has a number, to notice one that comes twice.
+   It starts over after 65535, and every number was remembered for the whole match. Sped up 16 times, 164 messages were lost in 3.5 minutes
+   before the fix, and none after (`netmsg::Seen` in `src/pd_net_msg.h`).
+3. **With lag, a beetle that was home could stay in the air on one PC: fixed.** "It is home" can overtake "it has left"; that PC then drew a
+   beetle that nobody flew, until its owner's next one. Seen once, for 5.7 s, in the 10 matches with lag. With "it has left" held back by 4 s on purpose: 42
+   such beetles in a minute before, counting each PC, and none after (`g_ended` in `src/pd_beetle.h`).
+
+### Left as it is
+
+- A beetle on its own way home sometimes crosses a wall: mostly simulants' on Spires (36 times in 10 minutes), a few times elsewhere. It doesn't shoot then. Accepted by the user on 2027-01-01: a minor visual oddity, not to be fixed.
+- Over the roofs it can still see the whole arena in Beetle Eyes, up to 1500 above the floor.

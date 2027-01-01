@@ -2136,6 +2136,30 @@ uint32_t ChrOfProp(const uint8_t* base, uint32_t prop) { return prop ? pd::playe
 // nobody can reach (the user's check: shots there made sparks but no bounce).
 // True with the nearest hit's point, unit normal (facing back along the line)
 // and room.
+//
+// A room has these triangles only while it is loaded (room+68, g_Rooms at *0x82629620, 140 bytes a room), and the game loads
+// it when this PC's player sees it. Something that flies where they don't look finds no such walls there, and leaves the
+// level. RicoLoadsRooms lets the test load the rooms it needs, as the game does (bg_load_room sub_820D88A0), a few a frame.
+int rico_loads_left = 0;
+struct RicoLoadsRooms {  // for as long as it lives; `ctx` of the tests must be the thread's own (HookContext)
+  explicit RicoLoadsRooms(int most) { rico_loads_left = most; }
+  ~RicoLoadsRooms() { rico_loads_left = 0; }
+};
+void RicoNeedsRoom(PPCContext& ctx, uint8_t* base, int16_t room) {
+  namespace pl = pd::player;
+  constexpr uint32_t kRooms = 0x82629620, kRoomSize = 140, kLoaded = 2;  // u16: 0 = not loaded, else frames since it was seen
+  if (rico_loads_left <= 0 || room <= 0) return;
+  const uint32_t at = pl::LoadU32(base, kRooms) + uint32_t(room) * kRoomSize;
+  if (pl::LoadS16(base, at + kLoaded) == 0) {
+    --rico_loads_left;
+    const PPCContext saved = ctx;
+    ctx.r1.u64 = ctx.r1.u32 - 0x800;  // below the scratch memory of the tests
+    ctx.r3.u64 = uint32_t(room);
+    sub_820D88A0(ctx, base);
+    ctx = saved;
+  }
+  if (pl::LoadS16(base, at + kLoaded) != 0) pl::StoreS16(base, at + kLoaded, 1);  // it is needed: not to be unloaded yet
+}
 bool RicoFindWallVisible(PPCContext& ctx, uint8_t* base, const RicoScratch& s, rico::Vec from, rico::Vec to,
                          uint32_t fromrooms, rico::Vec* at, rico::Vec* normal, int16_t* room) {
   namespace pl = pd::player;
@@ -2159,6 +2183,7 @@ bool RicoFindWallVisible(PPCContext& ctx, uint8_t* base, const RicoScratch& s, r
     const int16_t r = pl::LoadS16(base, s.crossed + uint32_t(i) * 2);
     if (r < 0) break;
     if (!RicoValidRoom(base, r)) continue;  // (never seen: the game's own list)
+    RicoNeedsRoom(ctx, base, r);
     call = ctx;
     call.r1.u64 = s.Stack();
     call.r3.u64 = s.seg_from;
@@ -20881,7 +20906,28 @@ void BeetleFly(PPCContext& ctx, uint8_t* base, pd::beetle::Beetle& b, pd::beetle
     const rico::Vec clear = PulsarVec(PdDroneKeepClear(ctx, base, PulsarGuest(b.at)));
     if (rico::Length(clear - b.at) > 0.5f) b.touches = true;
     b.at = clear;
-    if (float floor = 0.0f; ArgosFloor(ctx, base, b.at, &floor) && b.at.y - floor < be::kOverFloor - 2.0f) {
+    float floor = 0.0f;
+    bool grounded = ArgosFloor(ctx, base, b.at, &floor);
+    if (float there = 0.0f; !grounded && ArgosFloor(ctx, base, was, &there)) {
+      // Nothing below it any more: the edge of the level, as behind Villa's roofs, where no wall stops it. (A gap in the floor
+      // is narrower than this.) It stays over the last floor; up and down it still goes.
+      constexpr float kGap = 80.0f;
+      float beyond = 0.0f;
+      const rico::Vec way{b.at.x - was.x, 0.0f, b.at.z - was.z};
+      if (rico::Length(way) > 0.01f && !ArgosFloor(ctx, base, b.at + pd::shredder::Unit(way) * kGap, &beyond)) {
+        b.at = {was.x, b.at.y, was.z};
+        b.touches = true;
+        grounded = ArgosFloor(ctx, base, b.at, &floor);
+        if (!grounded) b.at = was, floor = there, grounded = true;
+      }
+    }
+    // The open sky: over the roofs it goes no higher than this. (Inside a room, as in Spires' hall, it may.)
+    constexpr float kSky = 1500.0f;
+    if (grounded && b.at.y > was.y && b.at.y - floor > kSky) {
+      const RicoScratch s(ctx);
+      if (pd::player::LoadS16(base, RicoRoomsAt(ctx, base, s, b.at)) < 0 || pd::player::LoadS16(base, s.inrooms) < 0) b.at.y = was.y, b.touches = true;
+    }
+    if (grounded && b.at.y - floor < be::kOverFloor - 2.0f) {
       const rico::Vec up{0.0f, std::min(be::kOverFloor - (b.at.y - floor), 500.0f * seconds), 0.0f};
       rico::Vec at, normal;
       if (!PulsarWall(ctx, base, b.at, b.at + up + rico::Vec{0.0f, be::kBody, 0.0f}, &at, &normal)) b.at = b.at + up;
@@ -21019,12 +21065,24 @@ void BeetleHandle(PPCContext& ctx, uint8_t* base, const pd::beetle::Message& m) 
     if (b->state != be::State(m.value)) be::Enter(*b, be::State(m.value));
     return;
   }
-  if (!be::g_seen.insert({m.from, m.number}).second) return;  // it came twice
+  if (!be::g_seen.Add(m.from, m.number)) {  // it came twice
+    if (pd::recorder::g_recorder.on) pd::recorder::g_recorder.Write("beetle", fmt::format("\"what\":\"came twice\",\"b\":\"{}/{}\",\"kind\":{}", m.owner, m.id, int(m.kind)));
+    return;
+  }
+  if (pd::recorder::g_recorder.on) {
+    static const char* const kWhat[] = {"?", "leaves", "", "shoots", "is hit", "breaks", "is home", "is lost", "lasers"};
+    pd::recorder::g_recorder.Write("beetle", fmt::format("\"what\":\"{}\",\"b\":\"{}/{}\",\"who\":\"{}\",\"miss\":{},\"known\":{}", kWhat[m.kind < 9 ? m.kind : 0],
+                                                          m.owner, m.id, m.who, m.kind == be::kShoots && m.value ? 1 : 0, b && b->id == m.id ? 1 : 0));
+  }
   const auto hurt = [&](float damage, const pd::player::Vec& from) {
     const bool stopped = PdRiposteStopsMessage(base, m.owner, m.who, damage, &from);
     if (!stopped && PdGeminiRuns(base, m.who) && PdPhantomAlive(base, PdGeminiNumber(base, m.who))) PdRiposteHurt(ctx, base, m.who, damage, m.owner, be::kWeapon);
   };
   if (m.kind == be::kLeaves) {
+    if (const auto it = be::g_ended.find(m.owner); it != be::g_ended.end() && it->second.id == m.id) {  // it is gone already
+      be::g_ended.erase(it);
+      return;
+    }
     be::Beetle fresh;
     fresh.owner = m.owner;
     fresh.id = m.id;
@@ -21041,7 +21099,10 @@ void BeetleHandle(PPCContext& ctx, uint8_t* base, const pd::beetle::Message& m) 
     PdPlaySoundAt(ctx, base, be::kSoundLeave, PulsarGuest(m.at));
     return;
   }
-  if (!b || b->id != m.id) return;
+  if (!b || b->id != m.id) {
+    if (m.kind == be::kBreaks || m.kind == be::kHome || m.kind == be::kLost) be::g_ended[m.owner] = {m.id, 0.0f};
+    return;
+  }
   if (m.kind == be::kShoots) {
     pd::player::Vec chest;
     if (!PdGeminiChest(base, m.who, &chest)) return;
@@ -21297,6 +21358,8 @@ void PdBeetleTick(PPCContext& ctx, uint8_t* base) {
   const float dt60 = std::min(pd::phantom::g_dt60, 12.0f);
   for (be::Spark& s : be::g_sparks) s.age60 += dt60;
   std::erase_if(be::g_sparks, [](const be::Spark& s) { return s.age60 >= be::kSpark60; });
+  for (auto& [owner, ended] : be::g_ended) ended.age60 += dt60;
+  std::erase_if(be::g_ended, [](const auto& e) { return e.second.age60 >= be::kLate60; });
   for (be::Beam& l : be::g_beams) l.age60 += dt60;
   std::erase_if(be::g_beams, [](const be::Beam& l) { return l.age60 >= be::kBeam60; });
   for (be::Landing& l : be::g_landings) l.age60 += dt60;
@@ -21320,6 +21383,7 @@ void PdBeetleTick(PPCContext& ctx, uint8_t* base) {
     if (b.shot60 < 45.0f && PdGeminiChest(base, b.target, &chest)) faces = PulsarVec(chest) - b.at;
     if (rico::Length(faces) > 60.0f) b.faces = pd::shredder::Unit(b.faces + (pd::shredder::Unit(faces) - b.faces) * std::min(1.0f, 0.2f * dt60));
   }
+  const RicoLoadsRooms loads(8);  // for the walls that beetles meet where this PC's player doesn't look
   BeetlePlayer(ctx, base, dt60);
   if (pd::chr::RunsSimulants(base)) BeetleBots(ctx, base, dt60);
 
@@ -21836,6 +21900,21 @@ void PdRecorderTick(PPCContext& ctx, uint8_t* base) {
   was_dead = dead;
   if (!dead && health > 0.0f) pd::recorder::g_death_noted = false;
 
+  // A beetle that this PC flies must not pass through a wall of the arena (doors, crates and glass don't count).
+  static std::map<std::string, rico::Vec> beetles_were;
+  std::map<std::string, rico::Vec> beetles_are;
+  for (const auto& [owner, b] : pd::beetle::g_beetles) {
+    if (!PdGeminiRuns(base, owner)) continue;
+    const std::string id = fmt::format("{}/{}", owner, b.id);
+    beetles_are[id] = b.at;
+    const auto it = beetles_were.find(id);
+    constexpr uint32_t kWallsOnly = 0x20;
+    if (it == beetles_were.end() || rico::Length(b.at - it->second) < 1.0f || PdSwapLineClear(ctx, base, PulsarGuest(it->second), PulsarGuest(b.at), kWallsOnly)) continue;
+    rec.Write("beetle", fmt::format("\"what\":\"through a wall\",\"b\":\"{}\",\"state\":{},\"back\":{},\"at\":[{:.0f},{:.0f},{:.0f}]", id, int(b.state),
+                                    owner == PdGeminiName(base, 0) && pd::beetle::g_aim.back ? 1 : 0, b.at.x, b.at.y, b.at.z));
+  }
+  beetles_were = std::move(beetles_are);
+
   if (now - last < 0.25) return;
   const uint32_t hand = player + pd::custom::kPlayerHands;
   std::string out = fmt::format("\"stage\":{},\"f\":{},\"fps\":{:.0f},\"slowest\":{:.0f}", pl::LoadU32(base, 0x826492E0),
@@ -21910,6 +21989,18 @@ void PdRecorderTick(PPCContext& ctx, uint8_t* base) {
                            int(s.state), s.at.x, s.at.y, s.at.z, s.target, s.lookers.size(), off);
   }
   if (!spiders.empty()) after += ",\"spiders\":[" + spiders + "]";
+  // Each beetle of the Hunter: owner/number, state, where, hits. And what this PC's player has: how many, whether the gun is
+  // theirs, whether they look through one, whether they call it back, and how long until the next view (60ths of a second).
+  std::string beetles;
+  for (const auto& [owner, b] : pd::beetle::g_beetles) {
+    beetles += fmt::format("{}[\"{}/{}\",{},{:.0f},{:.0f},{:.0f},{}]", beetles.empty() ? "" : ",", owner, b.id, int(b.state), b.at.x, b.at.y, b.at.z, b.hits);
+  }
+  if (!beetles.empty()) after += ",\"beetles\":[" + beetles + "]";
+  const auto& supply = pd::beetle::g_supply;
+  if (supply.owned || supply.count || pd::beetle::g_view.on) {
+    after += fmt::format(",\"hunter\":[{},{},{},{},{:.0f}]", supply.count, supply.owned ? 1 : 0, pd::beetle::g_view.on ? 1 : 0, pd::beetle::g_aim.back ? 1 : 0,
+                         pd::beetle::g_eyes_rest60);
+  }
   if (!pd::shredder::g_bolts.empty()) after += fmt::format(",\"lasers\":{}", pd::shredder::g_bolts.size());
   // The CI Rogue's, and everything it can change the owner of: the copies must agree on whose each mine and sentry is.
   for (const auto& [who, beam] : pd::hijack::g_beams) ++count["beam " + who];
@@ -21969,6 +22060,8 @@ void PdAutopilotCommands(const uint8_t* base) {
       p.mischief = std::clamp(std::atoi(word(1).c_str()), 0, 100);
     } else if (word(0) == "skill") {
       p.skill = std::clamp(std::atoi(word(1).c_str()), 0, 100);
+    } else if (word(0) == "only") {  // auto only <word> (none: every move)
+      p.only = word(1);
     } else if (word(0) == "loadout") {  // auto loadout <weapon> ...: given at every new life
       p.loadout.clear();
       for (size_t i = 1; i < words.size(); ++i) p.loadout.push_back(int(std::strtol(words[i].c_str(), nullptr, 0)));
@@ -22041,6 +22134,10 @@ void PdAutopilotTick(PPCContext& ctx, uint8_t* base) {
   s.now = now;
   s.dt = dt;
   s.eye = pl::LoadVec(base, prop + pl::kPropPos);
+  if (const pd::beetle::Beetle* b = pd::beetle::g_view.on ? pd::beetle::Find(PdGeminiName(base, 0)) : nullptr) {
+    s.through = true;
+    s.eye = PulsarGuest(b->at);
+  }
   s.feet = pl::LoadF32(base, player + pl::kManGround);
   s.theta = pl::LoadF32(base, player + pl::kTheta);
   s.verta = pl::LoadF32(base, player + pl::kTheta + 0x10);
