@@ -261,7 +261,7 @@ Left alone, as you liked them: the scope and the visor.
 
 | You asked for | Done |
 |---|---|
-| The monitor turned a little to the side, as one would hold the gun | Turned 25 degrees to the gun's left, where the head of whoever holds it is |
+| The monitor turned a little to the side, as one would hold the gun | On the scope's left side, where the head of whoever holds it is, still facing straight back: your own placing in `plasma_textures_v4.blend`, to the hundredth. (First I had turned it 25 degrees, which wasn't what you meant.) A hinge holds it, and the scope's rear end has an eyepiece |
 | Your values as the defaults | The table below. What isn't in it stays as it was |
 | The blast's ray bends if one turns while shooting: use one of the game's beams | It is now the game's own beam, that of the Laser's Stream (`beam_create`, `beam_render`; the 1st function's has a round flare that hid the target), drawn three times over, larger and green. Its line is fixed in the world when it is fired, as the Laser's: before, its start stayed on the gun and its end on the target, so it swung between them. The streak is shorter too (700 units, it was 1500), so it is out of the barrel in a tenth of a second. The faint line that stayed behind it is gone |
 
