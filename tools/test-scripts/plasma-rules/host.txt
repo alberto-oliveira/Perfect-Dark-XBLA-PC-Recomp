@@ -1,0 +1,69 @@
+# Scenario "plasma-rules" (the Plasma Rifle, src/pd_plasma.h: what ends and what reaches the others): 3 copies, no
+# simulants, Felicity's main corridor. Read the "TEMP_PLASMA" lines of all logs.
+#   (1) The host's settings reach the others: client 1's scope opens at 4x, and its clip has 6 rounds.
+#   (2) Client 1's scope closes for a reload, opens again after it at the same zoom, and closes for another weapon.
+#   (3) Client 2 holds up a Warden's barrier: no harm, no coat, no residue on them. Without it: all three.
+#   (4) Client 1 dies in the scope: it closes. Its residue stays until its time is up.
+#   (5) Client 1 leaves the match: its residues go.
+cvar pd_plasma_hit 0.5
+cvar pd_plasma_blast 0.3
+cvar pd_plasma_body 0.3
+cvar pd_plasma_zoom_1 4
+cvar pd_plasma_clip 6
+cvar pd_plasma_residue 30
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 500
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 67 30
+wait 2000
+signal inmatch
+waitsignal placed {clients} 60
+tp -180 -700 165 0
+give 0x3F
+equip 0x3F
+wait 2500
+waitsignal scope-done 1 90
+log plasma-rules: (3) a raised barrier, then none
+face Zqclient2
+wait 900
+trig 0 255 100
+wait 1600
+btn rb
+wait 900
+aimat Zqclient2 -40
+wait 200
+trig 0 255 100
+wait 1300
+shot rules-barrier
+signal lower
+wait 1500
+aimat Zqclient2 -40
+wait 200
+trig 0 255 100
+wait 1300
+btn rb
+wait 1000
+face Zqclient2
+wait 200
+trig 0 255 100
+wait 1500
+log plasma-rules: (4) the shooter dies in the scope
+signal residue
+waitsignal residue-there 1 30
+cvar pd_plasma_hit 20
+wait 1500
+face Zqclient
+wait 200
+trig 0 255 100
+wait 3000
+shot rules-stays
+signal dead
+log plasma-rules: (5) the shooter leaves
+waitsignal leaving 1 60
+wait 8000
+shot rules-gone
+signal done
+wait 1000
+log plasma-rules: END

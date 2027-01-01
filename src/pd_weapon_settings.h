@@ -613,6 +613,8 @@ inline const std::vector<Section>& Sections() {
            {"pd_plasma_marks", "The visor marks where to aim at a moving enemy.", true, {"Visor: marks ahead"}},
            {"pd_plasma_clip", "Its clip, rounds.", true, {"Clip", 1, 100, 1, ""}},
            {"pd_plasma_pickup", "Rounds in a pickup (the FarSight's ammo).", true, {"Rounds in a pickup", 1, 250, 1, ""}},
+           {"pd_plasma_visor_bright", "How bright the scope's visor is, on this PC, %.", false, {"Visor: brightness", 20, 100, 10, "%"}},
+           {"pd_plasma_visor_moves", "The visor's lights beat and blink, on this PC.", false, {"Visor: lights move"}},
        }},
       {"Hydra",
        {

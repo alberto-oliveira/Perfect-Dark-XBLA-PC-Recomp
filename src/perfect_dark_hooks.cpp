@@ -105,6 +105,9 @@ uint32_t PdArenaRowLabel(PPCContext& ctx, uint8_t* base);
 bool PdRandomArena(uint32_t* stage);
 uint32_t PdScorpGunTexture(uint32_t texture, bool skinned);
 uint32_t PdHijackGunTexture(uint32_t texture, bool skinned);
+uint32_t PdPlasmaGunTexture(uint32_t texture, bool skinned);
+uint32_t PdPlasmaGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl);
+bool PdPlasmaHidesGun(const uint8_t* base);
 
 void PdXbowBoltCreated(uint8_t* base, uint32_t obj);
 bool PdXbowBoltTick(PPCContext& ctx, uint8_t* base, uint32_t prop, uint32_t obj);
@@ -198,6 +201,7 @@ void PdDartWalk(uint8_t* base, uint32_t move);
 void PdDartSeenGun(const uint8_t* base, uint32_t chr, uint32_t obj, uint32_t model);
 double PdGeminiImmune(const uint8_t* base, uint32_t chr, uint32_t attacker_prop, double damage);
 bool PdPhantomBlastImmune(const uint8_t* base, uint32_t chr);
+bool PdPlasmaBlastShown(const uint8_t* base, uint32_t at);
 int32_t PdPhantomAlpha(const uint8_t* base, uint32_t chr, int32_t alpha);
 bool PdPhantomOnRadar(const uint8_t* base, uint32_t chr);
 uint32_t PdPhantomBlastColour(const uint8_t* base, uint32_t exp, uint32_t colour);
@@ -1524,6 +1528,7 @@ void PdHookRenderOnGun(PPCRegister& r3) {
   r3.u64 = PdGasGunRender(HookContext(), HookBase(), r3.u32);
   r3.u64 = PdArgosGunRender(HookContext(), HookBase(), r3.u32);
   r3.u64 = PdHijackGunRender(HookContext(), HookBase(), r3.u32);
+  r3.u64 = PdPlasmaGunRender(HookContext(), HookBase(), r3.u32);
 }
 
 // chr_damage's entry (sub_82128200; r3 chr, f1 damage, r6 gset, r7 the attacker's prop):
@@ -1647,7 +1652,7 @@ void PdHookBeetleCamera(PPCRegister& r3, PPCRegister& r6, PPCRegister& r7) {
   r7.u64 = from + 16;
 }
 // The gun renderer (sub_821761F8) at its start: no gun in the beetle's view (true = nothing is drawn).
-bool PdHookBeetleHidesGun() { return PdBeetleSeesThrough(HookBase()); }
+bool PdHookBeetleHidesGun() { return PdBeetleSeesThrough(HookBase()) || PdPlasmaHidesGun(HookBase()); }  // (nor in the Plasma Rifle's scope)
 // Is a player's own body needed (sub_820FD4A8 at 0x820FD6C4; r11 = the camera's mode, r30 = the player)? Yes for the CamSpy's
 // view (2), and so for the beetle's.
 void PdHookBeetleOwnBody(PPCRegister& r11, PPCRegister& r30) {
@@ -2289,7 +2294,7 @@ bool PdHookPhantomBotInvTick(PPCRegister& r3) { return PdPhantomBotInvLocked(Hoo
 // explosions (main.cpp PdPhantomBlastImmune): true returns at once.
 // A Riposte's barrier stops a part of a blast from the front (r6 = who set it off, r7 = where).
 bool PdHookPhantomBlast(PPCRegister& r3, PPCRegister& r6, PPCRegister& r7, PPCRegister& f1) {
-  if (PdPhantomBlastImmune(HookBase(), r3.u32)) return true;
+  if (PdPhantomBlastImmune(HookBase(), r3.u32) || PdPlasmaBlastShown(HookBase(), r7.u32)) return true;
   const double left = PdRiposteBlast(HookBase(), r3.u32, r6.u32, r7.u32, f1.f64);
   if (left < 0.0) return true;  // dealt with by a message
   f1.f64 = left;
@@ -2454,7 +2459,7 @@ void PdHookMapSky(PPCRegister& r3) { r3.u64 = PdMapSky(HookContext(), HookBase()
 // parts' textures, just before it is bound (r5 = the number).
 static bool g_mesh_skinned = false;
 void PdHookMeshBegins(PPCRegister& r27) { g_mesh_skinned = r27.u32 && pd::custom::LoadU32(HookBase(), r27.u32 + 20) != 0; }
-void PdHookMeshTexture(PPCRegister& r5) { r5.u64 = PdHijackGunTexture(PdScorpGunTexture(r5.u32, g_mesh_skinned), g_mesh_skinned); }
+void PdHookMeshTexture(PPCRegister& r5) { r5.u64 = PdPlasmaGunTexture(PdHijackGunTexture(PdScorpGunTexture(r5.u32, g_mesh_skinned), g_mesh_skinned), g_mesh_skinned); }
 
 // What the player aims at, once the game has found it (pd_gas.h).
 void PdHookAimedAt(PPCRegister& r11) { PdGasAimed(HookBase(), r11.u32); }

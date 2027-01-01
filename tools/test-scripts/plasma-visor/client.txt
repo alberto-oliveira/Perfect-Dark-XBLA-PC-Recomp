@@ -1,0 +1,28 @@
+# Scenario "plasma-visor", client 1: the target; it holds the gun too, for its third-person model.
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 90
+tp -180 -700 560 180
+give 0x3F
+equip 0x3F
+wait 2000
+signal placed-{copy}
+waitsignal run 1 120
+tp -270 -700 860 180
+stick 32767 0 800
+stick -32768 0 800
+stick 32767 0 800
+stick -32768 0 800
+stick 32767 0 800
+stick -32768 0 800
+signal ran
+tp -180 -700 560 180
+wait 300
+shot vis-held
+waitsignal hide 1 60
+shot vis-victim
+tp 185 -700 1256 180
+signal hidden
+waitsignal done 1 60
+log plasma-visor client 1: END

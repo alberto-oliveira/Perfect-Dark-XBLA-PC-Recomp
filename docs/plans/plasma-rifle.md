@@ -1,6 +1,6 @@
 # Plasma Rifle: a heavy plasma gun and a plasma sniper that feed each other
 
-**Status:** in progress since 2027-01-01, branch `plasma-rifle`. Plan approved; building the mechanics on the AR34's own model.
+**Status:** in progress since 2027-01-01, branch `plasma-rifle`. Built, with version 2 of its model; waiting for the first hands-on. What came out differently: the last section.
 
 ## Context
 You want Turok 2's Plasma Rifle as a guest weapon: a slow, heavy shot that is satisfying to fire, and a sniper as the 2nd function. Its frame should follow your pictures closely, with textures closer to Perfect Dark's.
@@ -217,3 +217,19 @@ From `docs/research/plasma-rifle.md`.
 9. The name.
 
 **Left for the autopilot:** `docs/plans/plasma-rifle-autopilot.md`, filled in while building.
+
+## As built (before the first hands-on)
+| Planned | Built | Why |
+|---|---|---|
+| The game's explosion does the blast's damage | It only shows, and breaks glass and objects. Each PC hurts the people it runs, once: bolt and explosion together | The game's hurts for as long as its fire burns: 1.4 in all for a setting of 0.2 |
+| (nothing) | The blast pushes whoever it hurts a little (`kPush`) | The game's own push went with its damage |
+| (nothing) | The blast has no smoke | The rocket's hid the coated enemy for seconds |
+| A hook to switch the game's sight off | The player's field +6092, which the game's own `sub_82178918` uses | No new hook is needed |
+| Visor colours by the lens hooks | The glass is drawn by the overlay | Its edges can be soft, and it opens with the ring |
+| Walking: the input scaled | Aiming, the game leaves the walk empty, so it is filled in from the sticks (movedata 112 and 148 into 168 and 172, with 20 on) | Scaled, one stood still |
+| The gun in the scope: not said | Hidden while the visor is open | It filled the zoomed view |
+| (nothing) | The shot that empties the clip is paid for 0.4 s later | The reload cut the recoil short |
+| The glow in the scope | Weak on somebody in plain sight, strong through a wall | It hid the one to aim at |
+
+**Checked by script, on every PC:** both shots, damage by distance, head and body, teammates, coats, residue on walls and people, setting it off and the chain, the fourth one, walking and zoom in the scope, out of it for a reload, a menu, another weapon and death, balls at the mark ahead of a runner, the Warden's barrier, the host's settings, simulants shooting it.
+**Never tested:** residue on a door that opens, a cloaked enemy, the scope when the gun is taken or knocked away, the sounds and texts.

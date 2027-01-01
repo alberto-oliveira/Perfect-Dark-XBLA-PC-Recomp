@@ -1,0 +1,137 @@
+# Scenario "plasma-ball" (the Plasma Rifle's scope, ball and residue; src/pd_plasma.h): 3 copies, no simulants,
+# Felicity's main corridor. Read the "TEMP_PLASMA" lines of all logs, and the `track` lines.
+#   (1) the scope: 3x, 6x, 12x, 3x again; walking in it against walking without it.
+#   (2) a ball at client 1's body (0.5), head (1); one beside the head misses.
+#   (3) client 2 is a teammate in the way: the ball passes through.
+#   (4) residue: one on client 1 and two on the floor; then a blast sets all of them off, one after the other.
+#   (5) four balls into the floor: the first residue is gone. Nobody lights them: they fade.
+cvar pd_plasma_body 0.5
+cvar pd_plasma_head 1
+cvar pd_plasma_hit 0.2
+cvar pd_plasma_blast 0.2
+cvar pd_plasma_burst 0.4
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 500
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 67 30
+wait 2000
+signal inmatch
+waitsignal placed {clients} 60
+tp -180 -700 165 0
+give 0x3F
+equip 0x3F
+wait 2500
+log plasma-ball: (1) the scope
+pos walk-a
+stick 0 32767 1000
+wait 600
+pos walk-b
+stick -32767 0 1000
+wait 600
+pos walk-c
+tp -180 -700 165 0
+btn rb
+wait 1200
+pos scoped-a
+stick 0 32767 1000
+wait 600
+pos scoped-b
+stick -32767 0 1000
+wait 600
+pos scoped-c
+trig 0 255 100            # its "fired" line: still straight ahead (b 0 0 1)
+wait 1200
+tp -180 -700 165 0
+face Zqclient
+wait 300
+shot ball-3x
+btn lb
+wait 500
+trig 255 0 150
+wait 600
+shot ball-6x
+trig 255 0 150
+wait 600
+shot ball-12x
+trig 255 0 150
+wait 600
+log plasma-ball: (2) body, head, beside the head
+aimat Zqclient -40
+wait 300
+trig 0 255 100
+wait 50
+shot ball-fly
+wait 1400
+aimat Zqclient 0
+wait 300
+trig 0 255 100
+wait 1500
+aimat Zqclient 45
+wait 300
+trig 0 255 100
+wait 1500
+shot ball-residue
+signal mate
+waitsignal mate-there 1 30
+log plasma-ball: (3) through a teammate
+team Zqhost 0
+team Zqclient 1
+team Zqclient2 0
+aimat Zqclient -40
+wait 300
+trig 0 255 100
+wait 1500
+team off
+signal mate-gone
+wait 9000                 # the residues go out
+log plasma-ball: (4) residues, and a blast that sets them off
+aimat Zqclient -40
+wait 300
+trig 0 255 100
+wait 1200
+look 0 -20
+wait 300
+trig 0 255 100
+wait 1200
+look 6 -17
+wait 300
+trig 0 255 100
+wait 1000
+btn rb
+wait 1200
+shot residue-3
+aimat Zqclient -40
+wait 300
+trig 0 255 100
+wait 130
+shot burst-1
+wait 100
+shot burst-2
+wait 100
+shot burst-3
+wait 2500
+log plasma-ball: (5) a fourth residue
+btn rb
+wait 1000
+look 0 -20
+wait 300
+trig 0 255 100
+wait 1200
+look 4 -20
+wait 300
+trig 0 255 100
+wait 1200
+look 8 -20
+wait 300
+trig 0 255 100
+wait 1200
+look 12 -20
+wait 300
+trig 0 255 100
+wait 1200
+shot residue-most
+signal done
+wait 1000
+log plasma-ball: END

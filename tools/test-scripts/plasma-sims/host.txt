@@ -1,0 +1,66 @@
+# Scenario "plasma-sims" (simulants with the Plasma Rifle): 2 copies + 2 NormalSims, Felicity, every weapon slot is the gun.
+#   (1) The simulants pick it up and shoot it at the players and at each other: "fired" lines of simulants, "blown" on
+#       people, coats; health lines on both PCs.
+#   (2) The host's player shoots a ball and a blast at each of them: they are hurt (the `bots` lines), coated, and carry residue.
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5019                 # Simulants
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2         # NormalSim
+waitmenu 825DE27C
+pick 5054
+waitmenu 5065
+choose 825DE11C 2         # NormalSim
+waitmenu 825DE27C
+btn b
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+cvar pd_mp_weapon_shuffle false
+cvar pd_mp_weapons 67,67,67,67,67,67,67,67,67,67
+pokeb 826418B0 43
+pokeb 826418B1 43
+pokeb 826418B2 43
+pokeb 826418B3 43
+pokeb 826418B4 43
+pokeb 826418B5 43
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 500
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4000
+signal inmatch
+tp -180 -700 165 0
+give 0x3F
+equip 0x3F
+bots t0
+wait 15000
+bots t15
+wait 15000
+bots t30
+log plasma-sims: (2) the host shoots at them
+tp near bot0 250
+wait 200
+face bot0 -5
+trig 0 255 100
+wait 1300
+bots blast
+btn rb
+wait 1000
+tp near bot0 250
+wait 100
+face bot0 -5
+trig 0 255 100
+wait 1500
+bots ball
+shot sims-ball
+wait 15000
+bots end
+signal done
+wait 1000
+log plasma-sims: END

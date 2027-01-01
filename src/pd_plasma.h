@@ -20,6 +20,7 @@
 #pragma once
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <map>
@@ -28,6 +29,7 @@
 #include <vector>
 
 #include "pd_net_msg.h"
+#include "pd_plasma_visor.h"
 #include "pd_player.h"
 #include "pd_psg.h"
 #include "pd_ricochet.h"  // Vec
@@ -155,13 +157,14 @@ inline void InstallAimSettings(uint8_t* base, uint32_t weapons_table, Alloc allo
 // only a cutscene of a solo mission uses. It is the rocket's, with our reach and damage.
 constexpr uint32_t kBlastRow = 24, kRocketRow = 13;
 constexpr uint32_t kBlastTable = 0x825CBC70, kBlastRowSize = 44;
-constexpr uint32_t kRowBlastRadius = 0x14, kRowDamageRadius = 0x18, kRowDamage = 0x28;
+constexpr uint32_t kRowBlastRadius = 0x14, kRowDamageRadius = 0x18, kRowSmoke = 0x24, kRowDamage = 0x28;
 inline void InstallBlast(uint8_t* base) {
   const uint32_t own = kBlastTable + kBlastRow * kBlastRowSize;
   std::copy_n(base + kBlastTable + kRocketRow * kBlastRowSize, kBlastRowSize, base + own);
   pl::StoreF32(base, own + kRowBlastRadius, float(g_rules.blast_reach) * 0.6f);
   pl::StoreF32(base, own + kRowDamageRadius, float(g_rules.blast_reach));
-  pl::StoreF32(base, own + kRowDamage, g_rules.blast / 8.0f);  // (why 8: pd_pulsar.h InstallBlast)
+  pl::StoreF32(base, own + kRowDamage, g_rules.blast / 8.0f);  // for glass and objects; people: BlastDamage
+  base[own + kRowSmoke] = 0;  // none: the rocket's hides for seconds whoever the blast coated, just when one wants to snipe them
 }
 
 // ---- The trigger (this PC's player) -----------------------------------------------------------------------------------
@@ -171,7 +174,11 @@ struct Trigger {
   float wait60 = 0.0f;   // until the next shot,
   float whole60 = 1.0f;  // and how long that wait was (the visor's ring and the gun's coils show it)
   bool order = false;    // fire (the trigger's hook can't call the game, so the tick does it)
+  int owed = 0;          // rounds of the last shot that the clip still has to give
 };
+// The game reloads as soon as the clip has too little for a shot, and would cut the recoil short. So the shot after which it
+// will is paid for this much later.
+constexpr float kPaysLate60 = 26.0f;
 inline Trigger g_trigger;
 // One look at the trigger. Held, it fires on and on. Returns what the gun is told: a click only when the clip has too little
 // for a shot, so that it reloads (or, with nothing left, does what an empty gun does).
@@ -200,6 +207,7 @@ struct Scope {
   bool was = false;        // hold: the button at the last look
 };
 inline Scope g_scope;
+inline int g_zoom_from = 0;  // the zoom before the last step
 // Returns what the game is told. `wanted`: the scope should be open now.
 inline bool TakeAim(Scope& s, bool aims, bool toggles, bool wanted) {
   const bool button = aims, before = s.was;
@@ -211,6 +219,7 @@ inline bool TakeAim(Scope& s, bool aims, bool toggles, bool wanted) {
   if (!s.on) return aims;
   const bool pressed = toggles ? !button : button && !before;
   if (pressed) {
+    g_zoom_from = s.level;
     s.level = (s.level + 1) % kZooms;
     s.step60 = 0.0f;
   }
@@ -222,8 +231,11 @@ inline float ZoomFov(const Scope& s) { return 60.0f / std::clamp(g_rules.zoom[s.
 // ---- The shots --------------------------------------------------------------------------------------------------------
 constexpr float kBoltRadius = 10.0f, kBallRadius = 4.0f;
 constexpr float kLife60 = 300.0f;     // a shot that meets nothing is gone after this
-constexpr float kHeadHigh = 30.0f;    // the top of a body, units, is its head,
-constexpr float kHeadWide = 16.0f;    // and it is this thick (a body: ricochet::kPlayerRadius)
+// The walk's input (pd_dart.h kMoveInput): the sticks as they are, what the walk takes from them (up to 75), and that it does.
+constexpr uint32_t kMoveStickX = 112, kMoveStickY = 148, kMoveStrafe = 168, kMoveWalk = 172, kMoveByStick = 20;
+constexpr float kFullStrafe = 36.0f, kFullWalk = 51.0f;  // from there on it is at full speed (measured)
+constexpr float kHeadTop = 10.0f, kHeadHigh = 16.0f;  // the head: from this far below the top of a body to that far,
+constexpr float kHeadWide = 12.0f;                    // and this thick around that (a body: ricochet::kPlayerRadius)
 struct Shot {
   std::string owner;
   uint16_t id = 0;         // with `owner` it names the shot
@@ -245,10 +257,10 @@ constexpr float kTrail60 = 40.0f;
 // Does a line from `a` to `b` meet a body, and where: the head, or the rest? `along`: how far along the line, 0 to 1.
 enum Part : uint8_t { kNoPart = 0, kBodyPart = 1, kHeadPart = 2 };
 inline Part Meets(Vec a, Vec b, Vec feet, Vec top, float radius, float* along) {
-  const Vec chin{top.x, std::max(feet.y, top.y - kHeadHigh), top.z};
+  const Vec chin{top.x, std::max(feet.y, top.y - kHeadHigh), top.z}, brow{top.x, std::max(feet.y, top.y - kHeadTop), top.z};
   float s = 0.0f;
   const float head = kHeadWide + radius, body = ricochet::kPlayerRadius + radius;
-  const bool meets_head = ricochet::SegmentDistance2(a, b, chin, top, &s) <= head * head;
+  const bool meets_head = ricochet::SegmentDistance2(a, b, chin, brow, &s) <= head * head;
   if (meets_head) *along = s;
   // The rest of the body ends at the shoulders: a shot beside the head misses.
   const Vec shoulders{top.x, std::max(feet.y, chin.y - ricochet::kPlayerRadius), top.z};
@@ -266,6 +278,23 @@ struct Blast {
 };
 constexpr int kTriesMost = 20;
 inline std::vector<Blast> g_blasts;
+// The game's explosion hurts for as long as its fire burns, so nobody could say by how much. Ours only breaks glass and
+// objects (OurFire, asked by PdHookPhantomBlast); the people are hurt once, by each PC for those it runs, and pushed away.
+struct Fire {
+  Vec at{};
+  float left60 = 240.0f;
+};
+inline std::vector<Fire> g_fires;
+inline bool OurFire(Vec at) {
+  return std::any_of(g_fires.begin(), g_fires.end(), [&](const Fire& f) { return ricochet::Length(f.at - at) < 8.0f; });
+}
+// The explosion's harm this far away: all of it nearby, down to a fifth at the edge.
+inline float BlastDamage(float away) {
+  const float reach = float(std::max(1, g_rules.blast_reach)), near_by = reach * 0.25f;
+  if (away >= reach) return 0.0f;
+  return g_rules.blast * (1.0f - 0.8f * std::max(0.0f, away - near_by) / (reach - near_by));
+}
+constexpr float kPush = 2.2f;  // added to this PC's player's push (pd_sniper.h kPlayerPushX), at most
 
 // ---- Afterglow: who is coated -------------------------------------------------------------------------------------------
 struct Coat {
@@ -365,17 +394,74 @@ struct Flash {  // a burst of light that grows and fades; every impact leaves on
   float size = 60.0f, life60 = 20.0f, age60 = 0.0f;
 };
 inline std::vector<Flash> g_flashes;
-constexpr float kKick60 = 16.0f;
-inline float g_kick60 = 0.0f;       // the gun's recoil, counting down
-inline uint8_t g_kick_function = kBlast;
+
+// The gun's recoil: the blast throws it back and up, and the view with it; the ball only nudges them.
+constexpr float kKick60 = 20.0f;    // the gun is back in its place after this,
+constexpr float kPunch60 = 34.0f;   // and the view after this
+struct Kick {
+  float age60 = 100.0f;    // since the shot
+  uint8_t function = kBlast;
+  float side = 0.0f;       // -1 to 1: where to, a little
+  float turned = 0.0f;     // how far the view is turned up by it now, degrees
+};
+inline Kick g_kick;
+// How far the view is up, degrees, this long after the shot: there in three frames, then slowly back.
+inline float Punch(float age60, float most) {
+  if (age60 >= kPunch60) return 0.0f;
+  if (age60 < 3.0f) return most * age60 / 3.0f;
+  const float t = 1.0f - (age60 - 3.0f) / (kPunch60 - 3.0f);
+  return most * t * t;
+}
+constexpr float kPunchBlast = 2.6f, kPunchBall = 0.9f;  // (the ball's is divided by the zoom)
+
+// The gun's model (tools/models/blender/plasma_model.py), in its own units; joint 33 is the AR34's body.
+constexpr uint32_t kTexGun = 0xFA1, kTexSniper = 0xFA2;  // its texture, and the same with dark green lights
+inline bool g_sniper_skin = false;                       // the 2nd is loaded, and wanted
+constexpr float kBodyOrigin[3] = {28.4f, -7.2f, -6.5f};
+constexpr float kMiddleX = 28.4f;
+constexpr float kMuzzle[2] = {-0.6f, 51.1f};             // y, z
+constexpr float kCanister[4] = {5.7f, 3.6f, -9.6f, 2.5f};  // its axis's y, its radius, and from where to where it glows
+constexpr uint32_t kDefPos = 0x2C;                       // in a weapon's definition: the gun's place in the view, x y z,
+constexpr float kViewPos[3] = {11.0f, -25.2f, -36.5f};   // (the AR34's: 11.5, -25.7, -30.5) further off, so that its frame shows
+inline void InstallView(uint8_t* base, uint32_t weapons_table) {
+  const uint32_t def = pl::LoadU32(base, weapons_table + kWeapon * 4u);
+  for (uint32_t i = 0; def && i < 3; ++i) pl::StoreF32(base, def + kDefPos + i * 4, kViewPos[i]);
+}
+constexpr uint32_t kSightOff = 6092, kSightOffOurs = 0x4000;  // the player's "no sight" reasons (sub_82178918), and ours
+
+// Sounds: the blast is two of the game's at once (the FarSight and the Mauler's charged shot), the ball the Laser's.
+constexpr uint16_t kSoundBlast = 0x813E, kSoundBlast2 = 0x805B, kSoundBall = 0x8043, kSoundStep = 0x8079;
+
+// ---- The visor's own memory (pd_plasma_visor.h draws it) -----------------------------------------------------------------------
+inline std::atomic<bool> g_menu{false};  // a menu is open (perfect_dark_app.h DrawPlasma): no scope
+struct Walker {                          // how an enemy moves, smoothed
+  Vec at{}, speed{};
+  bool known = false;
+  bool seen = false;  // nothing is in the way
+};
+inline std::map<std::string, Walker> g_walkers;
+inline float g_hit60 = 99.0f;            // since a ball of this PC's player hit somebody
+inline bool g_hit_head = false;
+inline float g_ready60 = 99.0f;          // since the gun was charged again
+constexpr float kMarkSpeed = 60.0f;      // slower than this, no mark: units a second
+// Where a ball meets somebody who keeps going as they do.
+inline Vec Ahead(Vec eye, Vec at, Vec speed) {
+  Vec to = at;
+  for (int i = 0; i < 3; ++i) to = at + speed * (ricochet::Length(to - eye) / float(std::max(1, g_rules.ball_speed)));
+  return to;
+}
 
 inline void Reset() {
   g_trigger = {};
   g_scope = {};
-  g_shots.clear(), g_blasts.clear(), g_coats.clear(), g_residues.clear(), g_fuses.clear(), g_flashes.clear();
+  g_shots.clear(), g_blasts.clear(), g_fires.clear(), g_coats.clear(), g_residues.clear(), g_fuses.clear(), g_flashes.clear();
   g_inbox.clear();
   g_seen.clear();
-  g_kick60 = 0.0f;
+  g_kick = {};
+  g_walkers.clear();
+  g_hit60 = g_ready60 = 99.0f;
+  const std::lock_guard<std::mutex> lock(visor::g_mutex);
+  visor::g_state = {};
 }
 
 }  // namespace pd::plasma

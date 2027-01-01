@@ -1,0 +1,48 @@
+# Scenario "plasma-handson" (the Plasma Rifle: the user's check by hand): 3 copies, no simulants, left in the match.
+# Start it with -ExtraArgs pd_file_override. Felicity, no Shields. Every custom weapon that lies around is this one, with
+# the Falcon 2 and the CMP150; everyone starts with all three. One person alone can play the host: client 1 stands still,
+# client 2 walks from side to side for two minutes.
+# What to look at:
+#   1. The gun in the hand: place, size, hands; then in another player's hands and on the floor.
+#   2. Draw, both shots, the reload, the change of function.
+#   3. Is the heavy shot satisfying: kick, sound, explosion, the time between shots?
+#   4. The scope (function button in, and out): walking, the zoom with the aim button.
+#   5. The visor: is the recharge clear by itself? Is anything too much, too bright, too small? Do the marks help?
+#   6. Without reading anything: does one discover the glow (blast, then look through the scope) and the residue (ball, then
+#      a blast near it)?
+#   7. Is it fair to whoever is hit? The numbers are in F8 (Plasma Rifle).
+#   8. The name.
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x43 # Felicity
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+cvar pd_mp_weapons 67,67,67,67,67,67,67,67,67,67
+pokeb 826418B0 01         # the 6 weapon slots: Falcon 2 (menu index 1), CMP150 (9), the Plasma Rifle (67 = 0x43)
+pokeb 826418B1 43
+pokeb 826418B2 43
+pokeb 826418B3 09
+pokeb 826418B4 43
+pokeb 826418B5 43
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4000
+signal inmatch
+tp -180 -700 165 0
+wait 500
+give 0x02                 # Falcon 2
+give 0x0A                 # CMP150
+give 0x3F                 # the Plasma Rifle
+equip 0x3F
+log plasma-handson: host ready, play by hand
+wait 2500
+shot plasma-handson
+log plasma-handson: END
