@@ -1,0 +1,22 @@
+# Scenario "tower-probe-c": the client waits, then stands on the bulletproof floor
+# pane while the host shoots it (c4).
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+log tower-probe-c: client in the match
+wait 2000
+tp -1750 50 1500 90
+waitsignal c4-go 1 600
+tp 1750 50 -1700 90
+look 90 0
+wait 400
+stick 0 32000 700
+wait 300
+pos client-on
+signal client-on
+track 10
+wait 6000
+track off
+pos client-after
+waitsignal host-done 1 300
+log tower-probe-c: client END

@@ -177,7 +177,8 @@ class PadsFile:
         for i, pad in enumerate(self.pads):
             w.put_u16(table + 2 * i, w.tell())
             flags = pad.flags if keep_stored else self._pack_flags(pad)
-            room = pad.room if keep_stored else ROOM_UNKNOWN
+            # a room set by the builder (glass floors) is kept; the rest the game finds at load
+            room = pad.room if keep_stored or pad.room != ROOM_UNKNOWN else ROOM_UNKNOWN
             w.u32((flags << 14) | (room << 4) | (pad.lift & 0xF))
             if keep_stored and pad.raw_floats is not None:
                 w.raw(pad.raw_floats)

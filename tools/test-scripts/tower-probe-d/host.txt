@@ -1,0 +1,71 @@
+# Scenario "tower-probe-d" (2 copies): does the upright bulletproof pane (OBJFLAG_INVINCIBLE,
+# x 1700, z -400..100 on the probe map) still block a player after it was shot?
+# (the floor pane keeps its look but loses its collision once shot: tower-probe-c)
+#  d1 walk west into the unshot pane: x stops near 1700
+#  d2 shoot it 8 times with the Falcon, then walk into it again: x stops (OK) or passes
+#     1700 and the player drops off the ledge (NOT OK)
+#  d3 the client looks at it from the east (whole on his PC too?)
+
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choose 825DDF58 30        # Tower Probe (after the Atrium, Spires, the Sniper Range)
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+waitstage 64 30
+log tower-probe: in the match
+wait 2500
+pos spawn
+
+give 2
+wait 300
+equip 2
+wait 500
+# d1: into the unshot pane
+tp 1960 50 -150 90
+look 90 0
+wait 400
+stick 0 32000 1500
+wait 300
+pos d1-against
+# d2: shoot it, then walk into it again
+tp 1960 50 -150 90
+look 90 0
+wait 400
+shot pd-before
+trig 0 255 80
+wait 350
+trig 0 255 80
+wait 350
+trig 0 255 80
+wait 350
+trig 0 255 80
+wait 350
+trig 0 255 80
+wait 350
+trig 0 255 80
+wait 350
+trig 0 255 80
+wait 350
+trig 0 255 80
+wait 1000
+shot pd-after
+track 10
+stick 0 32000 2000
+wait 1500
+track off
+pos d2-against
+shot pd-walked
+signal d-done
+waitsignal client-done 1 60
+signal host-done
+log tower-probe-d: host END

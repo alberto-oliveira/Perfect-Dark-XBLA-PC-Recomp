@@ -1,0 +1,123 @@
+# Map workflow: TrenchBroom converter + browser viewer with notes (pilot: the Tower)
+
+## Context
+Our custom arenas don't look like Perfect Dark, and judging one means entering the game. Measured on 2026-12-31:
+- Textures start and end with their wall on 8-11% of our surface, against 33-62% in the arenas you like.
+- 53% of our surface uses a texture scale outside the range Rare used for that same texture.
+
+The TrenchBroom trial on the Atrium worked: I could read your edits and notes, and change the map without losing them. Two pieces are missing: a converter from `.map` to the game, and a viewer with the real light where you can annotate.
+
+**The loop we want:** I write the first version → you look at it in the browser and leave notes, or edit it in TrenchBroom → I answer on the same `.map` → the game is only for feel, combat and simulants.
+
+**Your choices:** notes are pins plus freehand drawing. I run my scripted tests without asking, for this mod. The pilot is the **Tower**, not the Atrium.
+
+## What makes this feasible
+- `tools/maps/pdmap/build.py` `build(m)` only needs a `Map` that gives it rooms, openings, objects and `faces()`. The converter is another way to fill that object. Light bake, collision, simulant waypoints and setup are reused.
+- A full Atrium build with light takes 6.8 s, so the viewer can refresh by itself after you save.
+- Rendering straight from `bg.bin` matched game screenshots at three viewpoints.
+- The Tower has finished test scenarios (`custom-tower`, `-rings`, `-mech`, `-bots`, `-look`, `tower-handson`).
+
+## Order: everything that doesn't need you comes first
+- **Step 0, the moment you approve:** I create a one-time scheduled message for 3 hours later: "continue work from where you left off, if there is nothing pending you can stop". It lives in this session, so this window must stay open. It only fires while I'm idle; if I'm still working then, it waits. Your PC is set to never sleep on mains power.
+- **Steps 1-6 run without you.** Your reviews (rounds A and B) no longer sit between steps; they wait together at the end, in step 7.
+- **While you're away:**
+  - I don't stop to ask. Where a choice is yours, I take the one that is easiest to undo and list it for you.
+  - If a step gets stuck, I write down why, and go on with whatever doesn't depend on it.
+  - I commit and push each finished step to `map-workflow`. No PR and no merge before your hands-on.
+  - Scripted tests open game windows on monitor 1, muted. If you have copies open, I skip those runs and do them later.
+  - If TrenchBroom is open, I don't touch its profile until it's closed.
+- **When you're back** you get one summary: what is done, what each check showed, the choices I made for you, and what to open first.
+
+## Steps
+Branch `map-workflow` from `dev`, main clone. Each step is a commit (or a few) once its check passes.
+
+### 1. Bring the Tower and its toolkit into the branch
+- Merge `tower`. Four files conflict: `perfect_dark_config.toml`, `src/pd_player.h`, `src/perfect_dark_hooks.cpp`, `tools/maps/pdmap/geom.py`. `dev`'s light bake and Tower's new pieces must both survive.
+- This also brings two fixes `dev` lacks: the padding rooms (a crash after shots on open maps) and the room of glass floors (players fell through).
+- **Check:** game builds; Atrium, Spires and Tower export without new warnings; `check_vanilla.py` says `FAILURES: 0`; `custom-tower` and `custom-atrium` pass.
+
+### 2. Exporter fixes (`pdmap/build.py`)
+- **Mirrored textures:** shift by two repeats, not one, on a mirrored axis. Today 1,538 of the Atrium's 2,113 mirrored pieces are shifted by an odd number, which flips them.
+- **See-through surfaces** (graffiti, grates, stains: 171 textures): a second draw list. All of them sit there in the 16 arenas; `room_bytes` writes none today.
+- **Texture placement per face:** `Face` takes its own texture axes, so a `.map` side keeps exactly what you set in TrenchBroom.
+- Re-export the Atrium and Spires; their current builds go to `custom_maps_off`.
+- **Check:** before/after pictures; one scripted run showing an overlay in the game.
+
+### 3. The viewer (`tools/maps/viewer/`)
+`python tools\maps\view.py <map>` builds the map, opens the browser page and watches the file. A small server on this PC only (127.0.0.1).
+- **Look:** walk or fly; the real geometry, textures and baked light. Doors, glass and lifts as simple shapes, a plain sky colour.
+- **Modes:** textured, light only, collision, simulant paths, problems. Jump list of rooms, spawns and weapons.
+- **Notes:** click a surface → pin + text. Draw over the current view with the pen. Each note saves its spot, camera, room, texture number and picture.
+- **Conversation:** I answer on the note; you mark it OK or reopen it. Notes left in TrenchBroom (`pd_note`) appear too.
+- **Refresh:** when you save in TrenchBroom the page rebuilds and keeps your position. If that takes over ~15 s on the Tower, show a quick version without shadows first.
+- Notes and pictures go to `tools/maps/maps/<map>.notes/`, ignored by git (the pictures show the game's textures).
+- **Check:** the viewer against Tower game screenshots from the same spots; I add, draw, answer and reload notes myself in a hidden browser.
+
+### 4. Automatic checks (`tools/maps/checks.py`)
+Run on every build; results in `report.txt` and in the viewer's problems mode, each with a spot to jump to:
+- overlapping faces that flicker, holes that show the outside, backs of walls in view
+- pieces outside every room, a room moved as a block since the last version (the trial's accident)
+- texture scale outside Rare's range for that texture
+- **Check:** vanilla arenas as the baseline (Felicity and G5 had 0-1 overlaps, Spires 42), and faults I plant on purpose are found.
+
+### 5. The converter (`.map` → game)
+New in `tools/maps/pdmap/`:
+- `mapfile.py`: reads and writes `.map`, changing only what is asked (from the trial's prototype).
+- `brushes.py`: pieces → visible faces: removes what is hidden, cuts at room limits, handles any angle.
+- `mapsource.py`: a `Map` filled from the `.map`; `export.py` and `view.py` accept both kinds.
+
+How a `.map` describes a stage:
+
+| In TrenchBroom | Becomes |
+|---|---|
+| Ordinary pieces, one layer per room | walls, floors, props, with collision |
+| `pd_room`: a see-through box, in a locked "Rooms" layer | the unit the game draws and lights |
+| Gaps between rooms | found by the converter (the game's portals) |
+| `pd_door`, `pd_glass` (also turned), `pd_lift`, `pd_ladder`, `pd_teleport`, `pd_jumppad`, `pd_zone` | the mechanics we already have |
+| `pd_detail` | drawn, no collision |
+| `pd_deadly`, `pd/barrier` and `pd/ramp` textures | death floor, invisible wall, smooth walking over stairs |
+| `pd_light`, `pd_sun`, `pd_spawn`, `pd_weapon`, `pd_note` | as named |
+
+- `to_map.py` turns a map script into the first `.map`. Halls and arenas get real 40 cm slabs between them (today a floor and the ceiling under it are one surface).
+- `trenchbroom/install.py` updates your Perfect Dark profile; your maps folder and settings stay as they are.
+- **Check, Tower by script vs Tower by `.map`:** same rooms, portals, floor area per room, simulant islands and pictures; then all five `custom-tower*` scenarios pass.
+- From here `tools/maps/maps/tower.map` is the master and `tower.py` is no longer re-run.
+
+### 6. Texture fitting, on the Tower
+- `texrules.py` learns from Rare's stages, per texture: size, used on floor or wall, mirrored or single.
+- A fitting tool sets each side to that size and snaps whole panels to the wall's edges. Sides you aligned by hand are left alone.
+- Whole Tower by rule, then a detailed pass by me on **Hall 1 and Arena 1**: frames, trims, sloped bases, overlays, next to pictures of Ruins and Skedar.
+- **Check:** the three measures from Context, before and after. The layout stays as it is: you haven't judged it yet, so I keep the detailed pass to these two rooms.
+
+### 7. With you: reviews, final hands-on, cleanup, PR to `dev`
+- Rounds A and B below, then rounds of notes and edits until you're happy; then your hands-on in the game.
+- Cleanup: `TEMP_TOWER` code and probe scenarios to `tools/debug-bank/`. Update `tools/maps/README.md`, `stage-files.md`, `TODO.md`, `docs/handoff.md`. This plan goes to `docs/plans/map-workflow.md` at step 1.
+
+**Left for later:** the kit of parts cut from the original arenas. This needs the converter first.
+
+## Your tests
+
+| Round | When | What | Players |
+|---|---|---|---|
+| A | when you're back | Walk the Tower in the browser, leave pins and drawings on layout and look. No game | - |
+| B | after A | The same, plus edit `tower.map` in TrenchBroom and watch the page refresh | - |
+| Final | step 7 | `"tools\Build and Test.bat" -Copies 2 -Mute -Scenario tower-handson`: flow, falls off open edges, lifts, glass, look. No simulants, no shields, pistols and automatics | 2 copies, you play the host |
+
+Round A can still change the layout, which may undo part of step 6's detailed pass: the Tower has 5,025 m² of floor (target 1,000-3,500) and nobody has judged it yet.
+
+## Scripted tests and debug code
+- I run the scenarios without asking, close only the copies I started, and check first for copies you have open.
+- `TEMP_TOWER` commands `ground` and `portals` come with the merge and stay until cleanup. No new game hooks are expected; the work is all in `tools/`.
+
+## Risks
+- **Gaps between rooms with odd shapes:** the portal becomes the rectangle around the gap. Safe, only draws a little more.
+- **Too many small faces:** the game allows 5,461 vertices a room, and the Tower's air rooms are big. The report warns; larger lighting pieces or a split room fix it.
+- **Turned or sloped walls blocking over their full height** (seen on Spires' ramps): cut into short pieces, as today.
+- **Open maps lit by a sun may bake slowly:** hence the quick version in step 3.
+- **If step 5's comparison fails on the rings or towers,** I leave the game on the script version, go on with what doesn't depend on it, and tell you. Steps 1-4 are useful on their own with map scripts.
+
+## Verification, end to end
+1. Move a crate in `tower.map` and save: the page refreshes with it moved and lit.
+2. Pin a note with a drawing: I read its spot, texture and picture, answer, and you see the answer.
+3. `python tools\maps\export.py tools\maps\maps\tower.map`, then the five `custom-tower*` scenarios and `custom-atrium`, `custom-spires` pass.
+4. Your final hands-on.

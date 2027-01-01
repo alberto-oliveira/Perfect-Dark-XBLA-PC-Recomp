@@ -1,0 +1,13 @@
+# Scenario "custom-tower": the client presses Ready, waits, and takes one view.
+pick 825FA2F8                # Ready
+signal ready-{copy}
+waitmenu none 120
+log custom-tower: client in the match
+wait 3000
+tp 1300 1850 1300 135
+look 135 10
+wait 1000
+shot t2-client-arena1
+pos client
+waitsignal host-done 1 600
+log custom-tower: client END

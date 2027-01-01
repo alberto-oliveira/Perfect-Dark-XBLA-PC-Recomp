@@ -80,6 +80,9 @@ A52_BOTTOM = bytes.fromhex(
 assert len(DOOR) == 55 * 4 and len(LASER) == 55 * 4 and len(GLASS) == 24 * 4 and len(LIFT) == 37 * 4
 assert len(ELEVATOR) == 37 * 4 and len(LIFT_DOOR) == 55 * 4 and len(A52_TOP) == 55 * 4 and len(A52_BOTTOM) == 55 * 4
 
+# takes no damage, but on glass only the look: a shot pane stays drawn and loses its
+# collision (Tower step 1 probe), so it is no bulletproof glass
+OBJFLAG_INVINCIBLE = 0x00000004
 OBJFLAG_DOOR_HASPORTAL = 0x10000000
 OBJFLAG_XTOPADBOUNDS = 0x00000010   # stretch the model across the pad's x extent
 OBJFLAG3_DOOR_STICKY = 0x00000004   # Skedar Ruins' doors: jam now and then (N64 door_calc_intended_frac)
@@ -160,15 +163,29 @@ def laser(pad):
     return bytes(_with_pad(LASER, pad))
 
 
-def glass(pad):
-    return bytes(_with_pad(GLASS, pad))
+def glass(pad, unbreakable=False):
+    b = _with_pad(GLASS, pad)
+    if unbreakable:
+        _put32(b, 8, int.from_bytes(b[8:12], "big") | OBJFLAG_INVINCIBLE)
+    return bytes(b)
 
 
-def glass_floor(pad):
+def glass_floor(pad, unbreakable=False):
     b = _with_pad(GLASS, pad)
     _put16(b, 4, GLASS_FLOOR_MODEL)
-    _put32(b, 8, GLASS_FLOOR_FLAGS)
+    _put32(b, 8, GLASS_FLOOR_FLAGS | (OBJFLAG_INVINCIBLE if unbreakable else 0))
     return bytes(b)
+
+
+def glass_strip_pad(centre, y, length, width, d):
+    """A pad for a glass floor pane turned about y: Grid's glass floor pad
+    (glass_floor_pad) with its vectors turned so that its x (up x look) runs
+    along the strip, d = (dx, dz). look stays +y (the pane's zero thickness),
+    and up x (0, 1, 0) = (-up_z, 0, up_x) = d gives up = (dz, 0, -dx): its y
+    extent runs across the strip."""
+    dx, dz = d
+    return Pad(pos=(int(round(centre[0])), int(y), int(round(centre[1]))), up=(dz, 0.0, -dx), look=(0.0, 1.0, 0.0),
+               bbox=(-length / 2, length / 2, -width / 2, width / 2, 0.0, 0.0))
 
 
 def glass_floor_pad(lo, hi):
@@ -208,14 +225,18 @@ def lift(tag, stop_pads):
 def lift_ai_pads(lift_number, stops, waits):
     """The bots' pads for a lift, as Base's (2 stops) and Ravine's (3): at each
     stop (x, y, z) an ON pad on the platform and a WAIT pad next to it
-    (waits[k] = (dx, dz) from the stop). Returns [(wait pad, on pad)], one per
-    stop. The links (build.py): every ON pad to every other, each WAIT pad to
-    its own ON pad and to the floor around it."""
+    (waits[k] = (dx, dz) from the stop). A stop you can board from several
+    sides (the Tower's lift towers: an inner door and two side doors) gives a
+    list of offsets, [(dx, dz), ...]: one WAIT pad each. Returns [([wait pads],
+    on pad)], one per stop. The links (build.py): every ON pad to every other,
+    each WAIT pad to its own ON pad and to the floor around it."""
     out = []
-    for (x, y, z), (dx, dz) in zip(stops, waits):
+    for (x, y, z), w in zip(stops, waits):
+        offsets = w if isinstance(w[0], (tuple, list)) else [w]
         on = Pad(pos=(int(x), int(y) + 50, int(z)), flags=AIWALKDIRECT | AIONLIFT, lift=lift_number)
-        wait = Pad(pos=(int(x + dx), int(y) + 50, int(z + dz)), flags=AIWALKDIRECT | AIWAITLIFT, lift=lift_number)
-        out.append((wait, on))
+        waits_here = [Pad(pos=(int(x + dx), int(y) + 50, int(z + dz)), flags=AIWALKDIRECT | AIWAITLIFT,
+                          lift=lift_number) for (dx, dz) in offsets]
+        out.append((waits_here, on))
     return out
 
 
@@ -254,11 +275,13 @@ def lift_door_pads(x, y, z, axis, sign, plane):
     return out
 
 
-def elevator(tag, stop_pads, door_pads):
+def elevator(tag, stop_pads, door_pads, speed=1.0):
     """Grid's elevator as Grid writes it: the tag, the cab (a lift), the door
     halves (two a stop, siblings) and one link per half. Every reference is a
     RELATIVE command index, so the commands must stay together in this order.
-    stop_pads: the cab's pad per stop; door_pads: (left, right) per stop."""
+    stop_pads: the cab's pad per stop; door_pads: (left, right) per stop.
+    speed: times Grid's acceleration (+0x7C) and top speed (+0x80), both s32
+    16.16 fixed point in the setup file (the game turns them into floats)."""
     n = len(stop_pads)
     tagcmd = bytes.fromhex("00000016") + tag.to_bytes(2, "big") + (1).to_bytes(2, "big") + bytes(8)
     cab = bytearray(ELEVATOR)
@@ -266,6 +289,9 @@ def elevator(tag, stop_pads, door_pads):
     stops = list(stop_pads) + [-1] * (4 - n)
     for k, pn in enumerate(stops):
         _put16(cab, 0x5C + 2 * k, pn)
+    if speed != 1.0:
+        for off in (0x7C, 0x80):
+            _put32(cab, off, int(int.from_bytes(cab[off:off + 4], "big") * speed))
     # doors[4] (+0x64): each stop's first half, relative to the cab (Grid: 1, 3)
     for k in range(4):
         _put32(cab, 0x64 + 4 * k, 1 + 2 * k if k < n else 0)

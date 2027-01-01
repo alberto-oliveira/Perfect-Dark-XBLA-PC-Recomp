@@ -124,7 +124,21 @@ def pieces(face, cell):
 
 # ---- the room display list ---------------------------------------------------
 
-def material_cmds(tex, mats):
+# PD's texture command (C0) carries each direction's mode in its first word: s in
+# bits 22-23, t in bits 20-21: 0 wraps, 1 clamps (the vanilla bands and Skedar
+# tiles, mapped once per face there), 2 mirrors.
+C0_S_SHIFT, C0_T_SHIFT, C0_CLAMP = 22, 20, 1
+
+
+def unclamp(w0):
+    """The C0 first word with each clamped direction made to wrap."""
+    for shift in (C0_S_SHIFT, C0_T_SHIFT):
+        if (w0 >> shift) & 3 == C0_CLAMP:
+            w0 &= ~(3 << shift)
+    return w0
+
+
+def material_cmds(tex, mats, wrap=False):
     m = mats.get(tex)
     state = dict(MATERIAL_DEFAULTS)
     c0 = (0xC0080002, 0)
@@ -137,13 +151,14 @@ def material_cmds(tex, mats):
     cmds = []
     for k in MATERIAL_ORDER:
         if k == "C0":
-            cmds.append((c0[0], (c0[1] & ~0xFFF) | tex))
+            w0 = unclamp(c0[0]) if wrap else c0[0]
+            cmds.append((w0, (c0[1] & ~0xFFF) | tex))
         elif k in state:
             cmds.append(state[k])
     return cmds
 
 
-def build_room_gfx(base, batches_by_tex, mats):
+def build_room_gfx(base, batches_by_tex, mats, wrap=()):
     """Room gfx block bytes (layout as vanilla: header, one leaf block, pad,
     empty display list, vertices, colours, the display list).
 
@@ -152,7 +167,7 @@ def build_room_gfx(base, batches_by_tex, mats):
     verts, colours_used = [], []
     dl = []
     for tex, batches in batches_by_tex.items():
-        dl.extend(material_cmds(tex, mats))
+        dl.extend(material_cmds(tex, mats, tex in wrap))
         dl.append((G_COL << 24, 0x0D000000))   # all the room's colours (as vanilla)
         for bverts, btris in batches:
             first = len(verts)
@@ -203,9 +218,41 @@ def room_bytes(base, verts, colours, dl):
 
 # ---- the whole map ---------------------------------------------------------------
 
+def _add_light_padding(m):
+    """Empty rooms at the end of the room list, far away from the map, with no
+    openings, so the game's light transfer table fits (docs/research/stage-files.md,
+    "Light transfer padding").
+
+    At load the game (lights_reset_2) packs each room's row of the room-to-room light
+    transfer table (how much light each room passes to each other room) into a scratch
+    buffer with one row of g_NumRooms bytes per room. The packing (func0f177a54) takes
+    a byte per non-zero entry, 2 per run of zeros, and 2 to end, so a row with many
+    neighbours, mixed with rooms it doesn't reach, takes more than g_NumRooms bytes. It
+    runs into the next row, which is packed next and overwrites its end: that room's
+    list then names rooms that don't exist. A shot's muzzle flash marks the listed rooms
+    (g_Rooms[n].flags |= BRIGHTNESS_DIRTY_TEMP), and with a room past the end the write
+    lands in the rooms' portal lists after g_Rooms: later the portal traversal reads a
+    portal that doesn't exist and the game crashes (the Tower, 31 rooms all open to each
+    other, 2026-12-16). Vanilla maps' rows are mostly zeros and fit.
+
+    The worst row takes about 1.5 bytes per room. Padding rooms make every row longer
+    but cost nothing to pack (a row's zeros at the end aren't stored), so with half as
+    many padding rooms as real ones (+4) every row fits."""
+    real = list(m.rooms)
+    first = real[0]
+    for k in range(len(real) // 2 + 4):
+        # 40-unit boxes in a line 20000 below the map: nobody gets there, and they
+        # touch nothing (rooms are joined only by openings, made explicitly).
+        x = -16000 + k * 200
+        r = m.room(f"light-pad-{k + 1}", (x, -20000, 16000), (x + 40, -19960, 16040),
+                   floor=first.floor_tex, wall=first.wall_tex, ceiling=first.wall_tex)
+        r.padding = True
+
+
 def build(m, report=None, mats=None):
     report = report or Report()
     mats = mats if mats is not None else materials_mod.load()
+    _add_light_padding(m)
     faces = m.faces()
     rooms = m.rooms
     nrooms = len(rooms)
@@ -355,7 +402,7 @@ def build(m, report=None, mats=None):
         base = VBASE + _primary_size(bg, nrooms)
         for r in rooms:
             batches_by_tex, palette, _, _ = room_data[r.index]
-            verts, dl = build_room_gfx(base, batches_by_tex, mats)
+            verts, dl = build_room_gfx(base, batches_by_tex, mats, m.tex_wrap)
             data = room_bytes(base, verts, palette, dl)
             room_bytes_by_index[r.index] = data
             base += len(data)
@@ -443,13 +490,26 @@ def build(m, report=None, mats=None):
     from . import objects
     object_cmds = b""
     glass_floors = []   # walkable glass: floors for the bots' waypoints only (no tiles)
+    glass_strips = []   # the same for turned panes: their corners
+
+    def glass_floor_room(pad):
+        # A glass floor's pad gets its room from us, the room of the level it lies in.
+        # Found at load, a pane lying just over a level boundary (the Tower's rings,
+        # 20 over a level's floor) could get the room BELOW it: the game then
+        # registers the pane only in that level's rooms (obj_find_rooms floods from it
+        # through portals its flat box touches, so never back up), and a player
+        # standing on it, in the rooms above, isn't held by it and falls through.
+        r = _room_at(m, (pad.pos[0], pad.pos[1] + 10, pad.pos[2]))
+        if r is not None:
+            pad.room = r.index
+        return pad
     for kind, a in m.objects:
         if kind == "glass_pane":
             lo, hi = a["lo"], a["hi"]
             pn = len(pads.pads)
             if a["flat"]:
-                pads.pads.append(objects.glass_floor_pad(lo, hi))
-                object_cmds += objects.glass_floor(pn)
+                pads.pads.append(glass_floor_room(objects.glass_floor_pad(lo, hi)))
+                object_cmds += objects.glass_floor(pn, a.get("unbreakable", False))
                 if a["walkable"]:
                     glass_floors.append((min(lo[0], hi[0]), lo[1], min(lo[2], hi[2]),
                                          max(lo[0], hi[0]), max(lo[2], hi[2])))
@@ -458,7 +518,15 @@ def build(m, report=None, mats=None):
                 other = 2 if axis == 0 else 0
                 pads.pads.append(objects.wall_pad(axis, lo[axis], (lo[other] + hi[other]) / 2, lo[1],
                                                   abs(hi[other] - lo[other]), hi[1] - lo[1], 0, "glass"))
-                object_cmds += objects.glass(pn)
+                object_cmds += objects.glass(pn, a.get("unbreakable", False))
+            continue
+        if kind == "glass_strip":
+            pn = len(pads.pads)
+            pads.pads.append(glass_floor_room(objects.glass_strip_pad(a["centre"], a["y"], a["length"], a["width"], a["dir"])))
+            object_cmds += objects.glass_floor(pn, a["unbreakable"])
+            if a["walkable"]:
+                glass_strips.append(([(x, a["y"], z) for x, z in
+                                      m.strip_corners(a["centre"], a["length"], a["width"], a["dir"])]))
             continue
         if kind == "glass_flat":
             # pad: up (its y, the pane's thickness) = the sky, look (its z, the
@@ -491,7 +559,7 @@ def build(m, report=None, mats=None):
         elif kind == "glass":
             pn = len(pads.pads)
             pads.pads.append(objects.wall_pad(axis, coord, centre, y0, width, height, 0, "glass"))
-            object_cmds += objects.glass(pn)
+            object_cmds += objects.glass(pn, a.get("unbreakable", False))
         elif kind == "laser":
             n = a["beams"]
             for k in range(n):
@@ -517,7 +585,7 @@ def build(m, report=None, mats=None):
                     pair.append(len(pads.pads))
                     pads.pads.append(pad)
                 door_pads.append(tuple(pair))
-            object_cmds += objects.elevator(n, stops, door_pads)
+            object_cmds += objects.elevator(n, stops, door_pads, L.get("speed", 1.0))
         else:
             for (sx, sy, sz) in L["stops"]:
                 stops.append(len(pads.pads))
@@ -525,13 +593,19 @@ def build(m, report=None, mats=None):
             object_cmds += objects.lift(n, stops)
         lift_activations.append((n, n))
         # The bots' pads, as Ravine's 3-stop lift: the ON pads (one per stop)
-        # all linked to each other; each WAIT pad linked to its own ON pad and
-        # to the floor around it. fixed indices: wait k = base + 2k, on k = +1.
-        base = len(fixed)
-        nstops = len(ys)
-        for k, (wait, on) in enumerate(objects.lift_ai_pads(n, L["stops"], L["waits"])):
-            fixed.append((wait, [base + 2 * k + 1], True, []))
-            fixed.append((on, [base + 2 * j + 1 for j in range(nstops) if j != k] + [base + 2 * k], False, []))
+        # all linked to each other; each WAIT pad (one or more a stop) linked to
+        # its own ON pad and to the floor around it. In `fixed`, each stop's
+        # WAIT pads come first, then its ON pad: on_at[k] is stop k's ON pad.
+        stop_pads = objects.lift_ai_pads(n, L["stops"], L["waits"])
+        on_at, at = [], len(fixed)
+        for waits_k, on in stop_pads:
+            at += len(waits_k)
+            on_at.append(at)
+            at += 1
+        for k, (waits_k, on) in enumerate(stop_pads):
+            for wait in waits_k:
+                fixed.append((wait, [on_at[k]], True, []))
+            fixed.append((on, [on_at[j] for j in range(len(stop_pads)) if j != k], False, []))
         x0, z0, x1, z1 = L["exclude"]
         exclude.append((x0 - 40, z0 - 40, x1 + 40, z1 + 40, min(ys) - 10, max(ys) + 10))
 
@@ -588,7 +662,16 @@ def build(m, report=None, mats=None):
             continue
         glass_faces.append(Face([(x0, y, z0), (x1, y, z0), (x1, y, z1), (x0, y, z1)], None, (0, 1, 0), FLOOR, room,
                                 "glass"))
-    wp_points, wp_links = waypoints.add_waypoints(m, faces + glass_faces, pads, report, fixed=fixed, exclude=exclude,
+    for corners in glass_strips:
+        c = [sum(p[k] for p in corners) / 4 for k in range(3)]
+        room = _room_at(m, (c[0], c[1] + 10, c[2]))
+        if room is None:
+            report.warn(f"glass strip at ({c[0]:.0f}, {c[1]:.0f}, {c[2]:.0f}): in no room (no waypoints on it)")
+            continue
+        glass_faces.append(Face(corners, None, (0, 1, 0), FLOOR, room, "glass"))
+    # (no waypoints in the light padding rooms)
+    wp_faces = [f for f in faces + glass_faces if not getattr(f.room, "padding", False)]
+    wp_points, wp_links = waypoints.add_waypoints(m, wp_faces, pads, report, fixed=fixed, exclude=exclude,
                                                   blockers=blockers)
     pads_bytes = pads.write()
 
@@ -645,7 +728,8 @@ def _merge_rects(rects):
 
 def _room_at(m, p):
     """The room whose box holds point p (the smallest, if boxes touch), or None."""
-    inside = [r for r in m.rooms if all(r.lo[k] <= p[k] <= r.hi[k] for k in range(3))]
+    inside = [r for r in m.rooms
+              if not getattr(r, "padding", False) and all(r.lo[k] <= p[k] <= r.hi[k] for k in range(3))]
     return min(inside, key=lambda r: (r.hi[0] - r.lo[0]) * (r.hi[2] - r.lo[2]), default=None)
 
 
