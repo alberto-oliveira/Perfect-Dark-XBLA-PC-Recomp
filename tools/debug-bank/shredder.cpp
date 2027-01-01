@@ -116,3 +116,45 @@ struct ShredTimer {
 
 // ---- ShredBounce, a new shard ----
       s.shot = b.shot;
+
+// ==== The second model (branch shredder-model, 2027-01-01; removed in its cleanup commit) ====
+// What it was for: where the joints of the Shotgun's gun and hands are, to build the model round them
+// ([shredj] lines: every joint's axes and place seen from the body's joint, in the mesh's units, and the
+// eye); how the drum and the recoil run ([shredg]); where the shot starts. No hooks of its own: it runs
+// inside ShredPoseGun (PdShredRender) and PdShredShot. Scenarios: shredder-scenarios/shred-gun, which
+// turns it on, and shred-floor.
+
+// ---- the switch ----
+REXCVAR_DEFINE_BOOL(pd_temp_shred_joints, false, "PerfectDark", "TEMP_SHRED: log every joint of the held Shredder");
+
+// ---- before ShredPoseGun ----
+// TEMP_SHRED: where every joint of the gun and the hands is, seen from the body's joint, in the mesh's
+// units, each frame: what the model is built around.
+void ShredLogJoints(const uint8_t* base, uint32_t hand, uint32_t matrices, int joints) {
+  namespace pl = pd::player;
+  rico::Vec body[4];
+  for (uint32_t r = 0; r < 4; ++r) body[r] = RicoLoadVec(base, matrices + pd::shredder::kBodyJoint * 64 + r * 16);
+  const auto seen = [&](rico::Vec v) {
+    std::string text;
+    for (int k = 0; k < 3; ++k) text += fmt::format("{:.3f},", rico::Dot(v, body[k]) / rico::Dot(body[k], body[k]));
+    return text;
+  };
+  std::string text = fmt::format("f{} s{} c{} eye {} ahead {} up {}", pl::LoadU32(base, pl::kLevelFrames), pl::LoadU32(base, hand + pd::custom::kHandState),
+                                 pl::LoadU32(base, hand + pd::shredder::kHandLoadedAmmo), seen(body[3] * -1.0f), seen({0.0f, 0.0f, -1.0f}), seen({0.0f, 1.0f, 0.0f}));
+  for (int j = 0; j < joints; ++j) {
+    const uint32_t m = matrices + uint32_t(j) * 64;
+    text += fmt::format("|{}:", j);
+    for (uint32_t r = 0; r < 3; ++r) text += seen(RicoLoadVec(base, m + r * 16));
+    text += seen(RicoLoadVec(base, m + 48) - body[3]);
+  }
+  REXLOG_INFO("[shredj] {}", text);
+}
+
+// ---- PdShredShot, after l.muzzle is read ----
+  if (REXCVAR_GET(pd_temp_shred_joints)) REXLOG_INFO("[shred] muzzle {:.1f} ahead of the eye, {:.1f} from it", rico::Dot(l.muzzle - eye, l.dir), rico::Length(l.muzzle - eye));  // TEMP_SHRED
+
+// ---- ShredPoseGun, after the joints' number is checked ----
+  if (REXCVAR_GET(pd_temp_shred_joints)) ShredLogJoints(base, hand, matrices, joints);  // TEMP_SHRED
+
+// ---- ShredPoseGun, after TickDrum ----
+  if (REXCVAR_GET(pd_temp_shred_joints)) REXLOG_INFO("[shredg] shot {:.1f} recoil {:.2f} drum {:.2f} of {}", g.shot60, sh::Recoil(g.shot60), g.turned, g.want);  // TEMP_SHRED

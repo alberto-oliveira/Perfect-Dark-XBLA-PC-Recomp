@@ -1755,7 +1755,6 @@ REXCVAR_DEFINE_INT32(pd_shred_sound, 1, "PerfectDark",
                      "2 the Mauler, 3 the Phoenix, 4 the Callisto");
 REXCVAR_DEFINE_INT32(pd_shred_pitch, 115, "PerfectDark",
                      "The Shredder: the pitch of the blast in its shots, % of the Shotgun's (Ricochet's is lower still)");
-REXCVAR_DEFINE_BOOL(pd_temp_shred_joints, false, "PerfectDark", "TEMP_SHRED: log every joint of the held Shredder");
 // Custom gun models: loose files over packed ones (pd_file_override.h).
 REXCVAR_DEFINE_BOOL(pd_file_override, false, "PerfectDark",
                     "Custom gun models: use the override folder's file_XXXX.bin instead of packed file XXXX "
@@ -2414,7 +2413,6 @@ void PdShredShot(PPCContext& ctx, uint8_t* base, uint32_t player, uint32_t hand)
   l.dir = sh::Unit(RicoLoadVec(base, ctx.r1.u32 + 112));
   l.at = RicoLoadVec(base, hand + rico::kHandHitPos);
   l.muzzle = RicoLoadVec(base, hand + rico::kHandMuzzlePos);
-  if (REXCVAR_GET(pd_temp_shred_joints)) REXLOG_INFO("[shred] muzzle {:.1f} ahead of the eye, {:.1f} from it", rico::Dot(l.muzzle - eye, l.dir), rico::Length(l.muzzle - eye));  // TEMP_SHRED
   if (rico::Length(l.muzzle - eye) > 200.0f) l.muzzle = eye + l.dir * 40.0f;  // not drawn yet: no muzzle
   // What it ended on. A player or a simulant: the bolt stops there. r3 can be 0 even then, so
   // the body test along the shot's line decides.
@@ -2814,28 +2812,6 @@ uint32_t ShredColour(float alpha) {
 }
 }  // namespace
 
-// TEMP_SHRED: where every joint of the gun and the hands is, seen from the body's joint, in the mesh's
-// units, each frame: what the model is built around.
-void ShredLogJoints(const uint8_t* base, uint32_t hand, uint32_t matrices, int joints) {
-  namespace pl = pd::player;
-  rico::Vec body[4];
-  for (uint32_t r = 0; r < 4; ++r) body[r] = RicoLoadVec(base, matrices + pd::shredder::kBodyJoint * 64 + r * 16);
-  const auto seen = [&](rico::Vec v) {
-    std::string text;
-    for (int k = 0; k < 3; ++k) text += fmt::format("{:.3f},", rico::Dot(v, body[k]) / rico::Dot(body[k], body[k]));
-    return text;
-  };
-  std::string text = fmt::format("f{} s{} c{} eye {} ahead {} up {}", pl::LoadU32(base, pl::kLevelFrames), pl::LoadU32(base, hand + pd::custom::kHandState),
-                                 pl::LoadU32(base, hand + pd::shredder::kHandLoadedAmmo), seen(body[3] * -1.0f), seen({0.0f, 0.0f, -1.0f}), seen({0.0f, 1.0f, 0.0f}));
-  for (int j = 0; j < joints; ++j) {
-    const uint32_t m = matrices + uint32_t(j) * 64;
-    text += fmt::format("|{}:", j);
-    for (uint32_t r = 0; r < 3; ++r) text += seen(RicoLoadVec(base, m + r * 16));
-    text += seen(RicoLoadVec(base, m + 48) - body[3]);
-  }
-  REXLOG_INFO("[shredj] {}", text);
-}
-
 // The Shredder in the hands, before the game draws it, while its matrices are good (hand+912, 64 bytes
 // a joint: three axes and the place, seen from the eye): puts the drum, the front, the pump and the left arm where they are now.
 void ShredPoseGun(uint8_t* base, uint32_t player) {
@@ -2849,12 +2825,10 @@ void ShredPoseGun(uint8_t* base, uint32_t player) {
   if (!w || !pd::custom::HasOwnModels(*w) || !matrices || !pd::chr::Plausible(def)) return;
   const int joints = pl::LoadS16(base, def + kDefNumMatrices);
   if (joints <= int(sh::kBarrelJoint)) return;
-  if (REXCVAR_GET(pd_temp_shred_joints)) ShredLogJoints(base, hand, matrices, joints);  // TEMP_SHRED
 
   const float dt60 = pd::phantom::g_dt60;
   g.shot60 = std::min(1000.0f, g.shot60 + dt60);
   sh::TickDrum(g, int32_t(pl::LoadU32(base, hand + sh::kHandLoadedAmmo)), dt60);
-  if (REXCVAR_GET(pd_temp_shred_joints)) REXLOG_INFO("[shredg] shot {:.1f} recoil {:.2f} drum {:.2f} of {}", g.shot60, sh::Recoil(g.shot60), g.turned, g.want);  // TEMP_SHRED
 
   rico::Vec body[4];
   for (uint32_t r = 0; r < 4; ++r) body[r] = RicoLoadVec(base, matrices + sh::kBodyJoint * 64 + r * 16);

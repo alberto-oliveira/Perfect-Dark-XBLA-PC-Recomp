@@ -219,9 +219,6 @@ python tools/freeplay/run.py --stress --seconds 300
   installed): everyone gets the Shredder (0x52), the Falcon 2, the CMP150, the Shotgun and the
   SuperDragon, then play by hand. No Shields: in the lobby's own weapon set one lies where the host is
   put on Felicity (`tp -180 -700 165 0`), and the host wears it at once.
-- `shred-gun` (2 copies, same files): pictures of the Shredder's model and its moving parts: a shot, the
-  pump, a Ricochet, the reload, and the client's view from three sides.
-- `shred-floor` (2 copies, same files): the client shoots the host dead; pictures of the gun on the floor.
 - `visuals-handson` (2 copies, `-ExtraArgs pd_file_override`, the files of make_slowgun.py,
   make_chameleon.py and make_phantom.py installed): the 2026-12 looks of Chronos, the Chameleon
   and the Phantom, with a Falcon, a Magnum, a Mauler and a Slayer to compare. No simulants; left in the match.
@@ -540,7 +537,7 @@ The development scenarios of the 2026-12 looks of Chronos, the Stalker and the P
 reload's capsule, the spirit, the charge light) used the removed test switches: they are in
 `tools/debug-bank/weapon-visuals-scenarios/`.
 
-The Shredder's development scenarios (shells and functions, reload, bounces, the split, look,
+The Shredder's development scenarios (shells and functions, reload, bounces, the split, look, moving parts, the gun on the floor,
 flash, model, simulants) need its debug code back: they are in
 `tools/debug-bank/shredder-scenarios/`, with the script that compares the PCs' paths. The Carom
 LX's (the weapon it replaced) are in `tools/debug-bank/ricochet-laser-scenarios/`. So do

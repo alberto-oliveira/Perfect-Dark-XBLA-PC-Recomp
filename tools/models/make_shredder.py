@@ -107,7 +107,7 @@ TP = dict(glb='shredder_tp.glb', n64=0x359, mesh=0x85A, new_n64=0x2AA, new_mesh=
 GUN_SLOT, GUN_DONOR = 0xD28, 0x15C9
 TP_FLASH, PETALS = (0x96A, 0xD29), {0x3AD: 0xD2A, 0x3AB: 0xD2B, 0x3AC: 0xD2C, 0x3AE: 0xD2D}
 TP_FLASH_SIZE = (130, 130, 130)  # the Shotgun's is longer than wide: 180, 138, 142
-MUZZLE_AHEAD = 65  # how much further forward than the Shotgun's our muzzle is, in N64 units (1/10 of the mesh's)
+MUZZLE_AHEAD = 33  # how much further forward than the Shotgun's our muzzle is, in N64 units (1/10 of the mesh's)
 
 
 def tool(script, *args): subprocess.run([sys.executable, '-I', os.path.join(HERE, script), *map(str, args)], check=True)
