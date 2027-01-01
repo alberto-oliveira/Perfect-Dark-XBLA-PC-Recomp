@@ -2403,6 +2403,7 @@ void PdShredShot(PPCContext& ctx, uint8_t* base, uint32_t player, uint32_t hand)
   if (player != pl::Player(base, 0)) return;  // someone else's shot, replayed: their message starts it
   sh::Launch l;
   l.function = base[hand + 3] & 1;  // the hand's gset: +3 = the function
+  sh::g_gun.shot60 = 0.0f;  // the barrel's recoil (ShredPoseGun)
   if (l.function == sh::kRicochet && sh::g_rules.shells > 1) {
     // The game takes one shell for a shot; Ricochet costs more.
     const int32_t loaded = int32_t(pl::LoadU32(base, hand + sh::kHandLoadedAmmo));
@@ -2812,6 +2813,57 @@ uint32_t ShredColour(float alpha) {
 }
 }  // namespace
 
+// The Shredder in the hands, before the game draws it, while its matrices are good (hand+912, 64 bytes
+// a joint: three axes and the place, seen from the eye): puts the drum, the front, the pump and the left arm where they are now.
+void ShredPoseGun(uint8_t* base, uint32_t player) {
+  namespace pl = pd::player;
+  namespace sh = pd::shredder;
+  sh::GunLook& g = sh::g_gun;
+  const pd::custom::Weapon* w = pd::custom::Find(sh::kWeapon);
+  const uint32_t hand = player + pd::custom::kPlayerHands, matrices = GuestU32(base, hand + 912);
+  const uint32_t def = pl::LoadU32(base, hand + pd::custom::kHandGunModel + 8);
+  constexpr uint32_t kDefNumMatrices = 14;
+  if (!w || !pd::custom::HasOwnModels(*w) || !matrices || !pd::chr::Plausible(def)) return;
+  const int joints = pl::LoadS16(base, def + kDefNumMatrices);
+  if (joints <= int(sh::kBarrelJoint)) return;
+
+  const float dt60 = pd::phantom::g_dt60;
+  g.shot60 = std::min(1000.0f, g.shot60 + dt60);
+  sh::TickDrum(g, int32_t(pl::LoadU32(base, hand + sh::kHandLoadedAmmo)), dt60);
+
+  rico::Vec body[4];
+  for (uint32_t r = 0; r < 4; ++r) body[r] = RicoLoadVec(base, matrices + sh::kBodyJoint * 64 + r * 16);
+  // (Ten of the matrices' units are one of the mesh's.)
+  const auto place = [&](uint32_t joint) { return matrices + joint * 64 + 48; };
+  const auto in_mesh = [&](uint32_t joint) {  // where a joint is now, in the mesh
+    const rico::Vec v = RicoLoadVec(base, place(joint)) - body[3];
+    const auto along = [&](rico::Vec axis) { return rico::Dot(v, axis) / rico::Dot(axis, axis) * 0.1f; };
+    return sh::kBodyRest + rico::Vec{along(body[0]), along(body[1]), along(body[2])};
+  };
+  // The pump goes back less far than the Shotgun's, and the left arm goes with it. The arm is also held
+  // lower, but only near the pump: where it gets the shells from, it is where the game has it.
+  const float pumped = std::max(0.0f, sh::kPumpRest.z - in_mesh(sh::kPumpJoint).z) * (1.0f - sh::kPumpTravel);
+  const float gone = std::clamp((rico::Length(in_mesh(sh::kWristJoint) - sh::kWristRest - rico::Vec{0.0f, 0.0f, -pumped}) - 4.0f) / 10.0f, 0.0f, 1.0f);
+  const float held = 1.0f - gone * gone * (3.0f - 2.0f * gone);
+  const rico::Vec forward = body[2] * (10.0f * pumped), lower = body[1] * (-10.0f * sh::kArmDown * held);
+  RicoStoreVec(base, place(sh::kPumpJoint), RicoLoadVec(base, place(sh::kPumpJoint)) + forward);
+  for (uint32_t j = sh::kArmFirst; j <= sh::kArmLast; ++j) RicoStoreVec(base, place(j), RicoLoadVec(base, place(j)) + forward * held + lower);
+
+  const auto store = [&](uint32_t joint, rico::Vec x, rico::Vec y, rico::Vec z, rico::Vec at) {
+    const uint32_t own = matrices + joint * 64;
+    RicoStoreVec(base, own, x);
+    RicoStoreVec(base, own + 16, y);
+    RicoStoreVec(base, own + 32, z);
+    RicoStoreVec(base, own + 48, at);
+  };
+  // The front: the body's own matrix, moved back along the gun.
+  store(sh::kBarrelJoint, body[0], body[1], body[2], body[3] - body[2] * (10.0f * sh::kRecoil * sh::Recoil(g.shot60)));
+  // The drum: the body's axes turned about the gun's length, and its place such that the drum's axis stays put.
+  const float angle = g.turned * sh::kChamber, c = std::cos(angle), s = std::sin(angle);
+  const rico::Vec x = body[0] * c + body[1] * s, y = body[1] * c - body[0] * s, off = sh::kDrumAxis - sh::kBodyRest;
+  store(sh::kDrumJoint, x, y, body[2], body[3] + ((body[0] - x) * off.x + (body[1] - y) * off.y) * 10.0f);
+}
+
 // In the player's render (PdRenderBeams): the bolts, the glow at their heads and the waves.
 uint32_t PdShredRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   namespace pl = pd::player;
@@ -2821,6 +2873,13 @@ uint32_t PdShredRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
   const bool held = player && base[player + rico::kPlayerWeapon] == sh::kWeapon;
   const bool orbs = (player && base[player + rico::kPlayerWeapon] == pd::pulsar::kWeapon) || !pd::pulsar::g_orbs.empty() ||
                     !pd::argos::g_spiders.empty();  // (a Hunter's explosion has the same shards)
+  if (player && player == pl::Player(base, 0)) {
+    if (held) {
+      ShredPoseGun(base, player);
+    } else {
+      sh::g_gun = {};
+    }
+  }
   if (!held && !orbs && sh::g_bolts.empty() && sh::g_waves.empty()) return gdl;
   ShredTextures skins[3];
   for (uint8_t i = 0; i < 3; ++i) {

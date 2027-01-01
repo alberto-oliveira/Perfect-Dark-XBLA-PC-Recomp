@@ -303,4 +303,53 @@ inline float g_wave_scale = 1.0f;
 inline uint32_t g_tint = 0xFFFFFF;  // white = the texture's own colours
 constexpr float kShardWidth = 0.5f, kShardLength = 0.5f;  // of the whole bolt's
 
+// ---- The gun in the hands (first person) ---------------------------------------------------
+// Two parts of our model move by code (main.cpp ShredPoseGun), on joints the Shotgun has and its
+// own mesh doesn't use (tools/models/make_shredder.py gives them the body's resting place):
+//   - a shot spins the drum, which slows down and stops a chamber further on (two for Ricochet's two
+//     shells); each shell loaded turns it one chamber;
+//   - a shot throws the front (barrel, housing, top bar) back towards the drum.
+// The Shotgun's animations move the left hand and the pump. Our pump hangs lower, under the big
+// housing, and has less room to go back before it meets the drum, so both are corrected.
+// Lengths are in the mesh's units (the gun is 59 long).
+constexpr uint32_t kBodyJoint = 33, kPumpJoint = 34, kDrumJoint = 35, kBarrelJoint = 36;
+constexpr uint32_t kArmFirst = 17, kArmLast = 32, kWristJoint = 18;  // the left arm
+constexpr Vec kBodyRest{-0.02f, 8.67f, -25.22f};  // where the body's joint rests, in the mesh
+constexpr Vec kPumpRest{-0.02f, 9.84f, 0.0f};     // and the pump's
+constexpr Vec kWristRest{6.0f, 6.5f, 1.7f};       // and the left wrist, holding the Shotgun's pump
+constexpr Vec kDrumAxis{0.0f, 12.4f, 0.0f};       // a point on the line (along the gun) the drum turns about
+constexpr float kChamber = 6.2831853f / 10.0f;    // ten chambers
+constexpr float kArmDown = 3.0f;                  // how much lower the hand holds our pump
+constexpr float kPumpTravel = 0.45f;              // how much of the Shotgun's pump stroke (7.1) ours makes
+constexpr float kRecoil = 4.5f;                   // how far a shot throws the front back
+constexpr float kRecoilBack60 = 2.5f, kRecoilHome60 = 20.0f;  // how long it takes, 60ths: back, and home again
+
+struct GunLook {
+  float shot60 = 1000.0f;  // since this PC's player's last shot
+  float turned = 0.0f;     // the drum, in chambers
+  int want = 0;            // where it is going
+  int shells = -1;         // in the clip when last seen; -1: the gun was just drawn
+};
+inline GunLook g_gun;
+
+// How far back the barrel is, 0 to 1: thrown back at once, then pushed home evenly.
+inline float Recoil(float shot60) {
+  if (shot60 < kRecoilBack60) return shot60 / kRecoilBack60;
+  const float t = std::min(1.0f, (shot60 - kRecoilBack60) / kRecoilHome60);
+  return 1.0f - t * t * (3.0f - 2.0f * t);
+}
+
+// One frame of the drum: `shells` in the clip now. The Shotgun's animation throws the gun up after a
+// shot, and the drum is back in sight only some 50 60ths later: a turn of one chamber would be over by
+// then. So a shot sends it half a turn further (its ten sides look alike), and it stops in sight.
+constexpr int kSpin = 5;                            // chambers
+constexpr float kDrumSlows = 0.04f, kDrumLeast = 0.05f;  // a 60th: the share of what is left; chambers, at least
+inline void TickDrum(GunLook& g, int shells, float dt60) {
+  if (g.shells >= 0 && shells != g.shells) g.want += std::abs(shells - g.shells) + (shells < g.shells ? kSpin : 0);
+  g.shells = shells;
+  const float left = float(g.want) - g.turned;
+  g.turned += std::min(left, std::max(kDrumLeast, left * kDrumSlows) * dt60);
+  if (g.turned >= 10.0f) g.turned -= 10.0f, g.want -= 10;  // a whole turn
+}
+
 }  // namespace pd::shredder

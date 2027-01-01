@@ -6,9 +6,10 @@ signal ready-{copy}
 waitmenu none 120
 wait 5000
 tp -{copy}50 -700 450 180
-give 19                      # Shotgun
-give 18                      # SuperDragon
-give 6                       # Mauler
+give 0x02                    # Falcon 2
+give 0x0A                    # CMP150
+give 0x13                    # Shotgun
+give 0x12                    # SuperDragon
 give 0x52                    # the Shredder
 equip 0x52
 log shred-handson: client ready, play by hand

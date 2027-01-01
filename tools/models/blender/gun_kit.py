@@ -5,6 +5,7 @@ import math
 import os
 import sys
 
+import bmesh
 import bpy
 from mathutils import Matrix, Vector
 
@@ -417,7 +418,7 @@ def place_lamps(g, colour, power, lights=None):
 
 # ---- The steps every gun goes through ----------------------------------------------------------------
 
-def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, tp_at, tp_ratio=0.6, spare=(), hidden=(), pose=None, fine=False, tp_pose=None, eye=None, lamps=None, tp_only=(), weights=None, reference=None, lights=None):
+def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, tp_at, tp_ratio=0.6, spare=(), hidden=(), pose=None, fine=False, tp_pose=None, eye=None, lamps=None, tp_only=(), weights=None, reference=None, lights=None, repeat=None):
     """Makes <name>_fp.glb, <name>_tp.glb and <name>.png in the out folder.
     build(high) -> the Gun; slot = 'tex_XXXX'; joints = the object name of each part that is not on
     the body (g0_bone33); shine = how strongly a part mirrors; detail = how much texture it gets;
@@ -433,11 +434,13 @@ def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, t
     gun in the hands); weights = {object: (its own joint, f)}, for parts that bend: f((x, y, z)) -> {joint: how much
     of the point moves with it}, the rest moves with the object's own joint; reference = (the game gun's .glb, where its
     middle is), to compare with in the file that `--shape --review <version>` saves for the user; lights = {material: colour}:
-    what the game code lights up, shown lit in the pictures and in the file that `--review <version>` saves after the bake."""
+    what the game code lights up, shown lit in the pictures and in the file that `--review <version>` saves after the bake;
+    repeat = {part: (n, (x, y))}: the game's version of the part is one slice of n, baked once and then turned n times about
+    the line along the gun through (x, y), for what turns and must look the same from every side."""
     os.makedirs(OUT, exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     if '--shape' in ARGS:       # a quick look at the shape: no texture
-        shape_pictures(name, build, tuple(spare) if tp_pose else () if pose else (*spare, *hidden), pose)
+        shape_pictures(name, build, tuple(spare) if tp_pose else () if pose else (*spare, *hidden), pose, repeat)
         if eye: eye_picture(eye, os.path.join(OUT, 'shape_eye.png'))
         if '--review' in ARGS: review_file(f'{name}_shape_v{ARGS[ARGS.index("--review") + 1]}', reference)
         return
@@ -459,6 +462,7 @@ def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, t
         image.scale(size, size)
         image.save()
     for o in high.values(): bpy.data.objects.remove(o)
+    for part, turns in (repeat or {}).items(): turned(low[part], *turns)
     for part, o in low.items():  # one material for each reflection strength, all with the one texture
         look = slot + (f'_e{shine[part]}_m0' if shine.get(part) else '')
         o.data.materials.clear()
@@ -500,6 +504,20 @@ def make(name, build, materials, slot, joints, shine, detail, gun_x, tp_scale, t
     joined = {joint: join(parts, joint) for joint, parts in by_joint.items()}
     bones = [skeleton([(joined[o], *w) for o, w in weights.items()])] if weights else []
     kit.export(list(joined.values()), os.path.join(OUT, f'{name}_fp.glb'), bones)
+
+
+def turned(obj, n, axis):
+    """A slice, turned n times about the line along the gun through `axis` (x, y), all in the one object."""
+    mesh, slices = bmesh.new(), obj.data.copy()
+    for i in range(n):
+        about = to_blender((*axis, 0.0))
+        part = slices.copy()
+        part.transform(Matrix.Translation(about) @ Matrix.Rotation(2 * math.pi * i / n, 4, 'Y') @ Matrix.Translation(-about))
+        mesh.from_mesh(part)
+        bpy.data.meshes.remove(part)
+    mesh.to_mesh(obj.data)
+    mesh.free()
+    obj.data.set_sharp_from_angle(angle=math.radians(16))
 
 
 def posed_copies(seen, low, build, pose, lights):
@@ -601,13 +619,14 @@ def review_file(name, reference):
     print('saved for review:', path)
 
 
-def shape_pictures(name, build, leave_out, pose):
+def shape_pictures(name, build, leave_out, pose, repeat=None):
     """--shape: the game's version in plain colours, one for each material (about 15 seconds)."""
     colours = {}
     for part, material, o in build(False).pieces:
         if part in leave_out:
             o.hide_render = True
             continue
+        if part in (repeat or {}): turned(o, *repeat[part])
         if pose: pose(part, o)
         if material not in colours:
             m = bpy.data.materials.new(material)
@@ -624,5 +643,5 @@ def shape_pictures(name, build, leave_out, pose):
     kit.pictures(seen, os.path.join(OUT, 'shape'))
 
 
-SHAPE_COLOURS = {'bone': (0.6, 0.57, 0.48), 'soul': (0.3, 0.9, 1.0), 'violet': (0.4, 0.1, 0.9), 'armour': (0.16, 0.15, 0.20), 'metal': (0.06, 0.065, 0.075), 'steel': (0.35, 0.37, 0.40), 'rubber': (0.02, 0.02, 0.022), 'gap': (0.005, 0.005, 0.005),
+SHAPE_COLOURS = {'olive': (0.10, 0.13, 0.04), 'bone': (0.6, 0.57, 0.48), 'soul': (0.3, 0.9, 1.0), 'violet': (0.4, 0.1, 0.9), 'armour': (0.16, 0.15, 0.20), 'metal': (0.06, 0.065, 0.075), 'steel': (0.35, 0.37, 0.40), 'rubber': (0.02, 0.02, 0.022), 'gap': (0.005, 0.005, 0.005),
                  'lip': (0.35, 0.42, 0.45), 'slate': (0.12, 0.15, 0.17), 'green': (0.12, 0.30, 0.03), 'green2': (0.04, 0.20, 0.07), 'lamp': (0.35, 0.9, 0.05)}

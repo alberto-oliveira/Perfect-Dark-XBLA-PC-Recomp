@@ -1,0 +1,84 @@
+# Scenario "shred-gun" (the Shredder's model and its moving parts, src/pd_shredder.h ShredPoseGun): 2 copies, no
+# simulants, -ExtraArgs pd_file_override. Runs after lobby-host.txt, Felicity's corridor.
+# The gun idle, a shot (barrel), its pump and the drum's turn, a Ricochet (two chambers), the reload; then the
+# client looks at it from three sides.
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8                # Ready / Start
+waitmenu none 60
+wait 4000
+tp -180 -700 165 0
+cvar pd_shred_damage 0
+cvar pd_shred_shard_damage 0
+cvar pd_shred_split_damage 0
+signal inmatch
+give 0x52
+equip 0x52
+waitsignal placed 1 60
+look 0 0
+wait 800
+cvar pd_temp_shred_joints true
+wait 300
+shot sg-idle
+log shred-gun: Scatter
+trig 0 255 100
+wait 180
+shot sg-fire1
+shot sg-fire2
+shot sg-fire3
+shot sg-fire4
+shot sg-pump1
+wait 60
+shot sg-pump2
+wait 60
+shot sg-pump3
+wait 60
+shot sg-pump4
+wait 330
+shot sg-settle1
+wait 30
+shot sg-settle2
+wait 30
+shot sg-settle3
+wait 30
+shot sg-settle4
+wait 1100
+shot sg-after
+log shred-gun: Ricochet
+btn rb
+wait 1500
+trig 0 255 100
+wait 1800
+shot sg-after2
+log shred-gun: reload
+btn x
+wait 400
+shot sg-reload1
+wait 250
+shot sg-reload2
+wait 250
+shot sg-reload3
+wait 250
+shot sg-reload4
+wait 250
+shot sg-reload5
+wait 250
+shot sg-reload6
+wait 250
+shot sg-reload7
+wait 3000
+cvar pd_temp_shred_joints false
+shot sg-full
+signal front
+waitsignal front-seen 1 30
+face Zqclient 0 90
+wait 400
+signal side
+waitsignal side-seen 1 30
+face Zqclient 0 180
+wait 400
+signal back
+waitsignal back-seen 1 30
+signal done
+log shred-gun: END

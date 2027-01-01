@@ -119,6 +119,41 @@ What came out differently from the plan, or was learned on the way:
 - A flash of its own, a flat round burst facing the player. The Shotgun's is a cone 575 units long that comes out along the bolt, so the two were hard to tell apart. In the slots 0xD2A-0xD2D the game takes a 32-high texture as 64 high, so the flash's vertical texture coordinates are doubled.
 - A sound of its own: the Shotgun's blast at a higher pitch (`pd_shred_pitch`; Ricochet's is 15% lower than Scatter's) with an energy gun's shot over it (`pd_shred_sound`: 0 none, 1 the Laser, 2 the Mauler, 3 the Phoenix, 4 the Callisto). Both are each player's own, in F8.
 
+## The second model (2027-01-01, branch `shredder-model`): complete
+
+**Asked for:** closer to Turok 2's Shredder, above all in first person: its round drum, and its bulkier front before the barrel. The paint stays as it was. If possible, the drum turns and the barrel recoils when it fires.
+
+**The shape** (front to back): a short barrel; the eight-sided housing, with its vents, red "S-52" and slot; the ribbed pump under it; a 10-sided drum with two rows of olive plates and a ring of blue lights; the receiver; the small rear block. A bar runs along the top. 2068 triangles in the hands, 1350 in third person. The materials, the wear and the texture slot (0xD28) are the first model's, baked again for the new shape. No new numbers are used.
+
+**What moves** (`ShredPoseGun` in `src/main.cpp`, its numbers in `src/pd_shredder.h`), in the player's own view only:
+
+| Part | Joint | How |
+|---|---|---|
+| Drum | 35 | A shot spins it 5 chambers and it slows to a stop as the gun settles back into view; each shell loaded turns it one. One quick turn would be over while the Shotgun's animation has the gun off the screen |
+| Barrel, housing, top bar | 36 | Back 4.5 units in the first 2.5 frames, then home by frame 20 |
+| Pump | 34 | The Shotgun's stroke made shorter, so that it stays clear of the drum |
+| Left arm | 17-32 | Goes with the pump, and a little lower; where it fetches the shells, it is where the game has it |
+
+Joint 36 is also where the shot starts. With the front on it, the shot still starts at the muzzle (64 units ahead of the eye, measured).
+
+How a part gets a joint of its own: `docs/research/gun-models.md`, "XBLA mesh format".
+
+**Checked by script** (`shred-gun`, `shred-floor`, 2 copies; now in `tools/debug-bank/shredder-scenarios/`): idle, both functions, the pump, the reload, another player's view from three sides, the gun on the floor.
+
+**Hands-on round 1 (2027-01-01):** "looks great, a pretty good recreation", but too chunky: Turok 2's first-person view makes every gun look fat, and the drum was fatter than the rest.
+
+| Asked for | Done |
+|---|---|
+| Slimmer parts, a sleeker gun | Same length. Housing 11.4 wide -> 8.0, barrel 5.1 -> 3.9, pump, breech, rear block and top bar slimmer, the bar lower |
+| The drum not fatter than the rest | Radius 5.9 -> 4.2, a little less than the housing's; 1.2 shorter |
+| No "half circle" before the barrel; try an octagon | The housing is a regular octagon round the barrel. On each side: vents and "S-52" on the upper slope, the blue slot on the upright wall, the red stripes below |
+
+**Hands-on round 2 (2027-01-01):** "looks great now", with one thing to adjust: the barrel could not be seen in first person.
+
+Tried: a housing 3.6 shorter and 2.5 further back, and a barrel that stands out 13.5 instead of 4.2, with a wider muzzle. It was in sight, but **rejected in round 3: the barrel became too long.** The eye is above and to the left of the gun, so the housing's front edge hides anything short. The final model is round 1's, with the barrel out of sight in first person.
+
+**Every PC needs this build and these model files together:** the old build draws the new model with its drum and front out of place.
+
 ## Steps
 
 Branch `shredder` from `origin/dev` (79d2e27, with Gemini merged), in the main clone. Each step is committed once its scripted test passes.
