@@ -372,7 +372,7 @@ def main(argv):
     print(f"{len(objs)} objects, {nrooms} rooms -> {dst}")
     for t in todo:
         print("TODO:", t)
-    print(f"next: python -I tools/maps/export.py {dst}")
+    print(f"next: python tools/maps/export.py {dst}")
     return 0
 
 

@@ -13,7 +13,9 @@
 Everything is checked as it is built; problems go into the report.
 """
 import math
-from collections import defaultdict
+from collections import Counter, defaultdict
+
+import numpy as np
 
 from . import materials as materials_mod
 from . import bake as bake_mod
@@ -78,13 +80,28 @@ def light_vertex(room, rooms_near, p, n):
 
 
 def quantise(colours, limit=MAX_COLOURS):
-    """Round colours coarser and coarser until at most `limit` distinct."""
-    step = 1
-    while True:
-        q = {c: tuple(min(255, (ch + step // 2) // step * step) for ch in c) for c in colours}
-        if len(set(q.values())) <= limit:
-            return q
-        step *= 2
+    """The `limit` colours that serve a room best: {colour: the one to use for it}.
+    colours: {colour: how many corners have it}. They are divided in groups: first the
+    widest group is halved until there are enough, then every colour moves to the group
+    whose average is nearest, a few times over (k-means). Simply rounding them, as this did
+    before, turned warm greys into pink and green patches."""
+    if len(colours) <= limit:
+        return {c: c for c in colours}
+    every = list(colours)
+    C, W = np.array(every, float), np.sqrt(np.array([colours[c] for c in every], float))
+    groups = [np.arange(len(every))]
+    while len(groups) < limit:
+        spread = [np.ptp(C[g], axis=0).max() * math.sqrt(W[g].sum()) if len(g) > 1 else 0.0 for g in groups]
+        g = groups.pop(int(np.argmax(spread)))
+        g = g[np.argsort(C[g][:, np.ptp(C[g], axis=0).argmax()], kind="stable")]
+        groups += [g[:len(g) // 2], g[len(g) // 2:]]
+    mean = np.array([np.average(C[g], axis=0, weights=W[g]) for g in groups])
+    for _ in range(8):
+        near = ((C[:, None] - mean[None]) ** 2).sum(2).argmin(1)
+        for k in set(near.tolist()):
+            mean[k] = np.average(C[near == k], axis=0, weights=W[near == k])
+    mean = np.round(mean).astype(int).tolist()
+    return {c: tuple(mean[k]) for c, k in zip(every, near.tolist())}
 
 
 # ---- texture coordinates -----------------------------------------------------
@@ -330,7 +347,7 @@ def build(m, report=None, mats=None, paths=True):
     for r in rooms:
         near = [r] + sorted(neighbours[r.index], key=lambda x: x.index)
         tris_by_tex = defaultdict(list)   # tex -> [((p, s, t, col) x3)]
-        raw_cols = set()
+        raw_cols = Counter()
         px, py, pz = pos[r.index]
         for f in faces:
             if f.room is not r or f.tex is None:
@@ -344,7 +361,7 @@ def build(m, report=None, mats=None, paths=True):
                 vs_ = []
                 for p in poly:
                     col = baked[(r.index, tuple(p), tuple(f.normal))] if baked else light_vertex(r, near, p, f.normal)
-                    raw_cols.add(col)
+                    raw_cols[col] += 1
                     if f.texmap:  # placed in an editor: texels = the point along each axis + an offset
                         s, t = (32 * (p[0] * a[0] + p[1] * a[1] + p[2] * a[2] + a[3]) for a in f.texmap)
                     elif f.uv:    # mapped on its own (a ladder)
@@ -503,9 +520,10 @@ def build(m, report=None, mats=None, paths=True):
                 bots = [p for p in pts if p[1] == ys[0]]
                 if len(tops) == 2 and len(bots) == 2:
                     a, b = tops
-                    ba = next(p for p in bots if (p[0], p[2]) == (a[0], a[2]))
-                    bb_ = next(p for p in bots if (p[0], p[2]) == (b[0], b[2]))
-                    pts = [a, ba, bb_, b]
+                    # the corner under each top one (a turned wall's may be 1 off, by the rounding)
+                    under = lambda t: next((p for p in bots if abs(p[0] - t[0]) <= 1 and abs(p[2] - t[2]) <= 1), None)
+                    if under(a) and under(b) and under(a) != under(b):
+                        pts = [a, (a[0], ys[0], a[2]), (b[0], ys[0], b[2]), b]
         t = Tile(pts, flags, f.floortype if f.collide == FLOOR else 0, 0x333 if f.collide == FLOOR else 0x111)
         tiles.rooms[f.room.index].append(t)
     tiles_bytes = tiles.write()

@@ -6,7 +6,7 @@ A shot down the hall's length has to go through all three.
 
 Export (the folder name starts with zz_ so it takes the last free stage slot
 and the Atrium and Spires keep theirs):
-  python -I tools/maps/export.py tools/maps/maps/range.py game/DataFiles/custom_maps/zz_range
+  python tools/maps/export.py tools/maps/maps/range.py game/DataFiles/custom_maps/zz_range
 """
 from pdmap.geom import Map
 

@@ -5,8 +5,8 @@ result is a starting point that builds and loads; textures, lights and details a
 refined in the script afterwards (`README.md`, "Writing a map").
 
 ```
-python -I tools\maps\from_obj.py mymap.obj [tools\maps\maps\mymap.py] [--name "My Map"]
-python -I tools\maps\export.py tools\maps\maps\mymap.py
+python tools\maps\from_obj.py mymap.obj [tools\maps\maps\mymap.py] [--name "My Map"]
+python tools\maps\export.py tools\maps\maps\mymap.py
 ```
 
 `from_obj.py` prints what it couldn't place (`TODO:` lines, also at the end of the

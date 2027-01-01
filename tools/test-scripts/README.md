@@ -496,7 +496,9 @@ python tools/freeplay/run.py --stress --seconds 300
     the West's roof): where the bots go; nobody should stand still for long.
   - The development scenarios (refinement steps, the elevator spike on Grid and on a
     test map, ladders, the ramp) are in `tools/debug-bank/spires-scenarios/`.
-- The Tower (row 29, stage 63; in development, `docs/plans/tower.md`):
+- `overlay-check` (2 copies): see-through overlays and mirrored textures in the game. Its map,
+  `zz_overlay.py`, must first be exported as the fourth custom map, and removed afterwards.
+- The Tower (stage 63, made from `tools/maps/maps/tower.map`):
   - `tower-handson` (2+ copies): start a match on the Tower, then play by hand.
   - `custom-tower-look` (2 copies): screenshots round the map (halls, arenas, the Crown,
     a ladder tower, the rings, the views out and down) for the look.

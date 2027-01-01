@@ -1,13 +1,14 @@
 # TODO
 
 Everything that is still open, in every mod: work in progress, bugs, tests, tuning and ideas.
-Last checked: 2026-12-31.
+Last checked: 2027-01-01.
 
 **Keeping it up to date:** when an item is done, delete it in the same PR. A new mod adds what it leaves open.
 The details stay in the linked docs; this file only says what is left. Claude doesn't start an item unasked.
 
 ## 1. In progress
 
+- [ ] **Map workflow** (branch `map-workflow`, `docs/plans/map-workflow.md`): the browser viewer with notes, TrenchBroom maps and texture fitting are done, with the Tower as the first map. Left: the user's reviews of the Tower (viewer, then TrenchBroom), `tower-handson`, cleanup, PR
 - [ ] The next weapons from the research: Hanging Volley + Echo Gun, Blackout. Findings: `docs/research/next-weapons.md`. The in-game checks all pass (section 8; their code is in `tools/debug-bank/weapon-probes/`). Left: the designs, with the user
 
 ## 2. Bugs
@@ -139,6 +140,11 @@ Claude leaves these numbers alone until the user gives new ones, then makes them
 - [ ] The user's other idea for the Hunter: a beetle that clings to the nearest player and bursts in lasers, without flames, when another enemy comes near; it hurts both (`docs/plans/beetle.md`, round 3)
 - [ ] The view through something of ours that hangs in the arena (the Hunter's Beetle Eyes) for another weapon
 
+**Maps**
+- [ ] A kit of parts cut from the original arenas (doors, pillars, wall panels), to place in TrenchBroom
+- [ ] The Atrium and Spires as `.map` files, with their textures fitted: about 65% of their surface is at a size Rare never used
+- [ ] `to_map.py` leaves out shuttles (platforms that move sideways)
+
 **Look**
 - [ ] Glow on a gun's coloured parts, drawn as the muzzle flash is
 - [ ] A real muzzle light in the renderer
@@ -146,6 +152,5 @@ Claude leaves these numbers alone until the user gives new ones, then makes them
 
 ## 6. Parked by the user
 
-- **Tower map** (branch `tower`): playable. It also holds fixes to the map tools that `dev` lacks.
 - **Remote Turret** (branch `remote-turret`): on hold, the engine can't pose it on slopes.
 - **Mods platform** (the code split into a core and one folder per mod): studied; the study is an untracked file on the main PC.

@@ -36,7 +36,7 @@ tp -900 2450 -900 45
 look 45 5
 wait 900
 shot look-hall2
-tp -1000 3050 -1000 45
+tp -1000 3050 -700 45
 look 45 5
 wait 900
 shot look-arena2

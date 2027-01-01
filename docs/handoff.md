@@ -16,7 +16,7 @@ clone). Snapshot of 2026-12-24, `dev` at 14f52d3 (PRs #44 and #45).
 | Item | State | Next action |
 |---|---|---|
 | `dev` | Everything merged, up to the Charge Dart Rifle (PR #48), the weapon visuals (PR #49), the Warden (PR #50), the PSG (PR #51), the Arclight MKII ("Thunder Fence" in the code, PR #52), the Scorpion (PR #54), the Pulsar DD-4E (PR #55), the custom ammo crates and their respawn fix (PRs #56, #57), the Charge Dart Rifle's charge text and blur (PR #58), the small glitches (PR #59), free play and its fixes (PRs #60, #63), the Hydra (PR #61) and the new looks of the Demolition Bow, Swap Mine, Drone and Longshot (PR #64). Their model files aren't in git: copy them, or run the `tools/models/make_*.py` scripts | Ask the user what is next (`TODO.md`); new mods branch from `dev` |
-| Tower map (branch `tower`, 11 commits not in `dev`) | Parked by the user, playable. Holds fixes to the map tools that `dev` lacks (section 9, Maps) | Only if the user resumes it |
+| Map workflow (branch `map-workflow`, from `dev`, with `tower` merged in) | Viewer, TrenchBroom maps, texture fitting done; the Tower is the first map made from a `.map` | The user's reviews and hands-on (`docs/plans/map-workflow.md`, step 7), then the PR |
 | Remote Turret (branch `remote-turret`, 7 commits not in `dev`) | On hold: engine limits on sloped surfaces | Only if the user resumes it |
 | Friends release | `0.9.1-mods.6` sent 2026-12-27 and played online with friends. `0.9.1-mods.7` built 2026-12-29 (branch `friends-release-7`): everything in `dev`, with Gemini on again and the Toxious N5; the user's join test passed the same day |
 
@@ -246,12 +246,13 @@ All merged into `dev`. "Bank" = its debug code is in `tools/debug-bank/`.
 - A borrowed model number must be in neither the third-person table nor the pickup table.
 
 **Maps**
-- `dev`'s map tools lack three fixes that are only on `tower`: rooms for glass floor pads, "light-pad" rooms (without them a map where every room sees every other can crash, lr 820D179C / 820D8644, mostly on clients), and `Map.tex_wrap`. Bring them over before making another open map.
+- `dev`'s map tools lack three fixes until `map-workflow` is merged: rooms for glass floor pads, "light-pad" rooms (without them a map where every room sees every other can crash, lr 820D179C / 820D8644, mostly on clients), and `Map.tex_wrap`.
+- How maps are made now (viewer, TrenchBroom, texture fitting): `tools/maps/README.md`, "Working on a map".
 - Glass: the game's line tests miss panes (`src/pd_glass.h` says how). Use `GlassBetween` in `src/main.cpp`, or `PdDartWall` with `glass`. A broken pane keeps its object and its shape for 20 s and only loses prop+1 bit 4. Whether glass stops a weapon's arcs and pulls is a setting of the weapon (`pd_dart_glass`, `pd_psg_glass`, `pd_fence_glass`, `pd_hydra_glass`).
 - A room holds at most 5461 vertices (64 KB), or it draws garbage. A map with glass needs at least one portal.
 - One-way waypoint links must be written at both ends with their flags, or simulants crash the game.
 - Spawn degrees and the test pipe's angle differ: facing north, +x is on your left.
-- Export a baked map without `python -I` (it hides numpy). Run the face and outfit tools without `-I` too.
+- Run the map tools without `python -I` (it hides numpy). Run the face and outfit tools without `-I` too.
 
 **Settings, git, Windows**
 - A saved setting keeps its old value. When a *default* changes, rename the setting.

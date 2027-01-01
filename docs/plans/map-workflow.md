@@ -1,5 +1,27 @@
 # Map workflow: TrenchBroom converter + browser viewer with notes (pilot: the Tower)
 
+## Status (2027-01-01)
+Steps 1-6 are done; step 7 waits for the user.
+
+| Step | What the check showed |
+|---|---|
+| 1 Tower merged | The game builds; `custom-tower` and `custom-atrium` pass |
+| 2 Exporter | Corners where the picture jumps: Atrium 1474 -> 0, Spires 150 -> 0, Tower 125 -> 0. Overlays and mirrored textures seen right in the game (`overlay-check`) |
+| 3 Viewer | Matches ten game screenshots of the Tower; notes, answers, refresh and walking tried in a hidden browser. Doors, glass and the sky are simplified |
+| 4 Checks | The 16 arenas as the baseline; every planted fault found |
+| 5 Converter | The Tower from `tower.map`: the same floors at all 66,650 places sampled, overlapping surfaces 203 -> 0, pictures the same but for the new 40 cm slabs; the five `custom-tower*` scenarios pass |
+| 6 Textures | See below |
+
+Step 6 on the Tower, before -> after (the arenas by Rare: 41-84%, Ravine 21%):
+- outlines of surfaces that lie on an edge of the picture: 36% -> 61%
+- surface at a size Rare never used for that texture: 80% -> 0%
+- spread of texture sizes (log2): 0.30 -> 0.93 (Rare 0.61-1.17); surface off the axes: 0.4% -> 0.7% (Rare 2-31%)
+- The first measure of this plan, triangle corners on picture corners, went down (40% -> 16%). It counts every corner cut around a crate or a pillar, so it says little about a wall; the outlines replace it.
+
+Found on the way: a room's 64 light colours were chosen by rounding, which made pink and green patches. They are now chosen by clustering, for every map.
+
+Hall 1 and Arena 1 were dressed by `tools/maps/maps/tower_dress.py`, and the whole Tower got the finer light (`pd_sun`).
+
 ## Context
 Our custom arenas don't look like Perfect Dark, and judging one means entering the game. Measured on 2026-12-31:
 - Textures start and end with their wall on 8-11% of our surface, against 33-62% in the arenas you like.
