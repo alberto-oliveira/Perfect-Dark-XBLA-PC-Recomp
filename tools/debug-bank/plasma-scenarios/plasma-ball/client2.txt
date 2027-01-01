@@ -1,0 +1,18 @@
+# Scenario "plasma-ball", client 2: a bystander, then a teammate.
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 90
+tp -110 -700 660 180
+signal placed-{copy}
+waitsignal mate 1 120
+team Zqhost 0
+team Zqclient 1
+team Zqclient2 0
+tp -180 -700 400 180
+signal mate-there
+waitsignal mate-gone 1 60
+team off
+tp -110 -700 660 180
+waitsignal done 1 120
+log plasma-ball client 2: END

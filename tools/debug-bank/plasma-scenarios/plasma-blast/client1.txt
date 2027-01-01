@@ -1,0 +1,17 @@
+# Scenario "plasma-blast", client 1: the target.
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 90
+tp -180 -700 560 180
+signal placed-{copy}
+waitsignal two 1 90
+tp 185 -700 1256 180      # behind a wall, for the host
+waitsignal hide-done 1 60
+tp -180 -700 560 180
+signal three-ready-{copy}
+team Zqhost 0
+team Zqclient 1
+team Zqclient2 0
+waitsignal done 1 90
+log plasma-blast client 1: END

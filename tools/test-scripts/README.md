@@ -334,6 +334,12 @@ python tools/freeplay/run.py --stress --seconds 300
   - `beetle-handson` (3 copies): no simulants; everyone gets it, a Falcon 2 and a CMP150, the clients stand in front of
     the host, and you play by hand (what to look at is at the top of its host.txt).
   - The development scenarios are in `tools/debug-bank/beetle-scenarios/`.
+- The Plasma Rifle (0x3F, `src/pd_plasma.h`; docs/plans/plasma-rifle.md), with `-ExtraArgs pd_file_override` and
+  make_plasma.py's files installed:
+  - `plasma-handson` (3 copies): no simulants; everyone gets it, a Falcon 2 and a CMP150. One client stands in front of
+    the host and the other walks to and fro, and you play by hand (what to look at is at the top of its host.txt).
+    `plasma-handson-villa` is the same in the open, for the sniper.
+  - The development scenarios are in `tools/debug-bank/plasma-scenarios/`.
 - The new looks of the Demolition Bow, Swap Mine, Drone and Longshot (docs/plans/last-looks.md), with
   `-ExtraArgs pd_file_override`:
   - `looks-handson` (2 copies): no simulants; everyone gets the four, a Falcon 2 and a CMP150, the client stands in

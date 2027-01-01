@@ -1,0 +1,19 @@
+# Scenario "plasma-rules", client 2: behind a Warden's barrier, then without it.
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 90
+tp -180 -700 560 180
+give 0x49                 # the Warden
+equip 0x49
+wait 2500
+btn rb                    # Barrier
+wait 800
+signal placed-{copy}
+waitsignal scope-done 1 90
+trig 0 255 6800
+waitsignal lower 1 60
+waitsignal residue 1 90
+tp -110 -700 1000 180
+waitsignal done 1 120
+log plasma-rules client 2: END

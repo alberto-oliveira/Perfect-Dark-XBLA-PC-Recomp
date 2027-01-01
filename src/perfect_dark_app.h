@@ -74,6 +74,7 @@
 #include "pd_gas.h"            // the gas weapon: its texts
 #include "pd_hijack.h"         // the Hijack: its texts
 #include "pd_beetle.h"         // the Beetle: its texts
+#include "pd_plasma.h"         // the Plasma Rifle: its texts
 #include "pd_riposte.h"        // the Riposte: its functions' names, its HUD
 #include "pd_hydra.h"          // the Hydra: its texts, its HUD
 #include "pd_argos.h"          // the Argos R1: its texts
@@ -5682,7 +5683,9 @@ class PerfectDarkApp : public rex::ReXApp {
                      {pd::hijack::kTextSnatch, pd::hijack::kSnatchName},
                      {pd::hijack::kTextCells, pd::hijack::kCellsName},
                      {pd::beetle::kTextHunt, pd::beetle::kHuntName},
-                     {pd::beetle::kTextEyes, pd::beetle::kEyesName}};
+                     {pd::beetle::kTextEyes, pd::beetle::kEyesName},
+                     {pd::plasma::kTextBlast, pd::plasma::kBlastName},
+                     {pd::plasma::kTextSniper, pd::plasma::kSniperName}};
     for (const auto& t : kPsgTexts) {
       std::string was;
       for (uint32_t a = GuestTextAddress(mem, t.tid); a && was.size() < 40 && ReadGuestU8(mem, a) >= ' '; ++a) was += char(ReadGuestU8(mem, a));
@@ -6706,7 +6709,7 @@ class PerfectDarkApp : public rex::ReXApp {
                                      // (0 = the head, -40 = the chest, -110 = the legs)
       request.action = pd::player::Action::kFace;
       set_player(arg(0));
-      request.c = 2.0f;  // 2 = b is a height offset from the eyes
+      request.c = 2.0f;  // b is a height offset from the eyes
       request.b = num(1);
     } else if (c.verb == "tp" && arg(0) == "near") {  // tp near <player> <distance>
       request.action = pd::player::Action::kTeleportNear;
@@ -7804,6 +7807,54 @@ class PerfectDarkApp : public rex::ReXApp {
     const float wide = 110.0f * scale, y = at.y + extent.y + 3.0f * scale;
     draw->AddRectFilled(ImVec2(right - wide, y), ImVec2(right, y + 4.0f * scale), IM_COL32(0, 0, 0, 160));
     draw->AddRectFilled(ImVec2(right - wide, y), ImVec2(right - wide + wide * hud.filled, y + 4.0f * scale), colour);
+  }
+  // The Plasma Rifle's visor, and the green on a coated player's own screen: pd_plasma_visor.h says what to draw, as flat shapes.
+  static void DrawPlasma() {
+    namespace vi = pd::plasma::visor;
+    PerfectDarkApp* app = current_instance_;
+    pd::plasma::g_menu = !app || !app->runtime() || !app->runtime()->memory() || MenuFindDialog(app->runtime()->memory()) != 0;
+    if (pd::plasma::g_menu) return;
+    const std::vector<vi::Shape> shapes = PlasmaShapes();
+    if (shapes.empty()) return;
+    const PictureRect pic = PicturePixels(ImGui::GetIO());
+    const float half = pic.h * 0.5f;
+    const auto place = [&](vi::P p) { return ImVec2(pic.x + pic.w * 0.5f + p.x * half, pic.y + half + p.y * half); };
+    const auto paint = [](const vi::Colour& c) { return ImGui::ColorConvertFloat4ToU32(ImVec4(c.r, c.g, c.b, c.a)); };
+    ImDrawList* draw = ImGui::GetForegroundDrawList();
+    draw->PushClipRect(ImVec2(pic.x, pic.y), ImVec2(pic.x + pic.w, pic.y + pic.h));
+    std::vector<ImVec2> at;
+    for (const vi::Shape& s : shapes) {
+      at.clear();
+      for (const vi::P& p : s.at) at.push_back(place(p));
+      if (s.kind == vi::kShade) {  // two triangles whose corners have a colour each
+        const ImVec2 uv = ImGui::GetFontTexUvWhitePixel();
+        draw->PrimReserve(6, 4);
+        const ImDrawIdx first = ImDrawIdx(draw->_VtxCurrentIdx);
+        for (const int i : {0, 1, 2, 0, 2, 3}) draw->PrimWriteIdx(ImDrawIdx(first + i));
+        for (int i = 0; i < 4; ++i) draw->PrimWriteVtx(at[i], uv, paint(s.corners[i]));
+      } else if (s.kind == vi::kFill) {
+        draw->AddConvexPolyFilled(at.data(), int(at.size()), paint(s.colour));
+      } else if (s.kind == vi::kText) {
+        ImFont* font = ImGui::GetFont();
+        const float size = s.wide * half;
+        const ImVec2 extent = font->CalcTextSizeA(size, FLT_MAX, 0.0f, s.text.c_str());
+        draw->AddText(font, size, ImVec2(at[0].x - extent.x * s.align, at[0].y), paint(s.colour), s.text.c_str());
+      } else {
+        draw->AddPolyline(at.data(), int(at.size()), paint(s.colour), s.kind == vi::kClosed ? ImDrawFlags_Closed : 0, std::max(1.0f, s.wide * half));
+      }
+    }
+    draw->PopClipRect();
+  }
+  static std::vector<pd::plasma::visor::Shape> PlasmaShapes() {
+    namespace vi = pd::plasma::visor;
+    vi::State state;
+    {
+      const std::lock_guard<std::mutex> lock(vi::g_mutex);
+      state = vi::g_state;
+    }
+    const PictureRect pic = PicturePixels(ImGui::GetIO());
+    state.aspect = pic.h > 0.0f ? pic.w / pic.h : 16.0f / 9.0f;
+    return vi::Shapes(state);
   }
   static void DrawGemini() {
     namespace gm = pd::gemini;
@@ -12125,6 +12176,7 @@ inline void PerfectDarkInputTracker::OnDraw(ImGuiIO& /*io*/) {
   PerfectDarkApp::DrawDrone();
   PerfectDarkApp::DrawGemini();
   PerfectDarkApp::DrawHijack();
+  PerfectDarkApp::DrawPlasma();
   PerfectDarkApp::DrawDartStun();
   PerfectDarkApp::DrawDartCharge();
   PerfectDarkApp::DrawHydra();
