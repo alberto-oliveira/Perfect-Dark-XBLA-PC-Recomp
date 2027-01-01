@@ -287,3 +287,26 @@ void BeetleFuzz(PPCContext& ctx, uint8_t* base) {
 
 // ---- PdBeetleTick, before "What every PC does with every beetle" ----
   BeetleFuzz(ctx, base);  // TEMP_BEETLE
+
+// pd_temp_beetle_late N: others' beetles are told to have left N 60ths late, so that their end can come first (below 0: without
+// the fix for that, g_ended). As a diff against src/main.cpp of the commit that added this:
+/*
+20680a20681,20682
+> REXCVAR_DEFINE_INT32(pd_temp_beetle_late, 0, "PerfectDark", "TEMP_BEETLE: others' beetles are told to have left this many 60ths late (below 0: and without the fix for that)");
+> 
+21082c21084
+<     if (const auto it = be::g_ended.find(m.owner); it != be::g_ended.end() && it->second.id == m.id) {  // it is gone already
+---
+>     if (const auto it = be::g_ended.find(m.owner); it != be::g_ended.end() && it->second.id == m.id && REXCVAR_GET(pd_temp_beetle_late) >= 0) {  // it is gone already
+21320a21323
+> std::vector<std::pair<pd::beetle::Message, float>> temp_late;  // TEMP_BEETLE
+21323c21326,21328
+<   if (pd::beetle::Decode(p.data, &m)) pd::beetle::g_inbox.push_back(m);
+---
+>   if (!pd::beetle::Decode(p.data, &m)) return;
+>   if (REXCVAR_GET(pd_temp_beetle_late) != 0 && m.kind == pd::beetle::kLeaves) temp_late.push_back({m, std::abs(float(REXCVAR_GET(pd_temp_beetle_late)))});
+>   else pd::beetle::g_inbox.push_back(m);
+21360a21366,21367
+>   for (auto& [m, wait] : temp_late) if ((wait -= dt60) <= 0.0f) be::g_inbox.push_back(m);  // TEMP_BEETLE
+>   std::erase_if(temp_late, [](const auto& l) { return l.second <= 0.0f; });
+*/

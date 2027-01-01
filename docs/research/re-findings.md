@@ -398,6 +398,12 @@ How to read it:
 - 0x8221D498 (obj_test_for_pickup sub_8221D290, r28 = the weapon on the floor): jump to 0x8221DAFC = it stays there.
 - 0x821808E0 (player's tick sub_821807A0, r31 = a weapon number): 0x3D-0x3F and the grenades and mines leave the inventory when their ammo is empty; 0x82180948 = this one stays. inv_find_single_weapon sub_82105A18(weapon): the item or 0.
 
+## Rooms in memory (2026-12-31)
+
+- g_Rooms = *0x82629620, 140 bytes a room: +2 (u16) loaded: 0 = not, else frames since it was last seen; +64 number of vertex batches, +68 the batches (0 when not loaded), +128 size.
+- bg_load_room sub_820D88A0(room); bg_unload_room sub_820D2278(room); bg_garbage_collect_rooms sub_820D2370(bytes, desperate); bg_find_room_vtx_batches sub_820D2D70(room). The tick that unloads rooms not seen for a while: sub_820D70D0.
+- bg_test_hit_in_room sub_820D4DC8 finds nothing in a room that isn't loaded.
+
 ## Odds and ends (from the per-mod notes)
 
 - bgun_get_weapon_num is also inlined, right hand only, in sub_8217BE78, sub_8217BF08, sub_8217D148, sub_8217D528; and at 0x82180F70 (statistics only).

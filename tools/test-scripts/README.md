@@ -162,6 +162,11 @@ python tools/freeplay/run.py --stress --seconds 300
 - `--regular 0x21,0x0E` picks the normal guns; together with `--always`, everybody also gets one of them.
 - `--stress` plays one match for each weapon on Felicity with 8 simulants, where that weapon is the only one
   (about 100 minutes; `--weapons` picks some). Compare with its first match, the CMP150.
+- `--stress --weapons 0x3E,0x3E,0x3E --chain 3` plays them without a restart in between; `--arena` and `--sims` work with `--stress` too.
+- `--only eyes` keeps to the moves with that word in their name (`src/pd_autopilot_weapons.h`).
+- `--copies 4` adds a third client, `F:\Workspace\pd-clients\pd-client-3` (127.0.0.7): with 8 simulants, the 12 characters a match can have.
+  `Build-AndTest.ps1` doesn't copy to it: copy `perfect_dark.exe`, `rexgpu-xenos.dll` and `rexruntime.dll` by hand. Four copies need about 5.5 GB
+  of free memory; on a PC with 16 GB keep such matches short.
 - `run.py` plans the matches from a seed (arena, weapons, simulants, the way to end), plays them in
   chains without a restart in between, closes only the copies it started, and keeps everything in
   `out/freeplay/<date-time>/`: `summary.txt`, and for each chain `report.md`, the logs and the recordings.

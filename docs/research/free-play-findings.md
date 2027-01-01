@@ -225,6 +225,8 @@ under 60 means "heavier than the others", not what a player would see.
   there until the match ended (20261227-195030, chain-01, 19:52:27). The only time in all sessions since bug 5 was fixed.
 - **Change:** for half a second after a move, a simulant that is far under the level is put back where it was
   (`PdSwapFallenTick`). It has not met the case yet.
+- **Seen again**, and the net missed it (Grid, 20261231-213648, chain-01, match 4, 21:43:57): #10, who had a mine out, came back to life high up, at
+  (1813, 2729, -5485), fell past the level at 1409 a second after that, and on for ever. The net had probably stopped watching by then. Whether a mine moved it wasn't looked at.
 
 ### 15. A player's height runs away (fixed 2026-12-30)
 

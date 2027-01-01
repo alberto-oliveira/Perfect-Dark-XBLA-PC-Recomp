@@ -1522,6 +1522,7 @@ used only in solo missions) on the DY357's rules, with the Mauler's body.
 | A model right before the camera | Drawn by our code in the picture's own axes (the camera's look and up), nearer than any wall can come, with `DartDraw` at 100 steps, or it shakes. |
 | Steering like the Guided Salvo without coming back | The point it flies to is never nearer than the beetle itself. |
 | Going back the way it came | `Trail` in `src/pd_cityblock.h` keeps the way as corners and drops those that aren't needed. |
+| Walls that only show (high ones, ceilings) | Their triangles (`g_Rooms` room + 68) exist only while the room is loaded (room + 2, u16), and the game loads rooms its player sees. `RicoLoadsRooms` lets the wall test load them. Found by the autopilot: beetles left the level. |
 | The Mauler's joints | 33 body; 34, 37 and 38 are free for our code: the wing cases and the beetle hang there (`BeetlePoseGun`). |
 
 ## Last looks: the Demolition Bow, the Swap Mine, the Drone, the Longshot (branch last-looks, 2026-12-27)
