@@ -148,16 +148,17 @@ inline void InstallAimSettings(uint8_t* base, uint32_t weapons_table, Alloc allo
 constexpr uint32_t kBlastRow = 24, kRocketRow = 13;
 constexpr uint32_t kBlastTable = 0x825CBC70, kBlastRowSize = 44;
 constexpr uint32_t kRowBlastRadius = 0x14, kRowDamageRadius = 0x18, kRowSmoke = 0x24, kRowDamage = 0x28;
+constexpr float kFirePart = 0.6f;   // how much of its reach is fire: glass breaks that far
 constexpr float kBlastLook = 0.5f;  // how large it looks, beside the rocket's
 inline void InstallBlast(uint8_t* base) {
   const uint32_t own = kBlastTable + kBlastRow * kBlastRowSize;
   std::copy_n(base + kBlastTable + kRocketRow * kBlastRowSize, kBlastRowSize, base + own);
-  pl::StoreF32(base, own + kRowBlastRadius, float(g_rules.blast_reach) * 0.6f);
+  pl::StoreF32(base, own + kRowBlastRadius, float(g_rules.blast_reach) * kFirePart);
   pl::StoreF32(base, own + kRowDamageRadius, float(g_rules.blast_reach));
   for (const uint32_t look : {0x00u, 0x04u, 0x08u, 0x0Cu, 0x10u}) {  // how wide and high it burns, how fast that grows, its flames' size
     pl::StoreF32(base, own + look, pl::LoadF32(base, own + look) * kBlastLook);
   }
-  pl::StoreF32(base, own + kRowDamage, g_rules.blast / 8.0f);  // for glass and objects; people: BlastDamage
+  pl::StoreF32(base, own + kRowDamage, g_rules.blast / 8.0f);  // for objects; people: BlastDamage, glass: main.cpp PlasmaBreaksGlass
   base[own + kRowSmoke] = 0;  // none: the rocket's hides for seconds whoever the blast coated, just when one wants to snipe them
 }
 
@@ -304,7 +305,7 @@ struct Blast {
 };
 constexpr int kTriesMost = 20;
 inline std::vector<Blast> g_blasts;
-// The game's explosion hurts for as long as its fire burns, so nobody could say by how much. Ours only breaks glass and
+// The game's explosion hurts for as long as its fire burns, so nobody could say by how much. Ours only hurts
 // objects (OurFire, asked by PdHookPhantomBlast); the people are hurt once, by each PC for those it runs, and pushed away.
 struct Fire {
   Vec at{};
