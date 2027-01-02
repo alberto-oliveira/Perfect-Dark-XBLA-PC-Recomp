@@ -45,16 +45,14 @@ namespace pl = pd::player;
 constexpr uint8_t kWeapon = 0x4D;     // pd_custom_weapons.h: the Suitcase's number (solo only)
 constexpr uint8_t kChannel = 16;      // pd_net_msg.h
 constexpr uint8_t kCallisto = 12;     // the weapon whose body, shot and reload it has
-constexpr uint32_t kAmmoType = 0x18;  // the tracer bugs' (solo only)
+constexpr uint32_t kAmmoType = ammo::kEnergyCells;  // the Charge Dart Rifle's (pd_ammo.h); how many one carries is that gun's setting
 constexpr uint8_t kChain = 0, kMark = 1;  // its functions
 
 // Texts of solo-only items, replaced at startup (the weapon's name is in pd_custom_weapons.h).
 constexpr uint16_t kTextChain = 0x4CC1;
 constexpr uint16_t kTextMark = 0x4CC2;
-constexpr uint16_t kTextCells = 0x4CC3;
 inline const char* const kChainName = "Chain Shot";
 inline const char* const kMarkName = "Hydra Mark";
-inline const char* const kCellsName = "Hydra Cells";
 
 // ---- The rules (the host's, pd_hydra_* in mod_settings.toml) ------------------------------------------
 constexpr int kStepsMost = 6;
@@ -89,7 +87,6 @@ struct Rules {
   // The gun.
   float wait = 0.4f;         // between two shots, seconds
   int clip = 12;
-  int carry_most = 48;       // cells a player can carry, the clip's included
   int pickup_cells = 24;
 };
 
@@ -101,10 +98,10 @@ inline void EachValue(R& r, F f) {
   f(r.mark_hit, 100), f(r.mark_near, 100), f(r.mark_bearer, 100), f(r.mark_chains, 1), f(r.mark_step, 1);
   f(r.mark_reach, 1), f(r.mark_every, 100), f(r.mark_time, 100);
   f(r.mark_cells, 1), f(r.mark_step_cells, 1), f(r.mark_speed, 1), f(r.mark_owner, 1), f(r.glass, 1);
-  f(r.wait, 100), f(r.clip, 1), f(r.carry_most, 1), f(r.pickup_cells, 1);
+  f(r.wait, 100), f(r.clip, 1), f(r.pickup_cells, 1);
 }
 constexpr uint32_t kBlobKey = 0x48594452;  // "HYDR"
-constexpr uint8_t kBlobVersion = 3;
+constexpr uint8_t kBlobVersion = 4;
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
   std::vector<uint8_t> blob{kBlobVersion};
   EachValue(r, [&](const auto& v, int parts) {
@@ -186,12 +183,6 @@ inline void ApplyDamage(uint8_t* base) {
 }
 // The wait between two shots as a fire rate (pd_weapon_tuning.h; 100% = the recoil's length).
 inline int FireRate() { return int(std::lround(100.0f * kRecoil60 / std::max(1.0f, g_rules.wait * 60.0f))); }
-
-// At least a clip beside the clip's: every cell goes through the spares (pd_pulsar.h SpareMost).
-inline int SpareMost() { return std::max(g_rules.clip, g_rules.carry_most - g_rules.clip); }
-inline void ApplyCapacity(uint8_t* base) {
-  pl::StoreU32(base, psg::kAmmoTypes + kAmmoType * psg::kAmmoTypeSize, uint32_t(SpareMost()));
-}
 
 // ---- The charge (this PC's player; as pd_dart.h's) ---------------------------------------------------------
 struct Charge {

@@ -39,6 +39,7 @@
 #include <vector>
 
 #include "pd_net_msg.h"
+#include "pd_ammo.h"
 #include "pd_player.h"
 #include "pd_weapons.h"
 
@@ -205,11 +206,11 @@ inline void ApplyDamage(uint8_t* base) {
 
 // ---- Its ammo ------------------------------------------------------------------------------
 // A copy of the FarSight's ammo definition, which also says how the gun reloads (its script
-// plays animation 0x3EB with the orb, model part 0x28), under an ammo type no weapon uses. Its
+// plays animation 0x3EB with the orb, model part 0x28), under a type of ours. Its
 // crates: pd_weapons.h kCrateAsPickup.
 constexpr uint32_t kAmmoTypes = 0x825CDAA8;  // g_AmmoTypes, 12 bytes a type, +0 s32 capacity
 constexpr uint32_t kAmmoTypeSize = 12;
-constexpr uint32_t kAmmoType = 0x1A;
+constexpr uint32_t kAmmoType = ammo::kEnergyCells;  // shared with the Plasma Rifle and the Hydra (pd_ammo.h)
 constexpr uint32_t kAmmoDefSize = 0x14;
 constexpr uint32_t kRemoteMineAmmo = 0x0C;
 
@@ -230,12 +231,6 @@ inline void InstallAmmo(uint8_t* base, uint32_t weapons_table, uint32_t entry, A
   base[entry + 2] = pd::weapons::kCrateAsPickup;
   base[entry + 4] = 0;
   base[entry + 5] |= 0x80;
-}
-
-// How many cells fit beside the clip's (each frame: a setting).
-inline void ApplyCapacity(uint8_t* base) {
-  const int spare = g_rules.carry_most - g_rules.clip;
-  pl::StoreU32(base, kAmmoTypes + kAmmoType * kAmmoTypeSize, uint32_t(spare > 0 ? spare : 0));
 }
 
 // The ammo pickup message's names: a copy of `table` with the cells' row first (as pd_gemini.h).

@@ -48,16 +48,14 @@ using ricochet::Vec;
 constexpr uint8_t kWeapon = 0x3A;     // pd_custom_weapons.h: the AutoSurgeon's number (solo only)
 constexpr uint8_t kChannel = 20;      // pd_net_msg.h
 constexpr uint8_t kBody28 = 28;       // the Tranquilizer: the weapon whose body and reload it has
-constexpr uint32_t kAmmoType = 0x16;  // the Psychosis Gun's (solo only)
+constexpr uint32_t kAmmoType = ammo::kCanisters;  // shared with the Toxious N5's mines (pd_ammo.h)
 constexpr uint8_t kWatcher = 0, kHunter = 1;  // its functions
 
 // Texts of solo-only items, replaced at startup (the weapon's name is in pd_custom_weapons.h).
 constexpr uint16_t kTextWatcher = 0x4C43;  // "Suitcase"
 constexpr uint16_t kTextHunter = 0x4C44;   // "Disguise"
-constexpr uint16_t kTextSpiders = 0x4C48;  // "Suicide Pill"
 inline const char* const kWatcherName = "Watcher";
 inline const char* const kHunterName = "Hunter";
-inline const char* const kSpidersName = "Argos Spiders";
 
 // ---- The rules (the host's, pd_argos_* in mod_settings.toml) -------------------------------------
 struct Rules {
@@ -87,7 +85,7 @@ struct Rules {
   int speed = 1500;          // how fast a spider is launched, units a second
   float wait = 0.8f;         // between two launches, seconds
   int clip = 1;              // one egg in the ring
-  int carry_most = 6;        // spiders a player can carry, the clip's included
+  int carry_most = 7;        // the most canisters carried, the clip's included: of the two guns that share them (pd_ammo.h)
   int pickup = 2;
 };
 
@@ -125,12 +123,6 @@ inline bool operator==(const Rules& a, const Rules& b) { return EncodeBlob(a) ==
 inline bool operator!=(const Rules& a, const Rules& b) { return !(a == b); }
 inline Rules g_rules;
 inline uint32_t g_func_watcher = 0, g_func_hunter = 0;
-
-// At least a clip beside the clip's: every spider goes through the spares (pd_pulsar.h SpareMost).
-inline int SpareMost() { return std::max(g_rules.clip, g_rules.carry_most - g_rules.clip); }
-inline void ApplyCapacity(uint8_t* base) {
-  pl::StoreU32(base, psg::kAmmoTypes + kAmmoType * psg::kAmmoTypeSize, uint32_t(SpareMost()));
-}
 
 // The Hunter's explosion has a row of its own in the game's table (as pd_pulsar.h InstallBlast): row 5,
 // which only the firing range's targets use. It is a small one, like the Pulsar's: the lasers do the rest.
