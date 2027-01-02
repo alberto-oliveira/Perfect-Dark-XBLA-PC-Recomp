@@ -1,0 +1,316 @@
+# Scenario "spread" (how far the custom weapons' shots go from the sight; docs/plans/weapon-spread.md): 2 copies, no
+# simulants, Felicity, with -ExtraArgs pd_file_override. Both players look away from each other and fire each gun at a wall.
+# Read the "[spread]" lines of both logs: weapon, function, its spread, and how far that shot went off, in degrees. It needs
+# the debug code "TEMP_SPREAD" (tools/debug-bank/weapon-spread.cpp). No damage, large clips and short waits: the host's rules.
+# At the end the host sets Scatter's spread to 30 (the Shotgun's), and both fire that again.
+cvar pd_shred_damage 0
+cvar pd_shred_split_damage 0
+cvar pd_shred_shard_damage 0
+cvar pd_shred_shells 1
+cvar pd_shred_clip 50
+cvar pd_shred_fire_rate 500
+cvar pd_dart_clip 50
+cvar pd_dart_fire_rate 400
+cvar pd_riposte_clip 50
+cvar pd_hydra_clip 50
+cvar pd_hydra_hit 0
+cvar pd_hydra_hop 0
+cvar pd_hydra_mark_hit 0
+cvar pd_hydra_mark_near 0
+cvar pd_hydra_mark_bearer 0
+cvar pd_hijack_clip 50
+cvar pd_hijack_wait 0.2
+cvar pd_plasma_clip 100
+cvar pd_plasma_wait 0.2
+cvar pd_plasma_ball_wait 0.2
+cvar pd_plasma_hit 0
+cvar pd_plasma_blast 0
+cvar pd_plasma_burst 0
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 500
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 3000
+signal inmatch
+tp -180 -700 165 180
+give 0x05                 # MagSec 4 (the game's own: 6)
+give 0x52
+give 0x48
+give 0x49
+give 0x4D
+give 0x3B
+give 0x3F
+equip 0x05
+wait 2200
+log magsec
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+equip 0x52
+wait 2200
+log shredder
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+btn rb
+wait 1000
+log shredder, 2nd function
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+equip 0x48
+wait 2200
+log dart
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+equip 0x49
+wait 2200
+log warden
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+equip 0x4D
+wait 2200
+log hydra
+trig 0 255 100
+wait 600
+trig 0 255 100
+wait 600
+trig 0 255 100
+wait 600
+trig 0 255 100
+wait 600
+trig 0 255 100
+wait 600
+trig 0 255 100
+wait 600
+trig 0 255 100
+wait 600
+trig 0 255 100
+wait 600
+trig 0 255 100
+wait 600
+trig 0 255 100
+wait 600
+btn rb
+wait 1000
+log hydra, 2nd function
+trig 0 255 100
+wait 600
+trig 0 255 100
+wait 600
+trig 0 255 100
+wait 600
+trig 0 255 100
+wait 600
+trig 0 255 100
+wait 600
+trig 0 255 100
+wait 600
+trig 0 255 100
+wait 600
+trig 0 255 100
+wait 600
+equip 0x3B
+wait 2200
+log rogue
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+equip 0x3F
+wait 2200
+log plasma
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+btn rb
+wait 1000
+log plasma, 2nd function
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+waitsignal clientdone 1 120
+cvar pd_shred_split_spread 30
+wait 1500
+signal more
+equip 0x52
+wait 2200
+btn rb
+wait 1000
+log scatter at 30
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+waitsignal clientend 1 60
+log spread host: END

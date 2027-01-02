@@ -70,6 +70,7 @@ struct Rules {
   int blast = 50;            // how much of a blast from the front it stops, %
   int walk = 60;             // how fast its owner walks with it up, %
   int sims = 40;             // a simulant that is hit from the front raises it this often, %
+  float spread = 1.0f;       // Pulse Shot: how much its shots spread (kFuncSpread)
 };
 
 // Every value of the rules in turn, with how many parts of one the message keeps (100 =
@@ -79,12 +80,12 @@ inline void EachValue(R& r, F f) {
   f(r.damage, 100), f(r.fire_rate, 1), f(r.clip, 1);
   f(r.absorb, 100), f(r.drain, 100);
   f(r.arc, 1), f(r.perfect, 100), f(r.perfect_bonus, 1), f(r.cooldown, 100);
-  f(r.store, 100), f(r.give_back, 1), f(r.blast, 1), f(r.walk, 1), f(r.sims, 1);
+  f(r.store, 100), f(r.give_back, 1), f(r.blast, 1), f(r.walk, 1), f(r.sims, 1), f(r.spread, 100);
 }
 
 // The host blob: [version], then a u16 (big-endian) for each value.
 constexpr uint32_t kBlobKey = 0x5249504F;  // "RIPO"
-constexpr uint8_t kBlobVersion = 2;
+constexpr uint8_t kBlobVersion = 3;
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
   std::vector<uint8_t> blob{kBlobVersion};
   EachValue(r, [&](const auto& v, int parts) {
@@ -119,6 +120,8 @@ constexpr uint32_t kFuncFlags = 0x10;     // u32
 constexpr uint32_t kFlagsBurst = 0xF;     // the K7 fires at least three rounds a press
 constexpr uint32_t kFuncDamage = 0x1C;    // f32
 constexpr uint32_t kFuncSpread = 0x20;    // f32
+// A weapon's aim settings (pd_plasma.h says more). The flag: the first bullet of a burst spreads only a quarter as far.
+constexpr uint32_t kDefAim = 0x24, kAimSize = 0x20, kAimFlags = 0x1C, kAimFirstBullet = 4;
 constexpr uint32_t kFuncRecoil = 0x24;    // s8 x 4: the recoil's timings, 60ths of a second
 constexpr uint32_t kTypeSingle = 1, kTypeMelee = 3;
 inline uint32_t g_func_pulse = 0, g_func_riposte = 0;
@@ -145,6 +148,13 @@ inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, Alloc alloc)
   // makes the fire rate setting out of these. The lance's recoil is three times as long.
   g_func_pulse = copy(kDefPrimary, kTextPulse, 0x040A00FF);
   g_func_riposte = copy(kDefSecondary, kTextRiposte, 0x0C200800);
+  // With the K7's aim settings every Pulse Shot would count as the first bullet of a burst (sub_8217C1E0). A copy without
+  // that flag: the spread is what the setting says, and the K7 keeps its own.
+  const uint32_t aim = pl::LoadU32(base, def + kDefAim), own = aim ? alloc(kAimSize) : 0;
+  if (!own) return;
+  std::memcpy(base + own, base + aim, kAimSize);
+  pl::StoreU32(base, own + kAimFlags, pl::LoadU32(base, own + kAimFlags) & ~kAimFirstBullet);
+  pl::StoreU32(base, def + kDefAim, own);
 }
 
 // The lance itself only touches, or the game would say it hit no one; kHit deals its damage.
@@ -152,6 +162,7 @@ constexpr float kTouch = 0.03f;
 inline void ApplyDamage(uint8_t* base) {
   if (g_func_pulse) pl::StoreF32(base, g_func_pulse + kFuncDamage, g_rules.damage);
   if (g_func_riposte) pl::StoreF32(base, g_func_riposte + kFuncDamage, kTouch);
+  if (g_func_pulse) pl::StoreF32(base, g_func_pulse + kFuncSpread, g_rules.spread);
 }
 
 // ---- The barrier ------------------------------------------------------------------------------

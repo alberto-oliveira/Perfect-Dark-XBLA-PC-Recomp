@@ -65,6 +65,8 @@ struct Rules {
   int speed = 100;            // how far a bolt moves in a 60th of a second, units
   int fire_rate = 100;        // %
   int clip = 9;               // shells
+  float spread = 2.0f;        // Ricochet: how much its shots spread (kFuncSpread)
+  float split_spread = 4.0f;  // Scatter: the same
 };
 inline bool operator==(const Rules& a, const Rules& b) { return std::memcmp(&a, &b, sizeof(Rules)) == 0; }
 inline bool operator!=(const Rules& a, const Rules& b) { return !(a == b); }
@@ -72,13 +74,13 @@ inline Rules g_rules;
 
 // The host blob: [version], then u16s (big-endian) in the order of Rules; damages x100.
 constexpr uint32_t kBlobKey = 0x53485244;  // "SHRD"
-constexpr uint8_t kBlobVersion = 1;
-constexpr int kBlobValues = 12;
+constexpr uint8_t kBlobVersion = 2;
+constexpr int kBlobValues = 14;
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
   const auto hundredths = [](float f) { return int(f * 100.0f + 0.5f); };
   const int values[kBlobValues] = {hundredths(r.damage), r.loss, r.bounces, r.shells, hundredths(r.split_damage),
                                    r.shards, hundredths(r.shard_damage), r.shard_loss, r.shard_bounces, r.speed,
-                                   r.fire_rate, r.clip};
+                                   r.fire_rate, r.clip, hundredths(r.spread), hundredths(r.split_spread)};
   std::vector<uint8_t> blob{kBlobVersion};
   for (const int v : values) {
     const int u = std::clamp(v, 0, 0xFFFF);
@@ -91,7 +93,8 @@ inline bool DecodeBlob(const std::vector<uint8_t>& blob, Rules* r) {
   if (blob.size() < 1 + kBlobValues * 2 || blob[0] != kBlobVersion) return false;
   const auto at = [&](int i) { return int(blob[1 + i * 2] << 8 | blob[2 + i * 2]); };
   *r = {float(at(0)) / 100.0f, at(1), at(2), at(3), float(at(4)) / 100.0f, at(5),
-        float(at(6)) / 100.0f, at(7), at(8), at(9), at(10), at(11)};
+        float(at(6)) / 100.0f, at(7), at(8), at(9), at(10), at(11),
+        float(at(12)) / 100.0f, float(at(13)) / 100.0f};
   return true;
 }
 
@@ -106,7 +109,7 @@ constexpr uint32_t kDefSecondary = 0x18;  // weapondef functions[1]
 constexpr uint32_t kFuncSize = 0x70;
 constexpr uint32_t kFuncName = 0x04;      // u16 text id
 constexpr uint32_t kFuncDamage = 0x1C;    // f32
-constexpr uint32_t kFuncSpread = 0x20;    // f32
+constexpr uint32_t kFuncSpread = 0x20;    // f32: 0 = exact, the MagSec 6, the Shotgun 30
 constexpr uint32_t kHandLoadedAmmo = 544; // s32 the hand's loadedammo[0]: the shells in the clip
 inline uint32_t g_func_ricochet = 0, g_func_scatter = 0;
 
@@ -120,7 +123,6 @@ inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, Alloc alloc)
     if (!func) return func;
     std::memcpy(base + func, base + shot, kFuncSize);
     pl::StoreS16(base, func + kFuncName, int16_t(text));
-    pl::StoreF32(base, func + kFuncSpread, 0.0f);
     pl::StoreU32(base, def + slot, func);
     return func;
   };
@@ -128,10 +130,12 @@ inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, Alloc alloc)
   g_func_ricochet = copy(kDefSecondary, kTextRicochet);
 }
 
-// The rules' direct damage, into the functions (each frame).
+// The rules' direct damage and spread, into the functions (each frame).
 inline void ApplyDamage(uint8_t* base) {
   if (g_func_ricochet) pl::StoreF32(base, g_func_ricochet + kFuncDamage, g_rules.damage);
   if (g_func_scatter) pl::StoreF32(base, g_func_scatter + kFuncDamage, g_rules.split_damage);
+  if (g_func_ricochet) pl::StoreF32(base, g_func_ricochet + kFuncSpread, g_rules.spread);
+  if (g_func_scatter) pl::StoreF32(base, g_func_scatter + kFuncSpread, g_rules.split_spread);
 }
 
 // A simulant only waits a shot's recoil before the next one (48 frames: no pump). A player with the
