@@ -1,0 +1,284 @@
+# Scenario "spread", client: the same shots on the joined PC, under the host's rules.
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+tp -250 -700 450 0
+give 0x05                 # MagSec 4 (the game's own: 6)
+give 0x52
+give 0x48
+give 0x49
+give 0x4D
+give 0x3B
+give 0x3F
+equip 0x05
+wait 2200
+log magsec
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+equip 0x52
+wait 2200
+log shredder
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+btn rb
+wait 1000
+log shredder, 2nd function
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+equip 0x48
+wait 2200
+log dart
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+equip 0x49
+wait 2200
+log warden
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+equip 0x4D
+wait 2200
+log hydra
+trig 0 255 100
+wait 600
+trig 0 255 100
+wait 600
+trig 0 255 100
+wait 600
+trig 0 255 100
+wait 600
+trig 0 255 100
+wait 600
+trig 0 255 100
+wait 600
+trig 0 255 100
+wait 600
+trig 0 255 100
+wait 600
+trig 0 255 100
+wait 600
+trig 0 255 100
+wait 600
+btn rb
+wait 1000
+log hydra, 2nd function
+trig 0 255 100
+wait 600
+trig 0 255 100
+wait 600
+trig 0 255 100
+wait 600
+trig 0 255 100
+wait 600
+trig 0 255 100
+wait 600
+trig 0 255 100
+wait 600
+trig 0 255 100
+wait 600
+trig 0 255 100
+wait 600
+equip 0x3B
+wait 2200
+log rogue
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+equip 0x3F
+wait 2200
+log plasma
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+btn rb
+wait 1000
+log plasma, 2nd function
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+signal clientdone
+waitsignal more 1 120
+equip 0x52
+wait 2200
+btn rb
+wait 1000
+log scatter at 30
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+trig 0 255 100
+wait 450
+signal clientend
+log spread client: END

@@ -108,6 +108,7 @@ struct Rules {
   int clip = 12;          // cells
   int carry_most = 48;    // cells a player can carry, the clip's included
   int pickup_cells = 24;  // cells in a pickup
+  float spread = 2.0f;    // Charge Shot: how much its shots spread (kFuncSpread)
 };
 constexpr float kKills = 50.0f;  // a level's damage from here on kills, whatever the shield
 
@@ -132,12 +133,12 @@ inline void EachValue(R& r, F f) {
   f(r.coil_break_wall, 100), f(r.coil_rate, 1), f(r.coil_start, 100), f(r.coil_end, 100);
   f(r.coil_ramp, 100), f(r.coil_leech, 1), f(r.coil_shield, 100), f(r.coil_ticks_cell, 1), f(r.coil_blur, 1);
   f(r.glass, 1);
-  f(r.fire_rate, 1), f(r.clip, 1), f(r.carry_most, 1), f(r.pickup_cells, 1);
+  f(r.fire_rate, 1), f(r.clip, 1), f(r.carry_most, 1), f(r.pickup_cells, 1), f(r.spread, 100);
 }
 
 // The host blob: [version], then a u16 (big-endian) for each value.
 constexpr uint32_t kBlobKey = 0x44415254;  // "DART"
-constexpr uint8_t kBlobVersion = 3;
+constexpr uint8_t kBlobVersion = 4;
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
   std::vector<uint8_t> blob{kBlobVersion};
   EachValue(r, [&](const auto& v, int parts) {
@@ -199,9 +200,11 @@ inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, Alloc alloc)
 // the victim's PC (PdDartHit in main.cpp): the game would double it for a hit in the body, and a hit
 // message can't carry a kill.
 constexpr float kTouch = 0.03f;
+constexpr uint32_t kFuncSpread = 0x20;  // f32: 0 = exact, the MagSec 6, the Shotgun 30
 inline void ApplyDamage(uint8_t* base) {
   if (g_func_charge) pl::StoreF32(base, g_func_charge + kFuncDamage, kTouch);
   if (g_func_coil) pl::StoreF32(base, g_func_coil + kFuncDamage, kTouch);
+  if (g_func_charge) pl::StoreF32(base, g_func_charge + kFuncSpread, g_rules.spread);
 }
 
 // ---- Its ammo ------------------------------------------------------------------------------

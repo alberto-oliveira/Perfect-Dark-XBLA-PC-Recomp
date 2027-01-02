@@ -1,0 +1,45 @@
+# Scenario "spread-handson" (the custom weapons' shot spread: the user's check by hand): 2 copies, no simulants, left in the
+# match; one player can do it alone. Start it with -ExtraArgs pd_file_override. Felicity, no Shields. Everyone starts with
+# the changed guns, the MagSec and the CMP150; the client stands in front of the host.
+#   1. Each gun at a wall, near and far, standing and crouched: is the spread right for it? The MagSec is there to compare.
+#   2. The far end of the corridor: can one still hit the client with the Warden and the Charge Dart Rifle?
+#   3. The Hunter's 1st function (Prowl) at the client: some shots pass beside them ("Shots that hit", 75%).
+#   4. F8: each gun's "spread" row; changing it on the host changes it on both PCs.
+pick 825FA258             # Game Settings
+waitmenu 825F9FA4
+pick 58B9                 # Advanced Setup
+waitmenu 825FAF74
+pick 5014                 # Arena
+waitmenu 825DDF80
+choosestage 825DDF58 0x43 # Felicity
+waitmenu 825FAF74
+pick 58BD                 # Finished Setup
+waitmenu 825FA134
+pokeb 826418B0 01         # the 6 weapon slots: Falcon 2 (menu index 1), CMP150 (9), Hydra (62), CI Rogue (65), the
+pokeb 826418B1 09         # Plasma Rifle (67), CMP150
+pokeb 826418B2 3E
+pokeb 826418B3 41
+pokeb 826418B4 43
+pokeb 826418B5 09
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 1000
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 4000
+signal inmatch
+tp -180 -700 165 0
+wait 500
+give 0x05                   # MagSec 4 (the game's own, for comparison: 6)
+give 0x0A                   # CMP150 (the game's own: 9)
+give 0x49                   # Warden
+give 0x48                   # Charge Dart Rifle
+give 0x4D                   # Hydra
+give 0x3B                   # CI Rogue
+give 0x3F                   # Plasma Rifle
+give 0x3E                   # Hunter
+give 0x52                   # Shredder
+equip 0x52
+wait 2500
+shot spread-handson
+log spread-handson host: END

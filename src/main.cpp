@@ -1743,6 +1743,8 @@ REXCVAR_DEFINE_INT32(pd_shred_speed, 100, "PerfectDark",
 REXCVAR_DEFINE_INT32(pd_shred_fire_rate, 100, "PerfectDark",
                      "The Shredder: how soon it fires again, % (200 = twice as often). Host's setting");
 REXCVAR_DEFINE_INT32(pd_shred_clip, 9, "PerfectDark", "The Shredder: its clip, shells. Host's setting");
+REXCVAR_DEFINE_DOUBLE(pd_shred_split_spread, 4.0, "PerfectDark", "The Shredder: how much Scatter's shots spread (0 = exact, the MagSec 6, the Shotgun 30)");
+REXCVAR_DEFINE_DOUBLE(pd_shred_spread, 2.0, "PerfectDark", "The Shredder: how much Ricochet's shots spread (0 = exact, the MagSec 6, the Shotgun 30)");
 REXCVAR_DEFINE_INT32(pd_shred_beam_look, 1, "PerfectDark",
                      "The Shredder: its bolts' look: 0 the Cyclone's blue comet, 1 the Mauler's comet in electric blue, "
                      "2 the same with a longer, whiter core");
@@ -1915,15 +1917,17 @@ pd::shredder::Rules PdShredOwnRules() {
   r.speed = std::clamp(REXCVAR_GET(pd_shred_speed), 20, 1000);
   r.fire_rate = std::clamp(REXCVAR_GET(pd_shred_fire_rate), 10, 1000);
   r.clip = std::clamp(REXCVAR_GET(pd_shred_clip), 1, 100);
+  r.spread = float(std::clamp(REXCVAR_GET(pd_shred_spread), 0.0, 60.0));
+  r.split_spread = float(std::clamp(REXCVAR_GET(pd_shred_split_spread), 0.0, 60.0));
   // A clip that can't hold one Ricochet shot would never fire it.
   r.shells = std::min(r.shells, r.clip);
   return r;
 }
 void PdShredLogRules(const char* who, const pd::shredder::Rules& r) {
   REXLOG_INFO("[shred] {}: Ricochet {:.2f}, -{}% a bounce, {} bounces, {} shells; Scatter {:.2f}, {} shards of {:.2f}, "
-              "-{}% a bounce, {} bounces; speed {}, fire rate {}%, clip {}",
+              "-{}% a bounce, {} bounces; speed {}, fire rate {}%, clip {}; spread {:.1f}, Scatter's {:.1f}",
               who, r.damage, r.loss, r.bounces, r.shells, r.split_damage, r.shards, r.shard_damage, r.shard_loss,
-              r.shard_bounces, r.speed, r.fire_rate, r.clip);
+              r.shard_bounces, r.speed, r.fire_rate, r.clip, r.spread, r.split_spread);
 }
 
 void PdShredRulesFrame() {
@@ -10201,6 +10205,7 @@ REXCVAR_DEFINE_BOOL(pd_dart_glass, true, "PerfectDark", "Charge Dart Rifle: glas
 REXCVAR_DEFINE_INT32(pd_dart_coil_blur, 200, "PerfectDark", "Shock Coil: how much more each hit blurs the victim's view (0-5000)");
 REXCVAR_DEFINE_INT32(pd_dart_fire_rate, 100, "PerfectDark", "Charge Dart Rifle: how soon it fires again, %");
 REXCVAR_DEFINE_INT32(pd_dart_clip, 12, "PerfectDark", "Charge Dart Rifle: its clip, cells");
+REXCVAR_DEFINE_DOUBLE(pd_dart_spread, 2.0, "PerfectDark", "Charge Dart Rifle: how much Charge Shot's shots spread (0 = exact, the MagSec 6, the Shotgun 30)");
 REXCVAR_DEFINE_INT32(pd_dart_max_ammo, 48, "PerfectDark", "Charge Dart Rifle: the most cells a player carries, the clip's included");
 REXCVAR_DEFINE_INT32(pd_dart_pickup_cells, 24, "PerfectDark", "Charge Dart Rifle: cells in a pickup");
 // Each player's own.
@@ -10256,6 +10261,7 @@ pd::dart::Rules PdDartOwnRules() {
   r.coil_blur = std::clamp(REXCVAR_GET(pd_dart_coil_blur), 0, 5000);
   r.fire_rate = std::clamp(REXCVAR_GET(pd_dart_fire_rate), 10, 1000);
   r.clip = std::clamp(REXCVAR_GET(pd_dart_clip), 1, 100);
+  r.spread = float(std::clamp(REXCVAR_GET(pd_dart_spread), 0.0, 60.0));
   r.carry_most = std::max(r.clip, std::clamp(REXCVAR_GET(pd_dart_max_ammo), 1, 1000));
   r.pickup_cells = std::clamp(REXCVAR_GET(pd_dart_pickup_cells), 1, 1000);
   r.cells[0] = std::min(r.cells[0], r.clip);  // or it could never fire
@@ -10272,10 +10278,10 @@ void PdDartLogRules(const char* who, const pd::dart::Rules& r) {
               r.short_level, r.short_shield, r.short_cloak, r.short_static, r.arc_level, r.arc_range, r.burst_level,
               r.burst_range, r.burst_self);
   REXLOG_INFO("[dart] {}: coil {} units {} deg, breaks {} units {} deg {:.2f} s; {} a second of {:.2f}-{:.2f} over {:.2f} s, "
-              "shield {}% to {:.2f}, {} ticks a cell; fire rate {}%, clip {}, carries {}, pickup {}", who, r.coil_range,
+              "shield {}% to {:.2f}, {} ticks a cell; fire rate {}%, clip {}, carries {}, pickup {}, spread {:.1f}", who, r.coil_range,
               r.coil_angle, r.coil_break_range, r.coil_break_angle, r.coil_break_wall, r.coil_rate, r.coil_start,
               r.coil_end, r.coil_ramp, r.coil_leech, r.coil_shield, r.coil_ticks_cell, r.fire_rate, r.clip, r.carry_most,
-              r.pickup_cells);
+              r.pickup_cells, r.spread);
 }
 
 // The host sends its rules, a joined PC uses them (as PdGeminiRulesFrame).
@@ -12027,6 +12033,7 @@ uint32_t PdSlowGunRender(PPCContext& ctx, uint8_t* base, uint32_t gdl) {
 REXCVAR_DEFINE_DOUBLE(pd_riposte_damage, 1.4, "PerfectDark", "Warden: a Pulse Shot's damage (8 = full health)");
 REXCVAR_DEFINE_INT32(pd_riposte_fire_rate, 100, "PerfectDark", "Warden: how soon it fires again, %");
 REXCVAR_DEFINE_INT32(pd_riposte_clip, 20, "PerfectDark", "Warden: its clip, rounds");
+REXCVAR_DEFINE_DOUBLE(pd_riposte_spread, 1.0, "PerfectDark", "Warden: how much Pulse Shot's shots spread (0 = exact, the MagSec 6, the Shotgun 30)");
 REXCVAR_DEFINE_DOUBLE(pd_riposte_absorb, 1.2, "PerfectDark", "Warden: the damage the barrier stops for each round in the clip (8 = full health)");
 REXCVAR_DEFINE_DOUBLE(pd_riposte_drain, 1.5, "PerfectDark", "Warden: the rounds the barrier uses up a second while it is up");
 REXCVAR_DEFINE_INT32(pd_riposte_arc, 60, "PerfectDark", "Warden: how far to each side the barrier covers, degrees");
@@ -12054,6 +12061,7 @@ pd::riposte::Rules PdRiposteOwnRules() {
   r.damage = number(REXCVAR_GET(pd_riposte_damage), 0.0, 50.0);
   r.fire_rate = std::clamp(REXCVAR_GET(pd_riposte_fire_rate), 10, 400);
   r.clip = std::clamp(REXCVAR_GET(pd_riposte_clip), 1, 200);
+  r.spread = float(std::clamp(REXCVAR_GET(pd_riposte_spread), 0.0, 60.0));
   r.absorb = number(REXCVAR_GET(pd_riposte_absorb), 0.1, 500.0);
   r.drain = number(REXCVAR_GET(pd_riposte_drain), 0.0, 100.0);
   r.arc = std::clamp(REXCVAR_GET(pd_riposte_arc), 10, 180);
@@ -12070,8 +12078,8 @@ pd::riposte::Rules PdRiposteOwnRules() {
 void PdRiposteLogRules(const char* who, const pd::riposte::Rules& r) {
   REXLOG_INFO("[riposte] {}: pulse {:.2f}, fire rate {}%, clip {}; barrier: a round stops {:.2f}, uses {:.2f} a second, "
               "arc {}, cooldown {:.2f} s", who, r.damage, r.fire_rate, r.clip, r.absorb, r.drain, r.arc, r.cooldown);
-  REXLOG_INFO("[riposte] {}: perfect {:.2f} s +{}%, stores {:.2f}, gives back {}%, blast {}%, walk {}%, simulants {}%", who,
-              r.perfect, r.perfect_bonus, r.store, r.give_back, r.blast, r.walk, r.sims);
+  REXLOG_INFO("[riposte] {}: perfect {:.2f} s +{}%, stores {:.2f}, gives back {}%, blast {}%, walk {}%, simulants {}%, spread {:.1f}", who,
+              r.perfect, r.perfect_bonus, r.store, r.give_back, r.blast, r.walk, r.sims, r.spread);
 }
 
 // The host sends its rules, a joined PC uses them (as PdGeminiRulesFrame).
@@ -13042,14 +13050,16 @@ void PdPsgLaunch(PPCContext& ctx, uint8_t* base, const std::string& owner, rico:
 
 // Where this PC's player aims: exactly at the sight (the game's own aim,
 // bgun_calculate_player_shot_spread, without the spread; it gives the direction as the camera sees it).
-rico::Vec PdPlayerAim(PPCContext& ctx, uint8_t* base, uint32_t me) {
+// `spread`: a shot of the function in hand, off by chance as far as its spread allows (half as far while
+// crouching: the game's rule).
+rico::Vec PdPlayerAim(PPCContext& ctx, uint8_t* base, uint32_t me, bool spread = false) {
   const uint32_t scratch = ctx.r1.u32 - 0x400;
   PPCContext call = ctx;
   call.r1.u64 = scratch - 0x200;
   call.r3.u64 = scratch;
   call.r4.u64 = scratch + 16;
   call.r5.u64 = 0;  // the right hand
-  call.r6.u64 = 0;  // no spread
+  call.r6.u64 = spread ? 1 : 0;
   sub_8217BF88(call, base);
   return pd::shredder::Unit(DartFromView(base, me, RicoLoadVec(base, scratch + 16)));
 }
@@ -16183,6 +16193,7 @@ REXCVAR_DEFINE_BOOL(pd_hydra_glass, true, "PerfectDark", "Hydra: glass stops its
 REXCVAR_DEFINE_BOOL(pd_hydra_mark_owner, true, "PerfectDark", "Hydra: a mark also strikes the player who placed it, when they come near");
 REXCVAR_DEFINE_DOUBLE(pd_hydra_wait, 0.4, "PerfectDark", "Hydra: the time between two shots, seconds");
 REXCVAR_DEFINE_INT32(pd_hydra_clip, 12, "PerfectDark", "Hydra: its clip, cells");
+REXCVAR_DEFINE_DOUBLE(pd_hydra_spread, 3.0, "PerfectDark", "Hydra: how much its shots spread (0 = exact, the MagSec 6, the Shotgun 30)");
 REXCVAR_DEFINE_INT32(pd_hydra_pickup_cells, 24, "PerfectDark", "Hydra: cells in a pickup");
 
 namespace {
@@ -16219,16 +16230,17 @@ pd::hydra::Rules PdHydraOwnRules() {
   r.mark_time = number(REXCVAR_GET(pd_hydra_mark_time), 0.5, 600.0);
   r.wait = number(REXCVAR_GET(pd_hydra_wait), 0.1, 10.0);
   r.clip = std::clamp(REXCVAR_GET(pd_hydra_clip), 1, 200);
+  r.spread = float(std::clamp(REXCVAR_GET(pd_hydra_spread), 0.0, 60.0));
   r.pickup_cells = std::clamp(REXCVAR_GET(pd_hydra_pickup_cells), 1, 1000);
   return r;
 }
 void PdHydraLogRules(const char* who, const pd::hydra::Rules& r) {
   REXLOG_INFO("[hydra] {}: hit {:.2f} +{:.2f}, hop {:.2f}, hops {} +{}, reach {}, every {:.2f} s; charge {} x {:.2f} s, {} +{} cells; "
               "mark hit {:.2f}, near {:.2f}, bearer {:.2f}, chains {} +{}, reach {}, every {:.2f} s, lasts {:.1f} s, {} +{} cells, orb speed {}, {} its shooter; "
-              "wait {:.2f} s, clip {}, pickup {}", who, r.hit, r.hit_step, r.hop, r.hops, r.hops_step, r.reach, r.every, r.steps, r.step_time, r.cells, r.step_cells,
+              "wait {:.2f} s, clip {}, pickup {}, spread {:.1f}", who, r.hit, r.hit_step, r.hop, r.hops, r.hops_step, r.reach, r.every, r.steps, r.step_time, r.cells, r.step_cells,
               r.mark_hit, r.mark_near, r.mark_bearer, r.mark_chains, r.mark_step, r.mark_reach, r.mark_every, r.mark_time, r.mark_cells,
               r.mark_step_cells, r.mark_speed, r.mark_owner ? "strikes" : "spares", r.wait, r.clip,
-              r.pickup_cells);
+              r.pickup_cells, r.spread);
 }
 
 // The host sends its rules, a joined PC uses them (as PdPsgRulesFrame).
@@ -19214,6 +19226,7 @@ REXCVAR_DEFINE_INT32(pd_hijack_gun_range, 2000, "PerfectDark", "Hijack: how far 
 REXCVAR_DEFINE_INT32(pd_hijack_speed, 1500, "PerfectDark", "Hijack: how fast the catch is launched, units a second");
 REXCVAR_DEFINE_DOUBLE(pd_hijack_wait, 0.6, "PerfectDark", "Hijack: the time between two shots of Turn, seconds");
 REXCVAR_DEFINE_INT32(pd_hijack_clip, 6, "PerfectDark", "Hijack: its clip, cells");
+REXCVAR_DEFINE_DOUBLE(pd_hijack_spread, 3.0, "PerfectDark", "Hijack: how much Turn's shots spread (0 = exact, the MagSec 6, the Shotgun 30)");
 REXCVAR_DEFINE_INT32(pd_hijack_pickup_cells, 6, "PerfectDark", "Hijack: cells in a pickup");
 
 namespace {
@@ -19240,14 +19253,15 @@ pd::hijack::Rules PdHijackOwnRules() {
   r.speed = std::clamp(REXCVAR_GET(pd_hijack_speed), 100, 6000);
   r.wait = seconds(REXCVAR_GET(pd_hijack_wait), 0.1, 60.0);
   r.clip = std::clamp(REXCVAR_GET(pd_hijack_clip), 1, 100);
+  r.spread = float(std::clamp(REXCVAR_GET(pd_hijack_spread), 0.0, 60.0));
   r.pickup_cells = std::clamp(REXCVAR_GET(pd_hijack_pickup_cells), 1, 1000);
   return r;
 }
 void PdHijackLogRules(const char* who, const pd::hijack::Rules& r) {
   REXLOG_INFO("[hijack] {}: ranges {} and {}; pull {:.2f} s, a gun {:.2f} s; faulty {:.2f} s, a glitch every {:.2f} s for {:.2f} s; a sentry waits {:.2f} s, a mine {:.2f} s; hovering gun "
-              "{:.1f} s, health {:.2f}, damage {}%, sees {}; launch {}, wait {:.2f} s, clip {}, pickup {}", who, r.range, r.pull_range,
+              "{:.1f} s, health {:.2f}, damage {}%, sees {}; launch {}, wait {:.2f} s, clip {}, pickup {}, spread {:.1f}", who, r.range, r.pull_range,
               r.pull_device, r.pull_gun, r.faulty, r.glitch_every, r.glitch_time, r.sentry_wait, r.mine_arms, r.gun_time, r.gun_health, r.gun_damage, r.gun_range, r.speed, r.wait,
-              r.clip, r.pickup_cells);
+              r.clip, r.pickup_cells, r.spread);
 }
 
 // The host sends its rules, a joined PC uses them (as PdPulsarRulesFrame).
@@ -19283,6 +19297,7 @@ void PdHijackRulesFrame() {
 // Each frame (game thread, PdNoteGameFrame): the rules.
 void PdHijackFrame(uint8_t* base) {
   PdHijackRulesFrame();
+  if (pd::custom::g_installed) pd::hijack::ApplySpread(base);
 }
 
 // The player's trigger (0x820F4190, after the gas weapon's), as PdPulsarTrigger.
@@ -20567,7 +20582,8 @@ void PdHijackTick(PPCContext& ctx, uint8_t* base) {
     if (cells > 0) {
       hj::g_trigger.wait60 = hj::g_rules.wait * 60.0f;
       pl::StoreU32(base, clip, uint32_t(cells - 1));
-      HijackFireTurn(ctx, base, PdGeminiName(base, 0), RicoLoadVec(base, me + rico::kPlayerCamera), PdPlayerAim(ctx, base, me));
+      const rico::Vec way = PdPlayerAim(ctx, base, me, true);
+      HijackFireTurn(ctx, base, PdGeminiName(base, 0), RicoLoadVec(base, me + rico::kPlayerCamera), way);
     }
   }
   if (std::exchange(hj::g_trigger.launch, false)) HijackLaunch(ctx, base);
@@ -21791,6 +21807,7 @@ REXCVAR_DEFINE_DOUBLE(pd_plasma_zoom_3, 12.0, "PerfectDark", "Plasma Rifle: the 
 REXCVAR_DEFINE_INT32(pd_plasma_walk, 40, "PerfectDark", "Plasma Rifle: how fast one walks in the scope, %");
 REXCVAR_DEFINE_BOOL(pd_plasma_marks, true, "PerfectDark", "Plasma Rifle: the visor marks where to aim at a moving enemy");
 REXCVAR_DEFINE_INT32(pd_plasma_clip, 8, "PerfectDark", "Plasma Rifle: its clip, rounds");
+REXCVAR_DEFINE_DOUBLE(pd_plasma_spread, 4.0, "PerfectDark", "Plasma Rifle: how much Plasma Blast's shots spread (0 = exact, the MagSec 6, the Shotgun 30)");
 REXCVAR_DEFINE_INT32(pd_plasma_pickup, 20, "PerfectDark", "Plasma Rifle: Energy Cells in a pickup (the Charge Dart Rifle's ammo)");
 REXCVAR_DEFINE_STRING(pd_plasma_sound, "beam_heavy", "PerfectDark", "Plasma Rifle: the blast's sound: beam_heavy, beam, beam_sharp or cannon");
 REXCVAR_DEFINE_STRING(pd_plasma_ball_sound, "bolt", "PerfectDark", "Plasma Rifle: the sniper's sound: bolt, thump, rifle or laser");
@@ -21828,15 +21845,16 @@ pd::plasma::Rules PdPlasmaOwnRules() {
   r.walk = std::clamp(REXCVAR_GET(pd_plasma_walk), 0, 100);
   r.marks = REXCVAR_GET(pd_plasma_marks);
   r.clip = std::clamp(REXCVAR_GET(pd_plasma_clip), 1, 100);
+  r.spread = float(std::clamp(REXCVAR_GET(pd_plasma_spread), 0.0, 60.0));
   r.pickup = std::clamp(REXCVAR_GET(pd_plasma_pickup), 1, 250);
   return r;
 }
 void PdPlasmaLogRules(const char* who, const pd::plasma::Rules& r) {
   REXLOG_INFO("[plasma] {}: bolt {:.2f}, explosion {:.2f} within {}, speed {}, wait {:.2f} s, costs {}; ball {:.2f} / head {:.2f}, speed {}, "
               "wait {:.2f} s, costs {}; glow {:.2f} s; residue {:.2f} s, most {}, burst {:.2f} within {}, chain {}; zoom {:.1f} {:.1f} {:.1f}, "
-              "walk {}%, marks {}; clip {}, pickup {}", who, r.hit, r.blast, r.blast_reach, r.speed, r.wait, r.cost, r.body, r.head, r.ball_speed,
+              "walk {}%, marks {}; clip {}, pickup {}, spread {:.1f}", who, r.hit, r.blast, r.blast_reach, r.speed, r.wait, r.cost, r.body, r.head, r.ball_speed,
               r.ball_wait, r.ball_cost, r.glow, r.residue, r.most, r.burst, r.burst_reach, r.chain, r.zoom[0], r.zoom[1], r.zoom[2], r.walk, r.marks,
-              r.clip, r.pickup);
+              r.clip, r.pickup, r.spread);
 }
 
 // The host sends its rules, a joined PC uses them (as PdPsgRulesFrame).
@@ -21882,6 +21900,7 @@ void PdPlasmaFrame(uint8_t* base) {
   PdPlasmaRulesFrame();
   if (!pd::custom::g_installed) return;
   pd::plasma::InstallBlast(base);
+  pd::plasma::ApplySpread(base);
 }
 
 // The player's trigger (0x820F4190, after the Hunter's), as PdPulsarTrigger.
@@ -21952,7 +21971,8 @@ void PlasmaOrder(PPCContext& ctx, uint8_t* base) {
   pz::g_kick.age60 = 0.0f;
   pz::g_kick.function = uint8_t(function);
   pz::g_kick.side = float(pz::g_next_message * 37 % 21) / 10.0f - 1.0f;
-  PlasmaLaunch(ctx, base, PdGeminiName(base, 0), RicoLoadVec(base, me + rico::kPlayerCamera), PdPlayerAim(ctx, base, me), uint8_t(function));
+  const rico::Vec way = PdPlayerAim(ctx, base, me, function == pz::kBlast);  // the sniper's ball goes exactly to the sight
+  PlasmaLaunch(ctx, base, PdGeminiName(base, 0), RicoLoadVec(base, me + rico::kPlayerCamera), way, uint8_t(function));
 }
 
 // Are these two enemies? (gamertags; nobody is their own.)

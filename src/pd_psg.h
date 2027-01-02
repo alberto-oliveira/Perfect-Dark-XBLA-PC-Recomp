@@ -114,6 +114,7 @@ constexpr uint32_t kDefFlags = 0x4C;      // weapondef flags
 constexpr uint32_t kFuncSize = 0x70;
 constexpr uint32_t kFuncName = 0x04;      // u16 text id
 constexpr uint32_t kFuncDamage = 0x1C;    // f32
+constexpr uint32_t kFuncSpread = 0x20;    // f32: 0 = exact, the MagSec 6, the Shotgun 30
 inline uint32_t g_func_orb = 0, g_func_collapse = 0;
 
 // Both functions are copies of the DY357's shot with names of their own. A player never fires them:
