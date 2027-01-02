@@ -282,6 +282,13 @@ Left alone, as you liked them: the scope and the visor.
 |---|---|
 | The monitor where you put it in `plasma_textures_v5.blend`, so that it doesn't hide the barrel, and the scope made to fit | The monitor is exactly there. The scope ends a little earlier, with a closed, tapered back, and no eyepiece, which the monitor would cover. A short neck with a tilt pivot holds the monitor from behind, in place of the hinge. The light on the scope's side moved forward, out from under the neck |
 
+## Glass (2027-01-01, branch `friends-release-8`)
+
+You saw that the blast didn't break Grid's glass floor. The blast left it to the game's explosion, which measures to the middle of a pane (a large one is too far away even when hit) and hurts it by the blast's damage, which is small here.
+Now a blast, and a residue that it sets off, breaks every pane within 60% of its reach (the size of its fire) that no wall covers: `PlasmaBreaksGlass`. The shooter's PC does it, and the game tells the others.
+Tested by script with 2 PCs (`plasma-glass`), the host and then the joined player shooting: Grid's floor and Atrium's panes break on both, and grow back. Felicity's windows never break, for any weapon: the game marks them so (object flag 0x20000).
+The sniper's ball still breaks nothing; it leaves its residue on the glass.
+
 ## The final numbers
 
 | Plasma Blast | | Plasma Sniper | |

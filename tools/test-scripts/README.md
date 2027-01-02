@@ -337,6 +337,8 @@ python tools/freeplay/run.py --stress --seconds 300
   - The development scenarios are in `tools/debug-bank/beetle-scenarios/`.
 - The Plasma Rifle (0x3F, `src/pd_plasma.h`; docs/plans/plasma-rifle.md), with `-ExtraArgs pd_file_override` and
   make_plasma.py's files installed:
+  - `plasma-glass` (2 copies, `-ExtraArgs pd_file_override`): the blast breaks a pane, fired by the host and then by
+    client 1; the `-Vars` for Grid, Atrium and Felicity (whose windows never break) are in its `host.txt`.
   - `plasma-handson` (3 copies): no simulants; everyone gets it, a Falcon 2 and a CMP150. One client stands in front of
     the host and the other walks to and fro, and you play by hand (what to look at is at the top of its host.txt).
     `plasma-handson-villa` is the same in the open, for the sniper.

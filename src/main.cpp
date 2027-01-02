@@ -22112,6 +22112,30 @@ pd::player::Vec PlasmaSide(const uint8_t* base, const std::string& owner, const 
   return from;
 }
 
+// A blast at `at` breaks the panes of glass that its fire reaches (`reach`), for the credit of fighter `owner`. The game's own
+// explosion can't be trusted with it: it measures to the middle of a pane, so a large one (Grid's floor) is too far away even
+// when it was hit, and it hurts a pane by the blast's damage, which is small here. Done on one PC, as the game tells the others.
+void PlasmaBreaksGlass(PPCContext& ctx, uint8_t* base, rico::Vec at, float reach, int owner) {
+  GlassBetween(base, at, at);  // lists the panes, if nobody has in this frame
+  for (const pd::glass::Pane& p : pd::glass::g_panes) {
+    const rico::Vec near_by = pd::glass::Nearest(p, at);
+    const float away = rico::Length(near_by - at);
+    if (away > reach) continue;
+    // Not through a wall. The look stops a little before the pane, whose edge is in its frame.
+    if (away > 10.0f && PdDartWall(ctx, base, PulsarGuest(at), PulsarGuest(at + (near_by - at) * ((away - 10.0f) / away)))) continue;
+    const uint32_t pos = ctx.r1.u32 - 0x400;
+    RicoStoreVec(base, pos, at);
+    PPCContext call = ctx;
+    call.r1.u64 = pos - 0x200;
+    call.r3.u64 = p.obj;
+    call.f1.f64 = 100.0;  // (the game makes it 250 times as much: more than any pane takes)
+    call.r5.u64 = pos;
+    call.r6.u64 = 34;     // a Remote Mine, as the game's explosions say
+    call.r7.u64 = uint64_t(int64_t(pd::chr::ChrIndexOfMpNumber(base, owner)));
+    sub_82220930(call, base);  // obj_damage
+  }
+}
+
 // One message, on every PC (the sender handles its own too).
 void PlasmaHandle(PPCContext& ctx, uint8_t* base, const pd::plasma::Message& m) {
   namespace pz = pd::plasma;
@@ -22172,6 +22196,8 @@ void PlasmaHandle(PPCContext& ctx, uint8_t* base, const pd::plasma::Message& m) 
       PdRiposteHurt(ctx, base, name, damage, m.owner, pz::kWeapon);
       if (n == 0) PlasmaPush(base, {chest.x - m.a.x, 0.0f, chest.z - m.a.z}, 1.0f - 0.7f * std::min(1.0f, away / float(pz::g_rules.blast_reach)));
     }
+    // (after the people, whom the glass still covered)
+    if (PdGeminiRuns(base, m.owner)) PlasmaBreaksGlass(ctx, base, m.a, float(pz::g_rules.blast_reach) * pz::kFirePart, PdGeminiNumber(base, m.owner));
   } else if (m.kind == pz::kLanded) {
     end();
     pz::g_flashes.push_back({m.a, pz::kBall, 36.0f, 16.0f});
@@ -22215,6 +22241,7 @@ void PlasmaHandle(PPCContext& ctx, uint8_t* base, const pd::plasma::Message& m) 
       if (name != m.who && PdRiposteStopsMessage(base, m.who, name, damage, &from)) continue;
       PdRiposteHurt(ctx, base, name, damage, m.who, pz::kWeapon);
     }
+    if (PdGeminiRuns(base, m.who)) PlasmaBreaksGlass(ctx, base, m.a, float(pz::g_rules.burst_reach) * pz::kFirePart, PdGeminiNumber(base, m.who));
   }
 }
 

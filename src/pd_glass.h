@@ -41,6 +41,7 @@ constexpr uint8_t kPropEnabled = 4;                          // prop+1: off whil
 constexpr int kCornersMost = 8;
 
 struct Pane {
+  uint32_t obj = 0;              // the game's object
   bool flat = false;
   int corners = 0;
   Vec corner[kCornersMost];      // a standing one's: y = 0
@@ -59,6 +60,7 @@ inline void Collect(const uint8_t* base) {
     const uint32_t geo = pl::LoadU32(base, obj + kObjGeo);
     if (!geo || (pl::LoadU32(base, obj + kObjHidden2) & kNoCollision)) continue;
     Pane p;
+    p.obj = obj;
     p.flat = base[geo] == 1;
     p.corners = base[geo + 1];
     if ((!p.flat && base[geo] != 2) || p.corners < 3 || p.corners > kCornersMost) continue;
@@ -157,6 +159,39 @@ inline bool Between(Vec a, Vec b, Vec* at = nullptr, Vec* normal = nullptr) {
     *normal = ricochet::Dot(b - a, faces) > 0.0f ? faces * -1.0f : faces;
   }
   return true;
+}
+
+// The point of a flat piece with these corners that is nearest to `from`.
+inline Vec NearestOnFlat(const Vec* corner, int corners, Vec from) {
+  // Straight above or below the piece: the foot of the perpendicular.
+  Vec n{};
+  for (int i = 1; i + 1 < corners && ricochet::Length(n) < 0.001f; ++i) n = Cross(corner[i] - corner[0], corner[i + 1] - corner[0]);
+  const float size = ricochet::Length(n);
+  if (size >= 0.001f) {
+    n = n * (1.0f / size);
+    const Vec foot = from - n * ricochet::Dot(from - corner[0], n);
+    Vec faces{};
+    if (MeetsFlat(corner, corners, foot + n, foot - n, &faces) <= 1.0f) return foot;
+  }
+  // Beside it: the nearest point of its edges.
+  Vec best = corner[0];
+  for (int i = 0; i < corners; ++i) {
+    const Vec edge = corner[(i + 1) % corners] - corner[i];
+    const float length2 = ricochet::Dot(edge, edge);
+    const float along = length2 > 0.0f ? std::clamp(ricochet::Dot(from - corner[i], edge) / length2, 0.0f, 1.0f) : 0.0f;
+    const Vec at = corner[i] + edge * along;
+    if (ricochet::Length(at - from) < ricochet::Length(best - from)) best = at;
+  }
+  return best;
+}
+
+// The point of pane `p` that is nearest to `from`.
+inline Vec Nearest(const Pane& p, Vec from) {
+  if (p.flat) return NearestOnFlat(p.corner, p.corners, from);
+  // A standing one: seen from above first (its corners have y = 0), then the height.
+  Vec at = NearestOnFlat(p.corner, p.corners, {from.x, 0.0f, from.z});
+  at.y = std::clamp(from.y, std::min(p.bottom, p.top), std::max(p.bottom, p.top));
+  return at;
 }
 
 }  // namespace pd::glass

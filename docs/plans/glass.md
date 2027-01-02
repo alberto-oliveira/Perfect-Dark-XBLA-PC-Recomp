@@ -18,6 +18,7 @@ found to fly through glass and a test showed which other weapons do.
 | `pd_hydra_glass` | Hydra: the chains |
 
 - A broken pane stops nothing until it grows back (20 s).
+- Felicity's panes can't be broken: the game marks them so (flag 0x20000 at the object's +8).
 - **Not changed:** the Scorpion's lock-on sees through glass, the Stalker shoots through walls, and the PSG's orb comes back
   through walls; all three are meant.
 

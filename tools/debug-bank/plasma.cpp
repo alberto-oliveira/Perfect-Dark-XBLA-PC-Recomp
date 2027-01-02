@@ -106,3 +106,16 @@ inline std::string Dump(const std::vector<Shape>& shapes) {
   }
   return out;
 }
+
+// ---- The blast and glass (2027-01-01, branch friends-release-8) ----------------------------------------------
+// Never in a commit's src. Scenario: tools/test-scripts/plasma-glass. No hooks, no toml entries.
+// In PlasmaBreaksGlass, before "if (away > reach)": each pane a blast looks at (flags 0x20000 = can't be broken).
+//     REXLOG_INFO("[TEMP_PLASMA] blast {:.0f} {:.0f} {:.0f}: pane {:08X} at {:.0f}, flags {:08X}, damage {} of {}", at.x, at.y, at.z, p.obj, away,
+//                 pd::player::LoadU32(base, p.obj + 8), pd::player::LoadS16(base, p.obj + 76), pd::player::LoadS16(base, p.obj + 78));
+// In PdPlasmaTick, before the shots fly: the number of panes that stand, on every PC.
+//   {  // TEMP_PLASMA: how many panes stand, whenever that changes
+//     static size_t panes = 0;
+//     GlassBetween(base, {}, {});
+//     if (pd::glass::g_panes.size() != panes) REXLOG_INFO("[TEMP_PLASMA] panes standing: {} -> {}", panes, pd::glass::g_panes.size());
+//     panes = pd::glass::g_panes.size();
+//   }
