@@ -1,0 +1,35 @@
+# Scenario "beetle-held": 2 copies, pictures of the Hunter in another player's hands, from both sides and the front.
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 500
+pick 825FA2F8
+waitmenu none 60
+wait 3000
+signal inmatch
+give 0x06
+give 0x3E
+tp -180 -700 165 0
+equip 0x01
+signal go
+waitsignal held0 1 60
+wait 300
+tp -200 -700 335 0
+look 0 -14
+wait 500
+shot tp-hunter-side
+signal seen0
+waitsignal held1 1 60
+wait 300
+tp -200 -700 335 0
+look 0 -14
+wait 500
+shot tp-hunter-side2
+signal seen1
+waitsignal held2 1 60
+wait 300
+tp -200 -700 335 0
+look 0 -14
+wait 500
+shot tp-hunter-front
+signal seen2
+log beetle-held host: END

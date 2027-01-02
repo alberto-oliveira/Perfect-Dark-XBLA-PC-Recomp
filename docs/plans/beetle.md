@@ -237,4 +237,6 @@ Scripted runs, muted, which I start and close myself: `"tools\Build and Test.bat
 
 **The autopilot's tests** (2026-12-31): long and full matches, lag, a fourth player. Three bugs, fixed: [beetle-autopilot.md](beetle-autopilot.md), "Results".
 
+**In others' hands** (2027-01-01): the grip hung behind the wrist, as the third-person model had been placed with the Hydra's numbers. Now the middle of the grip is where the Mauler's is (`blender/beetle_model.py`). Pictures: `beetle-held` in `tools/debug-bank/beetle-scenarios/`.
+
 **Never tested:** a match in teams with Prowl's own shots; how Beetle Eyes looks in arenas other than Felicity.

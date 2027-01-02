@@ -1,0 +1,25 @@
+pick 825FA2F8
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+give 0x06
+give 0x3E
+waitsignal go 1 60
+equip 0x3E
+wait 1800
+tp -145 -700 425 90
+look 90 0
+wait 500
+signal held0
+waitsignal seen0 1 60
+tp -255 -700 425 270
+look 270 0
+wait 500
+signal held1
+waitsignal seen1 1 60
+tp -250 -700 440 220
+look 220 0
+wait 500
+signal held2
+waitsignal seen2 1 60
+log beetle-held client: END
