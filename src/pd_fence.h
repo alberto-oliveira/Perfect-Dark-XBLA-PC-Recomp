@@ -45,15 +45,13 @@ namespace pl = pd::player;
 constexpr uint8_t kWeapon = 0x4B;    // pd_custom_weapons.h: a key card's number (solo only)
 constexpr uint8_t kChannel = 13;     // pd_net_msg.h
 constexpr uint8_t kDevastator = 23;  // the weapon whose body and reload it has
-constexpr uint32_t kAmmoType = 0x1E; // no weapon uses it
+constexpr uint32_t kAmmoType = ammo::kPlasmaCores;  // shared with the PSG and the Pulsar (pd_ammo.h); how many one carries is the PSG's setting
 
 // Texts of solo-only items, replaced at startup (the weapon's name is in pd_custom_weapons.h).
 constexpr uint16_t kTextNode = 0x4CCD;
 constexpr uint16_t kTextOverload = 0x4CCE;
-constexpr uint16_t kTextNodes = 0x4CCF;
 inline const char* const kNodeName = "Emitter";
 inline const char* const kOverloadName = "Overload";
-inline const char* const kNodesName = "Arclight Emitters";
 
 // ---- The rules (the host's, pd_fence_* in mod_settings.toml) ---------------------------------
 struct Rules {
@@ -74,7 +72,6 @@ struct Rules {
   int stops = 0;             // whom fences stop: 0 = enemies, 1 = everyone but their owner, 2 = everyone
   bool glass = true;         // a pane of glass stops the fences, the lightning and the blasts
   int clip = 3;
-  int carry_most = 12;       // nodes a player can carry, the clip's included
   int pickup_nodes = 3;
 };
 
@@ -84,10 +81,10 @@ inline void EachValue(R& r, F f) {
   f(r.reach, 1), f(r.nodes, 1), f(r.touch, 100), f(r.touch_every, 100), f(r.push, 1);
   f(r.overload, 100), f(r.beside, 1), f(r.jumps, 1), f(r.jump_reach, 1), f(r.jump_keeps, 1);
   f(r.node_hits, 1), f(r.node_life, 1), f(r.blast, 100), f(r.blast_reach, 1), f(r.stops, 1), f(r.glass, 1);
-  f(r.clip, 1), f(r.carry_most, 1), f(r.pickup_nodes, 1);
+  f(r.clip, 1), f(r.pickup_nodes, 1);
 }
 constexpr uint32_t kBlobKey = 0x46454E43;  // "FENC"
-constexpr uint8_t kBlobVersion = 3;
+constexpr uint8_t kBlobVersion = 4;
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
   std::vector<uint8_t> blob{kBlobVersion};
   EachValue(r, [&](const auto& v, int parts) {
@@ -111,11 +108,6 @@ inline bool operator==(const Rules& a, const Rules& b) { return EncodeBlob(a) ==
 inline bool operator!=(const Rules& a, const Rules& b) { return !(a == b); }
 inline Rules g_rules;
 inline uint32_t g_func_node = 0, g_func_overload = 0;
-
-inline int SpareMost() { return std::max(0, g_rules.carry_most - g_rules.clip); }
-inline void ApplyCapacity(uint8_t* base) {
-  pl::StoreU32(base, psg::kAmmoTypes + kAmmoType * psg::kAmmoTypeSize, uint32_t(SpareMost()));
-}
 
 // ---- The nodes -----------------------------------------------------------------------------------
 constexpr float kFlight = 4200.0f;    // how fast a node flies, units a second

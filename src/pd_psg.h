@@ -33,6 +33,7 @@
 #include <vector>
 
 #include "pd_net_msg.h"
+#include "pd_ammo.h"
 #include "pd_player.h"
 #include "pd_weapons.h"
 
@@ -47,10 +48,8 @@ constexpr uint8_t kReaper = 20;     // the weapon whose body and reload it has
 // Texts of solo-only items, replaced at startup (the weapon's name is in pd_custom_weapons.h).
 constexpr uint16_t kTextOrb = 0x4CC9;
 constexpr uint16_t kTextCollapse = 0x4CCA;
-constexpr uint16_t kTextCells = 0x4CCB;
 inline const char* const kOrbName = "Orb";
 inline const char* const kCollapseName = "Collapse";
-inline const char* const kCellsName = "Singularity Cell";
 
 // ---- The rules (the host's, pd_psg_* in mod_settings.toml) ----------------------------------
 struct Rules {
@@ -67,7 +66,7 @@ struct Rules {
   int burst_radius = 250;
   bool glass = true;         // a pane of glass stops the pull and the burst
   int clip = 3;              // cells
-  int carry_most = 9;        // cells a player can carry, the clip's included
+  int carry_most = 13;       // the most cells carried, the clip's included: of the three guns that share them (pd_ammo.h)
   int pickup_cells = 6;      // cells in a pickup
 };
 
@@ -147,7 +146,7 @@ inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, uint8_t weap
 
 constexpr uint32_t kAmmoTypes = 0x825CDAA8;  // g_AmmoTypes, 12 bytes a type, +0 s32 capacity
 constexpr uint32_t kAmmoTypeSize = 12;
-constexpr uint32_t kAmmoType = 0x1B;         // no weapon uses it
+constexpr uint32_t kAmmoType = ammo::kPlasmaCores;  // shared with the Arclight MKII and the Pulsar (pd_ammo.h)
 constexpr uint32_t kAmmoDefSize = 0x14;
 constexpr uint32_t kRemoteMineAmmo = 0x0C;
 constexpr uint32_t kPlayerAmmoHeld = 6096;   // the player's s32 ammoheldarr[type] (the reserve)
@@ -171,12 +170,6 @@ inline void InstallAmmo(uint8_t* base, uint32_t weapons_table, uint8_t weapon, u
   base[entry + 2] = pd::weapons::kCrateAsPickup;
   base[entry + 4] = 0;
   base[entry + 5] |= 0x80;
-}
-
-// How many cells fit beside the clip's (each frame: a setting).
-inline int SpareMost() { return std::max(0, g_rules.carry_most - g_rules.clip); }
-inline void ApplyCapacity(uint8_t* base) {
-  pl::StoreU32(base, kAmmoTypes + kAmmoType * kAmmoTypeSize, uint32_t(SpareMost()));
 }
 
 // The ammo pickup message's names: a copy of `table` with the cells' row first (as pd_dart.h).

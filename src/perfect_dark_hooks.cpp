@@ -2444,10 +2444,10 @@ void PdHookSwapBotCollect(PPCRegister& r10, PPCRegister& r11) {
 void PdHookMapGravity(PPCRegister& f13, PPCRegister& r11) { PdMapGravity(f13, r11); }
 
 // Ammo was picked up (sub_8220C8B0, r31 = its type), and the game is about to look whether its weapon comes with it, as
-// a mine's does. Not for the types that our weapons took over from solo-only ones: picking up a Hijack gave an ECM Mine.
+// a mine's does. Not for the types our weapons may take over from solo-only ones (pd_ammo.h): picking up a Hijack gave an ECM Mine.
 bool PdHookAmmoWithoutWeapon(PPCRegister& r31) {
   if (pd::player::LoadU32(HookBase(), pd::phantom::kGVarsMpRunning) == 0) return false;  // solo has the real ones
-  return r31.u32 == pd::hijack::kAmmoType || r31.u32 == pd::fence::kAmmoType;
+  return r31.u32 == pd::ammo::kGivesWeapon1 || r31.u32 == pd::ammo::kGivesWeapon2;
 }
 
 // ---- Fixes of the game's own glitches (pd_game_fixes.h) -----------------------------------

@@ -6,27 +6,31 @@ waitsignal inmatch 1 60
 crates start
 ammo 0x1A 0
 ammo 0x1B 0
-ammo 0x1E 0
-ammo 0x10 0
-ammo 0x19 0
+ammo 0x08 0
 ammo 0x11 0
 ammo 0x1 0
 waitsignal hostdone 1 60
+ammo 0x1B 0
 tp crate 5
 wait 700
 crates taken5
+ammo 0x1B 0
 tp crate 6
 wait 700
 crates taken6
+ammo 0x1B 0
 tp crate 7
 wait 700
 crates taken7
+ammo 0x1B 0
 tp crate 8
 wait 700
 crates taken8
+ammo 0x1B 0
 tp crate 9
 wait 700
 crates taken9
+ammo 0x1B 0
 tp crate 10
 wait 700
 crates taken10
@@ -47,8 +51,8 @@ wait 5000
 crates back4
 wait 5000
 crates back5
-ammo 0x1E 0
 # One the host took: it must be back here too.
+ammo 0x1B 0
 tp crate 4
 wait 1500
 crates again

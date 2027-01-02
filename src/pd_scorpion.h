@@ -41,16 +41,14 @@ using Vec = pl::Vec;
 constexpr uint8_t kWeapon = 0x4C;          // pd_custom_weapons.h: a key card's number (solo only)
 constexpr uint8_t kChannel = 14;           // pd_net_msg.h
 constexpr uint8_t kRocketLauncher = 0x18;  // the weapon whose body and reload it has
-constexpr uint32_t kAmmoType = 0x10;       // the game's "homing rockets": no weapon uses it
+constexpr uint32_t kAmmoType = ammo::kRockets;  // the Rocket Launcher's own (pd_ammo.h): a salvo is one rocket, and 3 is the most beside the clip's
 constexpr int kMissiles = 3;               // in a salvo
 
 // Texts of solo-only items, replaced at startup (the weapon's name is in pd_custom_weapons.h).
 constexpr uint16_t kTextSeeker = 0x4CD1;
 constexpr uint16_t kTextGuided = 0x4CD2;
-constexpr uint16_t kTextPacks = 0x4CD3;
 inline const char* const kSeekerName = "Seeker Salvo";
 inline const char* const kGuidedName = "Guided Salvo";
-inline const char* const kPacksName = "Scorpion Missiles";
 
 // ---- The rules (the host's, pd_scorp_* in mod_settings.toml) ---------------------------------
 struct Rules {
@@ -65,7 +63,6 @@ struct Rules {
   float life = 5.0f;       // a missile explodes after this long, seconds
   float wait = 1.0f;       // between two salvos, seconds
   int clip = 2;            // packs
-  int carry_most = 8;      // packs a player can carry, the clip's included
   int pickup_packs = 2;
 };
 
@@ -73,10 +70,10 @@ struct Rules {
 template <typename R, typename F>
 inline void EachValue(R& r, F f) {
   f(r.damage, 100), f(r.blast_radius, 1), f(r.reach, 1), f(r.speed, 1), f(r.turn, 1), f(r.turn_guided, 1);
-  f(r.cone, 1), f(r.range, 1), f(r.life, 100), f(r.wait, 100), f(r.clip, 1), f(r.carry_most, 1), f(r.pickup_packs, 1);
+  f(r.cone, 1), f(r.range, 1), f(r.life, 100), f(r.wait, 100), f(r.clip, 1), f(r.pickup_packs, 1);
 }
 constexpr uint32_t kBlobKey = 0x53435250;  // "SCRP"
-constexpr uint8_t kBlobVersion = 1;
+constexpr uint8_t kBlobVersion = 2;
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
   std::vector<uint8_t> blob{kBlobVersion};
   EachValue(r, [&](const auto& v, int parts) {
@@ -100,11 +97,6 @@ inline bool operator==(const Rules& a, const Rules& b) { return EncodeBlob(a) ==
 inline bool operator!=(const Rules& a, const Rules& b) { return !(a == b); }
 inline Rules g_rules;
 inline uint32_t g_func_seeker = 0, g_func_guided = 0;
-
-inline int SpareMost() { return std::max(0, g_rules.carry_most - g_rules.clip); }
-inline void ApplyCapacity(uint8_t* base) {
-  pl::StoreU32(base, psg::kAmmoTypes + kAmmoType * psg::kAmmoTypeSize, uint32_t(SpareMost()));
-}
 
 // The missiles' own explosion type: row 19 of the game's table, which nothing uses. It looks as the
 // medium explosion (row 21) does; its strength is ours. As the Detonator's row (pd_crossbow.h InstallOwnRow).

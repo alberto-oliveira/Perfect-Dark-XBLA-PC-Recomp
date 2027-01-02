@@ -46,17 +46,15 @@ using ricochet::Vec;
 constexpr uint8_t kWeapon = 0x39;     // pd_custom_weapons.h: the Door Decoder's number (solo only)
 constexpr uint8_t kChannel = 18;      // pd_net_msg.h
 constexpr uint8_t kSuperDragon = 18;  // the weapon whose body and reloads it has
-constexpr uint32_t kAmmoType = 0x17;  // the mines': no weapon of the game uses it
+constexpr uint32_t kAmmoType = ammo::kCanisters;  // the mines': shared with the Argos R1 (pd_ammo.h); how many one carries is that gun's setting
 constexpr uint32_t kPistolAmmo = 1;   // the igniter's: the Falcon 2's rounds
 constexpr uint8_t kMine = 0, kIgniter = 1;  // its functions
 
 // Texts of solo-only items, replaced at startup (the weapon's name is in pd_custom_weapons.h).
 constexpr uint16_t kTextMine = 0x4CBF;     // the Night Vision's description
 constexpr uint16_t kTextIgniter = 0x4CBC;  // the Disruptor's description
-constexpr uint16_t kTextMines = 0x4C93;    // "Magazine Extension"
 inline const char* const kMineName = "Gas Mine";
 inline const char* const kIgniterName = "Igniter";
-inline const char* const kMinesName = "Gas Mines";
 
 // ---- The rules (the host's, pd_gas_* in mod_settings.toml) -------------------------------------
 enum Lights { kAnyShot = 0, kOwnAndBlasts = 1, kOwnOnly = 2 };  // what sets the gas on fire
@@ -78,7 +76,6 @@ struct Rules {
   int speed = 1400;          // how fast a mine is thrown, units a second
   float wait = 0.8f;         // between two mines, seconds
   int clip = 2;
-  int carry_most = 6;        // mines a player can carry, the clip's included
   int pickup_mines = 2;
   int rounds = 8;            // the igniter's magazine
 };
@@ -88,10 +85,10 @@ template <typename R, typename F>
 inline void EachValue(R& r, F f) {
   f(r.radius, 1), f(r.opens, 100), f(r.grows, 100), f(r.lasts, 100), f(r.thins, 100), f(r.poison, 100), f(r.near_to, 1);
   f(r.lights, 1), f(r.fire, 100), f(r.fire_edge, 100), f(r.burns, 100), f(r.burn, 100), f(r.most, 1), f(r.shot, 100), f(r.speed, 1), f(r.wait, 100);
-  f(r.clip, 1), f(r.carry_most, 1), f(r.pickup_mines, 1), f(r.rounds, 1);
+  f(r.clip, 1), f(r.pickup_mines, 1), f(r.rounds, 1);
 }
 constexpr uint32_t kBlobKey = 0x4741534D;  // "GASM"
-constexpr uint8_t kBlobVersion = 2;
+constexpr uint8_t kBlobVersion = 3;
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
   std::vector<uint8_t> blob{kBlobVersion};
   EachValue(r, [&](const auto& v, int parts) {
@@ -178,10 +175,7 @@ inline void Install(uint8_t* base, uint32_t weapons_table, uint32_t entry, Alloc
   base[entry + 5] |= 0x80;
 }
 
-// At least a clip beside the clip's: every mine goes through the spares (pd_pulsar.h SpareMost).
-inline int SpareMost() { return std::max(g_rules.clip, g_rules.carry_most - g_rules.clip); }
 inline void ApplyEachFrame(uint8_t* base) {
-  pl::StoreU32(base, psg::kAmmoTypes + kAmmoType * psg::kAmmoTypeSize, uint32_t(SpareMost()));
   if (g_func_igniter) pl::StoreF32(base, g_func_igniter + kFuncDamage, g_rules.shot);
   if (g_ammo_rounds) pl::StoreS16(base, g_ammo_rounds + kAmmoClip, int16_t(g_rules.rounds));
 }

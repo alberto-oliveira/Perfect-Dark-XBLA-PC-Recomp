@@ -356,6 +356,8 @@ python tools/freeplay/run.py --stress --seconds 300
     ordinary one; what each gives, that a full player leaves them, when they come back, and with the
     shuffle that they follow their pickup's new weapon. What to read is at the top of its host.txt.
   - `crates-sims` (2 copies + 2 NormalSims): the simulants take them (`[weapons] a crate of weapon` lines).
+  - `shared-ammo` (2 copies): the weapons that share their ammo (`src/pd_ammo.h`): the limits, one supply from gun to
+    gun, and what a crate of each gives, on both PCs (`[test] spares` lines).
 - Gemini (0x47, `src/pd_gemini.h`; docs/plans/gemini-rework.md):
   - `gemini-handson` (3 copies, `-ExtraArgs pd_file_override`, with make_gemini.py's files
     installed): no simulants; everyone gets Gemini, a Falcon 2, a CMP150 and a Rocket

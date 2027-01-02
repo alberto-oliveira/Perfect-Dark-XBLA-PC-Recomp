@@ -197,6 +197,8 @@ which is 0x7F too. The risk is a check that was missed: it would read past a tab
 
 33 types (0x00-0x20). Ours use 0x10, 0x11 and 0x18-0x1F.
 
+**Since 2027-01-01** several weapons share a type (`src/pd_ammo.h`), which freed six: 0x10, 0x16, 0x18, 0x19, 0x1E and 0x20. The table below was written before that.
+
 | Step | Gives | Work |
 |---|---|---|
 | **A. The unused ones** | **3 types.** 0x17 is used by no weapon at all; 0x16 (Psychosis Gun) and 0x20 (ECM Mine) by solo ones only | None: as today. Crates as for the others above 19 (`kCrateAsPickup`) |

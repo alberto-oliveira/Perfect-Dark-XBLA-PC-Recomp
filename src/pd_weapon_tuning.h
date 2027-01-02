@@ -4,7 +4,7 @@
 //   - power, %: its shots' damage (chr_damage scales it: main.cpp PdCustomPower);
 //   - fire rate, %: how soon it fires again (100 = as made, 200 = twice as often);
 //   - clip, rounds (for the weapons that have ammo).
-// Chronos also has the most ammo a player can carry (pd_chronos_max_ammo, pd_slow.h).
+// Chronos also has the most ammo a player can carry (pd_flux_max_ammo: pd_ammo.h).
 //
 // How a weapon's timing works (N64 bondgun.c, funcdef_shoot): after a shot the recoil
 // animation runs unk24 + unk25 frames (+0x24, +0x25). Then, if unk27 (+0x27) >= 0, a NEW
