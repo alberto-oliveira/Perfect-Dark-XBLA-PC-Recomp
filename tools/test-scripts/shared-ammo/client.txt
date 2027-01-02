@@ -1,0 +1,78 @@
+# Scenario "shared-ammo", client: the same on the joined PC, with crates 12-18: Hydra, Pulsar, Hydra, Pulsar. Beside
+# crate 18 lies a Pulsar, which gives 4 more.
+pick 825FA2F8             # Ready
+signal ready-{copy}
+waitmenu none 120
+waitsignal inmatch 1 60
+crates start
+give 0x4A                 # PSG
+give 0x4B                 # Arclight MKII
+give 0x4E                 # Pulsar
+give 0x48                 # Charge Dart Rifle
+give 0x4D                 # Hydra
+give 0x39                 # Toxious N5
+give 0x3A                 # Argos R1
+give 0x44                 # Chronos
+give 0x3B                 # CI Rogue
+give 0x18                 # Rocket Launcher
+give 0x4C                 # Scorpion
+wait 300
+crates full
+equip 0x4A
+wait 2000
+crates psg
+equip 0x4E
+wait 2000
+crates pulsar
+equip 0x4B
+wait 2000
+crates arclight
+equip 0x4D
+wait 2000
+crates hydra
+# (Not the Pulsar: its orb bursts beside the players and killed the client.)
+trig 0 255 100
+wait 1500
+crates hydra-shot
+equip 0x48
+wait 2000
+crates dart
+equip 0x3A
+wait 2000
+crates argos
+equip 0x39
+wait 2000
+crates toxious
+equip 0x44
+wait 2000
+crates chronos
+equip 0x3B
+wait 2000
+crates rogue
+equip 0x18
+wait 2000
+crates launcher
+equip 0x4C
+wait 2000
+crates scorpion
+ammo 0x08 0
+ammo 0x11 0
+ammo 0x17 0
+ammo 0x1A 0
+ammo 0x1B 0
+wait 300
+tp crate 12
+wait 800
+crates crate-12
+tp crate 14
+wait 800
+crates crate-14
+tp crate 16
+wait 800
+crates crate-16
+tp crate 18
+wait 800
+crates crate-18
+signal clientdone
+waitsignal done 1 60
+log shared-ammo client: END

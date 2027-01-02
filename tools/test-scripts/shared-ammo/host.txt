@@ -1,0 +1,112 @@
+# Scenario "shared-ammo" (weapons that share their ammo; src/pd_ammo.h): 2 copies, no simulants, Felicity, with
+# -ExtraArgs pd_file_override. Read the "[test] spares" lines of both logs: clip, then type:spares/limit.
+# Slots: Hydra, Pulsar, Argos, CI Rogue, Scorpion, Chronos; two crates a pickup, so crate 2n belongs to slot n.
+#   (1) "full": the limits, on both PCs: 8:3 (rockets), 11:18 (Flux Cells), 17:5 (Canisters), 1A:36 (Energy Cells), 1B:9
+#       (Plasma Cores).
+#   (2) one supply: clip + spares of a type stay the same from gun to gun, and a shot takes one from all of them.
+#   (3) no spare rounds, then a crate of each: 24 of 1A, 4 of 1B, 2 of 17, 6 of 11, 2 of 8, and Chronos's fills 11.
+#       The client does the first four on other crates.
+cvar pd_mp_weapon_shuffle false
+cvar pd_mp_weapons 62,61
+pokeb 826418B0 3E         # Hydra (62)
+pokeb 826418B1 3D         # Pulsar (61)
+pokeb 826418B2 40         # Argos R1 (64)
+pokeb 826418B3 41         # CI Rogue (65)
+pokeb 826418B4 3C         # Scorpion (60)
+pokeb 826418B5 31         # Chronos (49)
+waitplayers {players} 120
+waitsignal ready {clients} 120
+wait 500
+pick 825FA2F8             # Start
+waitmenu none 60
+wait 3000
+crates start
+signal inmatch
+give 0x4A                 # PSG
+give 0x4B                 # Arclight MKII
+give 0x4E                 # Pulsar
+give 0x48                 # Charge Dart Rifle
+give 0x4D                 # Hydra
+give 0x39                 # Toxious N5
+give 0x3A                 # Argos R1
+give 0x44                 # Chronos
+give 0x3B                 # CI Rogue
+give 0x18                 # Rocket Launcher
+give 0x4C                 # Scorpion
+wait 300
+crates full
+equip 0x4A
+wait 2000
+crates psg
+equip 0x4E
+wait 2000
+crates pulsar
+equip 0x4B
+wait 2000
+crates arclight
+equip 0x4D
+wait 2000
+crates hydra
+# (Not the Pulsar: its orb bursts beside the players and killed the client.)
+trig 0 255 100
+wait 1500
+crates hydra-shot
+equip 0x48
+wait 2000
+crates dart
+equip 0x3A
+wait 2000
+crates argos
+equip 0x39
+wait 2000
+crates toxious
+equip 0x44
+wait 2000
+crates chronos
+equip 0x3B
+wait 2000
+crates rogue
+equip 0x18
+wait 2000
+crates launcher
+equip 0x4C
+wait 2000
+crates scorpion
+ammo 0x08 0
+ammo 0x11 0
+ammo 0x17 0
+ammo 0x1A 0
+ammo 0x1B 0
+wait 300
+tp crate 0
+wait 800
+crates crate-hydra
+shot crate-hydra
+tp crate 2
+wait 800
+crates crate-pulsar
+shot crate-pulsar
+tp crate 4
+wait 800
+crates crate-argos
+shot crate-argos
+tp crate 6
+wait 800
+crates crate-rogue
+shot crate-rogue
+tp crate 8
+wait 800
+crates crate-scorpion
+shot crate-scorpion
+tp crate 10
+wait 800
+crates crate-chronos
+shot crate-chronos
+# The pickup messages queue up: the last ones.
+wait 3000
+shot crate-last1
+wait 3000
+shot crate-last2
+waitsignal clientdone 1 60
+signal done
+log shared-ammo host: END

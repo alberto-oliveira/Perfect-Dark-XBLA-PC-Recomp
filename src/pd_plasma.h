@@ -77,6 +77,7 @@ struct Rules {
   bool marks = true;            // the visor's marks ahead of enemies
   int clip = 8;
   int pickup = 20;              // rounds in a pickup
+  float spread = 4.0f;          // how much Plasma Blast's shots spread (Plasma Sniper's never do)
 };
 
 // Every value in turn, with how many parts of one the message keeps (as pd_psg.h EachValue).
@@ -86,10 +87,10 @@ inline void EachValue(R& r, F f) {
   f(r.body, 100), f(r.head, 100), f(r.ball_speed, 1), f(r.ball_wait, 100), f(r.ball_cost, 1);
   f(r.glow, 100), f(r.residue, 100), f(r.most, 1), f(r.burst, 100), f(r.burst_reach, 1), f(r.chain, 1);
   for (auto& z : r.zoom) f(z, 100);
-  f(r.walk, 1), f(r.marks, 1), f(r.clip, 1), f(r.pickup, 1);
+  f(r.walk, 1), f(r.marks, 1), f(r.clip, 1), f(r.pickup, 1), f(r.spread, 100);
 }
 constexpr uint32_t kBlobKey = 0x504C534D;  // "PLSM"
-constexpr uint8_t kBlobVersion = 1;
+constexpr uint8_t kBlobVersion = 2;
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
   std::vector<uint8_t> blob{kBlobVersion};
   EachValue(r, [&](const auto& v, int parts) {
@@ -113,6 +114,10 @@ inline bool operator==(const Rules& a, const Rules& b) { return EncodeBlob(a) ==
 inline bool operator!=(const Rules& a, const Rules& b) { return !(a == b); }
 inline Rules g_rules;
 inline uint32_t g_func_blast = 0, g_func_sniper = 0;
+// Plasma Blast's spread, into its function, where the game looks for it (each frame; main.cpp PdPlayerAim uses it).
+inline void ApplySpread(uint8_t* base) {
+  if (g_func_blast) pl::StoreF32(base, g_func_blast + psg::kFuncSpread, g_rules.spread);
+}
 
 // What one shot of a function costs, never more than the clip holds.
 inline int Cost(uint32_t function) { return std::clamp(function == kBlast ? g_rules.cost : g_rules.ball_cost, 1, std::max(1, g_rules.clip)); }

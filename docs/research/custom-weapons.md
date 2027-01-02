@@ -748,7 +748,7 @@ host blob (XBOW v2, RICO v3, SLOW v6, CHAM v3):
 |---|---|---|---|---|
 | Detonator Crossbow | `pd_xbow_power`: its bolts' own hit (the blast stays `pd_xbow_explosion`) | `pd_xbow_fire_rate` | `pd_xbow_clip` (5) | shares crossbow bolts |
 | Carom LX | `pd_rico_power` (bounces included) | `pd_rico_fire_rate` (the pulse; the Stream fires every frame) | none: the Laser has no ammo | none |
-| Chronos | `pd_chronos_power` (not the poison) | `pd_chronos_fire_rate` | `pd_chronos_clip` (3) | `pd_chronos_max_ammo` |
+| Chronos | `pd_chronos_power` (not the poison) | `pd_chronos_fire_rate` | `pd_chronos_clip` (3) | `pd_flux_max_ammo` |
 | Chameleon | `pd_cham_power` (% of `pd_cham_damage`) | `pd_cham_fire_rate` | `pd_cham_clip` (8) | shares pistol rounds |
 
 - **Own definitions:** a custom weapon's definition is a copy of its base weapon's, but its

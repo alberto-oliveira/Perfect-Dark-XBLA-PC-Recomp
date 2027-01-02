@@ -40,16 +40,14 @@ using ricochet::Vec;
 constexpr uint8_t kWeapon = 0x3B;     // pd_custom_weapons.h: the Explosives' number (solo only)
 constexpr uint8_t kChannel = 21;      // pd_net_msg.h
 constexpr uint8_t kCyclone = 11;      // the weapon whose body and reload it has
-constexpr uint32_t kAmmoType = 0x20;  // the ECM Mines' (solo only)
+constexpr uint32_t kAmmoType = ammo::kFluxCells;  // shared with Chronos (pd_ammo.h); how many one carries is that gun's setting
 constexpr uint8_t kTurn = 0, kSnatch = 1;  // its functions
 
 // Texts of solo-only items, replaced at startup (the weapon's name is in pd_custom_weapons.h).
 constexpr uint16_t kTextTurn = 0x4C45;
 constexpr uint16_t kTextSnatch = 0x4C83;
-constexpr uint16_t kTextCells = 0x4C87;
 inline const char* const kTurnName = "Turn";
 inline const char* const kSnatchName = "Snatch";
-inline const char* const kCellsName = "Rogue Cells";
 
 // ---- The rules (the host's, pd_hijack_* in mod_settings.toml) ----------------------------------
 struct Rules {
@@ -69,8 +67,8 @@ struct Rules {
   int speed = 1500;          // of a launch, units a second
   float wait = 0.6f;         // between two shots of Turn, seconds
   int clip = 6;
-  int carry_most = 18;       // cells a player can carry, the clip's included
   int pickup_cells = 6;
+  float spread = 3.0f;       // how much Turn's shots spread
 };
 
 // Every value in turn, with how many parts of one the message keeps (as pd_psg.h EachValue).
@@ -79,10 +77,10 @@ inline void EachValue(R& r, F f) {
   f(r.range, 1), f(r.pull_range, 1), f(r.pull_device, 100), f(r.pull_gun, 100), f(r.faulty, 100), f(r.glitch_every, 100), f(r.glitch_time, 100);
   f(r.sentry_wait, 100), f(r.mine_arms, 100);
   f(r.gun_time, 100), f(r.gun_health, 100), f(r.gun_damage, 1), f(r.gun_range, 1);
-  f(r.speed, 1), f(r.wait, 100), f(r.clip, 1), f(r.carry_most, 1), f(r.pickup_cells, 1);
+  f(r.speed, 1), f(r.wait, 100), f(r.clip, 1), f(r.pickup_cells, 1), f(r.spread, 100);
 }
 constexpr uint32_t kBlobKey = 0x48494A4B;  // "HIJK"
-constexpr uint8_t kBlobVersion = 2;
+constexpr uint8_t kBlobVersion = 4;
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
   std::vector<uint8_t> blob{kBlobVersion};
   EachValue(r, [&](const auto& v, int parts) {
@@ -106,11 +104,9 @@ inline bool operator==(const Rules& a, const Rules& b) { return EncodeBlob(a) ==
 inline bool operator!=(const Rules& a, const Rules& b) { return !(a == b); }
 inline Rules g_rules;
 inline uint32_t g_func_turn = 0, g_func_snatch = 0;
-
-// At least a clip, as pd_pulsar.h SpareMost says.
-inline int SpareMost() { return std::max(g_rules.clip, g_rules.carry_most - g_rules.clip); }
-inline void ApplyCapacity(uint8_t* base) {
-  pl::StoreU32(base, psg::kAmmoTypes + kAmmoType * psg::kAmmoTypeSize, uint32_t(SpareMost()));
+// Turn's spread, into its function, where the game looks for it (each frame; main.cpp PdPlayerAim uses it).
+inline void ApplySpread(uint8_t* base) {
+  if (g_func_turn) pd::player::StoreF32(base, g_func_turn + psg::kFuncSpread, g_rules.spread);
 }
 
 // ---- The trigger (this PC's player) ----------------------------------------------------------------

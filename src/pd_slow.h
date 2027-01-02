@@ -41,6 +41,7 @@
 #include <map>
 #include <vector>
 
+#include "pd_ammo.h"
 #include "pd_player.h"
 
 namespace pd::slow {
@@ -163,13 +164,13 @@ inline void InstallFunctions(uint8_t* base, uint32_t weapons_table, uint32_t num
 // (17): defined by the game, used by no weapon, and below 20, so multiplayer ammo crates can
 // carry it (setup.c, `priammotype < 20`). How much of a type a player can carry besides the
 // clip is that type's capacity in g_AmmoTypes (12 bytes per type, +0 s32): the Rules'
-// max_ammo less a clip (main.cpp PdSlowFrame keeps it so).
+// max_ammo less a clip (main.cpp PdSharedAmmoFrame keeps it so).
 constexpr uint32_t kDefAmmo = 0x1C;
 constexpr uint32_t kAmmoDefSize = 0x14;
 constexpr uint32_t kAmmoDefClip = 0x08;
 constexpr uint32_t kAmmoTypes = 0x825CDAA8;  // g_AmmoTypes
 constexpr uint32_t kAmmoTypeSize = 12;
-constexpr uint32_t kAmmoType = 17;           // AMMOTYPE_DART
+constexpr uint32_t kAmmoType = ammo::kFluxCells;  // AMMOTYPE_DART, shared with the CI Rogue (pd_ammo.h)
 constexpr int32_t kClip = 3;                 // Chronos's clip as made (the Magnum's is 6; pd_chronos_clip)
 constexpr uint32_t kEntryAmmoType = 1;       // the multiplayer table entry: its crates' ammo type
 constexpr uint32_t kPlayerAmmoHeld = 6096;   // player: ammoheldarr, s32 reserve rounds by type
@@ -189,8 +190,6 @@ inline void InstallAmmo(uint8_t* base, uint32_t weapons_table, uint32_t number, 
   StoreU32(base, def + kDefAmmo, copy);
   if (entry) base[entry + kEntryAmmoType] = uint8_t(kAmmoType);
 }
-// The reserve a player may carry for the most rounds `max_ammo` (a clip of `clip` included).
-inline int32_t ReserveCapacity(int32_t max_ammo, int32_t clip) { return std::max(max_ammo - clip, 0); }
 
 // ---- The charge: the whole clip ------------------------------------------------------
 //
@@ -315,7 +314,7 @@ struct Rules {
   int32_t fire_rate = 150;     // how soon it fires again, % (100: a shot every ~2 s)
   int32_t clip = kClip;        // its clip
   bool age_clip = true;        // aged clip: a hit empties the victim's loaded rounds
-  int32_t max_ammo = 30;       // the most rounds a player can carry for it, the clip's 6 included
+  int32_t max_ammo = 24;       // the most rounds carried, the clip's included: of Chronos and the CI Rogue, which share them (pd_ammo.h)
   float rewind = 15.0f;        // rewind: a full charge throws the victim back this many seconds (0 = off)
   float poison_seconds = 4.0f; // how long the poison lasts (one tick a second)
   float poison_damage = 0.3f;  // the damage of each tick (chr_damage units; full health is about 8)

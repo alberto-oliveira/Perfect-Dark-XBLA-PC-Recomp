@@ -495,5 +495,7 @@ if __name__ == '__main__':
     if '--loose' in gun.ARGS: loose_beetle()
     elif '--flying' in gun.ARGS: flying()
     else:
-        gun.make('beetle', build, materials, 'tex_0F9F', JOINTS, SHINE, DETAIL, 0.0, 10.0, (89.0, -13.5, -23.0), 0.6, fine=True, eye=EYE,
+        # Third person: the middle of the grip is where the Mauler's is in others' hands. (The Mauler itself is also tilted 24.7
+        # degrees there; with that the cradle points at the ceiling.)
+        gun.make('beetle', build, materials, 'tex_0F9F', JOINTS, SHINE, DETAIL, 0.0, 10.0, (12.4, -14.0, -19.3), 0.6, fine=True, eye=EYE,
                  lamps={'hot': (VIOLET, 9.0)})

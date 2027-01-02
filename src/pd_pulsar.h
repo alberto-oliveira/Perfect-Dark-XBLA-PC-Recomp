@@ -42,16 +42,14 @@ using ricochet::Vec;
 constexpr uint8_t kWeapon = 0x4E;     // pd_custom_weapons.h: the Briefcase's number (solo only)
 constexpr uint8_t kChannel = 15;      // pd_net_msg.h
 constexpr uint8_t kRcp120 = 13;       // the weapon whose body and reload it has
-constexpr uint32_t kAmmoType = 0x19;  // the micro cameras' (solo only)
+constexpr uint32_t kAmmoType = ammo::kPlasmaCores;  // shared with the PSG and the Arclight MKII (pd_ammo.h); how many one carries is the PSG's setting
 constexpr uint8_t kTimed = 0, kProximity = 1;  // its functions
 
 // Texts of solo-only items, replaced at startup (the weapon's name is in pd_custom_weapons.h).
 constexpr uint16_t kTextTimed = 0x4CC5;
 constexpr uint16_t kTextProximity = 0x4CC6;
-constexpr uint16_t kTextOrbs = 0x4CC7;
 inline const char* const kTimedName = "Timed Orb";
 inline const char* const kProximityName = "Proximity Orb";
-inline const char* const kOrbsName = "Pulsar Orbs";
 
 // ---- The rules (the host's, pd_pulsar_* in mod_settings.toml) ----------------------------------
 struct Rules {
@@ -70,7 +68,6 @@ struct Rules {
   int blast_reach = 150;     // and how far it reaches
   float touch = 0.5f;        // the damage of an orb that bounces off someone
   int clip = 4;
-  int carry_most = 12;       // orbs a player can carry, the clip's included
   int pickup_orbs = 4;
   float wait = 0.8f;         // between two shots, seconds
 };
@@ -81,10 +78,10 @@ inline void EachValue(R& r, F f) {
   f(r.speed, 1), f(r.floats, 100), f(r.fuse, 100), f(r.sensor, 1), f(r.delay, 100), f(r.most, 1), f(r.shootable, 1);
   f(r.shards, 1), f(r.shard_damage, 100), f(r.shard_loss, 1), f(r.shard_bounces, 1);
   f(r.blast, 100), f(r.blast_reach, 1), f(r.touch, 100);
-  f(r.clip, 1), f(r.carry_most, 1), f(r.pickup_orbs, 1), f(r.wait, 100);
+  f(r.clip, 1), f(r.pickup_orbs, 1), f(r.wait, 100);
 }
 constexpr uint32_t kBlobKey = 0x504C5352;  // "PLSR"
-constexpr uint8_t kBlobVersion = 1;
+constexpr uint8_t kBlobVersion = 2;
 inline std::vector<uint8_t> EncodeBlob(const Rules& r) {
   std::vector<uint8_t> blob{kBlobVersion};
   EachValue(r, [&](const auto& v, int parts) {
@@ -108,13 +105,6 @@ inline bool operator==(const Rules& a, const Rules& b) { return EncodeBlob(a) ==
 inline bool operator!=(const Rules& a, const Rules& b) { return !(a == b); }
 inline Rules g_rules;
 inline uint32_t g_func_timed = 0, g_func_proximity = 0;
-
-// At least a clip: every orb goes through the spares on its way into the clip, so with room for none
-// (a clip as large as all it carries) the gun could never be loaded.
-inline int SpareMost() { return std::max(g_rules.clip, g_rules.carry_most - g_rules.clip); }
-inline void ApplyCapacity(uint8_t* base) {
-  pl::StoreU32(base, psg::kAmmoTypes + kAmmoType * psg::kAmmoTypeSize, uint32_t(SpareMost()));
-}
 
 // The explosion has a row of its own in the game's table (pd_crossbow.h kExplosionTable says what is
 // in one): row 15, which nothing uses. It is the smallest one's, with our reach and damage.
